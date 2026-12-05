@@ -162,6 +162,23 @@ someone by hand from the Roster. Once linked, a member is tracked across all the
 Role syncing is optional and stays off until a guild turns it on. When it is on, guild rank sets a Discord role
 and team membership sets a team role for reminder pings. The game is the source and the bot follows it.
 
+## The look
+
+GHOST takes its styling cues from EllesmereUI, which many players already run. The window is a warm near-black
+with hairline borders and square corners, the text is white at a few strengths, and a single accent colour marks
+what is selected or important. Buttons are flat and dark, section labels are small capitals, table rows are
+banded and the type is a condensed sans. The mockup in `docs/mockups/window.html` shows all of it.
+
+Only the direction is borrowed. EllesmereUI's code, art and fonts belong to its authors with all rights
+reserved, so none of them are copied into GHOST.
+
+EllesmereUI also publishes a skinning API, which lets another addon hand over its frames and have them painted
+in the player's own EllesmereUI theme. If GHOST registers with it, a player who runs EllesmereUI sees GHOST in
+their colours and font, and everyone else gets GHOST's own look. The owner has not yet said yes or no to that.
+
+The font GHOST ships with is still open. The mockup uses Bahnschrift because Windows has it, and the game itself
+comes with Arial Narrow.
+
 ## Branding
 
 GHOST ships with a neutral look. The GM picks the guild's display name, accent colour and logo in Settings, and
