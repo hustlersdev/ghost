@@ -1,0 +1,215 @@
+# GHOST: version one design
+
+GHOST stands for Guild Hostile Operating Systems & Tracking. It is a guild addon for WoW: Forever that puts the
+roster, the raid calendar, loot, crafting and the bank in one window, and keeps them in step with the guild's
+Discord through a bot the guild hosts itself. There is no website.
+
+This is a draft for the owner's review, written 2026-12-05. Nothing is built yet.
+
+## The three pieces
+
+Every guild member installs the addon, which is the window they see in game. Addons share data with each other
+through the game's own addon messages, so a member never needs anything else.
+
+The GM or one officer also runs the companion, a small program that sits in the Windows tray and carries data
+between the game's files and the bot. One person running it is enough for the whole guild, though more can.
+
+The bot lives wherever the guild hosts it. It posts events to Discord, takes signups, sends reminders and keeps
+the guild's record.
+
+```
+members' addons  <-- in-game messages -->  officer's addon  <-- files on disk -->  companion  <-- internet -->  bot  <-->  Discord
+```
+
+## How fast data moves
+
+An addon cannot use the internet. The game reads an addon's files when a player logs in or types `/reload`, and
+writes them when the player logs out or reloads, and that is the only door to the outside. Everything about sync
+speed follows from it.
+
+Between members in game, a change arrives in seconds, because any online guildmate with GHOST passes on what it
+knows. Inside Discord it is instant: a member who clicks a button on an event post is recorded straight away. The
+slow part is crossing between the two. A change made in Discord reaches the game the next time an officer running
+the companion logs in or reloads, and spreads to everyone online from there. A change made in game reaches Discord
+the next time that officer's game saves.
+
+GHOST shows that delay instead of hiding it. A change made in game says where it has got to (waiting for an
+officer, sent to officers, or on Discord), and an officer with changes queued sees how many are waiting, next to
+a Reload button.
+
+A few rules keep the sync simple:
+
+1. Events exist in GHOST and nowhere else. Version one does not copy them into the game's built-in calendar, so
+   there are never two calendars to reconcile.
+2. The bot holds the guild's record and the addon holds a copy of it. When copies differ the newer change wins,
+   and the bot has the last word.
+3. Only officers can change events and teams, and a member can change only their own answers. Each addon checks
+   the sender's guild rank before it accepts a change.
+4. Addon messages appear to be blocked during boss fights on Forever, so GHOST holds changes until the fight
+   ends. This comes from the reference project's notes and still needs checking in game.
+
+## The window
+
+Finding things has to be easy, so GHOST has one window with a single row of pages and no tabs inside them.
+Clicking a member, an event or an item opens its details in a panel at the side of the same page, and nothing
+opens a second window. Each page has a search box in the same spot.
+
+Officers don't get a separate area. They see extra buttons on the same pages members use. Slash commands exist as
+shortcuts, but nothing requires one, and every label a player reads gets checked by a person before release.
+
+| Page | What everyone sees | What officers also get |
+|---|---|---|
+| Roster | Members, class, level, gear, attendance and points, who is online, who is on Discord | Notes, mains and alts, rank changes, invite and remove, inactive list |
+| Calendar | Raid nights, their own team, who is coming, their own answers | Create events, manage teams, fill-in requests, attendance, absence log |
+| Loot | Who got what, when, from which boss, and the guild's loot rule | Choose or build the loot rule |
+| Crafting | Search for an item and see who can make it | |
+| Bank | What the bank holds, searchable | |
+| Recruitment | Hidden from members | Trials, recruitment message, applicants |
+
+Settings is a gear icon in the corner instead of a page of its own.
+
+## Calendar, teams and absences
+
+Most of the work in version one goes here.
+
+### Teams and raid nights
+
+A team is a name, a list of members and the nights it raids. Each raid night has a weekday, a start time, a
+length and the raid it is for. A guild can run several teams with different nights, and setting one up happens in
+a single panel.
+
+Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
+can still cancel or move a single night, and add one-off events.
+
+### Answers and absences
+
+Everyone on a team is counted as coming to that team's raid nights unless they say otherwise, so nobody has to
+answer every week. A member who will be late or out says so in the addon or with a button in Discord, and it is
+the same answer either way.
+
+To post an absence, a member picks a night on the calendar, or a range of dates for something like a holiday,
+marks themselves Out or Late and writes a reason. GHOST records who posted it and when. A date range covers every
+raid night that falls inside it. Changing or withdrawing an absence is recorded as well, so the history stays
+honest.
+
+Officers can read every absence in one list, newest first, and filter it by member or team. The same history
+appears on the member's panel in the Roster.
+
+### Filling in
+
+A trial isn't on a team yet, so each raid night gives them a button to ask for a fill-in spot. Officers see the
+request on that night and either give them a spot or decline. A trial with a spot is expected that night like any
+team member, and the nights they fill in count towards their trial.
+
+### Attendance
+
+On the night, the addon of an officer in the raid notes who is in the group at the start and as the evening goes
+on. Afterwards each expected member is marked Present, Late, Excused (they posted beforehand) or No-show, and
+officers can correct any mark. Each member's attendance shows on the Roster.
+
+Attendance also earns points, in the way DKP does. The guild sets what a night is worth for each mark, for
+example ten for Present, five for Late, nothing for Excused and minus five for a No-show. Each member's running
+total shows on the Roster next to their attendance.
+
+Event times are stored once and shown to each player in their own local time, both in game and in Discord.
+
+## The other pages
+
+The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
+level and professions. It also shows who has linked their Discord account and who has GHOST installed.
+
+Loot history is recorded automatically in raids, above a quality threshold the guild sets.
+
+Officers choose the guild's loot rule once, in a panel on the Loot page, and members see which rule is in force.
+GHOST comes with main spec over off spec, the same with a +1 penalty for each item already won that night, soft
+reserves, DKP and loot council. A guild whose rule isn't among those can build its own from the steps the
+built-in rules are made of, such as who rolls first, what counts against a player and whether points are spent.
+The built-in rules are built first and the builder follows them.
+
+The Recruitment page holds the guild's recruitment message and the trial list. An officer can post the message
+to chosen chat channels, and GHOST reminds them when it is time to post again. The game requires a click from the
+player before an addon may post to a public channel, so the reminder is a prompt to click and never posts by
+itself. New members can be welcomed in guild chat automatically.
+
+Each trial has a start date, a sponsor and a review date, and GHOST tells officers when the review is due. While
+the trial runs it keeps count of the raid nights they filled in, how often they grouped with guildmates and how
+active they were in guild chat, so the review rests on more than memory.
+
+On the Crafting page a member searches for an item and sees who in the guild can make it, online members first,
+with a button to whisper them. The list comes from each member's addon reporting the recipes it knows, and it
+stays inside the guild.
+
+The Bank page shows what the guild bank holds. Whoever opens the bank with GHOST installed shares its contents
+with everyone else. It is view only in version one.
+
+For general guild management, officers get notes on members, links between mains and alts, join dates, and a
+list of members who have been inactive for a number of days they choose.
+
+## Discord
+
+The bot posts one message per event in a channel the guild chooses. It has buttons for Late and Out, and one for
+trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
+
+Reminders go out at times the guild sets, a day before and an hour before for example, and ping the team's role.
+Each reminder lists who is late or out, so the raid leader sees the gaps before the night.
+
+Absences are posted to a channel of the guild's choosing so officers see them.
+
+To link a Discord name to their characters, a member runs `/link` in Discord, gets a short code and enters it in
+the addon. The game vouches for which character sent the code, so the link can be trusted. Officers can also link
+someone by hand from the Roster. Once linked, a member is tracked across all their characters.
+
+Role syncing is optional and stays off until a guild turns it on. When it is on, guild rank sets a Discord role
+and team membership sets a team role for reminder pings. The game is the source and the bot follows it.
+
+## Branding
+
+GHOST ships with a neutral look. The GM picks the guild's display name, accent colour and logo in Settings, and
+that choice reaches every member. The Hustlers look is one preset among several, and nothing about Hustlers is
+built in. The bot's name and avatar are whatever its host sets in Discord.
+
+## How it is built
+
+The addon is written in Lua for WoW: Forever only, and uses the standard community libraries for compressing and
+sending addon messages.
+
+The companion is written in Go so that it ships as one small Windows program with nothing else to install.
+Setting it up takes two fields: the bot's address, and a key the bot hands out in Discord.
+
+The bot is TypeScript with discord.js and stores everything in a single SQLite file. It ships as a Docker image
+configured by one settings file. It needs a web address the officers' companions can reach, and the self-hosting
+guide will cover doing that with a reverse proxy or a Cloudflare Tunnel.
+
+The repo is public under the MIT licence, with `addon/`, `companion/`, `bot/` and `docs/` folders.
+
+Addon logic is tested outside the game against a stand-in for the game's functions. Anything on screen is checked
+in the real client by the owner.
+
+## Not in version one
+
+Version one leaves out a website, other WoW clients, alliances between guilds, mirroring into the game's own
+calendar, sorting or moving bank items, and seasonal events. If something isn't described above, it isn't in.
+
+## Build order
+
+1. The addon window and the Roster, syncing between members in game.
+2. The Calendar with teams, raid nights, answers and absences, working in game only.
+3. The bot and the companion, which bring linking, event posts, answers in both directions and reminders.
+4. Attendance.
+5. Loot history and the built-in loot rules, then the loot rule builder.
+6. Crafting and the Bank.
+7. Recruitment, guild management, roles, branding and the self-hosting guide.
+
+## Still to work out
+
+The owner settled the first three open questions on 2026-12-05, and the answers are written into the sections
+above. These smaller ones remain:
+
+1. What is each attendance mark worth in points, and does DKP loot spend from the attendance total or keep a
+   separate one?
+2. How is a trial's guild chat activity counted when no officer is online to see it? The reference project's
+   notes say the server keeps guild chat history, which would let GHOST catch up, but that needs checking in
+   game.
+3. Can a full member who isn't on a team ask for a fill-in spot the way a trial can?
+4. What does a raid look like while loot is being handed out? Each loot rule needs its own small flow for
+   rolling, bidding or voting, and none of them is drawn yet.

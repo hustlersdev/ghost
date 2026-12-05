@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GHOST window mockup</title>
+<style>
+:root{--acc:#7fd4c1;--bg:#14161a;--panel:#1b1e24;--line:#2a2e36;--text:#d8dce3;--dim:#8b93a1;--gold:#e2c275;--good:#6fcf7a;--bad:#e07a7a}
+*{box-sizing:border-box}
+body{background:#0b0c0e;font:13px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--text);margin:0;padding:14px}
+.note{width:1000px;margin:0 auto 10px;color:var(--dim);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note b{color:var(--text);font-weight:600}
+.win{width:1000px;height:640px;margin:0 auto;background:var(--bg);border:1px solid #3a3f4a;border-radius:6px;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:12px;padding:0 12px;height:44px;border-bottom:1px solid var(--line);background:var(--panel);flex:none}
+.brand{font-weight:700;letter-spacing:2px;color:var(--acc)}
+.brand span{font-weight:400;letter-spacing:0;color:var(--dim);margin-left:6px}
+nav{display:flex;gap:2px;height:100%}
+nav button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);font:inherit;padding:0 12px;cursor:pointer}
+nav button:hover{color:var(--text)}
+nav button.on{color:var(--acc);border-bottom-color:var(--acc)}
+.sync{margin-left:auto;color:var(--dim);font-size:12px;display:flex;gap:8px;align-items:center}
+.sync.wait{color:var(--gold)}
+.icon{background:none;border:0;color:var(--dim);font-size:16px;cursor:pointer;padding:4px}
+.toolbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex:none;min-height:45px}
+.toolbar .sp{margin-left:auto}
+.body{flex:1;display:flex;min-height:0}
+main{flex:1;overflow:auto;min-width:0}
+aside{width:330px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px;display:none;flex:none}
+aside.open{display:block}
+aside h2{margin:0 0 2px;font-size:16px}
+aside h3{margin:14px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);font-weight:600}
+aside .x{float:right}
+aside p{margin:4px 0}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:var(--bg);text-align:left;color:var(--dim);font-weight:500;padding:6px 10px;border-bottom:1px solid var(--line)}
+td{padding:6px 10px;border-bottom:1px solid #20242b;white-space:nowrap}
+tr.row:hover{background:#20242b;cursor:pointer}
+tr.sel{background:#232a33}
+.btn{background:#262b33;border:1px solid #363c47;color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer;font:inherit}
+.btn:hover{border-color:#566}
+.btn.pri{background:var(--acc);color:#0b0c0e;border-color:var(--acc);font-weight:600}
+.btn.ofc{border-color:var(--gold);color:var(--gold)}
+.btn.on{outline:2px solid var(--acc)}
+.btn.sm{padding:2px 7px;font-size:12px}
+input,select,textarea{background:#101216;border:1px solid #333944;color:var(--text);padding:4px 8px;border-radius:4px;font:inherit}
+textarea{width:100%;min-height:54px;resize:vertical}
+.dim{color:var(--dim)} .good{color:var(--good)} .bad{color:var(--bad)} .gold{color:var(--gold)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#444;margin-right:5px}
+.dot.on{background:var(--good)}
+.chip{display:inline-block;padding:1px 8px;border-radius:10px;background:#262b33;margin:2px 4px 2px 0;font-size:12px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:22px repeat(5,1fr);height:100%}
+.dow{color:var(--dim);font-size:11px;padding:3px 6px;border-bottom:1px solid var(--line)}
+.day{border-right:1px solid #20242b;border-bottom:1px solid #20242b;padding:4px;min-height:0;overflow:hidden}
+.day.past{opacity:.55}
+.day .num{color:var(--dim);font-size:11px}
+.day.today .num{color:var(--acc);font-weight:700}
+.ev{display:block;width:100%;text-align:left;margin-top:3px;padding:3px 5px;border-radius:3px;border:0;border-left:3px solid var(--acc);background:#222832;color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
+.ev.t2{border-left-color:#c59bff}
+.ev.sel{outline:1px solid var(--acc)}
+.ev small{display:block;font-size:10.5px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:12px;height:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:12px;overflow:auto}
+.card h3{margin:0 0 8px;font-size:13px}
+.li{padding:7px 0;border-bottom:1px solid #20242b}
+.row2{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+label{color:var(--dim);font-size:12px}
+.sw{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="note">
+  <span><b>Mockup with made-up data.</b> The game draws the real window, so fonts and frames will differ.</span>
+  <span>View as</span>
+  <button class="btn" data-act="view" data-arg="member" id="vm">Raider on a team</button>
+  <button class="btn" data-act="view" data-arg="trial" id="vt">Trial</button>
+  <button class="btn" data-act="view" data-arg="officer" id="vo">Officer</button>
+  <span class="gold">Gold buttons are the ones only officers see.</span>
+</div>
+<div class="win">
+  <header>
+    <div class="brand">GHOST<span id="guild">Hustlers</span></div>
+    <nav id="nav"></nav>
+    <div class="sync" id="sync"></div>
+    <button class="icon" data-act="side" data-arg="settings" title="Settings">&#9881;</button>
+    <button class="icon" title="Close">&#10005;</button>
+  </header>
+  <div class="toolbar" id="toolbar"></div>
+  <div class="body"><main id="main"></main><aside id="side"></aside></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const CC = {Warrior:'#C69B6D',Paladin:'#F48CBA',Hunter:'#AAD372',Rogue:'#FFF468',Priest:'#FFFFFF',Shaman:'#3d8bff',Mage:'#3FC7EB',Warlock:'#8788EE',Druid:'#FF7C0A'};
+const QC = {epic:'#a335ee',rare:'#3d8bff',legendary:'#ff8000'};
+const AC = {Coming:'good',Present:'good',Late:'gold',Out:'bad',Excused:'dim','No-show':'bad'};
+const ME = 'Vexa', TODAY = 5, DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const LR = {
+  'Main spec over off spec':'Players who need the item for their main spec roll first. Off spec rolls only if none of them do.',
+  'Main spec over off spec, +1':'The same, except that each item a player wins tonight puts them behind players who have won fewer.',
+  'Soft reserve':'Each player reserves items before the raid, and the players who reserved an item roll on it first.',
+  'DKP':'Players bid points on an item. Points are earned by attending and spent on loot.',
+  'Loot council':'Players say they want an item and the officers vote on who gets it.',
+  'Custom':''};
+const S = {page:'Calendar', officer:false, who:ME, side:null, q:'', team:'All', online:false, pending:0, lr:'Main spec over off spec, +1',
+  fill:{8:{state:'asked',stamp:'Dec 4 at 8:20 PM'}},
+  ans:{10:{a:'Out',note:'Work trip',stamp:'Dec 3 at 9:14 PM',state:'On Discord'}}, form:{from:8,to:8,type:'Out',reason:''}};
+
+const members = [
+ {n:'Kaelis',c:'Mage',r:'Guild Master',l:60,il:74,p:'Tailoring, Enchanting',t:'Night Shift',at:96,d:'kaelis',g:1,on:1,last:'Online'},
+ {n:'Brakka',c:'Warrior',r:'Officer',l:60,il:73,p:'Blacksmithing, Mining',t:'Night Shift',at:92,d:'brakka',g:1,on:1,last:'Online'},
+ {n:'Vexa',c:'Rogue',r:'Raider',l:60,il:70,p:'Leatherworking, Skinning',t:'Night Shift',at:88,d:'vexa',g:1,on:1,last:'Online'},
+ {n:'Thornwick',c:'Druid',r:'Raider',l:60,il:69,p:'Alchemy, Herbalism',t:'Night Shift',at:81,d:'thorn',g:1,on:0,last:'3 hours ago'},
+ {n:'Sunmere',c:'Paladin',r:'Raider',l:60,il:72,p:'Jewelcrafting, Mining',t:'Night Shift',at:100,d:'sunmere',g:1,on:1,last:'Online'},
+ {n:'Nyssa',c:'Warlock',r:'Raider',l:60,il:71,p:'Tailoring, Enchanting',t:'Night Shift',at:90,d:'nyssa',g:1,on:1,last:'Online'},
+ {n:'Mirelle',c:'Priest',r:'Officer',l:60,il:73,p:'Tailoring, Alchemy',t:'Weekend Warriors',at:94,d:'mirelle',g:1,on:1,last:'Online'},
+ {n:'Oddleif',c:'Hunter',r:'Raider',l:60,il:68,p:'Engineering, Mining',t:'Weekend Warriors',at:75,d:null,g:1,on:0,last:'Yesterday'},
+ {n:'Grusk',c:'Shaman',r:'Raider',l:60,il:67,p:'Alchemy, Herbalism',t:'Weekend Warriors',at:70,d:'grusk',g:0,on:0,last:'2 days ago'},
+ {n:'Dunmar',c:'Warrior',r:'Trial',l:60,il:63,p:'Mining, Skinning',t:'',at:50,d:null,g:1,on:1,last:'Online'},
+ {n:'Pim',c:'Mage',r:'Member',l:47,il:38,p:'Tailoring',t:'',at:0,d:'pim',g:0,on:0,last:'9 days ago'},
+ {n:'Halvard',c:'Paladin',r:'Member',l:58,il:55,p:'Blacksmithing',t:'',at:0,d:null,g:1,on:0,last:'34 days ago'},
+];
+const loot = [
+ ['Dec 3','Crown of the Ashen King','epic','Sunmere','Emberlord','Molten Core'],
+ ['Dec 3','Cinderweave Mantle','epic','Nyssa','Emberlord','Molten Core'],
+ ['Dec 3','Band of Smouldering Oaths','epic','Vexa','The Furnace Warden','Molten Core'],
+ ['Dec 1','Talon of the Brood','epic','Brakka','Scalemother','Blackwing Lair'],
+ ['Dec 1','Drakescale Wraps','rare','Thornwick','Scalemother','Blackwing Lair'],
+ ['Nov 28','Hakkari Fang','epic','Oddleif','The Blood God',"Zul'Gurub"],
+ ['Nov 26','Ember of the First Flame','legendary','Kaelis','Emberlord','Molten Core'],
+];
+const recipes = [
+ ['Flask of the Titans','Alchemy',['Thornwick','Mirelle','Grusk']],
+ ['Greater Fire Protection Potion','Alchemy',['Mirelle','Grusk']],
+ ['Lionheart Helm','Blacksmithing',['Brakka']],
+ ['Truefaith Vestments','Tailoring',['Kaelis','Nyssa','Mirelle']],
+ ['Enchant Weapon: Crusader','Enchanting',['Kaelis','Nyssa']],
+ ['Devilsaur Gauntlets','Leatherworking',['Vexa']],
+ ['Arcanite Dragonling','Engineering',['Oddleif']],
+];
+const bank = [
+ ['Flask of the Titans',14,'Consumables','Raid'],['Greater Fire Protection Potion',86,'Consumables','Raid'],
+ ['Arcanite Bar',32,'Materials','Crafting'],['Black Lotus',9,'Materials','Crafting'],
+ ['Runecloth',240,'Materials','Crafting'],['Onyxia Scale Cloak',3,'Gear','Loans'],
+ ['Elementium Ore',6,'Materials','Vault'],['Major Mana Potion',120,'Consumables','Raid'],
+];
+const byName = n => members.find(m => m.n === n);
+const nm = n => { const m = byName(n); return `<span style="color:${CC[m.c]}">${n}</span>`; };
+const evOn = d => { const w = (d + 1) % 7;
+  if (w === 2) return {team:'Night Shift', raid:'Molten Core', time:'8:00 PM'};
+  if (w === 4) return {team:'Night Shift', raid:'Blackwing Lair', time:'8:00 PM'};
+  if (w === 6) return {team:'Weekend Warriors', raid:"Zul'Gurub", time:'6:00 PM'}; };
+const dname = d => DOW[(d + 1) % 7] + ', Dec ' + d;
+const others = (d, i) => ['Out','Late','Skip'][(d * 7 + i * 13) % 10] || 'Coming';
+const pts = m => m.at * 4 + 12;
+function answerOf(d, m, i) {
+  const a = m.n === ME ? (S.ans[d] ? S.ans[d].a : 'Coming') : others(d, i);
+  if (d < TODAY) return ({Coming:'Present', Late:'Late', Out:'Excused', Skip:'No-show'})[a];
+  return a === 'Skip' ? 'Coming' : a;
+}
+const ofc = (label, act, arg) => S.officer ? `<button class="btn ofc" data-act="${act}" data-arg="${arg || ''}">${label}</button>` : '';
+
+function nav() {
+  const pages = ['Roster','Calendar','Loot','Crafting','Bank'].concat(S.officer ? ['Recruitment'] : []);
+  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('');
+  $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who !== ME); $('#vo').classList.toggle('on', S.officer);
+}
+function sync() {
+  const el = $('#sync'), n = S.pending;
+  el.className = 'sync' + (n ? ' wait' : '');
+  if (S.officer) el.innerHTML = n ? `${n} change${n > 1 ? 's' : ''} waiting to go to Discord <button class="btn sm" data-act="reload">Reload</button>` : 'In step with Discord, 4 min ago';
+  else el.innerHTML = n ? `${n} change${n > 1 ? 's' : ''} waiting for an officer` : 'Up to date';
+}
+function toolbar() {
+  const teams = ['All','Night Shift','Weekend Warriors'];
+  const teamBtns = teams.map(t => `<button class="btn ${S.team === t ? 'on' : ''}" data-act="team" data-arg="${t}">${t === 'All' ? 'All teams' : t}</button>`).join('');
+  const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
+  const T = {
+    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamBtns + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
+    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamBtns + `<span class="sp"></span>` + ofc('Teams', 'side', 'teams') + ofc('Absence log', 'side', 'log') + ofc('New event', 'noop') + (byName(S.who).t ? `<button class="btn pri" data-act="side" data-arg="absence">I can't make it</button>` : ''),
+    Loot: () => search('Search items or players') + `<select><option>All raids</option><option>Molten Core</option><option>Blackwing Lair</option></select><span class="sp"></span><span class="dim">This guild's loot rule is ${S.lr.toLowerCase()}</span>` + ofc('Loot rules', 'side', 'lootrules'),
+    Crafting: () => search('Search for an item or recipe') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
+    Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Read by Brakka 2 hours ago &middot; 4,210 gold &middot; 12 free slots</span>`,
+    Recruitment: () => `<span class="dim">Only officers see this page.</span>`,
+  };
+  $('#toolbar').innerHTML = T[S.page]();
+}
+const hit = (...f) => f.join(' ').toLowerCase().includes(S.q.toLowerCase());
+function main() {
+  const M = {
+    Roster() {
+      const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.team === 'All' || m.t === S.team));
+      const o = S.side ? ' style="display:none"' : '';
+      return `<table><tr><th>Name</th><th>Rank</th><th${o}>Level</th><th>Gear</th><th>Team</th><th>Attendance</th><th>Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
+        rows.map(m => `<tr class="row ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
+          <td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.r}</td><td${o}>${m.l}</td><td>${m.il}</td>
+          <td>${m.t || '<span class="dim">none</span>'}</td><td>${m.t ? m.at + '%' : '<span class="dim">n/a</span>'}</td><td>${m.t ? pts(m) : '<span class="dim">n/a</span>'}</td>
+          <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table>`;
+    },
+    Calendar() {
+      let h = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div><div class="day"></div>';
+      for (let d = 1; d <= 31; d++) {
+        const e = evOn(d); let ev = '';
+        if (e && (S.team === 'All' || S.team === e.team)) {
+          const mine = e.team === byName(S.who).t, a = mine ? answerOf(d, byName(ME), 0) : '', fl = d >= TODAY && S.fill[d];
+          let tag = '';
+          if (mine && d < TODAY) tag = `<span class="${AC[a]}">${a}</span>`;
+          else if (mine && a !== 'Coming') tag = `<span class="${AC[a]}">You're ${a.toLowerCase()}</span>`;
+          else if (S.who !== ME && fl) tag = fl.state === 'asked' ? `<span class="gold">Fill-in asked</span>` : `<span class="good">You're filling in</span>`;
+          else if (S.officer && fl && fl.state === 'asked') tag = `<span class="gold">1 fill-in request</span>`;
+          ev = `<button class="ev ${e.team === 'Night Shift' ? '' : 't2'} ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.time} ${e.raid}<small>${e.team}${tag ? ' &middot; ' + tag : ''}</small></button>`;
+        }
+        h += `<div class="day ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}</div>`;
+      }
+      return `<div class="cal">${h}<div class="day"></div><div class="day"></div></div>`;
+    },
+    Loot() {
+      return `<table><tr><th>Date</th><th>Item</th><th>Went to</th><th>Boss</th><th>Raid</th></tr>` + loot.filter(l => hit(l[1], l[3], l[4])).map(l =>
+        `<tr class="row" data-act="lootwho" data-arg="${l[3]}"><td class="dim">${l[0]}</td><td style="color:${QC[l[2]]}">${l[1]}</td><td>${nm(l[3])}</td><td>${l[4]}</td><td class="dim">${l[5]}</td></tr>`).join('') + `</table>`;
+    },
+    Crafting() {
+      return `<table><tr><th>Recipe</th><th>Profession</th><th>Who can make it (online first)</th></tr>` + recipes.filter(r => hit(r[0], r[1])).map(r => {
+        const who = r[2].slice().sort((a, b) => byName(b).on - byName(a).on);
+        return `<tr><td>${r[0]}</td><td class="dim">${r[1]}</td><td>${who.map(n => `<span class="chip"><span class="dot ${byName(n).on ? 'on' : ''}"></span>${nm(n)}${byName(n).on ? ' <button class="btn sm">Whisper</button>' : ''}</span>`).join('')}</td></tr>`; }).join('') + `</table>`;
+    },
+    Bank() {
+      return `<table><tr><th>Item</th><th>Count</th><th>Kind</th><th>Bank tab</th></tr>` + bank.filter(b => hit(b[0], b[2])).map(b =>
+        `<tr><td>${b[0]}</td><td>${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td></tr>`).join('') + `</table>`;
+    },
+    Recruitment() {
+      return `<div class="cards">
+        <div class="card"><h3>Trials</h3>
+          <div class="li">${nm('Dunmar')}<br><span class="dim">Started Nov 21, sponsored by Brakka</span><br>Filled in on 2 raid nights and asked for 1 more<br>Grouped with guildmates 6 times<br>Spoke in guild chat on 9 of 14 days<br><span class="gold">Review due in 16 days</span><div class="row2"><button class="btn sm">Approve</button><button class="btn sm">Extend</button><button class="btn sm">Decline</button></div></div>
+          <div class="li dim">New members can start as trials automatically. That is switched off.</div></div>
+        <div class="card"><h3>Recruitment message</h3>
+          <textarea>Hustlers is recruiting healers and a warlock for Tue/Thu raids at 8 PM. Whisper for an invite.</textarea>
+          <div class="row2"><label><input type="checkbox" checked> Trade</label><label><input type="checkbox" checked> Looking for group</label><label><input type="checkbox"> General</label></div>
+          <div class="row2"><button class="btn pri">Post now</button><span class="dim">Last posted 42 min ago. You can post again in 18 min.</span></div>
+          <div class="row2"><label><input type="checkbox" checked> Remind me to post every hour while I'm online</label></div>
+          <div class="row2"><label><input type="checkbox" checked> Welcome new members in guild chat</label></div>
+          <div class="row2"><label><input type="checkbox" checked> Tell officers when a trial's review is due</label></div></div>
+        <div class="card"><h3>Applicants from Discord</h3>
+          <div class="li"><b>@lowkeyluna</b> wants to join as <span style="color:${CC.Priest}">Lunara</span>, a level 60 Priest<br><span class="dim">Applied Dec 4. "Looking for a Tue/Thu team."</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div>
+          <div class="li"><b>@stonejaw</b> wants to join as <span style="color:${CC.Warrior}">Stonejaw</span>, a level 54 Warrior<br><span class="dim">Applied Dec 2.</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div></div>
+      </div>`;
+    },
+  };
+  $('#main').innerHTML = M[S.page]();
+}
+function side() {
+  const el = $('#side'), s = S.side;
+  el.classList.toggle('open', !!s);
+  if (!s) return;
+  const X = `<button class="icon x" data-act="side" data-arg="">&#10005;</button>`;
+  const K = {
+    member() {
+      const m = byName(s.n), marks = ['Present','Present','Late','Present','Excused','Present','Present','No-show'];
+      return `${X}<h2 style="color:${CC[m.c]}">${m.n}</h2><p class="dim">${m.r} &middot; level ${m.l} ${m.c}${m.t ? ' &middot; ' + m.t : ''}</p>
+        <p>${m.d ? `<span class="chip good">On Discord as @${m.d}</span>` : `<span class="chip">Not linked to Discord</span>`}${m.g ? `<span class="chip good">Has GHOST</span>` : `<span class="chip">No GHOST</span>`}</p>
+        <h3>Gear, item level ${m.il}</h3><p style="color:${QC.epic}">Crown of the Ashen King</p><p style="color:${QC.epic}">Cinderweave Mantle</p><p style="color:${QC.rare}">Drakescale Wraps</p><p class="dim">and 14 more slots</p>
+        <h3>Professions</h3><p>${m.p}</p>
+        ${m.t ? `<h3>Attendance, ${m.at}% and ${pts(m)} points</h3><p>${marks.map(a => `<span class="chip ${AC[a]}">${a}</span>`).join('')}</p>
+        <h3>Absences</h3><p>Out on Thu, Dec 10. "Work trip"<br><span class="dim">Posted Dec 3 at 9:14 PM</span></p><p>Late on Tue, Nov 24. "Kid's recital, there by 8:45"<br><span class="dim">Posted Nov 22 at 6:02 PM</span></p>` : ''}
+        ${S.officer ? `<h3 class="gold">Officer tools</h3><textarea placeholder="Officer note about ${m.n}"></textarea>
+        <div class="row2"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Remove from guild</button></div>` : ''}`;
+    },
+    event() {
+      const d = s.d, e = evOn(d), team = members.filter(m => m.t === e.team), mine = e.team === byName(S.who).t, isPast = d < TODAY;
+      const groups = {}; team.forEach((m, i) => { const a = answerOf(d, m, i); (groups[a] = groups[a] || []).push(nm(m.n)); });
+      const fl = !isPast && e.team === 'Night Shift' && S.fill[d], trial = S.who !== ME;
+      if (fl && fl.state === 'accepted') (groups.Coming = groups.Coming || []).push(nm('Dunmar') + ' (filling in)');
+      const order = isPast ? ['Present','Late','Excused','No-show'] : ['Coming','Late','Out'];
+      const my = S.ans[d];
+      return `${X}<h2>${e.raid}</h2><p class="dim">${dname(d)} &middot; ${e.time} your time &middot; ${e.team}</p>
+        <p>${order.map(a => `<span class="chip ${AC[a]}">${a} ${(groups[a] || []).length}</span>`).join('')}</p>
+        ${isPast ? `<p class="dim">Present earned 10 points, late 5, excused 0, and a no-show lost 5.</p>` : ''}
+        ${mine && !isPast ? `<h3>Your answer</h3><div class="row2">${['Coming','Late','Out'].map(a => `<button class="btn ${(my ? my.a : 'Coming') === a ? 'on' : ''}" data-act="answer" data-arg="${a}">${a}</button>`).join('')}</div>
+          ${my ? `<p>${my.note ? `"${my.note}"<br>` : ''}<span class="dim">You answered on ${my.stamp}.</span> <span class="${my.state === 'On Discord' ? 'good' : 'gold'}">${my.state}</span></p>` : `<p class="dim">You're on this team, so you're counted as coming unless you say otherwise.</p>`}` : ''}
+        ${!mine && !trial ? `<p class="dim">This is another team's night, so there is nothing for you to answer.</p>` : ''}
+        ${trial && !isPast && e.team === 'Night Shift' ? `<h3>Filling in</h3>` + (!fl ? `<p class="dim">You aren't on this team yet, but you can ask to fill in for the night.</p><div class="row2"><button class="btn pri" data-act="fill" data-arg="ask">Ask for a fill-in spot</button></div>`
+          : fl.state === 'asked' ? `<p>You asked for a fill-in spot on ${fl.stamp}. <span class="gold">Waiting for an officer's answer</span></p>` : `<p class="good">You have a fill-in spot for this night.</p>`) : ''}
+        ${S.officer && fl && fl.state === 'asked' ? `<h3 class="gold">Fill-in requests</h3><p>${nm('Dunmar')} asked on ${fl.stamp}</p><div class="row2"><button class="btn ofc sm" data-act="fill" data-arg="accept">Give them a spot</button><button class="btn ofc sm" data-act="fill" data-arg="decline">Decline</button></div>` : ''}
+        ${order.map(a => (groups[a] || []).length ? `<h3>${a}</h3><p>${groups[a].join(', ')}</p>` : '').join('')}
+        ${S.officer ? `<h3 class="gold">Officer tools</h3><div class="row2">${isPast ? `<button class="btn ofc sm">Correct attendance</button>` : `<button class="btn ofc sm">Move this night</button><button class="btn ofc sm">Cancel this night</button><button class="btn ofc sm">Take attendance</button>`}</div>` : ''}`;
+    },
+    absence() {
+      const f = S.form, nights = covered(), days = Array.from({length: 31 - TODAY + 1}, (_, i) => i + TODAY);
+      const opt = v => days.map(d => `<option value="${d}" ${+v === d ? 'selected' : ''}>${dname(d)}</option>`).join('');
+      return `${X}<h2>I can't make it</h2><p class="dim">Tell your team about a night you'll miss or be late for.</p>
+        <h3>When</h3><div class="row2"><label>From</label><select data-f="from">${opt(f.from)}</select></div><div class="row2"><label>Until</label><select data-f="to">${opt(f.to)}</select></div>
+        <h3>What</h3><div class="row2"><button class="btn ${f.type === 'Out' ? 'on' : ''}" data-act="ftype" data-arg="Out">I'll be out</button><button class="btn ${f.type === 'Late' ? 'on' : ''}" data-act="ftype" data-arg="Late">I'll be late</button></div>
+        <h3>Reason</h3><textarea data-in="reason" placeholder="Your officers will see this">${f.reason}</textarea>
+        <p>${nights.length ? `This covers ${nights.length} of your raid night${nights.length > 1 ? 's' : ''}: ${nights.map(dname).join('; ')}.` : `<span class="gold">Your team has no raid night in those dates.</span>`}</p>
+        <div class="row2"><button class="btn pri" data-act="post">Post it</button><span class="dim">It is stamped with your name and the time.</span></div>`;
+    },
+    teams() {
+      return `${X}<h2>Teams</h2>
+        <h3>Night Shift, 6 members</h3><div class="row2"><input value="Night Shift" style="width:100%"></div>
+        <div class="row2"><select><option>Tuesday</option></select><input value="8:00 PM" style="width:70px"><input value="3 h" style="width:44px"><input value="Molten Core" style="width:104px"></div>
+        <div class="row2"><select><option>Thursday</option></select><input value="8:00 PM" style="width:70px"><input value="3 h" style="width:44px"><input value="Blackwing Lair" style="width:104px"></div>
+        <div class="row2"><button class="btn ofc sm">Add a raid night</button><button class="btn ofc sm">Add or remove members</button></div>
+        <h3>Weekend Warriors, 3 members</h3><p class="dim">Saturdays at 6:00 PM for 3 hours, Zul'Gurub</p><div class="row2"><button class="btn ofc sm">Edit</button></div>
+        <div class="row2" style="margin-top:14px"><button class="btn ofc">New team</button></div>`;
+    },
+    log() {
+      const L = [['Vexa','Out','Thu, Dec 10','Work trip','Dec 3 at 9:14 PM'],['Thornwick','Late','Tue, Dec 8','Closing shift, on by 8:30','Dec 4 at 11:40 AM'],['Nyssa','Out','Tue, Dec 15 to Thu, Dec 24','Visiting family','Dec 1 at 7:55 PM'],['Brakka','Out','Thu, Dec 3','Power cut (withdrawn Dec 3 at 6:10 PM)','Dec 3 at 5:31 PM']];
+      Object.keys(S.ans).filter(d => S.ans[d].stamp.startsWith('Dec 5')).forEach(d => L.unshift([ME, S.ans[d].a, dname(+d), S.ans[d].note || 'No reason given', S.ans[d].stamp]));
+      return `${X}<h2>Absence log</h2><div class="row2"><select><option>Everyone</option><option>Night Shift</option><option>Weekend Warriors</option></select></div>` +
+        L.map(l => `<div class="li">${nm(l[0])} is <span class="${AC[l[1]]}">${l[1].toLowerCase()}</span> on ${l[2]}<br>"${l[3]}"<br><span class="dim">Posted ${l[4]}</span></div>`).join('');
+    },
+    lootrules() {
+      const steps = ['Players who reserved the item roll first','Main spec rolls next, fewest wins tonight first','Off spec rolls after that','Anyone may roll on what is left'];
+      return `${X}<h2>Loot rules</h2><p class="dim">Choose how this guild hands out loot. Members see the rule on the Loot page.</p>` +
+        Object.keys(LR).map(r => `<div class="row2"><button class="btn ${S.lr === r ? 'on' : ''}" data-act="lr" data-arg="${r}">${r === 'Custom' ? 'Build your own' : r}</button></div>`).join('') +
+        (S.lr === 'Custom' ? `<h3>Your steps, in order</h3>` + steps.map((b, i) => `<div class="li">${i + 1}. ${b}</div>`).join('') + `<div class="row2"><button class="btn ofc sm">Add a step</button><button class="btn ofc sm">Reorder</button></div>` : `<h3>How it works</h3><p>${LR[S.lr]}</p>`);
+    },
+    lootwho() {
+      return `${X}<h2>${nm(s.n)}</h2><p class="dim">Everything ${s.n} has received</p>` + loot.filter(l => l[3] === s.n).map(l => `<div class="li"><span style="color:${QC[l[2]]}">${l[1]}</span><br><span class="dim">${l[0]}, ${l[4]} in ${l[5]}</span></div>`).join('');
+    },
+    settings() {
+      return `${X}<h2>Settings</h2>
+        <h3>Your Discord</h3><p><span class="good">Linked as @vexa.</span> <button class="btn sm">Unlink</button></p><p class="dim">To link another character, run /link in Discord and type the code here.</p><div class="row2"><input placeholder="Code from Discord" style="width:150px"><button class="btn sm">Link</button></div>
+        ${S.officer ? `<h3 class="gold">Guild look</h3><div class="row2"><label>Name shown</label><input data-in="guild" value="${$('#guild').textContent}" style="width:150px"></div>
+        <div class="row2"><label>Accent colour</label>${['#7fd4c1','#e2c275','#c59bff','#ff8a5c','#6fb3ff'].map(c => `<span class="sw" style="background:${c}" data-act="acc" data-arg="${c}"></span>`).join('')}</div>
+        <h3 class="gold">Discord</h3><p>Connected to the bot. The companion last ran 4 min ago.</p><div class="row2"><label><input type="checkbox"> Guild rank sets a Discord role</label></div><div class="row2"><label><input type="checkbox" checked> Teams get a role for reminders</label></div>` : ''}`;
+    },
+  };
+  el.innerHTML = K[s.k]();
+}
+function covered() {
+  const a = Math.min(+S.form.from, +S.form.to), b = Math.max(+S.form.from, +S.form.to), out = [];
+  for (let d = a; d <= b; d++) { const e = evOn(d); if (e && e.team === byName(ME).t) out.push(d); }
+  return out;
+}
+function render() { nav(); toolbar(); main(); side(); sync(); }
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act]'); if (!t) return;
+  const a = t.dataset.act, v = t.dataset.arg;
+  if (a === 'view') { S.officer = v === 'officer'; S.who = v === 'trial' ? 'Dunmar' : ME; if (!S.officer && S.page === 'Recruitment') S.page = 'Roster'; if (S.side && ['teams','log','lootrules','absence'].includes(S.side.k) && (!S.officer || v === 'trial')) S.side = null; }
+  else if (a === 'lr') S.lr = v;
+  else if (a === 'fill') { const d = S.side.d; if (v === 'ask') { S.fill[d] = {state:'asked', stamp:'Dec 5 at 3:42 PM'}; S.pending++; } else if (v === 'accept') S.fill[d].state = 'accepted'; else delete S.fill[d]; }
+  else if (a === 'page') { S.page = v; S.side = null; S.q = ''; }
+  else if (a === 'team') S.team = v;
+  else if (a === 'online') S.online = t.checked;
+  else if (a === 'member') S.side = {k:'member', n:v};
+  else if (a === 'event') S.side = {k:'event', d:+v};
+  else if (a === 'lootwho') S.side = {k:'lootwho', n:v};
+  else if (a === 'side') S.side = v ? {k:v} : null;
+  else if (a === 'ftype') S.form.type = v;
+  else if (a === 'answer') { S.ans[S.side.d] = {a:v, note:'', stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}; S.pending++; }
+  else if (a === 'post') { const n = covered(); if (!n.length) return; n.forEach(d => S.ans[d] = {a:S.form.type, note:S.form.reason, stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}); S.pending += n.length; S.side = {k:'event', d:n[0]}; S.form.reason = ''; }
+  else if (a === 'reload') { S.pending = 0; Object.values(S.ans).forEach(x => x.state = 'On Discord'); }
+  else if (a === 'acc') document.documentElement.style.setProperty('--acc', v);
+  else return;
+  render();
+});
+document.addEventListener('input', ev => {
+  const k = ev.target.dataset.in;
+  if (k === 'q') { S.q = ev.target.value; main(); }
+  else if (k === 'reason') S.form.reason = ev.target.value;
+  else if (k === 'guild') $('#guild').textContent = ev.target.value;
+});
+document.addEventListener('change', ev => {
+  const k = ev.target.dataset.f; if (!k) return;
+  S.form[k] = ev.target.value; side();
+});
+render();
+</script>
+</body>
+</html>
