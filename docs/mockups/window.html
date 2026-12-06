@@ -9,7 +9,7 @@
 body{background:#070605;font:500 13px/1.4 "Expressway","Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",sans-serif;font-stretch:90%;letter-spacing:.2px;color:var(--text);margin:0;padding:14px}
 .note{width:1000px;margin:0 auto 10px;color:var(--dim);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .note b{color:var(--text);font-weight:600}
-.win{width:1000px;height:640px;margin:0 auto;background:var(--panel);border:1px solid color-mix(in srgb,var(--acc) 40%,transparent);box-shadow:0 0 24px color-mix(in srgb,var(--acc) 10%,transparent),0 12px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden}
+.win{width:1000px;height:640px;margin:0 auto;background:var(--panel);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden}
 header{display:flex;align-items:stretch;gap:18px;padding:0 14px;height:46px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.38);flex:none}
 .brand{align-self:center;font-weight:700;font-size:17px;letter-spacing:3px}
 .brand span{font-size:10px;letter-spacing:1.5px;color:var(--gold);text-transform:uppercase;margin-left:8px;font-weight:600}
@@ -39,7 +39,6 @@ th{position:sticky;top:0;background:var(--panel);text-align:left;color:var(--sec
 td{padding:7px 12px;white-space:nowrap}
 tr:nth-child(odd) td{background:rgba(255,255,255,.025)}
 tr.sel td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
-tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--acc)}
 tr.row:hover td{background:rgba(255,255,255,.06);cursor:pointer}
 .btn{background:rgba(23,20,18,.6);border:1px solid rgba(255,255,255,.3);color:#fff;padding:4px 12px;cursor:pointer;font:inherit;font-weight:600;font-size:12px}
 .btn:hover{border-color:rgba(255,255,255,.45);background:rgba(40,36,32,.65)}
@@ -64,12 +63,11 @@ textarea{width:100%;min-height:54px;resize:vertical}
 .day{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 5px;min-height:0;overflow:hidden}
 .day.past{opacity:.5}
 .day .num{color:var(--dim);font-size:11px;font-weight:600}
-.day.today{box-shadow:inset 0 2px 0 var(--acc)}
+.day.today{background:rgba(255,255,255,.05)}
 .day.today .num{color:var(--acc)}
-.ev{display:block;width:100%;text-align:left;margin-top:3px;padding:3px 6px;border:1px solid var(--line);border-left:2px solid var(--acc);background:rgba(255,255,255,.04);color:#fff;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.ev{display:block;width:100%;text-align:left;margin-top:3px;padding:3px 6px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#fff;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .ev:hover{background:rgba(255,255,255,.08)}
-.ev.t2{border-left-color:#b48cf2}
-.ev.sel{border-color:var(--acc)}
+.ev.sel{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.3)}
 .ev,.ev small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev small{display:block;font-size:10.5px;font-weight:500;color:var(--dim)}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px;height:100%}
@@ -224,7 +222,7 @@ function main() {
           else if (mine && a !== 'Coming') tag = `<span class="${AC[a]}">You're ${a.toLowerCase()}</span>`;
           else if (S.who !== ME && fl) tag = fl.state === 'asked' ? `<span class="gold">Fill-in asked</span>` : `<span class="good">You're filling in</span>`;
           else if (S.officer && fl && fl.state === 'asked') tag = `<span class="gold">1 fill-in request</span>`;
-          ev = `<button class="ev ${e.team === 'Night Shift' ? '' : 't2'} ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.raid}<small>${e.time} &middot; ${e.team}</small>${tag ? `<small>${tag}</small>` : ''}</button>`;
+          ev = `<button class="ev ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.raid}<small>${e.time} &middot; ${e.team}</small>${tag ? `<small>${tag}</small>` : ''}</button>`;
         }
         h += `<div class="day ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}</div>`;
       }

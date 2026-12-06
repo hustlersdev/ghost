@@ -167,7 +167,8 @@ and team membership sets a team role for reminder pings. The game is the source 
 GHOST takes its styling cues from EllesmereUI, which many players already run. The window is a warm near-black
 with hairline borders and square corners, the text is white at a few strengths, and a single accent colour marks
 what is selected or important. Buttons are flat and dark, section labels are small capitals, table rows are
-banded and the type is a condensed sans. The mockup in `docs/mockups/window.html` shows all of it.
+banded and the type is a condensed sans. A selected row or event gets a lighter fill, and nothing in the window
+carries a coloured stripe along one edge or a coloured glow around its frame. The mockup in `docs/mockups/window.html` shows all of it.
 
 Only the direction is borrowed. EllesmereUI's code, art and fonts belong to its authors with all rights
 reserved, so none of them are copied into GHOST.
