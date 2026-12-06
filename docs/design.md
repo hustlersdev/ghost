@@ -164,25 +164,28 @@ and team membership sets a team role for reminder pings. The game is the source 
 
 ## The look
 
-GHOST takes its styling cues from EllesmereUI, which many players already run. The window is a warm near-black
-with hairline borders and square corners, the text is white at a few strengths, and a single accent colour marks
-what is selected or important. Buttons are flat and dark, section labels are small capitals, table rows are
-banded and the type is a condensed sans. A selected row or event gets a lighter fill, and nothing in the window
-carries a coloured stripe along one edge or a coloured glow around its frame. The mockup in `docs/mockups/window.html` shows all of it.
+GHOST should look like part of the game. Its window has the same metal frame, gold title, round portrait and red
+buttons as the character sheet or the guild window, and its pages are tabs hanging below the frame, which is where
+the game puts them on its own windows. Headings are gold and values are white. A member's name takes their class
+colour and an item takes its quality colour, as they do everywhere else in the game.
 
-Only the direction is borrowed. EllesmereUI's code, art and fonts belong to its authors with all rights
-reserved, so none of them are copied into GHOST.
+The addon gets that look by building its window from the frame, button, tab and font templates the client already
+ships, so GHOST carries no art or fonts of its own. The reference project uses the same templates on Forever,
+which is good evidence they are there. The guild's logo, once the GM picks one, sits in the portrait.
 
-EllesmereUI also publishes a skinning API, which lets another addon hand over its frames and have them painted
-in the player's own EllesmereUI theme. If GHOST registers with it, a player who runs EllesmereUI sees GHOST in
-their colours and font, and everyone else gets GHOST's own look. The owner has not yet said yes or no to that.
+Hovering a row lights it blue the way the game's lists do, and a selected row or event gets a gold tint. Nothing
+in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
-The font GHOST ships with is still open. The mockup uses Bahnschrift because Windows has it, and the game itself
-comes with Arial Narrow.
+The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain
+CSS and uses Constantia where the game would use Friz Quadrata.
+
+An earlier draft of the mockup followed EllesmereUI's flat dark style, and the owner chose the game's own look
+over it. EllesmereUI publishes a skinning API that would let its users see GHOST in their theme, and whether to
+register with it is still undecided.
 
 ## Branding
 
-GHOST ships with a neutral look. The GM picks the guild's display name, accent colour and logo in Settings, and
+GHOST ships with a neutral look. The GM picks the guild's display name, highlight colour and logo in Settings, and
 that choice reaches every member. The Hustlers look is one preset among several, and nothing about Hustlers is
 built in. The bot's name and avatar are whatever its host sets in Discord.
 
