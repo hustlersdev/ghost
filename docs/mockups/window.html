@@ -14,34 +14,35 @@ b{font-weight:400;color:var(--gold)}
 .note .btn:hover{background:#2c2c2c;color:#fff}
 .note .btn.on{background:#3a3a3a;border-color:#fff;color:#fff;box-shadow:none}
 .note .mark{outline:1px dashed rgba(255,255,255,.6);outline-offset:2px;padding:0 4px;color:#ddd}
-.win{position:relative;width:1000px;height:640px;margin:0 auto;display:flex;flex-direction:column;background:#17150f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .035' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 .45 0 0 0 -.17'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E");border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000,0 14px 40px rgba(0,0,0,.7)}
-.portrait{position:absolute;left:-12px;top:-14px;width:64px;height:64px;border-radius:50%;z-index:2;border:4px solid transparent;background:radial-gradient(circle at 50% 35%,#34506b,#0d1620 75%) padding-box,linear-gradient(160deg,#f3dc8e,#8a6a22 45%,#d6b660 70%,#5c4514) border-box;box-shadow:0 0 0 1px #000,inset 0 0 10px #000,0 2px 6px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--acc)}
-header{position:relative;display:flex;align-items:center;justify-content:center;height:26px;flex:none;background:linear-gradient(180deg,#3a352c,#1d1a15);border-bottom:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 1px 0 var(--bevel)}
+.win{position:relative;width:1000px;height:640px;margin:0 auto;display:flex;flex-direction:column;background:#1a1814 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .035' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 .2 0 0 0 -.075'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E");border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000,0 14px 40px rgba(0,0,0,.7)}
+.portrait{position:absolute;left:-12px;top:-14px;width:64px;height:64px;border-radius:50%;z-index:2;border:4px solid transparent;background:radial-gradient(circle at 50% 35%,#2b3644,#0d1218 75%) padding-box,linear-gradient(160deg,#f3dc8e,#8a6a22 45%,#d6b660 70%,#5c4514) border-box;box-shadow:0 0 0 1px #000,inset 0 0 10px #000,0 2px 6px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+header{position:relative;display:flex;align-items:center;justify-content:center;height:26px;flex:none;background:linear-gradient(180deg,#2c2822,#151310);border-bottom:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 0 var(--bevel)}
 .title{color:var(--acc);letter-spacing:.3px}
-.title span{color:#fff;margin-left:7px}
 header .icon{position:absolute;right:3px;top:2px}
 .icon{width:20px;height:20px;padding:0;font:700 11px/1 Arial,sans-serif;color:var(--gold);cursor:pointer;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,#b3261a,#6d0c07);box-shadow:inset 0 0 0 1px rgba(255,200,110,.4);text-shadow:1px 1px 0 #000}
 .icon:hover{filter:brightness(1.25);color:#fff}
 .toolbar{display:flex;gap:8px;align-items:center;padding:7px 10px 7px 62px;flex:none;min-height:42px}
 .toolbar b{font-size:15px;min-width:118px;text-align:center}
 .toolbar .sp,footer .sp{margin-left:auto}
-.body{flex:1;display:flex;min-height:0;margin:0 6px;background:rgba(0,0,0,.45);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
+.body{flex:1;display:flex;min-height:0;margin:0 6px;background:#0f0e0c;border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
 main{flex:1;overflow:auto;min-width:0}
-aside{width:330px;border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel);background:rgba(0,0,0,.3);overflow:auto;padding:12px;display:none;flex:none}
+aside{width:330px;border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel);background:#0b0a09;overflow:auto;padding:10px 12px;display:none;flex:none}
 aside.open{display:block}
 .fold{flex:none;width:15px;padding:0;border:0;border-left:1px solid #000;background:linear-gradient(90deg,#2e2a23,#1b1915);box-shadow:inset 1px 0 0 var(--bevel);color:var(--gold);font:700 13px/1 Arial,sans-serif;text-shadow:1px 1px 0 #000;cursor:pointer}
 .fold:hover{color:#fff;background:linear-gradient(90deg,#3d382f,#24211c)}
-aside h2{margin:0 0 2px;font-size:18px;font-weight:400;color:var(--gold)}
-aside h3,.card h3{margin:14px 0 5px;font-size:13.5px;font-weight:400;color:var(--gold)}
+aside h2,.thead h2{margin:0 0 2px;font-size:18px;font-weight:400;color:var(--gold)}
+aside h3{display:flex;justify-content:space-between;margin:12px -12px 6px;padding:4px 12px;font-size:12.5px;font-weight:400;color:var(--gold);background:linear-gradient(180deg,#34302a,#1f1c18);border-top:1px solid #000;border-bottom:1px solid #000;box-shadow:inset 0 1px 0 var(--bevel)}
+aside h3 span{color:#fff}
+.card h3{margin:0 0 5px;font-size:15px;font-weight:400;color:var(--gold)}
 aside .x{float:right}
-aside p{margin:4px 0}
+aside p,.thead p{margin:4px 0}
 footer{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px;flex:none}
 .sync{color:var(--dim);font-size:12px;display:flex;gap:10px;align-items:center}
 .sync.wait{color:var(--warn)}
 nav{width:1000px;margin:0 auto;padding-left:16px;display:flex;gap:3px}
 nav button{font:inherit;font-size:12.5px;color:var(--gold);text-shadow:inherit;padding:6px 16px 7px;cursor:pointer;border:1px solid #000;border-top:0;border-radius:0 0 7px 7px;background:linear-gradient(180deg,#12100d,#2a2620);box-shadow:inset 1px 0 0 var(--metal),inset -1px 0 0 var(--metal),inset 0 -1px 0 var(--metal)}
 nav button:hover{color:#fff}
-nav button.on{color:#fff;padding-bottom:10px;background:linear-gradient(180deg,#17150f,#3d382f)}
+nav button.on{color:#fff;padding-bottom:10px;background:linear-gradient(180deg,#1a1814,#3d382f)}
 table{width:100%;border-collapse:collapse}
 th{position:sticky;top:0;z-index:1;text-align:left;font-weight:400;font-size:12px;color:#fff;padding:5px 10px;background:linear-gradient(180deg,#3b362d,#211e19);box-shadow:inset 0 0 0 1px var(--bevel),inset -1px 0 0 #000,0 1px 0 #000}
 td{padding:6px 10px;white-space:nowrap}
@@ -50,7 +51,6 @@ tr.row:hover td{background:rgba(70,130,230,.22);cursor:pointer}
 tr.sel td,tr.sel:hover td{background:color-mix(in srgb,var(--acc) 17%,transparent)}
 .btn{font:inherit;font-size:12px;color:var(--gold);text-shadow:1px 1px 0 #000;padding:4px 12px;cursor:pointer;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,#a11b12 0%,#7d100a 48%,#610906 52%,#4b0504 100%);box-shadow:inset 0 0 0 1px rgba(255,190,100,.3),inset 0 2px 0 rgba(255,255,255,.1)}
 .btn:hover{color:#fff;background:linear-gradient(180deg,#c22a1e 0%,#96160e 48%,#780d08 52%,#5e0705 100%)}
-.btn.on{color:#fff;background:linear-gradient(180deg,#d0382a 0%,#a51c12 48%,#86110a 52%,#6a0906 100%);box-shadow:inset 0 0 0 1px rgba(255,225,150,.75),inset 0 2px 0 rgba(255,255,255,.14)}
 .btn.ofc{outline:1px dashed rgba(255,255,255,.6);outline-offset:2px}
 .btn.sm{padding:2px 8px;font-size:11.5px}
 input,select,textarea{font:inherit;font-size:12px;color:#fff;text-shadow:inherit;padding:4px 7px;background:rgba(0,0,0,.55);border:1px solid #6f695b;border-radius:3px;box-shadow:inset 0 0 0 1px #000}
@@ -63,7 +63,7 @@ textarea{width:100%;min-height:54px;resize:vertical}
 ::-webkit-scrollbar-thumb{background:linear-gradient(90deg,#6b6659,#45413a);border:1px solid #000}
 ::-webkit-scrollbar-track{background:rgba(0,0,0,.5)}
 .dim{color:var(--dim)} .good{color:var(--good)} .bad{color:var(--bad)} .gold{color:var(--warn)}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3a3a3a;border:1px solid #000;margin-right:6px}
+.dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:#3a3a3a;border:1px solid #000;margin-right:6px}
 .dot.on{background:var(--good)}
 .chip{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;font-size:12px;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:22px repeat(5,1fr);gap:1px;height:100%;background:#000}
@@ -74,19 +74,37 @@ textarea{width:100%;min-height:54px;resize:vertical}
 .day .num{font-size:11.5px}
 .day.today{background:linear-gradient(165deg,#414856,#2a2f3a)}
 .day.today .num{color:var(--acc)}
-.ev{display:block;width:100%;text-align:left;margin-top:2px;padding:2px 5px 3px;font:inherit;font-size:12px;color:var(--gold);text-shadow:inherit;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
+.ev{display:block;width:100%;overflow:hidden;text-align:left;margin-top:2px;padding:2px 5px 3px;font:inherit;font-size:12px;color:var(--gold);text-shadow:inherit;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
 .ev:hover{background:rgba(70,130,230,.28)}
 .ev.sel{color:#fff;background:color-mix(in srgb,var(--acc) 22%,transparent)}
-.ev{overflow:hidden}
-.ev small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev small{display:block;font-size:10.5px;color:#d0d0d0}
+.ev small{display:block;font-size:10.5px;color:#d0d0d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;height:100%}
 .card{background:rgba(0,0,0,.3);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel);padding:12px;overflow:auto}
-.card h3{margin-top:0;font-size:15px}
 .li{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .row2{display:flex;gap:8px;align-items:center;margin:7px 0;flex-wrap:wrap}
 label{font-size:12px}
 .sw{width:20px;height:20px;border:1px solid #000;box-shadow:0 0 0 1px var(--metal);cursor:pointer}
+.box{margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.035);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
+.box p{margin:3px 0}
+.pr{display:flex;align-items:center;padding:3px 0}
+.pr .why{margin-left:auto;padding-left:10px;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list{margin:8px 0;background:rgba(0,0,0,.4);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
+.opt{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 9px;font:inherit;color:#fff;text-shadow:inherit;cursor:pointer;background:none;border:0}
+.opt:nth-child(odd){background:rgba(255,255,255,.03)}
+.opt:hover{background:rgba(70,130,230,.22)}
+.opt.on{background:color-mix(in srgb,var(--acc) 17%,transparent)}
+.radio{flex:none;width:12px;height:12px;border-radius:50%;background:#000;border:1px solid #6f695b;box-shadow:inset 0 0 0 2px #000}
+.opt.on .radio{background:var(--gold)}
+.split{display:flex;height:100%}
+.tlist{width:250px;flex:none;overflow:auto;padding:6px;background:#0b0a09;border-right:1px solid #000;box-shadow:inset -1px 0 0 var(--bevel)}
+.trow{display:block;width:100%;text-align:left;margin-bottom:5px;padding:8px 10px;font:inherit;color:#fff;text-shadow:inherit;cursor:pointer;background:linear-gradient(180deg,#24211c,#161411);border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px var(--bevel)}
+.trow b{display:block;font-size:14px}
+.trow small{display:block;margin-top:1px;font-size:11.5px;color:#cfcfcf}
+.trow:hover{background:linear-gradient(180deg,#2b3a55,#1a2233)}
+.trow.on{background:color-mix(in srgb,var(--acc) 22%,#161411)}
+.tmain{flex:1;min-width:0;overflow:auto}
+.thead{padding:10px 12px 8px}
+.pad{padding:2px 12px 10px}
 </style>
 </head>
 <body>
@@ -99,9 +117,11 @@ label{font-size:12px}
   <span>A <span class="mark">dashed outline</span> marks a button only officers see. The outline is not part of the design.</span>
 </div>
 <div class="win">
-  <div class="portrait">G</div>
+  <div class="portrait" title="The guild's own emblem, taken from its tabard">
+    <svg viewBox="0 0 48 48" width="46" height="46"><path d="M12 7h24v23L24 41 12 30z" fill="#6d1616" stroke="#e2c15a" stroke-width="2" stroke-linejoin="round"/><path d="M17 26l-2-9 5 4 4-7 4 7 5-4-2 9z" fill="#e2c15a"/></svg>
+  </div>
   <header>
-    <div class="title">GHOST<span id="guild">Hustlers</span></div>
+    <div class="title"><span id="guild">Hustlers</span>: Ghost Tools</div>
     <button class="icon" title="Close">&#10005;</button>
   </header>
   <div class="toolbar" id="toolbar"></div>
@@ -118,32 +138,38 @@ label{font-size:12px}
 const $ = s => document.querySelector(s);
 const CC = {Warrior:'#C69B6D',Paladin:'#F48CBA',Hunter:'#AAD372',Rogue:'#FFF468',Priest:'#FFFFFF',Shaman:'#3d8bff',Mage:'#3FC7EB',Warlock:'#8788EE',Druid:'#FF7C0A'};
 const QC = {epic:'#a335ee',rare:'#3d8bff',legendary:'#ff8000'};
-const AC = {Coming:'good',Present:'good',Late:'gold',Out:'bad',Excused:'dim','No-show':'bad'};
+const AC = {Coming:'good',Present:'good',Late:'gold',Absent:'bad',Excused:'dim','No-show':'bad'};
 const ME = 'Vexa', TODAY = 5, DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const LR = {
   'Main spec over off spec':'Players who need the item for their main spec roll first. Off spec rolls only if none of them do.',
-  'Main spec over off spec, +1':'The same, except that each item a player wins tonight puts them behind players who have won fewer.',
+  'Main spec over off spec, +1':'Main spec rolls first, and each item a player wins tonight puts them behind players who have won fewer.',
   'Soft reserve':'Each player reserves items before the raid, and the players who reserved an item roll on it first.',
   'DKP':'Players bid points on an item. Points are earned by attending and spent on loot.',
   'Loot council':'Players say they want an item and the officers vote on who gets it.',
-  'Custom':''};
-const S = {page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Night Shift', rt:'All', fold:false, online:false, pending:0, lr:'Main spec over off spec, +1',
+  'Custom':'You put the rule together yourself from the steps the other rules are made of.'};
+const TEAMS = [
+  {n:'Night Shift', size:20, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Weekend Warriors', size:10, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
+  {n:'Dawn Patrol', size:10, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
+];
+const S = {page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:'Night Shift', fold:false, online:false, pending:0,
+  lr:'Main spec over off spec, +1', lrPick:null,
   fill:{8:{state:'asked',stamp:'Dec 4 at 8:20 PM'}},
-  ans:{10:{a:'Out',note:'Work trip',stamp:'Dec 3 at 9:14 PM',state:'On Discord'}}, form:{from:8,to:8,type:'Out',reason:''}};
+  ans:{10:{a:'Absent',note:'Work trip',stamp:'Dec 3 at 9:14 PM',state:'On Discord'}}, form:{d:null,type:null,to:null,reason:''}};
 
 const members = [
- {n:'Kaelis',c:'Mage',r:'Guild Master',l:60,il:74,p:'Tailoring, Enchanting',t:'Night Shift',at:96,d:'kaelis',g:1,on:1,last:'Online'},
- {n:'Brakka',c:'Warrior',r:'Officer',l:60,il:73,p:'Blacksmithing, Mining',t:'Night Shift',at:92,d:'brakka',g:1,on:1,last:'Online'},
- {n:'Vexa',c:'Rogue',r:'Raider',l:60,il:70,p:'Leatherworking, Skinning',t:'Night Shift',at:88,d:'vexa',g:1,on:1,last:'Online'},
- {n:'Thornwick',c:'Druid',r:'Raider',l:60,il:69,p:'Alchemy, Herbalism',t:'Night Shift',at:81,d:'thorn',g:1,on:0,last:'3 hours ago'},
- {n:'Sunmere',c:'Paladin',r:'Raider',l:60,il:72,p:'Jewelcrafting, Mining',t:'Night Shift',at:100,d:'sunmere',g:1,on:1,last:'Online'},
- {n:'Nyssa',c:'Warlock',r:'Raider',l:60,il:71,p:'Tailoring, Enchanting',t:'Night Shift',at:90,d:'nyssa',g:1,on:1,last:'Online'},
- {n:'Mirelle',c:'Priest',r:'Officer',l:60,il:73,p:'Tailoring, Alchemy',t:'Weekend Warriors',at:94,d:'mirelle',g:1,on:1,last:'Online'},
- {n:'Oddleif',c:'Hunter',r:'Raider',l:60,il:68,p:'Engineering, Mining',t:'Weekend Warriors',at:75,d:null,g:1,on:0,last:'Yesterday'},
- {n:'Grusk',c:'Shaman',r:'Raider',l:60,il:67,p:'Alchemy, Herbalism',t:'Weekend Warriors',at:70,d:'grusk',g:0,on:0,last:'2 days ago'},
- {n:'Dunmar',c:'Warrior',r:'Trial',l:60,il:63,p:'Mining, Skinning',t:'',at:50,d:null,g:1,on:1,last:'Online'},
- {n:'Pim',c:'Mage',r:'Member',l:47,il:38,p:'Tailoring',t:'',at:0,d:'pim',g:0,on:0,last:'9 days ago'},
- {n:'Halvard',c:'Paladin',r:'Member',l:58,il:55,p:'Blacksmithing',t:'',at:0,d:null,g:1,on:0,last:'34 days ago'},
+ {n:'Kaelis',c:'Mage',r:'Guild Master',l:60,il:74,p:'Tailoring, Enchanting',t:['Night Shift','Dawn Patrol'],at:96,d:'kaelis',g:1,on:1,last:'Online'},
+ {n:'Brakka',c:'Warrior',r:'Officer',l:60,il:73,p:'Blacksmithing, Mining',t:['Night Shift','Weekend Warriors'],at:92,d:'brakka',g:1,on:1,last:'Online'},
+ {n:'Vexa',c:'Rogue',r:'Raider',l:60,il:70,p:'Leatherworking, Skinning',t:['Night Shift'],at:88,d:'vexa',g:1,on:1,last:'Online'},
+ {n:'Thornwick',c:'Druid',r:'Raider',l:60,il:69,p:'Alchemy, Herbalism',t:['Night Shift'],at:81,d:'thorn',g:1,on:0,last:'3 hours ago'},
+ {n:'Sunmere',c:'Paladin',r:'Raider',l:60,il:72,p:'Jewelcrafting, Mining',t:['Night Shift','Dawn Patrol'],at:100,d:'sunmere',g:1,on:1,last:'Online'},
+ {n:'Nyssa',c:'Warlock',r:'Raider',l:60,il:71,p:'Tailoring, Enchanting',t:['Night Shift'],at:90,d:'nyssa',g:1,on:1,last:'Online'},
+ {n:'Mirelle',c:'Priest',r:'Officer',l:60,il:73,p:'Tailoring, Alchemy',t:['Weekend Warriors'],at:94,d:'mirelle',g:1,on:1,last:'Online'},
+ {n:'Oddleif',c:'Hunter',r:'Raider',l:60,il:68,p:'Engineering, Mining',t:['Weekend Warriors','Dawn Patrol'],at:75,d:null,g:1,on:0,last:'Yesterday'},
+ {n:'Grusk',c:'Shaman',r:'Raider',l:60,il:67,p:'Alchemy, Herbalism',t:['Weekend Warriors'],at:70,d:'grusk',g:0,on:0,last:'2 days ago'},
+ {n:'Dunmar',c:'Warrior',r:'Trial',l:60,il:63,p:'Mining, Skinning',t:[],at:50,d:null,g:1,on:1,last:'Online'},
+ {n:'Pim',c:'Mage',r:'Member',l:47,il:38,p:'Tailoring',t:[],at:0,d:'pim',g:0,on:0,last:'9 days ago'},
+ {n:'Halvard',c:'Paladin',r:'Member',l:58,il:55,p:'Blacksmithing',t:[],at:0,d:null,g:1,on:0,last:'34 days ago'},
 ];
 const loot = [
  ['Dec 3','Crown of the Ashen King','epic','Sunmere','Emberlord','Molten Core'],
@@ -169,24 +195,26 @@ const bank = [
  ['Runecloth',240,'Materials','Crafting'],['Onyxia Scale Cloak',3,'Gear','Loans'],
  ['Elementium Ore',6,'Materials','Vault'],['Major Mana Potion',120,'Consumables','Raid'],
 ];
+const WHY = {Late:['Closing shift, on by 8:30','Kid\'s recital, there by 8:45'], Absent:['Visiting family','Night shift at work'], Excused:['Visiting family','Night shift at work']};
 const byName = n => members.find(m => m.n === n);
+const teamOf = n => TEAMS.find(t => t.n === n);
+const mem = t => members.filter(m => m.t.includes(t));
 const nm = n => { const m = byName(n); return `<span style="color:${CC[m.c]}">${n}</span>`; };
 const evOn = d => { const w = (d + 1) % 7;
-  if (w === 2) return {team:'Night Shift', raid:'Molten Core', time:'8:00 PM'};
-  if (w === 4) return {team:'Night Shift', raid:'Blackwing Lair', time:'8:00 PM'};
-  if (w === 6) return {team:'Weekend Warriors', raid:"Zul'Gurub", time:'6:00 PM'}; };
+  for (const t of TEAMS) for (const x of t.nights) if (x.w === w) return {team:t.n, size:t.size, raid:x.raid, time:x.time}; };
 const dname = d => DOW[(d + 1) % 7] + ', Dec ' + d;
-const others = (d, i) => ['Out','Late','Skip'][(d * 7 + i * 13) % 10] || 'Coming';
+const others = (d, i) => ['Absent','Late','Skip'][(d * 7 + i * 13) % 10] || 'Coming';
 const pts = m => m.at * 4 + 12;
 function answerOf(d, m, i) {
   const a = m.n === ME ? (S.ans[d] ? S.ans[d].a : 'Coming') : others(d, i);
-  if (d < TODAY) return ({Coming:'Present', Late:'Late', Out:'Excused', Skip:'No-show'})[a];
+  if (d < TODAY) return ({Coming:'Present', Late:'Late', Absent:'Excused', Skip:'No-show'})[a];
   return a === 'Skip' ? 'Coming' : a;
 }
 const ofc = (label, act, arg) => S.officer ? `<button class="btn ofc" data-act="${act}" data-arg="${arg || ''}">${label}</button>` : '';
+const shown = e => S.team === 'All' || (S.team === 'Mine' ? byName(S.who).t.includes(e.team) : S.team === e.team);
 
 function nav() {
-  const pages = ['Roster','Calendar','Loot','Crafting','Bank'].concat(S.officer ? ['Recruitment'] : []);
+  const pages = ['Roster','Teams','Calendar','Loot','Crafting','Bank'].concat(S.officer ? ['Recruitment'] : []);
   $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('');
   $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who !== ME); $('#vo').classList.toggle('on', S.officer);
 }
@@ -197,12 +225,13 @@ function sync() {
   else el.innerHTML = n ? `${n} change${n > 1 ? 's' : ''} waiting for an officer` : 'Up to date';
 }
 function toolbar() {
-  const teams = ['All','Night Shift','Weekend Warriors'];
-  const teamSel = k => `<select data-sel="${k}">` + teams.map(t => `<option value="${t}" ${S[k] === t ? 'selected' : ''}>${t === 'All' ? 'All teams' : t}</option>`).join('') + `</select>`;
+  const names = TEAMS.map(t => t.n);
+  const teamSel = (k, list) => `<select data-sel="${k}">` + list.map(t => `<option value="${t}" ${S[k] === t ? 'selected' : ''}>${t === 'All' ? 'All teams' : t === 'Mine' ? 'My teams' : t}</option>`).join('') + `</select>`;
   const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
   const T = {
-    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt') + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
-    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team') + `<span class="sp"></span>` + ofc('Teams', 'side', 'teams') + ofc('Absence log', 'side', 'log') + ofc('New event', 'noop') + (byName(S.who).t ? `<button class="btn pri" data-act="side" data-arg="absence">I can't make it</button>` : ''),
+    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
+    Teams: () => search('Search members') + `<span class="sp"></span>` + ofc('New team', 'noop'),
+    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'noop'),
     Loot: () => search('Search items or players') + `<select><option>All raids</option><option>Molten Core</option><option>Blackwing Lair</option></select><span class="sp"></span><span class="dim">This guild's loot rule is ${S.lr.toLowerCase()}</span>` + ofc('Loot rules', 'side', 'lootrules'),
     Crafting: () => search('Search for an item or recipe') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Read by Brakka 2 hours ago &middot; 4,210 gold &middot; 12 free slots</span>`,
@@ -214,26 +243,52 @@ const hit = (...f) => f.join(' ').toLowerCase().includes(S.q.toLowerCase());
 function main() {
   const M = {
     Roster() {
-      const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t === S.rt));
+      const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t.includes(S.rt)));
       const o = S.side ? ' style="display:none"' : '';
-      return `<table><tr><th>Name</th><th>Rank</th><th${o}>Level</th><th>Gear</th><th>Team</th><th>Attendance</th><th>Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
+      return `<table><tr><th>Name</th><th>Rank</th><th${o}>Level</th><th>Gear</th><th>Teams</th><th>Attendance</th><th>Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
         rows.map(m => `<tr class="row ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
           <td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.r}</td><td${o}>${m.l}</td><td>${m.il}</td>
-          <td>${m.t || '<span class="dim">none</span>'}</td><td>${m.t ? m.at + '%' : '<span class="dim">n/a</span>'}</td><td>${m.t ? pts(m) : '<span class="dim">n/a</span>'}</td>
+          <td>${m.t.join(', ') || '<span class="dim">none</span>'}</td><td>${m.t.length ? m.at + '%' : '<span class="dim">n/a</span>'}</td><td>${m.t.length ? pts(m) : '<span class="dim">n/a</span>'}</td>
           <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table>`;
     },
+    Teams() {
+      const who = byName(S.who), free = members.filter(m => !m.t.length), t = teamOf(S.tsel);
+      const left = TEAMS.map(x => `<button class="trow ${S.tsel === x.n ? 'on' : ''}" data-act="tsel" data-arg="${x.n}"><b>${x.n}</b>
+          <small>${x.size}-player, ${x.nights.map(n => n.day + 's').join(' and ')} at ${x.nights[0].time}</small>
+          <small>${mem(x.n).length} of ${x.size} spots filled${who.t.includes(x.n) ? ` &middot; <span class="good">you raid here</span>` : ''}</small></button>`).join('') +
+        `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>Not on a team</b><small>${free.length} members</small></button>`;
+      let right;
+      if (t) {
+        const on = mem(t.n), off = members.filter(m => !m.t.includes(t.n));
+        right = `<div class="thead"><h2>${t.n}</h2><p>This is a ${t.size}-player raid team with ${on.length} of its ${t.size} spots filled.</p>` +
+          t.nights.map(n => `<p>It raids ${n.raid} on ${n.day}s at ${n.time} your time, for ${n.len}.</p>`).join('') +
+          (S.officer ? `<div class="row2">${ofc('Rename', 'noop')}${ofc('Change the size', 'noop')}${ofc('Change raid nights', 'noop')}</div>` : '') + `</div>
+          <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Also raids with</th><th>Attendance</th>${S.officer ? '<th></th>' : ''}</tr>` +
+          on.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.c}</td><td>${m.r}</td>
+            <td>${m.t.filter(x => x !== t.n).join(', ') || '<span class="dim">no other team</span>'}</td><td>${m.at}%</td>
+            ${S.officer ? `<td style="text-align:right"><button class="btn ofc sm" data-act="trem" data-arg="${m.n}">Take off the team</button></td>` : ''}</tr>`).join('') + `</table>` +
+          (S.officer ? `<div class="row2 pad" style="margin-top:10px"><select id="tadd">${off.map(m => `<option>${m.n}</option>`).join('')}</select><button class="btn ofc" data-act="tadd">Add to ${t.n}</button></div>` : '');
+      } else {
+        right = `<div class="thead"><h2>Not on a team</h2><p>${free.length ? 'These members have no raid team yet.' : 'Every member is on a team.'}</p></div>
+          <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${S.officer ? '<th></th>' : ''}</tr>` +
+          free.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.c}</td><td>${m.r}</td><td class="dim">${m.last}</td>
+            ${S.officer ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to a team</option>${TEAMS.map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table>`;
+      }
+      return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${right}</div></div>`;
+    },
     Calendar() {
+      const who = byName(S.who), showTeam = S.team === 'All' || (S.team === 'Mine' && who.t.length > 1);
       let h = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div><div class="day"></div>';
       for (let d = 1; d <= 31; d++) {
         const e = evOn(d); let ev = '';
-        if (e && (S.team === 'All' || S.team === e.team)) {
-          const mine = e.team === byName(S.who).t, a = mine ? answerOf(d, byName(ME), 0) : '', fl = d >= TODAY && S.fill[d];
+        if (e && shown(e)) {
+          const mine = who.t.includes(e.team), a = mine ? answerOf(d, byName(ME), 0) : '', fl = d >= TODAY && S.fill[d];
           let tag = '';
           if (mine && d < TODAY) tag = `<span class="${AC[a]}">${a}</span>`;
           else if (mine && a !== 'Coming') tag = `<span class="${AC[a]}">You're ${a.toLowerCase()}</span>`;
           else if (S.who !== ME && fl) tag = fl.state === 'asked' ? `<span class="gold">Fill-in asked</span>` : `<span class="good">You're filling in</span>`;
           else if (S.officer && fl && fl.state === 'asked') tag = `<span class="gold">1 fill-in request</span>`;
-          ev = `<button class="ev ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.raid}<small>${e.time}</small>${S.team === 'All' ? `<small>${e.team}</small>` : ''}${tag ? `<small>${tag}</small>` : ''}</button>`;
+          ev = `<button class="ev ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.raid}<small>${e.time}</small>${showTeam ? `<small>${e.team}</small>` : ''}${tag ? `<small>${tag}</small>` : ''}</button>`;
         }
         h += `<div class="day ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}</div>`;
       }
@@ -260,7 +315,7 @@ function main() {
         <div class="card"><h3>Recruitment message</h3>
           <textarea>Hustlers is recruiting healers and a warlock for Tue/Thu raids at 8 PM. Whisper for an invite.</textarea>
           <div class="row2"><label><input type="checkbox" checked> Trade</label><label><input type="checkbox" checked> Looking for group</label><label><input type="checkbox"> General</label></div>
-          <div class="row2"><button class="btn pri">Post now</button><span class="dim">Last posted 42 min ago. You can post again in 18 min.</span></div>
+          <div class="row2"><button class="btn">Post now</button><span class="dim">Last posted 42 min ago. You can post again in 18 min.</span></div>
           <div class="row2"><label><input type="checkbox" checked> Remind me to post every hour while I'm online</label></div>
           <div class="row2"><label><input type="checkbox" checked> Welcome new members in guild chat</label></div>
           <div class="row2"><label><input type="checkbox" checked> Tell officers when a trial's review is due</label></div></div>
@@ -280,64 +335,62 @@ function side() {
   const K = {
     member() {
       const m = byName(s.n), marks = ['Present','Present','Late','Present','Excused','Present','Present','No-show'];
-      return `${X}<h2 style="color:${CC[m.c]}">${m.n}</h2><p class="dim">${m.r} &middot; level ${m.l} ${m.c}${m.t ? ' &middot; ' + m.t : ''}</p>
+      return `${X}<h2 style="color:${CC[m.c]}">${m.n}</h2><p class="dim">${m.r} &middot; level ${m.l} ${m.c}</p>
+        <p>${m.t.length ? 'Raids with ' + m.t.join(' and ') : 'Not on a raid team'}</p>
         <p>${m.d ? `<span class="chip good">On Discord as @${m.d}</span>` : `<span class="chip">Not linked to Discord</span>`}${m.g ? `<span class="chip good">Has GHOST</span>` : `<span class="chip">No GHOST</span>`}</p>
-        <h3>Gear, item level ${m.il}</h3><p style="color:${QC.epic}">Crown of the Ashen King</p><p style="color:${QC.epic}">Cinderweave Mantle</p><p style="color:${QC.rare}">Drakescale Wraps</p><p class="dim">and 14 more slots</p>
+        <h3>Gear<span>item level ${m.il}</span></h3><p style="color:${QC.epic}">Crown of the Ashen King</p><p style="color:${QC.epic}">Cinderweave Mantle</p><p style="color:${QC.rare}">Drakescale Wraps</p><p class="dim">and 14 more slots</p>
         <h3>Professions</h3><p>${m.p}</p>
-        ${m.t ? `<h3>Attendance, ${m.at}% and ${pts(m)} points</h3><p>${marks.map(a => `<span class="chip ${AC[a]}">${a}</span>`).join('')}</p>
-        <h3>Absences</h3><p>Out on Thu, Dec 10. "Work trip"<br><span class="dim">Posted Dec 3 at 9:14 PM</span></p><p>Late on Tue, Nov 24. "Kid's recital, there by 8:45"<br><span class="dim">Posted Nov 22 at 6:02 PM</span></p>` : ''}
-        ${S.officer ? `<h3 class="gold">Officer tools</h3><textarea placeholder="Officer note about ${m.n}"></textarea>
+        ${m.t.length ? `<h3>Attendance<span>${m.at}% &middot; ${pts(m)} points</span></h3><p>${marks.map(a => `<span class="chip ${AC[a]}">${a}</span>`).join('')}</p>
+        <h3>Absences</h3><p>Absent on Thu, Dec 10. "Work trip"<br><span class="dim">Posted Dec 3 at 9:14 PM</span></p><p>Late on Tue, Nov 24. "Kid's recital, there by 8:45"<br><span class="dim">Posted Nov 22 at 6:02 PM</span></p>` : ''}
+        ${S.officer ? `<h3>Officer</h3><textarea placeholder="Officer note about ${m.n}"></textarea>
         <div class="row2"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Remove from guild</button></div>` : ''}`;
     },
     event() {
-      const d = s.d, e = evOn(d), team = members.filter(m => m.t === e.team), mine = e.team === byName(S.who).t, isPast = d < TODAY;
-      const groups = {}; team.forEach((m, i) => { const a = answerOf(d, m, i); (groups[a] = groups[a] || []).push(nm(m.n)); });
-      const fl = !isPast && e.team === 'Night Shift' && S.fill[d], trial = S.who !== ME;
-      if (fl && fl.state === 'accepted') (groups.Coming = groups.Coming || []).push(nm('Dunmar') + ' (filling in)');
-      const order = isPast ? ['Present','Late','Excused','No-show'] : ['Coming','Late','Out'];
-      const my = S.ans[d];
-      return `${s.auto ? `<p class="dim" style="margin:0 0 4px">${mine ? 'Your next raid' : 'The next raid night'}</p>` : X}<h2>${e.raid}</h2><p class="dim">${dname(d)} &middot; ${e.time} your time &middot; ${e.team}</p>
-        <p>${order.map(a => `<span class="chip ${AC[a]}">${a} ${(groups[a] || []).length}</span>`).join('')}</p>
-        ${isPast ? `<p class="dim">Present earned 10 points, late 5, excused 0, and a no-show lost 5.</p>` : ''}
-        ${mine && !isPast ? `<h3>Your answer</h3><div class="row2">${['Coming','Late','Out'].map(a => `<button class="btn ${(my ? my.a : 'Coming') === a ? 'on' : ''}" data-act="answer" data-arg="${a}">${a}</button>`).join('')}</div>
-          ${my ? `<p>${my.note ? `"${my.note}"<br>` : ''}<span class="dim">You answered on ${my.stamp}.</span> <span class="${my.state === 'On Discord' ? 'good' : 'gold'}">${my.state}</span></p>` : `<p class="dim">You're on this team, so you're counted as coming unless you say otherwise.</p>`}` : ''}
-        ${!mine && !trial ? `<p class="dim">This is another team's night, so there is nothing for you to answer.</p>` : ''}
-        ${trial && !isPast && e.team === 'Night Shift' ? `<h3>Filling in</h3>` + (!fl ? `<p class="dim">You aren't on this team yet, but you can ask to fill in for the night.</p><div class="row2"><button class="btn pri" data-act="fill" data-arg="ask">Ask for a fill-in spot</button></div>`
-          : fl.state === 'asked' ? `<p>You asked for a fill-in spot on ${fl.stamp}. <span class="gold">Waiting for an officer's answer</span></p>` : `<p class="good">You have a fill-in spot for this night.</p>`) : ''}
-        ${S.officer && fl && fl.state === 'asked' ? `<h3 class="gold">Fill-in requests</h3><p>${nm('Dunmar')} asked on ${fl.stamp}</p><div class="row2"><button class="btn ofc sm" data-act="fill" data-arg="accept">Give them a spot</button><button class="btn ofc sm" data-act="fill" data-arg="decline">Decline</button></div>` : ''}
-        ${order.map(a => (groups[a] || []).length ? `<h3>${a}</h3><p>${groups[a].join(', ')}</p>` : '').join('')}
-        ${S.officer ? `<h3 class="gold">Officer tools</h3><div class="row2">${isPast ? `<button class="btn ofc sm">Correct attendance</button>` : `<button class="btn ofc sm">Move this night</button><button class="btn ofc sm">Cancel this night</button><button class="btn ofc sm">Take attendance</button>`}</div>` : ''}`;
-    },
-    absence() {
-      const f = S.form, nights = covered(), days = Array.from({length: 31 - TODAY + 1}, (_, i) => i + TODAY);
-      const opt = v => days.map(d => `<option value="${d}" ${+v === d ? 'selected' : ''}>${dname(d)}</option>`).join('');
-      return `${X}<h2>I can't make it</h2><p class="dim">Tell your team about a night you'll miss or be late for.</p>
-        <h3>When</h3><div class="row2"><label>From</label><select data-f="from">${opt(f.from)}</select></div><div class="row2"><label>Until</label><select data-f="to">${opt(f.to)}</select></div>
-        <h3>What</h3><div class="row2"><button class="btn ${f.type === 'Out' ? 'on' : ''}" data-act="ftype" data-arg="Out">I'll be out</button><button class="btn ${f.type === 'Late' ? 'on' : ''}" data-act="ftype" data-arg="Late">I'll be late</button></div>
-        <h3>Reason</h3><textarea data-in="reason" placeholder="Your officers will see this">${f.reason}</textarea>
-        <p>${nights.length ? `This covers ${nights.length} of your raid night${nights.length > 1 ? 's' : ''}: ${nights.map(dname).join('; ')}.` : `<span class="gold">Your team has no raid night in those dates.</span>`}</p>
-        <div class="row2"><button class="btn pri" data-act="post">Post it</button><span class="dim">It is stamped with your name and the time.</span></div>`;
-    },
-    teams() {
-      return `${X}<h2>Teams</h2>
-        <h3>Night Shift, 6 members</h3><div class="row2"><input value="Night Shift" style="width:100%"></div>
-        <div class="row2"><select><option>Tuesday</option></select><input value="8:00 PM" style="width:70px"><input value="3 h" style="width:44px"><input value="Molten Core" style="width:104px"></div>
-        <div class="row2"><select><option>Thursday</option></select><input value="8:00 PM" style="width:70px"><input value="3 h" style="width:44px"><input value="Blackwing Lair" style="width:104px"></div>
-        <div class="row2"><button class="btn ofc sm">Add a raid night</button><button class="btn ofc sm">Add or remove members</button></div>
-        <h3>Weekend Warriors, 3 members</h3><p class="dim">Saturdays at 6:00 PM for 3 hours, Zul'Gurub</p><div class="row2"><button class="btn ofc sm">Edit</button></div>
-        <div class="row2" style="margin-top:14px"><button class="btn ofc">New team</button></div>`;
+      const d = s.d, e = evOn(d), who = byName(S.who), team = mem(e.team), mine = who.t.includes(e.team), isPast = d < TODAY, trial = S.who !== ME;
+      const groups = {}; team.forEach((m, i) => { const a = answerOf(d, m, i); (groups[a] = groups[a] || []).push({m, i}); });
+      const fl = !isPast && S.fill[d], my = S.ans[d], f = S.form;
+      const order = isPast ? ['Present','Late','Excused','No-show'] : ['Coming','Late','Absent'];
+      const mineNow = mine ? answerOf(d, byName(ME), 0) : '';
+      let me;
+      if (isPast) me = mine ? `<p>You were marked <span class="${AC[mineNow]}">${mineNow.toLowerCase()}</span> for this raid.</p><p class="dim">Present earned 10 points, late 5, excused 0, and a no-show lost 5.</p>` : `<p class="dim">This raid has already happened.</p>`;
+      else if (mine && f.type && f.d === d) {
+        const nights = covered(), days = Array.from({length: 31 - d + 1}, (_, i) => i + d);
+        me = `<p>${f.type === 'Late' ? `You'll be late to this raid.` : `You'll be absent from this raid.`}</p>
+          <textarea data-in="reason" placeholder="The reason, which your officers will see">${f.reason}</textarea>
+          ${f.type === 'Absent' ? `<div class="row2"><label>Absent through</label><select data-f="to">${days.map(x => `<option value="${x}" ${+f.to === x ? 'selected' : ''}>${dname(x)}</option>`).join('')}</select></div>
+          <p class="dim">${nights.length > 1 ? `That covers ${nights.length} of your raid nights: ${nights.map(dname).join('; ')}.` : `Pick a later date to cover several nights, such as a holiday.`}</p>` : ''}
+          <div class="row2"><button class="btn" data-act="post">Post it</button><button class="btn" data-act="fcancel">Cancel</button><span class="dim">Stamped with your name and the time.</span></div>`;
+      }
+      else if (mine && my) me = `<p>You're marked <span class="${AC[my.a]}">${my.a.toLowerCase()}</span> for this raid.</p>${my.note ? `<p>"${my.note}"</p>` : ''}
+          <p class="dim">Posted ${my.stamp}. <span class="${my.state === 'On Discord' ? 'good' : 'gold'}">${my.state}</span></p><div class="row2"><button class="btn sm" data-act="withdraw">Withdraw it</button></div>`;
+      else if (mine) me = `<p>You're on this team, so you're counted as coming.</p><div class="row2"><button class="btn" data-act="ftype" data-arg="Late">I'll be late</button><button class="btn" data-act="ftype" data-arg="Absent">I'll be absent</button></div>`;
+      else if (trial) me = !fl ? `<p>You aren't on this team, but you can ask to fill in for the night.</p><div class="row2"><button class="btn" data-act="fill" data-arg="ask">Ask for a fill-in spot</button></div>`
+          : fl.state === 'asked' ? `<p>You asked for a fill-in spot on ${fl.stamp}.</p><p class="gold">Waiting for an officer's answer</p>` : `<p class="good">You have a fill-in spot for this night.</p>`;
+      else me = `<p class="dim">${e.team} raids this night, and you aren't on that team.</p>`;
+      const row = (x, a) => { const own = x.m.n === ME, why = own ? (my && my.note) : (S.officer && WHY[a] ? WHY[a][x.i % 2] : '');
+        return `<div class="pr"><span class="dot ${x.m.on ? 'on' : ''}"></span>${nm(x.m.n)}${why ? `<span class="why">"${why}"</span>` : ''}</div>`; };
+      const lists = order.map(a => { const g = groups[a] || [], extra = a === 'Coming' && fl && fl.state === 'accepted';
+        return `<h3>${a}<span>${g.length + (extra ? 1 : 0)}${a === 'Coming' ? ' of ' + e.size : ''}</span></h3>` + (g.map(x => row(x, a)).join('') +
+          (extra ? `<div class="pr"><span class="dot on"></span>${nm('Dunmar')}<span class="why">filling in</span></div>` : '') || `<p class="dim">Nobody</p>`); }).join('');
+      return `${s.auto ? `<p class="dim" style="margin:0 0 4px">${mine ? 'Your next raid' : 'The next raid night'}</p>` : X}<h2>${e.raid}</h2>
+        <p>${dname(d)} at ${e.time} your time</p><p class="dim">${e.team}, a ${e.size}-player team</p>
+        <div class="box">${me}</div>${lists}
+        ${S.officer ? `<h3>Officer</h3>${fl && fl.state === 'asked' ? `<p>${nm('Dunmar')} asked to fill in on ${fl.stamp}.</p><div class="row2"><button class="btn ofc sm" data-act="fill" data-arg="accept">Give them a spot</button><button class="btn ofc sm" data-act="fill" data-arg="decline">Decline</button></div>` : ''}
+          <div class="row2">${isPast ? `<button class="btn ofc sm">Correct attendance</button>` : `<button class="btn ofc sm">Move this night</button><button class="btn ofc sm">Cancel this night</button>`}</div>` : ''}`;
     },
     log() {
-      const L = [['Vexa','Out','Thu, Dec 10','Work trip','Dec 3 at 9:14 PM'],['Thornwick','Late','Tue, Dec 8','Closing shift, on by 8:30','Dec 4 at 11:40 AM'],['Nyssa','Out','Tue, Dec 15 to Thu, Dec 24','Visiting family','Dec 1 at 7:55 PM'],['Brakka','Out','Thu, Dec 3','Power cut (withdrawn Dec 3 at 6:10 PM)','Dec 3 at 5:31 PM']];
+      const L = [['Vexa','Absent','Thu, Dec 10','Work trip','Dec 3 at 9:14 PM'],['Thornwick','Late','Tue, Dec 8','Closing shift, on by 8:30','Dec 4 at 11:40 AM'],['Nyssa','Absent','Tue, Dec 15 to Thu, Dec 24','Visiting family','Dec 1 at 7:55 PM'],['Brakka','Absent','Thu, Dec 3','Power cut (withdrawn Dec 3 at 6:10 PM)','Dec 3 at 5:31 PM']];
       Object.keys(S.ans).filter(d => S.ans[d].stamp.startsWith('Dec 5')).forEach(d => L.unshift([ME, S.ans[d].a, dname(+d), S.ans[d].note || 'No reason given', S.ans[d].stamp]));
-      return `${X}<h2>Absence log</h2><div class="row2"><select><option>Everyone</option><option>Night Shift</option><option>Weekend Warriors</option></select></div>` +
+      return `${X}<h2>Absence log</h2><div class="row2"><select><option>Everyone</option>${TEAMS.map(t => `<option>${t.n}</option>`).join('')}</select></div>` +
         L.map(l => `<div class="li">${nm(l[0])} is <span class="${AC[l[1]]}">${l[1].toLowerCase()}</span> on ${l[2]}<br>"${l[3]}"<br><span class="dim">Posted ${l[4]}</span></div>`).join('');
     },
     lootrules() {
-      const steps = ['Players who reserved the item roll first','Main spec rolls next, fewest wins tonight first','Off spec rolls after that','Anyone may roll on what is left'];
-      return `${X}<h2>Loot rules</h2><p class="dim">Choose how this guild hands out loot. Members see the rule on the Loot page.</p>` +
-        Object.keys(LR).map(r => `<div class="row2"><button class="btn ${S.lr === r ? 'on' : ''}" data-act="lr" data-arg="${r}">${r === 'Custom' ? 'Build your own' : r}</button></div>`).join('') +
-        (S.lr === 'Custom' ? `<h3>Your steps, in order</h3>` + steps.map((b, i) => `<div class="li">${i + 1}. ${b}</div>`).join('') + `<div class="row2"><button class="btn ofc sm">Add a step</button><button class="btn ofc sm">Reorder</button></div>` : `<h3>How it works</h3><p>${LR[S.lr]}</p>`);
+      const pick = S.lrPick || S.lr, steps = ['Players who reserved the item roll first','Main spec rolls next, fewest wins tonight first','Off spec rolls after that','Anyone may roll on what is left'];
+      return `${X}<h2>Loot rules</h2><p class="dim">Pick how this guild hands out loot.</p>
+        <div class="list">${Object.keys(LR).map(r => `<button class="opt ${pick === r ? 'on' : ''}" data-act="lrpick" data-arg="${r}"><span class="radio"></span>${r === 'Custom' ? 'A rule you build yourself' : r}</button>`).join('')}</div>
+        <div class="box"><p>${LR[pick]}</p>${pick === 'Custom' ? steps.map((b, i) => `<p>${i + 1}. ${b}</p>`).join('') + `<div class="row2"><button class="btn ofc sm">Add a step</button><button class="btn ofc sm">Change the order</button></div>` : ''}</div>
+        <p class="dim">${pick === S.lr ? 'This is the rule in use now. Members see it on the Loot page.' : `The guild is using ${S.lr.toLowerCase()} until you save.`}</p>
+        <div class="row2"><button class="btn ofc" data-act="lrsave">Use this rule</button><button class="btn" data-act="side" data-arg="">Cancel</button></div>`;
     },
     lootwho() {
       return `${X}<h2>${nm(s.n)}</h2><p class="dim">Everything ${s.n} has received</p>` + loot.filter(l => l[3] === s.n).map(l => `<div class="li"><span style="color:${QC[l[2]]}">${l[1]}</span><br><span class="dim">${l[0]}, ${l[4]} in ${l[5]}</span></div>`).join('');
@@ -345,19 +398,22 @@ function side() {
     settings() {
       return `${X}<h2>Settings</h2>
         <h3>Your Discord</h3><p><span class="good">Linked as @vexa.</span> <button class="btn sm">Unlink</button></p><p class="dim">To link another character, run /link in Discord and type the code here.</p><div class="row2"><input placeholder="Code from Discord" style="width:150px"><button class="btn sm">Link</button></div>
-        ${S.officer ? `<h3 class="gold">Guild look</h3><div class="row2"><label>Name shown</label><input data-in="guild" value="${$('#guild').textContent}" style="width:150px"></div>
+        ${S.officer ? `<h3>Guild look</h3><p class="dim">The name in the title and the emblem in the corner come from the guild itself.</p>
         <div class="row2"><label>Highlight colour</label>${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(c => `<span class="sw" style="background:${c}" data-act="acc" data-arg="${c}"></span>`).join('')}</div>
-        <h3 class="gold">Discord</h3><p>Connected to the bot. The companion last ran 4 min ago.</p><div class="row2"><label><input type="checkbox"> Guild rank sets a Discord role</label></div><div class="row2"><label><input type="checkbox" checked> Teams get a role for reminders</label></div>` : ''}`;
+        <h3>Discord</h3><p>Connected to the bot. The companion last ran 4 min ago.</p><div class="row2"><label><input type="checkbox"> Guild rank sets a Discord role</label></div><div class="row2"><label><input type="checkbox" checked> Teams get a role for reminders</label></div>` : ''}`;
     },
   };
   el.innerHTML = K[s.k]();
 }
 function covered() {
-  const a = Math.min(+S.form.from, +S.form.to), b = Math.max(+S.form.from, +S.form.to), out = [];
-  for (let d = a; d <= b; d++) { const e = evOn(d); if (e && e.team === byName(ME).t) out.push(d); }
+  const f = S.form, mine = byName(ME).t, out = [];
+  for (let d = +f.d; d <= Math.max(+f.to, +f.d); d++) { const e = evOn(d); if (e && mine.includes(e.team)) out.push(d); }
   return out;
 }
-function nextRaid() { const t = byName(S.who).t || 'Night Shift'; for (let d = TODAY; d <= 31; d++) { const e = evOn(d); if (e && e.team === t) return d; } }
+function nextRaid() {
+  const mine = byName(S.who).t;
+  for (let d = TODAY; d <= 31; d++) { const e = evOn(d); if (e && (!mine.length || mine.includes(e.team))) return d; }
+}
 function render() {
   if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', d:nextRaid(), auto:true};
   const f = $('#fold');
@@ -368,20 +424,26 @@ function render() {
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, v = t.dataset.arg;
-  if (a === 'view') { S.officer = v === 'officer'; S.who = v === 'trial' ? 'Dunmar' : ME; S.team = S.officer ? 'All' : (byName(S.who).t || 'All'); if (S.side && S.side.auto) S.side = null; if (!S.officer && S.page === 'Recruitment') S.page = 'Roster'; if (S.side && ['teams','log','lootrules','absence'].includes(S.side.k) && (!S.officer || v === 'trial')) S.side = null; }
-  else if (a === 'lr') S.lr = v;
+  if (a === 'view') { S.officer = v === 'officer'; S.who = v === 'trial' ? 'Dunmar' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null;
+    if (!S.officer && S.page === 'Recruitment') S.page = 'Roster';
+    if (S.side && (S.side.auto || (['log','lootrules'].includes(S.side.k) && !S.officer))) S.side = null; }
+  else if (a === 'lrpick') S.lrPick = v;
+  else if (a === 'lrsave') { S.lr = S.lrPick || S.lr; S.lrPick = null; S.side = null; }
   else if (a === 'fill') { const d = S.side.d; if (v === 'ask') { S.fill[d] = {state:'asked', stamp:'Dec 5 at 3:42 PM'}; S.pending++; } else if (v === 'accept') S.fill[d].state = 'accepted'; else delete S.fill[d]; }
-  else if (a === 'page') { S.page = v; S.side = null; S.q = ''; }
-  else if (a === 'team') S.team = v;
+  else if (a === 'page') { S.page = v; S.side = null; S.q = ''; S.form.type = null; }
   else if (a === 'online') S.online = t.checked;
   else if (a === 'member') S.side = {k:'member', n:v};
   else if (a === 'event') { S.side = {k:'event', d:+v}; S.fold = false; }
   else if (a === 'lootwho') S.side = {k:'lootwho', n:v};
-  else if (a === 'side') { S.side = v ? {k:v} : null; if (v) S.fold = false; }
+  else if (a === 'side') { S.side = v ? {k:v} : null; S.lrPick = null; if (v) S.fold = false; }
   else if (a === 'fold') { S.fold = !S.fold; if (S.fold) S.side = null; }
-  else if (a === 'ftype') S.form.type = v;
-  else if (a === 'answer') { S.ans[S.side.d] = {a:v, note:'', stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}; S.pending++; }
-  else if (a === 'post') { const n = covered(); if (!n.length) return; n.forEach(d => S.ans[d] = {a:S.form.type, note:S.form.reason, stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}); S.pending += n.length; S.side = {k:'event', d:n[0]}; S.form.reason = ''; }
+  else if (a === 'tsel') S.tsel = v;
+  else if (a === 'tadd') { const n = $('#tadd').value; if (n) byName(n).t.push(S.tsel); }
+  else if (a === 'trem') { const m = byName(v); m.t = m.t.filter(x => x !== S.tsel); }
+  else if (a === 'ftype') S.form = {d:S.side.d, type:v, to:S.side.d, reason:''};
+  else if (a === 'fcancel') S.form.type = null;
+  else if (a === 'withdraw') { delete S.ans[S.side.d]; S.pending++; }
+  else if (a === 'post') { const f = S.form, n = f.type === 'Late' ? [f.d] : covered(); n.forEach(d => S.ans[d] = {a:f.type, note:f.reason, stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}); S.pending += n.length; f.type = null; }
   else if (a === 'reload') { S.pending = 0; Object.values(S.ans).forEach(x => x.state = 'On Discord'); }
   else if (a === 'acc') document.documentElement.style.setProperty('--acc', v);
   else return;
@@ -391,12 +453,13 @@ document.addEventListener('input', ev => {
   const k = ev.target.dataset.in;
   if (k === 'q') { S.q = ev.target.value; main(); }
   else if (k === 'reason') S.form.reason = ev.target.value;
-  else if (k === 'guild') $('#guild').textContent = ev.target.value;
 });
 document.addEventListener('change', ev => {
-  const sel = ev.target.dataset.sel; if (sel) { S[sel] = ev.target.value; render(); return; }
-  const k = ev.target.dataset.f; if (!k) return;
-  S.form[k] = ev.target.value; side();
+  const t = ev.target, sel = t.dataset.sel;
+  if (sel) { S[sel] = t.value; if (S.side && S.side.auto) S.side = null; render(); return; }
+  if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
+  const k = t.dataset.f; if (!k) return;
+  S.form[k] = t.value; side();
 });
 render();
 </script>

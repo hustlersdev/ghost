@@ -60,7 +60,8 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 | Page | What everyone sees | What officers also get |
 |---|---|---|
 | Roster | Members, class, level, gear, attendance and points, who is online, who is on Discord | Notes, mains and alts, rank changes, invite and remove, inactive list |
-| Calendar | Raid nights, their own team, who is coming, their own answers | Create events, manage teams, fill-in requests, attendance, absence log |
+| Teams | Every raid team, its size, its nights and who is on it | Create teams, set their size and nights, put members on them |
+| Calendar | Raid nights, their own teams, who is coming, their own answers | Create events, fill-in requests, attendance, absence log |
 | Loot | Who got what, when, from which boss, and the guild's loot rule | Choose or build the loot rule |
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
@@ -87,9 +88,14 @@ and clicking any night brings it back.
 
 ### Teams and raid nights
 
-A team is a name, a list of members and the nights it raids. Each raid night has a weekday, a start time, a
-length and the raid it is for. A guild can run several teams with different nights, and setting one up happens in
-a single panel.
+A team is a name, a size, a list of members and the nights it raids. The size is the raid's player count, so a
+guild might run two 10-player teams and one 20-player team. Each raid night has a weekday, a start time, a length
+and the raid it is for. A member can be on more than one team, and their calendar shows the nights of every team
+they are on.
+
+Teams have a page of their own. Its left side lists the teams with how many spots each has filled, and clicking
+one shows who is on it and when and where it raids. Officers add and remove members there, and the same page
+lists the members who have no team yet.
 
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
 can still cancel or move a single night, and add one-off events.
@@ -97,13 +103,13 @@ can still cancel or move a single night, and add one-off events.
 ### Answers and absences
 
 Everyone on a team is counted as coming to that team's raid nights unless they say otherwise, so nobody has to
-answer every week. A member who will be late or out says so in the addon or with a button in Discord, and it is
+answer every week. A member who will be late or absent says so in the addon or with a button in Discord, and it is
 the same answer either way.
 
-To post an absence, a member picks a night on the calendar, or a range of dates for something like a holiday,
-marks themselves Out or Late and writes a reason. GHOST records who posted it and when. A date range covers every
-raid night that falls inside it. Changing or withdrawing an absence is recorded as well, so the history stays
-honest.
+To post an absence, a member opens a raid night, says they will be late or absent and writes a reason. There is
+one way to do it, and it lives in the night's side panel. An absence can run through a later date for something
+like a holiday, and it then covers every raid night of theirs up to that date. GHOST records who posted it and
+when, and withdrawing one is recorded as well, so the history stays honest.
 
 Officers can read every absence in one list, newest first, and filter it by member or team. The same history
 appears on the member's panel in the Roster.
@@ -160,11 +166,11 @@ list of members who have been inactive for a number of days they choose.
 
 ## Discord
 
-The bot posts one message per event in a channel the guild chooses. It has buttons for Late and Out, and one for
+The bot posts one message per event in a channel the guild chooses. It has buttons for Late and Absent, and one for
 trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
 
 Reminders go out at times the guild sets, a day before and an hour before for example, and ping the team's role.
-Each reminder lists who is late or out, so the raid leader sees the gaps before the night.
+Each reminder lists who is late or absent, so the raid leader sees the gaps before the night.
 
 Absences are posted to a channel of the guild's choosing so officers see them.
 
@@ -184,7 +190,9 @@ colour and an item takes its quality colour, as they do everywhere else in the g
 
 The addon gets that look by building its window from the frame, button, tab and font templates the client already
 ships, so GHOST carries no art or fonts of its own. The reference project uses the same templates on Forever,
-which is good evidence they are there. The guild's logo, once the GM picks one, sits in the portrait.
+which is good evidence they are there. The portrait in the corner
+shows the guild's own emblem, which the game can draw from the guild's tabard, and the title bar reads the guild's
+name followed by "Ghost Tools".
 
 Hovering a row lights it blue the way the game's lists do, and a selected row or event gets a gold tint. Nothing
 in the window carries a coloured stripe along one edge or a coloured glow around its frame.
@@ -198,9 +206,9 @@ register with it is still undecided.
 
 ## Branding
 
-GHOST ships with a neutral look. The GM picks the guild's display name, highlight colour and logo in Settings, and
-that choice reaches every member. The Hustlers look is one preset among several, and nothing about Hustlers is
-built in. The bot's name and avatar are whatever its host sets in Discord.
+Nothing about Hustlers is built in. The window takes its name and emblem from whichever guild the player is in,
+so another guild sees its own without setting anything. The GM can pick a highlight colour in Settings, and that
+choice reaches every member. The bot's name and avatar are whatever its host sets in Discord.
 
 ## How it is built
 
