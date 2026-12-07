@@ -68,9 +68,22 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 
 Settings is a gear icon in the corner instead of a page of its own.
 
+### Getting to the window
+
+GHOST adds a tab to the right edge of the game's Guild & Communities window, under the tabs the game puts there.
+Clicking it opens GHOST's own window and leaves the guild window open beside it. The tab shows only while the
+player's guild is selected, because GHOST has nothing to say about a community, and it sits below whichever tab
+is last so that it never lands on one of the game's tabs or another addon's.
+
+Players who never open the guild window can reach GHOST from a minimap button or a key binding.
+
 ## Calendar, teams and absences
 
 Most of the work in version one goes here.
+
+The Calendar opens on the player's own team, with the side panel already showing their next raid night and their
+answer for it. A handle on the panel's edge folds it away, which gives the month the full width of the window,
+and clicking any night brings it back.
 
 ### Teams and raid nights
 

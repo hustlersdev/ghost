@@ -29,6 +29,8 @@ header .icon{position:absolute;right:3px;top:2px}
 main{flex:1;overflow:auto;min-width:0}
 aside{width:330px;border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel);background:rgba(0,0,0,.3);overflow:auto;padding:12px;display:none;flex:none}
 aside.open{display:block}
+.fold{flex:none;width:15px;padding:0;border:0;border-left:1px solid #000;background:linear-gradient(90deg,#2e2a23,#1b1915);box-shadow:inset 1px 0 0 var(--bevel);color:var(--gold);font:700 13px/1 Arial,sans-serif;text-shadow:1px 1px 0 #000;cursor:pointer}
+.fold:hover{color:#fff;background:linear-gradient(90deg,#3d382f,#24211c)}
 aside h2{margin:0 0 2px;font-size:18px;font-weight:400;color:var(--gold)}
 aside h3,.card h3{margin:14px 0 5px;font-size:13.5px;font-weight:400;color:var(--gold)}
 aside .x{float:right}
@@ -75,7 +77,8 @@ textarea{width:100%;min-height:54px;resize:vertical}
 .ev{display:block;width:100%;text-align:left;margin-top:2px;padding:2px 5px 3px;font:inherit;font-size:12px;color:var(--gold);text-shadow:inherit;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
 .ev:hover{background:rgba(70,130,230,.28)}
 .ev.sel{color:#fff;background:color-mix(in srgb,var(--acc) 22%,transparent)}
-.ev,.ev small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev{overflow:hidden}
+.ev small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev small{display:block;font-size:10.5px;color:#d0d0d0}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;height:100%}
 .card{background:rgba(0,0,0,.3);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel);padding:12px;overflow:auto}
@@ -102,7 +105,7 @@ label{font-size:12px}
     <button class="icon" title="Close">&#10005;</button>
   </header>
   <div class="toolbar" id="toolbar"></div>
-  <div class="body"><main id="main"></main><aside id="side"></aside></div>
+  <div class="body"><main id="main"></main><button class="fold" id="fold" data-act="fold"></button><aside id="side"></aside></div>
   <footer>
     <div class="sync" id="sync"></div>
     <span class="sp"></span>
@@ -124,7 +127,7 @@ const LR = {
   'DKP':'Players bid points on an item. Points are earned by attending and spent on loot.',
   'Loot council':'Players say they want an item and the officers vote on who gets it.',
   'Custom':''};
-const S = {page:'Calendar', officer:false, who:ME, side:null, q:'', team:'All', online:false, pending:0, lr:'Main spec over off spec, +1',
+const S = {page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Night Shift', rt:'All', fold:false, online:false, pending:0, lr:'Main spec over off spec, +1',
   fill:{8:{state:'asked',stamp:'Dec 4 at 8:20 PM'}},
   ans:{10:{a:'Out',note:'Work trip',stamp:'Dec 3 at 9:14 PM',state:'On Discord'}}, form:{from:8,to:8,type:'Out',reason:''}};
 
@@ -195,11 +198,11 @@ function sync() {
 }
 function toolbar() {
   const teams = ['All','Night Shift','Weekend Warriors'];
-  const teamBtns = `<select data-sel="team">` + teams.map(t => `<option value="${t}" ${S.team === t ? 'selected' : ''}>${t === 'All' ? 'All teams' : t}</option>`).join('') + `</select>`;
+  const teamSel = k => `<select data-sel="${k}">` + teams.map(t => `<option value="${t}" ${S[k] === t ? 'selected' : ''}>${t === 'All' ? 'All teams' : t}</option>`).join('') + `</select>`;
   const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
   const T = {
-    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamBtns + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
-    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamBtns + `<span class="sp"></span>` + ofc('Teams', 'side', 'teams') + ofc('Absence log', 'side', 'log') + ofc('New event', 'noop') + (byName(S.who).t ? `<button class="btn pri" data-act="side" data-arg="absence">I can't make it</button>` : ''),
+    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt') + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
+    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team') + `<span class="sp"></span>` + ofc('Teams', 'side', 'teams') + ofc('Absence log', 'side', 'log') + ofc('New event', 'noop') + (byName(S.who).t ? `<button class="btn pri" data-act="side" data-arg="absence">I can't make it</button>` : ''),
     Loot: () => search('Search items or players') + `<select><option>All raids</option><option>Molten Core</option><option>Blackwing Lair</option></select><span class="sp"></span><span class="dim">This guild's loot rule is ${S.lr.toLowerCase()}</span>` + ofc('Loot rules', 'side', 'lootrules'),
     Crafting: () => search('Search for an item or recipe') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Read by Brakka 2 hours ago &middot; 4,210 gold &middot; 12 free slots</span>`,
@@ -211,7 +214,7 @@ const hit = (...f) => f.join(' ').toLowerCase().includes(S.q.toLowerCase());
 function main() {
   const M = {
     Roster() {
-      const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.team === 'All' || m.t === S.team));
+      const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t === S.rt));
       const o = S.side ? ' style="display:none"' : '';
       return `<table><tr><th>Name</th><th>Rank</th><th${o}>Level</th><th>Gear</th><th>Team</th><th>Attendance</th><th>Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
         rows.map(m => `<tr class="row ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
@@ -230,7 +233,7 @@ function main() {
           else if (mine && a !== 'Coming') tag = `<span class="${AC[a]}">You're ${a.toLowerCase()}</span>`;
           else if (S.who !== ME && fl) tag = fl.state === 'asked' ? `<span class="gold">Fill-in asked</span>` : `<span class="good">You're filling in</span>`;
           else if (S.officer && fl && fl.state === 'asked') tag = `<span class="gold">1 fill-in request</span>`;
-          ev = `<button class="ev ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.raid}<small>${e.time} &middot; ${e.team}</small>${tag ? `<small>${tag}</small>` : ''}</button>`;
+          ev = `<button class="ev ${S.side && S.side.k === 'event' && S.side.d === d ? 'sel' : ''}" data-act="event" data-arg="${d}">${e.raid}<small>${e.time}</small>${S.team === 'All' ? `<small>${e.team}</small>` : ''}${tag ? `<small>${tag}</small>` : ''}</button>`;
         }
         h += `<div class="day ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}</div>`;
       }
@@ -293,7 +296,7 @@ function side() {
       if (fl && fl.state === 'accepted') (groups.Coming = groups.Coming || []).push(nm('Dunmar') + ' (filling in)');
       const order = isPast ? ['Present','Late','Excused','No-show'] : ['Coming','Late','Out'];
       const my = S.ans[d];
-      return `${X}<h2>${e.raid}</h2><p class="dim">${dname(d)} &middot; ${e.time} your time &middot; ${e.team}</p>
+      return `${s.auto ? `<p class="dim" style="margin:0 0 4px">${mine ? 'Your next raid' : 'The next raid night'}</p>` : X}<h2>${e.raid}</h2><p class="dim">${dname(d)} &middot; ${e.time} your time &middot; ${e.team}</p>
         <p>${order.map(a => `<span class="chip ${AC[a]}">${a} ${(groups[a] || []).length}</span>`).join('')}</p>
         ${isPast ? `<p class="dim">Present earned 10 points, late 5, excused 0, and a no-show lost 5.</p>` : ''}
         ${mine && !isPast ? `<h3>Your answer</h3><div class="row2">${['Coming','Late','Out'].map(a => `<button class="btn ${(my ? my.a : 'Coming') === a ? 'on' : ''}" data-act="answer" data-arg="${a}">${a}</button>`).join('')}</div>
@@ -354,21 +357,28 @@ function covered() {
   for (let d = a; d <= b; d++) { const e = evOn(d); if (e && e.team === byName(ME).t) out.push(d); }
   return out;
 }
-function render() { nav(); toolbar(); main(); side(); sync(); }
+function nextRaid() { const t = byName(S.who).t || 'Night Shift'; for (let d = TODAY; d <= 31; d++) { const e = evOn(d); if (e && e.team === t) return d; } }
+function render() {
+  if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', d:nextRaid(), auto:true};
+  const f = $('#fold');
+  f.style.display = S.page === 'Calendar' ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;' : '&rsaquo;'; f.title = S.fold ? 'Show the side panel' : 'Hide the side panel';
+  nav(); toolbar(); main(); side(); sync();
+}
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, v = t.dataset.arg;
-  if (a === 'view') { S.officer = v === 'officer'; S.who = v === 'trial' ? 'Dunmar' : ME; if (!S.officer && S.page === 'Recruitment') S.page = 'Roster'; if (S.side && ['teams','log','lootrules','absence'].includes(S.side.k) && (!S.officer || v === 'trial')) S.side = null; }
+  if (a === 'view') { S.officer = v === 'officer'; S.who = v === 'trial' ? 'Dunmar' : ME; S.team = S.officer ? 'All' : (byName(S.who).t || 'All'); if (S.side && S.side.auto) S.side = null; if (!S.officer && S.page === 'Recruitment') S.page = 'Roster'; if (S.side && ['teams','log','lootrules','absence'].includes(S.side.k) && (!S.officer || v === 'trial')) S.side = null; }
   else if (a === 'lr') S.lr = v;
   else if (a === 'fill') { const d = S.side.d; if (v === 'ask') { S.fill[d] = {state:'asked', stamp:'Dec 5 at 3:42 PM'}; S.pending++; } else if (v === 'accept') S.fill[d].state = 'accepted'; else delete S.fill[d]; }
   else if (a === 'page') { S.page = v; S.side = null; S.q = ''; }
   else if (a === 'team') S.team = v;
   else if (a === 'online') S.online = t.checked;
   else if (a === 'member') S.side = {k:'member', n:v};
-  else if (a === 'event') S.side = {k:'event', d:+v};
+  else if (a === 'event') { S.side = {k:'event', d:+v}; S.fold = false; }
   else if (a === 'lootwho') S.side = {k:'lootwho', n:v};
-  else if (a === 'side') S.side = v ? {k:v} : null;
+  else if (a === 'side') { S.side = v ? {k:v} : null; if (v) S.fold = false; }
+  else if (a === 'fold') { S.fold = !S.fold; if (S.fold) S.side = null; }
   else if (a === 'ftype') S.form.type = v;
   else if (a === 'answer') { S.ans[S.side.d] = {a:v, note:'', stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}; S.pending++; }
   else if (a === 'post') { const n = covered(); if (!n.length) return; n.forEach(d => S.ans[d] = {a:S.form.type, note:S.form.reason, stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'}); S.pending += n.length; S.side = {k:'event', d:n[0]}; S.form.reason = ''; }
@@ -384,7 +394,7 @@ document.addEventListener('input', ev => {
   else if (k === 'guild') $('#guild').textContent = ev.target.value;
 });
 document.addEventListener('change', ev => {
-  if (ev.target.dataset.sel === 'team') { S.team = ev.target.value; render(); return; }
+  const sel = ev.target.dataset.sel; if (sel) { S[sel] = ev.target.value; render(); return; }
   const k = ev.target.dataset.f; if (!k) return;
   S.form[k] = ev.target.value; side();
 });
