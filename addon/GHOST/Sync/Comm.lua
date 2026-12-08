@@ -1,0 +1,250 @@
+-- Comm carries every GHOST message between players on the single prefix "GHOST". Each message is a table
+-- wrapped in an envelope { v = protocol, t = type, d = payload }, encoded by Codec and sent through AceComm,
+-- which splits long text into parts and paces it through ChatThrottleLib.
+--
+-- Two rules shape this file. The game blocks addon messages during a boss fight on Forever (the reference
+-- project's finding, still to be checked in game), so outgoing messages wait in a queue while the hold is on.
+-- And C_ChatInfo.SendAddonMessage raises when any argument is a secret value, so nothing secret is ever passed
+-- to it.
+
+local ADDON, ns = ...
+
+local Comm = ns:NewModule("Comm")
+LibStub("AceComm-3.0"):Embed(Comm)
+
+Comm.PREFIX = "GHOST"
+
+-- The queue is capped so that a long fight with a chatty guild cannot grow it without bound. The oldest
+-- message goes first when it is full, since a newer report replaces what an older one said anyway.
+Comm.MAX_QUEUE = 100
+
+local handlers = {}
+local queue = {}
+local encounterActive = false
+local flushTicker
+local playerKey
+local warnedUpdate = false
+
+------------------------------------------------------------------------------------------------------------
+-- Pure helpers, kept on the module so the test harness can reach them
+------------------------------------------------------------------------------------------------------------
+
+local function isSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value) and true or false
+end
+
+-- A payload is walked before it is encoded, because one secret anywhere inside it would make the send raise.
+-- Tables nested deeper than eight levels are refused too, since no GHOST message is shaped like that.
+local function containsSecret(value, depth)
+    if isSecret(value) then return true end
+    if type(value) ~= "table" then return false end
+    depth = depth or 0
+    if depth > 8 then return true end
+    for k, v in pairs(value) do
+        if isSecret(k) or containsSecret(k, depth + 1) or containsSecret(v, depth + 1) then return true end
+    end
+    return false
+end
+Comm._containsSecret = containsSecret
+
+-- AceComm hands over the sender with the realm left off when it is the player's own realm, but GHOST keys
+-- everything by the full "Name-Realm", so the realm is put back here.
+local function fullName(name, realm)
+    if type(name) ~= "string" or name == "" then return nil end
+    if name:find("-", 1, true) then return name end
+    if not realm or realm == "" then return name end
+    return name .. "-" .. realm
+end
+Comm._fullName = fullName
+
+-- The protocol check returns "ok", "newer" (the sender runs a later protocol than ours) or "older".
+local function compareProtocol(theirs, ours)
+    if type(theirs) ~= "number" then return "older" end
+    if theirs > ours then return "newer" end
+    if theirs < ours then return "older" end
+    return "ok"
+end
+Comm._compareProtocol = compareProtocol
+
+------------------------------------------------------------------------------------------------------------
+-- The hold during boss fights
+------------------------------------------------------------------------------------------------------------
+
+-- Every decision about whether a message may leave now goes through this one function, so the probe's
+-- findings can change it in one place. Today it holds during a boss encounter and while the client reports a
+-- chat messaging lockdown.
+function Comm:IsHeld()
+    if encounterActive then return true, "encounter" end
+    if IsEncounterInProgress and IsEncounterInProgress() then return true, "encounter" end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
+        local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+        if ok and not isSecret(locked) and locked then return true, "lockdown" end
+    end
+    return false
+end
+
+function Comm:QueueSize()
+    return #queue
+end
+
+local function stopTicker()
+    if flushTicker then
+        flushTicker:Cancel()
+        flushTicker = nil
+    end
+end
+
+-- A lockdown has no end event that GHOST knows of yet, so while anything waits a slow ticker looks again.
+-- It stops as soon as the queue is empty.
+local function startTicker()
+    if flushTicker or not C_Timer or not C_Timer.NewTicker then return end
+    flushTicker = C_Timer.NewTicker(2, function() Comm:Flush() end)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Sending
+------------------------------------------------------------------------------------------------------------
+
+local function transmit(item)
+    local text, err = ns.Codec.Encode(item.envelope)
+    if not text then
+        if ns.debug then ns:Print("Send failed", item.envelope.t, err) end
+        return false
+    end
+    local callback
+    if item.onSent then
+        -- AceComm calls back once per part as (its own argument, bytes sent so far, total bytes, whether the game
+        -- took the part), so the caller hears about it only when the last byte has left.
+        callback = function(_, bytesSoFar, total, didSend)
+            if bytesSoFar >= total then item.onSent(didSend ~= false) end
+        end
+    end
+    Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
+    return true
+end
+
+function Comm:Flush()
+    if self:IsHeld() then
+        if #queue > 0 then startTicker() end
+        return
+    end
+    stopTicker()
+    while #queue > 0 do
+        local item = table.remove(queue, 1)
+        transmit(item)
+    end
+end
+
+-- Send(type, payload, channel, target, prio, onSent) sends one message. The channel is an addon channel such as
+-- "GUILD" or "WHISPER", target is the player for a whisper, and prio is "BULK", "NORMAL" or "ALERT". The
+-- optional onSent(didSend) runs once the whole message has been handed to the game, which lets a long sync pace itself.
+-- It returns false when the message was refused, and true when it was sent or queued.
+function Comm:Send(msgType, payload, channel, target, prio, onSent)
+    if type(msgType) ~= "string" or type(channel) ~= "string" then return false end
+    if channel == "WHISPER" and type(target) ~= "string" then return false end
+    payload = payload or {}
+    if containsSecret(payload) or isSecret(target) or isSecret(channel) then
+        if ns.debug then ns:Print("Secret value kept out of", msgType) end
+        return false
+    end
+
+    local item = {
+        envelope = { v = ns.protocol, t = msgType, d = payload },
+        channel = channel,
+        target = target,
+        prio = prio or "NORMAL",
+        onSent = onSent,
+    }
+
+    if self:IsHeld() then
+        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
+        queue[#queue + 1] = item
+        startTicker()
+        return true
+    end
+    return transmit(item)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Receiving
+------------------------------------------------------------------------------------------------------------
+
+-- Register(type, handler) adds a handler that is called as handler(payload, sender, channel), with sender
+-- given as the full "Name-Realm". A type may have several handlers.
+function Comm:Register(msgType, handler)
+    handlers[msgType] = handlers[msgType] or {}
+    table.insert(handlers[msgType], handler)
+end
+
+function Comm:PlayerKey()
+    if not playerKey then
+        local name, realm = UnitFullName("player")
+        if name and not isSecret(name) then
+            playerKey = fullName(name, realm or GetNormalizedRealmName())
+        end
+    end
+    return playerKey
+end
+
+-- The handler is split from the AceComm callback so that the harness can feed it messages directly.
+function Comm:Receive(text, channel, sender)
+    if isSecret(text) or isSecret(sender) or isSecret(channel) then return end
+    sender = fullName(sender, GetNormalizedRealmName and GetNormalizedRealmName())
+    if not sender or sender == self:PlayerKey() then return end
+
+    local ok, envelope = ns.Codec.Decode(text)
+    if not ok or type(envelope.t) ~= "string" then return end
+
+    local verdict = compareProtocol(envelope.v, ns.protocol)
+    if verdict == "newer" then
+        -- A later protocol means this copy is out of date. The UI is told once and the message is dropped,
+        -- because it may mean something this copy would read wrongly.
+        if not warnedUpdate then
+            warnedUpdate = true
+            Comm.updateNeeded = envelope.v
+            ns:Fire("UPDATE_NEEDED", envelope.v, sender)
+        end
+        return
+    elseif verdict == "older" then
+        return
+    end
+
+    local list = handlers[envelope.t]
+    if not list then return end
+    local payload = type(envelope.d) == "table" and envelope.d or {}
+    for i = 1, #list do
+        local okCall, err = pcall(list[i], payload, sender, channel)
+        if not okCall and geterrorhandler then geterrorhandler()(err) end
+    end
+end
+
+function Comm:OnCommReceived(prefix, text, channel, sender)
+    if prefix ~= Comm.PREFIX then return end
+    self:Receive(text, channel, sender)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Start-up
+------------------------------------------------------------------------------------------------------------
+
+function Comm:OnInit()
+    self:RegisterComm(Comm.PREFIX, "OnCommReceived")
+
+    ns:On("ENCOUNTER_START", function()
+        encounterActive = true
+    end)
+    ns:On("ENCOUNTER_END", function()
+        encounterActive = false
+        Comm:Flush()
+    end)
+    -- A wipe or a reload in the middle of a fight can skip ENCOUNTER_END, so leaving combat and entering the
+    -- world both clear the flag when the game no longer reports an encounter.
+    local function recheck()
+        if encounterActive and not (IsEncounterInProgress and IsEncounterInProgress()) then
+            encounterActive = false
+        end
+        Comm:Flush()
+    end
+    ns:On("PLAYER_REGEN_ENABLED", recheck)
+    ns:On("PLAYER_ENTERING_WORLD", recheck)
+end
