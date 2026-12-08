@@ -182,7 +182,7 @@ button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 /* The team page puts its short sections side by side so the members table starts higher up. */
 .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;align-items:start}
 .tmain .tgrid h3{margin-left:0;margin-right:0}
-.dlg.tset{width:520px}.dlg.tset select{width:190px}.dlg.tset .panel+.panel{margin-top:8px}.tofc{display:inline-flex;align-items:center;gap:2px;margin-right:6px}
+.dlg.tset{width:520px}.dlg.tset select{width:190px}.dlg.tset .srow{grid-template-columns:1fr 190px}.dlg.tset .panel+.panel{margin-top:8px}.tofc{display:inline-flex;align-items:center;gap:2px;margin-right:6px}
 .who{padding-right:28px}
 .who h2{font-size:calc(20px * var(--ts))}
 .who p{margin:2px 0}
@@ -286,10 +286,11 @@ main.fill td{height:32px;padding-top:0;padding-bottom:0}main.fill th{height:29px
 .trow:hover{background:var(--hov)!important}
 .trow.on{background:linear-gradient(90deg,rgba(236,196,64,.2),rgba(236,196,64,.04) 85%)!important}
 .tlist{padding:0!important}
+.tlist.narrow{width:185px}
 .tile{flex-direction:row-reverse!important;justify-content:space-between!important;align-items:baseline!important;padding:3px 2px!important;background:none!important;border:0!important;border-bottom:1px solid rgba(255,255,255,.06)!important;box-shadow:none!important}
 .tile b{font-size:calc(15px * var(--ts))!important}.tile span{color:var(--dim)!important}
 .tiles{gap:0 14px!important}aside .tiles{grid-template-columns:1fr!important;margin:8px 0 4px!important}.tile span{white-space:nowrap}
-.banner{height:64px!important}.banner::after{content:"";position:absolute;inset:0;background:var(--tex);opacity:.6;mix-blend-mode:overlay}
+.banner{height:64px!important}.banner::after{content:"";position:absolute;inset:0;background:var(--tex);opacity:.6;mix-blend-mode:overlay;pointer-events:none}
 .bin{align-items:center!important;padding:8px 14px!important}.bin h2{font-size:calc(21px * var(--ts))!important}
 tr.off td,.pr.off,.crafter.off{color:#7d7d7d}tr.off .nmc,.pr.off .nmc,.crafter.off .nmc{color:#808080!important}tr.off .ri,.pr.off .ri{opacity:.5}
 main.fill td{height:26px!important}main.fill{background-size:100% 52px!important;background-image:repeating-linear-gradient(180deg,transparent 0 26px,var(--stripe) 26px 52px)!important}
@@ -508,7 +509,7 @@ const LR = {
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
   {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], note:'BWL Thursday &middot; fire resist gear for Vael', req:{T:2, H:4, D:14, gear:65}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
-  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:0}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
+  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:0}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve', Brakka:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
   {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:60}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
@@ -1008,13 +1009,19 @@ function main() {
       // A search on the Teams page narrows the list to the teams with a matching member on their roster.
       const shown = S.q ? TEAMS.filter(x => mem(x.n).some(m => hit(m.n, m.c, m.r))) : TEAMS, freeHit = free.filter(m => hit(m.n, m.c, m.r));
       if (S.q && S.tsel !== '' && !shown.some(x => x.n === S.tsel)) S.tsel = shown.length ? shown[0].n : freeHit.length ? '' : S.tsel;
+      // A team the player is on also says when they are not expected at its next raid: benched for that night, or
+      // sitting in its Reserve or Bench.
+      const myStand = x => { if (!who.t.includes(x.n)) return ''; const nx = EVENTS.filter(e => e.team === x.n && e.d >= TODAY).sort(byWhen)[0]; if (!nx) return '';
+        const b = (S.bench[nx.id] || {})[S.who], st = standOf(x, S.who), day = DOW[(nx.d + 1) % 7], tip = `Next raid &middot; ${dname(nx.d)}`;
+        if (b === 1 || answerOf(nx, who, mem(x.n).indexOf(who)) === 'Known Out') return `<small><span class="gold" title="${tip}">Benched &middot; ${day}</span></small>`;
+        return st !== 'Active' && b !== 'in' ? `<small><span class="gold" title="${tip}">${st} &middot; ${day}</span></small>` : ''; };
       const left = shown.map(x => { const nreq = (S.req[x.n] || []).length;
         return `<button class="trow ${S.tsel === x.n ? 'on' : ''}" data-act="tsel" data-arg="${x.n}"><b>${x.n}</b>
           <small>${x.size}-player &middot; ${x.lead}</small>
-          <small>${mem(x.n).length}/${x.size} filled${runs(x) ? ` &middot; <span class="good">${x.lead === S.who ? 'Leading' : 'Officer'}</span>` : who.t.includes(x.n) ? ` &middot; <span class="good">Member</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} request${nreq > 1 ? 's' : ''}</span>` : ''}</small></button>`; }).join('') +
+          <small>${mem(x.n).length}/${x.size} filled${runs(x) ? ` &middot; <span class="good">${x.lead === S.who ? 'Leading' : 'Officer'}</span>` : who.t.includes(x.n) ? ` &middot; <span class="good">Member</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} request${nreq > 1 ? 's' : ''}</span>` : ''}</small>${myStand(x)}</button>`; }).join('') +
         (!S.q || freeHit.length ? `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>No team</b><small>${S.q ? freeHit.length + ' of ' + free.length : free.length} members</small></button>` : '')
         + (S.q && !shown.length && !freeHit.length ? '<p class="dim pad">No match</p>' : '');
-      if (!t) return `<div class="split"><div class="tlist">${left}</div><div class="tmain tcol"><div class="thead"><h2>No team</h2></div>
+      if (!t) return `<div class="split"><div class="tlist narrow">${left}</div><div class="tmain tcol"><div class="thead"><h2>No team</h2></div>
           <div class="lst grow"><table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${TEAMS.some(runs) ? '<th></th>' : ''}</tr>` +
           free.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.c}</td><td>${m.r}</td><td class="dim">${m.last}</td>
             ${TEAMS.some(runs) ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to team</option>${TEAMS.filter(runs).map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table></div></div></div>`;
@@ -1045,7 +1052,7 @@ function main() {
       const reqS = L && reqs.length ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" ${on.length >= t.size ? 'disabled title="Team full"' : ''} data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '';
       const logS = seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
           + (log.map(x => `<div class="lr"><span class="dim lrd">${x[0]}</span><span class="lrk">${LOGK[x[1]]}</span><span class="lrt">${x[2]}</span></div>`).join('') || `<p class="dim">Empty</p>`)) : '';
-      return `<div class="split"><div class="tlist">${left}</div><div class="tmain tcol">${banner}
+      return `<div class="split"><div class="tlist narrow">${left}</div><div class="tmain tcol">${banner}
         <div class="pad"><div class="tgrid"><div>` + reqSec(t, on, L) + `</div><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
         + `</div></div>` + buffSec(t, on)
         + sec('Members', on.length + '/' + t.size + (add ? ` <span class="row2" style="display:inline-flex;margin:0 0 0 10px">${add}</span>` : ''),

@@ -260,7 +260,10 @@ item, who won it and the reason, such as "Won with 94" or "Disenchanted". It sha
 with the requests and the audit log, side by side, and each scrolls on its own.
 
 The search box on the Teams page narrows the team list to the teams that have a matching member on their roster,
-and selects the first of them. The list also marks the team the player leads or helps run.
+and selects the first of them. The list also marks the team the player leads or helps run, and on a team the
+player belongs to it adds a line when they are not expected at that team's next raid: "Benched" with the day when
+they posted Absent or were benched for that night, or "Reserve" or "Bench" with the day when that is their
+standing on the team. The list is kept narrow so the team's own sections get the width.
 
 Everything a team's leadership can change lives in a team settings window, opened by a Team settings button that
 only the leader and the team officers see. The window groups its options in panels of labelled dropdowns: the
