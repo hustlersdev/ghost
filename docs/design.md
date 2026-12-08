@@ -917,11 +917,11 @@ chat themselves while GHOST reads the result and checks it used the right range.
 current roll with whose turn it is, the history of the game and the group chat.
 
 A lobby is one of two kinds, chosen when it opens. In a pot game the host sets the minimum buy-in, and every
-player commits by trading that much gold to the host. The host's GHOST sees each finished trade and announces it
-in group chat with the pot so far, and the game cannot start until everyone in the lobby has bought in. Before the
-start, any player can raise above the highest amount paid so far. A raise opens a further pot on top of the
-first, and each of the other players either calls it, trading the difference to the host, or stays at what they
-paid. All the gold sits with the host whatever the pots. A pot holds what each player paid between its level and
+player commits by trading that much gold to the host, and the game cannot start until everyone in the lobby has
+bought in. Before the start, any player can raise above the highest amount paid so far, either with the Raise
+button or simply by trading the host more than the buy-in. A raise opens a further pot on top of the first, GHOST
+announces the new side pot in group chat with what the others need to call, and each of the other players either
+calls it, trading the difference to the host, or stays at what they paid. All the gold sits with the host whatever the pots. A pot holds what each player paid between its level and
 the one below, so a 5 gold buy-in with one raise to 10 makes a main pot of 5 from everyone and a side pot of 5
 from each player who reached 10.
 
@@ -934,11 +934,19 @@ same lobby starts back at the buy-in.
 A 1v1 lobby has two seats and a bet fixed when it opens. It locks itself once both seats are taken, and at the
 end the loser trades the bet straight to the winner, with no gold held by the host.
 
+Every trade of gold between the host and a player in a lobby is announced in group chat as it completes, in the
+way loot addons such as Gargul announce traded items, so the whole group can see each buy-in, call, payout and
+refund go through. The host's GHOST watches its own trade window to see them, and these announcements go out
+whether or not the lobby itself was announced. The host's own stake is announced too, as a stake with no trade.
+
 The host runs the lobby. Locking it stops new players joining, while anyone can still watch, and is announced in
 chat. The host can remove a player before the game starts, which is announced too, and a player removed after
 buying in is listed as owed their gold back until the host marks it returned. The host can also close the lobby,
-either early, which announces that the host closed it and lists the buy-ins going back, or after the game, which
-announces that the game is over and the lobby closed. A player who has bought in leaves only through the host.
+either early or after the game, which announces that the game is over and the lobby closed. Closing early while
+the host still holds other players' gold posts in guild chat how much each of them is owed, so the debt stays on
+record after the group breaks up, and a host outside a guild posts it in group chat instead. The closed lobby
+stays in the list showing the gold still owed until the host has traded every amount back, and GHOST announces
+when the refunds are done. A player who has bought in leaves only through the host.
 
 ## Discord
 
