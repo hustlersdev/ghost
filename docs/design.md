@@ -809,9 +809,22 @@ the guild is marked as gone. The addon learns of these changes from the game's o
 of GHOST that is online records and shares. A change made while nobody with GHOST was online still shows up,
 because the addon compares the roster at the next login, but the record cannot say who made it.
 
-A seventh tab, Applicants, is shown greyed out and does nothing yet. It waits for a later looking-for-guild tool that
-would let unguilded players, or players in other guilds, find the guild and apply, which version one does not
-include. The tabs are a shade lighter than the page behind them so they read as tabs.
+A seventh tab, Looking for guild, lists players outside any guild who run GHOST and have listed themselves as
+looking for one. A player with no guild finds a Profile in their settings with the same characters table guild
+members have, where they mark their main, the roles they will play on each character and each one's main spec.
+Under it they turn on Looking for guild and pick the nights they can raid, their raid hours in server time, the
+pace they want, what interests them (raiding, PvP, crafting or a social guild) and a short note. Beside the form
+the listing appears exactly as a recruiter will see it, and the no-guild Overview shows whether the player is
+listed with a button to edit the listing.
+
+Each listing reaches recruiters through an addon message on a hidden chat channel that every copy of GHOST joins,
+so it only travels within one realm and faction, and it has to be checked in game that the Forever client allows
+addon messages on a custom channel. A listing is off until the player turns it on, ends on its own when the player
+joins a guild, and drops out of recruiters' lists when the player has not been seen for a week. On the Officers
+page each listed player is a card with their main, roles, alts, raid nights and hours, interests, pace and note,
+and a line showing which of the guild's own raid nights they can make. Players who fit a raid night come first.
+An officer can whisper any of them and send a guild invite to one who is online. Applying to a guild from the
+player's side is still left for later. The tabs are a shade lighter than the page behind them so they read as tabs.
 
 The recruitment message lives on the Officers page beside the trial list. An officer can post the message to
 Trade, Looking for group, General and any number of custom channels the guild uses, added or removed with plus
@@ -1152,8 +1165,8 @@ in the real client by the owner.
 ## Not in version one
 
 Version one leaves out a website, other WoW clients, alliances between guilds, mirroring into the game's own
-calendar, sorting or moving bank items, seasonal events, and a looking-for-guild tool for players outside the
-guild to find it and apply. If something isn't described above, it isn't in.
+calendar, sorting or moving bank items, seasonal events, and a way for a player outside the guild to apply to it
+(players can list themselves as looking for a guild, but the guild makes the first move). If something isn't described above, it isn't in.
 
 ## Build order
 

@@ -513,6 +513,10 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .navsp{flex:1}
 .otab.dis{opacity:.4;cursor:default;filter:grayscale(1)}.otab.dis:hover{color:var(--gold)}
 .recg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;padding:12px;align-items:start}.recg .crq{margin:0}
+.dpk{display:inline-flex;margin:0}
+.srow .pchk+.pchk{margin-left:10px}
+.dpk .opt{padding:3px 7px!important}
+.pfg .crq{margin:0}
 .cal .day.pk{cursor:pointer}
 .cal .day.pk:not(.sel):hover{background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.035)),linear-gradient(165deg,var(--day1),var(--day2))}
 .cal .day.pk.today:not(.sel):hover{background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.035)),linear-gradient(165deg,var(--today1),var(--today2))}
@@ -1311,7 +1315,7 @@ const MISSE = {Thornwick:['Hands'], Grusk:['Back','Feet'], Oddleif:['Wrists']};
 const ENCHR = {Back:['Enchant Cloak - Lesser Agility',['Kaelis','Nyssa']], Chest:['Enchant Chest - Greater Stats',['Kaelis','Nyssa']], Wrists:['Enchant Bracer - Superior Strength',['Kaelis']],
   Hands:['Enchant Gloves - Greater Agility',['Kaelis']], Feet:['Enchant Boots - Minor Speed',['Kaelis','Nyssa']], 'Main hand':['Enchant Weapon - Crusader',['Kaelis','Nyssa']]};
 const ENCHSRC = {Head:'Arcanum &middot; Zandalar Tribe', Legs:'Arcanum &middot; Zandalar Tribe', Shoulders:'Signet &middot; Zandalar Tribe'};
-const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']};
+const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith'], Zarvok:['Zarlin','Zarvokk']};
 byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
 // Section sizes the player has dragged, by section. Empty means every section is at its default size.
@@ -1407,7 +1411,7 @@ const RLEN = {'2 weeks':[0, 14], '1 month':[1, 0], '2 months':[2, 0], '3 months'
 const repEnd = (from, len) => { const t = new Date(2026, 11, from); t.setMonth(t.getMonth() + RLEN[len][0]); t.setDate(t.getDate() + RLEN[len][1] - 1); return Math.round((t - new Date(2026, 11, 0)) / 864e5); };
 const seeNote = a => a.who === S.who || S.officer || a.vis === 'Guild';
 // A profile is one player's characters, found as each logs in with GHOST, plus their Discord name.
-const ALTI = {Brakkadin:{c:'Paladin', l:60, p:'Mining'}, Vexie:{c:'Mage', l:42, p:'Tailoring, Enchanting'}, Vexmoon:{c:'Druid', l:60, p:'Herbalism, Alchemy'}, Kaelith:{c:'Priest', l:55, p:'First Aid'}};
+const ALTI = {Brakkadin:{c:'Paladin', l:60, p:'Mining'}, Vexie:{c:'Mage', l:42, p:'Tailoring, Enchanting'}, Vexmoon:{c:'Druid', l:60, p:'Herbalism, Alchemy'}, Kaelith:{c:'Priest', l:55, p:'First Aid'}, Zarlin:{c:'Priest', l:60, p:'Herbalism, Alchemy'}, Zarvokk:{c:'Warrior', l:34, p:'Mining, Blacksmithing'}};
 const chars = () => [S.who].concat(ALTS[S.who] || []);
 const pmain = () => S.pmain[S.who] || S.who;
 // Each character lists the roles the player will play on it. A class with one role has it fixed, and a class with
@@ -1430,6 +1434,43 @@ function charTable(ctx) {
       return `<tr><td><span class="cb rad ${n === pmain() ? 'on' : ''}" data-act="cmain" data-arg="${n}" title="${n === pmain() ? 'Main' : 'Make main'}"></span></td><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}<div class="dim cpr">${c.p}</div></td><td>${c.c} <span class="dim">${c.l}</span></td><td>${rsel(n)}</td><td><select class="csp" data-cspec="${n}">${SPECS[c.c].map(x => `<option ${cspec(n) === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`; }).join('')
     + `</table>`;
 }
+// A player outside a guild can list themselves as looking for one. The listing carries their characters, the main
+// spec and roles on each, the nights and hours they can raid, what they want from a guild and a short note, and
+// every recruiting guild running GHOST on the same realm and faction sees it on its Officers page. The no-guild
+// player in this mockup is Zarvok, so his listing is built from the same profile the no-guild view edits.
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const LFGT = ['5 PM','6 PM','7 PM','8 PM','9 PM','10 PM'], LFGU = ['9 PM','10 PM','11 PM','Midnight','1 AM'];
+Object.assign(PREF, {lfg:false, lfgFrom:'8 PM', lfgTo:'11 PM', lfgPace:'Semi-hardcore', lfgRaid:true, lfgPvp:false, lfgCraft:true, lfgSocial:false});
+Object.assign(S, {lfgDays:[2,4], lfgNote:'', lfgInv:{}});
+const LFGP = [
+  {n:'Ashveil', c:'Priest', l:60, spec:'Holy', roles:['Healer'], alts:[['Ashblade','Rogue',60],['Veilmend','Shaman',38]], days:[2,4], from:'8 PM', to:'11 PM', want:['Raiding'], pace:'Semi-hardcore', note:'MC and BWL clears', seen:'Online'},
+  {n:'Torgrim', c:'Warrior', l:58, spec:'Protection', roles:['Tank','Damage'], alts:[], days:[1,2,4], from:'7 PM', to:'10 PM', want:['Raiding','PvP'], pace:'Casual', note:'', seen:'2h ago'},
+  {n:'Lunessa', c:'Druid', l:60, spec:'Restoration', roles:['Healer','Damage'], alts:[['Lunarra','Hunter',52]], days:[0,6], from:'5 PM', to:'9 PM', want:['Raiding','Crafting','Social'], pace:'Casual', note:'Weekends only', seen:'1 day ago'},
+];
+const lfgMe = () => { const n = 'Zarvok', main = S.pmain[n] || n, c = cinfo(main);
+  return {n:main, c:c.c, l:c.l, spec:cspec(main), roles:croles(main), alts:[n].concat(ALTS[n]).filter(x => x !== main).map(x => [x, cinfo(x).c, cinfo(x).l]),
+    days:S.lfgDays.slice().sort(), from:PREF.lfgFrom, to:PREF.lfgTo, want:[PREF.lfgRaid && 'Raiding', PREF.lfgPvp && 'PvP', PREF.lfgCraft && 'Crafting', PREF.lfgSocial && 'Social'].filter(Boolean), pace:PREF.lfgPace, note:S.lfgNote, seen:'Online'}; };
+const lfgList = () => (PREF.lfg ? [lfgMe()] : []).concat(LFGP);
+// The guild's raid nights come from its teams, so a recruiter sees at a glance which listed players can make them.
+const gNights = () => [...new Set(TEAMS.flatMap(t => t.nights.map(x => x.w)))];
+function lfgCard(p, ofc) {
+  const fit = p.days.filter(d => gNights().includes(d));
+  return `<div class="crq"><div class="crh"><span class="cri" style="color:${CC[p.c]}">${p.n}</span><span class="${p.seen === 'Online' ? 'good' : 'dim'}" style="margin-left:auto">${p.seen}</span></div><div class="crb">`
+    + kvl('Main', `${p.l} ${p.spec} <span style="color:${CC[p.c]}">${p.c}</span>`) + kvl('Roles', p.roles.join(' &middot; '))
+    + kvl('Alts', p.alts.length ? p.alts.map(a => `<span style="color:${CC[a[1]]}">${a[0]}</span> <span class="dim">${a[2]}</span>`).join(', ') : '<span class="dim">None</span>')
+    + kvl('Raid nights', p.days.length ? `${p.days.map(d => DAYS[d]).join(', ')} <span class="dim">&middot; ${p.from}&ndash;${p.to}</span>` : '<span class="dim">Not set</span>')
+    + kvl('Interested in', p.want.join(' &middot; ') || '<span class="dim">Not given</span>') + kvl('Pace', p.pace)
+    + (p.note ? kvl('Note', `"${p.note}"`) : '')
+    + (ofc ? kvl('Fits', fit.length ? `<span class="good">${fit.map(d => DAYS[d]).join(', ')}</span>` : '<span class="dim">No raid night</span>')
+      + `<div class="row2 cra">${S.lfgInv[p.n] ? '<span class="gold">Invited</span>' : `<button class="btn sm ofc" data-act="lfginv" data-arg="${p.n}" ${p.seen === 'Online' ? 'title="Guild invite"' : 'disabled title="Offline"'}>Invite</button>`}<button class="btn sm" data-act="whisper" data-arg="${p.n}">Whisper</button></div>` : '')
+    + `</div></div>`;
+}
+const lfgForm = () => ck('lfg', 'Looking for guild', 'GHOST guilds &middot; same realm and faction')
+  + row('Raid nights', `<span class="seg tl dpk">${DAYS.map((d, i) => `<button class="opt ${S.lfgDays.includes(i) ? 'on' : ''}" data-act="lfgday" data-arg="${i}">${d}</button>`).join('')}</span>`)
+  + row('Raid hours', `<select data-pref="lfgFrom" style="width:84px">${LFGT.map(o => `<option ${PREF.lfgFrom === o ? 'selected' : ''}>${o}</option>`).join('')}</select> &ndash; <select data-pref="lfgTo" style="width:96px">${LFGU.map(o => `<option ${PREF.lfgTo === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, 'Server time')
+  + sel('lfgPace', ['Casual','Semi-hardcore','Hardcore'], 'Pace')
+  + row('Interested in', [['lfgRaid','Raiding'],['lfgPvp','PvP'],['lfgCraft','Crafting'],['lfgSocial','Social']].map(x => `<label class="pchk" data-act="pref" data-arg="${x[0]}"><span class="cb ${PREF[x[0]] ? 'on' : ''}"></span>${x[1]}</label>`).join(''))
+  + row('Note', `<input data-lfgnote="1" maxlength="60" value="${S.lfgNote}" placeholder="Short note" style="width:220px">`, 'Shown to recruiters');
 const mainSel = () => chars().length > 1 ? row('Main', `<select data-pmain="1">${chars().map(n => `<option ${pmain() === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`, 'Alts count toward the main') : '';
 const discRows = () => { const m = byName(S.who), off = PREF.discord === 'Nobody';
   return (off ? '' : row('Discord name', `<input data-dtag="1" value="${m.d ? '@' + m.d : ''}" placeholder="@name" style="width:150px">`, 'Bot DMs to confirm'))
@@ -1623,7 +1664,9 @@ function main() {
       if (S.noguild) { const F = [['Calendar', 'Raid nights &middot; answers &middot; Discord'], ['Teams', 'Rosters &middot; roles &middot; buffs'], ['Loot', 'Roll window &middot; history &middot; rules'], ['Crafting', 'Recipes &middot; requests'],
           ['Bank', 'Contents &middot; requests &middot; log'], ['Scratchpad', 'Raid drawings &middot; pinned notes'], ['Layers', 'Guild layer swaps'], ['Games', 'Deathroll &middot; party lobbies']];
         const box = (t, right, body, cls) => `<div class="panel ovp ${cls || ''}"><div class="gh ovh"><span>${t}</span>${right || ''}</div><div class="rows">${body}</div></div>`;
-        return `<div class="ovw"><div class="ovc">` + box('GHOST', '<span class="dim">Guild tools</span>', `<p class="motd">No guild &middot; guild pages wait</p>` + F.map(f => kvl(f[0], f[1])).join(''), 'grow') + `</div><div class="ovc">`
+        return `<div class="ovw"><div class="ovc">` + box('GHOST', '<span class="dim">Guild tools</span>', `<p class="motd">No guild &middot; guild pages wait</p>` + F.map(f => kvl(f[0], f[1])).join(''), 'grow')
+          + box('Looking for guild', PREF.lfg ? '<span class="good">Listed</span>' : '<span class="dim">Off</span>', (PREF.lfg ? kvl('Raid nights', S.lfgDays.slice().sort().map(d => DAYS[d]).join(', ') + ` <span class="dim">&middot; ${PREF.lfgFrom}&ndash;${PREF.lfgTo}</span>`) : '<p class="dim">GHOST guilds &middot; same realm</p>')
+            + `<div class="row2"><button class="btn" data-act="lfgprof">${PREF.lfg ? 'Edit listing' : 'Set up listing'}</button></div>`) + `</div><div class="ovc">`
           + box('Guild run', '<span class="good">In raid</span>', kvl('Guild', 'Hustlers') + kvl('Raid', 'Molten Core &middot; Night Shift') + kvl('Loot master', nm('Brakka')) + kvl('Rule', 'MS &gt; OS +1')
             + kvl('Roll window', 'Each drop') + kvl('Guild data', '<span class="good">None kept</span>') + `<p class="dim">Rolls only &middot; dropped on leaving group</p>`)
           + box('Games', '', kvl('Deathroll', 'Party lobbies &middot; bets') + `<div class="row2"><button class="btn" data-act="page" data-arg="Games">Games</button><button class="btn" data-act="drwin">/dr</button></div>`, 'grow') + `</div></div>`; }
@@ -1857,12 +1900,12 @@ function main() {
     Officers() {
       // Applicants waits for a later looking-for-guild tool that reaches players outside the guild, so its tab is
       // shown greyed out and does nothing yet.
-      const cats = ['Dashboard','Guild log','Membership','Trials','Recruitment','Recommended'], c = cats.includes(S.osel) ? S.osel : 'Dashboard';
+      const cats = ['Dashboard','Guild log','Membership','Trials','Recruitment','Recommended','Looking for guild'], c = cats.includes(S.osel) ? S.osel : 'Dashboard';
       const tr = trials(), aq = reviewQ(), bq = BREQ.filter(q => q.st === 'Pending'), ba = BREQ.filter(q => q.st === 'Approved'), fq = Object.keys(S.fill).filter(id => S.fill[id].state === 'asked');
       const tdue = tr.filter(m => trialOf(m.n).st === 'Declined' || trialOf(m.n).review <= 7);
       const waiting = tdue.length + REC.length + aq.length + bq.length + ba.length + fq.length;
-      const cnt = {Dashboard:waiting, 'Guild log':glog().length, Membership:MEMLOG.length, Trials:tr.length, Recommended:REC.length}, tip = {Dashboard:'Everything waiting', 'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
-      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}<button class="otab dis" disabled title="Later &middot; looking-for-guild tool">Applicants</button></div>`;
+      const cnt = {Dashboard:waiting, 'Guild log':glog().length, Membership:MEMLOG.length, Trials:tr.length, Recommended:REC.length, 'Looking for guild':lfgList().length}, tip = {'Looking for guild':'GHOST players without a guild &middot; same realm', Dashboard:'Everything waiting', 'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
+      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}</div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       const B = {
         // The guild log joins every team's audit log with guild-wide events into one list, newest first.
@@ -1929,11 +1972,14 @@ function main() {
             + kv('Recommended by', nm(r.by))
             + `<div class="row2 cra"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite as trial</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></div></div></div>`).join('') + `</div>`
             : '<p class="dim pad">No recommendations</p>'; },
+        // Players who can make one of the guild's raid nights come first.
+        'Looking for guild': () => { const L = lfgList().map(p => [p, p.days.filter(d => gNights().includes(d)).length]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+          return L.length ? `<div class="recg">${L.map(p => lfgCard(p, true)).join('')}</div>` : '<p class="dim pad">Nobody listed</p>'; },
       };
       return `<div class="ofp">${tabs}<div class="tmain tcol">${['Dashboard','Guild log','Membership'].includes(c) ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Settings() {
-      const cats = S.noguild ? ['General','Appearance','Key bindings'] : SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
+      const cats = S.noguild ? ['Profile','General','Appearance','Key bindings'] : SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
       const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b></button>`).join('');
       const kb = (l, k, tip) => row(l, `<span class="chip">${k || 'Not set'}</span>`, tip);
       const B = {
@@ -1967,6 +2013,10 @@ function main() {
         'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST', 'J', PREF.gwFirst ? 'Game guild window first' : 'In place of the game guild window') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">Set in the game's Key Bindings menu &middot; GHOST section</p>`,
         // The profile is account-wide: every character the player logs in with GHOST, their Discord name and when they are away.
         'Profile': () => { const mine = S.away.filter(a => a.who === S.who);
+          // Outside a guild the profile is the player's listing: characters on the left with the looking-for-guild
+          // settings under them, and on the right the listing exactly as a recruiting guild sees it.
+          if (S.noguild) return `<div class="pfg"><div>` + panel('Characters', charTable('prof') + `<p class="dim">Added at login &middot; shown when listed</p>`) + panel('Looking for guild', lfgForm()) + `</div><div>`
+            + panel('Listing', PREF.lfg ? `<p class="good">Listed &middot; GHOST guilds</p>` + lfgCard(lfgMe()) : '<p class="dim">Not listed</p>') + `</div></div>`;
           // The characters take the wide column from the top, and Discord and away sit in a narrow column beside them.
           return `<div class="pfg"><div>` + panel('Characters', charTable('prof') + `<p class="dim">Added at login &middot; synced to guild</p>`) + `</div><div>`
             + panel('Discord', discRows())
@@ -2741,6 +2791,9 @@ document.addEventListener('click', ev => {
     S.pending++; }
   else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', debtDays:'1 week', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40});
     delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
+  else if (a === 'lfgday') { const d = +v, i = S.lfgDays.indexOf(d); if (i < 0) S.lfgDays.push(d); else S.lfgDays.splice(i, 1); }
+  else if (a === 'lfgprof') { S.page = 'Settings'; S.setcat = 'Profile'; }
+  else if (a === 'lfginv') { S.lfgInv[v] = 1; S.toast = `Guild invite &middot; ${v}`; }
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
   else if (a === 'fillwd') { delete S.fill[S.side.id]; S.pending++; }
@@ -3017,6 +3070,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.pmain) { S.pmain[S.who] = t.value; render(); return; }
   if (t.dataset.tsz) { S.tsz = +t.value; render(); return; }
   if (t.dataset.cspec) { S.cspec[t.dataset.cspec] = t.value; render(); return; }
+  if (t.dataset.lfgnote) { S.lfgNote = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }
   if (t.dataset.orh) { const o = S.oroles[+t.dataset.orh]; o.h = t.value; GL.unshift(['Dec 5', 'rank', `${o.n} &middot; ${t.value} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.sel === 'lr' && S.gsetup != null) { S.lr = t.value; return; }
