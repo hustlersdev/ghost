@@ -82,6 +82,10 @@ the current `C_` function families, the current tooltip and settings systems, an
 values during combat. GHOST is designed for that client, not for the original 2006 one, and its first build task
 is a `/ghost probe` command that measures each assumption below in game before anything depends on it.
 
+The owner read the client's build in game on 2026-12-08 with `/run print(GetBuildInfo())`, which printed
+`1.60.1 71309 Dec 4 2026 16001`, so the TOC declares `## Interface: 16001`. The same line in a later patch shows
+whether that number has moved. `/dump` printed nothing on that client, so checks typed by hand use `/run print(...)`.
+
 Several actions need a real click from the player, because the game refuses them from a timer or an event. Raid
 invites, guild invites, rank changes, posts to public channels and messages in guild chat all happen on a click,
 so Invite Going sends one batch per click (a party first, then the raid) and the welcome for a new member is a
