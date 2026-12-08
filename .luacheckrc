@@ -1,0 +1,83 @@
+-- Luacheck settings for GHOST. The game runs Lua 5.1, so that is the standard library allowed everywhere, and
+-- every game global the addon touches is listed by name below. Listing them means a misspelt API name or a
+-- forgotten `local` shows up as an error instead of a silent nil in game.
+
+std = "lua51"
+max_line_length = 120
+
+-- Every GHOST file starts with `local ADDON, ns = ...` whether it needs the name or not, methods take self by
+-- convention even when they ignore it, and frame scripts often name their own self inside a method.
+ignore = { "211/ADDON", "212/self", "432/self" }
+
+-- The bundled libraries are other people's code, kept exactly as released, and the reference clone is not part
+-- of the repository at all. The CI actions install Lua and LuaRocks into .lua and .luarocks in the checkout.
+exclude_files = {
+    "addon/GHOST/Libs/",
+    "reference/",
+    ".lua/",
+    ".luarocks/",
+    "lua_modules/",
+}
+
+-- These are the game's functions, tables and constants that the addon reads. When a file starts using a new
+-- one, it is added here on purpose rather than allowed wholesale.
+local wow_read_globals = {
+    -- Libraries loaded before the addon's own files
+    "LibStub",
+
+    -- Lua helpers the game adds to the global table
+    "strtrim", "strsplit", "tinsert", "wipe", "time", "date",
+
+    -- Error handling and secret values
+    "geterrorhandler", "issecretvalue",
+
+    -- Time and timers
+    "GetTime", "GetServerTime", "C_Timer",
+
+    -- Frames, templates and the interface
+    "CreateFrame", "UIParent", "Minimap", "GameTooltip", "UISpecialFrames", "DEFAULT_CHAT_FRAME",
+    "PanelTemplates_TabResize", "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab",
+    "SetPortraitToTexture", "GetCursorPosition", "PlaySound", "SOUNDKIT",
+    "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView", "CreateDataProvider",
+    "C_XMLUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "CLOSE",
+
+    -- Events and addon metadata
+    "C_EventUtils", "C_AddOns", "GetAddOnMetadata",
+
+    -- Addon messages and encounters
+    "C_ChatInfo", "IsEncounterInProgress",
+
+    -- The player and their character
+    "UnitFullName", "UnitClass", "UnitLevel", "GetNormalizedRealmName",
+    "GetInventoryItemLink", "GetAverageItemLevel", "GetDetailedItemLevelInfo", "C_Item",
+    "GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo",
+
+    -- The guild
+    "IsInGuild", "GetGuildInfo", "GetNumGuildMembers", "GetGuildRosterInfo", "GetGuildRosterLastOnline",
+    "GuildRoster", "C_GuildInfo", "CanViewOfficerNote",
+}
+
+files["addon/GHOST/"] = {
+    -- The addon defines its saved variables, its slash command and the GHOST global that /run and the tests use.
+    globals = { "GHOSTDB", "GHOSTCharDB", "GHOST", "SLASH_GHOST1", "SlashCmdList" },
+    read_globals = wow_read_globals,
+}
+
+-- The probe is a throwaway addon for checks in game, so it gets its own short list instead of the addon's, and
+-- its long diagnostic lines are allowed.
+files["tools/probe/"] = {
+    max_line_length = false,
+    globals = { "GHOSTProbeDB", "SLASH_GHOSTPROBE1", "SlashCmdList" },
+    read_globals = {
+        "strsplit", "strtrim", "wipe", "time", "date", "debugprofilestop", "issecretvalue",
+        "Enum", "LoggingCombat", "C_ChatInfo", "C_RestrictedActions", "C_Map", "C_Timer", "C_AddOns",
+        "CreateFrame", "UIParent", "DEFAULT_CHAT_FRAME", "GetServerTime", "GetBuildInfo", "GetAddOnInfo",
+        "IsInGuild", "IsEncounterInProgress", "GetNumGuildBankTabs", "UnitName", "UnitGUID",
+        "IsInRaid", "IsInInstance", "IsInGroup", "InCombatLockdown",
+    },
+}
+
+-- The specs run under busted, and the stub builds a game environment out of the standard library by hand.
+files["tests/"] = {
+    std = "+busted",
+}

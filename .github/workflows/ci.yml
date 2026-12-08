@@ -1,0 +1,57 @@
+# Lints the Lua code with luacheck and runs the busted specs under LuaJIT 2.1, the same tools a contributor
+# uses locally through tests/run.ps1. Third-party actions are pinned to full commit SHAs, with the tag each SHA
+# was taken from in the comment beside it, so a moved tag cannot change what runs here.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: "luajit-2.1"
+
+      - uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6.1.1
+        with:
+          luaRocksVersion: "3.13.0"
+
+      # Each dependency is installed at the version the local toolchain was checked with before luacheck and
+      # busted themselves, so a new release of a dependency cannot slip into CI unreviewed.
+      - name: Install luacheck and busted
+        run: |
+          luarocks install argparse 0.7.2-1
+          luarocks install luafilesystem 1.9.0-1
+          luarocks install luacheck 1.2.0-1
+          luarocks install lua_cliargs 3.0.2-1
+          luarocks install luasystem 0.7.1-1
+          luarocks install dkjson 2.11-1
+          luarocks install say 1.4.1-3
+          luarocks install luassert 1.9.0-1
+          luarocks install lua-term 0.8-1
+          luarocks install penlight 1.15.0-1
+          luarocks install mediator_lua 1.1.2-0
+          luarocks install busted 2.3.0-1
+
+      - name: Lint
+        run: luacheck .
+
+      - name: Specs
+        run: busted --config-file=tests/.busted -o utfTerminal
