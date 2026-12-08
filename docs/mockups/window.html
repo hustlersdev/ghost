@@ -229,7 +229,7 @@ button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 /* Option panels flow down two columns like the game's Interface options, so short panels leave no gaps. */
 .sgrid{columns:2;column-gap:10px;padding:10px 12px}
 .pfg{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:10px;padding:10px 12px;align-items:start}.pfg>div>*{margin:0 0 10px}
-.ctab{width:100%}.ctab td{vertical-align:middle}.ctab td:nth-child(2){white-space:normal}.cpr{font-size:calc(12px * var(--ts));line-height:1.2}.pfg>div:last-child input,.pfg>div:last-child select{width:120px!important;max-width:120px}.ctab .cb.rad{border-radius:50%;cursor:pointer}.msel{position:relative;display:inline-block}.csp{width:100px}.ctab th,.ctab td{padding-left:6px;padding-right:6px}.msb{width:128px;justify-content:space-between;overflow:hidden;white-space:nowrap}
+.sth{cursor:pointer;user-select:none;white-space:nowrap}.sth:hover{color:#fff}.sth{position:relative;padding-right:15px!important}.sth .ar{position:absolute;right:2px;top:50%;transform:translateY(-50%);font-size:calc(10px * var(--ts));color:var(--gold)}.sth .ar sub{font-size:calc(9px * var(--ts));margin-left:1px}.ctab{width:100%}.ctab td{vertical-align:middle}.ctab td:nth-child(2){white-space:normal}.cpr{font-size:calc(12px * var(--ts));line-height:1.2}.pfg>div:last-child input,.pfg>div:last-child select{width:120px!important;max-width:120px}.ctab .cb.rad{border-radius:50%;cursor:pointer}.msel{position:relative;display:inline-block}.csp{width:100px}.ctab th,.ctab td{padding-left:6px;padding-right:6px}.msb{width:128px;justify-content:space-between;overflow:hidden;white-space:nowrap}
 .mopts{position:absolute;z-index:20;left:0;top:100%;margin-top:2px;min-width:120px;padding:4px 8px;background:#15120d;border:1px solid #000;box-shadow:0 0 0 1px var(--metal),0 4px 10px rgba(0,0,0,.6)}.mopts .pchk{display:flex;margin:3px 0;white-space:nowrap}.sgrid>*{break-inside:avoid;margin:0 0 10px}
 .panel{background:rgba(0,0,0,.25);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
 .panel .gh{padding:4px 10px;font-size:calc(13.5px * var(--ts));color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-bottom:1px solid #000}
@@ -471,6 +471,7 @@ table.fixed{table-layout:fixed}table.fixed td{overflow:hidden;text-overflow:elli
 .lr.pick{cursor:pointer}.lr.pick:hover{background:var(--hov)}
 select:disabled{opacity:.5;cursor:not-allowed}
 .rost{display:flex;flex-direction:column;height:100%}
+.rost td.tms{white-space:normal;min-width:110px;max-width:150px}
 .tmain.recs{flex:none;overflow:auto!important;background:var(--bg2) var(--tex);border-top:1px solid #000}
 .dlg.rec{width:440px}.dlg.rec .srow{grid-template-columns:1fr 200px}.dlg.rec input,.dlg.rec select{width:100%}
 .ckline{display:flex;gap:22px;padding:8px 4px}.ckin{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
@@ -602,7 +603,7 @@ const TEAMS = [
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
-  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, cspec:{Vexie:'Frost', Vexmoon:'Restoration', Brakkadin:'Protection'}, dnew:null, dwait:false,
+  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, rsort:[], croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, cspec:{Vexie:'Frost', Vexmoon:'Restoration', Brakkadin:'Protection'}, dnew:null, dwait:false,
   af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
   away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:89, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
     {id:3, who:'Oddleif', from:18, to:20, rep:'None', days:[], note:'Moving house', vis:'Officers'}, {id:4, who:'Grusk', from:22, to:27, rep:'None', days:[], note:'Holidays', vis:'Guild'}], gsetup:null, eui:false, cch:['HustlersLFM'], pv:{},
@@ -1306,6 +1307,12 @@ const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts
 const panel = (title, body) => `<div class="panel"><div class="gh">${title}</div><div class="rows">${body}</div></div>`;
 const PTS = {Present:10, Late:5, Bench:10, 'Known Out':0, Absent:-5};
 const RANKS = ['Guild Master','Officer','Team leader','Raider','Member','Trial'];
+// Each Roster column's header text and the value it sorts by. Rank follows the guild's rank order, Last online puts
+// those online first, and a member on no team sorts after everyone on one.
+const RSK = {name:{t:'Name', v:m => m.n}, class:{t:'Class', v:m => m.c}, role:{t:'Main role', v:m => ['Tank','Healer','Damage'].indexOf(RN[ROLE[m.n]])},
+  os:{t:'Off spec', v:m => osOf(m.n) === 'N/A' ? 'zz' : osOf(m.n)}, rank:{t:'Rank', v:m => RANKS.includes(m.r) ? RANKS.indexOf(m.r) : 99}, level:{t:'Level', v:m => m.l}, gear:{t:'Gear', v:m => m.il},
+  teams:{t:'Teams', v:m => m.t.join(', ') || '~'}, att:{t:'Att.', v:m => m.t.length ? attOf(m).pct : -1}, pts:{t:'Pts', v:m => m.t.length ? pts(m) : -1},
+  discord:{t:'Discord', v:m => m.d ? 0 : 1}, ghost:{t:'GHOST', v:m => m.g ? 0 : 1}, last:{t:'Last online', v:m => m.on ? 0 : parseInt(m.last) || 0.5}};
 // Each row lists who may do one thing, by guild rank. A one-item row is a heading.
 const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move nights',1,1,1,0,0,0],['Fill-in requests',1,1,1,0,0,0],['Fix attendance',1,1,1,0,0,0],['Absence reasons',1,1,1,0,0,0],
   ['Teams'],['Create teams',1,1,0,0,0,0],
@@ -1398,7 +1405,7 @@ function charTable(ctx) {
       + (S.crolo === ctx + ':' + n ? `<span class="mopts">${all.map(r => `<label class="pchk" data-act="crole" data-arg="${n}|${r}"><span class="cb ${on.includes(r) ? 'on' : ''}"></span>${r}</label>`).join('')}</span>` : '') + `</span>`; };
   // Professions sit under each name and the level beside the class, which keeps the table narrow enough for the
   // roles and spec dropdowns.
-  return `<table class="prev ctab"><tr><th title="Alts count toward the main">Main</th><th>Character</th><th>Class</th><th>Roles</th><th title="Main spec &middot; loot rules">Spec</th></tr>`
+  return `<table class="prev ctab"><tr><th title="Alts count toward the main">Main</th><th>Character</th><th>Class</th><th>Roles</th><th title="Main spec loot rules">Main spec</th></tr>`
     + chars().map(n => { const c = cinfo(n);
       return `<tr><td><span class="cb rad ${n === pmain() ? 'on' : ''}" data-act="cmain" data-arg="${n}" title="${n === pmain() ? 'Main' : 'Make main'}"></span></td><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}<div class="dim cpr">${c.p}</div></td><td>${c.c} <span class="dim">${c.l}</span></td><td>${rsel(n)}</td><td><select class="csp" data-cspec="${n}">${SPECS[c.c].map(x => `<option ${cspec(n) === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`; }).join('')
     + `</table>`;
@@ -1622,6 +1629,12 @@ function main() {
     },
     Roster() {
       const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t.includes(S.rt)));
+      // Sorts stack in the order their headers were clicked: the first is the main order, and each later one only
+      // breaks ties left by those before it. A header cycles through ascending, descending and off.
+      if (S.rsort.length) rows.sort((a, b) => { for (const x of S.rsort) { const va = RSK[x.k].v(a), vb = RSK[x.k].v(b);
+        const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb)); if (c) return c * x.d; } return 0; });
+      const th = (k, cls, tip) => { const i = S.rsort.findIndex(x => x.k === k), x = S.rsort[i];
+        return `<th class="sth ${cls || ''}" data-act="rsort" data-arg="${k}" title="${tip ? tip + ' &middot; ' : ''}${x ? (x.d > 0 ? 'Ascending' : 'Descending') + (S.rsort.length > 1 ? ' &middot; sort ' + (i + 1) : '') : 'Sort'}">${RSK[k].t}<span class="ar">${x ? (x.d > 0 ? '&#9650;' : '&#9660;') + (S.rsort.length > 1 ? `<sub>${i + 1}</sub>` : '') : ''}</span></th>`; };
       const o = '';
       // A member picks their own role, and an officer can set anyone's; a role an officer set says so in its tooltip.
       const role = m => (m.n === S.who || S.officer) ? `${ri(m.n)}<select class="rsel ${m.n === S.who ? '' : 'hov'}" data-role="${m.n}" title="${ROLEBY[m.n] ? 'Set by ' + ROLEBY[m.n] : m.n === S.who ? 'Own pick' : 'Officers can change'}">${['Tank','Healer','Damage'].map(r => `<option ${RN[ROLE[m.n]] === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`
@@ -1634,10 +1647,10 @@ function main() {
       const recs = S.officer && REC.length ? `<div class="hgrip" data-grip="recs" title="Drag &middot; double-click resets"></div><div class="tmain recs" data-rz="recs" style="height:${rzv('recs')}px"><div class="pad">`
         + sec('Recommendations', REC.length, REC.map(r => `<div class="lr"><span><span style="color:${CC[r.c]}">${r.first} ${r.last}</span> <span class="dim">&middot; ${r.l} ${r.spec} ${r.c}${[r.raid && 'raiding', r.pvp && 'PvP', r.craft && ['crafting'].concat([r.p1, r.p2].filter(x => x !== 'N/A')).join(', ')].filter(Boolean).map(x => ' &middot; ' + x).join('')} &middot; by </span>${nm(r.by)}<span class="dim"> &middot; ${r.when}</span></span>
           <span class="row2" style="margin:0"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></span></div>`).join('')) + `</div></div>` : '';
-      return `<div class="rost"><div class="lst grow"><table><tr><th>Name</th><th title="Tank, healer or damage &middot; own pick or officer">Main role</th><th title="Off-spec role &middot; N/A = none">Off spec</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n" title="Attendance">Att.</th><th class="n" title="Attendance points">Pts</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
+      return `<div class="rost"><div class="lst grow"><table><tr>${th('name')}${th('class')}${th('role', '', 'Tank, healer or damage &middot; own pick or officer')}${th('os', '', 'Off-spec role &middot; N/A = none')}${th('rank')}${th('level', 'n')}${th('gear', 'n')}${th('teams')}${th('att', 'n', 'Attendance')}${th('pts', 'n', 'Attendance points')}${th('discord')}${th('ghost')}${th('last')}</tr>` +
         rows.map(m => `<tr class="row ${m.on ? '' : 'off'} ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
-          <td>${nm(m.n)}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
-          <td>${m.t.join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? attOf(m).pct + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
+          <td>${nm(m.n)}</td><td>${m.c}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
+          <td class="tms">${m.t.join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? attOf(m).pct + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
           <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table></div>${recs}</div>`;
     },
     Teams() {
@@ -2522,6 +2535,8 @@ document.addEventListener('click', ev => {
   if (a === 'crolo') { S.crolo = S.crolo === v ? null : v; render(); return; }
   // A character keeps at least one role, so the last ticked role cannot be cleared.
   if (a === 'crole') { const [n, r] = v.split('|'), on = croles(n); S.croles[n] = on.includes(r) ? (on.length > 1 ? on.filter(x => x !== r) : on) : CROLE[cinfo(n).c].filter(x => x === r || on.includes(x)); render(); return; }
+  if (a === 'rsort') { const i = S.rsort.findIndex(x => x.k === v);
+    if (i < 0) S.rsort.push({k:v, d:1}); else if (S.rsort[i].d > 0) S.rsort[i].d = -1; else S.rsort.splice(i, 1); render(); return; }
   if (a === 'cmain') { S.pmain[S.who] = v; render(); return; }
   if (a === 'mpick') S.mpick = S.mpick == null ? S.cm.y : null;
   else if (a === 'pyr') S.mpick += +v;

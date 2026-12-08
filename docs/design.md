@@ -174,7 +174,7 @@ those characters in a table that fills the wide column from the top, with the Di
 player has marked themselves away in a narrow column beside it. Each row of the table has a tick in its Main
 column for the character that is the player's main, then its name with its professions underneath, its class and
 level, its roles and its spec. The spec is the character's main spec, chosen from its class's specs, and the
-main spec loot rules use it. The roles
+main spec loot rules use it. Its column is headed Main spec. The roles
 are the ones the player is willing to play on that character. A class with only one role, such as a rogue or a
 mage, shows it fixed, and a class with several, such as a druid, paladin, warrior, priest or shaman, has a dropdown
 of checkboxes, so a druid can be down for healing and damage but not tanking. Every character keeps at least one
@@ -644,6 +644,15 @@ and GHOST never writes to them. Class and quality colours never change, because 
 game.
 
 ## The other pages
+
+Every column header on the Roster sorts the list. Clicking a header sorts by that column ascending, a second click
+makes it descending, and a third takes that column out of the sort. Sorts stack in the order their headers were
+clicked rather than replacing each other, so clicking Name, then Class, then Main role sorts by name first and uses
+class and then role only to break ties. A header in the sort shows an arrow pointing up or down beside its title,
+with a small number for its place in the order once more than one column is sorted. The arrow has space kept for
+it in every header, so the columns never move as sorts come and go. Rank sorts in the guild's rank order, Last
+online puts those online first, and members on no team sort after those on one. The Roster also has a Class column
+beside the name.
 
 The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
 level and professions. Clicking a member opens a panel with their name, level, class, rank and when they were last
