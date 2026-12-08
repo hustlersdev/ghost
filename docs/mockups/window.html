@@ -79,12 +79,18 @@ textarea{width:100%;min-height:54px;resize:vertical}
 .day .num{font-size:12.5px}
 .day.today{background:linear-gradient(165deg,#414856,#2a2f3a)}
 .day.today .num{color:var(--acc)}
-.ev{display:block;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;margin-top:2px;padding:1px 5px 2px;font:inherit;font-size:12.5px;line-height:1.3;color:var(--gold);text-shadow:inherit;cursor:pointer;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
-.ev:hover{background:rgba(70,130,230,.28)}
-.ev.sel{color:#fff;background:color-mix(in srgb,var(--acc) 22%,transparent)}
-.ev small{display:block;font-size:11.5px;color:#d0d0d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev .tm{color:#d0d0d0;margin-right:4px}
-.ev.open{color:#fff}
+.ev{display:flex;align-items:center;gap:5px;width:100%;margin-top:1px;padding:0 3px;font:inherit;font-size:12px;line-height:18px;color:#fff;text-shadow:inherit;text-align:left;white-space:nowrap;overflow:hidden;cursor:pointer;background:none;border:0;border-radius:2px}
+.ev:hover{background:rgba(70,130,230,.3)}
+.ev.sel{background:color-mix(in srgb,var(--acc) 26%,transparent)}
+.ev .tm{flex:none;color:#bdbdbd}
+.ev .nm{overflow:hidden;text-overflow:ellipsis}
+.ev.team .nm{color:var(--gold)}
+.ev.sel .nm{color:#fff}
+.bd{flex:none;margin-left:auto;padding:0 5px;font-size:11px;line-height:14px;color:#000;text-shadow:none;background:var(--warn);border-radius:7px}
+.dt{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;border:1px solid #000}
+.dt.d-good{background:var(--good)} .dt.d-gold{background:var(--warn)} .dt.d-dim{background:#8a8a8a} .dt.d-bad{background:var(--bad)} .dt.d-none{background:none;border-color:#8a8a8a}
+.lg{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#cfcfcf}
+.lg .dt{margin-left:6px}
 .more{display:block;width:100%;margin-top:1px;padding:0 5px;font:inherit;font-size:12px;color:#d0d0d0;text-shadow:inherit;text-align:left;background:none;border:0;cursor:pointer}
 .more:hover{color:#fff;text-decoration:underline}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;height:100%}
@@ -124,6 +130,31 @@ label{font-size:13px}
 .tmain{flex:1;min-width:0;overflow:auto}
 .thead{padding:10px 12px 8px}
 .pad{padding:2px 12px 10px}
+.smain{flex:1;min-width:0;display:flex;flex-direction:column}
+.ttl{width:70%;margin-left:-5px;padding:0 4px;font-size:19px;color:var(--gold);background:none;border:1px solid transparent;box-shadow:none}
+.ttl:hover,.ttl:focus{border-color:#6f695b;background:rgba(0,0,0,.4)}
+.tools{display:flex;align-items:center;gap:10px;padding:0 12px 8px;flex-wrap:wrap}
+.tools .seg{margin:0}
+.seg.tl .opt{flex:none;width:auto;padding:4px 11px}
+.seg.tl .opt.on::before{content:none}
+.tools .sw{width:18px;height:18px}
+.sw.on{outline:2px solid #fff;outline-offset:1px}
+.mkb{display:inline-flex;padding:2px;background:none;border:1px solid transparent;border-radius:3px;cursor:pointer}
+.mkb:hover{background:rgba(70,130,230,.22)}
+.mkb.on{background:rgba(255,255,255,.12);border-color:#6f695b}
+.board{flex:1;min-height:0;margin:0 12px 12px;background:#12151a;border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
+.board svg{display:block;width:100%;height:100%;touch-action:none;user-select:none}
+svg.draw[data-edit]{cursor:crosshair}
+svg.draw.erase g[data-i]{cursor:pointer}
+svg.draw.erase g[data-i]:hover{opacity:.45}
+.grp{display:block;width:100%;padding:9px 4px 4px;font:inherit;font-size:13px;color:var(--gold);text-shadow:inherit;text-align:left;background:none;border:0}
+button.grp{cursor:pointer}
+button.grp:hover{color:#fff}
+.pin{position:absolute;z-index:20;width:360px;pointer-events:none}
+.pin svg{display:block;width:100%}
+.pinbar{display:none}
+.pin.move{pointer-events:auto;cursor:move;outline:1px dashed rgba(255,255,255,.6);background:rgba(0,0,0,.25)}
+.pin.move .pinbar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 2px 2px 6px;font-size:12.5px;color:var(--gold);background:rgba(0,0,0,.65)}
 </style>
 </head>
 <body>
@@ -153,6 +184,7 @@ label{font-size:13px}
   </footer>
 </div>
 <nav id="nav"></nav>
+<div id="pins"></div>
 <script>
 const $ = s => document.querySelector(s);
 const CC = {Warrior:'#C69B6D',Paladin:'#F48CBA',Hunter:'#AAD372',Rogue:'#FFF468',Priest:'#FFFFFF',Shaman:'#3d8bff',Mage:'#3FC7EB',Warlock:'#8788EE',Druid:'#FF7C0A'};
@@ -183,6 +215,43 @@ const EXTRA = [
   {d:18, raid:'Dire Maul tribute run', time:'9:30 PM', size:5, lead:'Brakka', sign:['Brakka','Vexa']},
   {d:18, raid:'Stratholme baron run', time:'10:30 PM', size:5, lead:'Oddleif', sign:['Oddleif']},
 ];
+// Scratchpad notes are drawn in an 800 by 460 space. Each note keeps its strokes, labels and raid markers in the
+// order they were added, which is what makes undo a matter of dropping the last one.
+const MK = {Star:'#ffd100', Circle:'#ff8a1c', Diamond:'#c25cf0', Triangle:'#2fe02f', Moon:'#b8c6d6', Square:'#3d8bff', Cross:'#ff3b30', Skull:'#ffffff'};
+const PENS = ['#ffffff','#ffd100','#ff3b30','#2fe02f','#3d8bff','#c25cf0'];
+const arc = (cx, cy, rx, ry, a0, a1, n = 36) => Array.from({length: n + 1}, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180;
+  return [Math.round(cx + rx * Math.cos(a) + Math.sin(i * 7.3) * 1.3), Math.round(cy + ry * Math.sin(a) + Math.cos(i * 5.1) * 1.3)]; });
+const arrow = (x1, y1, x2, y2, c) => { const a = Math.atan2(y2 - y1, x2 - x1), h = 15;
+  return [{k:'s', c, pts:[[x1, y1], [Math.round((x1 + x2) / 2 + 4), Math.round((y1 + y2) / 2 - 3)], [x2, y2]]},
+    {k:'s', c, pts:[[Math.round(x2 - h * Math.cos(a - .5)), Math.round(y2 - h * Math.sin(a - .5))], [x2, y2], [Math.round(x2 - h * Math.cos(a + .5)), Math.round(y2 - h * Math.sin(a + .5))]]}]; };
+const T = (x, y, c, t, s) => ({k:'t', x, y, c, t, s:s || 17});
+const M = (x, y, m) => ({k:'m', x, y, m});
+const NOTES = [
+  {id:'n1', title:'Ragnaros positions', owner:'Brakka', scope:'team:Night Shift', when:'2 hours ago', items:[
+    {k:'s', c:'#8a8a8a', pts:arc(400, 250, 340, 195, 0, 360, 64)},
+    M(400, 92, 'Skull'), T(420, 98, '#ffffff', 'Ragnaros'),
+    {k:'s', c:'#ffd100', pts:arc(400, 92, 105, 85, 18, 162)}, T(512, 168, '#ffd100', 'Melee and tanks stack here'),
+    {k:'s', c:'#3d8bff', pts:arc(400, 92, 250, 205, 28, 152)}, T(585, 262, '#3d8bff', 'Ranged spread,'), T(585, 282, '#3d8bff', '30 yards out'),
+    M(400, 372, 'Triangle'), T(420, 378, '#2fe02f', 'Healers'),
+    M(205, 300, 'Cross'), T(110, 336, '#ff3b30', 'Sons of Flame spawn here'),
+    ...arrow(470, 340, 560, 400, '#ff3b30'), T(568, 418, '#ff3b30', 'Lava burst: step out')]},
+  {id:'n2', title:'Onyxia deep breath', owner:'Kaelis', scope:'team:Dawn Patrol', when:'Yesterday', items:[
+    {k:'s', c:'#8a8a8a', pts:arc(400, 220, 300, 165, 0, 360, 60)}, M(400, 220, 'Skull'), T(420, 226, '#ffffff', 'Onyxia'),
+    ...arrow(360, 220, 170, 220, '#ffd100'), ...arrow(440, 220, 630, 220, '#ffd100'),
+    T(150, 430, '#ffd100', 'Phase 2: she flies. Get to the sides before deep breath.')]},
+  {id:'n3', title:'Herb route, Eastern Plaguelands', owner:'Thornwick', scope:'guild', when:'3 days ago', items:[
+    {k:'s', c:'#2fe02f', pts:[[80,390],[150,350],[190,300],[260,290],[330,240],[380,250],[450,200],[520,190],[580,140],[650,120],[720,80]]},
+    M(80, 390, 'Circle'), T(98, 410, '#ffffff', "Start at Light's Hope"), M(330, 240, 'Circle'), M(520, 190, 'Circle'), M(720, 80, 'Star'), T(560, 72, '#ffffff', 'Plaguebloom spot')]},
+  {id:'n4', title:'BWL trash pulls', owner:'Vexa', scope:'guild', when:'4 days ago', items:[
+    M(70, 80, 'Square'), T(95, 86, '#ffffff', 'Suppression room: rogues disarm the devices first'),
+    M(70, 150, 'Square'), T(95, 156, '#ffffff', 'Pull whelps back to the door, not into the room'),
+    M(70, 220, 'Square'), T(95, 226, '#ffffff', 'Death Talon packs one at a time')]},
+  {id:'n5', title:'Rotation reminders', owner:'Vexa', scope:'private', when:'Today', items:[
+    T(60, 90, '#ffd100', 'Slice and Dice before every pull'), T(60, 140, '#ffd100', 'Kick Ragnaros adds, not the boss'), T(60, 190, '#ffd100', 'Bring 20 Flasks of Petrification')]},
+  {id:'n6', title:'Fishing contest map', owner:'Mirelle', scope:'guild', when:'A week ago', items:[
+    {k:'s', c:'#3d8bff', pts:arc(400, 230, 260, 150, 0, 360, 48)}, T(330, 236, '#3d8bff', 'Booty Bay pier')]},
+];
+const noteById = id => NOTES.find(n => n.id === id);
 
 const members = [
  {n:'Kaelis',c:'Mage',r:'Guild Master',l:60,il:74,p:'Tailoring, Enchanting',t:['Night Shift','Dawn Patrol'],at:96,d:'kaelis',g:1,on:1,last:'Online'},
@@ -237,6 +306,35 @@ const evsOn = d => EVENTS.filter(e => e.d === d).sort(byWhen);
 const idOf = (d, t) => EVENTS.find(e => e.d === d && e.team === t).id;
 S.fill[idOf(8, 'Night Shift')] = {state:'asked', stamp:'Dec 4 at 8:20 PM'};
 S.ans[idOf(10, 'Night Shift')] = {a:'Known Out', note:'Work trip', stamp:'Dec 3 at 9:14 PM', state:'On Discord'};
+Object.assign(S, {nsel:'n1', tool:'pen', pc:'#ffd100', mk:'Skull', label:'', hid:{n6:1}, showHid:false, clr:false, pins:{n5:{op:.85}}, pinMove:false, pinShow:true});
+function markSvg(k, x, y, r = 12) {
+  const c = MK[k], st = 'stroke="#000" stroke-width="1.5"';
+  if (k === 'Star') { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; p.push((x + rr * Math.cos(a)).toFixed(1) + ',' + (y + rr * Math.sin(a)).toFixed(1)); } return `<polygon points="${p.join(' ')}" fill="${c}" ${st}/>`; }
+  if (k === 'Circle') return `<circle cx="${x}" cy="${y}" r="${r * .85}" fill="${c}" ${st}/>`;
+  if (k === 'Diamond') return `<polygon points="${x},${y - r} ${x + r * .75},${y} ${x},${y + r} ${x - r * .75},${y}" fill="${c}" ${st}/>`;
+  if (k === 'Triangle') return `<polygon points="${x},${y - r} ${x + r},${y + r * .8} ${x - r},${y + r * .8}" fill="${c}" ${st}/>`;
+  if (k === 'Moon') return `<path d="M${x + r * .3},${y - r} A${r},${r} 0 1 0 ${x + r * .3},${y + r} A${r * 1.3},${r * 1.3} 0 0 1 ${x + r * .3},${y - r}z" fill="${c}" ${st}/>`;
+  if (k === 'Square') return `<rect x="${x - r * .8}" y="${y - r * .8}" width="${r * 1.6}" height="${r * 1.6}" fill="${c}" ${st}/>`;
+  if (k === 'Cross') { const d = `M${x - r * .75},${y - r * .75}L${x + r * .75},${y + r * .75}M${x + r * .75},${y - r * .75}L${x - r * .75},${y + r * .75}`;
+    return `<path d="${d}" stroke="#000" stroke-width="${r * .6 + 3}" stroke-linecap="round"/><path d="${d}" stroke="${c}" stroke-width="${r * .6}" stroke-linecap="round"/>`; }
+  return `<circle cx="${x}" cy="${y - 1}" r="${r * .85}" fill="${c}" ${st}/><rect x="${x - r * .45}" y="${y + r * .35}" width="${r * .9}" height="${r * .55}" fill="${c}" ${st}/><circle cx="${x - r * .32}" cy="${y - r * .1}" r="${r * .22}" fill="#000"/><circle cx="${x + r * .32}" cy="${y - r * .1}" r="${r * .22}" fill="#000"/>`;
+}
+const pts2 = p => p.map(q => q.join(',')).join(' ');
+// Draws a note's items into SVG. The board passes hit=true so each item gets a wide invisible edge the eraser can catch.
+const itemsSvg = (n, hit) => n.items.map((it, i) => `<g data-i="${i}">` + (it.k === 's'
+  ? (hit ? `<polyline points="${pts2(it.pts)}" fill="none" stroke="transparent" stroke-width="14"/>` : '') + `<polyline points="${pts2(it.pts)}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${pts2(it.pts)}" fill="none" stroke="${it.c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`
+  : it.k === 't' ? `<text x="${it.x}" y="${it.y}" fill="${it.c}" font-size="${it.s}" font-family="Georgia,serif" paint-order="stroke" stroke="#000" stroke-width="3">${it.t}</text>`
+  : markSvg(it.m, it.x, it.y)) + `</g>`).join('');
+const scopeText = n => n.scope === 'private' ? 'Only you' : n.scope === 'guild' ? 'Shared with the guild' : 'Pushed to ' + n.scope.slice(5);
+const canEdit = n => n.owner === S.who || (S.officer && n.scope.startsWith('team:'));
+function pins() {
+  const el = $('#pins'), w = $('.win').getBoundingClientRect(), room = w.right + 16 + 360 < innerWidth;
+  el.innerHTML = !S.pinShow ? '' : Object.keys(S.pins).map((id, k) => { const n = noteById(id), p = S.pins[id];
+    // A pinned note starts beside the window when the screen has room, and below it when it doesn't.
+    if (p.x == null) { p.x = (room ? w.right + 16 : w.left + k * 380) + scrollX; p.y = (room ? w.top + 60 + k * 220 : w.bottom + 50) + scrollY; }
+    return `<div class="pin ${S.pinMove ? 'move' : ''}" data-pin="${id}" style="left:${p.x}px;top:${p.y}px;opacity:${p.op}"><div class="pinbar">${n.title}<button class="icon" data-act="unpin" data-arg="${id}" title="Unpin">&#10005;</button></div>
+      <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join('');
+}
 const dname = d => DOW[(d + 1) % 7] + ', Dec ' + d;
 const others = (d, i) => ['Known Out','Late','Skip'][(d * 7 + i * 13) % 10] || 'Going';
 const pts = m => m.at * 4 + 12;
@@ -252,7 +350,7 @@ const ofc = (label, act, arg) => S.officer ? `<button class="btn ofc" data-act="
 const shown = e => !e.team || S.team === 'All' || (S.team === 'Mine' ? byName(S.who).t.includes(e.team) : S.team === e.team);
 
 function nav() {
-  const pages = ['Roster','Teams','Calendar','Loot','Crafting','Bank'].concat(S.officer ? ['Recruitment'] : []);
+  const pages = ['Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad'].concat(S.officer ? ['Recruitment'] : []);
   $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('');
   $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who !== ME); $('#vo').classList.toggle('on', S.officer);
 }
@@ -269,11 +367,14 @@ function toolbar() {
   const T = {
     Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
     Teams: () => search('Search members') + `<span class="sp"></span>` + ofc('New team', 'noop'),
-    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
+    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Known Out<i class="dt d-none"></i>Not signed up</span><span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
     Loot: () => search('Search items or players') + `<select><option>All raids</option><option>Molten Core</option><option>Blackwing Lair</option></select><span class="sp"></span><span class="dim">This guild's loot rule is ${S.lr.toLowerCase()}</span>` + ofc('Loot rules', 'side', 'lootrules'),
     Crafting: () => search('Search for an item or recipe') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Read by Brakka 2 hours ago &middot; 4,210 gold &middot; 12 free slots</span>`,
     Recruitment: () => `<span class="dim">Only officers see this page.</span>`,
+    Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
+      <label><input type="checkbox" data-act="pinshow" ${S.pinShow ? 'checked' : ''}> Show pinned notes</label>
+      <button class="btn" data-act="pinmove">${S.pinMove ? 'Done moving' : 'Move pinned notes'}</button>`,
   };
   $('#toolbar').innerHTML = T[S.page]();
 }
@@ -316,22 +417,22 @@ function main() {
     },
     Calendar() {
       const who = byName(S.who);
+      // Events read like a month view in Outlook: one line each, with a dot for the player's own answer, the time and the name.
       const chip = e => {
         const d = e.d, mine = e.team ? who.t.includes(e.team) : e.sign.includes(S.who), a = e.team && mine ? answerOf(e, who, 0) : '', fl = d >= TODAY && S.fill[e.id];
-        let tag = '';
-        if (e.team && mine && d < TODAY) tag = `<span class="${AC[a]}">${a}</span>`;
-        else if (e.team && mine && a !== 'Going') tag = `<span class="${AC[a]}">${a}</span>`;
-        else if (!e.team && mine && d >= TODAY) tag = `<span class="good">Going</span>`;
-        else if (S.who !== ME && fl) tag = fl.state === 'asked' ? `<span class="gold">Fill-in asked</span>` : `<span class="good">You're filling in</span>`;
-        else if (S.officer && fl && fl.state === 'asked') tag = `<span class="gold">1 fill-in request</span>`;
+        let dot = 'none', tip = e.team ? e.team : 'Open to the guild', badge = '';
+        if (e.team && mine) { dot = AC[a]; tip += ', you: ' + a; }
+        else if (!e.team && mine) { dot = 'good'; tip += ', you: Going'; }
+        if (S.who !== ME && fl) { dot = fl.state === 'asked' ? 'gold' : 'good'; tip += fl.state === 'asked' ? ', fill-in asked' : ', filling in'; }
+        else if (S.officer && fl && fl.state === 'asked') { badge = '<span class="bd">1</span>'; tip += ', 1 fill-in request'; }
         const sel = S.side && S.side.k === 'event' && S.side.id === e.id;
-        return `<button class="ev ${e.team ? '' : 'open'} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid}, ${e.time}${e.team ? ', ' + e.team : ', open to the guild'}">${e.raid}<small>${e.time.replace(':00', '')}${tag ? ` &middot; ${tag}` : ''}</small></button>`;
+        return `<button class="ev ${e.team ? 'team' : ''} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid}, ${e.time}. ${tip}"><i class="dt d-${dot}"></i><span class="tm">${e.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${e.raid}</span>${badge}</button>`;
       };
       let h = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div><div class="day"></div>';
       for (let d = 1; d <= 31; d++) {
-        // A day shows up to three events, and past that it shows two and a link that lists the whole day.
-        const list = evsOn(d).filter(shown), cut = list.length > 3;
-        const ev = (cut ? list.slice(0, 2) : list).map(chip).join('') + (cut ? `<button class="more" data-act="day" data-arg="${d}">${list.length - 2} more</button>` : '');
+        // A day shows up to four events, and past that it shows three and a link that lists the whole day.
+        const list = evsOn(d).filter(shown), cut = list.length > 4;
+        const ev = (cut ? list.slice(0, 3) : list).map(chip).join('') + (cut ? `<button class="more" data-act="day" data-arg="${d}">${list.length - 3} more</button>` : '');
         h += `<div class="day ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}</div>`;
       }
       return `<div class="cal">${h}<div class="day"></div><div class="day"></div></div>`;
@@ -365,6 +466,37 @@ function main() {
           <div class="li"><b>@lowkeyluna</b> wants to join as <span style="color:${CC.Priest}">Lunara</span>, a level 60 Priest<br><span class="dim">Applied Dec 4. "Looking for a Tue/Thu team."</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div>
           <div class="li"><b>@stonejaw</b> wants to join as <span style="color:${CC.Warrior}">Stonejaw</span>, a level 54 Warrior<br><span class="dim">Applied Dec 2.</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div></div>
       </div>`;
+    },
+    Scratchpad() {
+      const who = byName(S.who), see = NOTES.filter(n => hit(n.title, n.owner) && (n.owner === S.who || n.scope === 'guild' || (n.scope.startsWith('team:') && (S.officer || who.t.includes(n.scope.slice(5))))));
+      const row = n => `<button class="trow ${S.nsel === n.id ? 'on' : ''}" data-act="nsel" data-arg="${n.id}"><b>${n.title}</b><small>${n.owner === S.who ? scopeText(n) : n.owner + ', ' + n.when}${S.pins[n.id] ? ' &middot; pinned' : ''}</small></button>`;
+      const groups = [[S.officer ? 'Pushed to teams' : 'Pushed to your teams', see.filter(n => n.scope.startsWith('team:') && n.owner !== S.who && !S.hid[n.id])],
+        ['Shared with the guild', see.filter(n => n.scope === 'guild' && n.owner !== S.who && !S.hid[n.id])], ['Your notes', see.filter(n => n.owner === S.who)]];
+      const hidden = see.filter(n => n.owner !== S.who && S.hid[n.id]);
+      const left = groups.filter(g => g[1].length).map(g => `<div class="grp">${g[0]}</div>` + g[1].map(row).join('')).join('') +
+        (hidden.length ? `<button class="grp" data-act="showhid">${S.showHid ? '&minus;' : '+'} Hidden (${hidden.length})</button>` + (S.showHid ? hidden.map(row).join('') : '') : '');
+      const n = noteById(S.nsel) && see.includes(noteById(S.nsel)) ? noteById(S.nsel) : see[0];
+      if (!n) return `<div class="split"><div class="tlist">${left}</div><div class="tmain"><div class="thead"><p class="dim">No notes match.</p></div></div></div>`;
+      S.nsel = n.id;
+      const ed = canEdit(n), mine = n.owner === S.who, team = n.scope.startsWith('team:') && n.scope.slice(5);
+      const about = n.scope === 'private' ? 'Only you can see this note.'
+        : n.scope === 'guild' ? (mine ? 'Everyone in the guild with GHOST can see this note, and it updates for them each time you lift the pen.' : `${n.owner} shared this with the guild. You can look at it, hide it, or make your own copy to change.`)
+        : `${mine ? 'You' : n.owner} pushed this to ${team}, and it opens for them the next time they open GHOST.${ed && !mine ? ' Officers can change it.' : ''}`;
+      const acts = (mine ? (n.scope === 'private' ? `<button class="btn sm" data-act="nshare">Share with the guild</button>` : n.scope === 'guild' ? `<button class="btn sm" data-act="nshare">Stop sharing</button>` : '')
+          + (S.officer ? `<select id="push">${TEAMS.map(t => `<option ${team === t.n ? 'selected' : ''}>${t.n}</option>`).join('')}</select><button class="btn ofc sm" data-act="npush">${team ? 'Push again' : 'Push to team'}</button>` : '')
+        : `<button class="btn sm" data-act="nhide">${S.hid[n.id] ? 'Show it again' : 'Hide it'}</button><button class="btn sm" data-act="ncopy">Make a copy</button>`)
+        + `<button class="btn sm" data-act="npin">${S.pins[n.id] ? 'Unpin from screen' : 'Pin to screen'}</button>`
+        + (S.pins[n.id] ? `<select data-pinop="${n.id}">${[1, .85, .6, .4].map(o => `<option value="${o}" ${S.pins[n.id].op === o ? 'selected' : ''}>${o * 100}% visible</option>`).join('')}</select>` : '');
+      const tools = !ed ? '' : `<div class="tools"><div class="seg tl">${[['pen','Pen'],['text','Text'],['mark','Marker'],['erase','Eraser']].map(t => `<button class="opt ${S.tool === t[0] ? 'on' : ''}" data-act="tool" data-arg="${t[0]}">${t[1]}</button>`).join('')}</div>`
+        + (S.tool === 'mark' ? Object.keys(MK).map(k => `<button class="mkb ${S.mk === k ? 'on' : ''}" data-act="mk" data-arg="${k}" title="${k}"><svg width="24" height="24" viewBox="0 0 24 24">${markSvg(k, 12, 12, 9)}</svg></button>`).join('')
+          : S.tool === 'erase' ? `<span class="dim">Click a line, label or marker to remove it.</span>`
+          : PENS.map(c => `<span class="sw ${S.pc === c ? 'on' : ''}" style="background:${c}" data-act="pc" data-arg="${c}"></span>`).join('') + (S.tool === 'text' ? `<input data-in="label" value="${S.label}" placeholder="Type a label, then click the board" style="width:230px">` : ''))
+        + `<span class="sp" style="margin-left:auto"></span>` + (S.clr ? `<span>Clear the whole note?</span><button class="btn sm" data-act="clryes">Clear it</button><button class="btn sm" data-act="clrno">Keep it</button>`
+          : `<button class="btn sm" data-act="undo">Undo</button><button class="btn sm" data-act="clr">Clear</button>`) + `</div>`;
+      const grid = `<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.05)"/></pattern></defs><rect width="800" height="460" fill="url(#grid)"/>`;
+      return `<div class="split"><div class="tlist">${left}</div><div class="smain">
+        <div class="thead">${ed && mine ? `<input class="ttl" data-in="ntitle" value="${n.title}">` : `<h2>${n.title}</h2>`}<p>${about}</p><p class="dim">${mine ? 'Yours' : 'By ' + n.owner}, changed ${n.when}</p><div class="row2">${acts}</div></div>
+        ${tools}<div class="board"><svg class="draw ${S.tool === 'erase' ? 'erase' : ''}" ${ed ? 'data-edit="1"' : ''} viewBox="0 0 800 460">${grid}${itemsSvg(n, ed)}</svg></div></div></div>`;
     },
   };
   $('#main').innerHTML = M[S.page]();
@@ -461,6 +593,7 @@ function side() {
     },
     settings() {
       return `${X}<h2>Settings</h2>
+        ${sec('Key bindings', '', `<div class="frm" style="grid-template-columns:1fr auto"><span>Open the scratchpad</span><span class="chip">Not set</span><span>Show or hide pinned notes</span><span class="chip">Not set</span></div><p class="dim">GHOST never takes a key by itself. Pick these in the game's Key Bindings menu, under GHOST.</p>`)}
         ${sec('Your Discord', '', `<p><span class="good">Linked as @vexa.</span> <button class="btn sm">Unlink</button></p><p class="dim">To link another character, run /link in Discord and type the code here.</p><div class="row2"><input placeholder="Code from Discord" style="width:150px"><button class="btn sm">Link</button></div>`)}
         ${S.officer ? sec('Guild look', '', `<p class="dim">The name in the title and the emblem in the corner come from the guild itself.</p>
         <div class="row2"><label>Highlight colour</label>${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(c => `<span class="sw" style="background:${c}" data-act="acc" data-arg="${c}"></span>`).join('')}</div>`) +
@@ -481,7 +614,7 @@ function render() {
   if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', id:nextRaid(), auto:true};
   const f = $('#fold');
   f.style.display = S.page === 'Calendar' ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;' : '&rsaquo;'; f.title = S.fold ? 'Show the side panel' : 'Hide the side panel';
-  nav(); toolbar(); main(); side(); sync();
+  nav(); toolbar(); main(); side(); sync(); pins();
 }
 
 document.addEventListener('click', ev => {
@@ -501,6 +634,24 @@ document.addEventListener('click', ev => {
     else S.form = {id:e.id, d:e.d, type:v, to:e.d, reason:S.ans[e.id] ? S.ans[e.id].note : ''}; }
   else if (a === 'newev') { S.side = {k:'newev'}; S.fold = false; S.nf = {name:'', d:TODAY + 1, time:'8:00 PM', size:'No limit', team:'', note:'', err:''}; }
   else if (a === 'nfteam') S.nf.team = v;
+  else if (a === 'nsel') { S.nsel = v; S.clr = false; }
+  else if (a === 'nnew') { const id = 'n' + (NOTES.length + 1); NOTES.push({id, title:'New note', owner:S.who, scope:'private', when:'just now', items:[]}); S.nsel = id; S.tool = 'pen'; S.q = ''; }
+  else if (a === 'tool') { S.tool = v; S.clr = false; }
+  else if (a === 'pc') S.pc = v;
+  else if (a === 'mk') S.mk = v;
+  else if (a === 'undo') { noteById(S.nsel).items.pop(); }
+  else if (a === 'clr') S.clr = true;
+  else if (a === 'clrno') S.clr = false;
+  else if (a === 'clryes') { noteById(S.nsel).items = []; S.clr = false; }
+  else if (a === 'nshare') { const n = noteById(S.nsel); n.scope = n.scope === 'guild' ? 'private' : 'guild'; }
+  else if (a === 'npush') { noteById(S.nsel).scope = 'team:' + $('#push').value; }
+  else if (a === 'nhide') { if (S.hid[S.nsel]) delete S.hid[S.nsel]; else S.hid[S.nsel] = 1; }
+  else if (a === 'showhid') S.showHid = !S.showHid;
+  else if (a === 'ncopy') { const o = noteById(S.nsel), id = 'n' + (NOTES.length + 1); NOTES.push({id, title:o.title + ' (my copy)', owner:S.who, scope:'private', when:'just now', items:JSON.parse(JSON.stringify(o.items))}); S.nsel = id; }
+  else if (a === 'npin') { if (S.pins[S.nsel]) delete S.pins[S.nsel]; else S.pins[S.nsel] = {op:.85}; S.pinShow = true; }
+  else if (a === 'unpin') delete S.pins[v];
+  else if (a === 'pinshow') S.pinShow = t.checked;
+  else if (a === 'pinmove') { S.pinMove = !S.pinMove; S.pinShow = true; }
   else if (a === 'nfsave') { const n = S.nf;
     if (!n.name.trim()) n.err = 'Give the event a name first.';
     else { const id = 'e' + (++XID), t = n.team && teamOf(n.team);
@@ -528,12 +679,44 @@ document.addEventListener('input', ev => {
   if (k === 'q') { S.q = ev.target.value; main(); }
   else if (k === 'reason') S.form.reason = ev.target.value;
   else if (ev.target.dataset.nf) S.nf[ev.target.dataset.nf] = ev.target.value;
+  else if (k === 'label') S.label = ev.target.value;
+  else if (k === 'ntitle') noteById(S.nsel).title = ev.target.value;
+});
+// Drawing on the board: a stroke follows the pointer while the button is held and is kept when it is let go.
+let draw = null, drag = null;
+const svgPt = (svg, ev) => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(p.x), Math.round(p.y)]; };
+document.addEventListener('pointerdown', ev => {
+  const pin = ev.target.closest('.pin.move');
+  if (pin && !ev.target.closest('[data-act]')) { const p = S.pins[pin.dataset.pin]; drag = {p, el:pin, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
+  const svg = ev.target.closest('svg.draw'); if (!svg || !svg.dataset.edit) return;
+  const n = noteById(S.nsel), p = svgPt(svg, ev);
+  if (S.tool === 'pen') { draw = {n, it:{k:'s', c:S.pc, pts:[p]}, el:document.createElementNS('http://www.w3.org/2000/svg', 'polyline')};
+    draw.el.setAttribute('fill', 'none'); draw.el.setAttribute('stroke', S.pc); draw.el.setAttribute('stroke-width', 3); draw.el.setAttribute('stroke-linecap', 'round'); draw.el.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(draw.el); svg.setPointerCapture(ev.pointerId); return; }
+  if (S.tool === 'text' && S.label.trim()) n.items.push({k:'t', x:p[0], y:p[1], c:S.pc, t:S.label.trim().replace(/</g, '&lt;'), s:17});
+  else if (S.tool === 'mark') n.items.push({k:'m', x:p[0], y:p[1], m:S.mk});
+  else if (S.tool === 'erase') { const g = ev.target.closest('[data-i]'); if (g) n.items.splice(+g.dataset.i, 1); }
+  else return;
+  n.when = 'just now'; main(); pins();
+});
+document.addEventListener('pointermove', ev => {
+  if (drag) { drag.p.x = ev.pageX - drag.dx; drag.p.y = ev.pageY - drag.dy; drag.el.style.left = drag.p.x + 'px'; drag.el.style.top = drag.p.y + 'px'; return; }
+  if (!draw) return;
+  const p = svgPt(draw.el.ownerSVGElement, ev), l = draw.it.pts[draw.it.pts.length - 1];
+  if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { draw.it.pts.push(p); draw.el.setAttribute('points', pts2(draw.it.pts)); }
+});
+document.addEventListener('pointerup', () => {
+  drag = null; if (!draw) return;
+  if (draw.it.pts.length > 1) { draw.n.items.push(draw.it); draw.n.when = 'just now'; }
+  draw = null; main(); pins();
 });
 document.addEventListener('change', ev => {
   const t = ev.target, sel = t.dataset.sel;
   if (sel) { S[sel] = t.value; if (S.side && S.side.auto) S.side = null; render(); return; }
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; return; }
+  if (t.dataset.in === 'ntitle') { main(); pins(); return; }
+  if (t.dataset.pinop) { S.pins[t.dataset.pinop].op = +t.value; pins(); return; }
   const k = t.dataset.f; if (!k) return;
   S.form[k] = t.value; side();
 });
