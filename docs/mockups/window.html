@@ -6,7 +6,7 @@
 <style>
 :root{--acc:#ffd100;--gold:#ffd100;--warn:#ff9a3c;--text:#fff;--dim:#9d9d9d;--good:#2fe02f;--bad:#ff3b30;--bevel:rgba(255,255,255,.07);--metal:rgba(150,140,120,.45)}
 *{box-sizing:border-box}
-body{background:#0b0a09;font:14px/1.45 "Friz Quadrata Std","Friz Quadrata TT","Friz Quadrata",Georgia,"Palatino Linotype",serif;letter-spacing:.2px;font-variant-numeric:lining-nums tabular-nums;color:var(--text);text-shadow:1px 1px 0 #000;margin:0;padding:14px 14px 50px}
+body{background:#0b0a09;font:calc(14px * var(--ts))/1.45 "Friz Quadrata Std","Friz Quadrata TT","Friz Quadrata",Georgia,"Palatino Linotype",serif;letter-spacing:.2px;font-variant-numeric:lining-nums tabular-nums;color:var(--text);text-shadow:1px 1px 0 #000;margin:0;padding:14px 14px 50px}
 b{font-weight:400;color:var(--gold)}
 .note{width:1080px;margin:0 auto 26px;color:#aaa;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font:13px "Segoe UI",sans-serif;text-shadow:none}
 .note b{color:#fff;font-weight:600}
@@ -14,51 +14,51 @@ b{font-weight:400;color:var(--gold)}
 .note .btn:hover{background:#2c2c2c;color:#fff}
 .note .btn.on{background:#3a3a3a;border-color:#fff;color:#fff;box-shadow:none}
 .note .mark{outline:1px dashed rgba(255,255,255,.6);outline-offset:2px;padding:0 4px;color:#ddd}
-.win{position:relative;width:1080px;height:740px;margin:0 auto;display:flex;flex-direction:column;background:#1a1814 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .035' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 .2 0 0 0 -.075'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E");border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000,0 14px 40px rgba(0,0,0,.7)}
+.win{position:relative;width:1080px;height:740px;margin:0 auto;display:flex;flex-direction:column;background:var(--frame) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .035' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 .2 0 0 0 -.075'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E");border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000,0 14px 40px rgba(0,0,0,.7)}
 .portrait{position:absolute;left:-12px;top:-14px;width:64px;height:64px;border-radius:50%;z-index:2;border:4px solid transparent;background:radial-gradient(circle at 50% 35%,#2b3644,#0d1218 75%) padding-box,linear-gradient(160deg,#f3dc8e,#8a6a22 45%,#d6b660 70%,#5c4514) border-box;box-shadow:0 0 0 1px #000,inset 0 0 10px #000,0 2px 6px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
-header{position:relative;display:flex;align-items:center;justify-content:center;height:26px;flex:none;background:linear-gradient(180deg,#2c2822,#151310);border-bottom:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 0 var(--bevel)}
+header{position:relative;display:flex;align-items:center;justify-content:center;height:26px;flex:none;background:linear-gradient(180deg,var(--hd1),var(--hd2));border-bottom:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 0 var(--bevel)}
 .title{color:var(--acc);letter-spacing:.3px}
 header .icon{position:absolute;right:3px;top:2px}
 .icon{width:20px;height:20px;padding:0;font:700 11px/1 Arial,sans-serif;color:var(--gold);cursor:pointer;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,#b3261a,#6d0c07);box-shadow:inset 0 0 0 1px rgba(255,200,110,.4);text-shadow:1px 1px 0 #000}
 .icon:hover{filter:brightness(1.25);color:#fff}
 .toolbar{display:flex;gap:8px;align-items:center;padding:7px 10px 7px 62px;flex:none;min-height:42px}
-.toolbar b{font-size:15px;min-width:118px;text-align:center}
+.toolbar b{font-size:calc(15px * var(--ts));min-width:118px;text-align:center}
 .toolbar .sp,footer .sp{margin-left:auto}
-.body{flex:1;display:flex;min-height:0;margin:0 6px;background:#0f0e0c;border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
+.body{flex:1;display:flex;min-height:0;margin:0 6px;background:var(--bg);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
 main{flex:1;overflow:auto;min-width:0}
-aside{width:310px;border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel);background:#0b0a09;overflow:auto;padding:10px 12px;display:none;flex:none}
+aside{width:310px;border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel);background:var(--bg2);overflow:auto;padding:10px 12px;display:none;flex:none}
 aside.open{display:block}
 .fold{flex:none;width:15px;padding:0;border:0;border-left:1px solid #000;background:linear-gradient(90deg,#2e2a23,#1b1915);box-shadow:inset 1px 0 0 var(--bevel);color:var(--gold);font:700 13px/1 Arial,sans-serif;text-shadow:1px 1px 0 #000;cursor:pointer}
 .fold:hover{color:#fff;background:linear-gradient(90deg,#3d382f,#24211c)}
-aside h2,.thead h2{margin:0 0 2px;font-size:18px;font-weight:400;color:var(--gold)}
-aside h3,.tmain h3{display:flex;justify-content:space-between;margin:12px -12px 6px;padding:4px 12px;font-size:13.5px;font-weight:400;color:var(--gold);background:linear-gradient(180deg,#34302a,#1f1c18);border-top:1px solid #000;border-bottom:1px solid #000;box-shadow:inset 0 1px 0 var(--bevel)}
+aside h2,.thead h2{margin:0 0 2px;font-size:calc(18px * var(--ts));font-weight:400;color:var(--gold)}
+aside h3,.tmain h3{display:flex;justify-content:space-between;margin:12px -12px 6px;padding:4px 12px;font-size:calc(13.5px * var(--ts));font-weight:400;color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-top:1px solid #000;border-bottom:1px solid #000;box-shadow:inset 0 1px 0 var(--bevel)}
 aside h3,.tmain h3{cursor:pointer;user-select:none}
 aside h3:hover,.tmain h3:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 aside h3,.tmain h3{align-items:center}
 aside h3>span:first-child,.tmain h3>span:first-child{display:flex;align-items:center}
 aside h3 .r,.tmain h3 .r{color:#fff}
 .tog{display:flex;align-items:center;justify-content:center;flex:none;width:13px;height:13px;margin-right:7px;padding-bottom:1px;font:700 12px/1 Arial,sans-serif;font-style:normal;color:var(--gold);background:#000;border:1px solid #6f695b}
-.card h3{margin:0 0 5px;font-size:15px;font-weight:400;color:var(--gold)}
+.card h3{margin:0 0 5px;font-size:calc(15px * var(--ts));font-weight:400;color:var(--gold)}
 aside .x{float:right}
 aside p,.thead p{margin:4px 0}
 footer{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px;flex:none}
-.sync{color:var(--dim);font-size:13px;display:flex;gap:10px;align-items:center}
+.sync{color:var(--dim);font-size:calc(13px * var(--ts));display:flex;gap:10px;align-items:center}
 .sync.wait{color:var(--warn)}
 nav{width:1080px;margin:0 auto;padding-left:16px;display:flex;gap:3px}
-nav button{font:inherit;font-size:13.5px;color:var(--gold);text-shadow:inherit;padding:6px 16px 7px;cursor:pointer;border:1px solid #000;border-top:0;border-radius:0 0 7px 7px;background:linear-gradient(180deg,#12100d,#2a2620);box-shadow:inset 1px 0 0 var(--metal),inset -1px 0 0 var(--metal),inset 0 -1px 0 var(--metal)}
+nav button{font:inherit;font-size:calc(13.5px * var(--ts));color:var(--gold);text-shadow:inherit;padding:6px 16px 7px;cursor:pointer;border:1px solid #000;border-top:0;border-radius:0 0 7px 7px;background:linear-gradient(180deg,#12100d,#2a2620);box-shadow:inset 1px 0 0 var(--metal),inset -1px 0 0 var(--metal),inset 0 -1px 0 var(--metal)}
 nav button:hover{color:#fff}
 nav button.on{color:#fff;padding-bottom:10px;background:linear-gradient(180deg,#1a1814,#3d382f)}
 table{width:100%;border-collapse:collapse}
-th{position:sticky;top:0;z-index:1;text-align:left;font-weight:400;font-size:13px;color:#fff;padding:5px 10px;background:linear-gradient(180deg,#3b362d,#211e19);box-shadow:inset 0 0 0 1px var(--bevel),inset -1px 0 0 #000,0 1px 0 #000}
+th{position:sticky;top:0;z-index:1;text-align:left;font-weight:400;font-size:calc(13px * var(--ts));color:#fff;padding:5px 10px;background:linear-gradient(180deg,var(--th1),var(--th2));box-shadow:inset 0 0 0 1px var(--bevel),inset -1px 0 0 #000,0 1px 0 #000}
 td{padding:6px 10px;white-space:nowrap}
-tr:nth-child(odd) td{background:rgba(255,255,255,.03)}
+tr:nth-child(odd) td{background:var(--stripe)}
 tr.row:hover td{background:rgba(70,130,230,.22);cursor:pointer}
 tr.sel td,tr.sel:hover td{background:color-mix(in srgb,var(--acc) 17%,transparent)}
-.btn{font:inherit;font-size:13px;color:var(--gold);text-shadow:1px 1px 0 #000;padding:4px 12px;cursor:pointer;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,#a11b12 0%,#7d100a 48%,#610906 52%,#4b0504 100%);box-shadow:inset 0 0 0 1px rgba(255,190,100,.3),inset 0 2px 0 rgba(255,255,255,.1)}
+.btn{font:inherit;font-size:calc(13px * var(--ts));color:var(--gold);text-shadow:1px 1px 0 #000;padding:4px 12px;cursor:pointer;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,#a11b12 0%,#7d100a 48%,#610906 52%,#4b0504 100%);box-shadow:inset 0 0 0 1px rgba(255,190,100,.3),inset 0 2px 0 rgba(255,255,255,.1)}
 .btn:hover{color:#fff;background:linear-gradient(180deg,#c22a1e 0%,#96160e 48%,#780d08 52%,#5e0705 100%)}
 .btn.ofc{outline:1px dashed rgba(255,255,255,.6);outline-offset:2px}
-.btn.sm{padding:2px 8px;font-size:12.5px}
-input,select,textarea{font:inherit;font-size:13px;color:#fff;text-shadow:inherit;padding:4px 7px;background:rgba(0,0,0,.55);border:1px solid #6f695b;border-radius:3px;box-shadow:inset 0 0 0 1px #000}
+.btn.sm{padding:2px 8px;font-size:calc(12.5px * var(--ts))}
+input,select,textarea{font:inherit;font-size:calc(13px * var(--ts));color:#fff;text-shadow:inherit;padding:4px 7px;background:rgba(0,0,0,.55);border:1px solid #6f695b;border-radius:3px;box-shadow:inset 0 0 0 1px #000}
 select{background:#1c1915;cursor:pointer}
 input:focus,select:focus,textarea:focus{outline:0;border-color:#b9b29d}
 input[type=checkbox]{accent-color:#ffd100;box-shadow:none;vertical-align:-2px}
@@ -70,39 +70,39 @@ textarea{width:100%;min-height:54px;resize:vertical}
 .dim{color:var(--dim)} .good{color:var(--good)} .bad{color:var(--bad)} .gold{color:var(--warn)}
 .dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:#3a3a3a;border:1px solid #000;margin-right:6px}
 .dot.on{background:var(--good)}
-.chip{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;font-size:13px;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
+.chip{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;font-size:calc(13px * var(--ts));background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:22px repeat(5,1fr);gap:1px;height:100%;background:#000}
-.dow{color:var(--gold);font-size:13px;text-align:center;padding:3px 0;background:linear-gradient(180deg,#3b362d,#211e19);box-shadow:inset 0 0 0 1px var(--bevel)}
-.day{padding:3px 4px;min-height:0;overflow:hidden;background:linear-gradient(165deg,#252930,#17191e);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
-.day:empty{background:#101114}
+.dow{color:var(--gold);font-size:calc(13px * var(--ts));text-align:center;padding:3px 0;background:linear-gradient(180deg,var(--th1),var(--th2));box-shadow:inset 0 0 0 1px var(--bevel)}
+.day{padding:3px 4px;min-height:0;overflow:hidden;background:linear-gradient(165deg,var(--day1),var(--day2));box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
+.day:empty{background:var(--dayx)}
 .day.past{opacity:.55}
-.day .num{font-size:12.5px}
-.day.today{background:linear-gradient(165deg,#414856,#2a2f3a)}
+.day .num{font-size:calc(12.5px * var(--ts))}
+.day.today{background:linear-gradient(165deg,var(--today1),var(--today2))}
 .day.today .num{color:var(--acc)}
-.ev{display:flex;align-items:center;gap:5px;width:100%;margin-top:1px;padding:0 3px;font:inherit;font-size:12px;line-height:18px;color:#fff;text-shadow:inherit;text-align:left;white-space:nowrap;overflow:hidden;cursor:pointer;background:none;border:0;border-radius:2px}
+.ev{display:flex;align-items:center;gap:5px;width:100%;margin-top:1px;padding:0 3px;font:inherit;font-size:calc(12px * var(--ts));line-height:18px;color:#fff;text-shadow:inherit;text-align:left;white-space:nowrap;overflow:hidden;cursor:pointer;background:none;border:0;border-radius:2px}
 .ev:hover{background:rgba(70,130,230,.3)}
 .ev.sel{background:color-mix(in srgb,var(--acc) 26%,transparent)}
 .ev .tm{flex:none;color:#bdbdbd}
 .ev .nm{overflow:hidden;text-overflow:ellipsis}
 .ev.team .nm{color:var(--gold)}
 .ev.sel .nm{color:#fff}
-.bd{flex:none;margin-left:auto;padding:0 5px;font-size:11px;line-height:14px;color:#000;text-shadow:none;background:var(--warn);border-radius:7px}
+.bd{flex:none;margin-left:auto;padding:0 5px;font-size:calc(11px * var(--ts));line-height:14px;color:#000;text-shadow:none;background:var(--warn);border-radius:7px}
 .dt{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;border:1px solid #000}
 .dt.d-good{background:var(--good)} .dt.d-gold{background:var(--warn)} .dt.d-dim{background:#8a8a8a} .dt.d-bad{background:var(--bad)} .dt.d-none{background:none;border-color:#8a8a8a}
-.lg{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#cfcfcf}
+.lg{display:flex;align-items:center;gap:5px;font-size:calc(12.5px * var(--ts));color:#cfcfcf}
 .lg .dt{margin-left:6px}
-.more{display:block;width:100%;margin-top:1px;padding:0 5px;font:inherit;font-size:12px;color:#d0d0d0;text-shadow:inherit;text-align:left;background:none;border:0;cursor:pointer}
+.more{display:block;width:100%;margin-top:1px;padding:0 5px;font:inherit;font-size:calc(12px * var(--ts));color:#d0d0d0;text-shadow:inherit;text-align:left;background:none;border:0;cursor:pointer}
 .more:hover{color:#fff;text-decoration:underline}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;height:100%}
 .card{background:rgba(0,0,0,.3);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel);padding:12px;overflow:auto}
 .li{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .row2{display:flex;gap:8px;align-items:center;margin:7px 0;flex-wrap:wrap}
-label{font-size:13px}
+label{font-size:calc(13px * var(--ts))}
 .sw{width:20px;height:20px;border:1px solid #000;box-shadow:0 0 0 1px var(--metal);cursor:pointer}
 .box{margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.035);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
 .box p{margin:3px 0}
 .pr{display:flex;align-items:center;padding:3px 0}
-.pr .why{margin-left:auto;padding-left:10px;font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .why{margin-left:auto;padding-left:10px;font-size:calc(12.5px * var(--ts));color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list{margin:8px 0;background:rgba(0,0,0,.4);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
 .opt{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 9px;font:inherit;color:#fff;text-shadow:inherit;cursor:pointer;background:none;border:0}
 .opt:nth-child(odd){background:rgba(255,255,255,.03)}
@@ -121,17 +121,17 @@ label{font-size:13px}
 .frm{display:grid;grid-template-columns:62px 1fr;gap:6px 8px;align-items:center;margin:10px 0}
 .frm input,.frm select{width:100%}
 .split{display:flex;height:100%}
-.tlist{width:250px;flex:none;overflow:auto;padding:6px;background:#0b0a09;border-right:1px solid #000;box-shadow:inset -1px 0 0 var(--bevel)}
-.trow{display:block;width:100%;text-align:left;margin-bottom:5px;padding:8px 10px;font:inherit;color:#fff;text-shadow:inherit;cursor:pointer;background:linear-gradient(180deg,#24211c,#161411);border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px var(--bevel)}
-.trow b{display:block;font-size:15px}
-.trow small{display:block;margin-top:1px;font-size:12.5px;color:#cfcfcf}
+.tlist{width:250px;flex:none;overflow:auto;padding:6px;background:var(--bg2);border-right:1px solid #000;box-shadow:inset -1px 0 0 var(--bevel)}
+.trow{display:block;width:100%;text-align:left;margin-bottom:5px;padding:8px 10px;font:inherit;color:#fff;text-shadow:inherit;cursor:pointer;background:linear-gradient(180deg,var(--card1),var(--card2));border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px var(--bevel)}
+.trow b{display:block;font-size:calc(15px * var(--ts))}
+.trow small{display:block;margin-top:1px;font-size:calc(12.5px * var(--ts));color:#cfcfcf}
 .trow:hover{background:linear-gradient(180deg,#2b3a55,#1a2233)}
 .trow.on{background:color-mix(in srgb,var(--acc) 22%,#161411)}
 .tmain{flex:1;min-width:0;overflow:auto}
 .thead{padding:10px 12px 8px}
 .pad{padding:2px 12px 10px}
 .smain{flex:1;min-width:0;display:flex;flex-direction:column}
-.ttl{width:70%;margin-left:-5px;padding:0 4px;font-size:19px;color:var(--gold);background:none;border:1px solid transparent;box-shadow:none}
+.ttl{width:70%;margin-left:-5px;padding:0 4px;font-size:calc(19px * var(--ts));color:var(--gold);background:none;border:1px solid transparent;box-shadow:none}
 .ttl:hover,.ttl:focus{border-color:#6f695b;background:rgba(0,0,0,.4)}
 .tools{display:flex;align-items:center;gap:10px;padding:0 12px 8px;flex-wrap:wrap}
 .tools .seg{margin:0}
@@ -147,24 +147,24 @@ label{font-size:13px}
 svg.draw[data-edit]{cursor:crosshair}
 svg.draw.erase g[data-i]{cursor:pointer}
 svg.draw.erase g[data-i]:hover{opacity:.45}
-.grp{display:block;width:100%;padding:9px 4px 4px;font:inherit;font-size:13px;color:var(--gold);text-shadow:inherit;text-align:left;background:none;border:0}
+.grp{display:block;width:100%;padding:9px 4px 4px;font:inherit;font-size:calc(13px * var(--ts));color:var(--gold);text-shadow:inherit;text-align:left;background:none;border:0}
 button.grp{cursor:pointer}
 button.grp:hover{color:#fff}
 .who{padding-right:28px}
-.who h2{font-size:20px}
+.who h2{font-size:calc(20px * var(--ts))}
 .who p{margin:2px 0}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 8px}
-.tile{display:flex;flex-direction:column;align-items:center;padding:7px 4px 6px;background:linear-gradient(180deg,#24211c,#141210);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
-.tile b{font-size:21px;color:#fff;line-height:1.1}
-.tile span{font-size:12px;color:var(--gold)}
+.tile{display:flex;flex-direction:column;align-items:center;padding:7px 4px 6px;background:linear-gradient(180deg,var(--card1),var(--card2));border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
+.tile b{font-size:calc(21px * var(--ts));color:#fff;line-height:1.1}
+.tile span{font-size:calc(12px * var(--ts));color:var(--gold)}
 .facts{margin:0 0 4px}
 .kv{display:grid;grid-template-columns:70px 1fr;gap:3px 10px;margin:10px 0 4px;padding:8px 10px;background:rgba(255,255,255,.035);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
 .gl{margin:0 -4px}
-.gr{display:grid;grid-template-columns:68px 1fr 26px;gap:6px;padding:2px 4px;font-size:13.5px}
+.gr{display:grid;grid-template-columns:68px 1fr 26px;gap:6px;padding:2px 4px;font-size:calc(13.5px * var(--ts))}
 .gr span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gr span:last-child{text-align:right}
 .gr:nth-child(odd),.gr2:nth-child(odd){background:rgba(255,255,255,.03)}
-.gr2{display:flex;justify-content:space-between;gap:10px;padding:3px 4px;margin:0 -4px;font-size:13.5px}
+.gr2{display:flex;justify-content:space-between;gap:10px;padding:3px 4px;margin:0 -4px;font-size:calc(13.5px * var(--ts))}
 .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .sgrp{max-width:640px}
 .sh{margin:12px 0 4px;color:var(--gold)}
@@ -175,24 +175,24 @@ button.grp:hover{color:#fff}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:6px 4px}
 #modal{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
 #modal.open{display:flex}
-.dlg{width:580px;max-height:94%;display:flex;flex-direction:column;background:#1a1814;border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,0 14px 40px rgba(0,0,0,.8)}
-.dlgh{flex:none;padding:5px;text-align:center;color:var(--gold);background:linear-gradient(180deg,#2c2822,#151310);border-bottom:1px solid #000}
-.dlgb{overflow:auto;padding:12px 16px;background:#0f0e0c}
+.dlg{width:580px;max-height:94%;display:flex;flex-direction:column;background:var(--frame);border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,0 14px 40px rgba(0,0,0,.8)}
+.dlgh{flex:none;padding:5px;text-align:center;color:var(--gold);background:linear-gradient(180deg,var(--hd1),var(--hd2));border-bottom:1px solid #000}
+.dlgb{overflow:auto;padding:12px 16px;background:var(--bg)}
 .dlgb p{margin:6px 0}
 .dlgf{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px}
 .pin{position:absolute;z-index:20;width:360px;pointer-events:none}
 .pin svg{display:block;width:100%}
 .pinbar{display:none}
 .pin.move{pointer-events:auto;cursor:move;outline:1px dashed rgba(255,255,255,.6);background:rgba(0,0,0,.25)}
-.pin.move .pinbar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 2px 2px 6px;font-size:12.5px;color:var(--gold);background:rgba(0,0,0,.65)}
+.pin.move .pinbar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 2px 2px 6px;font-size:calc(12.5px * var(--ts));color:var(--gold);background:rgba(0,0,0,.65)}
 
 .tmain h3{margin:12px -12px 6px}
-.lr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 4px;margin:0 -4px;font-size:13.5px}
+.lr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 4px;margin:0 -4px;font-size:calc(13.5px * var(--ts))}
 .lr:nth-child(even){background:rgba(255,255,255,.03)}
 
 .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 12px;align-items:start}
 .panel{background:rgba(0,0,0,.25);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
-.panel .gh{padding:4px 10px;font-size:13.5px;color:var(--gold);background:linear-gradient(180deg,#34302a,#1f1c18);border-bottom:1px solid #000}
+.panel .gh{padding:4px 10px;font-size:calc(13.5px * var(--ts));color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-bottom:1px solid #000}
 .panel .rows{padding:4px 10px 6px}
 .panel .rows p{margin:6px 0}
 .srow{display:grid;grid-template-columns:1fr 132px;align-items:center;gap:10px;min-height:31px;padding:0 4px;margin:0 -4px}
@@ -207,6 +207,42 @@ button.grp:hover{color:#fff}
 .perm td:first-child,.perm th:first-child{text-align:left}
 .perm tr.ph td{padding-top:10px;color:var(--gold);background:none}
 .dlgb .panel{margin-top:8px}
+
+:root{--ts:1;--frame:#1a1814;--bg:#0f0e0c;--bg2:#0b0a09;--bar1:#34302a;--bar2:#1f1c18;--th1:#3b362d;--th2:#211e19;--day1:#252930;--day2:#17191e;--dayx:#101114;--today1:#414856;--today2:#2a2f3a;--card1:#24211c;--card2:#161411;--hd1:#2c2822;--hd2:#151310;--stripe:rgba(255,255,255,.03)}
+body[data-theme=slate]{--frame:#1b1f26;--bg:#11141a;--bg2:#0d1015;--bar1:#2c333f;--bar2:#1a1f27;--th1:#323a47;--th2:#1d232c;--card1:#212833;--card2:#151a22;--hd1:#262d38;--hd2:#141820;--metal:rgba(130,145,165,.45)}
+body[data-theme=midnight]{--frame:#12121c;--bg:#0b0b12;--bg2:#08080d;--bar1:#25233a;--bar2:#16152a;--th1:#2a2840;--th2:#18172a;--day1:#1b1b2b;--day2:#121220;--today1:#34315a;--today2:#22203f;--card1:#1c1b2e;--card2:#12111f;--hd1:#1f1d33;--hd2:#0f0e1c;--metal:rgba(140,130,190,.45)}
+body[data-theme=contrast]{--frame:#000;--bg:#000;--bg2:#000;--bar1:#2a2a2a;--bar2:#161616;--th1:#2e2e2e;--th2:#1a1a1a;--day1:#141414;--day2:#0c0c0c;--dayx:#000;--today1:#3a3a3a;--today2:#262626;--card1:#1c1c1c;--card2:#101010;--hd1:#222;--hd2:#0a0a0a;--dim:#c8c8c8;--stripe:rgba(255,255,255,.06);--metal:rgba(220,220,220,.6)}
+body[data-tex=off] .win{background-image:none}
+body[data-stripes=off]{--stripe:transparent}
+body[data-cb=on]{--good:#3d9bff;--bad:#ff8c1a;--warn:#f0e442}
+.wdg{position:absolute;z-index:19;min-width:170px;padding:6px 9px 7px;background:rgba(10,9,8,var(--wa,.72));border:1px solid rgba(160,150,130,.35);box-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none;font-size:calc(12.5px * var(--ts));line-height:1.35}
+.wdg h4{margin:0 0 3px;font-weight:normal;font-size:calc(11.5px * var(--ts));color:var(--gold);letter-spacing:.4px;text-transform:uppercase}
+.wdg .wr{display:flex;justify-content:space-between;gap:12px}
+.wdg.move{pointer-events:auto;cursor:move;outline:1px dashed rgba(255,255,255,.6)}
+.wgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:12px}
+.wcard{border:1px solid #000;box-shadow:0 0 0 1px var(--metal);background:linear-gradient(var(--card1),var(--card2));padding:8px 10px;cursor:pointer}
+.wcard.on{box-shadow:0 0 0 1px var(--gold)}
+.wcard .wt{display:flex;justify-content:space-between;align-items:center;color:#fff}
+.wcard .wd{color:var(--dim);font-size:calc(12px * var(--ts));margin-top:2px}
+
+.banner{position:relative;height:132px;overflow:hidden;border-bottom:1px solid #000}
+.banner svg{position:absolute;inset:0;width:100%;height:100%}
+.bshade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.7),rgba(0,0,0,.2) 55%,rgba(0,0,0,.5)),linear-gradient(0deg,rgba(0,0,0,.45),transparent 60%)}
+.bin{position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;height:100%;padding:12px 14px}
+.bin h2{margin:0;font-size:calc(26px * var(--ts));font-weight:400;color:var(--gold)}
+.bsub{color:#e6e6e6}
+.btiles{display:flex;gap:6px}
+.btiles .tile{min-width:88px;background:rgba(0,0,0,.55);border-color:rgba(0,0,0,.8)}
+.tact{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.6)}
+.tact select{max-width:170px}
+.lr>span:nth-child(2):not(:last-child){flex:1}
+.lrd{flex:none;width:52px}
+.lrk{flex:none;width:86px;color:var(--gold)}
+.lrt{flex:1}
+table.soft td{padding:7px 10px}
+table.soft tr:nth-child(odd) td{background:transparent}
+table.soft tr td{border-bottom:1px solid rgba(255,255,255,.05)}
+.tag{display:inline-block;margin-left:6px;padding:0 6px;font-size:calc(11.5px * var(--ts));color:#000;text-shadow:none;background:var(--gold);border-radius:3px}
 </style>
 </head>
 <body>
@@ -254,12 +290,12 @@ const LR = {
   'Loot council':'Players say they want an item and the officers vote on who gets it.',
   'Custom':'You put the rule together yourself from the steps the other rules are made of.'};
 const TEAMS = [
-  {n:'Night Shift', size:20, lead:'Brakka', nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
-  {n:'Weekend Warriors', size:10, lead:'Mirelle', nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
-  {n:'Dawn Patrol', size:10, lead:'Sunmere', nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
+  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten', logvis:'Leader and officers', nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:'Jungle', logvis:'Whole team', nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
+  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:'Night', logvis:'Leader and officers', nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:'Night Shift', fold:false, online:false, pending:0,
-  lr:'Main spec over off spec, +1', lrPick:null, coll:{}, nf:null, req:{'Night Shift':['Dunmar'], 'Dawn Patrol':['Halvard']}, leave:false, logf:'Everything',
+  lr:'Main spec over off spec, +1', lrPick:null, coll:{}, nf:null, req:{'Night Shift':['Dunmar'], 'Dawn Patrol':['Halvard']}, leave:false, logf:'All', osel:'Guild log', glt:'All', glk:'All',
   fill:{}, ans:{}, form:{id:null,d:null,type:null,to:null,reason:''}};
 // Team raid nights come from each team's schedule, and the rest are one-off events an officer added.
 const EXTRA = [
@@ -384,13 +420,27 @@ const itemsSvg = (n, hit) => n.items.map((it, i) => `<g data-i="${i}">` + (it.k 
   : markSvg(it.m, it.x, it.y)) + `</g>`).join('');
 const scopeText = n => n.scope === 'private' ? 'Only you' : n.scope === 'guild' ? 'Shared with the guild' : 'Pushed to ' + n.scope.slice(5);
 const canEdit = n => n.owner === S.who || (S.officer && n.scope.startsWith('team:'));
+// Widgets are small read-only panels a player places anywhere over the game; each one shows a single guild fact.
+const WIDGETS = {
+  next:{n:'Next raid', d:'Countdown, answer', b:() => { const e = evById(nextRaid()); return e ? `<div class="wr"><span style="color:#fff">${e.raid}</span><span>${e.time}</span></div><div class="wr"><span class="dim">${dname(e.d)}</span><span class="good">Going</span></div>` : '<span class="dim">None</span>'; }},
+  counts:{n:'Raid night', d:'Going, late, out', b:() => `<div class="wr"><span>Going</span><span class="good">17</span></div><div class="wr"><span>Late</span><span class="gold">2</span></div><div class="wr"><span>Known Out</span><span class="dim">1</span></div>`},
+  online:{n:'Guild online', d:'Count, officers', b:() => `<div class="wr"><span>Online</span><span style="color:#fff">${members.filter(m => m.on).length}/${members.length}</span></div><div class="wr"><span class="dim">Officers</span><span>Brakka, Kaelis</span></div>`},
+  loot:{n:'Last loot', d:'Recent drops', b:() => loot.slice(0, 3).map(l => `<div class="wr"><span style="color:${QC[l[2]]}">${l[1]}</span><span class="dim">${l[3]}</span></div>`).join('')},
+  att:{n:'Attendance', d:'Own record', b:() => `<div class="wr"><span>Last 8 raids</span><span class="good">7/8</span></div><div class="wr"><span class="dim">Points</span><span style="color:#fff">${pts(byName(S.who))}</span></div>`},
+  feed:{n:'Guild feed', d:'Joins, promotions', b:() => glog().slice(0, 3).map(x => `<div class="dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px">${x[3]}</div>`).join('')},
+  bank:{n:'Guild bank', d:'Gold, flasks', b:() => `<div class="wr"><span>Gold</span><span class="gold">4,210</span></div><div class="wr"><span class="dim">Flasks</span><span>20</span></div>`},
+};
+Object.assign(S, {wdg:{next:{op:1}, counts:{op:1}}, wMove:false});
 function pins() {
   const el = $('#pins'), w = $('.win').getBoundingClientRect(), room = w.right + 16 + 360 < innerWidth;
   el.innerHTML = !S.pinShow ? '' : Object.keys(S.pins).map((id, k) => { const n = noteById(id), p = S.pins[id];
     // A pinned note starts beside the window when the screen has room, and below it when it doesn't.
     if (p.x == null) { p.x = (room ? w.right + 16 : w.left + k * 380) + scrollX; p.y = (room ? w.top + 60 + k * 220 : w.bottom + 50) + scrollY; }
     return `<div class="pin ${S.pinMove ? 'move' : ''}" data-pin="${id}" style="left:${p.x}px;top:${p.y}px;opacity:${p.op}"><div class="pinbar">${n.title}<button class="icon" data-act="unpin" data-arg="${id}" title="Unpin">&#10005;</button></div>
-      <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join('');
+      <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join('')
+    + (PREF.wShow ? Object.keys(S.wdg).map((id, k) => { const p = S.wdg[id], W = WIDGETS[id];
+      if (p.x == null) { p.x = w.left + 20 + scrollX + k * 200; p.y = w.bottom + 46 + scrollY; }
+      return `<div class="wdg ${S.wMove ? 'move' : ''}" data-wdg="${id}" style="left:${p.x}px;top:${p.y}px;--wa:${({'90%':.9,'70%':.7,'50%':.5,'None':0})[PREF.wBack]}"><h4>${W.n}</h4>${W.b()}</div>`; }).join('') : '');
 }
 const dname = d => DOW[(d + 1) % 7] + ', Dec ' + d;
 const others = (d, i) => ['Known Out','Late','Skip'][(d * 7 + i * 13) % 10] || 'Going';
@@ -408,7 +458,7 @@ byName('Grusk').ds = 'officers';
 // The player's own choices. Each one is a full sentence in the window, so the setting explains itself.
 const PREF = {discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', winAlpha:'100%', tex:true, stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, postRemind:true, trialAlert:true, lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -422,7 +472,7 @@ const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move or cancel raid 
   ['Scratchpad'],['Push notes to a team',1,1,1,0,0,0],['Share notes with the guild',1,1,1,1,1,1],
   ['Roster and recruitment'],['Read officer notes',1,1,0,0,0,0],['Write officer notes',1,1,0,0,0,0],['See the Recruitment page',1,1,0,0,0,0],['Post the recruitment message',1,1,0,1,0,0]];
 S.perm = PERMS.map(p => p.slice(1).map(Boolean));
-const SETCATS = ['General','Privacy','Key bindings','Discord'];
+const SETCATS = ['General','Appearance','Widgets','Privacy','Key bindings','Discord'];
 function answerOf(e, m, i) {
   if (!e.team) return e.sign.includes(m.n) ? 'Going' : e.no.includes(m.n) ? 'Not going' : null;
   const a = m.n === S.who ? (S.ans[e.id] ? S.ans[e.id].a : 'Going') : others(e.d, i);
@@ -432,6 +482,18 @@ function answerOf(e, m, i) {
 // A header bar in the side panel folds its section away when clicked, and the panel remembers that per heading.
 const sec = (k, right, body) => `<h3 data-act="coll" data-arg="${k}"><span><i class="tog">${S.coll[k] ? '+' : '&minus;'}</i>${k}</span>${right !== '' && right != null ? `<span class="r">${right}</span>` : ''}</h3>${S.coll[k] ? '' : body}`;
 const ofc = (label, act, arg) => S.officer ? `<button class="btn ofc" data-act="${act}" data-arg="${arg || ''}">${label}</button>` : '';
+const BG = (id, stops) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(x => `<stop offset="${x[0]}" stop-color="${x[1]}"/>`).join('')}</linearGradient></defs><rect width="800" height="140" fill="url(#${id})"/>`;
+const SV = inner => `<svg viewBox="0 0 800 140" preserveAspectRatio="xMidYMid slice">${inner}</svg>`;
+const stars = Array.from({length: 40}, (_, i) => `<circle cx="${(i * 197) % 800}" cy="${(i * 61) % 95}" r="${i % 5 ? .8 : 1.4}" fill="#fff" opacity="${.35 + (i % 3) * .2}"/>`).join('');
+// Banner presets for a team's header. In the game these would be drawn from textures the client already has.
+const BANNERS = {
+  Stone: SV(BG('b0', [[0, '#3a332a'], [1, '#1c1814']])),
+  Molten: SV(BG('b1', [[0, '#2a0904'], [.55, '#7a2207'], [1, '#d4561a']]) + `<path d="M0 140V96l80-24 70 30 80-46 90 40 80-36 70 30 90-46 90 40 70-20 80 26v50z" fill="#170604"/><path d="M0 132q200-14 400-2t400-4" stroke="#ff9a2e" stroke-width="2" fill="none" opacity=".55"/>`),
+  Frost: SV(BG('b2', [[0, '#0b1b31'], [.6, '#335e88'], [1, '#9cc0de']]) + `<path d="M0 140V100l90-50 60 40 90-70 80 60 70-30 110 60 90-66 90 50 120-20v66z" fill="#dce8f4" opacity=".85"/><path d="M0 140v-20l120-26 140 30 160-30 160 24 220-18v40z" fill="#13263f"/>`),
+  Jungle: SV(BG('b3', [[0, '#0b2213'], [1, '#215c2e']]) + Array.from({length: 18}, (_, i) => `<circle cx="${i * 48 + 10}" cy="${130 - (i % 3) * 14}" r="${34 + (i % 4) * 6}" fill="#07140b" opacity="${.75 + (i % 2) * .2}"/>`).join('')),
+  Night: SV(BG('b4', [[0, '#04060d'], [1, '#1b2346']]) + stars + `<circle cx="690" cy="40" r="20" fill="#e8e4cc"/><circle cx="700" cy="34" r="18" fill="#0b1124"/>`),
+  Arcane: SV(BG('b5', [[0, '#170a2a'], [1, '#4a2a78']]) + [60, 110, 160, 210].map(r => `<circle cx="640" cy="70" r="${r}" fill="none" stroke="#c4a3ff" stroke-width="1.5" opacity=".22"/>`).join('')),
+};
 const LOGK = {att:'Attendance', loot:'Loot', mem:'Members', ans:'Answers'};
 // A team's audit log, newest first. Only the team's leader and officers see it.
 const TLOG = {
@@ -441,13 +503,19 @@ const TLOG = {
   'Weekend Warriors': [['Nov 28','loot','Oddleif received Hakkari Fang, won with 52'],['Nov 28','att',"Sat, Nov 28: 9 present, 1 known out"],['Nov 22','mem','Oddleif joined, added by Mirelle']],
   'Dawn Patrol': [['Nov 29','att',"Sun, Nov 29: 8 present, 2 late"],['Nov 25','ans','Oddleif posted Late for Sun, Nov 29, "Work runs late"'],['Nov 20','mem','Kaelis joined, added by Sunmere']],
 };
+const GLK = {rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
+const GL = [['Dec 6','rank','Nyssa promoted to Raider by Brakka'],['Dec 5','rule','Loot rule set to MS > OS +1 by Kaelis'],['Dec 4','note','"Ragnaros positions" pushed to Night Shift by Brakka'],
+  ['Dec 4','bank','20 Flask of the Titans deposited by Mirelle'],['Nov 21','guild','Dunmar joined as a trial, sponsor Brakka'],['Nov 18','set','Attendance points changed by Kaelis'],['Nov 12','guild','Pim joined the guild']];
+const MON = {Nov:11, Dec:12};
+const dkey = d => { const p = d.split(' '); return MON[p[0]] * 100 + +p[1]; };
+const glog = () => GL.map(x => [x[0], null, GLK[x[1]], x[2]]).concat(...Object.keys(TLOG).map(t => TLOG[t].map(x => [x[0], t, LOGK[x[1]], x[2]]))).sort((a, b) => dkey(b[0]) - dkey(a[0]));
 const logAdd = (team, k, text) => (TLOG[team] = TLOG[team] || []).unshift(['Dec 7', k, text]);
 const isTrial = () => byName(S.who).r === 'Trial';
 const leads = t => t && (t.lead === S.who || S.officer);
 const shown = e => !e.team || S.team === 'All' || (S.team === 'Mine' ? byName(S.who).t.includes(e.team) : S.team === e.team);
 
 function nav() {
-  const pages = ['Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad'].concat(S.officer ? ['Recruitment'] : []);
+  const pages = ['Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad'].concat(S.officer ? ['Officers'] : []);
   $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('');
   $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Sunmere'); $('#vo').classList.toggle('on', S.officer);
 }
@@ -468,7 +536,7 @@ function toolbar() {
     Loot: () => search('Search items or players') + `<select><option>All raids</option><option>Molten Core</option><option>Blackwing Lair</option></select><span class="sp"></span><span class="dim">This guild's loot rule is ${S.lr.toLowerCase()}</span>` + ofc('Loot rules', 'side', 'lootrules'),
     Crafting: () => search('Search for an item or recipe') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Read by Brakka 2 hours ago &middot; 4,210 gold &middot; 12 free slots</span>`,
-    Recruitment: () => `<span class="dim">Only officers see this page.</span>`,
+    Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
     Settings: () => `<b style="min-width:0;font-size:16px">Settings</b><span class="dim">Saved for ${S.who} and the rest of your characters.</span><span class="sp"></span><button class="btn" data-act="setup">Run the first-time setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
       <label><input type="checkbox" data-act="pinshow" ${S.pinShow ? 'checked' : ''}> Show pinned notes</label>
@@ -492,37 +560,37 @@ function main() {
       const who = byName(S.who), free = members.filter(m => !m.t.length), t = teamOf(S.tsel);
       const left = TEAMS.map(x => { const nreq = (S.req[x.n] || []).length;
         return `<button class="trow ${S.tsel === x.n ? 'on' : ''}" data-act="tsel" data-arg="${x.n}"><b>${x.n}</b>
-          <small>${x.size}-player, led by ${x.lead}</small>
-          <small>${mem(x.n).length} of ${x.size} spots filled${who.t.includes(x.n) ? ` &middot; <span class="good">you raid here</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} to answer</span>` : ''}</small></button>`; }).join('') +
-        `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>Not on a team</b><small>${free.length} members</small></button>`;
-      let right;
-      if (t) {
-        const on = mem(t.n), off = members.filter(m => !m.t.includes(t.n)), mine = who.t.includes(t.n), asked = (S.req[t.n] || []).includes(S.who), L = leads(t);
-        // A member can ask to join a team or leave one from here, and the team's leader answers requests.
-        const me = mine ? (S.leave ? `<p>Leave ${t.n}? You'll stop being counted for its raid nights.</p><div class="row2"><button class="btn sm" data-act="tleaveyes">Leave the team</button><button class="btn sm" data-act="tleaveno">Stay</button></div>`
-            : `<div class="row2"><button class="btn sm" data-act="tleave">Leave this team</button></div>`)
-          : asked ? `<p>You asked to join on Dec 7, and ${t.lead} or an officer will answer.</p><div class="row2"><button class="btn sm" data-act="tunreq">Take back my request</button></div>`
-          : `<div class="row2"><button class="btn sm" data-act="tjoin">Ask to join</button></div>`;
-        const reqs = S.req[t.n] || [];
-        const log = (TLOG[t.n] || []).filter(x => S.logf === 'Everything' || LOGK[x[1]] === S.logf);
-        right = `<div class="thead"><h2>${t.n}</h2><p>A ${t.size}-player team led by ${nm(t.lead)}, with ${on.length} of its ${t.size} spots filled.</p>` +
-          t.nights.map(n => `<p>It raids ${n.raid} on ${n.day}s at ${n.time} your time, for ${n.len}.</p>`).join('') + me +
-          (S.officer ? `<div class="row2">${ofc('Rename', 'noop')}${ofc('Change the size', 'noop')}${ofc('Change raid nights', 'noop')}${ofc('Change the leader', 'noop')}</div>` : '') + `</div>
-          <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Also raids with</th><th>Attendance</th>${L ? '<th></th>' : ''}</tr>` +
-          on.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}${m.n === t.lead ? ' <span class="dim">(leader)</span>' : ''}</td><td>${m.c}</td><td>${m.r}</td>
-            <td>${m.t.filter(x => x !== t.n).join(', ') || '<span class="dim">no other team</span>'}</td><td>${m.at}%</td>
-            ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : `<button class="btn sm" data-act="trem" data-arg="${m.n}">Take off the team</button>`}</td>` : ''}</tr>`).join('') + `</table>` +
-          (L ? `<div class="row2 pad" style="margin-top:10px"><select id="tadd">${off.map(m => `<option>${m.n}</option>`).join('')}</select><button class="btn" data-act="tadd">Add to ${t.n}</button></div>`
-            + `<div class="pad">` + sec('Requests to join', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r}, level ${byName(n).l} ${byName(n).c}, asked Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">Nobody is waiting.</p>`)
-            + sec('Audit log', '', `<div class="row2"><span class="dim">Show</span><select data-sel="logf">${['Everything','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="dim">Only ${t.lead} and officers see this log.</span></div>`
-              + (log.map(x => `<div class="lr"><span>${x[2]}</span><span class="dim">${x[0]}</span></div>`).join('') || `<p class="dim">Nothing yet.</p>`)) + `</div>` : '');
-      } else {
-        right = `<div class="thead"><h2>Not on a team</h2><p>${free.length ? 'These members have no raid team yet.' : 'Every member is on a team.'}</p></div>
+          <small>${x.size}-player &middot; ${x.lead}</small>
+          <small>${mem(x.n).length}/${x.size} filled${who.t.includes(x.n) ? ` &middot; <span class="good">Member</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} request${nreq > 1 ? 's' : ''}</span>` : ''}</small></button>`; }).join('') +
+        `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>No team</b><small>${free.length} members</small></button>`;
+      if (!t) return `<div class="split"><div class="tlist">${left}</div><div class="tmain"><div class="thead"><h2>No team</h2></div>
           <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${S.officer ? '<th></th>' : ''}</tr>` +
           free.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.c}</td><td>${m.r}</td><td class="dim">${m.last}</td>
-            ${S.officer ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to a team</option>${TEAMS.map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table>`;
-      }
-      return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${right}</div></div>`;
+            ${S.officer ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to team</option>${TEAMS.map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table></div></div>`;
+      const on = mem(t.n), off = members.filter(m => !m.t.includes(t.n)), mine = who.t.includes(t.n), asked = (S.req[t.n] || []).includes(S.who), L = leads(t);
+      const next = EVENTS.filter(e => e.team === t.n && e.d >= TODAY).sort(byWhen)[0], avg = Math.round(on.reduce((a, m) => a + m.at, 0) / Math.max(1, on.length));
+      const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+      // The banner is a preset the team leader picks, drawn behind a dark shade so the text on it stays readable.
+      const banner = `<div class="banner">${BANNERS[t.banner || 'Stone']}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)}</div></div>
+        <div class="btiles">${tile(on.length + '/' + t.size, 'Filled')}${tile(avg + '%', 'Attendance')}${tile(next ? DOW[(next.d + 1) % 7] + ' ' + next.time.replace(':00', '').replace(' PM', 'p') : '&ndash;', 'Next raid')}</div></div></div>`;
+      const me = mine ? (S.leave ? `<span>Leave ${t.n}?</span><button class="btn sm" data-act="tleaveyes">Leave</button><button class="btn sm" data-act="tleaveno">Stay</button>` : `<button class="btn sm" data-act="tleave">Leave team</button>`)
+        : asked ? `<span class="gold">Request sent &middot; Dec 7</span><button class="btn sm" data-act="tunreq">Withdraw request</button>` : `<button class="btn sm" data-act="tjoin">Ask to join</button>`;
+      const lead = L ? `<span class="sp" style="margin-left:auto"></span><label class="dim">Banner</label><select data-tb="banner">${Object.keys(BANNERS).map(k => `<option ${(t.banner || 'Stone') === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
+        <label class="dim">Log visible to</label><select data-tb="logvis">${['Leader and officers','Whole team'].map(k => `<option ${t.logvis === k ? 'selected' : ''}>${k}</option>`).join('')}</select>` : '';
+      const reqs = S.req[t.n] || [], seeLog = L || (mine && t.logvis === 'Whole team');
+      const log = (TLOG[t.n] || []).filter(x => S.logf === 'All' || LOGK[x[1]] === S.logf);
+      return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${banner}
+        <div class="tact">${me}${S.officer ? ofc('Rename', 'noop') + ofc('Size', 'noop') + ofc('Raid nights', 'noop') + ofc('Leader', 'noop') : ''}${lead}</div>
+        <div class="pad">` + sec('Schedule', t.nights.length + ' night' + (t.nights.length > 1 ? 's' : ''), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join(''))
+        + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th>Class</th><th>Rank</th><th>Other teams</th><th>Attendance</th>${L ? '<th></th>' : ''}</tr>` +
+          on.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}${m.n === t.lead ? ' <span class="tag">Leader</span>' : ''}</td><td>${m.c}</td><td>${m.r}</td>
+            <td>${m.t.filter(x => x !== t.n).join(', ') || '<span class="dim">&ndash;</span>'}</td><td>${m.at}%</td>
+            ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : `<button class="btn sm" data-act="trem" data-arg="${m.n}">Remove</button>`}</td>` : ''}</tr>`).join('') + `</table>`
+          + (L ? `<div class="row2" style="margin-top:8px"><select id="tadd">${off.map(m => `<option>${m.n}</option>`).join('')}</select><button class="btn sm" data-act="tadd">Add</button></div>` : ''))
+        + (L ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '')
+        + (seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
+          + (log.map(x => `<div class="lr"><span class="dim lrd">${x[0]}</span><span class="lrk">${LOGK[x[1]]}</span><span class="lrt">${x[2]}</span></div>`).join('') || `<p class="dim">Empty</p>`)) : '')
+        + `</div></div></div>`;
     },
     Calendar() {
       const who = byName(S.who);
@@ -560,22 +628,27 @@ function main() {
       return `<table><tr><th>Item</th><th>Count</th><th>Kind</th><th>Bank tab</th></tr>` + bank.filter(b => hit(b[0], b[2])).map(b =>
         `<tr><td>${b[0]}</td><td>${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td></tr>`).join('') + `</table>`;
     },
-    Recruitment() {
-      return `<div class="cards">
-        <div class="card"><h3>Trials</h3>
-          <div class="li">${nm('Dunmar')}<br><span class="dim">Started Nov 21, sponsored by Brakka</span><br>Filled in on 2 raid nights and asked for 1 more<br>Grouped with guildmates 6 times<br>Spoke in guild chat on 9 of 14 days<br><span class="gold">Review due in 16 days</span><div class="row2"><button class="btn sm">Approve</button><button class="btn sm">Extend</button><button class="btn sm">Decline</button></div></div>
-          <div class="li dim">New members can start as trials automatically. That is switched off.</div></div>
-        <div class="card"><h3>Recruitment message</h3>
-          <textarea>Hustlers is recruiting healers and a warlock for Tue/Thu raids at 8 PM. Whisper for an invite.</textarea>
-          <div class="row2"><label><input type="checkbox" checked> Trade</label><label><input type="checkbox" checked> Looking for group</label><label><input type="checkbox"> General</label></div>
-          <div class="row2"><button class="btn">Post now</button><span class="dim">Last posted 42 min ago. You can post again in 18 min.</span></div>
-          <div class="row2"><label><input type="checkbox" checked> Remind me to post every hour while I'm online</label></div>
-          <div class="row2"><label><input type="checkbox" checked> Welcome new members in guild chat</label></div>
-          <div class="row2"><label><input type="checkbox" checked> Tell officers when a trial's review is due</label></div></div>
-        <div class="card"><h3>Applicants from Discord</h3>
-          <div class="li"><b>@lowkeyluna</b> wants to join as <span style="color:${CC.Priest}">Lunara</span>, a level 60 Priest<br><span class="dim">Applied Dec 4. "Looking for a Tue/Thu team."</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div>
-          <div class="li"><b>@stonejaw</b> wants to join as <span style="color:${CC.Warrior}">Stonejaw</span>, a level 54 Warrior<br><span class="dim">Applied Dec 2.</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div></div>
-      </div>`;
+    Officers() {
+      const cats = ['Guild log','Trials','Recruitment','Applicants'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
+      const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b>${x === 'Trials' ? '<small>1 &middot; review in 16d</small>' : x === 'Applicants' ? '<small>2 waiting</small>' : x === 'Guild log' ? `<small>${glog().length} entries</small>` : '<small>Next post in 18m</small>'}</button>`).join('');
+      const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+      const B = {
+        // The guild log joins every team's audit log with guild-wide events into one list, newest first.
+        'Guild log': () => { const rows = glog().filter(x => (S.glt === 'All' || (x[1] || 'Guild') === S.glt) && (S.glk === 'All' || x[2] === S.glk) && hit(x[3], x[1] || ''));
+          return `<div class="row2 pad" style="padding-top:10px"><select data-sel="glt">${['All','Guild'].concat(TEAMS.map(t => t.n)).map(o => `<option ${S.glt === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+            <select data-sel="glk">${['All'].concat(Object.values(LOGK), Object.values(GLK)).map(o => `<option ${S.glk === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp" style="margin-left:auto"></span><button class="btn sm">Copy as text</button></div>
+            <table class="soft"><tr><th style="width:70px">Date</th><th style="width:150px">Where</th><th style="width:100px">Type</th><th>Event</th></tr>${rows.map(x => `<tr><td class="dim">${x[0]}</td><td>${x[1] || '<span class="dim">Guild</span>'}</td><td class="gold">${x[2]}</td><td>${x[3]}</td></tr>`).join('')}</table>`; },
+        'Trials': () => `<div class="pad" style="padding-top:12px"><div class="panel"><div class="gh">${nm('Dunmar')} <span class="dim">&middot; Warrior 60 &middot; since Nov 21 &middot; sponsor Brakka</span></div><div class="rows">
+            <div class="tiles" style="grid-template-columns:repeat(4,1fr)">${tile('2', 'Fill-ins')}${tile('6', 'Groups')}${tile('9/14', 'Chat days')}${tile('16d', 'Review')}</div>
+            <div class="row2"><button class="btn sm">Approve</button><button class="btn sm">Extend</button><button class="btn sm">Decline</button></div></div></div></div>`,
+        'Recruitment': () => `<div class="sgrid">` + panel('Message', `<textarea style="min-height:90px">Hustlers is recruiting healers and a warlock for Tue/Thu raids at 8 PM. Whisper for an invite.</textarea>
+            <div class="row2"><button class="btn sm">Post now</button><span class="dim">Last 42m ago &middot; next in 18m</span></div>`)
+          + panel('Channels', ck('chTrade', 'Trade') + ck('chLfg', 'Looking for group') + ck('chGen', 'General'))
+          + panel('Automation', ck('postRemind', 'Hourly reminder', 'Prompt to post every hour while online') + ck('welcome', 'Welcome message') + ck('trialAlert', 'Trial review alerts')) + `</div>`,
+        'Applicants': () => `<div class="pad" style="padding-top:10px">` + [['lowkeyluna','Lunara','Priest',60,'Dec 4','Looking for a Tue/Thu team'],['stonejaw','Stonejaw','Warrior',54,'Dec 2','']].map(x =>
+            `<div class="lr"><span><b style="color:#fff">@${x[0]}</b> <span style="color:${CC[x[2]]}">${x[1]}</span> <span class="dim">&middot; ${x[2]} ${x[3]} &middot; ${x[4]}${x[5] ? ' &middot; "' + x[5] + '"' : ''}</span></span><span class="row2" style="margin:0"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></span></div>`).join('') + `</div>`,
+      };
+      return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${B[c]()}</div></div>`;
     },
     Settings() {
       const cats = SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
@@ -588,16 +661,22 @@ function main() {
           + panel('Calendar', ck('allTeams', 'Show all teams', "Show every team's raids, not only your own teams'") + sel('week', ['Sunday','Monday'], 'Week starts on'))
           + panel('Scratchpad', ck('pinsLogin', 'Pinned notes at login') + ck('pushTell', 'Pushed note alert', 'Tell you in chat when an officer pushes a note to your team')
             + row('Pen colour', `<span class="sws">${PENS.map(x => `<span class="sw ${PREF.penColour === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="penColour=${x}"></span>`).join('')}</span>`)) + `</div>`,
+        'Appearance': () => `<div class="sgrid">` + panel('Theme', sel('theme', ['Classic','Slate','Midnight','High contrast'], 'Theme') + ck('tex', 'Background texture') + ck('stripes', 'Row stripes'))
+          + panel('Size', sel('uiScale', ['90%','100%','110%','125%'], 'Window scale') + sel('textSize', ['90%','100%','115%','130%'], 'Text size') + sel('winAlpha', ['100%','90%','80%'], 'Window opacity'))
+          + panel('Colour', ck('cbSafe', 'Colour-blind safe', 'Blue for good, orange for bad') + row('Class colours', '<span class="good">On</span>', 'Always on, matches the game')) + `</div>`,
+        'Widgets': () => `<div class="wgrid">` + Object.keys(WIDGETS).map(id => `<div class="wcard ${S.wdg[id] ? 'on' : ''}" data-act="wtog" data-arg="${id}" title="${S.wdg[id] ? 'Click to remove' : 'Click to place'}"><div class="wt"><span>${WIDGETS[id].n}</span><span class="cb ${S.wdg[id] ? 'on' : ''}"></span></div><div class="wd">${WIDGETS[id].d}</div></div>`).join('') + `</div>
+          <div class="sgrid">` + panel('Placement', ck('wShow', 'Show widgets') + row('Position', `<button class="btn sm" data-act="wmove">${S.wMove ? 'Done' : 'Move'}</button><button class="btn sm" data-act="wreset">Reset</button>`))
+          + panel('Look', sel('wBack', ['90%','70%','50%','None'], 'Background') + sel('wCombat', ['Show','Fade','Hide'], 'In combat') + ck('wRaid', 'Raid nights only')) + `</div>`,
         'Privacy': () => `<div class="sgrid">` + panel('Discord', sel('discord', ['Everyone','Officers','Nobody'], 'Name shown to', 'Who can see your Discord name on the Roster. Nobody also means GHOST never links it.'))
           + panel('Shared with the guild', ck('gear', 'Gear', 'Your gear and item level on the Roster, without anyone inspecting you') + ck('profs', 'Professions', 'Your professions and recipes on the Crafting page') + ck('alts', 'Alts', 'Which characters are yours, so attendance counts across them'))
           + `</div><p class="dim pad">GHOST shares these only with members of your guild. Hover an option to see what it does.</p>`,
-        'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST') + kb('Open Scratchpad') + kb('Pinned notes')) + `</div><p class="dim pad">GHOST never takes a key by itself. Pick these in the game's Key Bindings menu, under GHOST.</p>`,
+        'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">GHOST never takes a key by itself. Pick these in the game's Key Bindings menu, under GHOST.</p>`,
         'Discord': () => `<div class="sgrid">` + (PREF.discord === 'Nobody' ? panel('Account', `<p>Not linked, as you chose under Privacy.</p>`)
           : panel('Account', row('Linked as', '<span class="good">@vexa</span>') + row('Shown to', PREF.discord) + `<div class="row2"><button class="btn sm">Unlink</button></div>`)
             + panel('Link another character', `<p class="dim">Run /link in the guild's Discord and type the code here.</p><div class="row2"><input placeholder="Code" style="width:120px"><button class="btn sm">Link</button></div>`)) + `</div>`,
         'Guild': () => `<div class="sgrid">` + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
           + panel('Members', ck('welcome', 'Welcome message') + ck('autoTrial', 'New members are trials') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
-          + panel('Attendance points', ['Present','Late','Known Out','Absent'].map(k => row(k, `<input type="number" value="${PTS[k]}" style="width:70px">`)).join(''))
+          + panel('Team logs', sel('logVis', ['Leader and officers','Whole team','Whole guild'], 'Default visibility', 'Team leaders may override per team')) + panel('Attendance points', ['Present','Late','Known Out','Absent'].map(k => row(k, `<input type="number" value="${PTS[k]}" style="width:70px">`)).join(''))
           + panel('Loot', sel('lootQ', ['Rare and better','Epic and better'], 'Record loot') + row('Loot rule', `<button class="btn sm" data-act="page" data-arg="Loot">On the Loot page</button>`))
           + panel('Discord', ck('roleRank', 'Rank roles', 'Guild rank sets a Discord role') + ck('roleTeam', 'Team roles', 'Each team gets a Discord role for reminders') + row('Bot', '<span class="good">Connected</span>')) + `</div>`,
         'Permissions': () => `<table class="perm"><tr><th>What they can do</th>${RANKS.map(r => `<th>${r}</th>`).join('')}</tr>` + PERMS.map((p, i) => p.length === 1
@@ -777,7 +856,15 @@ function modal() {
   el.innerHTML = `<div class="dlg"><div class="dlgh">${titles[st]}</div><div class="dlgb">${steps[st]()}</div><div class="dlgf"><span class="dim">Step ${st + 1} of 4</span><span style="margin-left:auto"></span>
     ${st === 0 ? '<button class="btn" data-act="sdone">Skip for now</button>' : '<button class="btn" data-act="sback">Back</button>'}<button class="btn" data-act="${st === 3 ? 'sdone' : 'snext'}">${st === 3 ? 'Finish' : 'Next'}</button></div></div>`;
 }
+// Appearance settings live on the body, so every page and overlay picks them up from CSS.
+function applyLook() {
+  const b = document.body, T = {Classic:'', Slate:'slate', Midnight:'midnight', 'High contrast':'contrast'};
+  b.dataset.theme = T[PREF.theme]; b.dataset.tex = PREF.tex ? '' : 'off'; b.dataset.stripes = PREF.stripes ? '' : 'off'; b.dataset.cb = PREF.cbSafe ? 'on' : '';
+  document.documentElement.style.setProperty('--ts', parseInt(PREF.textSize) / 100);
+  const w = $('.win'); w.style.zoom = parseInt(PREF.uiScale) / 100; w.style.opacity = parseInt(PREF.winAlpha) / 100;
+}
 function render() {
+  applyLook();
   if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', id:nextRaid(), auto:true};
   const f = $('#fold');
   f.style.display = S.page === 'Calendar' ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;' : '&rsaquo;'; f.title = S.fold ? 'Show the side panel' : 'Hide the side panel';
@@ -790,7 +877,7 @@ document.addEventListener('click', ev => {
   if (!t) { if (S.side && ['Roster','Loot'].includes(S.page) && ev.target.closest('#main')) { S.side = null; render(); } return; }
   const a = t.dataset.act, v = t.dataset.arg;
   if (a === 'view') { S.officer = v === 'officer'; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null;
-    if (!S.officer && S.page === 'Recruitment') S.page = 'Roster';
+    if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','lootrules','newev'].includes(S.side.k) && !S.officer))) S.side = null; }
   else if (a === 'lrpick') S.lrPick = v;
   else if (a === 'lrsave') { S.lr = S.lrPick || S.lr; S.lrPick = null; S.side = null; }
@@ -808,6 +895,10 @@ document.addEventListener('click', ev => {
   else if (a === 'sback') S.setup--;
   else if (a === 'sdone') S.setup = null;
   else if (a === 'setcat') S.setcat = v;
+  else if (a === 'osel') S.osel = v;
+  else if (a === 'wtog') { if (S.wdg[v]) delete S.wdg[v]; else S.wdg[v] = {op:1}; PREF.wShow = true; }
+  else if (a === 'wmove') { S.wMove = !S.wMove; PREF.wShow = true; }
+  else if (a === 'wreset') Object.values(S.wdg).forEach(p => { p.x = null; p.y = null; });
   else if (a === 'perm') { const p = v.split(','); S.perm[p[0]][p[1]] = !S.perm[p[0]][p[1]]; }
   else if (a === 'pref') { PREF[v] = !PREF[v]; if (v === 'allTeams') S.team = PREF.allTeams ? 'All' : 'Mine'; }
   else if (a === 'prefv') { const p = v.split('='); PREF[p[0]] = p[1]; if (p[0] === 'penColour') S.pc = p[1]; }
@@ -872,6 +963,8 @@ const svgPt = (svg, ev) => { const p = new DOMPoint(ev.clientX, ev.clientY).matr
 document.addEventListener('pointerdown', ev => {
   const pin = ev.target.closest('.pin.move');
   if (pin && !ev.target.closest('[data-act]')) { const p = S.pins[pin.dataset.pin]; drag = {p, el:pin, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
+  const wd = ev.target.closest('.wdg.move');
+  if (wd) { const p = S.wdg[wd.dataset.wdg]; drag = {p, el:wd, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
   const svg = ev.target.closest('svg.draw'); if (!svg || !svg.dataset.edit) return;
   const n = noteById(S.nsel), p = svgPt(svg, ev);
   if (S.tool === 'pen') { draw = {n, it:{k:'s', c:S.pc, pts:[p]}, el:document.createElementNS('http://www.w3.org/2000/svg', 'polyline')};
@@ -899,6 +992,7 @@ document.addEventListener('change', ev => {
   if (sel) { S[sel] = t.value; if (S.side && S.side.auto) S.side = null; render(); return; }
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; return; }
+  if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, 'mem', `${t.dataset.tb === 'banner' ? 'Banner' : 'Log visibility'} set to ${t.value} by ${S.who}`); render(); return; }
   if (t.dataset.pref) { PREF[t.dataset.pref] = t.value; render(); return; }
   if (t.dataset.in === 'ntitle') { main(); pins(); return; }
   if (t.dataset.pinop) { S.pins[t.dataset.pinop].op = +t.value; pins(); return; }
