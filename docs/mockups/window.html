@@ -24,7 +24,7 @@ header .icon{position:absolute;right:3px;top:2px}
 .toolbar{display:flex;gap:8px;align-items:center;padding:7px 10px 7px 62px;flex:none;min-height:42px}
 .toolbar b{font-size:calc(15px * var(--ts));min-width:118px;text-align:center}
 .toolbar .sp,footer .sp{margin-left:auto}
-.body{position:relative;flex:1;display:flex;min-height:0;margin:0 6px;background:var(--bg) var(--tex);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
+.body{position:relative;overflow:hidden;flex:1;display:flex;min-height:0;margin:0 6px;background:var(--bg) var(--tex);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
 main{flex:1;overflow:auto;min-width:0}
 aside{width:310px;border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel);background:var(--bg2) var(--tex);overflow:auto;padding:10px 12px;display:none;flex:none}
 aside.open{display:block}
@@ -484,9 +484,9 @@ select:disabled{opacity:.5;cursor:not-allowed}
 .ovp.motdp{flex:0 1 auto;max-height:55%}textarea.agrow{resize:none;overflow:hidden;min-height:0}
 .rl{cursor:pointer}.rl:hover .nmc{text-decoration:underline}
 .gh2{margin:8px 0 2px;color:var(--gold);font-size:calc(12.5px * var(--ts))}
-aside.ov{position:absolute;top:0;right:0;bottom:0;z-index:4;display:block;transform:translateX(100%);visibility:hidden;
-  box-shadow:-10px 0 24px rgba(0,0,0,.55),inset 1px 0 0 var(--bevel);transition:transform var(--anim) ease,visibility 0s linear var(--anim)}
-aside.ov.open{transform:none;visibility:visible;transition:transform var(--anim) ease}
+aside.ov{position:absolute;top:0;right:0;bottom:0;z-index:4;display:block;transform:translateX(100%);visibility:hidden;box-shadow:none;
+  transition:transform var(--anim) ease,box-shadow var(--anim) ease,visibility 0s linear var(--anim)}
+aside.ov.open{transform:none;visibility:visible;box-shadow:-10px 0 24px rgba(0,0,0,.55),inset 1px 0 0 var(--bevel);transition:transform var(--anim) ease,box-shadow var(--anim) ease}
 #sgrip.ov{position:absolute;top:0;bottom:0;z-index:5}
 aside.dock{display:block;transition:width var(--anim) ease}aside.dock:not(.open){width:0!important;padding:0;border:0;overflow:hidden}
 .dr-in.tlist{animation:drw var(--anim) ease-out}.dr-in.creqc{animation:drb var(--anim) ease-out}
@@ -499,6 +499,10 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .ctx .ctxh{padding:4px 8px 5px;color:var(--gold);border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:2px;white-space:nowrap}
 .ctx button{display:block;width:100%;padding:4px 8px;font:inherit;color:#fff;text-shadow:inherit;text-align:left;background:none;border:0;cursor:pointer}
 .ctx button:hover{background:var(--hov)}
+.opr{display:inline-flex;align-items:center;gap:6px;margin-left:4px}.opr input[type=range]{width:110px}.opr input[type=number]{width:52px}
+.wfix{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 10px;align-items:start}
+.wopts{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 10px;align-items:start}
+.navsp{flex:1}
 </style>
 </head>
 <body>
@@ -530,7 +534,6 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
   <footer>
     <div class="sync" id="sync"></div>
     <span class="sp"></span>
-    <button class="btn" data-act="page" data-arg="Settings">Settings</button>
     <button class="btn">Close</button>
   </footer>
 </div>
@@ -855,7 +858,7 @@ const WIDGETS = {
     .map(x => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${x[1]}</div>`).join('') || '<span class="dim">Nothing yet</span>'},
   bank:{n:'Guild bank', d:'Gold &middot; flasks', b:() => `<div class="wr"><span>Gold</span>${coins(4210, 37, 15)}</div><div class="wr"><span class="dim">Flasks</span><span>20</span></div>`},
 };
-Object.assign(S, {wdg:{next:{op:1, lock:true}, counts:{op:1, lock:true}}, wMove:false});
+Object.assign(S, {wdg:{}, wMove:false});
 const LRS = {'Main spec over off spec':'MS &gt; OS', 'Main spec over off spec, +1':'MS &gt; OS +1', 'Soft reserve':'Soft reserve', DKP:'DKP', 'Loot council':'Loot council', Custom:'Custom'};
 // The raider's roll window. Every answer from the raid shows as it arrives, ranked the way the rule ranks it, both
 // before and after the player answers; once the loot master awards the item, the result sits above the same list.
@@ -891,6 +894,14 @@ function rollWin() {
 const LOCKSVG = on => `<svg viewBox="0 0 16 16" width="13" height="13"><path d="${on ? 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2' : 'M4.5 7V5a3.5 3.5 0 0 1 6.8-1.2'}" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="7" width="10" height="7.5" rx="1" fill="currentColor"/></svg>`;
 const lockBtn = (k, on) => `<button class="icon" data-act="olock" data-arg="${k}" title="${on ? 'Unlock &middot; move' : 'Lock in place'}">${LOCKSVG(on)}</button>`;
 const ovItems = () => Object.values(S.pins).concat(Object.values(S.wdg));
+// The slider and the number box hold the same value. Typing applies once the number is in range, and leaving the
+// box pulls an out-of-range number back to the nearest end.
+function setPinOp(t, done) {
+  const id = t.dataset.pinop || t.dataset.pinopn, raw = Math.round(+t.value), v = Math.max(10, Math.min(100, raw || 10));
+  if (!done && (isNaN(raw) || raw !== v)) return;
+  S.pins[id].op = v / 100; const box = t.parentNode;
+  box.querySelector('[data-pinop]').value = v; box.querySelector('[data-pinopn]').value = v; pins();
+}
 function pins() {
   const el = $('#pins'), w = $('.win').getBoundingClientRect(), room = w.right + 16 + 360 < innerWidth;
   // Hiding pinned notes hides only the notes; the roll popup and widgets follow their own switches.
@@ -937,7 +948,8 @@ byName('Grusk').ds = 'officers';
 // Section sizes the player has dragged, by section. Empty means every section is at its default size.
 const RZD = {side:310, members:150, tsplit:55, creq:340, recs:150};
 const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
-const PREF = {rz:{}, dr:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
+// The player's chosen widgets live in their saved settings, in the order they picked them.
+const PREF = {wdg:S.wdg, rz:{}, dr:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
 Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
@@ -951,6 +963,8 @@ const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move nights',1,1,1,0
   ['Teams'],['Create teams',1,1,0,0,0,0],
   ['Loot'],['Loot rule',1,1,0,0,0,0],['Run loot',1,1,1,0,0,0],
   ['Scratchpad'],['Push notes',1,1,1,0,0,0],['Share notes',1,1,1,1,1,1],
+  ['Pages'],['Roster page',1,1,1,1,1,1],['Teams page',1,1,1,1,1,1],['Calendar page',1,1,1,1,1,1],['Loot page',1,1,1,1,1,1],
+  ['Crafting page',1,1,1,1,1,1],['Bank page',1,1,1,1,1,0],['Scratchpad page',1,1,1,1,1,1],
   ['Roster and officers'],['Read officer notes',1,1,0,0,0,0],['Write officer notes',1,1,0,0,0,0],['Officers page',1,1,0,0,0,0],['Post recruitment',1,1,0,1,0,0]];
 // Some rows are fixed by GHOST itself rather than by the Guild Master.
 const LOCKP = {'Create teams':'Guild Master and officer roles &middot; fixed', 'Create events':'Guild Master, officer roles, team leaders &middot; fixed'};
@@ -1134,9 +1148,22 @@ const isTrial = () => byName(S.who).r === 'Trial';
 const leads = t => t && runs(t);
 const shown = e => !e.team || S.team === 'All' || (S.team === 'Mine' ? byName(S.who).t.includes(e.team) : S.team === e.team);
 
+// The Guild Master decides which pages each rank sees, in the Pages rows of the permissions table. Overview and
+// Settings are always there, and a page can also be opened by any team leader when the Team leader column allows it.
+function canSee(pg) {
+  if (pg === 'Overview' || pg === 'Settings' || S.gm) return true;
+  const i = PERMS.findIndex(p => p[0] === pg + ' page'); if (i < 0) return true;
+  const held = S.oroles.filter(o => o.h === S.who);
+  const cols = S.officer ? (held.length ? held : [{id:'Officer'}]) : [{id:byName(S.who).r}].concat(TEAMS.some(t => t.lead === S.who) ? [{id:'Team leader'}] : []);
+  return cols.some(c => pv(i, c));
+}
+const seenPages = () => PAGEL.filter(canSee);
 function nav() {
-  const pages = PAGEL.concat(S.officer ? ['Officers'] : []);
-  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('');
+  if (!canSee(S.page)) S.page = 'Overview';
+  const pages = seenPages().concat(S.officer ? ['Officers'] : []);
+  // Settings sits in the same row of tabs as the pages, set apart at the right end.
+  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('')
+    + `<span class="navsp"></span><button class="${S.page === 'Settings' ? 'on' : ''}" data-act="page" data-arg="Settings">Settings</button>`;
   $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Brakka' && !S.officer); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm);
 }
 function sync() {
@@ -1386,7 +1413,7 @@ function main() {
       const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b></button>`).join('');
       const kb = l => row(l, '<span class="chip">Not set</span>');
       const B = {
-        'General': () => `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Window', sel('start', PAGEL, 'Start page', 'Shown on opening') + sel('clock', ['12-hour','24-hour'], 'Clock')
+        'General': () => `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening') + sel('clock', ['12-hour','24-hour'], 'Clock')
             + ck('minimap', 'Minimap button') + ck('login', 'Login summary', 'Changes since last login, in chat'))
           + panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids', 'In-game reminder lead time') + ck('dm', 'Discord message', 'Reminder as a Discord DM'))
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
@@ -1406,9 +1433,10 @@ function main() {
           + panel('Preview', `<table class="prev"><tr><th>Name</th><th>Rank</th><th class="n">Gear</th><th>Tonight</th></tr>${['Kaelis','Thornwick','Nyssa'].map((n, i) => { const m = byName(n); return `<tr class="${m.on ? '' : 'off'}"><td>${ri(n)}${nm(n)}</td><td>${m.r}</td><td class="n">${m.il}</td><td class="${['good','gold','bad'][i]}">${['Going','Late','Absent'][i]}</td></tr>`; }).join('')}</table>`) + `</div>
           <div class="row2 pad"><button class="btn sm neg" data-act="lookdef">Reset to defaults</button></div>`,
         'Widgets': () => `<div class="wgrid">` + Object.keys(WIDGETS).map(id => `<div class="wcard ${S.wdg[id] ? 'on' : ''}" data-act="wtog" data-arg="${id}" title="${S.wdg[id] ? 'Remove' : 'Place'}"><div class="wt"><span>${WIDGETS[id].n}</span><span class="cb ${S.wdg[id] ? 'on' : ''}"></span></div><div class="wd">${WIDGETS[id].d}</div></div>`).join('') + `</div>
-          <div class="sgrid">` + panel('Placement', ck('wShow', 'Show widgets') + row('Position', `<button class="btn sm" data-act="ovmove" title="Pinned notes and widgets">${ovItems().some(p => !p.lock) ? 'Lock all' : 'Unlock all'}</button><button class="btn sm" data-act="wreset">Reset</button>`))
-          + panel('Look', sel('wBack', ['90%','70%','50%','None'], 'Background') + sel('wCombat', ['Show','Fade','Hide'], 'In combat') + ck('wRaid', 'Raid nights only'))
-          + Object.keys(S.wdg).map(id => panel(WIDGETS[id].n, WOPT[id]())).join('') + `</div>`,
+          <div class="wfix">` + panel('Placement', ck('wShow', 'Show widgets') + row('Position', `<button class="btn sm" data-act="ovmove" title="Pinned notes and widgets">${ovItems().some(p => !p.lock) ? 'Lock all' : 'Unlock all'}</button><button class="btn sm" data-act="wreset">Reset</button>`))
+          + panel('Look', sel('wBack', ['90%','70%','50%','None'], 'Background') + sel('wCombat', ['Show','Fade','Hide'], 'In combat')) + `</div>`
+          // Placement and Look keep their places; each chosen widget's options follow below them in the order picked.
+          + (Object.keys(S.wdg).length ? `<div class="wopts">` + Object.keys(S.wdg).map(id => panel(WIDGETS[id].n, WOPT[id]())).join('') + `</div>` : ''),
         'Privacy': () => `<div class="sgrid">` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster') + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Shared alt attendance'))
           + panel('Map', ck('loc', 'Share location', 'Class-colour dot on guild maps &middot; off in instances and combat') + ck('locSee', 'Guild on map', 'World map &middot; minimap') + row('OpenMap', '<span class="good">Detected</span>', 'Guild dots drawn by OpenMap'))
           + `</div><p class="dim pad">Guild members only</p>`,
@@ -1437,7 +1465,7 @@ function main() {
     Scratchpad() {
       const who = byName(S.who), see = NOTES.filter(n => hit(n.title, n.owner) && (n.owner === S.who || n.scope === 'guild' || (n.scope.startsWith('team:') && (S.officer || who.t.includes(n.scope.slice(5))))));
       const row = n => `<button class="trow ${S.nsel === n.id ? 'on' : ''}" data-act="nsel" data-arg="${n.id}" data-note="${n.id}"><b>${n.title}${S.pins[n.id] ? `<svg class="pini" viewBox="0 0 16 16" aria-label="Pinned"><title>Pinned to screen</title>${PINSVG}</svg>` : ''}</b><small>${n.owner === S.who ? scopeText(n) : n.owner + ' &middot; ' + n.when}</small></button>`;
-      const groups = [[S.officer ? 'Pushed to teams' : 'Pushed to team', see.filter(n => n.scope.startsWith('team:') && n.owner !== S.who && !S.hid[n.id])],
+      const groups = [['Received notes', see.filter(n => n.scope.startsWith('team:') && n.owner !== S.who && !S.hid[n.id])],
         ['Guild shared', see.filter(n => n.scope === 'guild' && n.owner !== S.who && !S.hid[n.id])], ['Mine', see.filter(n => n.owner === S.who)]];
       const hidden = see.filter(n => n.owner !== S.who && S.hid[n.id]);
       // Every group's header folds it away and remembers that, as the side panel's headings do. Hidden starts folded.
@@ -1458,7 +1486,8 @@ function main() {
         // An owner deletes their own note; guild officers and the Guild Master can delete any shared or pushed note.
         + (mine || (S.officer && n.scope !== 'private') ? (S.ndel === n.id ? `<span>${n.scope === 'private' ? 'Delete note?' : 'Delete for everyone?'}</span><button class="btn sm neg" data-act="ndelyes">Delete</button><button class="btn sm" data-act="ndelno">Keep</button>`
           : `<button class="btn sm neg ${mine ? '' : 'ofc'}" data-act="ndel" title="${mine ? (n.scope === 'private' ? 'Gone for good' : 'Removed for everyone') : 'Officer &middot; removed for everyone &middot; logged'}">Delete</button>`) : '')
-        + (S.pins[n.id] ? `<select data-pinop="${n.id}">${[1, .85, .6, .4].map(o => `<option value="${o}" ${S.pins[n.id].op === o ? 'selected' : ''}>${o * 100}% visible</option>`).join('')}</select>` : '');
+        // A pinned note's visibility is a slider with a number box beside it; either one moves the other.
+        + (S.pins[n.id] ? (v => `<span class="rng opr" title="Pinned note visibility &middot; 10 to 100%">Visible <input type="range" min="10" max="100" step="1" value="${v}" data-pinop="${n.id}"><input type="number" min="10" max="100" value="${v}" data-pinopn="${n.id}">%</span>`)(Math.round(S.pins[n.id].op * 100)) : '');
       // Stickers are the eight raid markers. Each can sit on a note once, as in the game; placing it again moves it,
       // a right-click on it in the tray takes it off, and Clear takes them all off.
       const placed = new Set(n.items.filter(i => i.k === 'm').map(i => i.m));
@@ -1863,7 +1892,7 @@ function modalBody() {
     () => panel('Style', (S.eui ? ck('euiSync', 'EllesmereUI style', 'Detected &middot; theme, fonts and border from EllesmereUI') : '') + sel('theme', THEMES(), 'Style', S.eui ? 'EllesmereUI &middot; follows its colours, font and borders' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia')
       + row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`)),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button'))
-      + panel('Window', sel('start', PAGEL, 'Start page', 'Shown on opening')),
+      + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening')),
     () => panel('Summary', row('Role', PREF.role + ' &middot; ' + PREF.spec) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
       + row('Start page', PREF.start) + row('Shared', shared.length ? shared.join(', ') : '<span class="dim">Nothing</span>') + row('Location', PREF.loc ? 'Guild maps' : '<span class="dim">Off</span>') + row('Style', PREF.theme)
       + row('Reminders', PREF.remind === 'Off' ? '<span class="dim">Off</span>' : PREF.remind + (PREF.dm && PREF.discord !== 'Nobody' ? ' &middot; game and Discord' : ' &middot; game'))
@@ -2167,6 +2196,7 @@ document.addEventListener('input', ev => {
   if (tg.dataset.cch) { S.cch[+tg.dataset.cch] = tg.value; return; }
   if (tg.dataset.crn) { S.crf.note = tg.value; return; }
   if (tg.dataset.rec) { S.rec[tg.dataset.rec] = tg.value; return; }
+  if (tg.dataset.pinop || tg.dataset.pinopn) { setPinOp(tg, false); return; }
   if (tg.dataset.gi) { S.ovEd[tg.dataset.gi] = tg.value; fitTa(tg); return; }
   if (tg.dataset.crq) { S.crf.q = tg.value; modal(); const i = $('#modal [data-crq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (tg.dataset.wm) { S.welcomeMsg = tg.value; return; }
@@ -2273,7 +2303,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.sel === 'lr' && S.gsetup != null) { S.lr = t.value; return; }
   if (t.dataset.pref) { PREF[t.dataset.pref] = t.value; render(); return; }
   if (t.dataset.in === 'ntitle') { main(); pins(); return; }
-  if (t.dataset.pinop) { S.pins[t.dataset.pinop].op = +t.value; pins(); return; }
+  if (t.dataset.pinop || t.dataset.pinopn) { setPinOp(t, true); return; }
   const k = t.dataset.f; if (!k) return;
   S.form[k] = t.value; side();
 });

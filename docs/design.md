@@ -119,8 +119,9 @@ the page would need to scroll. Sizes are saved in the player's own settings. Dou
 section back, and Restore under Settings, Appearance, Layout puts them all back.
 
 Clicking a member, an item or anything else that opens details brings them out in a drawer that slides over the
-right side of the page and covers it, rather than a panel that pushes the page aside, so no column on the Roster or
-anywhere else changes width when the player clicks something. The Calendar is the one exception: its detail panel
+right side of the page and covers it, rather than a panel that pushes the page aside, so no column on the Roster
+or anywhere else changes width when the player clicks something. The drawer is clipped to the window's edges while
+it slides, so none of it, its border and shadow included, is ever drawn outside the window. The Calendar is the one exception: its detail panel
 stays docked beside the month, because the next raid's details are always shown there and the month needs to
 stay readable beside them.
 
@@ -156,7 +157,8 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
 | Officers | Hidden from members | Guild log, trials, recruitment message, applicants |
 
-Settings opens from a button at the bottom of the window and fills the window the way a page does, with its
+Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
+window the way a page does, with its
 categories listed down the left: Profile, General, Appearance, Widgets, Privacy and Key bindings, plus Guild and
 Permissions for officers. Each category groups its options into small panels side by side, in the manner of the game's own
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
@@ -190,6 +192,12 @@ officers alone, and Create teams is shown locked to the Guild Master and the off
 officer can raise their own permissions, and every change goes into the guild log. The Guild Master can always do
 everything, and the ranks are the guild's own from the game. When the Guild Master adds or renames a rank in
 the game, the table locks until they confirm how the new ranks map.
+
+Not every guild wants to show everything to everyone, such as the bank, the Scratchpad or the loot history to
+trials, so the table also has a Pages section with a row for each page. The Guild Master ticks which ranks and
+officer roles see each page, and a page a player can't see is simply missing from their row of tabs. A team leader
+also sees a page when the Team leader column allows it. Overview and Settings are always shown and are not in the
+table. The mockup starts with every page on for every rank except the Bank for trials, to show the idea.
 
 ### The first launch
 
@@ -486,7 +494,7 @@ note after asking first.
 Every note starts private. Its owner can share it with the guild whenever they like and stop sharing it again, and
 officers can also push a note to a team, which puts it in the list of every member of that team. A pushed note
 never pins itself to anyone's screen; each player decides that for themselves. The page lists the notes pushed
-to the player's teams, the notes shared with the guild and the player's own notes, each group under a header bar
+to the player's teams under Received notes, then the notes shared with the guild and the player's own notes, each group under a header bar
 like a side-panel section with its count on the right, so the groups are easy to tell apart. Clicking a group's
 header folds it, and the list remembers which groups the player folded. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
 where it can be shown again, and anyone can make a private copy of a shared note to change it.
@@ -508,7 +516,8 @@ enough that drawing doesn't slow the game.
 ### Pinning a note to the screen
 
 Any note can be pinned to the screen, where it floats over the game with a see-through background at the
-visibility the player picks. A newly pinned note starts unlocked, with a dashed outline and a title bar holding
+visibility the player picks. That visibility is a slider from 10 to 100 percent with a number box beside it, and
+moving the slider changes the number while typing a number moves the slider. A newly pinned note starts unlocked, with a dashed outline and a title bar holding
 a lock button beside its close button, so the player can drag it into place straight away. Clicking the lock fixes
 the note where it is. A locked note's lock and close buttons fade out completely and fade back in while the
 pointer is over the note, so a locked note shows only its drawing during play. Clicks still pass through a locked
@@ -530,12 +539,13 @@ pinned note works in combat, because nothing about it is protected.
 A widget is a small read-only panel a player places anywhere on their screen, the way a pinned note is, and each
 one shows a single guild fact. Version one offers the next raid with the player's answer, the counts for the next
 raid night, who is online, the last few items looted, the player's own attendance, a guild feed of members
-joining, promotions and rare or epic loot that guildmates receive, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on,
-locks or unlocks them all at once, resets their places, and chooses how solid their background is, whether they fade or hide
-in combat, and whether they show only on raid nights. Each widget the player turns on adds its own small panel
-of options below those, such as which teams the next raid comes from, how many rows the loot list keeps and its
-lowest quality, or which kinds of news the feed shows. A key binding shows or hides every widget along with the
-pinned notes.
+joining, promotions and rare or epic loot that guildmates receive, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on, and none is on until the player picks it.
+Below the widget cards, a Placement panel and a Look panel always sit side by side in the same place. Placement
+shows or hides the widgets, locks or unlocks them all at once and resets their places, and Look chooses how solid
+their background is and whether they fade or hide in combat. Each widget the player turns on adds its own small
+panel of options below those two, in the order the player picked them, such as which teams the next raid comes from, how many rows the loot list keeps and its
+lowest quality, or which kinds of news the feed shows. The chosen widgets, their order and their places are
+saved in the player's own settings. A key binding shows or hides every widget along with the pinned notes.
 
 A widget locks the same way a pinned note does. It starts unlocked when placed, with a lock button and a close
 button in its header, and once locked those buttons fade out until the pointer is over it. Widgets never act,
