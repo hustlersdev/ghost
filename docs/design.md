@@ -809,8 +809,9 @@ waiting on officers into one view: trials due for review or declined, recommende
 fill-in requests, bank requests to approve and approved ones not yet withdrawn, and changes waiting to reach
 Discord. Each line carries its count and opens the tab or page where it is handled. While members' recommended
 invites wait for an officer, the Officers tab in the page row and the Recommended tab on the Officers page both
-pulse gold, and they stop once every recommendation has been invited or declined. A player who has turned
-animations off sees a steady gold edge on those tabs instead. Beside that list the dashboard
+glow gold, and they stop once every recommendation has been invited or declined. The glow never goes dark while
+something waits; it breathes slowly between a soft and a bright glow, and a player who has turned animations off
+sees the bright glow held still. Beside that list the dashboard
 shows the latest membership changes and guild log lines, and a Discord sync section that lists every officer
 with whether their companion is running, stopped or not set up, when it was last seen, and whether the bot is
 connected. Under it, companion setup walks through six steps: download the companion from the Releases page of
@@ -963,6 +964,16 @@ The Games page holds small games for guildmates and their group to pass the time
 is open to players outside the guild as well, and works in a party or across a whole raid. `/dr` or `/deathroll`
 opens a deathroll window of its own that stands over the game like the roll window, so a game carries on with
 GHOST's main window closed; the same lobbies and games also fill the Games page.
+
+On the Games page the Lobbies and Leaderboard tabs sit in the page's top bar with no frame of their own. Below
+them the page is a list on the left and, beside it, whatever the player last picked. Each lobby in the list is a
+card of its own, so lobbies can be told apart at a glance: the card shows the lobby's number in large type, its
+kind, its state, the host, the stake (the pot so far, the 1v1 bet, or no gold for a game for fun) and who is in it,
+with a coloured edge for its state and a tag when the player is in it or watching it. A New lobby button heads the
+list. Picking a card fills the rest of the page with that lobby, its terms on a line under its title, its seats
+and controls and the current round on the left, and the rolls and the group's chat on the right. Picking New lobby
+puts the form there instead. On the Leaderboard tab the ranking is the list, and the player picked on it fills the
+rest of the page with their record, their open debts and their games.
 
 The deathroll window is laid out in two columns under its two tabs, which sit centred at the top with no frame of
 their own. On the Lobbies tab the left column holds the lobby list, the chosen lobby with its seats and controls,

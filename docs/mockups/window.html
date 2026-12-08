@@ -49,11 +49,12 @@ footer{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px;flex:no
 nav{width:1080px;margin:0 auto;padding-left:16px;display:flex;gap:3px}
 nav button{font:inherit;font-size:calc(13.5px * var(--ts));color:var(--gold);text-shadow:inherit;padding:6px 16px 7px;cursor:pointer;border:1px solid #000;border-top:0;border-radius:0 0 7px 7px;background:linear-gradient(180deg,#12100d,#2a2620);box-shadow:inset 1px 0 0 var(--metal),inset -1px 0 0 var(--metal),inset 0 -1px 0 var(--metal)}
 nav button:hover{color:#fff}
-/* A tab with something waiting on officers pulses gold until the waiting item is dealt with. With animations off
-   it keeps a steady gold edge instead. */
-@keyframes flash{50%{color:#fff;background:linear-gradient(180deg,#6b5a2a,#3a3020);box-shadow:inset 0 0 0 1px var(--gold),0 0 10px rgba(255,209,0,.5)}}
-.flash{animation:flash 1.6s ease-in-out infinite}
-.flash.still{animation:none;box-shadow:inset 0 0 0 1px var(--gold)}
+/* A tab with something waiting on officers glows gold for as long as the item waits. Only the glow animates,
+   breathing between soft and bright, so it never goes dark and never jumps. With animations off it keeps the
+   bright glow without moving. */
+@keyframes flash{from{box-shadow:inset 0 0 0 1px rgba(255,209,0,.55),0 0 5px rgba(255,209,0,.3)}to{box-shadow:inset 0 0 0 1px var(--gold),0 0 13px rgba(255,209,0,.7)}}
+.flash{color:#fff;animation:flash 1.3s ease-in-out infinite alternate}
+.flash.still{animation:none;box-shadow:inset 0 0 0 1px var(--gold),0 0 10px rgba(255,209,0,.55)}
 .sync .dot{margin-right:0}
 .sync .dot.warn{background:var(--warn)}
 nav button.on{color:#fff;padding-bottom:10px;background:linear-gradient(180deg,#1a1814,#3d382f)}
@@ -555,7 +556,23 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .lyside{min-height:0}
 .drg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:2px;flex:1;min-height:0;padding:6px 0 10px}
 .drg>.lst{padding:0 12px;overflow-x:hidden}
-.drg .drh{padding:0 4px;overflow-x:hidden}.drg>.lst{min-height:0}
+.drg .drh{padding:0 4px;overflow-x:hidden}
+/* The Games page shows deathroll as a list on the left and, beside it, whatever the player last picked: a lobby, the
+   new-lobby form, or a player on the leaderboard. The picked item gets the rest of the width. */
+.drm{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0}
+.drm>.lst{padding:8px 12px 10px;overflow-x:hidden;border-right:1px solid #000;box-shadow:1px 0 0 var(--bevel)}
+.drm>.lst>.btn{width:100%;justify-content:center;margin:0 0 8px}
+.drd2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);min-height:0}
+.drd2>.lst{padding:0 12px 10px;overflow-x:hidden;min-height:0}
+.drd2>.drr{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);min-height:0}
+.drr>.lst{padding:0 12px 10px;overflow-x:hidden;min-height:0}
+.drd1{padding:0 12px 10px;overflow-x:hidden;min-height:0;max-width:440px}
+.drlc{margin:0 0 6px;padding:4px 8px 5px 12px;border:1px solid #000;background:rgba(0,0,0,.28);box-shadow:inset 3px 0 0 var(--stc,#555);cursor:pointer}
+.drlc:hover{background:var(--hov)}
+.drlc.on{background:var(--selbg,rgba(255,209,0,.12));border-color:var(--gold)}
+.drlc .lr{margin:0;padding:1px 0;border:0;background:none}
+.drterm{margin:0 0 6px}
+.drlc .id{font-size:calc(15px * var(--ts));color:#fff;margin-right:4px}.drg>.lst{min-height:0}
 .drf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}.drf label{display:flex;align-items:center;gap:6px}.drf input{width:70px}
 .drup{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 8px}.drup .btn{flex:1}
 .drh{max-height:none}.drchat{font-size:calc(13px * var(--ts))}.drchat .gld{color:#40ff40}.drchat .pty{color:#aaaaff}.drchat .sys{color:#ffff00}
@@ -563,7 +580,8 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .drwin .rw{flex:1;display:flex;flex-direction:column;min-height:0;padding-top:6px}
 .drwin h3>span:first-child{display:flex;align-items:center;white-space:nowrap}
 .drwin .dtabs{display:flex;justify-content:center;margin:0 0 4px}
-.drwin .dtabs .seg{margin:0;padding:0;gap:4px;background:none;border:0;box-shadow:none}
+.dtabs .seg{margin:0;padding:0;gap:4px;background:none;border:0;box-shadow:none}
+.tools .dtabs{display:flex;margin-left:12px}
 .drs2{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px}
 .drs2 h3{margin:4px 0 6px!important;padding:4px 8px!important}
 .dcr{position:relative}
@@ -1036,7 +1054,9 @@ function drHist(small) {
   const board = sec('Leaderboard', `${st.length} players`, `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`
     + (S.noguild ? '' : `<div class="lr pick drl ${!who ? 'on' : ''}" data-act="drwho" data-arg=""><span>All players</span><span class="dim">${rec.length} games</span></div>`)
     + rk.map((x, i) => `<div class="lr pick drl ${who === x.n ? 'on' : ''}" data-act="drwho" data-arg="${x.n}"><span><span class="dim">${i + 1}</span> ${nm(x.n)}</span><span><span class="dim">${x.w}&ndash;${x.g - x.w}</span> ${DR.sort === 'Won' ? `<b class="gold">${x.won}g</b>` : DR.sort === 'Wins' ? `<b>${x.w} wins</b>` : sg(x.net)}</span></div>`).join(''));
-  return `<div class="drg"><div class="lst">${board}</div><div class="lst">${sec(who || 'All games', games.length, games.map(card).join('') || '<p class="dim">None</p>')}</div><div class="lst">${summ}${debts}</div></div>`;
+  // The leaderboard is the list, and the player picked on it fills the rest of the page with their record, the
+  // debts still open and their games.
+  return `<div class="drm"><div class="lst">${board}</div><div class="drd2"><div class="lst">${summ}${debts}</div><div class="lst">${sec(who || 'All games', games.length, games.map(card).join('') || '<p class="dim">None</p>')}</div></div></div>`;
 }
 const drPlace = G => G.win ? [G.win].concat(G.out.slice().reverse()) : [];
 function drPay(L) {
@@ -1084,21 +1104,35 @@ function drBody(small) {
         + `<button class="btn neg" data-act="drclose" data-arg="${L.id}">${G && G.win ? 'Close' : 'Close early'}</button>`
       : inL ? (my ? `<span class="dim" title="Buy-in back only by winning">Bought in &middot; no leaving</span>` : `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>`)
       : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine || L.lock ? `disabled title="${L.lock ? 'Locked' : 'Playing in #' + mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
-    cur = sec(`Lobby #${L.id}`, `${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : L.type === 'Fun' ? 'For fun &middot; no gold' : 'Pot &middot; min ' + L.bet + 'g'} &middot; 1&ndash;${L.start.toLocaleString()}${L.lock ? ' &middot; locked' : ''}${pot && !L.conf ? ' &middot; <span class="bad">trade check off</span>' : ''}${host && L.buy[S.who] === undefined && L.bet > DR.gold ? ' &middot; <span class="bad">host short</span>' : ''}`, ppl + potl + buy + owed + (ctl ? `<div class="row2">${ctl}</div>` : ''));
+    // The lobby's terms sit on their own line under its title, so the title bar stays one short line in any width.
+    cur = sec(`Lobby #${L.id}`, `<span class="${st(L) === 'Open' ? 'good' : st(L) === 'Done' ? 'dim' : 'gold'}">${st(L)}</span>`, `<p class="dim drterm">${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : L.type === 'Fun' ? 'For fun &middot; no gold' : 'Pot &middot; min ' + L.bet + 'g'} &middot; 1&ndash;${L.start.toLocaleString()}${L.lock ? ' &middot; locked' : ''}${pot && !L.conf ? ' &middot; <span class="bad">trade check off</span>' : ''}${host && L.buy[S.who] === undefined && L.bet > DR.gold ? ' &middot; <span class="bad">host short</span>' : ''}</p>` + ppl + potl + buy + owed + (ctl ? `<div class="row2">${ctl}</div>` : ''));
     if (G) rolls = G.hist.slice().reverse().map(x => `<div class="lr"><span>${nm(x.n)} <span class="dim">&middot; 1&ndash;${x.max.toLocaleString()}</span></span><b class="${x.v === 1 ? 'bad' : ''}">${x.v === 1 ? '1 &middot; out' : x.v.toLocaleString()}</b></div>`).join('');
     if (G) { const up = G.win ? null : G.alive[(G.s + G.k) % G.alive.length], pay = drPay(L);
       cur += sec(G.win ? 'Result' : `Round ${G.round}`, G.win ? '' : `${G.alive.length} left`, (G.win ? `<div class="rw-res">Winner &middot; ${nm(G.win)}</div><p class="dim">Places &middot; ${drPlace(G).join(', ')}</p>`
           + (pot && !L.conf && G.log ? (e => e.debts.map((d, j) => drDebt(e, d, j, true)).join(''))(DRH.find(x => x.u === G.log)) : '')
           + (pot && !L.conf ? [] : pay).map(x => `<div class="lr"><span>${x.k === 'bet' ? `${nm(x.from)} &rarr; ${nm(x.to)}` : `${x.k ? 'Side pot ' + x.k : 'Main pot'} &rarr; ${nm(x.to)}`}</span><span><b class="gold">${x.amt}g</b> ${x.to === x.from ? '<span class="dim">Kept</span>' : L.paid[x.k] ? '<span class="good">Paid</span>' : (x.from === S.who ? `<button class="btn sm" data-act="drpaid" data-arg="${L.id}|${x.k}" title="Trade to ${x.to}">Pay</button>` : '<span class="dim">Waiting trade</span>')}</span></div>`).join('')
           : `<div class="drup">${up === S.who ? `<button class="btn" data-act="drroll" data-arg="${L.id}">Roll 1&ndash;${G.max.toLocaleString()}</button>` : `<span>${nm(up)} &middot; /roll ${G.max.toLocaleString()}</span><span class="dim">${byName(up).g ? 'GHOST' : 'in chat'}</span>`}</div>`)
-        + (small ? '' : `<div class="drh lst">${rolls}</div>`)); } } }
+); } } }
   const chat = sec('Chat', '', `<div class="drchat lst">${DR.chat.slice(-16).map(c => `<div class="${c.sys ? 'sys' : c.ch === 'Guild' ? 'gld' : 'pty'}">${c.sys ? c.t : `[${c.ch || GKIND()}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
   // In the small window the lobby, its seats and the settings sit on the left and never scroll. The rolls of the
   // current game sit on the right, and that list is the only part of the window that scrolls.
   const G = L && !L.closed && L.game;
   if (small) return tabs + `<div class="drs2"><div class="dcl">${sec('Lobbies', DR.lobbies.length, list + `<div class="row2"><button class="btn sm" data-act="drnewo">${DR.newOpen ? 'Hide' : 'New lobby'}</button></div>` + (DR.newOpen ? form : ''))}${cur}</div>`
     + `<div class="dcr"><div class="dci">${sec('Rolls', G ? (G.win ? 'Done' : 'Round ' + G.round) : '', `<div class="dsc drh">${rolls || '<p class="dim">No rolls yet</p>'}</div>`)}</div></div></div>`;
-  return `<div class="drg"><div class="lst">${sec('Lobbies', DR.lobbies.length, list)}${sec('New lobby', '', form)}</div><div class="lst">${cur || sec('Lobby', '', '<p class="dim">Open a lobby &middot; or join one</p>')}</div><div class="lst">${chat}</div></div>`;
+  // On the Games page each lobby is a card of its own, so lobbies are told apart by number, kind, host, players,
+  // stake and a coloured edge for their state. Picking a card, or New lobby, fills the rest of the page with it.
+  const STC = {Open:'var(--good)', Done:'#555', Refunds:'var(--bad)'};
+  const card = l => { const s = st(l), mine = l.players.includes(S.who), w = l.obs.includes(S.who);
+    const amt = l.closed ? Object.values(l.owed).reduce((t, x) => t + x, 0) + 'g owed' : l.type === 'Fun' ? 'No gold' : l.type === '1v1' ? l.bet + 'g bet' : drPots(l).reduce((t, p) => t + p.amt, 0) + 'g pot';
+    return `<div class="drlc ${L && l.id === L.id && !DR.newOpen ? 'on' : ''}" style="--stc:${STC[s] || 'var(--gold)'}" data-act="drsel" data-arg="${l.id}">`
+      + `<div class="lr"><span><b class="id">#${l.id}</b>${l.type === 'Fun' ? 'For fun' : l.type === '1v1' ? '1v1' : 'Buy-in pot'}${mine ? '<span class="why gold">mine</span>' : w ? '<span class="why">watching</span>' : ''}</span><span class="${s === 'Open' ? 'good' : s === 'Done' ? 'dim' : s === 'Refunds' ? 'bad' : 'gold'}">${s}</span></div>`
+      + `<div class="lr"><span><span class="dim">Host &middot; </span>${nm(l.host)}</span><b class="gold">${amt}</b></div>`
+      + `<div class="lr"><span class="dim">${l.players.length} in &middot; ${l.players.join(', ')}</span></div></div>`; };
+  const cards = `<button class="btn ${DR.newOpen ? 'on' : ''}" data-act="drnewo">${DR.newOpen ? 'Cancel' : 'New lobby'}</button>` + (DR.lobbies.map(card).join('') || '<p class="dim">No lobbies</p>');
+  const G2 = L && !L.closed && L.game;
+  const detail = DR.newOpen || !L ? `<div class="drd1">${sec('New lobby', '', form)}</div>`
+    : `<div class="drd2"><div class="lst">${cur}</div><div class="drr"><div class="lst">${sec('Rolls', G2 ? (G2.win ? 'Done' : 'Round ' + G2.round) : '', `<div class="drh">${rolls || '<p class="dim">No rolls yet</p>'}</div>`)}</div><div class="lst">${chat}</div></div></div>`;
+  return `<div class="drm"><div class="lst">${cards}</div>${detail}</div>`;
 }
 // The deathroll window stands on its own over the game, like the roll window, so a game carries on with the main
 // window closed.
@@ -1702,7 +1736,7 @@ function toolbar() {
       + `<button class="btn" data-act="popopen" data-arg="breq|" title="Officers review">Request</button><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
     Layers: () => `<span>Layer <b class="gold">${myLayer()}</b> &middot; ${(LAYER[S.who] || [0, 'Orgrimmar'])[1]}</span><span class="dim" title="Read from nearby NPCs">From NPC IDs &middot; 2m ago</span><span class="sp"></span><span class="dim">${members.filter(m => m.on).length} online</span>`,
-    Games: () => `<b style="font-size:calc(16px * var(--ts))">Deathroll</b><span class="dim">/dr &middot; /deathroll</span>${drTabs('margin:0 0 0 12px;width:220px')}<span class="sp"></span><span class="dim">${GKIND()} &middot; ${GROUP().length} &middot; ${DR.lobbies.length} lobbies</span><button class="btn" data-act="drwin" title="Small window &middot; same as /dr">Pop out</button>`,
+    Games: () => `<b style="font-size:calc(16px * var(--ts))">Deathroll</b><span class="dim">/dr &middot; /deathroll</span><span class="dtabs">${drTabs('')}</span><span class="sp"></span><span class="dim">${GKIND()} &middot; ${GROUP().length} &middot; ${DR.lobbies.length} lobbies</span><button class="btn" data-act="drwin" title="Small window &middot; same as /dr">Pop out</button>`,
     Settings: () => `<b style="min-width:0;font-size:calc(16px * var(--ts))">Settings</b><span class="dim">${S.who} &middot; all characters</span><span class="sp"></span><button class="btn sm neg" data-act="setup">Setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
       <label><input type="checkbox" data-act="pinshow" ${S.pinShow ? 'checked' : ''}> Show pinned notes</label>
@@ -2781,7 +2815,7 @@ document.addEventListener('click', ev => {
   else if (a === 'gwopen') S.gw = !S.gw;
   else if (a === 'drann') DR.ann = !DR.ann;
   else if (a === 'drtype') DR.type = v;
-  else if (a === 'drsel') DR.sel = +v;
+  else if (a === 'drsel') { DR.sel = +v; DR.newOpen = false; }
   else if (a === 'drnewo') DR.newOpen = !DR.newOpen;
   else if (a === 'drnew') { const L = {id:DR.seq++, host:S.who, type:DR.type, bet:DR.type === 'Fun' ? 0 : DR.bet, start:DR.type === 'Fun' ? DR.fun : drStart(), players:[S.who], obs:[], via:{}, buy:{}, pend:{}, conf:DR.type === 'Pot' ? DR.conf : true, owed:{}, paid:{}, lock:false, game:null};
     DR.lobbies.push(L); DR.sel = L.id; DR.newOpen = false;
