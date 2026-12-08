@@ -54,8 +54,13 @@ Finding things has to be easy, so GHOST has one window with a single row of page
 Clicking a member, an event or an item opens its details in a panel at the side of the same page, and nothing
 opens a second window. Each page has a search box in the same spot.
 
-Officers don't get a separate area. They see extra buttons on the same pages members use. Slash commands exist as
-shortcuts, but nothing requires one, and every label a player reads gets checked by a person before release.
+Officers see extra buttons on the same pages members use, plus one page of their own for the guild log and
+recruitment. Slash commands exist as shortcuts, but nothing requires one, and every label a player reads gets
+checked by a person before release.
+
+Text in the window is terse. The owner asked on 2026-12-07 that nothing a player reads addresses them as "you" or
+reads as a full sentence, so labels are one to three words, facts are joined with a middle dot ("Night Shift ·
+20-player"), and tooltips are short phrases. Docs and code comments keep writing in full sentences.
 
 | Page | What everyone sees | What officers also get |
 |---|---|---|
@@ -66,11 +71,11 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
-| Recruitment | Hidden from members | Trials, recruitment message, applicants |
+| Officers | Hidden from members | Guild log, trials, recruitment message, applicants |
 
 Settings opens from a button at the bottom of the window and fills the window the way a page does, with its
-categories listed down the left: General, Privacy, Key bindings and Discord, plus Guild and Permissions for
-officers. Each category groups its options into small panels side by side, in the manner of the game's own
+categories listed down the left: General, Appearance, Widgets, Privacy, Key bindings and Discord, plus Guild and
+Permissions for officers. Each category groups its options into small panels side by side, in the manner of the game's own
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
@@ -122,7 +127,13 @@ leave one they are on, and the same page lists the members who have no team yet.
 Every team has a leader, whom officers choose. The leader adds and removes members, answers requests to join, and
 sees the team's audit log, which records attendance for each night, loot handed out on the team's raids, members
 joining and leaving, and answers posted for its nights. The log can be filtered to one of those, and only the
-leader and officers see it.
+leader and officers see it by default. The guild sets that default in Settings, and a leader can open their own
+team's log to the whole team.
+
+The top of a team's page is a banner the leader picks from a few presets (stone, molten, frost, jungle, night and
+arcane), drawn as a dark wash so the text on it stays readable. The banner carries the team's name, size and
+leader, with three tiles for spots filled, attendance and the next raid. The sections below it use soft tables
+with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
 can still cancel or move a single night.
@@ -203,6 +214,26 @@ GHOST offers two key bindings, one that opens the Scratchpad and one that shows 
 never takes a key by itself, so the player picks both in the game's Key Bindings menu, under GHOST. Showing a
 pinned note works in combat, because nothing about it is protected.
 
+## Guild widgets
+
+A widget is a small read-only panel a player places anywhere on their screen, the way a pinned note is, and each
+one shows a single guild fact. Version one offers the next raid with the player's answer, the counts for the next
+raid night, who is online, the last few items looted, the player's own attendance, a short guild feed drawn from
+the guild log, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on,
+moves them all at once, resets their places, and chooses how solid their background is, whether they fade or hide
+in combat, and whether they show only on raid nights. A key binding shows or hides every widget along with the
+pinned notes.
+
+Widgets never catch the mouse outside move mode and never act, so they stay safe in combat.
+
+## Appearance
+
+The Appearance category offers four themes: Classic, which is the game's own colours, Slate, Midnight and High
+contrast. It also lets a player scale the window, scale the text on its own, lower the window's opacity, turn off
+the background texture and the row stripes, and switch status colours to a colour-blind safe pair, where good is
+blue and bad is orange. Class and quality colours never change, because players read them everywhere else in the
+game.
+
 ## The other pages
 
 The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
@@ -221,7 +252,12 @@ reserves, DKP and loot council. A guild whose rule isn't among those can build i
 built-in rules are made of, such as who rolls first, what counts against a player and whether points are spent.
 The built-in rules are built first and the builder follows them.
 
-The Recruitment page holds the guild's recruitment message and the trial list. An officer can post the message
+The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
+team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
+deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
+The page's other sections hold trials, the recruitment message and applicants who came in through Discord.
+
+The recruitment message lives on the Officers page beside the trial list. An officer can post the message
 to chosen chat channels, and GHOST reminds them when it is time to post again. The game requires a click from the
 player before an addon may post to a public channel, so the reminder is a prompt to click and never posts by
 itself. New members can be welcomed in guild chat automatically.

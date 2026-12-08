@@ -28,7 +28,11 @@ The addon is written in Lua for WoW: Forever only.
 
 In practice that means full sentences with the subject inside the sentence, a heading and a paragraph where a
 bolded lead-in would have gone, and a list only when the content really is a list. Vary how sentences and
-paragraphs open. This applies to docs, code comments, commit messages and text shown to players.
+paragraphs open. This applies to docs, code comments and commit messages.
+
+Text shown to players in the addon follows the opposite rule (owner, 2026-12-07): it never addresses the player as
+"you" and never reads as a full sentence. Labels are one to three words, facts are joined with a middle dot, and
+tooltips are short phrases.
 
 ## What the owner wants
 
