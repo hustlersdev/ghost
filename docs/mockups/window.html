@@ -458,7 +458,7 @@ body[data-ffx=both] .win{text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #0
   <span><b>Mockup with made-up data.</b> The game draws the real window with its own art and fonts, so this is only close.</span>
   <span>View as</span>
   <button class="btn" data-act="view" data-arg="member" id="vm">Raider on a team</button>
-  <button class="btn" data-act="view" data-arg="lead" id="vl" title="Sunmere &middot; leads Dawn Patrol">Team leader</button>
+  <button class="btn" data-act="view" data-arg="lead" id="vl" title="Brakka &middot; leads Night Shift">Team leader</button>
   <button class="btn" data-act="view" data-arg="trial" id="vt">Trial</button>
   <button class="btn" data-act="view" data-arg="officer" id="vo">Officer</button>
   <button class="btn" data-act="view" data-arg="gm" id="vg">Guild Master</button>
@@ -955,7 +955,7 @@ const shown = e => !e.team || S.team === 'All' || (S.team === 'Mine' ? byName(S.
 function nav() {
   const pages = ['Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad'].concat(S.officer ? ['Officers'] : []);
   $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('');
-  $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Sunmere'); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm);
+  $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Brakka' && !S.officer); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm);
 }
 function sync() {
   const el = $('#sync'), n = S.pending;
@@ -1652,7 +1652,7 @@ document.addEventListener('click', ev => {
   else if (a === 'gsfin') { S.gsetup = null; GL.unshift(['Dec 5', 'guild', `Guild setup finished &middot; by ${S.who}`]); }
   else if (a === 'gsself') { S.gsetup = null; S.setup = 0; }
   else if (a === 'eui') { S.eui = !S.eui; if (S.eui) Object.assign(PREF, {theme:'EllesmereUI', font:'From EllesmereUI', border:'From EllesmereUI'}); else if (PREF.theme === 'EllesmereUI') Object.assign(PREF, {theme:'Classic', font:'Expressway', border:'Default'}); }
-  else if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
+  else if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Brakka' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
     PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
