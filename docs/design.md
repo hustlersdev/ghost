@@ -521,8 +521,11 @@ closes the panel and gives the Roster its full width back. It also shows who has
 and who invited the member, which GHOST reads from the game's message when someone joins.
 
 A member who is not an officer can suggest someone for the guild with Recommend recruit on the Roster. The popup
-asks for the character's first and last name, class and level, and has checkboxes for whether they are interested
-in raiding and in crafting; ticking crafting enables a profession dropdown that otherwise reads N/A. When
+asks for the character's first and last name, both required because an invite needs the full name, then the class,
+a main spec dropdown that lists that class's specs, and the level typed as a number from 1 to 60. A row of
+checkboxes says whether they are interested in raiding, PvP and crafting. Ticking crafting shows two dropdowns side
+by side, Profession 1 and Profession 2, which start at N/A and never offer the same profession twice. The spec sets
+the new member's main role if they are invited, and the professions go onto their roster line. When
 recommendations are waiting, officers see a Recommendations section under the Roster list, which scrolls and
 resizes like any other section, with Invite and Decline on each. A player invited this way counts as invited by
 the member who recommended them, and their panel's Invited by line says so, with the officer who sent the invite
@@ -653,18 +656,22 @@ On the Crafting page a member searches for an item or a crafter and sees who in 
 members first, and clicking an online crafter opens a whisper to them. A row of buttons beside the search box,
 one per profession plus All, narrows the list to one profession in a single click. The recipe table keeps fixed column widths, so
 filtering never shifts its columns. Search boxes accept a shift-clicked item
-link, as the game's own search boxes do. The list comes from each member's addon reporting the recipes it knows, and it
-stays inside the guild.
+link, as the game's own search boxes do. The list holds every recipe learned by every crafter who runs GHOST,
+which each copy reports after its player opens the profession window, and it stays inside the guild. A crafter
+without GHOST shares nothing, so the toolbar counts those crafters, with their names in its tooltip, and nobody
+takes a short list for the whole guild. When a crafter leaves, their recipes leave the list with them.
 
 Beside the recipes, a Craft requests column lets a member ask a guild crafter to make something. A Request button
 on a recipe's row, or New request at the top of the column, opens the request form in that column. The member
 types the item's name or shift-clicks its link in the game, picks it from the guild's known recipes, and sees the
 recipe's profession and who knows it before posting. The request also says who brings the materials (the
-requester, the crafter, or to be discussed) and can carry a short note, such as a tip or how many.
+requester, the crafter, or to be discussed) and can carry a short note, such as a tip or how many. The form
+closes from the cross in its header or its Cancel button, and nothing is posted.
 
 A crafter who knows the recipe claims an open request, which tells the requester who has it, and can drop it
 back to open. When the item has been handed over, the crafter marks it Crafted, and the requester confirms with
-Received. The requester can cancel a request nobody has claimed. Every step goes into the guild log. The column's
+Received. Until the item is crafted, the requester can cancel the request, claimed or not, after a second click
+to confirm, and the log names the crafter who had claimed it. Every step goes into the guild log. The column's
 filter shows requests still moving, the player's own, the ones the player can craft right now, or completed ones.
 
 Each request is its own small card, so one is never mistaken for the next. A header bar carries the request's
@@ -673,8 +680,11 @@ crafter (or how many members can craft it while it is open), the materials and t
 apply at the bottom right.
 
 Each confirmed craft earns the crafter a point. The column lists the top crafters, and a member's panel on the
-Roster shows their count. Only the requester's Received counts, so a crafter cannot score their own work. A
-member who leaves the guild has their open requests removed, and any request they had claimed goes back to open.
+Roster shows their count. Only the requester's Received counts, so a crafter cannot score their own work.
+Requests belong to the member's profile. When a member leaves or is removed, the requests they made that are not
+yet completed are cancelled, and any request they had claimed goes back to open. Completed requests stay on as the
+crafter's credit even after the requester has gone, but a crafter who leaves takes their completed crafts and
+their points with them.
 How crafter points might feed a loot bonus, and whether a team turns that on in its settings, is still open.
 
 The Bank page shows what the guild bank holds. The original game had no guild bank, and whether Forever turns one
