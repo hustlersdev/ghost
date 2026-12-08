@@ -68,7 +68,24 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
 | Recruitment | Hidden from members | Trials, recruitment message, applicants |
 
-Settings is a gear icon in the corner instead of a page of its own.
+Settings opens from a button at the bottom of the window and fills the window the way a page does, with its
+categories listed down the left: General, What you share, Calendar and reminders, Scratchpad, Key bindings and
+Discord, plus Guild settings for officers. Every setting is written as a full sentence, such as "Share my
+professions and recipes, so guildmates can find me on the Crafting page", so it explains itself without a second
+line underneath.
+
+### The first launch
+
+The first time a player opens GHOST, a small setup dialog sits over the window and asks three things. The first is
+whether to link their Discord account and who may see their Discord name: everyone in the guild, officers only, or
+nobody, in which case GHOST never links it. The second is what they share with the guild, which is their gear,
+their professions and which characters are their alts. The third covers reminders before their raids, a summary in
+chat at login, and the minimap button. The last step sums up their answers in plain sentences along with their next
+raid, and Settings can run the same setup again at any time. A player can skip it, and GHOST then uses the defaults
+until they change them.
+
+Sharing is the player's choice. A member who doesn't share their gear shows "not shared" on the Roster rather than
+an empty column, and one who keeps their Discord name to officers shows that line only to officers.
 
 ### Getting to the window
 
@@ -180,7 +197,10 @@ pinned note works in combat, because nothing about it is protected.
 ## The other pages
 
 The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
-level and professions. It also shows who has linked their Discord account and who has GHOST installed.
+level and professions. Clicking a member opens a panel laid out like the game's character sheet: their name, level,
+class and when they were last online at the top, then their rank, teams, join date, Discord name, whether they
+have GHOST and their alts in two columns, then their gear slot by slot with item levels, their professions with
+skill, their last few raid nights with the mark for each, and their absences. It also shows who has linked their Discord account and who has GHOST installed.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets.
 

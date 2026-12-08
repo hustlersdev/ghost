@@ -150,6 +150,31 @@ svg.draw.erase g[data-i]:hover{opacity:.45}
 .grp{display:block;width:100%;padding:9px 4px 4px;font:inherit;font-size:13px;color:var(--gold);text-shadow:inherit;text-align:left;background:none;border:0}
 button.grp{cursor:pointer}
 button.grp:hover{color:#fff}
+.who{padding-right:28px}
+.who h2{font-size:20px}
+.who p{margin:2px 0}
+.kv{display:grid;grid-template-columns:70px 1fr;gap:3px 10px;margin:10px 0 4px;padding:8px 10px;background:rgba(255,255,255,.035);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
+.gl{margin:0 -4px}
+.gr{display:grid;grid-template-columns:68px 1fr 26px;gap:6px;padding:2px 4px;font-size:13.5px}
+.gr span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr span:last-child{text-align:right}
+.gr:nth-child(odd),.gr2:nth-child(odd){background:rgba(255,255,255,.03)}
+.gr2{display:flex;justify-content:space-between;gap:10px;padding:3px 4px;margin:0 -4px;font-size:13.5px}
+.bgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.sgrp{max-width:640px}
+.sh{margin:12px 0 4px;color:var(--gold)}
+.ck{display:flex;align-items:flex-start;gap:10px;width:100%;padding:6px 4px;font:inherit;color:#fff;text-shadow:inherit;text-align:left;cursor:pointer;background:none;border:0}
+.ck:hover{background:rgba(70,130,230,.18)}
+.ck .box{flex:none;position:relative;width:16px;height:16px;margin-top:2px;background:#000;border:1px solid #6f695b;box-shadow:inset 0 0 0 1px #000}
+.ck.on .box::after{content:"\2713";position:absolute;left:1px;top:-3px;color:var(--gold);font:700 16px/1 "Segoe UI Symbol",Arial,sans-serif}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:6px 4px}
+#modal{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
+#modal.open{display:flex}
+.dlg{width:580px;max-height:94%;display:flex;flex-direction:column;background:#1a1814;border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,0 14px 40px rgba(0,0,0,.8)}
+.dlgh{flex:none;padding:5px;text-align:center;color:var(--gold);background:linear-gradient(180deg,#2c2822,#151310);border-bottom:1px solid #000}
+.dlgb{overflow:auto;padding:12px 16px;background:#0f0e0c}
+.dlgb p{margin:6px 0}
+.dlgf{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px}
 .pin{position:absolute;z-index:20;width:360px;pointer-events:none}
 .pin svg{display:block;width:100%}
 .pinbar{display:none}
@@ -164,6 +189,7 @@ button.grp:hover{color:#fff}
   <button class="btn" data-act="view" data-arg="member" id="vm">Raider on a team</button>
   <button class="btn" data-act="view" data-arg="trial" id="vt">Trial</button>
   <button class="btn" data-act="view" data-arg="officer" id="vo">Officer</button>
+  <button class="btn" data-act="setup">First launch</button>
   <span>A <span class="mark">dashed outline</span> marks a button only officers see. The outline is not part of the design.</span>
 </div>
 <div class="win">
@@ -174,12 +200,13 @@ button.grp:hover{color:#fff}
     <div class="title"><span id="guild">Hustlers</span>: Ghost Tools</div>
     <button class="icon" title="Close">&#10005;</button>
   </header>
+  <div id="modal"></div>
   <div class="toolbar" id="toolbar"></div>
   <div class="body"><main id="main"></main><button class="fold" id="fold" data-act="fold"></button><aside id="side"></aside></div>
   <footer>
     <div class="sync" id="sync"></div>
     <span class="sp"></span>
-    <button class="btn" data-act="side" data-arg="settings">Settings</button>
+    <button class="btn" data-act="page" data-arg="Settings">Settings</button>
     <button class="btn">Close</button>
   </footer>
 </div>
@@ -188,7 +215,7 @@ button.grp:hover{color:#fff}
 <script>
 const $ = s => document.querySelector(s);
 const CC = {Warrior:'#C69B6D',Paladin:'#F48CBA',Hunter:'#AAD372',Rogue:'#FFF468',Priest:'#FFFFFF',Shaman:'#3d8bff',Mage:'#3FC7EB',Warlock:'#8788EE',Druid:'#FF7C0A'};
-const QC = {epic:'#a335ee',rare:'#3d8bff',legendary:'#ff8000'};
+const QC = {epic:'#a335ee',rare:'#3d8bff',legendary:'#ff8000',uncommon:'#1eff00',common:'#ffffff'};
 const AC = {Going:'good',Present:'good',Late:'gold','Known Out':'dim',Absent:'bad','Not going':'dim'};
 const ME = 'Vexa', TODAY = 5, DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const LR = {
@@ -338,6 +365,25 @@ function pins() {
 const dname = d => DOW[(d + 1) % 7] + ', Dec ' + d;
 const others = (d, i) => ['Known Out','Late','Skip'][(d * 7 + i * 13) % 10] || 'Going';
 const pts = m => m.at * 4 + 12;
+const GEAR60 = [['Head','Crown of the Ashen King','epic',76],['Neck','Pendant of Banked Embers','epic',66],['Shoulders','Cinderweave Mantle','epic',76],['Back','Cloak of the Long Watch','rare',63],
+  ['Chest','Breastplate of Quiet Fury','epic',71],['Wrists','Drakescale Wraps','rare',63],['Hands','Grips of the Furnace','epic',66],['Waist','Girdle of Cinders','epic',71],
+  ['Legs','Legguards of the Brood','epic',75],['Feet','Treads of the Ashen Path','epic',66],['Ring','Band of Smouldering Oaths','epic',70],['Ring','Signet of the Lost Keep','rare',60],
+  ['Trinket','Emberheart Charm','epic',68],['Trinket','Token of the Old Guard','rare',58],['Main hand','Talon of the Brood','epic',75],['Off hand','Bulwark of Cinders','epic',66],['Ranged','Hexwood Longbow','rare',62]];
+const GEARLOW = [['Head','Sentry Helm','uncommon',52],['Neck','Copper Choker','uncommon',48],['Shoulders','Ridgeback Pauldrons','rare',55],['Back','Cloak of the Bear','uncommon',50],
+  ['Chest','Tunic of the Eagle','uncommon',54],['Wrists','Woven Bracers','common',45],['Hands','Gloves of the Monkey','uncommon',51],['Waist','Studded Belt','uncommon',49],
+  ['Legs','Leggings of the Whale','uncommon',53],['Feet','Trailblazer Boots','rare',55],['Ring','Ring of Fortitude','uncommon',50],['Main hand','Runed Broadsword','uncommon',54]];
+const JOINED = ['Mar 3, 2026','Mar 9, 2026','Apr 21, 2026','May 2, 2026','Jun 14, 2026','Jul 1, 2026','Aug 8, 2026','Sep 19, 2026','Oct 5, 2026','Nov 21, 2026','Nov 28, 2026','Oct 30, 2026'];
+const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']};
+byName('Grusk').ds = 'officers';
+// The player's own choices. Each one is a full sentence in the window, so the setting explains itself.
+const PREF = {discord:'guild', gear:true, profs:true, alts:true, remind:'30 minutes before', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
+  allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
+Object.assign(PREF, {lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+const ck = (k, label) => `<button class="ck ${PREF[k] ? 'on' : ''}" data-act="pref" data-arg="${k}"><span class="box"></span><span>${label}</span></button>`;
+const sel = (k, opts, label) => `<div class="srow"><span>${label}</span><select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
+const discordPick = () => `<div class="sh">Who can see your Discord name</div><div class="list">${[['guild','Everyone in the guild'],['officers','Officers only'],['none',"Nobody, and don't link my Discord"]]
+  .map(o => `<button class="opt ${PREF.discord === o[0] ? 'on' : ''}" data-act="prefv" data-arg="discord=${o[0]}"><span class="radio"></span>${o[1]}</button>`).join('')}</div>`;
+const SETCATS = ['General','What you share','Calendar and reminders','Scratchpad','Key bindings','Discord'];
 function answerOf(e, m, i) {
   if (!e.team) return e.sign.includes(m.n) ? 'Going' : e.no.includes(m.n) ? 'Not going' : null;
   const a = m.n === S.who ? (S.ans[e.id] ? S.ans[e.id].a : 'Going') : others(e.d, i);
@@ -372,6 +418,7 @@ function toolbar() {
     Crafting: () => search('Search for an item or recipe') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Read by Brakka 2 hours ago &middot; 4,210 gold &middot; 12 free slots</span>`,
     Recruitment: () => `<span class="dim">Only officers see this page.</span>`,
+    Settings: () => `<b style="min-width:0;font-size:16px">Settings</b><span class="dim">Saved for ${S.who} and the rest of your characters.</span><span class="sp"></span><button class="btn" data-act="setup">Run the first-time setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
       <label><input type="checkbox" data-act="pinshow" ${S.pinShow ? 'checked' : ''}> Show pinned notes</label>
       <button class="btn" data-act="pinmove">${S.pinMove ? 'Done moving' : 'Move pinned notes'}</button>`,
@@ -467,6 +514,35 @@ function main() {
           <div class="li"><b>@stonejaw</b> wants to join as <span style="color:${CC.Warrior}">Stonejaw</span>, a level 54 Warrior<br><span class="dim">Applied Dec 2.</span><div class="row2"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></div></div></div>
       </div>`;
     },
+    Settings() {
+      const cats = SETCATS.concat(S.officer ? ['Guild settings'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
+      const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:14px">${x}</b></button>`).join('');
+      const B = {
+        'General': () => sel('start', ['Calendar','Roster','Teams','Scratchpad'], 'Open GHOST on this page') + sel('clock', ['12-hour','24-hour'], 'Show times on a clock that is') +
+          ck('minimap', 'Show the GHOST button on the minimap') + ck('login', 'Print a short summary in chat when I log in, covering what changed since last time'),
+        'What you share': () => `<p class="dim">GHOST shares these only with members of your guild.</p>` + discordPick() +
+          ck('gear', 'Share my gear and item level, so the Roster shows it without anyone inspecting me') +
+          ck('profs', 'Share my professions and recipes, so guildmates can find me on the Crafting page') +
+          ck('alts', 'Show which characters are my alts, so my attendance counts across all of them'),
+        'Calendar and reminders': () => sel('remind', ['Off','15 minutes before','30 minutes before','1 hour before'], 'Remind me in game before my raids') +
+          ck('dm', 'Also send me a Discord message before my raids') + (PREF.discord === 'none' ? `<p class="dim">That needs your Discord linked, which you've turned off under What you share.</p>` : '') +
+          ck('allTeams', "Show every team's raids on the Calendar, not only my own teams'"),
+        'Scratchpad': () => ck('pinsLogin', 'Show my pinned notes when I log in') + ck('pushTell', 'Tell me in chat when an officer pushes a note to one of my teams') +
+          `<div class="srow"><span>Start the pen in this colour</span><span class="row2" style="margin:0">${PENS.map(x => `<span class="sw ${PREF.penColour === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="penColour=${x}"></span>`).join('')}</span></div>`,
+        'Key bindings': () => `<div class="kv" style="grid-template-columns:1fr auto;max-width:520px"><span>Open GHOST</span><span class="chip">Not set</span><span>Open the Scratchpad</span><span class="chip">Not set</span><span>Show or hide pinned notes</span><span class="chip">Not set</span></div>
+          <p class="dim">GHOST never takes a key by itself. Pick these in the game's Key Bindings menu, under GHOST.</p>`,
+        'Discord': () => PREF.discord === 'none' ? `<p>Your Discord isn't linked, and you've chosen to keep it that way under What you share.</p>`
+          : `<p>Your Discord account is linked as <span class="good">@vexa</span>, and ${PREF.discord === 'guild' ? 'everyone in the guild' : 'only officers'} can see that name.</p><div class="row2"><button class="btn sm">Unlink</button></div>
+          <p class="dim">To link another character, run /link in the guild's Discord and type the code it gives you here.</p><div class="row2"><input placeholder="Code from Discord" style="width:160px"><button class="btn sm">Link</button></div>`,
+        'Guild settings': () => `<p class="dim">These apply to everyone in the guild.</p>
+          <div class="srow"><span>Highlight colour</span><span class="row2" style="margin:0">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span></div>
+          ${sel('lootQ', ['Rare and better','Epic and better'], 'Record loot that is')}
+          ${ck('welcome', 'Welcome new members in guild chat')}${ck('autoTrial', 'Make new members trials automatically')}
+          ${ck('roleRank', 'Let guild rank set a Discord role')}${ck('roleTeam', 'Give each team a Discord role for reminders')}
+          <p>The bot is connected, and the companion last ran 4 min ago.</p>`,
+      };
+      return `<div class="split"><div class="tlist">${left}</div><div class="tmain"><div class="thead"><h2>${c}</h2></div><div class="pad sgrp">${B[c]()}</div></div></div>`;
+    },
     Scratchpad() {
       const who = byName(S.who), see = NOTES.filter(n => hit(n.title, n.owner) && (n.owner === S.who || n.scope === 'guild' || (n.scope.startsWith('team:') && (S.officer || who.t.includes(n.scope.slice(5))))));
       const row = n => `<button class="trow ${S.nsel === n.id ? 'on' : ''}" data-act="nsel" data-arg="${n.id}"><b>${n.title}</b><small>${n.owner === S.who ? scopeText(n) : n.owner + ', ' + n.when}${S.pins[n.id] ? ' &middot; pinned' : ''}</small></button>`;
@@ -508,16 +584,24 @@ function side() {
   const X = `<button class="icon x" data-act="side" data-arg="">&#10005;</button>`;
   const K = {
     member() {
-      const m = byName(s.n), marks = ['Present','Present','Late','Present','Known Out','Present','Present','Absent'];
-      return `${X}<h2 style="color:${CC[m.c]}">${m.n}</h2><p class="dim">${m.r} &middot; level ${m.l} ${m.c}</p>
-        <p>${m.t.length ? 'Raids with ' + m.t.join(' and ') : 'Not on a raid team'}</p>
-        <p>${m.d ? `<span class="chip good">On Discord as @${m.d}</span>` : `<span class="chip">Not linked to Discord</span>`}${m.g ? `<span class="chip good">Has GHOST</span>` : `<span class="chip">No GHOST</span>`}</p>
-        ${sec('Gear', 'item level ' + m.il, `<p style="color:${QC.epic}">Crown of the Ashen King</p><p style="color:${QC.epic}">Cinderweave Mantle</p><p style="color:${QC.rare}">Drakescale Wraps</p><p class="dim">and 14 more slots</p>`)}
-        ${sec('Professions', '', `<p>${m.p}</p>`)}
-        ${m.t.length ? sec('Attendance', `${m.at}% &middot; ${pts(m)} points`, `<p>${marks.map(a => `<span class="chip ${AC[a]}">${a}</span>`).join('')}</p>`) +
-        sec('Absences', 2, `<p>Known Out on Thu, Dec 10. "Work trip"<br><span class="dim">Posted Dec 3 at 9:14 PM</span></p><p>Late on Tue, Nov 24. "Kid's recital, there by 8:45"<br><span class="dim">Posted Nov 22 at 6:02 PM</span></p>`) : ''}
-        ${S.officer ? sec('Officer', '', `<textarea placeholder="Officer note about ${m.n}"></textarea>
-        <div class="row2"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Remove from guild</button></div>`) : ''}`;
+      const m = byName(s.n), i = members.indexOf(m), lvl60 = m.l === 60, set = lvl60 ? GEAR60 : GEARLOW;
+      // The panel reads like the game's character sheet: who they are at the top, facts in two columns, then sections.
+      const kv = [['Rank', m.r], ['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]],
+        ['Discord', m.d ? (m.n === S.who || S.officer || m.ds !== 'officers' ? '@' + m.d : '<span class="dim">Shown to officers only</span>') : '<span class="dim">Not linked</span>'],
+        ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
+      const gear = set.map((g, k) => `<div class="gr"><span class="dim">${g[0]}</span><span style="color:${QC[g[2]]}">${g[1]}</span><span class="dim">${Math.max(1, g[3] - (lvl60 ? (74 - m.il) : (58 - m.l) * 2) + (k % 3) - 1)}</span></div>`).join('');
+      const profs = m.p.split(', ').map((p, k) => `<div class="gr2"><span>${p}</span><span class="dim">${lvl60 ? 300 - k * 15 : 150 + k * 40} / 300</span></div>`).join('');
+      const nights = EVENTS.filter(e => e.team && m.t.includes(e.team) && e.d < TODAY).sort(byWhen).reverse().slice(0, 5);
+      const att = nights.map((e, k) => { const a = answerOf(e, m, i); return `<div class="gr2"><span>${dname(e.d)}<span class="dim"> &middot; ${e.raid}</span></span><span class="${AC[a]}">${a}</span></div>`; }).join('')
+        + `<div class="gr2"><span class="dim">November</span><span class="dim">8 of 9 nights</span></div>`;
+      return `${X}<div class="who"><h2 style="color:${CC[m.c]}">${m.n}</h2><p>Level ${m.l} ${m.c}</p><p class="dim"><span class="dot ${m.on ? 'on' : ''}"></span>${m.on ? 'Online now' : 'Last online ' + m.last.toLowerCase()}</p></div>
+        <div class="kv">${kv.map(r => `<span class="dim">${r[0]}</span><span>${r[1]}</span>`).join('')}</div>
+        ${sec('Gear', 'item level ' + m.il, `<div class="gl">${gear}</div>`)}
+        ${sec('Professions', '', profs)}
+        ${m.t.length ? sec('Attendance', `${m.at}% &middot; ${pts(m)} points`, att) +
+          sec('Absences', 2, `<div class="gr2"><span>Thu, Dec 10 <span class="dim">&middot; "Work trip"</span></span><span class="${AC['Known Out']}">Known Out</span></div><div class="gr2"><span>Tue, Nov 24 <span class="dim">&middot; "Kid's recital"</span></span><span class="gold">Late</span></div>`) : ''}
+        ${S.officer ? sec('Officer', '', `<textarea placeholder="A note about ${m.n} that only officers see"></textarea>
+          <div class="bgrid"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Put on a team</button><button class="btn ofc sm">Remove from guild</button></div>`) : ''}`;
     },
     event() {
       const e = evById(s.id), d = e.d, open = !e.team, who = byName(S.who), isPast = d < TODAY, trial = S.who !== ME;
@@ -591,14 +675,6 @@ function side() {
     lootwho() {
       return `${X}<h2>${nm(s.n)}</h2><p class="dim">Everything ${s.n} has received</p>` + loot.filter(l => l[3] === s.n).map(l => `<div class="li"><span style="color:${QC[l[2]]}">${l[1]}</span><br><span class="dim">${l[0]}, ${l[4]} in ${l[5]}</span></div>`).join('');
     },
-    settings() {
-      return `${X}<h2>Settings</h2>
-        ${sec('Key bindings', '', `<div class="frm" style="grid-template-columns:1fr auto"><span>Open the scratchpad</span><span class="chip">Not set</span><span>Show or hide pinned notes</span><span class="chip">Not set</span></div><p class="dim">GHOST never takes a key by itself. Pick these in the game's Key Bindings menu, under GHOST.</p>`)}
-        ${sec('Your Discord', '', `<p><span class="good">Linked as @vexa.</span> <button class="btn sm">Unlink</button></p><p class="dim">To link another character, run /link in Discord and type the code here.</p><div class="row2"><input placeholder="Code from Discord" style="width:150px"><button class="btn sm">Link</button></div>`)}
-        ${S.officer ? sec('Guild look', '', `<p class="dim">The name in the title and the emblem in the corner come from the guild itself.</p>
-        <div class="row2"><label>Highlight colour</label>${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(c => `<span class="sw" style="background:${c}" data-act="acc" data-arg="${c}"></span>`).join('')}</div>`) +
-        sec('Discord', '', `<p>Connected to the bot. The companion last ran 4 min ago.</p><div class="row2"><label><input type="checkbox"> Guild rank sets a Discord role</label></div><div class="row2"><label><input type="checkbox" checked> Teams get a role for reminders</label></div>`) : ''}`;
-    },
   };
   el.innerHTML = K[s.k]();
 }
@@ -610,11 +686,36 @@ function nextRaid() {
   const mine = byName(S.who).t;
   return EVENTS.filter(e => e.d >= TODAY && (mine.length ? e.team && mine.includes(e.team) : e.team)).sort(byWhen)[0].id;
 }
+// The first-launch setup is a small dialog over the window: three questions and a summary, every answer changeable in Settings.
+function modal() {
+  const el = $('#modal'), st = S.setup;
+  el.classList.toggle('open', st != null);
+  if (st == null) { el.innerHTML = ''; return; }
+  const guild = $('#guild').textContent, nx = EVENTS.filter(e => e.d >= TODAY && e.team && byName(ME).t.includes(e.team)).sort(byWhen)[0];
+  const shared = [['gear','your gear'],['profs','your professions'],['alts','which characters are your alts']].filter(x => PREF[x[0]]).map(x => x[1]);
+  const steps = [
+    () => `<p>Hi ${S.who}. GHOST is ${guild}'s own guild tools, with the roster, the raid calendar, loot, crafting, the bank and a shared scratchpad. Three quick questions and you're done, and Settings can change any answer later.</p>`
+      + discordPick() + (PREF.discord !== 'none' ? `<p>Linking Discord lets the guild's bot match you to your characters, so you can answer raids from Discord and get reminders there. To link, run /link in the guild's Discord and type the code it gives you here, or do it later.</p><div class="row2"><input placeholder="Code from Discord" style="width:160px"><button class="btn sm">Link</button></div>`
+        : `<p class="dim">You can still answer raids in game, and you can link Discord later in Settings.</p>`),
+    () => `<p>GHOST shares these only with members of your guild.</p>` + ck('gear', 'Share my gear and item level, so the Roster shows it without anyone inspecting me')
+      + ck('profs', 'Share my professions and recipes, so guildmates can find me on the Crafting page') + ck('alts', 'Show which characters are my alts, so my attendance counts across all of them'),
+    () => sel('remind', ['Off','15 minutes before','30 minutes before','1 hour before'], 'Remind me in game before my raids') + ck('dm', 'Also send me a Discord message before my raids')
+      + ck('login', 'Print a short summary in chat when I log in, covering what changed since last time') + ck('minimap', 'Show the GHOST button on the minimap'),
+    () => `<p>${PREF.discord === 'none' ? "You've chosen not to link Discord." : `Once you link Discord, ${PREF.discord === 'guild' ? 'everyone in the guild' : 'only officers'} will see your Discord name.`}</p>
+      <p>${shared.length ? `You're sharing ${shared.join(', ').replace(/, ([^,]*)$/, ' and $1')} with the guild.` : "You aren't sharing your gear, professions or alts."}</p>
+      <p>${PREF.remind === 'Off' ? 'Raid reminders are off.' : `GHOST will remind you ${PREF.remind} your raids in game${PREF.dm && PREF.discord !== 'none' ? ' and in Discord' : ''}.`}</p>
+      ${nx ? `<p>Your next raid is ${nx.raid} on ${dname(nx.d)} at ${nx.time}, and you're down as Going.</p>` : ''}
+      <p class="dim">Settings, at the bottom of the window, can change any of this.</p>`,
+  ];
+  const titles = ['Welcome to GHOST', 'What you share', 'Reminders', "You're all set"];
+  el.innerHTML = `<div class="dlg"><div class="dlgh">${titles[st]}</div><div class="dlgb">${steps[st]()}</div><div class="dlgf"><span class="dim">Step ${st + 1} of 4</span><span style="margin-left:auto"></span>
+    ${st === 0 ? '<button class="btn" data-act="sdone">Skip for now</button>' : '<button class="btn" data-act="sback">Back</button>'}<button class="btn" data-act="${st === 3 ? 'sdone' : 'snext'}">${st === 3 ? 'Finish' : 'Next'}</button></div></div>`;
+}
 function render() {
   if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', id:nextRaid(), auto:true};
   const f = $('#fold');
   f.style.display = S.page === 'Calendar' ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;' : '&rsaquo;'; f.title = S.fold ? 'Show the side panel' : 'Hide the side panel';
-  nav(); toolbar(); main(); side(); sync(); pins();
+  nav(); toolbar(); main(); side(); sync(); pins(); modal();
 }
 
 document.addEventListener('click', ev => {
@@ -634,6 +735,13 @@ document.addEventListener('click', ev => {
     else S.form = {id:e.id, d:e.d, type:v, to:e.d, reason:S.ans[e.id] ? S.ans[e.id].note : ''}; }
   else if (a === 'newev') { S.side = {k:'newev'}; S.fold = false; S.nf = {name:'', d:TODAY + 1, time:'8:00 PM', size:'No limit', team:'', note:'', err:''}; }
   else if (a === 'nfteam') S.nf.team = v;
+  else if (a === 'setup') S.setup = 0;
+  else if (a === 'snext') S.setup++;
+  else if (a === 'sback') S.setup--;
+  else if (a === 'sdone') S.setup = null;
+  else if (a === 'setcat') S.setcat = v;
+  else if (a === 'pref') { PREF[v] = !PREF[v]; if (v === 'allTeams') S.team = PREF.allTeams ? 'All' : 'Mine'; }
+  else if (a === 'prefv') { const p = v.split('='); PREF[p[0]] = p[1]; if (p[0] === 'penColour') S.pc = p[1]; }
   else if (a === 'nsel') { S.nsel = v; S.clr = false; }
   else if (a === 'nnew') { const id = 'n' + (NOTES.length + 1); NOTES.push({id, title:'New note', owner:S.who, scope:'private', when:'just now', items:[]}); S.nsel = id; S.tool = 'pen'; S.q = ''; }
   else if (a === 'tool') { S.tool = v; S.clr = false; }
@@ -715,6 +823,7 @@ document.addEventListener('change', ev => {
   if (sel) { S[sel] = t.value; if (S.side && S.side.auto) S.side = null; render(); return; }
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; return; }
+  if (t.dataset.pref) { PREF[t.dataset.pref] = t.value; render(); return; }
   if (t.dataset.in === 'ntitle') { main(); pins(); return; }
   if (t.dataset.pinop) { S.pins[t.dataset.pinop].op = +t.value; pins(); return; }
   const k = t.dataset.f; if (!k) return;
