@@ -174,8 +174,9 @@ libraries whose ideas shaped the design. GHOST takes ideas from them and no code
 built with AI help, from Claude by Anthropic. The game cannot open a web browser, so each link sits in a read-only
 box the player can select and copy, as other addons do.
 
-The last panel is a short note on where GHOST came from: it was made by @Vegas on Discord for Hostiles, a guild on
-WoW: Forever that belongs to the Hustlers gaming community, which was founded in 2019. That note is the one place
+The last panel is a short note on where GHOST came from: it was made by @Vegas on Discord for Hostiles, a Horde guild on
+WoW: Forever founded in 2026, which belongs to the Hustlers gaming community, founded in 2019. The guild's name is
+followed by a red (H), the way players mark their faction, and the two founding years sit under it. That note is the one place
 @Vegas, Hostiles or the community appears in the addon, and it credits the people who made GHOST rather than
 branding the window.
 
@@ -1236,10 +1237,11 @@ the game puts them on its own windows. Headings are gold and values are white. A
 colour and an item takes its quality colour, as they do everywhere else in the game.
 
 The addon gets that look by building its window from the frame, button, tab and font templates the client already
-ships, so GHOST carries no art or fonts of its own. The reference project uses the same templates on Forever,
-which is good evidence they are there. The portrait in the corner
-shows the guild's own emblem, which the game can draw from the guild's tabard, and the title bar reads the guild's
-name followed by "Ghost Tools".
+ships, so GHOST carries no art or fonts of its own apart from its icon. The reference project uses the same
+templates on Forever, which is good evidence they are there. The portrait in the corner shows the GHOST icon by
+default. When the player's guild has an emblem set at a tabard vendor, the addon draws that emblem over the icon
+instead, so a guild that has designed a tabard sees its own crest and a guild without one, or a player with no
+guild, still sees something that belongs there. The title bar reads the guild's name followed by "Ghost Tools".
 
 Hovering a row lights it blue the way the game's lists do, and a selected row or event gets a gold tint. The
 header bars in the side panel fold their section away when clicked, with a small box showing a plus or minus the
@@ -1265,8 +1267,8 @@ Appearance section describes.
 
 ## Branding
 
-Nothing about Hustlers is built in. The window takes its name and emblem from whichever guild the player is in,
-so another guild sees its own without setting anything. The GM can pick a highlight colour in Settings, and that
+Nothing about Hustlers is built in. The window takes its name from whichever guild the player is in, and its emblem
+too when the guild has set one, so another guild sees its own without setting anything. The GM can pick a highlight colour in Settings, and that
 choice reaches every member. The bot's name and avatar are whatever its host sets in Discord.
 
 GHOST's own logo is a wordmark with GH in white and OST in black on a rounded box in the game's own gold, which

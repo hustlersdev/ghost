@@ -638,6 +638,7 @@ body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{l
   <button class="btn" data-act="setup">First launch</button>
   <button class="btn" data-act="gsetup">Guild setup</button>
   <label title="Pretend EllesmereUI is installed"><input type="checkbox" data-act="eui"> EllesmereUI installed</label>
+  <label title="Pretend the guild has an emblem set at a tabard vendor"><input type="checkbox" data-act="emblem"> Guild emblem set</label>
   <button class="btn" data-act="rolldemo">Roll window</button>
   <button class="btn" data-act="drwin" title="Same as typing /dr in game">/dr</button>
   <label class="mk" title="The group the player is in">Group <select data-sel="grp"><option>Raid</option><option>Party</option><option>Solo</option></select></label>
@@ -646,9 +647,7 @@ body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{l
   <span>A <span class="mark">dashed outline</span> marks a button only officers and team leaders see. The outline is not part of the design.</span>
 </div>
 <div class="win">
-  <div class="portrait" title="Guild emblem">
-    <svg viewBox="0 0 48 48" width="46" height="46"><path d="M12 7h24v23L24 41 12 30z" fill="#6d1616" stroke="#e2c15a" stroke-width="2" stroke-linejoin="round"/><path d="M17 26l-2-9 5 4 4-7 4 7 5-4-2 9z" fill="#e2c15a"/></svg>
-  </div>
+  <div class="portrait" id="portrait"></div>
   <header>
     <div class="title"><span id="guild">Hustlers</span>: Ghost Tools</div>
     <button class="icon gwb" data-act="gwopen" title="Game guild window"><svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 6h12" stroke="currentColor" stroke-width="1.5"/></svg></button>
@@ -1783,8 +1782,14 @@ function canSee(pg) {
   return cols.some(c => pv(i, c));
 }
 const seenPages = () => PAGEL.filter(canSee);
+// The corner portrait shows the GHOST icon, and a guild that has an emblem set at a tabard vendor covers it with
+// that emblem. A player outside a guild always sees the icon.
+const EMBLEM = '<svg viewBox="0 0 48 48" width="46" height="46"><path d="M12 7h24v23L24 41 12 30z" fill="#6d1616" stroke="#e2c15a" stroke-width="2" stroke-linejoin="round"/><path d="M17 26l-2-9 5 4 4-7 4 7 5-4-2 9z" fill="#e2c15a"/></svg>';
+const GHICON = '<svg viewBox="0 0 48 48" width="46" height="46"><rect width="48" height="48" fill="#000"/><g font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="20"><text x="5.5" y="31.2" fill="#fff">G</text><rect x="23" y="13" width="19.5" height="22" rx="4" fill="#ffd100"/><text x="25.6" y="31.2" fill="#000">H</text></g></svg>';
 function nav() {
   if (!canSee(S.page)) S.page = 'Overview';
+  const pt = $('#portrait'), own = S.emblem && !S.noguild;
+  pt.innerHTML = own ? EMBLEM : GHICON; pt.title = own ? 'Guild emblem' : 'GHOST';
   const pages = seenPages().concat(S.officer ? ['Officers'] : []);
   $('#guild').textContent = S.noguild ? 'GHOST' : 'Hustlers';
   // Settings sits in the same row of tabs as the pages, set apart at the right end.
@@ -2212,7 +2217,7 @@ function main() {
             + panel('Design references', kvl('GuildOS', 'Ideas &middot; Forever findings') + kvl('Gargul', 'Loot details') + kvl('LayerSwap', 'Layer swaps')
               + kvl('EllesmereUI', 'Optional style sync') + kvl('LibSharedMedia', 'Fonts &middot; textures') + kvl('Game UI', 'Native frames') + `<p class="dim">Ideas only &middot; no code taken</p>`)
             + panel('AI use', `<p>Built with AI help &middot; Claude by Anthropic</p>`)
-            + panel('Origin', `<p>Made by <b>@Vegas</b> on Discord &middot; for <b>Hostiles</b> on WoW: Forever</p><p class="dim">Hostiles &middot; part of the Hustlers gaming community &middot; since 2019</p>`)
+            + panel('Origin', `<p>Made by <b>@Vegas</b> on Discord &middot; for <b>Hostiles</b> <span class="bad" title="Horde">(H)</span> on WoW: Forever</p>` + kvl('Hostiles', 'Founded 2026') + kvl('Hustlers gaming community', 'Founded 2019'))
             + `</div></div></div>`; },
         // The changelog has a page of its own. Each release is a card with what it added, fixed and removed side by
         // side, newest first, and only the list of releases scrolls under the page's header.
@@ -2863,6 +2868,7 @@ document.addEventListener('click', ev => {
   else if (a === 'gsfin') { S.gsetup = null; GL.unshift(['Dec 5', 'guild', `Guild setup finished &middot; by ${S.who}`]); }
   else if (a === 'gsself') { S.gsetup = null; S.setup = 0; }
   else if (a === 'eui') { S.eui = !S.eui; PREF.euiSync = S.eui; syncEui(S.eui); }
+  else if (a === 'emblem') S.emblem = !S.emblem;
   else if (a === 'view') { S.noguild = v === 'pug'; if (S.noguild) { S.page = 'Overview'; S.side = null; } S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Brakka' : v === 'gm' ? 'Kaelis' : v === 'pug' ? 'Zarvok' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
     PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
