@@ -922,7 +922,15 @@ bought in. Raising is only allowed before the start, and once the first roll is 
 then any player can raise above the highest amount paid so far, either with the Raise
 button or simply by trading the host more than the buy-in. A raise opens a further pot on top of the first, GHOST
 announces the new side pot in group chat with what the others need to call, and each of the other players either
-calls it, trading the difference to the host, or stays at what they paid. All the gold sits with the host whatever the pots. A pot holds what each player paid between its level and
+calls it, trading the difference to the host, or stays at what they paid.
+
+A buy-in, call or raise counts only once the host's GHOST sees the trade of that gold complete. Until then the
+player shows as trading, and nothing is added to a pot. The host can turn this trade check off when opening a pot
+lobby, so players who are not near the host can still play. A player with GHOST then counts as in when they buy
+in, and the host marks in a player without it. Each of those is announced as having no trade check, and when the
+game starts GHOST posts a plain notice in group chat that the trade check is off and the buy-ins are not verified.
+
+All the gold sits with the host whatever the pots. A pot holds what each player paid between its level and
 the one below, so a 5 gold buy-in with one raise to 10 makes a main pot of 5 from everyone and a side pot of 5
 from each player who reached 10.
 
@@ -948,8 +956,10 @@ case the host has spent gold since buying in. A stake the host cannot cover is n
 start until it is covered, so the group knows before anyone rolls.
 
 The host runs the lobby. Locking it stops new players joining, while anyone can still watch, and is announced in
-chat. The host can remove a player before the game starts, which is announced too, and a player removed after
-buying in is listed as owed their gold back until the host marks it returned. The host can also close the lobby,
+chat. The host can remove a player at any point before the game is won, and GHOST announces that the host owes
+the removed player their buy-in because the host removed them. That amount is listed as owed until the host marks
+it returned, and it leaves the pots. Removing a player in the middle of a round stops the round, and the host can
+start it again without that player. The host can also close the lobby,
 either early or after the game, which announces that the game is over and the lobby closed. Closing early while
 the host still holds other players' gold posts in guild chat how much each of them is owed, so the debt stays on
 record after the group breaks up, and a host outside a guild posts it in group chat instead. The closed lobby
