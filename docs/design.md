@@ -118,6 +118,12 @@ between a team's loot history and its log, or the width of the side panel, and a
 the page would need to scroll. Sizes are saved in the player's own settings. Double-clicking a grip puts that one
 section back, and Restore under Settings, Appearance, Layout puts them all back.
 
+Every column that sits beside a page's main content folds away like a drawer, the way the Calendar's detail panel
+always has. A thin strip on the column's inner edge holds an arrow, and clicking it folds the column into that strip,
+which then shows the column's name written down its length so the player can tell what is folded there. That
+covers the team list on Teams, the note list on the Scratchpad, the category list in Settings and the requests
+column on Crafting. Each player's folds are saved with their sizes, so a page opens the way they left it.
+
 Popup windows, such as Team settings, New team and the setup dialogs, drag by their title bar like the game's own
 frames. A popup stays inside the GHOST window while it moves, and each kind reopens where it was last left.
 
@@ -131,6 +137,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 
 | Page | What everyone sees | What officers also get |
 |---|---|---|
+| Overview | The guild's message of the day and information, their coming events, the latest joins, loot and raids | Edit the message of the day and the information |
 | Roster | Members, class, level, gear, attendance and points, who is online, who is on Discord | Notes, mains and alts, rank changes, invite and remove, inactive list |
 | Teams | Every raid team, its size, its nights and who is on it | Create teams, set their size and nights, put members on them |
 | Calendar | Raid nights and other events, who is going, their own answers | Create events, fill-in requests, attendance, absence log |
@@ -146,7 +153,8 @@ Permissions for officers. Each category groups its options into small panels sid
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
-The General category's Character panel holds the character's role and main spec.
+The General category's Character panel holds the character's role and main spec, and its Window panel holds the
+start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
 
 A player's profile belongs to the player rather than to one character. GHOST adds each character to it the first
 time that character logs in with GHOST, with its class, level and professions, because an addon can only see the
@@ -182,7 +190,7 @@ or nobody, in which case GHOST never links it. The second is the character's rol
 which is their gear, their professions, which characters are their alts and whether guildmates see where they are on
 the map. The third is the look: the window style, the font and the background opacity, where a player who runs
 EllesmereUI is offered its style first. The fourth covers reminders before their raids, a summary in
-chat at login, and the minimap button. The last step sums up their answers in plain sentences along with their next
+chat at login, the minimap button, and which page the window opens on. The last step sums up their answers in plain sentences along with their next
 raid, and Settings can run the same setup again at any time. A player can skip it, and GHOST then uses the defaults
 until they change them.
 
@@ -210,6 +218,17 @@ player's guild is selected, because GHOST has nothing to say about a community, 
 is last so that it never lands on one of the game's tabs or another addon's.
 
 Players who never open the guild window can reach GHOST from a minimap button or a key binding.
+
+### The Overview page
+
+Overview is the first page in the row and, unless the player picks another start page, the one the window opens
+on. It answers what is going on in the guild at a glance. The left half holds the guild's message of the day and
+its information text, the same two the game keeps, and officers whose rank lets them change those in the game
+can edit both here, with each change going into the guild log. The right half lists the player's coming events,
+both their teams' raid nights and guild-wide events, with the date, time, team and their own answer, and clicking
+one opens it on the Calendar. Under that is recent activity, which keeps to members joining and leaving, loot
+handed out and raid nights held, newest first. Each of the four sections scrolls on its own, so the page itself
+never does.
 
 ## Calendar, teams and absences
 
@@ -325,8 +344,9 @@ the side panel. The cut is worked out from what fits, so no event is ever hidden
 
 The calendar's month name opens a small picker of the twelve months with arrows for the year, and the arrows
 beside it step one month at a time. Each event is a single line: a dot for the player's own answer, the start
-hour, and the short name raiders use, such as MC, BWL, ZG or Ony, with the full name, time and team in the
-tooltip. Months ahead show each team's weekly raid nights.
+hour, the short name raiders use, such as MC, BWL, ZG or Ony, and the team the event belongs to, which shortens
+first when a day is narrow. A guild-wide event has no team after its name. The full name, time and team are also in
+the tooltip. Months ahead show each team's weekly raid nights in the same way.
 
 ### Away schedules
 
@@ -439,7 +459,8 @@ Every note starts private. Its owner can share it with the guild whenever they l
 officers can also push a note to a team, which puts it in the list of every member of that team. A pushed note
 never pins itself to anyone's screen; each player decides that for themselves. The page lists the notes pushed
 to the player's teams, the notes shared with the guild and the player's own notes, each group under a header bar
-like a side-panel section with its count on the right, so the groups are easy to tell apart. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
+like a side-panel section with its count on the right, so the groups are easy to tell apart. Clicking a group's
+header folds it, and the list remembers which groups the player folded. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
 where it can be shown again, and anyone can make a private copy of a shared note to change it.
 
 Hiding only tidies one player's list; deleting removes a note. A player can delete any note of their own, and
@@ -662,7 +683,8 @@ without GHOST shares nothing, so the toolbar counts those crafters, with their n
 takes a short list for the whole guild. When a crafter leaves, their recipes leave the list with them.
 
 Beside the recipes, a Craft requests column lets a member ask a guild crafter to make something. A Request button
-on a recipe's row, or New request at the top of the column, opens the request form in that column. The member
+on a recipe's row, or New request at the top of the column, opens the request form as a popup window over the
+page, so backing out is one Cancel button, the cross in its title bar or the Escape key. The member
 types the item's name or shift-clicks its link in the game, picks it from the guild's known recipes, and sees the
 recipe's profession and who knows it before posting. The request also says who brings the materials (the
 requester, the crafter, or to be discussed) and can carry a short note, such as a tip or how many. The form
