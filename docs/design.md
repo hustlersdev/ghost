@@ -352,6 +352,11 @@ to the player's teams, the notes shared with the guild and the player's own note
 like a side-panel section with its count on the right, so the groups are easy to tell apart. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
 where it can be shown again, and anyone can make a private copy of a shared note to change it.
 
+Hiding only tidies one player's list; deleting removes a note. A player can delete any note of their own, and
+guild officers and the Guild Master can delete any shared or pushed note they can see, which removes it for
+everyone and from anyone's pinned overlay. Both ask first, and an officer deleting someone else's note is recorded
+in the guild log with the note's title and owner. Nobody but its owner can delete a private note.
+
 A shared note updates for everyone each time its owner lifts the pen. Addon messages carry 255 bytes at a time, so
 GHOST thins each stroke to the points that matter before sending it, and a busy drawing takes a few seconds to
 reach everyone. Sending waits while a boss fight blocks addon messages. Only players with GHOST see a note, because
