@@ -366,7 +366,37 @@ Items everywhere in the window show a small icon framed in their quality colour,
 tooltip shaped like the game's own. The player panel on the Roster lists the loot that member has received.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
-received the item and why, such as "Won with 94" or "Disenchanted", along with the boss and the raid.
+received the item and why, such as "Won with 94" or "Disenchanted", along with the boss, the raid and how many
+people rolled. Guild events that aren't a team's raid night, such as a Stratholme baron run or a Dire Maul tribute
+run, record their loot the same way under the event's name, and the Loot page's filter has a Guild events choice.
+
+Every roll is kept with the award, not just the winning one. Clicking a row opens the item in the side panel with
+its date, event, loot master and rule, the result, and a ranked list of everyone who rolled: their choice (main
+spec, off spec or reserve), their +1 count, the number the game rolled, and the reroll when a tie was settled by
+one. The winner's row carries a check, and those who passed are listed underneath. A loot council award shows the
+officers who voted instead of rolls. Searching the Loot page finds a player among the rollers as well as the
+winners, and the Mine filter shows items a player rolled on as well as items they received, so a raider can see
+every time they lost a roll. Officers can correct an award, which goes into the guild log as a new entry beside
+the old one, and copy an item's history out as text.
+
+Gargul, a popular loot addon, was a reference for which details are worth recording, such as +1 counts, rerolls
+and a raider's own roll popup. Its licence reserves all rights, so GHOST takes ideas from it only and none of its
+code or art.
+
+### The roll window
+
+When the loot master announces a drop, every raider with GHOST gets a small roll window in GHOST's own frame: the
+same metal edge and gold title bar as the main window, placed against the screen so it appears whether the main
+window is open or not, and movable like a widget. It shows the item's icon and name in its quality colour with
+the game's tooltip on hover, the slot, the boss and the rule in force, an "Owned" tag if the player already has
+it, and which drop of the boss's loot this is.
+
+Before answering, the window holds three buttons (Main spec, Off spec and Pass) and a timer bar with the count of
+rolls so far. After answering, the buttons give way to the player's own roll and rank, "Main spec · 94 · Rank 1 of
+5", above the top five rolls ranked the way the rule ranks them, with the player's own row lit, and the timer
+shows how many are still to answer. When the loot master awards the item, the window shows the result, such as
+"Won by Thornwick · 97", until it is closed or the next drop is announced. Players without GHOST roll in chat as
+usual, and the loot master's session counts their rolls alongside.
 
 Officers choose the guild's loot rule once, in a panel on the Loot page, and members see which rule is in force.
 GHOST comes with main spec over off spec, the same with a +1 penalty for each item already won that night, soft
