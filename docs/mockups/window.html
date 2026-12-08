@@ -288,7 +288,7 @@ table.prev td,table.prev th{padding:3px 8px}
    against the screen so it shows whether the main window is open or not. */
 .rollwin{position:fixed;z-index:40;left:50%;top:64px;transform:translateX(-50%);width:372px;pointer-events:auto;background:var(--frame) var(--tex);
   border:3px solid #6b6659;border-image:linear-gradient(180deg,#a39d8c 0%,#5a554a 18%,#7d776a 50%,#4a463d 82%,#8a8474 100%) 1;box-shadow:0 0 0 1px #000,0 10px 30px rgba(0,0,0,.75)}
-.rollwin header{height:24px}.rollwin header .title{font-size:calc(14px * var(--ts))}
+.rollwin header{height:24px;cursor:move;touch-action:none}.rollwin header .title{font-size:calc(14px * var(--ts))}
 .rw{margin:0 4px 4px;padding:10px 12px 11px;background:var(--bg) var(--tex);border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
 .rw-item{display:flex;gap:10px;align-items:center}
 .rw-item .nm2{font-size:calc(15px * var(--ts));line-height:1.25}
@@ -624,7 +624,9 @@ function rollWin() {
   else if (my) body = `<div class="rw-me"><span>${my}</span>${my === 'Pass' ? '<span class="dim">Passed</span>' : `<b>${won(S.who)}</b><span class="dim">Rank ${rank} of ${rs.length}</span>`}</div>` + list + timer(38, '0:11');
   else if (res.length && !mine) body = `<div class="rw-res">${seeRes() ? `<span class="dim">Reserved by</span> ${res.map(nm).join(', ')}` : `<span class="dim">Reserved &middot; reserves only</span>`}</div>` + list + timer(62, '0:24');
   else body = `<div class="rw-btns ${res.length ? 'two' : ''}">${(res.length ? ['Reserve roll','Pass'] : ['Main spec','Off spec','Pass']).map(o => `<button class="btn ${o === 'Pass' ? 'neg' : ''}" data-act="lmy" data-arg="${o}">${o}</button>`).join('')}</div>` + list + timer(62, '0:24');
-  return `<div class="rollwin"><header><span class="title">Loot roll</span><button class="icon" data-act="lhide" title="Hide &middot; reopens on next drop">&#10005;</button></header><div class="rw">${head}${body}</div></div>`;
+  // The title bar drags the window, like the game's own frames, and the spot is kept for the next drop.
+  const at = S.rwPos ? `style="left:${S.rwPos.x}px;top:${S.rwPos.y}px;transform:none"` : '';
+  return `<div class="rollwin" ${at}><header title="Drag to move"><span class="title">Loot roll</span><button class="icon" data-act="lhide" title="Hide &middot; reopens on next drop">&#10005;</button></header><div class="rw">${head}${body}</div></div>`;
 }
 function pins() {
   const el = $('#pins'), w = $('.win').getBoundingClientRect(), room = w.right + 16 + 360 < innerWidth;
@@ -1323,6 +1325,10 @@ const svgPt = (svg, ev) => { const p = new DOMPoint(ev.clientX, ev.clientY).matr
 document.addEventListener('pointerdown', ev => {
   const pin = ev.target.closest('.pin.move');
   if (pin && !ev.target.closest('[data-act]')) { const p = S.pins[pin.dataset.pin]; drag = {p, el:pin, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
+  const rw = ev.target.closest('.rollwin header');
+  if (rw && !ev.target.closest('[data-act]')) { const el = rw.parentNode, b = el.getBoundingClientRect(); S.rwPos = {x:b.left, y:b.top};
+    el.style.transform = 'none'; el.style.left = b.left + 'px'; el.style.top = b.top + 'px';
+    drag = {p:S.rwPos, el, dx:ev.clientX - b.left, dy:ev.clientY - b.top, fixed:true}; ev.preventDefault(); return; }
   const wd = ev.target.closest('.wdg.move');
   if (wd) { const p = S.wdg[wd.dataset.wdg]; drag = {p, el:wd, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
   const svg = ev.target.closest('svg.draw'); if (!svg || !svg.dataset.edit) return;
@@ -1337,7 +1343,7 @@ document.addEventListener('pointerdown', ev => {
   n.when = 'just now'; main(); pins();
 });
 document.addEventListener('pointermove', ev => {
-  if (drag) { drag.p.x = ev.pageX - drag.dx; drag.p.y = ev.pageY - drag.dy; drag.el.style.left = drag.p.x + 'px'; drag.el.style.top = drag.p.y + 'px'; return; }
+  if (drag) { drag.p.x = (drag.fixed ? ev.clientX : ev.pageX) - drag.dx; drag.p.y = Math.max(0, (drag.fixed ? ev.clientY : ev.pageY) - drag.dy); drag.el.style.left = drag.p.x + 'px'; drag.el.style.top = drag.p.y + 'px'; return; }
   if (!draw) return;
   const p = svgPt(draw.el.ownerSVGElement, ev), l = draw.it.pts[draw.it.pts.length - 1];
   if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { draw.it.pts.push(p); draw.el.setAttribute('points', pts2(draw.it.pts)); }

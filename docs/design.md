@@ -391,7 +391,8 @@ code or art.
 
 When the loot master announces a drop, every raider with GHOST gets a small roll window in GHOST's own frame: the
 same metal edge and gold title bar as the main window, placed against the screen so it appears whether the main
-window is open or not, and movable like a widget. It shows the item's icon and name in its quality colour with
+window is open or not. Dragging its title bar moves it, as with the game's own frames, and it opens in the same
+spot for every later drop. It shows the item's icon and name in its quality colour with
 the game's tooltip on hover, the slot, the boss and the rule in force, an "Owned" tag if the player already has
 it, and which drop of the boss's loot this is.
 
