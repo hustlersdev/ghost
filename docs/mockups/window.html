@@ -965,7 +965,8 @@ const DRSORT = {Net:x => x.net, Won:x => x.won, Wins:x => x.w};
 // player picked there, and lists that player's record beside the debts still open.
 function drHist(small) {
   const all = S.noguild ? DRH.filter(e => e.players.includes(S.who)) : DRH, who = S.noguild ? S.who : DR.who;
-  const st = drStats(all), me = st.find(x => x.n === (who || S.who)) || {n:who || S.who, g:0, w:0, won:0, lost:0, net:0, best:0};
+  // Games for fun appear in the history but count toward no one's record or rank.
+  const rec = all.filter(e => e.type !== 'Fun'), st = drStats(rec), me = st.find(x => x.n === (who || S.who)) || {n:who || S.who, g:0, w:0, won:0, lost:0, net:0, best:0};
   const sg = v => `<span class="${v > 0 ? 'good' : v < 0 ? 'bad' : 'dim'}">${v > 0 ? '+' : ''}${v}g</span>`;
   const summ = sec(me.n, S.noguild ? 'Own games' : 'Record', kvl('Games', me.g) + kvl('Wins', me.w) + kvl('Losses', me.g - me.w) + kvl('Won', me.won + 'g') + kvl('Lost', me.lost + 'g') + kvl('Net', sg(me.net)) + kvl('Biggest win', me.best + 'g'));
   const open = []; all.forEach(e => e.debts.forEach((d, j) => { if (!d.paid) open.push([e, d, j]); }));
@@ -979,7 +980,7 @@ function drHist(small) {
   if (small) return `<div class="drs">` + summ + debts + sec('Recent', '', games.filter(e => e.players.includes(S.who)).slice(0, 5).map(card).join('') || '<p class="dim">None</p>') + `</div>`;
   const rk = st.slice().sort((a, b) => DRSORT[DR.sort](b) - DRSORT[DR.sort](a));
   const board = sec('Leaderboard', `${st.length} players`, `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`
-    + (S.noguild ? '' : `<div class="lr pick drl ${!who ? 'on' : ''}" data-act="drwho" data-arg=""><span>All players</span><span class="dim">${all.length} games</span></div>`)
+    + (S.noguild ? '' : `<div class="lr pick drl ${!who ? 'on' : ''}" data-act="drwho" data-arg=""><span>All players</span><span class="dim">${rec.length} games</span></div>`)
     + rk.map((x, i) => `<div class="lr pick drl ${who === x.n ? 'on' : ''}" data-act="drwho" data-arg="${x.n}"><span><span class="dim">${i + 1}</span> ${nm(x.n)}</span><span><span class="dim">${x.w}&ndash;${x.g - x.w}</span> ${DR.sort === 'Won' ? `<b class="gold">${x.won}g</b>` : DR.sort === 'Wins' ? `<b>${x.w} wins</b>` : sg(x.net)}</span></div>`).join(''));
   return `<div class="drg"><div class="lst">${board}</div><div class="lst">${sec(who || 'All games', games.length, games.map(card).join('') || '<p class="dim">None</p>')}</div><div class="lst">${summ}${debts}</div></div>`;
 }

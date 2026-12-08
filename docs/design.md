@@ -941,7 +941,8 @@ winner, the host marks each as paid once the trade goes through, and GHOST annou
 same lobby starts back at the buy-in.
 
 A lobby can also be marked for fun when it opens. It has no buy-in and no payout, the host sets only the opening
-number, and GHOST records the winner and nothing else.
+number, and GHOST records the winner and nothing else. A game for fun shows in the history but counts toward no
+player's record or place on the leaderboard.
 
 A 1v1 lobby has two seats and a bet fixed when it opens. It locks itself once both seats are taken, and at the
 end the loser trades the bet straight to the winner, with no gold held by the host.
@@ -993,7 +994,7 @@ The leaderboard lives on the Deathroll page itself, as a second tab beside the l
 has the same two tabs. It ranks every player in the history by net gold, gold won or games won, with each player's
 wins and losses beside their name. Picking a player shows their games and their record of games, wins, losses,
 gold won and lost, net gold and biggest single win, next to the debts still open, with the player's own debts
-first. Every guild member can see everyone's record. Outside a guild the history holds only the player's own games
+first. Every guild member can see everyone's record, and no player can hide theirs. Outside a guild the history holds only the player's own games
 and stays on their machine.
 
 ## Discord
