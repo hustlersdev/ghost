@@ -1319,14 +1319,14 @@ const THEMES = () => ['Classic','Slate','Midnight','High contrast'].concat(euiOn
 // texture then come from EllesmereUI's own settings, and those controls lock. Turning the switch off puts back the
 // player's own GHOST style as it was. GHOST only reads EllesmereUI's settings and never writes them.
 const euiOn = () => S.eui && PREF.euiSync;
-const EUILOOK = ['theme','font','fontHead','fontBody','fontFx','border','texName'];
+const EUILOOK = ['theme','font','fontHead','fontBody','fontFx','border','texName','bgAlpha'];
 function syncEui(on) {
   if (on) { PREF.own = PREF.own || Object.fromEntries(EUILOOK.map(k => [k, PREF[k]]));
-    Object.assign(PREF, {theme:'EllesmereUI', font:'From EllesmereUI', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', border:'From EllesmereUI', texName:'None'}); }
-  else { const o = PREF.own || {}; Object.assign(PREF, {theme:'Classic', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', border:'Default', texName:'Parchment'}, o); delete PREF.own;
+    Object.assign(PREF, {theme:'EllesmereUI', font:'From EllesmereUI', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', border:'From EllesmereUI', texName:'None', bgAlpha:'85'}); }
+  else { const o = PREF.own || {}; Object.assign(PREF, {theme:'Classic', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', border:'Default', texName:'Parchment', bgAlpha:'100'}, o); delete PREF.own;
     if (PREF.theme === 'EllesmereUI') Object.assign(PREF, {theme:'Classic', font:'Expressway', border:'Default'}); }
 }
-const euiLock = h => euiOn() ? h.replace(/<select /g, '<select disabled title="Set by EllesmereUI" ') : h;
+const euiLock = h => euiOn() ? h.replace(/<select /g, '<select disabled title="Set by EllesmereUI" ').replace(/<input type="range" /g, '<input type="range" disabled title="Set by EllesmereUI" ') : h;
 // A pre-raid "can't make it" answer reads Absent on screen; the stored key stays Known Out until the post-raid name is settled.
 const AL = a => a === 'Known Out' ? 'Absent' : a;
 // After a raid an absence is excused when the member said so ahead with a reason, and not excused when they never
@@ -1906,7 +1906,7 @@ function main() {
             + row('Pen colour', `<span class="sws">${PENS.map(x => `<span class="sw ${PREF.penColour === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="penColour=${x}"></span>`).join('')}</span>`)) + `</div>`,
         'Appearance': () => `<div class="sgrid">` + (S.eui ? panel('EllesmereUI', ck('euiSync', 'Sync style', 'Theme, fonts, border and texture from EllesmereUI &middot; off = GHOST style') + `<p class="dim">${euiOn() ? 'Detected &middot; style synced' : 'Detected &middot; not synced'}</p>`) : '') + panel('Layout', row('Section sizes', `<button class="btn sm" data-act="rzreset" ${Object.keys(PREF.rz).length ? '' : 'disabled'}>Restore</button>`, 'Dragged sizes &middot; back to default')) + panel('Theme', euiLock(sel('theme', THEMES(), 'Theme', S.eui ? 'EllesmereUI detected' : '')) + ck('stripes', 'Row stripes'))
           + panel('Motion', ck('anim', 'Animations', 'Drawers and panels slide') + (PREF.anim ? sel('animSpeed', ['Fast','Normal','Slow'], 'Speed') : ''))
-          + panel('Window', row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, 'Text stays solid')
+          + panel('Window', euiLock(row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, euiOn() ? 'Set by EllesmereUI' : 'Text stays solid'))
             + euiLock(sel('border', (euiOn() ? ['From EllesmereUI'] : []).concat(['Default','Thin','Gold','None','Custom']), 'Border'))
             + (PREF.border === 'Custom' ? row('Border colour', `<span class="sws">${['#6b6659','#8a6a22','#3d8bff','#b3261a','#2a2a2a'].map(x => `<span class="sw ${PREF.bcol === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="bcol=${x}"></span>`).join('')}</span>`) : '')
             + euiLock(row('Texture', `<select data-pref="texName">${Object.keys(TEXTURES).map(o => `<option value="${o}" ${PREF.texName === o ? 'selected' : ''}>${o}${TEXSRC[o] ? ' &middot; ' + TEXSRC[o] : ''}</option>`).join('')}</select>`, 'Game art &middot; SharedMedia &middot; detected at login')))
@@ -2430,7 +2430,7 @@ function modalBody() {
       + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Linked alts &middot; shared attendance') + ck('loc', 'Location', 'Class-colour dot on guild maps &middot; OpenMap too')),
     () => (S.eui ? panel('EllesmereUI', ck('euiSync', 'Sync style', 'Theme, fonts, border and texture from EllesmereUI &middot; off = GHOST style') + `<p class="dim">${euiOn() ? 'Detected &middot; style synced' : 'Detected &middot; not synced'}</p>`) : '')
       + panel('Style', euiLock(sel('theme', THEMES(), 'Style', euiOn() ? 'Set by EllesmereUI' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', euiOn() ? 'Set by EllesmereUI' : 'Game fonts &middot; SharedMedia'))
-      + row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`)),
+      + euiLock(row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, euiOn() ? 'Set by EllesmereUI' : ''))),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button'))
       + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening')),
     () => panel('Summary', row('Main', `${pmain()} &middot; ${croles(pmain()).join(', ')}`) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
