@@ -55,10 +55,16 @@ A few rules keep the sync simple:
    leaders travels with the guild's record, and each addon checks the sender against both the rank and that
    list. A change from an officer or leader is accepted only when it comes from them directly, never passed on by
    another member, and an answer passed on by another member shows as provisional until the bot confirms it.
+   Officer records such as awards, bench marks and attendance reach members who were offline the same way: a
+   member's addon keeps a relayed copy marked provisional until the bot or the officer confirms it, so nobody
+   waits a week for loot history just because they never overlapped with the loot master. A member who holds the
+   Run loot permission counts as an officer for the awards they make.
 4. Officer-only data, such as officer notes, absence reasons and Discord names kept to officers, is never sent on
    the guild channel. Officers pass it among themselves by whisper, and members' addons never hold it.
 5. Answers lock when the raid starts. After that only officers and the team's leader can change a mark, and the
-   change shows in the guild log with who made it.
+   change shows in the guild log with who made it. The answer buttons in the game and on the Discord post turn grey
+   and read "Locked · 8:00". A member who is running late after the lock can still send a "running late" note
+   with an arrival time, which reaches the leader without changing any mark.
 6. A queued change stays in the saved file until the bot confirms it arrived, so a game crash that skips a save
    loses nothing. A night whose answers have not come back from Discord yet shows its Absent marks as provisional,
    and a night nobody recorded shows as not recorded rather than as everyone absent.
@@ -89,8 +95,8 @@ During a boss fight some chat and unit details arrive hidden, so GHOST takes att
 rolls outside encounters, and widgets show when their data was last updated.
 
 Role marks come from each member's own choice or an officer's, with a default worked out from their talents, and
-members without GHOST show a question mark until an officer sets one. The Composition section shows which classes are going rather than which buffs are
-active, because the addon cannot read buffs it has not seen. A loot row's reason is "Looted" unless the loot
+members without GHOST show a question mark until an officer sets one. The Composition section shows which classes
+are going rather than which buffs are active, because the addon cannot read buffs it has not seen. A loot row's reason is "Looted" unless the loot
 master handed the item out through GHOST, which is the only way GHOST knows about a roll or a disenchant.
 
 ## The window
@@ -98,6 +104,12 @@ master handed the item out through GHOST, which is the only way GHOST knows abou
 Finding things has to be easy, so GHOST has one window with a single row of pages and no tabs inside them.
 Clicking a member, an event or an item opens its details in a panel at the side of the same page, and nothing
 opens a second window. Each page has a search box in the same spot.
+
+The game's screen is 768 units tall at a UI scale of 1, so a 1280 by 720 player at that scale has room for a
+window of about 600 units plus the tabs below it. The window opens at that size, can be dragged larger, and never
+shrinks below about 900 by 560. Window scale in Appearance goes down to 70% for small screens, and text size never
+draws below 12 units. Widgets, pinned notes and the roll popup are placed against the screen rather than the
+window and are kept inside its edges, so a closed or moved window never pushes them off screen.
 
 Officers see extra buttons on the same pages members use, plus one page of their own for the guild log and
 recruitment. Slash commands exist as shortcuts, but nothing requires one, and every label a player reads gets
@@ -218,8 +230,8 @@ event is either open to the whole guild, where members sign up if they want to g
 belongs to one team, whose members start out going as they do on a raid night. A day can hold several events.
 
 The month reads like a month view in Outlook. Each event is one line with a dot for the player's own answer, the
-start time and the name, and a day shows up to four before it shows three and a link that lists the whole day in
-the side panel.
+start time and the name, and a day shows up to three before it shows two and a link that lists the whole day in
+the side panel. The cut is worked out from what fits, so no event is ever hidden without the link saying so.
 
 ### Answers and absences
 
@@ -263,6 +275,12 @@ anyone missing.
 
 When the loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's items,
 and reserves lock when the raid starts.
+
+The leader picks the night's loot master in the same section, from the team leader and officers, and only one
+loot session can run per raid. Anyone else who opens the session sees it read only.
+
+A member who is already locked out of a raid shows "saved" beside their name, so an alt run never fills up with
+mains who can't enter. Each addon reports its own characters' lockouts, the way it reports gear.
 
 ### Filling in
 
@@ -356,6 +374,17 @@ reserves, DKP and loot council. A guild whose rule isn't among those can build i
 built-in rules are made of, such as who rolls first, what counts against a player and whether points are spent.
 The built-in rules are built first and the builder follows them.
 
+During a raid the loot master runs a loot session from the Loot page. The session lists the boss's drops, and
+announcing one puts a small roll popup on every GHOST user's screen with Main spec, Off spec and Pass, while
+players without GHOST roll in chat as usual. Answers come back in the order the rule ranks them, and an "owned"
+tag marks anyone who already received that item. The top answer has the Award button, and every other row has a
+smaller one, so the loot master can skip a winner who already owns it or has left. Three other outcomes cover what
+can't be handed over at once: Disenchant sends it to the night's chosen enchanter, Bank sends it to the guild bank,
+and Hold keeps it in the loot master's bags with the game's two-hour trade window shown as a deadline. The popup's
+timer pauses while a boss fight blocks addon messages. Members who were away get the awards the next time they
+overlap with an officer or the bot, marked provisional until confirmed. The Run loot permission decides who may
+open a session, and by default officers and team leaders have it.
+
 The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
 team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
 deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
@@ -388,6 +417,12 @@ list of members who have been inactive for a number of days they choose.
 
 The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Known Out, and one for
 trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
+The post lists Going, Late and Known Out, then Standby, Bench and fill-in requests, so a member who lives in
+Discord learns they are sitting before raid night rather than on it.
+
+The bot and the addon count a night the same way. The headline is everyone going or late against the raid size,
+"5 of 20", the Going heading counts only Going, and the role counts compare those going or late with the team's
+targets, "tanks 1/2". The missing classes come from the team's approved list.
 
 Reminders go out at times the guild sets, a day before and an hour before for example, and ping the team's role.
 Each reminder lists who is late or known out, so the raid leader sees the gaps before the night.
@@ -397,7 +432,8 @@ Reasons never appear anywhere else in Discord. Late and Known Out open a short D
 the last night out, so in Discord as in the game an answer counts only once it is submitted.
 
 When a raid ends the bot posts one summary with attendance, the bench and the loot handed out, built from what
-GHOST already recorded. The officers' channel gets the bot's own health notes: a companion that has been silent
+GHOST already recorded. It waits until the leader confirms the night's attendance, and a later correction edits the
+same post. Its loot lines use the in-game wording, such as "Sunmere · won with 94" and "Kaelis · disenchanted". The officers' channel gets the bot's own health notes: a companion that has been silent
 for a day, and any conflict between two officers' edits, which both stay in the record until someone resolves it
 in game.
 
@@ -486,5 +522,6 @@ above. These smaller ones remain:
    notes say the server keeps guild chat history, which would let GHOST catch up, but that needs checking in
    game.
 3. Can a full member who isn't on a team ask for a fill-in spot the way a trial can?
-4. What does a raid look like while loot is being handed out? Each loot rule needs its own small flow for
-   rolling, bidding or voting, and none of them is drawn yet.
+4. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
+   spec session is drawn in the mockup; bidding and voting still need their own flows, and a soft-reserve session
+   should show reserves and clashes before the first boss.
