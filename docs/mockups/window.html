@@ -624,6 +624,7 @@ body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{l
   <label title="Pretend EllesmereUI is installed"><input type="checkbox" data-act="eui"> EllesmereUI installed</label>
   <button class="btn" data-act="rolldemo">Roll window</button>
   <button class="btn" data-act="drwin" title="Same as typing /dr in game">/dr</button>
+  <label class="mk" title="The group the player is in">Group <select data-sel="grp"><option>Raid</option><option>Party</option><option>Solo</option></select></label>
   <label class="mk" title="The player's own gold, for the deathroll host check">Gold <input type="number" min="0" value="40" data-drv="gold" style="width:48px"></label>
   <button class="btn" data-act="winx" title="Open or close the main window &middot; same as J">J</button>
   <span>A <span class="mark">dashed outline</span> marks a button only officers and team leaders see. The outline is not part of the design.</span>
@@ -950,13 +951,18 @@ const LSTEPS = ['Asking hosts', 'Invited', 'Accepted &middot; phasing', 'Moved &
 // 'Fun' with `duel` marking the two-player kind.
 const DR = {free:false, gold:40, conf:true, tab:'Play', who:null, sort:'Net', fun:1000, bet:5, mult:1000, type:'Pot', ann:true, raise:10, seq:2, sel:null, chat:[], newOpen:false,
   lobbies:[{id:1, host:'Sunmere', type:'1v1', bet:10, start:10000, players:['Sunmere','Nyssa'], obs:['Kaelis'], via:{}, buy:{}, pend:{}, conf:true, owed:{}, paid:{}, lock:true, game:null}]};
-const GROUP = () => [S.who].concat(['Brakka','Grusk','Pim','Halvard','Sunmere','Nyssa','Kaelis','Oddleif'].filter(n => n !== S.who));
-const GKIND = () => GROUP().length > 5 ? 'Raid' : 'Party';
+// The mockup bar picks the player's group. GHOST reads it from the game, so the deathroll announcements go to raid
+// chat in a raid, party chat in a party, and guild chat for a guild member playing on their own. A player with no
+// group and no guild has nowhere to announce, so the option is not offered.
+const GROUP = () => { const g = [S.who].concat(['Brakka','Grusk','Pim','Halvard','Sunmere','Nyssa','Kaelis','Oddleif'].filter(n => n !== S.who));
+  return S.grp === 'Solo' ? g.slice(0, 1) : S.grp === 'Party' ? g.slice(0, 5) : g; };
+const GKIND = () => S.grp === 'Solo' ? null : GROUP().length > 5 ? 'Raid' : 'Party';
+const ACH = () => GKIND() || (S.noguild ? null : 'Guild');
 const drStart = () => Math.max(1, Math.round(DR.bet * DR.mult));
 const drSay = (who, t, sys, ch) => DR.chat.push({who, t, sys, ch});
 const drL = id => DR.lobbies.find(l => l.id === id);
 const drMine = () => DR.lobbies.find(l => l.players.includes(S.who) && !l.closed && !(l.game && l.game.win));
-const drAnn = (L, t) => { if (DR.ann) drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${t}`); };
+const drAnn = (L, t) => { if (DR.ann && ACH()) drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${t}`, false, ACH()); };
 // Every gold trade between the host and a player in a lobby is announced in group chat whatever the announce
 // setting, so the whole group can see each buy-in, payout and refund go through.
 const drTrade = (L, from, to, amt, why) => drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; trade &middot; ${from} to ${to} &middot; ${amt}g &middot; ${why}`);
@@ -1104,7 +1110,7 @@ function drBody(small) {
   const form = `<div class="seg tl drt">${['Pot','1v1'].map(t => `<button class="opt ${DR.type === t ? 'on' : ''}" data-act="drtype" data-arg="${t}" title="${t === 'Pot' ? 'Buy-in to host &middot; raises open side pots' : 'Two players &middot; loser pays bet'}">${t === 'Pot' ? 'Deathpot' : '1v1 Deathroll'}</button>`).join('')}</div>
     <label class="pchk" title="No buy-in &middot; no payout &middot; no record"><span class="cb ${DR.free ? 'on' : ''}" data-act="drfree"></span><span data-act="drfree">No-risk</span></label>
     ${DR.free ? `<div class="drf"><label>Opening roll<input type="number" min="2" value="${DR.fun}" data-drv="fun"></label><span class="dim">No gold</span></div>` : `<div class="drf"><label>${DR.type === 'Pot' ? 'Min buy-in' : 'Bet'}<input type="number" min="1" value="${DR.bet}" data-drv="bet">g</label><label>Multiplier<input type="number" min="1" value="${DR.mult}" data-drv="mult"></label><span>Opening roll &middot; <b class="gold" id="drst">1&ndash;${drStart().toLocaleString()}</b></span></div>`}
-    <label class="pchk"><span class="cb ${DR.ann ? 'on' : ''}" data-act="drann"></span><span data-act="drann">Announce in ${GKIND().toLowerCase()} chat</span></label>
+    ${ACH() ? `<label class="pchk" title="Follows the group &middot; guild chat when solo"><span class="cb ${DR.ann ? 'on' : ''}" data-act="drann"></span><span data-act="drann">Announce in ${ACH().toLowerCase()} chat</span></label>` : ''}
     ${DR.type === 'Pot' && !DR.free ? `<label class="pchk" title="Off &middot; players away from the host &middot; announced at start"><span class="cb ${DR.conf ? 'on' : ''}" data-act="drconf"></span><span data-act="drconf">Trade check</span></label>` : ''}
     <div class="row2"><button class="btn" data-act="drnew" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Open ${DR.free ? (DR.type === 'Pot' ? 'No-risk Pot' : 'No-risk 1v1') : DR.type === 'Pot' ? 'Deathpot' : '1v1 Deathroll'}</button><span class="dim">GHOST or !drjoin</span></div>`;
   // On the page each section of the lobby scrolls under its own header, and a live round never shrinks, so the
@@ -1146,7 +1152,7 @@ function drBody(small) {
           + (pot && !L.conf ? [] : pay).map(x => `<div class="lr"><span>${x.k === 'bet' ? `${nm(x.from)} &rarr; ${nm(x.to)}` : `${x.k ? 'Side pot ' + x.k : 'Main pot'} &rarr; ${nm(x.to)}`}</span><span><b class="gold">${x.amt}g</b> ${x.to === x.from ? '<span class="dim">Kept</span>' : L.paid[x.k] ? '<span class="good">Paid</span>' : (x.from === S.who ? `<button class="btn sm" data-act="drpaid" data-arg="${L.id}|${x.k}" title="Trade to ${x.to}">Pay</button>` : '<span class="dim">Waiting trade</span>')}</span></div>`).join('')
           : `<div class="drup">${up === S.who ? `<button class="btn" data-act="drroll" data-arg="${L.id}">Roll 1&ndash;${G.max.toLocaleString()}</button>` : `<span>${nm(up)} &middot; /roll ${G.max.toLocaleString()}</span><span class="dim">${byName(up).g ? 'GHOST' : 'in chat'}</span>`}</div>`)
 , !G.win); } } }
-  const chat = sec('Chat', '', `<div class="drchat sb">${DR.chat.slice(-16).map(c => `<div class="${c.sys ? 'sys' : c.ch === 'Guild' ? 'gld' : 'pty'}">${c.sys ? c.t : `[${c.ch || GKIND()}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
+  const chat = sec('Chat', '', `<div class="drchat sb">${DR.chat.slice(-16).map(c => `<div class="${c.sys ? 'sys' : c.ch === 'Guild' ? 'gld' : 'pty'}">${c.sys ? c.t : `[${c.ch || ACH() || 'Say'}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
   // In the small window the lobby, its seats and the settings sit on the left and never scroll. The rolls of the
   // current game sit on the right, and that list is the only part of the window that scrolls.
   const G = L && !L.closed && L.game;
@@ -1778,7 +1784,7 @@ function toolbar() {
       + `<button class="btn" data-act="popopen" data-arg="breq|" title="Officers review">Request</button><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
     Layers: () => `<span>Layer <b class="gold">${myLayer()}</b> &middot; ${(LAYER[S.who] || [0, 'Orgrimmar'])[1]}</span><span class="dim" title="Read from nearby NPCs">From NPC IDs &middot; 2m ago</span><span class="sp"></span><span class="dim">${members.filter(m => m.on).length} online</span>`,
-    Games: () => `<b style="font-size:calc(16px * var(--ts))">Deathroll</b><span class="dim">/dr &middot; /deathroll</span><span class="dtabs">${drTabs('')}</span><span class="sp"></span><span class="dim">${GKIND()} &middot; ${GROUP().length} &middot; ${DR.lobbies.length} lobbies</span><button class="btn" data-act="drwin" title="Small window &middot; same as /dr">Pop out</button>`,
+    Games: () => `<b style="font-size:calc(16px * var(--ts))">Deathroll</b><span class="dim">/dr &middot; /deathroll</span><span class="dtabs">${drTabs('')}</span><span class="sp"></span><span class="dim">${GKIND() ? GKIND() + ' &middot; ' + GROUP().length : 'Solo'} &middot; ${DR.lobbies.length} lobbies</span><button class="btn" data-act="drwin" title="Small window &middot; same as /dr">Pop out</button>`,
     Settings: () => `<b style="min-width:0;font-size:calc(16px * var(--ts))">Settings</b><span class="dim">${S.who} &middot; all characters</span><span class="sp"></span><button class="btn sm neg" data-act="setup">Setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
       <label><input type="checkbox" data-act="pinshow" ${S.pinShow ? 'checked' : ''}> Show pinned notes</label>
@@ -2911,7 +2917,7 @@ document.addEventListener('click', ev => {
     const owe = Object.keys(L.owed);
     drAnn(L, done ? 'game over &middot; lobby closed' : 'closed early by host');
     if (owe.length) { L.closed = true; L.buy = {}; L.game = null; L.lock = true;
-      drSay(L.host, `[GHOST] Deathroll #${L.id} closed early &middot; owed back by ${L.host} &middot; ` + owe.map(n => `${n} ${L.owed[n]}g`).join(', '), false, S.noguild ? GKIND() : 'Guild'); }
+      drSay(L.host, `[GHOST] Deathroll #${L.id} closed early &middot; owed back by ${L.host} &middot; ` + owe.map(n => `${n} ${L.owed[n]}g`).join(', '), false, S.noguild ? ACH() || 'Say' : 'Guild'); }
     else DR.lobbies = DR.lobbies.filter(x => x !== L); }
   // A finished pot game starts its next round back at the buy-in, because the last pot has been paid out.
   else if (a === 'drgo' && drShort(drL(+v), drL(+v).type === '1v1' ? drL(+v).bet : drL(+v).buy[S.who] || 0)) { const L = drL(+v); drSayShort(L, L.type === '1v1' ? L.bet : L.buy[S.who], L.type === '1v1' ? 'bet' : 'stake'); }

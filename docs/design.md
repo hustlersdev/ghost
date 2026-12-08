@@ -992,7 +992,9 @@ still grows to fit a lobby with many seats instead of making the left column scr
 
 A deathroll starts as a lobby. The host sets a bet in gold and a multiplier, which starts at 1000 and can be
 changed, and their product is the opening roll, so a 5 gold bet opens at 1 to 5,000. Opening a lobby can announce
-it in party or raid chat, whichever the group is, with the lobby's number. Several lobbies can run at once, each
+it in party or raid chat, whichever the group is, with the lobby's number. GHOST reads the group from the game when
+the lobby opens, so the checkbox names the chat it will use. A guild member who is not in a group announces in guild
+chat instead, and a player with neither a group nor a guild is not offered the announcement at all. Several lobbies can run at once, each
 with its own number, host, bet and game, and the lobby list shows every one with how many have joined and whether
 it is open, mid-round or done. Group members with GHOST join from their window, and members without it type
 `!drjoin` and the lobby's number in group chat, or `!drjoin` alone for the newest open lobby, which the host's
