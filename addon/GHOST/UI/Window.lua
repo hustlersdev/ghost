@@ -1,0 +1,411 @@
+-- The main window is one frame with a row of page tabs hanging under it, built from the game's own templates so
+-- that it looks like the character sheet or the guild window. Pages register themselves here and are built the
+-- first time they are shown, and the window itself is built the first time it opens.
+
+local ADDON, ns = ...
+
+local UI = ns:NewModule("UI")
+
+local ICON = "Interface\\AddOns\\GHOST\\Media\\GHOST"
+local MIN_W, MIN_H = 900, 560
+local DEFAULT_W, DEFAULT_H = 940, 600
+local SLIDE_TIME = 0.15
+
+local pages, order = {}, {}
+local frame, current
+local tabCount = 0
+
+-- C_XMLUtil can say whether a template exists, which lets the window fall back instead of raising when the client
+-- lacks one. A client without C_XMLUtil is trusted to have the template.
+local function hasTemplate(name)
+    if not (C_XMLUtil and C_XMLUtil.GetTemplateInfo) then return true end
+    local ok, info = pcall(C_XMLUtil.GetTemplateInfo, name)
+    return ok and info ~= nil
+end
+UI.HasTemplate = hasTemplate
+
+local function playSound(name)
+    if SOUNDKIT and SOUNDKIT[name] then PlaySound(SOUNDKIT[name]) end
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Pages
+------------------------------------------------------------------------------------------------------------
+
+-- A page is { key, label, order, build = function(page, toolbar), officer = bool }. Two optional fields go with
+-- it: outsideGuild puts the page in the row for a player in no guild, and right moves its tab to the right end.
+function UI:RegisterPage(def)
+    assert(type(def) == "table" and def.key and not pages[def.key], "page key missing or already taken")
+    pages[def.key] = def
+    order[#order + 1] = def
+    table.sort(order, function(a, b) return (a.order or 0) < (b.order or 0) end)
+    if frame then self:LayoutTabs() end
+end
+
+function UI:IsPageVisible(def)
+    if not IsInGuild() then return def.outsideGuild and true or false end
+    if def.officer then
+        local roster = ns.Roster
+        return roster ~= nil and roster.IsOfficer ~= nil and roster:IsOfficer() and true or false
+    end
+    return true
+end
+
+local function firstVisible()
+    for _, def in ipairs(order) do
+        if UI:IsPageVisible(def) then return def end
+    end
+end
+
+-- Each page gets an area inside the window's inset and a strip in the toolbar above it. The area clips its
+-- children, which is what keeps a sliding drawer inside the window's edges.
+local function buildPage(def)
+    local page = CreateFrame("Frame", nil, frame.body)
+    page:SetPoint("TOPLEFT", 3, -3)
+    page:SetPoint("BOTTOMRIGHT", -3, 3)
+    page:SetClipsChildren(true)
+    page.key = def.key
+    page.toolbar = CreateFrame("Frame", nil, frame.toolbar)
+    page.toolbar:SetAllPoints()
+    def.page = page
+    local ok, err = pcall(def.build, page, page.toolbar)
+    if not ok then geterrorhandler()(err) end
+end
+
+function UI:ShowPage(key)
+    if not frame then self:Build() end
+    local def = pages[key]
+    if not def or not self:IsPageVisible(def) then def = firstVisible() end
+    if not def then return end
+    if not def.page then buildPage(def) end
+    for _, other in ipairs(order) do
+        if other ~= def and other.page then
+            other.page:Hide()
+            other.page.toolbar:Hide()
+        end
+    end
+    def.page:Show()
+    def.page.toolbar:Show()
+    current = def.key
+    self:LayoutTabs()
+    if not frame:IsShown() then frame:Show() end
+end
+
+function UI:GetCurrentPage()
+    return current
+end
+
+-- Without a page name the window opens on the start page or closes. With one it opens on that page, and naming
+-- the page already in front closes the window, so a key binding per page works as a toggle.
+function UI:Toggle(key)
+    if key and not pages[key] then
+        ns:Print("Unknown page", key)
+        return
+    end
+    if frame and frame:IsShown() and (not key or key == current) then
+        frame:Hide()
+        return
+    end
+    self:ShowPage(key or (ns.char and ns.char.startPage) or "overview")
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Tabs
+------------------------------------------------------------------------------------------------------------
+
+local function selectTab(tab, selected)
+    if selected and PanelTemplates_SelectTab then
+        PanelTemplates_SelectTab(tab)
+    elseif not selected and PanelTemplates_DeselectTab then
+        PanelTemplates_DeselectTab(tab)
+    end
+    if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
+end
+
+local function createTab(def)
+    tabCount = tabCount + 1
+    local tab = CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate")
+    tab:SetText(def.label)
+    tab:SetScript("OnClick", function()
+        playSound("IG_CHARACTER_INFO_TAB")
+        UI:ShowPage(def.key)
+    end)
+    def.tab = tab
+end
+
+-- Tabs on the left run from the window's bottom-left corner, and a tab marked right runs leftwards from the
+-- bottom-right corner, which is how Settings stays apart from the pages.
+function UI:LayoutTabs()
+    if not frame then return end
+    local prevLeft, prevRight
+    for _, def in ipairs(order) do
+        if not def.tab then createTab(def) end
+        local tab = def.tab
+        local shown = self:IsPageVisible(def)
+        tab:SetShown(shown)
+        tab:ClearAllPoints()
+        if shown then
+            if def.right then
+                if prevRight then
+                    tab:SetPoint("TOPRIGHT", prevRight, "TOPLEFT", -3, 0)
+                else
+                    tab:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -11, 2)
+                end
+                prevRight = tab
+            else
+                if prevLeft then
+                    tab:SetPoint("TOPLEFT", prevLeft, "TOPRIGHT", 3, 0)
+                else
+                    tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, 2)
+                end
+                prevLeft = tab
+            end
+            selectTab(tab, def.key == current)
+        end
+    end
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The frame
+------------------------------------------------------------------------------------------------------------
+
+local function updateTitle()
+    local guild = IsInGuild() and GetGuildInfo("player")
+    local title = guild and (guild .. ": Ghost Tools") or "GHOST"
+    if frame.SetTitle then
+        frame:SetTitle(title)
+    elseif frame.TitleText then
+        frame.TitleText:SetText(title)
+    end
+end
+
+local function saveGeometry()
+    local point, _, relPoint, x, y = frame:GetPoint(1)
+    ns.char.window = {
+        point = point, relPoint = relPoint, x = x, y = y,
+        w = math.floor(frame:GetWidth() + 0.5), h = math.floor(frame:GetHeight() + 0.5),
+    }
+end
+
+-- A saved size never exceeds the screen and never goes under the minimum, and the clamp keeps the frame and its
+-- tabs on screen wherever it was left.
+local function restoreGeometry()
+    local saved = ns.char.window or {}
+    local w = math.max(MIN_W, math.min(saved.w or DEFAULT_W, UIParent:GetWidth()))
+    local h = math.max(MIN_H, math.min(saved.h or DEFAULT_H, UIParent:GetHeight() - 40))
+    frame:SetSize(w, h)
+    frame:ClearAllPoints()
+    if saved.point then
+        frame:SetPoint(saved.point, UIParent, saved.relPoint or saved.point, saved.x or 0, saved.y or 0)
+    else
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    end
+end
+
+local function createResizeGrip()
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -3, 3)
+    grip:SetFrameLevel(frame:GetFrameLevel() + 10)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function() frame:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        frame:StopMovingOrSizing()
+        saveGeometry()
+    end)
+end
+
+-- The title bar is the only handle for moving the window, as on the game's own frames. It stops short of the
+-- portrait on the left and the close button on the right.
+local function createTitleDrag()
+    local drag = CreateFrame("Frame", nil, frame)
+    drag:SetPoint("TOPLEFT", 58, 0)
+    drag:SetPoint("TOPRIGHT", -28, 0)
+    drag:SetHeight(22)
+    drag:EnableMouse(true)
+    drag:RegisterForDrag("LeftButton")
+    drag:SetScript("OnDragStart", function() frame:StartMoving() end)
+    drag:SetScript("OnDragStop", function()
+        frame:StopMovingOrSizing()
+        saveGeometry()
+    end)
+end
+
+local function createFooter()
+    local version = frame:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    version:SetPoint("BOTTOMLEFT", 14, 8)
+    version:SetText("GHOST " .. tostring(ns.version))
+    frame.version = version
+
+    local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    close:SetSize(90, 22)
+    close:SetPoint("BOTTOMRIGHT", -22, 3)
+    close:SetText(CLOSE or "Close")
+    close:SetScript("OnClick", function() frame:Hide() end)
+end
+
+-- ButtonFrameTemplate is the retail frame with the round portrait, the gold title and an inset for content, the
+-- same one the game's collections and guild windows use. BasicFrameTemplateWithInset is a plainer stand-in in
+-- case Forever lacks it.
+function UI:Build()
+    if frame then return frame end
+    local template = hasTemplate("ButtonFrameTemplate") and "ButtonFrameTemplate" or "BasicFrameTemplateWithInset"
+    frame = CreateFrame("Frame", "GHOSTMainFrame", UIParent, template)
+    frame:Hide()
+    frame:SetToplevel(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:SetResizable(true)
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(MIN_W, MIN_H)
+    elseif frame.SetMinResize then
+        frame:SetMinResize(MIN_W, MIN_H)
+    end
+    frame:SetClampedToScreen(true)
+    frame:SetClampRectInsets(0, 0, 0, -32)
+    if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
+
+    if frame.SetPortraitToAsset then
+        frame:SetPortraitToAsset(ICON)
+    elseif frame.portrait then
+        SetPortraitToTexture(frame.portrait, ICON)
+    end
+
+    frame.body = frame.Inset or frame
+    frame.toolbar = CreateFrame("Frame", nil, frame)
+    frame.toolbar:SetPoint("TOPLEFT", 62, -28)
+    frame.toolbar:SetPoint("TOPRIGHT", -10, -28)
+    frame.toolbar:SetHeight(28)
+
+    createTitleDrag()
+    createResizeGrip()
+    createFooter()
+    restoreGeometry()
+
+    frame:SetScript("OnShow", function()
+        playSound("IG_CHARACTER_INFO_OPEN")
+        updateTitle()
+        UI:LayoutTabs()
+    end)
+    frame:SetScript("OnHide", function() playSound("IG_CHARACTER_INFO_CLOSE") end)
+
+    -- The game closes every frame named in UISpecialFrames when Escape is pressed.
+    tinsert(UISpecialFrames, frame:GetName())
+
+    self.frame = frame
+    self:LayoutTabs()
+    return frame
+end
+
+-- Joining or leaving a guild, or a change of rank, can add or remove tabs. When the page in front disappears
+-- the window falls back to the first page still in the row.
+local function refreshAccess()
+    if not (frame and frame:IsShown()) then return end
+    updateTitle()
+    local def = current and pages[current]
+    if def and UI:IsPageVisible(def) then
+        UI:LayoutTabs()
+    else
+        UI:ShowPage((ns.char and ns.char.startPage) or "overview")
+    end
+end
+
+function UI:OnInit()
+    ns:On("PLAYER_GUILD_UPDATE", refreshAccess)
+    ns.RegisterCallback(self, "ROSTER_UPDATED", refreshAccess)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The drawer
+------------------------------------------------------------------------------------------------------------
+
+-- A drawer lies over the right side of a page and slides in from the page's edge. Because the page clips its
+-- children, the part still outside is never drawn, and nothing under the drawer changes width.
+local function placeDrawer(drawer)
+    local x = (1 - drawer.progress) * drawer:GetWidth()
+    drawer:ClearAllPoints()
+    drawer:SetPoint("TOPRIGHT", drawer:GetParent(), "TOPRIGHT", x, 0)
+    drawer:SetPoint("BOTTOMRIGHT", drawer:GetParent(), "BOTTOMRIGHT", x, 0)
+end
+
+local function slideDrawer(drawer, elapsed)
+    local step = elapsed / SLIDE_TIME
+    if drawer.target > drawer.progress then
+        drawer.progress = math.min(drawer.target, drawer.progress + step)
+    else
+        drawer.progress = math.max(drawer.target, drawer.progress - step)
+    end
+    placeDrawer(drawer)
+    if drawer.progress == drawer.target then
+        drawer:SetScript("OnUpdate", nil)
+        if drawer.target == 0 then drawer:Hide() end
+    end
+end
+
+local Drawer = {}
+
+function Drawer:Open()
+    self.target = 1
+    self:Show()
+    placeDrawer(self)
+    self:SetScript("OnUpdate", slideDrawer)
+end
+
+function Drawer:Close()
+    if self.target == 0 then return end
+    self.target = 0
+    self:SetScript("OnUpdate", slideDrawer)
+    if self.onClose then self.onClose(self) end
+end
+
+function Drawer:IsOpen()
+    return self.target == 1
+end
+
+-- The drawer's content goes in drawer.content, and drawer.onClose runs whenever it starts to close, from its
+-- close button or from the page.
+function UI:CreateDrawer(page, width)
+    local inset = hasTemplate("InsetFrameTemplate") and "InsetFrameTemplate" or nil
+    local drawer = CreateFrame("Frame", nil, page, inset)
+    for name, fn in pairs(Drawer) do drawer[name] = fn end
+    drawer:SetWidth(width or 320)
+    drawer:SetFrameLevel(page:GetFrameLevel() + 20)
+    drawer:EnableMouse(true)
+
+    -- The inset's own background lets the page show through, so a dark layer under it keeps the page hidden.
+    local shade = drawer:CreateTexture(nil, "BACKGROUND", nil, -8)
+    shade:SetAllPoints()
+    shade:SetColorTexture(0.05, 0.05, 0.05, 0.97)
+
+    local close = CreateFrame("Button", nil, drawer, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() drawer:Close() end)
+
+    drawer.content = CreateFrame("Frame", nil, drawer)
+    drawer.content:SetPoint("TOPLEFT", 12, -12)
+    drawer.content:SetPoint("BOTTOMRIGHT", -12, 12)
+
+    drawer.progress, drawer.target = 0, 0
+    drawer:Hide()
+    placeDrawer(drawer)
+    return drawer
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Shared page parts
+------------------------------------------------------------------------------------------------------------
+
+-- Every page's search box sits at the left of its toolbar, so it is in the same spot whichever page is open.
+-- onChange receives the trimmed text in lower case.
+function UI:CreateSearchBox(page, hint, onChange)
+    local box = CreateFrame("EditBox", nil, page.toolbar, "SearchBoxTemplate")
+    box:SetSize(230, 20)
+    box:SetPoint("LEFT", 8, 0)
+    if box.Instructions then box.Instructions:SetText(hint) end
+    box:HookScript("OnTextChanged", function(self)
+        onChange(strtrim(self:GetText() or ""):lower())
+    end)
+    return box
+end
