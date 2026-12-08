@@ -535,7 +535,9 @@ colours, typed labels placed anywhere, and the game's own raid marker icons, so 
 people stand on a boss and a member can keep a herb route or a list of reminders.
 
 The tools sit in one tray under the board. From the left it holds the Pen, Text and Eraser tools, the pen colours,
-which also colour text, and the eight raid markers as stickers. Clicking a sticker picks it, and clicking the board
+which also colour text, and the eight raid markers as stickers. With the Text tool picked, the tray also shows
+the box for the label and a size dropdown beside it, with Small, Medium, Large and Huge, so a short note and a big
+callout can sit on the same board. Medium is the size to begin with, and each label keeps the size it was placed at. Clicking a sticker picks it, and clicking the board
 places it. As in the game each marker can be on a note once, so placing a skull that is already there moves it.
 A placed marker is underlined in the tray, a right-click on it there takes it off the note, and a Clear button
 beside the stickers takes them all off. At the right end of the tray are Undo and Erase all, which wipes the whole
