@@ -604,6 +604,7 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .dcr{position:relative}
 .dci{position:absolute;inset:0;display:flex;flex-direction:column}
 .dsc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.drs2 .lr.me{background:rgba(255,209,0,.08)}
 .rsz{position:absolute;right:1px;bottom:1px;width:14px;height:14px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,#8a8474 50% 58%,transparent 58% 70%,#8a8474 70% 78%,transparent 78%)}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}
 .trow.dis{opacity:.45;cursor:default}
 body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{left:40px;top:120px;transform:none;width:300px}
@@ -664,15 +665,14 @@ const LR = {
   'Main spec over off spec':'Main spec rolls first &middot; off spec after',
   'Main spec over off spec, +1':'Main spec first &middot; +1 per win',
   'Soft reserve':'Pre-raid reserve &middot; reserves first',
-  'DKP':'Bid points &middot; earned by attending, spent on loot',
-  'Loot council':'Officer vote',
+  'DKP':'Bid points &middot; earned per boss kill, spent on loot',
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
   {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], note:'BWL Thursday &middot; fire resist gear for Vael', req:{T:2, H:4, D:14, gear:65}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
   {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:0}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve', Brakka:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
   {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:60}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
-const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
+const S = {recSeen:{}, prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
   fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, rsort:[], croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, cspec:{Vexie:'Frost', Vexmoon:'Restoration', Brakkadin:'Protection'}, dnew:null, dwait:false,
   af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
@@ -799,11 +799,12 @@ const seeRes = () => S.srVis === 'Whole raid' || LEAD() || S.who === S.lm;
 const myRes = id => S.sr[id] || [];
 const resOf = x => (SRES[x] || []).concat(myRes(lsEv().id).includes(x) ? [ME] : []);
 // Who will answer a drop, in arrival order. Under soft reserve only the reservers roll on a reserved item, and an
-// item nobody reserved falls back to main spec over off spec. The +1 count only matters under a +1 rule.
+// item nobody reserved falls back to main spec over off spec. The +1 count only matters under a +1 rule, and only
+// for main spec rolls, since off spec always ranks below main spec and an off spec win adds nothing to it.
 function pool(i) {
   const rule = sRule(), res = rule === 'Soft reserve' ? resOf(LS.items[i][0]) : [], plus = rule.includes('+1');
   return RESP.filter(r => r[0] !== S.who && (!res.length || res.includes(r[0])))
-    .map(r => res.length ? [r[0], 'SR', r[2] || 50, 0] : [r[0], r[1], r[2], plus ? r[3] : 0]);
+    .map(r => res.length ? [r[0], 'SR', r[2] || 50, 0] : [r[0], r[1], r[2], plus && r[1] === 'MS' ? r[3] : 0]);
 }
 // The answers that have arrived so far, with the viewer's own once they pick.
 // Every button sends a real /roll in chat, so the game's own roll is the number; the range tells GHOST the kind,
@@ -867,6 +868,7 @@ const CREQ = [
   {id:106, who:'Kaelis', item:'Truefaith Vestments', note:'', mats:'Mine', state:'Received', by:'Mirelle', when:'Dec 1'},
 ];
 // Recruit recommendations from members who are not officers, waiting for an officer to invite or decline.
+const recNew = () => REC.filter(r => !S.recSeen[r.first + r.last]).length;
 const REC = [
   {id:1, first:'Torvald', last:'Ironbrew', c:'Warrior', spec:'Protection', l:58, raid:true, pvp:true, craft:false, p1:'N/A', p2:'N/A', by:'Vexa', when:'Dec 4'},
   {id:2, first:'Elowen', last:'Briar', c:'Druid', spec:'Restoration', l:60, raid:true, pvp:false, craft:true, p1:'Leatherworking', p2:'N/A', by:'Grusk', when:'Dec 5'},
@@ -1005,6 +1007,8 @@ function drCommit(L, n, amt) {
 let DRU = 100;
 const drE = (d, t, id, type, host, players, win, flows, o) => Object.assign({u:DRU++, d, t, id, type, host, players, win, flows, debts:[], remote:false}, o || {});
 const DRH = [
+  drE('Dec 7', '10:40 PM', 16, '1v1', 'Grusk', ['Grusk','Zarvok'], 'Zarvok', [{from:'Grusk', to:'Zarvok', amt:15}]),
+  drE('Dec 7', '10:15 PM', 15, 'Pot', 'Brakka', ['Brakka','Zarvok','Pim'], 'Brakka', [{from:'Zarvok', to:'Brakka', amt:5}, {from:'Pim', to:'Brakka', amt:5}]),
   drE('Dec 7', '9:40 PM', 14, 'Pot', 'Sunmere', ['Sunmere','Brakka','Vexa','Grusk'], 'Brakka', [{from:'Sunmere', to:'Brakka', amt:10}, {from:'Vexa', to:'Brakka', amt:10}, {from:'Grusk', to:'Brakka', amt:10}]),
   drE('Dec 7', '9:05 PM', 13, '1v1', 'Vexa', ['Vexa','Kaelis'], 'Vexa', [{from:'Kaelis', to:'Vexa', amt:25}]),
   drE('Dec 7', '8:30 PM', 12, 'Fun', 'Pim', ['Pim','Vexa','Nyssa','Oddleif'], 'Nyssa', []),
@@ -1073,10 +1077,14 @@ function drHist(small) {
     + `<div class="lr"><span>Winner &middot; ${nm(e.win)}</span><span class="dim">${e.players.length} players</span></div>`
     + e.flows.map(f => `<div class="lr"><span>${nm(f.to)} <span class="dim">from</span> ${nm(f.from)}</span><b class="gold">${f.amt}g</b></div>`).join('')
     + (e.type === 'Fun' ? '<p class="dim">No gold</p>' : '') + `</div>`;
-  // The small window keeps the record and debts on the left and the player's recent games on the right, where only
-  // the list of games scrolls.
-  if (small) { const mg = games.filter(e => e.players.includes(S.who));
-    return `<div class="drs2"><div class="dcl">${summ}${debts}</div><div class="dcr"><div class="dci">${sec('Recent', mg.length, `<div class="dsc">${mg.map(card).join('') || '<p class="dim">None</p>'}</div>`)}</div></div></div>`; }
+  // The small window keeps the player's own record and debts on the left and the whole leaderboard on the right,
+  // sorted by games won, gold won or net gold, with the player's own row lit and their place in the header. Only the
+  // ranked list scrolls; past games stay on the Games page.
+  if (small) { const rk = st.slice().sort((a, b) => DRSORT[DR.sort](b) - DRSORT[DR.sort](a)), at = rk.findIndex(x => x.n === S.who) + 1;
+    const val = x => DR.sort === 'Won' ? `<b class="gold">${x.won}g</b>` : DR.sort === 'Wins' ? `<b>${x.w}</b>` : sg(x.net);
+    const seg = `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`;
+    const board = sec(S.noguild ? 'Leaderboard' : 'Guild leaderboard', at ? `#${at} of ${rk.length}` : `${rk.length} players`, seg + `<div class="dsc">${rk.map((x, i) => `<div class="lr ${x.n === S.who ? 'me' : ''}"><span><span class="dim">${i + 1}</span> ${nm(x.n)}</span><span>${DR.sort === 'Wins' ? `<b>${x.w}</b><span class="dim">&ndash;${x.g - x.w}</span>` : `<span class="dim">${x.w}&ndash;${x.g - x.w}</span> ${val(x)}`}</span></div>`).join('') || '<p class="dim">None yet</p>'}</div>`);
+    return `<div class="drs2"><div class="dcl">${summ}${debts}</div><div class="dcr"><div class="dci">${board}</div></div></div>`; }
   const rk = st.slice().sort((a, b) => DRSORT[DR.sort](b) - DRSORT[DR.sort](a));
   const board = sec('Leaderboard', `${st.length} players`, `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`
     + `<div class="sb">` + (S.noguild ? '' : `<div class="lr pick drl ${!who ? 'on' : ''}" data-act="drwho" data-arg=""><span>All players</span><span class="dim">${rec.length} games</span></div>`)
@@ -1089,7 +1097,11 @@ function drHist(small) {
 // Each copy tells the group which lobby it shows whenever that changes or the window closes, and a character seated
 // in the lobby is a player there, never a watcher. In the mockup `obs` stands for the other characters' copies.
 const drView = () => DR.tab !== 'Play' ? null : S.drWin || (S.page === 'Games' && !DR.newOpen) ? (drL(DR.sel) || drMine() || DR.lobbies[0]) : null;
-const drWatch = l => [...new Set(l.obs.concat(drView() === l ? [S.who] : []))].filter(n => !l.players.includes(n));
+// A player watches a lobby while it is open in their GHOST and they have no gold in it. That takes in a player seated
+// in a Deathpot who has not bought in yet, who is shown as watching until they pay, and seats taken through GHOST
+// rather than chat count as open.
+const drWatch = l => [...new Set(l.obs.concat(drView() === l ? [S.who] : [], l.players.filter(n => !l.via[n])))]
+  .filter(n => !l.players.includes(n) || (l.type === 'Pot' && !l.buy[n]));
 const drKind = l => l.type === 'Pot' ? 'Deathpot' : l.type === '1v1' ? '1v1 Deathroll' : l.duel ? 'No-risk 1v1' : 'No-risk Pot';
 const drDuel = l => l.type === '1v1' || !!l.duel;
 const drPlace = G => G.win ? [G.win].concat(G.out.slice().reverse()) : [];
@@ -1324,7 +1336,7 @@ setInterval(() => { const r = S.hr; if (!r || r.done) return; r.left--;
   if (r.left % 3 === 0 && r.k < HRR.length) r.rolls.push(HRR[r.k++]);
   if (r.left <= 0) { r.done = true; r.left = 0; } pins(); }, 1000);
 Object.assign(S, {wdg:{}, wMove:false, estart:{}, hr:null, drWin:false, drPos:null, lsw:null});
-const LRS = {'Main spec over off spec':'MS &gt; OS', 'Main spec over off spec, +1':'MS &gt; OS +1', 'Soft reserve':'Soft reserve', DKP:'DKP', 'Loot council':'Loot council', Custom:'Custom'};
+const LRS = {'Main spec over off spec':'MS &gt; OS', 'Main spec over off spec, +1':'MS &gt; OS +1', 'Soft reserve':'Soft reserve', DKP:'DKP', Custom:'Custom'};
 // The raider's roll window. Every answer from the raid shows as it arrives, ranked the way the rule ranks it, both
 // before and after the player answers; once the loot master awards the item, the result sits above the same list.
 // Under soft reserve a reserved item offers a reserve roll to its reservers and is watch-only for everyone else.
@@ -1549,7 +1561,7 @@ const lfgList = () => (PREF.lfg ? [lfgMe()] : []).concat(LFGP);
 // The guild's recruiting status is set by officers on their dashboard and shown to every member on the Overview.
 // A guild either recruits openly, with no particular needs, or lists each need as a count of one role, optionally
 // narrowed to a class and a spec, together with the raid nights and hours a recruit is expected to make.
-const RECR = {on:true, mode:'Specific', needs:[{n:2, role:'Healer', cls:'Priest', spec:'Holy'}, {n:1, role:'Tank', cls:'Any', spec:'Any'}, {n:1, role:'Damage', cls:'Warlock', spec:'Any'}], nights:[2,4,6], from:'8 PM', to:'11 PM'};
+const RECR = {on:true, mode:'Specific', needs:[{n:2, role:'Healer', cls:'Priest', spec:'Holy'}, {n:1, role:'Tank', cls:'Any', spec:'Any'}, {n:1, role:'Damage', cls:'Warlock', spec:'Any'}], nights:[2,4,6], from:'8 PM', to:'11 PM', pub:true};
 const RROLES = ['Any','Tank','Healer','Damage'];
 const needText = x => `${x.n} ${x.role === 'Any' ? 'any role' : x.role}${x.cls !== 'Any' ? ` &middot; ${x.spec !== 'Any' ? x.spec + ' ' : ''}<span style="color:${CC[x.cls]}">${x.cls}</span>` : ''}`;
 // Guild times are in server time unless the guild picks a time zone in its settings.
@@ -1567,7 +1579,8 @@ function recEditor() {
     + (!RECR.on ? '<p class="dim">Overview shows closed</p>' : `<div class="seg tl">${['Open','Specific'].map(m => `<button class="opt ${RECR.mode === m ? 'on' : ''}" data-act="rcmode" data-arg="${m}" title="${m === 'Open' ? 'Any role &middot; any class' : 'Count &middot; role &middot; class &middot; spec'}">${m === 'Open' ? 'Open recruitment' : 'Specific needs'}</button>`).join('')}</div>`
       + (RECR.mode === 'Specific' ? RECR.needs.map(need).join('') + `<div class="row2"><button class="btn sm" data-act="rcadd">Add need</button><span class="dim">Class and spec optional</span></div>` : '')
       + `<div class="rneed"><span class="rl">Raid nights</span>${dayPick(RECR.nights, 'rcday')}</div>`
-      + `<div class="rneed"><span class="rl">Raid hours</span><select data-rh="from" style="flex:none;width:80px">${opt(LFGT, RECR.from)}</select>&ndash;<select data-rh="to" style="flex:none;width:96px">${opt(LFGU, RECR.to)}</select><span class="dim">${tzl()}</span></div>`);
+      + `<div class="rneed"><span class="rl">Raid hours</span><select data-rh="from" style="flex:none;width:80px">${opt(LFGT, RECR.from)}</select>&ndash;<select data-rh="to" style="flex:none;width:96px">${opt(LFGU, RECR.to)}</select><span class="dim">${tzl()}</span></div>`
+      + `<label class="pchk" title="Shown to GHOST players looking for a guild &middot; same realm and faction"><span class="cb ${RECR.pub ? 'on' : ''}" data-act="rcpub"></span><span data-act="rcpub">List publicly</span></label>`);
 }
 function recView() {
   if (!RECR.on) return '<p class="dim">Not recruiting</p>';
@@ -1746,9 +1759,11 @@ function nav() {
   const pages = seenPages().concat(S.officer ? ['Officers'] : []);
   $('#guild').textContent = S.noguild ? 'GHOST' : 'Hustlers';
   // Settings sits in the same row of tabs as the pages, set apart at the right end.
-  // The Officers tab flashes while recommended invites wait for an officer to invite or decline them.
-  const fl = p => p === 'Officers' && REC.length ? ` flash${PREF.anim ? '' : ' still'}` : '';
-  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}${fl(p)}" data-act="page" data-arg="${p}" ${fl(p) ? `title="${REC.length} recommended"` : ''}>${p}</button>`).join('')
+  // The Officers tab glows while there are recommended recruits this officer has not looked at since logging in.
+  // Opening the Recommended tab marks every one there as seen, and a recommendation made later lights it again.
+  if (S.officer && S.page === 'Officers' && S.osel === 'Recommended') REC.forEach(r => { S.recSeen[r.first + r.last] = 1; });
+  const fl = p => p === 'Officers' && recNew() ? ` flash${PREF.anim ? '' : ' still'}` : '';
+  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}${fl(p)}" data-act="page" data-arg="${p}" ${fl(p) ? `title="${recNew()} recommended &middot; new"` : ''}>${p}</button>`).join('')
     + `<span class="navsp"></span><button class="${S.page === 'Settings' ? 'on' : ''}" data-act="page" data-arg="Settings">Settings</button>`;
   $('#vm').classList.toggle('on', !S.officer && S.who === ME && !S.noguild); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Brakka' && !S.officer); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm); $('#vp').classList.toggle('on', !!S.noguild);
 }
@@ -1805,7 +1820,10 @@ function main() {
         const box = (t, right, body, cls) => `<div class="panel ovp ${cls || ''}"><div class="gh ovh"><span>${t}</span>${right || ''}</div><div class="rows">${body}</div></div>`;
         return `<div class="ovw"><div class="ovc">` + box('GHOST', '<span class="dim">Guild tools</span>', `<p class="motd">No guild &middot; guild pages wait</p>` + F.map(f => kvl(f[0], f[1])).join(''), 'grow')
           + box('Looking for guild', PREF.lfg ? '<span class="good">Listed</span>' : '<span class="dim">Off</span>', (PREF.lfg ? kvl('Raid nights', S.lfgDays.slice().sort().map(d => DAYS[d]).join(', ') + ` <span class="dim">&middot; ${PREF.lfgFrom}&ndash;${PREF.lfgTo}</span>`) : '<p class="dim">GHOST guilds &middot; same realm</p>')
-            + `<div class="row2"><button class="btn" data-act="lfgprof">${PREF.lfg ? 'Edit listing' : 'Set up listing'}</button></div>`) + `</div><div class="ovc">`
+            + `<div class="row2"><button class="btn" data-act="lfgprof">${PREF.lfg ? 'Edit listing' : 'Set up listing'}</button></div>`)
+          // A guild that lists its recruiting publicly is the one thing a player outside it sees, with its raid hours
+          // in the guild's own time zone, named beside them.
+          + box('Recruiting guilds', RECR.on && RECR.pub ? '<span class="dim">1 listed</span>' : '', RECR.on && RECR.pub ? kvl('Guild', '<b>Hustlers</b>') + recView() + `<div class="row2"><button class="btn" data-act="whisper" data-arg="Kaelis" title="Officer online">Whisper officer</button></div>` : '<p class="dim">None listed</p>') + `</div><div class="ovc">`
           + box('Guild run', '<span class="good">In raid</span>', kvl('Guild', 'Hustlers') + kvl('Raid', 'Molten Core &middot; Night Shift') + kvl('Loot master', nm('Brakka')) + kvl('Rule', 'MS &gt; OS +1')
             + kvl('Roll window', 'Each drop') + kvl('Guild data', '<span class="good">None kept</span>') + `<p class="dim">Rolls only &middot; dropped on leaving group</p>`)
           + box('Games', '', kvl('Deathroll', 'Party lobbies &middot; bets') + `<div class="row2"><button class="btn" data-act="page" data-arg="Games">Games</button><button class="btn" data-act="drwin">/dr</button></div>`, 'grow') + `</div></div>`; }
@@ -2045,7 +2063,7 @@ function main() {
       const tdue = tr.filter(m => trialOf(m.n).st === 'Declined' || trialOf(m.n).review <= 7);
       const waiting = tdue.length + REC.length + aq.length + bq.length + ba.length + fq.length;
       const cnt = {Dashboard:waiting, 'Guild log':glog().length, Membership:MEMLOG.length, Trials:tr.length, Recommended:REC.length, 'Looking for guild':lfgList().length}, tip = {'Looking for guild':'GHOST players without a guild &middot; same realm', Dashboard:'Everything waiting', 'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
-      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''} ${x === 'Recommended' && REC.length ? 'flash' + (PREF.anim ? '' : ' still') : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}</div>`;
+      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''} ${x === 'Recommended' && recNew() ? 'flash' + (PREF.anim ? '' : ' still') : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}</div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       const B = {
         // The guild log joins every team's audit log with guild-wide events into one list, newest first.
@@ -2929,7 +2947,8 @@ document.addEventListener('click', ev => {
   else if (a === 'lhide') S.ls.hide[S.ls.cur] = 1;
   else if (a === 'rolldemo') { S.ls.ann[S.ls.cur] = 1; delete S.ls.award[S.ls.cur]; S.ls.hide = {}; S.ls.my = null; S.ls.seen[S.ls.cur] = 2; }
   else if (a === 'lmy') { S.ls.my = v; }
-  else if (a === 'laward') { const x = LS.items[S.ls.cur], got = answers(S.ls.cur); S.ls.award[S.ls.cur] = v; if (v !== 'Disenchanted') { const r = got.find(r => r[0] === v); if (r) loot.unshift(['Dec 5', x[0], x[1], v, LS.boss, LS.raid, `Won with ${r[2]}${r[1] === 'OS' ? ' &middot; off spec' : r[1] === 'SR' ? ' &middot; reserve' : ''}`]); }
+  else if (a === 'laward') { const x = LS.items[S.ls.cur], got = answers(S.ls.cur); S.ls.award[S.ls.cur] = v; if (v !== 'Disenchanted') { const r = got.find(r => r[0] === v); if (r && r[1] === 'MS' && sRule().includes('+1')) { const o = RESP.find(q => q[0] === v); if (o) o[3]++; }
+      if (r) loot.unshift(['Dec 5', x[0], x[1], v, LS.boss, LS.raid, `Won with ${r[2]}${r[1] === 'OS' ? ' &middot; off spec' : r[1] === 'SR' ? ' &middot; reserve' : ''}`]); }
     if (v === 'Disenchanted') loot.unshift(['Dec 5', x[0], x[1], S.ench, LS.boss, LS.raid, 'Disenchanted']);
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
@@ -2937,6 +2956,7 @@ document.addEventListener('click', ev => {
   else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', debtDays:'1 week', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40});
     delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
   else if (a === 'rcon') RECR.on = !RECR.on;
+  else if (a === 'rcpub') RECR.pub = !RECR.pub;
   else if (a === 'rcmode') RECR.mode = v;
   else if (a === 'rcadd') RECR.needs.push({n:1, role:'Any', cls:'Any', spec:'Any'});
   else if (a === 'rcdel') RECR.needs.splice(+v, 1);

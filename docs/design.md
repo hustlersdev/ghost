@@ -282,6 +282,13 @@ cannot play it, and changing the class clears the spec. Under the needs the offi
 hours. Whatever is saved there is what the Overview shows, and the Looking for guild tab uses the same needs and
 nights to put the listed players who match first and to mark which need each one fills.
 
+The Recruiting section also has a List publicly checkbox. With it on, GHOST players looking for a guild on the same
+realm and faction see the guild's recruiting status on their Overview, with its needs, raid nights and raid hours
+and a button to whisper an officer. The raid hours are not converted. They appear as the guild set them, with the
+guild's time zone named beside them, as the owner decided on 2026-12-08, and a player outside the guild sees that
+time zone nowhere else. This listing is the one piece of guild data that reaches players outside the guild, and only because officers
+chose to publish it.
+
 Every guild time in GHOST, from events on the Calendar to raid hours on the recruiting status, is in server time
 by default, since that is the clock the game itself shows. Guild management can pick a different time zone in the
 Guild settings under Time, and the footer of the window names the zone in use on every page so nobody has to
@@ -289,8 +296,8 @@ guess which clock a time is on.
 
 The footer starts with the sync status. A green bauble sits beside it while sync is healthy, and it turns amber
 while changes are waiting to reach Discord. After the status and the time zone comes the addon's version, so a
-player asking for help can read it off any page. How versions are numbered is decided once the design and the
-feature scope are finished, and until then the mockup shows a placeholder.
+player asking for help can read it off any page. The first release is 1.0.0, and the mockup shows a placeholder
+until then. How later versions are numbered is decided once the design and the feature scope are finished.
 
 ### Players outside the guild
 
@@ -299,7 +306,8 @@ what GHOST does once a guild runs it, offers the games, and shows any guild run 
 the guild, the raid, the loot master and the rule. In such a run the player takes part in the loot system exactly
 as a guild member does, through the roll window, and in nothing else.
 
-No guild data ever reaches a player outside the guild, whether they are a pick-up player in a guild run, a member
+Apart from a recruiting status the officers chose to list publicly, no guild data ever reaches a player outside
+the guild, whether they are a pick-up player in a guild run, a member
 of another guild in the same party, or just standing nearby. GHOST keeps that strict in four ways. Guild data
 travels only on the guild addon channel, and on whispers between two members of the same guild. Every incoming
 message is checked against the receiver's own guild roster, and one from a player outside the guild is dropped
@@ -521,9 +529,10 @@ mains who can't enter. Each addon reports its own characters' lockouts, the way 
 
 ### Filling in
 
-A trial isn't on a team yet, so each raid night gives them a button to ask for a fill-in spot. Officers see the
-request on that night and either give them a spot or decline. A trial with a spot is expected that night like any
-team member, and the nights they fill in count towards their trial.
+A trial isn't on a team yet, and some full members aren't either, so each raid night gives any of them a button to
+ask for a fill-in spot, as the owner decided on 2026-12-08. Officers see the request on that night and either give a
+spot or decline. A player with a spot is expected that night like any team member, and for a trial the nights they
+fill in also count towards their trial.
 
 ### Attendance
 
@@ -546,9 +555,12 @@ that was declined or is still waiting counts as missed. The Roster shows the ove
 each member's score for that team, and the member's panel lists the score for each team and for guild events
 before the nights themselves.
 
-Attendance also earns points, in the way DKP does. The guild sets what a night is worth for each mark, for
-example ten for Present, five for Late, nothing for an approved absence and minus five for one not excused. Each member's running
-total shows on the Roster next to their attendance.
+Attendance can also feed DKP, for a guild that uses it. Most DKP systems award points for each boss killed, so under
+the DKP rule every member in the raid earns the amount the guild sets for each kill. The guild can choose to add
+points for attendance marks on top of that, for example ten for Present, five for Late, nothing for an approved
+absence and minus five for one not excused. Kills and attendance go into one DKP total, which is what loot bids
+spend, and the Roster shows each member's total next to their attendance. A guild on any other loot rule sees no
+points at all.
 
 Event times are stored once and shown to each player in their own local time, both in game and in Discord.
 
@@ -785,8 +797,21 @@ Officers choose the guild's loot rule once, in a panel on the Loot page. A team 
 rule on the Teams page, where the default is the guild's rule, and the event leader can change it for a single night
 in the night's leader section or at the top of the loot session. The night's rule is the one that applies, and the
 team banner and night panel say which it is. Changes to a team's or night's rule go into the team's audit log.
-GHOST comes with main spec over off spec, the same with a +1 penalty for each item already won that night, soft
-reserves, DKP and loot council. A guild whose rule isn't among those can build its own from the steps the
+GHOST's default rule is main spec over off spec with +1, and plain main spec over off spec comes with it. Under the
++1 rule each main spec win adds one to the winner's count for that run. A main spec roll always beats an off spec
+roll, whatever either player's count. Among main spec rolls the lowest count wins and the roll only decides between
+equal counts, so a player on +1 wins only when every other main spec roller is on +1 or more. When the highest roller
+already has a higher count than someone below them, the item goes to that next player instead, and they take the +1.
+A player on +1 who wins again goes to +2. Off spec rolls rank on the roll alone and an off spec win adds nothing to
+the count.
+
+Soft reserve and DKP follow once the default rule is out, and both can grow after that. Under soft reserve the raid
+still rolls, but only players who reserved the item roll on it. Reserves come from an imported soft-reserve list or
+from GHOST's own reserve choice, and only those made before the raid leader locks the reserve list count. Under DKP
+the loot master opens bidding on each drop and the highest bid wins. The guild settings choose open bids, where
+everyone sees each bid as it arrives, or closed bids, where only the winner and the price are shown. Bidding runs on
+a timer, and every new bid puts the timer back to fifteen seconds so nobody can take an item in the last moment.
+Loot council is not part of version one and will be built if guilds ask for it. A guild whose rule isn't among those can build its own from the steps the
 built-in rules are made of, such as who rolls first, what counts against a player and whether points are spent.
 The built-in rules are built first and the builder follows them.
 
@@ -809,8 +834,9 @@ waiting on officers into one view: trials due for review or declined, recommende
 fill-in requests, bank requests to approve and approved ones not yet withdrawn, and changes waiting to reach
 Discord. Each line carries its count and opens the tab or page where it is handled. While members' recommended
 invites wait for an officer, the Officers tab in the page row and the Recommended tab on the Officers page both
-glow gold, and they stop once every recommendation has been invited or declined. The glow never goes dark while
-something waits; it breathes slowly between a soft and a bright glow, and a player who has turned animations off
+glow gold until that officer opens the Recommended tab, as the owner decided on 2026-12-08. Opening it marks every
+recommendation there as seen for the rest of the officer's session, and one made after that lights both tabs again.
+The glow never goes dark while something waits; it breathes slowly between a soft and a bright glow, and a player who has turned animations off
 sees the bright glow held still. Beside that list the dashboard
 shows the latest membership changes and guild log lines, and a Discord sync section that lists every officer
 with whether their companion is running, stopped or not set up, when it was last seen, and whether the bot is
@@ -867,7 +893,9 @@ which guild chat allows without the click rule but which still waits for the off
 
 Each trial has a start date, a sponsor and a review date, and GHOST tells officers when the review is due. While
 the trial runs it keeps count of the raid nights they filled in, how often they grouped with guildmates and how
-active they were in guild chat, so the review rests on more than memory.
+active they were in guild chat, so the review rests on more than memory. No officer has to be online for the chat
+count. Every member's GHOST counts the guild chat lines it sees from trials and passes those counts along as it syncs
+with other members, so the counts wait among whoever is online and reach an officer the next time one logs in.
 
 Each trial is a card in the Trials tab with those numbers, their sponsor and start date, and three actions.
 Approve makes them a Raider (owner, 2026-12-08) and ends the tracker. Extend opens a popup to pick one week, two weeks or 30 days, shows
@@ -913,7 +941,9 @@ Requests belong to the member's profile. When a member leaves or is removed, the
 yet completed are cancelled, and any request they had claimed goes back to open. Completed requests stay on as the
 crafter's credit even after the requester has gone, but a crafter who leaves takes their completed crafts and
 their points with them.
-How crafter points might feed a loot bonus, and whether a team turns that on in its settings, is still open.
+Crafter points give no loot bonus unless the guild turns one on. They exist to track what each crafter does for
+the guild, and a guild that uses DKP can choose to turn them into DKP. Better ways to reward crafters with the points
+may come later.
 
 The Bank page shows what the guild bank holds. The original game had no guild bank, and whether Forever turns one
 on still needs checking, so GHOST supports two sources. When the game has a guild bank, whoever opens it with GHOST
@@ -985,8 +1015,11 @@ The deathroll window is laid out in two columns under its two tabs, which sit ce
 their own. On the Lobbies tab the left column holds the lobby list, the chosen lobby with its seats and controls,
 the current round and the form for a new lobby, and the right column holds that game's rolls, newest first. Only
 the list of rolls scrolls; everything else in the window is always in view. The Leaderboard tab follows the same
-shape, with the player's record and open debts on the left and their recent games on the right, where that list is
-the part that scrolls. Dragging the grip in the bottom-right corner resizes the window, and the size is kept in the
+shape, with the player's record and open debts on the left and the whole leaderboard on the right, sorted by games
+won, gold won or net gold. The leaderboard's header gives the player's place, such as #6 of 10, and their own row is
+lit. The ranked list is the part that scrolls. Past games are left to the Games page, since the owner wants the
+small window to answer where a player stands and nothing more. Outside a guild the leaderboard ranks the players
+from the player's own games, since that is all the history they hold. Dragging the grip in the bottom-right corner resizes the window, and the size is kept in the
 player's settings until a double-click on the grip puts it back. The height set this way is a floor, so the window
 still grows to fit a lobby with many seats instead of making the left column scroll.
 
@@ -1003,8 +1036,9 @@ GHOST reads. A player plays in one lobby at a time, and anyone can leave a lobby
 Watching needs no button. A character is watching a lobby while their GHOST shows it, picked in the deathroll
 window or on the Games page, and each copy of GHOST tells the group which lobby it shows whenever that changes or
 the window closes. The lobby lists its watchers by character name under its seats, and its card in the list says
-how many are watching. A character seated in the lobby is a player there and never counts as a watcher, whether or
-not they have bought in yet.
+how many are watching. A character seated in a Deathpot counts as watching until they buy in, as the owner decided
+on 2026-12-08, and becomes a player once their gold is in the pot. In a 1v1 Deathroll or a no-risk lobby the seated
+players are the players from the start and never count as watchers.
 
 The first player rolls from 1 to the opening number. Each next player rolls from 1 to the number the player before
 them rolled, round the joined players in turn, and the player who rolls a 1 is out. With two players that ends
@@ -1105,7 +1139,7 @@ and stays on their machine.
 ## Discord
 
 The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Absent, and one for
-trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
+trials and members without a team to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
 The post lists Going, Late and Absent, then Reserve, Bench and fill-in requests, so a member who lives in
 Discord learns they are sitting before raid night rather than on it.
 
@@ -1228,7 +1262,7 @@ in the real client by the owner.
 ## Not in version one
 
 Version one leaves out a website, other WoW clients, alliances between guilds, mirroring into the game's own
-calendar, sorting or moving bank items, seasonal events, and a way for a player outside the guild to apply to it
+calendar, sorting or moving bank items, seasonal events, loot council, and a way for a player outside the guild to apply to it
 (players can list themselves as looking for a guild, but the guild makes the first move). If something isn't described above, it isn't in.
 
 ## Build order
@@ -1237,27 +1271,21 @@ calendar, sorting or moving bank items, seasonal events, and a way for a player 
 2. The Calendar with teams, raid nights, answers and absences, working in game only.
 3. The bot and the companion, which bring linking, event posts, answers in both directions and reminders.
 4. Attendance.
-5. Loot history and the built-in loot rules, then the loot rule builder.
+5. Loot history and the default loot rule, main spec over off spec with +1, then soft reserve and DKP, then the
+   loot rule builder.
 6. Crafting and the Bank.
 7. The Scratchpad and pinned notes.
 8. Recruitment, guild management, roles, branding and the self-hosting guide.
 
 ## Still to work out
 
-The owner settled the first three open questions on 2026-12-05, and the answers are written into the sections
-above. These smaller ones remain:
+The owner settled the first three open questions on 2026-12-05 and the rest of the first list on 2026-12-08, and
+the answers are written into the sections above. These remain:
 
-
-1. What is each attendance mark worth in points, and does DKP loot spend from the attendance total or keep a
-   separate one?
-2. How is a trial's guild chat activity counted when no officer is online to see it? The reference project's
-   notes say the server keeps guild chat history, which would let GHOST catch up, but that needs checking in
-   game.
-3. Can a full member who isn't on a team ask for a fill-in spot the way a trial can?
-4. Does Warcraft Logs accept WoW: Forever logs, and does the client allow an addon to turn combat logging on by
+1. Does Warcraft Logs accept WoW: Forever logs, and does the client allow an addon to turn combat logging on by
    itself?
-5. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
-   spec session is drawn in the mockup; bidding and voting still need their own flows, and a soft-reserve session
-   should show reserves and clashes before the first boss.
-6. Should crafter points give a bonus in the loot systems, such as a small roll bonus or DKP, and should each
-   team turn it on in its own settings?
+2. Does Forever allow addon messages on a custom channel? The public recruiting listing and the Looking for guild
+   listings both depend on it, and it needs checking in game.
+3. How are versions after 1.0.0 numbered? The owner put this off until the design and the feature scope are
+   finished.
+4. How does loot council work, if guilds ask for it?
