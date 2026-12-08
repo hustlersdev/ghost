@@ -155,7 +155,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
 | Layers | Online members grouped by the layer they are on, and swapping to another layer | |
-| Games | Deathroll lobbies for the player's party or raid, as pot games with side pots or 1v1 bets, open to players outside the guild too | |
+| Games | Deathroll lobbies for the player's party or raid, as pot games with side pots, 1v1 bets or games for fun, with a leaderboard, game history and debts, open to players outside the guild too | |
 | Officers | Hidden from members | Dashboard, guild log, membership record, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
@@ -940,6 +940,9 @@ and a pot they stayed out of goes to the next player down who called it. The res
 winner, the host marks each as paid once the trade goes through, and GHOST announces it. The next round of the
 same lobby starts back at the buy-in.
 
+A lobby can also be marked for fun when it opens. It has no buy-in and no payout, the host sets only the opening
+number, and GHOST records the winner and nothing else.
+
 A 1v1 lobby has two seats and a bet fixed when it opens. It locks itself once both seats are taken, and at the
 end the loser trades the bet straight to the winner, with no gold held by the host.
 
@@ -972,6 +975,26 @@ back without a win, because those are the host's decisions and not the player's.
 
 A host who cannot cover the minimum buy-in when opening a lobby can still open it. GHOST announces the shortfall,
 and the lobby waits until the host has the gold.
+
+### Deathroll history and leaderboard
+
+Every finished game that a guild member played in goes into the guild's deathroll history, and the history syncs
+to every member like the rest of the guild's data. An entry records when the game was played, its lobby number,
+kind and host, who played, who won, and who won what from whom. Gold follows the pots, so each player who paid into
+a pot lost that layer of their stake to whoever won the pot. A game for fun records only its winner.
+
+The history also tracks what is still owed. In a pot game with the trade check on, that is each payout the host
+has yet to make. In a 1v1 it is the loser's bet. In a game played with the trade check off, each loser owes their
+stake straight to the player who won it, and GHOST posts the list in group chat when the game ends. A debt closes
+when GHOST sees the trade of that amount from the debtor to the player owed, and that is announced. The player
+owed can also mark a debt paid themselves, for gold sent by mail.
+
+The leaderboard lives on the Deathroll page itself, as a second tab beside the lobbies, and the deathroll window
+has the same two tabs. It ranks every player in the history by net gold, gold won or games won, with each player's
+wins and losses beside their name. Picking a player shows their games and their record of games, wins, losses,
+gold won and lost, net gold and biggest single win, next to the debts still open, with the player's own debts
+first. Every guild member can see everyone's record. Outside a guild the history holds only the player's own games
+and stays on their machine.
 
 ## Discord
 
