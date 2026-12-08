@@ -1,0 +1,140 @@
+-- Players reach GHOST the way they reach the game's guild window: the guild key opens GHOST instead, and the
+-- game's Guild & Communities window gets a GHOST tab on its right edge. The key works through an override binding,
+-- which the game allows outside combat, so the game's own guild function is never replaced.
+
+local ADDON, ns = ...
+local UI = ns.UI
+local Entry = ns:NewModule("GuildEntry")
+
+local ICON = "Interface\\AddOns\\GHOST\\Media\\GHOST"
+
+------------------------------------------------------------------------------------------------------------
+-- The guild key
+------------------------------------------------------------------------------------------------------------
+
+-- An override binding needs a named button to click, so this one exists only to open the window.
+local opener = CreateFrame("Button", "GHOSTOpenButton", UIParent)
+opener:Hide()
+opener:SetScript("OnClick", function() UI:Toggle() end)
+
+local owner = CreateFrame("Frame")
+local pending, applied = false, nil
+
+-- The keys come from whatever the player has bound to the game's guild window, so a player who moved it off J
+-- keeps their own key, and J is used only when nothing is bound.
+local function guildKeys()
+    local keys = { GetBindingKey("TOGGLEGUILDTAB") }
+    if #keys == 0 then keys = { "J" } end
+    return keys
+end
+
+-- Setting an override binding can itself fire UPDATE_BINDINGS, so the bindings are only redone when the keys
+-- they should cover have actually changed, which keeps the two from calling each other forever.
+function Entry:ApplyBindings()
+    local keys = ns.char.gameGuildFirst and {} or guildKeys()
+    local wanted = table.concat(keys, " ")
+    if wanted == applied then return end
+    if InCombatLockdown() then
+        pending = true
+        return
+    end
+    pending, applied = false, wanted
+    ClearOverrideBindings(owner)
+    for _, key in ipairs(keys) do
+        SetOverrideBindingClick(owner, false, key, "GHOSTOpenButton", "LeftButton")
+    end
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The tab on the game's guild window
+------------------------------------------------------------------------------------------------------------
+
+local tab
+
+-- The game's side tabs are named in a list on the frame, and GHOST's tab sits under the lowest one that is
+-- showing, so it never lands on a game tab or another addon's.
+local SIDE_TABS = { "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab" }
+
+local function lowestTab(frame)
+    local lowest
+    for _, name in ipairs(SIDE_TABS) do
+        local t = frame[name]
+        if t and t:IsShown() and t:GetBottom() and (not lowest or t:GetBottom() < lowest:GetBottom()) then
+            lowest = t
+        end
+    end
+    return lowest
+end
+
+local function guildSelected(frame)
+    if not (frame.GetSelectedClubId and C_Club and C_Club.GetGuildClubId) then return IsInGuild() end
+    local selected, guild = frame:GetSelectedClubId(), C_Club.GetGuildClubId()
+    return guild ~= nil and selected == guild
+end
+
+local function refreshTab()
+    local frame = CommunitiesFrame
+    if not (frame and tab) then return end
+    if not guildSelected(frame) then
+        tab:Hide()
+        return
+    end
+    local above = lowestTab(frame)
+    tab:ClearAllPoints()
+    if above then
+        tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -17)
+    else
+        tab:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, -60)
+    end
+    tab:Show()
+end
+
+-- The tab copies the look of the spellbook's side tabs, which is the frame the game's own guild tabs are drawn
+-- from, so it needs no art beyond the GHOST icon.
+local function buildTab()
+    local frame = CommunitiesFrame
+    if tab or not frame then return end
+    tab = CreateFrame("CheckButton", nil, frame)
+    tab:SetSize(32, 32)
+    local back = tab:CreateTexture(nil, "BACKGROUND")
+    back:SetTexture("Interface\\SpellBook\\SpellBook-SkillLineTab")
+    back:SetSize(64, 64)
+    back:SetPoint("TOPLEFT", -3, 11)
+    local icon = tab:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    icon:SetTexture(ICON)
+    tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    tab:SetScript("OnClick", function(self)
+        self:SetChecked(false)
+        UI:Toggle()
+    end)
+    tab:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("GHOST")
+        GameTooltip:Show()
+    end)
+    tab:SetScript("OnLeave", GameTooltip_Hide)
+    frame:HookScript("OnShow", refreshTab)
+    if frame.OnClubSelected then hooksecurefunc(frame, "OnClubSelected", refreshTab) end
+    if frame.SetDisplayMode then hooksecurefunc(frame, "SetDisplayMode", refreshTab) end
+    refreshTab()
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Start-up
+------------------------------------------------------------------------------------------------------------
+
+function Entry:OnLogin()
+    self:ApplyBindings()
+    ns:On("UPDATE_BINDINGS", function() Entry:ApplyBindings() end)
+    ns:On("PLAYER_REGEN_ENABLED", function() if pending then Entry:ApplyBindings() end end)
+
+    -- The guild window loads on demand, so the tab is added when its addon loads, or at once if it already has.
+    if CommunitiesFrame then
+        buildTab()
+    else
+        ns:On("ADDON_LOADED", function(_, name)
+            if name == "Blizzard_Communities" then buildTab() end
+        end)
+    end
+end

@@ -346,8 +346,20 @@ end
 
 local Drawer = {}
 
+-- The scroll list builds its rows after the drawer exists and raising the window renumbers frame levels, so a
+-- level fixed when the drawer was made ended up below the Roster's rows in game. Each opening therefore lifts the
+-- drawer above whatever is highest on the page at that moment.
+local function highestLevel(parent, skip, top)
+    top = math.max(top or 0, parent:GetFrameLevel())
+    for _, child in ipairs({ parent:GetChildren() }) do
+        if child ~= skip then top = highestLevel(child, skip, top) end
+    end
+    return top
+end
+
 function Drawer:Open()
     self.target = 1
+    self:SetFrameLevel(highestLevel(self:GetParent(), self) + 5)
     self:Show()
     placeDrawer(self)
     self:SetScript("OnUpdate", slideDrawer)
