@@ -75,13 +75,13 @@ const bot = (body, time) => `<div class="msg"><div class="av">G</div><div style=
 const user = (n, body, time) => `<div class="msg"><div class="av u">${n[0]}</div><div><span class="who">${n}</span><span class="ts">${time}</span><div>${body}</div></div></div>`;
 function post() {
   const g = going.concat(S.ans === 'Going' ? [[S.me, 'D']] : []), late = [['Nyssa', 'D', '8:45']].concat(S.ans === 'Late' ? [[S.me, 'D', S.eta.replace(' PM', '')]] : []);
-  const out = [].concat(S.ans === 'Known Out' ? [[S.me, 'D']] : []), n = r => g.concat(late).filter(x => x[1] === r).length;
+  const out = [].concat(S.ans === 'Absent' ? [[S.me, 'D']] : []), n = r => g.concat(late).filter(x => x[1] === r).length;
   return bot(`<div class="emb"><h3>Molten Core &middot; Night Shift</h3><div class="sub">Tue, Dec 8 &middot; 8:00 PM local &middot; 20-player &middot; leader Brakka</div>
     <div class="sub" style="margin-top:4px">${g.length + late.length} of 20 &middot; tanks ${n('T')}/2 &middot; healers ${n('H')}/4 &middot; damage ${n('D')}/14 &middot; missing Priest, Druid, Hunter</div>
     <div class="cols"><div><h5>Going ${g.length}</h5>${g.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]}`).join('<br>')}</div>
       <div><h5>Late ${late.length}</h5>${late.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]} <span class="warn">~${x[2]}</span>`).join('<br>')}</div>
-      <div><h5>Known Out ${out.length}</h5>${out.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]}`).join('<br>')}<h5 style="margin-top:8px">Standby 1</h5><span class="ri">${R.H}</span>Thornwick<h5 style="margin-top:8px">Bench 0</h5><h5 style="margin-top:8px">Fill-ins 1</h5>Dunmar <span class="dim">&middot; asked</span></div></div>
-    <div class="btns">${['Going','Late','Known Out'].map(o => `<button class="b ${o === 'Going' ? 'g' : ''} ${S.ans === o ? 'on' : ''}" data-a="${o}">${o}</button>`).join('')}<button class="b" data-a="fill" title="Trials only">Fill in &middot; trials</button></div>
+      <div><h5>Absent ${out.length}</h5>${out.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]}`).join('<br>')}<h5 style="margin-top:8px">Standby 1</h5><span class="ri">${R.H}</span>Thornwick<h5 style="margin-top:8px">Bench 0</h5><h5 style="margin-top:8px">Fill-ins 1</h5>Dunmar <span class="dim">&middot; asked</span></div></div>
+    <div class="btns">${['Going','Late','Absent'].map(o => `<button class="b ${o === 'Going' ? 'g' : ''} ${S.ans === o ? 'on' : ''}" data-a="${o}">${o}</button>`).join('')}<button class="b" data-a="fill" title="Trials only">Fill in &middot; trials</button></div>
     <div class="eph">Edited 2m ago &middot; locks 8:00 PM &middot; ${S.ans === 'Going' ? 'Vexa &middot; Going' : 'Vexa &middot; ' + S.ans + ' &middot; in game at next officer login'}</div></div>`, 'Today at 3:10 PM');
 }
 const CH = {
@@ -94,12 +94,12 @@ const CH = {
       <div class="cols"><div><h5>Attendance</h5>18 present<br>1 bench &middot; credited<br>1 late<br>1 absent</div><div style="grid-column:span 2"><h5>Loot</h5>
       <span style="color:#a335ee">Crown of the Ashen King</span> &middot; Sunmere &middot; won with 94<br><span style="color:#a335ee">Cinderweave Mantle</span> &middot; Nyssa &middot; won with 71<br><span style="color:#a335ee">Wristguards of the Forge</span> &middot; Kaelis &middot; disenchanted<br><span style="color:#a335ee">Band of Smouldering Oaths</span> &middot; Vexa &middot; won with 88 &middot; off spec</div></div>
       <div class="eph">Full log &middot; Loot page</div></div>`, 'Tuesday at 11:04 PM')],
-  absences: ['absences', 'Officers and team leaders only &middot; reasons stay here', () => bot(`<div>Vexa &middot; <span class="dim">Known Out</span> &middot; Thu, Dec 10 &middot; Night Shift &middot; "Work trip"</div>`, 'Today at 3:42 PM')
+  absences: ['absences', 'Officers and team leaders only &middot; reasons stay here', () => bot(`<div>Vexa &middot; <span class="dim">Absent</span> &middot; Thu, Dec 10 &middot; Night Shift &middot; "Work trip"</div>`, 'Today at 3:42 PM')
       + bot(`<div>Nyssa &middot; <span class="warn">Late ~8:45</span> &middot; Tue, Dec 8 &middot; Night Shift &middot; "Kid's recital"</div>`, 'Yesterday at 11:40 AM')
-      + bot(`<div>Nyssa &middot; <span class="dim">Known Out</span> &middot; Dec 15 to Dec 24 &middot; 4 nights &middot; "Visiting family"</div>`, 'Dec 1 at 7:55 PM')],
+      + bot(`<div>Nyssa &middot; <span class="dim">Absent</span> &middot; Dec 15 to Dec 24 &middot; 4 nights &middot; "Visiting family"</div>`, 'Dec 1 at 7:55 PM')],
   officers: ['officer-chat', 'Bot health and sync warnings', () => bot(`<div><span class="warn">Companion silent 26h</span> &middot; 3 in-game changes waiting &middot; last seen on Brakka's PC</div>`, 'Today at 9:00 AM')
-      + bot(`<div><span class="bad">Conflict</span> &middot; Tue, Dec 1 &middot; Nyssa &middot; Absent (Brakka) vs Known Out (Kaelis) &middot; both kept &middot; open in game</div>`, 'Dec 2 at 10:15 AM')
-      + user('Kaelis', 'Known Out is right, she posted Sunday.', 'Dec 2 at 10:21 AM')],
+      + bot(`<div><span class="bad">Conflict</span> &middot; Tue, Dec 1 &middot; Nyssa &middot; Late (Brakka) vs Absent (Kaelis) &middot; both kept &middot; open in game</div>`, 'Dec 2 at 10:15 AM')
+      + user('Kaelis', 'Absent is right, she posted Sunday.', 'Dec 2 at 10:21 AM')],
   general: ['general', 'Linking a Discord account to characters', () => user('Pim', '/link', 'Today at 2:15 PM') + bot(`<div class="emb"><h3>Link code &middot; 4F7K</h3><div class="sub">GHOST &middot; Settings &middot; Discord &middot; code entry &middot; expires in 10 min</div><div class="eph">Only Pim sees this</div></div>`, 'Today at 2:15 PM')],
 };
 function render() {
@@ -117,9 +117,9 @@ document.addEventListener('click', ev => {
   const ch = ev.target.closest('[data-ch]'); if (ch) { S.ch = ch.dataset.ch; render(); return; }
   const b = ev.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
-  // Late and Known Out open a short form first, the way the in-game panel does, so the answer only counts once submitted.
+  // Late and Absent open a short form first, the way the in-game panel does, so the answer only counts once submitted.
   if (a === 'Going') S.ans = 'Going';
-  else if (a === 'Late' || a === 'Known Out') S.modal = a;
+  else if (a === 'Late' || a === 'Absent') S.modal = a;
   else if (a === 'cancel') S.modal = null;
   else if (a === 'submit') { if (S.modal === 'Late') S.eta = document.getElementById('eta').value; S.ans = S.modal; S.modal = null; }
   render();

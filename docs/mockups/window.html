@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <title>GHOST window mockup</title>
 <style>
-:root{--acc:#ffd100;--gold:#ecc440;--warn:#f0a050;--text:#e8e2d4;--dim:#a39e94;--good:#5ccf5c;--mid:#e8c33a;--bad:#e5584d;--hov:rgba(255,255,255,.07);--selbg:linear-gradient(180deg,#3a3122,#211c14);--selln:#7a6a3e;--bevel:rgba(255,255,255,.07);--metal:rgba(150,140,120,.45)}
+:root{--font:Bahnschrift,"Segoe UI",sans-serif;--acc:#ffd100;--gold:#ecc440;--warn:#f0a050;--text:#e8e2d4;--dim:#a39e94;--good:#5ccf5c;--mid:#e8c33a;--bad:#e5584d;--hov:rgba(255,255,255,.07);--selbg:linear-gradient(180deg,#3a3122,#211c14);--selln:#7a6a3e;--bevel:rgba(255,255,255,.07);--metal:rgba(150,140,120,.45)}
 *{box-sizing:border-box}
-body{background:#0b0a09;font:calc(14px * var(--ts))/1.45 "Friz Quadrata Std","Friz Quadrata TT","Friz Quadrata",Georgia,"Palatino Linotype",serif;letter-spacing:.2px;font-variant-numeric:lining-nums tabular-nums;color:var(--text);text-shadow:1px 1px 0 #000;margin:0;padding:14px 14px 50px}
+body{background:#0b0a09;font:calc(14px * var(--ts))/1.45 var(--font);letter-spacing:.2px;font-variant-numeric:lining-nums tabular-nums;color:var(--text);text-shadow:1px 1px 0 #000;margin:0;padding:14px 14px 50px}
 b{font-weight:400;color:var(--gold)}
 .note{width:1080px;margin:0 auto 26px;color:#aaa;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font:13px "Segoe UI",sans-serif;text-shadow:none}
 .note b{color:#fff;font-weight:600}
@@ -128,9 +128,9 @@ label{font-size:calc(13px * var(--ts))}
 .seg .opt{flex:1;justify-content:center;gap:7px;padding:6px 4px;background:none}
 .seg .opt+.opt{border-left:1px solid #000;box-shadow:inset 1px 0 0 var(--bevel)}
 .seg .opt:hover{background:var(--hov)}
-.seg .opt{color:#c8c8c8}
-.seg .opt.on{color:#fff;background:linear-gradient(180deg,#4a4130,#2c2619);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 #000}
-.seg .opt.on::before{content:"\2713";color:var(--gold);font:700 13px/1 "Segoe UI Symbol",Arial,sans-serif}
+.seg .opt,.seg .opt+.opt{color:#9a9a9a;background:linear-gradient(180deg,#2a2721,#1a1815);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset 0 -1px 0 #000}
+.seg .opt.on,.seg .opt.draft{color:#fff;background:linear-gradient(180deg,#4a4130,#2c2619);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 #000}
+.seg .opt.on::before,.seg .opt.draft::before{content:"\2713";color:var(--gold);font:700 13px/1 "Segoe UI Symbol",Arial,sans-serif}
 .frm{display:grid;grid-template-columns:62px 1fr;gap:6px 8px;align-items:center;margin:10px 0}
 .frm input,.frm select{width:100%}
 .split{display:flex;height:100%}
@@ -174,10 +174,10 @@ button.grp{cursor:pointer}
 button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 /* The Officers page picks its topic from tabs along the top, like the game's own tabbed frames. */
 .ofp{display:flex;flex-direction:column;height:100%}.ofp>.tmain{flex:1}
-.otabs{flex:none;display:flex;gap:3px;padding:8px 12px 0;background:var(--bg2) var(--tex);border-bottom:1px solid #000;box-shadow:inset 0 -1px 0 var(--bevel)}
-.otab{padding:5px 16px 4px;margin-bottom:-1px;font:inherit;color:var(--gold);text-shadow:inherit;cursor:pointer;background:linear-gradient(180deg,var(--card1),var(--card2));border:1px solid #000;border-bottom:0;border-radius:5px 5px 0 0;box-shadow:inset 0 1px 0 var(--bevel)}
+.otabs{flex:none;display:flex;gap:3px;padding:8px 12px 0;background:#080706;border-bottom:1px solid #000;box-shadow:inset 0 -1px 0 var(--bevel)}
+.otab{padding:5px 16px 4px;margin-bottom:-1px;font:inherit;color:var(--gold);text-shadow:inherit;cursor:pointer;background:linear-gradient(180deg,#524a3b,#2f2b24);border:1px solid #000;border-bottom:0;border-radius:5px 5px 0 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
 .otab:hover{color:#fff}
-.otab.on{color:#fff;background:linear-gradient(180deg,#4a4130,var(--bg));padding-bottom:5px}
+.otab.on{color:#fff;background:linear-gradient(180deg,#7a663d,var(--bg));padding-bottom:5px}
 .otab small{margin-left:5px;color:var(--dim);font-size:calc(12px * var(--ts))}
 /* The team page puts its short sections side by side so the members table starts higher up. */
 .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;align-items:start}
@@ -249,9 +249,8 @@ body[data-tex=off] .win,body[data-tex=off] .body,body[data-tex=off] aside,body[d
 body[data-stripes=off]{--stripe:transparent}
 body[data-cb=on]{--good:#56b4e9;--mid:#f0e442;--bad:#e69f00;--warn:#cc79a7}
 :root{--tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .035' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 .1 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E");--day1:#24211b;--day2:#161410;--today1:#3b3324;--today2:#251f16}
-.ev{white-space:normal!important;align-items:flex-start!important;line-height:15px!important;padding:1px 3px!important;font-size:calc(12.5px * var(--ts))!important}
-.ev .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.ev .dt{margin-top:4px}
+/* An event is one line: the answer dot, the start hour and a short raid name, with the full name in the tooltip. */
+.ev{line-height:18px;font-size:calc(12.5px * var(--ts))}
 .dt.d-gold{background:linear-gradient(90deg,var(--warn) 50%,transparent 50%)!important;border-color:var(--warn)!important}
 /* Known Out is a filled grey dot with a dark bar across it, and Not signed up is a dashed ring, so the two never look alike. */
 .dt.d-dim{background:linear-gradient(#111,#111) center/6px 2px no-repeat,#8a8a8a!important;border:1px solid #000!important}
@@ -294,7 +293,6 @@ tr.off td,.pr.off,.crafter.off{color:#7d7d7d}tr.off .nmc,.pr.off .nmc,.crafter.o
 main.fill td{height:26px!important}main.fill{background-size:100% 52px!important;background-image:repeating-linear-gradient(180deg,transparent 0 26px,var(--stripe) 26px 52px)!important}
 .ii{border-radius:2px;background:radial-gradient(circle at 35% 30%,hsl(var(--h,30) 35% 50%),hsl(var(--h,30) 30% 18%) 55%,#0d0a07)!important;box-shadow:inset 0 0 0 1px #000,0 0 0 1px #000!important}
 .bgrid .wide,.bgrid .neg{grid-column:1/-1}
-.opt.draft{box-shadow:inset 0 0 0 1px var(--gold);color:#fff}
 .dlgh{position:relative}.dlgh .stp{position:absolute;right:30px;top:6px;font-size:calc(12.5px * var(--ts))}.dlgh .icon{position:absolute;right:4px;top:3px}
 .dlgf{justify-content:center!important}
 table.prev td,table.prev th{padding:3px 8px}
@@ -355,6 +353,41 @@ table.soft td{padding:7px 10px}
 table.soft tr:nth-child(odd) td{background:transparent}
 table.soft tr td{border-bottom:1px solid rgba(255,255,255,.05)}
 .tag{display:inline-block;margin-left:6px;padding:0 6px;font-size:calc(12.5px * var(--ts));color:#000;text-shadow:none;background:var(--gold);border-radius:2px}
+/* The month name opens a small picker of months, with arrows to change the year. */
+.mbtn{min-width:132px;padding:1px 8px;font:inherit;font-size:calc(15px * var(--ts));color:var(--gold);text-shadow:inherit;cursor:pointer;background:none;border:1px solid transparent;border-radius:3px}
+.mbtn:hover,.mbtn.on{color:#fff;background:var(--hov);border-color:#000}
+.mbtn::after{content:" ▾";color:var(--dim);font-size:.8em}
+.mpick{position:absolute;z-index:30;top:64px;left:90px;width:256px;padding:8px 10px 10px;background:var(--frame) var(--tex);border:2px solid #6b6659;box-shadow:0 0 0 1px #000,0 8px 24px rgba(0,0,0,.75)}
+.mpick .yr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;color:var(--gold);font-size:calc(15px * var(--ts))}
+.mpick .ms{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.mpick .mon{padding:4px 0;font:inherit;color:#9a9a9a;text-shadow:inherit;cursor:pointer;border:1px solid #000;border-radius:3px;background:linear-gradient(180deg,#2a2721,#1a1815);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.mpick .mon:hover{color:#fff}
+.mpick .mon.now{color:var(--gold)}
+.mpick .mon.on{color:#fff;background:var(--selbg);border-color:var(--selln)}
+.ev.rec{cursor:default;opacity:.8}
+/* Window border styles, picked in Appearance. */
+body[data-border=thin] .win,body[data-border=thin] .rollwin{border:1px solid #57524a;border-image:none}
+body[data-border=gold] .win,body[data-border=gold] .rollwin{border-image:linear-gradient(180deg,#f3dc8e 0%,#8a6a22 30%,#d6b660 62%,#5c4514 100%) 1}
+body[data-border=none] .win,body[data-border=none] .rollwin{border:0;border-image:none}
+body[data-border=custom] .win,body[data-border=custom] .rollwin{border:2px solid var(--bcol,#6b6659);border-image:none}
+/* With the background below full, the mockup paints a stand-in game world behind the window so the see-through shows. */
+body.seethru{background:linear-gradient(180deg,#3d5a6b 0%,#6d8a86 36%,#566f43 50%,#33461f 72%,#1f2a14 100%) fixed}
+/* The EllesmereUI style is flat: no bevel or texture, thin dark edges and the accent colour set in EllesmereUI.
+   The values here are stand-ins; the addon reads the real ones from EllesmereUI's saved settings. */
+body[data-theme=ellesmere]{--frame:#121212;--bg:#0e0e0e;--bg2:#0b0b0b;--bar1:#1d1d1d;--bar2:#171717;--th1:#1f1f1f;--th2:#191919;--day1:#171717;--day2:#141414;--dayx:#0c0c0c;--today1:#1d2a26;--today2:#18231f;--card1:#181818;--card2:#151515;--hd1:#181818;--hd2:#141414;--tex:none;--bevel:transparent;--metal:rgba(255,255,255,.08);--gold:#0cd29d;--acc:#0cd29d;--selbg:rgba(12,210,157,.14);--selln:#0cd29d;--stripe:rgba(255,255,255,.025)}
+body[data-theme=ellesmere] .win{border:1px solid #000;border-image:none;background-image:none}
+body[data-theme=ellesmere] .btn,body[data-theme=ellesmere] .icon,body[data-theme=ellesmere] .seg .opt,body[data-theme=ellesmere] .otab,body[data-theme=ellesmere] .mpick .mon{background:#1c1c1c;border-color:#000;border-radius:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);color:#e6e6e6;text-shadow:none}
+body[data-theme=ellesmere] .seg .opt.on,body[data-theme=ellesmere] .seg .opt.draft,body[data-theme=ellesmere] .otab.on,body[data-theme=ellesmere] .mpick .mon.on{background:#24302c;color:#fff}
+body[data-theme=ellesmere] .btn:hover,body[data-theme=ellesmere] .icon:hover{background:#262626;filter:none}
+body[data-theme=ellesmere] .portrait{border-radius:2px;border:1px solid #000;background:#121212}
+body[data-theme=ellesmere] header{box-shadow:none}
+body[data-theme=ellesmere] .mpick{border:1px solid #000}
+input[type=range]{width:120px;margin:0;accent-color:var(--gold);vertical-align:middle}
+.rng{display:inline-flex;align-items:center;gap:8px}.rng b{min-width:38px;text-align:right;color:#fff}
+.cch{display:flex;gap:4px;align-items:center;margin-top:4px}.cch input{flex:1;min-width:0}
+.pm{width:24px;padding:0;font-weight:700}
+.orole{display:grid;grid-template-columns:1fr 120px 24px;gap:6px;align-items:center;margin-top:4px}
+.gsep{margin-top:8px;color:var(--dim);font-size:calc(12.5px * var(--ts))}
 </style>
 </head>
 <body>
@@ -367,6 +400,8 @@ table.soft tr td{border-bottom:1px solid rgba(255,255,255,.05)}
   <button class="btn" data-act="view" data-arg="officer" id="vo">Officer</button>
   <button class="btn" data-act="view" data-arg="gm" id="vg">Guild Master</button>
   <button class="btn" data-act="setup">First launch</button>
+  <button class="btn" data-act="gsetup">Guild setup</button>
+  <label title="Pretend EllesmereUI is installed"><input type="checkbox" data-act="eui"> EllesmereUI installed</label>
   <button class="btn" data-act="rolldemo">Roll window</button>
   <span>A <span class="mark">dashed outline</span> marks a button only officers and team leaders see. The outline is not part of the design.</span>
 </div>
@@ -415,7 +450,9 @@ const TEAMS = [
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
-  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, form:{id:null,d:null,type:null,to:null,reason:''}};
+  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, gsetup:null, eui:false, cch:['HustlersLFM'], pv:{},
+  oroles:[{id:'o1', n:'Raid lead', h:'Brakka'}, {id:'o2', n:'Recruiter', h:'Mirelle'}, {id:'o3', n:'Bank', h:'Brakka'}],
+  welcomeMsg:'Welcome to {guild}, {name}! Raids Tue/Thu 8 PM &middot; /ghost for the calendar', form:{id:null,d:null,type:null,to:null,reason:''}};
 // Team raid nights come from each team's schedule, and the rest are one-off events an officer added.
 const EXTRA = [
   {d:8, raid:'Dire Maul tribute run', time:'10:30 PM', size:5, lead:'Brakka', sign:['Brakka','Oddleif','Nyssa'], note:'Quick run &middot; after raid'},
@@ -611,7 +648,7 @@ const canEdit = n => n.owner === S.who || (S.officer && n.scope.startsWith('team
 // Widgets are small read-only panels a player places anywhere over the game; each one shows a single guild fact.
 const WIDGETS = {
   next:{n:'Next raid', d:'Countdown &middot; answer', b:() => { const e = evById(nextRaid()); return e ? `<div class="wr"><span style="color:#fff">${e.raid}</span><span>${e.time}</span></div><div class="wr"><span class="dim">${dname(e.d)}</span><span class="good">Going</span></div>` : '<span class="dim">None</span>'; }},
-  counts:{n:'Raid night', d:'Going &middot; late &middot; out', b:() => `<div class="wr"><span>Going</span><span class="good">17</span></div><div class="wr"><span>Late</span><span class="gold">2</span></div><div class="wr"><span>Known Out</span><span class="dim">1</span></div>`},
+  counts:{n:'Raid night', d:'Going &middot; late &middot; out', b:() => `<div class="wr"><span>Going</span><span class="good">17</span></div><div class="wr"><span>Late</span><span class="gold">2</span></div><div class="wr"><span>Absent</span><span class="dim">1</span></div>`},
   online:{n:'Guild online', d:'Count &middot; officers', b:() => `<div class="wr"><span>Online</span><span style="color:#fff">${members.filter(m => m.on).length}/${members.length}</span></div><div class="wr"><span class="dim">Officers</span><span>Brakka, Kaelis</span></div>`},
   loot:{n:'Last loot', d:'Recent drops', b:() => loot.slice(0, 3).map(l => `<div class="wr"><span style="color:${QC[l[2]]}">${l[1]}</span><span class="dim">${l[3]}</span></div>`).join('')},
   att:{n:'Attendance', d:'Own record', b:() => `<div class="wr"><span>Last 8 raids</span><span class="good">7/8</span></div><div class="wr"><span class="dim">Points</span><span style="color:#fff">${pts(byName(S.who))}</span></div>`},
@@ -678,7 +715,7 @@ byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
 const PREF = {mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', winAlpha:'100%', tex:true, stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, postRemind:true, trialAlert:true, lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -693,9 +730,22 @@ const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move nights',1,1,1,0
   ['Loot'],['Loot rule',1,1,0,0,0,0],['Run loot',1,1,1,0,0,0],
   ['Scratchpad'],['Push notes',1,1,1,0,0,0],['Share notes',1,1,1,1,1,1],
   ['Roster and officers'],['Read officer notes',1,1,0,0,0,0],['Write officer notes',1,1,0,0,0,0],['Officers page',1,1,0,0,0,0],['Post recruitment',1,1,0,1,0,0]];
-S.perm = PERMS.map(p => p.slice(1).map(Boolean));
 // Some rows are fixed by GHOST itself rather than by the Guild Master.
-const LOCKP = {'Create teams':'Guild Master and officers &middot; fixed'};
+const LOCKP = {'Create teams':'Guild Master and officer roles &middot; fixed'};
+const THEMES = () => ['Classic','Slate','Midnight','High contrast'].concat(S.eui ? ['EllesmereUI'] : []);
+// A pre-raid "can't make it" answer reads Absent on screen; the stored key stays Known Out until the post-raid name is settled.
+const AL = a => a === 'Known Out' ? 'Absent' : a;
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+// The calendar shows the short raid names players use, so an event fits one line; the tooltip has the full name.
+const SHORT = {'Molten Core':'MC', 'Blackwing Lair':'BWL', "Zul'Gurub":'ZG', "Onyxia's Lair":'Ony', 'Dire Maul tribute run':'Tribute', 'Molten Core alt run':'MC alts', 'Stratholme baron run':'Strat baron', 'Guild meeting':'Meeting', 'Guild fishing contest':'Fishing'};
+// The font list is what the game ships plus anything registered with SharedMedia; the browser stand-ins are close matches.
+const FONTS = {'Expressway':'Bahnschrift,"Segoe UI",sans-serif', 'Friz Quadrata':'"Friz Quadrata TT",Georgia,serif', 'Arial Narrow':'"Arial Narrow",Arial,sans-serif', 'Morpheus':'"Book Antiqua",Palatino,serif', 'Skurri':'"Trebuchet MS",sans-serif', 'Roboto':'Roboto,"Segoe UI",sans-serif', 'From EllesmereUI':'"Segoe UI",Roboto,sans-serif'};
+const OFFS = () => members.filter(m => m.r === 'Officer' || m.r === 'Guild Master').map(m => m.n);
+// The Guild Master names the guild's officer roles, and each role is a column in the permissions table.
+const oroleEd = () => S.oroles.map((o, i) => S.gm ? `<div class="orole"><input data-orn="${i}" value="${o.n}" title="Role name"><select data-orh="${i}" title="Held by">${OFFS().map(n => `<option ${o.h === n ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm pm" data-act="oroledel" data-arg="${i}" title="Remove role">&minus;</button></div>` : row(o.n, nm(o.h))).join('')
+  + (S.gm ? `<div class="row2"><button class="btn sm" data-act="oroleadd" title="Add role">+ Role</button></div>` : `<p class="dim">Guild Master edits</p>`);
+const pcols = () => [{id:'gm', n:'Guild Master'}].concat(S.oroles, ['Team leader','Raider','Member','Trial'].map(r => ({id:r, n:r})));
+const pv = (i, c) => (S.pv[c.id] = S.pv[c.id] || PERMS.map(p => p.length > 1 && !!p[1 + (c.id === 'gm' ? 0 : RANKS.includes(c.id) ? RANKS.indexOf(c.id) : 1)]))[i];
 const SETCATS = ['General','Appearance','Widgets','Privacy','Key bindings','Discord'];
 function answerOf(e, m, i) {
   if (!e.team) return e.sign.includes(m.n) ? 'Going' : e.no.includes(m.n) ? 'Not going' : null;
@@ -761,7 +811,9 @@ function toolbar() {
   const T = {
     Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
     Teams: () => search('Search members') + `<span class="sp"></span>` + (S.officer ? `<button class="btn ofc" data-act="tnew">New team</button>` : ''),
-    Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Known Out<i class="dt d-none"></i>Not signed up</span><span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
+    Calendar: () => `<button class="btn sm" data-act="mstep" data-arg="-1" title="Previous month">&lsaquo;</button><button class="mbtn ${S.mpick != null ? 'on' : ''}" data-act="mpick" title="Pick month">${MONTHS[S.cm.m]} ${S.cm.y}</button><button class="btn sm" data-act="mstep" data-arg="1" title="Next month">&rsaquo;</button><button class="btn sm" data-act="mtoday">Today</button>`
+      + (S.mpick != null ? `<div class="mpick"><div class="yr"><button class="btn sm" data-act="pyr" data-arg="-1">&lsaquo;</button><span>${S.mpick}</span><button class="btn sm" data-act="pyr" data-arg="1">&rsaquo;</button></div><div class="ms">${MONTHS.map((m, i) => `<button class="mon ${S.mpick === S.cm.y && i === S.cm.m ? 'on' : ''} ${S.mpick === 2026 && i === 11 ? 'now' : ''}" data-act="mset" data-arg="${i}">${m.slice(0, 3)}</button>`).join('')}</div></div>` : '')
+      + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Absent<i class="dt d-none"></i>Not signed up</span><span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
     Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine','Guild events'].concat([...new Set(loot.map(l => l[5]).filter(r => !GEV[r]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (LEAD() ? ofc('Loot session', 'side', 'session') : '') + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
     Crafting: () => search('Search recipes or crafters') + `<select data-sel="prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<option ${S.prof === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
@@ -832,13 +884,25 @@ function main() {
       const chip = e => {
         const d = e.d, mine = e.team ? who.t.includes(e.team) : e.sign.includes(S.who), a = e.team && mine ? answerOf(e, who, 0) : '', fl = d >= TODAY && S.fill[e.id];
         let dot = 'none', tip = e.team ? e.team : 'Guild-wide', badge = '';
-        if (e.team && mine) { dot = AC[a]; tip += ' &middot; ' + a; }
+        if (e.team && mine) { dot = AC[a]; tip += ' &middot; ' + AL(a); }
         else if (!e.team && mine) { dot = 'good'; tip += ' &middot; Going'; }
         if (isTrial() && fl) { dot = fl.state === 'asked' ? 'gold' : 'good'; tip += fl.state === 'asked' ? ' &middot; fill-in asked' : ' &middot; filling in'; }
         else if (e.team && leads(teamOf(e.team)) && fl && fl.state === 'asked') { badge = '<span class="bd">1</span>'; tip += ' &middot; 1 fill-in request'; }
         const sel = S.side && S.side.k === 'event' && S.side.id === e.id;
-        return `<button class="ev ${e.team ? 'team' : ''} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid} &middot; ${e.time} &middot; ${tip}"><i class="dt d-${dot}"></i><span class="tm">${e.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${e.raid}</span>${badge}</button>`;
+        return `<button class="ev ${e.team ? 'team' : ''} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid} &middot; ${e.time} &middot; ${tip}"><i class="dt d-${dot}"></i><span class="tm">${e.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${SHORT[e.raid] || e.raid}</span>${badge}</button>`;
       };
+      // Months other than the mockup's December are drawn from the real dates; later months show each team's
+      // weekly raid nights, and earlier ones are history the mockup does not fake.
+      if (S.cm.y !== 2026 || S.cm.m !== 11) {
+        const {y, m} = S.cm, off = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate(), later = y > 2026, wk = Math.ceil((off + n) / 7);
+        let g = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div>'.repeat(off);
+        for (let d = 1; d <= n; d++) {
+          const dw = (off + d - 1) % 7, nights = later ? TEAMS.flatMap(t => t.nights.filter(x => x.w === dw).map(x => ({t, x}))).filter(o => S.team === 'All' || (S.team === 'Mine' ? who.t.includes(o.t.n) : S.team === o.t.n)) : [];
+          g += `<div class="day ${later ? '' : 'past'}"><div class="num">${d}</div>${nights.map(o => `<span class="ev team rec" title="${o.x.raid} &middot; ${o.x.time} &middot; ${o.t.n} &middot; weekly"><i class="dt d-good"></i><span class="tm">${o.x.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${SHORT[o.x.raid] || o.x.raid}</span></span>`).join('')}</div>`;
+        }
+        g += '<div class="day"></div>'.repeat(wk * 7 - off - n);
+        return `<div class="cal" style="grid-template-rows:22px repeat(${wk},1fr)">${g}</div>`;
+      }
       let h = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div><div class="day"></div>';
       for (let d = 1; d <= 31; d++) {
         // A day shows up to three events, which is all a cell holds, and past that it shows two and a link to the whole day.
@@ -880,8 +944,13 @@ function main() {
             <div class="row2"><button class="btn sm">Approve</button><button class="btn sm">Extend</button><button class="btn sm">Decline</button></div></div></div></div>`,
         'Recruitment': () => `<div class="sgrid">` + panel('Message', `<textarea style="min-height:90px">${$('#guild').textContent} &middot; LF healers, warlock &middot; Tue/Thu 8 PM &middot; whisper for invite</textarea>
             <div class="row2"><button class="btn sm">Post now</button><span class="dim">Posted 42m ago &middot; next 18m</span></div>`)
-          + panel('Channels', ck('chTrade', 'Trade') + ck('chLfg', 'Looking for group') + ck('chGen', 'General'))
-          + panel('Automation', ck('postRemind', 'Hourly reminder', 'Hourly post prompt') + ck('welcome', 'Welcome prompt', 'Prompt to greet new members') + ck('trialAlert', 'Trial review alerts')) + `</div>`,
+          + panel('Auto post', ck('autoPost', 'Auto post', 'Prompt at post time &middot; one click or key sends') + sel('postEvery', ['15 minutes','30 minutes','1 hour','2 hours','4 hours'], 'Every')
+            + sel('postWhen', ['Any time','Off raid nights','Raid nights only'], 'When') + row('Send key', '<span class="chip">Not set</span>', 'Game rule &middot; public channels need a click or key press'))
+          + panel('Channels', ck('chTrade', 'Trade') + ck('chLfg', 'Looking for group') + ck('chGen', 'General') + ck('chCustom', 'Custom', 'Joined custom channels')
+            + (PREF.chCustom ? (S.cch.length ? S.cch : ['']).map((c, i, a) => `<div class="cch"><input data-cch="${i}" value="${c}" placeholder="Channel name"><button class="btn sm pm" data-act="cchdel" data-arg="${i}" title="Remove channel">&minus;</button>${i === a.length - 1 ? `<button class="btn sm pm" data-act="cchadd" title="Add channel">+</button>` : ''}</div>`).join('') : ''))
+          + panel('Welcome', ck('welcome', 'Welcome message', 'Sent when a new member joins') + sel('welcomeIn', ['Guild chat','Whisper'], 'Send in')
+            + `<textarea data-wm="1" style="min-height:62px;margin-top:6px" title="{name} &middot; {guild}">${S.welcomeMsg}</textarea><p class="dim">{name} &middot; {guild}</p>`)
+          + panel('Alerts', ck('trialAlert', 'Trial review alerts')) + `</div>`,
         'Applicants': () => `<div class="pad" style="padding-top:10px">` + [['lowkeyluna','Lunara','Priest',60,'Dec 4','Looking for a Tue/Thu team'],['stonejaw','Stonejaw','Warrior',54,'Dec 2','']].map(x =>
             `<div class="lr"><span><b style="color:#fff">@${x[0]}</b> <span style="color:${CC[x[2]]}">${x[1]}</span> <span class="dim">&middot; ${x[2]} ${x[3]} &middot; ${x[4]}${x[5] ? ' &middot; "' + x[5] + '"' : ''}</span></span><span class="row2" style="margin:0"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></span></div>`).join('') + `</div>`,
       };
@@ -898,8 +967,12 @@ function main() {
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
           + panel('Scratchpad', ck('pinsLogin', 'Pins at login') + ck('pushTell', 'Pushed note alert', 'Chat alert on pushed notes')
             + row('Pen colour', `<span class="sws">${PENS.map(x => `<span class="sw ${PREF.penColour === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="penColour=${x}"></span>`).join('')}</span>`)) + `</div>`,
-        'Appearance': () => `<div class="sgrid">` + panel('Theme', sel('theme', ['Classic','Slate','Midnight','High contrast'], 'Theme') + ck('tex', 'Background texture') + ck('stripes', 'Row stripes'))
-          + panel('Size', sel('uiScale', ['70%','80%','90%','100%','110%','125%'], 'Window scale') + sel('textSize', ['100%','115%','130%'], 'Text size', 'Never under 12') + sel('winAlpha', ['100%','90%','80%'], 'Window opacity'))
+        'Appearance': () => `<div class="sgrid">` + panel('Theme', sel('theme', THEMES(), 'Theme', S.eui ? 'EllesmereUI detected' : '') + ck('tex', 'Background texture') + ck('stripes', 'Row stripes'))
+          + panel('Window', row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, 'Text stays solid')
+            + sel('border', (PREF.theme === 'EllesmereUI' ? ['From EllesmereUI'] : []).concat(['Default','Thin','Gold','None','Custom']), 'Border')
+            + (PREF.border === 'Custom' ? row('Border colour', `<span class="sws">${['#6b6659','#8a6a22','#3d8bff','#b3261a','#2a2a2a'].map(x => `<span class="sw ${PREF.bcol === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="bcol=${x}"></span>`).join('')}</span>`) : '')
+            + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia'))
+          + panel('Size', sel('uiScale', ['70%','80%','90%','100%','110%','125%'], 'Window scale') + sel('textSize', ['100%','115%','130%'], 'Text size', 'Never under 12'))
           + panel('Colour', ck('cbSafe', 'Colour-blind safe', 'Blue, yellow, orange &middot; no red-green'))
           + panel('Preview', `<table class="prev"><tr><th>Name</th><th>Rank</th><th class="n">Gear</th><th>Tonight</th></tr>${['Kaelis','Thornwick','Nyssa'].map((n, i) => { const m = byName(n); return `<tr class="${m.on ? '' : 'off'}"><td>${ri(n)}${nm(n)}</td><td>${m.r}</td><td class="n">${m.il}</td><td class="${['good','gold','bad'][i]}">${['Going','Late','Absent'][i]}</td></tr>`; }).join('')}</table>`) + `</div>
           <div class="row2 pad"><button class="btn sm neg" data-act="lookdef">Defaults</button></div>`,
@@ -908,20 +981,21 @@ function main() {
           + panel('Look', sel('wBack', ['90%','70%','50%','None'], 'Background') + sel('wCombat', ['Show','Fade','Hide'], 'In combat') + ck('wRaid', 'Raid nights only')) + `</div>`,
         'Privacy': () => `<div class="sgrid">` + panel('Discord', sel('discord', ['Everyone','Officers','Nobody'], 'Name shown to', 'Discord name visibility &middot; Nobody = never linked'))
           + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster') + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Shared alt attendance'))
+          + panel('Map', ck('loc', 'Share location', 'Class-colour dot on guild maps &middot; off in instances and combat') + ck('locSee', 'Guild on map', 'World map &middot; minimap') + row('OpenMap', '<span class="good">Detected</span>', 'Guild dots drawn by OpenMap'))
           + `</div><p class="dim pad">Guild members only</p>`,
         'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">Set in the game's Key Bindings menu &middot; GHOST section</p>`,
         'Discord': () => `<div class="sgrid">` + (PREF.discord === 'Nobody' ? panel('Account', row('Linked', '<span class="dim">Off in Privacy</span>'))
           : panel('Account', row('Linked as', '<span class="good">@vexa</span>') + row('Shown to', PREF.discord) + `<div class="row2"><button class="btn sm">Unlink</button></div>`)
             + panel('Link another character', `<p class="dim">Code from /link in Discord</p><div class="row2"><input placeholder="Code" style="width:120px"><button class="btn sm">Link</button></div>`)) + `</div>`,
-        'Guild': () => `<div class="sgrid">` + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
-          + panel('Members', ck('welcome', 'Welcome prompt', 'Prompt to greet new members') + ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
+        'Guild': () => `<div class="sgrid">` + panel('Officer roles', oroleEd()) + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
+          + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
           + panel('Team logs', sel('logVis', ['Leader and officers','Whole team'], 'Default visibility', 'Per-team override &middot; reasons never shown')) + panel('Attendance points', ['Present','Late','Bench','Known Out','Absent'].map(k => row(k, `<input type="number" value="${PTS[k]}" style="width:70px">`)).join(''))
           + panel('Loot', sel('lootQ', ['Rare and better','Epic and better'], 'Record loot') + row('Loot rule', `<button class="btn sm" data-act="page" data-arg="Loot">On the Loot page</button>`))
           + panel('Discord', ck('roleRank', 'Rank roles', 'Rank to Discord role') + ck('roleTeam', 'Team roles', 'Team Discord role'))
           + panel('Connection', row('Bot', '<span class="good">Connected</span>', 'Self-hosted &middot; setup guide in docs') + row('Companion', '<span class="good">Seen 4m ago</span> <span class="dim">&middot; Brakka</span>', 'Bot address &middot; key from /ghost key') + row('Setup', `<button class="btn sm ofc">Companion key</button>`)) + `</div>`,
-        'Permissions': () => `<table class="perm"><tr><th>Permission</th>${RANKS.map(r => `<th>${r}</th>`).join('')}</tr>` + PERMS.map((p, i) => p.length === 1
-            ? `<tr class="ph"><td colspan="${RANKS.length + 1}">${p[0]}</td></tr>`
-            : `<tr><td>${p[0]}</td>${RANKS.map((r, j) => `<td><span class="cb ${S.perm[i][j] ? 'on' : ''} ${j === 0 || !S.gm || LOCKP[p[0]] ? 'lock' : ''}" ${LOCKP[p[0]] ? `title="${LOCKP[p[0]]}"` : j === 0 ? 'title="Guild Master &middot; always allowed"' : S.gm ? `data-act="perm" data-arg="${i},${j}"` : 'title="Guild Master edits"'}></span></td>`).join('')}</tr>`).join('') + `</table>
+        'Permissions': () => `<table class="perm"><tr><th>Permission</th>${pcols().map(c => `<th title="${S.oroles.includes(c) ? 'Officer role &middot; ' + c.h : c.n}">${c.n}</th>`).join('')}</tr>` + PERMS.map((p, i) => p.length === 1
+            ? `<tr class="ph"><td colspan="${pcols().length + 1}">${p[0]}</td></tr>`
+            : `<tr><td>${p[0]}</td>${pcols().map((c, j) => `<td><span class="cb ${pv(i, c) ? 'on' : ''} ${j === 0 || !S.gm || LOCKP[p[0]] ? 'lock' : ''}" ${LOCKP[p[0]] ? `title="${LOCKP[p[0]]}"` : j === 0 ? 'title="Guild Master &middot; always allowed"' : S.gm ? `data-act="perm" data-arg="${i},${c.id}"` : 'title="Guild Master edits"'}></span></td>`).join('')}</tr>`).join('') + `</table>
           <p class="dim pad">${S.gm ? 'Changes logged' : 'Read only &middot; Guild Master edits'} &middot; Team leader &middot; own team only</p><p class="dim pad" style="padding-top:0">Members, applications, settings and logs &middot; each team's leader and team officers only</p>`,
       };
       return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${B[c]()}</div></div>`;
@@ -994,7 +1068,7 @@ function side() {
         ${sec('Professions', '', profs)}
         ${(l => l.length ? sec('Loot', l.length, l.map(x => `<div class="gr2"><span>${it(x[1], x[2], x[4])}</span><span class="dim">${x[0]}</span></div>`).join('')) : '')(loot.filter(x => x[3] === m.n))}
         ${m.t.length ? sec('Attendance', `${m.at}% &middot; ${pts(m)} points`, att) +
-          (m.n === S.who || LEAD() ? sec('Absences', 2, `<div class="gr2"><span>Thu, Dec 10 <span class="dim">&middot; "Work trip"</span></span><span class="${AC['Known Out']}">Known Out</span></div><div class="gr2"><span>Tue, Nov 24 <span class="dim">&middot; "Kid's recital"</span></span><span class="gold">Late</span></div>`) : '') : ''}
+          (m.n === S.who || LEAD() ? sec('Absences', 2, `<div class="gr2"><span>Thu, Dec 10 <span class="dim">&middot; "Work trip"</span></span><span class="${AC['Known Out']}">Absent</span></div><div class="gr2"><span>Tue, Nov 24 <span class="dim">&middot; "Kid's recital"</span></span><span class="gold">Late</span></div>`) : '') : ''}
         ${S.officer ? sec('Officer', '', `<textarea placeholder="Officer note"></textarea>
           <div class="bgrid"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Assign team</button><button class="btn ofc sm">Remove from guild</button></div>`) : ''}`;
     },
@@ -1011,7 +1085,7 @@ function side() {
       const order = open ? ['Going','Not going'] : isPast ? ['Present','Late','Known Out','Absent'] : ['Going','Late','Standby','Bench','Reserve','Known Out'];
       // The player's own answer is a row of options with the chosen one lit, so it is always clear which one holds.
       const cur = mine ? answerOf(e, who, 0) : null, draft = editing ? f.type : null;
-      const choice = (opts, act) => `<div class="seg">${opts.map(o => `<button class="opt ${cur === o && !draft ? 'on' : ''} ${draft === o ? 'draft' : ''}" data-act="${act}" data-arg="${o}">${o}</button>`).join('')}</div>`;
+      const choice = (opts, act) => `<div class="seg">${opts.map(o => `<button class="opt ${cur === o && !draft ? 'on' : ''} ${draft === o ? 'draft' : ''}" data-act="${act}" data-arg="${o}">${AL(o)}</button>`).join('')}</div>`;
       let me = '';
       if (isPast) me = !open && mine ? `<div class="lr"><span class="dim">Marked</span><span class="${AC[cur]}">${cur}</span></div>` : `<p class="dim">Past ${open ? 'event' : 'raid'}</p>`;
       else if (open) me = choice(['Going','Not going'], 'pick');
@@ -1038,7 +1112,7 @@ function side() {
           ${RL && !isPast && !open && (a === 'Standby' || a === 'Reserve') ? `<button class="icon ghost r" data-act="pullin" data-arg="${x.m.n}" title="Pull in">&#8593;</button>` : ''}</div>`; };
       const lists = order.filter(a => !['Standby','Bench','Reserve'].includes(a) || (groups[a] || []).length).map(a => { const g = groups[a] || [], extra = a === 'Going' && fl && fl.state === 'accepted', n = g.length + (extra ? 1 : 0);
         const rc = a === 'Going' && !open ? ((c => ` &middot; ${c.T}T ${c.H}H ${c.D}D`)(g.reduce((c, x) => (c[ROLE[x.m.n]]++, c), {T:0, H:0, D:0}))) : '';
-        return sec(a, n + (a === 'Going' && e.size ? ' of ' + e.size : '') + (RL ? '' : rc), (g.map(x => row(x, a)).join('') +
+        return sec(isPast ? a : AL(a), n + (a === 'Going' && e.size ? ' of ' + e.size : '') + (RL ? '' : rc), (g.map(x => row(x, a)).join('') +
           (extra ? `<div class="pr"><span class="dot on"></span>${nm('Dunmar')}<span class="why">filling in</span></div>` : '') || `<p class="dim">Nobody</p>`)); }).join('');
       const offc = open ? `<div class="row2"><button class="btn ofc sm">Edit</button><button class="btn ofc sm">Cancel event</button></div>`
         : (fl && fl.state === 'asked' ? `<p>${nm('Dunmar')} &middot; fill-in request &middot; ${fl.stamp}</p><div class="row2"><button class="btn ofc sm" data-act="fill" data-arg="accept">Accept</button><button class="btn ofc sm" data-act="fill" data-arg="decline">Decline</button></div>` : '') +
@@ -1070,7 +1144,7 @@ function side() {
       const L = [['Vexa','Known Out','Thu, Dec 10','Work trip','Dec 3 at 9:14 PM'],['Thornwick','Late','Tue, Dec 8','Closing shift, on by 8:30','Dec 4 at 11:40 AM'],['Nyssa','Known Out','Tue, Dec 15 to Thu, Dec 24','Visiting family','Dec 1 at 7:55 PM'],['Brakka','Known Out','Thu, Dec 3','Power cut &middot; withdrawn Dec 3 6:10 PM','Dec 3 at 5:31 PM']];
       Object.keys(S.ans).filter(id => S.ans[id].stamp.startsWith('Dec 5')).forEach(id => L.unshift([ME, S.ans[id].a, dname(evById(id).d), S.ans[id].note || 'No reason given', S.ans[id].stamp]));
       return `${X}<h2>Absence log</h2><div class="row2"><select><option>Everyone</option>${TEAMS.map(t => `<option>${t.n}</option>`).join('')}</select></div>` +
-        L.map(l => `<div class="li">${nm(l[0])} <span class="${AC[l[1]]}">${l[1]}</span> &middot; ${l[2]}<br>"${l[3]}"<br><span class="dim">${l[4]}</span></div>`).join('');
+        L.map(l => `<div class="li">${nm(l[0])} <span class="${AC[l[1]]}">${AL(l[1])}</span> &middot; ${l[2]}<br>"${l[3]}"<br><span class="dim">${l[4]}</span></div>`).join('');
     },
     lootrules() {
       const pick = S.lrPick || S.lr, steps = ['Reserves','Main spec &middot; fewest wins','Off spec','Free roll'];
@@ -1225,9 +1299,31 @@ function newTeam() {
     + (f.err ? `<p class="bad">${f.err}</p>` : '<p class="dim">Leader sets nights, officers and loot</p>')
     + `</div><div class="dlgf"><button class="btn" data-act="tnewx">Cancel</button><button class="btn" data-act="tmake">Create</button></div></div>`;
 }
+// The first time GHOST runs in a guild, the Guild Master sets it up for everyone: officer roles, guild rules and
+// Discord. Anyone else who opens GHOST first is told the Guild Master has to do it, and can still do their own setup.
+function guildSetup() {
+  const g = S.gsetup, guild = $('#guild').textContent;
+  if (!S.gm) return `<div class="dlg"><div class="dlgh">Guild setup<button class="icon" data-act="gsdone" title="Close">&#10005;</button></div><div class="dlgb">
+    <p>${guild} &middot; first GHOST install</p><p class="dim">Guild Master only &middot; officer roles, rules, Discord</p>` + panel('Guild Master', row('Name', nm('Kaelis')) + row('Last online', '<span class="dim">2h ago</span>'))
+    + `</div><div class="dlgf"><button class="btn" data-act="gsself">Personal setup</button><button class="btn" data-act="gsdone">Close</button></div></div>`;
+  const steps = [
+    () => `<p>${guild} &middot; first GHOST install</p><p class="dim">Guild Master only &middot; all changeable later in Settings</p>` + panel('Guild', row('Guild Master', nm('Kaelis')) + row('Members', members.length + ' &middot; ' + members.filter(m => m.g).length + ' with GHOST') + row('Ranks', 'From the game'))
+      + panel('Steps', row('Officer roles', 'Names &middot; holders') + row('Rules', 'Loot &middot; trials &middot; points') + row('Discord', 'Bot &middot; companion')),
+    () => panel('Officer roles', oroleEd()) + `<p class="dim">Each role &middot; own column in Permissions</p>`,
+    () => panel('Loot', row('Guild rule', `<select data-sel="lr">${Object.keys(LR).map(r => `<option ${S.lr === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`, 'Teams can override') + sel('lootQ', ['Rare and better','Epic and better'], 'Record loot'))
+      + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after')),
+    () => panel('Discord', row('Bot', '<span class="dim">Not connected</span>', 'Self-hosted &middot; setup guide in docs') + row('Companion', `<button class="btn sm ofc">Companion key</button>`, 'Officer PC &middot; key from /ghost key'))
+      + `<p class="dim">Optional &middot; Settings &rsaquo; Guild later</p>`,
+    () => panel('Summary', row('Officer roles', S.oroles.map(o => o.n).join(', ') || '<span class="dim">None</span>') + row('Loot rule', S.lr) + row('Trials', PREF.autoTrial ? PREF.trialLen : '<span class="dim">Off</span>') + row('Discord', '<span class="dim">Later</span>')),
+  ];
+  const titles = ['Guild setup', 'Officer roles', 'Guild rules', 'Discord', 'Ready'];
+  return `<div class="dlg"><div class="dlgh">${titles[g]}<span class="dim stp">${g + 1} / 5</span><button class="icon" data-act="gsdone" title="Close">&#10005;</button></div><div class="dlgb">${steps[g]()}</div><div class="dlgf">
+    ${g === 0 ? '<button class="btn neg" data-act="gsdone">Later</button>' : '<button class="btn" data-act="gsback">Back</button>'}<button class="btn" data-act="${g === 4 ? 'gsfin' : 'gsnext'}">${g === 4 ? 'Finish' : 'Next'}</button></div></div>`;
+}
 function modal() {
   const el = $('#modal'), st = S.setup;
-  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew);
+  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew || S.gsetup != null);
+  if (S.gsetup != null && st == null) { el.innerHTML = guildSetup(); return; }
   if (S.tnew && st == null) { el.innerHTML = newTeam(); return; }
   if (S.tset && st == null) { el.innerHTML = teamSet(); return; }
   if (st == null) { el.innerHTML = ''; return; }
@@ -1238,23 +1334,35 @@ function modal() {
       + panel('Discord', sel('discord', ['Everyone','Officers','Nobody'], 'Name shown to', 'Discord name visibility &middot; Nobody = never linked')
         + (PREF.discord !== 'Nobody' ? `<p class="dim">Raid answers and reminders in Discord &middot; code from /link</p><div class="row2"><input placeholder="Code" style="width:120px"><button class="btn sm">Link</button></div>` : '')),
     () => panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec') + mainAlt()) + `<p class="dim">Guild members only</p>` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster')
-      + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Linked alts &middot; shared attendance')),
+      + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Linked alts &middot; shared attendance') + ck('loc', 'Location', 'Class-colour dot on guild maps &middot; OpenMap too')),
+    () => (S.eui ? `<p class="dim">EllesmereUI detected</p>` : '') + panel('Style', sel('theme', THEMES(), 'Style', S.eui ? 'EllesmereUI &middot; follows its colours, font and borders' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia')
+      + row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`)),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button')),
     () => panel('Summary', row('Role', PREF.role + ' &middot; ' + PREF.spec) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
-      + row('Shared', shared.length ? shared.join(', ') : '<span class="dim">Nothing</span>')
+      + row('Shared', shared.length ? shared.join(', ') : '<span class="dim">Nothing</span>') + row('Location', PREF.loc ? 'Guild maps' : '<span class="dim">Off</span>') + row('Style', PREF.theme)
       + row('Reminders', PREF.remind === 'Off' ? '<span class="dim">Off</span>' : PREF.remind + (PREF.dm && PREF.discord !== 'Nobody' ? ' &middot; game and Discord' : ' &middot; game'))
       + (nx ? row('Next raid', `${nx.raid} &middot; ${dname(nx.d)} ${nx.time} &middot; <span class="good">Going</span>`) : '')),
   ];
-  const titles = ['Welcome to GHOST', 'Role and sharing', 'Reminders', 'Ready'];
-  el.innerHTML = `<div class="dlg"><div class="dlgh">${titles[st]}<span class="dim stp">${st + 1} / 4</span><button class="icon" data-act="sdone" title="Close">&#10005;</button></div><div class="dlgb">${steps[st]()}</div><div class="dlgf">
-    ${st === 0 ? '<button class="btn neg" data-act="sdone">Skip</button>' : '<button class="btn" data-act="sback">Back</button>'}<button class="btn" data-act="${st === 3 ? 'sdone' : 'snext'}">${st === 3 ? 'Finish' : 'Next'}</button></div></div>`;
+  const titles = ['Welcome to GHOST', 'Role and sharing', 'Look', 'Reminders', 'Ready'];
+  el.innerHTML = `<div class="dlg"><div class="dlgh">${titles[st]}<span class="dim stp">${st + 1} / 5</span><button class="icon" data-act="sdone" title="Close">&#10005;</button></div><div class="dlgb">${steps[st]()}</div><div class="dlgf">
+    ${st === 0 ? '<button class="btn neg" data-act="sdone">Skip</button>' : '<button class="btn" data-act="sback">Back</button>'}<button class="btn" data-act="${st === 4 ? 'sdone' : 'snext'}">${st === 4 ? 'Finish' : 'Next'}</button></div></div>`;
 }
 // Appearance settings live on the body, so every page and overlay picks them up from CSS.
 function applyLook() {
-  const b = document.body, T = {Classic:'', Slate:'slate', Midnight:'midnight', 'High contrast':'contrast'};
+  const b = document.body, T = {Classic:'', Slate:'slate', Midnight:'midnight', 'High contrast':'contrast', EllesmereUI:'ellesmere'};
   b.dataset.theme = T[PREF.theme]; b.dataset.tex = PREF.tex ? '' : 'off'; b.dataset.stripes = PREF.stripes ? '' : 'off'; b.dataset.cb = PREF.cbSafe ? 'on' : '';
+  b.dataset.border = ({Default:'', Thin:'thin', Gold:'gold', None:'none', Custom:'custom'})[PREF.border] || ''; b.style.setProperty('--bcol', PREF.bcol);
   document.documentElement.style.setProperty('--ts', parseInt(PREF.textSize) / 100);
-  const w = $('.win'); w.style.zoom = parseInt(PREF.uiScale) / 100; w.style.opacity = parseInt(PREF.winAlpha) / 100;
+  document.documentElement.style.setProperty('--font', FONTS[PREF.font]);
+  const w = $('.win'); w.style.zoom = parseInt(PREF.uiScale) / 100;
+  // Background opacity turns each panel colour see-through on the window only, so text and icons stay solid; the
+  // dialogs inside the window keep the solid colours.
+  const a = parseInt(PREF.bgAlpha) / 100, cs = getComputedStyle(b);
+  // Inner panels sit on top of the frame, so they get a much lighter alpha or the stacked layers would add up to solid.
+  const rgba = (c, al) => { const h = c.replace('#', ''); if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(h)) return c; const f = h.length === 3 ? h.replace(/./g, x => x + x) : h; return `rgba(${parseInt(f.slice(0, 2), 16)},${parseInt(f.slice(2, 4), 16)},${parseInt(f.slice(4, 6), 16)},${al.toFixed(2)})`; };
+  ['--frame','--bg','--bg2','--bar1','--bar2','--th1','--th2','--day1','--day2','--dayx','--today1','--today2','--card1','--card2','--hd1','--hd2'].forEach(v => { const c = cs.getPropertyValue(v).trim();
+    w.style.setProperty(v, a < 1 ? rgba(c, v === '--frame' ? a : a * a * 0.5) : ''); $('#modal').style.setProperty(v, a < 1 ? c : ''); });
+  b.classList.toggle('seethru', a < 1);
 }
 function render() {
   applyLook(); $('#tip').style.display = 'none';
@@ -1273,9 +1381,27 @@ document.addEventListener('click', ev => {
   // A dropdown inside a clickable row works on its own and does not open the row.
   if (t && t !== ev.target && ev.target.closest('select')) return;
   // Clicking empty space on the Roster or Loot page puts the full-width list back.
+  if (!t && S.mpick != null && !ev.target.closest('.mpick')) { S.mpick = null; render(); return; }
   if (!t) { if (S.side && ['Roster','Loot'].includes(S.page) && ev.target.closest('#main')) { S.side = null; render(); } return; }
   const a = t.dataset.act, v = t.dataset.arg;
-  if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
+  if (S.mpick != null && !['mpick','pyr','mset'].includes(a)) S.mpick = null;
+  if (a === 'mpick') S.mpick = S.mpick == null ? S.cm.y : null;
+  else if (a === 'pyr') S.mpick += +v;
+  else if (a === 'mset') { S.cm = {y:S.mpick, m:+v}; S.mpick = null; }
+  else if (a === 'mstep') { const d = new Date(S.cm.y, S.cm.m + +v, 1); S.cm = {y:d.getFullYear(), m:d.getMonth()}; }
+  else if (a === 'mtoday') S.cm = {y:2026, m:11};
+  else if (a === 'cchadd') S.cch.push('');
+  else if (a === 'cchdel') { S.cch.splice(+v, 1); }
+  else if (a === 'oroleadd') { S.oroles.push({id:'o' + Date.now(), n:'New role', h:OFFS()[1]}); GL.unshift(['Dec 5', 'rank', `Officer role added &middot; by ${S.who}`]); }
+  else if (a === 'oroledel') { const o = S.oroles.splice(+v, 1)[0]; GL.unshift(['Dec 5', 'rank', `Officer role removed &middot; ${o.n} &middot; by ${S.who}`]); }
+  else if (a === 'gsetup') { S.gsetup = 0; S.setup = null; }
+  else if (a === 'gsnext') S.gsetup++;
+  else if (a === 'gsback') S.gsetup--;
+  else if (a === 'gsdone') S.gsetup = null;
+  else if (a === 'gsfin') { S.gsetup = null; GL.unshift(['Dec 5', 'guild', `Guild setup finished &middot; by ${S.who}`]); }
+  else if (a === 'gsself') { S.gsetup = null; S.setup = 0; }
+  else if (a === 'eui') { S.eui = !S.eui; if (S.eui) Object.assign(PREF, {theme:'EllesmereUI', font:'From EllesmereUI', border:'From EllesmereUI'}); else if (PREF.theme === 'EllesmereUI') Object.assign(PREF, {theme:'Classic', font:'Expressway', border:'Default'}); }
+  else if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
     PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
@@ -1306,7 +1432,7 @@ document.addEventListener('click', ev => {
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
     S.pending++; }
-  else if (a === 'lookdef') Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', winAlpha:'100%', tex:true, stripes:true, cbSafe:false});
+  else if (a === 'lookdef') Object.assign(PREF, {theme:S.eui ? 'EllesmereUI' : 'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:S.eui ? 'From EllesmereUI' : 'Default', font:S.eui ? 'From EllesmereUI' : 'Expressway', tex:true, stripes:true, cbSafe:false});
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
   else if (a === 'fillwd') { delete S.fill[S.side.id]; S.pending++; }
@@ -1320,7 +1446,7 @@ document.addEventListener('click', ev => {
   else if (a === 'wtog') { if (S.wdg[v]) delete S.wdg[v]; else S.wdg[v] = {op:1}; PREF.wShow = true; }
   else if (a === 'wmove') { S.wMove = !S.wMove; PREF.wShow = true; }
   else if (a === 'wreset') Object.values(S.wdg).forEach(p => { p.x = null; p.y = null; });
-  else if (a === 'perm') { const p = v.split(','); S.perm[p[0]][p[1]] = !S.perm[p[0]][p[1]]; }
+  else if (a === 'perm') { const p = v.split(','), c = pcols().find(x => x.id === p[1]); pv(+p[0], c); S.pv[c.id][+p[0]] = !S.pv[c.id][+p[0]]; GL.unshift(['Dec 5', 'rank', `Permission &middot; ${PERMS[+p[0]][0]} &middot; ${c.n} &middot; by ${S.who}`]); }
   else if (a === 'pref') { PREF[v] = !PREF[v]; if (v === 'allTeams') S.team = PREF.allTeams ? 'All' : 'Mine'; }
   else if (a === 'prefv') { const p = v.split('='); PREF[p[0]] = p[1]; if (p[0] === 'penColour') S.pc = p[1]; }
   else if (a === 'nsel') { S.nsel = v; S.clr = false; S.ndel = null; }
@@ -1399,12 +1525,15 @@ document.addEventListener('mouseover', ev => {
 // Escape backs out one step at a time: the setup dialog, then a pending confirmation, then an open form, then the side panel.
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Escape') return;
-  if (S.setup != null) S.setup = null; else if (S.leave || S.clr || S.rm) { S.leave = S.clr = false; S.rm = null; }
+  if (S.mpick != null) S.mpick = null; else if (S.gsetup != null) S.gsetup = null; else if (S.setup != null) S.setup = null; else if (S.leave || S.clr || S.rm) { S.leave = S.clr = false; S.rm = null; }
   else if (S.form.type) S.form.type = null; else if (S.pinMove || S.wMove) S.pinMove = S.wMove = false; else if (S.side && !S.side.auto) S.side = null; else return;
   render();
 });
 document.addEventListener('input', ev => {
-  const k = ev.target.dataset.in;
+  const k = ev.target.dataset.in, tg = ev.target;
+  if (tg.dataset.rng) { PREF[tg.dataset.rng] = tg.value; tg.nextElementSibling.textContent = tg.value + '%'; applyLook(); return; }
+  if (tg.dataset.cch) { S.cch[+tg.dataset.cch] = tg.value; return; }
+  if (tg.dataset.wm) { S.welcomeMsg = tg.value; return; }
   if (k === 'q') { S.q = ev.target.value; main(); }
   else if (k === 'reason') S.form.reason = ev.target.value;
   else if (ev.target.dataset.nf) S.nf[ev.target.dataset.nf] = ev.target.value;
@@ -1468,6 +1597,12 @@ document.addEventListener('change', ev => {
   if (t.dataset.evlr) { const e = evById(t.dataset.evlr); S.evlr[e.id] = t.value; if (e.team) logAdd(e.team, 'loot', `Loot rule &middot; ${t.value} &middot; ${dname(e.d)} &middot; by ${S.who}`); S.pending++; render(); return; }
   if (t.dataset.sres) { const a = S.sr[t.dataset.sres] = myRes(t.dataset.sres).slice(); a[+t.dataset.slot] = t.value === 'None' ? '' : t.value; S.pending++; render(); return; }
   if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, ['lr','srMax'].includes(t.dataset.tb) ? 'loot' : 'mem', `${({banner:'Banner', logvis:'Log visibility', lr:'Loot rule', srMax:'Reserves each', size:'Size', lead:'Leader'})[t.dataset.tb]} &middot; ${t.value || 'Guild rule'} &middot; by ${S.who}`); render(); return; }
+  // Picking the EllesmereUI style also follows its font and borders; leaving it puts GHOST's own back.
+  if (t.dataset.pref === 'theme') { const was = PREF.theme === 'EllesmereUI'; PREF.theme = t.value;
+    if (t.value === 'EllesmereUI') Object.assign(PREF, {font:'From EllesmereUI', border:'From EllesmereUI'}); else if (was) Object.assign(PREF, {font:'Expressway', border:'Default'}); render(); return; }
+  if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }
+  if (t.dataset.orh) { const o = S.oroles[+t.dataset.orh]; o.h = t.value; GL.unshift(['Dec 5', 'rank', `${o.n} &middot; ${t.value} &middot; by ${S.who}`]); render(); return; }
+  if (t.dataset.sel === 'lr' && S.gsetup != null) { S.lr = t.value; return; }
   if (t.dataset.pref) { PREF[t.dataset.pref] = t.value; render(); return; }
   if (t.dataset.in === 'ntitle') { main(); pins(); return; }
   if (t.dataset.pinop) { S.pins[t.dataset.pinop].op = +t.value; pins(); return; }

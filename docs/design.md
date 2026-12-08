@@ -141,26 +141,47 @@ main or an alt. Tagging a character as an alt adds an "Alt of" dropdown to pick 
 dialog asks the same thing. An alt's attendance and loot then show with its main's on the Roster and in the
 player panel, and officers see the link even when the player keeps their alts private.
 
-Permissions is a table of what each guild rank may do, with one row per action and one column per rank, plus a
-column for team leaders that counts only for the leader's own team. Running a team, meaning its members,
+Guilds split officer work differently, so the Guild Master names the guild's officer roles in the Guild category
+rather than GHOST assuming one kind of officer. A role is a name and the officer who holds it, such as a raid lead,
+a recruiter or a banker, and the Guild Master adds or removes roles with plus and minus buttons. Every change goes
+into the guild log.
+
+Permissions is a table of what each role may do, with one row per action. Its columns are the Guild Master, then
+each officer role the Guild Master defined, then team leaders, raiders, members and trials, and the team leader
+column counts only for the leader's own team. Running a team, meaning its members,
 applications, settings and log, is not in the table at all, because it belongs to each team's leader and team
-officers alone, and Create teams is shown locked to the Guild Master and officers. Only the Guild Master ticks the boxes, so no
+officers alone, and Create teams is shown locked to the Guild Master and the officer roles. Only the Guild Master ticks the boxes, so no
 officer can raise their own permissions, and every change goes into the guild log. The Guild Master can always do
 everything, and the ranks are the guild's own from the game. When the Guild Master adds or renames a rank in
 the game, the table locks until they confirm how the new ranks map.
 
 ### The first launch
 
-The first time a player opens GHOST, a small setup dialog sits over the window and asks three things. The first is
+The first time a player opens GHOST, a small setup dialog sits over the window and asks four things. The first is
 whether to link their Discord account and who may see their Discord name: everyone in the guild, officers only, or
 nobody, in which case GHOST never links it. The second is the character's role, main spec and whether it is a main or an alt, and what they share with the guild,
-which is their gear, their professions and which characters are their alts. The third covers reminders before their raids, a summary in
+which is their gear, their professions, which characters are their alts and whether guildmates see where they are on
+the map. The third is the look: the window style, the font and the background opacity, where a player who runs
+EllesmereUI is offered its style first. The fourth covers reminders before their raids, a summary in
 chat at login, and the minimap button. The last step sums up their answers in plain sentences along with their next
 raid, and Settings can run the same setup again at any time. A player can skip it, and GHOST then uses the defaults
 until they change them.
 
 Sharing is the player's choice. A member who doesn't share their gear shows "not shared" on the Roster rather than
 an empty column, and one who keeps their Discord name to officers shows that line only to officers.
+
+### Setting GHOST up for a guild
+
+The first time GHOST runs in a guild, someone has to make the guild-wide choices, and that is the Guild Master's
+job. When the Guild Master opens GHOST and the guild has no setup yet, a guild setup dialog walks through five
+steps: what GHOST found (the guild, its members and how many already run GHOST), the officer roles and who holds
+each, the guild rules (the guild's loot rule, which loot gets recorded, and trial length and inactivity), Discord
+(the bot and the companion key, which can wait until later), and a summary. Each answer can be changed later in
+Settings.
+
+Anyone else who opens GHOST before the Guild Master has done this sees a short dialog saying the Guild Master has
+to set the guild up first, with when the Guild Master was last online. They can still go through their own
+first-launch setup, and GHOST uses the defaults for guild-wide settings until the Guild Master finishes.
 
 ### Getting to the window
 
@@ -259,15 +280,22 @@ The month reads like a month view in Outlook. Each event is one line with a dot 
 start time and the name, and a day shows up to three before it shows two and a link that lists the whole day in
 the side panel. The cut is worked out from what fits, so no event is ever hidden without the link saying so.
 
+The calendar's month name opens a small picker of the twelve months with arrows for the year, and the arrows
+beside it step one month at a time. Each event is a single line: a dot for the player's own answer, the start
+hour, and the short name raiders use, such as MC, BWL, ZG or Ony, with the full name, time and team in the
+tooltip. Months ahead show each team's weekly raid nights.
+
 ### Answers and absences
 
-Before a raid, a member's answer is Going, Late or Known Out. Everyone on a team starts as Going for that team's
-raid nights, so nobody has to answer every week. Known Out means the member won't be there and said so ahead of
-time. The answer is the same whether it is given in the addon or with a button in Discord.
+Before a raid, a member's answer is Going, Late or Absent. Everyone on a team starts as Going for that team's
+raid nights, so nobody has to answer every week. Absent means the member won't be there and said so ahead of
+time; the owner renamed it from Known Out on 2026-12-08, and what to call a no-show after the raid, which used to be
+Absent, is still open. The answer is the same whether it is given in the addon or with a button in Discord.
 
 The night's side panel shows the three answers as a row of buttons, and the one in force is lit with a check mark,
-so a member can see their answer at a glance. Choosing Late or Known Out opens a box for the reason, and that is the
-only way to post one. Known Out can run through a later date for something like a holiday, and it then covers every
+so a member can see their answer at a glance. The other two keep the same bevelled button shape, only darker and
+greyer. Choosing Late or Absent lights that button straight away and opens a box for the reason, and that is the
+only way to post one. Absent can run through a later date for something like a holiday, and it then covers every
 raid night of theirs up to that date. Choosing Going again takes the answer back. GHOST records who posted each
 answer and when, and taking one back is recorded as well, so the history stays honest.
 
@@ -392,9 +420,21 @@ Widgets never catch the mouse outside move mode and never act, so they stay safe
 ## Appearance
 
 The Appearance category offers four themes: Classic, which is the game's own colours, Slate, Midnight and High
-contrast. It also lets a player scale the window, scale the text on its own, lower the window's opacity, turn off
-the background texture and the row stripes, and switch status colours to a colour-blind safe pair, where good is
-blue and bad is orange. Class and quality colours never change, because players read them everywhere else in the
+contrast. It also lets a player scale the window, scale the text on its own, turn off the background texture and
+the row stripes, and switch status colours to a colour-blind safe pair, where good is blue and bad is orange.
+
+A Window panel holds the frame itself. Its background slider runs from 20% to 100% and makes only the panel
+colours see-through, so text, icons and class colours stay solid over the game world. The border can be the default
+metal frame, a thin line, a gold frame, none at all, or a custom colour. The font list holds every font the client
+can draw: the game's own, such as Friz Quadrata, Arial Narrow, Morpheus and Skurri, plus any font other addons have
+registered with LibSharedMedia, the way ElvUI and EllesmereUI build their font lists. GHOST's default is the
+plainer sans-serif the game ships for numbers, because the owner found the serif hard to read in a dense calendar.
+
+When EllesmereUI is installed, the theme list gains an EllesmereUI entry, and it becomes the default for players
+who have it. That style reads EllesmereUI's own saved settings for its accent colour, font and borders, so GHOST
+looks like the rest of that player's interface, and the font and border lists then start with "From EllesmereUI".
+Picking any other theme puts GHOST's own font and border back. Reading another addon's settings is only reading,
+and GHOST never writes to them. Class and quality colours never change, because players read them everywhere else in the
 game.
 
 ## The other pages
@@ -479,12 +519,18 @@ team's audit log with guild-wide events such as promotions, loot rule changes, n
 deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
 The page's other sections hold trials, the recruitment message and applicants who came in through Discord. The
 four are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
-have something waiting.
+have something waiting. The tabs are a shade lighter than the page behind them so they read as tabs.
 
-The recruitment message lives on the Officers page beside the trial list. An officer can post the message
-to chosen chat channels, and GHOST reminds them when it is time to post again. The game requires a click from the
-player before an addon may post to a public channel, so the reminder is a prompt to click and never posts by
-itself. Welcoming a new member works the same way, as a prompt the officer clicks.
+The recruitment message lives on the Officers page beside the trial list. An officer can post the message to
+Trade, Looking for group, General and any number of custom channels the guild uses, added or removed with plus
+and minus buttons. Auto post repeats the message on a schedule the officer sets, from every 15 minutes to every
+4 hours, and can skip raid nights or keep to them. The game only lets an addon post to a public channel from a
+click or key press, so when a post is due GHOST puts up a small prompt that sends it with one click, and a key
+binding does the same; the reference project solved it the same way. Nothing is ever posted with no input at all.
+
+The welcome message is the guild's own text, written in the Recruitment tab, where `{name}` becomes the new member
+and `{guild}` the guild. When GHOST sees a new member join, it offers to send it in guild chat or as a whisper,
+which guild chat allows without the click rule but which still waits for the officer so nobody is greeted twice.
 
 Each trial has a start date, a sponsor and a review date, and GHOST tells officers when the review is due. While
 the trial runs it keeps count of the raid nights they filled in, how often they grouped with guildmates and how
@@ -506,9 +552,9 @@ list of members who have been inactive for a number of days they choose.
 
 ## Discord
 
-The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Known Out, and one for
+The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Absent, and one for
 trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
-The post lists Going, Late and Known Out, then Standby, Bench and fill-in requests, so a member who lives in
+The post lists Going, Late and Absent, then Standby, Bench and fill-in requests, so a member who lives in
 Discord learns they are sitting before raid night rather than on it.
 
 The bot and the addon count a night the same way. The headline is everyone going or late against the raid size,
@@ -518,8 +564,8 @@ targets, "tanks 1/2". The missing classes come from the team's approved list.
 Reminders go out at times the guild sets, a day before and an hour before for example, and ping the team's role.
 Each reminder lists who is late or known out, so the raid leader sees the gaps before the night.
 
-Late and Known Out answers, with their reasons, are posted to a channel only officers and team leaders can read.
-Reasons never appear anywhere else in Discord. Late and Known Out open a short Discord form for the arrival time or
+Late and Absent answers, with their reasons, are posted to a channel only officers and team leaders can read.
+Reasons never appear anywhere else in Discord. Late and Absent open a short Discord form for the arrival time or
 the last night out, so in Discord as in the game an answer counts only once it is submitted.
 
 When a raid ends the bot posts one summary with attendance, the bench and the loot handed out, built from what
@@ -536,6 +582,19 @@ someone by hand from the Roster. Once linked, a member is tracked across all the
 
 Role syncing is optional and stays off until a guild turns it on. When it is on, guild rank sets a Discord role
 and team membership sets a team role for reminder pings. The game is the source and the bot follows it.
+
+## Sharing location
+
+A player can share where they are with the guild, in Privacy or at first launch. Guildmates then see a dot in
+that player's class colour on the world map and minimap, with the name on hover. It works with the game's own map
+and with OpenMap, which the owner uses.
+
+GHOST follows what the reference project learned. Positions go out over the guild addon channel only while some
+guildmate has a map open and asks for them, so nothing is sent when nobody is looking. Nothing is sent from
+inside an instance, during combat or in PvP, and a player who turns sharing off simply stops answering. OpenMap
+already shares positions between its own users under its own message prefix, and GHOST reads those messages and
+skips drawing a second dot for anyone OpenMap already shows. Whether GHOST should also send in OpenMap's format, so
+that OpenMap users without GHOST see GHOST users, is an open question; the reference project only reads them.
 
 ## The look
 
@@ -556,12 +615,11 @@ way the game's own collapsible lists do. Nothing
 in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
 The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain
-CSS and uses Georgia where the game would use Friz Quadrata, at a size and spacing meant to read like the game's
-text rather than a web page's.
+CSS and stands Bahnschrift in for the game's sans-serif font, with near matches for the others in the font list.
 
 An earlier draft of the mockup followed EllesmereUI's flat dark style, and the owner chose the game's own look
-over it. EllesmereUI publishes a skinning API that would let its users see GHOST in their theme, and whether to
-register with it is still undecided.
+over it as the default. On 2026-12-08 he asked for EllesmereUI as a style choice for players who run it, which the
+Appearance section describes.
 
 ## Branding
 
@@ -613,6 +671,9 @@ above. These smaller ones remain:
    notes say the server keeps guild chat history, which would let GHOST catch up, but that needs checking in
    game.
 3. Can a full member who isn't on a team ask for a fill-in spot the way a trial can?
-4. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
+4. After the 2026-12-08 rename, Absent means "said ahead of time" before a raid. What should the post-raid mark for
+   someone who never answered and didn't come be called?
+5. Should GHOST also send its map positions in OpenMap's format, so OpenMap users without GHOST see GHOST users?
+6. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
    spec session is drawn in the mockup; bidding and voting still need their own flows, and a soft-reserve session
    should show reserves and clashes before the first boss.
