@@ -357,8 +357,21 @@ local function highestLevel(parent, skip, top)
     return top
 end
 
+-- Frame levels alone did not keep the drawer above the scroll list in game, so it also sits one stratum above
+-- the page. A stratum outranks every frame level below it, whatever order the list built its rows in.
+local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+
+local function strataAbove(region)
+    local strata = region:GetFrameStrata()
+    for i, name in ipairs(STRATA) do
+        if name == strata then return STRATA[math.min(i + 1, #STRATA)] end
+    end
+    return "HIGH"
+end
+
 function Drawer:Open()
     self.target = 1
+    self:SetFrameStrata(strataAbove(self:GetParent()))
     self:SetFrameLevel(highestLevel(self:GetParent(), self) + 5)
     self:Show()
     placeDrawer(self)
@@ -379,17 +392,22 @@ end
 -- The drawer's content goes in drawer.content, and drawer.onClose runs whenever it starts to close, from its
 -- close button or from the page.
 function UI:CreateDrawer(page, width)
-    local inset = hasTemplate("InsetFrameTemplate") and "InsetFrameTemplate" or nil
-    local drawer = CreateFrame("Frame", nil, page, inset)
+    local drawer = CreateFrame("Frame", nil, page)
     for name, fn in pairs(Drawer) do drawer[name] = fn end
     drawer:SetWidth(width or 320)
-    drawer:SetFrameLevel(page:GetFrameLevel() + 20)
     drawer:EnableMouse(true)
 
-    -- The inset's own background lets the page show through, so a dark layer under it keeps the page hidden.
-    local shade = drawer:CreateTexture(nil, "BACKGROUND", nil, -8)
-    shade:SetAllPoints()
-    shade:SetColorTexture(0.05, 0.05, 0.05, 0.97)
+    -- The first build used the game's inset template with a dark layer under it, and in game the Roster's rows
+    -- still showed straight through. The drawer now paints its own solid background and a thin edge, with no
+    -- template that could draw over or hide them.
+    local bg = drawer:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.06, 0.06, 0.07, 1)
+    local edge = drawer:CreateTexture(nil, "BORDER")
+    edge:SetPoint("TOPLEFT")
+    edge:SetPoint("BOTTOMLEFT")
+    edge:SetWidth(2)
+    edge:SetColorTexture(0.45, 0.36, 0.16, 1)
 
     local close = CreateFrame("Button", nil, drawer, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
