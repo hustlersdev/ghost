@@ -530,7 +530,7 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .drf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}.drf label{display:flex;align-items:center;gap:6px}.drf input{width:70px}
 .drup{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 8px}.drup .btn{flex:1}
 .drh{max-height:none}.drchat{font-size:calc(13px * var(--ts))}.drchat .gld{color:#40ff40}.drchat .pty{color:#aaaaff}.drchat .sys{color:#ffff00}
-.drt{margin:4px 0 2px}.drc{border:1px solid #000;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);padding:3px 8px;margin:0 0 6px}.drc .why{margin-left:6px}.drc .lr>span:last-child,.drg .lr>span:last-child{white-space:nowrap}.lr.mine{background:rgba(255,209,0,.07)}.drwin{width:360px;top:90px}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}.drs .sec,.drs h3{margin-top:4px}.drwin .drh{max-height:200px;overflow:auto}.drwin .drs{max-height:520px;overflow:auto}
+.drt{margin:4px 0 2px}.drc{border:1px solid #000;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);padding:3px 8px;margin:0 0 6px}.drc .why,.drg .why,.drs .why{margin-left:6px}.drc .lr>span:last-child,.drg .lr>span:last-child{white-space:nowrap}.lr.mine{background:rgba(255,209,0,.07)}.drwin{width:360px;top:90px}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}.drs .sec,.drs h3{margin-top:4px}.drwin .drh{max-height:200px;overflow:auto}.drwin .drs{max-height:520px;overflow:auto}
 .trow.dis{opacity:.45;cursor:default}
 body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{left:40px;top:120px;transform:none;width:300px}
 </style>
@@ -929,11 +929,11 @@ const DRH = [
   drE('Dec 6', '10:20 PM', 11, 'Pot', 'Halvard', ['Halvard','Vexa','Oddleif'], 'Halvard', [{from:'Vexa', to:'Halvard', amt:15}, {from:'Oddleif', to:'Halvard', amt:15}],
     {remote:true, debts:[{from:'Vexa', to:'Halvard', amt:15}, {from:'Oddleif', to:'Halvard', amt:15, paid:1}]}),
   drE('Dec 6', '8:50 PM', 10, 'Pot', 'Brakka', ['Brakka','Grusk','Nyssa','Pim'], 'Nyssa', [{from:'Brakka', to:'Nyssa', amt:5}, {from:'Grusk', to:'Nyssa', amt:5}, {from:'Pim', to:'Nyssa', amt:5}, {from:'Grusk', to:'Brakka', amt:5}]),
-  drE('Dec 5', '11:10 PM', 8, '1v1', 'Grusk', ['Grusk','Vexa'], 'Vexa', [{from:'Grusk', to:'Vexa', amt:10}], {debts:[{from:'Grusk', to:'Vexa', amt:10}]}),
   drE('Dec 4', '9:30 PM', 6, 'Pot', 'Vexa', ['Vexa','Kaelis','Sunmere'], 'Kaelis', [{from:'Vexa', to:'Kaelis', amt:20}, {from:'Sunmere', to:'Kaelis', amt:20}],
     {remote:true, debts:[{from:'Vexa', to:'Kaelis', amt:20, paid:1}, {from:'Sunmere', to:'Kaelis', amt:20}]}),
   drE('Dec 3', '8:15 PM', 4, '1v1', 'Oddleif', ['Oddleif','Halvard'], 'Oddleif', [{from:'Halvard', to:'Oddleif', amt:50}]),
   drE('Dec 2', '10:00 PM', 2, 'Pot', 'Pim', ['Pim','Vexa','Brakka','Halvard'], 'Vexa', [{from:'Pim', to:'Vexa', amt:5}, {from:'Brakka', to:'Vexa', amt:5}, {from:'Halvard', to:'Vexa', amt:5}]),
+  drE('Nov 29', '11:10 PM', 8, '1v1', 'Grusk', ['Grusk','Vexa'], 'Vexa', [{from:'Grusk', to:'Vexa', amt:10}], {debts:[{from:'Grusk', to:'Vexa', amt:10}]}),
 ];
 // Who won what from whom follows the pots: each player who paid into a pot lost that layer of their stake to the
 // pot's winner.
@@ -950,7 +950,18 @@ function drLog(L) {
     : drPay(L).filter(x => x.to !== x.from).map(x => ({from:x.from, to:x.to, amt:x.amt, k:x.k}));
   const e = drE('Dec 8', fmtm(NOWM), L.id, L.type, L.host, L.players.slice(), G.win, flows, {remote, debts}); DRH.unshift(e); G.log = e.u; return e;
 }
-const drDebt = (e, d, j, inGame) => `<div class="lr ${d.from === S.who || d.to === S.who ? 'mine' : ''}"><span>${nm(d.from)} &rarr; ${nm(d.to)}${inGame ? '' : ` <span class="dim" title="${e.d} &middot; ${e.t}">&middot; #${e.id}</span>`}</span><span><b class="gold">${d.amt}g</b> `
+// A debt left open longer than the guild's reminder setting is overdue. GHOST reminds both players of it in their
+// own chat frame at login and once a day after that, and marks it overdue in every list.
+const DRDAYS = {'3 days':3, '1 week':7, '2 weeks':14};
+const drAge = e => { const [m, d] = e.d.split(' '); return (m === 'Nov' ? 38 : 8) - +d; };
+const drLate = e => DRDAYS[PREF.debtDays] && drAge(e) >= DRDAYS[PREF.debtDays];
+function drRemind() {
+  DRH.forEach(e => e.debts.forEach(d => { if (d.paid || !drLate(e)) return;
+    if (d.from === S.who) drSay('', `[GHOST] Deathroll reminder &middot; debt to ${d.to} &middot; ${d.amt}g &middot; #${e.id} &middot; ${drAge(e)} days`, true);
+    else if (d.to === S.who) drSay('', `[GHOST] Deathroll reminder &middot; owed by ${d.from} &middot; ${d.amt}g &middot; #${e.id} &middot; ${drAge(e)} days`, true); }));
+}
+setTimeout(drRemind, 300);
+const drDebt = (e, d, j, inGame) => `<div class="lr ${d.from === S.who || d.to === S.who ? 'mine' : ''}"><span>${nm(d.from)} &rarr; ${nm(d.to)}${inGame ? '' : ` <span class="dim" title="${e.d} &middot; ${e.t}">&middot; #${e.id}</span>`}${!d.paid && drLate(e) ? `<span class="why bad" title="Reminded at login &middot; daily">${drAge(e)}d overdue</span>` : ''}</span><span><b class="gold">${d.amt}g</b> `
   + (d.paid ? '<span class="good">Paid</span>' : d.pend ? '<span class="gold">Trade open</span>' : d.from === S.who ? `<button class="btn sm" data-act="drsettle" data-arg="${e.u}|${j}" title="Trade to ${d.to}">Pay</button>`
     : d.to === S.who ? `<button class="btn sm" data-act="drsettle" data-arg="${e.u}|${j}" title="Mail or other trade">Mark paid</button>` : '<span class="bad">Owed</span>') + `</span></div>`;
 function drStats(list) {
@@ -971,7 +982,8 @@ function drHist(small) {
   const summ = sec(me.n, S.noguild ? 'Own games' : 'Record', kvl('Games', me.g) + kvl('Wins', me.w) + kvl('Losses', me.g - me.w) + kvl('Won', me.won + 'g') + kvl('Lost', me.lost + 'g') + kvl('Net', sg(me.net)) + kvl('Biggest win', me.best + 'g'));
   const open = []; all.forEach(e => e.debts.forEach((d, j) => { if (!d.paid) open.push([e, d, j]); }));
   const mineD = open.filter(x => x[1].from === S.who || x[1].to === S.who);
-  const debts = sec('Debts', `${open.length} open`, (small ? mineD : mineD.concat(open.filter(x => !mineD.includes(x)))).map(x => drDebt(x[0], x[1], x[2])).join('') || '<p class="dim">None open</p>');
+  const late = open.filter(x => drLate(x[0])).length;
+  const debts = sec('Debts', `${open.length} open${late ? ' &middot; ' + late + ' overdue' : ''}`, (small ? mineD : mineD.concat(open.filter(x => !mineD.includes(x)))).map(x => drDebt(x[0], x[1], x[2])).join('') || '<p class="dim">None open</p>');
   const games = all.filter(e => !who || e.players.includes(who));
   const card = e => `<div class="drc"><div class="lr"><span><b>#${e.id}</b> ${e.type === 'Fun' ? 'For fun' : e.type === '1v1' ? '1v1' : 'Pot'} <span class="dim" title="Host">&middot; ${e.host}</span>${e.remote ? '<span class="why" title="Trade check off">remote</span>' : ''}</span><span class="dim">${e.d} &middot; ${e.t}</span></div>`
     + `<div class="lr"><span>Winner &middot; ${nm(e.win)}</span><span class="dim">${e.players.length} players</span></div>`
@@ -1282,7 +1294,7 @@ const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
 // The player's chosen widgets live in their saved settings, in the order they picked them.
 const PREF = {wdg:S.wdg, rz:{}, dr:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', debtDays:'1 week', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -1905,6 +1917,7 @@ function main() {
         'Guild': () => `<div class="sgrid">` + panel('Officer roles', oroleEd()) + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
           + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
           + panel('Events', sel('startWin', Object.keys(SWIN), 'Start window', 'Before start &middot; groups fill') + sel('mlRemind', ['Every minute','Every 2 minutes','Every 5 minutes','Off'], 'Master loot reminder', 'Chat &middot; until set'))
+          + panel('Games', sel('debtDays', Object.keys(DRDAYS).concat('Off'), 'Deathroll debt reminder', 'Overdue after &middot; at login, then daily'))
           + panel('Team logs', sel('logVis', ['Leader and officers','Whole team'], 'Default visibility', 'Per-team override &middot; reasons never shown')) + panel('Attendance points', ['Present','Late','Bench','Known Out','Absent'].map(k => row(({'Known Out':'Excused', Absent:'Not excused'})[k] || k, `<input type="number" value="${PTS[k]}" style="width:70px">`)).join(''))
           + panel('Loot', sel('lootQ', ['Rare and better','Epic and better'], 'Record loot') + row('Loot rule', `<button class="btn sm" data-act="page" data-arg="Loot">On the Loot page</button>`))
           + panel('Discord', ck('roleRank', 'Rank roles', 'Rank to Discord role') + ck('roleTeam', 'Team roles', 'Team Discord role'))
@@ -2649,7 +2662,7 @@ document.addEventListener('click', ev => {
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
     S.pending++; }
-  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40});
+  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', debtDays:'1 week', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40});
     delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);

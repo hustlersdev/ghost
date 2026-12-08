@@ -990,6 +990,11 @@ stake straight to the player who won it, and GHOST posts the list in group chat 
 when GHOST sees the trade of that amount from the debtor to the player owed, and that is announced. The player
 owed can also mark a debt paid themselves, for gold sent by mail.
 
+A debt left open longer than the guild allows is overdue. Officers set that limit in the guild settings, at three
+days, a week, two weeks or never, and it starts at a week. GHOST reminds both the debtor and the player owed of
+each overdue debt in their own chat frame, at login and once a day after that, and marks the debt overdue with its
+age wherever it is listed. The reminder goes only to those two players and is never posted in a shared channel.
+
 The leaderboard lives on the Deathroll page itself, as a second tab beside the lobbies, and the deathroll window
 has the same two tabs. It ranks every player in the history by net gold, gold won or games won, with each player's
 wins and losses beside their name. Picking a player shows their games and their record of games, wins, losses,
