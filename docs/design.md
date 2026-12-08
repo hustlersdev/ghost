@@ -275,6 +275,10 @@ anyone missing.
 
 When the night's loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's
 items, and reserves lock when the raid starts. The night panel names the rule in force under the team and size.
+Whether members see each other's reserves is a setting that appears beside the soft reserve rule in the Loot rules
+panel. The default, Whole raid, lists every reserve for the night under the member's own choice, so nobody is
+surprised when an item drops. Set to Loot master, a member sees only their own reserve until the reservers roll,
+while the loot master, team leaders and officers still see them all.
 
 The leader picks the night's loot master in the same section, from the team leader and officers, and only one
 loot session can run per raid. Anyone else who opens the session sees it read only.

@@ -394,7 +394,7 @@ const TEAMS = [
   {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', req:{T:1, H:3, D:6, gear:'60'}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
-  lr:'Main spec over off spec, +1', lrPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
+  lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
   fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, form:{id:null,d:null,type:null,to:null,reason:''}};
 // Team raid nights come from each team's schedule, and the rest are one-off events an officer added.
 const EXTRA = [
@@ -502,6 +502,8 @@ const lsEv = () => EVENTS.find(e => e.team === 'Night Shift' && e.raid === LS.ra
 const sRule = () => ruleOf(lsEv());
 // Soft reserves members placed before the night on this boss's drops. The player's own pick is added from S.sr.
 const SRES = {'Crown of the Ashen King':['Thornwick','Sunmere'], 'Cinderweave Mantle':['Nyssa']};
+// Whether the viewer sees other members' reserves, which the guild sets beside the soft reserve rule.
+const seeRes = () => S.srVis === 'Whole raid' || LEAD() || S.who === S.lm;
 const resOf = x => (SRES[x] || []).concat(S.sr[lsEv().id] === x ? [ME] : []);
 // Who will answer a drop, in arrival order. Under soft reserve only the reservers roll on a reserved item, and an
 // item nobody reserved falls back to main spec over off spec. The +1 count only matters under a +1 rule.
@@ -620,7 +622,7 @@ function rollWin() {
   let body;
   if (aw) body = `<div class="rw-res">${out[aw] ? `<span class="dim">${out[aw]}</span>` : aw === S.who ? `<span class="gold">Won &middot; ${won(aw)}</span>` : `Won by ${nm(aw)} &middot; ${won(aw)}`}</div>` + list;
   else if (my) body = `<div class="rw-me"><span>${my}</span>${my === 'Pass' ? '<span class="dim">Passed</span>' : `<b>${won(S.who)}</b><span class="dim">Rank ${rank} of ${rs.length}</span>`}</div>` + list + timer(38, '0:11');
-  else if (res.length && !mine) body = `<div class="rw-res"><span class="dim">Reserved by</span> ${res.map(nm).join(', ')}</div>` + list + timer(62, '0:24');
+  else if (res.length && !mine) body = `<div class="rw-res">${seeRes() ? `<span class="dim">Reserved by</span> ${res.map(nm).join(', ')}` : `<span class="dim">Reserved &middot; reserves only</span>`}</div>` + list + timer(62, '0:24');
   else body = `<div class="rw-btns ${res.length ? 'two' : ''}">${(res.length ? ['Reserve roll','Pass'] : ['Main spec','Off spec','Pass']).map(o => `<button class="btn ${o === 'Pass' ? 'neg' : ''}" data-act="lmy" data-arg="${o}">${o}</button>`).join('')}</div>` + list + timer(62, '0:24');
   return `<div class="rollwin"><header><span class="title">Loot roll</span><button class="icon" data-act="lhide" title="Hide &middot; reopens on next drop">&#10005;</button></header><div class="rw">${head}${body}</div></div>`;
 }
@@ -1009,7 +1011,7 @@ function side() {
           `<div class="bgrid">${isPast ? `<button class="btn ofc sm">Fix attendance</button>` : `<button class="btn ofc sm wide" data-act="invstep" title="One batch per click &middot; party, then raid">${S.inv == null ? 'Invite Going' : S.inv ? 'Invite &middot; ' + S.inv + ' left' : 'All invited'}</button><button class="btn ofc sm">Move night</button><button class="btn ofc sm neg">Cancel night</button>`}</div>`;
       return `${X}${s.auto ? `<p class="dim" style="margin:0 0 2px">Next raid${e.team ? ' &middot; ' + e.team : ''}</p>` : ''}<h2>${e.raid}</h2>
         <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Guild-wide${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player &middot; ${LRS[ruleOf(e)]}`}</p>
-        ${e.note ? `<p>${e.note}</p>` : ''}${me}${ruleOf(e) === 'Soft reserve' && mine && !isPast && S.who === ME ? sec('Reserve', 'locks ' + e.time, `<div class="row2"><select style="flex:1" data-sres="${e.id}"><option>None</option>${[...new Set((e.raid === LS.raid ? LS.items.map(x => x[0]) : []).concat(loot.filter(x => x[5] === e.raid).map(x => x[1])))].map(x => `<option ${S.sr[e.id] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>`) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(S.officer ? 'Officer' : 'Leader', '', offc) : ''}`;
+        ${e.note ? `<p>${e.note}</p>` : ''}${me}${ruleOf(e) === 'Soft reserve' && !open && !isPast ? reserveSec(e, mine && S.who === ME) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(S.officer ? 'Officer' : 'Leader', '', offc) : ''}`;
     },
     day() {
       const list = evsOn(s.d).filter(shown);
@@ -1039,6 +1041,7 @@ function side() {
       const pick = S.lrPick || S.lr, steps = ['Reserves','Main spec &middot; fewest wins','Off spec','Free roll'];
       return `${X}<h2>Loot rules</h2>
         <div class="frm"><label>Rule</label><select data-lr="1">${Object.keys(LR).map(r => `<option ${pick === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        ${pick === 'Soft reserve' ? `<div class="frm"><label>Reserves visible to</label><select data-srvis="1" title="Before and during the raid">${['Whole raid','Loot master'].map(o => `<option ${(S.srVisPick || S.srVis) === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
         <div class="box"><p>${LR[pick]}</p>${pick === 'Custom' ? steps.map((b, i) => `<p>${i + 1}. ${b}</p>`).join('') + `<div class="row2"><button class="btn ofc sm">Add a step</button><button class="btn ofc sm">Change the order</button></div>` : ''}</div>
         <p class="dim">${pick === S.lr ? 'In use' : `In use &middot; ${S.lr}`}</p>
         <div class="row2"><button class="btn ofc" data-act="lrsave">Save</button><button class="btn" data-act="side" data-arg="">Cancel</button></div>`;
@@ -1108,6 +1111,16 @@ function buffSec(t, on, L) {
   const track = L ? `<div class="lr"><label><input type="checkbox" data-act="tbuffs" ${t.buffs ? 'checked' : ''}> Track buffs</label><span class="dim">From approved classes</span></div>` : '';
   const rows = t.buffs ? list.map(b => { const g = got(b); return `<div class="bf"><span>${b[0]}</span><span style="color:${CC[b[1]]}">${b[1]}</span><span>${g.length ? g.map(m => nm(m.n)).join(', ') : '<span class="bad">Missing</span>'}</span></div>`; }).join('') : '';
   return sec(t.buffs ? 'Classes and buffs' : 'Classes', t.buffs ? `${have} of ${list.length} buffs` : `${t.cls.length} approved`, cls + track + rows);
+}
+// A soft-reserve night's reserves, shown to everyone before the raid so nobody is surprised at the drop. A member
+// of the team picks their own reserve here until the raid starts.
+function reserveSec(e, pick) {
+  const items = [...new Set((e.raid === LS.raid ? LS.items.map(x => x[0]) : []).concat(loot.filter(x => x[5] === e.raid).map(x => x[1])))];
+  const who = x => e.id === lsEv().id ? resOf(x) : S.sr[e.id] === x ? [ME] : [];
+  const rows = items.map(x => [x, who(x).filter(n => seeRes() || n === S.who)]).filter(r => r[1].length);
+  const sel = pick ? `<div class="row2"><select style="flex:1" data-sres="${e.id}" title="Own reserve"><option>None</option>${items.map(x => `<option ${S.sr[e.id] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>` : '';
+  return sec('Reserves', (seeRes() ? '' : 'Own only &middot; ') + 'locks ' + e.time, sel + (rows.map(r => { const q = (LS.items.find(i => i[0] === r[0]) || [])[1] || (loot.find(l => l[1] === r[0]) || [])[2] || 'epic';
+    return `<div class="lr"><span style="color:${QC[q]}">${r[0]}</span><span>${r[1].map(nm).join(', ')}</span></div>`; }).join('') || '<p class="dim">None yet</p>'));
 }
 // The raid leader's view of a night: role counts, class buffs covered, who is late and when, and who sits.
 function comp(g, e) {
@@ -1191,7 +1204,7 @@ document.addEventListener('click', ev => {
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
   else if (a === 'lrpick') S.lrPick = v;
-  else if (a === 'lrsave') { S.lr = S.lrPick || S.lr; S.lrPick = null; S.side = null; }
+  else if (a === 'lrsave') { S.lr = S.lrPick || S.lr; S.srVis = S.srVisPick || S.srVis; S.lrPick = S.srVisPick = null; S.side = null; }
   else if (a === 'fill') { const id = S.side.id; if (v === 'ask') { S.fill[id] = {state:'asked', stamp:'Dec 5 at 3:42 PM'}; S.pending++; } else if (v === 'accept') S.fill[id].state = 'accepted'; else delete S.fill[id]; }
   else if (a === 'coll') { S.coll[v] = !S.coll[v]; main(); side(); return; }
   else if (a === 'day') { S.side = {k:'day', d:+v}; S.fold = false; }
@@ -1344,6 +1357,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; if (t.dataset.nf === 'team') side(); return; }
   if (t.dataset.lr) { S.lrPick = t.value; side(); return; }
+  if (t.dataset.srvis) { S.srVisPick = t.value; return; }
   if (t.dataset.evlr) { const e = evById(t.dataset.evlr); S.evlr[e.id] = t.value; if (e.team) logAdd(e.team, 'loot', `Loot rule &middot; ${t.value} &middot; ${dname(e.d)} &middot; by ${S.who}`); S.pending++; render(); return; }
   if (t.dataset.sres) { S.sr[t.dataset.sres] = t.value === 'None' ? '' : t.value; S.pending++; render(); return; }
   if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, t.dataset.tb === 'lr' ? 'loot' : 'mem', `${({banner:'Banner', logvis:'Log visibility', lr:'Loot rule'})[t.dataset.tb]} &middot; ${t.value || 'Guild rule'} &middot; by ${S.who}`); render(); return; }
