@@ -496,11 +496,12 @@ const WIDGETS = {
 Object.assign(S, {wdg:{next:{op:1}, counts:{op:1}}, wMove:false});
 function pins() {
   const el = $('#pins'), w = $('.win').getBoundingClientRect(), room = w.right + 16 + 360 < innerWidth;
-  el.innerHTML = !S.pinShow ? '' : Object.keys(S.pins).map((id, k) => { const n = noteById(id), p = S.pins[id];
+  // Hiding pinned notes hides only the notes; the roll popup and widgets follow their own switches.
+  el.innerHTML = (!S.pinShow ? '' : Object.keys(S.pins).map((id, k) => { const n = noteById(id), p = S.pins[id];
     // A pinned note starts beside the window when the screen has room, and below it when it doesn't.
     if (p.x == null) { p.x = (room ? w.right + 16 : w.left + k * 380) + scrollX; p.y = (room ? w.top + 60 + k * 220 : w.bottom + 50) + scrollY; }
     return `<div class="pin ${S.pinMove ? 'move' : ''}" data-pin="${id}" style="left:${p.x}px;top:${p.y}px;opacity:${p.op}"><div class="pinbar">${n.title}<button class="icon" data-act="unpin" data-arg="${id}" title="Unpin">&#10005;</button></div>
-      <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join('')
+      <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join(''))
     + ((ann => ann && !S.ls.award[S.ls.cur] && S.ls.my !== 'done' ? (x => `<div class="rollpop" style="left:${w.left + w.width / 2 - 170 + scrollX}px;top:${Math.max(8, w.top - 96) + scrollY}px">
         <div class="rp1">${it(x[0], x[1], x[2] + ' &middot; ' + LS.boss)}<span class="dim" style="margin-left:auto">${S.ls.my ? S.ls.my + ' &middot; rolled 94' : '0:24'}</span></div>
         ${S.ls.my ? '' : `<div class="rp2">${['Main spec','Off spec','Pass'].map(o => `<button class="btn sm" data-act="lmy" data-arg="${o}">${o}</button>`).join('')}</div>`}<div class="rpbar"><i style="width:${S.ls.my ? 100 : 62}%"></i></div></div>`)(LS.items[S.ls.cur]) : '')(S.ls.ann[S.ls.cur]))
