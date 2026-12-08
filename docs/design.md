@@ -197,7 +197,8 @@ Not every guild wants to show everything to everyone, such as the bank, the Scra
 trials, so the table also has a Pages section with a row for each page. The Guild Master ticks which ranks and
 officer roles see each page, and a page a player can't see is simply missing from their row of tabs. A team leader
 also sees a page when the Team leader column allows it. Overview and Settings are always shown and are not in the
-table. The mockup starts with every page on for every rank except the Bank for trials, to show the idea.
+table. By default every rank sees every page except trials, who don't see the Bank until the Guild Master turns
+it on, as the owner decided on 2026-12-08.
 
 ### The first launch
 
