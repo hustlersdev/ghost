@@ -1186,8 +1186,11 @@ several sections, as the officer dashboard does, each section scrolls on its own
 sections share the column's height, a long section giving up room before a short one, while the column itself never
 scrolls. A folded section shrinks to its header and hands its room to the others. On the officer dashboard the Waiting
 section always shows every line, since it is the list officers act on, and Membership and Guild log give up the
-room instead. Nothing
-in the window carries a coloured stripe along one edge or a coloured glow around its frame.
+room instead. The same holds on the Games page, where a live round never shrinks so the roll button stays in view
+below a lobby with many seats, and a player's record on the leaderboard keeps its full height while the debts
+scroll. Team loot history, a team's requests and audit log, and the craft and bank request drawers work the same
+way. Grids of panels, as in Settings and the officer recruiting view, scroll as a whole page section instead,
+because their panels are cards with their own titles rather than sections of a list. Nothing in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
 The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain
 CSS and stands Bahnschrift in for the game's sans-serif font, with near matches for the others in the font list.
