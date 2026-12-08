@@ -605,6 +605,10 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .dci{position:absolute;inset:0;display:flex;flex-direction:column}
 .dsc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 .drs2 .lr.me{background:rgba(255,209,0,.08)}
+.drs2 .lr.drme{border-top:1px dashed rgba(255,255,255,.15);margin-top:2px}
+.drxb{display:flex;justify-content:center;margin:6px 0 0}
+.drhd{height:200px;display:flex;flex-direction:column;margin-top:2px}
+.drhd .dsc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 8px;align-content:start}
 .rsz{position:absolute;right:1px;bottom:1px;width:14px;height:14px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,#8a8474 50% 58%,transparent 58% 70%,#8a8474 70% 78%,transparent 78%)}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}
 .trow.dis{opacity:.45;cursor:default}
 body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{left:40px;top:120px;transform:none;width:300px}
@@ -1077,14 +1081,18 @@ function drHist(small) {
     + `<div class="lr"><span>Winner &middot; ${nm(e.win)}</span><span class="dim">${e.players.length} players</span></div>`
     + e.flows.map(f => `<div class="lr"><span>${nm(f.to)} <span class="dim">from</span> ${nm(f.from)}</span><b class="gold">${f.amt}g</b></div>`).join('')
     + (e.type === 'Fun' ? '<p class="dim">No gold</p>' : '') + `</div>`;
-  // The small window keeps the player's own record and debts on the left and the whole leaderboard on the right,
-  // sorted by games won, gold won or net gold, with the player's own row lit and their place in the header. Only the
-  // ranked list scrolls; past games stay on the Games page.
+  // The small window keeps the player's own record and debts on the left and the top ten on the right, sorted by
+  // games won, gold won or net gold, with the player's own row lit and their place in the header. A player below the
+  // top ten gets their own row added under it. A drawer under both columns opens the recorded games, newest first,
+  // and grows the window downward rather than squeezing the leaderboard.
   if (small) { const rk = st.slice().sort((a, b) => DRSORT[DR.sort](b) - DRSORT[DR.sort](a)), at = rk.findIndex(x => x.n === S.who) + 1;
     const val = x => DR.sort === 'Won' ? `<b class="gold">${x.won}g</b>` : DR.sort === 'Wins' ? `<b>${x.w}</b>` : sg(x.net);
     const seg = `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`;
-    const board = sec(S.noguild ? 'Leaderboard' : 'Guild leaderboard', at ? `#${at} of ${rk.length}` : `${rk.length} players`, seg + `<div class="dsc">${rk.map((x, i) => `<div class="lr ${x.n === S.who ? 'me' : ''}"><span><span class="dim">${i + 1}</span> ${nm(x.n)}</span><span>${DR.sort === 'Wins' ? `<b>${x.w}</b><span class="dim">&ndash;${x.g - x.w}</span>` : `<span class="dim">${x.w}&ndash;${x.g - x.w}</span> ${val(x)}`}</span></div>`).join('') || '<p class="dim">None yet</p>'}</div>`);
-    return `<div class="drs2"><div class="dcl">${summ}${debts}</div><div class="dcr"><div class="dci">${board}</div></div></div>`; }
+    const shown = rk.slice(0, 10).concat(at > 10 ? [rk[at - 1]] : []);
+    const board = sec(S.noguild ? 'Leaderboard' : 'Guild leaderboard', at ? `#${at} of ${rk.length}` : `${rk.length} players`, seg + `<div class="dsc">${shown.map(x => [x, rk.indexOf(x)]).map(([x, i]) => `<div class="lr ${x.n === S.who ? 'me' : ''} ${i >= 10 ? 'drme' : ''}"><span><span class="dim">${i + 1}</span> ${nm(x.n)}</span><span>${DR.sort === 'Wins' ? `<b>${x.w}</b><span class="dim">&ndash;${x.g - x.w}</span>` : `<span class="dim">${x.w}&ndash;${x.g - x.w}</span> ${val(x)}`}</span></div>`).join('') || '<p class="dim">None yet</p>'}</div>`);
+    const hx = `<div class="drxb"><button class="btn sm ${DR.hx ? 'on' : ''}" data-act="drhx" title="${S.noguild ? 'Own games' : 'Guild games'} &middot; newest first">Game history &middot; ${all.length} ${DR.hx ? '&#9652;' : '&#9662;'}</button></div>`
+      + (DR.hx ? `<div class="drhd">${sec('Game history', all.length, `<div class="dsc">${all.map(card).join('') || '<p class="dim">None</p>'}</div>`)}</div>` : '');
+    return `<div class="drs2"><div class="dcl">${summ}${debts}</div><div class="dcr"><div class="dci">${board}</div></div></div>${hx}`; }
   const rk = st.slice().sort((a, b) => DRSORT[DR.sort](b) - DRSORT[DR.sort](a));
   const board = sec('Leaderboard', `${st.length} players`, `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`
     + `<div class="sb">` + (S.noguild ? '' : `<div class="lr pick drl ${!who ? 'on' : ''}" data-act="drwho" data-arg=""><span>All players</span><span class="dim">${rec.length} games</span></div>`)
@@ -2884,6 +2892,7 @@ document.addEventListener('click', ev => {
   else if (a === 'drwin') S.drWin = !S.drWin;
   else if (a === 'gwopen') S.gw = !S.gw;
   else if (a === 'drann') DR.ann = !DR.ann;
+  else if (a === 'drhx') DR.hx = !DR.hx;
   else if (a === 'drtype') DR.type = v;
   else if (a === 'drfree') DR.free = !DR.free;
   else if (a === 'drsel') { DR.sel = +v; DR.newOpen = false; }

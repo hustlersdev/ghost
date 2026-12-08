@@ -1015,11 +1015,13 @@ The deathroll window is laid out in two columns under its two tabs, which sit ce
 their own. On the Lobbies tab the left column holds the lobby list, the chosen lobby with its seats and controls,
 the current round and the form for a new lobby, and the right column holds that game's rolls, newest first. Only
 the list of rolls scrolls; everything else in the window is always in view. The Leaderboard tab follows the same
-shape, with the player's record and open debts on the left and the whole leaderboard on the right, sorted by games
+shape, with the player's record and open debts on the left and the top ten players on the right, sorted by games
 won, gold won or net gold. The leaderboard's header gives the player's place, such as #6 of 10, and their own row is
-lit. The ranked list is the part that scrolls. Past games are left to the Games page, since the owner wants the
-small window to answer where a player stands and nothing more. Outside a guild the leaderboard ranks the players
-from the player's own games, since that is all the history they hold. Dragging the grip in the bottom-right corner resizes the window, and the size is kept in the
+lit, and a player outside the top ten has their own row added below it. Under both columns a Game history button
+opens a drawer with the recorded games, newest first, two to a row. The drawer grows the window downward instead of
+taking room from the leaderboard, only its list scrolls, and it stays shut until the player opens it, so the window
+answers where a player stands first. Outside a guild the leaderboard and the drawer hold only the player's own
+games, since that is all the history they keep. Dragging the grip in the bottom-right corner resizes the window, and the size is kept in the
 player's settings until a double-click on the grip puts it back. The height set this way is a floor, so the window
 still grows to fit a lobby with many seats instead of making the left column scroll.
 
