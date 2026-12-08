@@ -561,7 +561,8 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 /* The Games page shows deathroll as a list on the left and, beside it, whatever the player last picked: a lobby, the
    new-lobby form, or a player on the leaderboard. The picked item gets the rest of the width. */
 .drm{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0}
-.drm>.lst{padding:8px 12px 10px;overflow-x:hidden;border-right:1px solid #000;box-shadow:1px 0 0 var(--bevel)}
+.drm>.lst{padding:12px 12px 10px;overflow-x:hidden;border-right:1px solid #000;box-shadow:1px 0 0 var(--bevel)}
+.drm>.lst.scol{padding-top:0}
 .drm>.lst>.btn{width:100%;justify-content:center;margin:0 0 8px}
 .drd2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);min-height:0}
 .drd2>.lst{padding:0 12px 10px;overflow-x:hidden;min-height:0}
