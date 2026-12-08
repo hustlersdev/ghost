@@ -88,8 +88,8 @@ compressed and capped in size, and a note pushed to a team goes to that team rat
 During a boss fight some chat and unit details arrive hidden, so GHOST takes attendance snapshots and reads loot
 rolls outside encounters, and widgets show when their data was last updated.
 
-Role marks come from each member's own choice, with a default worked out from their talents, and members without
-GHOST show a question mark. The Composition section shows which classes are going rather than which buffs are
+Role marks come from each member's own choice or an officer's, with a default worked out from their talents, and
+members without GHOST show a question mark until an officer sets one. The Composition section shows which classes are going rather than which buffs are
 active, because the addon cannot read buffs it has not seen. A loot row's reason is "Looted" unless the loot
 master handed the item out through GHOST, which is the only way GHOST knows about a roll or a disenchant.
 
@@ -183,6 +183,33 @@ a dark wash, so the text stays readable and GHOST still ships no art of its own.
 name, size, leader, spots filled, attendance and next raid on one line. The sections below it use soft tables
 with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
+A leader sets the team's requirements: how many tanks, healers and damage dealers it wants and the lowest gear
+score it accepts. The Requirements section shows each target beside the count of Active members in that role and
+reads "Met" or how many of each role the team is short. A member whose gear is under the minimum shows their
+score in red on the team's list. The raid-night Composition uses the same targets, so "1/2" in red means one
+tank of the two the team asked for.
+
+The leader also approves the classes the team takes. Approved classes are listed for everyone, and a member whose
+class is not approved shows it in red. Buff tracking is an option a leader turns on per team: it lists the raid
+buffs the approved classes bring (Fortitude, Arcane Intellect, Mark of the Wild, the paladin blessings, Battle
+Shout, Trueshot Aura and Healthstones in an Alliance guild), with the Active members who can provide each one or
+"Missing". One paladin counts for one blessing, so three blessings need three paladins. The class list follows the
+guild's faction, so a Horde guild sees shamans and their totems in place of paladins.
+
+Each member on a team has a Status column with two parts. The first is an activity light, a small round bauble
+that is green if the member was online within the last three days, yellow from three to fourteen days, and red
+after fourteen days. Its tooltip gives the last time seen. The second is the member's standing on that team, which
+only the leader or an officer changes:
+
+- Active members hold a core spot and start as Going on every raid night.
+- Standby members are next in when a spot opens. On a raid night they appear in their own Standby list instead
+  of Going, and the leader pulls one in with one click.
+- Reserve members stay on the team without being expected weekly. They appear on a night only if they answer, or
+  in a Reserve list the leader can pull from.
+
+Hovering the column header explains the colours and the three standings. Standing is per team, so a member can be
+Active on one team and Reserve on another. Changing it is recorded in the team's audit log.
+
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
 can still cancel or move a single night.
 
@@ -214,11 +241,16 @@ appears on the member's panel in the Roster.
 ### Raid night for the leader
 
 When a team leader or an officer opens a night, a Composition section sits above the answer lists. It counts
-tanks, healers and damage among those going or late, names the buff classes nobody going plays,
-and counts the late, the benched and the unseen. A zero in any role shows red.
+tanks, healers and damage among those going or late against the team's targets, names the buff classes nobody
+going plays (from the team's approved classes when it tracks buffs), and counts the late, the benched and the
+unseen. A role under its target shows red.
 
 Every name on the night carries a small role mark beside it, a shield, a cross or a blade, in the manner of the
-game's group finder. Each member picks their role at first launch and can change it in Settings.
+game's group finder. Each member picks their role at first launch and can change it in Settings or in the Role
+column of the Roster. An officer can set anyone's role from the same column, which covers members who never
+installed GHOST and members whose pick doesn't match what the raid needs. A role an officer set says who set it in
+its tooltip and in the guild log. The member can still change it back, and that is logged too. Team leaders don't
+set roles; they set how many of each role their team needs.
 
 A late answer carries an arrival time, so the leader knows whether to pull without them. A member who has
 neither GHOST nor a linked Discord account shows as unseen under Going, because nobody has asked them and the

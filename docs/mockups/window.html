@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>GHOST window mockup</title>
 <style>
-:root{--acc:#ffd100;--gold:#ecc440;--warn:#f0a050;--text:#e8e2d4;--dim:#a39e94;--good:#5ccf5c;--bad:#e5584d;--hov:rgba(255,255,255,.07);--selbg:linear-gradient(180deg,#3a3122,#211c14);--selln:#7a6a3e;--bevel:rgba(255,255,255,.07);--metal:rgba(150,140,120,.45)}
+:root{--acc:#ffd100;--gold:#ecc440;--warn:#f0a050;--text:#e8e2d4;--dim:#a39e94;--good:#5ccf5c;--mid:#e8c33a;--bad:#e5584d;--hov:rgba(255,255,255,.07);--selbg:linear-gradient(180deg,#3a3122,#211c14);--selln:#7a6a3e;--bevel:rgba(255,255,255,.07);--metal:rgba(150,140,120,.45)}
 *{box-sizing:border-box}
 body{background:#0b0a09;font:calc(14px * var(--ts))/1.45 "Friz Quadrata Std","Friz Quadrata TT","Friz Quadrata",Georgia,"Palatino Linotype",serif;letter-spacing:.2px;font-variant-numeric:lining-nums tabular-nums;color:var(--text);text-shadow:1px 1px 0 #000;margin:0;padding:14px 14px 50px}
 b{font-weight:400;color:var(--gold)}
@@ -70,6 +70,19 @@ textarea{width:100%;min-height:54px;resize:vertical}
 .dim{color:var(--dim)} .good{color:var(--good)} .bad{color:var(--bad)} .gold{color:var(--warn)}
 .dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:#3a3a3a;border:1px solid #000;margin-right:6px}
 .dot.on{background:var(--good)}
+/* The activity light is a small lit bauble: a flat colour with a highlight on top, and no glow around it. */
+.led{flex:none;display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #000;vertical-align:-1px;margin-right:7px;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.6) 0 16%,transparent 48%),var(--lc)}
+.led.g{--lc:var(--good)} .led.y{--lc:var(--mid)} .led.r{--lc:var(--bad)}
+td .stand{min-width:96px}
+.cls{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px}
+.cls button{font:inherit;font-size:calc(13px * var(--ts));padding:2px 8px;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel);cursor:pointer;opacity:.45}
+.cls button.on{opacity:1;background:rgba(255,209,0,.12)}
+.cls span{font-size:calc(13px * var(--ts));padding:2px 8px;background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px}
+.req{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 16px;margin-bottom:4px}
+.req div{display:flex;align-items:center;gap:6px}
+.req select{width:58px}
+.bf{display:grid;grid-template-columns:150px 90px 1fr;gap:2px 10px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .chip{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;font-size:calc(13px * var(--ts));background:rgba(0,0,0,.4);border:1px solid #000;border-radius:3px;box-shadow:inset 0 0 0 1px var(--bevel)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:22px repeat(5,1fr);gap:1px;height:100%;background:#000}
 .dow{color:var(--gold);font-size:calc(13px * var(--ts));text-align:center;padding:3px 0;background:linear-gradient(180deg,var(--th1),var(--th2));box-shadow:inset 0 0 0 1px var(--bevel)}
@@ -214,7 +227,7 @@ body[data-theme=midnight]{--frame:#12121c;--bg:#0b0b12;--bg2:#08080d;--bar1:#252
 body[data-theme=contrast]{--frame:#000;--bg:#000;--bg2:#000;--bar1:#2a2a2a;--bar2:#161616;--th1:#2e2e2e;--th2:#1a1a1a;--day1:#141414;--day2:#0c0c0c;--dayx:#000;--today1:#3a3a3a;--today2:#262626;--card1:#1c1c1c;--card2:#101010;--hd1:#222;--hd2:#0a0a0a;--dim:#c8c8c8;--stripe:rgba(255,255,255,.06);--metal:rgba(220,220,220,.6)}
 body[data-tex=off] .win,body[data-tex=off] .body,body[data-tex=off] aside,body[data-tex=off] .tlist{background-image:none}
 body[data-stripes=off]{--stripe:transparent}
-body[data-cb=on]{--good:#56b4e9;--bad:#e69f00;--warn:#cc79a7}
+body[data-cb=on]{--good:#56b4e9;--mid:#f0e442;--bad:#e69f00;--warn:#cc79a7}
 :root{--tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .035' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 .1 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E");--day1:#24211b;--day2:#161410;--today1:#3b3324;--today2:#251f16}
 .ev{white-space:normal!important;align-items:flex-start!important;line-height:15px!important;padding:1px 3px!important;font-size:calc(12.5px * var(--ts))!important}
 .ev .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -344,9 +357,9 @@ const LR = {
   'Loot council':'Officer vote',
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
-  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
-  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
-  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
+  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', req:{T:2, H:4, D:14, gear:'65'}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Standby'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', req:{T:2, H:3, D:5, gear:'55'}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
+  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', req:{T:1, H:3, D:6, gear:'60'}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
@@ -402,12 +415,12 @@ const members = [
  {n:'Kaelis',c:'Mage',r:'Guild Master',l:60,il:74,p:'Tailoring, Enchanting',t:['Night Shift','Dawn Patrol'],at:96,d:'kaelis',g:1,on:1,last:'Online'},
  {n:'Brakka',c:'Warrior',r:'Officer',l:60,il:73,p:'Blacksmithing, Mining',t:['Night Shift','Weekend Warriors'],at:92,d:'brakka',g:1,on:1,last:'Online'},
  {n:'Vexa',c:'Rogue',r:'Raider',l:60,il:70,p:'Leatherworking, Skinning',t:['Night Shift'],at:88,d:'vexa',g:1,on:1,last:'Online'},
- {n:'Thornwick',c:'Druid',r:'Raider',l:60,il:69,p:'Alchemy, Herbalism',t:['Night Shift'],at:81,d:'thorn',g:1,on:0,last:'3 hours ago'},
+ {n:'Thornwick',c:'Druid',r:'Raider',l:60,il:69,p:'Alchemy, Herbalism',t:['Night Shift'],at:81,d:'thorn',g:1,on:0,last:'5 days ago'},
  {n:'Sunmere',c:'Paladin',r:'Raider',l:60,il:72,p:'Jewelcrafting, Mining',t:['Night Shift','Dawn Patrol'],at:100,d:'sunmere',g:1,on:1,last:'Online'},
  {n:'Nyssa',c:'Warlock',r:'Raider',l:60,il:71,p:'Tailoring, Enchanting',t:['Night Shift'],at:90,d:'nyssa',g:1,on:1,last:'Online'},
  {n:'Mirelle',c:'Priest',r:'Officer',l:60,il:73,p:'Tailoring, Alchemy',t:['Weekend Warriors'],at:94,d:'mirelle',g:1,on:1,last:'Online'},
- {n:'Oddleif',c:'Hunter',r:'Raider',l:60,il:68,p:'Engineering, Mining',t:['Weekend Warriors','Dawn Patrol'],at:75,d:null,g:1,on:0,last:'Yesterday'},
- {n:'Grusk',c:'Shaman',r:'Raider',l:60,il:67,p:'Alchemy, Herbalism',t:['Weekend Warriors'],at:70,d:'grusk',g:0,on:0,last:'2 days ago'},
+ {n:'Oddleif',c:'Hunter',r:'Raider',l:60,il:68,p:'Engineering, Mining',t:['Weekend Warriors','Dawn Patrol'],at:75,d:null,g:1,on:0,last:'16 days ago'},
+ {n:'Grusk',c:'Priest',r:'Raider',l:60,il:67,p:'Alchemy, Herbalism',t:['Weekend Warriors'],at:70,d:'grusk',g:0,on:0,last:'2 days ago'},
  {n:'Dunmar',c:'Warrior',r:'Trial',l:60,il:63,p:'Mining, Skinning',t:[],at:50,d:null,g:1,on:1,last:'Online'},
  {n:'Pim',c:'Mage',r:'Member',l:47,il:38,p:'Tailoring',t:[],at:0,d:'pim',g:0,on:0,last:'9 days ago'},
  {n:'Halvard',c:'Paladin',r:'Member',l:58,il:55,p:'Blacksmithing',t:[],at:0,d:null,g:1,on:0,last:'34 days ago'},
@@ -451,6 +464,18 @@ const RN = {T:'Tank', H:'Healer', D:'Damage'};
 // Role marks copy the game's own group-finder idea: a shield, a cross and a blade, drawn small beside a name.
 const RI = {T:'<path d="M7 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3z" fill="#5c8fd6" stroke="#000"/>', H:'<path d="M5 1h4v4h4v4H9v4H5V9H1V5h4z" fill="#5ccf5c" stroke="#000"/>', D:'<path d="M11 1l2 2-7 7-1 3-2-2-2 1 1-2-2-2 3-1z" fill="#d65c5c" stroke="#000"/>'};
 const ri = n => ROLE[n] ? `<svg class="ri" width="13" height="13" viewBox="0 0 14 14" title="${RN[ROLE[n]]}">${RI[ROLE[n]]}</svg>` : '';
+const RK = {Tank:'T', Healer:'H', Damage:'D'}, ROLEBY = {};
+// The activity light reads the last time a member was online: within three days is green, three to fourteen days is
+// yellow, and longer than that is red.
+const seenH = m => m.on ? 0 : (x => x ? +x[1] * (x[2].startsWith('day') ? 24 : 1) : m.last === 'Yesterday' ? 24 : 9999)(m.last.match(/(\d+) (hour|day)/));
+const led = m => { const h = seenH(m), k = h <= 72 ? 'g' : h <= 336 ? 'y' : 'r';
+  return `<i class="led ${k}" title="${m.on ? 'Online' : 'Seen ' + m.last.toLowerCase()}"></i>`; };
+const standOf = (t, n) => (t.stand && t.stand[n]) || 'Active';
+const STANDTIP = 'Light &middot; green within 3 days &middot; yellow 3 to 14 days &middot; red over 14 days&#10;Active &middot; core spot &middot; assumed going&#10;Standby &middot; next in when a spot opens&#10;Reserve &middot; on the team &middot; not expected weekly';
+// Raid buffs each class brings. A team tracks only the classes its leader approved for it.
+const BUFFS = [['Power Word: Fortitude','Priest'],['Arcane Intellect','Mage'],['Mark of the Wild','Druid'],['Blessing of Kings','Paladin'],['Blessing of Might','Paladin'],
+  ['Blessing of Wisdom','Paladin'],['Battle Shout','Warrior'],['Trueshot Aura','Hunter'],['Healthstones','Warlock']];
+const FCLS = ['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'];
 const nm = n => { const m = byName(n); return `<span class="nmc" style="color:${CC[m.c]}">${n}</span>`; };
 const tmin = t => { const p = t.split(/[: ]/); return (+p[0] % 12 + (p[2] === 'PM' ? 12 : 0)) * 60 + +p[1]; };
 const byWhen = (a, b) => a.d - b.d || tmin(a.time) - tmin(b.time);
@@ -619,9 +644,12 @@ function main() {
     Roster() {
       const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t.includes(S.rt)));
       const o = S.side ? ' style="display:none"' : '';
-      return `<table><tr><th>Name</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n">Attendance</th><th class="n">Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
+      // A member picks their own role, and an officer can set anyone's; a role an officer set says so in its tooltip.
+      const role = m => (m.n === S.who || S.officer) ? `${ri(m.n)}<select class="rsel" data-role="${m.n}" title="${ROLEBY[m.n] ? 'Set by ' + ROLEBY[m.n] : m.n === S.who ? 'Own pick' : 'Officers can change'}">${['Tank','Healer','Damage'].map(r => `<option ${RN[ROLE[m.n]] === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`
+        : `<span title="${ROLEBY[m.n] ? 'Set by ' + ROLEBY[m.n] : 'Own pick'}">${ri(m.n)}${RN[ROLE[m.n]]}</span>`;
+      return `<table><tr><th>Name</th><th title="Tank, healer or damage &middot; own pick or officer">Role</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n">Attendance</th><th class="n">Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
         rows.map(m => `<tr class="row ${m.on ? '' : 'off'} ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
-          <td>${ri(m.n)}${nm(m.n)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
+          <td>${nm(m.n)}</td><td>${role(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
           <td>${m.t.join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? m.at + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
           <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table>`;
     },
@@ -651,10 +679,14 @@ function main() {
       return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${banner}
         <div class="tact">${me}${S.officer ? ofc('Rename', 'noop') + ofc('Size', 'noop') + ofc('Raid nights', 'noop') + ofc('Leader', 'noop') : ''}${lead}</div>
         <div class="pad">` + sec('Schedule', t.nights.length + ' night' + (t.nights.length > 1 ? 's' : ''), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join(''))
-        + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th>Class</th><th>Rank</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
-          on.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr class="${m.on ? '' : 'off'}"><td>${ri(m.n)}${nm(m.n)}${m.n === t.lead ? ' <span class="tag">Leader</span>' : ''}</td><td>${m.c}</td><td>${m.r}</td>
+        + reqSec(t, on, L) + buffSec(t, on, L)
+        + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th title="${STANDTIP}">Status <span class="dim">?</span></th><th>Class</th><th class="n">Gear</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
+          on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = t.req && m.il < +t.req.gear;
+            return `<tr class="${m.on ? '' : 'off'}"><td>${ri(m.n)}${nm(m.n)}${m.n === t.lead ? ' <span class="tag">Leader</span>' : ''}</td>
+            <td>${led(m)}${L ? `<select class="stand" data-stand="${m.n}">${['Active','Standby','Reserve'].map(k => `<option ${st === k ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="${st === 'Active' ? '' : 'dim'}">${st}</span>`}</td>
+            <td ${t.cls.includes(m.c) ? '' : 'class="bad" title="Class not approved"'}>${m.c}</td><td class="n ${low ? 'bad' : ''}" ${low ? `title="Under ${t.req.gear}"` : ''}>${m.il}</td>
             <td>${m.t.filter(x => x !== t.n).join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.at}%</td>
-            ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : S.rm === m.n ? `<span class="dim">Remove?</span> <button class="btn sm neg" data-act="trem" data-arg="${m.n}">Remove</button><button class="btn sm" data-act="rmno">Keep</button>` : `<button class="icon ghost" data-act="rmask" data-arg="${m.n}" title="Remove">&#10005;</button>`}</td>` : ''}</tr>`).join('') + `</table>`
+            ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : S.rm === m.n ? `<span class="dim">Remove?</span> <button class="btn sm neg" data-act="trem" data-arg="${m.n}">Remove</button><button class="btn sm" data-act="rmno">Keep</button>` : `<button class="icon ghost" data-act="rmask" data-arg="${m.n}" title="Remove">&#10005;</button>`}</td>` : ''}</tr>`; }).join('') + `</table>`
           + (L ? `<div class="row2" style="margin-top:8px"><select id="tadd"><option value="">Add member</option>${off.map(m => `<option value="${m.n}">${m.n} &middot; ${m.c} ${m.l} &middot; ${RN[ROLE[m.n]]}</option>`).join('')}</select><button class="btn sm" data-act="tadd">Add</button></div>` : ''))
         + (L ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" ${on.length >= t.size ? 'disabled title="Team full"' : ''} data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '')
         + (seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
@@ -825,9 +857,14 @@ function side() {
     event() {
       const e = evById(s.id), d = e.d, open = !e.team, who = byName(S.who), isPast = d < TODAY, trial = isTrial();
       const mine = open || who.t.includes(e.team), people = open ? members.filter(m => e.sign.includes(m.n) || e.no.includes(m.n)) : mem(e.team);
-      const groups = {}, bn = S.bench[e.id] || {}; people.forEach((m, i) => { let a = answerOf(e, m, i); if (a === 'Going' && bn[m.n]) a = 'Bench'; if (a) (groups[a] = groups[a] || []).push({m, i}); });
+      // Standby and Reserve members are not assumed to be coming: they sit in their own lists until the leader pulls one in.
+      const groups = {}, bn = S.bench[e.id] || {}, tm = !open && teamOf(e.team);
+      people.forEach((m, i) => { let a = answerOf(e, m, i); const st = tm ? standOf(tm, m.n) : 'Active';
+        if (a === 'Going' && bn[m.n] === 1) a = 'Bench';
+        else if (a === 'Going' && !isPast && st !== 'Active' && bn[m.n] !== 'in' && !(m.n === S.who && S.ans[e.id])) a = st;
+        if (a) (groups[a] = groups[a] || []).push({m, i}); });
       const fl = !open && !isPast && S.fill[e.id], my = !open && S.ans[e.id], f = S.form, editing = f.type && f.id === e.id;
-      const order = open ? ['Going','Not going'] : isPast ? ['Present','Late','Known Out','Absent'] : ['Going','Late','Bench','Known Out'];
+      const order = open ? ['Going','Not going'] : isPast ? ['Present','Late','Known Out','Absent'] : ['Going','Late','Standby','Bench','Reserve','Known Out'];
       // The player's own answer is a row of options with the chosen one lit, so it is always clear which one holds.
       const cur = mine ? answerOf(e, who, 0) : null, draft = editing ? f.type : null;
       const choice = (opts, act) => `<div class="seg">${opts.map(o => `<button class="opt ${cur === o && !draft ? 'on' : ''} ${draft === o ? 'draft' : ''}" data-act="${act}" data-arg="${o}">${o}</button>`).join('')}</div>`;
@@ -853,8 +890,9 @@ function side() {
       const row = (x, a) => { const own = x.m.n === S.who, why = own ? (my && my.note) : (RL && WHY[a] ? WHY[a][x.i % 2] : '');
         const eta = a === 'Late' ? (own && my ? my.eta : ['8:30 PM','8:45 PM'][x.i % 2]) : '', unseen = a === 'Going' && !x.m.g && !x.m.d;
         return `<div class="pr ${x.m.on ? '' : 'off'}">${ri(x.m.n)}${nm(x.m.n)}${eta ? `<span class="gold eta">~${eta.replace(' PM', '')}</span>` : ''}${unseen ? '<span class="why" title="No GHOST &middot; no Discord">unseen</span>' : ''}${why ? `<span class="why">"${why}"</span>` : ''}
-          ${RL && !isPast && !open && (a === 'Going' || a === 'Bench') ? `<button class="icon ghost r" data-act="bench" data-arg="${x.m.n}" title="${a === 'Bench' ? 'Back to Going' : 'Bench'}">${a === 'Bench' ? '&#8593;' : '&#8595;'}</button>` : ''}</div>`; };
-      const lists = order.filter(a => a !== 'Bench' || (groups.Bench || []).length).map(a => { const g = groups[a] || [], extra = a === 'Going' && fl && fl.state === 'accepted', n = g.length + (extra ? 1 : 0);
+          ${RL && !isPast && !open && (a === 'Going' || a === 'Bench') ? `<button class="icon ghost r" data-act="bench" data-arg="${x.m.n}" title="${a === 'Bench' ? 'Back to Going' : 'Bench'}">${a === 'Bench' ? '&#8593;' : '&#8595;'}</button>` : ''}
+          ${RL && !isPast && !open && (a === 'Standby' || a === 'Reserve') ? `<button class="icon ghost r" data-act="pullin" data-arg="${x.m.n}" title="Pull in">&#8593;</button>` : ''}</div>`; };
+      const lists = order.filter(a => !['Standby','Bench','Reserve'].includes(a) || (groups[a] || []).length).map(a => { const g = groups[a] || [], extra = a === 'Going' && fl && fl.state === 'accepted', n = g.length + (extra ? 1 : 0);
         const rc = a === 'Going' && !open ? ((c => ` &middot; ${c.T}T ${c.H}H ${c.D}D`)(g.reduce((c, x) => (c[ROLE[x.m.n]]++, c), {T:0, H:0, D:0}))) : '';
         return sec(a, n + (a === 'Going' && e.size ? ' of ' + e.size : '') + (RL ? '' : rc), (g.map(x => row(x, a)).join('') +
           (extra ? `<div class="pr"><span class="dot on"></span>${nm('Dunmar')}<span class="why">filling in</span></div>` : '') || `<p class="dim">Nobody</p>`)); }).join('');
@@ -914,12 +952,36 @@ function side() {
   };
   el.innerHTML = K[s.k]();
 }
+// A team's role targets and minimum gear, set by its leader and counted against Active members only.
+function reqSec(t, on, L) {
+  const act = on.filter(m => standOf(t, m.n) === 'Active'), c = {T:0, H:0, D:0}; act.forEach(m => c[ROLE[m.n]]++);
+  const short = ['T','H','D'].filter(r => c[r] < t.req[r]).map(r => (t.req[r] - c[r]) + r).join(' ');
+  const num = (k, opts) => L ? `<select data-treq="${k}">${opts.map(o => `<option ${String(t.req[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<b>${t.req[k]}</b>`;
+  const cell = r => `<div title="${RN[r]} target"><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg>${num(r, Array.from({length: t.size + 1}, (_, i) => i))}<span class="${c[r] < t.req[r] ? 'bad' : 'dim'}" title="Active members">${c[r]} active</span></div>`;
+  return sec('Requirements', short ? `<span class="bad">Short &middot; ${short}</span>` : '<span class="good">Met</span>',
+    `<div class="req">${['T','H','D'].map(cell).join('')}<div><span class="dim">Min gear</span>${num('gear', ['None','55','60','65','70'])}</div></div>`);
+}
+// Approved classes, and the raid buffs they bring when the leader turns tracking on. One paladin covers one blessing.
+function buffSec(t, on, L) {
+  const act = on.filter(m => standOf(t, m.n) === 'Active'), pal = act.filter(m => m.c === 'Paladin');
+  const PB = BUFFS.filter(x => x[1] === 'Paladin'), list = BUFFS.filter(b => t.cls.includes(b[1]));
+  const got = b => b[1] === 'Paladin' ? pal.slice(PB.indexOf(b), PB.indexOf(b) + 1) : act.filter(m => m.c === b[1]);
+  const have = list.filter(b => got(b).length).length;
+  const cls = L ? `<div class="cls">${FCLS.map(c => `<button class="${t.cls.includes(c) ? 'on' : ''}" style="color:${CC[c]}" data-act="tcls" data-arg="${c}" title="${t.cls.includes(c) ? 'Approved' : 'Not approved'}">${c}</button>`).join('')}</div>`
+    : `<div class="cls">${t.cls.map(c => `<span style="color:${CC[c]}">${c}</span>`).join('')}</div>`;
+  const track = L ? `<div class="lr"><label><input type="checkbox" data-act="tbuffs" ${t.buffs ? 'checked' : ''}> Track buffs</label><span class="dim">From approved classes</span></div>` : '';
+  const rows = t.buffs ? list.map(b => { const g = got(b); return `<div class="bf"><span>${b[0]}</span><span style="color:${CC[b[1]]}">${b[1]}</span><span>${g.length ? g.map(m => nm(m.n)).join(', ') : '<span class="bad">Missing</span>'}</span></div>`; }).join('') : '';
+  return sec(t.buffs ? 'Classes and buffs' : 'Classes', t.buffs ? `${have} of ${list.length} buffs` : `${t.cls.length} approved`, cls + track + rows);
+}
 // The raid leader's view of a night: role counts, class buffs covered, who is late and when, and who sits.
 function comp(g, e) {
   const here = (g.Going || []).concat(g.Late || []), c = {T:0, H:0, D:0}; here.forEach(x => c[ROLE[x.m.n]]++);
-  const cls = new Set(here.map(x => x.m.c)), buffs = [['Fortitude','Priest'],['Intellect','Mage'],['Mark','Druid'],['Kings','Paladin'],['Healthstones','Warlock']];
+  // Role targets and the buff list come from the team's own requirements and approved classes.
+  const tm = teamOf(e.team), rq = tm && tm.req, cls = new Set(here.map(x => x.m.c));
+  const buffs = tm && tm.buffs ? [...new Map(BUFFS.filter(b => tm.cls.includes(b[1])).map(b => [b[1], b])).values()] : [['Fortitude','Priest'],['Intellect','Mage'],['Mark','Druid'],['Kings','Paladin'],['Healthstones','Warlock']];
   const late = (g.Late || []).length, bench = (g.Bench || []).length, unseen = (g.Going || []).filter(x => !x.m.g && !x.m.d).length;
-  return sec('Composition', `${here.length}${e.size ? ' of ' + e.size : ''}`, `<div class="comp">${['T','H','D'].map(r => `<span class="cr"><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg><b class="${c[r] ? '' : 'bad'}">${c[r]}</b> ${RN[r]}</span>`).join('')}</div>
+  return sec('Composition', `${here.length}${e.size ? ' of ' + e.size : ''}`, `<div class="comp">${['T','H','D'].map(r => { const lo = rq ? c[r] < rq[r] : !c[r];
+    return `<span class="cr" title="${RN[r]}${rq ? ' &middot; target ' + rq[r] : ''}"><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg><b class="${lo ? 'bad' : ''}">${c[r]}${rq ? '/' + rq[r] : ''}</b> ${rq ? RN[r].replace('Damage', 'DPS') : RN[r]}</span>`; }).join('')}</div>
     <div class="buffs" title="Classes going &middot; not live buffs">${(m => m.length ? `<span class="dim">Missing</span> ${m.map(b => `<span style="color:${CC[b[1]]}">${b[1]}</span>`).join(' ')}` : '<span class="dim">Every buff class going</span>')(buffs.filter(b => !cls.has(b[1])))}</div>
     <p class="dim" style="margin:4px 0 0">${late} late${bench ? ' &middot; ' + bench + ' bench' : ''} ${unseen ? ' &middot; ' + unseen + ' unseen' : ''}</p>`);
 }
@@ -973,10 +1035,13 @@ function render() {
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]');
+  // A dropdown inside a clickable row works on its own and does not open the row.
+  if (t && t !== ev.target && ev.target.closest('select')) return;
   // Clicking empty space on the Roster or Loot page puts the full-width list back.
   if (!t) { if (S.side && ['Roster','Loot'].includes(S.page) && ev.target.closest('#main')) { S.side = null; render(); } return; }
   const a = t.dataset.act, v = t.dataset.arg;
   if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null;
+    PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
   else if (a === 'lrpick') S.lrPick = v;
@@ -1005,7 +1070,10 @@ document.addEventListener('click', ev => {
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
   else if (a === 'fillwd') { delete S.fill[S.side.id]; S.pending++; }
-  else if (a === 'bench') { const id = S.side.id, b = S.bench[id] = S.bench[id] || {}; if (b[v]) delete b[v]; else b[v] = 1; logAdd(evById(id).team, 'att', `${v} &middot; ${b[v] ? 'benched' : 'unbenched'} &middot; ${dname(evById(id).d)} &middot; by ${S.who}`); S.pending++; }
+  else if (a === 'pullin') { const id = S.side.id, b = S.bench[id] = S.bench[id] || {}; b[v] = 'in'; logAdd(evById(id).team, 'att', `${v} &middot; pulled in from ${standOf(teamOf(evById(id).team), v)} &middot; ${dname(evById(id).d)} &middot; by ${S.who}`); S.pending++; }
+  else if (a === 'tcls') { const t = teamOf(S.tsel); t.cls = t.cls.includes(v) ? t.cls.filter(c => c !== v) : FCLS.filter(c => c === v || t.cls.includes(c)); logAdd(S.tsel, 'mem', `${v} &middot; ${t.cls.includes(v) ? 'approved' : 'not approved'} &middot; by ${S.who}`); }
+  else if (a === 'tbuffs') { const t = teamOf(S.tsel); t.buffs = !t.buffs; logAdd(S.tsel, 'mem', `Buff tracking &middot; ${t.buffs ? 'on' : 'off'} &middot; by ${S.who}`); }
+  else if (a === 'bench') { const id = S.side.id, b = S.bench[id] = S.bench[id] || {}; if (b[v] === 1) delete b[v]; else b[v] = 1; logAdd(evById(id).team, 'att', `${v} &middot; ${b[v] ? 'benched' : 'unbenched'} &middot; ${dname(evById(id).d)} &middot; by ${S.who}`); S.pending++; }
   else if (a === 'rmask') S.rm = v;
   else if (a === 'rmno') S.rm = null;
   else if (a === 'ovmove') { S.pinMove = S.wMove = !(S.pinMove || S.wMove); S.pinShow = true; PREF.wShow = true; }
@@ -1117,6 +1185,10 @@ document.addEventListener('pointerup', () => {
 document.addEventListener('change', ev => {
   const t = ev.target, sel = t.dataset.sel;
   if (sel) { S[sel] = t.value; if (S.side && S.side.auto) S.side = null; render(); return; }
+  if (t.dataset.role) { const n = t.dataset.role; ROLE[n] = RK[t.value]; if (n === S.who) delete ROLEBY[n]; else { ROLEBY[n] = S.who; GL.unshift(['Dec 5', 'rank', `${n} &middot; role ${t.value} &middot; by ${S.who}`]); } S.pending++; render(); return; }
+  if (t.dataset.stand) { const tm = teamOf(S.tsel); tm.stand[t.dataset.stand] = t.value; logAdd(S.tsel, 'mem', `${t.dataset.stand} &middot; ${t.value} &middot; by ${S.who}`); S.pending++; render(); return; }
+  if (t.dataset.treq) { const tm = teamOf(S.tsel), k = t.dataset.treq; tm.req[k] = k === 'gear' ? t.value : +t.value; logAdd(S.tsel, 'mem', `Requirement &middot; ${k === 'gear' ? 'min gear' : RN[k]} ${t.value} &middot; by ${S.who}`); render(); return; }
+  if (t.dataset.pref === 'role') ROLE[S.who] = RK[t.value];
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; if (t.dataset.nf === 'team') side(); return; }
   if (t.dataset.lr) { S.lrPick = t.value; side(); return; }
