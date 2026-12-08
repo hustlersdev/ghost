@@ -459,6 +459,9 @@ table.fixed{table-layout:fixed}table.fixed td{overflow:hidden;text-overflow:elli
 .crq{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.06)}.crq.done{opacity:.7}.crq .lr{padding:2px 0 0;border:0}
 .lr.pick{cursor:pointer}.lr.pick:hover{background:var(--hov)}
 select:disabled{opacity:.5;cursor:not-allowed}
+.rost{display:flex;flex-direction:column;height:100%}
+.tmain.recs{flex:none;overflow:auto!important;background:var(--bg2) var(--tex);border-top:1px solid #000}
+.dlg.rec{width:420px}.dlg.rec .srow{grid-template-columns:1fr 190px}.dlg.rec input,.dlg.rec select{width:100%}
 </style>
 </head>
 <body>
@@ -686,6 +689,15 @@ const CREQ = [
   {id:5, who:'Sunmere', item:'Lionheart Helm', note:'', mats:'Mine', state:'Open', when:'Dec 2'},
   {id:6, who:'Kaelis', item:'Truefaith Vestments', note:'', mats:'Mine', state:'Received', by:'Mirelle', when:'Dec 1'},
 ];
+// Recruit recommendations from members who are not officers, waiting for an officer to invite or decline.
+const REC = [
+  {id:1, first:'Torvald', last:'Ironbrew', c:'Warrior', l:58, raid:true, craft:false, prof:'N/A', by:'Vexa', when:'Dec 4'},
+  {id:2, first:'Elowen', last:'Briar', c:'Druid', l:60, raid:true, craft:true, prof:'Leatherworking', by:'Grusk', when:'Dec 5'},
+];
+const CPROFS = ['Alchemy','Blacksmithing','Enchanting','Engineering','Leatherworking','Tailoring'];
+// A member invited from a recommendation counts as invited by the member who recommended them; the officer who sent
+// the invite is kept beside it.
+const INVVIA = {};
 const CSCORE = {Kaelis:7, Mirelle:5, Nyssa:3, Brakka:2, Grusk:1};
 const CRMATS = {Mine:'Requester has mats', "Crafter's":"Crafter's mats", Discuss:'Mats to discuss'};
 const bank = [
@@ -848,7 +860,7 @@ const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']
 byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
 // Section sizes the player has dragged, by section. Empty means every section is at its default size.
-const RZD = {side:310, members:150, tsplit:55, creq:340};
+const RZD = {side:310, members:150, tsplit:55, creq:340, recs:150};
 const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
 const PREF = {rz:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
@@ -1008,7 +1020,7 @@ function toolbar() {
   const teamSel = (k, list) => `<select data-sel="${k}">` + list.map(t => `<option value="${t}" ${S[k] === t ? 'selected' : ''}>${t === 'All' ? 'All teams' : t === 'Mine' ? 'My teams' : t}</option>`).join('') + `</select>`;
   const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
   const T = {
-    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
+    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + (S.officer ? '' : `<button class="btn" data-act="recnew" title="Suggest a player &middot; officers review">Recommend recruit</button>`) + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
     Teams: () => search('Search members') + `<span class="sp"></span>` + (S.officer ? `<button class="btn ofc" data-act="tnew">New team</button>` : ''),
     Calendar: () => `<button class="btn sm" data-act="mstep" data-arg="-1" title="Previous month">&lsaquo;</button><button class="mbtn ${S.mpick != null ? 'on' : ''}" data-act="mpick" title="Pick month">${MONTHS[S.cm.m]} ${S.cm.y}</button><button class="btn sm" data-act="mstep" data-arg="1" title="Next month">&rsaquo;</button><button class="btn sm" data-act="mtoday">Today</button>`
       + (S.mpick != null ? `<div class="mpick"><div class="yr"><button class="btn sm" data-act="pyr" data-arg="-1">&lsaquo;</button><span>${S.mpick}</span><button class="btn sm" data-act="pyr" data-arg="1">&rsaquo;</button></div><div class="ms">${MONTHS.map((m, i) => `<button class="mon ${S.mpick === S.cm.y && i === S.cm.m ? 'on' : ''} ${S.mpick === 2026 && i === 11 ? 'now' : ''}" data-act="mset" data-arg="${i}">${m.slice(0, 3)}</button>`).join('')}</div></div>` : '')
@@ -1038,11 +1050,15 @@ function main() {
       const os = m => { const opts = ['N/A'].concat(CLROLES[m.c].filter(r => r !== RN[ROLE[m.n]])), v = osOf(m.n);
         return opts.length > 1 && (m.n === S.who || S.officer) ? `<select class="rsel ${m.n === S.who ? '' : 'hov'}" data-os="${m.n}" title="Off-spec role">${opts.map(r => `<option ${v === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`
           : `<span class="${v === 'N/A' ? 'dim' : ''}">${v}</span>`; };
-      return `<table><tr><th>Name</th><th title="Tank, healer or damage &middot; own pick or officer">Main role</th><th title="Off-spec role &middot; N/A = none">Off spec</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n" title="Attendance">Att.</th><th class="n" title="Attendance points">Pts</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
+      // Officers see waiting recommendations in a section under the list, which scrolls on its own and resizes by its grip.
+      const recs = S.officer && REC.length ? `<div class="hgrip" data-grip="recs" title="Drag &middot; double-click resets"></div><div class="tmain recs" data-rz="recs" style="height:${rzv('recs')}px"><div class="pad">`
+        + sec('Recommendations', REC.length, REC.map(r => `<div class="lr"><span><span style="color:${CC[r.c]}">${r.first} ${r.last}</span> <span class="dim">&middot; ${r.l} ${r.c}${r.raid ? ' &middot; raiding' : ''}${r.craft ? ' &middot; crafter' + (r.prof !== 'N/A' ? ', ' + r.prof : '') : ''} &middot; by </span>${nm(r.by)}<span class="dim"> &middot; ${r.when}</span></span>
+          <span class="row2" style="margin:0"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></span></div>`).join('')) + `</div></div>` : '';
+      return `<div class="rost"><div class="lst grow"><table><tr><th>Name</th><th title="Tank, healer or damage &middot; own pick or officer">Main role</th><th title="Off-spec role &middot; N/A = none">Off spec</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n" title="Attendance">Att.</th><th class="n" title="Attendance points">Pts</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
         rows.map(m => `<tr class="row ${m.on ? '' : 'off'} ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
           <td>${nm(m.n)}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
           <td>${m.t.join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? m.at + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
-          <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table>`;
+          <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table></div>${recs}</div>`;
     },
     Teams() {
       const who = byName(S.who); if (S.tsel == null) S.tsel = (TEAMS.find(x => x.lead === S.who) || {}).n || who.t[0] || TEAMS[0].n; const free = members.filter(m => !m.t.length), t = teamOf(S.tsel);
@@ -1310,7 +1326,7 @@ function side() {
       const m = byName(s.n), i = members.indexOf(m), lvl60 = m.l === 60, set = lvl60 ? GEAR60 : GEARLOW;
       // The panel reads like the game's character sheet: who they are at the top, then sections that fold, starting
       // with General for the tiles and facts.
-      const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]], ['Invited by', INVBY[m.n] === 'Founder' ? '<span class="dim">Founder</span>' : nm(INVBY[m.n] || 'Kaelis')],
+      const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', (m.jd || JOINED[i % JOINED.length])], ['Invited by', INVBY[m.n] === 'Founder' ? '<span class="dim">Founder</span>' : nm(INVBY[m.n] || 'Kaelis') + (INVVIA[m.n] ? ` <span class="dim" title="Recommended &middot; invite sent by ${INVVIA[m.n]}">&middot; recommended</span>` : '')],
         ['Discord', m.d ? (m.n === S.who || S.officer || m.ds !== 'officers' ? '@' + m.d : '<span class="dim">Officers only</span>') : '<span class="dim">Not linked</span>'],
         ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Crafts', CSCORE[m.n] ? CSCORE[m.n] + ' confirmed' : '<span class="dim">None yet</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
       // Enchants are only expected at level 60; below that the gear list shows none.
@@ -1589,6 +1605,18 @@ function teamSet() {
 }
 // Only guild officers and the Guild Master make a team. They give it a name, a size and a leader, and the leader
 // takes it from there: raid nights, team officers and every other setting.
+// The recommendation popup: the character's full name, class, level, and whether they want to raid or craft.
+function recForm() {
+  const f = S.rec, ckb = (k, label) => `<div class="srow ckr" data-act="recck" data-arg="${k}"><span>${label}</span><span><span class="cb ${f[k] ? 'on' : ''}"></span></span></div>`;
+  return `<div class="dlg rec"><div class="dlgh">Recommend recruit<button class="icon" data-act="recx" title="Close">&#10005;</button></div><div class="dlgb">`
+    + panel('Character', row('First name', `<input data-rec="first" value="${f.first}" placeholder="Required">`) + row('Last name', `<input data-rec="last" value="${f.last}">`)
+      + row('Class', `<select data-rec="c">${FCLS.map(c => `<option ${f.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)
+      + row('Level', `<select data-rec="l">${Array.from({length: 60}, (_, i) => 60 - i).map(n => `<option ${+f.l === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`))
+    + panel('Interested in', ckb('raid', 'Raiding') + ckb('craft', 'Crafting')
+      + row('Profession', `<select data-rec="prof" ${f.craft ? '' : 'disabled title="Tick Crafting first"'}>${['N/A'].concat(CPROFS).map(o => `<option ${f.prof === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`))
+    + (f.err ? `<p class="bad">First name needed</p>` : '') + `<p class="dim">Officers review &middot; credited to ${S.who} if invited</p>`
+    + `</div><div class="dlgf"><button class="btn" data-act="recx">Cancel</button><button class="btn" data-act="recsend">Send</button></div></div>`;
+}
 function newTeam() {
   const f = S.tnew;
   return `<div class="dlg tset"><div class="dlgh">New team<button class="icon" data-act="tnewx" title="Close">&#10005;</button></div><div class="dlgb">`
@@ -1622,14 +1650,15 @@ function guildSetup() {
 // Every popup window drags by its title bar, like the game's own frames. Each kind of popup remembers where it was
 // left, so closing and reopening it finds it in the same spot.
 const DLGPOS = {};
-const dlgKey = () => S.setup != null ? 'setup' : S.gsetup != null ? 'gsetup' : S.tnew ? 'tnew' : S.tset ? 'tset' : '';
+const dlgKey = () => S.setup != null ? 'setup' : S.gsetup != null ? 'gsetup' : S.rec ? 'rec' : S.tnew ? 'tnew' : S.tset ? 'tset' : '';
 function modal() {
   modalBody(); const d = $('#modal .dlg'), p = DLGPOS[dlgKey()];
   if (d && p) { d.style.position = 'absolute'; d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; }
 }
 function modalBody() {
   const el = $('#modal'), st = S.setup;
-  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew || S.gsetup != null);
+  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew || S.gsetup != null || !!S.rec);
+  if (S.rec && st == null) { el.innerHTML = recForm(); return; }
   if (S.gsetup != null && st == null) { el.innerHTML = guildSetup(); return; }
   if (S.tnew && st == null) { el.innerHTML = newTeam(); return; }
   if (S.tset && st == null) { el.innerHTML = teamSet(); return; }
@@ -1694,6 +1723,7 @@ document.addEventListener('mousedown', ev => {
   const box = el.parentElement.getBoundingClientRect();
   const set = e => { let v;
     if (k === 'side') { v = Math.round(Math.max(260, Math.min(520, r.width - (e.clientX - x0)))); el.style.width = v + 'px'; }
+    else if (k === 'recs') { const lim = el.parentElement.getBoundingClientRect().height - 120; v = Math.round(Math.max(60, Math.min(lim, r.height - (e.clientY - y0)))); el.style.height = v + 'px'; }
     else if (k === 'creq') { v = Math.round(Math.max(260, Math.min(560, r.width - (e.clientX - x0)))); el.style.flexBasis = v + 'px'; }
     else if (k === 'tsplit') { v = Math.round(Math.max(25, Math.min(75, (e.clientX - box.left) / box.width * 100))); el.style.flexBasis = v + '%'; }
     else { v = Math.round(Math.max(60, Math.min(r.height + room, r.height + e.clientY - y0))); el.style.height = v + 'px'; }
@@ -1849,6 +1879,18 @@ document.addEventListener('click', ev => {
   else if (a === 'tunreq') { S.req[S.tsel] = S.req[S.tsel].filter(n => n !== S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; request withdrawn`); }
   else if (a === 'rzreset') PREF.rz = {};
   else if (a === 'prof') S.prof = v;
+  else if (a === 'recnew') S.rec = {first:'', last:'', c:'Warrior', l:60, raid:false, craft:false, prof:'N/A'};
+  else if (a === 'recx') S.rec = null;
+  else if (a === 'recck') { S.rec[v] = !S.rec[v]; if (v === 'craft' && !S.rec.craft) S.rec.prof = 'N/A'; }
+  else if (a === 'recsend') { const f = S.rec; if (!f.first.trim()) f.err = true;
+    else { REC.push({id:Date.now(), first:f.first.trim(), last:f.last.trim(), c:f.c, l:+f.l, raid:f.raid, craft:f.craft, prof:f.prof, by:S.who, when:'Dec 5'});
+      GL.unshift(['Dec 5', 'guild', `${f.first.trim()} ${f.last.trim()} &middot; recommended by ${S.who}`]); S.rec = null; S.pending++; } }
+  else if (a === 'recno' || a === 'recinv') { const r = REC.find(x => x.id === +v); REC.splice(REC.indexOf(r), 1);
+    if (a === 'recno') GL.unshift(['Dec 5', 'guild', `${r.first} ${r.last} &middot; recommendation by ${r.by} declined &middot; by ${S.who}`]);
+    else { const n = r.first; members.push({n, c:r.c, r:'Trial', l:r.l, il:r.l === 60 ? 58 : Math.max(5, r.l - 5), p:r.craft && r.prof !== 'N/A' ? r.prof : '', t:[], at:0, d:null, g:0, on:0, last:'Just invited', jd:'Dec 5, 2026'});
+      LASTN[n] = r.last; INVBY[n] = r.by; INVVIA[n] = S.who; ROLE[n] = RK[CLROLES[r.c].includes('Damage') ? 'Damage' : CLROLES[r.c][0]];
+      GL.unshift(['Dec 5', 'guild', `${n} ${r.last} &middot; joined as trial &middot; invited by ${r.by} &middot; sent by ${S.who}`]); }
+    S.pending++; }
   else if (a === 'creqnew') S.crf = {q:v || '', item:v || null, note:'', mats:'Mine'};
   else if (a === 'crx') S.crf = null;
   else if (a === 'crpick') { S.crf.item = v || null; if (!v) S.crf.q = ''; }
@@ -1886,7 +1928,7 @@ document.addEventListener('mouseover', ev => {
   // Hovering a Roster row shows the member the way the game's unit tooltip does, with guild facts under it.
   if (tr) { const m = byName(tr.dataset.arg), r = tr.cells[0].getBoundingClientRect(), i = members.indexOf(m);
     tip.innerHTML = `<div style="color:${CC[m.c]}">${NICK[m.n] ? `"${NICK[m.n]}" <span class="dim">${fullName(m.n)}</span>` : fullName(m.n)}</div><div class="w">&lt;${$('#guild').textContent}&gt; ${m.r}</div><div class="w">Level ${m.l} ${m.c}</div><div class="tsep"></div>
-      <div class="g">Att. Score: <span class="w">${m.t.length ? m.at + '%' : '&ndash;'}</span></div><div class="g">iLvl: <span class="w">${m.il}</span></div><div class="g">Joined: <span class="w">${JOINED[i % JOINED.length]}</span></div>`;
+      <div class="g">Att. Score: <span class="w">${m.t.length ? m.at + '%' : '&ndash;'}</span></div><div class="g">iLvl: <span class="w">${m.il}</span></div><div class="g">Joined: <span class="w">${(m.jd || JOINED[i % JOINED.length])}</span></div>`;
     placeTip(tip, r); return; }
   const en = !e && ev.target.closest('.gr[data-slot] .ench'), it2 = en && en.closest('.gr').querySelector('[data-item]');
   if (!e && !it2) { tip.style.display = 'none'; return; }
@@ -1906,6 +1948,7 @@ document.addEventListener('input', ev => {
   if (tg.dataset.rng) { PREF[tg.dataset.rng] = tg.value; tg.nextElementSibling.textContent = tg.value + '%'; applyLook(); return; }
   if (tg.dataset.cch) { S.cch[+tg.dataset.cch] = tg.value; return; }
   if (tg.dataset.crn) { S.crf.note = tg.value; return; }
+  if (tg.dataset.rec) { S.rec[tg.dataset.rec] = tg.value; return; }
   if (tg.dataset.crq) { S.crf.q = tg.value; main(); const i = $('#main [data-crq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (tg.dataset.wm) { S.welcomeMsg = tg.value; return; }
   if (tg.dataset.af === 'note') { S.af.note = tg.value; return; }
@@ -1989,6 +2032,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.dtag) { S.dnew = t.value.trim(); return; }
   if (t.dataset.os) { const n = t.dataset.os; OSR[n] = t.value; if (n !== S.who) GL.unshift(['Dec 5', 'rank', `${n} &middot; off spec ${t.value} &middot; by ${S.who}`]); S.pending++; render(); return; }
   if (t.dataset.crm) { S.crf.mats = t.value; return; }
+  if (t.dataset.rec) { S.rec[t.dataset.rec] = t.value; return; }
   if (t.dataset.nick) { const n = t.dataset.nick; if (t.value.trim()) NICK[n] = t.value.trim(); else delete NICK[n]; GL.unshift(['Dec 5', 'rank', `${n} &middot; nickname ${t.value.trim() || 'cleared'} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.pmain) { S.pmain[S.who] = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }

@@ -520,6 +520,14 @@ nights with the mark for each, and their absences. Clicking the same member agai
 closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed,
 and who invited the member, which GHOST reads from the game's message when someone joins.
 
+A member who is not an officer can suggest someone for the guild with Recommend recruit on the Roster. The popup
+asks for the character's first and last name, class and level, and has checkboxes for whether they are interested
+in raiding and in crafting; ticking crafting enables a profession dropdown that otherwise reads N/A. When
+recommendations are waiting, officers see a Recommendations section under the Roster list, which scrolls and
+resizes like any other section, with Invite and Decline on each. A player invited this way counts as invited by
+the member who recommended them, and their panel's Invited by line says so, with the officer who sent the invite
+in its tooltip. Each step goes into the guild log.
+
 Characters on Forever have a first and a last name, and GHOST shows both wherever it names a member in full.
 An officer can give a member a nickname in the member panel, which then shows in quotes in place of the full
 name, with the full name under it, and the change goes into the guild log.
