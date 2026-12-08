@@ -93,6 +93,26 @@ describe("Core", function()
             assert.are.equal("Test Guild-ArgentDawn", c.ns:GuildKey())
         end)
 
+        it("finds the realm through GetRealmName when GetNormalizedRealmName gives nothing", function()
+            local c = helpers.coreClient({
+                realm = "Argent Dawn",
+                globals = {
+                    GetNormalizedRealmName = function() return nil end,
+                    UnitFullName = function() return "Tester", nil end,
+                },
+            })
+            assert.are.equal("ArgentDawn", c.ns:Realm())
+            assert.are.equal("Test Guild-ArgentDawn", c.ns:GuildKey())
+        end)
+
+        it("folds data saved under an empty realm into the guild's real table", function()
+            local c = helpers.coreClient()
+            c.ns.db.guilds["Test Guild-"] = { reports = { ["A-B"] = { key = "A-B" } }, members = {} }
+            local t = c.ns:GuildData()
+            assert.are.same({ key = "A-B" }, t.reports["A-B"])
+            assert.is_nil(c.ns.db.guilds["Test Guild-"])
+        end)
+
         it("makes the guild's table once and hands back the same one", function()
             local c = helpers.coreClient()
             local t = c.ns:GuildData()

@@ -166,7 +166,7 @@ end
 
 local function readIdentity()
     local name, realm = UnitFullName("player")
-    realm = realm or GetNormalizedRealmName()
+    realm = realm or ns:Realm()
     local _, class = UnitClass("player")
     local level = UnitLevel("player")
     return name, realm, class, level

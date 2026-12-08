@@ -20,7 +20,7 @@ local COLUMNS = {
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
     { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
-    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 64,  center = true },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
 }
 

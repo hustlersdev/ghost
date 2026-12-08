@@ -534,7 +534,7 @@ function Roster:Scan()
     if not guild then return end
     local total = GetNumGuildMembers()
     if type(total) ~= "number" or total == 0 then return end
-    local realm = GetNormalizedRealmName()
+    local realm = ns:Realm()
     local officer = self:IsOfficer()
     local rows, newLive = {}, {}
     for i = 1, total do

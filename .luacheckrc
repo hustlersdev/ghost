@@ -48,7 +48,7 @@ local wow_read_globals = {
     "C_ChatInfo", "IsEncounterInProgress",
 
     -- The player and their character
-    "UnitFullName", "UnitClass", "UnitLevel", "GetNormalizedRealmName",
+    "UnitFullName", "UnitClass", "UnitLevel", "GetNormalizedRealmName", "GetRealmName",
     "GetInventoryItemLink", "GetAverageItemLevel", "GetDetailedItemLevelInfo", "C_Item",
     "GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo",
 

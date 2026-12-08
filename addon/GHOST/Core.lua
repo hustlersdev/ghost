@@ -112,22 +112,60 @@ local function initSaved()
     ns.char = GHOSTCharDB
 end
 
+-- Forever's GetNormalizedRealmName returned nothing at login in the owner's first test, which left every
+-- roster name without a realm, so the realm is taken from whichever of the game's three sources answers first.
+-- It is cached once found, and nil means none has answered yet.
+local realmCache
+function ns:Realm()
+    if realmCache then return realmCache end
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName()
+    if type(realm) ~= "string" or realm == "" then
+        realm = select(2, UnitFullName("player"))
+    end
+    if (type(realm) ~= "string" or realm == "") and GetRealmName then
+        realm = (GetRealmName() or ""):gsub("[%s%-]", "")
+    end
+    if type(realm) == "string" and realm ~= "" then
+        realmCache = realm
+        return realm
+    end
+    return nil
+end
+
 -- A guild is keyed by its name and the realm of the player who sees it, because two guilds on different
--- realms may share a name. It returns nil outside a guild and before the game has sent the guild's name.
+-- realms may share a name. It returns nil outside a guild and until the game has sent the guild's name and
+-- the realm.
 function ns:GuildKey()
     if not IsInGuild() then return nil end
     local guild = GetGuildInfo("player")
-    if not guild then return nil end
-    return guild .. "-" .. (GetNormalizedRealmName() or "")
+    local realm = self:Realm()
+    if not guild or not realm then return nil end
+    return guild .. "-" .. realm
 end
 
--- The guild's table is made the first time it is asked for, so modules never test for it first.
+-- The guild's table is made the first time it is asked for, so modules never test for it first. Version
+-- 0.1.0-alpha.1 saved some data under the guild's name with an empty realm, and that table is folded into the
+-- right one the first time it is found.
 function ns:GuildData()
     local key = self:GuildKey()
     if not key then return nil end
     local guilds = self.db.guilds
-    guilds[key] = guilds[key] or {}
-    return guilds[key]
+    local guild = guilds[key] or {}
+    guilds[key] = guild
+    local old = guilds[(GetGuildInfo("player")) .. "-"]
+    if old and old ~= guild then
+        for field, value in pairs(old) do
+            if type(value) == "table" and type(guild[field]) == "table" then
+                for k, v in pairs(value) do
+                    if guild[field][k] == nil then guild[field][k] = v end
+                end
+            elseif guild[field] == nil then
+                guild[field] = value
+            end
+        end
+        guilds[(GetGuildInfo("player")) .. "-"] = nil
+    end
+    return guild
 end
 
 ------------------------------------------------------------------------------------------------------------

@@ -180,7 +180,7 @@ function Comm:PlayerKey()
     if not playerKey then
         local name, realm = UnitFullName("player")
         if name and not isSecret(name) then
-            playerKey = fullName(name, realm or GetNormalizedRealmName())
+            playerKey = fullName(name, realm or ns:Realm())
         end
     end
     return playerKey
@@ -189,7 +189,7 @@ end
 -- The handler is split from the AceComm callback so that the harness can feed it messages directly.
 function Comm:Receive(text, channel, sender)
     if isSecret(text) or isSecret(sender) or isSecret(channel) then return end
-    sender = fullName(sender, GetNormalizedRealmName and GetNormalizedRealmName())
+    sender = fullName(sender, ns:Realm())
     if not sender or sender == self:PlayerKey() then return end
 
     local ok, envelope = ns.Codec.Decode(text)
