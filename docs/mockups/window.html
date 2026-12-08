@@ -224,7 +224,16 @@ body[data-cb=on]{--good:#56b4e9;--bad:#e69f00;--warn:#cc79a7}
 .dt.d-bad{border-radius:1px!important}
 td.n,th.n{text-align:right;padding-right:14px}
 .btn.neg{background:linear-gradient(180deg,#3a2a24,#211814);color:#e0a090;box-shadow:inset 0 0 0 1px rgba(224,160,144,.25)}
-main.fill{background:repeating-linear-gradient(180deg,transparent 0 30px,var(--stripe) 30px 60px)}
+main.fill{background:repeating-linear-gradient(180deg,transparent 0 32px,var(--stripe) 32px 64px) 0 29px/100% 64px repeat-y}
+main.fill td{height:32px;padding-top:0;padding-bottom:0}main.fill th{height:29px}
+.ii{display:inline-block;width:18px;height:18px;margin-right:6px;vertical-align:-4px;border:1px solid;box-shadow:inset 0 0 0 1px #000;background:radial-gradient(circle at 35% 30%,#7a6a4a,#2a2218 55%,#0d0a07)}
+.gr .ii,.gr2 .ii{width:15px;height:15px;vertical-align:-3px}
+.it{cursor:default}
+.coin{display:inline-flex;align-items:center;gap:2px;color:var(--text)}
+.coin i{display:inline-block;width:10px;height:10px;margin:0 6px 0 2px;border-radius:50%;border:1px solid #000}
+.cg{background:radial-gradient(circle at 35% 35%,#fff3a0,#d4a017)}.cs{background:radial-gradient(circle at 35% 35%,#fff,#9a9aa6)}.cc{background:radial-gradient(circle at 35% 35%,#ffc890,#a0582a)}
+#tip{position:fixed;z-index:50;display:none;max-width:280px;padding:7px 10px;pointer-events:none;background:rgba(9,10,20,.94);border:1px solid #9a9a9a;border-radius:4px;box-shadow:0 0 0 1px #000;font-size:calc(13px * var(--ts));line-height:1.4}
+#tip .w{color:#fff}#tip .g{color:var(--gold)}
 .ri{flex:none;vertical-align:-2px;margin-right:4px}
 .icon.ghost{width:18px;height:18px;font-size:10px;color:var(--dim);background:none;border-color:transparent;box-shadow:none}
 .icon.ghost:hover{color:var(--text);background:var(--hov);border-color:#000;filter:none}
@@ -293,10 +302,13 @@ table.soft tr td{border-bottom:1px solid rgba(255,255,255,.05)}
   </footer>
 </div>
 <nav id="nav"></nav>
-<div id="pins"></div>
+<div id="pins"></div><div id="tip"></div>
 <script>
 const $ = s => document.querySelector(s);
 const CC = {Warrior:'#C69B6D',Paladin:'#F48CBA',Hunter:'#AAD372',Rogue:'#FFF468',Priest:'#FFFFFF',Shaman:'#3d8bff',Mage:'#3FC7EB',Warlock:'#8788EE',Druid:'#FF7C0A'};
+// An item shows a small icon framed in its quality colour, and hovering it opens a tooltip shaped like the game's own.
+const it = (name, q, extra) => `<span class="it" data-item="${name}|${q}|${extra || ''}" style="color:${QC[q]}"><i class="ii" style="border-color:${QC[q]}"></i>${name}</span>`;
+const coins = (g, sv, c) => `<span class="coin">${g.toLocaleString()}<i class="cg"></i>${sv}<i class="cs"></i>${c}<i class="cc"></i></span>`;
 const BQ = {'Flask of the Titans':'common','Onyxia Scale Cloak':'epic','Arcanite Bar':'uncommon','Black Lotus':'uncommon','Elementium Ore':'rare','Greater Fire Protection Potion':'common','Runecloth':'common','Major Mana Potion':'common'};
 const QC = {epic:'#a335ee',rare:'#3d8bff',legendary:'#ff8000',uncommon:'#1eff00',common:'#ffffff'};
 const AC = {Going:'good',Present:'good',Late:'gold','Known Out':'dim',Absent:'bad','Not going':'dim', Bench:'dim'};
@@ -452,7 +464,7 @@ const WIDGETS = {
   loot:{n:'Last loot', d:'Recent drops', b:() => loot.slice(0, 3).map(l => `<div class="wr"><span style="color:${QC[l[2]]}">${l[1]}</span><span class="dim">${l[3]}</span></div>`).join('')},
   att:{n:'Attendance', d:'Own record', b:() => `<div class="wr"><span>Last 8 raids</span><span class="good">7/8</span></div><div class="wr"><span class="dim">Points</span><span style="color:#fff">${pts(byName(S.who))}</span></div>`},
   feed:{n:'Guild feed', d:'Joins, promotions', b:() => glog().slice(0, 3).map(x => `<div class="dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px">${x[3]}</div>`).join('')},
-  bank:{n:'Guild bank', d:'Gold, flasks', b:() => `<div class="wr"><span>Gold</span><span class="gold">4,210</span></div><div class="wr"><span class="dim">Flasks</span><span>20</span></div>`},
+  bank:{n:'Guild bank', d:'Gold, flasks', b:() => `<div class="wr"><span>Gold</span>${coins(4210, 37, 15)}</div><div class="wr"><span class="dim">Flasks</span><span>20</span></div>`},
 };
 Object.assign(S, {wdg:{next:{op:1}, counts:{op:1}}, wMove:false});
 function pins() {
@@ -559,7 +571,7 @@ function toolbar() {
     Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Known Out<i class="dt d-none"></i>Not signed up</span><span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
     Loot: () => search('Search items or players') + `<select><option>All raids</option><option>Molten Core</option><option>Blackwing Lair</option></select><span class="sp"></span><span class="dim">Rule &middot; ${S.lr}</span>` + ofc('Loot rules', 'side', 'lootrules'),
     Crafting: () => search('Search recipes') + `<select><option>All professions</option><option>Alchemy</option><option>Blacksmithing</option><option>Tailoring</option></select>`,
-    Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 4,210 gold &middot; 12 free slots</span>`,
+    Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
     Settings: () => `<b style="min-width:0;font-size:calc(16px * var(--ts))">Settings</b><span class="dim">${S.who} &middot; all characters</span><span class="sp"></span><button class="btn" data-act="setup">Setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
@@ -641,7 +653,7 @@ function main() {
     Loot() {
       const o = S.side ? ' style="display:none"' : '';
       return `<table><tr><th>Date</th><th>Item</th><th>Received</th><th>Reason</th><th>Boss</th><th${o}>Raid</th></tr>` + loot.filter(l => hit(l[1], l[3], l[4], l[6])).map(l =>
-        `<tr class="row ${S.side && S.side.k === 'lootwho' && S.side.n === l[3] ? 'sel' : ''}" data-act="lootwho" data-arg="${l[3]}"><td class="dim">${l[0]}</td><td style="color:${QC[l[2]]}">${l[1]}</td><td>${nm(l[3])}</td><td class="${l[6] === 'Disenchanted' ? 'dim' : ''}">${l[6]}</td><td>${l[4]}</td><td${o} class="dim">${l[5]}</td></tr>`).join('') + `</table>`;
+        `<tr class="row ${S.side && S.side.k === 'lootwho' && S.side.n === l[3] ? 'sel' : ''}" data-act="lootwho" data-arg="${l[3]}"><td class="dim">${l[0]}</td><td>${it(l[1], l[2], l[4] + ' &middot; ' + l[5])}</td><td>${nm(l[3])}</td><td class="${l[6] === 'Disenchanted' ? 'dim' : ''}">${l[6]}</td><td>${l[4]}</td><td${o} class="dim">${l[5]}</td></tr>`).join('') + `</table>`;
     },
     Crafting() {
       return `<table><tr><th>Recipe</th><th>Profession</th><th>Crafters &middot; online first &middot; click to whisper</th></tr>` + (recipes.filter(r => hit(r[0], r[1])).length ? '' : '<tr><td colspan="3" class="dim">No matches</td></tr>') + recipes.filter(r => hit(r[0], r[1])).map(r => {
@@ -650,7 +662,7 @@ function main() {
     },
     Bank() {
       return `<table><tr><th>Item</th><th class="n">Count</th><th>Kind</th><th>Bank tab</th></tr>` + bank.filter(b => hit(b[0], b[2])).map(b =>
-        `<tr><td style="color:${QC[BQ[b[0]] || 'common']}">${b[0]}</td><td class="n">${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td></tr>`).join('') + `</table>`;
+        `<tr><td>${it(b[0], BQ[b[0]] || 'common', b[2] + ' &middot; tab ' + b[3])}</td><td class="n">${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td></tr>`).join('') + `</table>`;
     },
     Officers() {
       const cats = ['Guild log','Trials','Recruitment','Applicants'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
@@ -743,6 +755,7 @@ function main() {
     },
   };
   $('#main').innerHTML = M[S.page]();
+  $('#main').className = ['Roster','Loot','Crafting','Bank'].includes(S.page) ? 'fill' : '';
 }
 function side() {
   const el = $('#side'), s = S.side;
@@ -756,7 +769,7 @@ function side() {
       const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]],
         ['Discord', m.d ? (m.n === S.who || S.officer || m.ds !== 'officers' ? '@' + m.d : '<span class="dim">Shown to officers only</span>') : '<span class="dim">Not linked</span>'],
         ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
-      const gear = set.map((g, k) => `<div class="gr"><span class="dim">${g[0]}</span><span style="color:${QC[g[2]]}">${g[1]}</span><span class="dim">${Math.max(1, g[3] - (lvl60 ? (74 - m.il) : (58 - m.l) * 2) + (k % 3) - 1)}</span></div>`).join('');
+      const gear = set.map((g, k) => `<div class="gr"><span class="dim">${g[0]}</span><span>${it(g[1], g[2], g[0])}</span><span class="dim">${Math.max(1, g[3] - (lvl60 ? (74 - m.il) : (58 - m.l) * 2) + (k % 3) - 1)}</span></div>`).join('');
       const profs = m.p.split(', ').map((p, k) => `<div class="gr2"><span>${p}</span><span class="dim">${lvl60 ? 300 - k * 15 : 150 + k * 40} / 300</span></div>`).join('');
       const nights = EVENTS.filter(e => e.team && m.t.includes(e.team) && e.d < TODAY).sort(byWhen).reverse().slice(0, 5);
       const att = nights.map((e, k) => { const a = answerOf(e, m, i); return `<div class="gr2"><span>${dname(e.d)}<span class="dim"> &middot; ${e.raid}</span></span><span class="${AC[a]}">${a}</span></div>`; }).join('')
@@ -768,7 +781,7 @@ function side() {
         <div class="facts">${kv.map(r => `<div class="lr"><span class="dim">${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>
         ${sec('Gear', 'item level ' + m.il, `<div class="gl">${gear}</div>`)}
         ${sec('Professions', '', profs)}
-        ${(l => l.length ? sec('Loot', l.length, l.map(x => `<div class="gr2"><span style="color:${QC[x[2]]}">${x[1]}</span><span class="dim">${x[0]}</span></div>`).join('')) : '')(loot.filter(x => x[3] === m.n))}
+        ${(l => l.length ? sec('Loot', l.length, l.map(x => `<div class="gr2"><span>${it(x[1], x[2], x[4])}</span><span class="dim">${x[0]}</span></div>`).join('')) : '')(loot.filter(x => x[3] === m.n))}
         ${m.t.length ? sec('Attendance', `${m.at}% &middot; ${pts(m)} points`, att) +
           sec('Absences', 2, `<div class="gr2"><span>Thu, Dec 10 <span class="dim">&middot; "Work trip"</span></span><span class="${AC['Known Out']}">Known Out</span></div><div class="gr2"><span>Tue, Nov 24 <span class="dim">&middot; "Kid's recital"</span></span><span class="gold">Late</span></div>`) : ''}
         ${S.officer ? sec('Officer', '', `<textarea placeholder="Officer note"></textarea>
@@ -813,7 +826,7 @@ function side() {
           `<div class="row2">${isPast ? `<button class="btn ofc sm">Fix attendance</button>` : `<button class="btn ofc sm" title="Raid invites to Going &middot; whisper missing">Invite Going</button><button class="btn ofc sm">Move night</button><button class="btn ofc sm neg">Cancel night</button>`}</div>`;
       return `${X}${s.auto ? `<p class="dim" style="margin:0 0 2px">Next raid</p>` : ''}<h2>${e.raid}</h2>
         <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Open to the guild${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player`}</p>
-        ${e.note ? `<p>${e.note}</p>` : ''}${me}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(S.officer ? 'Officer' : 'Leader', '', offc) : ''}`;
+        ${e.note ? `<p>${e.note}</p>` : ''}${me}${S.lr === 'Soft reserve' && mine && !open && !isPast ? sec('Reserve', 'locks 8:00 PM', `<div class="row2"><select style="flex:1"><option>None</option>${loot.filter(x => x[5] === e.raid).map(x => `<option>${x[1]}</option>`).join('')}</select></div>`) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(S.officer ? 'Officer' : 'Leader', '', offc) : ''}`;
     },
     day() {
       const list = evsOn(s.d).filter(shown);
@@ -901,7 +914,7 @@ function applyLook() {
   const w = $('.win'); w.style.zoom = parseInt(PREF.uiScale) / 100; w.style.opacity = parseInt(PREF.winAlpha) / 100;
 }
 function render() {
-  applyLook();
+  applyLook(); $('#tip').style.display = 'none';
   if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', id:nextRaid(), auto:true};
   const f = $('#fold');
   f.style.display = S.page === 'Calendar' ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;' : '&rsaquo;'; f.title = S.fold ? 'Show panel' : 'Hide panel';
@@ -989,6 +1002,13 @@ document.addEventListener('click', ev => {
   else if (a === 'acc') document.documentElement.style.setProperty('--acc', v);
   else return;
   render();
+});
+document.addEventListener('mouseover', ev => {
+  const e = ev.target.closest('[data-item]'), tip = $('#tip');
+  if (!e) { tip.style.display = 'none'; return; }
+  const [n, q, x] = e.dataset.item.split('|'), r = e.getBoundingClientRect();
+  tip.innerHTML = `<div style="color:${QC[q]}">${n}</div><div class="w">${q === 'epic' || q === 'rare' ? 'Binds when picked up' : 'Binds when equipped'}</div>${x ? `<div class="g">${x}</div>` : ''}`;
+  tip.style.display = 'block'; tip.style.left = (r.right + 8) + 'px'; tip.style.top = r.top + 'px';
 });
 // Escape backs out one step at a time: the setup dialog, then a pending confirmation, then an open form, then the side panel.
 document.addEventListener('keydown', ev => {
