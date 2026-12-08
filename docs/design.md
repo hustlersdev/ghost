@@ -918,7 +918,8 @@ current roll with whose turn it is, the history of the game and the group chat.
 
 A lobby is one of two kinds, chosen when it opens. In a pot game the host sets the minimum buy-in, and every
 player commits by trading that much gold to the host, and the game cannot start until everyone in the lobby has
-bought in. Before the start, any player can raise above the highest amount paid so far, either with the Raise
+bought in. Raising is only allowed before the start, and once the first roll is made the pots are fixed. Before
+then any player can raise above the highest amount paid so far, either with the Raise
 button or simply by trading the host more than the buy-in. A raise opens a further pot on top of the first, GHOST
 announces the new side pot in group chat with what the others need to call, and each of the other players either
 calls it, trading the difference to the host, or stays at what they paid. All the gold sits with the host whatever the pots. A pot holds what each player paid between its level and
@@ -953,7 +954,14 @@ either early or after the game, which announces that the game is over and the lo
 the host still holds other players' gold posts in guild chat how much each of them is owed, so the debt stays on
 record after the group breaks up, and a host outside a guild posts it in group chat instead. The closed lobby
 stays in the list showing the gold still owed until the host has traded every amount back, and GHOST announces
-when the refunds are done. A player who has bought in leaves only through the host.
+when the refunds are done.
+
+A buy-in is committed for the whole game. A player who has bought in cannot leave the lobby, and the only way to
+get the gold back is to win it. The host removing a player or closing the lobby early are the only times gold goes
+back without a win, because those are the host's decisions and not the player's.
+
+A host who cannot cover the minimum buy-in when opening a lobby can still open it. GHOST announces the shortfall,
+and the lobby waits until the host has the gold.
 
 ## Discord
 

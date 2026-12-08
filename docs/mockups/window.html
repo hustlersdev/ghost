@@ -944,7 +944,7 @@ function drBody(small) {
       : host ? `<button class="btn" data-act="drgo" data-arg="${L.id}" ${(pot && G) || (ready > 1 && (!pot || ready === L.players.length)) ? '' : `disabled title="${pot ? 'Everyone bought in' : '2 players'}"`}>${G ? (pot ? 'New round' : 'Play again') : 'Start'}</button>`
         + (L.type === '1v1' ? '' : `<button class="btn" data-act="drlock" data-arg="${L.id}" title="${L.lock ? 'Open to joins' : 'No new players &middot; watching open'}">${L.lock ? 'Unlock' : 'Lock'}</button>`)
         + `<button class="btn neg" data-act="drclose" data-arg="${L.id}">${G && G.win ? 'Close' : 'Close early'}</button>`
-      : inL ? (my ? '' : `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>`)
+      : inL ? (my ? `<span class="dim" title="Buy-in back only by winning">Bought in &middot; no leaving</span>` : `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>`)
       : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine || L.lock ? `disabled title="${L.lock ? 'Locked' : 'Playing in #' + mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
     cur = sec(`Lobby #${L.id}`, `${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : 'Pot &middot; min ' + L.bet + 'g'} &middot; 1&ndash;${L.start.toLocaleString()}${L.lock ? ' &middot; locked' : ''}${host && L.buy[S.who] === undefined && L.bet > DR.gold ? ' &middot; <span class="bad">host short</span>' : ''}`, ppl + potl + buy + owed + (ctl ? `<div class="row2">${ctl}</div>` : ''));
     if (G) { const up = G.win ? null : G.alive[(G.s + G.k) % G.alive.length], pay = drPay(L);
