@@ -131,15 +131,24 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Officers | Hidden from members | Guild log, trials, recruitment message, applicants |
 
 Settings opens from a button at the bottom of the window and fills the window the way a page does, with its
-categories listed down the left: General, Appearance, Widgets, Privacy, Key bindings and Discord, plus Guild and
+categories listed down the left: Profile, General, Appearance, Widgets, Privacy and Key bindings, plus Guild and
 Permissions for officers. Each category groups its options into small panels side by side, in the manner of the game's own
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
-The General category's Character panel holds the character's role and main spec, and whether it is the player's
-main or an alt. Tagging a character as an alt adds an "Alt of" dropdown to pick its main, and the first-launch
-dialog asks the same thing. An alt's attendance and loot then show with its main's on the Roster and in the
-player panel, and officers see the link even when the player keeps their alts private.
+The General category's Character panel holds the character's role and main spec.
+
+A player's profile belongs to the player rather than to one character. GHOST adds each character to it the first
+time that character logs in with GHOST, with its class, level and professions, because an addon can only see the
+character that is logged in and remembers the rest in its account-wide saved data. The Profile category lists
+those characters, lets the player pick which one is their main, holds their Discord name and lists the times
+they have marked themselves away. The profile syncs to the guild, so an alt's attendance and loot show with its
+main's on the Roster and in the player panel, and officers see the link even when the player keeps their alts
+private.
+
+The Discord name is typed in, on the Profile or at first launch, and Link sends it to the bot, which DMs that
+Discord account to confirm before the link counts; until then the status reads "Confirm in DM". The player can
+change the name the same way or remove it, which unlinks them.
 
 Guilds split officer work differently, so the Guild Master names the guild's officer roles in the Guild category
 rather than GHOST assuming one kind of officer. A role is a name and the officer who holds it, such as a raid lead,
@@ -158,8 +167,8 @@ the game, the table locks until they confirm how the new ranks map.
 ### The first launch
 
 The first time a player opens GHOST, a small setup dialog sits over the window and asks four things. The first is
-whether to link their Discord account and who may see their Discord name: everyone in the guild, officers only, or
-nobody, in which case GHOST never links it. The second is the character's role, main spec and whether it is a main or an alt, and what they share with the guild,
+their Discord name, which they type in and confirm by DM, and who may see it: everyone in the guild, officers only,
+or nobody, in which case GHOST never links it. The second is the character's role, main spec and whether it is a main or an alt, and what they share with the guild,
 which is their gear, their professions, which characters are their alts and whether guildmates see where they are on
 the map. The third is the look: the window style, the font and the background opacity, where a player who runs
 EllesmereUI is offered its style first. The fourth covers reminders before their raids, a summary in
@@ -272,7 +281,10 @@ Active on one team and Reserve on another. Changing it is recorded in the team's
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
 can still cancel or move a single night.
 
-Officers and team leaders add anything else with the New event button, a leader only for their own team, such as a guild meeting or an extra dungeon run. A one-off
+Only the Guild Master, the officer roles and team leaders can create events, and the Permissions table shows that
+row locked. They add anything beyond raid nights with the New event button, such as a guild meeting or an extra
+dungeon run. A guild event needs no team: a team leader can make one for the whole guild as easily as for their
+own team, and can attach only their own teams. A one-off
 event is either open to the whole guild, where members sign up if they want to go and it can have a spot limit, or
 belongs to one team, whose members start out going as they do on a raid night. A day can hold several events.
 
@@ -285,12 +297,23 @@ beside it step one month at a time. Each event is a single line: a dot for the p
 hour, and the short name raiders use, such as MC, BWL, ZG or Ony, with the full name, time and team in the
 tooltip. Months ahead show each team's weekly raid nights.
 
+### Away schedules
+
+Anyone can share when they are away, from the Away button on the Calendar or the Profile. An away entry has a
+start and end date, an optional note, and who may read the note: the whole guild, or officers only. It can repeat
+weekly or every other week on chosen weekdays until its end date, the way a calendar invite repeats, so someone
+who works Monday and Wednesday nights says so once. A box that starts ticked also posts Absent for the player's
+own raid nights inside the stretch, with the note as the reason.
+
+Away people show at the bottom of each day they cover, under that day's events: one person reads as their name
+and "away", and two or more read as a count, such as "3 unavailable". Clicking it opens the side panel with the
+day's list, each person's dates or repeat, and the note where the reader may see it.
+
 ### Answers and absences
 
 Before a raid, a member's answer is Going, Late or Absent. Everyone on a team starts as Going for that team's
 raid nights, so nobody has to answer every week. Absent means the member won't be there and said so ahead of
-time; the owner renamed it from Known Out on 2026-12-08, and what to call a no-show after the raid, which used to be
-Absent, is still open. The answer is the same whether it is given in the addon or with a button in Discord.
+time; the owner renamed it from Known Out on 2026-12-08. The answer is the same whether it is given in the addon or with a button in Discord.
 
 The night's side panel shows the three answers as a row of buttons, and the one in force is lit with a check mark,
 so a member can see their answer at a glance. The other two keep the same bevelled button shape, only darker and
@@ -351,11 +374,14 @@ team member, and the nights they fill in count towards their trial.
 ### Attendance
 
 On the night, the addon of an officer in the raid notes who is in the group at the start and as the evening goes
-on. Afterwards each expected member is marked Present if they attended, Late, Known Out if they posted beforehand, or
-Absent if they didn't come and didn't say, and officers can correct any mark. Each member's attendance shows on the Roster.
+on. Afterwards each expected member is marked Present if they attended or Late. A member who didn't come is marked
+Absent, and the absence is excused when they posted it beforehand with a reason and not excused when they never
+said, as the owner decided on 2026-12-08. A team's leader and team officers can switch an absence between
+excused and not excused for their team's nights, and the switch goes into the team log. Officers can correct any
+other mark. Each member's attendance shows on the Roster.
 
 Attendance also earns points, in the way DKP does. The guild sets what a night is worth for each mark, for
-example ten for Present, five for Late, nothing for Known Out and minus five for Absent. Each member's running
+example ten for Present, five for Late, nothing for an excused absence and minus five for one not excused. Each member's running
 total shows on the Roster next to their attendance.
 
 Event times are stored once and shown to each player in their own local time, both in game and in Discord.
@@ -409,10 +435,12 @@ pinned note works in combat, because nothing about it is protected.
 
 A widget is a small read-only panel a player places anywhere on their screen, the way a pinned note is, and each
 one shows a single guild fact. Version one offers the next raid with the player's answer, the counts for the next
-raid night, who is online, the last few items looted, the player's own attendance, a short guild feed drawn from
-the guild log, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on,
+raid night, who is online, the last few items looted, the player's own attendance, a guild feed of members
+joining, promotions and rare or epic loot that guildmates receive, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on,
 moves them all at once, resets their places, and chooses how solid their background is, whether they fade or hide
-in combat, and whether they show only on raid nights. A key binding shows or hides every widget along with the
+in combat, and whether they show only on raid nights. Each widget the player turns on adds its own small panel
+of options below those, such as which teams the next raid comes from, how many rows the loot list keeps and its
+lowest quality, or which kinds of news the feed shows. A key binding shows or hides every widget along with the
 pinned notes.
 
 Widgets never catch the mouse outside move mode and never act, so they stay safe in combat.
@@ -447,7 +475,9 @@ nights with the mark for each, and their absences. Clicking the same member agai
 closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed.
 
 Items everywhere in the window show a small icon framed in their quality colour, and hovering one opens a
-tooltip shaped like the game's own. The player panel on the Roster lists the loot that member has received.
+tooltip shaped like the game's own. The player panel on the Roster lists the loot that member has won, and its
+gear list shows each item's enchant under it in green, with "No enchant" in red on a slot that takes one and has
+none, so a raid leader can spot what is missing before a night.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
 received the item and why, such as "Won with 94" or "Disenchanted", along with the boss, the raid and how many
@@ -593,8 +623,26 @@ GHOST follows what the reference project learned. Positions go out over the guil
 guildmate has a map open and asks for them, so nothing is sent when nobody is looking. Nothing is sent from
 inside an instance, during combat or in PvP, and a player who turns sharing off simply stops answering. OpenMap
 already shares positions between its own users under its own message prefix, and GHOST reads those messages and
-skips drawing a second dot for anyone OpenMap already shows. Whether GHOST should also send in OpenMap's format, so
-that OpenMap users without GHOST see GHOST users, is an open question; the reference project only reads them.
+skips drawing a second dot for anyone OpenMap already shows. GHOST also sends its own positions in OpenMap's
+format, under the same rules, so guildmates who run only OpenMap see GHOST users too; the owner decided this on
+2026-12-08, and it goes further than the reference project, which only reads them.
+
+## Warcraft Logs
+
+The owner wants every raid night logged and the logs easy to find afterwards. Warcraft Logs works from the
+combat log file the game writes while combat logging is on, which its own uploader program sends to the site, so
+GHOST's part is making sure the log is on and pointing people at the result.
+
+On a raid night, when a player in the raid enters a raid instance, the addon turns combat logging on and says so
+in chat, and turns it off when they leave; the guild can switch this off in Settings, Guild. The bot asks the
+Warcraft Logs API for the guild's reports and matches each one to the raid night it covers by date and zone, and
+the past night's side panel then shows the report address in a box the player can copy from, because the game
+cannot open web links. The bot also adds the link to that night's Discord post. A raid night with no report by
+the next morning is flagged to the team leader.
+
+Whether Warcraft Logs accepts logs from WoW: Forever, and which of its sites does, still has to be checked before
+any of this is built. The API needs a free client key, which belongs in the bot's settings file with its other
+secrets.
 
 ## The look
 
@@ -671,9 +719,8 @@ above. These smaller ones remain:
    notes say the server keeps guild chat history, which would let GHOST catch up, but that needs checking in
    game.
 3. Can a full member who isn't on a team ask for a fill-in spot the way a trial can?
-4. After the 2026-12-08 rename, Absent means "said ahead of time" before a raid. What should the post-raid mark for
-   someone who never answered and didn't come be called?
-5. Should GHOST also send its map positions in OpenMap's format, so OpenMap users without GHOST see GHOST users?
-6. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
+4. Does Warcraft Logs accept WoW: Forever logs, and does the client allow an addon to turn combat logging on by
+   itself?
+5. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
    spec session is drawn in the mockup; bidding and voting still need their own flows, and a soft-reserve session
    should show reserves and clashes before the first boss.
