@@ -136,6 +136,11 @@ Permissions for officers. Each category groups its options into small panels sid
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
+The General category's Character panel holds the character's role and main spec, and whether it is the player's
+main or an alt. Tagging a character as an alt adds an "Alt of" dropdown to pick its main, and the first-launch
+dialog asks the same thing. An alt's attendance and loot then show with its main's on the Roster and in the
+player panel, and officers see the link even when the player keeps their alts private.
+
 Permissions is a table of what each guild rank may do, with one row per action and one column per rank, plus a
 column for team leaders that counts only for the leader's own team. Only the Guild Master ticks the boxes, so no
 officer can raise their own permissions, and every change goes into the guild log. The Guild Master can always do
@@ -146,8 +151,8 @@ the game, the table locks until they confirm how the new ranks map.
 
 The first time a player opens GHOST, a small setup dialog sits over the window and asks three things. The first is
 whether to link their Discord account and who may see their Discord name: everyone in the guild, officers only, or
-nobody, in which case GHOST never links it. The second is what they share with the guild, which is their gear,
-their professions and which characters are their alts. The third covers reminders before their raids, a summary in
+nobody, in which case GHOST never links it. The second is the character's role, main spec and whether it is a main or an alt, and what they share with the guild,
+which is their gear, their professions and which characters are their alts. The third covers reminders before their raids, a summary in
 chat at login, and the minimap button. The last step sums up their answers in plain sentences along with their next
 raid, and Settings can run the same setup again at any time. A player can skip it, and GHOST then uses the defaults
 until they change them.
@@ -180,11 +185,16 @@ and the raid it is for. A member can be on more than one team, and their calenda
 they are on.
 
 Teams have a page of their own. Its left side lists the teams with their leader and how many spots each has
-filled, and clicking one shows who is on it and when and where it raids. A member can ask to join a team there or
-leave one they are on, and the same page lists the members who have no team yet.
+filled, and clicking one shows who is on it and when and where it raids. A member can apply to a team there or
+leave one they are on, and the same page lists the members who have no team yet. The Apply or Leave team button
+sits under the banner at the same size as the Team settings button beside it, and a member of the team never
+sees Apply.
 
-Every team has a leader, whom officers choose. The leader adds and removes members, answers requests to join, and
-sees the team's audit log, which records attendance for each night, loot handed out on the team's raids, members
+Every team has a leader, whom officers choose, and the leader can name other members as team officers. The leader
+and team officers run the team's nights: they send invites, are the choices for loot master and run the loot
+session, edit the team's settings and set members' Active, Standby or Reserve status. Only the leader or a guild
+officer names or removes team officers. The leader adds and removes members, answers applications, and sees the
+team's audit log, which records attendance for each night, loot handed out on the team's raids, members
 joining and leaving, and answers posted for its nights. The log can be filtered to one of those, and only the
 leader and officers see it by default. The guild sets that default in Settings, and a leader can open their own
 team's log to the whole team.
@@ -195,9 +205,16 @@ a dark wash, so the text stays readable and GHOST still ships no art of its own.
 name, size, leader, spots filled, attendance and next raid on one line. The sections below it use soft tables
 with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
-A team leader's own controls sit in a Settings section under the schedule, as one column of labelled dropdowns:
-the banner, the team's loot rule, the number of reserves each member gets when that rule is soft reserve, and who
-can read the team's log. Members who don't lead the team never see the section.
+Under the banner, the schedule and requirements sit in the left column and the raid buffs, or the approved
+classes when buff tracking is off, sit in the right one, so the members table starts high on the page. Each
+requirement reads as one line per role, such as "Tanks · 1 of 2".
+
+Everything a team's leadership can change lives in a team settings window, opened by a Team settings button that
+only the leader, the team officers and guild officers see. The window groups its options in panels of labelled
+dropdowns: the team (name, size and leader, which only guild officers change, then the team officers and raid
+nights), loot (the team's rule, and the number of reserves each member gets under soft reserve), requirements
+(role targets and minimum gear), classes (the approved classes and the buff tracking switch), and the page (banner
+and who can read the log). Keeping these out of the page leaves the page for reading.
 
 A leader sets the team's requirements: how many tanks, healers and damage dealers it wants and the lowest gear
 score it accepts. The Requirements section shows each target beside the count of Active members in that role and
@@ -319,8 +336,9 @@ markers and an eraser, with undo and a clear button that asks first.
 
 Every note starts private. Its owner can share it with the guild whenever they like and stop sharing it again, and
 officers can also push a note to a team, which puts it in the list of every member of that team. A pushed note
-never pins itself to anyone's screen; each player decides that for themselves. The page lists the notes pushed to the player's teams, the notes shared with the guild and the player's own
-notes. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
+never pins itself to anyone's screen; each player decides that for themselves. The page lists the notes pushed
+to the player's teams, the notes shared with the guild and the player's own notes, each group under a header bar
+like a side-panel section with its count on the right, so the groups are easy to tell apart. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
 where it can be shown again, and anyone can make a private copy of a shared note to change it.
 
 A shared note updates for everyone each time its owner lifts the pen. Addon messages carry 255 bytes at a time, so
@@ -443,7 +461,9 @@ names its reservers above their rolls, so the loot master knows who may roll bef
 The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
 team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
 deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
-The page's other sections hold trials, the recruitment message and applicants who came in through Discord.
+The page's other sections hold trials, the recruitment message and applicants who came in through Discord. The
+four are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
+have something waiting.
 
 The recruitment message lives on the Officers page beside the trial list. An officer can post the message
 to chosen chat channels, and GHOST reminds them when it is time to post again. The game requires a click from the
