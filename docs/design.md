@@ -65,6 +65,7 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 | Loot | Who got what, when, from which boss, and the guild's loot rule | Choose or build the loot rule |
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
+| Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
 | Recruitment | Hidden from members | Trials, recruitment message, applicants |
 
 Settings is a gear icon in the corner instead of a page of its own.
@@ -102,8 +103,11 @@ can still cancel or move a single night.
 
 Officers add anything else with the New event button, such as a guild meeting or an extra dungeon run. A one-off
 event is either open to the whole guild, where members sign up if they want to go and it can have a spot limit, or
-belongs to one team, whose members start out going as they do on a raid night. A day can hold several events. A
-calendar day shows up to three, and past that it shows two and a link that lists the whole day in the side panel.
+belongs to one team, whose members start out going as they do on a raid night. A day can hold several events.
+
+The month reads like a month view in Outlook. Each event is one line with a dot for the player's own answer, the
+start time and the name, and a day shows up to four before it shows three and a link that lists the whole day in
+the side panel.
 
 ### Answers and absences
 
@@ -139,6 +143,39 @@ example ten for Present, five for Late, nothing for Known Out and minus five for
 total shows on the Roster next to their attendance.
 
 Event times are stored once and shown to each player in their own local time, both in game and in Discord.
+
+## Scratchpad
+
+The Scratchpad is a drawing board that everyone in the guild can use. A note can hold freehand lines in a few
+colours, typed labels placed anywhere, and the game's own raid marker icons, so a raid leader can sketch where
+people stand on a boss and a member can keep a herb route or a list of reminders. The tools are a pen, text, the
+markers and an eraser, with undo and a clear button that asks first.
+
+Every note starts private. Its owner can share it with the guild whenever they like and stop sharing it again, and
+officers can also push a note to a team, which makes it open for that team's members the next time they open
+GHOST. The page lists the notes pushed to the player's teams, the notes shared with the guild and the player's own
+notes. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
+where it can be shown again, and anyone can make a private copy of a shared note to change it.
+
+A shared note updates for everyone each time its owner lifts the pen. Addon messages carry 255 bytes at a time, so
+GHOST thins each stroke to the points that matter before sending it, and a busy drawing takes a few seconds to
+reach everyone. Sending waits while a boss fight blocks addon messages. Only players with GHOST see a note, because
+an addon can send drawing data but not a picture.
+
+The game has no paint surface for addons, so GHOST builds each stroke from short line pieces as the cursor moves.
+That needs checking on Forever before the Scratchpad is built, and the number of pieces on screen has to stay low
+enough that drawing doesn't slow the game.
+
+### Pinning a note to the screen
+
+Any note can be pinned to the screen, where it floats over the game with a see-through background at the
+visibility the player picks. A pinned note doesn't catch the mouse, so the player can click through it while
+playing, and they move notes around after pressing Move pinned notes. Pinned notes stay where they were put
+between sessions.
+
+GHOST offers two key bindings, one that opens the Scratchpad and one that shows or hides every pinned note. It
+never takes a key by itself, so the player picks both in the game's Key Bindings menu, under GHOST. Showing a
+pinned note works in combat, because nothing about it is protected.
 
 ## The other pages
 
@@ -251,7 +288,8 @@ calendar, sorting or moving bank items, and seasonal events. If something isn't 
 4. Attendance.
 5. Loot history and the built-in loot rules, then the loot rule builder.
 6. Crafting and the Bank.
-7. Recruitment, guild management, roles, branding and the self-hosting guide.
+7. The Scratchpad and pinned notes.
+8. Recruitment, guild management, roles, branding and the self-hosting guide.
 
 ## Still to work out
 
