@@ -301,8 +301,9 @@ tooltip. Months ahead show each team's weekly raid nights.
 
 Anyone can share when they are away, from the Away button on the Calendar or the Profile. An away entry has a
 start and end date, an optional note, and who may read the note: the whole guild, or officers only. It can repeat
-weekly or every other week on chosen weekdays until its end date, the way a calendar invite repeats, so someone
-who works Monday and Wednesday nights says so once. A box that starts ticked also posts Absent for the player's
+weekly or every other week on chosen weekdays, the way a calendar invite repeats, so someone who works Monday and
+Wednesday nights says so once. A repeat runs for two weeks, one month, two months or three months and never
+longer, so no entry fills the calendar forever; the player renews it when it runs out. A box that starts ticked also posts Absent for the player's
 own raid nights inside the stretch, with the note as the reason.
 
 Away people show at the bottom of each day they cover, under that day's events: one person reads as their name
@@ -479,17 +480,31 @@ nights with the mark for each, and their absences. Clicking the same member agai
 closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed,
 and who invited the member, which GHOST reads from the game's message when someone joins.
 
-Hovering a member on the Roster opens a tooltip shaped like the one the game shows over a player: their name in
-class colour, the guild and rank, and their level and class, followed by their attendance score, item level and
+Characters on Forever have a first and a last name, and GHOST shows both wherever it names a member in full.
+An officer can give a member a nickname in the member panel, which then shows in quotes in place of the full
+name, with the full name under it, and the change goes into the guild log.
+
+Hovering a member on the Roster opens a tooltip shaped like the one the game shows over a player: their full name
+or nickname in class colour, the guild and rank, and their level and class, followed by their attendance score, item level and
 join date.
 
 Items everywhere in the window show a small icon framed in their quality colour, and hovering one opens a
 tooltip shaped like the game's own. The player panel on the Roster lists the loot that member has won, and its
 gear list shows each item's enchant under it in green, with "No enchant" in red on a slot that takes one and has
 none, so a raid leader can spot what is missing before a night; the Gear header counts the missing ones. Enchants
-are only expected at level 60. Hovering a piece of gear adds its enchant to the item tooltip, and for a slot an
+are only expected at level 60. Hovering a piece of gear, or the enchant line under it, adds its enchant to the item tooltip, and for a slot an
 enchanter can fill it names the enchant and every guildmate who knows it, online ones first. Head, legs and
-shoulders take reputation enchants rather than a profession's, so their tooltip names the source instead.
+shoulders take reputation enchants rather than a profession's, so their tooltip names the source instead. Who can
+craft a piece of gear is a question for the Crafting page, not for gear someone already wears.
+
+### Members who leave
+
+When a member leaves the guild or is removed, GHOST sees it in the game's guild roster and clears what belonged
+to them: their profile, alts, away times, notes, sign-ups and the events they created. The loot they were awarded
+stays in loot history and every guild and team log line about them stays, with their name shown in grey. A team
+they led passes to its first team officer, or to the Guild Master when it has none, and an officer role they held
+goes back to the Guild Master. Officers remove someone from the member panel, which asks once and says what will
+be cleared and what is kept.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
 received the item and why, such as "Won with 94" or "Disenchanted", along with the boss, the raid and how many

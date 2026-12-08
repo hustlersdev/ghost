@@ -472,8 +472,8 @@ const TEAMS = [
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
   fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, dnew:null, dwait:false,
-  af:{from:5, to:5, rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
-  away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:31, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
+  af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
+  away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:89, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
     {id:3, who:'Oddleif', from:18, to:20, rep:'None', days:[], note:'Moving house', vis:'Officers'}, {id:4, who:'Grusk', from:22, to:27, rep:'None', days:[], note:'Holidays', vis:'Guild'}], gsetup:null, eui:false, cch:['HustlersLFM'], pv:{},
   oroles:[{id:'o1', n:'Raid lead', h:'Brakka'}, {id:'o2', n:'Recruiter', h:'Mirelle'}, {id:'o3', n:'Bank', h:'Brakka'}],
   welcomeMsg:'Welcome to {guild}, {name}! Raids Tue/Thu 8 PM &middot; /ghost for the calendar', form:{id:null,d:null,type:null,to:null,reason:''}};
@@ -636,7 +636,12 @@ const STANDTIP = 'Light &middot; green within 3 days &middot; yellow 3 to 14 day
 const BUFFS = [['Power Word: Fortitude','Priest'],['Arcane Intellect','Mage'],['Mark of the Wild','Druid'],['Blessing of Kings','Paladin'],['Blessing of Might','Paladin'],
   ['Blessing of Wisdom','Paladin'],['Battle Shout','Warrior'],['Trueshot Aura','Hunter'],['Healthstones','Warlock']];
 const FCLS = ['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'];
-const nm = n => { const m = byName(n); return `<span class="nmc" style="color:${CC[m.c]}">${n}</span>`; };
+// A member who left keeps their name in loot and logs, shown grey.
+const nm = n => { const m = byName(n); return m ? `<span class="nmc" style="color:${CC[m.c]}">${n}</span>` : `<span class="nmc" style="color:#8a8a8a" title="Left the guild">${n}</span>`; };
+// Forever characters have a first and last name; an officer can set a nickname that shows in their place.
+const LASTN = {Kaelis:'Dawnward', Brakka:'Stonefist', Vexa:'Nightvale', Thornwick:'Mossbrook', Sunmere:'Lightborne', Nyssa:'Duskwhisper', Mirelle:'Ashgrove', Oddleif:'Frostmane', Grusk:'Ironjaw', Dunmar:'Hollowell', Pim:'Brightcog', Halvard:'Stormhelm'};
+const NICK = {Brakka:'Brak'};
+const fullName = n => n + (LASTN[n] ? ' ' + LASTN[n] : '');
 const tmin = t => { const p = t.split(/[: ]/); return (+p[0] % 12 + (p[2] === 'PM' ? 12 : 0)) * 60 + +p[1]; };
 const byWhen = (a, b) => a.d - b.d || tmin(a.time) - tmin(b.time);
 const EVENTS = []; let XID = 0;
@@ -726,7 +731,9 @@ function pins() {
       if (p.x == null) { p.x = w.left + 20 + scrollX + k * 200; p.y = w.bottom + 46 + scrollY; }
       return `<div class="wdg ${S.wMove ? 'move' : ''}" data-wdg="${id}" style="left:${p.x}px;top:${p.y}px;--wa:${({'90%':.9,'70%':.7,'50%':.5,'None':0})[PREF.wBack]}"><h4>${W.n}</h4>${W.b()}</div>`; }).join('') : '');
 }
-const dname = d => DOW[(d + 1) % 7] + ', Dec ' + d;
+// Days count from Dec 1, 2026, so a day past 31 falls in a later month.
+const dname = d => { const t = new Date(2026, 11, d); return DOW[t.getDay()] + ', ' + MONTHS[t.getMonth()].slice(0, 3) + ' ' + t.getDate(); };
+const dstr = d => { const t = new Date(2026, 11, d); return MONTHS[t.getMonth()].slice(0, 3) + ' ' + t.getDate(); };
 const others = (d, i) => ['Known Out','Late','Skip'][(d * 7 + i * 13) % 10] || 'Going';
 const pts = m => m.at * 4 + 12;
 const GEAR60 = [['Head','Crown of the Ashen King','epic',76],['Neck','Pendant of Banked Embers','epic',66],['Shoulders','Cinderweave Mantle','epic',76],['Back','Cloak of the Long Watch','rare',63],
@@ -780,7 +787,10 @@ const PL = a => ({'Known Out':'Absent &middot; excused', Absent:'Absent &middot;
 // An away entry covers a day when the day is in its range and, for a repeating one, falls on one of its weekdays.
 const covers = (a, d) => d >= a.from && d <= a.to && (a.rep === 'None' || (a.days.includes((d + 1) % 7) && (a.rep === 'Weekly' || Math.floor((d - a.from) / 7) % 2 === 0)));
 const awayOn = d => S.away.filter(a => covers(a, d));
-const awayText = a => a.rep === 'None' ? (a.from === a.to ? 'Dec ' + a.from : `Dec ${a.from}&ndash;${a.to}`) : `${a.rep === 'Weekly' ? 'Every' : 'Every other'} ${a.days.map(i => DOW[i]).join(', ')} &middot; to Dec ${a.to}`;
+const awayText = a => a.rep === 'None' ? (a.from === a.to ? dstr(a.from) : `${dstr(a.from)}&ndash;${dstr(a.to)}`) : `${a.rep === 'Weekly' ? 'Every' : 'Every other'} ${a.days.map(i => DOW[i]).join(', ')} &middot; to ${dstr(a.to)}`;
+// A repeat runs for a chosen length, never more than three months, so no entry fills the calendar forever.
+const RLEN = {'2 weeks':[0, 14], '1 month':[1, 0], '2 months':[2, 0], '3 months':[3, 0]};
+const repEnd = (from, len) => { const t = new Date(2026, 11, from); t.setMonth(t.getMonth() + RLEN[len][0]); t.setDate(t.getDate() + RLEN[len][1] - 1); return Math.round((t - new Date(2026, 11, 0)) / 864e5); };
 const seeNote = a => a.who === S.who || S.officer || a.vis === 'Guild';
 // A profile is one player's characters, found as each logs in with GHOST, plus their Discord name.
 const ALTI = {Brakkadin:{c:'Paladin', l:60, p:'Mining'}, Vexie:{c:'Mage', l:42, p:'Tailoring, Enchanting'}, Vexmoon:{c:'Druid', l:60, p:'Herbalism, Alchemy'}, Kaelith:{c:'Priest', l:55, p:'First Aid'}};
@@ -808,6 +818,19 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 const SHORT = {'Molten Core':'MC', 'Blackwing Lair':'BWL', "Zul'Gurub":'ZG', "Onyxia's Lair":'Ony', 'Dire Maul tribute run':'Tribute', 'Molten Core alt run':'MC alts', 'Stratholme baron run':'Strat baron', 'Guild meeting':'Meeting', 'Guild fishing contest':'Fishing'};
 // The font list is what the game ships plus anything registered with SharedMedia; the browser stand-ins are close matches.
 const FONTS = {'Expressway':'Bahnschrift,"Segoe UI",sans-serif', 'Friz Quadrata':'"Friz Quadrata TT",Georgia,serif', 'Arial Narrow':'"Arial Narrow",Arial,sans-serif', 'Morpheus':'"Book Antiqua",Palatino,serif', 'Skurri':'"Trebuchet MS",sans-serif', 'Roboto':'Roboto,"Segoe UI",sans-serif', 'From EllesmereUI':'"Segoe UI",Roboto,sans-serif'};
+// When a member leaves or is removed, their profile, away times, notes and the events they created go; the loot
+// they won and every log line about them stay. A team they led passes to its first team officer, or to the Guild Master.
+function leaveGuild(n, how) {
+  const i = members.findIndex(m => m.n === n); if (i < 0) return;
+  members.splice(i, 1); S.away = S.away.filter(a => a.who !== n);
+  for (let k = EVENTS.length - 1; k >= 0; k--) { const e = EVENTS[k]; if (!e.team && e.lead === n) EVENTS.splice(k, 1); else if (!e.team) { e.sign = e.sign.filter(x => x !== n); e.no = e.no.filter(x => x !== n); } }
+  for (let k = NOTES.length - 1; k >= 0; k--) if (NOTES[k].owner === n) { delete S.pins[NOTES[k].id]; NOTES.splice(k, 1); }
+  recipes.forEach(r => r[2] = r[2].filter(x => x !== n)); Object.values(ENCHR).forEach(r => r[1] = r[1].filter(x => x !== n));
+  TEAMS.forEach(t => { t.ofc = t.ofc.filter(x => x !== n); if (t.lead === n) { t.lead = t.ofc.shift() || 'Kaelis'; logAdd(t.n, 'mem', `Leader &middot; ${t.lead} &middot; ${n} left`); } });
+  S.oroles.forEach(o => { if (o.h === n) o.h = 'Kaelis'; });
+  delete ALTS[n]; delete NICK[n]; delete OSR[n];
+  GL.unshift(['Dec 5', 'guild', `${n} &middot; ${how} &middot; profile and events cleared`]); S.pending++;
+}
 const OFFS = () => members.filter(m => m.r === 'Officer' || m.r === 'Guild Master').map(m => m.n);
 // The Guild Master names the guild's officer roles, and each role is a column in the permissions table.
 const oroleEd = () => S.oroles.map((o, i) => S.gm ? `<div class="orole"><input data-orn="${i}" value="${o.n}" title="Role name"><select data-orh="${i}" title="Held by">${OFFS().map(n => `<option ${o.h === n ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm pm" data-act="oroledel" data-arg="${i}" title="Remove role">&minus;</button></div>` : row(o.n, nm(o.h))).join('')
@@ -970,7 +993,9 @@ function main() {
         let g = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div>'.repeat(off);
         for (let d = 1; d <= n; d++) {
           const dw = (off + d - 1) % 7, nights = later ? TEAMS.flatMap(t => t.nights.filter(x => x.w === dw).map(x => ({t, x}))).filter(o => S.team === 'All' || (S.team === 'Mine' ? who.t.includes(o.t.n) : S.team === o.t.n)) : [];
-          g += `<div class="day ${later ? '' : 'past'}"><div class="num">${d}</div>${nights.map(o => `<span class="ev team rec" title="${o.x.raid} &middot; ${o.x.time} &middot; ${o.t.n} &middot; weekly"><i class="dt d-good"></i><span class="tm">${o.x.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${SHORT[o.x.raid] || o.x.raid}</span></span>`).join('')}</div>`;
+          const di = Math.round((new Date(y, m, d) - new Date(2026, 11, 0)) / 864e5), aw = later ? awayOn(di) : [];
+          const away = aw.length ? `<button class="away" data-act="away" data-arg="${di}" title="${aw.map(a => a.who).join(', ')}">${aw.length === 1 ? aw[0].who + ' away' : aw.length + ' unavailable'}</button>` : '';
+          g += `<div class="day ${later ? '' : 'past'}"><div class="num">${d}</div>${nights.map(o => `<span class="ev team rec" title="${o.x.raid} &middot; ${o.x.time} &middot; ${o.t.n} &middot; weekly"><i class="dt d-good"></i><span class="tm">${o.x.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${SHORT[o.x.raid] || o.x.raid}</span></span>`).join('')}${away}</div>`;
         }
         g += '<div class="day"></div>'.repeat(wk * 7 - off - n);
         return `<div class="cal" style="grid-template-rows:22px repeat(${wk},1fr)">${g}</div>`;
@@ -1140,7 +1165,7 @@ function side() {
       const att = nights.map((e, k) => { const a = answerOf(e, m, i); return `<div class="gr2"><span>${dname(e.d)}<span class="dim"> &middot; ${e.raid}</span></span><span class="${AC[a]}">${a}</span></div>`; }).join('')
         + `<div class="gr2"><span class="dim">November</span><span class="dim">8 of 9 nights</span></div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
-      return `${X}<div class="who"><h2 style="color:${CC[m.c]}">${m.n}</h2><p>Level ${m.l} <span style="color:${CC[m.c]}">${m.c}</span> &middot; ${m.r}</p>
+      return `${X}<div class="who"><h2 style="color:${CC[m.c]}">${NICK[m.n] ? `"${NICK[m.n]}"` : fullName(m.n)}</h2>${NICK[m.n] ? `<p class="dim">${fullName(m.n)}</p>` : ''}<p>Level ${m.l} <span style="color:${CC[m.c]}">${m.c}</span> &middot; ${m.r}</p>
           <p class="dim"><span class="dot ${m.on ? 'on' : ''}"></span>${m.on ? 'Online now' : 'Last online ' + m.last.toLowerCase()}</p></div>
         <div class="tiles">${tile(m.il, 'Item level')}${m.t.length ? tile(m.at + '%', 'Attendance') + tile(pts(m), 'Points') : tile('&ndash;', 'Attendance') + tile('&ndash;', 'Points')}</div>
         <div class="facts">${kv.map(r => `<div class="lr"><span class="dim">${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>
@@ -1150,7 +1175,9 @@ function side() {
         ${m.t.length ? sec('Attendance', `${m.at}% &middot; ${pts(m)} points`, att) +
           (m.n === S.who || LEAD() ? sec('Absences', 2, `<div class="gr2"><span>Thu, Dec 10 <span class="dim">&middot; "Work trip"</span></span><span class="${AC['Known Out']}">Absent</span></div><div class="gr2"><span>Tue, Nov 24 <span class="dim">&middot; "Kid's recital"</span></span><span class="gold">Late</span></div>`) : '') : ''}
         ${S.officer ? sec('Officer', '', `<textarea placeholder="Officer note"></textarea>
-          <div class="bgrid"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Assign team</button><button class="btn ofc sm">Remove from guild</button></div>`) : ''}`;
+          <div class="row2"><label>Nickname</label><input data-nick="${m.n}" value="${NICK[m.n] || ''}" placeholder="None" style="flex:1" title="Shown in place of the full name"></div>
+          ${S.gkick === m.n ? `<p>Remove ${m.n}? <span class="dim">&middot; profile, away times, events, notes cleared &middot; loot and logs kept</span></p><div class="row2"><button class="btn ofc sm neg" data-act="gkickyes" data-arg="${m.n}">Remove</button><button class="btn sm" data-act="gkickno">Keep</button></div>`
+          : `<div class="bgrid"><button class="btn ofc sm">Promote</button><button class="btn ofc sm">Demote</button><button class="btn ofc sm">Link to Discord</button><button class="btn ofc sm">Mains and alts</button><button class="btn ofc sm">Assign team</button><button class="btn ofc sm" data-act="gkick" data-arg="${m.n}">Remove from guild</button></div>`}`) : ''}`;
     },
     event() {
       const e = evById(s.id), d = e.d, open = !e.team, who = byName(S.who), isPast = d < TODAY, trial = isTrial();
@@ -1233,7 +1260,7 @@ function side() {
       const f = S.af, days = Array.from({length: 31}, (_, i) => i + 1), mine = S.away.filter(a => a.who === S.who);
       const ds = k => `<select data-af="${k}">${days.filter(x => k === 'from' || x >= f.from).map(x => `<option value="${x}" ${f[k] === x ? 'selected' : ''}>${dname(x)}</option>`).join('')}</select>`;
       return `${X}<h2>Mark away</h2><p class="dim">On the calendar &middot; whole guild</p>
-        <div class="frm"><label>From</label>${ds('from')}<label>${f.rep === 'None' ? 'To' : 'Until'}</label>${ds('to')}
+        <div class="frm"><label>From</label>${ds('from')}${f.rep === 'None' ? `<label>To</label>${ds('to')}` : `<label>For</label><select data-af="len" title="Up to 3 months">${Object.keys(RLEN).map(o => `<option ${f.len === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`}
           <label>Repeat</label><select data-af="rep">${['None','Weekly','Every 2 weeks'].map(o => `<option ${f.rep === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
         ${f.rep !== 'None' ? `<div class="wdays">${DOW.map((d, i) => `<button class="opt ${f.days.includes(i) ? 'on' : ''}" data-act="afday" data-arg="${i}">${d}</button>`).join('')}</div>` : ''}
         <textarea data-af="note" placeholder="Note">${f.note}</textarea>
@@ -1493,15 +1520,18 @@ document.addEventListener('click', ev => {
   else if (a === 'mstep') { const d = new Date(S.cm.y, S.cm.m + +v, 1); S.cm = {y:d.getFullYear(), m:d.getMonth()}; }
   else if (a === 'mtoday') S.cm = {y:2026, m:11};
   else if (a === 'cchadd') S.cch.push('');
+  else if (a === 'gkick') S.gkick = v;
+  else if (a === 'gkickno') S.gkick = null;
+  else if (a === 'gkickyes') { leaveGuild(v, 'removed by ' + S.who); S.gkick = null; S.side = null; }
   else if (a === 'away') { S.side = {k:'away', d:+v}; S.fold = false; }
   else if (a === 'awayf') { S.page = 'Calendar'; S.cm = {y:2026, m:11}; S.side = {k:'awayf'}; S.fold = false; S.af.err = null; }
   else if (a === 'afday') { const i = +v, f = S.af; f.days = f.days.includes(i) ? f.days.filter(x => x !== i) : f.days.concat(i).sort(); }
   else if (a === 'afsave') { const f = S.af;
     if (f.rep !== 'None' && !f.days.length) { f.err = 'Pick a weekday'; side(); return; }
-    const en = {id:Date.now(), who:S.who, from:f.from, to:f.to, rep:f.rep, days:f.days.slice(), note:f.note, vis:f.vis};
+    const en = {id:Date.now(), who:S.who, from:f.from, to:f.rep === 'None' ? f.to : repEnd(f.from, f.len), rep:f.rep, days:f.days.slice(), note:f.note, vis:f.vis};
     S.away.push(en); S.pending++;
     if (f.abs) EVENTS.filter(e => e.team && byName(S.who).t.includes(e.team) && e.d >= TODAY && covers(en, e.d)).forEach(e => S.ans[e.id] = {a:'Known Out', note:f.note || 'Away', stamp:'Dec 5 at 3:42 PM', state:'Waiting for an officer'});
-    S.af = {from:TODAY, to:TODAY, rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null}; S.side = {k:'away', d:en.rep === 'None' ? en.from : en.from + ((en.days[0] - (en.from + 1) % 7 + 7) % 7)}; }
+    S.af = {from:TODAY, to:TODAY, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null}; S.side = {k:'away', d:en.rep === 'None' ? en.from : en.from + ((en.days[0] - (en.from + 1) % 7 + 7) % 7)}; }
   else if (a === 'awaydel') { S.away = S.away.filter(x => String(x.id) !== v); S.pending++; }
   else if (a === 'excuse') { const e = evById(S.side.id), k = e.id + '|' + v; S.exc[k] = !S.exc[k]; logAdd(e.team, 'att', `${v} &middot; ${dname(e.d)} &middot; absence changed &middot; by ${S.who}`); }
   else if (a === 'dlink') { const m = byName(S.who); if (S.dnew) { m.d = S.dnew.replace(/^@/, ''); S.dnew = null; S.dwait = true; } else if (!m.d) return; }
@@ -1643,11 +1673,12 @@ document.addEventListener('mouseover', ev => {
   const e = ev.target.closest('[data-item]'), tip = $('#tip'), tr = !e && ev.target.closest('#main tr.row[data-act=member]');
   // Hovering a Roster row shows the member the way the game's unit tooltip does, with guild facts under it.
   if (tr) { const m = byName(tr.dataset.arg), r = tr.cells[0].getBoundingClientRect(), i = members.indexOf(m);
-    tip.innerHTML = `<div style="color:${CC[m.c]}">${m.n}</div><div class="w">&lt;${$('#guild').textContent}&gt; ${m.r}</div><div class="w">Level ${m.l} ${m.c}</div><div class="tsep"></div>
+    tip.innerHTML = `<div style="color:${CC[m.c]}">${NICK[m.n] ? `"${NICK[m.n]}" <span class="dim">${fullName(m.n)}</span>` : fullName(m.n)}</div><div class="w">&lt;${$('#guild').textContent}&gt; ${m.r}</div><div class="w">Level ${m.l} ${m.c}</div><div class="tsep"></div>
       <div class="g">Att. Score: <span class="w">${m.t.length ? m.at + '%' : '&ndash;'}</span></div><div class="g">iLvl: <span class="w">${m.il}</span></div><div class="g">Joined: <span class="w">${JOINED[i % JOINED.length]}</span></div>`;
     placeTip(tip, r); return; }
-  if (!e) { tip.style.display = 'none'; return; }
-  const [n, q, x] = e.dataset.item.split('|'), r = e.getBoundingClientRect(), g = e.closest('.gr[data-slot]');
+  const en = !e && ev.target.closest('.gr[data-slot] .ench'), it2 = en && en.closest('.gr').querySelector('[data-item]');
+  if (!e && !it2) { tip.style.display = 'none'; return; }
+  const src = e || it2, [n, q, x] = src.dataset.item.split('|'), r = (e || en).getBoundingClientRect(), g = src.closest('.gr[data-slot]');
   tip.innerHTML = `<div style="color:${QC[q]}">${n}</div><div class="w">${q === 'epic' || q === 'rare' ? 'Binds when picked up' : 'Binds when equipped'}</div>${x ? `<div class="g">${x}</div>` : ''}${g ? enchTip(g) : ''}`;
   placeTip(tip, r);
 });
@@ -1732,9 +1763,10 @@ document.addEventListener('change', ev => {
   if (t.dataset.pref === 'theme') { const was = PREF.theme === 'EllesmereUI'; PREF.theme = t.value;
     if (t.value === 'EllesmereUI') Object.assign(PREF, {font:'From EllesmereUI', border:'From EllesmereUI'}); else if (was) Object.assign(PREF, {font:'Expressway', border:'Default'}); render(); return; }
   if (t.dataset.af) { const k = t.dataset.af, f = S.af; f[k] = t.type === 'checkbox' ? t.checked : k === 'from' || k === 'to' ? +t.value : t.value;
-    if (k === 'from' && f.to < f.from) f.to = f.from; if (k === 'rep' && t.value !== 'None' && f.to === f.from) f.to = 31; if (k !== 'note') side(); return; }
+    if (k === 'from' && f.to < f.from) f.to = f.from;  if (k !== 'note') side(); return; }
   if (t.dataset.dtag) { S.dnew = t.value.trim(); return; }
   if (t.dataset.os) { const n = t.dataset.os; OSR[n] = t.value; if (n !== S.who) GL.unshift(['Dec 5', 'rank', `${n} &middot; off spec ${t.value} &middot; by ${S.who}`]); S.pending++; render(); return; }
+  if (t.dataset.nick) { const n = t.dataset.nick; if (t.value.trim()) NICK[n] = t.value.trim(); else delete NICK[n]; GL.unshift(['Dec 5', 'rank', `${n} &middot; nickname ${t.value.trim() || 'cleared'} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.pmain) { S.pmain[S.who] = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }
   if (t.dataset.orh) { const o = S.oroles[+t.dataset.orh]; o.h = t.value; GL.unshift(['Dec 5', 'rank', `${o.n} &middot; ${t.value} &middot; by ${S.who}`]); render(); return; }
