@@ -1184,7 +1184,9 @@ needed, so its headers are plain titles that do not fold. When a section has mor
 and only the content under it scrolls, as the rolls and the chat on the Games page do. Where a column stacks
 several sections, as the officer dashboard does, each section scrolls on its own under its own header and the
 sections share the column's height, a long section giving up room before a short one, while the column itself never
-scrolls. A folded section shrinks to its header and hands its room to the others. Nothing
+scrolls. A folded section shrinks to its header and hands its room to the others. On the officer dashboard the Waiting
+section always shows every line, since it is the list officers act on, and Membership and Guild log give up the
+room instead. Nothing
 in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
 The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain

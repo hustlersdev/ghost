@@ -584,6 +584,7 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .scols{display:flex;flex-direction:column;overflow:hidden!important}
 .scols>.ss{display:flex;flex-direction:column;flex:0 1 auto;min-height:110px}
 .scols>.ss.shut{flex:none;min-height:0}
+.scols>.ss.keep{flex:none}
 .ss>.sb{min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 4px;margin:0 -4px}
 .drwin h3.nf{cursor:default}
 .drterm{margin:0 0 6px}
@@ -1670,8 +1671,9 @@ const sec = (k, right, body) => `<h3 data-act="coll" data-arg="${k}"><span><i cl
 // The deathroll window is small and every part of it is always needed, so its section headers are plain titles
 // that do not fold.
 // In a column of several sections, each section keeps its header in place and scrolls only its own content, and the
-// sections share the column's height, a long one giving up room before a short one does.
-const ssec = (k, right, body) => `<div class="ss ${S.coll[k] ? 'shut' : ''}">${sec(k, right, `<div class="sb">${body}</div>`)}</div>`;
+// sections share the column's height, a long one giving up room before a short one does. A section marked to keep
+// its size never shrinks, and the others give up the room instead.
+const ssec = (k, right, body, keep) => `<div class="ss ${S.coll[k] ? 'shut' : ''} ${keep ? 'keep' : ''}">${sec(k, right, `<div class="sb">${body}</div>`)}</div>`;
 const secF = sec, hsec = (k, right, body) => `<h3 class="nf"><span>${k}</span>${right !== '' && right != null ? `<span class="r">${right}</span>` : ''}</h3>${body}`;
 // Team leaders and the team officers a leader names run their team's nights: invites, the loot session and settings.
 const runs = t => t.lead === S.who || t.ofc.includes(S.who);
@@ -2053,7 +2055,7 @@ function main() {
             + ssec('Waiting', waiting || 'Nothing', go('Trials to review', tdue.length, 'osel', 'Trials', tr.length + ' trial' + (tr.length === 1 ? '' : 's')) + go('Recommended recruits', REC.length, 'osel', 'Recommended', 'Invite or decline')
               + go('Absences', aq.length, 'ogo', 'Calendar|log', 'Calendar &middot; to approve') + go('Fill-in requests', fq.length, 'ogo', 'Calendar|', 'Calendar')
               + go('Bank requests', bq.length, 'ogo', 'Bank|', 'Bank &middot; to approve') + go('Bank withdrawals', ba.length, 'ogo', 'Bank|', 'Approved &middot; not withdrawn')
-              + go('Changes for Discord', S.pending, 'osel', 'Dashboard', 'Sent at next save'))
+              + go('Changes for Discord', S.pending, 'osel', 'Dashboard', 'Sent at next save'), true)
             + ssec('Membership', MEMLOG.length, rec.map(x => `<div class="lr"><span>${byName(x.n) ? nm(x.n) : `<span style="color:${CC[x.c]}">${x.n}</span>`} <span class="dim">&middot; ${x.kind.toLowerCase()}</span></span><span class="dim">${x.d.replace(', 2026', '')}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Membership">Full record</button></div>`)
             + ssec('Guild log', 'Latest', glog().slice(0, 6).map(x => `<div class="lr"><span>${x[3]}</span><span class="dim" style="white-space:nowrap">${x[0]}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Guild log">Whole log</button></div>`)
             + `</div><div class="lst scols">`
