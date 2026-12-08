@@ -33,20 +33,65 @@ slow part is crossing between the two. A change made in Discord reaches the game
 the companion logs in or reloads, and spreads to everyone online from there. A change made in game reaches Discord
 the next time that officer's game saves.
 
-GHOST shows that delay instead of hiding it. A change made in game says where it has got to (waiting for an
-officer, sent to officers, or on Discord), and an officer with changes queued sees how many are waiting, next to
-a Reload button.
+GHOST shows that delay instead of hiding it. A change made in game says where it has got to, either waiting
+because no officer is online or on Discord, and an officer with changes queued sees how many are waiting, next to
+a Reload button. The Officers page shows when the companion last checked in, and the bot warns the officers'
+channel when a day passes without one.
+
+A late answer on the day of a raid is the most urgent change and the one most likely to miss Discord, so GHOST
+also sends it straight to the night's leader in game.
 
 A few rules keep the sync simple:
 
 1. Events exist in GHOST and nowhere else. Version one does not copy them into the game's built-in calendar, so
    there are never two calendars to reconcile.
-2. The bot holds the guild's record and the addon holds a copy of it. When copies differ the newer change wins,
-   and the bot has the last word.
-3. Only officers can change events and teams, and a member can change only their own answers. Each addon checks
-   the sender's guild rank before it accepts a change.
-4. Addon messages appear to be blocked during boss fights on Forever, so GHOST holds changes until the fight
+2. The bot holds the guild's record and the addon holds a copy of it. Every change is stamped with the game
+   server's time rather than the player's clock, along with its author and a sequence number, and the bot puts
+   them in order. The record is a log that only grows: a correction is a new entry that names the old value, and
+   totals such as attendance points are added up from the log instead of stored. When two officers change the
+   same thing at once, the guild log shows both as a conflict rather than silently keeping one.
+3. Only officers can change events and teams, team leaders can change their own team's nights and members, and
+   a member can change only their own answers. Team leader is a role rather than a guild rank, so the list of
+   leaders travels with the guild's record, and each addon checks the sender against both the rank and that
+   list. A change from an officer or leader is accepted only when it comes from them directly, never passed on by
+   another member, and an answer passed on by another member shows as provisional until the bot confirms it.
+4. Officer-only data, such as officer notes, absence reasons and Discord names kept to officers, is never sent on
+   the guild channel. Officers pass it among themselves by whisper, and members' addons never hold it.
+5. Answers lock when the raid starts. After that only officers and the team's leader can change a mark, and the
+   change shows in the guild log with who made it.
+6. A queued change stays in the saved file until the bot confirms it arrived, so a game crash that skips a save
+   loses nothing. A night whose answers have not come back from Discord yet shows its Absent marks as provisional,
+   and a night nobody recorded shows as not recorded rather than as everyone absent.
+7. Addon messages appear to be blocked during boss fights on Forever, so GHOST holds changes until the fight
    ends. This comes from the reference project's notes and still needs checking in game.
+8. Members are tracked as people, not character names. A person record groups a member's characters by the
+   game's player ID, so a rename or a transfer keeps the history, and a member who leaves is marked as left rather
+   than deleted. A character joins a person only when the member logs in on it or an officer links it, and
+   officers always see alts even when a member hides them from the guild.
+
+## What the client allows
+
+The reference project's scan of Forever found that it runs the modern game interface under a classic look, with
+the current `C_` function families, the current tooltip and settings systems, and the protections that hide some
+values during combat. GHOST is designed for that client, not for the original 2006 one, and its first build task
+is a `/ghost probe` command that measures each assumption below in game before anything depends on it.
+
+Several actions need a real click from the player, because the game refuses them from a timer or an event. Raid
+invites, guild invites, rank changes, posts to public channels and messages in guild chat all happen on a click,
+so Invite Going sends one batch per click (a party first, then the raid) and the welcome for a new member is a
+prompt the officer clicks.
+
+Addon messages share a small budget, roughly 250 bytes a second for each prefix once the server's throttle is
+counted. Calendar and roster changes use one prefix and the Scratchpad another at lower priority, drawings are
+compressed and capped in size, and a note pushed to a team goes to that team rather than to the whole guild.
+
+During a boss fight some chat and unit details arrive hidden, so GHOST takes attendance snapshots and reads loot
+rolls outside encounters, and widgets show when their data was last updated.
+
+Role marks come from each member's own choice, with a default worked out from their talents, and members without
+GHOST show a question mark. The Composition section shows which classes are going rather than which buffs are
+active, because the addon cannot read buffs it has not seen. A loot row's reason is "Looted" unless the loot
+master handed the item out through GHOST, which is the only way GHOST knows about a roll or a disenchant.
 
 ## The window
 
@@ -80,8 +125,10 @@ Interface options. An option has a short name of one to three words with its con
 right, and hovering it shows a tooltip that explains what it does.
 
 Permissions is a table of what each guild rank may do, with one row per action and one column per rank, plus a
-column for team leaders that counts only for the leader's own team. Officers tick the boxes. The Guild Master can
-always do everything, and the ranks are the guild's own from the game.
+column for team leaders that counts only for the leader's own team. Only the Guild Master ticks the boxes, so no
+officer can raise their own permissions, and every change goes into the guild log. The Guild Master can always do
+everything, and the ranks are the guild's own from the game. When the Guild Master adds or renames a rank in
+the game, the table locks until they confirm how the new ranks map.
 
 ### The first launch
 
@@ -130,15 +177,16 @@ joining and leaving, and answers posted for its nights. The log can be filtered 
 leader and officers see it by default. The guild sets that default in Settings, and a leader can open their own
 team's log to the whole team.
 
-The top of a team's page is a banner the leader picks from a few presets (stone, molten, frost, jungle, night and
-arcane), drawn as a dark wash so the text on it stays readable. The banner carries the team's name, size and
-leader, with three tiles for spots filled, attendance and the next raid. The sections below it use soft tables
+The top of a team's page is a short banner the leader picks from presets named for raids (Molten Core, Blackwing
+Lair, Onyxia's Lair, Zul'Gurub, Naxxramas, or plain). The addon draws each from the client's own raid artwork behind
+a dark wash, so the text stays readable and GHOST still ships no art of its own. The banner carries the team's
+name, size, leader, spots filled, attendance and next raid on one line. The sections below it use soft tables
 with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
 can still cancel or move a single night.
 
-Officers add anything else with the New event button, such as a guild meeting or an extra dungeon run. A one-off
+Officers and team leaders add anything else with the New event button, a leader only for their own team, such as a guild meeting or an extra dungeon run. A one-off
 event is either open to the whole guild, where members sign up if they want to go and it can have a spot limit, or
 belongs to one team, whose members start out going as they do on a raid night. A day can hold several events.
 
@@ -166,7 +214,7 @@ appears on the member's panel in the Roster.
 ### Raid night for the leader
 
 When a team leader or an officer opens a night, a Composition section sits above the answer lists. It counts
-tanks, healers and damage among those going or late, shows which class buffs the night has and which it lacks,
+tanks, healers and damage among those going or late, names the buff classes nobody going plays,
 and counts the late, the benched and the unseen. A zero in any role shows red.
 
 Every name on the night carries a small role mark beside it, a shield, a cross or a blade, in the manner of the
@@ -177,7 +225,7 @@ neither GHOST nor a linked Discord account shows as unseen under Going, because 
 default Going may be wrong.
 
 A team can hold more members than its raid size, and the leader benches anyone over the limit from the night
-panel. A benched member still earns attendance credit, which the guild sets beside the other marks in Settings.
+panel. Benching is logged in the team's audit log with who did it, and a benched member still earns attendance credit, which the guild sets beside the other marks in Settings.
 The leader's section also has an Invite Going button that sends raid invites to everyone going and whispers
 anyone missing.
 
@@ -284,18 +332,22 @@ The page's other sections hold trials, the recruitment message and applicants wh
 The recruitment message lives on the Officers page beside the trial list. An officer can post the message
 to chosen chat channels, and GHOST reminds them when it is time to post again. The game requires a click from the
 player before an addon may post to a public channel, so the reminder is a prompt to click and never posts by
-itself. New members can be welcomed in guild chat automatically.
+itself. Welcoming a new member works the same way, as a prompt the officer clicks.
 
 Each trial has a start date, a sponsor and a review date, and GHOST tells officers when the review is due. While
 the trial runs it keeps count of the raid nights they filled in, how often they grouped with guildmates and how
 active they were in guild chat, so the review rests on more than memory.
 
-On the Crafting page a member searches for an item and sees who in the guild can make it, online members first,
-with a button to whisper them. The list comes from each member's addon reporting the recipes it knows, and it
+On the Crafting page a member searches for an item or a crafter and sees who in the guild can make it, online
+members first, and clicking an online crafter opens a whisper to them. Search boxes accept a shift-clicked item
+link, as the game's own search boxes do. The list comes from each member's addon reporting the recipes it knows, and it
 stays inside the guild.
 
-The Bank page shows what the guild bank holds. Whoever opens the bank with GHOST installed shares its contents
-with everyone else. It is view only in version one.
+The Bank page shows what the guild bank holds. The original game had no guild bank, and whether Forever turns one
+on still needs checking, so GHOST supports two sources. When the game has a guild bank, whoever opens it with GHOST
+installed shares its contents and its log. When it doesn't, the guild names a bank character, and that
+character's bags, bank and gold are what the page shows, with deposits worked out by comparing one look with the
+next. It is view only in version one.
 
 For general guild management, officers get notes on members, links between mains and alts, join dates, and a
 list of members who have been inactive for a number of days they choose.
