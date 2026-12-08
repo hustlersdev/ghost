@@ -336,8 +336,14 @@ Event times are stored once and shown to each player in their own local time, bo
 
 The Scratchpad is a drawing board that everyone in the guild can use. A note can hold freehand lines in a few
 colours, typed labels placed anywhere, and the game's own raid marker icons, so a raid leader can sketch where
-people stand on a boss and a member can keep a herb route or a list of reminders. The tools are a pen, text, the
-markers and an eraser, with undo and a clear button that asks first.
+people stand on a boss and a member can keep a herb route or a list of reminders.
+
+The tools sit in one tray under the board. From the left it holds the Pen, Text and Eraser tools, the pen colours,
+which also colour text, and the eight raid markers as stickers. Clicking a sticker picks it, and clicking the board
+places it. As in the game each marker can be on a note once, so placing a skull that is already there moves it.
+A placed marker is underlined in the tray, a right-click on it there takes it off the note, and a Clear button
+beside the stickers takes them all off. At the right end of the tray are Undo and Erase all, which wipes the whole
+note after asking first.
 
 Every note starts private. Its owner can share it with the guild whenever they like and stop sharing it again, and
 officers can also push a note to a team, which puts it in the list of every member of that team. A pushed note

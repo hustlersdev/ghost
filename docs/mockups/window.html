@@ -147,6 +147,12 @@ label{font-size:calc(13px * var(--ts))}
 .ttl{width:70%;margin-left:-5px;padding:0 4px;font-size:calc(19px * var(--ts));color:var(--gold);background:none;border:1px solid transparent;box-shadow:none}
 .ttl:hover,.ttl:focus{border-color:#6f695b;background:rgba(0,0,0,.4)}
 .tools{display:flex;align-items:center;gap:10px;padding:0 12px 8px;flex-wrap:wrap}
+/* The tool tray sits under the board: drawing tools, pen colours and the raid marker stickers in one strip. */
+.tray{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 12px 12px;padding:6px 8px;background:linear-gradient(180deg,var(--bar1),var(--bar2));border:1px solid #000;border-top:0;box-shadow:inset 0 1px 0 var(--bevel)}
+.tray .seg{margin:0}.tray .sw{width:18px;height:18px}
+.tray .tsep{width:1px;align-self:stretch;background:#000;box-shadow:1px 0 0 var(--bevel)}
+.mks{display:flex;gap:1px}
+.mkb.placed{box-shadow:inset 0 -2px 0 var(--gold)}
 .tools .seg{margin:0}
 .seg.tl .opt{flex:none;width:auto;padding:4px 11px}
 .seg.tl .opt.on::before{content:none}
@@ -155,7 +161,7 @@ label{font-size:calc(13px * var(--ts))}
 .mkb{display:inline-flex;padding:2px;background:none;border:1px solid transparent;border-radius:3px;cursor:pointer}
 .mkb:hover{background:var(--hov)}
 .mkb.on{background:rgba(255,255,255,.12);border-color:#6f695b}
-.board{flex:1;min-height:0;margin:0 12px 12px;background:var(--bg2);box-shadow:inset 0 2px 6px #000;border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
+.board{flex:1;min-height:0;margin:0 12px;background:var(--bg2);box-shadow:inset 0 2px 6px #000;border:1px solid #000;box-shadow:0 0 0 1px var(--metal)}
 .board svg{display:block;width:100%;height:100%;touch-action:none;user-select:none}
 svg.draw[data-edit]{cursor:crosshair}
 svg.draw.erase g[data-i]{cursor:pointer}
@@ -940,16 +946,20 @@ function main() {
         : `<button class="btn sm" data-act="nhide">${S.hid[n.id] ? 'Unhide' : 'Hide'}</button><button class="btn sm" data-act="ncopy">Copy</button>`)
         + `<button class="btn sm" data-act="npin">${S.pins[n.id] ? 'Unpin' : 'Pin to screen'}</button>`
         + (S.pins[n.id] ? `<select data-pinop="${n.id}">${[1, .85, .6, .4].map(o => `<option value="${o}" ${S.pins[n.id].op === o ? 'selected' : ''}>${o * 100}% visible</option>`).join('')}</select>` : '');
-      const tools = !ed ? '' : `<div class="tools"><div class="seg tl">${[['pen','Pen'],['text','Text'],['mark','Marker'],['erase','Eraser']].map(t => `<button class="opt ${S.tool === t[0] ? 'on' : ''}" data-act="tool" data-arg="${t[0]}">${t[1]}</button>`).join('')}</div>`
-        + (S.tool === 'mark' ? Object.keys(MK).map(k => `<button class="mkb ${S.mk === k ? 'on' : ''}" data-act="mk" data-arg="${k}" title="${k}"><svg width="24" height="24" viewBox="0 0 24 24">${markSvg(k, 12, 12, 9)}</svg></button>`).join('')
-          : S.tool === 'erase' ? `<span class="dim">Eraser &middot; item click</span>`
-          : PENS.map(c => `<span class="sw ${S.pc === c ? 'on' : ''}" style="background:${c}" data-act="pc" data-arg="${c}"></span>`).join('') + (S.tool === 'text' ? `<input data-in="label" value="${S.label}" placeholder="Label text" style="width:230px">` : ''))
-        + `<span class="sp" style="margin-left:auto"></span>` + (S.clr ? `<span>Clear note?</span><button class="btn sm" data-act="clryes">Clear</button><button class="btn sm" data-act="clrno">Keep</button>`
-          : `<button class="btn sm" data-act="undo">Undo</button><button class="btn sm" data-act="clr">Clear</button>`) + `</div>`;
+      // Stickers are the eight raid markers. Each can sit on a note once, as in the game; placing it again moves it,
+      // a right-click on it in the tray takes it off, and Clear takes them all off.
+      const placed = new Set(n.items.filter(i => i.k === 'm').map(i => i.m));
+      const tray = !ed ? '' : `<div class="tray"><div class="seg tl">${[['pen','Pen'],['text','Text'],['erase','Eraser']].map(t => `<button class="opt ${S.tool === t[0] ? 'on' : ''}" data-act="tool" data-arg="${t[0]}">${t[1]}</button>`).join('')}</div>
+        <span class="sws" title="Pen and text colour">${PENS.map(c => `<span class="sw ${S.pc === c && S.tool !== 'mark' && S.tool !== 'erase' ? 'on' : ''}" style="background:${c}" data-act="pc" data-arg="${c}"></span>`).join('')}</span>
+        ${S.tool === 'text' ? `<input data-in="label" value="${S.label}" placeholder="Label text" style="width:150px">` : ''}<span class="tsep"></span>
+        <span class="mks">${Object.keys(MK).map(k => `<button class="mkb ${S.tool === 'mark' && S.mk === k ? 'on' : ''} ${placed.has(k) ? 'placed' : ''}" data-act="mk" data-arg="${k}" title="${k}${placed.has(k) ? ' &middot; placed &middot; right-click to remove' : ''}"><svg width="22" height="22" viewBox="0 0 24 24">${markSvg(k, 12, 12, 9)}</svg></button>`).join('')}</span>
+        <button class="btn sm" data-act="mkclr" ${placed.size ? '' : 'disabled'} title="Remove all stickers">Clear</button>
+        <span class="sp" style="margin-left:auto"></span>${S.clr ? `<span>Erase note?</span><button class="btn sm neg" data-act="clryes">Erase</button><button class="btn sm" data-act="clrno">Keep</button>`
+          : `<button class="btn sm" data-act="undo">Undo</button><button class="btn sm" data-act="clr" title="Whole note">Erase all</button>`}</div>`;
       const grid = `<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.05)"/></pattern></defs><rect width="800" height="460" fill="url(#grid)"/>`;
       return `<div class="split"><div class="tlist">${left}</div><div class="smain">
         <div class="thead">${ed && mine ? `<input class="ttl" data-in="ntitle" value="${n.title}">` : `<h2>${n.title}</h2>`}<p class="dim">${about} &middot; ${mine ? 'mine' : n.owner} &middot; ${n.when}</p><div class="row2">${acts}</div></div>
-        ${tools}<div class="board"><svg class="draw ${S.tool === 'erase' ? 'erase' : ''}" ${ed ? 'data-edit="1"' : ''} viewBox="0 0 800 460">${grid}${itemsSvg(n, ed)}</svg></div></div></div>`;
+        <div class="board"><svg class="draw ${S.tool === 'erase' ? 'erase' : ''}" ${ed ? 'data-edit="1"' : ''} viewBox="0 0 800 460">${grid}${itemsSvg(n, ed)}</svg></div>${tray}</div></div>`;
     },
   };
   $('#main').innerHTML = M[S.page]();
@@ -1313,8 +1323,9 @@ document.addEventListener('click', ev => {
   else if (a === 'nsel') { S.nsel = v; S.clr = false; }
   else if (a === 'nnew') { const id = 'n' + (NOTES.length + 1); NOTES.push({id, title:'New note', owner:S.who, scope:'private', when:'just now', items:[]}); S.nsel = id; S.tool = 'pen'; S.q = ''; }
   else if (a === 'tool') { S.tool = v; S.clr = false; }
-  else if (a === 'pc') S.pc = v;
-  else if (a === 'mk') S.mk = v;
+  else if (a === 'pc') { S.pc = v; if (S.tool !== 'text') S.tool = 'pen'; }
+  else if (a === 'mk') { S.mk = v; S.tool = 'mark'; S.clr = false; }
+  else if (a === 'mkclr') { const n = noteById(S.nsel); n.items = n.items.filter(i => i.k !== 'm'); n.undo = []; n.when = 'just now'; }
   else if (a === 'undo') { const n = noteById(S.nsel), u = (n.undo || []).pop(); if (u && u.del != null) n.items.splice(u.del, 0, u.it); else n.items.pop(); }
   else if (a === 'clr') S.clr = true;
   else if (a === 'clrno') S.clr = false;
@@ -1404,13 +1415,13 @@ document.addEventListener('pointerdown', ev => {
     drag = {p:S.rwPos, el, dx:ev.clientX - b.left, dy:ev.clientY - b.top, fixed:true}; ev.preventDefault(); return; }
   const wd = ev.target.closest('.wdg.move');
   if (wd) { const p = S.wdg[wd.dataset.wdg]; drag = {p, el:wd, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
-  const svg = ev.target.closest('svg.draw'); if (!svg || !svg.dataset.edit) return;
+  const svg = ev.target.closest('svg.draw'); if (!svg || !svg.dataset.edit || ev.button !== 0) return;
   const n = noteById(S.nsel), p = svgPt(svg, ev);
   if (S.tool === 'pen') { draw = {n, it:{k:'s', c:S.pc, pts:[p]}, el:document.createElementNS('http://www.w3.org/2000/svg', 'polyline')};
     draw.el.setAttribute('fill', 'none'); draw.el.setAttribute('stroke', S.pc); draw.el.setAttribute('stroke-width', 3); draw.el.setAttribute('stroke-linecap', 'round'); draw.el.setAttribute('stroke-linejoin', 'round');
     svg.appendChild(draw.el); svg.setPointerCapture(ev.pointerId); return; }
   if (S.tool === 'text' && S.label.trim()) n.items.push({k:'t', x:p[0], y:p[1], c:S.pc, t:S.label.trim().replace(/</g, '&lt;'), s:17});
-  else if (S.tool === 'mark') n.items.push({k:'m', x:p[0], y:p[1], m:S.mk});
+  else if (S.tool === 'mark') { const j = n.items.findIndex(i => i.k === 'm' && i.m === S.mk); if (j >= 0) n.items.splice(j, 1); n.items.push({k:'m', x:p[0], y:p[1], m:S.mk}); }
   else if (S.tool === 'erase') { const g = ev.target.closest('[data-i]'); if (g) { const i = +g.dataset.i; (n.undo = n.undo || []).push({del:i, it:n.items.splice(i, 1)[0]}); } }
   else return;
   n.when = 'just now'; main(); pins();
@@ -1420,6 +1431,12 @@ document.addEventListener('pointermove', ev => {
   if (!draw) return;
   const p = svgPt(draw.el.ownerSVGElement, ev), l = draw.it.pts[draw.it.pts.length - 1];
   if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { draw.it.pts.push(p); draw.el.setAttribute('points', pts2(draw.it.pts)); }
+});
+// A right-click on a sticker in the tray takes that marker off the note.
+document.addEventListener('contextmenu', ev => {
+  const b = ev.target.closest('.tray .mkb'); if (!b) return; ev.preventDefault();
+  const n = noteById(S.nsel), j = n.items.findIndex(i => i.k === 'm' && i.m === b.dataset.arg);
+  if (j >= 0) { (n.undo = n.undo || []).push({del:j, it:n.items.splice(j, 1)[0]}); n.when = 'just now'; main(); pins(); }
 });
 document.addEventListener('pointerup', () => {
   drag = null; if (!draw) return;
