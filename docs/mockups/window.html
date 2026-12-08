@@ -237,6 +237,11 @@ button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 
 /* Option panels flow down two columns like the game's Interface options, so short panels leave no gaps. */
 .sgrid{columns:2;column-gap:10px;padding:10px 12px}
+.abt{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:10px;padding:10px 12px;height:100%;box-sizing:border-box}
+.abc{min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-wrap:wrap;gap:0 10px;align-content:flex-start}.abc>div{flex:1 1 250px;min-width:0}.abc .panel{margin:0 0 10px}
+.chp{display:flex;flex-direction:column;min-height:0;margin:0}.chp>.gh{display:flex}.chp>.rows{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.urlr{display:flex;gap:8px;align-items:center;padding:3px 4px}.urlr .url{flex:1;min-width:0;font-family:inherit;color:#9fd0ff}
+.chv{margin:0 0 8px}.chk{display:grid;grid-template-columns:70px 1fr;padding:1px 4px}.chk>.dim:first-child{grid-row:span 20}
 .pfg{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:10px;padding:10px 12px;align-items:start}.pfg>div>*{margin:0 0 10px}
 .sth{cursor:pointer;user-select:none;white-space:nowrap}.sth:hover{color:#fff}.sth{position:relative;padding-right:15px!important}.sth .ar{position:absolute;right:2px;top:50%;transform:translateY(-50%);font-size:calc(10px * var(--ts));color:var(--gold)}.sth .ar sub{font-size:calc(9px * var(--ts));margin-left:1px}.ctab{width:100%}.ctab td{vertical-align:middle}.ctab td:nth-child(2){white-space:normal}.cpr{font-size:calc(12px * var(--ts));line-height:1.2}.pfg>div:last-child input,.pfg>div:last-child select{width:120px!important;max-width:120px}.ctab .cb.rad{border-radius:50%;cursor:pointer}.msel{position:relative;display:inline-block}.csp{width:100px}.ctab th,.ctab td{padding-left:6px;padding-right:6px}.msb{width:128px;justify-content:space-between;overflow:hidden;white-space:nowrap}
 .mopts{position:absolute;z-index:20;left:0;top:100%;margin-top:2px;min-width:120px;padding:4px 8px;background:#15120d;border:1px solid #000;box-shadow:0 0 0 1px var(--metal),0 4px 10px rgba(0,0,0,.6)}.mopts .pchk{display:flex;margin:3px 0;white-space:nowrap}.sgrid>*{break-inside:avoid;margin:0 0 10px}
@@ -361,6 +366,7 @@ table.prev td,table.prev th{padding:3px 8px}
 .bin{position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;height:100%;padding:12px 14px}
 .bin h2{margin:0;font-size:calc(26px * var(--ts));font-weight:400;color:var(--gold)}
 .bsub{color:#e6e6e6}
+.bloot{display:inline-block;vertical-align:middle;margin-left:12px;padding:2px 10px;font-size:calc(14px * var(--ts));color:#fff;border:1px solid rgba(255,209,0,.6);background:rgba(0,0,0,.5);border-radius:2px;white-space:nowrap}
 .btiles{display:flex;gap:6px}
 .btiles .tile{min-width:88px;background:rgba(0,0,0,.55);border-color:rgba(0,0,0,.8)}
 /* The team's own buttons sit at the right end of the title line, on the banner. */
@@ -668,17 +674,16 @@ const AC = {Going:'good',Present:'good',Late:'gold','Known Out':'dim',Absent:'ba
 const ME = 'Vexa', TODAY = 5, DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const LR = {
   'Main spec over off spec':'Main spec rolls first &middot; off spec after',
-  'Main spec over off spec, +1':'Main spec first &middot; +1 per win',
   'Soft reserve':'Pre-raid reserve &middot; reserves first',
   'DKP':'Bid points &middot; earned per boss kill, spent on loot',
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
-  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], note:'BWL Thursday &middot; fire resist gear for Vael', req:{T:2, H:4, D:14, gear:65}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', plus:'On', srMax:2, ofc:['Nyssa'], note:'BWL Thursday &middot; fire resist gear for Vael', req:{T:2, H:4, D:14, gear:65}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
   {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:0}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve', Brakka:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
   {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:60}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {recSeen:{}, prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
-  lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
+  lr:'Main spec over off spec', plus:false, plusPick:null, lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
   fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, rsort:[], croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, cspec:{Vexie:'Frost', Vexmoon:'Restoration', Brakkadin:'Protection'}, dnew:null, dwait:false,
   af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
   away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:89, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
@@ -795,8 +800,15 @@ const RESP = [['Thornwick','MS',97,2],['Kaelis','Pass',0,0],['Sunmere','MS',71,1
   ['Oddleif','Pass',0,0],['Mirelle','OS',45,0],['Pim','MS',38,0],['Halvard','MS',19,0],['Dunmar','OS',66,0]];
 // A night's loot rule is its own override if the leader set one, else the team's rule, else the guild's.
 const ruleOf = e => S.evlr[e.id] || (e.team && teamOf(e.team).lr) || S.lr;
+// The +1 count is a switch of its own beside the rule. It is off for the guild unless officers turn it on, and a team
+// leader can turn it on or off for the team. It counts main spec wins, so DKP, which spends points, ignores it.
+const plusT = t => t && t.plus ? t.plus === 'On' : S.plus;
+const plusOf = e => plusT(e.team && teamOf(e.team));
+const lootName = (rule, plus) => LRS[rule] + (plus && rule !== 'DKP' ? ' +1' : '');
+const teamLoot = t => lootName(t.lr || S.lr, plusT(t));
 const lsEv = () => EVENTS.find(e => e.team === 'Night Shift' && e.raid === LS.raid && e.d >= TODAY);
 const sRule = () => ruleOf(lsEv());
+const sPlus = () => plusOf(lsEv()) && sRule() !== 'DKP';
 // Soft reserves members placed before the night on this boss's drops. The player's own pick is added from S.sr.
 const SRES = {'Crown of the Ashen King':['Thornwick','Sunmere'], 'Cinderweave Mantle':['Nyssa']};
 // Whether the viewer sees other members' reserves, which the guild sets beside the soft reserve rule.
@@ -807,7 +819,7 @@ const resOf = x => (SRES[x] || []).concat(myRes(lsEv().id).includes(x) ? [ME] : 
 // item nobody reserved falls back to main spec over off spec. The +1 count only matters under a +1 rule, and only
 // for main spec rolls, since off spec always ranks below main spec and an off spec win adds nothing to it.
 function pool(i) {
-  const rule = sRule(), res = rule === 'Soft reserve' ? resOf(LS.items[i][0]) : [], plus = rule.includes('+1');
+  const rule = sRule(), res = rule === 'Soft reserve' ? resOf(LS.items[i][0]) : [], plus = sPlus();
   return RESP.filter(r => r[0] !== S.who && (!res.length || res.includes(r[0])))
     .map(r => res.length ? [r[0], 'SR', r[2] || 50, 0] : [r[0], r[1], r[2], plus && r[1] === 'MS' ? r[3] : 0]);
 }
@@ -818,7 +830,7 @@ const RCMD = {'Main spec':'/roll 100', 'Off spec':'/roll 99', 'Reserve roll':'/r
 const OWN = {'Main spec':'MS', 'Off spec':'OS', 'Reserve roll':'SR', Pass:'Pass'};
 function answers(i) {
   const L = S.ls, me = RESP.find(r => r[0] === S.who) || [S.who, 'MS', 94, 0];
-  return pool(i).slice(0, L.seen[i] || 0).concat(i === L.cur && L.my ? [[S.who, OWN[L.my], me[2] || 94, sRule().includes('+1') && L.my === 'Main spec' ? me[3] : 0]] : []);
+  return pool(i).slice(0, L.seen[i] || 0).concat(i === L.cur && L.my ? [[S.who, OWN[L.my], me[2] || 94, sPlus() && L.my === 'Main spec' ? me[3] : 0]] : []);
 }
 // Every recipe a crafter has learned, as their GHOST reports it after they open the profession window. Members
 // without GHOST send nothing, so their recipes are not listed; the toolbar counts them instead.
@@ -1345,7 +1357,7 @@ setInterval(() => { const r = S.hr; if (!r || r.done) return; r.left--;
   if (r.left % 3 === 0 && r.k < HRR.length) r.rolls.push(HRR[r.k++]);
   if (r.left <= 0) { r.done = true; r.left = 0; } pins(); }, 1000);
 Object.assign(S, {wdg:{}, wMove:false, estart:{}, hr:null, drWin:false, drPos:null, lsw:null});
-const LRS = {'Main spec over off spec':'MS &gt; OS', 'Main spec over off spec, +1':'MS &gt; OS +1', 'Soft reserve':'Soft reserve', DKP:'DKP', Custom:'Custom'};
+const LRS = {'Main spec over off spec':'MS &gt; OS', 'Soft reserve':'Soft reserve', DKP:'DKP', Custom:'Custom'};
 // The raider's roll window. Every answer from the raid shows as it arrives, ranked the way the rule ranks it, both
 // before and after the player answers; once the loot master awards the item, the result sits above the same list.
 // Under soft reserve a reserved item offers a reserve roll to its reservers and is watch-only for everyone else.
@@ -1356,7 +1368,7 @@ function rollWin() {
   const owned = loot.some(l => l[1] === x[0] && l[3] === S.who), q = QC[x[1]];
   const all = rankRolls(answers(cur)), rs = all.filter(r => r[1] !== 'Pass'), pass = all.filter(r => r[1] === 'Pass');
   const rank = rs.findIndex(r => r[0] === S.who) + 1, total = res.length || 20, waiting = Math.max(0, total - all.length);
-  const ruleTxt = rule !== 'Soft reserve' ? LRS[rule] : res.length ? `Reserved &middot; ${res.length}` : 'No reserves &middot; MS &gt; OS';
+  const ruleTxt = rule !== 'Soft reserve' ? lootName(rule, sPlus()) : res.length ? `Reserved &middot; ${res.length}` : 'No reserves &middot; ' + lootName('Main spec over off spec', sPlus());
   const head = `<div class="rw-item"><i class="ii big" style="border-color:${q};--h:${hue(x[0])}"></i><div style="min-width:0"><div class="nm2 it" data-item="${x[0]}|${x[1]}|${x[2]} &middot; ${LS.boss}" style="color:${q}">${x[0]}</div>
     <div class="rw-sub">${x[2]} &middot; ${LS.boss} &middot; ${ruleTxt}</div></div><div class="rw-tags">${owned ? '<span class="bad">Owned</span><br>' : ''}<span class="dim" title="Drops this boss">${cur + 1} of ${LS.items.length}</span></div></div>`;
   const TT = {SR:'Reserve', MS:'Main spec', OS:'Off spec'};
@@ -1570,7 +1582,7 @@ const lfgList = () => (PREF.lfg ? [lfgMe()] : []).concat(LFGP);
 // The guild's recruiting status is set by officers on their dashboard and shown to every member on the Overview.
 // A guild either recruits openly, with no particular needs, or lists each need as a count of one role, optionally
 // narrowed to a class and a spec, together with the raid nights and hours a recruit is expected to make.
-const RECR = {on:true, mode:'Specific', needs:[{n:2, role:'Healer', cls:'Priest', spec:'Holy'}, {n:1, role:'Tank', cls:'Any', spec:'Any'}, {n:1, role:'Damage', cls:'Warlock', spec:'Any'}], nights:[2,4,6], from:'8 PM', to:'11 PM', pub:true};
+const RECR = {on:true, mode:'Specific', needs:[{n:2, role:'Healer', cls:'Priest', spec:'Holy'}, {n:1, role:'Tank', cls:'Any', spec:'Any'}, {n:1, role:'Damage', cls:'Warlock', spec:'Any'}], nights:[2,4,6], from:'8 PM', to:'11 PM', pub:false};
 const RROLES = ['Any','Tank','Healer','Damage'];
 const needText = x => `${x.n} ${x.role === 'Any' ? 'any role' : x.role}${x.cls !== 'Any' ? ` &middot; ${x.spec !== 'Any' ? x.spec + ' ' : ''}<span style="color:${CC[x.cls]}">${x.cls}</span>` : ''}`;
 // Guild times are in server time unless the guild picks a time zone in its settings.
@@ -1685,6 +1697,9 @@ const oroleEd = () => S.oroles.map((o, i) => S.gm ? `<div class="orole"><input d
 const pcols = () => [{id:'gm', n:'Guild Master'}].concat(S.oroles, ['Team leader','Raider','Member','Trial'].map(r => ({id:r, n:r})));
 const pv = (i, c) => (S.pv[c.id] = S.pv[c.id] || PERMS.map(p => p.length > 1 && !!p[1 + (c.id === 'gm' ? 0 : RANKS.includes(c.id) ? RANKS.indexOf(c.id) : 1)]))[i];
 const SETCATS = ['Profile','General','Appearance','Widgets','Privacy','Key bindings'];
+// The changelog shown under Settings, About. Each release lists what it added, fixed and removed, newest first.
+const CHANGES = [
+  {v:'1.0.0', d:'Not released', Added:['Roster &middot; profiles &middot; alts','Calendar &middot; teams &middot; absences','Attendance','Loot history &middot; roll window &middot; loot rules','Crafting &middot; bank requests','Scratchpad &middot; pinned notes','Layers','Deathroll','Discord bot &middot; companion'], Fixed:[], Removed:[]}];
 function answerOf(e, m, i) {
   if (!e.team) return e.sign.includes(m.n) ? 'Going' : e.no.includes(m.n) ? 'Not going' : null;
   const a = m.n === S.who ? (S.ans[e.id] ? S.ans[e.id].a : 'Going') : others(e.d, i);
@@ -1737,10 +1752,10 @@ const TLOG = {
 // The guild's message of the day and its information text, read from the game. Officers whose rank allows it
 // edit both here, and the game shows the same text in its own guild window.
 const GINFO = {motd:'Night Shift MC reset Tuesday &middot; flasks in the bank, tab 2',
-  info:'Raid nights are Tuesday and Thursday at 8 PM server time, with Weekend Warriors on Saturday.\nLoot is main spec over off spec, +1, and Weekend Warriors uses soft reserves.\nTrials last three weeks. Brakka answers questions about joining a team.\nKeep guild chat friendly.'};
+  info:'Raid nights are Tuesday and Thursday at 8 PM server time, with Weekend Warriors on Saturday.\nLoot is main spec over off spec, Night Shift adds +1, and Weekend Warriors uses soft reserves.\nTrials last three weeks. Brakka answers questions about joining a team.\nKeep guild chat friendly.'};
 const PAGEL = ['Overview','Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad','Layers','Games'];
 const GLK = {loot:'Loot', craft:'Crafting', rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
-const GL = [['Dec 6','rank','Nyssa &middot; promoted to Raider &middot; by Brakka'],['Dec 5','rule','Loot rule &middot; Main spec over off spec, +1 &middot; by Kaelis'],['Dec 4','note','"Ragnaros positions" &middot; pushed to Night Shift &middot; by Brakka'],
+const GL = [['Dec 6','rank','Nyssa &middot; promoted to Raider &middot; by Brakka'],['Dec 5','rule','Loot rule &middot; Main spec over off spec &middot; by Kaelis'],['Dec 4','note','"Ragnaros positions" &middot; pushed to Night Shift &middot; by Brakka'],
   ['Dec 4','bank','20 Flask of the Titans &middot; deposited &middot; by Mirelle'],['Nov 21','guild','Dunmar &middot; joined as trial &middot; sponsor Brakka'],['Nov 18','set','Attendance points &middot; changed &middot; by Kaelis'],['Nov 12','guild','Pim &middot; joined the guild']];
 const MON = {Nov:11, Dec:12};
 const dkey = d => { const p = d.split(' '); return MON[p[0]] * 100 + +p[1]; };
@@ -1800,7 +1815,7 @@ function toolbar() {
     Calendar: () => `<button class="btn sm" data-act="mstep" data-arg="-1" title="Previous month">&lsaquo;</button><button class="mbtn ${S.mpick != null ? 'on' : ''}" data-act="mpick" title="Pick month">${MONTHS[S.cm.m]} ${S.cm.y}</button><button class="btn sm" data-act="mstep" data-arg="1" title="Next month">&rsaquo;</button><button class="btn sm" data-act="mtoday">Today</button>`
       + (S.mpick != null ? `<div class="mpick"><div class="yr"><button class="btn sm" data-act="pyr" data-arg="-1">&lsaquo;</button><span>${S.mpick}</span><button class="btn sm" data-act="pyr" data-arg="1">&rsaquo;</button></div><div class="ms">${MONTHS.map((m, i) => `<button class="mon ${S.mpick === S.cm.y && i === S.cm.m ? 'on' : ''} ${S.mpick === 2026 && i === 11 ? 'now' : ''}" data-act="mset" data-arg="${i}">${m.slice(0, 3)}</button>`).join('')}</div></div>` : '')
       + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Absent<i class="dt d-none"></i>Not signed up</span><span class="sp"></span><button class="btn" data-act="awayf" title="Shared with the guild">Away</button>` + ofc('Absences' + (reviewQ().length ? ' &middot; ' + reviewQ().length : ''), 'side', 'log') + ofc('New event', 'newev'),
-    Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine','Guild events'].concat([...new Set(loot.map(l => l[5]).filter(r => !GEV[r]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (LEAD() ? ofc('Loot session', 'side', 'session') : '') + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
+    Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine','Guild events'].concat([...new Set(loot.map(l => l[5]).filter(r => !GEV[r]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Guild rule &middot; ${lootName(S.lr, S.plus)}</span>` + (LEAD() ? ofc('Loot session', 'side', 'session') : '') + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
     // A button per profession filters the list in one click; All puts every recipe back.
     Crafting: () => search('Search recipes or crafters') + `<div class="seg tl prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<button class="opt ${S.prof === o ? 'on' : ''}" data-act="prof" data-arg="${o}">${o === 'All professions' ? 'All' : o}</button>`).join('')}</div>` + noGhostCrafters() + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
     Bank: () => search(S.bkv === 'Log' ? 'Search items or names' : 'Search the bank') + `<select data-sel="bkv">${['Contents','Log'].map(o => `<option ${(S.bkv || 'Contents') === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
@@ -1912,7 +1927,7 @@ function main() {
         : isTrial() ? `<span class="dim" title="Fill-ins via Calendar">Trial &middot; fill-ins via Calendar</span>`
         : asked ? `<span class="gold">Applied &middot; Dec 5</span><button class="btn sm" data-act="tunreq">Withdraw</button>` : `<button class="btn sm" data-act="tjoin">Apply</button>`;
       // The banner is a preset the team leader picks, drawn behind a dark shade so the text on it stays readable.
-      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div><div class="bside"><div class="bact">${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}${me}</div>${L ? `<input class="bnote" data-tnote="1" maxlength="90" value="${t.note || ''}" placeholder="Pinned note" title="Team leader and officers &middot; shown to the team">` : t.note ? `<span class="bnote">${t.note}</span>` : ''}</div></div></div>`;
+      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}<span class="bloot" title="${t.lr || t.plus ? 'Team choice' : 'Guild rule'} &middot; ${LR[t.lr || S.lr]}${plusT(t) && (t.lr || S.lr) !== 'DKP' ? ' &middot; +1 per main spec win' : ''}"><span class="gold">Loot</span> &middot; ${teamLoot(t)}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}</span></h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div><div class="bside"><div class="bact">${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}${me}</div>${L ? `<input class="bnote" data-tnote="1" maxlength="90" value="${t.note || ''}" placeholder="Pinned note" title="Team leader and officers &middot; shown to the team">` : t.note ? `<span class="bnote">${t.note}</span>` : ''}</div></div></div>`;
       const reqs = S.req[t.n] || [], seeLog = L || (mine && t.logvis === 'Whole team');
       // The team's loot history is every item from the raids the team runs, newest first.
       const tl = loot.filter(l => t.nights.some(n => n.raid === l[5]));
@@ -2147,7 +2162,7 @@ function main() {
       return `<div class="ofp">${tabs}<div class="tmain tcol">${['Dashboard','Guild log','Membership'].includes(c) ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Settings() {
-      const cats = S.noguild ? ['Profile','General','Appearance','Key bindings'] : SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
+      const cats = (S.noguild ? ['Profile','General','Appearance','Key bindings'] : SETCATS.concat(S.officer ? ['Guild','Permissions'] : [])).concat(['About']), c = cats.includes(S.setcat) ? S.setcat : 'General';
       const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b></button>`).join('');
       const kb = (l, k, tip) => row(l, `<span class="chip">${k || 'Not set'}</span>`, tip);
       const B = {
@@ -2178,6 +2193,25 @@ function main() {
         'Privacy': () => `<div class="sgrid">` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster') + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Shared alt attendance'))
           + panel('Map', ck('loc', 'Share location', 'Class-colour dot on guild maps &middot; off in instances and combat') + ck('locSee', 'Guild on map', 'World map &middot; minimap') + row('OpenMap', '<span class="good">Detected</span>', 'Guild dots drawn by OpenMap'))
           + `</div><p class="dim pad">Guild members only</p>`,
+        // About is the same for every player, in a guild or not. Links sit in read-only boxes because the game cannot
+        // open a browser; the player selects the text and copies it, the way other addons hand out links.
+        'About': () => { const url = (k, u) => `<div class="urlr"><span class="dim">${k}</span><input class="url" readonly value="${u}" title="Select &middot; Ctrl+C"></div>`;
+          const ch = CHANGES.map(v => `<div class="chv"><div class="lr"><b class="gold">${v.v}</b><span class="dim">${v.d}</span></div>`
+            + ['Added','Fixed','Removed'].map(k => `<div class="chk"><span class="dim">${k}</span>${(v[k] || []).length ? v[k].map(x => `<div>${x}</div>`).join('') : '<div class="dim">None</div>'}</div>`).join('') + `</div>`).join('');
+          return `<div class="abt"><div class="abc"><div>`
+            + panel('GHOST', `<p class="motd">Guild Hostile Operating Systems &amp; Tracking</p>` + kvl('Version', 'dev &middot; 1.0.0 at release') + kvl('Game', 'WoW: Forever')
+              + kvl('Pages', 'Roster &middot; calendar &middot; teams &middot; loot &middot; crafting &middot; bank &middot; notes &middot; layers &middot; games'))
+            + panel('Origin', `<p>Made by <b>@Vegas</b> on Discord &middot; for <b>Hostiles</b> on WoW: Forever</p><p class="dim">Hostiles &middot; part of the Hustlers gaming community &middot; since 2019</p>`)
+            + panel('Sync', kvl('In game', 'Addon messages &middot; guild members') + kvl('Offline', 'Caught up from members online') + kvl('Boss fights', 'Changes wait &middot; sent after combat')
+              + kvl('Discord', 'Bot &middot; companion on an officer PC') + kvl('Files', 'Read at login &middot; written at logout or /reload') + kvl('Status', '<span class="good">Up to date</span>'))
+            + panel('Source &amp; downloads', url('Source', 'https://github.com/hustlersdev/ghost') + row('CurseForge', '<span class="dim">Listed at 1.0.0</span>') + row('Wago', '<span class="dim">Listed at 1.0.0</span>')
+              + `<p class="dim">Bug reports &middot; GitHub issues</p>`) + `</div><div>`
+            + panel('License', kvl('GHOST', 'MIT') + `<p class="dim">Free to use, change and share &middot; notice kept</p>`)
+            + panel('Credits', kvl('Design &amp; direction', '@Vegas') + kvl('Testing', 'Hostiles members') + kvl('Contributors', 'GitHub &middot; contributors list'))
+            + panel('Design references', kvl('GuildOS', 'Ideas &middot; Forever findings &middot; MIT') + kvl('Gargul', 'Loot details &middot; ideas only') + kvl('LayerSwap', 'Layer swaps &middot; ideas only')
+              + kvl('EllesmereUI', 'Optional style sync') + kvl('LibSharedMedia', 'Fonts &middot; textures') + kvl('Game UI', 'Native frames &middot; no own art') + `<p class="dim">No code taken from Gargul or LayerSwap</p>`)
+            + panel('AI use', `<p>Built with AI help &middot; Claude by Anthropic</p><p class="dim">Code &middot; docs &middot; mockups</p>` + kvl('Design &amp; decisions', '@Vegas'))
+            + `</div></div><div class="panel chp"><div class="gh">Changelog<span class="dim" style="margin-left:auto">${CHANGES.length} release${CHANGES.length === 1 ? '' : 's'}</span></div><div class="rows">${ch}</div></div></div>`; },
         'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST', 'J', PREF.gwFirst ? 'Game guild window first' : 'In place of the game guild window') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">Set in the game's Key Bindings menu &middot; GHOST section</p>`,
         // The profile is account-wide: every character the player logs in with GHOST, their Discord name and when they are away.
         'Profile': () => { const mine = S.away.filter(a => a.who === S.who);
@@ -2356,7 +2390,7 @@ function side() {
           (isPast ? '' : `<div class="lr"><span class="dim">Loot rule</span><select data-evlr="${e.id}" title="This night only &middot; team rule otherwise">${Object.keys(LR).map(r => `<option ${ruleOf(e) === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div><div class="lr"><span class="dim">Loot master</span><select data-sel="lm" title="Runs the loot session &middot; one per night">${[teamOf(e.team).lead].concat(teamOf(e.team).ofc).map(n => `<option ${S.lm === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`) +
           (isPast ? '' : evStart(e)) + `<div class="bgrid">${isPast ? `<button class="btn ofc sm" data-act="atted" data-arg="${e.id}">${S.attEd === e.id ? 'Done' : 'Edit attendance'}</button>` : `${S.estart[e.id] ? `<button class="btn ofc sm wide" data-act="invstep" title="One batch per click &middot; party, then raid">${S.inv == null ? 'Invite Going' : S.inv ? 'Invite &middot; ' + S.inv + ' left' : 'All invited'}</button>` : ''}<button class="btn ofc sm">Move night</button><button class="btn ofc sm neg">Cancel night</button>`}</div>`;
       return `${X}${s.auto ? `<p class="dim" style="margin:0 0 2px">Next raid${e.team ? ' &middot; ' + e.team : ''}</p>` : ''}<h2>${e.raid}</h2>
-        <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Guild-wide${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player &middot; ${LRS[ruleOf(e)]}`}</p>
+        <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Guild-wide${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player &middot; ${lootName(ruleOf(e), plusOf(e))}`}</p>
         ${e.note ? `<p>${e.note}</p>` : ''}${isPast && !open ? `<div class="lr"><span class="dim" title="Warcraft Logs">Logs</span><input readonly value="warcraftlogs.com/reports/${(e.d * 7919 + 104729).toString(36)}Kx" style="width:190px" title="Select &middot; Ctrl+C" onclick="this.select()"></div>` : ''}${me}${ruleOf(e) === 'Soft reserve' && !open && !isPast ? reserveSec(e, mine && S.who === ME) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(open ? 'Officer' : 'Leader', '', offc) : ''}`;
     },
     // A picked day lists its events and who is away, and offers to add an event or mark away from that day on.
@@ -2417,8 +2451,9 @@ function side() {
       return `${X}<h2>Loot rules</h2>
         <div class="frm"><label>Rule</label><select data-lr="1">${Object.keys(LR).map(r => `<option ${pick === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
         ${pick === 'Soft reserve' ? `<div class="frm"><label>Reserves visible to</label><select data-srvis="1" title="Before and during the raid">${['Whole raid','Loot master'].map(o => `<option ${(S.srVisPick || S.srVis) === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` : ''}
+        ${pick !== 'DKP' ? `<div class="frm"><label>+1 per win</label><label class="pchk" title="Each main spec win &middot; +1 &middot; fewest first &middot; off spec never counts"><span class="cb ${(S.plusPick ?? S.plus) ? 'on' : ''}" data-act="plusp"></span><span data-act="plusp">${(S.plusPick ?? S.plus) ? 'On' : 'Off'}</span></label></div>` : ''}
         <div class="box"><p>${LR[pick]}</p>${pick === 'Custom' ? steps.map((b, i) => `<p>${i + 1}. ${b}</p>`).join('') + `<div class="row2"><button class="btn ofc sm">Add a step</button><button class="btn ofc sm">Change the order</button></div>` : ''}</div>
-        <p class="dim">${pick === S.lr ? 'In use' : `In use &middot; ${S.lr}`}</p>
+        <p class="dim">In use &middot; ${lootName(S.lr, S.plus)} &middot; teams may differ</p>
         <div class="row2"><button class="btn ofc" data-act="lrsave">Save</button><button class="btn" data-act="side" data-arg="">Cancel</button></div>`;
     },
     session() {
@@ -2601,6 +2636,7 @@ function teamSet() {
   const body = panel('Team', team + row('Leader', nm(t.lead)) + pass
       + row('Team officers', offs, 'Invites &middot; loot &middot; settings') + (add ? row('Promote', add, 'Any team member') : '') + row('Raid nights', t.nights.map(n => n.day.slice(0, 3) + ' ' + n.time.replace(':00 ', ' ')).join(' &middot; ')))
     + panel('Loot', row('Loot rule', dd('lr', [['', 'Guild rule &middot; ' + LRS[S.lr]]].concat(pairs(Object.keys(LR))), t.lr || ''))
+      + ((t.lr || S.lr) !== 'DKP' ? row('+1 per win', dd('plus', [['', 'Guild setting &middot; ' + (S.plus ? 'On' : 'Off')], ['On', 'On'], ['Off', 'Off']], t.plus || ''), 'Main spec wins only') : '')
       + ((t.lr || S.lr) === 'Soft reserve' ? row('Reserves', dd('srMax', pairs([1, 2, 3]), t.srMax), 'Per member &middot; per night') : ''))
     + panel('Requirements', row('Min gear', `<select data-treq="gear">${[0, 55, 60, 65, 70].map(o => `<option value="${o}" ${+t.req.gear === o ? 'selected' : ''}>${o || 'Off'}</option>`).join('')}</select>`, 'Lowest gear score &middot; 0 hides it'))
     + panel('Classes', `<div class="cls" style="padding:6px 10px">${FCLS.map(c => `<button class="${t.cls.includes(c) ? 'on' : ''}" style="color:${CC[c]}" data-act="tcls" data-arg="${c}" title="${t.cls.includes(c) ? 'Approved' : 'Not approved'}">${c}</button>`).join('')}</div>`
@@ -2654,7 +2690,7 @@ function guildSetup() {
       + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after')),
     () => panel('Discord', row('Bot', '<span class="dim">Not connected</span>', 'Self-hosted &middot; setup guide in docs') + row('Companion', `<button class="btn sm ofc">Companion key</button>`, 'Officer PC &middot; key from /ghost key'))
       + `<p class="dim">Optional &middot; Settings &rsaquo; Guild later</p>`,
-    () => panel('Summary', row('Officer roles', S.oroles.map(o => o.n).join(', ') || '<span class="dim">None</span>') + row('Loot rule', S.lr) + row('Trials', PREF.autoTrial ? PREF.trialLen : '<span class="dim">Off</span>') + row('Discord', '<span class="dim">Later</span>')),
+    () => panel('Summary', row('Officer roles', S.oroles.map(o => o.n).join(', ') || '<span class="dim">None</span>') + row('Loot rule', lootName(S.lr, S.plus)) + row('Trials', PREF.autoTrial ? PREF.trialLen : '<span class="dim">Off</span>') + row('Discord', '<span class="dim">Later</span>')),
   ];
   const titles = ['Guild setup', 'Officer roles', 'Guild rules', 'Discord', 'Ready'];
   return `<div class="dlg"><div class="dlgh">${titles[g]}<span class="dim stp">${g + 1} / 5</span><button class="icon" data-act="gsdone" title="Close">&#10005;</button></div><div class="dlgb">${steps[g]()}</div><div class="dlgf">
@@ -2824,7 +2860,8 @@ document.addEventListener('click', ev => {
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
   else if (a === 'lrpick') S.lrPick = v;
-  else if (a === 'lrsave') { S.lr = S.lrPick || S.lr; S.srVis = S.srVisPick || S.srVis; S.lrPick = S.srVisPick = null; S.side = null; }
+  else if (a === 'lrsave') { S.lr = S.lrPick || S.lr; S.plus = S.plusPick ?? S.plus; S.srVis = S.srVisPick || S.srVis; S.lrPick = S.srVisPick = S.plusPick = null; S.side = null; }
+  else if (a === 'plusp') { S.plusPick = !(S.plusPick ?? S.plus); side(); return; }
   else if (a === 'fill') { const id = S.side.id; if (v === 'ask') { S.fill[id] = {state:'asked', stamp:'Dec 5 at 3:42 PM'}; S.pending++; } else if (v === 'accept') S.fill[id].state = 'accepted'; else delete S.fill[id]; }
   else if (a === 'ovev') { S.page = 'Calendar'; S.cm = {y:2026, m:11}; S.side = {k:'event', id:v}; S.fold = false; S.q = ''; }
   else if (a === 'ovedit') S.ovEd = {motd:GINFO.motd, info:GINFO.info};
@@ -2957,7 +2994,7 @@ document.addEventListener('click', ev => {
   else if (a === 'lhide') S.ls.hide[S.ls.cur] = 1;
   else if (a === 'rolldemo') { S.ls.ann[S.ls.cur] = 1; delete S.ls.award[S.ls.cur]; S.ls.hide = {}; S.ls.my = null; S.ls.seen[S.ls.cur] = 2; }
   else if (a === 'lmy') { S.ls.my = v; }
-  else if (a === 'laward') { const x = LS.items[S.ls.cur], got = answers(S.ls.cur); S.ls.award[S.ls.cur] = v; if (v !== 'Disenchanted') { const r = got.find(r => r[0] === v); if (r && r[1] === 'MS' && sRule().includes('+1')) { const o = RESP.find(q => q[0] === v); if (o) o[3]++; }
+  else if (a === 'laward') { const x = LS.items[S.ls.cur], got = answers(S.ls.cur); S.ls.award[S.ls.cur] = v; if (v !== 'Disenchanted') { const r = got.find(r => r[0] === v); if (r && r[1] === 'MS' && sPlus()) { const o = RESP.find(q => q[0] === v); if (o) o[3]++; }
       if (r) loot.unshift(['Dec 5', x[0], x[1], v, LS.boss, LS.raid, `Won with ${r[2]}${r[1] === 'OS' ? ' &middot; off spec' : r[1] === 'SR' ? ' &middot; reserve' : ''}`]); }
     if (v === 'Disenchanted') loot.unshift(['Dec 5', x[0], x[1], S.ench, LS.boss, LS.raid, 'Disenchanted']);
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
@@ -3227,7 +3264,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.srvis) { S.srVisPick = t.value; return; }
   if (t.dataset.evlr) { const e = evById(t.dataset.evlr); S.evlr[e.id] = t.value; if (e.team) logAdd(e.team, 'loot', `Loot rule &middot; ${t.value} &middot; ${dname(e.d)} &middot; by ${S.who}`); S.pending++; render(); return; }
   if (t.dataset.sres) { const a = S.sr[t.dataset.sres] = myRes(t.dataset.sres).slice(); a[+t.dataset.slot] = t.value === 'None' ? '' : t.value; S.pending++; render(); return; }
-  if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, ['lr','srMax'].includes(t.dataset.tb) ? 'loot' : 'mem', `${({banner:'Banner', logvis:'Log visibility', lr:'Loot rule', srMax:'Reserves each', size:'Size', lead:'Leader'})[t.dataset.tb]} &middot; ${t.value || 'Guild rule'} &middot; by ${S.who}`); render(); return; }
+  if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, ['lr','srMax','plus'].includes(t.dataset.tb) ? 'loot' : 'mem', `${({banner:'Banner', logvis:'Log visibility', lr:'Loot rule', plus:'+1 per win', srMax:'Reserves each', size:'Size', lead:'Leader'})[t.dataset.tb]} &middot; ${t.value || (t.dataset.tb === 'plus' ? 'Guild setting' : 'Guild rule')} &middot; by ${S.who}`); render(); return; }
   // Picking the EllesmereUI style also follows its font and borders; leaving it puts GHOST's own back.
   if (t.dataset.pref === 'theme') { const was = PREF.theme === 'EllesmereUI'; PREF.theme = t.value;
     if (t.value === 'EllesmereUI') Object.assign(PREF, {font:'From EllesmereUI', border:'From EllesmereUI'}); else if (was) Object.assign(PREF, {font:'Expressway', border:'Default'}); render(); return; }

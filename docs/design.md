@@ -161,9 +161,22 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
 window the way a page does, with its
 categories listed down the left: Profile, General, Appearance, Widgets, Privacy and Key bindings, plus Guild and
-Permissions for officers. Each category groups its options into small panels side by side, in the manner of the game's own
+Permissions for officers, and About last for everyone. Each category groups its options into small panels side by side, in the manner of the game's own
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
+
+About is the same for every player, in a guild or not, and it is where the addon describes itself. It gives the full
+name, the version and the game it runs on, then a short note on where GHOST came from: it was made by @Vegas on
+Discord for Hostiles, a guild on WoW: Forever that belongs to the Hustlers gaming community, which was founded in
+2019. That note is the one mention of the community anywhere in the addon, and it credits the people who made
+GHOST rather than branding the window. Further panels explain in a few lines how sync works, link the source on
+GitHub and the CurseForge and Wago pages once they exist, name the MIT licence, credit the people who designed,
+tested and contributed, list the addons and libraries whose ideas shaped the design, and say plainly that GHOST
+was built with help from AI, Claude by Anthropic, under @Vegas's design and decisions. The game cannot open a web
+browser, so each link sits in a read-only box the player can select and copy, as other addons do.
+
+The changelog takes its own column on the right of About, with its header fixed and its list scrolling. Each
+release lists what it added, what it fixed and what it removed, newest first.
 
 The General category's Window panel holds the start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
 
@@ -282,7 +295,7 @@ cannot play it, and changing the class clears the spec. Under the needs the offi
 hours. Whatever is saved there is what the Overview shows, and the Looking for guild tab uses the same needs and
 nights to put the listed players who match first and to mark which need each one fills.
 
-The Recruiting section also has a List publicly checkbox. With it on, GHOST players looking for a guild on the same
+The Recruiting section also has a List publicly checkbox, which starts off. With it on, GHOST players looking for a guild on the same
 realm and faction see the guild's recruiting status on their Overview, with its needs, raid nights and raid hours
 and a button to whisper an officer. The raid hours are not converted. They appear as the guild set them, with the
 guild's time zone named beside them, as the owner decided on 2026-12-08, and a player outside the guild sees that
@@ -795,10 +808,17 @@ which the sub line says.
 
 Officers choose the guild's loot rule once, in a panel on the Loot page. A team leader can give the team its own
 rule on the Teams page, where the default is the guild's rule, and the event leader can change it for a single night
-in the night's leader section or at the top of the loot session. The night's rule is the one that applies, and the
-team banner and night panel say which it is. Changes to a team's or night's rule go into the team's audit log.
-GHOST's default rule is main spec over off spec with +1, and plain main spec over off spec comes with it. Under the
-+1 rule each main spec win adds one to the winner's count for that run. A main spec roll always beats an off spec
+in the night's leader section or at the top of the loot session. The night's rule is the one that applies. Each
+team's banner carries a Loot tag naming the rule the team plays under, such as MS > OS +1 or Soft reserve, and its
+tooltip says whether that is the guild's rule or the team's own choice, so nobody has to open settings to find out.
+The night panel names it too. Changes to a team's or night's rule go into the team's audit log.
+
+GHOST's default rule is main spec over off spec. The +1 count is a separate switch beside the rule, which officers
+turn on for the guild in the loot rule panel and which starts off, as the owner decided on 2026-12-08. A team leader
+can turn it on or off for the team in the team settings whatever the guild has chosen, and the banner's Loot tag
+shows +1 whenever it is on. It applies wherever main spec rolls decide an item, so under soft reserve it covers the
+items nobody reserved, and DKP ignores it because points decide there. With +1 on, each main spec win adds one to
+the winner's count for that run. A main spec roll always beats an off spec
 roll, whatever either player's count. Among main spec rolls the lowest count wins and the roll only decides between
 equal counts, so a player on +1 wins only when every other main spec roller is on +1 or more. When the highest roller
 already has a higher count than someone below them, the item goes to that next player instead, and they take the +1.
@@ -1241,7 +1261,8 @@ Appearance section describes.
 
 Nothing about Hustlers is built in. The window takes its name and emblem from whichever guild the player is in,
 so another guild sees its own without setting anything. The GM can pick a highlight colour in Settings, and that
-choice reaches every member. The bot's name and avatar are whatever its host sets in Discord.
+choice reaches every member. The bot's name and avatar are whatever its host sets in Discord. The origin note on the About page
+names Hostiles and the Hustlers community as the addon's makers, and it is the only place either appears.
 
 ## How it is built
 
@@ -1273,8 +1294,8 @@ calendar, sorting or moving bank items, seasonal events, loot council, and a way
 2. The Calendar with teams, raid nights, answers and absences, working in game only.
 3. The bot and the companion, which bring linking, event posts, answers in both directions and reminders.
 4. Attendance.
-5. Loot history and the default loot rule, main spec over off spec with +1, then soft reserve and DKP, then the
-   loot rule builder.
+5. Loot history and the default loot rule, main spec over off spec with the +1 switch, then soft reserve and DKP,
+   then the loot rule builder.
 6. Crafting and the Bank.
 7. The Scratchpad and pinned notes.
 8. Recruitment, guild management, roles, branding and the self-hosting guide.
