@@ -891,7 +891,8 @@ in the real client by the owner.
 ## Not in version one
 
 Version one leaves out a website, other WoW clients, alliances between guilds, mirroring into the game's own
-calendar, sorting or moving bank items, and seasonal events. If something isn't described above, it isn't in.
+calendar, sorting or moving bank items, seasonal events, and a looking-for-guild tool for players outside the
+guild to find it and apply. If something isn't described above, it isn't in.
 
 ## Build order
 
