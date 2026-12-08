@@ -279,7 +279,9 @@ team's nights: they send invites, are the choices for loot master and run the lo
 settings and set members' Active, Reserve or Bench status. Being a guild officer gives no say over a team; a
 guild officer who should help run one is made a team officer like anyone else. The leader adds and removes members, answers applications, and sees the
 team's audit log, which records attendance for each night, loot handed out on the team's raids, members
-joining and leaving, and answers posted for its nights. The log can be filtered to one of those, and only the
+joining and leaving, and the late and absent notices members post for its nights along with the reviews of
+their excuses. The log can be filtered to one of those four, whose types read Attendance, Loot, Members and Late
+and absent, and only the
 leader and officers see it by default. The guild sets that default in Settings, and a leader can open their own
 team's log to the whole team.
 

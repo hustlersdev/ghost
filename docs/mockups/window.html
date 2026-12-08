@@ -1124,7 +1124,8 @@ const BANNERS = {
   "Zul'Gurub": SV(BG('b4', [[0, '#0b160e'], [.6, '#1c3a22'], [1, '#2e5232']])),
   'Naxxramas': SV(BG('b5', [[0, '#0b1016'], [.6, '#1c2a3a'], [1, '#30465a']])),
 };
-const LOGK = {att:'Attendance', loot:'Loot', mem:'Members', ans:'Answers'};
+// Log types are named for what happened; ans holds the late and absent notices members post and their reviews.
+const LOGK = {att:'Attendance', loot:'Loot', mem:'Members', ans:'Late and absent'};
 // A team's audit log, newest first. Only the team's leader and officers see it.
 const TLOG = {
   'Night Shift': [['Dec 3','att','Thu, Dec 3 &middot; 17 present &middot; 1 late &middot; 2 known out'],['Dec 3','loot','Talon of the Brood &middot; Brakka &middot; won with 63'],['Dec 3','ans','Vexa &middot; Known Out &middot; Thu, Dec 10 &middot; "Work trip"'],
