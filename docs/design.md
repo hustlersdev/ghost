@@ -924,6 +924,15 @@ is open to players outside the guild as well, and works in a party or across a w
 opens a deathroll window of its own that stands over the game like the roll window, so a game carries on with
 GHOST's main window closed; the same lobbies and games also fill the Games page.
 
+The deathroll window is laid out in two columns under its two tabs, which sit centred at the top with no frame of
+their own. On the Lobbies tab the left column holds the lobby list, the chosen lobby with its seats and controls,
+the current round and the form for a new lobby, and the right column holds that game's rolls, newest first. Only
+the list of rolls scrolls; everything else in the window is always in view. The Leaderboard tab follows the same
+shape, with the player's record and open debts on the left and their recent games on the right, where that list is
+the part that scrolls. Dragging the grip in the bottom-right corner resizes the window, and the size is kept in the
+player's settings until a double-click on the grip puts it back. The height set this way is a floor, so the window
+still grows to fit a lobby with many seats instead of making the left column scroll.
+
 A deathroll starts as a lobby. The host sets a bet in gold and a multiplier, which starts at 1000 and can be
 changed, and their product is the opening roll, so a 5 gold bet opens at 1 to 5,000. Opening a lobby can announce
 it in party or raid chat, whichever the group is, with the lobby's number. Several lobbies can run at once, each

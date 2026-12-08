@@ -536,7 +536,17 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .drf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}.drf label{display:flex;align-items:center;gap:6px}.drf input{width:70px}
 .drup{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 8px}.drup .btn{flex:1}
 .drh{max-height:none}.drchat{font-size:calc(13px * var(--ts))}.drchat .gld{color:#40ff40}.drchat .pty{color:#aaaaff}.drchat .sys{color:#ffff00}
-.drt{margin:4px 0 2px}.drc{border:1px solid #000;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);padding:3px 8px;margin:0 0 6px}.drc .why,.drg .why,.drs .why{margin-left:6px}.drc .lr>span:last-child,.drg .lr>span:last-child{white-space:nowrap}.lr.mine{background:rgba(255,209,0,.07)}.drwin{width:360px;top:90px}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}.drs .sec,.drs h3{margin-top:4px}.drwin .drh{max-height:200px;overflow:auto}.drwin .drs{max-height:520px;overflow:auto}
+.drt{margin:4px 0 2px}.drc{border:1px solid #000;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);padding:3px 8px;margin:0 0 6px}.drc .why,.drg .why,.drs2 .why{margin-left:6px}.drc .lr>span:last-child,.drg .lr>span:last-child,.drs2 .lr>span:last-child{white-space:nowrap}.lr.mine{background:rgba(255,209,0,.07)}.drwin{width:640px;min-height:420px;top:90px;display:flex;flex-direction:column}
+.drwin .rw{flex:1;display:flex;flex-direction:column;min-height:0;padding-top:6px}
+.drwin h3>span:first-child{display:flex;align-items:center;white-space:nowrap}
+.drwin .dtabs{display:flex;justify-content:center;margin:0 0 4px}
+.drwin .dtabs .seg{margin:0;padding:0;gap:4px;background:none;border:0;box-shadow:none}
+.drs2{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px}
+.drs2 h3{margin:4px 0 6px!important;padding:4px 8px!important}
+.dcr{position:relative}
+.dci{position:absolute;inset:0;display:flex;flex-direction:column}
+.dsc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.rsz{position:absolute;right:1px;bottom:1px;width:14px;height:14px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,#8a8474 50% 58%,transparent 58% 70%,#8a8474 70% 78%,transparent 78%)}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}
 .trow.dis{opacity:.45;cursor:default}
 body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{left:40px;top:120px;transform:none;width:300px}
 </style>
@@ -995,7 +1005,10 @@ function drHist(small) {
     + `<div class="lr"><span>Winner &middot; ${nm(e.win)}</span><span class="dim">${e.players.length} players</span></div>`
     + e.flows.map(f => `<div class="lr"><span>${nm(f.to)} <span class="dim">from</span> ${nm(f.from)}</span><b class="gold">${f.amt}g</b></div>`).join('')
     + (e.type === 'Fun' ? '<p class="dim">No gold</p>' : '') + `</div>`;
-  if (small) return `<div class="drs">` + summ + debts + sec('Recent', '', games.filter(e => e.players.includes(S.who)).slice(0, 5).map(card).join('') || '<p class="dim">None</p>') + `</div>`;
+  // The small window keeps the record and debts on the left and the player's recent games on the right, where only
+  // the list of games scrolls.
+  if (small) { const mg = games.filter(e => e.players.includes(S.who));
+    return `<div class="drs2"><div class="dcl">${summ}${debts}</div><div class="dcr"><div class="dci">${sec('Recent', mg.length, `<div class="dsc">${mg.map(card).join('') || '<p class="dim">None</p>'}</div>`)}</div></div></div>`; }
   const rk = st.slice().sort((a, b) => DRSORT[DR.sort](b) - DRSORT[DR.sort](a));
   const board = sec('Leaderboard', `${st.length} players`, `<div class="seg tl">${Object.keys(DRSORT).map(k => `<button class="opt ${DR.sort === k ? 'on' : ''}" data-act="drsort" data-arg="${k}">${k === 'Won' ? 'Gold won' : k === 'Net' ? 'Net gold' : 'Wins'}</button>`).join('')}</div>`
     + (S.noguild ? '' : `<div class="lr pick drl ${!who ? 'on' : ''}" data-act="drwho" data-arg=""><span>All players</span><span class="dim">${rec.length} games</span></div>`)
@@ -1011,7 +1024,7 @@ function drPay(L) {
 // The deathroll page has two tabs, its lobbies and its leaderboard with the game history and open debts.
 const drTabs = st => `<div class="seg tl" style="${st}">${[['Play','Lobbies'],['History','Leaderboard']].map(t => `<button class="opt ${DR.tab === t[0] ? 'on' : ''}" data-act="drtab" data-arg="${t[0]}">${t[1]}</button>`).join('')}</div>`;
 function drBody(small) {
-  const tabs = small ? drTabs('') : '';
+  const tabs = small ? `<div class="dtabs">${drTabs('')}</div>` : '';
   if (DR.tab === 'History') return tabs + drHist(small);
   const L = drL(DR.sel) || drMine() || DR.lobbies[0], mine = drMine();
   const st = l => l.closed ? 'Refunds' : l.game ? (l.game.win ? 'Done' : 'Round ' + l.game.round) : l.lock ? 'Locked' : 'Open';
@@ -1021,7 +1034,7 @@ function drBody(small) {
     <label class="pchk"><span class="cb ${DR.ann ? 'on' : ''}" data-act="drann"></span><span data-act="drann">Announce in ${GKIND().toLowerCase()} chat</span></label>
     ${DR.type === 'Pot' ? `<label class="pchk" title="Off &middot; players away from the host &middot; announced at start"><span class="cb ${DR.conf ? 'on' : ''}" data-act="drconf"></span><span data-act="drconf">Trade check</span></label>` : ''}
     <div class="row2"><button class="btn" data-act="drnew" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Open lobby</button><span class="dim">GHOST or !drjoin</span></div>`;
-  let cur = '';
+  let cur = '', rolls = '';
   if (L) { const G = L.game, host = L.host === S.who, inL = L.players.includes(S.who), watch = L.obs.includes(S.who), live = G && !G.win, pot = L.type === 'Pot';
     const top = pot ? Math.max(L.bet, ...Object.values(L.buy)) : L.bet, my = L.buy[S.who] || 0;
     const ppl = L.players.map(n => `<div class="pr">${ri(n)}${nm(n)}${n === L.host ? '<span class="why">host</span>' : ''}${L.via[n] ? '<span class="why" title="Joined from chat">!drjoin</span>' : ''}`
@@ -1049,22 +1062,27 @@ function drBody(small) {
       : inL ? (my ? `<span class="dim" title="Buy-in back only by winning">Bought in &middot; no leaving</span>` : `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>`)
       : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine || L.lock ? `disabled title="${L.lock ? 'Locked' : 'Playing in #' + mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
     cur = sec(`Lobby #${L.id}`, `${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : L.type === 'Fun' ? 'For fun &middot; no gold' : 'Pot &middot; min ' + L.bet + 'g'} &middot; 1&ndash;${L.start.toLocaleString()}${L.lock ? ' &middot; locked' : ''}${pot && !L.conf ? ' &middot; <span class="bad">trade check off</span>' : ''}${host && L.buy[S.who] === undefined && L.bet > DR.gold ? ' &middot; <span class="bad">host short</span>' : ''}`, ppl + potl + buy + owed + (ctl ? `<div class="row2">${ctl}</div>` : ''));
+    if (G) rolls = G.hist.slice().reverse().map(x => `<div class="lr"><span>${nm(x.n)} <span class="dim">&middot; 1&ndash;${x.max.toLocaleString()}</span></span><b class="${x.v === 1 ? 'bad' : ''}">${x.v === 1 ? '1 &middot; out' : x.v.toLocaleString()}</b></div>`).join('');
     if (G) { const up = G.win ? null : G.alive[(G.s + G.k) % G.alive.length], pay = drPay(L);
       cur += sec(G.win ? 'Result' : `Round ${G.round}`, G.win ? '' : `${G.alive.length} left`, (G.win ? `<div class="rw-res">Winner &middot; ${nm(G.win)}</div><p class="dim">Places &middot; ${drPlace(G).join(', ')}</p>`
           + (pot && !L.conf && G.log ? (e => e.debts.map((d, j) => drDebt(e, d, j, true)).join(''))(DRH.find(x => x.u === G.log)) : '')
           + (pot && !L.conf ? [] : pay).map(x => `<div class="lr"><span>${x.k === 'bet' ? `${nm(x.from)} &rarr; ${nm(x.to)}` : `${x.k ? 'Side pot ' + x.k : 'Main pot'} &rarr; ${nm(x.to)}`}</span><span><b class="gold">${x.amt}g</b> ${x.to === x.from ? '<span class="dim">Kept</span>' : L.paid[x.k] ? '<span class="good">Paid</span>' : (x.from === S.who ? `<button class="btn sm" data-act="drpaid" data-arg="${L.id}|${x.k}" title="Trade to ${x.to}">Pay</button>` : '<span class="dim">Waiting trade</span>')}</span></div>`).join('')
           : `<div class="drup">${up === S.who ? `<button class="btn" data-act="drroll" data-arg="${L.id}">Roll 1&ndash;${G.max.toLocaleString()}</button>` : `<span>${nm(up)} &middot; /roll ${G.max.toLocaleString()}</span><span class="dim">${byName(up).g ? 'GHOST' : 'in chat'}</span>`}</div>`)
-        + `<div class="drh ${small ? '' : 'lst'}">${G.hist.slice().reverse().map(x => `<div class="lr"><span>${nm(x.n)} <span class="dim">&middot; 1&ndash;${x.max.toLocaleString()}</span></span><b class="${x.v === 1 ? 'bad' : ''}">${x.v === 1 ? '1 &middot; out' : x.v.toLocaleString()}</b></div>`).join('')}</div>`); } } }
+        + (small ? '' : `<div class="drh lst">${rolls}</div>`)); } } }
   const chat = sec('Chat', '', `<div class="drchat lst">${DR.chat.slice(-16).map(c => `<div class="${c.sys ? 'sys' : c.ch === 'Guild' ? 'gld' : 'pty'}">${c.sys ? c.t : `[${c.ch || GKIND()}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
-  if (small) return tabs + `<div class="drs">${sec('Lobbies', DR.lobbies.length, list + `<div class="row2"><button class="btn sm" data-act="drnewo">${DR.newOpen ? 'Hide' : 'New lobby'}</button></div>` + (DR.newOpen ? form : ''))}${cur}</div>`;
+  // In the small window the lobby, its seats and the settings sit on the left and never scroll. The rolls of the
+  // current game sit on the right, and that list is the only part of the window that scrolls.
+  const G = L && !L.closed && L.game;
+  if (small) return tabs + `<div class="drs2"><div class="dcl">${sec('Lobbies', DR.lobbies.length, list + `<div class="row2"><button class="btn sm" data-act="drnewo">${DR.newOpen ? 'Hide' : 'New lobby'}</button></div>` + (DR.newOpen ? form : ''))}${cur}</div>`
+    + `<div class="dcr"><div class="dci">${sec('Rolls', G ? (G.win ? 'Done' : 'Round ' + G.round) : '', `<div class="dsc drh">${rolls || '<p class="dim">No rolls yet</p>'}</div>`)}</div></div></div>`;
   return `<div class="drg"><div class="lst">${sec('Lobbies', DR.lobbies.length, list)}${sec('New lobby', '', form)}</div><div class="lst">${cur || sec('Lobby', '', '<p class="dim">Open a lobby &middot; or join one</p>')}</div><div class="lst">${chat}</div></div>`;
 }
 // The deathroll window stands on its own over the game, like the roll window, so a game carries on with the main
 // window closed.
 function drWin() {
   if (!S.drWin) return '';
-  const at = S.drPos ? `style="left:${S.drPos.x}px;top:${S.drPos.y}px;transform:none"` : '';
-  return `<div class="rollwin drwin" ${at}><header title="Drag to move"><span class="title">Deathroll</span><button class="icon" data-act="drwin" title="Close &middot; /dr reopens">&#10005;</button></header><div class="rw">${drBody(true)}</div></div>`;
+  const z = PREF.rz || {}, at = `style="${S.drPos ? `left:${S.drPos.x}px;top:${S.drPos.y}px;transform:none;` : ''}${z.drw ? `width:${z.drw}px;` : ''}${z.drh ? `min-height:${z.drh}px` : ''}"`;
+  return `<div class="rollwin drwin" ${at}><header title="Drag to move"><span class="title">Deathroll</span><button class="icon" data-act="drwin" title="Close &middot; /dr reopens">&#10005;</button></header><div class="rw">${drBody(true)}</div><div class="rsz" title="Drag &middot; resize &middot; double-click resets"></div></div>`;
 }
 const drRefresh = () => { if (S.page === 'Games') main(); pins(); };
 // Players without GHOST roll in chat themselves; GHOST reads the result and checks it used the right range.
@@ -2523,6 +2541,17 @@ document.addEventListener('mousedown', ev => {
   document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
 });
 document.addEventListener('dblclick', ev => { const g = ev.target.closest('[data-grip]'); if (g) { delete PREF.rz[g.dataset.grip]; render(); } });
+// The corner grip resizes the deathroll window. The height set this way is a floor, so the window still grows when
+// the left column needs more room and that column never has to scroll; the roll list fills whatever is left.
+document.addEventListener('mousedown', ev => {
+  const g = ev.target.closest('.rsz'); if (!g || ev.button) return; ev.preventDefault();
+  const el = g.parentNode, b = el.getBoundingClientRect(), x0 = ev.clientX, y0 = ev.clientY, z = PREF.rz = PREF.rz || {};
+  const mv = e => { z.drw = Math.round(Math.max(520, Math.min(1000, b.width + e.clientX - x0))); z.drh = Math.round(Math.max(320, Math.min(900, b.height + e.clientY - y0)));
+    el.style.width = z.drw + 'px'; el.style.minHeight = z.drh + 'px'; };
+  const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+  document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+});
+document.addEventListener('dblclick', ev => { if (ev.target.closest('.rsz') && PREF.rz) { delete PREF.rz.drw; delete PREF.rz.drh; render(); } });
 document.addEventListener('click', ev => {
   if (!ev.target.closest('#ctx')) ctxClose();
   const t = ev.target.closest('[data-act]');
