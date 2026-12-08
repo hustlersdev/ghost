@@ -111,6 +111,13 @@ shrinks below about 900 by 560. Window scale in Appearance goes down to 70% for 
 draws below 12 units. Widgets, pinned notes and the roll popup are placed against the screen rather than the
 window and are kept inside its edges, so a closed or moved window never pushes them off screen.
 
+A page never scrolls as a whole; the owner ruled this out on 2026-12-08. Each page is laid out to fit the window,
+and a long list scrolls inside its own section instead, with its header row held in place. The player can resize
+those sections by dragging the grip line beside them, such as the members table on a team's page, the split
+between a team's loot history and its log, or the width of the side panel, and a section never grows so far that
+the page would need to scroll. Sizes are saved in the player's own settings. Double-clicking a grip puts that one
+section back, and Restore under Settings, Appearance, Layout puts them all back.
+
 Officers see extra buttons on the same pages members use, plus one page of their own for the guild log and
 recruitment. Slash commands exist as shortcuts, but nothing requires one, and every label a player reads gets
 checked by a person before release.
@@ -238,35 +245,43 @@ team's log to the whole team.
 The top of a team's page is a short banner the leader picks from presets named for raids (Molten Core, Blackwing
 Lair, Onyxia's Lair, Zul'Gurub, Naxxramas, or plain). The addon draws each from the client's own raid artwork behind
 a dark wash, so the text stays readable and GHOST still ships no art of its own. The banner carries the team's
-name, size, leader, spots filled, attendance and next raid on one line. The sections below it use soft tables
+name, size, leader, spots filled, attendance and next raid on one line. Under the team's buttons at its right end,
+the leader and team officers can type a short pinned note, such as a reminder about fire resistance gear for
+the next Blackwing Lair night, which the rest of the team reads there and which goes into the team's log when it
+changes. The sections below it use soft tables
 with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
-Under the banner, the requirements sit in the left column, and the schedule sits at the top of the right one with
-the raid buffs, or the approved classes when buff tracking is off, under it, so the members table starts high on
-the page. Each requirement reads as one line per role, such as "Tanks · 1 of 2", in red when the team is short; the
+Under the banner, the requirements sit in the left column and the schedule in the right one. The raid buffs, or
+the approved classes when buff tracking is off, run across the page in one row directly above the members table. Each requirement reads as one line per role, such as "Tanks · 1 of 2", in red when the team is short; the
 section's header carries no summary, because the red lines already say it.
 
-Below the members comes the team's loot history: the most recent items from the raids the team runs, each with the
-date, the item, who won it and the reason, such as "Won with 94" or "Disenchanted".
+Below the members comes the team's loot history: the items from the raids the team runs, each with the date, the
+item, who won it and the reason, such as "Won with 94" or "Disenchanted". It shares the rest of the page's height
+with the requests and the audit log, side by side, and each scrolls on its own.
+
+The search box on the Teams page narrows the team list to the teams that have a matching member on their roster,
+and selects the first of them. The list also marks the team the player leads or helps run.
 
 Everything a team's leadership can change lives in a team settings window, opened by a Team settings button that
 only the leader and the team officers see. The window groups its options in panels of labelled dropdowns: the
 team (name and size, which only the leader changes, then the leader with a Pass lead choice, the team officers
 with a Promote choice, and the raid nights), loot (the team's rule, and the number of reserves each member gets
-under soft reserve), classes (the approved classes and the buff tracking switch), and the page (banner
+under soft reserve), requirements (the minimum gear score), classes (the approved classes and the buff tracking switch), and the page (banner
 and who can read the log). Keeping these out of the page leaves the page for reading.
 
-The leader and team officers set the team's requirements right on the page: how many tanks, healers and damage
-dealers it wants and the lowest gear score it accepts. For them each target in the Requirements section is a
-dropdown, and everyone else sees the plain number beside the count of Active members in that role. A member whose gear is under the minimum shows their
+The leader and team officers set the team's role targets right on the page: how many tanks, healers and damage
+dealers it wants. For them each target in the Requirements section is a dropdown, and everyone else sees the
+plain number beside the count of Active members in that role. The lowest gear score the team accepts is an option
+in the team settings window; at 0 it is off and the Requirements section leaves its line out. A member whose gear is under the minimum shows their
 score in red on the team's list. The raid-night Composition uses the same targets, so "1/2" in red means one
 tank of the two the team asked for.
 
 The leader also approves the classes the team takes. Approved classes are listed for everyone, and a member whose
 class is not approved shows it in red. Buff tracking is an option a leader turns on per team: it lists the raid
 buffs the approved classes bring (Fortitude, Arcane Intellect, Mark of the Wild, the paladin blessings, Battle
-Shout, Trueshot Aura and Healthstones in an Alliance guild), with the Active members who can provide each one or
-"Missing". One paladin counts for one blessing, so three blessings need three paladins. The class list follows the
+Shout, Trueshot Aura and Healthstones in an Alliance guild) as the game's own spell icons, each with the Active
+member who casts it beside it. A buff nobody can cast shows its icon greyed with a red dash, and hovering any
+icon names the spell. One paladin counts for one blessing, so three blessings need three paladins. The class list follows the
 guild's faction, so a Horde guild sees shamans and their totems in place of paladins.
 
 Each member on a team has a Status column with two parts. The first is an activity light, a small round bauble
@@ -463,15 +478,22 @@ Widgets never catch the mouse outside move mode and never act, so they stay safe
 ## Appearance
 
 The Appearance category offers four themes: Classic, which is the game's own colours, Slate, Midnight and High
-contrast. It also lets a player scale the window, scale the text on its own, turn off the background texture and
-the row stripes, and switch status colours to a colour-blind safe pair, where good is blue and bad is orange.
+contrast. It also lets a player scale the window, turn off the row stripes, and switch status colours to a colour-blind safe pair, where good is blue and bad is orange.
 
 A Window panel holds the frame itself. Its background slider runs from 20% to 100% and makes only the panel
 colours see-through, so text, icons and class colours stay solid over the game world. The border can be the default
-metal frame, a thin line, a gold frame, none at all, or a custom colour. The font list holds every font the client
-can draw: the game's own, such as Friz Quadrata, Arial Narrow, Morpheus and Skurri, plus any font other addons have
-registered with LibSharedMedia, the way ElvUI and EllesmereUI build their font lists. GHOST's default is the
-plainer sans-serif the game ships for numbers, because the owner found the serif hard to read in a dense calendar.
+metal frame, a thin line, a gold frame, none at all, or a custom colour. The background texture is picked from a
+list built at login out of the game's own art and any background textures other addons have registered with
+LibSharedMedia, the same check EllesmereUI and others make for loaded libraries, with None for a flat colour.
+
+A Font panel sets the type, and it applies inside GHOST only. A global font covers everything, and headers and
+normal text can each take a different one or follow the global font. The panel also holds the font size, which
+never draws below 12 units, and the text effect: none, a shadow, an outline, a thick outline, or a shadow with an
+outline. The font lists hold every font the client can draw: the game's own, such as Friz Quadrata, Arial Narrow,
+Morpheus and Skurri, plus any font other addons have registered with LibSharedMedia, the way ElvUI and EllesmereUI
+build their font lists. GHOST's default is the plainer sans-serif the game ships for numbers, because the owner
+found the serif hard to read in a dense calendar. A Reset to defaults button at the bottom puts every Appearance
+option back.
 
 When EllesmereUI is installed, the theme list gains an EllesmereUI entry, and it becomes the default for players
 who have it. That style reads EllesmereUI's own saved settings for its accent colour, font and borders, so GHOST

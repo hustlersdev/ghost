@@ -224,7 +224,8 @@ button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 .lr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 4px;margin:0 -4px;font-size:calc(13.5px * var(--ts))}
 .lr:nth-child(even){background:rgba(255,255,255,.03)}
 
-.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 12px;align-items:start}
+/* Option panels flow down two columns like the game's Interface options, so short panels leave no gaps. */
+.sgrid{columns:2;column-gap:10px;padding:10px 12px}.sgrid>*{break-inside:avoid;margin:0 0 10px}
 .panel{background:rgba(0,0,0,.25);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
 .panel .gh{padding:4px 10px;font-size:calc(13.5px * var(--ts));color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-bottom:1px solid #000}
 .panel .rows{padding:4px 10px 6px}
@@ -345,9 +346,10 @@ table.prev td,table.prev th{padding:3px 8px}
 .btiles{display:flex;gap:6px}
 .btiles .tile{min-width:88px;background:rgba(0,0,0,.55);border-color:rgba(0,0,0,.8)}
 /* The team's own buttons sit at the right end of the title line, on the banner. */
-.bact{display:flex;align-items:center;gap:6px;align-self:flex-start;white-space:nowrap;margin-top:2px}
+.bact{display:flex;align-items:center;gap:6px;white-space:nowrap;margin-top:2px}
 .bact span{color:#e6e6e6}
-.tlr{display:grid;grid-template-columns:52px minmax(0,1.4fr) 110px minmax(0,1fr);gap:8px;align-items:center;padding:3px 6px}
+.tlr{display:grid;grid-template-columns:44px minmax(0,1.6fr) 80px minmax(0,1fr);gap:8px;align-items:center;padding:2px 6px}
+.tlr>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tlr:hover{background:rgba(60,110,200,.18)}
 .lr select{padding:0 4px}
 .lr>span:nth-child(2):not(:last-child){flex:1}
@@ -413,6 +415,42 @@ select.rsel option{background:#1c1915;color:#fff}
 /* The member tooltip copies the game's unit tooltip, then adds guild facts. */
 #tip .tsep{height:1px;margin:5px 0;background:rgba(255,255,255,.15)}
 #tip .ok{color:#1eff00}#tip .bad{color:var(--bad)}#tip .dim{color:#9a9a9a}
+/* A page never scrolls as a whole. Its long lists scroll inside their own sections, and the player can resize
+   those sections by their grips; the sizes are kept in the player's settings. */
+main{overflow:hidden!important}.tmain{overflow:hidden!important}
+main.fill{overflow:auto!important}
+.tcol{display:flex;flex-direction:column}
+.grow{flex:1;min-height:0}
+.lst{overflow:auto;min-height:0}
+.tlow{display:flex;min-height:0;border-top:1px solid rgba(0,0,0,.6)}
+.tlow>.lst{flex:1;min-width:0;padding:0 12px 10px}
+.tlow>.lst h3{margin-top:6px}
+.rz{overflow:auto;min-height:60px}
+.hgrip{height:7px;margin:0 -12px;cursor:ns-resize;background:linear-gradient(180deg,transparent 3px,rgba(216,196,138,.25) 3px 4px,transparent 4px)}
+.vgrip{flex:none;width:7px;cursor:ew-resize;background:linear-gradient(90deg,transparent 3px,rgba(216,196,138,.25) 3px 4px,transparent 4px)}
+.hgrip:hover,.vgrip:hover{background-color:rgba(216,196,138,.12)}
+#sgrip{display:none;background-color:#15130f}#sgrip.on{display:block}
+/* Raid buffs read as a row of the game's own spell icons, each with the member who casts it. */
+.bstrip{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 4px}
+.bfc{display:flex;align-items:center;gap:6px;min-width:0}
+.bi{display:inline-grid;place-items:center;width:24px;height:24px;flex:none;border:1px solid #000;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15);font:700 13px/1 Arial,sans-serif;color:#fff;text-shadow:0 0 3px #000,1px 1px 0 #000;font-style:normal;background:radial-gradient(circle at 35% 30%,hsl(var(--h) 60% 62%),hsl(var(--h) 55% 26%) 60%,#0d0a07)}
+.bfc.miss .bi{filter:grayscale(1) brightness(.6)}
+/* The team's pinned note sits on the banner under the facts line. */
+.banner{height:auto!important;min-height:64px}
+.bin{height:auto!important}
+.bnote{display:block;max-width:230px;color:#ffe9a8;text-align:right}
+.bin>div:first-child{min-width:0}.bin .bsub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bside{display:flex;flex-direction:column;align-items:flex-end;gap:4px;align-self:flex-start}
+.tcol>.pad h3{margin-top:6px}
+.tcol .tgrid .lr{padding-top:1px;padding-bottom:1px}
+input.bnote{width:230px;text-align:left;padding:1px 6px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);font:inherit;color:#ffe9a8}
+input.bnote::placeholder{color:rgba(255,233,168,.45)}
+/* Header font and text effect, from the Font settings. */
+.win h1,.win h2,.win h3,.win th,.win .gh,.win .ttl,.win .trow b{font-family:var(--fonth,var(--font))}
+body[data-ffx=none] .win,body[data-ffx=none] .win *{text-shadow:none!important}
+body[data-ffx=outline] .win{text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000}
+body[data-ffx=thick] .win{text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000,-2px 0 #000,2px 0 #000,0 -2px #000,0 2px #000}
+body[data-ffx=both] .win{text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000,2px 2px 1px #000}
 </style>
 </head>
 <body>
@@ -420,7 +458,7 @@ select.rsel option{background:#1c1915;color:#fff}
   <span><b>Mockup with made-up data.</b> The game draws the real window with its own art and fonts, so this is only close.</span>
   <span>View as</span>
   <button class="btn" data-act="view" data-arg="member" id="vm">Raider on a team</button>
-  <button class="btn" data-act="view" data-arg="lead" id="vl">Team leader</button>
+  <button class="btn" data-act="view" data-arg="lead" id="vl" title="Sunmere &middot; leads Dawn Patrol">Team leader</button>
   <button class="btn" data-act="view" data-arg="trial" id="vt">Trial</button>
   <button class="btn" data-act="view" data-arg="officer" id="vo">Officer</button>
   <button class="btn" data-act="view" data-arg="gm" id="vg">Guild Master</button>
@@ -440,7 +478,7 @@ select.rsel option{background:#1c1915;color:#fff}
   </header>
   <div id="modal"></div>
   <div class="toolbar" id="toolbar"></div>
-  <div class="body"><main id="main"></main><button class="fold" id="fold" data-act="fold"></button><aside id="side"></aside></div>
+  <div class="body"><main id="main"></main><button class="fold" id="fold" data-act="fold"></button><div class="vgrip" id="sgrip" data-grip="side" title="Drag &middot; double-click resets"></div><aside id="side" data-rz="side"></aside></div>
   <footer>
     <div class="sync" id="sync"></div>
     <span class="sp"></span>
@@ -469,9 +507,9 @@ const LR = {
   'Loot council':'Officer vote',
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
-  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], req:{T:2, H:4, D:14, gear:'65'}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
-  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:'55'}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
-  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:'60'}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
+  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], note:'BWL Thursday &middot; fire resist gear for Vael', req:{T:2, H:4, D:14, gear:65}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:0}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
+  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:60}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
@@ -653,6 +691,9 @@ const STANDTIP = 'Light &middot; green within 3 days &middot; yellow 3 to 14 day
 // Raid buffs each class brings. A team tracks only the classes its leader approved for it.
 const BUFFS = [['Power Word: Fortitude','Priest'],['Arcane Intellect','Mage'],['Mark of the Wild','Druid'],['Blessing of Kings','Paladin'],['Blessing of Might','Paladin'],
   ['Blessing of Wisdom','Paladin'],['Battle Shout','Warrior'],['Trueshot Aura','Hunter'],['Healthstones','Warlock']];
+// In the addon each buff shows the spell's own icon from the client. The mockup stands in a tinted square with a mark.
+const BICON = {'Power Word: Fortitude':[45, '+'], 'Arcane Intellect':[210, '&#10022;'], 'Mark of the Wild':[290, '&#10047;'], 'Blessing of Kings':[48, '&#9819;'],
+  'Blessing of Might':[0, '&#9650;'], 'Blessing of Wisdom':[195, '&#9670;'], 'Battle Shout':[20, '!'], 'Trueshot Aura':[100, '&#10148;'], 'Healthstones':[130, '&#9679;']};
 const FCLS = ['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'];
 // A member who left keeps their name in loot and logs, shown grey.
 const nm = n => { const m = byName(n); return m ? `<span class="nmc" style="color:${CC[m.c]}">${n}</span>` : `<span class="nmc" style="color:#8a8a8a" title="Left the guild">${n}</span>`; };
@@ -779,9 +820,12 @@ const ENCHSRC = {Head:'Arcanum &middot; Zandalar Tribe', Legs:'Arcanum &middot; 
 const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']};
 byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
-const PREF = {mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
+// Section sizes the player has dragged, by section. Empty means every section is at its default size.
+const RZD = {side:310, members:150, tsplit:55};
+const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
+const PREF = {rz:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -835,6 +879,12 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 // The calendar shows the short raid names players use, so an event fits one line; the tooltip has the full name.
 const SHORT = {'Molten Core':'MC', 'Blackwing Lair':'BWL', "Zul'Gurub":'ZG', "Onyxia's Lair":'Ony', 'Dire Maul tribute run':'Tribute', 'Molten Core alt run':'MC alts', 'Stratholme baron run':'Strat baron', 'Guild meeting':'Meeting', 'Guild fishing contest':'Fishing'};
 // The font list is what the game ships plus anything registered with SharedMedia; the browser stand-ins are close matches.
+// Background textures come from the game's own art plus any registered with SharedMedia by other addons, the same way
+// EllesmereUI and others look for loaded libraries. The mockup draws each as a noise pattern.
+const TEXN = (bf, oct, seed, a) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='${bf}' numOctaves='${oct}' seed='${seed}' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 ${a} 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E")`;
+const TEXTURES = {'Parchment':TEXN('.018 .035', 4, 7, .1), 'Marble':TEXN('.006 .012', 3, 3, .14), 'Rock':TEXN('.06 .06', 5, 11, .12), 'Linen':TEXN('.5 .015', 2, 5, .1), 'Slate':TEXN('.03 .006', 3, 9, .12), 'None':'none'};
+const TEXSRC = {'Parchment':'Game', 'Marble':'Game', 'Rock':'Game', 'Linen':'SharedMedia', 'Slate':'SharedMedia', 'None':''};
+const fontList = () => Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI');
 const FONTS = {'Expressway':'Bahnschrift,"Segoe UI",sans-serif', 'Friz Quadrata':'"Friz Quadrata TT",Georgia,serif', 'Arial Narrow':'"Arial Narrow",Arial,sans-serif', 'Morpheus':'"Book Antiqua",Palatino,serif', 'Skurri':'"Trebuchet MS",sans-serif', 'Roboto':'Roboto,"Segoe UI",sans-serif', 'From EllesmereUI':'"Segoe UI",Roboto,sans-serif'};
 // When a member leaves or is removed, their profile, away times, notes and the events they created go; the loot
 // they won and every log line about them stay. A team they led passes to its first team officer, or to the Guild Master.
@@ -955,15 +1005,19 @@ function main() {
     },
     Teams() {
       const who = byName(S.who); if (S.tsel == null) S.tsel = (TEAMS.find(x => x.lead === S.who) || {}).n || who.t[0] || TEAMS[0].n; const free = members.filter(m => !m.t.length), t = teamOf(S.tsel);
-      const left = TEAMS.map(x => { const nreq = (S.req[x.n] || []).length;
+      // A search on the Teams page narrows the list to the teams with a matching member on their roster.
+      const shown = S.q ? TEAMS.filter(x => mem(x.n).some(m => hit(m.n, m.c, m.r))) : TEAMS, freeHit = free.filter(m => hit(m.n, m.c, m.r));
+      if (S.q && S.tsel !== '' && !shown.some(x => x.n === S.tsel)) S.tsel = shown.length ? shown[0].n : freeHit.length ? '' : S.tsel;
+      const left = shown.map(x => { const nreq = (S.req[x.n] || []).length;
         return `<button class="trow ${S.tsel === x.n ? 'on' : ''}" data-act="tsel" data-arg="${x.n}"><b>${x.n}</b>
           <small>${x.size}-player &middot; ${x.lead}</small>
-          <small>${mem(x.n).length}/${x.size} filled${who.t.includes(x.n) ? ` &middot; <span class="good">Member</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} request${nreq > 1 ? 's' : ''}</span>` : ''}</small></button>`; }).join('') +
-        `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>No team</b><small>${free.length} members</small></button>`;
-      if (!t) return `<div class="split"><div class="tlist">${left}</div><div class="tmain"><div class="thead"><h2>No team</h2></div>
-          <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${TEAMS.some(runs) ? '<th></th>' : ''}</tr>` +
+          <small>${mem(x.n).length}/${x.size} filled${runs(x) ? ` &middot; <span class="good">${x.lead === S.who ? 'Leading' : 'Officer'}</span>` : who.t.includes(x.n) ? ` &middot; <span class="good">Member</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} request${nreq > 1 ? 's' : ''}</span>` : ''}</small></button>`; }).join('') +
+        (!S.q || freeHit.length ? `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>No team</b><small>${S.q ? freeHit.length + ' of ' + free.length : free.length} members</small></button>` : '')
+        + (S.q && !shown.length && !freeHit.length ? '<p class="dim pad">No match</p>' : '');
+      if (!t) return `<div class="split"><div class="tlist">${left}</div><div class="tmain tcol"><div class="thead"><h2>No team</h2></div>
+          <div class="lst grow"><table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${TEAMS.some(runs) ? '<th></th>' : ''}</tr>` +
           free.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.c}</td><td>${m.r}</td><td class="dim">${m.last}</td>
-            ${TEAMS.some(runs) ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to team</option>${TEAMS.filter(runs).map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table></div></div>`;
+            ${TEAMS.some(runs) ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to team</option>${TEAMS.filter(runs).map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table></div></div></div>`;
       const on = mem(t.n), off = members.filter(m => !m.t.includes(t.n)), mine = who.t.includes(t.n), asked = (S.req[t.n] || []).includes(S.who), L = leads(t);
       const next = EVENTS.filter(e => e.team === t.n && e.d >= TODAY).sort(byWhen)[0], avg = Math.round(on.reduce((a, m) => a + m.at, 0) / Math.max(1, on.length));
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
@@ -972,27 +1026,32 @@ function main() {
         : isTrial() ? `<span class="dim" title="Fill-ins via Calendar">Trial &middot; fill-ins via Calendar</span>`
         : asked ? `<span class="gold">Applied &middot; Dec 5</span><button class="btn sm" data-act="tunreq">Withdraw</button>` : `<button class="btn sm" data-act="tjoin">Apply</button>`;
       // The banner is a preset the team leader picks, drawn behind a dark shade so the text on it stays readable.
-      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div><div class="bact">${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}${me}</div></div></div>`;
+      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div><div class="bside"><div class="bact">${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}${me}</div>${L ? `<input class="bnote" data-tnote="1" maxlength="90" value="${t.note || ''}" placeholder="Pinned note" title="Team leader and officers &middot; shown to the team">` : t.note ? `<span class="bnote">${t.note}</span>` : ''}</div></div></div>`;
       const reqs = S.req[t.n] || [], seeLog = L || (mine && t.logvis === 'Whole team');
       // The team's loot history is every item from the raids the team runs, newest first.
       const tl = loot.filter(l => t.nights.some(n => n.raid === l[5]));
       const log = (TLOG[t.n] || []).filter(x => S.logf === 'All' || LOGK[x[1]] === S.logf);
-      return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${banner}
-        <div class="pad"><div class="tgrid"><div>` + reqSec(t, on, L) + `</div><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
-        + buffSec(t, on) + `</div></div>`
-        + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th title="${STANDTIP}">Status <span class="dim">?</span></th><th>Class</th><th class="n">Gear</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
-          on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = t.req && m.il < +t.req.gear, out = outNext(t, m);
+      // The page is laid out to fit the window. The members table scrolls inside a box the player can resize, and the
+      // loot history and the log share the rest of the height side by side, each scrolling on its own.
+      const mtab = `<table class="soft"><tr><th>Name</th><th title="${STANDTIP}">Status <span class="dim">?</span></th><th>Class</th><th class="n">Gear</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
+          on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = +t.req.gear > 0 && m.il < +t.req.gear, out = outNext(t, m);
             return `<tr class="${m.on ? '' : 'off'}"><td>${ri(m.n)}${nm(m.n)}${m.n === t.lead ? ' <span class="tag">Leader</span>' : t.ofc.includes(m.n) ? ' <span class="tag">Officer</span>' : ''}</td>
             <td>${led(m)}${L ? `<select class="stand" data-stand="${m.n}">${['Active','Reserve','Bench'].map(k => `<option ${st === k ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="${st === 'Active' ? '' : 'dim'}">${st}</span>`}${out ? ` <span class="gold" title="Absent &middot; ${dname(out.d)} &middot; spot open">Benched ${DOW[(out.d + 1) % 7]}</span>` : ''}</td>
             <td ${t.cls.includes(m.c) ? '' : 'class="bad" title="Class not approved"'}>${m.c}</td><td class="n ${low ? 'bad' : ''}" ${low ? `title="Under ${t.req.gear}"` : ''}>${m.il}</td>
             <td>${m.t.filter(x => x !== t.n).join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.at}%</td>
-            ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : S.rm === m.n ? `<span class="dim">Remove?</span> <button class="btn sm neg" data-act="trem" data-arg="${m.n}">Remove</button><button class="btn sm" data-act="rmno">Keep</button>` : `<button class="icon ghost" data-act="rmask" data-arg="${m.n}" title="Remove">&#10005;</button>`}</td>` : ''}</tr>`; }).join('') + `</table>`
-          + (L ? `<div class="row2" style="margin-top:8px"><select id="tadd"><option value="">Add member</option>${off.map(m => `<option value="${m.n}">${m.n} &middot; ${m.c} ${m.l} &middot; ${RN[ROLE[m.n]]}</option>`).join('')}</select><button class="btn sm" data-act="tadd">Add</button></div>` : ''))
-        + sec('Loot history', tl.length ? tl.length + ' items' : '', tl.slice(0, 8).map(l => `<div class="tlr"><span class="dim">${l[0]}</span><span>${it(l[1], l[2], l[4])}</span><span>${nm(l[3])}</span><span class="dim">${reasonCell(l)}</span></div>`).join('') || '<p class="dim">None yet</p>')
-        + (L ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" ${on.length >= t.size ? 'disabled title="Team full"' : ''} data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '')
-        + (seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
-          + (log.map(x => `<div class="lr"><span class="dim lrd">${x[0]}</span><span class="lrk">${LOGK[x[1]]}</span><span class="lrt">${x[2]}</span></div>`).join('') || `<p class="dim">Empty</p>`)) : '')
-        + `</div></div></div>`;
+            ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : S.rm === m.n ? `<span class="dim">Remove?</span> <button class="btn sm neg" data-act="trem" data-arg="${m.n}">Remove</button><button class="btn sm" data-act="rmno">Keep</button>` : `<button class="icon ghost" data-act="rmask" data-arg="${m.n}" title="Remove">&#10005;</button>`}</td>` : ''}</tr>`; }).join('') + `</table>`;
+      const add = L ? `<select id="tadd" style="max-width:220px"><option value="">Add member</option>${off.map(m => `<option value="${m.n}">${m.n} &middot; ${m.c} ${m.l} &middot; ${RN[ROLE[m.n]]}</option>`).join('')}</select><button class="btn sm" data-act="tadd">Add</button>` : '';
+      const lootS = sec('Loot history', tl.length ? tl.length + ' items' : '', tl.map(l => `<div class="tlr"><span class="dim">${l[0]}</span><span>${it(l[1], l[2], l[4])}</span><span>${nm(l[3])}</span><span class="dim">${reasonCell(l)}</span></div>`).join('') || '<p class="dim">None yet</p>');
+      const reqS = L && reqs.length ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" ${on.length >= t.size ? 'disabled title="Team full"' : ''} data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '';
+      const logS = seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
+          + (log.map(x => `<div class="lr"><span class="dim lrd">${x[0]}</span><span class="lrk">${LOGK[x[1]]}</span><span class="lrt">${x[2]}</span></div>`).join('') || `<p class="dim">Empty</p>`)) : '';
+      return `<div class="split"><div class="tlist">${left}</div><div class="tmain tcol">${banner}
+        <div class="pad"><div class="tgrid"><div>` + reqSec(t, on, L) + `</div><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
+        + `</div></div>` + buffSec(t, on)
+        + sec('Members', on.length + '/' + t.size + (add ? ` <span class="row2" style="display:inline-flex;margin:0 0 0 10px">${add}</span>` : ''),
+          `<div class="rz" data-rz="members" style="height:${rzv('members')}px">${mtab}</div><div class="hgrip" data-grip="members" title="Drag &middot; double-click resets"></div>`) + `</div>
+        <div class="tlow grow"><div class="lst" data-rz="tsplit" style="flex:0 0 ${reqS || logS ? rzv('tsplit') + '%' : '100%'}">${lootS}</div>${reqS || logS ? `<div class="vgrip" data-grip="tsplit" title="Drag &middot; double-click resets"></div><div class="lst">${reqS}${logS}</div>` : ''}</div>
+      </div></div>`;
     },
     Calendar() {
       const who = byName(S.who);
@@ -1058,7 +1117,7 @@ function main() {
         'Guild log': () => { const rows = glog().filter(x => (S.glt === 'All teams' || (x[1] || 'Guild') === S.glt) && (S.glk === 'All types' || x[2] === S.glk) && hit(x[3], x[1] || ''));
           return `<div class="row2 pad" style="padding-top:10px"><select data-sel="glt">${['All teams','Guild'].concat(TEAMS.map(t => t.n)).map(o => `<option ${S.glt === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
             <select data-sel="glk">${['All types'].concat(Object.values(LOGK), Object.values(GLK)).map(o => `<option ${S.glk === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp" style="margin-left:auto"></span><span class="dim" title="Officer companion app">Companion &middot; last seen 4m</span><button class="btn sm">Copy as text</button></div>
-            <table class="soft"><tr><th style="width:70px">Date</th><th style="width:150px">Where</th><th style="width:100px">Type</th><th>Event</th></tr>${rows.map(x => `<tr><td class="dim">${x[0]}</td><td>${x[1] || '<span class="dim">Guild</span>'}</td><td class="dim">${x[2]}</td><td>${x[3]}</td></tr>`).join('')}</table>`; },
+            <div class="lst grow"><table class="soft"><tr><th style="width:70px">Date</th><th style="width:150px">Where</th><th style="width:100px">Type</th><th>Event</th></tr>${rows.map(x => `<tr><td class="dim">${x[0]}</td><td>${x[1] || '<span class="dim">Guild</span>'}</td><td class="dim">${x[2]}</td><td>${x[3]}</td></tr>`).join('')}</table></div>`; },
         'Trials': () => `<div class="pad" style="padding-top:12px"><div class="panel"><div class="gh">${nm('Dunmar')} <span class="dim">&middot; Warrior 60 &middot; since Nov 21 &middot; sponsor Brakka</span></div><div class="rows">
             <div class="tiles" style="grid-template-columns:repeat(4,1fr)">${tile('2', 'Fill-ins')}${tile('6', 'Groups')}${tile('9/14', 'Chat days')}${tile('16d', 'Review')}</div>
             <div class="row2"><button class="btn sm">Approve</button><button class="btn sm">Extend</button><button class="btn sm">Decline</button></div></div></div></div>`,
@@ -1074,7 +1133,7 @@ function main() {
         'Applicants': () => `<div class="pad" style="padding-top:10px">` + [['lowkeyluna','Lunara','Priest',60,'Dec 4','Looking for a Tue/Thu team'],['stonejaw','Stonejaw','Warrior',54,'Dec 2','']].map(x =>
             `<div class="lr"><span><b style="color:#fff">@${x[0]}</b> <span style="color:${CC[x[2]]}">${x[1]}</span> <span class="dim">&middot; ${x[2]} ${x[3]} &middot; ${x[4]}${x[5] ? ' &middot; "' + x[5] + '"' : ''}</span></span><span class="row2" style="margin:0"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></span></div>`).join('') + `</div>`,
       };
-      return `<div class="ofp">${tabs}<div class="tmain">${B[c]()}</div></div>`;
+      return `<div class="ofp">${tabs}<div class="tmain tcol">${c === 'Guild log' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Settings() {
       const cats = SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
@@ -1087,15 +1146,18 @@ function main() {
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
           + panel('Scratchpad', ck('pinsLogin', 'Pins at login') + ck('pushTell', 'Pushed note alert', 'Chat alert on pushed notes')
             + row('Pen colour', `<span class="sws">${PENS.map(x => `<span class="sw ${PREF.penColour === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="penColour=${x}"></span>`).join('')}</span>`)) + `</div>`,
-        'Appearance': () => `<div class="sgrid">` + panel('Theme', sel('theme', THEMES(), 'Theme', S.eui ? 'EllesmereUI detected' : '') + ck('tex', 'Background texture') + ck('stripes', 'Row stripes'))
+        'Appearance': () => `<div class="sgrid">` + panel('Layout', row('Section sizes', `<button class="btn sm" data-act="rzreset" ${Object.keys(PREF.rz).length ? '' : 'disabled'}>Restore</button>`, 'Dragged sizes &middot; back to default')) + panel('Theme', sel('theme', THEMES(), 'Theme', S.eui ? 'EllesmereUI detected' : '') + ck('stripes', 'Row stripes'))
           + panel('Window', row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, 'Text stays solid')
             + sel('border', (PREF.theme === 'EllesmereUI' ? ['From EllesmereUI'] : []).concat(['Default','Thin','Gold','None','Custom']), 'Border')
             + (PREF.border === 'Custom' ? row('Border colour', `<span class="sws">${['#6b6659','#8a6a22','#3d8bff','#b3261a','#2a2a2a'].map(x => `<span class="sw ${PREF.bcol === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="bcol=${x}"></span>`).join('')}</span>`) : '')
-            + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia'))
-          + panel('Size', sel('uiScale', ['70%','80%','90%','100%','110%','125%'], 'Window scale') + sel('textSize', ['100%','115%','130%'], 'Text size', 'Never under 12'))
+            + row('Texture', `<select data-pref="texName">${Object.keys(TEXTURES).map(o => `<option value="${o}" ${PREF.texName === o ? 'selected' : ''}>${o}${TEXSRC[o] ? ' &middot; ' + TEXSRC[o] : ''}</option>`).join('')}</select>`, 'Game art &middot; SharedMedia &middot; detected at login'))
+          + panel('Font', sel('font', fontList(), 'Global font', 'GHOST only &middot; game fonts &middot; SharedMedia')
+            + sel('fontHead', ['Global font'].concat(fontList()), 'Headers') + sel('fontBody', ['Global font'].concat(fontList()), 'Normal text')
+            + sel('textSize', ['100%','115%','130%'], 'Font size', 'Never under 12') + sel('fontFx', ['None','Shadow','Outline','Thick outline','Shadow and outline'], 'Effect', 'Shadow or border'))
+          + panel('Size', sel('uiScale', ['70%','80%','90%','100%','110%','125%'], 'Window scale'))
           + panel('Colour', ck('cbSafe', 'Colour-blind safe', 'Blue, yellow, orange &middot; no red-green'))
           + panel('Preview', `<table class="prev"><tr><th>Name</th><th>Rank</th><th class="n">Gear</th><th>Tonight</th></tr>${['Kaelis','Thornwick','Nyssa'].map((n, i) => { const m = byName(n); return `<tr class="${m.on ? '' : 'off'}"><td>${ri(n)}${nm(n)}</td><td>${m.r}</td><td class="n">${m.il}</td><td class="${['good','gold','bad'][i]}">${['Going','Late','Absent'][i]}</td></tr>`; }).join('')}</table>`) + `</div>
-          <div class="row2 pad"><button class="btn sm neg" data-act="lookdef">Defaults</button></div>`,
+          <div class="row2 pad"><button class="btn sm neg" data-act="lookdef">Reset to defaults</button></div>`,
         'Widgets': () => `<div class="wgrid">` + Object.keys(WIDGETS).map(id => `<div class="wcard ${S.wdg[id] ? 'on' : ''}" data-act="wtog" data-arg="${id}" title="${S.wdg[id] ? 'Remove' : 'Place'}"><div class="wt"><span>${WIDGETS[id].n}</span><span class="cb ${S.wdg[id] ? 'on' : ''}"></span></div><div class="wd">${WIDGETS[id].d}</div></div>`).join('') + `</div>
           <div class="sgrid">` + panel('Placement', ck('wShow', 'Show widgets') + row('Position', `<button class="btn sm" data-act="ovmove" title="Pinned notes and widgets">${S.pinMove || S.wMove ? 'Done' : 'Move overlays'}</button><button class="btn sm" data-act="wreset">Reset</button>`))
           + panel('Look', sel('wBack', ['90%','70%','50%','None'], 'Background') + sel('wCombat', ['Show','Fade','Hide'], 'In combat') + ck('wRaid', 'Raid nights only'))
@@ -1117,12 +1179,13 @@ function main() {
           + panel('Loot', sel('lootQ', ['Rare and better','Epic and better'], 'Record loot') + row('Loot rule', `<button class="btn sm" data-act="page" data-arg="Loot">On the Loot page</button>`))
           + panel('Discord', ck('roleRank', 'Rank roles', 'Rank to Discord role') + ck('roleTeam', 'Team roles', 'Team Discord role'))
           + panel('Connection', row('Bot', '<span class="good">Connected</span>', 'Self-hosted &middot; setup guide in docs') + row('Companion', '<span class="good">Seen 4m ago</span> <span class="dim">&middot; Brakka</span>', 'Bot address &middot; key from /ghost key') + row('Warcraft Logs', '<span class="good">Guild linked</span>', 'Reports found by the bot') + ck('wclAuto', 'Auto combat log', 'Raid nights &middot; raid instances only') + row('Setup', `<button class="btn sm ofc">Companion key</button>`)) + `</div>`,
-        'Permissions': () => `<table class="perm"><tr><th>Permission</th>${pcols().map(c => `<th title="${S.oroles.includes(c) ? 'Officer role &middot; ' + c.h : c.n}">${c.n}</th>`).join('')}</tr>` + PERMS.map((p, i) => p.length === 1
+        'Permissions': () => `<div class="lst grow"><table class="perm"><tr><th>Permission</th>${pcols().map(c => `<th title="${S.oroles.includes(c) ? 'Officer role &middot; ' + c.h : c.n}">${c.n}</th>`).join('')}</tr>` + PERMS.map((p, i) => p.length === 1
             ? `<tr class="ph"><td colspan="${pcols().length + 1}">${p[0]}</td></tr>`
-            : `<tr><td>${p[0]}</td>${pcols().map((c, j) => `<td><span class="cb ${pv(i, c) ? 'on' : ''} ${j === 0 || !S.gm || LOCKP[p[0]] ? 'lock' : ''}" ${LOCKP[p[0]] ? `title="${LOCKP[p[0]]}"` : j === 0 ? 'title="Guild Master &middot; always allowed"' : S.gm ? `data-act="perm" data-arg="${i},${c.id}"` : 'title="Guild Master edits"'}></span></td>`).join('')}</tr>`).join('') + `</table>
+            : `<tr><td>${p[0]}</td>${pcols().map((c, j) => `<td><span class="cb ${pv(i, c) ? 'on' : ''} ${j === 0 || !S.gm || LOCKP[p[0]] ? 'lock' : ''}" ${LOCKP[p[0]] ? `title="${LOCKP[p[0]]}"` : j === 0 ? 'title="Guild Master &middot; always allowed"' : S.gm ? `data-act="perm" data-arg="${i},${c.id}"` : 'title="Guild Master edits"'}></span></td>`).join('')}</tr>`).join('') + `</table></div>
           <p class="dim pad">${S.gm ? 'Changes logged' : 'Read only &middot; Guild Master edits'} &middot; Team leader &middot; own team only</p><p class="dim pad" style="padding-top:0">Members, applications, settings and logs &middot; each team's leader and team officers only</p>`,
       };
-      return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${B[c]()}</div></div>`;
+      // A category's panels scroll inside their own area when the text size makes them taller than the window.
+      return `<div class="split"><div class="tlist">${left}</div><div class="tmain tcol">${c === 'Permissions' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Scratchpad() {
       const who = byName(S.who), see = NOTES.filter(n => hit(n.title, n.owner) && (n.owner === S.who || n.scope === 'guild' || (n.scope.startsWith('team:') && (S.officer || who.t.includes(n.scope.slice(5))))));
@@ -1168,7 +1231,7 @@ function main() {
 }
 function side() {
   const el = $('#side'), s = S.side;
-  el.classList.toggle('open', !!s);
+  el.classList.toggle('open', !!s); $('#sgrip').classList.toggle('on', !!s); el.style.width = rzv('side') + 'px';
   if (!s) return;
   const X = `<button class="icon x" data-act="side" data-arg="">&#10005;</button>`;
   const K = {
@@ -1365,7 +1428,7 @@ function reqSec(t, on, L) {
   // officers change the targets right here.
   return sec('Requirements', '',
     ['T','H','D'].map(r => `<div class="lr" title="Active members &middot; target"><span><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg> ${r === 'D' ? 'DPS' : RN[r] + 's'}</span><span class="${c[r] < t.req[r] ? 'bad' : ''}">${c[r]} of ${num(r, Array.from({length: +t.size + 1}, (_, i) => i))}</span></div>`).join('')
-    + `<div class="lr"><span class="dim">Min gear</span><span>${num('gear', ['None','55','60','65','70'])}</span></div>`);
+    + (+t.req.gear > 0 ? `<div class="lr" title="Lowest gear score &middot; Team settings"><span class="dim">Min gear</span><span>${t.req.gear}</span></div>` : ''));
 }
 // The raid buffs a team's approved classes bring, when the leader tracks them, or else the approved classes. One
 // paladin covers one blessing. The leader edits both in the team settings window.
@@ -1373,9 +1436,10 @@ function buffSec(t, on) {
   const act = on.filter(m => standOf(t, m.n) === 'Active'), pal = act.filter(m => m.c === 'Paladin');
   const PB = BUFFS.filter(x => x[1] === 'Paladin'), list = BUFFS.filter(b => t.cls.includes(b[1]));
   const got = b => b[1] === 'Paladin' ? pal.slice(PB.indexOf(b), PB.indexOf(b) + 1) : act.filter(m => m.c === b[1]);
-  if (!t.buffs) return sec('Classes', `${t.cls.length} approved`, `<div class="cls">${t.cls.map(c => `<span style="color:${CC[c]}">${c}</span>`).join('')}</div>`);
+  if (!t.buffs) return sec('Classes', `${t.cls.length} approved`, `<div class="cls" style="margin-bottom:4px">${t.cls.map(c => `<span style="color:${CC[c]}">${c}</span>`).join('')}</div>`);
   const have = list.filter(b => got(b).length).length;
-  return sec('Raid buffs', `${have} of ${list.length}`, list.map(b => { const g = got(b); return `<div class="bf" title="${b[1]}"><span style="color:${CC[b[1]]}">${b[0]}</span><span>${g.length ? g.map(m => nm(m.n)).join(', ') : '<span class="bad">Missing</span>'}</span></div>`; }).join(''));
+  return sec('Raid buffs', `${have} of ${list.length}`, `<div class="bstrip">${list.map(b => { const g = got(b), ic = BICON[b[0]] || [30, '?'];
+    return `<div class="bfc ${g.length ? '' : 'miss'}" title="${b[0]} &middot; ${b[1]}"><i class="bi" style="--h:${ic[0]}">${ic[1]}</i><span>${g.length ? g.map(m => nm(m.n)).join(', ') : '<span class="bad" title="Missing">&ndash;</span>'}</span></div>`; }).join('')}</div>`);
 }
 // A soft-reserve night's reserves, shown to everyone before the raid so nobody is surprised at the drop. A member
 // of the team picks their own reserve here until the raid starts.
@@ -1433,6 +1497,7 @@ function teamSet() {
       + row('Team officers', offs, 'Invites &middot; loot &middot; settings') + (add ? row('Promote', add, 'Any team member') : '') + row('Raid nights', t.nights.map(n => n.day.slice(0, 3) + ' ' + n.time.replace(':00 ', ' ')).join(' &middot; ')))
     + panel('Loot', row('Loot rule', dd('lr', [['', 'Guild rule &middot; ' + LRS[S.lr]]].concat(pairs(Object.keys(LR))), t.lr || ''))
       + ((t.lr || S.lr) === 'Soft reserve' ? row('Reserves', dd('srMax', pairs([1, 2, 3]), t.srMax), 'Per member &middot; per night') : ''))
+    + panel('Requirements', row('Min gear', `<select data-treq="gear">${[0, 55, 60, 65, 70].map(o => `<option value="${o}" ${+t.req.gear === o ? 'selected' : ''}>${o || 'Off'}</option>`).join('')}</select>`, 'Lowest gear score &middot; 0 hides it'))
     + panel('Classes', `<div class="cls" style="padding:6px 10px">${FCLS.map(c => `<button class="${t.cls.includes(c) ? 'on' : ''}" style="color:${CC[c]}" data-act="tcls" data-arg="${c}" title="${t.cls.includes(c) ? 'Approved' : 'Not approved'}">${c}</button>`).join('')}</div>`
       + `<div class="srow ckr" data-act="tbuffs" title="From approved classes"><span>Track buffs</span><span><span class="cb ${t.buffs ? 'on' : ''}"></span></span></div>`)
     + panel('Page', row('Banner', dd('banner', pairs(Object.keys(BANNERS)), t.banner)) + row('Log access', dd('logvis', pairs(['Leader and officers','Whole team']), t.logvis)));
@@ -1500,10 +1565,13 @@ function modal() {
 // Appearance settings live on the body, so every page and overlay picks them up from CSS.
 function applyLook() {
   const b = document.body, T = {Classic:'', Slate:'slate', Midnight:'midnight', 'High contrast':'contrast', EllesmereUI:'ellesmere'};
-  b.dataset.theme = T[PREF.theme]; b.dataset.tex = PREF.tex ? '' : 'off'; b.dataset.stripes = PREF.stripes ? '' : 'off'; b.dataset.cb = PREF.cbSafe ? 'on' : '';
+  b.dataset.theme = T[PREF.theme]; b.dataset.tex = PREF.texName === 'None' ? 'off' : ''; if (PREF.texName !== 'None') document.documentElement.style.setProperty('--tex', TEXTURES[PREF.texName]); b.dataset.stripes = PREF.stripes ? '' : 'off'; b.dataset.cb = PREF.cbSafe ? 'on' : '';
   b.dataset.border = ({Default:'', Thin:'thin', Gold:'gold', None:'none', Custom:'custom'})[PREF.border] || ''; b.style.setProperty('--bcol', PREF.bcol);
   document.documentElement.style.setProperty('--ts', parseInt(PREF.textSize) / 100);
-  document.documentElement.style.setProperty('--font', FONTS[PREF.font]);
+  // The global font applies everywhere in GHOST and nowhere else; headers and normal text can each override it.
+  const fo = k => FONTS[PREF[k]] || FONTS[PREF.font];
+  document.documentElement.style.setProperty('--font', fo('fontBody')); document.documentElement.style.setProperty('--fonth', fo('fontHead'));
+  b.dataset.ffx = ({None:'none', Shadow:'', Outline:'outline', 'Thick outline':'thick', 'Shadow and outline':'both'})[PREF.fontFx] || '';
   const w = $('.win'); w.style.zoom = parseInt(PREF.uiScale) / 100;
   // Background opacity turns each panel colour see-through on the window only, so text and icons stay solid; the
   // dialogs inside the window keep the solid colours.
@@ -1526,6 +1594,23 @@ function render() {
 setInterval(() => { const L = S.ls, i = L.cur; if (!L.ann[i] || L.award[i] || (L.seen[i] || 0) >= pool(i).length) return;
   L.seen[i]++; pins(); if (S.side && S.side.k === 'session') side(); }, 1100);
 
+// Dragging a grip resizes the section beside it, never past the point where the page would need to scroll, and the
+// size is saved in the player's settings when the drag ends. Double-clicking a grip puts that section back.
+document.addEventListener('mousedown', ev => {
+  const g = ev.target.closest('[data-grip]'); if (!g || ev.button) return; ev.preventDefault();
+  const k = g.dataset.grip, el = document.querySelector(`[data-rz="${k}"]`), x0 = ev.clientX, y0 = ev.clientY, r = el.getBoundingClientRect();
+  const fill = k === 'members' ? el.closest('.tmain').querySelector('.tlow') : null, room = fill ? fill.getBoundingClientRect().height - 70 : 0;
+  const box = el.parentElement.getBoundingClientRect();
+  const set = e => { let v;
+    if (k === 'side') { v = Math.round(Math.max(260, Math.min(520, r.width - (e.clientX - x0)))); el.style.width = v + 'px'; }
+    else if (k === 'tsplit') { v = Math.round(Math.max(25, Math.min(75, (e.clientX - box.left) / box.width * 100))); el.style.flexBasis = v + '%'; }
+    else { v = Math.round(Math.max(60, Math.min(r.height + room, r.height + e.clientY - y0))); el.style.height = v + 'px'; }
+    return v; };
+  let last = null; const mv = e => last = set(e);
+  const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (last != null) PREF.rz[k] = last; };
+  document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+});
+document.addEventListener('dblclick', ev => { const g = ev.target.closest('[data-grip]'); if (g) { delete PREF.rz[g.dataset.grip]; render(); } });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]');
   // A dropdown inside a clickable row works on its own and does not open the row.
@@ -1598,7 +1683,7 @@ document.addEventListener('click', ev => {
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
     S.pending++; }
-  else if (a === 'lookdef') Object.assign(PREF, {theme:S.eui ? 'EllesmereUI' : 'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:S.eui ? 'From EllesmereUI' : 'Default', font:S.eui ? 'From EllesmereUI' : 'Expressway', tex:true, stripes:true, cbSafe:false});
+  else if (a === 'lookdef') Object.assign(PREF, {theme:S.eui ? 'EllesmereUI' : 'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:S.eui ? 'From EllesmereUI' : 'Default', font:S.eui ? 'From EllesmereUI' : 'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, stripes:true, cbSafe:false});
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
   else if (a === 'fillwd') { delete S.fill[S.side.id]; S.pending++; }
@@ -1664,11 +1749,12 @@ document.addEventListener('click', ev => {
   else if (a === 'tmake') { const f = S.tnew; f.n = f.n.trim();
     f.err = !f.n ? 'Name needed' : teamOf(f.n) ? 'Name taken' : !f.lead ? 'Leader needed' : '';
     if (!f.err) { const z = +f.size, d = Math.round(z * .7);
-      TEAMS.push({n:f.n, size:z, lead:f.lead, banner:'Plain', logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:z >= 20 ? 2 : 1, H:z - d - (z >= 20 ? 2 : 1), D:d, gear:'None'}, buffs:false, cls:FCLS.slice(), stand:{}, nights:[]});
+      TEAMS.push({n:f.n, size:z, lead:f.lead, banner:'Plain', logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:z >= 20 ? 2 : 1, H:z - d - (z >= 20 ? 2 : 1), D:d, gear:0}, buffs:false, cls:FCLS.slice(), stand:{}, nights:[]});
       byName(f.lead).t.push(f.n); GL.unshift(['Dec 5', 'guild', `${f.n} &middot; new ${z}-player team &middot; leader ${f.lead} &middot; by ${S.who}`]); S.tsel = f.n; S.tnew = null; S.pending++; } }
   else if (a === 'tofcrm') { const t = teamOf(S.tsel); t.ofc = t.ofc.filter(n => n !== v); logAdd(S.tsel, 'mem', `${v} &middot; no longer team officer &middot; by ${S.who}`); }
   else if (a === 'tjoin') { (S.req[S.tsel] = S.req[S.tsel] || []).push(S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; join request`); S.pending++; }
   else if (a === 'tunreq') { S.req[S.tsel] = S.req[S.tsel].filter(n => n !== S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; request withdrawn`); }
+  else if (a === 'rzreset') PREF.rz = {};
   else if (a === 'tleave') S.leave = true;
   else if (a === 'tleaveno') S.leave = false;
   else if (a === 'tleaveyes') { const m = byName(S.who); m.t = m.t.filter(x => x !== S.tsel); S.leave = false; logAdd(S.tsel, 'mem', `${S.who} &middot; left`); S.pending++; }
@@ -1768,7 +1854,8 @@ document.addEventListener('change', ev => {
   if (sel) { S[sel] = t.value; if (S.side && S.side.auto && !t.closest('aside')) S.side = null; render(); return; }
   if (t.dataset.role) { const n = t.dataset.role; ROLE[n] = RK[t.value]; if (OSR[n] === t.value) delete OSR[n]; if (n === S.who) delete ROLEBY[n]; else { ROLEBY[n] = S.who; GL.unshift(['Dec 5', 'rank', `${n} &middot; role ${t.value} &middot; by ${S.who}`]); } S.pending++; render(); return; }
   if (t.dataset.stand) { const tm = teamOf(S.tsel); tm.stand[t.dataset.stand] = t.value; logAdd(S.tsel, 'mem', `${t.dataset.stand} &middot; ${t.value} &middot; by ${S.who}`); S.pending++; render(); return; }
-  if (t.dataset.treq) { const tm = teamOf(S.tsel), k = t.dataset.treq; tm.req[k] = k === 'gear' ? t.value : +t.value; logAdd(S.tsel, 'mem', `Requirement &middot; ${k === 'gear' ? 'min gear' : RN[k]} ${t.value} &middot; by ${S.who}`); render(); return; }
+  if (t.dataset.tnote) { const tm = teamOf(S.tsel), v = t.value.trim(); if (v === (tm.note || '')) return; tm.note = v; logAdd(S.tsel, 'mem', `Pinned note &middot; ${v ? 'set' : 'cleared'} &middot; by ${S.who}`); S.pending++; render(); return; }
+  if (t.dataset.treq) { const tm = teamOf(S.tsel), k = t.dataset.treq; tm.req[k] = +t.value; logAdd(S.tsel, 'mem', `Requirement &middot; ${k === 'gear' ? 'min gear' : RN[k]} ${t.value} &middot; by ${S.who}`); render(); return; }
   if (t.dataset.pref === 'role') ROLE[S.who] = RK[t.value];
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; if (t.dataset.nf === 'team') side(); return; }
