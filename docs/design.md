@@ -69,10 +69,14 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 | Recruitment | Hidden from members | Trials, recruitment message, applicants |
 
 Settings opens from a button at the bottom of the window and fills the window the way a page does, with its
-categories listed down the left: General, What you share, Calendar and reminders, Scratchpad, Key bindings and
-Discord, plus Guild settings for officers. Every setting is written as a full sentence, such as "Share my
-professions and recipes, so guildmates can find me on the Crafting page", so it explains itself without a second
-line underneath.
+categories listed down the left: General, Privacy, Key bindings and Discord, plus Guild and Permissions for
+officers. Each category groups its options into small panels side by side, in the manner of the game's own
+Interface options. An option has a short name of one to three words with its control lined up in one column on the
+right, and hovering it shows a tooltip that explains what it does.
+
+Permissions is a table of what each guild rank may do, with one row per action and one column per rank, plus a
+column for team leaders that counts only for the leader's own team. Officers tick the boxes. The Guild Master can
+always do everything, and the ranks are the guild's own from the game.
 
 ### The first launch
 
@@ -111,9 +115,14 @@ guild might run two 10-player teams and one 20-player team. Each raid night has 
 and the raid it is for. A member can be on more than one team, and their calendar shows the nights of every team
 they are on.
 
-Teams have a page of their own. Its left side lists the teams with how many spots each has filled, and clicking
-one shows who is on it and when and where it raids. Officers add and remove members there, and the same page
-lists the members who have no team yet.
+Teams have a page of their own. Its left side lists the teams with their leader and how many spots each has
+filled, and clicking one shows who is on it and when and where it raids. A member can ask to join a team there or
+leave one they are on, and the same page lists the members who have no team yet.
+
+Every team has a leader, whom officers choose. The leader adds and removes members, answers requests to join, and
+sees the team's audit log, which records attendance for each night, loot handed out on the team's raids, members
+joining and leaving, and answers posted for its nights. The log can be filtered to one of those, and only the
+leader and officers see it.
 
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
 can still cancel or move a single night.
@@ -197,12 +206,14 @@ pinned note works in combat, because nothing about it is protected.
 ## The other pages
 
 The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
-level and professions. Clicking a member opens a panel laid out like the game's character sheet: their name, level,
-class and when they were last online at the top, then their rank, teams, join date, Discord name, whether they
-have GHOST and their alts in two columns, then their gear slot by slot with item levels, their professions with
-skill, their last few raid nights with the mark for each, and their absences. It also shows who has linked their Discord account and who has GHOST installed.
+level and professions. Clicking a member opens a panel with their name, level, class, rank and when they were last
+online at the top, three tiles for item level, attendance and points, a short list of their teams, join date,
+Discord name, GHOST and alts, and then their gear slot by slot, their professions with skill, their last few raid
+nights with the mark for each, and their absences. Clicking the same member again, or empty space in the list,
+closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed.
 
-Loot history is recorded automatically in raids, above a quality threshold the guild sets.
+Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
+received the item and why, such as "Won with 94" or "Disenchanted", along with the boss and the raid.
 
 Officers choose the guild's loot rule once, in a panel on the Loot page, and members see which rule is in force.
 GHOST comes with main spec over off spec, the same with a +1 penalty for each item already won that night, soft
