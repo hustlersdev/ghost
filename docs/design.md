@@ -155,7 +155,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
 | Layers | Online members grouped by the layer they are on, and swapping to another layer | |
-| Games | Deathroll lobbies for the player's party, open to players outside the guild too | |
+| Games | Deathroll lobbies for the player's party or raid, as pot games with side pots or 1v1 bets, open to players outside the guild too | |
 | Officers | Hidden from members | Dashboard, guild log, membership record, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
@@ -916,6 +916,30 @@ GHOST makes each roll with the game's own `/roll`, so everyone sees it in chat, 
 chat themselves while GHOST reads the result and checks it used the right range. The page shows the lobby, the
 current roll with whose turn it is, the history of the game and the group chat.
 
+A lobby is one of two kinds, chosen when it opens. In a pot game the host sets the minimum buy-in, and every
+player commits by trading that much gold to the host. The host's GHOST sees each finished trade and announces it
+in group chat with the pot so far, and the game cannot start until everyone in the lobby has bought in. Before the
+start, any player can raise above the highest amount paid so far. A raise opens a further pot on top of the
+first, and each of the other players either calls it, trading the difference to the host, or stays at what they
+paid. All the gold sits with the host whatever the pots. A pot holds what each player paid between its level and
+the one below, so a 5 gold buy-in with one raise to 10 makes a main pot of 5 from everyone and a side pot of 5
+from each player who reached 10.
+
+When the game ends the players are placed by how long they lasted, the winner first and the first player out
+last. Each pot goes to the highest-placed player who paid into it, so the winner takes every pot they reached,
+and a pot they stayed out of goes to the next player down who called it. The result lists each pot with its
+winner, the host marks each as paid once the trade goes through, and GHOST announces it. The next round of the
+same lobby starts back at the buy-in.
+
+A 1v1 lobby has two seats and a bet fixed when it opens. It locks itself once both seats are taken, and at the
+end the loser trades the bet straight to the winner, with no gold held by the host.
+
+The host runs the lobby. Locking it stops new players joining, while anyone can still watch, and is announced in
+chat. The host can remove a player before the game starts, which is announced too, and a player removed after
+buying in is listed as owed their gold back until the host marks it returned. The host can also close the lobby,
+either early, which announces that the host closed it and lists the buy-ins going back, or after the game, which
+announces that the game is over and the lobby closed. A player who has bought in leaves only through the host.
+
 ## Discord
 
 The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Absent, and one for
@@ -1063,8 +1087,5 @@ above. These smaller ones remain:
 5. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
    spec session is drawn in the mockup; bidding and voting still need their own flows, and a soft-reserve session
    should show reserves and clashes before the first boss.
-
 6. Should crafter points give a bonus in the loot systems, such as a small roll bonus or DKP, and should each
    team turn it on in its own settings?
-7. In a deathroll with more than two players, who pays whom: does each player knocked out owe the winner the bet,
-   or only the first one out?

@@ -530,7 +530,7 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .drf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}.drf label{display:flex;align-items:center;gap:6px}.drf input{width:70px}
 .drup{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 8px}.drup .btn{flex:1}
 .drh{max-height:none}.drchat{font-size:calc(13px * var(--ts))}.drchat .pty{color:#aaaaff}.drchat .sys{color:#ffff00}
-.drwin{width:340px;top:90px}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}.drs .sec,.drs h3{margin-top:4px}.drwin .drh{max-height:200px;overflow:auto}
+.drt{margin:4px 0 2px}.drwin{width:360px;top:90px}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}.drs .sec,.drs h3{margin-top:4px}.drwin .drh{max-height:200px;overflow:auto}
 .trow.dis{opacity:.45;cursor:default}
 body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{left:40px;top:120px;transform:none;width:300px}
 </style>
@@ -867,32 +867,69 @@ const LSTEPS = ['Asking hosts', 'Invited', 'Accepted &middot; phasing', 'Moved &
 // whoever rolls a 1 is out. With more than two players the round then starts again from the opening number, led by
 // the player who rolled second last round, until one player is left. A player plays in one lobby at a time and can
 // watch any number of them.
-const DR = {bet:5, mult:1000, ann:true, lobbies:[{id:1, host:'Sunmere', bet:10, start:10000, players:['Sunmere','Nyssa','Oddleif'], obs:['Kaelis'], via:{}, game:null}], sel:null, chat:[], seq:2, newOpen:false};
+//
+// A lobby is one of two kinds. In a pot game every player trades the buy-in to the host, and a player who raises
+// opens a further pot that the others may call into or stay out of; each pot goes to the highest-placed player who
+// paid into it. A 1v1 is two players for the bet named when the lobby opened, paid by the loser to the winner.
+const DR = {bet:5, mult:1000, type:'Pot', ann:true, raise:10, seq:2, sel:null, chat:[], newOpen:false,
+  lobbies:[{id:1, host:'Sunmere', type:'1v1', bet:10, start:10000, players:['Sunmere','Nyssa'], obs:['Kaelis'], via:{}, buy:{}, owed:{}, paid:{}, lock:true, game:null}]};
 const GROUP = () => [S.who].concat(['Brakka','Grusk','Pim','Halvard','Sunmere','Nyssa','Kaelis','Oddleif'].filter(n => n !== S.who));
 const GKIND = () => GROUP().length > 5 ? 'Raid' : 'Party';
 const drStart = () => Math.max(1, Math.round(DR.bet * DR.mult));
 const drSay = (who, t, sys) => DR.chat.push({who, t, sys});
 const drL = id => DR.lobbies.find(l => l.id === id);
 const drMine = () => DR.lobbies.find(l => l.players.includes(S.who) && !(l.game && l.game.win));
+const drAnn = (L, t) => { if (DR.ann) drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${t}`); };
+// Each distinct amount paid in marks a pot: the first holds the buy-in from everyone, and each raise holds the extra
+// from those who paid at least that much.
+function drPots(L) {
+  const lv = [...new Set(Object.values(L.buy))].sort((a, b) => a - b); let prev = 0;
+  return lv.map(v => { const who = Object.keys(L.buy).filter(n => L.buy[n] >= v), pot = {lv:v, amt:(v - prev) * who.length, who}; prev = v; return pot; });
+}
+const drPlace = G => G.win ? [G.win].concat(G.out.slice().reverse()) : [];
+function drPay(L) {
+  const G = L.game; if (!G || !G.win) return [];
+  if (L.type === '1v1') { const lose = G.out[0]; return [{k:'bet', to:G.win, from:lose, amt:L.bet}]; }
+  const pl = drPlace(G); return drPots(L).map((p, i) => ({k:i, to:pl.find(n => p.who.includes(n)), from:L.host, amt:p.amt, lv:p.lv}));
+}
 function drBody(small) {
   const L = drL(DR.sel) || drMine() || DR.lobbies[0], mine = drMine();
-  const list = DR.lobbies.map(l => { const st = l.game ? (l.game.win ? 'Done' : 'Round ' + l.game.round) : 'Open';
-    return `<div class="lr pick drl ${L && l.id === L.id ? 'on' : ''}" data-act="drsel" data-arg="${l.id}"><span>#${l.id} ${nm(l.host)} <span class="dim">&middot; ${l.bet}g &middot; ${l.players.length} in${l.players.includes(S.who) ? ' &middot; mine' : ''}</span></span><span class="${st === 'Open' ? 'good' : st === 'Done' ? 'dim' : 'gold'}">${st}</span></div>`; }).join('') || '<p class="dim">None</p>';
-  const form = `<div class="drf"><label>Bet<input type="number" min="1" value="${DR.bet}" data-drv="bet">g</label><label>Multiplier<input type="number" min="1" value="${DR.mult}" data-drv="mult"></label><span>Opening roll &middot; <b class="gold" id="drst">1&ndash;${drStart().toLocaleString()}</b></span></div>
+  const st = l => l.game ? (l.game.win ? 'Done' : 'Round ' + l.game.round) : l.lock ? 'Locked' : 'Open';
+  const list = DR.lobbies.map(l => `<div class="lr pick drl ${L && l.id === L.id ? 'on' : ''}" data-act="drsel" data-arg="${l.id}"><span>#${l.id} ${nm(l.host)} <span class="dim">&middot; ${l.type === '1v1' ? '1v1 &middot; ' + l.bet + 'g' : 'pot ' + drPots(l).reduce((t, p) => t + p.amt, 0) + 'g'} &middot; ${l.players.length} in${l.players.includes(S.who) ? ' &middot; mine' : ''}</span></span><span class="${st(l) === 'Open' ? 'good' : st(l) === 'Done' ? 'dim' : 'gold'}">${st(l)}</span></div>`).join('') || '<p class="dim">None</p>';
+  const form = `<div class="seg tl drt">${['Pot','1v1'].map(t => `<button class="opt ${DR.type === t ? 'on' : ''}" data-act="drtype" data-arg="${t}" title="${t === 'Pot' ? 'Buy-in to host &middot; raises open side pots' : 'Two players &middot; loser pays bet'}">${t === 'Pot' ? 'Buy-in pot' : '1v1'}</button>`).join('')}</div>
+    <div class="drf"><label>${DR.type === 'Pot' ? 'Min buy-in' : 'Bet'}<input type="number" min="1" value="${DR.bet}" data-drv="bet">g</label><label>Multiplier<input type="number" min="1" value="${DR.mult}" data-drv="mult"></label><span>Opening roll &middot; <b class="gold" id="drst">1&ndash;${drStart().toLocaleString()}</b></span></div>
     <label class="pchk"><span class="cb ${DR.ann ? 'on' : ''}" data-act="drann"></span><span data-act="drann">Announce in ${GKIND().toLowerCase()} chat</span></label>
     <div class="row2"><button class="btn" data-act="drnew" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Open lobby</button><span class="dim">GHOST or !drjoin</span></div>`;
   let cur = '';
-  if (L) { const G = L.game, host = L.host === S.who, inL = L.players.includes(S.who), watch = L.obs.includes(S.who), live = G && !G.win;
-    const ppl = L.players.map(n => `<div class="pr">${ri(n)}${nm(n)}${n === L.host ? '<span class="why">host</span>' : ''}${L.via[n] ? '<span class="why" title="Joined from chat">!drjoin</span>' : ''}${G && G.out.includes(n) ? '<span class="why bad">out</span>' : ''}${G && G.win === n ? '<span class="why good">winner</span>' : ''}</div>`).join('')
+  if (L) { const G = L.game, host = L.host === S.who, inL = L.players.includes(S.who), watch = L.obs.includes(S.who), live = G && !G.win, pot = L.type === 'Pot';
+    const top = pot ? Math.max(L.bet, ...Object.values(L.buy)) : L.bet, my = L.buy[S.who] || 0;
+    const ppl = L.players.map(n => `<div class="pr">${ri(n)}${nm(n)}${n === L.host ? '<span class="why">host</span>' : ''}${L.via[n] ? '<span class="why" title="Joined from chat">!drjoin</span>' : ''}`
+        + (pot ? (L.buy[n] ? `<span class="why good" title="Traded to host">${L.buy[n]}g in</span>` : '<span class="why gold">no buy-in</span>') : '')
+        + `${G && G.out.includes(n) ? '<span class="why bad">out</span>' : ''}${G && G.win === n ? '<span class="why good">winner</span>' : ''}`
+        + (host && n !== S.who && !live ? `<button class="icon ghost r" data-act="drkick" data-arg="${L.id}|${n}" title="Remove from lobby${L.buy[n] ? ' &middot; ' + L.buy[n] + 'g back' : ''}">&#10005;</button>` : '') + `</div>`).join('')
       + (L.obs.length ? `<p class="dim">Watching &middot; ${L.obs.join(', ')}</p>` : '');
-    const ctl = live ? '' : host ? `<button class="btn" data-act="drgo" data-arg="${L.id}" ${L.players.length > 1 ? '' : 'disabled title="2 players first"'}>${G ? 'Play again' : 'Start'}</button><button class="btn neg" data-act="drclose" data-arg="${L.id}">Close lobby</button>`
-      : inL ? `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>` : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
-    cur = sec(`Lobby #${L.id}`, `${L.bet}g &middot; 1&ndash;${L.start.toLocaleString()}`, ppl + (ctl ? `<div class="row2">${ctl}</div>` : ''));
-    if (G) { const up = G.win ? null : G.alive[(G.s + G.k) % G.alive.length];
-      cur += sec(G.win ? 'Result' : `Round ${G.round}`, G.win ? '' : `${G.alive.length} left`, (G.win ? `<div class="rw-res">Winner &middot; ${nm(G.win)}</div><p class="dim">Out &middot; ${G.out.join(', ')}</p>`
+    // A player in a pot game buys in by trade to the host, can raise above the highest amount so far, and calls a
+    // raise or stays at what they paid.
+    const buy = !pot || !inL || G ? '' : !my ? `<div class="row2"><button class="btn" data-act="drbuy" data-arg="${L.id}|${L.bet}" title="Trade to ${L.host}">Buy in &middot; ${L.bet}g</button></div>`
+      : `<div class="row2">${my < top ? `<button class="btn" data-act="drbuy" data-arg="${L.id}|${top}" title="Trade ${top - my}g to ${L.host}">Call ${top}g &middot; +${top - my}g</button><span class="dim">or stay &middot; ${my}g</span>`
+        : `<input type="number" min="${top + 1}" value="${Math.max(DR.raise, top + 1)}" data-drv="raise" style="width:64px"><button class="btn" data-act="drraise" data-arg="${L.id}" title="Opens a side pot">Raise</button>`}</div>`;
+    const pots = pot ? drPots(L) : [];
+    const potl = pot && pots.length ? pots.map((p, i) => `<div class="lr"><span>${i ? 'Side pot ' + i : 'Main pot'} <span class="dim">&middot; ${p.who.length} in at ${p.lv}g</span></span><b class="gold">${p.amt}g</b></div>`).join('') : '';
+    const owed = Object.keys(L.owed).map(n => `<div class="lr"><span class="dim">Owed back &middot; ${nm(n)}</span><span>${L.owed[n]}g${host ? ` <button class="btn sm" data-act="drref" data-arg="${L.id}|${n}">Paid</button>` : ''}</span></div>`).join('');
+    const ready = pot ? Object.keys(L.buy).filter(n => L.players.includes(n)).length : L.players.length;
+    const ctl = live ? (host ? `<button class="btn neg" data-act="drclose" data-arg="${L.id}" title="Announced &middot; buy-ins back">Close early</button>` : '')
+      : host ? `<button class="btn" data-act="drgo" data-arg="${L.id}" ${(pot && G) || (ready > 1 && (!pot || ready === L.players.length)) ? '' : `disabled title="${pot ? 'Everyone bought in' : '2 players'}"`}>${G ? (pot ? 'New round' : 'Play again') : 'Start'}</button>`
+        + (L.type === '1v1' ? '' : `<button class="btn" data-act="drlock" data-arg="${L.id}" title="${L.lock ? 'Open to joins' : 'No new players &middot; watching open'}">${L.lock ? 'Unlock' : 'Lock'}</button>`)
+        + `<button class="btn neg" data-act="drclose" data-arg="${L.id}">${G && G.win ? 'Close' : 'Close early'}</button>`
+      : inL ? (my ? '' : `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>`)
+      : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine || L.lock ? `disabled title="${L.lock ? 'Locked' : 'Playing in #' + mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
+    cur = sec(`Lobby #${L.id}`, `${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : 'Pot &middot; min ' + L.bet + 'g'} &middot; 1&ndash;${L.start.toLocaleString()}${L.lock ? ' &middot; locked' : ''}`, ppl + potl + buy + owed + (ctl ? `<div class="row2">${ctl}</div>` : ''));
+    if (G) { const up = G.win ? null : G.alive[(G.s + G.k) % G.alive.length], pay = drPay(L);
+      cur += sec(G.win ? 'Result' : `Round ${G.round}`, G.win ? '' : `${G.alive.length} left`, (G.win ? `<div class="rw-res">Winner &middot; ${nm(G.win)}</div><p class="dim">Places &middot; ${drPlace(G).join(', ')}</p>`
+          + pay.map(x => `<div class="lr"><span>${x.k === 'bet' ? `${nm(x.from)} &rarr; ${nm(x.to)}` : `${x.k ? 'Side pot ' + x.k : 'Main pot'} &rarr; ${nm(x.to)}`}</span><span><b class="gold">${x.amt}g</b> ${L.paid[x.k] ? '<span class="good">Paid</span>' : (x.from === S.who ? `<button class="btn sm" data-act="drpaid" data-arg="${L.id}|${x.k}" title="Trade to ${x.to}">Pay</button>` : '<span class="dim">Waiting trade</span>')}</span></div>`).join('')
           : `<div class="drup">${up === S.who ? `<button class="btn" data-act="drroll" data-arg="${L.id}">Roll 1&ndash;${G.max.toLocaleString()}</button>` : `<span>${nm(up)} &middot; /roll ${G.max.toLocaleString()}</span><span class="dim">${byName(up).g ? 'GHOST' : 'in chat'}</span>`}</div>`)
         + `<div class="drh ${small ? '' : 'lst'}">${G.hist.slice().reverse().map(x => `<div class="lr"><span>${nm(x.n)} <span class="dim">&middot; 1&ndash;${x.max.toLocaleString()}</span></span><b class="${x.v === 1 ? 'bad' : ''}">${x.v === 1 ? '1 &middot; out' : x.v.toLocaleString()}</b></div>`).join('')}</div>`); } }
-  const chat = sec(`${GKIND()} chat`, '', `<div class="drchat lst">${DR.chat.slice(-14).map(c => `<div class="${c.sys ? 'sys' : 'pty'}">${c.sys ? c.t : `[${GKIND()}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
+  const chat = sec(`${GKIND()} chat`, '', `<div class="drchat lst">${DR.chat.slice(-16).map(c => `<div class="${c.sys ? 'sys' : 'pty'}">${c.sys ? c.t : `[${GKIND()}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
   if (small) return `<div class="drs">${sec('Lobbies', DR.lobbies.length, list + `<div class="row2"><button class="btn sm" data-act="drnewo">${DR.newOpen ? 'Hide' : 'New lobby'}</button></div>` + (DR.newOpen ? form : ''))}${cur}</div>`;
   return `<div class="drg"><div class="lst">${sec('Lobbies', DR.lobbies.length, list)}${sec('New lobby', '', form)}</div><div class="lst">${cur || sec('Lobby', '', '<p class="dim">Open a lobby &middot; or join one</p>')}</div><div class="lst">${chat}</div></div>`;
 }
@@ -906,19 +943,19 @@ function drWin() {
 const drRefresh = () => { if (S.page === 'Games') main(); pins(); };
 // Players without GHOST roll in chat themselves; GHOST reads the result and checks it used the right range.
 function drRoll(L, n) {
-  const G = L.game; if (!G || G.win) return;
+  const G = L.game; if (!G || G.win || !drL(L.id)) return;
   const v = 1 + Math.floor(Math.random() * G.max); G.hist.push({n, max:G.max, v}); drSay('', `${n} rolls ${v} (1-${G.max})`, true);
   if (v > 1) { G.max = v; G.k++; }
   else { const before = G.alive.slice(), si = G.s; G.out.push(n); G.alive = G.alive.filter(x => x !== n);
-    if (G.alive.length === 1) { G.win = G.alive[0]; drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${G.win} wins &middot; ${L.bet}g`); }
+    if (G.alive.length === 1) { G.win = G.alive[0]; drAnn(L, `${G.win} wins &middot; ` + drPay(L).map(x => `${x.to} ${x.amt}g`).join(', ')); }
     else { let nx = before[(si + 1) % before.length]; if (nx === n) nx = before[(si + 2) % before.length];
       G.s = G.alive.indexOf(nx); G.k = 0; G.max = L.start; G.round++; } }
   drRefresh(); drNext(L);
 }
 function drNext(L) { const G = L.game; if (!G || G.win || !drL(L.id)) return; const up = G.alive[(G.s + G.k) % G.alive.length]; if (up !== S.who) setTimeout(() => drRoll(L, up), byName(up).g ? 900 : 1500); }
-function drGo(L) { L.game = {alive:L.players.slice(), s:0, k:0, max:L.start, round:1, hist:[], out:[], win:null};
-  drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${L.players.join(', ')} &middot; ${L.players[0]} first &middot; 1-${L.start}`); setTimeout(() => drNext(L)); }
-// The mockup opens with another raider's game already running.
+function drGo(L) { L.game = {alive:L.players.slice(), s:0, k:0, max:L.start, round:1, hist:[], out:[], win:null}; L.paid = {};
+  drAnn(L, `${L.players.join(', ')} &middot; ${L.players[0]} first &middot; 1-${L.start}`); setTimeout(() => drNext(L)); }
+// The mockup opens with another raider's 1v1 already running.
 setTimeout(() => drGo(DR.lobbies[0]), 1200);
 const kvl = (k, v) => `<div class="lr"><span class="dim">${k}</span><span>${v}</span></div>`;
 const bank = [
@@ -2433,19 +2470,36 @@ document.addEventListener('click', ev => {
   else if (a === 'drwin') S.drWin = !S.drWin;
   else if (a === 'gwopen') S.gw = !S.gw;
   else if (a === 'drann') DR.ann = !DR.ann;
+  else if (a === 'drtype') DR.type = v;
   else if (a === 'drsel') DR.sel = +v;
   else if (a === 'drnewo') DR.newOpen = !DR.newOpen;
-  else if (a === 'drnew') { const L = {id:DR.seq++, host:S.who, bet:DR.bet, start:drStart(), players:[S.who], obs:[], via:{}, game:null}; DR.lobbies.push(L); DR.sel = L.id; DR.newOpen = false;
-    if (DR.ann) drSay(S.who, `[GHOST] Deathroll #${L.id} &middot; ${L.bet}g &middot; 1-${L.start} &middot; !drjoin ${L.id} to play`);
-    // The mockup's group answers: one GHOST user joins, one types !drjoin, and one only watches.
-    setTimeout(() => { if (!drL(L.id)) return; L.players.push('Brakka'); drRefresh(); }, 600);
-    setTimeout(() => { if (!drL(L.id)) return; drSay('Grusk', `!drjoin ${L.id}`); L.players.push('Grusk'); L.via.Grusk = 1; drRefresh(); }, 1200);
-    setTimeout(() => { if (!drL(L.id)) return; L.obs.push('Halvard'); drRefresh(); }, 1800); }
-  else if (a === 'drjoin') { const L = drL(+v); L.obs = L.obs.filter(x => x !== S.who); L.players.push(S.who); DR.sel = L.id; }
-  else if (a === 'drleave') { const L = drL(+v); L.players = L.players.filter(x => x !== S.who); }
+  else if (a === 'drnew') { const L = {id:DR.seq++, host:S.who, type:DR.type, bet:DR.bet, start:drStart(), players:[S.who], obs:[], via:{}, buy:{}, owed:{}, paid:{}, lock:false, game:null};
+    DR.lobbies.push(L); DR.sel = L.id; DR.newOpen = false;
+    drAnn(L, `${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : 'pot &middot; buy-in ' + L.bet + 'g to ' + L.host} &middot; 1-${L.start} &middot; !drjoin ${L.id} to play`);
+    // The mockup's group answers. In a pot game Brakka joins, buys in and raises, Grusk joins from chat and buys in,
+    // and Halvard watches; in a 1v1 Brakka takes the second seat and the lobby fills.
+    const t = (ms, f) => setTimeout(() => { if (drL(L.id) && !L.game) { f(); drRefresh(); } }, ms);
+    if (L.type === '1v1') { t(700, () => { L.players.push('Brakka'); L.lock = true; drAnn(L, `full &middot; ${L.host} vs Brakka`); }); t(1300, () => L.obs.push('Halvard')); }
+    else { t(600, () => L.players.push('Brakka')); t(1000, () => { L.buy.Brakka = L.bet; drAnn(L, `Brakka bought in &middot; ${L.bet}g`); });
+      t(1400, () => { drSay('Grusk', `!drjoin ${L.id}`); L.players.push('Grusk'); L.via.Grusk = 1; }); t(1900, () => { L.buy.Grusk = L.bet; drAnn(L, `Grusk bought in &middot; ${L.bet}g`); });
+      t(2300, () => L.obs.push('Halvard')); t(2900, () => { L.buy.Brakka = L.bet * 2; drAnn(L, `Brakka raises to ${L.bet * 2}g &middot; call +${L.bet}g or stay`); }); } }
+  else if (a === 'drbuy') { const [id, amt] = v.split('|'), L = drL(+id), was = L.buy[S.who] || 0; L.buy[S.who] = +amt;
+    drAnn(L, was ? `${S.who} calls ${amt}g` : `${S.who} bought in &middot; ${amt}g`); }
+  else if (a === 'drraise') { const L = drL(+v), top = Math.max(L.bet, ...Object.values(L.buy)), amt = Math.max(top + 1, DR.raise); L.buy[S.who] = amt;
+    drAnn(L, `${S.who} raises to ${amt}g &middot; call +${amt - top}g or stay`); }
+  else if (a === 'drjoin') { const L = drL(+v); L.obs = L.obs.filter(x => x !== S.who); L.players.push(S.who); DR.sel = L.id; if (L.type === '1v1' && L.players.length === 2) L.lock = true; }
+  else if (a === 'drleave') { const L = drL(+v); L.players = L.players.filter(x => x !== S.who); if (L.type === '1v1') L.lock = false; }
   else if (a === 'drwatch') { const L = drL(+v); L.obs = L.obs.includes(S.who) ? L.obs.filter(x => x !== S.who) : L.obs.concat(S.who); }
-  else if (a === 'drclose') { const L = drL(+v); if (DR.ann) drSay(S.who, `[GHOST] Deathroll #${L.id} closed`); DR.lobbies = DR.lobbies.filter(x => x !== L); }
-  else if (a === 'drgo') drGo(drL(+v));
+  else if (a === 'drlock') { const L = drL(+v); L.lock = !L.lock; drAnn(L, L.lock ? 'locked &middot; watching open' : 'unlocked &middot; !drjoin ' + L.id); }
+  else if (a === 'drkick') { const [id, n] = v.split('|'), L = drL(+id); L.players = L.players.filter(x => x !== n); if (L.buy[n] && !L.game) { L.owed[n] = L.buy[n]; delete L.buy[n]; }
+    if (L.type === '1v1') L.lock = false; drAnn(L, `${n} removed by host${L.owed[n] ? ' &middot; ' + L.owed[n] + 'g back' : ''}`); }
+  else if (a === 'drref') { const [id, n] = v.split('|'), L = drL(+id); drAnn(L, `${n} paid back ${L.owed[n]}g`); delete L.owed[n]; }
+  else if (a === 'drpaid') { const [id, k] = v.split('|'), L = drL(+id), x = drPay(L).find(y => String(y.k) === k); L.paid[k] = 1; drAnn(L, `${x.to} paid ${x.amt}g`); }
+  else if (a === 'drclose') { const L = drL(+v), done = L.game && L.game.win;
+    drAnn(L, done ? 'game over &middot; lobby closed' : 'closed early by host' + (Object.keys(L.buy).length ? ' &middot; buy-ins back &middot; ' + Object.keys(L.buy).map(n => `${n} ${L.buy[n]}g`).join(', ') : ''));
+    DR.lobbies = DR.lobbies.filter(x => x !== L); }
+  // A finished pot game starts its next round back at the buy-in, because the last pot has been paid out.
+  else if (a === 'drgo') { const L = drL(+v); if (L.type === 'Pot' && L.game) { L.game = null; L.buy = {}; L.paid = {}; drAnn(L, `new round &middot; buy-in ${L.bet}g to ${L.host}`); } else drGo(L); }
   else if (a === 'drroll') { drRoll(drL(+v), S.who); return; }
   else if (a === 'winx') document.body.classList.toggle('wclosed');
   else if (a === 'lsel') S.ls.cur = +v;
@@ -2724,7 +2778,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.popc) { S.pop[t.dataset.popc] = t.value; modal(); return; }
   if (t.dataset.popadd) { S.pop.items.push([t.value, 1]); modal(); return; }
   if (t.dataset.popq) { const b = bank.find(y => y[0] === S.pop.items[+t.dataset.popq][0]); S.pop.items[+t.dataset.popq][1] = Math.max(1, Math.min(b[1], Math.round(+t.value) || 1)); modal(); return; }
-  if (t.dataset.drv) { DR[t.dataset.drv] = Math.max(1, +t.value || (t.dataset.drv === 'mult' ? 1000 : 1)); render(); return; }
+  if (t.dataset.drv) { DR[t.dataset.drv] = Math.max(1, +t.value || (t.dataset.drv === 'mult' ? 1000 : 1)); if (t.dataset.drv !== 'raise') render(); return; }
   if (t.dataset.gsz) { PREF.gridSize = Math.max(10, Math.min(100, Math.round(+t.value) || 40)); main(); return; }
   // Picking a class swaps the spec list to that class's specs, so the form redraws.
   // A changed mark is logged where the night's other changes go: the team's log, or the guild log for guild events.
