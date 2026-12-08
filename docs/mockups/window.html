@@ -871,7 +871,7 @@ function comp(g, e) {
   const here = (g.Going || []).concat(g.Late || []), c = {T:0, H:0, D:0}; here.forEach(x => c[ROLE[x.m.n]]++);
   const cls = new Set(here.map(x => x.m.c)), buffs = [['Fortitude','Priest'],['Intellect','Mage'],['Mark','Druid'],['Kings','Paladin'],['Healthstones','Warlock']];
   const late = (g.Late || []).length, bench = (g.Bench || []).length, unseen = (g.Going || []).filter(x => !x.m.g && !x.m.d).length;
-  return sec('Composition', `${here.length}${e.size ? ' of ' + e.size : ''}`, `<div class="comp">${['T','H','D'].map(r => `<span class="cr"><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg><b>${c[r]}</b> ${RN[r]}</span>`).join('')}</div>
+  return sec('Composition', `${here.length}${e.size ? ' of ' + e.size : ''}`, `<div class="comp">${['T','H','D'].map(r => `<span class="cr"><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg><b class="${c[r] ? '' : 'bad'}">${c[r]}</b> ${RN[r]}</span>`).join('')}</div>
     <div class="buffs">${buffs.map(b => `<span class="${cls.has(b[1]) ? '' : 'miss'}" title="${b[1]}">${cls.has(b[1]) ? '&#10003;' : '&#10007;'} ${b[0]}</span>`).join('')}</div>
     <p class="dim" style="margin:4px 0 0">${late} late${bench ? ' &middot; ' + bench + ' bench' : ''} ${unseen ? ' &middot; ' + unseen + ' unseen' : ''}</p>`);
 }

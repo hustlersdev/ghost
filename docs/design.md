@@ -163,6 +163,27 @@ On an event open to the whole guild the answers are Going and Not going, and nob
 Officers can read every absence in one list, newest first, and filter it by member or team. The same history
 appears on the member's panel in the Roster.
 
+### Raid night for the leader
+
+When a team leader or an officer opens a night, a Composition section sits above the answer lists. It counts
+tanks, healers and damage among those going or late, shows which class buffs the night has and which it lacks,
+and counts the late, the benched and the unseen. A zero in any role shows red.
+
+Every name on the night carries a small role mark beside it, a shield, a cross or a blade, in the manner of the
+game's group finder. Each member picks their role at first launch and can change it in Settings.
+
+A late answer carries an arrival time, so the leader knows whether to pull without them. A member who has
+neither GHOST nor a linked Discord account shows as unseen under Going, because nobody has asked them and the
+default Going may be wrong.
+
+A team can hold more members than its raid size, and the leader benches anyone over the limit from the night
+panel. A benched member still earns attendance credit, which the guild sets beside the other marks in Settings.
+The leader's section also has an Invite Going button that sends raid invites to everyone going and whispers
+anyone missing.
+
+When the loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's items,
+and reserves lock when the raid starts.
+
 ### Filling in
 
 A trial isn't on a team yet, so each raid night gives them a button to ask for a fill-in spot. Officers see the
@@ -242,6 +263,9 @@ online at the top, three tiles for item level, attendance and points, a short li
 Discord name, GHOST and alts, and then their gear slot by slot, their professions with skill, their last few raid
 nights with the mark for each, and their absences. Clicking the same member again, or empty space in the list,
 closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed.
+
+Items everywhere in the window show a small icon framed in their quality colour, and hovering one opens a
+tooltip shaped like the game's own. The player panel on the Roster lists the loot that member has received.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
 received the item and why, such as "Won with 94" or "Disenchanted", along with the boss and the raid.
