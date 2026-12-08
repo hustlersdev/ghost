@@ -389,9 +389,9 @@ const LR = {
   'Loot council':'Officer vote',
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
-  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', req:{T:2, H:4, D:14, gear:'65'}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Standby'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
-  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', req:{T:2, H:3, D:5, gear:'55'}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
-  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', req:{T:1, H:3, D:6, gear:'60'}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
+  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, req:{T:2, H:4, D:14, gear:'65'}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Standby'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, req:{T:2, H:3, D:5, gear:'55'}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
+  {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, req:{T:1, H:3, D:6, gear:'60'}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
@@ -504,7 +504,8 @@ const sRule = () => ruleOf(lsEv());
 const SRES = {'Crown of the Ashen King':['Thornwick','Sunmere'], 'Cinderweave Mantle':['Nyssa']};
 // Whether the viewer sees other members' reserves, which the guild sets beside the soft reserve rule.
 const seeRes = () => S.srVis === 'Whole raid' || LEAD() || S.who === S.lm;
-const resOf = x => (SRES[x] || []).concat(S.sr[lsEv().id] === x ? [ME] : []);
+const myRes = id => S.sr[id] || [];
+const resOf = x => (SRES[x] || []).concat(myRes(lsEv().id).includes(x) ? [ME] : []);
 // Who will answer a drop, in arrival order. Under soft reserve only the reservers roll on a reserved item, and an
 // item nobody reserved falls back to main spec over off spec. The +1 count only matters under a +1 rule.
 function pool(i) {
@@ -564,7 +565,7 @@ const evById = id => EVENTS.find(e => e.id === id);
 const evsOn = d => EVENTS.filter(e => e.d === d).sort(byWhen);
 const idOf = (d, t) => EVENTS.find(e => e.d === d && e.team === t).id;
 S.fill[idOf(8, 'Night Shift')] = {state:'asked', stamp:'Dec 4 at 8:20 PM'};
-S.sr[lsEv().id] = 'Crown of the Ashen King';
+S.sr[lsEv().id] = ['Crown of the Ashen King'];
 S.ans[idOf(10, 'Night Shift')] = {a:'Known Out', note:'Work trip', stamp:'Dec 3 at 9:14 PM', state:'On Discord'};
 Object.assign(S, {nsel:'n1', tool:'pen', pc:'#ffd100', mk:'Skull', label:'', hid:{n6:1}, showHid:false, clr:false, pins:{n5:{op:.85}}, pinMove:false, pinShow:true});
 function markSvg(k, x, y, r = 12) {
@@ -775,19 +776,23 @@ function main() {
       const next = EVENTS.filter(e => e.team === t.n && e.d >= TODAY).sort(byWhen)[0], avg = Math.round(on.reduce((a, m) => a + m.at, 0) / Math.max(1, on.length));
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       // The banner is a preset the team leader picks, drawn behind a dark shade so the text on it stays readable.
-      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div></div></div>`;
+      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div></div></div>`;
       const me = mine ? (S.leave ? `<span>Leave ${t.n}?</span><button class="btn sm" data-act="tleaveyes">Leave</button><button class="btn sm" data-act="tleaveno">Stay</button>` : `<button class="btn sm" data-act="tleave">Leave team</button>`)
         : isTrial() ? `<span class="dim" title="Fill-ins via Calendar">Trial &middot; fill-ins via Calendar</span>`
         : asked ? `<span class="gold">Request sent &middot; Dec 5</span><button class="btn sm" data-act="tunreq">Withdraw request</button>` : `<button class="btn sm" data-act="tjoin">Ask to join</button>`;
-      const lead = L ? `<span class="sp" style="margin-left:auto"></span><label class="dim">Banner</label><select data-tb="banner">${Object.keys(BANNERS).map(k => `<option ${t.banner === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
-        <label class="dim">Loot rule</label><select data-tb="lr"><option value="" ${t.lr ? '' : 'selected'}>Guild rule</option>${Object.keys(LR).map(k => `<option ${t.lr === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
-        <label class="dim">Log visible to</label><select data-tb="logvis">${['Leader and officers','Whole team'].map(k => `<option ${t.logvis === k ? 'selected' : ''}>${k}</option>`).join('')}</select>` : '';
+      // The leader's team settings sit in one column of labelled dropdowns, like the game's Interface options.
+      const row = (l, k, opts, cur, tip) => `<div class="frm" ${tip ? `title="${tip}"` : ''}><label>${l}</label><select data-tb="${k}">${opts.map(o => `<option value="${o[0]}" ${String(cur) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+      const sr = (t.lr || S.lr) === 'Soft reserve', pairs = a => a.map(x => [x, x]);
+      const lead = L ? sec('Settings', '', row('Banner', 'banner', pairs(Object.keys(BANNERS)), t.banner)
+        + row('Loot rule', 'lr', [['', 'Guild rule &middot; ' + LRS[S.lr]]].concat(pairs(Object.keys(LR))), t.lr || '')
+        + (sr ? row('Reserves', 'srMax', pairs([1, 2, 3]), t.srMax, 'Per member &middot; per night') : '')
+        + row('Log access', 'logvis', pairs(['Leader and officers','Whole team']), t.logvis)) : '';
       const reqs = S.req[t.n] || [], seeLog = L || (mine && t.logvis === 'Whole team');
       const log = (TLOG[t.n] || []).filter(x => S.logf === 'All' || LOGK[x[1]] === S.logf);
       return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${banner}
-        <div class="tact">${me}${S.officer ? ofc('Rename', 'noop') + ofc('Size', 'noop') + ofc('Raid nights', 'noop') + ofc('Leader', 'noop') : ''}${lead}</div>
+        <div class="tact">${me}${S.officer ? ofc('Rename', 'noop') + ofc('Size', 'noop') + ofc('Raid nights', 'noop') + ofc('Leader', 'noop') : ''}</div>
         <div class="pad">` + sec('Schedule', t.nights.length + ' night' + (t.nights.length > 1 ? 's' : ''), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join(''))
-        + reqSec(t, on, L) + buffSec(t, on, L)
+        + lead + reqSec(t, on, L) + buffSec(t, on, L)
         + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th title="${STANDTIP}">Status <span class="dim">?</span></th><th>Class</th><th class="n">Gear</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
           on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = t.req && m.il < +t.req.gear;
             return `<tr class="${m.on ? '' : 'off'}"><td>${ri(m.n)}${nm(m.n)}${m.n === t.lead ? ' <span class="tag">Leader</span>' : ''}</td>
@@ -1118,10 +1123,12 @@ function buffSec(t, on, L) {
 // of the team picks their own reserve here until the raid starts.
 function reserveSec(e, pick) {
   const items = [...new Set((e.raid === LS.raid ? LS.items.map(x => x[0]) : []).concat(loot.filter(x => x[5] === e.raid).map(x => x[1])))];
-  const who = x => e.id === lsEv().id ? resOf(x) : S.sr[e.id] === x ? [ME] : [];
+  const who = x => e.id === lsEv().id ? resOf(x) : myRes(e.id).includes(x) ? [ME] : [];
   const rows = items.map(x => [x, who(x).filter(n => seeRes() || n === S.who)]).filter(r => r[1].length);
-  const sel = pick ? `<div class="row2"><select style="flex:1" data-sres="${e.id}" title="Own reserve"><option>None</option>${items.map(x => `<option ${S.sr[e.id] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>` : '';
-  return sec('Reserves', (seeRes() ? '' : 'Own only &middot; ') + 'locks ' + e.time, sel + (rows.map(r => { const q = (LS.items.find(i => i[0] === r[0]) || [])[1] || (loot.find(l => l[1] === r[0]) || [])[2] || 'epic';
+  // The team leader sets how many items each member may reserve, and the panel offers one picker per reserve.
+  const max = +((teamOf(e.team) || {}).srMax || 1), own = myRes(e.id), used = own.filter(Boolean).length;
+  const sel = pick ? Array.from({length: max}, (_, k) => `<div class="row2"><select style="flex:1" data-sres="${e.id}" data-slot="${k}" title="Own reserve ${k + 1}"><option>None</option>${items.filter(x => x === own[k] || !own.includes(x)).map(x => `<option ${own[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>`).join('') : '';
+  return sec('Reserves', (pick ? used + ' of ' + max + ' &middot; ' : '') + (seeRes() ? '' : 'Own only &middot; ') + 'locks ' + e.time, sel + (rows.map(r => { const q = (LS.items.find(i => i[0] === r[0]) || [])[1] || (loot.find(l => l[1] === r[0]) || [])[2] || 'epic';
     return `<div class="lr"><span style="color:${QC[q]}">${r[0]}</span><span>${r[1].map(nm).join(', ')}</span></div>`; }).join('') || '<p class="dim">None yet</p>'));
 }
 // The raid leader's view of a night: role counts, class buffs covered, who is late and when, and who sits.
@@ -1365,8 +1372,8 @@ document.addEventListener('change', ev => {
   if (t.dataset.lr) { S.lrPick = t.value; side(); return; }
   if (t.dataset.srvis) { S.srVisPick = t.value; return; }
   if (t.dataset.evlr) { const e = evById(t.dataset.evlr); S.evlr[e.id] = t.value; if (e.team) logAdd(e.team, 'loot', `Loot rule &middot; ${t.value} &middot; ${dname(e.d)} &middot; by ${S.who}`); S.pending++; render(); return; }
-  if (t.dataset.sres) { S.sr[t.dataset.sres] = t.value === 'None' ? '' : t.value; S.pending++; render(); return; }
-  if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, t.dataset.tb === 'lr' ? 'loot' : 'mem', `${({banner:'Banner', logvis:'Log visibility', lr:'Loot rule'})[t.dataset.tb]} &middot; ${t.value || 'Guild rule'} &middot; by ${S.who}`); render(); return; }
+  if (t.dataset.sres) { const a = S.sr[t.dataset.sres] = myRes(t.dataset.sres).slice(); a[+t.dataset.slot] = t.value === 'None' ? '' : t.value; S.pending++; render(); return; }
+  if (t.dataset.tb) { teamOf(S.tsel)[t.dataset.tb] = t.value; logAdd(S.tsel, ['lr','srMax'].includes(t.dataset.tb) ? 'loot' : 'mem', `${({banner:'Banner', logvis:'Log visibility', lr:'Loot rule', srMax:'Reserves each'})[t.dataset.tb]} &middot; ${t.value || 'Guild rule'} &middot; by ${S.who}`); render(); return; }
   if (t.dataset.pref) { PREF[t.dataset.pref] = t.value; render(); return; }
   if (t.dataset.in === 'ntitle') { main(); pins(); return; }
   if (t.dataset.pinop) { S.pins[t.dataset.pinop].op = +t.value; pins(); return; }

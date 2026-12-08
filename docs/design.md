@@ -195,6 +195,10 @@ a dark wash, so the text stays readable and GHOST still ships no art of its own.
 name, size, leader, spots filled, attendance and next raid on one line. The sections below it use soft tables
 with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
+A team leader's own controls sit in a Settings section under the schedule, as one column of labelled dropdowns:
+the banner, the team's loot rule, the number of reserves each member gets when that rule is soft reserve, and who
+can read the team's log. Members who don't lead the team never see the section.
+
 A leader sets the team's requirements: how many tanks, healers and damage dealers it wants and the lowest gear
 score it accepts. The Requirements section shows each target beside the count of Active members in that role and
 reads "Met" or how many of each role the team is short. A member whose gear is under the minimum shows their
@@ -274,7 +278,9 @@ The leader's section also has an Invite Going button that sends raid invites to 
 anyone missing.
 
 When the night's loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's
-items, and reserves lock when the raid starts. The night panel names the rule in force under the team and size.
+items, with one picker for each reserve the team allows, and reserves lock when the raid starts. The team leader
+sets how many items each member may reserve, from one to three, in the team's Settings section on the Teams page,
+and the team banner shows the count beside the rule. The night panel names the rule in force under the team and size.
 Whether members see each other's reserves is a setting that appears beside the soft reserve rule in the Loot rules
 panel. The default, Whole raid, lists every reserve for the night under the member's own choice, so nobody is
 surprised when an item drops. Set to Loot master, a member sees only their own reserve until the reservers roll,
