@@ -212,7 +212,10 @@ their Discord name, which they type in and confirm by DM, and who may see it: ev
 or nobody, in which case GHOST never links it. The second is the same characters table as the Profile, with the main and each character's roles, and what they share with the guild,
 which is their gear, their professions, which characters are their alts and whether guildmates see where they are on
 the map. The third is the look: the window style, the font and the background opacity, where a player who runs
-EllesmereUI is offered its style first. The fourth covers reminders before their raids, a summary in
+EllesmereUI is offered its style first. When EllesmereUI is installed and enabled, the step opens with the same
+Sync style option as the Appearance settings, ticked to begin with, and while it is on the style and font come
+from EllesmereUI and are greyed out. Without EllesmereUI the step shows only GHOST's own style, font and
+background. The fourth covers reminders before their raids, a summary in
 chat at login, the minimap button, and which page the window opens on. The last step sums up their answers in plain sentences along with their next
 raid, and Settings can run the same setup again at any time. A player can skip it, and GHOST then uses the defaults
 until they change them.

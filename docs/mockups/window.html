@@ -1386,11 +1386,12 @@ const pmain = () => S.pmain[S.who] || S.who;
 const CROLE = {Warrior:['Tank','Damage'], Paladin:['Tank','Healer','Damage'], Druid:['Tank','Healer','Damage'], Priest:['Healer','Damage'], Shaman:['Healer','Damage'], Rogue:['Damage'], Mage:['Damage'], Hunter:['Damage'], Warlock:['Damage']};
 const cinfo = n => byName(n) ? {c:byName(n).c, l:byName(n).l, p:byName(n).p} : ALTI[n];
 const croles = n => S.croles[n] || (n === S.who && CROLE[cinfo(n).c].includes(PREF.role) ? [PREF.role] : [CROLE[cinfo(n).c][0]]);
-function charTable() {
+// The table can show in the Profile and in the setup dialog at once, so the open dropdown is tracked per place.
+function charTable(ctx) {
   const rsel = n => { const all = CROLE[cinfo(n).c], on = croles(n);
     if (all.length === 1) return `<span class="dim">${all[0]}</span>`;
-    return `<span class="msel"><button class="btn sm msb" data-act="crolo" data-arg="${n}" title="Roles on ${n}">${on.join(' &middot; ') || 'None'} &#9662;</button>`
-      + (S.crolo === n ? `<span class="mopts">${all.map(r => `<label class="pchk" data-act="crole" data-arg="${n}|${r}"><span class="cb ${on.includes(r) ? 'on' : ''}"></span>${r}</label>`).join('')}</span>` : '') + `</span>`; };
+    return `<span class="msel"><button class="btn sm msb" data-act="crolo" data-arg="${ctx}:${n}" title="Roles on ${n}">${on.join(' &middot; ') || 'None'} &#9662;</button>`
+      + (S.crolo === ctx + ':' + n ? `<span class="mopts">${all.map(r => `<label class="pchk" data-act="crole" data-arg="${n}|${r}"><span class="cb ${on.includes(r) ? 'on' : ''}"></span>${r}</label>`).join('')}</span>` : '') + `</span>`; };
   return `<table class="prev ctab"><tr><th title="Alts count toward the main">Main</th><th>Name</th><th>Class</th><th class="n">Level</th><th>Roles</th><th>Professions</th></tr>`
     + chars().map(n => { const c = cinfo(n);
       return `<tr><td><span class="cb rad ${n === pmain() ? 'on' : ''}" data-act="cmain" data-arg="${n}" title="${n === pmain() ? 'Main' : 'Make main'}"></span></td><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}</td><td>${c.c}</td><td class="n">${c.l}</td><td>${rsel(n)}</td><td class="dim">${c.p}</td></tr>`; }).join('')
@@ -1928,7 +1929,7 @@ function main() {
         // The profile is account-wide: every character the player logs in with GHOST, their Discord name and when they are away.
         'Profile': () => { const mine = S.away.filter(a => a.who === S.who);
           // The characters take the wide column from the top, and Discord and away sit in a narrow column beside them.
-          return `<div class="pfg"><div>` + panel('Characters', charTable() + `<p class="dim">Added at login &middot; synced to guild</p>`) + `</div><div>`
+          return `<div class="pfg"><div>` + panel('Characters', charTable('prof') + `<p class="dim">Added at login &middot; synced to guild</p>`) + `</div><div>`
             + panel('Discord', discRows())
             + panel('Away', (mine.map(a => `<div class="lr"><span>${awayText(a)}${a.note ? ` <span class="dim">&middot; "${a.note}"</span>` : ''}</span><button class="btn sm pm" data-act="awaydel" data-arg="${a.id}" title="Remove">&minus;</button></div>`).join('') || '<p class="dim">None</p>')
               + `<div class="row2"><button class="btn sm" data-act="awayf">Mark away</button></div>`) + `</div></div>`; },
@@ -2425,9 +2426,10 @@ function modalBody() {
   const steps = [
     () => `<p>${guild} guild tools &middot; roster, calendar, loot, crafting, bank, scratchpad</p><p class="dim">All changeable in Settings</p>`
       + panel('Discord', discRows()) + `<p class="dim">Raid answers and reminders in Discord</p>`,
-    () => panel('Characters', charTable()) + `<p class="dim">Guild members only</p>` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster')
+    () => panel('Characters', charTable('setup')) + `<p class="dim">Guild members only</p>` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster')
       + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Linked alts &middot; shared attendance') + ck('loc', 'Location', 'Class-colour dot on guild maps &middot; OpenMap too')),
-    () => panel('Style', (S.eui ? ck('euiSync', 'EllesmereUI style', 'Detected &middot; theme, fonts and border from EllesmereUI') : '') + sel('theme', THEMES(), 'Style', S.eui ? 'EllesmereUI &middot; follows its colours, font and borders' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia')
+    () => (S.eui ? panel('EllesmereUI', ck('euiSync', 'Sync style', 'Theme, fonts, border and texture from EllesmereUI &middot; off = GHOST style') + `<p class="dim">${euiOn() ? 'Detected &middot; style synced' : 'Detected &middot; not synced'}</p>`) : '')
+      + panel('Style', euiLock(sel('theme', THEMES(), 'Style', euiOn() ? 'Set by EllesmereUI' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', euiOn() ? 'Set by EllesmereUI' : 'Game fonts &middot; SharedMedia'))
       + row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`)),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button'))
       + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening')),
