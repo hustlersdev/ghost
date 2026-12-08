@@ -683,11 +683,13 @@ const PTS = {Present:10, Late:5, Bench:10, 'Known Out':0, Absent:-5};
 const RANKS = ['Guild Master','Officer','Team leader','Raider','Member','Trial'];
 // Each row lists who may do one thing, by guild rank. A one-item row is a heading.
 const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move nights',1,1,1,0,0,0],['Fill-in requests',1,1,1,0,0,0],['Fix attendance',1,1,1,0,0,0],['Absence reasons',1,1,1,0,0,0],
-  ['Teams'],['Create teams',1,1,0,0,0,0],['Team members',1,1,1,0,0,0],['Join requests',1,1,1,0,0,0],['Audit log',1,1,1,0,0,0],
+  ['Teams'],['Create teams',1,1,0,0,0,0],
   ['Loot'],['Loot rule',1,1,0,0,0,0],['Run loot',1,1,1,0,0,0],
   ['Scratchpad'],['Push notes',1,1,1,0,0,0],['Share notes',1,1,1,1,1,1],
   ['Roster and officers'],['Read officer notes',1,1,0,0,0,0],['Write officer notes',1,1,0,0,0,0],['Officers page',1,1,0,0,0,0],['Post recruitment',1,1,0,1,0,0]];
 S.perm = PERMS.map(p => p.slice(1).map(Boolean));
+// Some rows are fixed by GHOST itself rather than by the Guild Master.
+const LOCKP = {'Create teams':'Guild Master and officers &middot; fixed'};
 const SETCATS = ['General','Appearance','Widgets','Privacy','Key bindings','Discord'];
 function answerOf(e, m, i) {
   if (!e.team) return e.sign.includes(m.n) ? 'Going' : e.no.includes(m.n) ? 'Not going' : null;
@@ -731,7 +733,8 @@ const dkey = d => { const p = d.split(' '); return MON[p[0]] * 100 + +p[1]; };
 const glog = () => GL.map(x => [x[0], null, GLK[x[1]], x[2]]).concat(...Object.keys(TLOG).map(t => TLOG[t].map(x => [x[0], t, LOGK[x[1]], x[2]]))).sort((a, b) => dkey(b[0]) - dkey(a[0]));
 const logAdd = (team, k, text) => (TLOG[team] = TLOG[team] || []).unshift(['Dec 5', k, text]);
 const isTrial = () => byName(S.who).r === 'Trial';
-const leads = t => t && (runs(t) || S.officer);
+// Being a guild officer gives no say over a team; only its leader and team officers manage it.
+const leads = t => t && runs(t);
 const shown = e => !e.team || S.team === 'All' || (S.team === 'Mine' ? byName(S.who).t.includes(e.team) : S.team === e.team);
 
 function nav() {
@@ -751,7 +754,7 @@ function toolbar() {
   const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
   const T = {
     Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
-    Teams: () => search('Search members') + `<span class="sp"></span>` + ofc('New team', 'noop'),
+    Teams: () => search('Search members') + `<span class="sp"></span>` + (S.officer ? `<button class="btn ofc" data-act="tnew">New team</button>` : ''),
     Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Known Out<i class="dt d-none"></i>Not signed up</span><span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
     Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine','Guild events'].concat([...new Set(loot.map(l => l[5]).filter(r => !GEV[r]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (LEAD() ? ofc('Loot session', 'side', 'session') : '') + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
     Crafting: () => search('Search recipes or crafters') + `<select data-sel="prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<option ${S.prof === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
@@ -787,9 +790,9 @@ function main() {
           <small>${mem(x.n).length}/${x.size} filled${who.t.includes(x.n) ? ` &middot; <span class="good">Member</span>` : ''}${leads(x) && nreq ? ` &middot; <span class="gold">${nreq} request${nreq > 1 ? 's' : ''}</span>` : ''}</small></button>`; }).join('') +
         `<button class="trow ${S.tsel === '' ? 'on' : ''}" data-act="tsel" data-arg=""><b>No team</b><small>${free.length} members</small></button>`;
       if (!t) return `<div class="split"><div class="tlist">${left}</div><div class="tmain"><div class="thead"><h2>No team</h2></div>
-          <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${S.officer ? '<th></th>' : ''}</tr>` +
+          <table><tr><th>Name</th><th>Class</th><th>Rank</th><th>Last online</th>${TEAMS.some(runs) ? '<th></th>' : ''}</tr>` +
           free.filter(m => hit(m.n, m.c, m.r)).map(m => `<tr><td><span class="dot ${m.on ? 'on' : ''}"></span>${nm(m.n)}</td><td>${m.c}</td><td>${m.r}</td><td class="dim">${m.last}</td>
-            ${S.officer ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to team</option>${TEAMS.map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table></div></div>`;
+            ${TEAMS.some(runs) ? `<td style="text-align:right"><select data-addto="${m.n}"><option value="">Add to team</option>${TEAMS.filter(runs).map(x => `<option>${x.n}</option>`).join('')}</select></td>` : ''}</tr>`).join('') + `</table></div></div>`;
       const on = mem(t.n), off = members.filter(m => !m.t.includes(t.n)), mine = who.t.includes(t.n), asked = (S.req[t.n] || []).includes(S.who), L = leads(t);
       const next = EVENTS.filter(e => e.team === t.n && e.d >= TODAY).sort(byWhen)[0], avg = Math.round(on.reduce((a, m) => a + m.at, 0) / Math.max(1, on.length));
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
@@ -802,7 +805,7 @@ function main() {
       const log = (TLOG[t.n] || []).filter(x => S.logf === 'All' || LOGK[x[1]] === S.logf);
       return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${banner}
         <div class="tact">${me}${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}</div>
-        <div class="pad"><div class="tgrid"><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length > 1 ? 's' : ''), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join(''))
+        <div class="pad"><div class="tgrid"><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
         + reqSec(t, on, false) + `</div><div>` + buffSec(t, on) + `</div></div>`
         + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th title="${STANDTIP}">Status <span class="dim">?</span></th><th>Class</th><th class="n">Gear</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
           on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = t.req && m.il < +t.req.gear;
@@ -826,7 +829,7 @@ function main() {
         if (e.team && mine) { dot = AC[a]; tip += ' &middot; ' + a; }
         else if (!e.team && mine) { dot = 'good'; tip += ' &middot; Going'; }
         if (isTrial() && fl) { dot = fl.state === 'asked' ? 'gold' : 'good'; tip += fl.state === 'asked' ? ' &middot; fill-in asked' : ' &middot; filling in'; }
-        else if ((S.officer || (e.team && leads(teamOf(e.team)))) && fl && fl.state === 'asked') { badge = '<span class="bd">1</span>'; tip += ' &middot; 1 fill-in request'; }
+        else if (e.team && leads(teamOf(e.team)) && fl && fl.state === 'asked') { badge = '<span class="bd">1</span>'; tip += ' &middot; 1 fill-in request'; }
         const sel = S.side && S.side.k === 'event' && S.side.id === e.id;
         return `<button class="ev ${e.team ? 'team' : ''} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid} &middot; ${e.time} &middot; ${tip}"><i class="dt d-${dot}"></i><span class="tm">${e.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${e.raid}</span>${badge}</button>`;
       };
@@ -912,8 +915,8 @@ function main() {
           + panel('Connection', row('Bot', '<span class="good">Connected</span>', 'Self-hosted &middot; setup guide in docs') + row('Companion', '<span class="good">Seen 4m ago</span> <span class="dim">&middot; Brakka</span>', 'Bot address &middot; key from /ghost key') + row('Setup', `<button class="btn sm ofc">Companion key</button>`)) + `</div>`,
         'Permissions': () => `<table class="perm"><tr><th>Permission</th>${RANKS.map(r => `<th>${r}</th>`).join('')}</tr>` + PERMS.map((p, i) => p.length === 1
             ? `<tr class="ph"><td colspan="${RANKS.length + 1}">${p[0]}</td></tr>`
-            : `<tr><td>${p[0]}</td>${RANKS.map((r, j) => `<td><span class="cb ${S.perm[i][j] ? 'on' : ''} ${j === 0 || !S.gm ? 'lock' : ''}" ${j === 0 ? 'title="Guild Master &middot; always allowed"' : S.gm ? `data-act="perm" data-arg="${i},${j}"` : 'title="Guild Master edits"'}></span></td>`).join('')}</tr>`).join('') + `</table>
-          <p class="dim pad">${S.gm ? 'Changes logged' : 'Read only &middot; Guild Master edits'} &middot; Team leader &middot; own team only</p>`,
+            : `<tr><td>${p[0]}</td>${RANKS.map((r, j) => `<td><span class="cb ${S.perm[i][j] ? 'on' : ''} ${j === 0 || !S.gm || LOCKP[p[0]] ? 'lock' : ''}" ${LOCKP[p[0]] ? `title="${LOCKP[p[0]]}"` : j === 0 ? 'title="Guild Master &middot; always allowed"' : S.gm ? `data-act="perm" data-arg="${i},${j}"` : 'title="Guild Master edits"'}></span></td>`).join('')}</tr>`).join('') + `</table>
+          <p class="dim pad">${S.gm ? 'Changes logged' : 'Read only &middot; Guild Master edits'} &middot; Team leader &middot; own team only</p><p class="dim pad" style="padding-top:0">Members, applications, settings and logs &middot; each team's leader and team officers only</p>`,
       };
       return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${B[c]()}</div></div>`;
     },
@@ -1014,7 +1017,7 @@ function side() {
       else if (trial) me = `<div class="seg"><button class="opt ${fl ? 'on' : ''}" ${fl ? '' : 'data-act="fill" data-arg="ask"'}>${!fl ? 'Fill in' : 'Fill-in asked'}</button></div>` +
           (fl ? `<div class="lr"><span class="dim">Asked ${fl.stamp} &middot; <span class="gold">waiting on leader</span></span><button class="btn sm neg" data-act="fillwd">Withdraw</button></div>` : '');
       else me = `<p class="dim">Not on ${e.team}</p>`;
-      const RL = S.officer || (!open && leads(teamOf(e.team)));
+      const RL = open ? S.officer || e.lead === S.who : leads(teamOf(e.team));
       const row = (x, a) => { const own = x.m.n === S.who, why = own ? (my && my.note) : (RL && WHY[a] ? WHY[a][x.i % 2] : '');
         const eta = a === 'Late' ? (own && my ? my.eta : ['8:30 PM','8:45 PM'][x.i % 2]) : '', unseen = a === 'Going' && !x.m.g && !x.m.d;
         return `<div class="pr ${x.m.on ? '' : 'off'}">${ri(x.m.n)}${nm(x.m.n)}${eta ? `<span class="gold eta">~${eta.replace(' PM', '')}</span>` : ''}${unseen ? '<span class="why" title="No GHOST &middot; no Discord">unseen</span>' : ''}${savedOn(x.m, e) ? `<span class="why bad" title="Locked out &middot; resets Tuesday">saved</span>` : ''}${why ? `<span class="why">"${why}"</span>` : ''}
@@ -1030,7 +1033,7 @@ function side() {
           `<div class="bgrid">${isPast ? `<button class="btn ofc sm">Fix attendance</button>` : `<button class="btn ofc sm wide" data-act="invstep" title="One batch per click &middot; party, then raid">${S.inv == null ? 'Invite Going' : S.inv ? 'Invite &middot; ' + S.inv + ' left' : 'All invited'}</button><button class="btn ofc sm">Move night</button><button class="btn ofc sm neg">Cancel night</button>`}</div>`;
       return `${X}${s.auto ? `<p class="dim" style="margin:0 0 2px">Next raid${e.team ? ' &middot; ' + e.team : ''}</p>` : ''}<h2>${e.raid}</h2>
         <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Guild-wide${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player &middot; ${LRS[ruleOf(e)]}`}</p>
-        ${e.note ? `<p>${e.note}</p>` : ''}${me}${ruleOf(e) === 'Soft reserve' && !open && !isPast ? reserveSec(e, mine && S.who === ME) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(S.officer ? 'Officer' : 'Leader', '', offc) : ''}`;
+        ${e.note ? `<p>${e.note}</p>` : ''}${me}${ruleOf(e) === 'Soft reserve' && !open && !isPast ? reserveSec(e, mine && S.who === ME) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(open ? 'Officer' : 'Leader', '', offc) : ''}`;
     },
     day() {
       const list = evsOn(s.d).filter(shown);
@@ -1175,16 +1178,20 @@ function nextRaid() {
   return EVENTS.filter(e => e.d >= TODAY && (mine.length ? e.team && mine.includes(e.team) : e.team)).sort(byWhen)[0].id;
 }
 // The first-launch setup is a small dialog over the window: three questions and a summary, every answer changeable in Settings.
-// The team settings window gathers everything a team's leadership can change. Guild officers rename, resize and
-// pick the leader; the leader names team officers; the leader and team officers set the rest.
+// The team settings window gathers everything a team's leadership can change. The leader renames and resizes the
+// team, names team officers and can pass the lead to one of them; the leader and team officers set the rest.
 function teamSet() {
-  const t = teamOf(S.tset), O = S.officer, boss = O || t.lead === S.who, pairs = a => a.map(x => [x, x]);
+  const t = teamOf(S.tset), boss = t.lead === S.who, pairs = a => a.map(x => [x, x]);
   const dd = (k, opts, cur) => `<select data-tb="${k}">${opts.map(o => `<option value="${o[0]}" ${String(cur) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
   const num = (k, opts) => `<select data-treq="${k}">${opts.map(o => `<option ${String(t.req[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
   const offs = t.ofc.map(n => `<span class="tofc">${nm(n)}${boss ? `<button class="icon ghost" data-act="tofcrm" data-arg="${n}" title="Remove">&#10005;</button>` : ''}</span>`).join('') || '<span class="dim">None</span>';
-  const add = boss ? `<select data-tofc="1"><option value="">Add</option>${mem(t.n).filter(m => m.n !== t.lead && !t.ofc.includes(m.n)).map(m => `<option>${m.n}</option>`).join('')}</select>` : '';
-  const body = panel('Team', (O ? row('Name', `<input value="${t.n}" style="width:160px">`) + row('Size', dd('size', pairs([10, 20, 40]), t.size)) + row('Leader', dd('lead', pairs(mem(t.n).map(m => m.n)), t.lead)) : row('Leader', nm(t.lead)))
-      + row('Officers', offs, 'Invites &middot; loot &middot; settings') + (add ? row('Add officer', add) : '') + row('Raid nights', t.nights.map(n => n.day.slice(0, 3) + ' ' + n.time.replace(':00 ', ' ')).join(' &middot; ')))
+  const add = boss ? `<select data-tofc="1"><option value="">Promote</option>${mem(t.n).filter(m => m.n !== t.lead && !t.ofc.includes(m.n)).map(m => `<option>${m.n}</option>`).join('')}</select>` : '';
+  // Stepping down hands the lead to a team officer, and the old leader stays on as a team officer.
+  const pass = !boss ? '' : S.tpass ? row('Pass lead', `<span>${nm(S.tpass)}?</span> <button class="btn sm" data-act="tpassyes">Pass</button><button class="btn sm" data-act="tpassno">Keep</button>`)
+    : t.ofc.length ? row('Pass lead', `<select data-tpass="1"><option value="">To officer</option>${t.ofc.map(n => `<option>${n}</option>`).join('')}</select>`, 'Step down &middot; stay as officer') : row('Pass lead', '<span class="dim">Promote an officer first</span>');
+  const team = boss ? row('Name', `<input value="${t.n}" style="width:190px">`) + row('Size', dd('size', pairs([10, 20, 40]), t.size)) : '';
+  const body = panel('Team', team + row('Leader', nm(t.lead)) + pass
+      + row('Team officers', offs, 'Invites &middot; loot &middot; settings') + (add ? row('Promote', add, 'Any team member') : '') + row('Raid nights', t.nights.map(n => n.day.slice(0, 3) + ' ' + n.time.replace(':00 ', ' ')).join(' &middot; ')))
     + panel('Loot', row('Loot rule', dd('lr', [['', 'Guild rule &middot; ' + LRS[S.lr]]].concat(pairs(Object.keys(LR))), t.lr || ''))
       + ((t.lr || S.lr) === 'Soft reserve' ? row('Reserves', dd('srMax', pairs([1, 2, 3]), t.srMax), 'Per member &middot; per night') : ''))
     + panel('Requirements', ['T','H','D'].map(r => row(RN[r] === 'Damage' ? 'DPS' : RN[r] + 's', num(r, Array.from({length: +t.size + 1}, (_, i) => i)))).join('') + row('Min gear', num('gear', ['None','55','60','65','70'])))
@@ -1194,9 +1201,21 @@ function teamSet() {
   return `<div class="dlg tset"><div class="dlgh">${t.n} &middot; team settings<button class="icon" data-act="tsetx" title="Close">&#10005;</button></div><div class="dlgb">${body}</div>
     <div class="dlgf"><button class="btn" data-act="tsetx">Done</button></div></div>`;
 }
+// Only guild officers and the Guild Master make a team. They give it a name, a size and a leader, and the leader
+// takes it from there: raid nights, team officers and every other setting.
+function newTeam() {
+  const f = S.tnew;
+  return `<div class="dlg tset"><div class="dlgh">New team<button class="icon" data-act="tnewx" title="Close">&#10005;</button></div><div class="dlgb">`
+    + panel('Team', row('Name', `<input data-tn="n" value="${f.n}" placeholder="Team name" style="width:190px">`)
+      + row('Size', `<select data-tn="size">${[10, 20, 40].map(k => `<option ${+f.size === k ? 'selected' : ''}>${k}</option>`).join('')}</select>`)
+      + row('Leader', `<select data-tn="lead"><option value="">Pick</option>${members.filter(m => m.r !== 'Trial').map(m => `<option ${f.lead === m.n ? 'selected' : ''}>${m.n}</option>`).join('')}</select>`, 'Sets nights &middot; names team officers'))
+    + (f.err ? `<p class="bad">${f.err}</p>` : '<p class="dim">Leader sets nights, officers and loot</p>')
+    + `</div><div class="dlgf"><button class="btn" data-act="tnewx">Cancel</button><button class="btn" data-act="tmake">Create</button></div></div>`;
+}
 function modal() {
   const el = $('#modal'), st = S.setup;
-  el.classList.toggle('open', st != null || !!S.tset);
+  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew);
+  if (S.tnew && st == null) { el.innerHTML = newTeam(); return; }
   if (S.tset && st == null) { el.innerHTML = teamSet(); return; }
   if (st == null) { el.innerHTML = ''; return; }
   const guild = $('#guild').textContent, nx = EVENTS.filter(e => e.d >= TODAY && e.team && byName(ME).t.includes(e.team)).sort(byWhen)[0];
@@ -1243,7 +1262,7 @@ document.addEventListener('click', ev => {
   // Clicking empty space on the Roster or Loot page puts the full-width list back.
   if (!t) { if (S.side && ['Roster','Loot'].includes(S.page) && ev.target.closest('#main')) { S.side = null; render(); } return; }
   const a = t.dataset.act, v = t.dataset.arg;
-  if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null;
+  if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Sunmere' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
     PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
@@ -1325,8 +1344,17 @@ document.addEventListener('click', ev => {
   else if (a === 'tsel') { S.tsel = v; S.leave = false; }
   else if (a === 'tadd') { const n = $('#tadd').value; if (n) { byName(n).t.push(S.tsel); logAdd(S.tsel, 'mem', `${n} &middot; joined &middot; by ${S.who}`); S.pending++; } }
   else if (a === 'trem') { S.rm = null; const m = byName(v); m.t = m.t.filter(x => x !== S.tsel); logAdd(S.tsel, 'mem', `${v} &middot; removed &middot; by ${S.who}`); }
-  else if (a === 'tset') S.tset = S.tsel;
-  else if (a === 'tsetx') S.tset = null;
+  else if (a === 'tset') { S.tset = S.tsel; S.tpass = null; }
+  else if (a === 'tsetx') { S.tset = null; S.tpass = null; }
+  else if (a === 'tpassno') S.tpass = null;
+  else if (a === 'tpassyes') { const t = teamOf(S.tset), old = t.lead; t.lead = S.tpass; t.ofc = t.ofc.filter(n => n !== S.tpass).concat([old]); logAdd(t.n, 'mem', `Leader &middot; ${S.tpass} &middot; passed by ${old}`); S.tpass = null; S.pending++; }
+  else if (a === 'tnew') S.tnew = {n:'', size:'20', lead:'', err:''};
+  else if (a === 'tnewx') S.tnew = null;
+  else if (a === 'tmake') { const f = S.tnew; f.n = f.n.trim();
+    f.err = !f.n ? 'Name needed' : teamOf(f.n) ? 'Name taken' : !f.lead ? 'Leader needed' : '';
+    if (!f.err) { const z = +f.size, d = Math.round(z * .7);
+      TEAMS.push({n:f.n, size:z, lead:f.lead, banner:'Plain', logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:z >= 20 ? 2 : 1, H:z - d - (z >= 20 ? 2 : 1), D:d, gear:'None'}, buffs:false, cls:FCLS.slice(), stand:{}, nights:[]});
+      byName(f.lead).t.push(f.n); GL.unshift(['Dec 5', 'guild', `${f.n} &middot; new ${z}-player team &middot; leader ${f.lead} &middot; by ${S.who}`]); S.tsel = f.n; S.tnew = null; S.pending++; } }
   else if (a === 'tofcrm') { const t = teamOf(S.tsel); t.ofc = t.ofc.filter(n => n !== v); logAdd(S.tsel, 'mem', `${v} &middot; no longer team officer &middot; by ${S.who}`); }
   else if (a === 'tjoin') { (S.req[S.tsel] = S.req[S.tsel] || []).push(S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; join request`); S.pending++; }
   else if (a === 'tunreq') { S.req[S.tsel] = S.req[S.tsel].filter(n => n !== S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; request withdrawn`); }
@@ -1408,6 +1436,8 @@ document.addEventListener('change', ev => {
   if (t.dataset.addto) { if (t.value) byName(t.dataset.addto).t.push(t.value); render(); return; }
   if (t.dataset.nf) { S.nf[t.dataset.nf] = t.value; if (t.dataset.nf === 'team') side(); return; }
   if (t.dataset.lr) { S.lrPick = t.value; side(); return; }
+  if (t.dataset.tn) { S.tnew[t.dataset.tn] = t.value; return; }
+  if (t.dataset.tpass) { S.tpass = t.value || null; render(); return; }
   if (t.dataset.tofc) { if (t.value) { teamOf(S.tsel).ofc.push(t.value); logAdd(S.tsel, 'mem', `${t.value} &middot; team officer &middot; by ${S.who}`); } render(); return; }
   if (t.dataset.srvis) { S.srVisPick = t.value; return; }
   if (t.dataset.evlr) { const e = evById(t.dataset.evlr); S.evlr[e.id] = t.value; if (e.team) logAdd(e.team, 'loot', `Loot rule &middot; ${t.value} &middot; ${dname(e.d)} &middot; by ${S.who}`); S.pending++; render(); return; }

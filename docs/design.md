@@ -142,7 +142,9 @@ dialog asks the same thing. An alt's attendance and loot then show with its main
 player panel, and officers see the link even when the player keeps their alts private.
 
 Permissions is a table of what each guild rank may do, with one row per action and one column per rank, plus a
-column for team leaders that counts only for the leader's own team. Only the Guild Master ticks the boxes, so no
+column for team leaders that counts only for the leader's own team. Running a team, meaning its members,
+applications, settings and log, is not in the table at all, because it belongs to each team's leader and team
+officers alone, and Create teams is shown locked to the Guild Master and officers. Only the Guild Master ticks the boxes, so no
 officer can raise their own permissions, and every change goes into the guild log. The Guild Master can always do
 everything, and the ranks are the guild's own from the game. When the Guild Master adds or renames a rank in
 the game, the table locks until they confirm how the new ranks map.
@@ -190,10 +192,13 @@ leave one they are on, and the same page lists the members who have no team yet.
 sits under the banner at the same size as the Team settings button beside it, and a member of the team never
 sees Apply.
 
-Every team has a leader, whom officers choose, and the leader can name other members as team officers. The leader
-and team officers run the team's nights: they send invites, are the choices for loot master and run the loot
-session, edit the team's settings and set members' Active, Standby or Reserve status. Only the leader or a guild
-officer names or removes team officers. The leader adds and removes members, answers applications, and sees the
+Only guild officers and the Guild Master make teams, and GHOST fixes that rule rather than leaving it to the
+Permissions table. A new team needs a name, a size and a leader, and everything after that belongs to the team.
+The leader can promote any member of the team to team officer, remove one, and pass the lead to a team officer
+when stepping down, after which the old leader stays on as a team officer. The leader and team officers run the
+team's nights: they send invites, are the choices for loot master and run the loot session, edit the team's
+settings and set members' Active, Standby or Reserve status. Being a guild officer gives no say over a team; a
+guild officer who should help run one is made a team officer like anyone else. The leader adds and removes members, answers applications, and sees the
 team's audit log, which records attendance for each night, loot handed out on the team's raids, members
 joining and leaving, and answers posted for its nights. The log can be filtered to one of those, and only the
 leader and officers see it by default. The guild sets that default in Settings, and a leader can open their own
@@ -210,9 +215,9 @@ classes when buff tracking is off, sit in the right one, so the members table st
 requirement reads as one line per role, such as "Tanks · 1 of 2".
 
 Everything a team's leadership can change lives in a team settings window, opened by a Team settings button that
-only the leader, the team officers and guild officers see. The window groups its options in panels of labelled
-dropdowns: the team (name, size and leader, which only guild officers change, then the team officers and raid
-nights), loot (the team's rule, and the number of reserves each member gets under soft reserve), requirements
+only the leader and the team officers see. The window groups its options in panels of labelled dropdowns: the
+team (name and size, which only the leader changes, then the leader with a Pass lead choice, the team officers
+with a Promote choice, and the raid nights), loot (the team's rule, and the number of reserves each member gets under soft reserve), requirements
 (role targets and minimum gear), classes (the approved classes and the buff tracking switch), and the page (banner
 and who can read the log). Keeping these out of the page leaves the page for reading.
 
