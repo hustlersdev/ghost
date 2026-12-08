@@ -494,7 +494,7 @@ byName('Grusk').ds = 'officers';
 // The player's own choices. Each one is a full sentence in the window, so the setting explains itself.
 const PREF = {discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', winAlpha:'100%', tex:true, stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, postRemind:true, trialAlert:true, lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', winAlpha:'100%', tex:true, stripes:true, cbSafe:false, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, postRemind:true, trialAlert:true, lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -691,7 +691,7 @@ function main() {
       const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b></button>`).join('');
       const kb = l => row(l, '<span class="chip">Not set</span>');
       const B = {
-        'General': () => `<div class="sgrid">` + panel('Window', sel('start', ['Calendar','Roster','Teams','Scratchpad'], 'Start page') + sel('clock', ['12-hour','24-hour'], 'Clock')
+        'General': () => `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Window', sel('start', ['Calendar','Roster','Teams','Scratchpad'], 'Start page') + sel('clock', ['12-hour','24-hour'], 'Clock')
             + ck('minimap', 'Minimap button') + ck('login', 'Login summary', 'Changes since last login, in chat'))
           + panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids', 'In-game reminder lead time') + ck('dm', 'Discord message', 'Reminder as a Discord DM'))
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
@@ -894,15 +894,15 @@ function modal() {
     () => `<p>${guild} guild tools &middot; roster, calendar, loot, crafting, bank, scratchpad</p><p class="dim">3 questions &middot; all changeable in Settings</p>`
       + panel('Discord', sel('discord', ['Everyone','Officers','Nobody'], 'Name shown to', 'Discord name visibility &middot; Nobody = never linked')
         + (PREF.discord !== 'Nobody' ? `<p class="dim">Raid answers and reminders in Discord &middot; code from /link</p><div class="row2"><input placeholder="Code" style="width:120px"><button class="btn sm">Link</button></div>` : '')),
-    () => `<p class="dim">Guild members only</p>` + panel('Shared with the guild', ck('gear', 'Gear', 'Gear and item level on the Roster')
+    () => panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec')) + `<p class="dim">Guild members only</p>` + panel('Shared with the guild', ck('gear', 'Gear', 'Gear and item level on the Roster')
       + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Alts linked &middot; attendance counts across them')),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button')),
-    () => panel('Summary', row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
+    () => panel('Summary', row('Role', PREF.role + ' &middot; ' + PREF.spec) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
       + row('Shared', shared.length ? shared.join(', ') : '<span class="dim">Nothing</span>')
       + row('Reminders', PREF.remind === 'Off' ? '<span class="dim">Off</span>' : PREF.remind + (PREF.dm && PREF.discord !== 'Nobody' ? ' &middot; game and Discord' : ' &middot; game'))
       + (nx ? row('Next raid', `${nx.raid} &middot; ${dname(nx.d)} ${nx.time} &middot; <span class="good">Going</span>`) : '')),
   ];
-  const titles = ['Welcome to GHOST', 'Sharing', 'Reminders', 'Ready'];
+  const titles = ['Welcome to GHOST', 'Role and sharing', 'Reminders', 'Ready'];
   el.innerHTML = `<div class="dlg"><div class="dlgh">${titles[st]}</div><div class="dlgb">${steps[st]()}</div><div class="dlgf"><span class="dim">Step ${st + 1} of 4</span><span style="margin-left:auto"></span>
     ${st === 0 ? '<button class="btn" data-act="sdone">Skip</button>' : '<button class="btn" data-act="sback">Back</button>'}<button class="btn" data-act="${st === 3 ? 'sdone' : 'snext'}">${st === 3 ? 'Finish' : 'Next'}</button></div></div>`;
 }
