@@ -1571,7 +1571,7 @@ function toolbar() {
   const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
   const T = {
     Overview: () => S.noguild ? `<span class="dim">${S.who} &middot; no guild</span>` : `<span class="dim">${$('#guild').textContent} &middot; ${members.filter(m => m.on).length} online</span>`,
-    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + (S.officer ? '' : `<button class="btn" data-act="recnew" title="Suggest a player &middot; officers review">Recommend recruit</button>`) + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
+    Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + (S.officer ? '' : `<button class="btn" data-act="recnew" title="Suggest a player &middot; officers review">Recommend Invite</button>`) + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
     Teams: () => search('Search members') + `<span class="sp"></span>` + (S.officer ? `<button class="btn ofc" data-act="tnew">New team</button>` : ''),
     Calendar: () => `<button class="btn sm" data-act="mstep" data-arg="-1" title="Previous month">&lsaquo;</button><button class="mbtn ${S.mpick != null ? 'on' : ''}" data-act="mpick" title="Pick month">${MONTHS[S.cm.m]} ${S.cm.y}</button><button class="btn sm" data-act="mstep" data-arg="1" title="Next month">&rsaquo;</button><button class="btn sm" data-act="mtoday">Today</button>`
       + (S.mpick != null ? `<div class="mpick"><div class="yr"><button class="btn sm" data-act="pyr" data-arg="-1">&lsaquo;</button><span>${S.mpick}</span><button class="btn sm" data-act="pyr" data-arg="1">&rsaquo;</button></div><div class="ms">${MONTHS.map((m, i) => `<button class="mon ${S.mpick === S.cm.y && i === S.cm.m ? 'on' : ''} ${S.mpick === 2026 && i === 11 ? 'now' : ''}" data-act="mset" data-arg="${i}">${m.slice(0, 3)}</button>`).join('')}</div></div>` : '')
@@ -2382,7 +2382,7 @@ function noGhostCrafters() {
 function recForm() {
   const f = S.rec, ckb = (k, label) => `<span class="ckin" data-act="recck" data-arg="${k}"><span class="cb ${f[k] ? 'on' : ''}"></span>${label}</span>`;
   const pd = k => `<select data-rec="${k}">${['N/A'].concat(CPROFS).filter(o => o === 'N/A' || o === f[k] || o !== f[k === 'p1' ? 'p2' : 'p1']).map(o => `<option ${f[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
-  return `<div class="dlg rec"><div class="dlgh">Recommend recruit<button class="icon" data-act="recx" title="Close">&#10005;</button></div><div class="dlgb">`
+  return `<div class="dlg rec"><div class="dlgh">Recommend Invite<button class="icon" data-act="recx" title="Close">&#10005;</button></div><div class="dlgb">`
     + panel('Character', row('First name', `<input data-rec="first" value="${f.first}" placeholder="Required">`) + row('Last name', `<input data-rec="last" value="${f.last}" placeholder="Required">`)
       + row('Class', `<select data-rec="c">${FCLS.map(c => `<option ${f.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)
       + row('Main spec', `<select data-rec="spec">${SPECS[f.c].map(x => `<option ${f.spec === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`)

@@ -663,7 +663,7 @@ nights with the mark for each, and their absences. Clicking the same member agai
 closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed,
 and who invited the member, which GHOST reads from the game's message when someone joins.
 
-A member who is not an officer can suggest someone for the guild with Recommend recruit on the Roster. The popup
+A member who is not an officer can suggest someone for the guild with Recommend Invite on the Roster. The popup
 asks for the character's first and last name, both required because an invite needs the full name, then the class,
 a main spec dropdown that lists that class's specs, and the level typed as a number from 1 to 60. A row of
 checkboxes says whether they are interested in raiding, PvP and crafting. Ticking crafting shows two dropdowns side
