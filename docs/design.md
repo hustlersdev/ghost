@@ -154,6 +154,8 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
+| Layers | Online members grouped by the layer they are on, and swapping to another layer | |
+| Games | Deathroll lobbies for the player's party, open to players outside the guild too | |
 | Officers | Hidden from members | Dashboard, guild log, membership record, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
@@ -163,8 +165,8 @@ Permissions for officers. Each category groups its options into small panels sid
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
-The General category's Character panel holds the character's role and main spec, and its Window panel holds the
-start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
+The Profile category's Character panel holds the character's role and main spec (moved there from General by the
+owner on 2026-12-08), and the General category's Window panel holds the start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
 
 A player's profile belongs to the player rather than to one character. GHOST adds each character to it the first
 time that character logs in with GHOST, with its class, level and professions, because an addon can only see the
@@ -234,7 +236,12 @@ Clicking it opens GHOST's own window and leaves the guild window open beside it.
 player's guild is selected, because GHOST has nothing to say about a community, and it sits below whichever tab
 is last so that it never lands on one of the game's tabs or another addon's.
 
-Players who never open the guild window can reach GHOST from a minimap button or a key binding.
+Players who never open the guild window can reach GHOST from a minimap button or a key binding. The Open GHOST
+binding is J by default, the key the game uses for its guild window, so pressing J opens GHOST instead. GHOST does
+this with an override binding, which the game allows outside combat, rather than by replacing the game's own
+function. A button beside the close button in GHOST's title bar opens the game's guild window for anything GHOST
+does not cover. A Game guild window first setting under General, off by default, gives J back to the game for
+players who want the game's window first and reach GHOST from its tab.
 
 ### The Overview page
 
@@ -247,6 +254,28 @@ both their teams' raid nights and guild-wide events, with the date, time, team a
 one opens it on the Calendar. Under that is recent activity, which keeps to members joining and leaving, loot
 handed out and raid nights held, newest first. Each of the four sections scrolls on its own, so the page itself
 never does.
+
+When an officer edits the message of the day or the information, Enter saves the edit, as it does in the game's
+own text boxes, and Shift+Enter starts a new line in the information, which keeps its line breaks when it is
+shown. The message of the day is a single line in the game, so it takes no line break.
+
+### Players outside the guild
+
+A player with GHOST who is in no guild sees only the Overview, the Games page and Settings. Their Overview lists
+what GHOST does once a guild runs it, offers the games, and shows any guild run they are in as a pick-up player:
+the guild, the raid, the loot master and the rule. In such a run the player takes part in the loot system exactly
+as a guild member does, through the roll window, and in nothing else.
+
+No guild data ever reaches a player outside the guild, whether they are a pick-up player in a guild run, a member
+of another guild in the same party, or just standing nearby. GHOST keeps that strict in four ways. Guild data
+travels only on the guild addon channel, and on whispers between two members of the same guild. Every incoming
+message is checked against the receiver's own guild roster, and one from a player outside the guild is dropped
+unless it is one of the few group messages. Those group messages, sent on the party or raid channel, carry only a
+loot roll (the item, the rule's name, the rollers and their numbers) or a game, and never notes, attendance,
+answers, the roster, the bank or anything else the guild keeps. A pick-up player's GHOST holds a roll only in
+memory, drops it when the item is awarded or they leave the group, and saves nothing from the guild to disk; the
+guild's own members record the result in its loot history. Each guild's data is also tagged with the guild and
+realm, so two guilds whose members share a group never mix.
 
 ## Calendar, teams and absences
 
@@ -434,8 +463,13 @@ default Going may be wrong.
 
 A team can hold more members than its raid size, and the leader benches anyone over the limit from the night
 panel. Benching is logged in the team's audit log with who did it, and a benched member still earns attendance credit, which the guild sets beside the other marks in Settings.
-The leader's section also has an Invite Going button that sends raid invites to everyone going and whispers
-anyone missing.
+A night is started from its panel on the Calendar by the team leader, a team officer or, for a guild event,
+its organiser. Start event opens up to an hour before the start, a window the guild can set under Settings,
+Guild, Events, so groups can fill early. Starting the night brings out an Invite Going button that sends raid
+invites to everyone going and whispers anyone missing. GHOST hands raid lead to the team leader, or to the event's
+organiser, and checks the loot method. When it isn't master loot with the night's loot master, the panel says so
+with a Set master loot button, and GHOST reminds the raid leader in chat until it is set, every two minutes by
+default; the interval, or no reminder at all, is a guild setting beside the start window.
 
 When the night's loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's
 items, with one picker for each reserve the team allows, and reserves lock when the raid starts. The team leader
@@ -549,7 +583,14 @@ pinned note works in combat, because nothing about it is protected.
 A widget is a small read-only panel a player places anywhere on their screen, the way a pinned note is, and each
 one shows a single guild fact. Version one offers the next raid with the player's answer, the counts for the next
 raid night, who is online, the last few items looted, the player's own attendance, a guild feed of members
-joining, promotions and rare or epic loot that guildmates receive, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on, and none is on until the player picks it.
+joining, promotions and rare or epic loot that guildmates receive, the bank's gold and flasks, and loot to roll.
+
+Loot to roll lists the items the loot master has looted from bosses but not yet rolled off, each with a timer
+showing how long until it can no longer be traded. The loot master right-clicks an item there for a small menu:
+Roll off, Disenchant or Guild bank, and Award to the winner once a roll has finished. Roll off puts a small window
+in front of every raider with GHOST, pick-up players included, with Main spec, Off spec and Pass, and a roll
+tracker that lists each roll as it arrives, ranked by the rule, with the time left. The tracker folds to its title
+bar or closes for that roll, for players who would rather not watch. Settings has a Widgets category where a player turns each one on, and none is on until the player picks it.
 Below the widget cards, a Placement panel and a Look panel always sit side by side in the same place. Placement
 shows or hides the widgets, locks or unlocks them all at once and resets their places, and Look chooses how solid
 their background is and whether they fade or hide in combat. Each widget the player turns on adds its own small
@@ -559,7 +600,8 @@ saved in the player's own settings. A key binding shows or hides every widget al
 
 A widget locks the same way a pinned note does. It starts unlocked when placed, with a lock button and a close
 button in its header, and once locked those buttons fade out until the pointer is over it. Widgets never act,
-and a locked one lets clicks through, so they stay safe in combat.
+apart from the loot master's right-click on Loot to roll, and a locked one lets other clicks through, so they stay
+safe in combat.
 
 ## Appearance
 
@@ -832,6 +874,48 @@ declines and links also go into the guild log.
 For general guild management, officers get notes on members, links between mains and alts, join dates, and a
 list of members who have been inactive for a number of days they choose.
 
+## Layers
+
+Forever runs a zone on several copies, called layers, and guildmates on different layers cannot see each other.
+The Layers page lists the online members in a column for each layer, with the zone each is in, and marks the
+player's own. GHOST reads a layer from the zone part of a nearby creature's ID, which differs from layer to layer,
+and every GHOST copy reports its own to the guild, so a member shows on the page once their GHOST has seen a
+creature. Members without GHOST, or who haven't seen one yet, are listed apart.
+
+Swap here, on another layer's column, asks a guildmate on that layer who hosts swaps to invite the player. GHOST
+accepts the invite, waits for the game to move the player across, and leaves the group again, and the panel shows
+each step as it happens. Hosting is a setting, on by default, with its own switches for accepting hosts' invites,
+leaving the group afterwards and pausing in combat, and a host handles at most six swaps in ten minutes. A short
+list keeps the latest swaps.
+
+The owner uses LayerSwap, whose licence reserves all rights, so GHOST takes the idea from it only and none of its
+code, and nothing in GHOST changes or works around what LayerSwap does. Reading layers from creature IDs, and
+whether Forever limits how often a player can change layer, need checking in game.
+
+## Games
+
+The Games page holds small games for guildmates and their group to pass the time, and the first is deathroll. It
+is open to players outside the guild as well, and works in a party or across a whole raid. `/dr` or `/deathroll`
+opens a deathroll window of its own that stands over the game like the roll window, so a game carries on with
+GHOST's main window closed; the same lobbies and games also fill the Games page.
+
+A deathroll starts as a lobby. The host sets a bet in gold and a multiplier, which starts at 1000 and can be
+changed, and their product is the opening roll, so a 5 gold bet opens at 1 to 5,000. Opening a lobby can announce
+it in party or raid chat, whichever the group is, with the lobby's number. Several lobbies can run at once, each
+with its own number, host, bet and game, and the lobby list shows every one with how many have joined and whether
+it is open, mid-round or done. Group members with GHOST join from their window, and members without it type
+`!drjoin` and the lobby's number in group chat, or `!drjoin` alone for the newest open lobby, which the host's
+GHOST reads. A player plays in one lobby at a time and can watch any number of them, and anyone can leave a lobby
+before its game starts.
+
+The first player rolls from 1 to the opening number. Each next player rolls from 1 to the number the player before
+them rolled, round the joined players in turn, and the player who rolls a 1 is out. With two players that ends
+the game. With more, the round starts again from the opening number, and the player who rolled second in the last
+round rolls first, so the lead moves round the table each time someone is knocked out; the last player left wins.
+GHOST makes each roll with the game's own `/roll`, so everyone sees it in chat, and a player without GHOST rolls in
+chat themselves while GHOST reads the result and checks it used the right range. The page shows the lobby, the
+current roll with whose turn it is, the history of the game and the group chat.
+
 ## Discord
 
 The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Absent, and one for
@@ -967,6 +1051,7 @@ guild to find it and apply. If something isn't described above, it isn't in.
 The owner settled the first three open questions on 2026-12-05, and the answers are written into the sections
 above. These smaller ones remain:
 
+
 1. What is each attendance mark worth in points, and does DKP loot spend from the attendance total or keep a
    separate one?
 2. How is a trial's guild chat activity counted when no officer is online to see it? The reference project's
@@ -981,3 +1066,5 @@ above. These smaller ones remain:
 
 6. Should crafter points give a bonus in the loot systems, such as a small roll bonus or DKP, and should each
    team turn it on in its own settings?
+7. In a deathroll with more than two players, who pays whom: does each player knocked out owe the winner the bet,
+   or only the first one out?

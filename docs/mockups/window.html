@@ -37,6 +37,8 @@ aside h3:hover,.tmain h3:hover{background:linear-gradient(180deg,#433d34,#26231e
 aside h3,.tmain h3{align-items:center}
 aside h3>span:first-child,.tmain h3>span:first-child{display:flex;align-items:center}
 aside h3 .r,.tmain h3 .r{color:#fff}
+.drwin h3,.lyside h3{display:flex;justify-content:space-between;align-items:center;margin:8px -12px 6px;padding:4px 12px;font-size:calc(13.5px * var(--ts));font-weight:400;color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-top:1px solid #000;border-bottom:1px solid #000;box-shadow:inset 0 1px 0 var(--bevel);cursor:pointer;user-select:none}
+.drwin h3 .r,.lyside h3 .r{color:#fff}.lyside h3{margin:0 0 6px}.lyside h3~h3{margin-top:10px}
 .tog{display:flex;align-items:center;justify-content:center;flex:none;width:13px;height:13px;margin-right:7px;padding-bottom:1px;font:700 12px/1 Arial,sans-serif;font-style:normal;color:var(--gold);background:#000;border:1px solid #6f695b}
 .card h3{margin:0 0 5px;font-size:calc(15px * var(--ts));font-weight:400;color:var(--gold)}
 aside .x{float:right}
@@ -515,6 +517,22 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .dlg.pop{width:420px}.dlg.pop textarea{width:100%;min-height:76px;box-sizing:border-box}.dlg.pop .panel+.panel{margin-top:8px}
 .pchk{display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer}.pchk .cb,.gridc .cb{cursor:pointer}
 .gridc{margin-left:auto}.gridc [data-act]{cursor:pointer}.gridc input{width:52px}
+.chatln{margin:6px 0 4px;padding:3px 6px;background:rgba(0,0,0,.35);color:#ff7f3f;font-size:calc(12.5px * var(--ts))}
+.wdg .hl{cursor:context-menu}
+.trk{position:fixed;z-index:39;right:24px;top:110px;width:290px;pointer-events:auto;background:var(--frame) var(--tex);border:2px solid #6b6659;box-shadow:0 0 0 1px #000,0 8px 22px rgba(0,0,0,.7)}
+.trk header{display:flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 8px;cursor:move;touch-action:none}.trk header .title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--gold)}
+.trk .rw{margin:0 3px 3px;padding:6px 8px}.trk .rw-list{max-height:180px}
+.lyw{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;height:100%;padding:10px 12px;box-sizing:border-box}
+.lycols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-height:0}
+.lyc{display:flex;flex-direction:column;min-height:0;margin:0}.lyc .rows{flex:1;min-height:0}.lyc.here{box-shadow:inset 0 0 0 1px var(--gold)}
+.lyside{min-height:0}
+.drg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:12px;flex:1;min-height:0;padding:6px 12px 10px}.drg>.lst{min-height:0}
+.drf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}.drf label{display:flex;align-items:center;gap:6px}.drf input{width:70px}
+.drup{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 8px}.drup .btn{flex:1}
+.drh{max-height:none}.drchat{font-size:calc(13px * var(--ts))}.drchat .pty{color:#aaaaff}.drchat .sys{color:#ffff00}
+.drwin{width:340px;top:90px}.drl.on{background:var(--selbg,rgba(255,209,0,.12))}.drs .sec,.drs h3{margin-top:4px}.drwin .drh{max-height:200px;overflow:auto}
+.trow.dis{opacity:.45;cursor:default}
+body.wclosed .win,body.wclosed #nav{display:none}.gwb{margin-right:2px}.gwfake{left:40px;top:120px;transform:none;width:300px}
 </style>
 </head>
 <body>
@@ -526,10 +544,13 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
   <button class="btn" data-act="view" data-arg="trial" id="vt">Trial</button>
   <button class="btn" data-act="view" data-arg="officer" id="vo">Officer</button>
   <button class="btn" data-act="view" data-arg="gm" id="vg">Guild Master</button>
+  <button class="btn" data-act="view" data-arg="pug" id="vp" title="Zarvok &middot; no guild &middot; in a guild run">No guild</button>
   <button class="btn" data-act="setup">First launch</button>
   <button class="btn" data-act="gsetup">Guild setup</button>
   <label title="Pretend EllesmereUI is installed"><input type="checkbox" data-act="eui"> EllesmereUI installed</label>
   <button class="btn" data-act="rolldemo">Roll window</button>
+  <button class="btn" data-act="drwin" title="Same as typing /dr in game">/dr</button>
+  <button class="btn" data-act="winx" title="Open or close the main window &middot; same as J">J</button>
   <span>A <span class="mark">dashed outline</span> marks a button only officers and team leaders see. The outline is not part of the design.</span>
 </div>
 <div class="win">
@@ -538,7 +559,8 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
   </div>
   <header>
     <div class="title"><span id="guild">Hustlers</span>: Ghost Tools</div>
-    <button class="icon" title="Close">&#10005;</button>
+    <button class="icon gwb" data-act="gwopen" title="Game guild window"><svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 6h12" stroke="currentColor" stroke-width="1.5"/></svg></button>
+    <button class="icon" data-act="winx" title="Close">&#10005;</button>
   </header>
   <div id="modal"></div>
   <div class="toolbar" id="toolbar"></div>
@@ -817,6 +839,87 @@ const TEXT = {'1 week':7, '2 weeks':14, '30 days':30};
 // Who among the officers runs the companion that carries the guild's data to and from Discord.
 const COMPST = {Kaelis:['Running', '4m ago'], Mirelle:['Stopped', '3 days ago']};
 const BOTADDR = 'ghost-bot.example.net';
+// Starting an event, up to the guild's start window before it begins, opens invites so groups can fill. GHOST then
+// hands raid lead to the team leader or the event's organiser and checks that loot is on master loot, reminding the
+// raid leader in chat until it is. The mockup's clock reads 5:15 PM on Dec 5.
+const NOWM = 17 * 60 + 15, SWIN = {'15 minutes':15, '30 minutes':30, '1 hour':60, '2 hours':120};
+const fmtm = m => `${(Math.floor(m / 60) + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${m >= 720 ? 'PM' : 'AM'}`;
+const evRL = e => e.team ? teamOf(e.team).lead : e.lead;
+const evLM = e => e.team ? S.lm : e.lead;
+function evStart(e) {
+  const st = S.estart[e.id], w = SWIN[PREF.startWin] || 60, at = tmin(e.time);
+  if (!st) { const open = e.d === TODAY && NOWM >= at - w && NOWM < at + 240;
+    return `<div class="lr"><span class="dim">${open ? 'Open to start' : `From ${fmtm(at - w)}${e.d === TODAY ? '' : ' &middot; ' + dstr(e.d)}`}</span><button class="btn ofc sm" data-act="evgo" data-arg="${e.id}" ${open ? '' : `disabled title="${PREF.startWin} before start &middot; guild setting"`}>Start event</button></div>`; }
+  const ok = ' <span class="good">&#10003;</span>';
+  return kvl('Started', `${st.by} &middot; ${st.at}`) + kvl('Raid leader', nm(evRL(e)) + ok)
+    + kvl('Loot', st.ml ? `Master loot &middot; ${nm(evLM(e))}${ok}` : '<span class="bad">Group loot &#10005;</span>')
+    + (st.ml ? '' : `<p class="chatln">[GHOST] Loot &middot; group loot &middot; set master loot &middot; ${evLM(e)}</p><div class="row2"><button class="btn ofc sm" data-act="evml" data-arg="${e.id}" title="Loot master &middot; ${evLM(e)}">Set master loot</button><span class="dim">Reminder &middot; ${PREF.mlRemind.toLowerCase()}</span></div>`);
+}
+// Layers are read the way other layer addons read them: the zone part of a nearby NPC's ID differs per layer, and
+// every GHOST copy reports its own layer to the guild. A swap asks a guildmate on the wanted layer to invite, and
+// leaves the group again once the game has moved the player across.
+const LAYER = {Kaelis:[1, 'Orgrimmar'], Brakka:[2, 'Orgrimmar'], Vexa:[2, 'Blackrock Mountain'], Sunmere:[1, 'Thunder Bluff'], Nyssa:[3, 'Orgrimmar'], Dunmar:[2, 'The Barrens'], Mirelle:[3, 'Undercity']};
+const myLayer = () => (LAYER[S.who] || [2])[0];
+const LSWAPS = [['5:02 PM', 'Nyssa', 2, 3, 'Mirelle'], ['4:40 PM', 'Brakka', 1, 2, 'Vexa']];
+const LSTEPS = ['Asking hosts', 'Invited', 'Accepted &middot; phasing', 'Moved &middot; left group'];
+// Deathroll is played by the player's group, a party or a whole raid, and several lobbies can run at once. The
+// opening number is the bet times the multiplier. Each player rolls from 1 to the number before them, in turn, and
+// whoever rolls a 1 is out. With more than two players the round then starts again from the opening number, led by
+// the player who rolled second last round, until one player is left. A player plays in one lobby at a time and can
+// watch any number of them.
+const DR = {bet:5, mult:1000, ann:true, lobbies:[{id:1, host:'Sunmere', bet:10, start:10000, players:['Sunmere','Nyssa','Oddleif'], obs:['Kaelis'], via:{}, game:null}], sel:null, chat:[], seq:2, newOpen:false};
+const GROUP = () => [S.who].concat(['Brakka','Grusk','Pim','Halvard','Sunmere','Nyssa','Kaelis','Oddleif'].filter(n => n !== S.who));
+const GKIND = () => GROUP().length > 5 ? 'Raid' : 'Party';
+const drStart = () => Math.max(1, Math.round(DR.bet * DR.mult));
+const drSay = (who, t, sys) => DR.chat.push({who, t, sys});
+const drL = id => DR.lobbies.find(l => l.id === id);
+const drMine = () => DR.lobbies.find(l => l.players.includes(S.who) && !(l.game && l.game.win));
+function drBody(small) {
+  const L = drL(DR.sel) || drMine() || DR.lobbies[0], mine = drMine();
+  const list = DR.lobbies.map(l => { const st = l.game ? (l.game.win ? 'Done' : 'Round ' + l.game.round) : 'Open';
+    return `<div class="lr pick drl ${L && l.id === L.id ? 'on' : ''}" data-act="drsel" data-arg="${l.id}"><span>#${l.id} ${nm(l.host)} <span class="dim">&middot; ${l.bet}g &middot; ${l.players.length} in${l.players.includes(S.who) ? ' &middot; mine' : ''}</span></span><span class="${st === 'Open' ? 'good' : st === 'Done' ? 'dim' : 'gold'}">${st}</span></div>`; }).join('') || '<p class="dim">None</p>';
+  const form = `<div class="drf"><label>Bet<input type="number" min="1" value="${DR.bet}" data-drv="bet">g</label><label>Multiplier<input type="number" min="1" value="${DR.mult}" data-drv="mult"></label><span>Opening roll &middot; <b class="gold" id="drst">1&ndash;${drStart().toLocaleString()}</b></span></div>
+    <label class="pchk"><span class="cb ${DR.ann ? 'on' : ''}" data-act="drann"></span><span data-act="drann">Announce in ${GKIND().toLowerCase()} chat</span></label>
+    <div class="row2"><button class="btn" data-act="drnew" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Open lobby</button><span class="dim">GHOST or !drjoin</span></div>`;
+  let cur = '';
+  if (L) { const G = L.game, host = L.host === S.who, inL = L.players.includes(S.who), watch = L.obs.includes(S.who), live = G && !G.win;
+    const ppl = L.players.map(n => `<div class="pr">${ri(n)}${nm(n)}${n === L.host ? '<span class="why">host</span>' : ''}${L.via[n] ? '<span class="why" title="Joined from chat">!drjoin</span>' : ''}${G && G.out.includes(n) ? '<span class="why bad">out</span>' : ''}${G && G.win === n ? '<span class="why good">winner</span>' : ''}</div>`).join('')
+      + (L.obs.length ? `<p class="dim">Watching &middot; ${L.obs.join(', ')}</p>` : '');
+    const ctl = live ? '' : host ? `<button class="btn" data-act="drgo" data-arg="${L.id}" ${L.players.length > 1 ? '' : 'disabled title="2 players first"'}>${G ? 'Play again' : 'Start'}</button><button class="btn neg" data-act="drclose" data-arg="${L.id}">Close lobby</button>`
+      : inL ? `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>` : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
+    cur = sec(`Lobby #${L.id}`, `${L.bet}g &middot; 1&ndash;${L.start.toLocaleString()}`, ppl + (ctl ? `<div class="row2">${ctl}</div>` : ''));
+    if (G) { const up = G.win ? null : G.alive[(G.s + G.k) % G.alive.length];
+      cur += sec(G.win ? 'Result' : `Round ${G.round}`, G.win ? '' : `${G.alive.length} left`, (G.win ? `<div class="rw-res">Winner &middot; ${nm(G.win)}</div><p class="dim">Out &middot; ${G.out.join(', ')}</p>`
+          : `<div class="drup">${up === S.who ? `<button class="btn" data-act="drroll" data-arg="${L.id}">Roll 1&ndash;${G.max.toLocaleString()}</button>` : `<span>${nm(up)} &middot; /roll ${G.max.toLocaleString()}</span><span class="dim">${byName(up).g ? 'GHOST' : 'in chat'}</span>`}</div>`)
+        + `<div class="drh ${small ? '' : 'lst'}">${G.hist.slice().reverse().map(x => `<div class="lr"><span>${nm(x.n)} <span class="dim">&middot; 1&ndash;${x.max.toLocaleString()}</span></span><b class="${x.v === 1 ? 'bad' : ''}">${x.v === 1 ? '1 &middot; out' : x.v.toLocaleString()}</b></div>`).join('')}</div>`); } }
+  const chat = sec(`${GKIND()} chat`, '', `<div class="drchat lst">${DR.chat.slice(-14).map(c => `<div class="${c.sys ? 'sys' : 'pty'}">${c.sys ? c.t : `[${GKIND()}] [${c.who}]: ${c.t}`}</div>`).join('') || '<p class="dim">Quiet</p>'}</div>`);
+  if (small) return `<div class="drs">${sec('Lobbies', DR.lobbies.length, list + `<div class="row2"><button class="btn sm" data-act="drnewo">${DR.newOpen ? 'Hide' : 'New lobby'}</button></div>` + (DR.newOpen ? form : ''))}${cur}</div>`;
+  return `<div class="drg"><div class="lst">${sec('Lobbies', DR.lobbies.length, list)}${sec('New lobby', '', form)}</div><div class="lst">${cur || sec('Lobby', '', '<p class="dim">Open a lobby &middot; or join one</p>')}</div><div class="lst">${chat}</div></div>`;
+}
+// The deathroll window stands on its own over the game, like the roll window, so a game carries on with the main
+// window closed.
+function drWin() {
+  if (!S.drWin) return '';
+  const at = S.drPos ? `style="left:${S.drPos.x}px;top:${S.drPos.y}px;transform:none"` : '';
+  return `<div class="rollwin drwin" ${at}><header title="Drag to move"><span class="title">Deathroll</span><button class="icon" data-act="drwin" title="Close &middot; /dr reopens">&#10005;</button></header><div class="rw">${drBody(true)}</div></div>`;
+}
+const drRefresh = () => { if (S.page === 'Games') main(); pins(); };
+// Players without GHOST roll in chat themselves; GHOST reads the result and checks it used the right range.
+function drRoll(L, n) {
+  const G = L.game; if (!G || G.win) return;
+  const v = 1 + Math.floor(Math.random() * G.max); G.hist.push({n, max:G.max, v}); drSay('', `${n} rolls ${v} (1-${G.max})`, true);
+  if (v > 1) { G.max = v; G.k++; }
+  else { const before = G.alive.slice(), si = G.s; G.out.push(n); G.alive = G.alive.filter(x => x !== n);
+    if (G.alive.length === 1) { G.win = G.alive[0]; drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${G.win} wins &middot; ${L.bet}g`); }
+    else { let nx = before[(si + 1) % before.length]; if (nx === n) nx = before[(si + 2) % before.length];
+      G.s = G.alive.indexOf(nx); G.k = 0; G.max = L.start; G.round++; } }
+  drRefresh(); drNext(L);
+}
+function drNext(L) { const G = L.game; if (!G || G.win || !drL(L.id)) return; const up = G.alive[(G.s + G.k) % G.alive.length]; if (up !== S.who) setTimeout(() => drRoll(L, up), byName(up).g ? 900 : 1500); }
+function drGo(L) { L.game = {alive:L.players.slice(), s:0, k:0, max:L.start, round:1, hist:[], out:[], win:null};
+  drSay(L.host, `[GHOST] Deathroll #${L.id} &middot; ${L.players.join(', ')} &middot; ${L.players[0]} first &middot; 1-${L.start}`); setTimeout(() => drNext(L)); }
+// The mockup opens with another raider's game already running.
+setTimeout(() => drGo(DR.lobbies[0]), 1200);
 const kvl = (k, v) => `<div class="lr"><span class="dim">${k}</span><span>${v}</span></div>`;
 const bank = [
  ['Flask of the Titans',14,'Consumables','Raid'],['Greater Fire Protection Potion',86,'Consumables','Raid'],
@@ -825,10 +928,12 @@ const bank = [
  ['Elementium Ore',6,'Materials','Vault'],['Major Mana Potion',120,'Consumables','Raid'],
 ];
 const WHY = {Late:['Closing shift, on by 8:30','Kid\'s recital, there by 8:45'], 'Known Out':['Visiting family','Night shift at work']};
-const byName = n => members.find(m => m.n === n);
+// A player with GHOST who is in no guild, or is in another guild, joining a guild run as a pick-up player.
+const PUGS = [{n:'Zarvok', c:'Mage', r:'', l:60, il:64, p:'Tailoring, Enchanting', t:[], at:0, d:null, g:1, on:1, last:'Online'}];
+const byName = n => members.find(m => m.n === n) || PUGS.find(m => m.n === n);
 const teamOf = n => TEAMS.find(t => t.n === n);
 const mem = t => members.filter(m => m.t.includes(t));
-const ROLE = {Kaelis:'D', Brakka:'T', Vexa:'D', Thornwick:'H', Sunmere:'H', Nyssa:'D', Mirelle:'H', Oddleif:'D', Grusk:'H', Dunmar:'T', Pim:'D', Halvard:'H'};
+const ROLE = {Zarvok:'D', Kaelis:'D', Brakka:'T', Vexa:'D', Thornwick:'H', Sunmere:'H', Nyssa:'D', Mirelle:'H', Oddleif:'D', Grusk:'H', Dunmar:'T', Pim:'D', Halvard:'H'};
 const RN = {T:'Tank', H:'Healer', D:'Damage'};
 // Role marks copy the game's own group-finder idea: a shield, a cross and a blade, drawn small beside a name.
 const RI = {T:'<path d="M7 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3z" fill="#5c8fd6" stroke="#000"/>', H:'<path d="M5 1h4v4h4v4H9v4H5V9H1V5h4z" fill="#5ccf5c" stroke="#000"/>', D:'<path d="M11 1l2 2-7 7-1 3-2-2-2 1 1-2-2-2 3-1z" fill="#d65c5c" stroke="#000"/>'};
@@ -901,9 +1006,40 @@ const WIDGETS = {
   feed:{n:'Guild feed', d:'Joins &middot; promotions &middot; loot', b:() => (PREF.wfLoot ? loot.filter(QOK(PREF.wfQ)).map(l => [l[0], `${nm(l[3])} <span class="dim">&middot;</span> <span style="color:${QC[l[2]]}">${l[1]}</span>`]) : [])
     .concat(GL.filter(x => (PREF.wfJoin && x[1] === 'guild') || (PREF.wfRank && x[1] === 'rank')).map(x => [x[0], `<span class="dim">${x[2]}</span>`])).sort((a, b) => dkey(b[0]) - dkey(a[0])).slice(0, +PREF.wfN)
     .map(x => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${x[1]}</div>`).join('') || '<span class="dim">Nothing yet</span>'},
+  // Items the loot master has looted but not yet rolled off, each with the time left before it can no longer be
+  // traded. The loot master right-clicks one to roll it off.
+  held:{n:'Loot to roll', d:'Loot master &middot; trade timers', b:() => (HELD.map((h, i) => `<div class="wr hl" data-held="${i}" title="${LEAD() ? 'Right-click &middot; roll off' : h.boss}"><span style="color:${QC[h.q]}">${h.item}</span><span class="${h.min < 30 ? 'bad' : 'gold'}" title="Tradeable for">${Math.floor(h.min / 60)}:${String(h.min % 60).padStart(2, '0')}</span></div>`).join('') || '<span class="dim">Nothing held</span>')
+    + (HELD.length ? `<div class="wr"><span class="dim">${S.lm} &middot; ${HELD.length} held</span>${LEAD() ? '<span class="dim">Right-click</span>' : ''}</div>` : '')},
   bank:{n:'Guild bank', d:'Gold &middot; flasks', b:() => `<div class="wr"><span>Gold</span>${coins(4210, 37, 15)}</div><div class="wr"><span class="dim">Flasks</span><span>20</span></div>`},
 };
-Object.assign(S, {wdg:{}, wMove:false});
+const HELD = [{item:'Gutgore Ripper', q:'epic', boss:'Ragnaros', raid:'Molten Core', min:102}, {item:'Medallion of Steadfast Might', q:'epic', boss:'Majordomo Executus', raid:'Molten Core', min:58},
+  {item:'Core Leather', q:'rare', boss:'Garr', raid:'Molten Core', min:21}];
+// The mockup's other raiders answer a roll-off one at a time while the timer runs.
+const HRR = [['Brakka','MS',63], ['Sunmere','OS',71], ['Nyssa','MS',88], ['Pim','Pass',0], ['Grusk','MS',12], ['Oddleif','OS',40]];
+const hrSort = rs => rs.filter(r => r[1] !== 'Pass').sort((a, b) => (a[1] === 'MS' ? 0 : 1) - (b[1] === 'MS' ? 0 : 1) || b[2] - a[2]);
+// A roll-off from the widget puts a small choice window in front of every raider with GHOST, and a roll tracker that
+// lists the rolls as they come in. The tracker folds to its title bar or closes for that roll.
+function hrPop() {
+  const r = S.hr; if (!r || r.mine || r.done || r.popx) return '';
+  const h = r.h, at = S.rwPos ? `style="left:${S.rwPos.x}px;top:${S.rwPos.y}px;transform:none"` : '';
+  return `<div class="rollwin" ${at}><header title="Drag to move"><span class="title">Loot roll</span><button class="icon" data-act="hrpx" title="Hide &middot; pass stays open">&#10005;</button></header><div class="rw">
+    <div class="rw-item"><i class="ii big" style="border-color:${QC[h.q]};--h:${hue(h.item)}"></i><div style="min-width:0"><div class="nm2" style="color:${QC[h.q]}">${h.item}</div><div class="rw-sub">${h.boss} &middot; roll-off &middot; ${S.lm}</div></div></div>
+    <div class="rw-btns">${['Main spec','Off spec','Pass'].map(o => `<button class="btn ${o === 'Pass' ? 'neg' : ''}" data-act="hrmy" data-arg="${o}">${o}</button>`).join('')}</div>
+    <div class="rw-time"><div class="rw-bar"><i style="width:${r.left * 5}%"></i></div><span>0:${String(r.left).padStart(2, '0')}</span></div></div></div>`;
+}
+function hrTrk() {
+  const r = S.hr; if (!r || r.shut) return '';
+  const rs = hrSort(r.rolls), pass = r.rolls.filter(x => x[1] === 'Pass'), at = r.pos ? `style="left:${r.pos.x}px;top:${r.pos.y}px"` : '';
+  return `<div class="trk ${r.coll ? 'coll' : ''}" ${at}><header title="Drag to move"><span class="title">Rolls &middot; <span style="color:${QC[r.h.q]}">${r.h.item}</span></span><span class="dim">${r.done ? 'Done' : '0:' + String(r.left).padStart(2, '0')}</span>
+    <button class="icon" data-act="hrcoll" title="${r.coll ? 'Expand' : 'Collapse'}">${r.coll ? '+' : '&minus;'}</button><button class="icon" data-act="hrshut" title="Close &middot; this roll">&#10005;</button></header>`
+    + (r.coll ? '' : `<div class="rw">${r.done && rs.length ? `<div class="rw-res">Winner &middot; ${nm(rs[0][0])} &middot; ${rs[0][2]}</div>` : ''}
+      <div class="rw-list">${rs.map((x, k) => `<div class="rr ${x[0] === S.who ? 'top' : ''}"><span class="dim">${k + 1}</span><span>${ri(x[0])}${nm(x[0])}</span><span class="dim">${x[1]}</span><b>${x[2]}</b><span></span></div>`).join('') || '<p class="dim" style="margin:4px">None yet</p>'}</div>
+      ${pass.length ? `<p class="rw-pass dim">Pass &middot; ${pass.map(x => x[0]).join(', ')}</p>` : ''}</div>`) + `</div>`;
+}
+setInterval(() => { const r = S.hr; if (!r || r.done) return; r.left--;
+  if (r.left % 3 === 0 && r.k < HRR.length) r.rolls.push(HRR[r.k++]);
+  if (r.left <= 0) { r.done = true; r.left = 0; } pins(); }, 1000);
+Object.assign(S, {wdg:{}, wMove:false, estart:{}, hr:null, drWin:false, drPos:null, lsw:null});
 const LRS = {'Main spec over off spec':'MS &gt; OS', 'Main spec over off spec, +1':'MS &gt; OS +1', 'Soft reserve':'Soft reserve', DKP:'DKP', 'Loot council':'Loot council', Custom:'Custom'};
 // The raider's roll window. Every answer from the raid shows as it arrives, ranked the way the rule ranks it, both
 // before and after the player answers; once the loot master awards the item, the result sits above the same list.
@@ -955,7 +1091,9 @@ function pins() {
     if (p.x == null) { p.x = (room ? w.right + 16 : w.left + k * 380) + scrollX; p.y = (room ? w.top + 60 + k * 220 : w.bottom + 50) + scrollY; }
     return `<div class="pin ${p.lock ? 'locked' : 'move'}" data-pin="${id}" style="left:${p.x}px;top:${p.y}px;opacity:${p.op}"><div class="pinbar"><span>${n.title}</span><span class="ovb">${lockBtn('pin:' + id, p.lock)}<button class="icon" data-act="unpin" data-arg="${id}" title="Unpin">&#10005;</button></span></div>
       <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join(''))
-    + rollWin()
+    + rollWin() + hrPop() + hrTrk() + drWin()
+    // The game's own guild window, opened from the button beside the close button, stands in here as a plain frame.
+    + (S.gw ? `<div class="rollwin gwfake"><header><span class="title">Guild &amp; Communities</span><button class="icon" data-act="gwopen" title="Close">&#10005;</button></header><div class="rw"><p class="dim">Game window &middot; default UI</p></div></div>` : '')
     + (PREF.wShow ? Object.keys(S.wdg).map((id, k) => { const p = S.wdg[id], W = WIDGETS[id];
       if (p.x == null) { p.x = w.left + 20 + scrollX + k * 200; p.y = w.bottom + 46 + scrollY; }
       return `<div class="wdg ${p.lock ? 'locked' : 'move'}" data-wdg="${id}" style="left:${p.x}px;top:${p.y}px;--wa:${({'90%':.9,'70%':.7,'50%':.5,'None':0})[PREF.wBack]}"><h4><span>${W.n}</span><span class="ovb">${lockBtn('wdg:' + id, p.lock)}<button class="icon" data-act="wtog" data-arg="${id}" title="Remove widget">&#10005;</button></span></h4>${W.b()}</div>`; }).join('') : '');
@@ -996,7 +1134,7 @@ const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
 // The player's chosen widgets live in their saved settings, in the order they picked them.
 const PREF = {wdg:S.wdg, rz:{}, dr:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', bankWin:true, grid:true, gridSize:40, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -1009,7 +1147,7 @@ const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move nights',1,1,1,0
   ['Loot'],['Loot rule',1,1,0,0,0,0],['Run loot',1,1,1,0,0,0],
   ['Scratchpad'],['Push notes',1,1,1,0,0,0],['Share notes',1,1,1,1,1,1],
   ['Pages'],['Roster page',1,1,1,1,1,1],['Teams page',1,1,1,1,1,1],['Calendar page',1,1,1,1,1,1],['Loot page',1,1,1,1,1,1],
-  ['Crafting page',1,1,1,1,1,1],['Bank page',1,1,1,1,1,0],['Scratchpad page',1,1,1,1,1,1],
+  ['Crafting page',1,1,1,1,1,1],['Bank page',1,1,1,1,1,0],['Scratchpad page',1,1,1,1,1,1],['Layers page',1,1,1,1,1,1],['Games page',1,1,1,1,1,1],
   ['Roster and officers'],['Read officer notes',1,1,0,0,0,0],['Write officer notes',1,1,0,0,0,0],['Officers page',1,1,0,0,0,0],['Post recruitment',1,1,0,1,0,0]];
 // Some rows are fixed by GHOST itself rather than by the Guild Master.
 const LOCKP = {'Create teams':'Guild Master and officer roles &middot; fixed', 'Create events':'Guild Master, officer roles, team leaders &middot; fixed'};
@@ -1095,6 +1233,7 @@ const WOPT = {
   loot: () => sel('wLootQ', ['Rare and better','Epic only'], 'Quality') + sel('wLootN', ['3','5','8'], 'Rows') + ck('wLootTeam', 'Own teams only'),
   att: () => sel('wAttN', ['Last 4','Last 8','All'], 'Range') + ck('wAttPts', 'Points'),
   feed: () => ck('wfJoin', 'Joins') + ck('wfRank', 'Promotions') + ck('wfLoot', 'Loot') + (PREF.wfLoot ? sel('wfQ', ['Rare and better','Epic only'], 'Loot quality') : '') + sel('wfN', ['3','5','8'], 'Rows'),
+  held: () => ck('wHeldTimer', 'Trade timers') + sel('wHeldN', ['3','5','8'], 'Rows'),
   bank: () => ck('wBankGold', 'Gold') + sel('wBankItem', ['Flasks','Consumables','Reagents'], 'Item count'),
 };
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -1156,7 +1295,7 @@ function answerOf(e, m, i) {
 // A header bar in the side panel folds its section away when clicked, and the panel remembers that per heading.
 // A side column folds into a thin strip at its edge, the way the Calendar's panel does, and each player's choice
 // is saved with their other layout preferences.
-const DRN = {teams:'Teams', notes:'Notes', set:'Sections', creq:'Requests', breq:'Requests'};
+const DRN = {games:'Games', teams:'Teams', notes:'Notes', set:'Sections', creq:'Requests', breq:'Requests'};
 const drOpen = k => !(PREF.dr || {})[k];
 const drStrip = (k, edge) => { const o = drOpen(k);
   return `<button class="fold ${edge}" data-act="drw" data-arg="${k}" title="${o ? 'Hide' : 'Show'} ${DRN[k].toLowerCase()}">${(edge === 'l') === o ? '&lsaquo;' : '&rsaquo;'}${o ? '' : `<span class="vl">${DRN[k]}</span>`}</button>`; };
@@ -1193,7 +1332,7 @@ const TLOG = {
 // edit both here, and the game shows the same text in its own guild window.
 const GINFO = {motd:'Night Shift MC reset Tuesday &middot; flasks in the bank, tab 2',
   info:'Raid nights are Tuesday and Thursday at 8 PM server time, with Weekend Warriors on Saturday.\nLoot is main spec over off spec, +1, and Weekend Warriors uses soft reserves.\nTrials last three weeks. Brakka answers questions about joining a team.\nKeep guild chat friendly.'};
-const PAGEL = ['Overview','Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad'];
+const PAGEL = ['Overview','Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad','Layers','Games'];
 const GLK = {loot:'Loot', craft:'Crafting', rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
 const GL = [['Dec 6','rank','Nyssa &middot; promoted to Raider &middot; by Brakka'],['Dec 5','rule','Loot rule &middot; Main spec over off spec, +1 &middot; by Kaelis'],['Dec 4','note','"Ragnaros positions" &middot; pushed to Night Shift &middot; by Brakka'],
   ['Dec 4','bank','20 Flask of the Titans &middot; deposited &middot; by Mirelle'],['Nov 21','guild','Dunmar &middot; joined as trial &middot; sponsor Brakka'],['Nov 18','set','Attendance points &middot; changed &middot; by Kaelis'],['Nov 12','guild','Pim &middot; joined the guild']];
@@ -1209,6 +1348,8 @@ const shown = e => !e.team || S.team === 'All' || (S.team === 'Mine' ? byName(S.
 // The Guild Master decides which pages each rank sees, in the Pages rows of the permissions table. Overview and
 // Settings are always there, and a page can also be opened by any team leader when the Team leader column allows it.
 function canSee(pg) {
+  // Outside a guild only the Overview, Games and Settings are there; everything else needs a guild.
+  if (S.noguild) return ['Overview','Games','Settings'].includes(pg);
   if (pg === 'Overview' || pg === 'Settings' || S.gm) return true;
   const i = PERMS.findIndex(p => p[0] === pg + ' page'); if (i < 0) return true;
   const held = S.oroles.filter(o => o.h === S.who);
@@ -1219,14 +1360,16 @@ const seenPages = () => PAGEL.filter(canSee);
 function nav() {
   if (!canSee(S.page)) S.page = 'Overview';
   const pages = seenPages().concat(S.officer ? ['Officers'] : []);
+  $('#guild').textContent = S.noguild ? 'GHOST' : 'Hustlers';
   // Settings sits in the same row of tabs as the pages, set apart at the right end.
   $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('')
     + `<span class="navsp"></span><button class="${S.page === 'Settings' ? 'on' : ''}" data-act="page" data-arg="Settings">Settings</button>`;
-  $('#vm').classList.toggle('on', !S.officer && S.who === ME); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Brakka' && !S.officer); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm);
+  $('#vm').classList.toggle('on', !S.officer && S.who === ME && !S.noguild); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Brakka' && !S.officer); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm); $('#vp').classList.toggle('on', !!S.noguild);
 }
 function sync() {
   const el = $('#sync'), n = S.pending;
   el.className = 'sync' + (n ? ' wait' : '');
+  if (S.noguild) { el.innerHTML = '<span title="Guild data &middot; none kept">No guild</span>'; return; }
   if (S.officer) el.innerHTML = n ? `${n} pending &middot; Discord <button class="btn sm" data-act="reload">Reload</button>` : 'Synced &middot; 4 min ago';
   else el.innerHTML = n ? `<span title="Reaches Discord at next officer login">${n} waiting &middot; no officer online</span>` : 'Up to date';
 }
@@ -1235,7 +1378,7 @@ function toolbar() {
   const teamSel = (k, list) => `<select data-sel="${k}">` + list.map(t => `<option value="${t}" ${S[k] === t ? 'selected' : ''}>${t === 'All' ? 'All teams' : t === 'Mine' ? 'My teams' : t}</option>`).join('') + `</select>`;
   const search = ph => `<input id="q" data-in="q" placeholder="${ph}" value="${S.q}" style="width:230px">`;
   const T = {
-    Overview: () => `<span class="dim">${$('#guild').textContent} &middot; ${members.filter(m => m.on).length} online</span>`,
+    Overview: () => S.noguild ? `<span class="dim">${S.who} &middot; no guild</span>` : `<span class="dim">${$('#guild').textContent} &middot; ${members.filter(m => m.on).length} online</span>`,
     Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + (S.officer ? '' : `<button class="btn" data-act="recnew" title="Suggest a player &middot; officers review">Recommend recruit</button>`) + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
     Teams: () => search('Search members') + `<span class="sp"></span>` + (S.officer ? `<button class="btn ofc" data-act="tnew">New team</button>` : ''),
     Calendar: () => `<button class="btn sm" data-act="mstep" data-arg="-1" title="Previous month">&lsaquo;</button><button class="mbtn ${S.mpick != null ? 'on' : ''}" data-act="mpick" title="Pick month">${MONTHS[S.cm.m]} ${S.cm.y}</button><button class="btn sm" data-act="mstep" data-arg="1" title="Next month">&rsaquo;</button><button class="btn sm" data-act="mtoday">Today</button>`
@@ -1248,6 +1391,8 @@ function toolbar() {
       + (S.bkv === 'Log' ? `<select data-sel="bkk">${['All','Deposit','Withdrawal'].map(o => `<option value="${o}" ${(S.bkk || 'All') === o ? 'selected' : ''}>${o === 'All' ? 'Deposits and withdrawals' : o + 's'}</option>`).join('')}</select>` : `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select>`)
       + `<button class="btn" data-act="popopen" data-arg="breq|" title="Officers review">Request</button><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
+    Layers: () => `<span>Layer <b class="gold">${myLayer()}</b> &middot; ${(LAYER[S.who] || [0, 'Orgrimmar'])[1]}</span><span class="dim" title="Read from nearby NPCs">From NPC IDs &middot; 2m ago</span><span class="sp"></span><span class="dim">${members.filter(m => m.on).length} online</span>`,
+    Games: () => `<b style="font-size:calc(16px * var(--ts))">Deathroll</b><span class="dim">/dr &middot; /deathroll</span><span class="sp"></span><span class="dim">${GKIND()} &middot; ${GROUP().length} &middot; ${DR.lobbies.length} lobbies</span><button class="btn" data-act="drwin" title="Small window &middot; same as /dr">Pop out</button>`,
     Settings: () => `<b style="min-width:0;font-size:calc(16px * var(--ts))">Settings</b><span class="dim">${S.who} &middot; all characters</span><span class="sp"></span><button class="btn sm neg" data-act="setup">Setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
       <label><input type="checkbox" data-act="pinshow" ${S.pinShow ? 'checked' : ''}> Show pinned notes</label>
@@ -1261,6 +1406,15 @@ function main() {
     // The Overview is the landing page: the guild's message and information on the left, and on the right the
     // player's coming events and the latest happenings, each in a section that scrolls on its own.
     Overview() {
+      // Outside a guild the Overview shows what GHOST does once a guild runs it, the games anyone can join, and any
+      // guild run the player is in as a pick-up player, where only the roll window takes part.
+      if (S.noguild) { const F = [['Calendar', 'Raid nights &middot; answers &middot; Discord'], ['Teams', 'Rosters &middot; roles &middot; buffs'], ['Loot', 'Roll window &middot; history &middot; rules'], ['Crafting', 'Recipes &middot; requests'],
+          ['Bank', 'Contents &middot; requests &middot; log'], ['Scratchpad', 'Raid drawings &middot; pinned notes'], ['Layers', 'Guild layer swaps'], ['Games', 'Deathroll &middot; party lobbies']];
+        const box = (t, right, body, cls) => `<div class="panel ovp ${cls || ''}"><div class="gh ovh"><span>${t}</span>${right || ''}</div><div class="rows">${body}</div></div>`;
+        return `<div class="ovw"><div class="ovc">` + box('GHOST', '<span class="dim">Guild tools</span>', `<p class="motd">No guild &middot; guild pages wait</p>` + F.map(f => kvl(f[0], f[1])).join(''), 'grow') + `</div><div class="ovc">`
+          + box('Guild run', '<span class="good">In raid</span>', kvl('Guild', 'Hustlers') + kvl('Raid', 'Molten Core &middot; Night Shift') + kvl('Loot master', nm('Brakka')) + kvl('Rule', 'MS &gt; OS +1')
+            + kvl('Roll window', 'Each drop') + kvl('Guild data', '<span class="good">None kept</span>') + `<p class="dim">Rolls only &middot; dropped on leaving group</p>`)
+          + box('Games', '', kvl('Deathroll', 'Party lobbies &middot; bets') + `<div class="row2"><button class="btn" data-act="page" data-arg="Games">Games</button><button class="btn" data-act="drwin">/dr</button></div>`, 'grow') + `</div></div>`; }
       const who = byName(S.who), E = S.ovEd;
       const up = EVENTS.filter(e => e.d >= TODAY && (!e.team || who.t.includes(e.team))).sort(byWhen).slice(0, 8);
       const st = e => { const a = e.team ? answerOf(e, who, who.t.indexOf(e.team)) : e.sign.includes(S.who) ? 'Going' : '';
@@ -1277,7 +1431,7 @@ function main() {
       return `<div class="ovw"><div class="ovc">`
         + box('Message of the day', edb, E ? `<textarea class="agrow" data-gi="motd" maxlength="128" rows="1" style="width:100%">${E.motd}</textarea>` : `<p class="motd">${GINFO.motd}</p>`, 'motdp')
         + box('Guild information', '', E ? `<textarea data-gi="info" style="width:100%;height:100%;min-height:160px">${E.info}</textarea>`
-            + `<div class="row2"><button class="btn ofc" data-act="ovsave">Save</button><button class="btn" data-act="ovcancel">Cancel</button></div>`
+            + `<div class="row2"><button class="btn ofc" data-act="ovsave">Save</button><button class="btn" data-act="ovcancel">Cancel</button><span class="dim" style="margin-left:auto">Enter &middot; save &middot; Shift+Enter &middot; new line</span></div>`
           : `<p class="ginfo">${GINFO.info}</p>`, 'grow')
         + `</div><div class="ovc">` + box('Upcoming', `<span class="dim">${up.length}</span>`, evs, 'grow') + box('Recent activity', `<span class="dim">Joins &middot; loot &middot; raids</span>`, act, 'grow') + `</div></div>`;
     },
@@ -1465,6 +1619,23 @@ function main() {
         + sec('Requests', BREQ.filter(q => q.st === 'Pending').length + ' waiting', `<div class="row2"><select data-sel="bqf">${Object.keys(F).map(o => `<option ${(S.bqf || 'Open') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>${list.map(card).join('') || '<p class="dim">None</p>'}`)
         + `</div></div></div>` : '') + `</div>`;
     },
+    Layers() {
+      const on = members.filter(m => m.on), my = myLayer(), sw = S.lsw;
+      const col = l => { const here = on.filter(m => LAYER[m.n] && LAYER[m.n][0] === l), host = here.find(m => m.n !== S.who);
+        return `<div class="panel lyc ${l === my ? 'here' : ''}"><div class="gh"><span>Layer ${l}</span><span class="dim">${here.length} online</span></div><div class="rows lst">`
+          + (here.map(m => `<div class="pr">${ri(m.n)}${nm(m.n)}<span class="why">${LAYER[m.n][1]}</span></div>`).join('') || '<p class="dim">Nobody seen</p>')
+          + `</div><div class="row2 pad">${l === my ? '<span class="good">Here</span>' : `<button class="btn" data-act="lyswap" data-arg="${l}" ${sw || !host ? `disabled title="${sw ? 'Swap running' : 'No host on this layer'}"` : `title="Host &middot; ${host.n}"`}>Swap here</button>`}</div></div>`; };
+      const unk = on.filter(m => !LAYER[m.n]);
+      return `<div class="lyw"><div class="lycols">${[1, 2, 3].map(col).join('')}</div><div class="lyside lst">`
+        + sec('Swap', sw ? LSTEPS[sw.step] : 'Idle', sw ? LSTEPS.map((t, i) => `<div class="lr"><span class="${i < sw.step ? 'good' : i === sw.step ? 'gold' : 'dim'}">${i < sw.step ? '&#10003;' : i === sw.step ? '&#9679;' : '&#9675;'} ${t}${i === 1 ? ' &middot; ' + sw.host : ''}</span></div>`).join('') : '<p class="dim">Layer to join &middot; Swap here</p>')
+        + sec('Hosting', PREF.lyHost ? '<span class="good">On</span>' : 'Off', ck('lyHost', 'Host swaps', 'Invite guildmates asking for this layer') + ck('lyAccept', 'Accept host invites', 'Guild hosts only') + ck('lyLeave', 'Leave group after', 'Once moved') + ck('lyCombat', 'Pause in combat') + `<p class="dim">Hosted &middot; 2 of 6 per 10 min</p>`)
+        + sec('Not reported', unk.length, unk.map(m => `<div class="pr">${ri(m.n)}${nm(m.n)}<span class="why">${m.g ? 'No NPC seen' : 'No GHOST'}</span></div>`).join('') || '<p class="dim">None</p>')
+        + sec('Recent swaps', LSWAPS.length, LSWAPS.map(x => `<div class="lr"><span>${nm(x[1])} <span class="dim">&middot; ${x[2]} &rarr; ${x[3]} &middot; ${x[4]}</span></span><span class="dim">${x[0]}</span></div>`).join(''))
+        + `</div></div>`;
+    },
+    Games() {
+      return `<div class="split">${ldrawer('games', 'tlist', `<div class="trow on"><b>Deathroll</b><span class="dim">Party &middot; raid &middot; bets</span></div><div class="trow dis" title="Later"><b>More games</b><span class="dim">Later</span></div>`)}<div class="tmain tcol">${drBody(false)}</div></div>`;
+    },
     Officers() {
       // Applicants waits for a later looking-for-guild tool that reaches players outside the guild, so its tab is
       // shown greyed out and does nothing yet.
@@ -1544,11 +1715,11 @@ function main() {
       return `<div class="ofp">${tabs}<div class="tmain tcol">${['Dashboard','Guild log','Membership'].includes(c) ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Settings() {
-      const cats = SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
+      const cats = S.noguild ? ['General','Appearance','Key bindings'] : SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
       const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b></button>`).join('');
-      const kb = l => row(l, '<span class="chip">Not set</span>');
+      const kb = (l, k, tip) => row(l, `<span class="chip">${k || 'Not set'}</span>`, tip);
       const B = {
-        'General': () => `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening') + sel('clock', ['12-hour','24-hour'], 'Clock') + ck('bankWin', 'Vault window', 'Bank page replaces it')
+        'General': () => `<div class="sgrid">` + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening') + sel('clock', ['12-hour','24-hour'], 'Clock') + ck('bankWin', 'Vault window', 'Bank page replaces it') + ck('gwFirst', 'Game guild window first', 'J opens the game window &middot; GHOST from its tab')
             + ck('minimap', 'Minimap button') + ck('login', 'Login summary', 'Changes since last login, in chat'))
           + panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids', 'In-game reminder lead time') + ck('dm', 'Discord message', 'Reminder as a Discord DM'))
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
@@ -1575,16 +1746,17 @@ function main() {
         'Privacy': () => `<div class="sgrid">` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster') + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Shared alt attendance'))
           + panel('Map', ck('loc', 'Share location', 'Class-colour dot on guild maps &middot; off in instances and combat') + ck('locSee', 'Guild on map', 'World map &middot; minimap') + row('OpenMap', '<span class="good">Detected</span>', 'Guild dots drawn by OpenMap'))
           + `</div><p class="dim pad">Guild members only</p>`,
-        'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">Set in the game's Key Bindings menu &middot; GHOST section</p>`,
+        'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST', 'J', PREF.gwFirst ? 'Game guild window first' : 'In place of the game guild window') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">Set in the game's Key Bindings menu &middot; GHOST section</p>`,
         // The profile is account-wide: every character the player logs in with GHOST, their Discord name and when they are away.
         'Profile': () => { const mine = S.away.filter(a => a.who === S.who);
-          return `<div class="sgrid">` + panel('Characters', `<table class="prev"><tr><th>Name</th><th>Class</th><th class="n">Level</th><th>Professions</th></tr>${chars().map(n => { const c = byName(n) ? {c:byName(n).c, l:byName(n).l, p:byName(n).p} : ALTI[n];
+          return `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Characters', `<table class="prev"><tr><th>Name</th><th>Class</th><th class="n">Level</th><th>Professions</th></tr>${chars().map(n => { const c = byName(n) ? {c:byName(n).c, l:byName(n).l, p:byName(n).p} : ALTI[n];
               return `<tr><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}${n === pmain() ? ' <span class="tag">Main</span>' : ''}</td><td>${c.c}</td><td class="n">${c.l}</td><td class="dim">${c.p}</td></tr>`; }).join('')}</table>` + mainSel() + `<p class="dim">Added at login &middot; synced to guild</p>`)
             + panel('Discord', discRows())
             + panel('Away', (mine.map(a => `<div class="lr"><span>${awayText(a)}${a.note ? ` <span class="dim">&middot; "${a.note}"</span>` : ''}</span><button class="btn sm pm" data-act="awaydel" data-arg="${a.id}" title="Remove">&minus;</button></div>`).join('') || '<p class="dim">None</p>')
               + `<div class="row2"><button class="btn sm" data-act="awayf">Mark away</button></div>`) + `</div>`; },
         'Guild': () => `<div class="sgrid">` + panel('Officer roles', oroleEd()) + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
           + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
+          + panel('Events', sel('startWin', Object.keys(SWIN), 'Start window', 'Before start &middot; groups fill') + sel('mlRemind', ['Every minute','Every 2 minutes','Every 5 minutes','Off'], 'Master loot reminder', 'Chat &middot; until set'))
           + panel('Team logs', sel('logVis', ['Leader and officers','Whole team'], 'Default visibility', 'Per-team override &middot; reasons never shown')) + panel('Attendance points', ['Present','Late','Bench','Known Out','Absent'].map(k => row(({'Known Out':'Excused', Absent:'Not excused'})[k] || k, `<input type="number" value="${PTS[k]}" style="width:70px">`)).join(''))
           + panel('Loot', sel('lootQ', ['Rare and better','Epic and better'], 'Record loot') + row('Loot rule', `<button class="btn sm" data-act="page" data-arg="Loot">On the Loot page</button>`))
           + panel('Discord', ck('roleRank', 'Rank roles', 'Rank to Discord role') + ck('roleTeam', 'Team roles', 'Team Discord role'))
@@ -1742,10 +1914,10 @@ function side() {
         const ben = RL && !isPast && !open && a === 'Known Out' && n ? ' &middot; benched' : '';
         return sec(isPast ? PL(a) : AL(a), n + (a === 'Going' && e.size ? ' of ' + e.size : '') + gap + ben + (RL ? '' : rc), (g.map(x => row(x, a)).join('') +
           (extra ? `<div class="pr"><span class="dot on"></span>${nm('Dunmar')}<span class="why">filling in</span></div>` : '') || `<p class="dim">Nobody</p>`)); }).join('');
-      const offc = open ? (isPast ? (CM ? `<div class="row2">${`<button class="btn ofc sm" data-act="atted" data-arg="${e.id}">${S.attEd === e.id ? 'Done' : 'Edit attendance'}</button>`}</div>` : '') : `<div class="row2"><button class="btn ofc sm">Edit</button><button class="btn ofc sm">Cancel event</button></div>`)
+      const offc = open ? (isPast ? (CM ? `<div class="row2">${`<button class="btn ofc sm" data-act="atted" data-arg="${e.id}">${S.attEd === e.id ? 'Done' : 'Edit attendance'}</button>`}</div>` : '') : evStart(e) + `<div class="row2">${S.estart[e.id] ? `<button class="btn ofc sm" data-act="invstep">${S.inv == null ? 'Invite Going' : S.inv ? 'Invite &middot; ' + S.inv + ' left' : 'All invited'}</button>` : ''}<button class="btn ofc sm">Edit</button><button class="btn ofc sm">Cancel event</button></div>`)
         : (fl && fl.state === 'asked' ? `<p>${nm('Dunmar')} &middot; fill-in request &middot; ${fl.stamp}</p><div class="row2"><button class="btn ofc sm" data-act="fill" data-arg="accept">Accept</button><button class="btn ofc sm" data-act="fill" data-arg="decline">Decline</button></div>` : '') +
           (isPast ? '' : `<div class="lr"><span class="dim">Loot rule</span><select data-evlr="${e.id}" title="This night only &middot; team rule otherwise">${Object.keys(LR).map(r => `<option ${ruleOf(e) === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div><div class="lr"><span class="dim">Loot master</span><select data-sel="lm" title="Runs the loot session &middot; one per night">${[teamOf(e.team).lead].concat(teamOf(e.team).ofc).map(n => `<option ${S.lm === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`) +
-          `<div class="bgrid">${isPast ? `<button class="btn ofc sm" data-act="atted" data-arg="${e.id}">${S.attEd === e.id ? 'Done' : 'Edit attendance'}</button>` : `<button class="btn ofc sm wide" data-act="invstep" title="One batch per click &middot; party, then raid">${S.inv == null ? 'Invite Going' : S.inv ? 'Invite &middot; ' + S.inv + ' left' : 'All invited'}</button><button class="btn ofc sm">Move night</button><button class="btn ofc sm neg">Cancel night</button>`}</div>`;
+          (isPast ? '' : evStart(e)) + `<div class="bgrid">${isPast ? `<button class="btn ofc sm" data-act="atted" data-arg="${e.id}">${S.attEd === e.id ? 'Done' : 'Edit attendance'}</button>` : `${S.estart[e.id] ? `<button class="btn ofc sm wide" data-act="invstep" title="One batch per click &middot; party, then raid">${S.inv == null ? 'Invite Going' : S.inv ? 'Invite &middot; ' + S.inv + ' left' : 'All invited'}</button>` : ''}<button class="btn ofc sm">Move night</button><button class="btn ofc sm neg">Cancel night</button>`}</div>`;
       return `${X}${s.auto ? `<p class="dim" style="margin:0 0 2px">Next raid${e.team ? ' &middot; ' + e.team : ''}</p>` : ''}<h2>${e.raid}</h2>
         <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Guild-wide${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player &middot; ${LRS[ruleOf(e)]}`}</p>
         ${e.note ? `<p>${e.note}</p>` : ''}${isPast && !open ? `<div class="lr"><span class="dim" title="Warcraft Logs">Logs</span><input readonly value="warcraftlogs.com/reports/${(e.d * 7919 + 104729).toString(36)}Kx" style="width:190px" title="Select &middot; Ctrl+C" onclick="this.select()"></div>` : ''}${me}${ruleOf(e) === 'Soft reserve' && !open && !isPast ? reserveSec(e, mine && S.who === ME) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(open ? 'Officer' : 'Leader', '', offc) : ''}`;
@@ -2191,7 +2363,7 @@ document.addEventListener('click', ev => {
   else if (a === 'gsfin') { S.gsetup = null; GL.unshift(['Dec 5', 'guild', `Guild setup finished &middot; by ${S.who}`]); }
   else if (a === 'gsself') { S.gsetup = null; S.setup = 0; }
   else if (a === 'eui') { S.eui = !S.eui; PREF.euiSync = S.eui; syncEui(S.eui); }
-  else if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Brakka' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
+  else if (a === 'view') { S.noguild = v === 'pug'; if (S.noguild) { S.page = 'Overview'; S.side = null; } S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Brakka' : v === 'gm' ? 'Kaelis' : v === 'pug' ? 'Zarvok' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
     PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
     if (S.side && (S.side.auto || (['log','newev'].includes(S.side.k) && !LEAD()) || (S.side.k === 'lootrules' && !S.officer))) S.side = null; }
@@ -2245,6 +2417,37 @@ document.addEventListener('click', ev => {
     q.items.forEach(([n, c]) => { const b = bank.find(x => x[0] === n); if (b) b[1] = Math.max(0, b[1] - c); BLOG.push({id:++BLSEQ, d:'Dec 5', who:S.who, kind:'Withdrawal', item:n, n:c, tab:b ? b[3] : '', req:q.id}); });
     q.st = 'Completed'; S.pending++; }
   else if (a === 'gridt') PREF.grid = !PREF.grid;
+  else if (a === 'evgo') { const e = evById(v); S.estart[v] = {by:S.who, at:'5:15 PM', ml:false}; const t = `${e.raid} &middot; started &middot; raid leader ${evRL(e)} &middot; by ${S.who}`; if (e.team) logAdd(e.team, 'att', t); else GL.unshift(['Dec 5', 'guild', t]); }
+  else if (a === 'evml') S.estart[v].ml = true;
+  else if (a === 'hroll') { ctxClose(); S.hr = {i:+v, h:HELD[+v], left:20, k:0, rolls:[], mine:null, coll:false, shut:false, done:false}; }
+  else if (a === 'hrmy') { const r = S.hr; r.mine = v; r.rolls.push([S.who, v === 'Main spec' ? 'MS' : v === 'Off spec' ? 'OS' : 'Pass', v === 'Pass' ? 0 : 1 + Math.floor(Math.random() * (v === 'Off spec' ? 99 : 100))]); }
+  else if (a === 'hrpx') S.hr.popx = true;
+  else if (a === 'hrcoll') S.hr.coll = !S.hr.coll;
+  else if (a === 'hrshut') S.hr.shut = true;
+  else if (a === 'hraward' || a === 'hrout') { ctxClose(); const [i, out] = v.split('|'), h = HELD[+i], w = out ? null : hrSort(S.hr.rolls)[0];
+    loot.unshift(['Dec 5', h.item, h.q, w ? w[0] : out === 'Bank' ? 'Bank' : S.ench, h.boss, h.raid, w ? `Won with ${w[2]}` : out]); HELD.splice(+i, 1); if (S.hr && S.hr.i === +i) S.hr = null; }
+  else if (a === 'lyswap') { S.lsw = {to:+v, step:0, host:members.find(m => m.on && LAYER[m.n] && LAYER[m.n][0] === +v && m.n !== S.who).n};
+    const go = () => { const w = S.lsw; if (!w) return; if (w.step < 3) { w.step++; render(); setTimeout(go, 900); }
+      else { LSWAPS.unshift(['5:15 PM', S.who, w.from, w.to, w.host]); LAYER[S.who] = [w.to, (LAYER[S.who] || [0, 'Orgrimmar'])[1]]; S.lsw = null; render(); } };
+    S.lsw.from = myLayer(); setTimeout(go, 900); }
+  else if (a === 'drwin') S.drWin = !S.drWin;
+  else if (a === 'gwopen') S.gw = !S.gw;
+  else if (a === 'drann') DR.ann = !DR.ann;
+  else if (a === 'drsel') DR.sel = +v;
+  else if (a === 'drnewo') DR.newOpen = !DR.newOpen;
+  else if (a === 'drnew') { const L = {id:DR.seq++, host:S.who, bet:DR.bet, start:drStart(), players:[S.who], obs:[], via:{}, game:null}; DR.lobbies.push(L); DR.sel = L.id; DR.newOpen = false;
+    if (DR.ann) drSay(S.who, `[GHOST] Deathroll #${L.id} &middot; ${L.bet}g &middot; 1-${L.start} &middot; !drjoin ${L.id} to play`);
+    // The mockup's group answers: one GHOST user joins, one types !drjoin, and one only watches.
+    setTimeout(() => { if (!drL(L.id)) return; L.players.push('Brakka'); drRefresh(); }, 600);
+    setTimeout(() => { if (!drL(L.id)) return; drSay('Grusk', `!drjoin ${L.id}`); L.players.push('Grusk'); L.via.Grusk = 1; drRefresh(); }, 1200);
+    setTimeout(() => { if (!drL(L.id)) return; L.obs.push('Halvard'); drRefresh(); }, 1800); }
+  else if (a === 'drjoin') { const L = drL(+v); L.obs = L.obs.filter(x => x !== S.who); L.players.push(S.who); DR.sel = L.id; }
+  else if (a === 'drleave') { const L = drL(+v); L.players = L.players.filter(x => x !== S.who); }
+  else if (a === 'drwatch') { const L = drL(+v); L.obs = L.obs.includes(S.who) ? L.obs.filter(x => x !== S.who) : L.obs.concat(S.who); }
+  else if (a === 'drclose') { const L = drL(+v); if (DR.ann) drSay(S.who, `[GHOST] Deathroll #${L.id} closed`); DR.lobbies = DR.lobbies.filter(x => x !== L); }
+  else if (a === 'drgo') drGo(drL(+v));
+  else if (a === 'drroll') { drRoll(drL(+v), S.who); return; }
+  else if (a === 'winx') document.body.classList.toggle('wclosed');
   else if (a === 'lsel') S.ls.cur = +v;
   else if (a === 'lann') { S.ls.ann[S.ls.cur] = 1; S.ls.my = null; S.ls.seen[S.ls.cur] = 2; delete S.ls.hide[S.ls.cur]; }
   else if (a === 'lhide') S.ls.hide[S.ls.cur] = 1;
@@ -2255,7 +2458,7 @@ document.addEventListener('click', ev => {
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
     S.pending++; }
-  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', bankWin:true, grid:true, gridSize:40});
+  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40});
     delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
@@ -2397,6 +2600,10 @@ document.addEventListener('mouseover', ev => {
 });
 // Escape backs out one step at a time: the setup dialog, then a pending confirmation, then an open form, then the side panel.
 document.addEventListener('keydown', ev => {
+  // In the guild text editor Enter saves, and Shift+Enter starts a new line in the guild information. The message of
+  // the day is a single line in the game, so it takes no line break.
+  const gi = ev.target.dataset && ev.target.dataset.gi;
+  if (gi && ev.key === 'Enter') { if (ev.shiftKey && gi === 'info') { setTimeout(() => fitTa(ev.target)); return; } ev.preventDefault(); if (!ev.shiftKey) $('[data-act="ovsave"]').click(); return; }
   if (ev.key !== 'Escape') return;
   if ($('#ctx')) { ctxClose(); return; }
   if (S.mpick != null) S.mpick = null; else if (S.gsetup != null) S.gsetup = null; else if (S.setup != null) S.setup = null; else if (S.crf) S.crf = null; else if (S.rec) S.rec = null; else if (S.leave || S.clr || S.rm) { S.leave = S.clr = false; S.rm = null; }
@@ -2414,6 +2621,7 @@ document.addEventListener('input', ev => {
     const b = $('#modal [data-act="popok"]'); if (b) { b.disabled = !popOk(); b.title = b.disabled ? 'Reason first' : ''; } return; }
   if (tg.dataset.pinop || tg.dataset.pinopn) { setPinOp(tg, false); return; }
   if (tg.dataset.gi) { S.ovEd[tg.dataset.gi] = tg.value; fitTa(tg); return; }
+  if (tg.dataset.drv && +tg.value > 0) { DR[tg.dataset.drv] = +tg.value; const o = $('#drst'); if (o) o.innerHTML = '1&ndash;' + drStart().toLocaleString(); return; }
   if (tg.dataset.crq) { S.crf.q = tg.value; modal(); const i = $('#modal [data-crq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (tg.dataset.wm) { S.welcomeMsg = tg.value; return; }
   if (tg.dataset.af === 'note') { S.af.note = tg.value; return; }
@@ -2434,10 +2642,11 @@ document.addEventListener('pointerdown', ev => {
   if (dh && !ev.target.closest('[data-act]')) { const d = dh.parentNode, box = $('#modal').getBoundingClientRect(), b = d.getBoundingClientRect();
     const p = DLGPOS[dlgKey()] = {x:b.left - box.left, y:b.top - box.top}; d.style.position = 'absolute'; d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
     drag = {p, el:d, dx:ev.clientX - b.left, dy:ev.clientY - b.top, box}; ev.preventDefault(); return; }
-  const rw = ev.target.closest('.rollwin header');
-  if (rw && !ev.target.closest('[data-act]')) { const el = rw.parentNode, b = el.getBoundingClientRect(); S.rwPos = {x:b.left, y:b.top};
+  const rw = ev.target.closest('.rollwin header, .trk header');
+  if (rw && !ev.target.closest('[data-act]')) { const el = rw.parentNode, b = el.getBoundingClientRect(), pos = {x:b.left, y:b.top};
+    if (el.classList.contains('trk')) S.hr.pos = pos; else if (el.classList.contains('drwin')) S.drPos = pos; else S.rwPos = pos;
     el.style.transform = 'none'; el.style.left = b.left + 'px'; el.style.top = b.top + 'px';
-    drag = {p:S.rwPos, el, dx:ev.clientX - b.left, dy:ev.clientY - b.top, fixed:true}; ev.preventDefault(); return; }
+    drag = {p:pos, el, dx:ev.clientX - b.left, dy:ev.clientY - b.top, fixed:true}; ev.preventDefault(); return; }
   const wd = ev.target.closest('.wdg.move');
   if (wd && !ev.target.closest('[data-act]')) { const p = S.wdg[wd.dataset.wdg]; drag = {p, el:wd, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
   const svg = ev.target.closest('svg.draw'); if (!svg || !svg.dataset.edit || ev.button !== 0) return;
@@ -2466,6 +2675,12 @@ const PINSVG = '<path d="M10.5 1.5l4 4-1.2 1.2-.9-.3-2.6 2.6.3 3.1-1.3 1.3-2.5-2
 // right-click menus. Any click elsewhere or Escape closes it.
 const ctxClose = () => { const c = $('#ctx'); if (c) c.remove(); };
 document.addEventListener('contextmenu', ev => {
+  const hl = ev.target.closest('.wdg [data-held]');
+  if (hl && LEAD()) { ev.preventDefault(); ctxClose(); const i = +hl.dataset.held, h = HELD[i], r = S.hr && S.hr.i === i ? S.hr : null, win = r && r.done ? hrSort(r.rolls)[0] : null, c = document.createElement('div');
+    c.id = 'ctx'; c.className = 'ctx'; c.style.left = ev.clientX + 'px'; c.style.top = ev.clientY + 'px';
+    c.innerHTML = `<div class="ctxh" style="color:${QC[h.q]}">${h.item}</div>` + (win ? `<button data-act="hraward" data-arg="${i}">Award &middot; ${win[0]}</button>` : r ? '<button disabled>Rolling&hellip;</button>' : `<button data-act="hroll" data-arg="${i}">Roll off</button>`)
+      + `<button data-act="hrout" data-arg="${i}|Disenchanted">Disenchant</button><button data-act="hrout" data-arg="${i}|Bank">Guild bank</button><button data-act="ctxx">Cancel</button>`;
+    document.body.appendChild(c); return; }
   const nr = ev.target.closest('.tlist [data-note]');
   if (nr) { ev.preventDefault(); ctxClose(); const id = nr.dataset.note, on = S.pins[id], c = document.createElement('div');
     c.id = 'ctx'; c.className = 'ctx'; c.style.left = ev.clientX + 'px'; c.style.top = ev.clientY + 'px';
@@ -2509,6 +2724,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.popc) { S.pop[t.dataset.popc] = t.value; modal(); return; }
   if (t.dataset.popadd) { S.pop.items.push([t.value, 1]); modal(); return; }
   if (t.dataset.popq) { const b = bank.find(y => y[0] === S.pop.items[+t.dataset.popq][0]); S.pop.items[+t.dataset.popq][1] = Math.max(1, Math.min(b[1], Math.round(+t.value) || 1)); modal(); return; }
+  if (t.dataset.drv) { DR[t.dataset.drv] = Math.max(1, +t.value || (t.dataset.drv === 'mult' ? 1000 : 1)); render(); return; }
   if (t.dataset.gsz) { PREF.gridSize = Math.max(10, Math.min(100, Math.round(+t.value) || 40)); main(); return; }
   // Picking a class swaps the spec list to that class's specs, so the form redraws.
   // A changed mark is logged where the night's other changes go: the team's log, or the guild log for guild events.
