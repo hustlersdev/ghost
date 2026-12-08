@@ -50,10 +50,7 @@ Comm._containsSecret = containsSecret
 -- AceComm hands over the sender with the realm left off when it is the player's own realm, but GHOST keys
 -- everything by the full "Name-Realm", so the realm is put back here.
 local function fullName(name, realm)
-    if type(name) ~= "string" or name == "" then return nil end
-    if name:find("-", 1, true) then return name end
-    if not realm or realm == "" then return name end
-    return name .. "-" .. realm
+    return ns:NameKey(name, realm or false)
 end
 Comm._fullName = fullName
 
@@ -177,12 +174,7 @@ function Comm:Register(msgType, handler)
 end
 
 function Comm:PlayerKey()
-    if not playerKey then
-        local name, realm = UnitFullName("player")
-        if name and not isSecret(name) then
-            playerKey = fullName(name, realm or ns:Realm())
-        end
-    end
+    if not playerKey then playerKey = ns:PlayerKey() end
     return playerKey
 end
 

@@ -51,17 +51,17 @@ local function num(value, lo, hi)
     return value
 end
 
+-- A key is "Name-Realm" on clients that have realms, and on Forever the full name with no dash at all.
 local function isKey(value)
-    return str(value, 64) ~= nil and value:find("^[^%-]+%-.+$") ~= nil
+    if str(value, 64) == nil then return false end
+    if ns:Realm() then return value:find("^[^%-]+%-.+$") ~= nil end
+    return not value:find("-", 1, true)
 end
 Roster._isKey = isKey
 
--- Keys are the game's full "Name-Realm". A name without a realm is given the player's realm.
+-- Keys follow Core's NameKey: "Name-Realm" where the client has realms, and the full name alone on Forever.
 function Roster._normalizeKey(name, realm)
-    if type(name) ~= "string" or name == "" then return nil end
-    if name:find("-", 1, true) then return name end
-    if type(realm) ~= "string" or realm == "" then return nil end
-    return name .. "-" .. realm
+    return ns:NameKey(name, realm or false)
 end
 
 -- Sanitize copies only the fields GHOST knows, with types and sizes checked, because a report comes from

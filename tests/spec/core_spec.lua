@@ -41,7 +41,7 @@ describe("Core", function()
             local c = helpers.coreClient()
             assert.are.equal(c.env.GHOSTDB, c.ns.db)
             assert.are.equal(c.env.GHOSTCharDB, c.ns.char)
-            assert.are.equal(1, c.ns.db.version)
+            assert.are.equal(2, c.ns.db.version)
             assert.are.same({}, c.ns.db.guilds)
             assert.are.same({}, c.ns.db.characters)
         end)
@@ -107,10 +107,48 @@ describe("Core", function()
 
         it("folds data saved under an empty realm into the guild's real table", function()
             local c = helpers.coreClient()
-            c.ns.db.guilds["Test Guild-"] = { reports = { ["A-B"] = { key = "A-B" } }, members = {} }
+            c.ns.db.guilds["Test Guild-"] = { namesV2 = true, reports = { ["A-B"] = { key = "A-B" } } }
             local t = c.ns:GuildData()
             assert.are.same({ key = "A-B" }, t.reports["A-B"])
             assert.is_nil(c.ns.db.guilds["Test Guild-"])
+        end)
+
+        it("drops members and reports saved before names were fixed, once", function()
+            local c = helpers.coreClient()
+            c.ns.db.guilds[c.ns:GuildKey()] = { members = { x = {} }, reports = { x = {} } }
+            local t = c.ns:GuildData()
+            assert.is_nil(t.members)
+            assert.is_nil(t.reports)
+            t.reports = { y = {} }
+            assert.are.same({ y = {} }, c.ns:GuildData().reports)
+        end)
+    end)
+
+    describe("names on a client without realms", function()
+        local function forever()
+            return helpers.coreClient({
+                globals = {
+                    GetNormalizedRealmName = function() return nil end,
+                    GetRealmName = function() return "" end,
+                    UnitFullName = function() return "Vegas", "Jacksyn" end,
+                },
+            })
+        end
+
+        it("has no realm and keys the guild by its name alone", function()
+            local c = forever()
+            assert.is_nil(c.ns:Realm())
+            assert.are.equal("Test Guild", c.ns:GuildKey())
+        end)
+
+        it("joins the first name and the surname for the player's own key", function()
+            assert.are.equal("Vegas Jacksyn", forever().ns:PlayerKey())
+        end)
+
+        it("drops any realm suffix so every source gives the same key", function()
+            local c = forever()
+            assert.are.equal("Vegas Jacksyn", c.ns:NameKey("Vegas Jacksyn"))
+            assert.are.equal("Vegas Jacksyn", c.ns:NameKey("Vegas Jacksyn-USPVE"))
         end)
 
         it("makes the guild's table once and hands back the same one", function()

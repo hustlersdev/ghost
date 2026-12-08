@@ -99,48 +99,69 @@ end
 
 -- GHOSTDB is shared by every character on the account and holds guild data keyed by guild, plus the player's
 -- own characters. GHOSTCharDB holds settings that belong to one character, such as where the window sits.
-local DB_VERSION = 1
+local DB_VERSION = 2
 
 local function initSaved()
     GHOSTDB = GHOSTDB or {}
     GHOSTCharDB = GHOSTCharDB or {}
     local db = GHOSTDB
-    db.version = db.version or DB_VERSION
+    -- Version 1 keyed the player's characters with the surname in the realm's place, so that list starts over
+    -- and fills again as each character logs in.
+    if (db.version or DB_VERSION) < 2 then
+        db.characters, db.main = nil, nil
+    end
+    db.version = DB_VERSION
     db.guilds = db.guilds or {}
     db.characters = db.characters or {}
     ns.db = db
     ns.char = GHOSTCharDB
 end
 
--- Forever's GetNormalizedRealmName returned nothing at login in the owner's first test, which left every
--- roster name without a realm, so the realm is taken from whichever of the game's three sources answers first.
--- It is cached once found, and nil means none has answered yet.
-local realmCache
+-- Forever runs mega-servers without realm names: the owner's client on 2026-12-08 returned nothing from both
+-- GetRealmName and GetNormalizedRealmName, UnitFullName gave the first name and the surname as two values, and
+-- the guild roster named members as "First Surname" with no realm. Realm returns nil on such a client, and
+-- every name GHOST keeps is then the full name alone.
 function ns:Realm()
-    if realmCache then return realmCache end
     local realm = GetNormalizedRealmName and GetNormalizedRealmName()
-    if type(realm) ~= "string" or realm == "" then
-        realm = select(2, UnitFullName("player"))
-    end
     if (type(realm) ~= "string" or realm == "") and GetRealmName then
         realm = (GetRealmName() or ""):gsub("[%s%-]", "")
     end
-    if type(realm) == "string" and realm ~= "" then
-        realmCache = realm
-        return realm
-    end
+    if type(realm) == "string" and realm ~= "" then return realm end
     return nil
 end
 
--- A guild is keyed by its name and the realm of the player who sees it, because two guilds on different
--- realms may share a name. It returns nil outside a guild and until the game has sent the guild's name and
--- the realm.
+-- NameKey turns a character name from anywhere in the game into the one key GHOST stores it under. With a realm
+-- the key is "Name-Realm" as on other clients; without one any "-suffix" the game adds is dropped, so a name
+-- from the roster, an addon message and the player's own client all come out the same.
+function ns:NameKey(name, realm)
+    if type(name) ~= "string" or name == "" then return nil end
+    if realm == nil then realm = self:Realm() end
+    if not realm or realm == "" then return (name:gsub("%-.*$", "")) end
+    if name:find("-", 1, true) then return name end
+    return name .. "-" .. realm
+end
+
+-- The player's own key is built from UnitFullName, whose second value is the realm on clients that have one
+-- and the surname on Forever.
+function ns:PlayerKey()
+    local first, second = UnitFullName("player")
+    if type(first) ~= "string" or first == "" or (issecretvalue and issecretvalue(first)) then return nil end
+    local realm = self:Realm()
+    if realm then return self:NameKey(first, realm) end
+    if type(second) == "string" and second ~= "" and not first:find(" ", 1, true) then
+        first = first .. " " .. second
+    end
+    return self:NameKey(first, false)
+end
+
+-- A guild is keyed by its name, plus the realm on clients that have one, because two guilds on different
+-- realms may share a name. It returns nil outside a guild and until the game has sent the guild's name.
 function ns:GuildKey()
     if not IsInGuild() then return nil end
     local guild = GetGuildInfo("player")
+    if not guild then return nil end
     local realm = self:Realm()
-    if not guild or not realm then return nil end
-    return guild .. "-" .. realm
+    return realm and (guild .. "-" .. realm) or guild
 end
 
 -- The guild's table is made the first time it is asked for, so modules never test for it first. Version
@@ -164,6 +185,11 @@ function ns:GuildData()
             end
         end
         guilds[(GetGuildInfo("player")) .. "-"] = nil
+    end
+    -- Names saved before 0.1.0-alpha.2 carried the surname as if it were a realm, and they cannot be told apart
+    -- reliably, so that data is dropped once; the roster scan and members' next reports rebuild it in seconds.
+    if not guild.namesV2 then
+        guild.members, guild.reports, guild.namesV2 = nil, nil, true
     end
     return guild
 end

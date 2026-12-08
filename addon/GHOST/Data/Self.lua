@@ -165,8 +165,9 @@ local function readGear()
 end
 
 local function readIdentity()
-    local name, realm = UnitFullName("player")
-    realm = realm or ns:Realm()
+    local key = ns:PlayerKey()
+    local realm = ns:Realm()
+    local name = key and realm and key:match("^(.-)%-") or key
     local _, class = UnitClass("player")
     local level = UnitLevel("player")
     return name, realm, class, level
