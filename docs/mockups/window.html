@@ -458,6 +458,7 @@ table.fixed{table-layout:fixed}table.fixed td{overflow:hidden;text-overflow:elli
 .creqc{flex:none;min-width:0;border-left:1px solid #000;background:var(--bg2) var(--tex)}
 .crq{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.06)}.crq.done{opacity:.7}.crq .lr{padding:2px 0 0;border:0}
 .lr.pick{cursor:pointer}.lr.pick:hover{background:var(--hov)}
+select:disabled{opacity:.5;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -866,7 +867,19 @@ const PERMS = [['Calendar'],['Create events',1,1,1,0,0,0],['Move nights',1,1,1,0
   ['Roster and officers'],['Read officer notes',1,1,0,0,0,0],['Write officer notes',1,1,0,0,0,0],['Officers page',1,1,0,0,0,0],['Post recruitment',1,1,0,1,0,0]];
 // Some rows are fixed by GHOST itself rather than by the Guild Master.
 const LOCKP = {'Create teams':'Guild Master and officer roles &middot; fixed', 'Create events':'Guild Master, officer roles, team leaders &middot; fixed'};
-const THEMES = () => ['Classic','Slate','Midnight','High contrast'].concat(S.eui ? ['EllesmereUI'] : []);
+const THEMES = () => ['Classic','Slate','Midnight','High contrast'].concat(euiOn() ? ['EllesmereUI'] : []);
+// With EllesmereUI installed, one switch hands GHOST's look to it: theme colours, fonts, text effect, border and
+// texture then come from EllesmereUI's own settings, and those controls lock. Turning the switch off puts back the
+// player's own GHOST style as it was. GHOST only reads EllesmereUI's settings and never writes them.
+const euiOn = () => S.eui && PREF.euiSync;
+const EUILOOK = ['theme','font','fontHead','fontBody','fontFx','border','texName'];
+function syncEui(on) {
+  if (on) { PREF.own = PREF.own || Object.fromEntries(EUILOOK.map(k => [k, PREF[k]]));
+    Object.assign(PREF, {theme:'EllesmereUI', font:'From EllesmereUI', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', border:'From EllesmereUI', texName:'None'}); }
+  else { const o = PREF.own || {}; Object.assign(PREF, {theme:'Classic', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', border:'Default', texName:'Parchment'}, o); delete PREF.own;
+    if (PREF.theme === 'EllesmereUI') Object.assign(PREF, {theme:'Classic', font:'Expressway', border:'Default'}); }
+}
+const euiLock = h => euiOn() ? h.replace(/<select /g, '<select disabled title="Set by EllesmereUI" ') : h;
 // A pre-raid "can't make it" answer reads Absent on screen; the stored key stays Known Out until the post-raid name is settled.
 const AL = a => a === 'Known Out' ? 'Absent' : a;
 // After a raid an absence is excused when the member said so ahead with a reason, and not excused when they never
@@ -910,7 +923,7 @@ const SHORT = {'Molten Core':'MC', 'Blackwing Lair':'BWL', "Zul'Gurub":'ZG', "On
 const TEXN = (bf, oct, seed, a) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='${bf}' numOctaves='${oct}' seed='${seed}' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .56 0 0 0 0 .46 ${a} 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23m)'/%3E%3C/svg%3E")`;
 const TEXTURES = {'Parchment':TEXN('.018 .035', 4, 7, .1), 'Marble':TEXN('.006 .012', 3, 3, .14), 'Rock':TEXN('.06 .06', 5, 11, .12), 'Linen':TEXN('.5 .015', 2, 5, .1), 'Slate':TEXN('.03 .006', 3, 9, .12), 'None':'none'};
 const TEXSRC = {'Parchment':'Game', 'Marble':'Game', 'Rock':'Game', 'Linen':'SharedMedia', 'Slate':'SharedMedia', 'None':''};
-const fontList = () => Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI');
+const fontList = () => Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || euiOn());
 const FONTS = {'Expressway':'Bahnschrift,"Segoe UI",sans-serif', 'Friz Quadrata':'"Friz Quadrata TT",Georgia,serif', 'Arial Narrow':'"Arial Narrow",Arial,sans-serif', 'Morpheus':'"Book Antiqua",Palatino,serif', 'Skurri':'"Trebuchet MS",sans-serif', 'Roboto':'Roboto,"Segoe UI",sans-serif', 'From EllesmereUI':'"Segoe UI",Roboto,sans-serif'};
 // When a member leaves or is removed, their profile, away times, notes and the events they created go; the loot
 // they won and every log line about them stay. A team they led passes to its first team officer, or to the Guild Master.
@@ -1204,14 +1217,14 @@ function main() {
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
           + panel('Scratchpad', ck('pinsLogin', 'Pins at login') + ck('pushTell', 'Pushed note alert', 'Chat alert on pushed notes')
             + row('Pen colour', `<span class="sws">${PENS.map(x => `<span class="sw ${PREF.penColour === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="penColour=${x}"></span>`).join('')}</span>`)) + `</div>`,
-        'Appearance': () => `<div class="sgrid">` + panel('Layout', row('Section sizes', `<button class="btn sm" data-act="rzreset" ${Object.keys(PREF.rz).length ? '' : 'disabled'}>Restore</button>`, 'Dragged sizes &middot; back to default')) + panel('Theme', sel('theme', THEMES(), 'Theme', S.eui ? 'EllesmereUI detected' : '') + ck('stripes', 'Row stripes'))
+        'Appearance': () => `<div class="sgrid">` + (S.eui ? panel('EllesmereUI', ck('euiSync', 'Sync style', 'Theme, fonts, border and texture from EllesmereUI &middot; off = GHOST style') + `<p class="dim">${euiOn() ? 'Detected &middot; style synced' : 'Detected &middot; not synced'}</p>`) : '') + panel('Layout', row('Section sizes', `<button class="btn sm" data-act="rzreset" ${Object.keys(PREF.rz).length ? '' : 'disabled'}>Restore</button>`, 'Dragged sizes &middot; back to default')) + panel('Theme', euiLock(sel('theme', THEMES(), 'Theme', S.eui ? 'EllesmereUI detected' : '')) + ck('stripes', 'Row stripes'))
           + panel('Window', row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, 'Text stays solid')
-            + sel('border', (PREF.theme === 'EllesmereUI' ? ['From EllesmereUI'] : []).concat(['Default','Thin','Gold','None','Custom']), 'Border')
+            + euiLock(sel('border', (euiOn() ? ['From EllesmereUI'] : []).concat(['Default','Thin','Gold','None','Custom']), 'Border'))
             + (PREF.border === 'Custom' ? row('Border colour', `<span class="sws">${['#6b6659','#8a6a22','#3d8bff','#b3261a','#2a2a2a'].map(x => `<span class="sw ${PREF.bcol === x ? 'on' : ''}" style="background:${x}" data-act="prefv" data-arg="bcol=${x}"></span>`).join('')}</span>`) : '')
-            + row('Texture', `<select data-pref="texName">${Object.keys(TEXTURES).map(o => `<option value="${o}" ${PREF.texName === o ? 'selected' : ''}>${o}${TEXSRC[o] ? ' &middot; ' + TEXSRC[o] : ''}</option>`).join('')}</select>`, 'Game art &middot; SharedMedia &middot; detected at login'))
-          + panel('Font', sel('font', fontList(), 'Global font', 'GHOST only &middot; game fonts &middot; SharedMedia')
-            + sel('fontHead', ['Global font'].concat(fontList()), 'Headers') + sel('fontBody', ['Global font'].concat(fontList()), 'Normal text')
-            + sel('textSize', ['100%','115%','130%'], 'Font size', 'Never under 12') + sel('fontFx', ['None','Shadow','Outline','Thick outline','Shadow and outline'], 'Effect', 'Shadow or border'))
+            + euiLock(row('Texture', `<select data-pref="texName">${Object.keys(TEXTURES).map(o => `<option value="${o}" ${PREF.texName === o ? 'selected' : ''}>${o}${TEXSRC[o] ? ' &middot; ' + TEXSRC[o] : ''}</option>`).join('')}</select>`, 'Game art &middot; SharedMedia &middot; detected at login')))
+          + panel('Font', euiLock(sel('font', fontList(), 'Global font', 'GHOST only &middot; game fonts &middot; SharedMedia')
+            + sel('fontHead', ['Global font'].concat(fontList()), 'Headers') + sel('fontBody', ['Global font'].concat(fontList()), 'Normal text'))
+            + sel('textSize', ['100%','115%','130%'], 'Font size', 'Never under 12') + euiLock(sel('fontFx', ['None','Shadow','Outline','Thick outline','Shadow and outline'], 'Effect', 'Shadow or border')))
           + panel('Size', sel('uiScale', ['70%','80%','90%','100%','110%','125%'], 'Window scale'))
           + panel('Colour', ck('cbSafe', 'Colour-blind safe', 'Blue, yellow, orange &middot; no red-green'))
           + panel('Preview', `<table class="prev"><tr><th>Name</th><th>Rank</th><th class="n">Gear</th><th>Tonight</th></tr>${['Kaelis','Thornwick','Nyssa'].map((n, i) => { const m = byName(n); return `<tr class="${m.on ? '' : 'off'}"><td>${ri(n)}${nm(n)}</td><td>${m.r}</td><td class="n">${m.il}</td><td class="${['good','gold','bad'][i]}">${['Going','Late','Absent'][i]}</td></tr>`; }).join('')}</table>`) + `</div>
@@ -1628,7 +1641,7 @@ function modalBody() {
       + panel('Discord', discRows()) + `<p class="dim">Raid answers and reminders in Discord</p>`,
     () => panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec') + mainSel()) + `<p class="dim">Guild members only</p>` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster')
       + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Linked alts &middot; shared attendance') + ck('loc', 'Location', 'Class-colour dot on guild maps &middot; OpenMap too')),
-    () => (S.eui ? `<p class="dim">EllesmereUI detected</p>` : '') + panel('Style', sel('theme', THEMES(), 'Style', S.eui ? 'EllesmereUI &middot; follows its colours, font and borders' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia')
+    () => panel('Style', (S.eui ? ck('euiSync', 'EllesmereUI style', 'Detected &middot; theme, fonts and border from EllesmereUI') : '') + sel('theme', THEMES(), 'Style', S.eui ? 'EllesmereUI &middot; follows its colours, font and borders' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia')
       + row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`)),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button')),
     () => panel('Summary', row('Role', PREF.role + ' &middot; ' + PREF.spec) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
@@ -1730,7 +1743,7 @@ document.addEventListener('click', ev => {
   else if (a === 'gsdone') S.gsetup = null;
   else if (a === 'gsfin') { S.gsetup = null; GL.unshift(['Dec 5', 'guild', `Guild setup finished &middot; by ${S.who}`]); }
   else if (a === 'gsself') { S.gsetup = null; S.setup = 0; }
-  else if (a === 'eui') { S.eui = !S.eui; if (S.eui) Object.assign(PREF, {theme:'EllesmereUI', font:'From EllesmereUI', border:'From EllesmereUI'}); else if (PREF.theme === 'EllesmereUI') Object.assign(PREF, {theme:'Classic', font:'Expressway', border:'Default'}); }
+  else if (a === 'eui') { S.eui = !S.eui; PREF.euiSync = S.eui; syncEui(S.eui); }
   else if (a === 'view') { S.officer = v === 'officer' || v === 'gm'; S.gm = v === 'gm'; S.inv = null; S.who = v === 'trial' ? 'Dunmar' : v === 'lead' ? 'Brakka' : v === 'gm' ? 'Kaelis' : ME; S.team = S.officer || !byName(S.who).t.length ? 'All' : 'Mine'; S.form.type = null; S.tsel = null; S.tset = null; S.tnew = null;
     PREF.role = RN[ROLE[S.who]];
     if (!S.officer && S.page === 'Officers') S.page = 'Roster';
@@ -1762,7 +1775,8 @@ document.addEventListener('click', ev => {
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
     S.pending++; }
-  else if (a === 'lookdef') Object.assign(PREF, {theme:S.eui ? 'EllesmereUI' : 'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:S.eui ? 'From EllesmereUI' : 'Default', font:S.eui ? 'From EllesmereUI' : 'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, stripes:true, cbSafe:false});
+  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, stripes:true, cbSafe:false});
+    delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
   else if (a === 'fillwd') { delete S.fill[S.side.id]; S.pending++; }
@@ -1777,7 +1791,7 @@ document.addEventListener('click', ev => {
   else if (a === 'wmove') { S.wMove = !S.wMove; PREF.wShow = true; }
   else if (a === 'wreset') Object.values(S.wdg).forEach(p => { p.x = null; p.y = null; });
   else if (a === 'perm') { const p = v.split(','), c = pcols().find(x => x.id === p[1]); pv(+p[0], c); S.pv[c.id][+p[0]] = !S.pv[c.id][+p[0]]; GL.unshift(['Dec 5', 'rank', `Permission &middot; ${PERMS[+p[0]][0]} &middot; ${c.n} &middot; by ${S.who}`]); }
-  else if (a === 'pref') { PREF[v] = !PREF[v]; if (v === 'allTeams') S.team = PREF.allTeams ? 'All' : 'Mine'; }
+  else if (a === 'pref') { PREF[v] = !PREF[v]; if (v === 'euiSync') syncEui(PREF.euiSync); if (v === 'allTeams') S.team = PREF.allTeams ? 'All' : 'Mine'; }
   else if (a === 'prefv') { const p = v.split('='); PREF[p[0]] = p[1]; if (p[0] === 'penColour') S.pc = p[1]; }
   else if (a === 'nsel') { S.nsel = v; S.clr = false; S.ndel = null; }
   else if (a === 'nnew') { const id = 'n' + (NOTES.length + 1); NOTES.push({id, title:'New note', owner:S.who, scope:'private', when:'just now', items:[]}); S.nsel = id; S.tool = 'pen'; S.q = ''; }

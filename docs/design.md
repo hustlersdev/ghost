@@ -501,10 +501,12 @@ build their font lists. GHOST's default is the plainer sans-serif the game ships
 found the serif hard to read in a dense calendar. A Reset to defaults button at the bottom puts every Appearance
 option back.
 
-When EllesmereUI is installed, the theme list gains an EllesmereUI entry, and it becomes the default for players
-who have it. That style reads EllesmereUI's own saved settings for its accent colour, font and borders, so GHOST
-looks like the rest of that player's interface, and the font and border lists then start with "From EllesmereUI".
-Picking any other theme puts GHOST's own font and border back. Reading another addon's settings is only reading,
+When EllesmereUI is installed, Appearance gains an EllesmereUI panel with a Sync style switch, which starts on for
+players who have it and is also offered at first launch. While it is on, GHOST reads EllesmereUI's own saved
+settings for its colours, fonts, text effect, border and texture, so GHOST looks like the rest of that player's
+interface, and those controls in Appearance lock with a "Set by EllesmereUI" tooltip. Window scale, font size,
+background opacity and the colour-blind option stay the player's own. Turning the switch off puts back the
+player's own GHOST style exactly as they left it. Reading another addon's settings is only reading,
 and GHOST never writes to them. Class and quality colours never change, because players read them everywhere else in the
 game.
 
