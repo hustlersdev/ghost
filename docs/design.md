@@ -122,8 +122,7 @@ Clicking a member, an item or anything else that opens details brings them out i
 right side of the page and covers it, rather than a panel that pushes the page aside, so no column on the Roster
 or anywhere else changes width when the player clicks something. The drawer is clipped to the window's edges while
 it slides, so none of it, its border and shadow included, is ever drawn outside the window. The Calendar is the one exception: its detail panel
-stays docked beside the month, because the next raid's details are always shown there and the month needs to
-stay readable beside them.
+stays docked beside the month, so the month stays readable beside whatever day or night is open.
 
 Every column that sits beside a page's main content folds away like a drawer, the way the Calendar's detail panel
 always has. A thin strip on the column's inner edge holds an arrow, and clicking it folds the column into that strip,
@@ -155,7 +154,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
-| Officers | Hidden from members | Guild log, membership record, trials, recruitment message, recommended recruits |
+| Officers | Hidden from members | Dashboard, guild log, membership record, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
 window the way a page does, with its
@@ -253,9 +252,13 @@ never does.
 
 Most of the work in version one goes here.
 
-The Calendar opens on the player's own team, with the side panel already showing their next raid night and their
-answer for it. A handle on the panel's edge folds it away, which gives the month the full width of the window,
-and clicking any night brings it back.
+The Calendar opens on the player's own team with its panel shut, so the month has the full width of the window.
+Clicking any day opens the panel for that day, whether or not anything is planned on it. The panel lists the
+day's events and who is away, and for a day still to come it has an Add section with New event, for officers and
+team leaders, and Mark away, for anyone, both starting on that day. Clicking an event opens that event instead,
+and clicking the open day again shuts the panel. The picked day is lit in a pale white, like the highlight on
+today, and the day under the mouse gets a fainter version of the same light, so the player can see which day a
+click will pick. A handle on the panel's edge folds it away as well.
 
 ### Teams and raid nights
 
@@ -399,7 +402,8 @@ On an event open to the whole guild the answers are Going and Not going, and nob
 
 An absence a member posts is a request until someone reviews it, because an absence only counts as excused once
 it is approved. A team's leader and its team officers review the absences on their team's raid nights, and guild
-officers review those on guild-wide events. Each absence shows "excuse pending" beside the member's name on the
+officers can review any absence, on any team's nights or on guild-wide events. Until it is approved, a pending
+absence counts as missed in attendance, the same as a declined one (owner, 2026-12-08). Each absence shows "excuse pending" beside the member's name on the
 night until then, and the member sees the same tag on their own answer. The reviewer approves or declines it with
 a tick or a cross on that row, or from the Absences queue on the Calendar's toolbar, whose button carries the
 number waiting. The queue shows each absence as a small card with the member, the night and the reason, and keeps
@@ -496,7 +500,10 @@ note after asking first.
 
 Every note starts private. Its owner can share it with the guild whenever they like and stop sharing it again, and
 officers can also push a note to a team, which puts it in the list of every member of that team. A pushed note
-never pins itself to anyone's screen; each player decides that for themselves. The page lists the notes pushed
+never pins itself to anyone's screen; each player decides that for themselves. Grid lines behind the board can be turned on or off from the note's header, and the player sets their spacing
+in pixels beside the switch. Both are saved with the player's own settings.
+
+The page lists the notes pushed
 to the player's teams under Received notes, then the notes shared with the guild and the player's own notes, each group under a header bar
 like a side-panel section with its count on the right, so the groups are easy to tell apart. Clicking a group's
 header folds it, and the list remembers which groups the player folded. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
@@ -627,7 +634,7 @@ When a member leaves the guild or is removed, GHOST sees it in the game's guild 
 to them: their profile, alts, away times, notes, sign-ups and the events they created. The loot they were awarded
 stays in loot history and every guild and team log line about them stays, with their name shown in grey. A team
 they led passes to its first team officer, or to the Guild Master when it has none, and an officer role they held
-goes back to the Guild Master. Officers remove someone from the member panel, which asks once and says what will
+goes back to the Guild Master. A trial who leaves takes their trial tracker with them. Officers remove someone from the member panel, which asks once and says what will
 be cleared and what is kept.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
@@ -643,8 +650,11 @@ out without a roll reads "Awarded by LM". Hovering that reason lists who held au
 master, the team officers there and any guild officers there. The item's side panel shows the same list in an
 "In the run" section in place of rolls. Searching the Loot page finds a player among the rollers as well as the
 winners, and the Mine filter shows items a player rolled on as well as items they received, so a raider can see
-every time they lost a roll. Officers can correct an award, which goes into the guild log as a new entry beside
-the old one, and copy an item's history out as text.
+every time they lost a roll. Officers can correct an award from the item's panel. Edit award opens a popup with
+the item, who has it now, a list to pick who it goes to, rollers first, and a reason box. Save stays off until a
+different player is picked and a reason is written. The change goes into the team's log, or the guild log for a
+guild event, and the item's panel keeps an Edits section listing each change with its reason and who made it.
+Officers can also copy an item's history out as text.
 
 Gargul, a popular loot addon, was a reference for which details are worth recording, such as +1 counts, rerolls
 and a raider's own roll popup. Its licence reserves all rights, so GHOST takes ideas from it only and none of its
@@ -703,11 +713,22 @@ open a session, and by default officers and team leaders have it.
 Under soft reserve, the session's drop list tags each reserved item with its reserve count, and the open item
 names its reservers above their rolls, so the loot master knows who may roll before announcing it.
 
-The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
+The Officers page replaces what used to be a Recruitment page. It opens on a dashboard that gathers everything
+waiting on officers into one view: trials due for review or declined, recommended recruits, absences to approve,
+fill-in requests, bank requests to approve and approved ones not yet withdrawn, and changes waiting to reach
+Discord. Each line carries its count and opens the tab or page where it is handled. Beside that list the dashboard
+shows the latest membership changes and guild log lines, and a Discord sync section that lists every officer
+with whether their companion is running, stopped or not set up, when it was last seen, and whether the bot is
+connected. Under it, companion setup walks through six steps: download the companion from the Releases page of
+GHOST's GitHub repo, run it, give it the bot's address, give it the key the bot hands out in the officers'
+channel, let it find the WoW folder, and reload the game so the status turns green. The steps fold away once the
+officer's own companion is running.
+
+The next tab is the guild log, which joins every
 team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
 deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
 The page's other sections hold the membership record, trials, the recruitment message and the recruits members have
-recommended. The five are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
+recommended. The six are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
 have something waiting. Recommended shows each recommendation as a card with the character's full name in its
 header, then labelled lines for level, spec and class, what they are interested in, their professions and who
 recommended them, with Invite as trial and Decline at the bottom, the same actions as the Roster's section.
@@ -721,7 +742,7 @@ the guild is marked as gone. The addon learns of these changes from the game's o
 of GHOST that is online records and shares. A change made while nobody with GHOST was online still shows up,
 because the addon compares the roster at the next login, but the record cannot say who made it.
 
-A sixth tab, Applicants, is shown greyed out and does nothing yet. It waits for a later looking-for-guild tool that
+A seventh tab, Applicants, is shown greyed out and does nothing yet. It waits for a later looking-for-guild tool that
 would let unguilded players, or players in other guilds, find the guild and apply, which version one does not
 include. The tabs are a shade lighter than the page behind them so they read as tabs.
 
@@ -739,6 +760,14 @@ which guild chat allows without the click rule but which still waits for the off
 Each trial has a start date, a sponsor and a review date, and GHOST tells officers when the review is due. While
 the trial runs it keeps count of the raid nights they filled in, how often they grouped with guildmates and how
 active they were in guild chat, so the review rests on more than memory.
+
+Each trial is a card in the Trials tab with those numbers, their sponsor and start date, and three actions.
+Approve makes them a Raider and ends the tracker. Extend opens a popup to pick one week, two weeks or 30 days, shows
+the new review date, and needs a reason before it saves; the extension and its reason stay on the card and go into
+the guild log. Decline also needs a reason, and its popup offers to whisper that reason to the trial, ticked by
+default. The declining officer is expected to tell the trial why, by that whisper or in person, so the trial has
+the facts and can decide whether to stay in the guild. A declined trial's card says so, with the reason and who
+declined, until the trial leaves, which removes the card, or an officer keeps them on as a Member, which ends it.
 
 On the Crafting page a member searches for an item or a crafter and sees who in the guild can make it, online
 members first, and clicking an online crafter opens a whisper to them. A row of buttons beside the search box,
@@ -782,7 +811,23 @@ The Bank page shows what the guild bank holds. The original game had no guild ba
 on still needs checking, so GHOST supports two sources. When the game has a guild bank, whoever opens it with GHOST
 installed shares its contents and its log. When it doesn't, the guild names a bank character, and that
 character's bags, bank and gold are what the page shows, with deposits worked out by comparing one look with the
-next. It is view only in version one.
+next.
+
+When a player with GHOST opens the guild vault, GHOST shows its own Bank page in place of the game's vault window.
+A Settings switch gives the game's window back for players who prefer it.
+
+The page has two views. Contents lists the items with a Request button on each row, and beside it a Requests
+column folds away like the other side columns. Any member who can see the Bank page can ask for one item or
+several in a single request, with a count for each and a note on what it is for. Officers approve or decline a
+request, though never their own. An approved request is then filled at the vault with Withdraw, which takes the
+items out and links that withdrawal to the request, or with Link withdrawal, which ties a withdrawal the officer
+already made to it. The requester can cancel while it is still waiting. Each request is a card like a craft
+request, with its number, who asked, the items, the note, its status and who withdrew it.
+
+The Log view is the bank's audit trail. Every deposit and withdrawal is listed, newest first, with the date, who
+made it, the item or gold, how many, the bank tab and, for a withdrawal, the request it filled, or "Not linked"
+when it filled none. Officers filter it to deposits or withdrawals and search it by item or name. Approvals,
+declines and links also go into the guild log.
 
 For general guild management, officers get notes on members, links between mains and alts, join dates, and a
 list of members who have been inactive for a number of days they choose.
@@ -887,7 +932,8 @@ choice reaches every member. The bot's name and avatar are whatever its host set
 The addon is written in Lua for WoW: Forever only, and uses the standard community libraries for compressing and
 sending addon messages.
 
-The companion is written in Go so that it ships as one small Windows program with nothing else to install.
+The companion is written in Go so that it ships as one small Windows program with nothing else to install. It is
+open source like the rest of GHOST, and each release is a download on the Releases page of the GitHub repo.
 Setting it up takes two fields: the bot's address, and a key the bot hands out in Discord.
 
 The bot is TypeScript with discord.js and stores everything in a single SQLite file. It ships as a Docker image

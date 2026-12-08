@@ -505,6 +505,16 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .navsp{flex:1}
 .otab.dis{opacity:.4;cursor:default;filter:grayscale(1)}.otab.dis:hover{color:var(--gold)}
 .recg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;padding:12px;align-items:start}.recg .crq{margin:0}
+.cal .day.pk{cursor:pointer}
+.cal .day.pk:not(.sel):hover{background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.035)),linear-gradient(165deg,var(--day1),var(--day2))}
+.cal .day.pk.today:not(.sel):hover{background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.035)),linear-gradient(165deg,var(--today1),var(--today2))}
+.cal .day.sel{background:linear-gradient(165deg,rgba(255,255,255,.2),rgba(255,255,255,.1)),linear-gradient(165deg,var(--day1),var(--day2));box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);opacity:1}
+.cal .day.sel .num{color:#fff}
+.odash{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;flex:1;min-height:0;padding:4px 12px 10px}.odash>.lst{min-height:0}
+.cstep{display:grid;grid-template-columns:18px 92px minmax(0,1fr);gap:6px;align-items:center;padding:3px 0}.cstep b{color:var(--gold)}.cstep input{width:100%}
+.dlg.pop{width:420px}.dlg.pop textarea{width:100%;min-height:76px;box-sizing:border-box}.dlg.pop .panel+.panel{margin-top:8px}
+.pchk{display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer}.pchk .cb,.gridc .cb{cursor:pointer}
+.gridc{margin-left:auto}.gridc [data-act]{cursor:pointer}.gridc input{width:52px}
 </style>
 </head>
 <body>
@@ -565,7 +575,7 @@ const TEAMS = [
   {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:60}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
-  lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
+  lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
   fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, dnew:null, dwait:false,
   af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
   away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:89, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
@@ -775,6 +785,39 @@ const INVVIA = {};
 let CRSEQ = 106;
 const CSCORE = {Kaelis:7, Mirelle:5, Nyssa:3, Brakka:2, Grusk:1};
 const CRMATS = {Mine:"Requester's Materials", "Crafter's":"Crafter's Materials", Discuss:'Materials Discussion Needed'};
+// Every deposit and withdrawal, read from the vault's own log whenever someone with GHOST opens the vault. A
+// withdrawal can name the bank request it filled. Gold is counted in whole gold.
+const BLOG = [
+ {id:1, d:'Nov 28', who:'Thornwick', kind:'Deposit', item:'Greater Fire Protection Potion', n:20, tab:'Raid'},
+ {id:2, d:'Nov 29', who:'Mirelle', kind:'Deposit', item:'Gold', n:120, tab:'Vault'},
+ {id:3, d:'Nov 30', who:'Mirelle', kind:'Withdrawal', item:'Black Lotus', n:1, tab:'Crafting', req:39},
+ {id:4, d:'Dec 1', who:'Nyssa', kind:'Deposit', item:'Arcanite Bar', n:8, tab:'Crafting'},
+ {id:5, d:'Dec 2', who:'Kaelis', kind:'Withdrawal', item:'Gold', n:50, tab:'Vault'},
+ {id:6, d:'Dec 3', who:'Sunmere', kind:'Deposit', item:'Major Mana Potion', n:40, tab:'Raid'},
+ {id:7, d:'Dec 4', who:'Vexa', kind:'Withdrawal', item:'Flask of the Titans', n:2, tab:'Raid'},
+ {id:8, d:'Dec 4', who:'Grusk', kind:'Deposit', item:'Runecloth', n:60, tab:'Crafting'},
+ {id:9, d:'Dec 5', who:'Brakka', kind:'Deposit', item:'Gold', n:35, tab:'Vault'}];
+let BLSEQ = 9, BRSEQ = 43;
+// Members who can see the Bank page ask for items here, and an officer approves the request, withdraws the items
+// and links the withdrawal to it.
+const BREQ = [
+ {id:43, who:'Vexa', items:[['Runecloth', 40]], note:'Runecloth bags for the bank', when:'Dec 5', st:'Pending'},
+ {id:42, who:'Thornwick', items:[['Major Mana Potion', 20], ['Greater Fire Protection Potion', 10]], note:'Molten Core healing', when:'Dec 4', st:'Pending'},
+ {id:41, who:'Thornwick', items:[['Flask of the Titans', 2]], note:'Thursday progression', when:'Dec 3', st:'Approved', by:'Vexa'},
+ {id:40, who:'Pim', items:[['Onyxia Scale Cloak', 1]], note:'Onyxia attempt', when:'Dec 1', st:'Declined', by:'Kaelis'},
+ {id:39, who:'Grusk', items:[['Black Lotus', 1]], note:'Flask craft', when:'Nov 30', st:'Completed', by:'Mirelle'}];
+// Corrections to a loot award, kept beside the item so its story stays whole.
+const AED = {};
+// A trial's tracker lasts while they are a trial in the guild. Passing, staying on as a member, leaving or being
+// removed all end it.
+const TRIAL = {Dunmar:{since:'Nov 21', sponsor:'Brakka', fill:2, groups:6, chat:'9/14', review:16, hist:[], st:'Open'}};
+const trialOf = n => TRIAL[n] || (TRIAL[n] = {since:'Dec 5', sponsor:INVBY[n] || '', fill:0, groups:0, chat:'0/0', review:30, hist:[], st:'Open'});
+const trials = () => members.filter(m => m.r === 'Trial');
+const TEXT = {'1 week':7, '2 weeks':14, '30 days':30};
+// Who among the officers runs the companion that carries the guild's data to and from Discord.
+const COMPST = {Kaelis:['Running', '4m ago'], Mirelle:['Stopped', '3 days ago']};
+const BOTADDR = 'ghost-bot.example.net';
+const kvl = (k, v) => `<div class="lr"><span class="dim">${k}</span><span>${v}</span></div>`;
 const bank = [
  ['Flask of the Titans',14,'Consumables','Raid'],['Greater Fire Protection Potion',86,'Consumables','Raid'],
  ['Arcanite Bar',32,'Materials','Crafting'],['Black Lotus',9,'Materials','Crafting'],
@@ -948,12 +991,12 @@ const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']
 byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
 // Section sizes the player has dragged, by section. Empty means every section is at its default size.
-const RZD = {side:310, members:150, tsplit:55, creq:340, recs:150};
+const RZD = {side:310, members:150, tsplit:55, creq:340, breq:340, recs:150};
 const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
 // The player's chosen widgets live in their saved settings, in the order they picked them.
 const PREF = {wdg:S.wdg, rz:{}, dr:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
-Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
+Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', bankWin:true, grid:true, gridSize:40, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
 const ck = (k, label, tip) => `<div class="srow ckr" data-act="pref" data-arg="${k}" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span><span class="cb ${PREF[k] ? 'on' : ''}"></span></span></div>`;
 const sel = (k, opts, label, tip) => row(label, `<select data-pref="${k}">${opts.map(o => `<option ${PREF[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`, tip);
@@ -990,11 +1033,12 @@ const AL = a => a === 'Known Out' ? 'Absent' : a;
 const PL = a => ({'Known Out':'Absent &middot; excused', Absent:'Absent &middot; not excused'})[a] || a;
 // A correction to a past night's mark, made by whoever runs that night, wins over the answer the member gave.
 const MARK = {};
-// An absence a member posts waits for review: a team's leader and team officers review its raid nights, and guild
-// officers review guild-wide events. Until it is approved it counts as not excused.
+// An absence a member posts waits for review. A team's leader and team officers review its raid nights, and guild
+// officers can review any night, their teams' or not. Until it is approved it counts as not excused.
 const APPR = {};
 const MKS = ['Present','Late','Known Out','Absent'], MKL = {Present:'Present', Late:'Late', 'Known Out':'Excused', Absent:'Absent'};
 const canMark = e => e.team ? leads(teamOf(e.team)) : S.officer;
+const canAppr = e => S.officer || (e.team && leads(teamOf(e.team)));
 function markOf(e, m) {
   const k = e.id + '|' + m.n;
   if (MARK[k]) return MARK[k];
@@ -1023,7 +1067,7 @@ function attOf(m, team) {
   return {pct: tot ? Math.round(got * 100 / tot) : 100, got, tot, pts: p};
 }
 // The absences waiting on the viewer: their own teams' nights, and guild-wide events for guild officers.
-const reviewQ = () => EVENTS.filter(e => e.team && leads(teamOf(e.team))).sort(byWhen).flatMap(e => mem(e.team).filter(m => markOf(e, m) === 'Known Out' && apprOf(e, m.n) === 'pending').map(m => ({e, m})));
+const reviewQ = () => EVENTS.filter(e => e.team && canAppr(e)).sort(byWhen).flatMap(e => mem(e.team).filter(m => markOf(e, m) === 'Known Out' && apprOf(e, m.n) === 'pending').map(m => ({e, m})));
 // An away entry covers a day when the day is in its range and, for a repeating one, falls on one of its weekdays.
 const covers = (a, d) => d >= a.from && d <= a.to && (a.rep === 'None' || (a.days.includes((d + 1) % 7) && (a.rep === 'Weekly' || Math.floor((d - a.from) / 7) % 2 === 0)));
 const awayOn = d => S.away.filter(a => covers(a, d));
@@ -1077,6 +1121,7 @@ const MEMLOG = members.map((m, i) => ({d:JOINED[i % JOINED.length], n:m.n, c:m.c
 // they won and every log line about them stay. A team they led passes to its first team officer, or to the Guild Master.
 function leaveGuild(n, how) {
   const i = members.findIndex(m => m.n === n); if (i < 0) return;
+  delete TRIAL[n];
   const rm = how.startsWith('removed by '); MEMLOG.push({d:'Dec 5, 2026', n, c:members[i].c, kind:rm ? 'Removed' : 'Left', by:rm ? how.slice(11) : '', note:''});
   members.splice(i, 1); S.away = S.away.filter(a => a.who !== n);
   for (let k = EVENTS.length - 1; k >= 0; k--) { const e = EVENTS[k]; if (!e.team && e.lead === n) EVENTS.splice(k, 1); else if (!e.team) { e.sign = e.sign.filter(x => x !== n); e.no = e.no.filter(x => x !== n); } }
@@ -1111,7 +1156,7 @@ function answerOf(e, m, i) {
 // A header bar in the side panel folds its section away when clicked, and the panel remembers that per heading.
 // A side column folds into a thin strip at its edge, the way the Calendar's panel does, and each player's choice
 // is saved with their other layout preferences.
-const DRN = {teams:'Teams', notes:'Notes', set:'Sections', creq:'Requests'};
+const DRN = {teams:'Teams', notes:'Notes', set:'Sections', creq:'Requests', breq:'Requests'};
 const drOpen = k => !(PREF.dr || {})[k];
 const drStrip = (k, edge) => { const o = drOpen(k);
   return `<button class="fold ${edge}" data-act="drw" data-arg="${k}" title="${o ? 'Hide' : 'Show'} ${DRN[k].toLowerCase()}">${(edge === 'l') === o ? '&lsaquo;' : '&rsaquo;'}${o ? '' : `<span class="vl">${DRN[k]}</span>`}</button>`; };
@@ -1149,7 +1194,7 @@ const TLOG = {
 const GINFO = {motd:'Night Shift MC reset Tuesday &middot; flasks in the bank, tab 2',
   info:'Raid nights are Tuesday and Thursday at 8 PM server time, with Weekend Warriors on Saturday.\nLoot is main spec over off spec, +1, and Weekend Warriors uses soft reserves.\nTrials last three weeks. Brakka answers questions about joining a team.\nKeep guild chat friendly.'};
 const PAGEL = ['Overview','Roster','Teams','Calendar','Loot','Crafting','Bank','Scratchpad'];
-const GLK = {craft:'Crafting', rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
+const GLK = {loot:'Loot', craft:'Crafting', rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
 const GL = [['Dec 6','rank','Nyssa &middot; promoted to Raider &middot; by Brakka'],['Dec 5','rule','Loot rule &middot; Main spec over off spec, +1 &middot; by Kaelis'],['Dec 4','note','"Ragnaros positions" &middot; pushed to Night Shift &middot; by Brakka'],
   ['Dec 4','bank','20 Flask of the Titans &middot; deposited &middot; by Mirelle'],['Nov 21','guild','Dunmar &middot; joined as trial &middot; sponsor Brakka'],['Nov 18','set','Attendance points &middot; changed &middot; by Kaelis'],['Nov 12','guild','Pim &middot; joined the guild']];
 const MON = {Nov:11, Dec:12};
@@ -1199,7 +1244,9 @@ function toolbar() {
     Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine','Guild events'].concat([...new Set(loot.map(l => l[5]).filter(r => !GEV[r]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (LEAD() ? ofc('Loot session', 'side', 'session') : '') + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
     // A button per profession filters the list in one click; All puts every recipe back.
     Crafting: () => search('Search recipes or crafters') + `<div class="seg tl prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<button class="opt ${S.prof === o ? 'on' : ''}" data-act="prof" data-arg="${o}">${o === 'All professions' ? 'All' : o}</button>`).join('')}</div>` + noGhostCrafters() + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
-    Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
+    Bank: () => search(S.bkv === 'Log' ? 'Search items or names' : 'Search the bank') + `<select data-sel="bkv">${['Contents','Log'].map(o => `<option ${(S.bkv || 'Contents') === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+      + (S.bkv === 'Log' ? `<select data-sel="bkk">${['All','Deposit','Withdrawal'].map(o => `<option value="${o}" ${(S.bkk || 'All') === o ? 'selected' : ''}>${o === 'All' ? 'Deposits and withdrawals' : o + 's'}</option>`).join('')}</select>` : `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select>`)
+      + `<button class="btn" data-act="popopen" data-arg="breq|" title="Officers review">Request</button><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
     Settings: () => `<b style="min-width:0;font-size:calc(16px * var(--ts))">Settings</b><span class="dim">${S.who} &middot; all characters</span><span class="sp"></span><button class="btn sm neg" data-act="setup">Setup again</button>`,
     Scratchpad: () => search('Search notes') + `<button class="btn" data-act="nnew">New note</button><span class="sp"></span>
@@ -1337,6 +1384,8 @@ function main() {
         g += '<div class="day"></div>'.repeat(wk * 7 - off - n);
         return `<div class="cal" style="grid-template-rows:22px repeat(${wk},1fr)">${g}</div>`;
       }
+      // Every day can be picked, empty or not, and the picked day stays lit while its drawer is open.
+      const sd = calSel();
       let h = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div><div class="day"></div>';
       for (let d = 1; d <= 31; d++) {
         // A day shows up to three events, which is all a cell holds, and past that it shows two and a link to the whole day.
@@ -1344,7 +1393,7 @@ function main() {
         const ev = (cut ? list.slice(0, 2) : list).map(chip).join('') + (cut ? `<button class="more" data-act="day" data-arg="${d}">${list.length - 2} more</button>` : '');
         const aw = awayOn(d), asel = S.side && S.side.k === 'away' && S.side.d === d;
         const away = aw.length ? `<button class="away ${asel ? 'sel' : ''}" data-act="away" data-arg="${d}" title="${aw.map(a => a.who).join(', ')}">${aw.length === 1 ? aw[0].who + ' away' : aw.length + ' unavailable'}</button>` : '';
-        h += `<div class="day ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}${away}</div>`;
+        h += `<div class="day pk ${d < TODAY ? 'past' : ''} ${d === TODAY ? 'today' : ''} ${d === sd ? 'sel' : ''}" data-act="day" data-arg="${d}"><div class="num">${d}${d === TODAY ? ' Today' : ''}</div>${ev}${away}</div>`;
       }
       return `<div class="cal">${h}<div class="day"></div><div class="day"></div></div>`;
     },
@@ -1390,25 +1439,80 @@ function main() {
         + sec('Crafter points', 'Confirmed crafts', top.map(([n, c], i) => `<div class="lr"><span><span class="dim">${i + 1}.</span> ${nm(n)}</span><span>${c}</span></div>`).join('')) + `</div></div></div>` : '') + `</div>`;
     },
     Bank() {
-      return `<table><tr><th>Item</th><th class="n">Count</th><th>Kind</th><th>Bank tab</th></tr>` + bank.filter(b => hit(b[0], b[2])).map(b =>
-        `<tr><td>${it(b[0], BQ[b[0]] || 'common', b[2] + ' &middot; tab ' + b[3])}</td><td class="n">${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td></tr>`).join('') + `</table>`;
+      // The log keeps every deposit and withdrawal with who made it, how many and, for a withdrawal, the request it filled.
+      if (S.bkv === 'Log') { const K = S.bkk || 'All', rows = BLOG.filter(x => (K === 'All' || x.kind === K) && hit(x.item, x.who)).sort((a, b) => b.id - a.id);
+        return `<table class="soft"><tr><th style="width:80px">Date</th><th style="width:140px">Who</th><th style="width:100px">Action</th><th>Item</th><th class="n" style="width:90px">Count</th><th style="width:90px">Bank tab</th><th style="width:120px">Request</th></tr>`
+          + (rows.map(x => `<tr><td class="dim">${x.d}</td><td>${nm(x.who)}</td><td class="${x.kind === 'Deposit' ? 'good' : 'gold'}">${x.kind}</td><td>${x.item === 'Gold' ? 'Gold' : it(x.item, BQ[x.item] || 'common', x.tab)}</td><td class="n">${x.item === 'Gold' ? coins(x.n, 0, 0) : x.n}</td><td class="dim">${x.tab}</td>
+            <td>${x.req ? `#${x.req} <span class="dim">&middot; ${BREQ.find(q => q.id === x.req) ? BREQ.find(q => q.id === x.req).who : ''}</span>` : x.kind === 'Withdrawal' ? '<span class="dim">Not linked</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="dim">No matches</td></tr>') + `</table>`; }
+      const tab = `<table><tr><th>Item</th><th class="n">Count</th><th>Kind</th><th>Bank tab</th><th></th></tr>` + bank.filter(b => hit(b[0], b[2])).map(b =>
+        `<tr><td>${it(b[0], BQ[b[0]] || 'common', b[2] + ' &middot; tab ' + b[3])}</td><td class="n">${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td><td style="text-align:right;width:86px"><button class="btn sm" data-act="popopen" data-arg="breq|${b[0]}" ${b[1] ? '' : 'disabled'}>Request</button></td></tr>`).join('') + `</table>`;
+      // Requests sit beside the contents. Officers approve or decline them, then withdraw at the vault or link a
+      // withdrawal they already made.
+      const F = {Open:q => q.st === 'Pending' || q.st === 'Approved', Mine:q => q.who === S.who, Done:q => !['Pending','Approved'].includes(q.st)};
+      const list = BREQ.filter(q => F[S.bqf || 'Open'](q));
+      const stc = {Pending:'gold', Approved:'', Completed:'good', Declined:'bad', Cancelled:'dim'};
+      // An officer never approves their own request; another officer does.
+      const act = q => S.officer && q.st === 'Pending' && q.who !== S.who ? `<button class="btn sm" data-act="bqok" data-arg="${q.id}">Approve</button><button class="btn sm neg" data-act="bqno" data-arg="${q.id}">Decline</button>`
+        : S.officer && q.st === 'Approved' ? `<button class="btn sm" data-act="bqwd" data-arg="${q.id}" title="At the vault &middot; logged">Withdraw</button><button class="btn sm" data-act="popopen" data-arg="blink|${q.id}" title="Withdrawal already made">Link withdrawal</button>`
+        : q.who === S.who && q.st === 'Pending' ? `<button class="btn sm" data-act="bqcx" data-arg="${q.id}">Cancel</button>` : '';
+      const card = q => { const a = act(q), wd = BLOG.filter(x => x.req === q.id);
+        return `<div class="crq ${['Completed','Declined','Cancelled'].includes(q.st) ? 'done' : ''}"><div class="crh"><span class="crn">#${q.id}</span><span class="cri">${nm(q.who)}</span><span class="dim" style="margin-left:auto">${q.when}</span></div><div class="crb">`
+          + kvl('Items', q.items.map(x => `${it(x[0], BQ[x[0]] || 'common', '')} &times;${x[1]}`).join('<br>')) + (q.note ? kvl('Note', `"${q.note}"`) : '')
+          + kvl('Status', `<span class="${stc[q.st]}">${q.st}</span>${q.by ? ` <span class="dim">&middot; ${q.by}</span>` : ''}`)
+          + (wd.length ? kvl('Withdrawn', wd.map(x => `${x.who} &middot; ${x.d}`).join('<br>')) : '') + (a ? `<div class="row2 cra">${a}</div>` : '') + `</div></div>`; };
+      return `<div class="split"><div class="lst grow">${tab}</div>${drStrip('breq', 'r')}` + (drOpen('breq') ? `<div class="vgrip" data-grip="breq" title="Drag &middot; double-click resets"></div>
+        <div class="tmain creqc ${S.drIn === 'breq' ? 'dr-in' : ''}" data-dr="breq" data-rz="breq" style="flex:0 0 ${rzv('breq')}px"><div class="lst" style="height:100%"><div class="pad">`
+        + sec('Requests', BREQ.filter(q => q.st === 'Pending').length + ' waiting', `<div class="row2"><select data-sel="bqf">${Object.keys(F).map(o => `<option ${(S.bqf || 'Open') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>${list.map(card).join('') || '<p class="dim">None</p>'}`)
+        + `</div></div></div>` : '') + `</div>`;
     },
     Officers() {
       // Applicants waits for a later looking-for-guild tool that reaches players outside the guild, so its tab is
       // shown greyed out and does nothing yet.
-      const cats = ['Guild log','Membership','Trials','Recruitment','Recommended'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
-      const cnt = {'Guild log':glog().length, Membership:MEMLOG.length, Trials:1, Recommended:REC.length}, tip = {'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
+      const cats = ['Dashboard','Guild log','Membership','Trials','Recruitment','Recommended'], c = cats.includes(S.osel) ? S.osel : 'Dashboard';
+      const tr = trials(), aq = reviewQ(), bq = BREQ.filter(q => q.st === 'Pending'), ba = BREQ.filter(q => q.st === 'Approved'), fq = Object.keys(S.fill).filter(id => S.fill[id].state === 'asked');
+      const tdue = tr.filter(m => trialOf(m.n).st === 'Declined' || trialOf(m.n).review <= 7);
+      const waiting = tdue.length + REC.length + aq.length + bq.length + ba.length + fq.length;
+      const cnt = {Dashboard:waiting, 'Guild log':glog().length, Membership:MEMLOG.length, Trials:tr.length, Recommended:REC.length}, tip = {Dashboard:'Everything waiting', 'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
       const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}<button class="otab dis" disabled title="Later &middot; looking-for-guild tool">Applicants</button></div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       const B = {
         // The guild log joins every team's audit log with guild-wide events into one list, newest first.
         'Guild log': () => { const rows = glog().filter(x => (S.glt === 'All teams' || (x[1] || 'Guild') === S.glt) && (S.glk === 'All types' || x[2] === S.glk) && hit(x[3], x[1] || ''));
           return `<div class="row2 pad" style="padding-top:10px"><select data-sel="glt">${['All teams','Guild'].concat(TEAMS.map(t => t.n)).map(o => `<option ${S.glt === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
-            <select data-sel="glk">${['All types'].concat(Object.values(LOGK), Object.values(GLK)).map(o => `<option ${S.glk === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp" style="margin-left:auto"></span><span class="dim" title="Officer companion app">Companion &middot; last seen 4m</span><button class="btn sm">Copy as text</button></div>
+            <select data-sel="glk">${[...new Set(['All types'].concat(Object.values(LOGK), Object.values(GLK)))].map(o => `<option ${S.glk === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp" style="margin-left:auto"></span><span class="dim" title="Officer companion app">Companion &middot; last seen 4m</span><button class="btn sm">Copy as text</button></div>
             <div class="lst grow"><table class="soft"><tr><th style="width:70px">Date</th><th style="width:150px">Where</th><th style="width:100px">Type</th><th>Event</th></tr>${rows.map(x => `<tr><td class="dim">${x[0]}</td><td>${x[1] || '<span class="dim">Guild</span>'}</td><td class="dim">${x[2]}</td><td>${x[3]}</td></tr>`).join('')}</table></div>`; },
-        'Trials': () => `<div class="pad" style="padding-top:12px"><div class="panel"><div class="gh">${nm('Dunmar')} <span class="dim">&middot; Warrior 60 &middot; since Nov 21 &middot; sponsor Brakka</span></div><div class="rows">
-            <div class="tiles" style="grid-template-columns:repeat(4,1fr)">${tile('2', 'Fill-ins')}${tile('6', 'Groups')}${tile('9/14', 'Chat days')}${tile('16d', 'Review')}</div>
-            <div class="row2"><button class="btn sm">Approve</button><button class="btn sm">Extend</button><button class="btn sm">Decline</button></div></div></div></div>`,
+        // The dashboard gathers what is waiting on officers from every tab and page, with Discord sync beside it.
+        'Dashboard': () => { const go = (l, n, act, arg, t) => `<div class="lr pick" data-act="${act}" data-arg="${arg}" title="${t}"><span>${l}</span><span class="${n ? 'gold' : 'dim'}">${n || 'None'}</span></div>`;
+          const me = COMPST[S.who], run = Object.keys(COMPST).filter(n => COMPST[n][0] === 'Running'), ofcs = members.filter(m => ['Guild Master','Officer'].includes(m.r) || S.oroles.some(o => o.h === m.n));
+          const step = (i, l, v) => `<div class="cstep"><b>${i}</b><span>${l}</span><span class="dim">${v}</span></div>`;
+          const ro = v => `<input readonly value="${v}" onclick="this.select()" title="Select &middot; Ctrl+C">`;
+          const setup = step(1, 'Download', ro('github.com/hustlersdev/ghost/releases')) + step(2, 'Run', 'GHOST Companion &middot; tray icon') + step(3, 'Bot address', ro(BOTADDR))
+            + step(4, 'Key', '/ghost key &middot; officers channel') + step(5, 'WoW folder', 'Found on first run') + step(6, 'Check', '/reload &middot; status here') + `<p class="dim">Open source &middot; MIT &middot; Windows</p>`;
+          const rec = MEMLOG.slice().sort((a, b) => Date.parse(b.d) - Date.parse(a.d)).slice(0, 4);
+          return `<div class="odash"><div class="lst">`
+            + sec('Waiting', waiting || 'Nothing', go('Trials to review', tdue.length, 'osel', 'Trials', tr.length + ' trial' + (tr.length === 1 ? '' : 's')) + go('Recommended recruits', REC.length, 'osel', 'Recommended', 'Invite or decline')
+              + go('Absences', aq.length, 'ogo', 'Calendar|log', 'Calendar &middot; to approve') + go('Fill-in requests', fq.length, 'ogo', 'Calendar|', 'Calendar')
+              + go('Bank requests', bq.length, 'ogo', 'Bank|', 'Bank &middot; to approve') + go('Bank withdrawals', ba.length, 'ogo', 'Bank|', 'Approved &middot; not withdrawn')
+              + go('Changes for Discord', S.pending, 'osel', 'Dashboard', 'Sent at next save'))
+            + sec('Membership', MEMLOG.length, rec.map(x => `<div class="lr"><span>${byName(x.n) ? nm(x.n) : `<span style="color:${CC[x.c]}">${x.n}</span>`} <span class="dim">&middot; ${x.kind.toLowerCase()}</span></span><span class="dim">${x.d.replace(', 2026', '')}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Membership">Full record</button></div>`)
+            + sec('Guild log', 'Latest', glog().slice(0, 6).map(x => `<div class="lr"><span>${x[3]}</span><span class="dim" style="white-space:nowrap">${x[0]}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Guild log">Whole log</button></div>`)
+            + `</div><div class="lst">`
+            + sec('Discord sync', run.length ? '<span class="good">Running</span>' : '<span class="bad">Not running</span>',
+              ofcs.map(m => { const c = COMPST[m.n] || ['Not set up', '']; return `<div class="lr"><span>${nm(m.n)}</span><span class="${c[0] === 'Running' ? 'good' : c[0] === 'Stopped' ? 'gold' : 'dim'}">${c[0]}${c[1] ? ' &middot; ' + c[1] : ''}</span></div>`; }).join('')
+              + kvl('Bot', run.length ? `<span class="good">Connected</span> <span class="dim">&middot; ${BOTADDR}</span>` : '<span class="dim">No companion</span>') + kvl('Last sync', run.length ? '4m ago' : '2 days ago'))
+            + sec('Companion setup', me && me[0] === 'Running' ? 'Done' : '6 steps', me && me[0] === 'Running' && !S.cset ? `<div class="row2"><button class="btn sm" data-act="cset">Show steps</button></div>` : setup)
+            + `</div></div>`; },
+        // Each trial is a card with their numbers, any extensions and their reasons, and the officer actions.
+        // Extending or declining asks for a reason first.
+        'Trials': () => `<div class="recg">` + (tr.map(m => { const t = trialOf(m.n), dec = t.st === 'Declined';
+          return `<div class="crq"><div class="crh"><span class="cri">${nm(m.n)}</span><span class="dim" style="margin-left:auto">${m.c} ${m.l}</span></div><div class="crb">`
+            + kvl('Since', t.since) + kvl('Sponsor', t.sponsor ? nm(t.sponsor) : '<span class="dim">None</span>')
+            + `<div class="tiles" style="grid-template-columns:repeat(4,1fr)">${tile(t.fill, 'Fill-ins')}${tile(t.groups, 'Groups')}${tile(t.chat, 'Chat days')}${tile(dec ? '&ndash;' : t.review + 'd', 'Review')}</div>`
+            + t.hist.map(h => kvl('Extended', `${h.v}<br><span class="dim">"${h.why}"</span>`)).join('')
+            + (dec ? kvl('Status', `<span class="bad">Declined</span> <span class="dim">&middot; ${t.dec.by} &middot; ${t.dec.told ? 'reason whispered' : 'tell in person'}</span>`) + kvl('Reason', `"${t.dec.why}"`) + kvl('Next', '<span class="gold">Stay or leave &middot; their choice</span>')
+                + `<div class="row2 cra"><button class="btn sm" data-act="whisper" data-arg="${m.n}">Whisper</button><button class="btn sm" data-act="trstay" data-arg="${m.n}" title="Rank Member &middot; tracker ends">Stays as member</button></div>`
+              : `<div class="row2 cra"><button class="btn sm" data-act="trok" data-arg="${m.n}" title="Rank Raider &middot; tracker ends">Approve</button><button class="btn sm" data-act="popopen" data-arg="text|${m.n}">Extend</button><button class="btn sm neg" data-act="popopen" data-arg="tdec|${m.n}">Decline</button></div>`)
+            + `</div></div>`; }).join('') || '<p class="dim pad">No trials</p>') + `</div>`,
         'Recruitment': () => `<div class="sgrid">` + panel('Message', `<textarea style="min-height:90px">${$('#guild').textContent} &middot; LF healers, warlock &middot; Tue/Thu 8 PM &middot; whisper for invite</textarea>
             <div class="row2"><button class="btn sm">Post now</button><span class="dim">Posted 42m ago &middot; next 18m</span></div>`)
           + panel('Auto post', ck('autoPost', 'Auto post', 'Prompt at post time &middot; one click or key sends') + sel('postEvery', ['15 minutes','30 minutes','1 hour','2 hours','4 hours'], 'Every')
@@ -1437,14 +1541,14 @@ function main() {
             + `<div class="row2 cra"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite as trial</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></div></div></div>`).join('') + `</div>`
             : '<p class="dim pad">No recommendations</p>'; },
       };
-      return `<div class="ofp">${tabs}<div class="tmain tcol">${c === 'Guild log' || c === 'Membership' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
+      return `<div class="ofp">${tabs}<div class="tmain tcol">${['Dashboard','Guild log','Membership'].includes(c) ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Settings() {
       const cats = SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
       const left = cats.map(x => `<button class="trow ${x === c ? 'on' : ''}" data-act="setcat" data-arg="${x}"><b style="font-size:calc(14px * var(--ts))">${x}</b></button>`).join('');
       const kb = l => row(l, '<span class="chip">Not set</span>');
       const B = {
-        'General': () => `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening') + sel('clock', ['12-hour','24-hour'], 'Clock')
+        'General': () => `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening') + sel('clock', ['12-hour','24-hour'], 'Clock') + ck('bankWin', 'Vault window', 'Bank page replaces it')
             + ck('minimap', 'Minimap button') + ck('login', 'Login summary', 'Changes since last login, in chat'))
           + panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids', 'In-game reminder lead time') + ck('dm', 'Discord message', 'Reminder as a Discord DM'))
           + panel('Calendar', ck('allTeams', 'Show all teams', 'All teams') + sel('week', ['Sunday','Monday'], 'Week starts on'))
@@ -1529,9 +1633,11 @@ function main() {
         <button class="btn sm" data-act="mkclr" ${placed.size ? '' : 'disabled'} title="Remove all stickers">Clear</button>
         <span class="sp" style="margin-left:auto"></span>${S.clr ? `<span>Erase note?</span><button class="btn sm neg" data-act="clryes">Erase</button><button class="btn sm" data-act="clrno">Keep</button>`
           : `<button class="btn sm" data-act="undo">Undo</button><button class="btn sm" data-act="clr" title="Whole note">Erase all</button>`}</div>`;
-      const grid = `<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.05)"/></pattern></defs><rect width="800" height="460" fill="url(#grid)"/>`;
+      // Grid lines are the player's choice, on or off, with the spacing in pixels saved with their settings.
+      const g = PREF.gridSize, grid = PREF.grid ? `<defs><pattern id="grid" width="${g}" height="${g}" patternUnits="userSpaceOnUse"><path d="M${g} 0H0V${g}" fill="none" stroke="rgba(255,255,255,.07)"/></pattern></defs><rect width="800" height="460" fill="url(#grid)"/>` : '';
+      const gridc = `<span class="opr gridc" title="Grid lines &middot; spacing in px"><span class="cb ${PREF.grid ? 'on' : ''}" data-act="gridt"></span><span data-act="gridt">Grid</span><input type="number" min="10" max="100" step="5" value="${g}" data-gsz="1" ${PREF.grid ? '' : 'disabled'}>px</span>`;
       return `<div class="split">${ldrawer('notes', 'tlist', left)}<div class="smain">
-        <div class="thead">${ed && mine ? `<input class="ttl" data-in="ntitle" value="${n.title}">` : `<h2>${n.title}</h2>`}<p class="dim">${about} &middot; ${mine ? 'mine' : n.owner} &middot; ${n.when}</p><div class="row2">${acts}</div></div>
+        <div class="thead">${ed && mine ? `<input class="ttl" data-in="ntitle" value="${n.title}">` : `<h2>${n.title}</h2>`}<p class="dim">${about} &middot; ${mine ? 'mine' : n.owner} &middot; ${n.when}</p><div class="row2">${acts}${gridc}</div></div>
         <div class="board"><svg class="draw ${S.tool === 'erase' ? 'erase' : ''}" ${ed ? 'data-edit="1"' : ''} viewBox="0 0 800 460">${grid}${itemsSvg(n, ed)}</svg></div>${tray}</div></div>`;
     },
   };
@@ -1625,7 +1731,7 @@ function side() {
         const eta = a === 'Late' ? (own && my ? my.eta : ['8:30 PM','8:45 PM'][x.i % 2]) : '', unseen = a === 'Going' && !x.m.g && !x.m.d;
         return `<div class="pr ${x.m.on ? '' : 'off'}">${ri(x.m.n)}${nm(x.m.n)}${eta ? `<span class="gold eta">~${eta.replace(' PM', '')}</span>` : ''}${unseen ? '<span class="why" title="No GHOST &middot; no Discord">unseen</span>' : ''}${savedOn(x.m, e) ? `<span class="why bad" title="Locked out &middot; resets Tuesday">saved</span>` : ''}${why ? `<span class="why">"${why}"</span>` : ''}${x.tb ? '<span class="why" title="Team status &middot; Teams page">team bench</span>' : ''}
           ${a === 'Known Out' || (isPast && a === 'Absent' && apprOf(e, x.m.n) === 'declined') ? apTag(e, x.m.n) : ''}
-          ${CM && !ED && a === 'Known Out' && apprOf(e, x.m.n) === 'pending' ? `<button class="icon ghost r" data-act="apprv" data-arg="${e.id}|${x.m.n}|approved" title="Approve excuse">&#10003;</button><button class="icon ghost" data-act="apprv" data-arg="${e.id}|${x.m.n}|declined" title="Decline excuse">&#10005;</button>` : ''}
+          ${canAppr(e) && !ED && a === 'Known Out' && apprOf(e, x.m.n) === 'pending' ? `<button class="icon ghost r" data-act="apprv" data-arg="${e.id}|${x.m.n}|approved" title="Approve excuse">&#10003;</button><button class="icon ghost" data-act="apprv" data-arg="${e.id}|${x.m.n}|declined" title="Decline excuse">&#10005;</button>` : ''}
           ${ED ? `<select class="r" data-mark="${e.id}|${x.m.n}" title="Change mark &middot; logged">${MKS.map(o => `<option value="${o}" ${(MARK[e.id + '|' + x.m.n] || markOf(e, x.m)) === o ? 'selected' : ''}>${MKL[o]}</option>`).join('')}</select>` : ''}
           ${RL && !isPast && !open && (a === 'Going' || (a === 'Bench' && !x.tb)) ? `<button class="icon ghost r" data-act="bench" data-arg="${x.m.n}" title="${a === 'Bench' ? 'Back to Going' : 'Bench'}">${a === 'Bench' ? '&#8593;' : '&#8595;'}</button>` : ''}
           ${RL && !isPast && !open && a === 'Reserve' ? `<button class="icon ghost r" data-act="pullin" data-arg="${x.m.n}" title="Pull in">&#8593;</button>` : ''}</div>`; };
@@ -1644,10 +1750,13 @@ function side() {
         <p>${dname(d)} &middot; ${e.time} local</p><p class="dim">${open ? `Guild-wide${e.size ? ` &middot; ${e.size} spots` : ''} &middot; ${e.lead}` : `${e.team} &middot; ${e.size}-player &middot; ${LRS[ruleOf(e)]}`}</p>
         ${e.note ? `<p>${e.note}</p>` : ''}${isPast && !open ? `<div class="lr"><span class="dim" title="Warcraft Logs">Logs</span><input readonly value="warcraftlogs.com/reports/${(e.d * 7919 + 104729).toString(36)}Kx" style="width:190px" title="Select &middot; Ctrl+C" onclick="this.select()"></div>` : ''}${me}${ruleOf(e) === 'Soft reserve' && !open && !isPast ? reserveSec(e, mine && S.who === ME) : ''}${RL && !open && !isPast ? comp(groups, e) : ''}${lists}${RL ? sec(open ? 'Officer' : 'Leader', '', offc) : ''}`;
     },
+    // A picked day lists its events and who is away, and offers to add an event or mark away from that day on.
     day() {
-      const list = evsOn(s.d).filter(shown);
-      return `${X}<h2>${dname(s.d)}</h2><p class="dim">${list.length} events</p>
-        <div class="list">${list.map(e => `<button class="opt" data-act="event" data-arg="${e.id}"><span class="tm">${e.time}</span>${e.raid}<span class="dim" style="margin-left:auto">${e.team || 'Open'}</span></button>`).join('')}</div>`;
+      const d = s.d, list = evsOn(d).filter(shown), aw = awayOn(d);
+      return `${X}<h2>${dname(d)}</h2><p class="dim">${d === TODAY ? 'Today &middot; ' : ''}${list.length ? list.length + ' event' + (list.length === 1 ? '' : 's') : 'Nothing planned'}</p>`
+        + sec('Events', list.length || '', list.length ? `<div class="list">${list.map(e => `<button class="opt" data-act="event" data-arg="${e.id}"><span class="tm">${e.time}</span>${e.raid}<span class="dim" style="margin-left:auto">${e.team || 'Guild-wide'}</span></button>`).join('')}</div>` : '<p class="dim">None</p>')
+        + (aw.length ? sec('Unavailable', aw.length, aw.map(a => `<div class="pr">${ri(a.who)}${nm(a.who)}<span class="why">${awayText(a)}</span></div>`).join('')) : '')
+        + (d >= TODAY ? sec('Add', '', `<div class="row2">${LEAD() ? `<button class="btn ofc sm" data-act="newev" data-arg="${d}">New event</button>` : ''}<button class="btn sm" data-act="awayf" data-arg="${d}">Mark away</button></div>`) : '');
     },
     newev() {
       const n = S.nf, days = Array.from({length: 31 - TODAY + 1}, (_, i) => i + TODAY), times = [];
@@ -1686,11 +1795,11 @@ function side() {
     },
     // The absence queue lists what the viewer reviews, oldest night first, and then the last few already decided.
     log() {
-      const q = reviewQ(), done = Object.keys(APPR).map(k => { const [id, n] = k.split('|'); return {e:evById(id), m:byName(n), st:APPR[k]}; }).filter(x => x.e && x.m && x.e.team && leads(teamOf(x.e.team)));
+      const q = reviewQ(), done = Object.keys(APPR).map(k => { const [id, n] = k.split('|'); return {e:evById(id), m:byName(n), st:APPR[k]}; }).filter(x => x.e && x.m && x.e.team && canAppr(x.e));
       const why = (e, m) => m.n === S.who && S.ans[e.id] ? S.ans[e.id].note || 'No reason given' : WHY['Known Out'][mem(e.team).indexOf(m) % 2];
       const card = (x, btns) => `<div class="crq"><div class="crh"><span class="cri">${nm(x.m.n)}</span><span class="dim" style="margin-left:auto">${dname(x.e.d)}</span></div><div class="crb">`
         + `<div class="lr"><span class="dim">Night</span><span>${x.e.team} &middot; ${SHORT[x.e.raid] || x.e.raid}</span></div><div class="lr"><span class="dim">Reason</span><span>"${why(x.e, x.m)}"</span></div>${btns}</div></div>`;
-      return `${X}<h2>Absences</h2><p class="dim">${q.length ? q.length + ' to review' : 'Nothing to review'} &middot; team nights &middot; own teams</p>`
+      return `${X}<h2>Absences</h2><p class="dim">${q.length ? q.length + ' to review' : 'Nothing to review'} &middot; team nights &middot; ${S.officer ? 'all teams' : 'own teams'}</p>`
         + sec('To review', q.length, q.map(x => card(x, `<div class="row2 cra"><button class="btn sm" data-act="apprv" data-arg="${x.e.id}|${x.m.n}|approved">Approve</button><button class="btn sm neg" data-act="apprv" data-arg="${x.e.id}|${x.m.n}|declined">Decline</button></div>`)).join('') || '<p class="dim">None</p>')
         + (done.length ? sec('Reviewed', done.length, done.map(x => card(x, `<div class="lr"><span class="dim">Excuse</span><span class="${x.st === 'approved' ? 'good' : 'bad'}">${x.st === 'approved' ? 'Approved' : 'Declined'}</span></div>`)).join('')) : '');
     },
@@ -1737,10 +1846,11 @@ function side() {
         <p>${l[0]} &middot; ${ev || (TEAMS.find(t => t.nights.some(n => n.raid === l[5])) || {n:'Guild'}).n}</p>
         <p class="dim">Loot master &middot; ${LOOTMASTER[l[5]] || 'Kaelis'} &middot; ${l[6].startsWith('Awarded') ? 'Awarded' : rs.some(r => r[1] === 'SR') ? 'Soft reserve' : 'MS &gt; OS +1'}</p>
         ${sec('Result', '', `<p>${l[6] === 'Disenchanted' ? `<span class="dim">Disenchanted &middot; ${nm(l[3])}</span>` : `${nm(l[3])} &middot; ${l[6]}`}</p>`)}
+        ${(AED[s.i] || []).length ? sec('Edits', AED[s.i].length, AED[s.i].map(x => `<div class="lr"><span>${nm(x.from)} &rarr; ${nm(x.to)}</span><span class="dim">${x.by} &middot; ${x.d}</span></div><p class="dim">"${x.why}"</p>`).join('')) : ''}
         ${l[6].startsWith('Awarded') ? sec('In the run', '', awardBy(l).map(x => `<div class="lr"><span class="dim">${x[0]}</span><span>${x[1].map(nm).join(', ')}</span></div>`).join(''))
           : sec('Rolls', on.length, (on.length ? `<div class="rr hd"><span>#</span><span>Name</span><span>Type</span><b>Roll</b><span></span></div>` + on.map(row).join('') : '<p class="dim">No rolls &middot; all passed</p>'))
           + (pass.length ? sec('Passed', pass.length, `<p>${pass.map(r => nm(r[0])).join(', ')}</p>`) : '')}
-        ${S.officer ? `<div class="row2"><button class="btn ofc sm">Edit award</button><button class="btn ofc sm">Copy as text</button></div>` : ''}`;
+        ${S.officer ? `<div class="row2"><button class="btn ofc sm" data-act="popopen" data-arg="award|${lkey(l)}">Edit award</button><button class="btn ofc sm">Copy as text</button></div>` : ''}`;
     },
     lootwho() {
       return `${X}<h2>${nm(s.n)}</h2><p class="dim">Loot received</p>` + loot.filter(l => l[3] === s.n).map(l => `<div class="li"><span style="color:${QC[l[2]]}">${l[1]}</span><br><span class="dim">${l[0]} &middot; ${l[4]} &middot; ${l[5]} &middot; ${l[6]}</span></div>`).join('');
@@ -1751,6 +1861,51 @@ function side() {
 // A team's role targets and minimum gear, set by its leader and counted against Active members only.
 // A craft request names an item from the guild's known recipes. Typing finds it, as does a shift-clicked item link
 // in the game, and the recipe and its crafters show before posting.
+// Small popups that need a reason or a short list before they can be saved: extending or declining a trial,
+// editing a loot award, asking the bank for items, and linking a bank withdrawal to a request.
+const popOk = () => { const p = S.pop, w = (p.why || '').trim();
+  return p.k === 'award' ? !!w && p.to !== p.from : p.k === 'breq' ? p.items.length > 0 && p.items.every(x => +x[1] > 0) : p.k === 'blink' ? p.pick.length > 0 : !!w; };
+function popForm() {
+  const p = S.pop, ok = popOk();
+  const head = t => `<div class="dlg pop"><div class="dlgh">${t}<button class="icon" data-act="popx" title="Close &middot; nothing saved">&#10005;</button></div><div class="dlgb">`;
+  const foot = (l, cls, why) => `</div><div class="dlgf"><button class="btn" data-act="popx">Cancel</button><button class="btn ${cls || ''}" data-act="popok" ${ok ? '' : `disabled title="${why}"`}>${l}</button></div></div>`;
+  const why = ph => `<textarea data-pop="why" placeholder="${ph}">${p.why}</textarea>`;
+  if (p.k === 'text') { const t = trialOf(p.n);
+    return head('Extend trial') + panel(nm(p.n), kvl('Review now', t.review + 'd') + `<div class="lr"><span class="dim">Extend by</span><select data-popc="len">${Object.keys(TEXT).map(o => `<option ${p.len === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>` + kvl('New review', (t.review + TEXT[p.len]) + 'd'))
+      + panel('Reason', why('Reason &middot; required &middot; guild log')) + foot('Extend', '', 'Reason first'); }
+  if (p.k === 'tdec') { const t = trialOf(p.n);
+    return head('Decline trial') + panel(nm(p.n), kvl('Since', t.since) + kvl('Sponsor', t.sponsor ? nm(t.sponsor) : '<span class="dim">None</span>') + kvl('After', 'Stay or leave &middot; their choice'))
+      + panel('Reason', why(`Reason &middot; required &middot; for ${p.n}`) + `<label class="pchk"><span class="cb ${p.tell ? 'on' : ''}" data-act="poptell"></span><span data-act="poptell">Whisper reason to ${p.n}</span></label>${p.tell ? '' : `<p class="gold">Tell ${p.n} in person</p>`}`)
+      + foot('Decline trial', 'neg', 'Reason first'); }
+  if (p.k === 'award') { const l = loot.find(x => lkey(x) === p.i), who = [...new Set(rollsOf(l).filter(r => r[1] !== 'Pass').map(r => r[0]).concat(members.map(m => m.n)))];
+    return head('Edit award') + panel('Item', `<div class="lr"><span>${it(l[1], l[2], l[4] + ' &middot; ' + l[5])}</span><span class="dim">${l[0]}</span></div>` + kvl('Awarded to', nm(p.from)))
+      + panel('Change to', `<select data-popc="to" style="width:100%">${who.map(n => `<option ${p.to === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`)
+      + panel('Reason', why('Reason &middot; required &middot; loot log')) + foot('Save', '', p.to === p.from ? 'Pick a new winner' : 'Reason first'); }
+  if (p.k === 'breq') { const left = bank.filter(b => b[1] && !p.items.some(x => x[0] === b[0]));
+    return head('Bank request') + panel('Items', p.items.map((x, i) => { const b = bank.find(y => y[0] === x[0]);
+        return `<div class="lr"><span>${it(x[0], BQ[x[0]] || 'common', '')}</span><span><input type="number" min="1" max="${b[1]}" value="${x[1]}" data-popq="${i}" style="width:60px"> <span class="dim">of ${b[1]}</span> <button class="btn sm pm" data-act="bqrm" data-arg="${i}" title="Remove">&minus;</button></span></div>`; }).join('')
+        + (left.length ? `<select data-popadd="1" class="ph" style="width:100%;margin-top:6px"><option value="" selected disabled>Add item...</option>${left.map(b => `<option>${b[0]}</option>`).join('')}</select>` : ''))
+      + panel('Note', `<textarea data-pop="note" placeholder="Note &middot; what for, by when">${p.note}</textarea>`) + `<p class="dim">Officers review &middot; withdrawn at the vault</p>` + foot('Post', '', 'Item first'); }
+  const q = BREQ.find(x => x.id === p.id), mine = BLOG.filter(x => x.kind === 'Withdrawal' && !x.req && x.who === S.who);
+  return head(`Link withdrawal &middot; #${q.id}`) + panel('Request', kvl('From', nm(q.who)) + kvl('Items', q.items.map(x => `${it(x[0], BQ[x[0]] || 'common', '')} &times;${x[1]}`).join('<br>')))
+    + panel('Unlinked withdrawals &middot; mine', mine.map(x => `<label class="pchk lr"><span><span class="cb ${p.pick.includes(x.id) ? 'on' : ''}" data-act="poppick" data-arg="${x.id}"></span> ${x.item === 'Gold' ? 'Gold' : it(x.item, BQ[x.item] || 'common', '')} &times;${x.item === 'Gold' ? x.n + 'g' : x.n}</span><span class="dim">${x.d}</span></label>`).join('') || '<p class="dim">None</p>')
+    + foot('Link', '', 'Pick a withdrawal');
+}
+function popSave() {
+  const p = S.pop, why = (p.why || '').trim();
+  if (p.k === 'text') { const t = trialOf(p.n); t.review += TEXT[p.len]; t.hist.push({v:`${p.len} &middot; ${S.who} &middot; Dec 5`, why});
+    GL.unshift(['Dec 5', 'rank', `${p.n} &middot; trial extended ${p.len} &middot; "${why}" &middot; by ${S.who}`]); }
+  else if (p.k === 'tdec') { const t = trialOf(p.n); t.st = 'Declined'; t.dec = {by:S.who, why, told:p.tell};
+    GL.unshift(['Dec 5', 'rank', `${p.n} &middot; trial declined &middot; "${why}" &middot; by ${S.who}`]); if (p.tell) S.toast = `/w ${p.n} &middot; reason sent`; }
+  else if (p.k === 'award') { const l = loot.find(x => lkey(x) === p.i), tm = TEAMS.find(t => t.nights.some(n => n.raid === l[5]));
+    (AED[p.i] = AED[p.i] || []).push({from:l[3], to:p.to, why, by:S.who, d:'Dec 5'});
+    const txt = `${l[1]} &middot; award ${l[3]} &rarr; ${p.to} &middot; "${why}" &middot; by ${S.who}`; l[3] = p.to;
+    if (tm) logAdd(tm.n, 'loot', txt); else GL.unshift(['Dec 5', 'loot', txt]); }
+  else if (p.k === 'breq') { BREQ.unshift({id:++BRSEQ, who:S.who, items:p.items.map(x => [x[0], +x[1]]), note:p.note.trim(), when:'Dec 5', st:'Pending'}); S.bkv = 'Contents'; S.bqf = 'Open'; }
+  else { const q = BREQ.find(x => x.id === p.id); BLOG.filter(x => p.pick.includes(x.id)).forEach(x => x.req = q.id); q.st = 'Completed';
+    GL.unshift(['Dec 5', 'bank', `Request #${q.id} &middot; ${q.who} &middot; withdrawal linked &middot; by ${S.who}`]); }
+  S.pending++;
+}
 function creqForm() {
   const f = S.crf, q = f.q.trim().toLowerCase(), hits = q ? recipes.filter(r => r[0].toLowerCase().includes(q)) : recipes, r = f.item && recipeOf(f.item);
   return `<div class="dlg crq"><div class="dlgh">Craft request<button class="icon" data-act="crx" title="Close &middot; nothing posted">&#10005;</button></div><div class="dlgb">`
@@ -1899,14 +2054,15 @@ function guildSetup() {
 // Every popup window drags by its title bar, like the game's own frames. Each kind of popup remembers where it was
 // left, so closing and reopening it finds it in the same spot.
 const DLGPOS = {};
-const dlgKey = () => S.setup != null ? 'setup' : S.gsetup != null ? 'gsetup' : S.rec ? 'rec' : S.crf ? 'crf' : S.tnew ? 'tnew' : S.tset ? 'tset' : '';
+const dlgKey = () => S.pop ? 'pop-' + S.pop.k : S.setup != null ? 'setup' : S.gsetup != null ? 'gsetup' : S.rec ? 'rec' : S.crf ? 'crf' : S.tnew ? 'tnew' : S.tset ? 'tset' : '';
 function modal() {
   modalBody(); const d = $('#modal .dlg'), p = DLGPOS[dlgKey()];
   if (d && p) { d.style.position = 'absolute'; d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; }
 }
 function modalBody() {
   const el = $('#modal'), st = S.setup;
-  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew || S.gsetup != null || !!S.rec || !!S.crf);
+  el.classList.toggle('open', st != null || !!S.tset || !!S.tnew || S.gsetup != null || !!S.rec || !!S.crf || !!S.pop);
+  if (S.pop && st == null) { el.innerHTML = popForm(); return; }
   if (S.rec && st == null) { el.innerHTML = recForm(); return; }
   if (S.crf && st == null) { el.innerHTML = creqForm(); return; }
   if (S.gsetup != null && st == null) { el.innerHTML = guildSetup(); return; }
@@ -1957,11 +2113,16 @@ function applyLook() {
     w.style.setProperty(v, a < 1 ? rgba(c, v === '--frame' ? a : a * a * 0.5) : ''); $('#modal').style.setProperty(v, a < 1 ? c : ''); });
   b.classList.toggle('seethru', a < 1);
 }
+// The day the Calendar drawer is about: the picked day, or the day of the event, absence or form it shows.
+function calSel() {
+  const s = S.side; if (!s) return null;
+  return s.k === 'day' || s.k === 'away' ? s.d : s.k === 'event' ? (evById(s.id) || {}).d : s.k === 'newev' ? +S.nf.d : s.k === 'awayf' ? S.af.from : null;
+}
 function render() {
   applyLook(); $('#tip').style.display = 'none';
-  if (S.page === 'Calendar' && !S.side && !S.fold) S.side = {k:'event', id:nextRaid(), auto:true};
+  // The Calendar opens with its drawer shut. Picking a day or an event opens it.
   const f = $('#fold');
-  f.style.display = S.page === 'Calendar' ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;<span class="vl">Details</span>' : '&rsaquo;'; f.title = S.fold ? 'Show panel' : 'Hide panel';
+  f.style.display = S.page === 'Calendar' && S.side ? '' : 'none'; f.innerHTML = S.fold ? '&lsaquo;<span class="vl">Details</span>' : '&rsaquo;'; f.title = S.fold ? 'Show panel' : 'Hide panel';
   nav(); toolbar(); main(); side(); sync(); pins(); modal();
 }
 // In the mockup the raid's answers arrive about a second apart, the way rolls trickle in during a real raid, and the
@@ -2008,7 +2169,7 @@ document.addEventListener('click', ev => {
   else if (a === 'gkickno') S.gkick = null;
   else if (a === 'gkickyes') { leaveGuild(v, 'removed by ' + S.who); S.gkick = null; S.side = null; }
   else if (a === 'away') { S.side = {k:'away', d:+v}; S.fold = false; }
-  else if (a === 'awayf') { S.page = 'Calendar'; S.cm = {y:2026, m:11}; S.side = {k:'awayf'}; S.fold = false; S.af.err = null; }
+  else if (a === 'awayf') { S.page = 'Calendar'; S.cm = {y:2026, m:11}; S.side = {k:'awayf'}; S.fold = false; S.af.err = null; if (v) S.af.from = S.af.to = +v; }
   else if (a === 'afday') { const i = +v, f = S.af; f.days = f.days.includes(i) ? f.days.filter(x => x !== i) : f.days.concat(i).sort(); }
   else if (a === 'afsave') { const f = S.af;
     if (f.rep !== 'None' && !f.days.length) { f.err = 'Pick a weekday'; side(); return; }
@@ -2051,12 +2212,12 @@ document.addEventListener('click', ev => {
     if (shut && el && animMs()) { el.classList.add('dr-out'); setTimeout(() => { PREF.dr[v] = true; render(); }, animMs()); return; }
     PREF.dr[v] = shut; S.drIn = shut ? null : v; render(); S.drIn = null; return; }
   else if (a === 'coll') { S.coll[v] = !S.coll[v]; main(); side(); return; }
-  else if (a === 'day') { S.side = {k:'day', d:+v}; S.fold = false; }
+  else if (a === 'day') { S.side = S.side && S.side.k === 'day' && S.side.d === +v ? null : {k:'day', d:+v}; S.fold = false; }
   else if (a === 'pick') { const e = evById(S.side.id);
     if (!e.team) { e.sign = e.sign.filter(n => n !== S.who); e.no = e.no.filter(n => n !== S.who); (v === 'Going' ? e.sign : e.no).push(S.who); S.pending++; }
     else if (v === 'Going') { S.form.type = null; if (S.ans[e.id]) { delete S.ans[e.id]; S.pending++; } }
     else S.form = {id:e.id, d:e.d, type:v, to:e.d, reason:S.ans[e.id] ? S.ans[e.id].note : ''}; }
-  else if (a === 'newev') { S.side = {k:'newev'}; S.fold = false; S.nf = {name:'', d:TODAY + 1, time:'8:00 PM', size:'No limit', team:'', note:'', err:''}; }
+  else if (a === 'newev') { S.side = {k:'newev'}; S.fold = false; S.nf = {name:'', d:v ? +v : TODAY + 1, time:'8:00 PM', size:'No limit', team:'', note:'', err:''}; }
   else if (a === 'nfteam') S.nf.team = v;
   else if (a === 'setup') S.setup = 0;
   else if (a === 'snext') S.setup++;
@@ -2064,6 +2225,26 @@ document.addEventListener('click', ev => {
   else if (a === 'sdone') S.setup = null;
   else if (a === 'setcat') S.setcat = v;
   else if (a === 'osel') S.osel = v;
+  else if (a === 'ogo') { const [pg, sd] = v.split('|'); S.page = pg; S.q = ''; S.side = sd ? {k:sd} : null; if (pg === 'Calendar') S.cm = {y:2026, m:11}; if (pg === 'Bank') S.bkv = 'Contents'; }
+  else if (a === 'cset') S.cset = !S.cset;
+  else if (a === 'trok' || a === 'trstay') { const m = byName(v); m.r = a === 'trok' ? 'Raider' : 'Member'; delete TRIAL[v];
+    GL.unshift(['Dec 5', 'rank', `${v} &middot; ${a === 'trok' ? 'trial passed &middot; Raider' : 'stays after declined trial &middot; Member'} &middot; by ${S.who}`]); S.pending++; }
+  else if (a === 'popopen') { const i = v.indexOf('|'), k = v.slice(0, i), x = v.slice(i + 1);
+    S.pop = k === 'text' ? {k, n:x, len:'2 weeks', why:''} : k === 'tdec' ? {k, n:x, why:'', tell:true}
+      : k === 'award' ? (l => ({k, i:x, from:l[3], to:l[3], why:''}))(loot.find(y => lkey(y) === x))
+      : k === 'breq' ? {k, items:x ? [[x, 1]] : [], note:''} : {k, id:+x, pick:[]}; }
+  else if (a === 'popx') S.pop = null;
+  else if (a === 'popok') { if (!popOk()) return; popSave(); S.pop = null; }
+  else if (a === 'poptell') S.pop.tell = !S.pop.tell;
+  else if (a === 'poppick') { const pk = S.pop.pick, id = +v; S.pop.pick = pk.includes(id) ? pk.filter(x => x !== id) : pk.concat(id); }
+  else if (a === 'bqrm') S.pop.items.splice(+v, 1);
+  else if (a === 'bqok' || a === 'bqno') { const q = BREQ.find(x => x.id === +v); q.st = a === 'bqok' ? 'Approved' : 'Declined'; q.by = S.who;
+    GL.unshift(['Dec 5', 'bank', `Request #${q.id} &middot; ${q.who} &middot; ${q.st.toLowerCase()} &middot; by ${S.who}`]); S.pending++; }
+  else if (a === 'bqcx') BREQ.find(x => x.id === +v).st = 'Cancelled';
+  else if (a === 'bqwd') { const q = BREQ.find(x => x.id === +v);
+    q.items.forEach(([n, c]) => { const b = bank.find(x => x[0] === n); if (b) b[1] = Math.max(0, b[1] - c); BLOG.push({id:++BLSEQ, d:'Dec 5', who:S.who, kind:'Withdrawal', item:n, n:c, tab:b ? b[3] : '', req:q.id}); });
+    q.st = 'Completed'; S.pending++; }
+  else if (a === 'gridt') PREF.grid = !PREF.grid;
   else if (a === 'lsel') S.ls.cur = +v;
   else if (a === 'lann') { S.ls.ann[S.ls.cur] = 1; S.ls.my = null; S.ls.seen[S.ls.cur] = 2; delete S.ls.hide[S.ls.cur]; }
   else if (a === 'lhide') S.ls.hide[S.ls.cur] = 1;
@@ -2074,7 +2255,7 @@ document.addEventListener('click', ev => {
     // The award keeps every answer with it, so the Loot page can show who rolled what on this drop.
     if (loot[0][0] === 'Dec 5' && loot[0][1] === x[0]) ROLLS[lkey(loot[0])] = got.map(r => r[1] === 'Pass' ? [r[0], 'Pass'] : r.slice(0, 4));
     S.pending++; }
-  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal'});
+  else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', bankWin:true, grid:true, gridSize:40});
     delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
@@ -2163,7 +2344,7 @@ document.addEventListener('click', ev => {
   else if (a === 'recno' || a === 'recinv') { const r = REC.find(x => x.id === +v); REC.splice(REC.indexOf(r), 1);
     if (a === 'recno') GL.unshift(['Dec 5', 'guild', `${r.first} ${r.last} &middot; recommendation by ${r.by} declined &middot; by ${S.who}`]);
     else { const n = r.first; members.push({n, c:r.c, r:'Trial', l:r.l, il:r.l === 60 ? 58 : Math.max(5, r.l - 5), p:[r.p1, r.p2].filter(x => r.craft && x !== 'N/A').join(', '), t:[], at:0, d:null, g:0, on:0, last:'Just invited', jd:'Dec 5, 2026'});
-      LASTN[n] = r.last; INVBY[n] = r.by; INVVIA[n] = S.who; ROLE[n] = RK[specRole(r.spec)];
+      LASTN[n] = r.last; INVBY[n] = r.by; INVVIA[n] = S.who; ROLE[n] = RK[specRole(r.spec)]; TRIAL[n] = {since:'Dec 5', sponsor:r.by, fill:0, groups:0, chat:'0/0', review:30, hist:[], st:'Open'};
       GL.unshift(['Dec 5', 'guild', `${n} ${r.last} &middot; joined as trial &middot; invited by ${r.by} &middot; sent by ${S.who}`]);
       MEMLOG.push({d:'Dec 5, 2026', n, c:r.c, kind:'Joined', by:r.by, note:`As trial &middot; recommended &middot; sent by ${S.who}`}); }
     S.pending++; }
@@ -2228,6 +2409,9 @@ document.addEventListener('input', ev => {
   if (tg.dataset.cch) { S.cch[+tg.dataset.cch] = tg.value; return; }
   if (tg.dataset.crn) { S.crf.note = tg.value; return; }
   if (tg.dataset.rec) { S.rec[tg.dataset.rec] = tg.value; return; }
+  // Typing a reason or a count turns the popup's save button on without redrawing the box being typed in.
+  if (tg.dataset.pop || tg.dataset.popq) { if (tg.dataset.pop) S.pop[tg.dataset.pop] = tg.value; else S.pop.items[+tg.dataset.popq][1] = Math.max(0, Math.round(+tg.value) || 0);
+    const b = $('#modal [data-act="popok"]'); if (b) { b.disabled = !popOk(); b.title = b.disabled ? 'Reason first' : ''; } return; }
   if (tg.dataset.pinop || tg.dataset.pinopn) { setPinOp(tg, false); return; }
   if (tg.dataset.gi) { S.ovEd[tg.dataset.gi] = tg.value; fitTa(tg); return; }
   if (tg.dataset.crq) { S.crf.q = tg.value; modal(); const i = $('#modal [data-crq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
@@ -2322,6 +2506,10 @@ document.addEventListener('change', ev => {
   if (t.dataset.dtag) { S.dnew = t.value.trim(); return; }
   if (t.dataset.os) { const n = t.dataset.os; OSR[n] = t.value; if (n !== S.who) GL.unshift(['Dec 5', 'rank', `${n} &middot; off spec ${t.value} &middot; by ${S.who}`]); S.pending++; render(); return; }
   if (t.dataset.crm) { S.crf.mats = t.value; modal(); return; }
+  if (t.dataset.popc) { S.pop[t.dataset.popc] = t.value; modal(); return; }
+  if (t.dataset.popadd) { S.pop.items.push([t.value, 1]); modal(); return; }
+  if (t.dataset.popq) { const b = bank.find(y => y[0] === S.pop.items[+t.dataset.popq][0]); S.pop.items[+t.dataset.popq][1] = Math.max(1, Math.min(b[1], Math.round(+t.value) || 1)); modal(); return; }
+  if (t.dataset.gsz) { PREF.gridSize = Math.max(10, Math.min(100, Math.round(+t.value) || 40)); main(); return; }
   // Picking a class swaps the spec list to that class's specs, so the form redraws.
   // A changed mark is logged where the night's other changes go: the team's log, or the guild log for guild events.
   if (t.dataset.mark) { const [id, n] = t.dataset.mark.split('|'), e = evById(id); MARK[t.dataset.mark] = t.value; if (t.value === 'Known Out') APPR[t.dataset.mark] = 'approved';
