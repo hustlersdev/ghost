@@ -172,7 +172,9 @@ time that character logs in with GHOST, with its class, level and professions, b
 character that is logged in and remembers the rest in its account-wide saved data. The Profile category lists
 those characters in a table that fills the wide column from the top, with the Discord name and the times the
 player has marked themselves away in a narrow column beside it. Each row of the table has a tick in its Main
-column for the character that is the player's main, then its name, class, level, roles and professions. The roles
+column for the character that is the player's main, then its name with its professions underneath, its class and
+level, its roles and its spec. The spec is the character's main spec, chosen from its class's specs, and the
+main spec loot rules use it. The roles
 are the ones the player is willing to play on that character. A class with only one role, such as a rogue or a
 mage, shows it fixed, and a class with several, such as a druid, paladin, warrior, priest or shaman, has a dropdown
 of checkboxes, so a druid can be down for healing and damage but not tanking. Every character keeps at least one

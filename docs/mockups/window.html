@@ -229,7 +229,7 @@ button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 /* Option panels flow down two columns like the game's Interface options, so short panels leave no gaps. */
 .sgrid{columns:2;column-gap:10px;padding:10px 12px}
 .pfg{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:10px;padding:10px 12px;align-items:start}.pfg>div>*{margin:0 0 10px}
-.ctab{width:100%}.ctab td{vertical-align:middle}.ctab td:last-child{white-space:normal}.pfg>div:last-child input,.pfg>div:last-child select{width:120px!important;max-width:120px}.ctab .cb.rad{border-radius:50%;cursor:pointer}.msel{position:relative;display:inline-block}.msb{width:156px;justify-content:space-between;overflow:hidden;white-space:nowrap}
+.ctab{width:100%}.ctab td{vertical-align:middle}.ctab td:nth-child(2){white-space:normal}.cpr{font-size:calc(12px * var(--ts));line-height:1.2}.pfg>div:last-child input,.pfg>div:last-child select{width:120px!important;max-width:120px}.ctab .cb.rad{border-radius:50%;cursor:pointer}.msel{position:relative;display:inline-block}.csp{width:100px}.ctab th,.ctab td{padding-left:6px;padding-right:6px}.msb{width:128px;justify-content:space-between;overflow:hidden;white-space:nowrap}
 .mopts{position:absolute;z-index:20;left:0;top:100%;margin-top:2px;min-width:120px;padding:4px 8px;background:#15120d;border:1px solid #000;box-shadow:0 0 0 1px var(--metal),0 4px 10px rgba(0,0,0,.6)}.mopts .pchk{display:flex;margin:3px 0;white-space:nowrap}.sgrid>*{break-inside:avoid;margin:0 0 10px}
 .panel{background:rgba(0,0,0,.25);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
 .panel .gh{padding:4px 10px;font-size:calc(13.5px * var(--ts));color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-bottom:1px solid #000}
@@ -602,7 +602,7 @@ const TEAMS = [
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
-  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, dnew:null, dwait:false,
+  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, cspec:{Vexie:'Frost', Vexmoon:'Restoration', Brakkadin:'Protection'}, dnew:null, dwait:false,
   af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
   away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:89, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
     {id:3, who:'Oddleif', from:18, to:20, rep:'None', days:[], note:'Moving house', vis:'Officers'}, {id:4, who:'Grusk', from:22, to:27, rep:'None', days:[], note:'Holidays', vis:'Guild'}], gsetup:null, eui:false, cch:['HustlersLFM'], pv:{},
@@ -1385,16 +1385,20 @@ const pmain = () => S.pmain[S.who] || S.who;
 // several gets a dropdown of checkboxes, so a druid can be down for healing and damage but not tanking.
 const CROLE = {Warrior:['Tank','Damage'], Paladin:['Tank','Healer','Damage'], Druid:['Tank','Healer','Damage'], Priest:['Healer','Damage'], Shaman:['Healer','Damage'], Rogue:['Damage'], Mage:['Damage'], Hunter:['Damage'], Warlock:['Damage']};
 const cinfo = n => byName(n) ? {c:byName(n).c, l:byName(n).l, p:byName(n).p} : ALTI[n];
+// The spec is each character's main spec, which the main spec loot rules use.
+const cspec = n => S.cspec[n] || (n === S.who && SPECS[cinfo(n).c].includes(PREF.spec) ? PREF.spec : SPECS[cinfo(n).c][0]);
 const croles = n => S.croles[n] || (n === S.who && CROLE[cinfo(n).c].includes(PREF.role) ? [PREF.role] : [CROLE[cinfo(n).c][0]]);
 // The table can show in the Profile and in the setup dialog at once, so the open dropdown is tracked per place.
 function charTable(ctx) {
   const rsel = n => { const all = CROLE[cinfo(n).c], on = croles(n);
     if (all.length === 1) return `<span class="dim">${all[0]}</span>`;
-    return `<span class="msel"><button class="btn sm msb" data-act="crolo" data-arg="${ctx}:${n}" title="Roles on ${n}">${on.join(' &middot; ') || 'None'} &#9662;</button>`
+    return `<span class="msel"><button class="btn sm msb" data-act="crolo" data-arg="${ctx}:${n}" title="${on.join(', ')}">${on.map(r => ({Tank:'Tank', Healer:'Heal', Damage:'DPS'})[r]).join(' &middot; ')} &#9662;</button>`
       + (S.crolo === ctx + ':' + n ? `<span class="mopts">${all.map(r => `<label class="pchk" data-act="crole" data-arg="${n}|${r}"><span class="cb ${on.includes(r) ? 'on' : ''}"></span>${r}</label>`).join('')}</span>` : '') + `</span>`; };
-  return `<table class="prev ctab"><tr><th title="Alts count toward the main">Main</th><th>Name</th><th>Class</th><th class="n">Level</th><th>Roles</th><th>Professions</th></tr>`
+  // Professions sit under each name and the level beside the class, which keeps the table narrow enough for the
+  // roles and spec dropdowns.
+  return `<table class="prev ctab"><tr><th title="Alts count toward the main">Main</th><th>Character</th><th>Class</th><th>Roles</th><th title="Main spec &middot; loot rules">Spec</th></tr>`
     + chars().map(n => { const c = cinfo(n);
-      return `<tr><td><span class="cb rad ${n === pmain() ? 'on' : ''}" data-act="cmain" data-arg="${n}" title="${n === pmain() ? 'Main' : 'Make main'}"></span></td><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}</td><td>${c.c}</td><td class="n">${c.l}</td><td>${rsel(n)}</td><td class="dim">${c.p}</td></tr>`; }).join('')
+      return `<tr><td><span class="cb rad ${n === pmain() ? 'on' : ''}" data-act="cmain" data-arg="${n}" title="${n === pmain() ? 'Main' : 'Make main'}"></span></td><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}<div class="dim cpr">${c.p}</div></td><td>${c.c} <span class="dim">${c.l}</span></td><td>${rsel(n)}</td><td><select class="csp" data-cspec="${n}">${SPECS[c.c].map(x => `<option ${cspec(n) === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`; }).join('')
     + `</table>`;
 }
 const mainSel = () => chars().length > 1 ? row('Main', `<select data-pmain="1">${chars().map(n => `<option ${pmain() === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`, 'Alts count toward the main') : '';
@@ -2433,7 +2437,7 @@ function modalBody() {
       + euiLock(row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`, euiOn() ? 'Set by EllesmereUI' : ''))),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button'))
       + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening')),
-    () => panel('Summary', row('Main', `${pmain()} &middot; ${croles(pmain()).join(', ')}`) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
+    () => panel('Summary', row('Main', `${pmain()} &middot; ${cspec(pmain())} &middot; ${croles(pmain()).join(', ')}`) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
       + row('Start page', PREF.start) + row('Shared', shared.length ? shared.join(', ') : '<span class="dim">Nothing</span>') + row('Location', PREF.loc ? 'Guild maps' : '<span class="dim">Off</span>') + row('Style', PREF.theme)
       + row('Reminders', PREF.remind === 'Off' ? '<span class="dim">Off</span>' : PREF.remind + (PREF.dm && PREF.discord !== 'Nobody' ? ' &middot; game and Discord' : ' &middot; game'))
       + (nx ? row('Next raid', `${nx.raid} &middot; ${dname(nx.d)} ${nx.time} &middot; <span class="good">Going</span>`) : '')),
@@ -2963,6 +2967,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.rec) { S.rec[t.dataset.rec] = t.value; S.rec.err = null; if (t.dataset.rec === 'c') S.rec.spec = SPECS[t.value][0]; if (['c','p1','p2'].includes(t.dataset.rec)) render(); return; }
   if (t.dataset.nick) { const n = t.dataset.nick; if (t.value.trim()) NICK[n] = t.value.trim(); else delete NICK[n]; GL.unshift(['Dec 5', 'rank', `${n} &middot; nickname ${t.value.trim() || 'cleared'} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.pmain) { S.pmain[S.who] = t.value; render(); return; }
+  if (t.dataset.cspec) { S.cspec[t.dataset.cspec] = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }
   if (t.dataset.orh) { const o = S.oroles[+t.dataset.orh]; o.h = t.value; GL.unshift(['Dec 5', 'rank', `${o.n} &middot; ${t.value} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.sel === 'lr' && S.gsetup != null) { S.lr = t.value; return; }
