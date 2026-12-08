@@ -503,6 +503,8 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .wfix{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 10px;align-items:start}
 .wopts{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 10px;align-items:start}
 .navsp{flex:1}
+.otab.dis{opacity:.4;cursor:default;filter:grayscale(1)}.otab.dis:hover{color:var(--gold)}
+.recg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;padding:12px;align-items:start}.recg .crq{margin:0}
 </style>
 </head>
 <body>
@@ -1381,9 +1383,11 @@ function main() {
         `<tr><td>${it(b[0], BQ[b[0]] || 'common', b[2] + ' &middot; tab ' + b[3])}</td><td class="n">${b[1]}</td><td class="dim">${b[2]}</td><td class="dim">${b[3]}</td></tr>`).join('') + `</table>`;
     },
     Officers() {
-      const cats = ['Guild log','Trials','Recruitment','Applicants'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
-      const cnt = {'Guild log':glog().length, Trials:1, Applicants:2}, tip = {'Guild log':'Every team log and guild event', Trials:'Review in 16d', Recruitment:'Next post in 18m', Applicants:'2 waiting'};
-      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}</div>`;
+      // Applicants waits for a later looking-for-guild tool that reaches players outside the guild, so its tab is
+      // shown greyed out and does nothing yet.
+      const cats = ['Guild log','Trials','Recruitment','Recommended'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
+      const cnt = {'Guild log':glog().length, Trials:1, Recommended:REC.length}, tip = {'Guild log':'Every team log and guild event', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
+      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}<button class="otab dis" disabled title="Later &middot; looking-for-guild tool">Applicants</button></div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       const B = {
         // The guild log joins every team's audit log with guild-wide events into one list, newest first.
@@ -1403,8 +1407,15 @@ function main() {
           + panel('Welcome', ck('welcome', 'Welcome message', 'Sent when a new member joins') + sel('welcomeIn', ['Guild chat','Whisper'], 'Send in')
             + `<textarea data-wm="1" style="min-height:62px;margin-top:6px" title="{name} &middot; {guild}">${S.welcomeMsg}</textarea><p class="dim">{name} &middot; {guild}</p>`)
           + panel('Alerts', ck('trialAlert', 'Trial review alerts')) + `</div>`,
-        'Applicants': () => `<div class="pad" style="padding-top:10px">` + [['lowkeyluna','Lunara','Priest',60,'Dec 4','Looking for a Tue/Thu team'],['stonejaw','Stonejaw','Warrior',54,'Dec 2','']].map(x =>
-            `<div class="lr"><span><b style="color:#fff">@${x[0]}</b> <span style="color:${CC[x[2]]}">${x[1]}</span> <span class="dim">&middot; ${x[2]} ${x[3]} &middot; ${x[4]}${x[5] ? ' &middot; "' + x[5] + '"' : ''}</span></span><span class="row2" style="margin:0"><button class="btn sm">Invite as trial</button><button class="btn sm">Decline</button></span></div>`).join('') + `</div>`,
+        // Each recommendation is a card: the character's name in the header, then labelled lines, then the buttons.
+        'Recommended': () => { const kv = (k, v) => `<div class="lr"><span class="dim">${k}</span><span>${v}</span></div>`;
+          return REC.length ? `<div class="recg">` + REC.map(r => `<div class="crq"><div class="crh"><span class="cri" style="color:${CC[r.c]}">${r.first} ${r.last}</span><span class="dim" style="margin-left:auto">${r.when}</span></div><div class="crb">`
+            + kv('Character', `${r.l} ${r.spec} <span style="color:${CC[r.c]}">${r.c}</span>`)
+            + kv('Interested in', [r.raid && 'Raiding', r.pvp && 'PvP', r.craft && 'Crafting'].filter(Boolean).join(' &middot; ') || '<span class="dim">Not given</span>')
+            + (r.craft ? kv('Professions', [r.p1, r.p2].filter(x => x !== 'N/A').join(' &middot; ') || '<span class="dim">N/A</span>') : '')
+            + kv('Recommended by', nm(r.by))
+            + `<div class="row2 cra"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite as trial</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></div></div></div>`).join('') + `</div>`
+            : '<p class="dim pad">No recommendations</p>'; },
       };
       return `<div class="ofp">${tabs}<div class="tmain tcol">${c === 'Guild log' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },

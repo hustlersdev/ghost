@@ -155,7 +155,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
-| Officers | Hidden from members | Guild log, trials, recruitment message, applicants |
+| Officers | Hidden from members | Guild log, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
 window the way a page does, with its
@@ -704,9 +704,15 @@ names its reservers above their rolls, so the loot master knows who may roll bef
 The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
 team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
 deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
-The page's other sections hold trials, the recruitment message and applicants who came in through Discord. The
+The page's other sections hold trials, the recruitment message and the recruits members have recommended. The
 four are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
-have something waiting. The tabs are a shade lighter than the page behind them so they read as tabs.
+have something waiting. Recommended shows each recommendation as a card with the character's full name in its
+header, then labelled lines for level, spec and class, what they are interested in, their professions and who
+recommended them, with Invite as trial and Decline at the bottom, the same actions as the Roster's section.
+
+A fifth tab, Applicants, is shown greyed out and does nothing yet. It waits for a later looking-for-guild tool that
+would let unguilded players, or players in other guilds, find the guild and apply, which version one does not
+include. The tabs are a shade lighter than the page behind them so they read as tabs.
 
 The recruitment message lives on the Officers page beside the trial list. An officer can post the message to
 Trade, Looking for group, General and any number of custom channels the guild uses, added or removed with plus
