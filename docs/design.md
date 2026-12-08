@@ -939,6 +939,13 @@ way loot addons such as Gargul announce traded items, so the whole group can see
 refund go through. The host's GHOST watches its own trade window to see them, and these announcements go out
 whether or not the lobby itself was announced. The host's own stake is announced too, as a stake with no trade.
 
+The host has to fund their own stake from their own gold, never from what the other players have traded in.
+GHOST works out the host's own gold as everything the host carries less the gold other players have traded in to
+the lobby, and announces in group chat whenever that falls short. It checks when the lobby opens, against the
+minimum buy-in or the 1v1 bet, when the host buys in, calls or raises, and again when the host starts the game, in
+case the host has spent gold since buying in. A stake the host cannot cover is not taken, and the game does not
+start until it is covered, so the group knows before anyone rolls.
+
 The host runs the lobby. Locking it stops new players joining, while anyone can still watch, and is announced in
 chat. The host can remove a player before the game starts, which is announced too, and a player removed after
 buying in is listed as owed their gold back until the host marks it returned. The host can also close the lobby,
