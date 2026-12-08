@@ -665,7 +665,12 @@ requester, the crafter, or to be discussed) and can carry a short note, such as 
 A crafter who knows the recipe claims an open request, which tells the requester who has it, and can drop it
 back to open. When the item has been handed over, the crafter marks it Crafted, and the requester confirms with
 Received. The requester can cancel a request nobody has claimed. Every step goes into the guild log. The column's
-filter shows requests still moving, the player's own, the ones the player can craft right now, or finished ones.
+filter shows requests still moving, the player's own, the ones the player can craft right now, or completed ones.
+
+Each request is its own small card, so one is never mistaken for the next. A header bar carries the request's
+number, such as #104, and the item link; under it are labelled lines for its status, who asked and when, the
+crafter (or how many members can craft it while it is open), the materials and the note, with the buttons that
+apply at the bottom right.
 
 Each confirmed craft earns the crafter a point. The column lists the top crafters, and a member's panel on the
 Roster shows their count. Only the requester's Received counts, so a crafter cannot score their own work. A
