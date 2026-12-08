@@ -306,6 +306,7 @@ main.fill td{height:32px;padding-top:0;padding-bottom:0}main.fill th{height:29px
 .trow.on{background:linear-gradient(90deg,rgba(236,196,64,.2),rgba(236,196,64,.04) 85%)!important}
 .tlist{padding:0!important}
 .tlist.narrow{width:185px}
+.tlist.setl{width:130px}
 .tile{flex-direction:row-reverse!important;justify-content:space-between!important;align-items:baseline!important;padding:3px 2px!important;background:none!important;border:0!important;border-bottom:1px solid rgba(255,255,255,.06)!important;box-shadow:none!important}
 .tile b{font-size:calc(15px * var(--ts))!important}.tile span{color:var(--dim)!important}
 .tiles{gap:0 14px!important}aside .tiles{grid-template-columns:1fr!important;margin:8px 0 4px!important}.tile span{white-space:nowrap}
@@ -2206,8 +2207,8 @@ function main() {
               + kvl('Discord', 'Bot &middot; companion on an officer PC') + kvl('Files', 'Read at login &middot; written at logout or /reload') + kvl('Status', '<span class="good">Up to date</span>'))
             + panel('Source &amp; downloads', url('Source', 'https://github.com/hustlersdev/ghost') + row('CurseForge', '<span class="dim">Listed at 1.0.0</span>') + row('Wago', '<span class="dim">Listed at 1.0.0</span>')
               + `<p class="dim">Bug reports &middot; GitHub issues</p>`) + `</div><div>`
-            + panel('License', kvl('GHOST', 'MIT') + `<p class="dim">Free to use, change and share &middot; notice kept</p>`)
-            + panel('Credits', kvl('Design &amp; direction', '@Vegas') + kvl('Testing', 'Hostiles members') + kvl('Contributors', 'GitHub &middot; contributors list'))
+            + panel('Credits', kvl('Design &amp; direction', '@Vegas') + kvl('Testing', 'Hostiles guild') + kvl('Contributors', 'Approved on GitHub')
+              + `<p class="dim">Names added each release</p>`)
             + panel('Design references', kvl('GuildOS', 'Ideas &middot; Forever findings &middot; MIT') + kvl('Gargul', 'Loot details &middot; ideas only') + kvl('LayerSwap', 'Layer swaps &middot; ideas only')
               + kvl('EllesmereUI', 'Optional style sync') + kvl('LibSharedMedia', 'Fonts &middot; textures') + kvl('Game UI', 'Native frames &middot; no own art') + `<p class="dim">No code taken from Gargul or LayerSwap</p>`)
             + panel('AI use', `<p>Built with AI help &middot; Claude by Anthropic</p><p class="dim">Code &middot; docs &middot; mockups</p>` + kvl('Design &amp; decisions', '@Vegas'))
@@ -2238,7 +2239,7 @@ function main() {
           <p class="dim pad">${S.gm ? 'Changes logged' : 'Read only &middot; Guild Master edits'} &middot; Team leader &middot; own team only</p><p class="dim pad" style="padding-top:0">Members, applications, settings and logs &middot; each team's leader and team officers only</p>`,
       };
       // A category's panels scroll inside their own area when the text size makes them taller than the window.
-      return `<div class="split">${ldrawer('set', 'tlist', left)}<div class="tmain tcol">${c === 'Permissions' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
+      return `<div class="split">${ldrawer('set', 'tlist setl', left)}<div class="tmain tcol">${c === 'Permissions' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Scratchpad() {
       const who = byName(S.who), see = NOTES.filter(n => hit(n.title, n.owner) && (n.owner === S.who || n.scope === 'guild' || (n.scope.startsWith('team:') && (S.officer || who.t.includes(n.scope.slice(5))))));

@@ -161,7 +161,8 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
 window the way a page does, with its
 categories listed down the left: Profile, General, Appearance, Widgets, Privacy and Key bindings, plus Guild and
-Permissions for officers, and About last for everyone. Each category groups its options into small panels side by side, in the manner of the game's own
+Permissions for officers, and About last for everyone. The category list is a narrow column, about half the width
+of the lists on other pages, since its names are short and the room is better spent on the panels. Each category groups its options into small panels side by side, in the manner of the game's own
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
@@ -170,8 +171,8 @@ name, the version and the game it runs on, then a short note on where GHOST came
 Discord for Hostiles, a guild on WoW: Forever that belongs to the Hustlers gaming community, which was founded in
 2019. That note is the one mention of the community anywhere in the addon, and it credits the people who made
 GHOST rather than branding the window. Further panels explain in a few lines how sync works, link the source on
-GitHub and the CurseForge and Wago pages once they exist, name the MIT licence, credit the people who designed,
-tested and contributed, list the addons and libraries whose ideas shaped the design, and say plainly that GHOST
+GitHub and the CurseForge and Wago pages once they exist, and credit @Vegas for the design, the Hostiles guild for
+testing and the contributors approved on the GitHub repo, whose names are added with each release. They also list the addons and libraries whose ideas shaped the design, and say plainly that GHOST
 was built with help from AI, Claude by Anthropic, under @Vegas's design and decisions. The game cannot open a web
 browser, so each link sits in a read-only box the player can select and copy, as other addons do.
 
@@ -1277,7 +1278,8 @@ The bot is TypeScript with discord.js and stores everything in a single SQLite f
 configured by one settings file. It needs a web address the officers' companions can reach, and the self-hosting
 guide will cover doing that with a reverse proxy or a Cloudflare Tunnel.
 
-The repo is public under the MIT licence, with `addon/`, `companion/`, `bot/` and `docs/` folders.
+The repo is public under the MIT licence, with `addon/`, `companion/`, `bot/` and `docs/` folders. The licence is
+handled on GitHub alone, and the addon does not mention it in game.
 
 Addon logic is tested outside the game against a stand-in for the game's functions. Anything on screen is checked
 in the real client by the owner.
@@ -1312,3 +1314,4 @@ the answers are written into the sections above. These remain:
 3. How are versions after 1.0.0 numbered? The owner put this off until the design and the feature scope are
    finished.
 4. How does loot council work, if guilds ask for it?
+5. Is MIT the right licence for the repo? It is what the repo carries today, and the owner is not yet sure of it.
