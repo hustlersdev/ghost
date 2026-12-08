@@ -965,6 +965,10 @@ is open to players outside the guild as well, and works in a party or across a w
 opens a deathroll window of its own that stands over the game like the roll window, so a game carries on with
 GHOST's main window closed; the same lobbies and games also fill the Games page.
 
+The list of games down the left of the Games page starts folded into its thin strip, because deathroll is the only
+game for now. Opening it shows the list, and it folds itself away again after 15 seconds since there is nothing
+else in it yet; once more games arrive it will stay where the player leaves it, like every other folding column.
+
 On the Games page the Lobbies and Leaderboard tabs sit in the page's top bar with no frame of their own. Below
 them the page is a list on the left and, beside it, whatever the player last picked. Each lobby in the list is a
 card of its own, so lobbies can be told apart at a glance: the card shows the lobby's number in large type, its

@@ -1380,7 +1380,7 @@ byName('Grusk').ds = 'officers';
 const RZD = {side:310, members:150, tsplit:55, creq:340, breq:340, recs:150};
 const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
 // The player's chosen widgets live in their saved settings, in the order they picked them.
-const PREF = {wdg:S.wdg, rz:{}, dr:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
+const PREF = {wdg:S.wdg, rz:{}, dr:{games:true}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Overview', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
 Object.assign(PREF, {role:'Damage', spec:'Combat', theme:'Classic', uiScale:'100%', textSize:'100%', tex:true, texName:'Parchment', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', debtDays:'1 week', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40, wShow:true, wBack:'70%', wCombat:'Hide', wRaid:false, logVis:'Leader and officers', chTrade:true, chLfg:true, chGen:false, autoPost:true, postEvery:'1 hour', postWhen:'Off raid nights', chCustom:true, welcomeIn:'Guild chat', trialAlert:true, bgAlpha:'100', border:'Default', bcol:'#6b6659', font:'Expressway', loc:true, locSee:true, wclAuto:true, wNextTeam:'My teams', wNextCd:true, wCntNight:'Next raid', wCntNames:false, wOnOff:true, wOnTeam:false, wLootQ:'Rare and better', wLootN:'3', wLootTeam:false, wAttN:'Last 8', wAttPts:true, wfJoin:true, wfRank:true, wfLoot:true, wfQ:'Epic only', wfN:'5', wBankGold:true, wBankItem:'Flasks', lootQ:'Epic and better', welcome:true, autoTrial:false, roleRank:false, roleTeam:true});
 const row = (label, ctl, tip) => `<div class="srow" ${tip ? `title="${tip}"` : ''}><span>${label}</span><span>${ctl}</span></div>`;
@@ -2766,6 +2766,10 @@ document.addEventListener('click', ev => {
   else if (a === 'apprv') { const [id, n, st] = v.split('|'), e = evById(id); APPR[id + '|' + n] = st;
     logAdd(e.team, 'ans', `${n} &middot; ${dname(e.d)} &middot; excuse ${st} &middot; by ${S.who}`); S.pending++; }
   else if (a === 'drw') { PREF.dr = PREF.dr || {}; const shut = !PREF.dr[v], el = $(`[data-dr="${v}"]`);
+    // Deathroll is the only game for now, so the games list starts folded and folds itself again 15 seconds after
+    // it is opened, since there is nothing else in it to look at.
+    if (v === 'games' && !shut) { clearTimeout(S.gfold); S.gfold = setTimeout(() => { if (!drOpen('games')) return;
+      const b = $('[data-act="drw"][data-arg="games"]'); if (b) b.click(); else PREF.dr.games = true; }, 15000); }
     // Closing plays the slide first and then takes the column out; opening takes it in and plays the slide once.
     if (shut && el && animMs()) { el.classList.add('dr-out'); setTimeout(() => { PREF.dr[v] = true; render(); }, animMs()); return; }
     PREF.dr[v] = shut; S.drIn = shut ? null : v; render(); S.drIn = null; return; }
