@@ -273,8 +273,8 @@ panel. Benching is logged in the team's audit log with who did it, and a benched
 The leader's section also has an Invite Going button that sends raid invites to everyone going and whispers
 anyone missing.
 
-When the loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's items,
-and reserves lock when the raid starts.
+When the night's loot rule is soft reserve, each member's night panel gains a Reserve choice listing that raid's
+items, and reserves lock when the raid starts. The night panel names the rule in force under the team and size.
 
 The leader picks the night's loot master in the same section, from the team leader and officers, and only one
 loot session can run per raid. Anyone else who opens the session sees it read only.
@@ -391,14 +391,25 @@ window is open or not, and movable like a widget. It shows the item's icon and n
 the game's tooltip on hover, the slot, the boss and the rule in force, an "Owned" tag if the player already has
 it, and which drop of the boss's loot this is.
 
-Before answering, the window holds three buttons (Main spec, Off spec and Pass) and a timer bar with the count of
-rolls so far. After answering, the buttons give way to the player's own roll and rank, "Main spec · 94 · Rank 1 of
-5", above the top five rolls ranked the way the rule ranks them, with the player's own row lit, and the timer
-shows how many are still to answer. When the loot master awards the item, the window shows the result, such as
-"Won by Thornwick · 97", until it is closed or the next drop is announced. Players without GHOST roll in chat as
-usual, and the loot master's session counts their rolls alongside.
+Every raider in the group sees every roll live, as each one arrives, in a list ranked the way the rule ranks it,
+with a count of rolls in and raiders still to answer, and the names of anyone who passed below it. The list is
+there from the moment the drop is announced, so a raider can see what they are up against before choosing, and it
+scrolls once it passes about eight rows. Before answering, the window holds three buttons (Main spec, Off spec and
+Pass) above the list and a timer bar below it. After answering, the buttons give way to the player's own roll and
+rank, "Main spec · 94 · Rank 1 of 5", and the player's own row in the list is lit. When the loot master awards the
+item, the window shows the result, such as "Won by Thornwick · 97", above the same list until it is closed or the
+next drop is announced. Players without GHOST roll in chat as usual, and their rolls join the list as the loot
+master's session counts them.
 
-Officers choose the guild's loot rule once, in a panel on the Loot page, and members see which rule is in force.
+Under soft reserve, an item somebody reserved is rolled for by its reservers only. A reserver's window offers a
+Reserve roll button and Pass, everyone else's shows who reserved it and the reserve rolls as they come in, without
+buttons, and the sub line reads "Reserved · 3". An item nobody reserved falls back to main spec over off spec,
+which the sub line says.
+
+Officers choose the guild's loot rule once, in a panel on the Loot page. A team leader can give the team its own
+rule on the Teams page, where the default is the guild's rule, and the event leader can change it for a single night
+in the night's leader section or at the top of the loot session. The night's rule is the one that applies, and the
+team banner and night panel say which it is. Changes to a team's or night's rule go into the team's audit log.
 GHOST comes with main spec over off spec, the same with a +1 penalty for each item already won that night, soft
 reserves, DKP and loot council. A guild whose rule isn't among those can build its own from the steps the
 built-in rules are made of, such as who rolls first, what counts against a player and whether points are spent.
@@ -414,6 +425,9 @@ and Hold keeps it in the loot master's bags with the game's two-hour trade windo
 timer pauses while a boss fight blocks addon messages. Members who were away get the awards the next time they
 overlap with an officer or the bot, marked provisional until confirmed. The Run loot permission decides who may
 open a session, and by default officers and team leaders have it.
+
+Under soft reserve, the session's drop list tags each reserved item with its reserve count, and the open item
+names its reservers above their rolls, so the loot master knows who may roll before announcing it.
 
 The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
 team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
