@@ -258,6 +258,10 @@ main.fill td{height:26px!important}main.fill{background-size:100% 52px!important
 .dlgh{position:relative}.dlgh .stp{position:absolute;right:30px;top:6px;font-size:calc(12.5px * var(--ts))}.dlgh .icon{position:absolute;right:4px;top:3px}
 .dlgf{justify-content:center!important}
 table.prev td,table.prev th{padding:3px 8px}
+.rollpop{position:absolute;z-index:30;width:340px;padding:7px 10px 8px;pointer-events:auto;background:rgba(10,9,8,.92) var(--tex);border:1px solid #000;box-shadow:0 0 0 1px var(--metal),0 4px 14px rgba(0,0,0,.7)}
+.rp1{display:flex;align-items:center;gap:6px}.rp2{display:flex;gap:6px;margin-top:6px}.rp2 .btn{flex:1}
+.rpbar{height:5px;margin-top:7px;background:#000;border:1px solid #333}.rpbar i{display:block;height:100%;background:linear-gradient(180deg,#d4a017,#8a6200)}
+.pr .rl{margin-left:10px;min-width:26px;text-align:right;color:var(--text)}.pr .btn{margin-left:8px}
 .crafter{cursor:pointer;padding:1px 4px;border-radius:2px}.crafter:hover{background:var(--hov)}
 .wdg{position:absolute;z-index:19;min-width:170px;padding:6px 9px 7px;background:rgba(10,9,8,var(--wa,.72));border:1px solid rgba(160,150,130,.35);box-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none;font-size:calc(12.5px * var(--ts));line-height:1.35}
 .wdg h4{margin:0 0 3px;font-weight:normal;font-size:calc(13px * var(--ts));color:var(--gold)}
@@ -346,7 +350,7 @@ const TEAMS = [
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Guild log', glt:'All teams', glk:'All types',
-  fill:{}, ans:{}, bench:{}, eta:{}, rm:null, ovMove:false, form:{id:null,d:null,type:null,to:null,reason:''}};
+  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null}, bench:{}, eta:{}, rm:null, ovMove:false, form:{id:null,d:null,type:null,to:null,reason:''}};
 // Team raid nights come from each team's schedule, and the rest are one-off events an officer added.
 const EXTRA = [
   {d:8, raid:'Dire Maul tribute run', time:'10:30 PM', size:5, lead:'Brakka', sign:['Brakka','Oddleif','Nyssa'], note:'A quick tribute run after raid.'},
@@ -419,6 +423,10 @@ const loot = [
  ['Nov 28','Hakkari Fang','epic','Oddleif','The Blood God',"Zul'Gurub",'Won with 52'],
  ['Nov 26','Ember of the First Flame','legendary','Kaelis','Emberlord','Molten Core','Given by the officers'],
 ];
+// A loot session is the loot master's view of one boss's drops while the raid is still in the instance.
+const LS = {boss:'Emberlord', raid:'Molten Core', items:[['Crown of the Ashen King','epic','Head'],['Cinderweave Mantle','epic','Shoulders'],['Wristguards of the Forge','epic','Wrists'],['Lava Core','rare','Material']]};
+// Each raider's answer to an announced item: main spec, off spec, reserve or pass, with the roll the game gave them.
+const RESP = [['Vexa','MS',94,0],['Sunmere','MS',71,1],['Nyssa','OS',88,0],['Thornwick','MS',97,2],['Kaelis','Pass',0,0],['Brakka','MS',63,0]];
 const recipes = [
  ['Flask of the Titans','Alchemy',['Thornwick','Mirelle','Grusk']],
  ['Greater Fire Protection Potion','Alchemy',['Mirelle','Grusk']],
@@ -493,6 +501,9 @@ function pins() {
     if (p.x == null) { p.x = (room ? w.right + 16 : w.left + k * 380) + scrollX; p.y = (room ? w.top + 60 + k * 220 : w.bottom + 50) + scrollY; }
     return `<div class="pin ${S.pinMove ? 'move' : ''}" data-pin="${id}" style="left:${p.x}px;top:${p.y}px;opacity:${p.op}"><div class="pinbar">${n.title}<button class="icon" data-act="unpin" data-arg="${id}" title="Unpin">&#10005;</button></div>
       <svg viewBox="0 0 800 460">${itemsSvg(n)}</svg></div>`; }).join('')
+    + ((ann => ann && !S.ls.award[S.ls.cur] && S.ls.my !== 'done' ? (x => `<div class="rollpop" style="left:${w.left + w.width / 2 - 170 + scrollX}px;top:${Math.max(8, w.top - 96) + scrollY}px">
+        <div class="rp1">${it(x[0], x[1], x[2] + ' &middot; ' + LS.boss)}<span class="dim" style="margin-left:auto">${S.ls.my ? S.ls.my + ' &middot; rolled 94' : '0:24'}</span></div>
+        ${S.ls.my ? '' : `<div class="rp2">${['Main spec','Off spec','Pass'].map(o => `<button class="btn sm" data-act="lmy" data-arg="${o}">${o}</button>`).join('')}</div>`}<div class="rpbar"><i style="width:${S.ls.my ? 100 : 62}%"></i></div></div>`)(LS.items[S.ls.cur]) : '')(S.ls.ann[S.ls.cur]))
     + (PREF.wShow ? Object.keys(S.wdg).map((id, k) => { const p = S.wdg[id], W = WIDGETS[id];
       if (p.x == null) { p.x = w.left + 20 + scrollX + k * 200; p.y = w.bottom + 46 + scrollY; }
       return `<div class="wdg ${S.wMove ? 'move' : ''}" data-wdg="${id}" style="left:${p.x}px;top:${p.y}px;--wa:${({'90%':.9,'70%':.7,'50%':.5,'None':0})[PREF.wBack]}"><h4>${W.n}</h4>${W.b()}</div>`; }).join('') : '');
@@ -590,7 +601,7 @@ function toolbar() {
     Roster: () => search('Search members') + `<label><input type="checkbox" data-act="online" ${S.online ? 'checked' : ''}> Online only</label>` + teamSel('rt', ['All'].concat(names)) + `<span class="sp"></span>` + ofc('Invite a player', 'noop') + ofc('Inactive members', 'noop'),
     Teams: () => search('Search members') + `<span class="sp"></span>` + ofc('New team', 'noop'),
     Calendar: () => `<button class="btn sm">&lsaquo;</button><b>December 2026</b><button class="btn sm">&rsaquo;</button><button class="btn sm">Today</button>` + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Known Out<i class="dt d-none"></i>Not signed up</span><span class="sp"></span>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
-    Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine'].concat([...new Set(loot.map(l => l[5]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
+    Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine'].concat([...new Set(loot.map(l => l[5]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (S.officer ? ofc('Loot session', 'side', 'session') + ofc('Loot rules', 'side', 'lootrules') : ''),
     Crafting: () => search('Search recipes or crafters') + `<select data-sel="prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<option ${S.prof === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
@@ -885,6 +896,17 @@ function side() {
         <p class="dim">${pick === S.lr ? 'In use' : `In use: ${S.lr}`}</p>
         <div class="row2"><button class="btn ofc" data-act="lrsave">Save</button><button class="btn" data-act="side" data-arg="">Cancel</button></div>`;
     },
+    session() {
+      const L = S.ls, cur = LS.items[L.cur], ann = L.ann[L.cur], aw = L.award[L.cur];
+      const list = LS.items.map((x, i) => `<button class="opt ${i === L.cur ? 'on' : ''}" data-act="lsel" data-arg="${i}">${it(x[0], x[1], x[2])}<span class="dim" style="margin-left:auto">${L.award[i] ? L.award[i] : L.ann[i] ? 'Rolling' : 'Waiting'}</span></button>`).join('');
+      const order = lsOrder(), rows = order.map((r, k) => `<div class="pr">${ri(r[0])}${nm(r[0])}<span class="why">${r[1]}${S.lr.includes('+1') && r[3] ? ' &middot; +' + r[3] : ''}</span><b class="rl">${r[2]}</b>
+          ${!aw && k === 0 ? `<button class="btn sm" data-act="laward" data-arg="${r[0]}">Award</button>` : ''}</div>`).join('');
+      return `${X}<h2>Loot session</h2><p class="dim">${LS.boss} &middot; ${LS.raid} &middot; ${S.lr}</p>
+        ${sec('Drops', LS.items.length, `<div class="list">${list}</div>`)}
+        ${sec(cur[0], aw ? 'Awarded' : ann ? '6 of 20 answered' : '', aw ? `<p>${it(cur[0], cur[1], cur[2])} &middot; ${aw === 'Disenchanted' ? '<span class="dim">Disenchanted</span>' : nm(aw)}</p>`
+          : ann ? rows + `<div class="row2"><button class="btn sm neg" data-act="laward" data-arg="Disenchanted">Disenchant</button><span class="dim">Pass &middot; Kaelis &middot; 14 not answered</span></div>`
+          : `<div class="row2"><button class="btn ofc" data-act="lann">Announce</button><span class="dim">Raid warning &middot; popup for GHOST users &middot; /roll for others</span></div>`)}`;
+    },
     lootwho() {
       return `${X}<h2>${nm(s.n)}</h2><p class="dim">Loot received</p>` + loot.filter(l => l[3] === s.n).map(l => `<div class="li"><span style="color:${QC[l[2]]}">${l[1]}</span><br><span class="dim">${l[0]} &middot; ${l[4]} &middot; ${l[5]} &middot; ${l[6]}</span></div>`).join('');
     },
@@ -901,6 +923,7 @@ function comp(g, e) {
     <p class="dim" style="margin:4px 0 0">${late} late${bench ? ' &middot; ' + bench + ' bench' : ''} ${unseen ? ' &middot; ' + unseen + ' unseen' : ''}</p>`);
 }
 const etas = t => { const [h, m] = t.split(/[: ]/).map(Number); return [15, 30, 45, 60, 90].map(k => { const x = h * 60 + m + k; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')} PM`; }); };
+const lsOrder = () => RESP.filter(r => r[1] !== 'Pass').slice().sort((a, b) => (a[1] === 'MS' ? 0 : 1) - (b[1] === 'MS' ? 0 : 1) || (S.lr.includes('+1') ? a[3] - b[3] : 0) || b[2] - a[2]);
 function covered() {
   const f = S.form, mine = byName(S.who).t, to = Math.max(+f.to, +f.d);
   return EVENTS.filter(e => e.team && mine.includes(e.team) && e.d >= +f.d && e.d <= to).sort(byWhen).map(e => e.id);
@@ -972,6 +995,11 @@ document.addEventListener('click', ev => {
   else if (a === 'sdone') S.setup = null;
   else if (a === 'setcat') S.setcat = v;
   else if (a === 'osel') S.osel = v;
+  else if (a === 'lsel') S.ls.cur = +v;
+  else if (a === 'lann') { S.ls.ann[S.ls.cur] = 1; S.ls.my = null; }
+  else if (a === 'lmy') { S.ls.my = v; }
+  else if (a === 'laward') { const x = LS.items[S.ls.cur]; S.ls.award[S.ls.cur] = v; if (v !== 'Disenchanted') { const r = RESP.find(r => r[0] === v); loot.unshift(['Dec 5', x[0], x[1], v, LS.boss, LS.raid, `Won with ${r[2]}${r[1] === 'OS' ? ', off spec' : ''}`]); }
+    else loot.unshift(['Dec 5', x[0], x[1], 'Kaelis', LS.boss, LS.raid, 'Disenchanted']); S.ls.my = 'done'; S.pending++; }
   else if (a === 'lookdef') Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', winAlpha:'100%', tex:true, stripes:true, cbSafe:false});
   else if (a === 'whisper') S.toast = `/w ${v} &middot; chat box opened`;
   else if (a === 'invstep') S.inv = S.inv == null ? 11 : Math.max(0, S.inv - 9);
