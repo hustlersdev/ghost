@@ -512,6 +512,11 @@ visibility the player picks. A pinned note doesn't catch the mouse, so the playe
 playing, and they move notes around after pressing Move pinned notes. Pinned notes stay where they were put
 between sessions.
 
+A pinned note carries a small gold pushpin beside its title in the Scratchpad's note list, so the player can see
+which notes are on their screen without opening each one. Right-clicking a note in the list opens a small menu at
+the pointer, in the style of the game's own right-click menus, that pins the note or unpins it, so the player
+doesn't have to open a note to change that. Clicking anywhere else or pressing Escape closes the menu.
+
 GHOST offers two key bindings, one that opens the Scratchpad and one that shows or hides every pinned note. It
 never takes a key by itself, so the player picks both in the game's Key Bindings menu, under GHOST. Showing a
 pinned note works in combat, because nothing about it is protected.

@@ -491,6 +491,11 @@ aside.dock{display:block;transition:width var(--anim) ease}aside.dock:not(.open)
 @keyframes drw{from{width:0;padding:0;opacity:.2}}@keyframes drb{from{flex-basis:0;opacity:.2}}
 .dr-in,.dr-out{overflow:hidden}
 select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disabled{color:#8a8578}
+.pini{width:13px;height:13px;margin-left:6px;vertical-align:-1px;color:var(--gold);filter:drop-shadow(1px 1px 0 #000)}
+.ctx{position:fixed;z-index:50;min-width:170px;padding:3px;background:var(--frame);border:1px solid #000;box-shadow:0 0 0 1px var(--metal),0 6px 18px rgba(0,0,0,.7)}
+.ctx .ctxh{padding:4px 8px 5px;color:var(--gold);border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:2px;white-space:nowrap}
+.ctx button{display:block;width:100%;padding:4px 8px;font:inherit;color:#fff;text-shadow:inherit;text-align:left;background:none;border:0;cursor:pointer}
+.ctx button:hover{background:var(--hov)}
 </style>
 </head>
 <body>
@@ -1423,7 +1428,7 @@ function main() {
     },
     Scratchpad() {
       const who = byName(S.who), see = NOTES.filter(n => hit(n.title, n.owner) && (n.owner === S.who || n.scope === 'guild' || (n.scope.startsWith('team:') && (S.officer || who.t.includes(n.scope.slice(5))))));
-      const row = n => `<button class="trow ${S.nsel === n.id ? 'on' : ''}" data-act="nsel" data-arg="${n.id}"><b>${n.title}</b><small>${n.owner === S.who ? scopeText(n) : n.owner + ' &middot; ' + n.when}${S.pins[n.id] ? ' &middot; pinned' : ''}</small></button>`;
+      const row = n => `<button class="trow ${S.nsel === n.id ? 'on' : ''}" data-act="nsel" data-arg="${n.id}" data-note="${n.id}"><b>${n.title}${S.pins[n.id] ? `<svg class="pini" viewBox="0 0 16 16" aria-label="Pinned"><title>Pinned to screen</title>${PINSVG}</svg>` : ''}</b><small>${n.owner === S.who ? scopeText(n) : n.owner + ' &middot; ' + n.when}</small></button>`;
       const groups = [[S.officer ? 'Pushed to teams' : 'Pushed to team', see.filter(n => n.scope.startsWith('team:') && n.owner !== S.who && !S.hid[n.id])],
         ['Guild shared', see.filter(n => n.scope === 'guild' && n.owner !== S.who && !S.hid[n.id])], ['Mine', see.filter(n => n.owner === S.who)]];
       const hidden = see.filter(n => n.owner !== S.who && S.hid[n.id]);
@@ -1916,6 +1921,7 @@ document.addEventListener('mousedown', ev => {
 });
 document.addEventListener('dblclick', ev => { const g = ev.target.closest('[data-grip]'); if (g) { delete PREF.rz[g.dataset.grip]; render(); } });
 document.addEventListener('click', ev => {
+  if (!ev.target.closest('#ctx')) ctxClose();
   const t = ev.target.closest('[data-act]');
   // A dropdown inside a clickable row works on its own and does not open the row.
   if (t && t !== ev.target && ev.target.closest('select')) return;
@@ -2038,6 +2044,8 @@ document.addEventListener('click', ev => {
   else if (a === 'nhide') { if (S.hid[S.nsel]) delete S.hid[S.nsel]; else S.hid[S.nsel] = 1; }
   else if (a === 'showhid') S.showHid = !S.showHid;
   else if (a === 'ncopy') { const o = noteById(S.nsel), id = 'n' + (NOTES.length + 1); NOTES.push({id, title:o.title + ' (copy)', owner:S.who, scope:'private', when:'just now', items:JSON.parse(JSON.stringify(o.items))}); S.nsel = id; }
+  else if (a === 'npinid') { ctxClose(); if (S.pins[v]) delete S.pins[v]; else S.pins[v] = {op:.85}; S.pinShow = true; }
+  else if (a === 'ctxx') { ctxClose(); return; }
   else if (a === 'npin') { if (S.pins[S.nsel]) delete S.pins[S.nsel]; else S.pins[S.nsel] = {op:.85}; S.pinShow = true; }
   else if (a === 'unpin') delete S.pins[v];
   else if (a === 'pinshow') S.pinShow = t.checked;
@@ -2139,6 +2147,7 @@ document.addEventListener('mouseover', ev => {
 // Escape backs out one step at a time: the setup dialog, then a pending confirmation, then an open form, then the side panel.
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Escape') return;
+  if ($('#ctx')) { ctxClose(); return; }
   if (S.mpick != null) S.mpick = null; else if (S.gsetup != null) S.gsetup = null; else if (S.setup != null) S.setup = null; else if (S.crf) S.crf = null; else if (S.rec) S.rec = null; else if (S.leave || S.clr || S.rm) { S.leave = S.clr = false; S.rm = null; }
   else if (S.form.type) S.form.type = null; else if (S.pinMove || S.wMove) S.pinMove = S.wMove = false; else if (S.side && !S.side.auto) S.side = null; else return;
   render();
@@ -2196,8 +2205,17 @@ document.addEventListener('pointermove', ev => {
   const p = svgPt(draw.el.ownerSVGElement, ev), l = draw.it.pts[draw.it.pts.length - 1];
   if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { draw.it.pts.push(p); draw.el.setAttribute('points', pts2(draw.it.pts)); }
 });
-// A right-click on a sticker in the tray takes that marker off the note.
+// A pinned note carries a pushpin beside its title in the note list.
+const PINSVG = '<path d="M10.5 1.5l4 4-1.2 1.2-.9-.3-2.6 2.6.3 3.1-1.3 1.3-2.5-2.5-3.4 3.4-.7-.7 3.4-3.4-2.5-2.5 1.3-1.3 3.1.3 2.6-2.6-.3-.9z" fill="currentColor"/>';
+// A right-click on a note in the list opens a small menu at the pointer to pin or unpin it, like the game's own
+// right-click menus. Any click elsewhere or Escape closes it.
+const ctxClose = () => { const c = $('#ctx'); if (c) c.remove(); };
 document.addEventListener('contextmenu', ev => {
+  const nr = ev.target.closest('.tlist [data-note]');
+  if (nr) { ev.preventDefault(); ctxClose(); const id = nr.dataset.note, on = S.pins[id], c = document.createElement('div');
+    c.id = 'ctx'; c.className = 'ctx'; c.style.left = ev.clientX + 'px'; c.style.top = ev.clientY + 'px';
+    c.innerHTML = `<div class="ctxh">${noteById(isNaN(id) ? id : +id).title}</div><button data-act="npinid" data-arg="${id}">${on ? 'Unpin from screen' : 'Pin to screen'}</button><button data-act="ctxx">Cancel</button>`;
+    document.body.appendChild(c); return; }
   const b = ev.target.closest('.tray .mkb'); if (!b) return; ev.preventDefault();
   const n = noteById(S.nsel), j = n.items.findIndex(i => i.k === 'm' && i.m === b.dataset.arg);
   if (j >= 0) { (n.undo = n.undo || []).push({del:j, it:n.items.splice(j, 1)[0]}); n.when = 'just now'; main(); pins(); }
