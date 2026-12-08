@@ -2536,7 +2536,7 @@ document.addEventListener('click', ev => {
   // A character keeps at least one role, so the last ticked role cannot be cleared.
   if (a === 'crole') { const [n, r] = v.split('|'), on = croles(n); S.croles[n] = on.includes(r) ? (on.length > 1 ? on.filter(x => x !== r) : on) : CROLE[cinfo(n).c].filter(x => x === r || on.includes(x)); render(); return; }
   if (a === 'rsort') { const i = S.rsort.findIndex(x => x.k === v);
-    if (i < 0) S.rsort.push({k:v, d:1}); else if (S.rsort[i].d > 0) S.rsort[i].d = -1; else S.rsort.splice(i, 1); render(); return; }
+    if (i < 0) S.rsort.unshift({k:v, d:1}); else { const x = S.rsort.splice(i, 1)[0]; if (x.d > 0) S.rsort.unshift({k:v, d:-1}); } render(); return; }
   if (a === 'cmain') { S.pmain[S.who] = v; render(); return; }
   if (a === 'mpick') S.mpick = S.mpick == null ? S.cm.y : null;
   else if (a === 'pyr') S.mpick += +v;
