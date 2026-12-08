@@ -471,7 +471,7 @@ table.fixed{table-layout:fixed}table.fixed td{overflow:hidden;text-overflow:elli
 .lr.pick{cursor:pointer}.lr.pick:hover{background:var(--hov)}
 select:disabled{opacity:.5;cursor:not-allowed}
 .rost{display:flex;flex-direction:column;height:100%}
-.rost td.tms{white-space:normal;min-width:110px;max-width:150px}
+.rost .tms{display:block;max-width:134px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tmain.recs{flex:none;overflow:auto!important;background:var(--bg2) var(--tex);border-top:1px solid #000}
 .dlg.rec{width:440px}.dlg.rec .srow{grid-template-columns:1fr 200px}.dlg.rec input,.dlg.rec select{width:100%}
 .ckline{display:flex;gap:22px;padding:8px 4px}.ckin{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
@@ -1650,7 +1650,7 @@ function main() {
       return `<div class="rost"><div class="lst grow"><table><tr>${th('name')}${th('class')}${th('role', '', 'Tank, healer or damage &middot; own pick or officer')}${th('os', '', 'Off-spec role &middot; N/A = none')}${th('rank')}${th('level', 'n')}${th('gear', 'n')}${th('teams')}${th('att', 'n', 'Attendance')}${th('pts', 'n', 'Attendance points')}${th('discord')}${th('ghost')}${th('last')}</tr>` +
         rows.map(m => `<tr class="row ${m.on ? '' : 'off'} ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
           <td>${nm(m.n)}</td><td>${m.c}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
-          <td class="tms">${m.t.join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? attOf(m).pct + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
+          <td>${m.t.length ? `<span class="tms" title="${m.t.join(', ')}">${m.t.join(', ')}</span>` : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? attOf(m).pct + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
           <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table></div>${recs}</div>`;
     },
     Teams() {

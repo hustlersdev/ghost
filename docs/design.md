@@ -652,7 +652,8 @@ class and then role only to break ties. A header in the sort shows an arrow poin
 with a small number for its place in the order once more than one column is sorted. The arrow has space kept for
 it in every header, so the columns never move as sorts come and go. Rank sorts in the guild's rank order, Last
 online puts those online first, and members on no team sort after those on one. The Roster also has a Class column
-beside the name.
+beside the name. Every row is one line high: a member on several teams shows as many as fit, cut off with an
+ellipsis, and hovering the cell shows them all.
 
 The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
 level and professions. Clicking a member opens a panel with their name, level, class, rank and when they were last
