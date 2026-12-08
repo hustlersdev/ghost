@@ -1,6 +1,6 @@
 """Draws the GHOST wordmark and icon.
 
-The wordmark sets "GH" in white and "OST" in black on an orange rounded box, on a black ground or a clear one. The
+The wordmark sets "GH" in white and "OST" in black on a rounded box in the game's own gold, on a black ground or a clear one. The
 icon squeezes that into "G" and a boxed "H" on a black rounded square, which still reads at minimap size. Every
 size is drawn from the same measurements, and the SVG copies use the same positions with the text set in Arial
 Bold, so they match the PNGs wherever that font exists.
@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 FONT = "C:/Windows/Fonts/arialbd.ttf"
-ORANGE, BLACK, WHITE = (255, 153, 0, 255), (0, 0, 0, 255), (255, 255, 255, 255)
+GOLD, BLACK, WHITE = (255, 209, 0, 255), (0, 0, 0, 255), (255, 255, 255, 255)
 
 
 def wordmark(height, ground):
@@ -32,7 +32,7 @@ def wordmark(height, ground):
     bx = pad + (left[2] - left[0]) + gap
     bh = int(height * 0.68)
     by = (height - bh) // 2
-    d.rounded_rectangle((bx, by, bx + box_pad * 2 + (right[2] - right[0]), by + bh), radius=int(bh * 0.16), fill=ORANGE)
+    d.rounded_rectangle((bx, by, bx + box_pad * 2 + (right[2] - right[0]), by + bh), radius=int(bh * 0.16), fill=GOLD)
     d.text((bx + box_pad - right[0], top), "OST", font=font, fill=BLACK)
     return img, dict(size=size, pad=pad, top=top, bx=bx, by=by, bw=box_pad * 2 + (right[2] - right[0]), bh=bh,
                      gx=pad - left[0], ox=bx + box_pad - right[0], width=width, rad=int(bh * 0.16))
@@ -54,7 +54,7 @@ def icon(px):
     bx = x + (g[2] - g[0]) + gap
     bh = int(s * 0.56)
     d.rounded_rectangle((bx, (s - bh) // 2, bx + box_pad * 2 + (h[2] - h[0]), (s + bh) // 2), radius=int(bh * 0.16),
-                        fill=ORANGE)
+                        fill=GOLD)
     d.text((bx + box_pad - h[0], top), "H", font=font, fill=BLACK)
     return img.resize((px, px), Image.LANCZOS)
 
@@ -66,7 +66,7 @@ def wordmark_svg(m, height, ground):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {m["width"]} {height}" width="{m["width"]}" '
             f'height="{height}">{bg}<g font-family="Arial, Helvetica, sans-serif" font-weight="700" '
             f'font-size="{m["size"]}"><text x="{m["gx"]}" y="{base:.0f}" fill="{fill}">GH</text>'
-            f'<rect x="{m["bx"]}" y="{m["by"]}" width="{m["bw"]}" height="{m["bh"]}" rx="{m["rad"]}" fill="#ff9900"/>'
+            f'<rect x="{m["bx"]}" y="{m["by"]}" width="{m["bw"]}" height="{m["bh"]}" rx="{m["rad"]}" fill="#ffd100"/>'
             f'<text x="{m["ox"]}" y="{base:.0f}" fill="#000">OST</text></g></svg>\n')
 
 

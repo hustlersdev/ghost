@@ -1269,7 +1269,8 @@ Nothing about Hustlers is built in. The window takes its name and emblem from wh
 so another guild sees its own without setting anything. The GM can pick a highlight colour in Settings, and that
 choice reaches every member. The bot's name and avatar are whatever its host sets in Discord.
 
-GHOST's own logo is a wordmark with GH in white and OST in black on an orange rounded box, and the icon shortens it
+GHOST's own logo is a wordmark with GH in white and OST in black on a rounded box in the game's own gold, which
+the owner chose over orange on 2026-12-08, and the icon shortens it
 to a white G and a boxed H on a black rounded square. The icon marks GHOST in the game's addon list, on the minimap
 button and on the button that opens GHOST from the guild window, and the wordmark and icon serve the CurseForge,
 Wago and Wowhead pages. Both are drawn by `docs/brand/make_logo.py`, which writes PNG and SVG copies and a 64 pixel

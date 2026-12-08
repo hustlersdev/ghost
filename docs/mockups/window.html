@@ -1702,7 +1702,7 @@ const pcols = () => [{id:'gm', n:'Guild Master'}].concat(S.oroles, ['Team leader
 const pv = (i, c) => (S.pv[c.id] = S.pv[c.id] || PERMS.map(p => p.length > 1 && !!p[1 + (c.id === 'gm' ? 0 : RANKS.includes(c.id) ? RANKS.indexOf(c.id) : 1)]))[i];
 const SETCATS = ['Profile','General','Appearance','Widgets','Privacy','Key bindings'];
 // The changelog shown under Settings, About. Each release lists what it added, fixed and removed, newest first.
-const LOGO = '<svg class="glogo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 200" width="540" height="200"><g font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="124"><text x="32" y="143" fill="#fff">GH</text><rect x="225" y="32" width="283" height="136" rx="21" fill="#ff9900"/><text x="239" y="143" fill="#000">OST</text></g></svg>';
+const LOGO = '<svg class="glogo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 200" width="540" height="200"><g font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="124"><text x="32" y="143" fill="#fff">GH</text><rect x="225" y="32" width="283" height="136" rx="21" fill="#ffd100"/><text x="239" y="143" fill="#000">OST</text></g></svg>';
 const CHANGES = [
   {v:'1.0.0', d:'Not released', Added:['Roster &middot; profiles &middot; alts','Calendar &middot; teams &middot; absences','Attendance','Loot history &middot; roll window &middot; loot rules','Crafting &middot; bank requests','Scratchpad &middot; pinned notes','Layers','Deathroll','Discord bot &middot; companion'], Fixed:[], Removed:[]}];
 function answerOf(e, m, i) {
