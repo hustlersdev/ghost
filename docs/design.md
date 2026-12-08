@@ -287,6 +287,11 @@ by default, since that is the clock the game itself shows. Guild management can 
 Guild settings under Time, and the footer of the window names the zone in use on every page so nobody has to
 guess which clock a time is on.
 
+The footer starts with the sync status. A green bauble sits beside it while sync is healthy, and it turns amber
+while changes are waiting to reach Discord. After the status and the time zone comes the addon's version, so a
+player asking for help can read it off any page. How versions are numbered is decided once the design and the
+feature scope are finished, and until then the mockup shows a placeholder.
+
 ### Players outside the guild
 
 A player with GHOST who is in no guild sees only the Overview, the Games page and Settings. Their Overview lists
@@ -802,7 +807,10 @@ names its reservers above their rolls, so the loot master knows who may roll bef
 The Officers page replaces what used to be a Recruitment page. It opens on a dashboard that gathers everything
 waiting on officers into one view: trials due for review or declined, recommended recruits, absences to approve,
 fill-in requests, bank requests to approve and approved ones not yet withdrawn, and changes waiting to reach
-Discord. Each line carries its count and opens the tab or page where it is handled. Beside that list the dashboard
+Discord. Each line carries its count and opens the tab or page where it is handled. While members' recommended
+invites wait for an officer, the Officers tab in the page row and the Recommended tab on the Officers page both
+pulse gold, and they stop once every recommendation has been invited or declined. A player who has turned
+animations off sees a steady gold edge on those tabs instead. Beside that list the dashboard
 shows the latest membership changes and guild log lines, and a Discord sync section that lists every officer
 with whether their companion is running, stopped or not set up, when it was last seen, and whether the bot is
 connected. Under it, companion setup walks through six steps: download the companion from the Releases page of

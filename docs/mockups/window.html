@@ -44,11 +44,18 @@ aside h3 .r,.tmain h3 .r{color:#fff}
 aside .x{float:right}
 aside p,.thead p{margin:4px 0}
 footer{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px;flex:none}
-.sync{color:var(--dim);font-size:calc(13px * var(--ts));display:flex;gap:10px;align-items:center}
+.sync{color:var(--dim);font-size:calc(13px * var(--ts));display:flex;gap:6px;align-items:center}
 .sync.wait{color:var(--warn)}
 nav{width:1080px;margin:0 auto;padding-left:16px;display:flex;gap:3px}
 nav button{font:inherit;font-size:calc(13.5px * var(--ts));color:var(--gold);text-shadow:inherit;padding:6px 16px 7px;cursor:pointer;border:1px solid #000;border-top:0;border-radius:0 0 7px 7px;background:linear-gradient(180deg,#12100d,#2a2620);box-shadow:inset 1px 0 0 var(--metal),inset -1px 0 0 var(--metal),inset 0 -1px 0 var(--metal)}
 nav button:hover{color:#fff}
+/* A tab with something waiting on officers pulses gold until the waiting item is dealt with. With animations off
+   it keeps a steady gold edge instead. */
+@keyframes flash{50%{color:#fff;background:linear-gradient(180deg,#6b5a2a,#3a3020);box-shadow:inset 0 0 0 1px var(--gold),0 0 10px rgba(255,209,0,.5)}}
+.flash{animation:flash 1.6s ease-in-out infinite}
+.flash.still{animation:none;box-shadow:inset 0 0 0 1px var(--gold)}
+.sync .dot{margin-right:0}
+.sync .dot.warn{background:var(--warn)}
 nav button.on{color:#fff;padding-bottom:10px;background:linear-gradient(180deg,#1a1814,#3d382f)}
 table{width:100%;border-collapse:collapse}
 th{position:sticky;top:0;z-index:1;text-align:left;font-weight:400;font-size:calc(13px * var(--ts));color:#fff;padding:5px 10px;background:linear-gradient(180deg,var(--th1),var(--th2));box-shadow:inset 0 0 0 1px var(--bevel),inset -1px 0 0 #000,0 1px 0 #000}
@@ -473,7 +480,7 @@ select:disabled{opacity:.5;cursor:not-allowed}
 .rost{display:flex;flex-direction:column;height:100%}
 .rost th.c,.rost td.c{text-align:center}
 .rost th.sth.c{padding-left:15px!important}
-.rost .tms{display:block;max-width:122px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rost .tms{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tmain.recs{flex:none;overflow:auto!important;background:var(--bg2) var(--tex);border-top:1px solid #000}
 .dlg.rec{width:440px}.dlg.rec .srow{grid-template-columns:1fr 200px}.dlg.rec input,.dlg.rec select{width:100%}
 .ckline{display:flex;gap:22px;padding:8px 4px}.ckin{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
@@ -529,7 +536,10 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .cal .day.pk.today:not(.sel):hover{background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.035)),linear-gradient(165deg,var(--today1),var(--today2))}
 .cal .day.sel{background:linear-gradient(165deg,rgba(255,255,255,.2),rgba(255,255,255,.1)),linear-gradient(165deg,var(--day1),var(--day2));box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);opacity:1}
 .cal .day.sel .num{color:#fff}
-.odash{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;flex:1;min-height:0;padding:4px 12px 10px}.odash>.lst{min-height:0}
+/* Section headers run edge to edge with negative margins, so each column carries the padding they reach into. */
+.odash{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px;flex:1;min-height:0;padding:4px 0 10px}
+.odash>.lst{padding:0 12px;overflow-x:hidden}
+.lyside{padding:0 4px;overflow-x:hidden}.odash>.lst{min-height:0}
 .cstep{display:grid;grid-template-columns:18px 92px minmax(0,1fr);gap:6px;align-items:center;padding:3px 0}.cstep b{color:var(--gold)}.cstep input{width:100%}
 .dlg.pop{width:420px}.dlg.pop textarea{width:100%;min-height:76px;box-sizing:border-box}.dlg.pop .panel+.panel{margin-top:8px}
 .pchk{display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer}.pchk .cb,.gridc .cb{cursor:pointer}
@@ -543,7 +553,9 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 .lycols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-height:0}
 .lyc{display:flex;flex-direction:column;min-height:0;margin:0}.lyc .rows{flex:1;min-height:0}.lyc.here{box-shadow:inset 0 0 0 1px var(--gold)}
 .lyside{min-height:0}
-.drg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:12px;flex:1;min-height:0;padding:6px 12px 10px}.drg>.lst{min-height:0}
+.drg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:2px;flex:1;min-height:0;padding:6px 0 10px}
+.drg>.lst{padding:0 12px;overflow-x:hidden}
+.drg .drh{padding:0 4px;overflow-x:hidden}.drg>.lst{min-height:0}
 .drf{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}.drf label{display:flex;align-items:center;gap:6px}.drf input{width:70px}
 .drup{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 8px}.drup .btn{flex:1}
 .drh{max-height:none}.drchat{font-size:calc(13px * var(--ts))}.drchat .gld{color:#40ff40}.drchat .pty{color:#aaaaff}.drchat .sys{color:#ffff00}
@@ -1652,18 +1664,24 @@ function nav() {
   const pages = seenPages().concat(S.officer ? ['Officers'] : []);
   $('#guild').textContent = S.noguild ? 'GHOST' : 'Hustlers';
   // Settings sits in the same row of tabs as the pages, set apart at the right end.
-  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}" data-act="page" data-arg="${p}">${p}</button>`).join('')
+  // The Officers tab flashes while recommended invites wait for an officer to invite or decline them.
+  const fl = p => p === 'Officers' && REC.length ? ` flash${PREF.anim ? '' : ' still'}` : '';
+  $('#nav').innerHTML = pages.map(p => `<button class="${p === S.page ? 'on' : ''}${fl(p)}" data-act="page" data-arg="${p}" ${fl(p) ? `title="${REC.length} recommended"` : ''}>${p}</button>`).join('')
     + `<span class="navsp"></span><button class="${S.page === 'Settings' ? 'on' : ''}" data-act="page" data-arg="Settings">Settings</button>`;
   $('#vm').classList.toggle('on', !S.officer && S.who === ME && !S.noguild); $('#vt').classList.toggle('on', S.who === 'Dunmar'); $('#vl').classList.toggle('on', S.who === 'Brakka' && !S.officer); $('#vo').classList.toggle('on', S.officer && !S.gm); $('#vg').classList.toggle('on', S.gm); $('#vp').classList.toggle('on', !!S.noguild);
 }
 function sync() {
   const el = $('#sync'), n = S.pending;
   el.className = 'sync' + (n ? ' wait' : '');
-  if (S.noguild) { el.innerHTML = '<span title="Guild data &middot; none kept">No guild</span>'; return; }
-  if (S.officer) el.innerHTML = n ? `${n} pending &middot; Discord <button class="btn sm" data-act="reload">Reload</button>` : 'Synced &middot; 4 min ago';
-  else el.innerHTML = n ? `<span title="Reaches Discord at next officer login">${n} waiting &middot; no officer online</span>` : 'Up to date';
-  // Every guild time in the window is in the guild's time zone, so the footer names it on every page.
-  el.innerHTML += ` <span class="dim" title="Guild times &middot; guild settings">&middot; ${tzl()}</span>`;
+  // The footer shows a green bauble while sync is healthy and an amber one while changes wait, then the guild's time
+  // zone, which every guild time in the window uses, and the addon's version. The version scheme is settled once the
+  // design and feature scope are done, so the mockup shows a placeholder.
+  const ver = ` <span class="dim" title="Addon version &middot; scheme set after scoping">&middot; GHOST dev</span>`;
+  if (S.noguild) { el.innerHTML = '<span title="Guild data &middot; none kept">No guild</span>' + ver; return; }
+  const dot = `<span class="dot ${n ? 'warn' : 'on'}"></span>`;
+  if (S.officer) el.innerHTML = dot + (n ? `${n} pending &middot; Discord <button class="btn sm" data-act="reload">Reload</button>` : '<span title="Sync healthy">Synced &middot; 4 min ago</span>');
+  else el.innerHTML = dot + (n ? `<span title="Reaches Discord at next officer login">${n} waiting &middot; no officer online</span>` : '<span title="Sync healthy">Up to date</span>');
+  el.innerHTML += ` <span class="dim" title="Guild times &middot; guild settings">&middot; ${tzl()}</span>` + ver;
 }
 function toolbar() {
   const names = TEAMS.map(t => t.n);
@@ -1945,7 +1963,7 @@ function main() {
       const tdue = tr.filter(m => trialOf(m.n).st === 'Declined' || trialOf(m.n).review <= 7);
       const waiting = tdue.length + REC.length + aq.length + bq.length + ba.length + fq.length;
       const cnt = {Dashboard:waiting, 'Guild log':glog().length, Membership:MEMLOG.length, Trials:tr.length, Recommended:REC.length, 'Looking for guild':lfgList().length}, tip = {'Looking for guild':'GHOST players without a guild &middot; same realm', Dashboard:'Everything waiting', 'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
-      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}</div>`;
+      const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''} ${x === 'Recommended' && REC.length ? 'flash' + (PREF.anim ? '' : ' still') : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}</div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       const B = {
         // The guild log joins every team's audit log with guild-wide events into one list, newest first.
