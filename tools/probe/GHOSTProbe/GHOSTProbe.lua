@@ -315,32 +315,44 @@ local function readLayer(unit)
     return tonumber(zone), nil, tonumber(npc), tonumber(server), tonumber(instance)
 end
 
+-- Outside cities the zone part of the GUID was seen flipping between several values within one second, so the
+-- probe now keeps every distinct NPC with the values its GUID carried. That shows whether each NPC keeps its own
+-- value, which would make the field a spawn or phase number rather than the layer.
 local function sampleLayer(unit)
-    local zone, why = readLayer(unit)
-    db.layer = db.layer or { samples = 0, secret = 0, changes = {} }
-    if why == "secret" then db.layer.secret = db.layer.secret + 1 end
+    local zone, why, npc, server, instance = readLayer(unit)
+    db.layer = db.layer or {}
+    local l = db.layer
+    l.samples, l.secret, l.npcs = l.samples or 0, l.secret or 0, l.npcs or {}
+    if why == "secret" then l.secret = l.secret + 1 end
     if not zone then return end
-    db.layer.samples = db.layer.samples + 1
+    l.samples = l.samples + 1
     local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or 0
-    if db.layer.current ~= zone or db.layer.map ~= map then
-        if db.layer.current and db.layer.map == map then
-            table.insert(db.layer.changes, { from = db.layer.current, to = zone, at = now() })
-            say("Layer change", db.layer.current .. " to " .. zone, date("%H:%M:%S", now()))
-        end
-        db.layer.current, db.layer.map = zone, map
-    end
+    local id = ("%d@%d"):format(npc or 0, map)
+    local seen = l.npcs[id] or { npc = npc, map = map, zones = {}, server = server, instance = instance }
+    l.npcs[id] = seen
+    seen.zones[tostring(zone)] = (seen.zones[tostring(zone)] or 0) + 1
+    seen.last = now()
 end
 
 local function runLayer()
-    local zone, why, npc = readLayer("target")
-    if zone then say("Target layer", zone, "NPC " .. tostring(npc)) else say("Target layer", why) end
+    local zone, why, npc, server, instance = readLayer("target")
+    if zone then
+        say("Target", "NPC " .. tostring(npc), "zone " .. zone, "server " .. tostring(server),
+            "instance " .. tostring(instance))
+    else
+        say("Target", why)
+    end
     local l = db.layer
-    if l then
-        say("Layer samples", l.samples, "secret " .. l.secret, "changes " .. #l.changes)
-        for i = math.max(1, #l.changes - 4), #l.changes do
-            local c = l.changes[i]
-            say("Change " .. i, c.from .. " to " .. c.to, date("%H:%M:%S", c.at))
-        end
+    if not (l and l.npcs) then return end
+    -- The most recently seen NPCs are listed, each with every zone value its GUID has carried.
+    local list = {}
+    for _, seen in pairs(l.npcs) do list[#list + 1] = seen end
+    table.sort(list, function(a, b) return a.last > b.last end)
+    say("Samples", l.samples, "secret " .. l.secret, "NPCs " .. #list)
+    for i = 1, math.min(8, #list) do
+        local s, values = list[i], {}
+        for z, n in pairs(s.zones) do values[#values + 1] = z .. "×" .. n end
+        say("NPC " .. tostring(s.npc), "map " .. s.map, table.concat(values, " "))
     end
 end
 
