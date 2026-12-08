@@ -1,4 +1,4 @@
-# GHOST (Guild Hostile Operating Systems & Tracking)
+# GHOST (Guild Hub: Organize, Schedule, Track)
 
 GHOST is a World of Warcraft guild addon for the Hustlers gaming community, with a companion program and a
 self-hosted Discord bot it syncs with. The repo is public and will live at `hustlersdev/ghost`.

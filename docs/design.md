@@ -1,6 +1,6 @@
 # GHOST: version one design
 
-GHOST stands for Guild Hostile Operating Systems & Tracking. It is a guild addon for WoW: Forever that puts the
+GHOST stands for Guild Hub: Organize, Schedule, Track. It is a guild addon for WoW: Forever that puts the
 roster, the raid calendar, loot, crafting and the bank in one window, and keeps them in step with the guild's
 Discord through a bot the guild hosts itself. There is no website.
 
@@ -161,23 +161,27 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
 window the way a page does, with its
 categories listed down the left: Profile, General, Appearance, Widgets, Privacy and Key bindings, plus Guild and
-Permissions for officers, and About last for everyone. The category list is a narrow column, about half the width
+Permissions for officers, and About and Changelog last for everyone. The category list is a narrow column, about half the width
 of the lists on other pages, since its names are short and the room is better spent on the panels. Each category groups its options into small panels side by side, in the manner of the game's own
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
-About is the same for every player, in a guild or not, and it is where the addon describes itself. It gives the full
-name, the version and the game it runs on, then a short note on where GHOST came from: it was made by @Vegas on
-Discord for Hostiles, a guild on WoW: Forever that belongs to the Hustlers gaming community, which was founded in
-2019. That note is the one mention of the community anywhere in the addon, and it credits the people who made
-GHOST rather than branding the window. Further panels explain in a few lines how sync works, link the source on
-GitHub and the CurseForge and Wago pages once they exist, and credit @Vegas for the design, the Hostiles guild for
-testing and the contributors approved on the GitHub repo, whose names are added with each release. They also list the addons and libraries whose ideas shaped the design, and say plainly that GHOST
-was built with help from AI, Claude by Anthropic, under @Vegas's design and decisions. The game cannot open a web
-browser, so each link sits in a read-only box the player can select and copy, as other addons do.
+About is the same for every player, in a guild or not, and it is where the addon describes itself. It opens with
+the logo, the full name, the version and the game it runs on. Further panels explain in a few lines how sync works,
+link the source on GitHub and the CurseForge and Wago pages once they exist, credit the Hostiles guild for testing
+and the contributors approved on the GitHub repo, whose names are added with each release, and list the addons and
+libraries whose ideas shaped the design. GHOST takes ideas from them and no code. A one-line panel says GHOST was
+built with AI help, from Claude by Anthropic. The game cannot open a web browser, so each link sits in a read-only
+box the player can select and copy, as other addons do.
 
-The changelog takes its own column on the right of About, with its header fixed and its list scrolling. Each
-release lists what it added, what it fixed and what it removed, newest first.
+The last panel is a short note on where GHOST came from: it was made by @Vegas on Discord for Hostiles, a guild on
+WoW: Forever that belongs to the Hustlers gaming community, which was founded in 2019. That note is the one place
+@Vegas, Hostiles or the community appears in the addon, and it credits the people who made GHOST rather than
+branding the window.
+
+The changelog is a Settings page of its own, after About, so releases can be followed over time. Each release is a
+card listing what it added, what it fixed and what it removed side by side, newest first, and only the list of
+releases scrolls under the page's header.
 
 The General category's Window panel holds the start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
 
@@ -1219,8 +1223,9 @@ the past night's side panel then shows the report address in a box the player ca
 cannot open web links. The bot also adds the link to that night's Discord post. A raid night with no report by
 the next morning is flagged to the team leader.
 
-Whether Warcraft Logs accepts logs from WoW: Forever, and which of its sites does, still has to be checked before
-any of this is built. The API needs a free client key, which belongs in the bot's settings file with its other
+Warcraft Logs accepts logs from WoW: Forever, which has its own section on the site and in Archon, its app, as
+the owner confirmed on 2026-12-08. Whether an addon may turn combat logging on by itself is checked when the addon
+is built. The API needs a free client key, which belongs in the bot's settings file with its other
 secrets.
 
 ## The look
@@ -1262,7 +1267,13 @@ Appearance section describes.
 
 Nothing about Hustlers is built in. The window takes its name and emblem from whichever guild the player is in,
 so another guild sees its own without setting anything. The GM can pick a highlight colour in Settings, and that
-choice reaches every member. The bot's name and avatar are whatever its host sets in Discord. The origin note on the About page
+choice reaches every member. The bot's name and avatar are whatever its host sets in Discord.
+
+GHOST's own logo is a wordmark with GH in white and OST in black on an orange rounded box, and the icon shortens it
+to a white G and a boxed H on a black rounded square. The icon marks GHOST in the game's addon list, on the minimap
+button and on the button that opens GHOST from the guild window, and the wordmark and icon serve the CurseForge,
+Wago and Wowhead pages. Both are drawn by `docs/brand/make_logo.py`, which writes PNG and SVG copies and a 64 pixel
+TGA for the game, so every size comes from the same measurements. The origin note on the About page
 names Hostiles and the Hustlers community as the addon's makers, and it is the only place either appears.
 
 ## How it is built
@@ -1308,12 +1319,15 @@ calendar, sorting or moving bank items, seasonal events, loot council, and a way
 ## Still to work out
 
 The owner settled the first three open questions on 2026-12-05 and the rest of the first list on 2026-12-08, and
-the answers are written into the sections above. These remain:
+the answers are written into the sections above. On 2026-12-08 the owner also confirmed that Warcraft Logs and its
+Archon app both have sections for WoW: Forever, and that addon messages on a custom channel work on Forever, as
+GuildOS already sends them. These remain:
 
-1. Does Warcraft Logs accept WoW: Forever logs, and does the client allow an addon to turn combat logging on by
-   itself?
-2. Does Forever allow addon messages on a custom channel? The public recruiting listing and the Looking for guild
-   listings both depend on it, and it needs checking in game.
-3. How are versions after 1.0.0 numbered? The owner put this off until the design and the feature scope are
-   finished.
-4. How does loot council work, if guilds ask for it?
+1. Can an addon turn combat logging on by itself on Forever? Logs are accepted, so this is the only part of the
+   Warcraft Logs question left, and it is checked when the addon is built.
+2. How are versions after 1.0.0 numbered? The owner takes this up in the next session.
+3. How does loot council work? It is planned for after version one and will be listed as a planned feature on the
+   addon's pages once they exist.
+4. The checks in game that the sections above mention wait for the build, because they need a working addon:
+   addon messages during boss fights, Scratchpad drawing speed, clicks passing through a locked note, whether
+   Forever has a guild bank, and reading layers.

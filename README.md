@@ -1,6 +1,6 @@
 # GHOST
 
-GHOST (Guild Hostile Operating Systems & Tracking) is a guild addon for WoW: Forever. It puts the roster, the raid
+GHOST (Guild Hub: Organize, Schedule, Track) is a guild addon for WoW: Forever. It puts the roster, the raid
 calendar, loot, crafting and the guild bank in one window, and keeps the calendar in step with your guild's
 Discord through a bot you host yourself. There is no website to sign up for.
 
