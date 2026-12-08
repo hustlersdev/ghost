@@ -762,7 +762,7 @@ the trial runs it keeps count of the raid nights they filled in, how often they 
 active they were in guild chat, so the review rests on more than memory.
 
 Each trial is a card in the Trials tab with those numbers, their sponsor and start date, and three actions.
-Approve makes them a Raider and ends the tracker. Extend opens a popup to pick one week, two weeks or 30 days, shows
+Approve makes them a Raider (owner, 2026-12-08) and ends the tracker. Extend opens a popup to pick one week, two weeks or 30 days, shows
 the new review date, and needs a reason before it saves; the extension and its reason stay on the card and go into
 the guild log. Decline also needs a reason, and its popup offers to whisper that reason to the trial, ticked by
 default. The declining officer is expected to tell the trial why, by that whisper or in person, so the trial has
