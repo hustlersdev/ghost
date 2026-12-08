@@ -595,6 +595,9 @@ function pool(i) {
     .map(r => res.length ? [r[0], 'SR', r[2] || 50, 0] : [r[0], r[1], r[2], plus ? r[3] : 0]);
 }
 // The answers that have arrived so far, with the viewer's own once they pick.
+// Every button sends a real /roll in chat, so the game's own roll is the number; the range tells GHOST the kind,
+// which also lets raiders without GHOST roll by typing the same commands.
+const RCMD = {'Main spec':'/roll 100', 'Off spec':'/roll 99', 'Reserve roll':'/roll 100', Pass:'No roll'};
 const OWN = {'Main spec':'MS', 'Off spec':'OS', 'Reserve roll':'SR', Pass:'Pass'};
 function answers(i) {
   const L = S.ls, me = RESP.find(r => r[0] === S.who) || [S.who, 'MS', 94, 0];
@@ -704,16 +707,16 @@ function rollWin() {
     <div class="rw-sub">${x[2]} &middot; ${LS.boss} &middot; ${ruleTxt}</div></div><div class="rw-tags">${owned ? '<span class="bad">Owned</span><br>' : ''}<span class="dim" title="Drops this boss">${cur + 1} of ${LS.items.length}</span></div></div>`;
   const TT = {SR:'Reserve', MS:'Main spec', OS:'Off spec'};
   const list = `<div class="rw-lh"><span>${res.length ? 'Reserve rolls' : 'Raid rolls'}</span><span class="dim">${rs.length} rolled${waiting && !aw ? ' &middot; ' + waiting + ' waiting' : ''}</span></div>
-    <div class="rw-list">${rs.map((r, k) => `<div class="rr ${r[0] === S.who || r[0] === aw ? 'top' : ''}"><span class="dim">${k + 1}</span><span>${ri(r[0])}${nm(r[0])}</span><span class="dim" title="${TT[r[1]]}">${r[1]}${r[3] ? ' +' + r[3] : ''}</span><b>${r[2]}</b><span></span></div>`).join('') || '<p class="dim" style="margin:4px">None yet</p>'}</div>
+    <div class="rw-list">${rs.map((r, k) => `<div class="rr ${r[0] === S.who || r[0] === aw ? 'top' : ''}"><span class="dim">${k + 1}</span><span>${ri(r[0])}${nm(r[0])}</span><span class="dim" title="${TT[r[1]]}">${r[1]}${r[3] ? ' +' + r[3] : ''}</span><b title="${r[1] === 'OS' ? '1-99' : '1-100'}">${r[2]}</b><span></span></div>`).join('') || '<p class="dim" style="margin:4px">None yet</p>'}</div>
     ${pass.length ? `<p class="rw-pass dim">Pass &middot; ${pass.map(r => r[0]).join(', ')}</p>` : ''}`;
   const timer = (w, t) => `<div class="rw-time"><div class="rw-bar"><i style="width:${w}%"></i></div><span>${t}</span></div>`;
   const won = n => (all.find(r => r[0] === n) || [0, 0, 0])[2];
   const out = {Disenchanted:'Disenchanted', Bank:'Guild bank', Held:'Held &middot; trade later'};
   let body;
   if (aw) body = `<div class="rw-res">${out[aw] ? `<span class="dim">${out[aw]}</span>` : aw === S.who ? `<span class="gold">Won &middot; ${won(aw)}</span>` : `Won by ${nm(aw)} &middot; ${won(aw)}`}</div>` + list;
-  else if (my) body = `<div class="rw-me"><span>${my}</span>${my === 'Pass' ? '<span class="dim">Passed</span>' : `<b>${won(S.who)}</b><span class="dim">Rank ${rank} of ${rs.length}</span>`}</div>` + list + timer(38, '0:11');
+  else if (my) body = `<div class="rw-me"><span>${my}${my === 'Pass' ? '' : ` <span class="dim">&middot; ${RCMD[my]}</span>`}</span>${my === 'Pass' ? '<span class="dim">Passed</span>' : `<b>${won(S.who)}</b><span class="dim">Rank ${rank} of ${rs.length}</span>`}</div>` + list + timer(38, '0:11');
   else if (res.length && !mine) body = `<div class="rw-res">${seeRes() ? `<span class="dim">Reserved by</span> ${res.map(nm).join(', ')}` : `<span class="dim">Reserved &middot; reserves only</span>`}</div>` + list + timer(62, '0:24');
-  else body = `<div class="rw-btns ${res.length ? 'two' : ''}">${(res.length ? ['Reserve roll','Pass'] : ['Main spec','Off spec','Pass']).map(o => `<button class="btn ${o === 'Pass' ? 'neg' : ''}" data-act="lmy" data-arg="${o}">${o}</button>`).join('')}</div>` + list + timer(62, '0:24');
+  else body = `<div class="rw-btns ${res.length ? 'two' : ''}">${(res.length ? ['Reserve roll','Pass'] : ['Main spec','Off spec','Pass']).map(o => `<button class="btn ${o === 'Pass' ? 'neg' : ''}" data-act="lmy" data-arg="${o}" title="${RCMD[o]}">${o}</button>`).join('')}</div><p class="rw-pass dim" style="text-align:center">${res.length ? '/roll 100' : '/roll 100 main &middot; /roll 99 off'} &middot; in chat</p>` + list + timer(62, '0:24');
   // The title bar drags the window, like the game's own frames, and the spot is kept for the next drop.
   const at = S.rwPos ? `style="left:${S.rwPos.x}px;top:${S.rwPos.y}px;transform:none"` : '';
   return `<div class="rollwin" ${at}><header title="Drag to move"><span class="title">Loot roll</span><button class="icon" data-act="lhide" title="Hide &middot; reopens on next drop">&#10005;</button></header><div class="rw">${head}${body}</div></div>`;

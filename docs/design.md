@@ -537,11 +537,17 @@ Every raider in the group sees every roll live, as each one arrives, in a list r
 with a count of rolls in and raiders still to answer, and the names of anyone who passed below it. The list is
 there from the moment the drop is announced, so a raider can see what they are up against before choosing, and it
 scrolls once it passes about eight rows. Before answering, the window holds three buttons (Main spec, Off spec and
-Pass) above the list and a timer bar below it. After answering, the buttons give way to the player's own roll and
+Pass) above the list and a timer bar below it.
+
+Every roll is the game's own /roll, so nobody has to trust a number GHOST made up. Main spec sends `/roll 100` to
+chat and Off spec sends `/roll 99`, a Reserve roll is `/roll 100`, and Pass sends nothing and only tells the other
+addons. The loot master's addon reads the results from the game's system messages and sorts each roll by its
+range, so a 1-100 roll counts as main spec and a 1-99 roll as off spec. That also means a raider without GHOST
+takes part by typing the same two commands, and the window's hint line says which is which. A roll outside those
+ranges, or a second roll from the same player on the same drop, is ignored and shown to the loot master. After answering, the buttons give way to the player's own roll and
 rank, "Main spec · 94 · Rank 1 of 5", and the player's own row in the list is lit. When the loot master awards the
 item, the window shows the result, such as "Won by Thornwick · 97", above the same list until it is closed or the
-next drop is announced. Players without GHOST roll in chat as usual, and their rolls join the list as the loot
-master's session counts them.
+next drop is announced. Rolls typed in chat by players without GHOST join the list the same way.
 
 Under soft reserve, an item somebody reserved is rolled for by its reservers only. A reserver's window offers a
 Reserve roll button and Pass, everyone else's shows who reserved it and the reserve rolls as they come in, without
