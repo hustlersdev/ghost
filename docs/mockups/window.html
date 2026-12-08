@@ -1064,10 +1064,20 @@ const TEXTURES = {'Parchment':TEXN('.018 .035', 4, 7, .1), 'Marble':TEXN('.006 .
 const TEXSRC = {'Parchment':'Game', 'Marble':'Game', 'Rock':'Game', 'Linen':'SharedMedia', 'Slate':'SharedMedia', 'None':''};
 const fontList = () => Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || euiOn());
 const FONTS = {'Expressway':'Bahnschrift,"Segoe UI",sans-serif', 'Friz Quadrata':'"Friz Quadrata TT",Georgia,serif', 'Arial Narrow':'"Arial Narrow",Arial,sans-serif', 'Morpheus':'"Book Antiqua",Palatino,serif', 'Skurri':'"Trebuchet MS",sans-serif', 'Roboto':'Roboto,"Segoe UI",sans-serif', 'From EllesmereUI':'"Segoe UI",Roboto,sans-serif'};
+// Every join, departure and removal, kept for officers after the member and their profile are gone. In the addon
+// these come from the game's own guild messages, which any GHOST copy that is online records and shares; a change
+// that happened while nobody with GHOST was online is found by comparing the roster at the next login, without
+// knowing who did it.
+const MEMLOG = members.map((m, i) => ({d:JOINED[i % JOINED.length], n:m.n, c:m.c, kind:'Joined', by:INVBY[m.n] === 'Founder' ? '' : INVBY[m.n], note:INVBY[m.n] === 'Founder' ? 'Founder' : m.r === 'Trial' ? 'As trial' : ''}))
+  .concat([{d:'Jul 19, 2026', n:'Ravenna', c:'Hunter', kind:'Joined', by:'Brakka', note:''}, {d:'Oct 12, 2026', n:'Ravenna', c:'Hunter', kind:'Left', by:'', note:''},
+    {d:'May 30, 2026', n:'Blix', c:'Rogue', kind:'Joined', by:'Vexa', note:''}, {d:'Sep 3, 2026', n:'Blix', c:'Rogue', kind:'Removed', by:'Kaelis', note:'Inactive 60 days'},
+    {d:'Aug 2, 2026', n:'Torgar', c:'Warrior', kind:'Joined', by:'Mirelle', note:'As trial'}, {d:'Aug 25, 2026', n:'Torgar', c:'Warrior', kind:'Removed', by:'Brakka', note:'Trial declined'},
+    {d:'Nov 2, 2026', n:'Quill', c:'Mage', kind:'Left', by:'', note:'Seen at login &middot; who unknown'}]);
 // When a member leaves or is removed, their profile, away times, notes and the events they created go; the loot
 // they won and every log line about them stay. A team they led passes to its first team officer, or to the Guild Master.
 function leaveGuild(n, how) {
   const i = members.findIndex(m => m.n === n); if (i < 0) return;
+  const rm = how.startsWith('removed by '); MEMLOG.push({d:'Dec 5, 2026', n, c:members[i].c, kind:rm ? 'Removed' : 'Left', by:rm ? how.slice(11) : '', note:''});
   members.splice(i, 1); S.away = S.away.filter(a => a.who !== n);
   for (let k = EVENTS.length - 1; k >= 0; k--) { const e = EVENTS[k]; if (!e.team && e.lead === n) EVENTS.splice(k, 1); else if (!e.team) { e.sign = e.sign.filter(x => x !== n); e.no = e.no.filter(x => x !== n); } }
   for (let k = NOTES.length - 1; k >= 0; k--) if (NOTES[k].owner === n) { delete S.pins[NOTES[k].id]; NOTES.splice(k, 1); }
@@ -1290,7 +1300,7 @@ function main() {
       const add = L ? `<select id="tadd" style="max-width:220px"><option value="">Add member</option>${off.map(m => `<option value="${m.n}">${m.n} &middot; ${m.c} ${m.l} &middot; ${RN[ROLE[m.n]]}</option>`).join('')}</select><button class="btn sm" data-act="tadd">Add</button>` : '';
       const lootS = sec('Loot history', tl.length ? tl.length + ' items' : '', tl.map(l => `<div class="tlr"><span class="dim">${l[0]}</span><span>${it(l[1], l[2], l[4])}</span><span>${nm(l[3])}</span><span class="dim">${reasonCell(l)}</span></div>`).join('') || '<p class="dim">None yet</p>');
       const reqS = L && reqs.length ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" ${on.length >= t.size ? 'disabled title="Team full"' : ''} data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '';
-      const logS = seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
+      const logS = seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All'].concat(Object.values(LOGK)).map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
           + (log.map(x => `<div class="lr"><span class="dim lrd">${x[0]}</span><span class="lrk">${LOGK[x[1]]}</span><span class="lrt">${x[2]}</span></div>`).join('') || `<p class="dim">Empty</p>`)) : '';
       return `<div class="split">${ldrawer('teams', 'tlist narrow', left)}<div class="tmain tcol">${banner}
         <div class="pad"><div class="tgrid"><div>` + reqSec(t, on, L) + `</div><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
@@ -1386,8 +1396,8 @@ function main() {
     Officers() {
       // Applicants waits for a later looking-for-guild tool that reaches players outside the guild, so its tab is
       // shown greyed out and does nothing yet.
-      const cats = ['Guild log','Trials','Recruitment','Recommended'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
-      const cnt = {'Guild log':glog().length, Trials:1, Recommended:REC.length}, tip = {'Guild log':'Every team log and guild event', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
+      const cats = ['Guild log','Membership','Trials','Recruitment','Recommended'], c = cats.includes(S.osel) ? S.osel : 'Guild log';
+      const cnt = {'Guild log':glog().length, Membership:MEMLOG.length, Trials:1, Recommended:REC.length}, tip = {'Guild log':'Every team log and guild event', Membership:'Every join, leave and removal', Trials:'Review in 16d', Recruitment:'Next post in 18m', Recommended:'Suggested by members'};
       const tabs = `<div class="otabs">${cats.map(x => `<button class="otab ${x === c ? 'on' : ''}" data-act="osel" data-arg="${x}" title="${tip[x]}">${x}${cnt[x] ? `<small>${cnt[x]}</small>` : ''}</button>`).join('')}<button class="otab dis" disabled title="Later &middot; looking-for-guild tool">Applicants</button></div>`;
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       const B = {
@@ -1408,6 +1418,15 @@ function main() {
           + panel('Welcome', ck('welcome', 'Welcome message', 'Sent when a new member joins') + sel('welcomeIn', ['Guild chat','Whisper'], 'Send in')
             + `<textarea data-wm="1" style="min-height:62px;margin-top:6px" title="{name} &middot; {guild}">${S.welcomeMsg}</textarea><p class="dim">{name} &middot; {guild}</p>`)
           + panel('Alerts', ck('trialAlert', 'Trial review alerts')) + `</div>`,
+        // Membership is the full record of who joined, who left and who was removed, newest first, and it keeps
+        // members who are long gone. It filters by kind and searches names and who invited or removed them.
+        'Membership': () => { const KC = {Joined:'good', Left:'gold', Removed:'bad'};
+          const rows = MEMLOG.filter(x => (S.mlk || 'All') === 'All' || x.kind === S.mlk).filter(x => hit(x.n, x.by, x.c)).sort((a, b) => Date.parse(b.d) - Date.parse(a.d));
+          const n = k => MEMLOG.filter(x => x.kind === k).length;
+          return `<div class="row2 pad" style="padding-top:10px"><select data-sel="mlk">${['All','Joined','Left','Removed'].map(o => `<option ${(S.mlk || 'All') === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+            <span class="dim">${n('Joined')} joined &middot; ${n('Left')} left &middot; ${n('Removed')} removed</span><span class="sp" style="margin-left:auto"></span><button class="btn sm">Copy as text</button></div>
+            <div class="lst grow"><table class="soft"><tr><th style="width:110px">Date</th><th style="width:150px">Character</th><th style="width:90px">Class</th><th style="width:90px">Event</th><th style="width:130px">By</th><th>Note</th></tr>`
+            + (rows.map(x => `<tr><td class="dim">${x.d}</td><td>${byName(x.n) ? nm(x.n) : `<span style="color:${CC[x.c]}">${x.n}</span> <span class="dim">&middot; gone</span>`}</td><td class="dim">${x.c}</td><td class="${KC[x.kind]}">${x.kind}</td><td>${x.by ? nm(x.by) : '<span class="dim">&ndash;</span>'}</td><td class="dim">${x.note}</td></tr>`).join('') || '<tr><td colspan="6" class="dim">No matches</td></tr>') + `</table></div>`; },
         // Each recommendation is a card: the character's name in the header, then labelled lines, then the buttons.
         'Recommended': () => { const kv = (k, v) => `<div class="lr"><span class="dim">${k}</span><span>${v}</span></div>`;
           return REC.length ? `<div class="recg">` + REC.map(r => `<div class="crq"><div class="crh"><span class="cri" style="color:${CC[r.c]}">${r.first} ${r.last}</span><span class="dim" style="margin-left:auto">${r.when}</span></div><div class="crb">`
@@ -1418,7 +1437,7 @@ function main() {
             + `<div class="row2 cra"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite as trial</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></div></div></div>`).join('') + `</div>`
             : '<p class="dim pad">No recommendations</p>'; },
       };
-      return `<div class="ofp">${tabs}<div class="tmain tcol">${c === 'Guild log' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
+      return `<div class="ofp">${tabs}<div class="tmain tcol">${c === 'Guild log' || c === 'Membership' ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
     },
     Settings() {
       const cats = SETCATS.concat(S.officer ? ['Guild','Permissions'] : []), c = cats.includes(S.setcat) ? S.setcat : 'General';
@@ -2145,7 +2164,8 @@ document.addEventListener('click', ev => {
     if (a === 'recno') GL.unshift(['Dec 5', 'guild', `${r.first} ${r.last} &middot; recommendation by ${r.by} declined &middot; by ${S.who}`]);
     else { const n = r.first; members.push({n, c:r.c, r:'Trial', l:r.l, il:r.l === 60 ? 58 : Math.max(5, r.l - 5), p:[r.p1, r.p2].filter(x => r.craft && x !== 'N/A').join(', '), t:[], at:0, d:null, g:0, on:0, last:'Just invited', jd:'Dec 5, 2026'});
       LASTN[n] = r.last; INVBY[n] = r.by; INVVIA[n] = S.who; ROLE[n] = RK[specRole(r.spec)];
-      GL.unshift(['Dec 5', 'guild', `${n} ${r.last} &middot; joined as trial &middot; invited by ${r.by} &middot; sent by ${S.who}`]); }
+      GL.unshift(['Dec 5', 'guild', `${n} ${r.last} &middot; joined as trial &middot; invited by ${r.by} &middot; sent by ${S.who}`]);
+      MEMLOG.push({d:'Dec 5, 2026', n, c:r.c, kind:'Joined', by:r.by, note:`As trial &middot; recommended &middot; sent by ${S.who}`}); }
     S.pending++; }
   else if (a === 'creqnew') S.crf = {q:v || '', item:v || null, note:'', mats:''};
   else if (a === 'crx') S.crf = null;

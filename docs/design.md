@@ -155,7 +155,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
-| Officers | Hidden from members | Guild log, trials, recruitment message, recommended recruits |
+| Officers | Hidden from members | Guild log, membership record, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
 window the way a page does, with its
@@ -706,13 +706,22 @@ names its reservers above their rolls, so the loot master knows who may roll bef
 The Officers page replaces what used to be a Recruitment page. It opens on the guild log, which joins every
 team's audit log with guild-wide events such as promotions, loot rule changes, notes pushed to teams, bank
 deposits and members joining, newest first. Officers filter it by team or by kind and can copy it out as text.
-The page's other sections hold trials, the recruitment message and the recruits members have recommended. The
-four are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
+The page's other sections hold the membership record, trials, the recruitment message and the recruits members have
+recommended. The five are tabs along the top of the page, like the tabs in the game's own frames, with a count on the ones that
 have something waiting. Recommended shows each recommendation as a card with the character's full name in its
 header, then labelled lines for level, spec and class, what they are interested in, their professions and who
 recommended them, with Invite as trial and Decline at the bottom, the same actions as the Roster's section.
 
-A fifth tab, Applicants, is shown greyed out and does nothing yet. It waits for a later looking-for-guild tool that
+The membership record keeps every join, departure and removal the guild has had, newest first, and it keeps them
+after the member and their profile are gone, so officers can see who was here before and why they left. Each line
+gives the date, the character and class, whether they joined, left or were removed, and who did it: the officer
+who invited a member, or the officer who removed one. A recommended recruit's join also names who recommended them
+and who sent the invite. Officers filter the record by kind and search it by name, and a character no longer in
+the guild is marked as gone. The addon learns of these changes from the game's own guild messages, which any copy
+of GHOST that is online records and shares. A change made while nobody with GHOST was online still shows up,
+because the addon compares the roster at the next login, but the record cannot say who made it.
+
+A sixth tab, Applicants, is shown greyed out and does nothing yet. It waits for a later looking-for-guild tool that
 would let unguilded players, or players in other guilds, find the guild and apply, which version one does not
 include. The tabs are a shade lighter than the page behind them so they read as tabs.
 
