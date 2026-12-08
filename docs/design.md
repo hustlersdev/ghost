@@ -508,9 +508,13 @@ enough that drawing doesn't slow the game.
 ### Pinning a note to the screen
 
 Any note can be pinned to the screen, where it floats over the game with a see-through background at the
-visibility the player picks. A pinned note doesn't catch the mouse, so the player can click through it while
-playing, and they move notes around after pressing Move pinned notes. Pinned notes stay where they were put
-between sessions.
+visibility the player picks. A newly pinned note starts unlocked, with a dashed outline and a title bar holding
+a lock button beside its close button, so the player can drag it into place straight away. Clicking the lock fixes
+the note where it is. A locked note's lock and close buttons fade out completely and fade back in while the
+pointer is over the note, so a locked note shows only its drawing during play. Clicks still pass through a locked
+note to the game: in the addon its frame takes mouse movement for the hover but not clicks, which needs checking
+on the Forever client. Lock all and Unlock all on the Scratchpad and in the Widgets settings change every pinned
+note and widget at once, and pinned notes stay where they were put between sessions.
 
 A pinned note carries a small gold pushpin beside its title in the Scratchpad's note list, so the player can see
 which notes are on their screen without opening each one. Right-clicking a note in the list opens a small menu at
@@ -527,13 +531,15 @@ A widget is a small read-only panel a player places anywhere on their screen, th
 one shows a single guild fact. Version one offers the next raid with the player's answer, the counts for the next
 raid night, who is online, the last few items looted, the player's own attendance, a guild feed of members
 joining, promotions and rare or epic loot that guildmates receive, and the bank's gold and flasks. Settings has a Widgets category where a player turns each one on,
-moves them all at once, resets their places, and chooses how solid their background is, whether they fade or hide
+locks or unlocks them all at once, resets their places, and chooses how solid their background is, whether they fade or hide
 in combat, and whether they show only on raid nights. Each widget the player turns on adds its own small panel
 of options below those, such as which teams the next raid comes from, how many rows the loot list keeps and its
 lowest quality, or which kinds of news the feed shows. A key binding shows or hides every widget along with the
 pinned notes.
 
-Widgets never catch the mouse outside move mode and never act, so they stay safe in combat.
+A widget locks the same way a pinned note does. It starts unlocked when placed, with a lock button and a close
+button in its header, and once locked those buttons fade out until the pointer is over it. Widgets never act,
+and a locked one lets clicks through, so they stay safe in combat.
 
 ## Appearance
 
