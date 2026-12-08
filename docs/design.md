@@ -360,7 +360,16 @@ trials to ask for a fill-in spot, and the bot edits that same message as answers
 Reminders go out at times the guild sets, a day before and an hour before for example, and ping the team's role.
 Each reminder lists who is late or known out, so the raid leader sees the gaps before the night.
 
-Late and Known Out answers are posted to a channel of the guild's choosing so officers see them.
+Late and Known Out answers, with their reasons, are posted to a channel only officers and team leaders can read.
+Reasons never appear anywhere else in Discord. Late and Known Out open a short Discord form for the arrival time or
+the last night out, so in Discord as in the game an answer counts only once it is submitted.
+
+When a raid ends the bot posts one summary with attendance, the bench and the loot handed out, built from what
+GHOST already recorded. The officers' channel gets the bot's own health notes: a companion that has been silent
+for a day, and any conflict between two officers' edits, which both stay in the record until someone resolves it
+in game.
+
+`docs/mockups/discord.html` shows these posts as a clickable page.
 
 To link a Discord name to their characters, a member runs `/link` in Discord, gets a short code and enters it in
 the addon. The game vouches for which character sent the code, so the link can be trusted. Officers can also link

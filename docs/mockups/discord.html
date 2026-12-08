@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GHOST Discord mockup</title>
+<style>
+:root{--bg:#313338;--bg2:#2b2d31;--bg3:#1e1f22;--text:#dbdee1;--dim:#949ba4;--line:#3f4147;--blurple:#5865f2;--good:#23a559;--warn:#f0b232;--bad:#da373c;--emb:#2b2d31}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg3);color:var(--text);font:15px/1.4 "gg sans","Segoe UI",system-ui,sans-serif}
+.note{max-width:1180px;margin:14px auto;color:#aaa;font-size:13px}
+.note b{color:#fff}
+.app{display:flex;max-width:1180px;height:820px;margin:0 auto;border:1px solid #111;border-radius:8px;overflow:hidden}
+.chans{width:230px;background:var(--bg2);padding:12px 8px;flex:none}
+.chans h4{margin:14px 8px 4px;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.3px}
+.ch{display:block;width:100%;padding:6px 8px;border:0;border-radius:4px;background:none;color:var(--dim);font:inherit;text-align:left;cursor:pointer}
+.ch:hover{background:#35373c;color:var(--text)}.ch.on{background:#404249;color:#fff}
+.ch::before{content:"# ";opacity:.6}
+.main{flex:1;display:flex;flex-direction:column;background:var(--bg);min-width:0}
+.top{height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid #1f2023;font-weight:600}
+.top .dim{font-weight:400}
+.feed{flex:1;overflow:auto;padding:16px 16px 30px}
+.msg{display:flex;gap:14px;margin-top:18px}
+.av{width:40px;height:40px;flex:none;border-radius:50%;background:radial-gradient(circle at 50% 40%,#6d1616,#2a0707);display:flex;align-items:center;justify-content:center;color:#e2c15a;font-weight:700}
+.av.u{background:#5865f2;color:#fff}
+.who{font-weight:600;color:#fff}.tag{margin-left:4px;padding:0 4px;border-radius:3px;background:var(--blurple);color:#fff;font-size:10px;font-weight:600;vertical-align:1px}
+.ts{margin-left:6px;color:var(--dim);font-size:12px}
+.emb{margin-top:6px;max-width:560px;padding:10px 14px 12px;background:var(--emb);border-radius:4px;border:1px solid #232428}
+.emb h3{margin:0 0 4px;font-size:16px;color:#fff}
+.emb .sub{color:var(--dim);font-size:14px}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.cols h5{margin:0 0 3px;font-size:13px;color:#fff}
+.cols div{font-size:14px;line-height:1.5}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.b{padding:6px 14px;border:0;border-radius:3px;font:inherit;font-size:14px;font-weight:500;color:#fff;background:#4e5058;cursor:pointer}
+.b:hover{filter:brightness(1.12)}.b.g{background:var(--good)}.b.p{background:var(--blurple)}.b.on{outline:2px solid #fff;outline-offset:1px}
+.dim{color:var(--dim)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.ri{display:inline-block;width:14px;text-align:center;font-size:12px;margin-right:3px}
+.mention{padding:0 2px;border-radius:3px;background:rgba(88,101,242,.3);color:#c9cdfb}
+.eph{margin-top:6px;font-size:12px;color:var(--dim)}
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
+.modal.open{display:flex}
+.mbox{width:440px;padding:16px;background:var(--bg);border-radius:8px}
+.mbox h3{margin:0 0 12px;color:#fff}
+.mbox label{display:block;margin:10px 0 6px;font-size:12px;font-weight:700;color:var(--dim);text-transform:uppercase}
+.mbox select,.mbox input{width:100%;padding:9px;border:0;border-radius:3px;background:var(--bg3);color:var(--text);font:inherit}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.day{display:flex;align-items:center;gap:8px;margin:22px 0 4px;color:var(--dim);font-size:12px;font-weight:600}
+.day::before,.day::after{content:"";flex:1;height:1px;background:var(--line)}
+</style>
+</head>
+<body>
+<div class="note"><b>GHOST Discord mockup with made-up data.</b> What the self-hosted bot posts, and what members click, in the guild's own Discord. Colours follow Discord's dark theme; the bot's name and avatar are whatever the guild sets. Pick a channel on the left.</div>
+<div class="app">
+  <div class="chans">
+    <h4>Raids</h4>
+    <button class="ch on" data-ch="signups">raid-signups</button>
+    <button class="ch" data-ch="reminders">raid-reminders</button>
+    <button class="ch" data-ch="results">raid-results</button>
+    <h4>Officers</h4>
+    <button class="ch" data-ch="absences">absences</button>
+    <button class="ch" data-ch="officers">officer-chat</button>
+    <h4>General</h4>
+    <button class="ch" data-ch="general">general</button>
+  </div>
+  <div class="main"><div class="top" id="top"></div><div class="feed" id="feed"></div></div>
+</div>
+<div class="modal" id="modal"></div>
+<script>
+// The mockup keeps one night's answers in memory so the buttons on the post visibly change it.
+const S = {ch:'signups', me:'Vexa', ans:'Going', eta:'8:45 PM', modal:null};
+const R = {T:'&#128737;', H:'&#10010;', D:'&#9876;'};
+const going = [['Kaelis','D'],['Brakka','T'],['Thornwick','H'],['Sunmere','H'],['Mirelle','H'],['Oddleif','D'],['Dunmar','T']];
+const bot = (body, time) => `<div class="msg"><div class="av">G</div><div style="min-width:0;flex:1"><span class="who">GHOST</span><span class="tag">APP</span><span class="ts">${time}</span>${body}</div></div>`;
+const user = (n, body, time) => `<div class="msg"><div class="av u">${n[0]}</div><div><span class="who">${n}</span><span class="ts">${time}</span><div>${body}</div></div></div>`;
+function post() {
+  const g = going.concat(S.ans === 'Going' ? [[S.me, 'D']] : []), late = [['Nyssa', 'D', '8:45']].concat(S.ans === 'Late' ? [[S.me, 'D', S.eta.replace(' PM', '')]] : []);
+  const out = [['Grusk', 'H']].concat(S.ans === 'Known Out' ? [[S.me, 'D']] : []), n = r => g.concat(late).filter(x => x[1] === r).length;
+  return bot(`<div class="emb"><h3>Molten Core &middot; Night Shift</h3><div class="sub">Tue, Dec 8 &middot; 8:00 PM local &middot; 20-player &middot; leader Brakka</div>
+    <div class="sub" style="margin-top:4px">${g.length + late.length} of 20 &middot; ${n('T')} tanks &middot; ${n('H')} healers &middot; ${n('D')} damage &middot; missing Priest, Warlock</div>
+    <div class="cols"><div><h5>Going ${g.length}</h5>${g.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]}`).join('<br>')}</div>
+      <div><h5>Late ${late.length}</h5>${late.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]} <span class="warn">~${x[2]}</span>`).join('<br>')}</div>
+      <div><h5>Known Out ${out.length}</h5>${out.map(x => `<span class="ri">${R[x[1]]}</span>${x[0]}`).join('<br>')}<h5 style="margin-top:8px">Fill-ins</h5><span class="dim">None asked</span></div></div>
+    <div class="btns">${['Going','Late','Known Out'].map(o => `<button class="b ${o === 'Going' ? 'g' : ''} ${S.ans === o ? 'on' : ''}" data-a="${o}">${o}</button>`).join('')}<button class="b" data-a="fill">Fill in</button></div>
+    <div class="eph">Edited 2m ago &middot; one post per night, updated in place &middot; ${S.ans === 'Going' ? 'Vexa &middot; Going' : 'Vexa &middot; ' + S.ans + ' &middot; in game at next officer login'}</div></div>`, 'Today at 3:10 PM');
+}
+const CH = {
+  signups: ['raid-signups', 'One post per raid night &middot; buttons answer', () => post() + bot(`<div class="emb"><h3>Dire Maul tribute run &middot; open</h3><div class="sub">Sat, Dec 5 &middot; 10:30 PM local &middot; 5 spots &middot; led by Oddleif</div>
+      <div class="cols"><div><h5>Going 3</h5>Oddleif<br>Pim<br>Halvard</div><div><h5>Not going 1</h5>Grusk</div><div></div></div><div class="btns"><button class="b g">Going</button><button class="b">Not going</button></div></div>`, 'Today at 1:02 PM')],
+  reminders: ['raid-reminders', 'Pings the team role &middot; times set by the guild', () => `<div class="day">Tuesday</div>` + bot(`<div><span class="mention">@Night Shift</span> Molten Core &middot; <b>in 1 hour</b> &middot; 8:00 PM local</div>
+      <div class="emb"><div class="sub">17 going &middot; 2 tanks &middot; 4 healers &middot; 11 damage</div><div style="margin-top:6px">Late &middot; Nyssa <span class="warn">~8:45</span> &middot; Vexa <span class="warn">~8:30</span><br>Known Out &middot; Grusk<br><span class="dim">Unseen &middot; Halvard (no GHOST, no Discord link)</span></div></div>`, 'Tuesday at 7:00 PM')
+      + bot(`<div><span class="mention">@Night Shift</span> Molten Core &middot; <b>tomorrow</b> &middot; 8:00 PM local &middot; 16 of 20 so far</div>`, 'Monday at 8:00 PM')],
+  results: ['raid-results', 'Posted when the raid ends', () => bot(`<div class="emb"><h3>Molten Core &middot; Night Shift &middot; Dec 3</h3><div class="sub">8:02 PM to 10:51 PM &middot; 9 of 10 bosses</div>
+      <div class="cols"><div><h5>Attendance</h5>17 present<br>1 late<br>2 known out<br>1 bench &middot; credited</div><div style="grid-column:span 2"><h5>Loot</h5>
+      <span style="color:#a335ee">Crown of the Ashen King</span> &middot; Sunmere &middot; 94<br><span style="color:#a335ee">Cinderweave Mantle</span> &middot; Nyssa &middot; 71<br><span style="color:#a335ee">Wristguards of the Forge</span> &middot; disenchanted<br><span style="color:#a335ee">Band of Smouldering Oaths</span> &middot; Vexa &middot; 88 off spec</div></div>
+      <div class="eph">Full log in game &middot; Officers page</div></div>`, 'Thursday at 11:04 PM')],
+  absences: ['absences', 'Officers and team leaders only &middot; reasons stay here', () => bot(`<div>Vexa &middot; <span class="dim">Known Out</span> &middot; Thu, Dec 10 &middot; Night Shift &middot; "Work trip"</div>`, 'Today at 3:42 PM')
+      + bot(`<div>Thornwick &middot; <span class="warn">Late ~8:30</span> &middot; Tue, Dec 8 &middot; Night Shift &middot; "Closing shift"</div>`, 'Yesterday at 11:40 AM')
+      + bot(`<div>Nyssa &middot; <span class="dim">Known Out</span> &middot; Dec 15 to Dec 24 &middot; 4 nights &middot; "Visiting family"</div>`, 'Dec 1 at 7:55 PM')],
+  officers: ['officer-chat', 'Bot health and sync warnings', () => bot(`<div><span class="warn">Companion silent 26h</span> &middot; 3 in-game changes waiting &middot; last seen on Brakka's PC</div>`, 'Today at 9:00 AM')
+      + bot(`<div><span class="bad">Conflict</span> &middot; Tue, Dec 1 &middot; Nyssa &middot; Absent (Brakka) vs Known Out (Kaelis) &middot; both kept &middot; resolve in game</div>`, 'Dec 2 at 10:15 AM')
+      + user('Kaelis', 'Known Out is right, she posted Sunday.', 'Dec 2 at 10:21 AM')],
+  general: ['general', 'Linking a Discord account to characters', () => user('Pim', '/link', 'Today at 2:15 PM') + bot(`<div class="emb"><h3>Link code &middot; 4F7K</h3><div class="sub">GHOST &middot; Settings &middot; Discord &middot; type the code &middot; expires in 10 min</div><div class="eph">Only Pim sees this</div></div>`, 'Today at 2:15 PM')],
+};
+function render() {
+  const c = CH[S.ch];
+  document.getElementById('top').innerHTML = `# ${c[0]} <span class="dim">&middot; ${c[1]}</span>`;
+  document.getElementById('feed').innerHTML = c[2]();
+  document.querySelectorAll('.ch').forEach(b => b.classList.toggle('on', b.dataset.ch === S.ch));
+  const m = document.getElementById('modal'); m.classList.toggle('open', !!S.modal);
+  m.innerHTML = !S.modal ? '' : `<div class="mbox"><h3>${S.modal} &middot; Molten Core &middot; Dec 8</h3>
+    ${S.modal === 'Late' ? `<label>Arriving</label><select id="eta">${['8:15 PM','8:30 PM','8:45 PM','9:00 PM','9:30 PM'].map(x => `<option ${S.eta === x ? 'selected' : ''}>${x}</option>`).join('')}</select>` : `<label>Out through</label><select><option>Tue, Dec 8</option><option>Thu, Dec 10</option><option>Tue, Dec 15</option></select>`}
+    <label>Reason &middot; officers only</label><input placeholder="Optional">
+    <div class="mfoot"><button class="b" data-a="cancel">Cancel</button><button class="b p" data-a="submit">Submit</button></div></div>`;
+}
+document.addEventListener('click', ev => {
+  const ch = ev.target.closest('[data-ch]'); if (ch) { S.ch = ch.dataset.ch; render(); return; }
+  const b = ev.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  // Late and Known Out open a short form first, the way the in-game panel does, so the answer only counts once submitted.
+  if (a === 'Going') S.ans = 'Going';
+  else if (a === 'Late' || a === 'Known Out') S.modal = a;
+  else if (a === 'cancel') S.modal = null;
+  else if (a === 'submit') { if (S.modal === 'Late') S.eta = document.getElementById('eta').value; S.ans = S.modal; S.modal = null; }
+  render();
+});
+render();
+</script>
+</body>
+</html>
