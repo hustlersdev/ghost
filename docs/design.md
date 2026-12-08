@@ -268,6 +268,25 @@ When an officer edits the message of the day or the information, Enter saves the
 own text boxes, and Shift+Enter starts a new line in the information, which keeps its line breaks when it is
 shown. The message of the day is a single line in the game, so it takes no line break.
 
+Below the guild information sits the guild's recruiting status, which every member sees. When the guild is not
+recruiting it reads Not recruiting. When it is, it shows either open recruitment, meaning any role and any class,
+or the list of what the guild needs, such as two healers who are Holy priests, one tank of any class and one
+damage dealer who is a warlock, followed by the raid nights and hours a recruit is expected to make. Officers see
+an Edit button there that takes them to the editor on their dashboard.
+
+Officers set the recruiting status in a Recruiting section at the top of the dashboard's right column. A checkbox
+turns recruiting on or off, and a choice between open recruitment and specific needs follows. A specific need is
+a count and a role, and it can be narrowed to a class that plays that role and then to one of that class's specs;
+a guild that only cares about roles leaves the class and spec on Any. Changing a need's role clears a class that
+cannot play it, and changing the class clears the spec. Under the needs the officer picks the raid nights and the
+hours. Whatever is saved there is what the Overview shows, and the Looking for guild tab uses the same needs and
+nights to put the listed players who match first and to mark which need each one fills.
+
+Every guild time in GHOST, from events on the Calendar to raid hours on the recruiting status, is in server time
+by default, since that is the clock the game itself shows. Guild management can pick a different time zone in the
+Guild settings under Time, and the footer of the window names the zone in use on every page so nobody has to
+guess which clock a time is on.
+
 ### Players outside the guild
 
 A player with GHOST who is in no guild sees only the Overview, the Games page and Settings. Their Overview lists

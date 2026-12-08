@@ -489,7 +489,14 @@ select:disabled{opacity:.5;cursor:not-allowed}
 .ovh{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .motd{margin:0;padding:8px 10px;font-size:calc(15px * var(--ts));color:#ffe9a8}
 .ginfo{margin:0;padding:8px 10px;line-height:1.55;white-space:pre-line}
-.ovp.motdp{flex:0 1 auto;max-height:55%}textarea.agrow{resize:none;overflow:hidden;min-height:0}
+.ovp.motdp{flex:0 1 auto;max-height:55%}
+.ovp.recp{flex:none}
+.ovp.recp .ovh>span+span{margin-left:auto}
+.ovp.recp .ovh .btn{margin-left:8px}
+.rneed{display:flex;gap:4px;align-items:center;margin:0 0 4px}
+.rneed input{width:44px}
+.rneed .rl{width:84px;flex:none}
+.rneed select{flex:1;min-width:0}textarea.agrow{resize:none;overflow:hidden;min-height:0}
 .rl{cursor:pointer}.rl:hover .nmc{text-decoration:underline}
 .gh2{margin:8px 0 2px;color:var(--gold);font-size:calc(12.5px * var(--ts))}
 aside.ov{position:absolute;top:0;right:0;bottom:0;z-index:4;display:block;transform:translateX(100%);visibility:hidden;box-shadow:none;
@@ -1440,7 +1447,7 @@ function charTable(ctx) {
 // player in this mockup is Zarvok, so his listing is built from the same profile the no-guild view edits.
 const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const LFGT = ['5 PM','6 PM','7 PM','8 PM','9 PM','10 PM'], LFGU = ['9 PM','10 PM','11 PM','Midnight','1 AM'];
-Object.assign(PREF, {lfg:false, lfgFrom:'8 PM', lfgTo:'11 PM', lfgPace:'Semi-hardcore', lfgRaid:true, lfgPvp:false, lfgCraft:true, lfgSocial:false});
+Object.assign(PREF, {gtz:'Server time', lfg:false, lfgFrom:'8 PM', lfgTo:'11 PM', lfgPace:'Semi-hardcore', lfgRaid:true, lfgPvp:false, lfgCraft:true, lfgSocial:false});
 Object.assign(S, {lfgDays:[2,4], lfgNote:'', lfgInv:{}});
 const LFGP = [
   {n:'Ashveil', c:'Priest', l:60, spec:'Holy', roles:['Healer'], alts:[['Ashblade','Rogue',60],['Veilmend','Shaman',38]], days:[2,4], from:'8 PM', to:'11 PM', want:['Raiding'], pace:'Semi-hardcore', note:'MC and BWL clears', seen:'Online'},
@@ -1452,15 +1459,45 @@ const lfgMe = () => { const n = 'Zarvok', main = S.pmain[n] || n, c = cinfo(main
     days:S.lfgDays.slice().sort(), from:PREF.lfgFrom, to:PREF.lfgTo, want:[PREF.lfgRaid && 'Raiding', PREF.lfgPvp && 'PvP', PREF.lfgCraft && 'Crafting', PREF.lfgSocial && 'Social'].filter(Boolean), pace:PREF.lfgPace, note:S.lfgNote, seen:'Online'}; };
 const lfgList = () => (PREF.lfg ? [lfgMe()] : []).concat(LFGP);
 // The guild's raid nights come from its teams, so a recruiter sees at a glance which listed players can make them.
-const gNights = () => [...new Set(TEAMS.flatMap(t => t.nights.map(x => x.w)))];
+// The guild's recruiting status is set by officers on their dashboard and shown to every member on the Overview.
+// A guild either recruits openly, with no particular needs, or lists each need as a count of one role, optionally
+// narrowed to a class and a spec, together with the raid nights and hours a recruit is expected to make.
+const RECR = {on:true, mode:'Specific', needs:[{n:2, role:'Healer', cls:'Priest', spec:'Holy'}, {n:1, role:'Tank', cls:'Any', spec:'Any'}, {n:1, role:'Damage', cls:'Warlock', spec:'Any'}], nights:[2,4,6], from:'8 PM', to:'11 PM'};
+const RROLES = ['Any','Tank','Healer','Damage'];
+const needText = x => `${x.n} ${x.role === 'Any' ? 'any role' : x.role}${x.cls !== 'Any' ? ` &middot; ${x.spec !== 'Any' ? x.spec + ' ' : ''}<span style="color:${CC[x.cls]}">${x.cls}</span>` : ''}`;
+// Guild times are in server time unless the guild picks a time zone in its settings.
+const TZS = ['Server time','US Eastern','US Central','US Mountain','US Pacific','UK','Central Europe','Australia Eastern'];
+const tzl = () => PREF.gtz || 'Server time';
+const dayPick = (on, act) => `<span class="seg tl dpk">${DAYS.map((d, i) => `<button class="opt ${on.includes(i) ? 'on' : ''}" data-act="${act}" data-arg="${i}">${d}</button>`).join('')}</span>`;
+// A listed player fits on the nights the guild recruits for, or on its teams' raid nights when it has not set any.
+const gNights = () => RECR.on && RECR.nights.length ? RECR.nights : [...new Set(TEAMS.flatMap(t => t.nights.map(x => x.w)))];
+const needFit = p => RECR.on && RECR.mode === 'Specific' ? RECR.needs.filter(x => (x.role === 'Any' || p.roles.includes(x.role)) && (x.cls === 'Any' || x.cls === p.c) && (x.spec === 'Any' || x.spec === p.spec)) : [];
+function recEditor() {
+  const opt = (a, v) => a.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('');
+  const need = (x, i) => { const cls = ['Any'].concat(Object.keys(CROLE).filter(c => x.role === 'Any' || CROLE[c].includes(x.role)));
+    return `<div class="rneed"><input type="number" min="1" max="20" value="${x.n}" data-rn="${i}" title="How many"><select data-rr="${i}" title="Role">${opt(RROLES, x.role)}</select><select data-rc="${i}" title="Class &middot; optional">${opt(cls, x.cls)}</select><select data-rs="${i}" title="Spec &middot; optional" ${x.cls === 'Any' ? 'disabled' : ''}>${opt(['Any'].concat(x.cls === 'Any' ? [] : SPECS[x.cls]), x.spec)}</select><button class="btn sm pm" data-act="rcdel" data-arg="${i}" title="Remove">&minus;</button></div>`; };
+  return `<label class="pchk"><span class="cb ${RECR.on ? 'on' : ''}" data-act="rcon"></span><span data-act="rcon">Recruiting</span></label>`
+    + (!RECR.on ? '<p class="dim">Overview shows closed</p>' : `<div class="seg tl">${['Open','Specific'].map(m => `<button class="opt ${RECR.mode === m ? 'on' : ''}" data-act="rcmode" data-arg="${m}" title="${m === 'Open' ? 'Any role &middot; any class' : 'Count &middot; role &middot; class &middot; spec'}">${m === 'Open' ? 'Open recruitment' : 'Specific needs'}</button>`).join('')}</div>`
+      + (RECR.mode === 'Specific' ? RECR.needs.map(need).join('') + `<div class="row2"><button class="btn sm" data-act="rcadd">Add need</button><span class="dim">Class and spec optional</span></div>` : '')
+      + `<div class="rneed"><span class="rl">Raid nights</span>${dayPick(RECR.nights, 'rcday')}</div>`
+      + `<div class="rneed"><span class="rl">Raid hours</span><select data-rh="from" style="flex:none;width:80px">${opt(LFGT, RECR.from)}</select>&ndash;<select data-rh="to" style="flex:none;width:96px">${opt(LFGU, RECR.to)}</select><span class="dim">${tzl()}</span></div>`);
+}
+function recView() {
+  if (!RECR.on) return '<p class="dim">Not recruiting</p>';
+  return (RECR.mode === 'Open' || !RECR.needs.length ? kvl('Looking for', 'Any role &middot; any class') : RECR.needs.map(x => `<div class="lr"><span>${needText(x)}</span></div>`).join(''))
+    + kvl('Raid nights', RECR.nights.length ? RECR.nights.slice().sort().map(d => DAYS[d]).join(', ') : '<span class="dim">Not set</span>')
+    + kvl('Raid hours', `${RECR.from}&ndash;${RECR.to} <span class="dim">&middot; ${tzl()}</span>`);
+}
 function lfgCard(p, ofc) {
   const fit = p.days.filter(d => gNights().includes(d));
+  const nf = ofc ? needFit(p) : [];
   return `<div class="crq"><div class="crh"><span class="cri" style="color:${CC[p.c]}">${p.n}</span><span class="${p.seen === 'Online' ? 'good' : 'dim'}" style="margin-left:auto">${p.seen}</span></div><div class="crb">`
     + kvl('Main', `${p.l} ${p.spec} <span style="color:${CC[p.c]}">${p.c}</span>`) + kvl('Roles', p.roles.join(' &middot; '))
     + kvl('Alts', p.alts.length ? p.alts.map(a => `<span style="color:${CC[a[1]]}">${a[0]}</span> <span class="dim">${a[2]}</span>`).join(', ') : '<span class="dim">None</span>')
     + kvl('Raid nights', p.days.length ? `${p.days.map(d => DAYS[d]).join(', ')} <span class="dim">&middot; ${p.from}&ndash;${p.to}</span>` : '<span class="dim">Not set</span>')
     + kvl('Interested in', p.want.join(' &middot; ') || '<span class="dim">Not given</span>') + kvl('Pace', p.pace)
     + (p.note ? kvl('Note', `"${p.note}"`) : '')
+    + (ofc && nf.length ? kvl('Needed', `<span class="good">${nf.map(needText).join(', ')}</span>`) : '')
     + (ofc ? kvl('Fits', fit.length ? `<span class="good">${fit.map(d => DAYS[d]).join(', ')}</span>` : '<span class="dim">No raid night</span>')
       + `<div class="row2 cra">${S.lfgInv[p.n] ? '<span class="gold">Invited</span>' : `<button class="btn sm ofc" data-act="lfginv" data-arg="${p.n}" ${p.seen === 'Online' ? 'title="Guild invite"' : 'disabled title="Offline"'}>Invite</button>`}<button class="btn sm" data-act="whisper" data-arg="${p.n}">Whisper</button></div>` : '')
     + `</div></div>`;
@@ -1625,6 +1662,8 @@ function sync() {
   if (S.noguild) { el.innerHTML = '<span title="Guild data &middot; none kept">No guild</span>'; return; }
   if (S.officer) el.innerHTML = n ? `${n} pending &middot; Discord <button class="btn sm" data-act="reload">Reload</button>` : 'Synced &middot; 4 min ago';
   else el.innerHTML = n ? `<span title="Reaches Discord at next officer login">${n} waiting &middot; no officer online</span>` : 'Up to date';
+  // Every guild time in the window is in the guild's time zone, so the footer names it on every page.
+  el.innerHTML += ` <span class="dim" title="Guild times &middot; guild settings">&middot; ${tzl()}</span>`;
 }
 function toolbar() {
   const names = TEAMS.map(t => t.n);
@@ -1688,6 +1727,7 @@ function main() {
         + box('Guild information', '', E ? `<textarea data-gi="info" style="width:100%;height:100%;min-height:160px">${E.info}</textarea>`
             + `<div class="row2"><button class="btn ofc" data-act="ovsave">Save</button><button class="btn" data-act="ovcancel">Cancel</button><span class="dim" style="margin-left:auto">Enter &middot; save &middot; Shift+Enter &middot; new line</span></div>`
           : `<p class="ginfo">${GINFO.info}</p>`, 'grow')
+        + box('Recruiting', (RECR.on ? `<span class="good">${RECR.mode === 'Open' ? 'Open' : 'Open &middot; ' + RECR.needs.reduce((t, x) => t + x.n, 0) + ' wanted'}</span>` : '<span class="dim">Closed</span>') + (S.officer ? `<button class="btn sm ofc" data-act="recedit" title="Officers dashboard">Edit</button>` : ''), recView(), 'recp')
         + `</div><div class="ovc">` + box('Upcoming', `<span class="dim">${up.length}</span>`, evs, 'grow') + box('Recent activity', `<span class="dim">Joins &middot; loot &middot; raids</span>`, act, 'grow') + `</div></div>`;
     },
     Roster() {
@@ -1929,6 +1969,7 @@ function main() {
             + sec('Membership', MEMLOG.length, rec.map(x => `<div class="lr"><span>${byName(x.n) ? nm(x.n) : `<span style="color:${CC[x.c]}">${x.n}</span>`} <span class="dim">&middot; ${x.kind.toLowerCase()}</span></span><span class="dim">${x.d.replace(', 2026', '')}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Membership">Full record</button></div>`)
             + sec('Guild log', 'Latest', glog().slice(0, 6).map(x => `<div class="lr"><span>${x[3]}</span><span class="dim" style="white-space:nowrap">${x[0]}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Guild log">Whole log</button></div>`)
             + `</div><div class="lst">`
+            + sec('Recruiting', RECR.on ? `<span class="good">${RECR.mode === 'Open' ? 'Open' : RECR.needs.reduce((t, x) => t + x.n, 0) + ' wanted'}</span>` : '<span class="dim">Closed</span>', recEditor() + `<p class="dim">Shown on Overview &middot; all members</p>`)
             + sec('Discord sync', run.length ? '<span class="good">Running</span>' : '<span class="bad">Not running</span>',
               ofcs.map(m => { const c = COMPST[m.n] || ['Not set up', '']; return `<div class="lr"><span>${nm(m.n)}</span><span class="${c[0] === 'Running' ? 'good' : c[0] === 'Stopped' ? 'gold' : 'dim'}">${c[0]}${c[1] ? ' &middot; ' + c[1] : ''}</span></div>`; }).join('')
               + kvl('Bot', run.length ? `<span class="good">Connected</span> <span class="dim">&middot; ${BOTADDR}</span>` : '<span class="dim">No companion</span>') + kvl('Last sync', run.length ? '4m ago' : '2 days ago'))
@@ -1972,8 +2013,8 @@ function main() {
             + kv('Recommended by', nm(r.by))
             + `<div class="row2 cra"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite as trial</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></div></div></div>`).join('') + `</div>`
             : '<p class="dim pad">No recommendations</p>'; },
-        // Players who can make one of the guild's raid nights come first.
-        'Looking for guild': () => { const L = lfgList().map(p => [p, p.days.filter(d => gNights().includes(d)).length]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+        // Players who match one of the guild's needs come first, then those who can make more of its raid nights.
+        'Looking for guild': () => { const L = lfgList().map(p => [p, p.days.filter(d => gNights().includes(d)).length + needFit(p).length * 10]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
           return L.length ? `<div class="recg">${L.map(p => lfgCard(p, true)).join('')}</div>` : '<p class="dim pad">Nobody listed</p>'; },
       };
       return `<div class="ofp">${tabs}<div class="tmain tcol">${['Dashboard','Guild log','Membership'].includes(c) ? B[c]() : `<div class="lst grow">${B[c]()}</div>`}</div></div>`;
@@ -2022,7 +2063,7 @@ function main() {
             + panel('Discord', discRows())
             + panel('Away', (mine.map(a => `<div class="lr"><span>${awayText(a)}${a.note ? ` <span class="dim">&middot; "${a.note}"</span>` : ''}</span><button class="btn sm pm" data-act="awaydel" data-arg="${a.id}" title="Remove">&minus;</button></div>`).join('') || '<p class="dim">None</p>')
               + `<div class="row2"><button class="btn sm" data-act="awayf">Mark away</button></div>`) + `</div></div>`; },
-        'Guild': () => `<div class="sgrid">` + panel('Officer roles', oroleEd()) + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
+        'Guild': () => `<div class="sgrid">` + panel('Officer roles', oroleEd()) + panel('Time', sel('gtz', TZS, 'Guild time zone', 'Calendar &middot; events &middot; raid hours &middot; recruiting') + `<p class="dim">Default &middot; server time</p>`) + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
           + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
           + panel('Events', sel('startWin', Object.keys(SWIN), 'Start window', 'Before start &middot; groups fill') + sel('mlRemind', ['Every minute','Every 2 minutes','Every 5 minutes','Off'], 'Master loot reminder', 'Chat &middot; until set'))
           + panel('Games', sel('debtDays', Object.keys(DRDAYS).concat('Off'), 'Deathroll debt reminder', 'Overdue after &middot; at login, then daily'))
@@ -2791,6 +2832,12 @@ document.addEventListener('click', ev => {
     S.pending++; }
   else if (a === 'lookdef') { Object.assign(PREF, {theme:'Classic', uiScale:'100%', textSize:'100%', bgAlpha:'100', border:'Default', font:'Expressway', fontHead:'Global font', fontBody:'Global font', fontFx:'Shadow', texName:'Parchment', rz:{}, dr:{}, stripes:true, cbSafe:false, anim:true, animSpeed:'Normal', startWin:'1 hour', mlRemind:'Every 2 minutes', debtDays:'1 week', lyHost:true, lyAccept:true, lyLeave:true, lyCombat:true, gwFirst:false, bankWin:true, grid:true, gridSize:40});
     delete PREF.own; PREF.euiSync = !!S.eui; if (S.eui) syncEui(true); }
+  else if (a === 'rcon') RECR.on = !RECR.on;
+  else if (a === 'rcmode') RECR.mode = v;
+  else if (a === 'rcadd') RECR.needs.push({n:1, role:'Any', cls:'Any', spec:'Any'});
+  else if (a === 'rcdel') RECR.needs.splice(+v, 1);
+  else if (a === 'rcday') { const d = +v, i = RECR.nights.indexOf(d); if (i < 0) RECR.nights.push(d); else RECR.nights.splice(i, 1); }
+  else if (a === 'recedit') { S.page = 'Officers'; S.osel = 'Dashboard'; }
   else if (a === 'lfgday') { const d = +v, i = S.lfgDays.indexOf(d); if (i < 0) S.lfgDays.push(d); else S.lfgDays.splice(i, 1); }
   else if (a === 'lfgprof') { S.page = 'Settings'; S.setcat = 'Profile'; }
   else if (a === 'lfginv') { S.lfgInv[v] = 1; S.toast = `Guild invite &middot; ${v}`; }
@@ -3071,6 +3118,12 @@ document.addEventListener('change', ev => {
   if (t.dataset.tsz) { S.tsz = +t.value; render(); return; }
   if (t.dataset.cspec) { S.cspec[t.dataset.cspec] = t.value; render(); return; }
   if (t.dataset.lfgnote) { S.lfgNote = t.value; render(); return; }
+  // Changing a need's role clears a class that cannot play it, and changing the class clears the spec.
+  if (t.dataset.rn) { RECR.needs[+t.dataset.rn].n = Math.max(1, +t.value || 1); render(); return; }
+  if (t.dataset.rr) { const x = RECR.needs[+t.dataset.rr]; x.role = t.value; if (x.cls !== 'Any' && x.role !== 'Any' && !CROLE[x.cls].includes(x.role)) { x.cls = 'Any'; x.spec = 'Any'; } render(); return; }
+  if (t.dataset.rc) { const x = RECR.needs[+t.dataset.rc]; x.cls = t.value; x.spec = 'Any'; render(); return; }
+  if (t.dataset.rs) { RECR.needs[+t.dataset.rs].spec = t.value; render(); return; }
+  if (t.dataset.rh) { RECR[t.dataset.rh] = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }
   if (t.dataset.orh) { const o = S.oroles[+t.dataset.orh]; o.h = t.value; GL.unshift(['Dec 5', 'rank', `${o.n} &middot; ${t.value} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.sel === 'lr' && S.gsetup != null) { S.lr = t.value; return; }
