@@ -1279,7 +1279,10 @@ configured by one settings file. It needs a web address the officers' companions
 guide will cover doing that with a reverse proxy or a Cloudflare Tunnel.
 
 The repo is public under the MIT licence, with `addon/`, `companion/`, `bot/` and `docs/` folders. The licence is
-handled on GitHub alone, and the addon does not mention it in game.
+handled on GitHub alone, and the addon does not mention it in game. The owner kept MIT on 2026-12-08 because it
+requires every copy of the code, or of a large part of it, to carry the copyright notice. That notice names
+hustlersdev, the GHOST contributors and the repo's address, so any copy credits the team and points back to the
+repo.
 
 Addon logic is tested outside the game against a stand-in for the game's functions. Anything on screen is checked
 in the real client by the owner.
@@ -1314,4 +1317,3 @@ the answers are written into the sections above. These remain:
 3. How are versions after 1.0.0 numbered? The owner put this off until the design and the feature scope are
    finished.
 4. How does loot council work, if guilds ask for it?
-5. Is MIT the right licence for the repo? It is what the repo carries today, and the owner is not yet sure of it.
