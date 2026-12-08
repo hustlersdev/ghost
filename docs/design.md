@@ -118,6 +118,9 @@ between a team's loot history and its log, or the width of the side panel, and a
 the page would need to scroll. Sizes are saved in the player's own settings. Double-clicking a grip puts that one
 section back, and Restore under Settings, Appearance, Layout puts them all back.
 
+Popup windows, such as Team settings, New team and the setup dialogs, drag by their title bar like the game's own
+frames. A popup stays inside the GHOST window while it moves, and each kind reopens where it was last left.
+
 Officers see extra buttons on the same pages members use, plus one page of their own for the guild log and
 recruitment. Slash commands exist as shortcuts, but nothing requires one, and every label a player reads gets
 checked by a person before release.
@@ -637,7 +640,8 @@ the trial runs it keeps count of the raid nights they filled in, how often they 
 active they were in guild chat, so the review rests on more than memory.
 
 On the Crafting page a member searches for an item or a crafter and sees who in the guild can make it, online
-members first, and clicking an online crafter opens a whisper to them. Search boxes accept a shift-clicked item
+members first, and clicking an online crafter opens a whisper to them. A row of buttons beside the search box,
+one per profession plus All, narrows the list to one profession in a single click. Search boxes accept a shift-clicked item
 link, as the game's own search boxes do. The list comes from each member's addon reporting the recipes it knows, and it
 stays inside the guild.
 

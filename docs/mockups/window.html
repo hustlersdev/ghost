@@ -452,6 +452,8 @@ body[data-ffx=none] .win,body[data-ffx=none] .win *{text-shadow:none!important}
 body[data-ffx=outline] .win{text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000}
 body[data-ffx=thick] .win{text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000,-2px 0 #000,2px 0 #000,0 -2px #000,0 2px #000}
 body[data-ffx=both] .win{text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000,2px 2px 1px #000}
+#modal .dlgh{cursor:move;user-select:none}
+.seg.prof{margin:0}.seg.prof .opt{padding:4px 9px}
 </style>
 </head>
 <body>
@@ -975,7 +977,8 @@ function toolbar() {
       + (S.mpick != null ? `<div class="mpick"><div class="yr"><button class="btn sm" data-act="pyr" data-arg="-1">&lsaquo;</button><span>${S.mpick}</span><button class="btn sm" data-act="pyr" data-arg="1">&rsaquo;</button></div><div class="ms">${MONTHS.map((m, i) => `<button class="mon ${S.mpick === S.cm.y && i === S.cm.m ? 'on' : ''} ${S.mpick === 2026 && i === 11 ? 'now' : ''}" data-act="mset" data-arg="${i}">${m.slice(0, 3)}</button>`).join('')}</div></div>` : '')
       + teamSel('team', (byName(S.who).t.length ? ['Mine'] : []).concat(['All'], names)) + `<span class="lg"><i class="dt d-good"></i>Going<i class="dt d-gold"></i>Late<i class="dt d-dim"></i>Absent<i class="dt d-none"></i>Not signed up</span><span class="sp"></span><button class="btn" data-act="awayf" title="Shared with the guild">Away</button>` + ofc('Absence log', 'side', 'log') + ofc('New event', 'newev'),
     Loot: () => search('Search items or players') + `<select data-sel="lootf">${['All raids','Mine','Guild events'].concat([...new Set(loot.map(l => l[5]).filter(r => !GEV[r]))]).map(o => `<option ${S.lootf === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp"></span><span class="dim" title="${LR[S.lr]}">Rule &middot; ${S.lr}</span>` + (LEAD() ? ofc('Loot session', 'side', 'session') : '') + (S.officer ? ofc('Loot rules', 'side', 'lootrules') : ''),
-    Crafting: () => search('Search recipes or crafters') + `<select data-sel="prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<option ${S.prof === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
+    // A button per profession filters the list in one click; All puts every recipe back.
+    Crafting: () => search('Search recipes or crafters') + `<div class="seg tl prof">${['All professions'].concat([...new Set(recipes.map(r => r[1]))].sort()).map(o => `<button class="opt ${S.prof === o ? 'on' : ''}" data-act="prof" data-arg="${o}">${o === 'All professions' ? 'All' : o}</button>`).join('')}</div>` + (S.toast ? `<span class="sp"></span><span class="dim">${S.toast}</span>` : ''),
     Bank: () => search('Search the bank') + `<select><option>All tabs</option><option>Raid</option><option>Crafting</option></select><span class="sp"></span><span class="dim">Scanned 2h ago by Brakka &middot; 12 free slots</span>${coins(4210, 37, 15)}`,
     Officers: () => search('Search') + `<span class="sp"></span><span class="dim">Officers only</span>`,
     Settings: () => `<b style="min-width:0;font-size:calc(16px * var(--ts))">Settings</b><span class="dim">${S.who} &middot; all characters</span><span class="sp"></span><button class="btn sm neg" data-act="setup">Setup again</button>`,
@@ -1543,7 +1546,15 @@ function guildSetup() {
   return `<div class="dlg"><div class="dlgh">${titles[g]}<span class="dim stp">${g + 1} / 5</span><button class="icon" data-act="gsdone" title="Close">&#10005;</button></div><div class="dlgb">${steps[g]()}</div><div class="dlgf">
     ${g === 0 ? '<button class="btn neg" data-act="gsdone">Later</button>' : '<button class="btn" data-act="gsback">Back</button>'}<button class="btn" data-act="${g === 4 ? 'gsfin' : 'gsnext'}">${g === 4 ? 'Finish' : 'Next'}</button></div></div>`;
 }
+// Every popup window drags by its title bar, like the game's own frames. Each kind of popup remembers where it was
+// left, so closing and reopening it finds it in the same spot.
+const DLGPOS = {};
+const dlgKey = () => S.setup != null ? 'setup' : S.gsetup != null ? 'gsetup' : S.tnew ? 'tnew' : S.tset ? 'tset' : '';
 function modal() {
+  modalBody(); const d = $('#modal .dlg'), p = DLGPOS[dlgKey()];
+  if (d && p) { d.style.position = 'absolute'; d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; }
+}
+function modalBody() {
   const el = $('#modal'), st = S.setup;
   el.classList.toggle('open', st != null || !!S.tset || !!S.tnew || S.gsetup != null);
   if (S.gsetup != null && st == null) { el.innerHTML = guildSetup(); return; }
@@ -1762,6 +1773,7 @@ document.addEventListener('click', ev => {
   else if (a === 'tjoin') { (S.req[S.tsel] = S.req[S.tsel] || []).push(S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; join request`); S.pending++; }
   else if (a === 'tunreq') { S.req[S.tsel] = S.req[S.tsel].filter(n => n !== S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; request withdrawn`); }
   else if (a === 'rzreset') PREF.rz = {};
+  else if (a === 'prof') S.prof = v;
   else if (a === 'tleave') S.leave = true;
   else if (a === 'tleaveno') S.leave = false;
   else if (a === 'tleaveyes') { const m = byName(S.who); m.t = m.t.filter(x => x !== S.tsel); S.leave = false; logAdd(S.tsel, 'mem', `${S.who} &middot; left`); S.pending++; }
@@ -1822,6 +1834,10 @@ const svgPt = (svg, ev) => { const p = new DOMPoint(ev.clientX, ev.clientY).matr
 document.addEventListener('pointerdown', ev => {
   const pin = ev.target.closest('.pin.move');
   if (pin && !ev.target.closest('[data-act]')) { const p = S.pins[pin.dataset.pin]; drag = {p, el:pin, dx:ev.pageX - p.x, dy:ev.pageY - p.y}; ev.preventDefault(); return; }
+  const dh = ev.target.closest('#modal .dlgh');
+  if (dh && !ev.target.closest('[data-act]')) { const d = dh.parentNode, box = $('#modal').getBoundingClientRect(), b = d.getBoundingClientRect();
+    const p = DLGPOS[dlgKey()] = {x:b.left - box.left, y:b.top - box.top}; d.style.position = 'absolute'; d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
+    drag = {p, el:d, dx:ev.clientX - b.left, dy:ev.clientY - b.top, box}; ev.preventDefault(); return; }
   const rw = ev.target.closest('.rollwin header');
   if (rw && !ev.target.closest('[data-act]')) { const el = rw.parentNode, b = el.getBoundingClientRect(); S.rwPos = {x:b.left, y:b.top};
     el.style.transform = 'none'; el.style.left = b.left + 'px'; el.style.top = b.top + 'px';
@@ -1840,6 +1856,9 @@ document.addEventListener('pointerdown', ev => {
   n.when = 'just now'; main(); pins();
 });
 document.addEventListener('pointermove', ev => {
+  // A popup stays inside the window: its title bar can never be dragged out of reach.
+  if (drag && drag.box) { const B = drag.box; drag.p.x = Math.round(Math.max(0, Math.min(B.width - drag.el.offsetWidth, ev.clientX - drag.dx - B.left)));
+    drag.p.y = Math.round(Math.max(0, Math.min(B.height - 34, ev.clientY - drag.dy - B.top))); drag.el.style.left = drag.p.x + 'px'; drag.el.style.top = drag.p.y + 'px'; return; }
   if (drag) { drag.p.x = (drag.fixed ? ev.clientX : ev.pageX) - drag.dx; drag.p.y = Math.max(0, (drag.fixed ? ev.clientY : ev.pageY) - drag.dy); drag.el.style.left = drag.p.x + 'px'; drag.el.style.top = drag.p.y + 'px'; return; }
   if (!draw) return;
   const p = svgPt(draw.el.ownerSVGElement, ev), l = draw.it.pts[draw.it.pts.length - 1];
