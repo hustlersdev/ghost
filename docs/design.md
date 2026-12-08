@@ -1303,7 +1303,26 @@ hustlersdev, the GHOST contributors and the repo's address, so any copy credits 
 repo.
 
 Addon logic is tested outside the game against a stand-in for the game's functions. Anything on screen is checked
-in the real client by the owner.
+in the real client by the owner. The game runs its own build of Lua 5.1, so the tests run under LuaJIT 2.1, the
+one maintained runtime that speaks Lua 5.1, built from its current source rather than taken from an old packaged
+build. Tests are written for busted, and luacheck holds the code to Lua 5.1 and the game's own globals.
+
+Every change reaches `main` through a branch and a pull request, docs included, which the owner settled on
+2026-12-08. A GitHub Actions check runs luacheck and the tests on each pull request, and it has to pass before the
+pull request merges.
+
+## Versions and releases
+
+The owner chose semantic versioning on 2026-12-08. The first release is 1.0.0. After that, a release that only
+fixes things raises the last number, as in 1.0.1, and one that adds features raises the middle number, as in 1.1.0.
+The first number goes up only when a change breaks saved data or sync with older copies, as in 2.0.0. Before 1.0.0
+the guild tests builds marked `-alpha.N` and then `-beta.N`, which CurseForge and Wago sort into their alpha and
+beta channels.
+
+The number lives in the TOC's `## Version:` line, and the About page and the window's footer read it from there.
+Each release gets a Changelog entry that lists what it added, fixed and removed. Sync messages carry a protocol
+number of their own, so when two copies can no longer understand each other, the older one shows "Update needed"
+instead of quietly dropping what it cannot read.
 
 ## Not in version one
 
@@ -1328,11 +1347,11 @@ calendar, sorting or moving bank items, seasonal events, loot council, and a way
 The owner settled the first three open questions on 2026-12-05 and the rest of the first list on 2026-12-08, and
 the answers are written into the sections above. On 2026-12-08 the owner also confirmed that Warcraft Logs and its
 Archon app both have sections for WoW: Forever, and that addon messages on a custom channel work on Forever, as
-GuildOS already sends them. These remain:
+GuildOS already sends them. Version numbering was settled on 2026-12-08 and is written up under "Versions and
+releases". These remain:
 
-1. How are versions after 1.0.0 numbered? The owner takes this up in the next session.
-2. How does loot council work? It is planned for after version one and will be listed as a planned feature on the
+1. How does loot council work? It is planned for after version one and will be listed as a planned feature on the
    addon's pages once they exist.
-3. The checks in game that the sections above mention wait for the build, because they need a working addon:
+2. The checks in game that the sections above mention wait for the build, because they need a working addon:
    turning combat logging on automatically, addon messages during boss fights, Scratchpad drawing speed, clicks passing through a locked note, whether
    Forever has a guild bank, and reading layers.
