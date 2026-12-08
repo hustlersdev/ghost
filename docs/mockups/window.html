@@ -227,7 +227,10 @@ button.grp:hover{background:linear-gradient(180deg,#433d34,#26231e)}
 .lr:nth-child(even){background:rgba(255,255,255,.03)}
 
 /* Option panels flow down two columns like the game's Interface options, so short panels leave no gaps. */
-.sgrid{columns:2;column-gap:10px;padding:10px 12px}.sgrid>*{break-inside:avoid;margin:0 0 10px}
+.sgrid{columns:2;column-gap:10px;padding:10px 12px}
+.pfg{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:10px;padding:10px 12px;align-items:start}.pfg>div>*{margin:0 0 10px}
+.ctab{width:100%}.ctab td{vertical-align:middle}.ctab td:last-child{white-space:normal}.pfg>div:last-child input,.pfg>div:last-child select{width:120px!important;max-width:120px}.ctab .cb.rad{border-radius:50%;cursor:pointer}.msel{position:relative;display:inline-block}.msb{width:156px;justify-content:space-between;overflow:hidden;white-space:nowrap}
+.mopts{position:absolute;z-index:20;left:0;top:100%;margin-top:2px;min-width:120px;padding:4px 8px;background:#15120d;border:1px solid #000;box-shadow:0 0 0 1px var(--metal),0 4px 10px rgba(0,0,0,.6)}.mopts .pchk{display:flex;margin:3px 0;white-space:nowrap}.sgrid>*{break-inside:avoid;margin:0 0 10px}
 .panel{background:rgba(0,0,0,.25);border:1px solid #000;box-shadow:inset 0 0 0 1px var(--bevel)}
 .panel .gh{padding:4px 10px;font-size:calc(13.5px * var(--ts));color:var(--gold);background:linear-gradient(180deg,var(--bar1),var(--bar2));border-bottom:1px solid #000}
 .panel .rows{padding:4px 10px 6px}
@@ -599,7 +602,7 @@ const TEAMS = [
 ];
 const S = {prof:'All professions', lootf:'All raids', toast:'', page:'Calendar', officer:false, who:ME, side:null, q:'', team:'Mine', rt:'All', tsel:null, fold:false, online:false, pending:0,
   lr:'Main spec over off spec, +1', lrPick:null, srVis:'Whole raid', srVisPick:null, coll:{}, nf:null, req:{'Dawn Patrol':['Halvard']}, gm:false, inv:null, leave:false, logf:'All', osel:'Dashboard', glt:'All teams', glk:'All types',
-  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, dnew:null, dwait:false,
+  fill:{}, ans:{}, ls:{cur:0, ann:{}, award:{}, my:null, hide:{}, seen:{}}, evlr:{}, sr:{}, lm:'Brakka', ench:'Kaelis', bench:{}, eta:{}, rm:null, ovMove:false, cm:{y:2026, m:11}, mpick:null, exc:{}, pmain:{}, croles:{Vexmoon:['Healer','Damage'], Brakkadin:['Tank','Healer']}, crolo:null, dnew:null, dwait:false,
   af:{from:5, to:5, len:'1 month', rep:'None', days:[], note:'', vis:'Guild', abs:true, err:null},
   away:[{id:1, who:'Nyssa', from:15, to:24, rep:'None', days:[], note:'Visiting family', vis:'Guild'}, {id:2, who:'Thornwick', from:1, to:89, rep:'Weekly', days:[1,3], note:'Night shifts', vis:'Guild'},
     {id:3, who:'Oddleif', from:18, to:20, rep:'None', days:[], note:'Moving house', vis:'Officers'}, {id:4, who:'Grusk', from:22, to:27, rep:'None', days:[], note:'Holidays', vis:'Guild'}], gsetup:null, eui:false, cch:['HustlersLFM'], pv:{},
@@ -1378,6 +1381,21 @@ const seeNote = a => a.who === S.who || S.officer || a.vis === 'Guild';
 const ALTI = {Brakkadin:{c:'Paladin', l:60, p:'Mining'}, Vexie:{c:'Mage', l:42, p:'Tailoring, Enchanting'}, Vexmoon:{c:'Druid', l:60, p:'Herbalism, Alchemy'}, Kaelith:{c:'Priest', l:55, p:'First Aid'}};
 const chars = () => [S.who].concat(ALTS[S.who] || []);
 const pmain = () => S.pmain[S.who] || S.who;
+// Each character lists the roles the player will play on it. A class with one role has it fixed, and a class with
+// several gets a dropdown of checkboxes, so a druid can be down for healing and damage but not tanking.
+const CROLE = {Warrior:['Tank','Damage'], Paladin:['Tank','Healer','Damage'], Druid:['Tank','Healer','Damage'], Priest:['Healer','Damage'], Shaman:['Healer','Damage'], Rogue:['Damage'], Mage:['Damage'], Hunter:['Damage'], Warlock:['Damage']};
+const cinfo = n => byName(n) ? {c:byName(n).c, l:byName(n).l, p:byName(n).p} : ALTI[n];
+const croles = n => S.croles[n] || (n === S.who && CROLE[cinfo(n).c].includes(PREF.role) ? [PREF.role] : [CROLE[cinfo(n).c][0]]);
+function charTable() {
+  const rsel = n => { const all = CROLE[cinfo(n).c], on = croles(n);
+    if (all.length === 1) return `<span class="dim">${all[0]}</span>`;
+    return `<span class="msel"><button class="btn sm msb" data-act="crolo" data-arg="${n}" title="Roles on ${n}">${on.join(' &middot; ') || 'None'} &#9662;</button>`
+      + (S.crolo === n ? `<span class="mopts">${all.map(r => `<label class="pchk" data-act="crole" data-arg="${n}|${r}"><span class="cb ${on.includes(r) ? 'on' : ''}"></span>${r}</label>`).join('')}</span>` : '') + `</span>`; };
+  return `<table class="prev ctab"><tr><th title="Alts count toward the main">Main</th><th>Name</th><th>Class</th><th class="n">Level</th><th>Roles</th><th>Professions</th></tr>`
+    + chars().map(n => { const c = cinfo(n);
+      return `<tr><td><span class="cb rad ${n === pmain() ? 'on' : ''}" data-act="cmain" data-arg="${n}" title="${n === pmain() ? 'Main' : 'Make main'}"></span></td><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}</td><td>${c.c}</td><td class="n">${c.l}</td><td>${rsel(n)}</td><td class="dim">${c.p}</td></tr>`; }).join('')
+    + `</table>`;
+}
 const mainSel = () => chars().length > 1 ? row('Main', `<select data-pmain="1">${chars().map(n => `<option ${pmain() === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`, 'Alts count toward the main') : '';
 const discRows = () => { const m = byName(S.who), off = PREF.discord === 'Nobody';
   return (off ? '' : row('Discord name', `<input data-dtag="1" value="${m.d ? '@' + m.d : ''}" placeholder="@name" style="width:150px">`, 'Bot DMs to confirm'))
@@ -1909,11 +1927,11 @@ function main() {
         'Key bindings': () => `<div class="sgrid">` + panel('Key bindings', kb('Open GHOST', 'J', PREF.gwFirst ? 'Game guild window first' : 'In place of the game guild window') + kb('Open Scratchpad') + kb('Pinned notes') + kb('Widgets') + kb('Move widgets')) + `</div><p class="dim pad">Set in the game's Key Bindings menu &middot; GHOST section</p>`,
         // The profile is account-wide: every character the player logs in with GHOST, their Discord name and when they are away.
         'Profile': () => { const mine = S.away.filter(a => a.who === S.who);
-          return `<div class="sgrid">` + panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role', 'Shown beside the name on raid nights') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec', 'Used by main spec loot rules')) + panel('Characters', `<table class="prev"><tr><th>Name</th><th>Class</th><th class="n">Level</th><th>Professions</th></tr>${chars().map(n => { const c = byName(n) ? {c:byName(n).c, l:byName(n).l, p:byName(n).p} : ALTI[n];
-              return `<tr><td>${byName(n) ? nm(n) : `<span style="color:${CC[c.c]}">${n}</span>`}${n === pmain() ? ' <span class="tag">Main</span>' : ''}</td><td>${c.c}</td><td class="n">${c.l}</td><td class="dim">${c.p}</td></tr>`; }).join('')}</table>` + mainSel() + `<p class="dim">Added at login &middot; synced to guild</p>`)
+          // The characters take the wide column from the top, and Discord and away sit in a narrow column beside them.
+          return `<div class="pfg"><div>` + panel('Characters', charTable() + `<p class="dim">Added at login &middot; synced to guild</p>`) + `</div><div>`
             + panel('Discord', discRows())
             + panel('Away', (mine.map(a => `<div class="lr"><span>${awayText(a)}${a.note ? ` <span class="dim">&middot; "${a.note}"</span>` : ''}</span><button class="btn sm pm" data-act="awaydel" data-arg="${a.id}" title="Remove">&minus;</button></div>`).join('') || '<p class="dim">None</p>')
-              + `<div class="row2"><button class="btn sm" data-act="awayf">Mark away</button></div>`) + `</div>`; },
+              + `<div class="row2"><button class="btn sm" data-act="awayf">Mark away</button></div>`) + `</div></div>`; },
         'Guild': () => `<div class="sgrid">` + panel('Officer roles', oroleEd()) + panel('Look', row('Highlight colour', `<span class="sws">${['#ffd100','#ff8000','#b06cf0','#3d8bff','#2fe02f'].map(x => `<span class="sw" style="background:${x}" data-act="acc" data-arg="${x}"></span>`).join('')}</span>`))
           + panel('Members', ck('autoTrial', 'Join as trial') + sel('trialLen', ['2 weeks','3 weeks','4 weeks'], 'Trial length') + sel('inactive', ['14 days','30 days','60 days'], 'Inactive after'))
           + panel('Events', sel('startWin', Object.keys(SWIN), 'Start window', 'Before start &middot; groups fill') + sel('mlRemind', ['Every minute','Every 2 minutes','Every 5 minutes','Off'], 'Master loot reminder', 'Chat &middot; until set'))
@@ -2407,13 +2425,13 @@ function modalBody() {
   const steps = [
     () => `<p>${guild} guild tools &middot; roster, calendar, loot, crafting, bank, scratchpad</p><p class="dim">All changeable in Settings</p>`
       + panel('Discord', discRows()) + `<p class="dim">Raid answers and reminders in Discord</p>`,
-    () => panel('Character', sel('role', ['Tank','Healer','Damage'], 'Role') + sel('spec', ['Combat','Assassination','Subtlety'], 'Main spec') + mainSel()) + `<p class="dim">Guild members only</p>` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster')
+    () => panel('Characters', charTable()) + `<p class="dim">Guild members only</p>` + panel('Guild shared', ck('gear', 'Gear', 'Gear and item level on the Roster')
       + ck('profs', 'Professions', 'Recipes on the Crafting page') + ck('alts', 'Alts', 'Linked alts &middot; shared attendance') + ck('loc', 'Location', 'Class-colour dot on guild maps &middot; OpenMap too')),
     () => panel('Style', (S.eui ? ck('euiSync', 'EllesmereUI style', 'Detected &middot; theme, fonts and border from EllesmereUI') : '') + sel('theme', THEMES(), 'Style', S.eui ? 'EllesmereUI &middot; follows its colours, font and borders' : '') + sel('font', Object.keys(FONTS).filter(f => f !== 'From EllesmereUI' || PREF.theme === 'EllesmereUI'), 'Font', 'Game fonts &middot; SharedMedia')
       + row('Background', `<span class="rng"><input type="range" min="20" max="100" step="5" value="${PREF.bgAlpha}" data-rng="bgAlpha"><b>${PREF.bgAlpha}%</b></span>`)),
     () => panel('Reminders', sel('remind', ['Off','15 minutes','30 minutes','1 hour'], 'Before raids') + ck('dm', 'Discord message') + ck('login', 'Login summary', 'Changes since last login, in chat') + ck('minimap', 'Minimap button'))
       + panel('Window', sel('start', seenPages(), 'Start page', 'Shown on opening')),
-    () => panel('Summary', row('Role', PREF.role + ' &middot; ' + PREF.spec) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
+    () => panel('Summary', row('Main', `${pmain()} &middot; ${croles(pmain()).join(', ')}`) + row('Discord name', PREF.discord === 'Nobody' ? '<span class="dim">Not linked</span>' : PREF.discord)
       + row('Start page', PREF.start) + row('Shared', shared.length ? shared.join(', ') : '<span class="dim">Nothing</span>') + row('Location', PREF.loc ? 'Guild maps' : '<span class="dim">Off</span>') + row('Style', PREF.theme)
       + row('Reminders', PREF.remind === 'Off' ? '<span class="dim">Off</span>' : PREF.remind + (PREF.dm && PREF.discord !== 'Nobody' ? ' &middot; game and Discord' : ' &middot; game'))
       + (nx ? row('Next raid', `${nx.raid} &middot; ${dname(nx.d)} ${nx.time} &middot; <span class="good">Going</span>`) : '')),
@@ -2492,6 +2510,11 @@ document.addEventListener('click', ev => {
   if (!t) { if (S.side && ['Roster','Loot'].includes(S.page) && ev.target.closest('#main')) { S.side = null; render(); } return; }
   const a = t.dataset.act, v = t.dataset.arg;
   if (S.mpick != null && !['mpick','pyr','mset'].includes(a)) S.mpick = null;
+  if (S.crolo && a !== 'crolo' && a !== 'crole') S.crolo = null;
+  if (a === 'crolo') { S.crolo = S.crolo === v ? null : v; render(); return; }
+  // A character keeps at least one role, so the last ticked role cannot be cleared.
+  if (a === 'crole') { const [n, r] = v.split('|'), on = croles(n); S.croles[n] = on.includes(r) ? (on.length > 1 ? on.filter(x => x !== r) : on) : CROLE[cinfo(n).c].filter(x => x === r || on.includes(x)); render(); return; }
+  if (a === 'cmain') { S.pmain[S.who] = v; render(); return; }
   if (a === 'mpick') S.mpick = S.mpick == null ? S.cm.y : null;
   else if (a === 'pyr') S.mpick += +v;
   else if (a === 'mset') { S.cm = {y:S.mpick, m:+v}; S.mpick = null; }

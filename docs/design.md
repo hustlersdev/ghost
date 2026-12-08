@@ -165,14 +165,18 @@ Permissions for officers. Each category groups its options into small panels sid
 Interface options. An option has a short name of one to three words with its control lined up in one column on the
 right, and hovering it shows a tooltip that explains what it does.
 
-The Profile category's Character panel holds the character's role and main spec (moved there from General by the
-owner on 2026-12-08), and the General category's Window panel holds the start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
+The General category's Window panel holds the start page, which is the page GHOST shows whenever the window opens. It starts as Overview and can be any page.
 
 A player's profile belongs to the player rather than to one character. GHOST adds each character to it the first
 time that character logs in with GHOST, with its class, level and professions, because an addon can only see the
 character that is logged in and remembers the rest in its account-wide saved data. The Profile category lists
-those characters, lets the player pick which one is their main, holds their Discord name and lists the times
-they have marked themselves away. The profile syncs to the guild, so an alt's attendance and loot show with its
+those characters in a table that fills the wide column from the top, with the Discord name and the times the
+player has marked themselves away in a narrow column beside it. Each row of the table has a tick in its Main
+column for the character that is the player's main, then its name, class, level, roles and professions. The roles
+are the ones the player is willing to play on that character. A class with only one role, such as a rogue or a
+mage, shows it fixed, and a class with several, such as a druid, paladin, warrior, priest or shaman, has a dropdown
+of checkboxes, so a druid can be down for healing and damage but not tanking. Every character keeps at least one
+role. The dropdown keeps the same width whatever is ticked, so the table's columns never move. The profile syncs to the guild, so an alt's attendance and loot show with its
 main's on the Roster and in the player panel, and officers see the link even when the player keeps their alts
 private.
 
@@ -205,7 +209,7 @@ it on, as the owner decided on 2026-12-08.
 
 The first time a player opens GHOST, a small setup dialog sits over the window and asks four things. The first is
 their Discord name, which they type in and confirm by DM, and who may see it: everyone in the guild, officers only,
-or nobody, in which case GHOST never links it. The second is the character's role, main spec and whether it is a main or an alt, and what they share with the guild,
+or nobody, in which case GHOST never links it. The second is the same characters table as the Profile, with the main and each character's roles, and what they share with the guild,
 which is their gear, their professions, which characters are their alts and whether guildmates see where they are on
 the map. The third is the look: the window style, the font and the background opacity, where a player who runs
 EllesmereUI is offered its style first. The fourth covers reminders before their raids, a summary in
