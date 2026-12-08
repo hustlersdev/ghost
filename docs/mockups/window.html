@@ -923,8 +923,8 @@ const LSTEPS = ['Asking hosts', 'Invited', 'Accepted &middot; phasing', 'Moved &
 // Deathroll is played by the player's group, a party or a whole raid, and several lobbies can run at once. The
 // opening number is the bet times the multiplier. Each player rolls from 1 to the number before them, in turn, and
 // whoever rolls a 1 is out. With more than two players the round then starts again from the opening number, led by
-// the player who rolled second last round, until one player is left. A player plays in one lobby at a time and can
-// watch any number of them.
+// the player who rolled second last round, until one player is left. A player plays in one lobby at a time, and
+// watches whichever lobby their GHOST is showing.
 //
 // A lobby is one of two kinds. In a pot game every player trades the buy-in to the host, and a player who raises
 // opens a further pot that the others may call into or stay out of; each pot goes to the highest-placed player who
@@ -1058,6 +1058,11 @@ function drHist(small) {
   // debts still open and their games.
   return `<div class="drm"><div class="lst">${board}</div><div class="drd2"><div class="lst">${summ}${debts}</div><div class="lst">${sec(who || 'All games', games.length, games.map(card).join('') || '<p class="dim">None</p>')}</div></div></div>`;
 }
+// A character is watching a lobby while their GHOST shows it, picked in the deathroll window or on the Games page.
+// Each copy tells the group which lobby it shows whenever that changes or the window closes, and a character seated
+// in the lobby is a player there, never a watcher. In the mockup `obs` stands for the other characters' copies.
+const drView = () => DR.tab !== 'Play' ? null : S.drWin || (S.page === 'Games' && !DR.newOpen) ? (drL(DR.sel) || drMine() || DR.lobbies[0]) : null;
+const drWatch = l => [...new Set(l.obs.concat(drView() === l ? [S.who] : []))].filter(n => !l.players.includes(n));
 const drPlace = G => G.win ? [G.win].concat(G.out.slice().reverse()) : [];
 function drPay(L) {
   const G = L.game; if (!G || !G.win || L.type === 'Fun') return [];
@@ -1078,14 +1083,14 @@ function drBody(small) {
     ${DR.type === 'Pot' ? `<label class="pchk" title="Off &middot; players away from the host &middot; announced at start"><span class="cb ${DR.conf ? 'on' : ''}" data-act="drconf"></span><span data-act="drconf">Trade check</span></label>` : ''}
     <div class="row2"><button class="btn" data-act="drnew" ${mine ? `disabled title="Playing in #${mine.id}"` : ''}>Open lobby</button><span class="dim">GHOST or !drjoin</span></div>`;
   let cur = '', rolls = '';
-  if (L) { const G = L.game, host = L.host === S.who, inL = L.players.includes(S.who), watch = L.obs.includes(S.who), live = G && !G.win, pot = L.type === 'Pot';
+  if (L) { const G = L.game, host = L.host === S.who, inL = L.players.includes(S.who), live = G && !G.win, pot = L.type === 'Pot';
     const top = pot ? Math.max(L.bet, ...Object.values(L.buy)) : L.bet, my = L.buy[S.who] || 0;
     const ppl = L.players.map(n => `<div class="pr">${ri(n)}${nm(n)}${n === L.host ? '<span class="why">host</span>' : ''}${L.via[n] ? '<span class="why" title="Joined from chat">!drjoin</span>' : ''}`
         + (pot ? (L.pend[n] ? `<span class="why gold" title="Waiting on the trade">trading ${L.pend[n]}g</span>` : L.buy[n] ? `<span class="why good" title="${L.conf || n === L.host ? 'Trade seen' : 'No trade check'}">${L.buy[n]}g in</span>`
           : '<span class="why gold">no buy-in</span>' + (host && !L.conf && n !== L.host && !G ? `<button class="btn sm" data-act="drmark" data-arg="${L.id}|${n}" title="No trade check">Mark in</button>` : '')) : '')
         + `${G && G.out.includes(n) ? '<span class="why bad">out</span>' : ''}${G && G.win === n ? '<span class="why good">winner</span>' : ''}`
         + (host && n !== S.who && !(live && G.out.includes(n)) ? `<button class="icon ghost r" data-act="drkick" data-arg="${L.id}|${n}" title="Remove${L.buy[n] && !(G && G.win) ? ' &middot; owes ' + L.buy[n] + 'g' : ''}${live ? ' &middot; stops round' : ''}">&#10005;</button>` : '') + `</div>`).join('')
-      + (L.obs.length ? `<p class="dim">Watching &middot; ${L.obs.join(', ')}</p>` : '');
+      + (drWatch(L).length ? `<p class="dim" title="Lobby open in GHOST">Watching &middot; ${drWatch(L).join(', ')}</p>` : '');
     // A player in a pot game buys in by trade to the host, can raise above the highest amount so far, and calls a
     // raise or stays at what they paid.
     const sh = a => host && a > DR.gold ? ` disabled title="Own gold &middot; ${DR.gold}g"` : '';
@@ -1103,7 +1108,7 @@ function drBody(small) {
         + (L.type === '1v1' ? '' : `<button class="btn" data-act="drlock" data-arg="${L.id}" title="${L.lock ? 'Open to joins' : 'No new players &middot; watching open'}">${L.lock ? 'Unlock' : 'Lock'}</button>`)
         + `<button class="btn neg" data-act="drclose" data-arg="${L.id}">${G && G.win ? 'Close' : 'Close early'}</button>`
       : inL ? (my ? `<span class="dim" title="Buy-in back only by winning">Bought in &middot; no leaving</span>` : `<button class="btn" data-act="drleave" data-arg="${L.id}">Leave</button>`)
-      : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine || L.lock ? `disabled title="${L.lock ? 'Locked' : 'Playing in #' + mine.id}"` : ''}>Join</button><button class="btn" data-act="drwatch" data-arg="${L.id}">${watch ? 'Stop watching' : 'Watch'}</button>`;
+      : `<button class="btn" data-act="drjoin" data-arg="${L.id}" ${mine || L.lock ? `disabled title="${L.lock ? 'Locked' : 'Playing in #' + mine.id}"` : ''}>Join</button>`;
     // The lobby's terms sit on their own line under its title, so the title bar stays one short line in any width.
     cur = sec(`Lobby #${L.id}`, `<span class="${st(L) === 'Open' ? 'good' : st(L) === 'Done' ? 'dim' : 'gold'}">${st(L)}</span>`, `<p class="dim drterm">${L.type === '1v1' ? '1v1 &middot; ' + L.bet + 'g' : L.type === 'Fun' ? 'For fun &middot; no gold' : 'Pot &middot; min ' + L.bet + 'g'} &middot; 1&ndash;${L.start.toLocaleString()}${L.lock ? ' &middot; locked' : ''}${pot && !L.conf ? ' &middot; <span class="bad">trade check off</span>' : ''}${host && L.buy[S.who] === undefined && L.bet > DR.gold ? ' &middot; <span class="bad">host short</span>' : ''}</p>` + ppl + potl + buy + owed + (ctl ? `<div class="row2">${ctl}</div>` : ''));
     if (G) rolls = G.hist.slice().reverse().map(x => `<div class="lr"><span>${nm(x.n)} <span class="dim">&middot; 1&ndash;${x.max.toLocaleString()}</span></span><b class="${x.v === 1 ? 'bad' : ''}">${x.v === 1 ? '1 &middot; out' : x.v.toLocaleString()}</b></div>`).join('');
@@ -1122,12 +1127,12 @@ function drBody(small) {
   // On the Games page each lobby is a card of its own, so lobbies are told apart by number, kind, host, players,
   // stake and a coloured edge for their state. Picking a card, or New lobby, fills the rest of the page with it.
   const STC = {Open:'var(--good)', Done:'#555', Refunds:'var(--bad)'};
-  const card = l => { const s = st(l), mine = l.players.includes(S.who), w = l.obs.includes(S.who);
+  const card = l => { const s = st(l), mine = l.players.includes(S.who), wl = drWatch(l), w = wl.includes(S.who);
     const amt = l.closed ? Object.values(l.owed).reduce((t, x) => t + x, 0) + 'g owed' : l.type === 'Fun' ? 'No gold' : l.type === '1v1' ? l.bet + 'g bet' : drPots(l).reduce((t, p) => t + p.amt, 0) + 'g pot';
     return `<div class="drlc ${L && l.id === L.id && !DR.newOpen ? 'on' : ''}" style="--stc:${STC[s] || 'var(--gold)'}" data-act="drsel" data-arg="${l.id}">`
       + `<div class="lr"><span><b class="id">#${l.id}</b>${l.type === 'Fun' ? 'For fun' : l.type === '1v1' ? '1v1' : 'Buy-in pot'}${mine ? '<span class="why gold">mine</span>' : w ? '<span class="why">watching</span>' : ''}</span><span class="${s === 'Open' ? 'good' : s === 'Done' ? 'dim' : s === 'Refunds' ? 'bad' : 'gold'}">${s}</span></div>`
       + `<div class="lr"><span><span class="dim">Host &middot; </span>${nm(l.host)}</span><b class="gold">${amt}</b></div>`
-      + `<div class="lr"><span class="dim">${l.players.length} in &middot; ${l.players.join(', ')}</span></div></div>`; };
+      + `<div class="lr"><span class="dim">${l.players.length} in &middot; ${l.players.join(', ')}</span>${wl.length ? `<span class="dim" title="Watching &middot; ${wl.join(', ')}">${wl.length} watching</span>` : ''}</div></div>`; };
   const cards = `<button class="btn ${DR.newOpen ? 'on' : ''}" data-act="drnewo">${DR.newOpen ? 'Cancel' : 'New lobby'}</button>` + (DR.lobbies.map(card).join('') || '<p class="dim">No lobbies</p>');
   const G2 = L && !L.closed && L.game;
   const detail = DR.newOpen || !L ? `<div class="drd1">${sec('New lobby', '', form)}</div>`
@@ -2843,7 +2848,6 @@ document.addEventListener('click', ev => {
   else if (a === 'drraise') { const L = drL(+v); drPayIn(L, S.who, Math.max(Math.max(L.bet, ...Object.values(L.buy)) + 1, DR.raise)); }
   else if (a === 'drjoin') { const L = drL(+v); L.obs = L.obs.filter(x => x !== S.who); L.players.push(S.who); DR.sel = L.id; if (L.type === '1v1' && L.players.length === 2) L.lock = true; }
   else if (a === 'drleave') { const L = drL(+v); L.players = L.players.filter(x => x !== S.who); if (L.type === '1v1') L.lock = false; }
-  else if (a === 'drwatch') { const L = drL(+v); L.obs = L.obs.includes(S.who) ? L.obs.filter(x => x !== S.who) : L.obs.concat(S.who); }
   else if (a === 'drlock') { const L = drL(+v); L.lock = !L.lock; drAnn(L, L.lock ? 'locked &middot; watching open' : 'unlocked &middot; !drjoin ' + L.id); }
   // Removing a player is the host's call, so the host owes back whatever that player bought in, unless the game is
   // already won and the pot settled. Removing a player mid-round stops the round, and the host can start again

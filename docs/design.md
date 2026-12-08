@@ -969,7 +969,7 @@ On the Games page the Lobbies and Leaderboard tabs sit in the page's top bar wit
 them the page is a list on the left and, beside it, whatever the player last picked. Each lobby in the list is a
 card of its own, so lobbies can be told apart at a glance: the card shows the lobby's number in large type, its
 kind, its state, the host, the stake (the pot so far, the 1v1 bet, or no gold for a game for fun) and who is in it,
-with a coloured edge for its state and a tag when the player is in it or watching it. A New lobby button heads the
+with a coloured edge for its state, a tag when the player is in it or watching it, and how many are watching. A New lobby button heads the
 list. Picking a card fills the rest of the page with that lobby, its terms on a line under its title, its seats
 and controls and the current round on the left, and the rolls and the group's chat on the right. Picking New lobby
 puts the form there instead. On the Leaderboard tab the ranking is the list, and the player picked on it fills the
@@ -990,8 +990,13 @@ it in party or raid chat, whichever the group is, with the lobby's number. Sever
 with its own number, host, bet and game, and the lobby list shows every one with how many have joined and whether
 it is open, mid-round or done. Group members with GHOST join from their window, and members without it type
 `!drjoin` and the lobby's number in group chat, or `!drjoin` alone for the newest open lobby, which the host's
-GHOST reads. A player plays in one lobby at a time and can watch any number of them, and anyone can leave a lobby
-before its game starts.
+GHOST reads. A player plays in one lobby at a time, and anyone can leave a lobby before its game starts.
+
+Watching needs no button. A character is watching a lobby while their GHOST shows it, picked in the deathroll
+window or on the Games page, and each copy of GHOST tells the group which lobby it shows whenever that changes or
+the window closes. The lobby lists its watchers by character name under its seats, and its card in the list says
+how many are watching. A character seated in the lobby is a player there and never counts as a watcher, whether or
+not they have bought in yet.
 
 The first player rolls from 1 to the opening number. Each next player rolls from 1 to the number the player before
 them rolled, round the joined players in turn, and the player who rolls a 1 is out. With two players that ends
