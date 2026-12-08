@@ -61,7 +61,7 @@ shortcuts, but nothing requires one, and every label a player reads gets checked
 |---|---|---|
 | Roster | Members, class, level, gear, attendance and points, who is online, who is on Discord | Notes, mains and alts, rank changes, invite and remove, inactive list |
 | Teams | Every raid team, its size, its nights and who is on it | Create teams, set their size and nights, put members on them |
-| Calendar | Raid nights, their own teams, who is coming, their own answers | Create events, fill-in requests, attendance, absence log |
+| Calendar | Raid nights and other events, who is going, their own answers | Create events, fill-in requests, attendance, absence log |
 | Loot | Who got what, when, from which boss, and the guild's loot rule | Choose or build the loot rule |
 | Crafting | Search for an item and see who can make it | |
 | Bank | What the bank holds, searchable | |
@@ -98,18 +98,26 @@ one shows who is on it and when and where it raids. Officers add and remove memb
 lists the members who have no team yet.
 
 Once a team has its nights, the calendar fills itself in four weeks ahead, so officers have no weekly chore. They
-can still cancel or move a single night, and add one-off events.
+can still cancel or move a single night.
+
+Officers add anything else with the New event button, such as a guild meeting or an extra dungeon run. A one-off
+event is either open to the whole guild, where members sign up if they want to go and it can have a spot limit, or
+belongs to one team, whose members start out going as they do on a raid night. A day can hold several events. A
+calendar day shows up to three, and past that it shows two and a link that lists the whole day in the side panel.
 
 ### Answers and absences
 
-Everyone on a team is counted as coming to that team's raid nights unless they say otherwise, so nobody has to
-answer every week. A member who will be late or absent says so in the addon or with a button in Discord, and it is
-the same answer either way.
+Before a raid, a member's answer is Going, Late or Known Out. Everyone on a team starts as Going for that team's
+raid nights, so nobody has to answer every week. Known Out means the member won't be there and said so ahead of
+time. The answer is the same whether it is given in the addon or with a button in Discord.
 
-To post an absence, a member opens a raid night, says they will be late or absent and writes a reason. There is
-one way to do it, and it lives in the night's side panel. An absence can run through a later date for something
-like a holiday, and it then covers every raid night of theirs up to that date. GHOST records who posted it and
-when, and withdrawing one is recorded as well, so the history stays honest.
+The night's side panel shows the three answers as a row of buttons, and the one in force is lit with a check mark,
+so a member can see their answer at a glance. Choosing Late or Known Out opens a box for the reason, and that is the
+only way to post one. Known Out can run through a later date for something like a holiday, and it then covers every
+raid night of theirs up to that date. Choosing Going again takes the answer back. GHOST records who posted each
+answer and when, and taking one back is recorded as well, so the history stays honest.
+
+On an event open to the whole guild the answers are Going and Not going, and nobody starts as Going.
 
 Officers can read every absence in one list, newest first, and filter it by member or team. The same history
 appears on the member's panel in the Roster.
@@ -123,11 +131,11 @@ team member, and the nights they fill in count towards their trial.
 ### Attendance
 
 On the night, the addon of an officer in the raid notes who is in the group at the start and as the evening goes
-on. Afterwards each expected member is marked Present, Late, Excused (they posted beforehand) or No-show, and
-officers can correct any mark. Each member's attendance shows on the Roster.
+on. Afterwards each expected member is marked Present if they attended, Late, Known Out if they posted beforehand, or
+Absent if they didn't come and didn't say, and officers can correct any mark. Each member's attendance shows on the Roster.
 
 Attendance also earns points, in the way DKP does. The guild sets what a night is worth for each mark, for
-example ten for Present, five for Late, nothing for Excused and minus five for a No-show. Each member's running
+example ten for Present, five for Late, nothing for Known Out and minus five for Absent. Each member's running
 total shows on the Roster next to their attendance.
 
 Event times are stored once and shown to each player in their own local time, both in game and in Discord.
@@ -166,13 +174,13 @@ list of members who have been inactive for a number of days they choose.
 
 ## Discord
 
-The bot posts one message per event in a channel the guild chooses. It has buttons for Late and Absent, and one for
+The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Known Out, and one for
 trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
 
 Reminders go out at times the guild sets, a day before and an hour before for example, and ping the team's role.
-Each reminder lists who is late or absent, so the raid leader sees the gaps before the night.
+Each reminder lists who is late or known out, so the raid leader sees the gaps before the night.
 
-Absences are posted to a channel of the guild's choosing so officers see them.
+Late and Known Out answers are posted to a channel of the guild's choosing so officers see them.
 
 To link a Discord name to their characters, a member runs `/link` in Discord, gets a short code and enters it in
 the addon. The game vouches for which character sent the code, so the link can be trusted. Officers can also link
@@ -194,11 +202,14 @@ which is good evidence they are there. The portrait in the corner
 shows the guild's own emblem, which the game can draw from the guild's tabard, and the title bar reads the guild's
 name followed by "Ghost Tools".
 
-Hovering a row lights it blue the way the game's lists do, and a selected row or event gets a gold tint. Nothing
+Hovering a row lights it blue the way the game's lists do, and a selected row or event gets a gold tint. The
+header bars in the side panel fold their section away when clicked, with a small box showing a plus or minus the
+way the game's own collapsible lists do. Nothing
 in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
 The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain
-CSS and uses Constantia where the game would use Friz Quadrata.
+CSS and uses Georgia where the game would use Friz Quadrata, at a size and spacing meant to read like the game's
+text rather than a web page's.
 
 An earlier draft of the mockup followed EllesmereUI's flat dark style, and the owner chose the game's own look
 over it. EllesmereUI publishes a skinning API that would let its users see GHOST in their theme, and whether to
