@@ -155,7 +155,7 @@ reads as a full sentence, so labels are one to three words, facts are joined wit
 | Bank | What the bank holds, searchable | |
 | Scratchpad | Their own notes and drawings, notes shared with the guild, notes pushed to their teams | Push a note to a team |
 | Layers | Online members grouped by the layer they are on, and swapping to another layer | |
-| Games | Deathroll lobbies for the player's party or raid, as pot games with side pots, 1v1 bets or games for fun, with a leaderboard, game history and debts, open to players outside the guild too | |
+| Games | Deathroll lobbies for the player's party or raid, as Deathpots with side pots, 1v1 Deathrolls or no-risk games, with a leaderboard, game history and debts, open to players outside the guild too | |
 | Officers | Hidden from members | Dashboard, guild log, membership record, trials, recruitment message, recommended recruits |
 
 Settings is the last tab in the row of page tabs under the window, set apart at the right end, and it fills the
@@ -972,8 +972,10 @@ else in it yet; once more games arrive it will stay where the player leaves it, 
 On the Games page the Lobbies and Leaderboard tabs sit in the page's top bar with no frame of their own. Below
 them the page is a list on the left and, beside it, whatever the player last picked. Each lobby in the list is a
 card of its own, so lobbies can be told apart at a glance: the card shows the lobby's number in large type, its
-kind, its state, the host, the stake (the pot so far, the 1v1 bet, or no gold for a game for fun) and who is in it,
-with a coloured edge for its state, a tag when the player is in it or watching it, and how many are watching. A New lobby button heads the
+kind, its state, the host, the stake (the pot so far, the bet, or no gold for a no-risk game) and who is in it, with the state in its own
+colour, a tag when the player is in it or watching it, and how many are watching. Each of those sits on its own
+line so a card reads top to bottom: number, kind and state; host and stake; the players, trimmed to one line; then
+the counts and the tag. A New lobby button heads the
 list. Picking a card fills the rest of the page with that lobby, its terms on a line under its title, its seats
 and controls and the current round on the left, and the rolls and the group's chat on the right. Picking New lobby
 puts the form there instead. On the Leaderboard tab the ranking is the list, and the player picked on it fills the
@@ -1010,7 +1012,8 @@ GHOST makes each roll with the game's own `/roll`, so everyone sees it in chat, 
 chat themselves while GHOST reads the result and checks it used the right range. The page shows the lobby, the
 current roll with whose turn it is, the history of the game and the group chat.
 
-A lobby is one of two kinds, chosen when it opens. In a pot game the host sets the minimum buy-in, and every
+A lobby is one of two kinds, chosen when it opens: a Deathpot, where everyone buys into a shared pot, or a 1v1
+Deathroll, two players for a fixed bet. In a Deathpot the host sets the minimum buy-in, and every
 player commits by trading that much gold to the host, and the game cannot start until everyone in the lobby has
 bought in. Raising is only allowed before the start, and once the first roll is made the pots are fixed. Before
 then any player can raise above the highest amount paid so far, either with the Raise
@@ -1034,11 +1037,12 @@ and a pot they stayed out of goes to the next player down who called it. The res
 winner, the host marks each as paid once the trade goes through, and GHOST announces it. The next round of the
 same lobby starts back at the buy-in.
 
-A lobby can also be marked for fun when it opens. It has no buy-in and no payout, the host sets only the opening
-number, and GHOST records the winner and nothing else. A game for fun shows in the history but counts toward no
-player's record or place on the leaderboard.
+Either kind can be opened as No-risk, which makes it a No-risk Pot or a No-risk 1v1. A no-risk lobby has no buy-in
+and no payout, the host sets only the opening number, and GHOST records the winner and nothing else. A no-risk
+game shows in the history but counts toward no player's record or place on the leaderboard, and a No-risk 1v1
+still has only two seats and locks once both are taken.
 
-A 1v1 lobby has two seats and a bet fixed when it opens. It locks itself once both seats are taken, and at the
+A 1v1 Deathroll has two seats and a bet fixed when it opens. It locks itself once both seats are taken, and at the
 end the loser trades the bet straight to the winner, with no gold held by the host.
 
 Every trade of gold between the host and a player in a lobby is announced in group chat as it completes, in the
@@ -1076,7 +1080,7 @@ and the lobby waits until the host has the gold.
 Every finished game that a guild member played in goes into the guild's deathroll history, and the history syncs
 to every member like the rest of the guild's data. An entry records when the game was played, its lobby number,
 kind and host, who played, who won, and who won what from whom. Gold follows the pots, so each player who paid into
-a pot lost that layer of their stake to whoever won the pot. A game for fun records only its winner.
+a pot lost that layer of their stake to whoever won the pot. A no-risk game records only its winner.
 
 The history also tracks what is still owed. In a pot game with the trade check on, that is each payout the host
 has yet to make. In a 1v1 it is the loser's bet. In a game played with the trade check off, each loser owes their
@@ -1175,7 +1179,9 @@ name followed by "Ghost Tools".
 
 Hovering a row lights it blue the way the game's lists do, and a selected row or event gets a gold tint. The
 header bars in the side panel fold their section away when clicked, with a small box showing a plus or minus the
-way the game's own collapsible lists do. Nothing
+way the game's own collapsible lists do. The small deathroll window is the exception: everything in it is always
+needed, so its headers are plain titles that do not fold. When a section has more than fits, its header stays put
+and only the content under it scrolls, as the rolls and the chat on the Games page do. Nothing
 in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
 The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain
