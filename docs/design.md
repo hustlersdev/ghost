@@ -152,8 +152,8 @@ people stand on a boss and a member can keep a herb route or a list of reminders
 markers and an eraser, with undo and a clear button that asks first.
 
 Every note starts private. Its owner can share it with the guild whenever they like and stop sharing it again, and
-officers can also push a note to a team, which makes it open for that team's members the next time they open
-GHOST. The page lists the notes pushed to the player's teams, the notes shared with the guild and the player's own
+officers can also push a note to a team, which puts it in the list of every member of that team. A pushed note
+never pins itself to anyone's screen; each player decides that for themselves. The page lists the notes pushed to the player's teams, the notes shared with the guild and the player's own
 notes. A shared note from someone else can be hidden, which moves it into a Hidden group at the bottom of the list
 where it can be shown again, and anyone can make a private copy of a shared note to change it.
 

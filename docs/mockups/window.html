@@ -481,7 +481,7 @@ function main() {
       const ed = canEdit(n), mine = n.owner === S.who, team = n.scope.startsWith('team:') && n.scope.slice(5);
       const about = n.scope === 'private' ? 'Only you can see this note.'
         : n.scope === 'guild' ? (mine ? 'Everyone in the guild with GHOST can see this note, and it updates for them each time you lift the pen.' : `${n.owner} shared this with the guild. You can look at it, hide it, or make your own copy to change.`)
-        : `${mine ? 'You' : n.owner} pushed this to ${team}, and it opens for them the next time they open GHOST.${ed && !mine ? ' Officers can change it.' : ''}`;
+        : `${mine ? 'You' : n.owner} pushed this to ${team}, so it shows in their notes list.${ed && !mine ? ' Officers can change it.' : ''}`;
       const acts = (mine ? (n.scope === 'private' ? `<button class="btn sm" data-act="nshare">Share with the guild</button>` : n.scope === 'guild' ? `<button class="btn sm" data-act="nshare">Stop sharing</button>` : '')
           + (S.officer ? `<select id="push">${TEAMS.map(t => `<option ${team === t.n ? 'selected' : ''}>${t.n}</option>`).join('')}</select><button class="btn ofc sm" data-act="npush">${team ? 'Push again' : 'Push to team'}</button>` : '')
         : `<button class="btn sm" data-act="nhide">${S.hid[n.id] ? 'Show it again' : 'Hide it'}</button><button class="btn sm" data-act="ncopy">Make a copy</button>`)
