@@ -454,6 +454,10 @@ body[data-ffx=thick] .win{text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000
 body[data-ffx=both] .win{text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000,2px 2px 1px #000}
 #modal .dlgh{cursor:move;user-select:none}
 .seg.prof{margin:0}.seg.prof .opt{padding:4px 9px}
+table.fixed{table-layout:fixed}table.fixed td{overflow:hidden;text-overflow:ellipsis}
+.creqc{flex:none;min-width:0;border-left:1px solid #000;background:var(--bg2) var(--tex)}
+.crq{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.06)}.crq.done{opacity:.7}.crq .lr{padding:2px 0 0;border:0}
+.lr.pick{cursor:pointer}.lr.pick:hover{background:var(--hov)}
 </style>
 </head>
 <body>
@@ -664,6 +668,25 @@ const recipes = [
  ['Devilsaur Gauntlets','Leatherworking',['Vexa']],
  ['Arcanite Dragonling','Engineering',['Oddleif']],
 ];
+// Each recipe's item quality and what goes into it, for the item link's tooltip.
+const RQ = {'Flask of the Titans':['common','Black Lotus, Stonescale Oil, Gromsblood'], 'Greater Fire Protection Potion':['common','Elemental Fire, Dreamfoil'],
+  'Lionheart Helm':['epic','Arcanite Bar, Enchanted Thorium Bar, Blood of the Mountain'], 'Truefaith Vestments':['epic','Bolt of Runecloth, Mooncloth, Righteous Orb'],
+  'Enchant Weapon: Crusader':['common','Large Brilliant Shard, Righteous Orb'], 'Devilsaur Gauntlets':['rare','Devilsaur Leather, Rugged Leather, Cured Rugged Hide'],
+  'Arcanite Dragonling':['rare','Arcanite Bar, Gold Power Core, Enchanted Thorium Bar']};
+const rlink = n => it(n, (RQ[n] || ['common'])[0], (RQ[n] || [, ''])[1] ? 'Reagents &middot; ' + RQ[n][1] : '');
+const recipeOf = n => recipes.find(r => r[0] === n);
+// Craft requests move from Open to Claimed by a crafter, to Crafted when the crafter hands it over, to Received when
+// the requester confirms. Only a confirmed craft counts towards the crafter's points.
+const CREQ = [
+  {id:1, who:'Vexa', item:'Flask of the Titans', note:'Mats in the mail', mats:'Mine', state:'Claimed', by:'Mirelle', when:'Dec 4'},
+  {id:2, who:'Brakka', item:'Greater Fire Protection Potion', note:'Ten for Vael', mats:'Mine', state:'Open', when:'Dec 5'},
+  {id:3, who:'Nyssa', item:'Devilsaur Gauntlets', note:'', mats:'Discuss', state:'Open', when:'Dec 5'},
+  {id:4, who:'Thornwick', item:'Enchant Weapon: Crusader', note:'Tip 20g', mats:"Crafter's", state:'Crafted', by:'Kaelis', when:'Dec 3'},
+  {id:5, who:'Sunmere', item:'Lionheart Helm', note:'', mats:'Mine', state:'Open', when:'Dec 2'},
+  {id:6, who:'Kaelis', item:'Truefaith Vestments', note:'', mats:'Mine', state:'Received', by:'Mirelle', when:'Dec 1'},
+];
+const CSCORE = {Kaelis:7, Mirelle:5, Nyssa:3, Brakka:2, Grusk:1};
+const CRMATS = {Mine:'Requester has mats', "Crafter's":"Crafter's mats", Discuss:'Mats to discuss'};
 const bank = [
  ['Flask of the Titans',14,'Consumables','Raid'],['Greater Fire Protection Potion',86,'Consumables','Raid'],
  ['Arcanite Bar',32,'Materials','Crafting'],['Black Lotus',9,'Materials','Crafting'],
@@ -824,7 +847,7 @@ const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']
 byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
 // Section sizes the player has dragged, by section. Empty means every section is at its default size.
-const RZD = {side:310, members:150, tsplit:55};
+const RZD = {side:310, members:150, tsplit:55, creq:340};
 const rzv = k => PREF.rz && PREF.rz[k] != null ? PREF.rz[k] : RZD[k];
 const PREF = {rz:{}, mainAlt:'Main', mainOf:'Kaelis', discord:'Everyone', week:'Sunday', trialLen:'3 weeks', inactive:'30 days', gear:true, profs:true, alts:true, remind:'30 minutes', dm:true, login:true, minimap:true, start:'Calendar', clock:'12-hour',
   allTeams:false, pinsLogin:true, pushTell:true, penColour:'#ffd100', lootHist:true};
@@ -899,6 +922,7 @@ function leaveGuild(n, how) {
   recipes.forEach(r => r[2] = r[2].filter(x => x !== n)); Object.values(ENCHR).forEach(r => r[1] = r[1].filter(x => x !== n));
   TEAMS.forEach(t => { t.ofc = t.ofc.filter(x => x !== n); if (t.lead === n) { t.lead = t.ofc.shift() || 'Kaelis'; logAdd(t.n, 'mem', `Leader &middot; ${t.lead} &middot; ${n} left`); } });
   S.oroles.forEach(o => { if (o.h === n) o.h = 'Kaelis'; });
+  for (let k = CREQ.length - 1; k >= 0; k--) { const q = CREQ[k]; if (q.who === n && q.state !== 'Received') CREQ.splice(k, 1); else if (q.by === n && q.state === 'Claimed') { q.state = 'Open'; delete q.by; } }
   delete ALTS[n]; delete NICK[n]; delete OSR[n];
   GL.unshift(['Dec 5', 'guild', `${n} &middot; ${how} &middot; profile and events cleared`]); S.pending++;
 }
@@ -943,7 +967,7 @@ const TLOG = {
   'Weekend Warriors': [['Nov 28','loot','Hakkari Fang &middot; Oddleif &middot; won with 52'],['Nov 28','att','Sat, Nov 28 &middot; 9 present &middot; 1 known out'],['Nov 22','mem','Oddleif &middot; joined &middot; by Mirelle']],
   'Dawn Patrol': [['Nov 29','att','Sun, Nov 29 &middot; 8 present &middot; 2 late'],['Nov 25','ans','Oddleif &middot; Late &middot; Sun, Nov 29 &middot; "Work runs late"'],['Nov 20','mem','Kaelis &middot; joined &middot; by Sunmere']],
 };
-const GLK = {rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
+const GLK = {craft:'Crafting', rank:'Ranks', rule:'Rules', note:'Notes', guild:'Guild', bank:'Bank', set:'Settings'};
 const GL = [['Dec 6','rank','Nyssa &middot; promoted to Raider &middot; by Brakka'],['Dec 5','rule','Loot rule &middot; Main spec over off spec, +1 &middot; by Kaelis'],['Dec 4','note','"Ragnaros positions" &middot; pushed to Night Shift &middot; by Brakka'],
   ['Dec 4','bank','20 Flask of the Titans &middot; deposited &middot; by Mirelle'],['Nov 21','guild','Dunmar &middot; joined as trial &middot; sponsor Brakka'],['Nov 18','set','Attendance points &middot; changed &middot; by Kaelis'],['Nov 12','guild','Pim &middot; joined the guild']];
 const MON = {Nov:11, Dec:12};
@@ -1109,9 +1133,33 @@ function main() {
         return `<tr class="row ${S.side && S.side.k === 'item' && S.side.i === lkey(l) ? 'sel' : ''}" data-act="item" data-arg="${lkey(l)}"><td class="dim">${l[0]}</td><td>${it(l[1], l[2], l[4] + ' &middot; ' + l[5])}</td><td><span data-act="member" data-arg="${l[3]}">${nm(l[3])}</span></td><td class="${l[6] === 'Disenchanted' ? 'dim' : ''}">${reasonCell(l)}</td><td class="n ${rs.length ? '' : 'dim'}">${rs.length || '&ndash;'}</td><td>${l[4]}</td><td${o} class="dim">${GEV[l[5]] ? l[5] + ' &middot; guild' : l[5]}</td></tr>`; }).join('') + `</table>`;
     },
     Crafting() {
-      return `<table><tr><th>Recipe</th><th>Profession</th><th title="Online first &middot; whisper on click">Crafters</th></tr>` + (recipes.filter(r => hit(r[0], r[1], r[2].join(' ')) && (S.prof === 'All professions' || r[1] === S.prof)).length ? '' : '<tr><td colspan="3" class="dim">No matches</td></tr>') + recipes.filter(r => hit(r[0], r[1], r[2].join(' ')) && (S.prof === 'All professions' || r[1] === S.prof)).map(r => {
+      // The recipe table keeps fixed column widths, so filtering by profession never shifts the columns.
+      const rows = recipes.filter(r => hit(r[0], r[1], r[2].join(' ')) && (S.prof === 'All professions' || r[1] === S.prof));
+      const tab = `<table class="soft fixed"><colgroup><col style="width:35%"><col style="width:20%"><col><col style="width:86px"></colgroup><tr><th>Recipe</th><th>Profession</th><th title="Online first &middot; whisper on click">Crafters</th><th></th></tr>`
+        + (rows.length ? '' : '<tr><td colspan="4" class="dim">No matches</td></tr>') + rows.map(r => {
         const who = r[2].slice().sort((a, b) => byName(b).on - byName(a).on);
-        return `<tr><td>${r[0]}</td><td class="dim">${r[1]}</td><td>${who.map(n => `<span class="crafter ${byName(n).on ? '' : 'off'}" ${byName(n).on ? `data-act="whisper" data-arg="${n}" title="Whisper"` : 'title="Offline"'}>${nm(n)}</span>`).join(' ')}</td></tr>`; }).join('') + `</table>`;
+        return `<tr><td>${rlink(r[0])}</td><td class="dim">${r[1]}</td><td>${who.map(n => `<span class="crafter ${byName(n).on ? '' : 'off'}" ${byName(n).on ? `data-act="whisper" data-arg="${n}" title="Whisper"` : 'title="Offline"'}>${nm(n)}</span>`).join(' ')}</td>
+          <td style="text-align:right">${r[2].includes(S.who) ? '' : `<button class="btn sm" data-act="creqnew" data-arg="${r[0]}" title="Ask a crafter">Request</button>`}</td></tr>`; }).join('') + `</table>`;
+      // Requests sit beside the recipes. The filter shows what is still moving, the player's own, what the player can
+      // craft right now, or what is done.
+      const can = q => (recipeOf(q.item) || [, , []])[2].includes(S.who);
+      const F = {Active:q => q.state !== 'Received', Mine:q => q.who === S.who || q.by === S.who, 'Can craft':q => q.state === 'Open' && can(q) && q.who !== S.who, Done:q => q.state === 'Received'};
+      const list = CREQ.filter(q => F[S.crf2 || 'Active'](q) && hit(q.item, q.who, q.by || ''));
+      const act = q => q.state === 'Open' ? (q.who === S.who ? `<button class="btn sm" data-act="crcancel" data-arg="${q.id}">Cancel</button>` : can(q) ? `<button class="btn sm" data-act="crclaim" data-arg="${q.id}">Claim</button>` : '')
+        : q.state === 'Claimed' && q.by === S.who ? `<button class="btn sm" data-act="crdone" data-arg="${q.id}" title="Handed over">Crafted</button><button class="btn sm" data-act="crdrop" data-arg="${q.id}" title="Back to Open">Drop</button>`
+        : q.state === 'Crafted' && q.who === S.who ? `<button class="btn sm" data-act="crrecv" data-arg="${q.id}" title="Counts for the crafter">Received</button>` : '';
+      const st = q => q.state === 'Open' ? `<span class="gold">Open</span> <span class="dim">&middot; ${(recipeOf(q.item) || [, , []])[2].length} can craft</span>`
+        : q.state === 'Claimed' ? `Claimed &middot; ${nm(q.by)}` : q.state === 'Crafted' ? `<span class="good">Crafted</span> &middot; ${nm(q.by)} <span class="dim">&middot; awaiting receipt</span>`
+        : `<span class="dim">Received &middot; ${nm(q.by)}</span>`;
+      const req = list.map(q => `<div class="crq ${q.state === 'Received' ? 'done' : ''}"><div>${rlink(q.item)}</div>
+          <div class="dim">${nm(q.who)} &middot; ${q.when} &middot; ${CRMATS[q.mats]}${q.note ? ` &middot; "${q.note}"` : ''}</div>
+          <div class="lr"><span>${st(q)}</span><span class="row2" style="margin:0">${act(q)}</span></div></div>`).join('') || '<p class="dim">None</p>';
+      const top = Object.entries(CSCORE).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      return `<div class="split"><div class="lst grow">${tab}</div><div class="vgrip" data-grip="creq" title="Drag &middot; double-click resets"></div>
+        <div class="tmain creqc" data-rz="creq" style="flex:0 0 ${rzv('creq')}px"><div class="lst" style="height:100%"><div class="pad">`
+        + (S.crf ? creqForm() : sec('Craft requests', CREQ.filter(q => q.state === 'Open').length + ' open', `<div class="row2"><select data-sel="crf2">${Object.keys(F).map(o => `<option ${(S.crf2 || 'Active') === o ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="sp" style="margin-left:auto"></span><button class="btn sm" data-act="creqnew" data-arg="">New request</button></div>${req}`)
+        + sec('Crafter points', 'Confirmed crafts', top.map(([n, c], i) => `<div class="lr"><span><span class="dim">${i + 1}.</span> ${nm(n)}</span><span>${c}</span></div>`).join('')))
+        + `</div></div></div></div>`;
     },
     Bank() {
       return `<table><tr><th>Item</th><th class="n">Count</th><th>Kind</th><th>Bank tab</th></tr>` + bank.filter(b => hit(b[0], b[2])).map(b =>
@@ -1237,7 +1285,7 @@ function main() {
     },
   };
   $('#main').innerHTML = M[S.page]();
-  $('#main').className = ['Roster','Loot','Crafting','Bank'].includes(S.page) ? 'fill' : '';
+  $('#main').className = ['Roster','Loot','Bank'].includes(S.page) ? 'fill' : '';
 }
 function side() {
   const el = $('#side'), s = S.side;
@@ -1251,7 +1299,7 @@ function side() {
       // with General for the tiles and facts.
       const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]], ['Invited by', INVBY[m.n] === 'Founder' ? '<span class="dim">Founder</span>' : nm(INVBY[m.n] || 'Kaelis')],
         ['Discord', m.d ? (m.n === S.who || S.officer || m.ds !== 'officers' ? '@' + m.d : '<span class="dim">Officers only</span>') : '<span class="dim">Not linked</span>'],
-        ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
+        ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Crafts', CSCORE[m.n] ? CSCORE[m.n] + ' confirmed' : '<span class="dim">None yet</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
       // Enchants are only expected at level 60; below that the gear list shows none.
       const miss = lvl60 ? (MISSE[m.n] || []) : [];
       const gear = set.map((g, k) => `<div class="gr" data-slot="${g[0]}" data-who="${m.n}"><span class="dim">${g[0]}</span><span>${it(g[1], g[2], g[0])}${lvl60 && ENCH[g[0]] ? `<br><span class="ench ${miss.includes(g[0]) ? 'no' : ''}">${miss.includes(g[0]) ? 'No enchant' : ENCH[g[0]]}</span>` : ''}</span><span class="dim">${Math.max(1, g[3] - (lvl60 ? (74 - m.il) : (58 - m.l) * 2) + (k % 3) - 1)}</span></div>`).join('');
@@ -1431,6 +1479,18 @@ function side() {
   el.innerHTML = K[s.k]();
 }
 // A team's role targets and minimum gear, set by its leader and counted against Active members only.
+// A craft request names an item from the guild's known recipes. Typing finds it, as does a shift-clicked item link
+// in the game, and the recipe and its crafters show before posting.
+function creqForm() {
+  const f = S.crf, q = f.q.trim().toLowerCase(), hits = q ? recipes.filter(r => r[0].toLowerCase().includes(q)) : recipes, r = f.item && recipeOf(f.item);
+  return sec('Craft request', 'Guild crafters only', '')
+    + sec('Item', r ? '' : hits.length, r ? `<div class="lr"><span>${rlink(r[0])}</span><button class="icon ghost" data-act="crpick" data-arg="" title="Change">&#10005;</button></div>
+        <div class="lr"><span class="dim">Recipe</span><span>${r[1]}</span></div><div class="lr"><span class="dim">Known by</span><span>${r[2].map(nm).join(', ')}</span></div>`
+      : `<input data-crq="1" value="${f.q}" placeholder="Item name or shift-click link" style="width:100%">` + (hits.map(x => `<div class="lr pick" data-act="crpick" data-arg="${x[0]}"><span>${rlink(x[0])}</span><span class="dim">${x[1]}</span></div>`).join('') || '<p class="dim">No guild recipe</p>'))
+    + (r ? sec('Details', '', `<div class="row2"><label>Mats</label><select data-crm="1">${Object.keys(CRMATS).map(o => `<option value="${o}" ${f.mats === o ? 'selected' : ''}>${CRMATS[o]}</option>`).join('')}</select></div>
+        <textarea data-crn="1" placeholder="Note &middot; tip, how many, when">${f.note}</textarea>
+        <div class="row2"><button class="btn" data-act="crpost">Post</button><button class="btn" data-act="crx">Cancel</button></div>`) : '');
+}
 function reqSec(t, on, L) {
   const act = on.filter(m => standOf(t, m.n) === 'Active'), c = {T:0, H:0, D:0}; act.forEach(m => c[ROLE[m.n]]++);
   const num = (k, opts) => L ? `<select data-treq="${k}" title="Target">${opts.map(o => `<option ${String(t.req[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select>` : t.req[k];
@@ -1621,6 +1681,7 @@ document.addEventListener('mousedown', ev => {
   const box = el.parentElement.getBoundingClientRect();
   const set = e => { let v;
     if (k === 'side') { v = Math.round(Math.max(260, Math.min(520, r.width - (e.clientX - x0)))); el.style.width = v + 'px'; }
+    else if (k === 'creq') { v = Math.round(Math.max(260, Math.min(560, r.width - (e.clientX - x0)))); el.style.flexBasis = v + 'px'; }
     else if (k === 'tsplit') { v = Math.round(Math.max(25, Math.min(75, (e.clientX - box.left) / box.width * 100))); el.style.flexBasis = v + '%'; }
     else { v = Math.round(Math.max(60, Math.min(r.height + room, r.height + e.clientY - y0))); el.style.height = v + 'px'; }
     return v; };
@@ -1774,6 +1835,17 @@ document.addEventListener('click', ev => {
   else if (a === 'tunreq') { S.req[S.tsel] = S.req[S.tsel].filter(n => n !== S.who); logAdd(S.tsel, 'mem', `${S.who} &middot; request withdrawn`); }
   else if (a === 'rzreset') PREF.rz = {};
   else if (a === 'prof') S.prof = v;
+  else if (a === 'creqnew') S.crf = {q:v || '', item:v || null, note:'', mats:'Mine'};
+  else if (a === 'crx') S.crf = null;
+  else if (a === 'crpick') { S.crf.item = v || null; if (!v) S.crf.q = ''; }
+  else if (a === 'crpost') { const f = S.crf; CREQ.unshift({id:Date.now(), who:S.who, item:f.item, note:f.note.trim(), mats:f.mats, state:'Open', when:'Dec 5'}); GL.unshift(['Dec 5', 'craft', `${S.who} &middot; requested ${f.item}`]); S.crf = null; S.pending++; S.crf2 = 'Active'; }
+  else if (a === 'crclaim' || a === 'crdrop' || a === 'crdone' || a === 'crrecv' || a === 'crcancel') { const q = CREQ.find(x => x.id === +v);
+    if (a === 'crclaim') { q.state = 'Claimed'; q.by = S.who; GL.unshift(['Dec 5', 'craft', `${q.item} &middot; claimed by ${S.who} &middot; for ${q.who}`]); }
+    if (a === 'crdrop') { q.state = 'Open'; delete q.by; GL.unshift(['Dec 5', 'craft', `${q.item} &middot; dropped by ${S.who}`]); }
+    if (a === 'crdone') { q.state = 'Crafted'; GL.unshift(['Dec 5', 'craft', `${q.item} &middot; crafted by ${S.who} &middot; for ${q.who}`]); }
+    if (a === 'crrecv') { q.state = 'Received'; CSCORE[q.by] = (CSCORE[q.by] || 0) + 1; GL.unshift(['Dec 5', 'craft', `${q.item} &middot; received by ${S.who} &middot; point to ${q.by}`]); }
+    if (a === 'crcancel') CREQ.splice(CREQ.indexOf(q), 1);
+    S.pending++; }
   else if (a === 'tleave') S.leave = true;
   else if (a === 'tleaveno') S.leave = false;
   else if (a === 'tleaveyes') { const m = byName(S.who); m.t = m.t.filter(x => x !== S.tsel); S.leave = false; logAdd(S.tsel, 'mem', `${S.who} &middot; left`); S.pending++; }
@@ -1819,6 +1891,8 @@ document.addEventListener('input', ev => {
   const k = ev.target.dataset.in, tg = ev.target;
   if (tg.dataset.rng) { PREF[tg.dataset.rng] = tg.value; tg.nextElementSibling.textContent = tg.value + '%'; applyLook(); return; }
   if (tg.dataset.cch) { S.cch[+tg.dataset.cch] = tg.value; return; }
+  if (tg.dataset.crn) { S.crf.note = tg.value; return; }
+  if (tg.dataset.crq) { S.crf.q = tg.value; main(); const i = $('#main [data-crq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (tg.dataset.wm) { S.welcomeMsg = tg.value; return; }
   if (tg.dataset.af === 'note') { S.af.note = tg.value; return; }
   if (tg.dataset.dtag) { S.dnew = tg.value.trim(); return; }
@@ -1900,6 +1974,7 @@ document.addEventListener('change', ev => {
     if (k === 'from' && f.to < f.from) f.to = f.from;  if (k !== 'note') side(); return; }
   if (t.dataset.dtag) { S.dnew = t.value.trim(); return; }
   if (t.dataset.os) { const n = t.dataset.os; OSR[n] = t.value; if (n !== S.who) GL.unshift(['Dec 5', 'rank', `${n} &middot; off spec ${t.value} &middot; by ${S.who}`]); S.pending++; render(); return; }
+  if (t.dataset.crm) { S.crf.mats = t.value; return; }
   if (t.dataset.nick) { const n = t.dataset.nick; if (t.value.trim()) NICK[n] = t.value.trim(); else delete NICK[n]; GL.unshift(['Dec 5', 'rank', `${n} &middot; nickname ${t.value.trim() || 'cleared'} &middot; by ${S.who}`]); render(); return; }
   if (t.dataset.pmain) { S.pmain[S.who] = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }

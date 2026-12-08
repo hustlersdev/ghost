@@ -641,9 +641,26 @@ active they were in guild chat, so the review rests on more than memory.
 
 On the Crafting page a member searches for an item or a crafter and sees who in the guild can make it, online
 members first, and clicking an online crafter opens a whisper to them. A row of buttons beside the search box,
-one per profession plus All, narrows the list to one profession in a single click. Search boxes accept a shift-clicked item
+one per profession plus All, narrows the list to one profession in a single click. The recipe table keeps fixed column widths, so
+filtering never shifts its columns. Search boxes accept a shift-clicked item
 link, as the game's own search boxes do. The list comes from each member's addon reporting the recipes it knows, and it
 stays inside the guild.
+
+Beside the recipes, a Craft requests column lets a member ask a guild crafter to make something. A Request button
+on a recipe's row, or New request at the top of the column, opens the request form in that column. The member
+types the item's name or shift-clicks its link in the game, picks it from the guild's known recipes, and sees the
+recipe's profession and who knows it before posting. The request also says who brings the materials (the
+requester, the crafter, or to be discussed) and can carry a short note, such as a tip or how many.
+
+A crafter who knows the recipe claims an open request, which tells the requester who has it, and can drop it
+back to open. When the item has been handed over, the crafter marks it Crafted, and the requester confirms with
+Received. The requester can cancel a request nobody has claimed. Every step goes into the guild log. The column's
+filter shows requests still moving, the player's own, the ones the player can craft right now, or finished ones.
+
+Each confirmed craft earns the crafter a point. The column lists the top crafters, and a member's panel on the
+Roster shows their count. Only the requester's Received counts, so a crafter cannot score their own work. A
+member who leaves the guild has their open requests removed, and any request they had claimed goes back to open.
+How crafter points might feed a loot bonus, and whether a team turns that on in its settings, is still open.
 
 The Bank page shows what the guild bank holds. The original game had no guild bank, and whether Forever turns one
 on still needs checking, so GHOST supports two sources. When the game has a guild bank, whoever opens it with GHOST
@@ -798,3 +815,6 @@ above. These smaller ones remain:
 5. What does a raid look like while loot is being handed out under DKP or loot council? The main spec over off
    spec session is drawn in the mockup; bidding and voting still need their own flows, and a soft-reserve session
    should show reserves and clashes before the first boss.
+
+6. Should crafter points give a bonus in the loot systems, such as a small roll bonus or DKP, and should each
+   team turn it on in its own settings?
