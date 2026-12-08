@@ -344,8 +344,12 @@ table.prev td,table.prev th{padding:3px 8px}
 .bsub{color:#e6e6e6}
 .btiles{display:flex;gap:6px}
 .btiles .tile{min-width:88px;background:rgba(0,0,0,.55);border-color:rgba(0,0,0,.8)}
-.tact{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.6)}
-.tact select{max-width:170px}
+/* The team's own buttons sit at the right end of the title line, on the banner. */
+.bact{display:flex;align-items:center;gap:6px;align-self:flex-start;white-space:nowrap;margin-top:2px}
+.bact span{color:#e6e6e6}
+.tlr{display:grid;grid-template-columns:52px minmax(0,1.4fr) 110px minmax(0,1fr);gap:8px;align-items:center;padding:3px 6px}
+.tlr:hover{background:rgba(60,110,200,.18)}
+.lr select{padding:0 4px}
 .lr>span:nth-child(2):not(:last-child){flex:1}
 .lrd{flex:none;width:52px}
 .lrk{flex:none;width:86px;color:var(--gold)}
@@ -465,7 +469,7 @@ const LR = {
   'Loot council':'Officer vote',
   'Custom':'Built from steps, in any order'};
 const TEAMS = [
-  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], req:{T:2, H:4, D:14, gear:'65'}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Standby'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
+  {n:'Night Shift', size:20, lead:'Brakka', banner:'Molten Core', logvis:'Leader and officers', lr:'', srMax:2, ofc:['Nyssa'], req:{T:2, H:4, D:14, gear:'65'}, buffs:true, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Thornwick:'Reserve', Vexa:'Bench'}, nights:[{day:'Tuesday', w:2, time:'8:00 PM', len:'3 hours', raid:'Molten Core'}, {day:'Thursday', w:4, time:'8:00 PM', len:'3 hours', raid:'Blackwing Lair'}]},
   {n:'Weekend Warriors', size:10, lead:'Mirelle', banner:"Zul'Gurub", logvis:'Whole team', lr:'Soft reserve', srMax:1, ofc:[], req:{T:2, H:3, D:5, gear:'55'}, buffs:false, cls:['Warrior','Paladin','Hunter','Rogue','Priest','Mage','Warlock','Druid'], stand:{Oddleif:'Reserve'}, nights:[{day:'Saturday', w:6, time:'6:00 PM', len:'3 hours', raid:"Zul'Gurub"}]},
   {n:'Dawn Patrol', size:10, lead:'Sunmere', banner:"Onyxia's Lair", logvis:'Leader and officers', lr:'', srMax:1, ofc:[], req:{T:1, H:3, D:6, gear:'60'}, buffs:true, cls:['Warrior','Paladin','Hunter','Priest','Mage','Warlock','Druid'], stand:{}, nights:[{day:'Sunday', w:0, time:'7:00 PM', len:'2 hours', raid:"Onyxia's Lair"}]},
 ];
@@ -548,7 +552,7 @@ const loot = [
  ['Dec 1','Band of Smouldering Oaths','epic','Vexa','The Furnace Warden','Molten Core','Won with 88 &middot; off spec'],
  ['Nov 29',"Deathcharger's Reins",'epic','Oddleif','Baron Rivendare','Stratholme','Won with 88'],
  ['Nov 28','Hakkari Fang','epic','Oddleif','The Blood God',"Zul'Gurub",'Won with 52'],
- ['Nov 26','Ember of the First Flame','legendary','Kaelis','Emberlord','Molten Core','Given by the officers'],
+ ['Nov 26','Ember of the First Flame','legendary','Kaelis','Emberlord','Molten Core','Awarded by LM'],
  ['Nov 24','Tarnished Elven Ring','rare','Vexa','Tribute chest','Dire Maul','Won with 71'],
 ];
 // Guild events that are not a team's raid night still record their rolls, under the event's name.
@@ -562,8 +566,15 @@ const ROLLS = {
   'Dec 3|Shroud of Quiet Thought': [['Kaelis','Pass'],['Nyssa','Pass'],['Mirelle','Pass'],['Thornwick','Pass']],
 };
 const LOOTMASTER = {'Molten Core':'Brakka', 'Blackwing Lair':'Brakka', "Zul'Gurub":'Mirelle', Stratholme:'Oddleif', 'Dire Maul':'Brakka'};
+// An item the loot master hands out without a roll names who held authority in that run: the loot master, the team
+// officers there and any guild officers there. The list is shown on hover, so the reason column stays short.
+const awardBy = l => { const t = TEAMS.find(x => x.nights.some(n => n.raid === l[5])), lm = LOOTMASTER[l[5]] || 'Kaelis';
+  const tof = t ? [t.lead].concat(t.ofc) : [], gof = (t ? mem(t.n) : []).filter(m => m.r === 'Officer' || m.r === 'Guild Master').map(m => m.n);
+  return [['Loot master', [lm]], ['Team officers', tof], ['Guild officers', gof]].filter(x => x[1].length); };
+const awardTip = l => awardBy(l).map(x => x[0] + ' &middot; ' + x[1].join(', ')).join('&#10;');
+const reasonCell = l => l[6].startsWith('Awarded') ? `<span title="${awardTip(l)}">${l[6]}</span>` : l[6];
 function rollsOf(l) {
-  const k = lkey(l); if (ROLLS[k] || l[6].startsWith('Given')) return ROLLS[k] || [];
+  const k = lkey(l); if (ROLLS[k] || l[6].startsWith('Awarded')) return ROLLS[k] || [];
   // A small seeded shuffle keeps the made-up rolls the same on every visit.
   let h = [...k].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); const rnd = n => (h = (h * 1103515245 + 12345) >>> 0) % n;
   const w = parseInt((l[6].match(/\d+/) || [0])[0]), os = l[6].includes('off spec'), de = l[6] === 'Disenchanted';
@@ -634,7 +645,11 @@ const seenH = m => m.on ? 0 : (x => x ? +x[1] * (x[2].startsWith('day') ? 24 : 1
 const led = m => { const h = seenH(m), k = h <= 72 ? 'g' : h <= 336 ? 'y' : 'r';
   return `<i class="led ${k}" title="${m.on ? 'Online' : 'Seen ' + m.last.toLowerCase()}"></i>`; };
 const standOf = (t, n) => (t.stand && t.stand[n]) || 'Active';
-const STANDTIP = 'Light &middot; green within 3 days &middot; yellow 3 to 14 days &middot; red over 14 days&#10;Active &middot; core spot &middot; assumed going&#10;Standby &middot; next in when a spot opens&#10;Reserve &middot; on the team &middot; not expected weekly';
+// An Absent answer benches the member for that night on the team, so team leadership sees the open spot and can
+// pull in a reserve. This finds the first of the team's nights in the coming week that the member is out for.
+const outNext = (t, m) => EVENTS.filter(x => x.team === t.n && x.d >= TODAY && x.d < TODAY + 7).sort(byWhen)
+  .find(e => answerOf(e, m, mem(t.n).indexOf(m)) === 'Known Out') || null;
+const STANDTIP = 'Light &middot; green within 3 days &middot; yellow 3 to 14 days &middot; red over 14 days&#10;Active &middot; core spot &middot; assumed going&#10;Reserve &middot; fill pool &middot; pulled in per night&#10;Bench &middot; held out by team leadership&#10;Absent on a night &middot; benched for that night';
 // Raid buffs each class brings. A team tracks only the classes its leader approved for it.
 const BUFFS = [['Power Word: Fortitude','Priest'],['Arcane Intellect','Mage'],['Mark of the Wild','Druid'],['Blessing of Kings','Paladin'],['Blessing of Might','Paladin'],
   ['Blessing of Wisdom','Paladin'],['Battle Shout','Warrior'],['Trueshot Aura','Hunter'],['Healthstones','Warlock']];
@@ -952,25 +967,28 @@ function main() {
       const on = mem(t.n), off = members.filter(m => !m.t.includes(t.n)), mine = who.t.includes(t.n), asked = (S.req[t.n] || []).includes(S.who), L = leads(t);
       const next = EVENTS.filter(e => e.team === t.n && e.d >= TODAY).sort(byWhen)[0], avg = Math.round(on.reduce((a, m) => a + m.at, 0) / Math.max(1, on.length));
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
-      // The banner is a preset the team leader picks, drawn behind a dark shade so the text on it stays readable.
-      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div></div></div>`;
-      const me = mine ? (S.leave ? `<span>Leave ${t.n}?</span><button class="btn sm" data-act="tleaveyes">Leave</button><button class="btn sm" data-act="tleaveno">Stay</button>` : `<button class="btn sm" data-act="tleave">Leave team</button>`)
+      // Leaving asks once more on the same line, Leave or Stay, before it takes effect.
+      const me = mine ? (S.leave ? `<span>Leave ${t.n}?</span><button class="btn sm neg" data-act="tleaveyes">Leave</button><button class="btn sm" data-act="tleaveno">Stay</button>` : `<button class="btn sm" data-act="tleave">Leave team</button>`)
         : isTrial() ? `<span class="dim" title="Fill-ins via Calendar">Trial &middot; fill-ins via Calendar</span>`
-        : asked ? `<button class="btn sm" data-act="tunreq">Withdraw</button><span class="gold">Applied &middot; Dec 5</span>` : `<button class="btn sm" data-act="tjoin">Apply</button>`;
+        : asked ? `<span class="gold">Applied &middot; Dec 5</span><button class="btn sm" data-act="tunreq">Withdraw</button>` : `<button class="btn sm" data-act="tjoin">Apply</button>`;
+      // The banner is a preset the team leader picks, drawn behind a dark shade so the text on it stays readable.
+      const banner = `<div class="banner">${BANNERS[t.banner] || BANNERS.Plain}<div class="bshade"></div><div class="bin"><div><h2>${t.n}</h2><div class="bsub">${t.size}-player &middot; Leader ${nm(t.lead)} &middot; ${on.length}/${t.size} filled &middot; ${avg}% attendance &middot; ${LRS[t.lr || S.lr]}${(t.lr || S.lr) === 'Soft reserve' ? ' &middot; ' + t.srMax + ' each' : ''}${next ? ' &middot; next ' + DOW[(next.d + 1) % 7] + ' ' + next.time : ''}</div></div><div class="bact">${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}${me}</div></div></div>`;
       const reqs = S.req[t.n] || [], seeLog = L || (mine && t.logvis === 'Whole team');
+      // The team's loot history is every item from the raids the team runs, newest first.
+      const tl = loot.filter(l => t.nights.some(n => n.raid === l[5]));
       const log = (TLOG[t.n] || []).filter(x => S.logf === 'All' || LOGK[x[1]] === S.logf);
       return `<div class="split"><div class="tlist">${left}</div><div class="tmain">${banner}
-        <div class="tact">${me}${L ? `<button class="btn sm ofc" data-act="tset">Team settings</button>` : ''}</div>
-        <div class="pad"><div class="tgrid"><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
-        + reqSec(t, on, false) + `</div><div>` + buffSec(t, on) + `</div></div>`
+        <div class="pad"><div class="tgrid"><div>` + reqSec(t, on, L) + `</div><div>` + sec('Schedule', t.nights.length + ' night' + (t.nights.length === 1 ? '' : 's'), t.nights.map(n => `<div class="lr"><span>${n.day}</span><span>${n.raid}</span><span class="dim">${n.time} &middot; ${n.len}</span></div>`).join('') || '<p class="dim">None yet</p>')
+        + buffSec(t, on) + `</div></div>`
         + sec('Members', on.length + '/' + t.size, `<table class="soft"><tr><th>Name</th><th title="${STANDTIP}">Status <span class="dim">?</span></th><th>Class</th><th class="n">Gear</th><th>Other teams</th><th class="n">Attendance</th>${L ? '<th></th>' : ''}</tr>` +
-          on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = t.req && m.il < +t.req.gear;
+          on.filter(m => hit(m.n, m.c, m.r)).map(m => { const st = standOf(t, m.n), low = t.req && m.il < +t.req.gear, out = outNext(t, m);
             return `<tr class="${m.on ? '' : 'off'}"><td>${ri(m.n)}${nm(m.n)}${m.n === t.lead ? ' <span class="tag">Leader</span>' : t.ofc.includes(m.n) ? ' <span class="tag">Officer</span>' : ''}</td>
-            <td>${led(m)}${L ? `<select class="stand" data-stand="${m.n}">${['Active','Standby','Reserve'].map(k => `<option ${st === k ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="${st === 'Active' ? '' : 'dim'}">${st}</span>`}</td>
+            <td>${led(m)}${L ? `<select class="stand" data-stand="${m.n}">${['Active','Reserve','Bench'].map(k => `<option ${st === k ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="${st === 'Active' ? '' : 'dim'}">${st}</span>`}${out ? ` <span class="gold" title="Absent &middot; ${dname(out.d)} &middot; spot open">Benched ${DOW[(out.d + 1) % 7]}</span>` : ''}</td>
             <td ${t.cls.includes(m.c) ? '' : 'class="bad" title="Class not approved"'}>${m.c}</td><td class="n ${low ? 'bad' : ''}" ${low ? `title="Under ${t.req.gear}"` : ''}>${m.il}</td>
             <td>${m.t.filter(x => x !== t.n).join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.at}%</td>
             ${L ? `<td style="text-align:right">${m.n === t.lead ? '' : S.rm === m.n ? `<span class="dim">Remove?</span> <button class="btn sm neg" data-act="trem" data-arg="${m.n}">Remove</button><button class="btn sm" data-act="rmno">Keep</button>` : `<button class="icon ghost" data-act="rmask" data-arg="${m.n}" title="Remove">&#10005;</button>`}</td>` : ''}</tr>`; }).join('') + `</table>`
           + (L ? `<div class="row2" style="margin-top:8px"><select id="tadd"><option value="">Add member</option>${off.map(m => `<option value="${m.n}">${m.n} &middot; ${m.c} ${m.l} &middot; ${RN[ROLE[m.n]]}</option>`).join('')}</select><button class="btn sm" data-act="tadd">Add</button></div>` : ''))
+        + sec('Loot history', tl.length ? tl.length + ' items' : '', tl.slice(0, 8).map(l => `<div class="tlr"><span class="dim">${l[0]}</span><span>${it(l[1], l[2], l[4])}</span><span>${nm(l[3])}</span><span class="dim">${reasonCell(l)}</span></div>`).join('') || '<p class="dim">None yet</p>')
         + (L ? sec('Requests', reqs.length, reqs.length ? reqs.map(n => `<div class="lr"><span>${nm(n)} <span class="dim">&middot; ${byName(n).r} &middot; ${byName(n).l} ${byName(n).c} &middot; Dec ${n === S.who ? 7 : 2}</span></span><span class="row2" style="margin:0"><button class="btn sm" ${on.length >= t.size ? 'disabled title="Team full"' : ''} data-act="racc" data-arg="${n}">Accept</button><button class="btn sm" data-act="rdec" data-arg="${n}">Decline</button></span></div>`).join('') : `<p class="dim">None</p>`) : '')
         + (seeLog ? sec('Audit log', t.logvis === 'Whole team' ? 'Whole team' : 'Leader and officers', `<div class="row2"><select data-sel="logf">${['All','Attendance','Loot','Members','Answers'].map(o => `<option ${S.logf === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
           + (log.map(x => `<div class="lr"><span class="dim lrd">${x[0]}</span><span class="lrk">${LOGK[x[1]]}</span><span class="lrt">${x[2]}</span></div>`).join('') || `<p class="dim">Empty</p>`)) : '')
@@ -1019,7 +1037,7 @@ function main() {
       // A row opens the item's roll history; the name in it opens the member.
       const keep = l => hit(l[1], l[3], l[4], l[6], ...rollsOf(l).map(r => r[0])) && (S.lootf === 'All raids' || (S.lootf === 'Mine' ? l[3] === S.who || rollsOf(l).some(r => r[0] === S.who && r[1] !== 'Pass') : S.lootf === 'Guild events' ? GEV[l[5]] : l[5] === S.lootf));
       return `<table><tr><th>Date</th><th>Item</th><th>Received</th><th>Reason</th><th class="n" title="Rolls &middot; passes not counted">Rolls</th><th>Boss</th><th${o}>Raid</th></tr>` + loot.filter(keep).map(l => { const rs = rollsOf(l).filter(r => r[1] !== 'Pass');
-        return `<tr class="row ${S.side && S.side.k === 'item' && S.side.i === lkey(l) ? 'sel' : ''}" data-act="item" data-arg="${lkey(l)}"><td class="dim">${l[0]}</td><td>${it(l[1], l[2], l[4] + ' &middot; ' + l[5])}</td><td><span data-act="member" data-arg="${l[3]}">${nm(l[3])}</span></td><td class="${l[6] === 'Disenchanted' ? 'dim' : ''}">${l[6]}</td><td class="n ${rs.length ? '' : 'dim'}">${rs.length || '&ndash;'}</td><td>${l[4]}</td><td${o} class="dim">${GEV[l[5]] ? l[5] + ' &middot; guild' : l[5]}</td></tr>`; }).join('') + `</table>`;
+        return `<tr class="row ${S.side && S.side.k === 'item' && S.side.i === lkey(l) ? 'sel' : ''}" data-act="item" data-arg="${lkey(l)}"><td class="dim">${l[0]}</td><td>${it(l[1], l[2], l[4] + ' &middot; ' + l[5])}</td><td><span data-act="member" data-arg="${l[3]}">${nm(l[3])}</span></td><td class="${l[6] === 'Disenchanted' ? 'dim' : ''}">${reasonCell(l)}</td><td class="n ${rs.length ? '' : 'dim'}">${rs.length || '&ndash;'}</td><td>${l[4]}</td><td${o} class="dim">${GEV[l[5]] ? l[5] + ' &middot; guild' : l[5]}</td></tr>`; }).join('') + `</table>`;
     },
     Crafting() {
       return `<table><tr><th>Recipe</th><th>Profession</th><th title="Online first &middot; whisper on click">Crafters</th></tr>` + (recipes.filter(r => hit(r[0], r[1], r[2].join(' ')) && (S.prof === 'All professions' || r[1] === S.prof)).length ? '' : '<tr><td colspan="3" class="dim">No matches</td></tr>') + recipes.filter(r => hit(r[0], r[1], r[2].join(' ')) && (S.prof === 'All professions' || r[1] === S.prof)).map(r => {
@@ -1156,7 +1174,8 @@ function side() {
   const K = {
     member() {
       const m = byName(s.n), i = members.indexOf(m), lvl60 = m.l === 60, set = lvl60 ? GEAR60 : GEARLOW;
-      // The panel reads like the game's character sheet: who they are at the top, facts in two columns, then sections.
+      // The panel reads like the game's character sheet: who they are at the top, then sections that fold, starting
+      // with General for the tiles and facts.
       const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]], ['Invited by', INVBY[m.n] === 'Founder' ? '<span class="dim">Founder</span>' : nm(INVBY[m.n] || 'Kaelis')],
         ['Discord', m.d ? (m.n === S.who || S.officer || m.ds !== 'officers' ? '@' + m.d : '<span class="dim">Officers only</span>') : '<span class="dim">Not linked</span>'],
         ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
@@ -1170,8 +1189,8 @@ function side() {
       const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
       return `${X}<div class="who"><h2 style="color:${CC[m.c]}">${NICK[m.n] ? `"${NICK[m.n]}"` : fullName(m.n)}</h2>${NICK[m.n] ? `<p class="dim">${fullName(m.n)}</p>` : ''}<p>Level ${m.l} <span style="color:${CC[m.c]}">${m.c}</span> &middot; ${m.r}</p>
           <p class="dim"><span class="dot ${m.on ? 'on' : ''}"></span>${m.on ? 'Online now' : 'Last online ' + m.last.toLowerCase()}</p></div>
-        <div class="tiles">${tile(m.il, 'Item level')}${m.t.length ? tile(m.at + '%', 'Attendance') + tile(pts(m), 'Points') : tile('&ndash;', 'Attendance') + tile('&ndash;', 'Points')}</div>
-        <div class="facts">${kv.map(r => `<div class="lr"><span class="dim">${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>
+        ${sec('General', '', `<div class="tiles">${tile(m.il, 'Item level')}${m.t.length ? tile(m.at + '%', 'Attendance') + tile(pts(m), 'Points') : tile('&ndash;', 'Attendance') + tile('&ndash;', 'Points')}</div>
+        <div class="facts">${kv.map(r => `<div class="lr"><span class="dim">${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`)}
         ${sec('Gear', 'item level ' + m.il + (miss.length ? ` &middot; <span class="bad">${miss.length} missing enchant${miss.length > 1 ? 's' : ''}</span>` : ''), `<div class="gl">${gear}</div>`)}
         ${sec('Professions', '', profs)}
         ${(l => l.length ? sec('Loot won', l.length, l.map(x => `<div class="gr2"><span>${it(x[1], x[2], x[4])}</span><span class="dim">${x[0]}</span></div>`).join('')) : '')(loot.filter(x => x[3] === m.n))}
@@ -1185,14 +1204,16 @@ function side() {
     event() {
       const e = evById(s.id), d = e.d, open = !e.team, who = byName(S.who), isPast = d < TODAY, trial = isTrial();
       const mine = open || who.t.includes(e.team), people = open ? members.filter(m => e.sign.includes(m.n) || e.no.includes(m.n)) : mem(e.team);
-      // Standby and Reserve members are not assumed to be coming: they sit in their own lists until the leader pulls one in.
+      // Reserve and Bench members are not assumed to be coming. Reserves wait in their own list until team leadership
+      // pulls one in; a member on the team's bench stays out until their status changes on the Teams page.
       const groups = {}, bn = S.bench[e.id] || {}, tm = !open && teamOf(e.team);
       people.forEach((m, i) => { let a = answerOf(e, m, i); if (isPast && S.exc[e.id + '|' + m.n]) a = a === 'Known Out' ? 'Absent' : a === 'Absent' ? 'Known Out' : a; const st = tm ? standOf(tm, m.n) : 'Active';
+        let tb = false;
         if (a === 'Going' && bn[m.n] === 1) a = 'Bench';
-        else if (a === 'Going' && !isPast && st !== 'Active' && bn[m.n] !== 'in' && !(m.n === S.who && S.ans[e.id])) a = st;
-        if (a) (groups[a] = groups[a] || []).push({m, i}); });
+        else if (a === 'Going' && !isPast && st !== 'Active' && bn[m.n] !== 'in' && !(m.n === S.who && S.ans[e.id])) { a = st; tb = st === 'Bench'; }
+        if (a) (groups[a] = groups[a] || []).push({m, i, tb}); });
       const fl = !open && !isPast && S.fill[e.id], my = !open && S.ans[e.id], f = S.form, editing = f.type && f.id === e.id;
-      const order = open ? ['Going','Not going'] : isPast ? ['Present','Late','Known Out','Absent'] : ['Going','Late','Standby','Bench','Reserve','Known Out'];
+      const order = open ? ['Going','Not going'] : isPast ? ['Present','Late','Known Out','Absent'] : ['Going','Late','Reserve','Bench','Known Out'];
       // The player's own answer is a row of options with the chosen one lit, so it is always clear which one holds.
       const cur = mine ? answerOf(e, who, 0) : null, draft = editing ? f.type : null;
       const choice = (opts, act) => `<div class="seg">${opts.map(o => `<button class="opt ${cur === o && !draft ? 'on' : ''} ${draft === o ? 'draft' : ''}" data-act="${act}" data-arg="${o}">${AL(o)}</button>`).join('')}</div>`;
@@ -1217,13 +1238,16 @@ function side() {
       const RL = open ? S.officer || e.lead === S.who : leads(teamOf(e.team));
       const row = (x, a) => { const own = x.m.n === S.who, why = own ? (my && my.note) : (RL && WHY[a] ? WHY[a][x.i % 2] : '');
         const eta = a === 'Late' ? (own && my ? my.eta : ['8:30 PM','8:45 PM'][x.i % 2]) : '', unseen = a === 'Going' && !x.m.g && !x.m.d;
-        return `<div class="pr ${x.m.on ? '' : 'off'}">${ri(x.m.n)}${nm(x.m.n)}${eta ? `<span class="gold eta">~${eta.replace(' PM', '')}</span>` : ''}${unseen ? '<span class="why" title="No GHOST &middot; no Discord">unseen</span>' : ''}${savedOn(x.m, e) ? `<span class="why bad" title="Locked out &middot; resets Tuesday">saved</span>` : ''}${why ? `<span class="why">"${why}"</span>` : ''}
+        return `<div class="pr ${x.m.on ? '' : 'off'}">${ri(x.m.n)}${nm(x.m.n)}${eta ? `<span class="gold eta">~${eta.replace(' PM', '')}</span>` : ''}${unseen ? '<span class="why" title="No GHOST &middot; no Discord">unseen</span>' : ''}${savedOn(x.m, e) ? `<span class="why bad" title="Locked out &middot; resets Tuesday">saved</span>` : ''}${why ? `<span class="why">"${why}"</span>` : ''}${x.tb ? '<span class="why" title="Team status &middot; Teams page">team bench</span>' : ''}
           ${RL && isPast && !open && (a === 'Known Out' || a === 'Absent') ? `<button class="icon ghost r" data-act="excuse" data-arg="${x.m.n}" title="${a === 'Known Out' ? 'Mark not excused' : 'Mark excused'}">&#8645;</button>` : ''}
-          ${RL && !isPast && !open && (a === 'Going' || a === 'Bench') ? `<button class="icon ghost r" data-act="bench" data-arg="${x.m.n}" title="${a === 'Bench' ? 'Back to Going' : 'Bench'}">${a === 'Bench' ? '&#8593;' : '&#8595;'}</button>` : ''}
-          ${RL && !isPast && !open && (a === 'Standby' || a === 'Reserve') ? `<button class="icon ghost r" data-act="pullin" data-arg="${x.m.n}" title="Pull in">&#8593;</button>` : ''}</div>`; };
-      const lists = order.filter(a => !['Standby','Bench','Reserve'].includes(a) || (groups[a] || []).length).map(a => { const g = groups[a] || [], extra = a === 'Going' && fl && fl.state === 'accepted', n = g.length + (extra ? 1 : 0);
+          ${RL && !isPast && !open && (a === 'Going' || (a === 'Bench' && !x.tb)) ? `<button class="icon ghost r" data-act="bench" data-arg="${x.m.n}" title="${a === 'Bench' ? 'Back to Going' : 'Bench'}">${a === 'Bench' ? '&#8593;' : '&#8595;'}</button>` : ''}
+          ${RL && !isPast && !open && a === 'Reserve' ? `<button class="icon ghost r" data-act="pullin" data-arg="${x.m.n}" title="Pull in">&#8593;</button>` : ''}</div>`; };
+      const lists = order.filter(a => !['Bench','Reserve'].includes(a) || (groups[a] || []).length).map(a => { const g = groups[a] || [], extra = a === 'Going' && fl && fl.state === 'accepted', n = g.length + (extra ? 1 : 0);
         const rc = a === 'Going' && !open ? ((c => ` &middot; ${c.T}T ${c.H}H ${c.D}D`)(g.reduce((c, x) => (c[ROLE[x.m.n]]++, c), {T:0, H:0, D:0}))) : '';
-        return sec(isPast ? PL(a) : AL(a), n + (a === 'Going' && e.size ? ' of ' + e.size : '') + (RL ? '' : rc), (g.map(x => row(x, a)).join('') +
+        // Absent members are benched for the night, so leadership sees how many spots are open and how many reserves wait.
+        const gap = RL && !isPast && !open && a === 'Going' && e.size && n < e.size ? ` &middot; <span class="gold">${e.size - n} open${(groups.Reserve || []).length ? ' &middot; ' + groups.Reserve.length + ' reserve' : ''}</span>` : '';
+        const ben = RL && !isPast && !open && a === 'Known Out' && n ? ' &middot; benched' : '';
+        return sec(isPast ? PL(a) : AL(a), n + (a === 'Going' && e.size ? ' of ' + e.size : '') + gap + ben + (RL ? '' : rc), (g.map(x => row(x, a)).join('') +
           (extra ? `<div class="pr"><span class="dot on"></span>${nm('Dunmar')}<span class="why">filling in</span></div>` : '') || `<p class="dim">Nobody</p>`)); }).join('');
       const offc = open ? `<div class="row2"><button class="btn ofc sm">Edit</button><button class="btn ofc sm">Cancel event</button></div>`
         : (fl && fl.state === 'asked' ? `<p>${nm('Dunmar')} &middot; fill-in request &middot; ${fl.stamp}</p><div class="row2"><button class="btn ofc sm" data-act="fill" data-arg="accept">Accept</button><button class="btn ofc sm" data-act="fill" data-arg="decline">Decline</button></div>` : '') +
@@ -1314,15 +1338,15 @@ function side() {
     item() {
       const l = loot.find(x => lkey(x) === s.i); if (!l) return X;
       const rs = rankRolls(rollsOf(l)), on = rs.filter(r => r[1] !== 'Pass'), pass = rs.filter(r => r[1] === 'Pass'), ev = GEV[l[5]];
-      const won = n => n === l[3] && !l[6].startsWith('Given') && l[6] !== 'Disenchanted';
+      const won = n => n === l[3] && !l[6].startsWith('Awarded') && l[6] !== 'Disenchanted';
       const TN = {MS:'Main spec', OS:'Off spec', SR:'Reserve'};
       const row = (r, k) => `<div class="rr ${won(r[0]) ? 'top' : ''}"><span class="dim">${k + 1}</span><span>${ri(r[0])}${nm(r[0])}</span><span class="dim" title="${TN[r[1]]}">${r[1]}${r[3] ? ' +' + r[3] : ''}</span>
         <b title="${r[4] ? 'Tie &middot; reroll ' + r[4] : ''}">${r[2]}${r[4] ? `<span class="dim"> &rarr; ${r[4]}</span>` : ''}</b><span>${won(r[0]) ? '<span class="gold" title="Awarded">&#10003;</span>' : ''}</span></div>`;
       return `${X}<div class="ihead"><i class="ii big" style="border-color:${QC[l[2]]};--h:${hue(l[1])}"></i><div><h2 style="color:${QC[l[2]]}">${l[1]}</h2><p class="dim">${l[4]} &middot; ${l[5]}</p></div></div>
         <p>${l[0]} &middot; ${ev || (TEAMS.find(t => t.nights.some(n => n.raid === l[5])) || {n:'Guild'}).n}</p>
-        <p class="dim">Loot master &middot; ${LOOTMASTER[l[5]] || 'Kaelis'} &middot; ${l[6].startsWith('Given') ? 'Loot council' : rs.some(r => r[1] === 'SR') ? 'Soft reserve' : 'MS &gt; OS +1'}</p>
+        <p class="dim">Loot master &middot; ${LOOTMASTER[l[5]] || 'Kaelis'} &middot; ${l[6].startsWith('Awarded') ? 'Awarded' : rs.some(r => r[1] === 'SR') ? 'Soft reserve' : 'MS &gt; OS +1'}</p>
         ${sec('Result', '', `<p>${l[6] === 'Disenchanted' ? `<span class="dim">Disenchanted &middot; ${nm(l[3])}</span>` : `${nm(l[3])} &middot; ${l[6]}`}</p>`)}
-        ${l[6].startsWith('Given') ? sec('Council', '3 votes', `<p>${['Kaelis','Brakka','Mirelle'].map(nm).join(', ')} &middot; for ${nm(l[3])}</p>`)
+        ${l[6].startsWith('Awarded') ? sec('In the run', '', awardBy(l).map(x => `<div class="lr"><span class="dim">${x[0]}</span><span>${x[1].map(nm).join(', ')}</span></div>`).join(''))
           : sec('Rolls', on.length, (on.length ? `<div class="rr hd"><span>#</span><span>Name</span><span>Type</span><b>Roll</b><span></span></div>` + on.map(row).join('') : '<p class="dim">No rolls &middot; all passed</p>'))
           + (pass.length ? sec('Passed', pass.length, `<p>${pass.map(r => nm(r[0])).join(', ')}</p>`) : '')}
         ${S.officer ? `<div class="row2"><button class="btn ofc sm">Edit award</button><button class="btn ofc sm">Copy as text</button></div>` : ''}`;
@@ -1336,16 +1360,12 @@ function side() {
 // A team's role targets and minimum gear, set by its leader and counted against Active members only.
 function reqSec(t, on, L) {
   const act = on.filter(m => standOf(t, m.n) === 'Active'), c = {T:0, H:0, D:0}; act.forEach(m => c[ROLE[m.n]]++);
-  const short = ['T','H','D'].filter(r => c[r] < t.req[r]).map(r => (t.req[r] - c[r]) + r).join(' ');
-  const num = (k, opts) => L ? `<select data-treq="${k}">${opts.map(o => `<option ${String(t.req[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<b>${t.req[k]}</b>`;
-  const cell = r => `<div title="${RN[r]} target"><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg>${num(r, Array.from({length: t.size + 1}, (_, i) => i))}<span class="${c[r] < t.req[r] ? 'bad' : 'dim'}" title="Active members">${c[r]} active</span></div>`;
-  // On the team page the targets read as one line per role, Active members against the target; the leader edits
-  // them in the team settings window.
-  if (!L) return sec('Requirements', short ? `<span class="bad">Short &middot; ${short}</span>` : '<span class="good">Met</span>',
-    ['T','H','D'].map(r => `<div class="lr" title="Active members &middot; target"><span><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg> ${r === 'D' ? 'DPS' : RN[r] + 's'}</span><span class="${c[r] < t.req[r] ? 'bad' : ''}">${c[r]} of ${t.req[r]}</span></div>`).join('')
-    + `<div class="lr"><span class="dim">Min gear</span><span>${t.req.gear}</span></div>`);
-  return sec('Requirements', short ? `<span class="bad">Short &middot; ${short}</span>` : '<span class="good">Met</span>',
-    `<div class="req">${['T','H','D'].map(cell).join('')}<div><span class="dim">Min gear</span>${num('gear', ['None','55','60','65','70'])}</div></div>`);
+  const num = (k, opts) => L ? `<select data-treq="${k}" title="Target">${opts.map(o => `<option ${String(t.req[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select>` : t.req[k];
+  // One line per role reads Active members against the target, red where short. The team's leader and team
+  // officers change the targets right here.
+  return sec('Requirements', '',
+    ['T','H','D'].map(r => `<div class="lr" title="Active members &middot; target"><span><svg class="ri" width="14" height="14" viewBox="0 0 14 14">${RI[r]}</svg> ${r === 'D' ? 'DPS' : RN[r] + 's'}</span><span class="${c[r] < t.req[r] ? 'bad' : ''}">${c[r]} of ${num(r, Array.from({length: +t.size + 1}, (_, i) => i))}</span></div>`).join('')
+    + `<div class="lr"><span class="dim">Min gear</span><span>${num('gear', ['None','55','60','65','70'])}</span></div>`);
 }
 // The raid buffs a team's approved classes bring, when the leader tracks them, or else the approved classes. One
 // paladin covers one blessing. The leader edits both in the team settings window.
@@ -1403,7 +1423,6 @@ function nextRaid() {
 function teamSet() {
   const t = teamOf(S.tset), boss = t.lead === S.who, pairs = a => a.map(x => [x, x]);
   const dd = (k, opts, cur) => `<select data-tb="${k}">${opts.map(o => `<option value="${o[0]}" ${String(cur) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
-  const num = (k, opts) => `<select data-treq="${k}">${opts.map(o => `<option ${String(t.req[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
   const offs = t.ofc.map(n => `<span class="tofc">${nm(n)}${boss ? `<button class="icon ghost" data-act="tofcrm" data-arg="${n}" title="Remove">&#10005;</button>` : ''}</span>`).join('') || '<span class="dim">None</span>';
   const add = boss ? `<select data-tofc="1"><option value="">Promote</option>${mem(t.n).filter(m => m.n !== t.lead && !t.ofc.includes(m.n)).map(m => `<option>${m.n}</option>`).join('')}</select>` : '';
   // Stepping down hands the lead to a team officer, and the old leader stays on as a team officer.
@@ -1414,7 +1433,6 @@ function teamSet() {
       + row('Team officers', offs, 'Invites &middot; loot &middot; settings') + (add ? row('Promote', add, 'Any team member') : '') + row('Raid nights', t.nights.map(n => n.day.slice(0, 3) + ' ' + n.time.replace(':00 ', ' ')).join(' &middot; ')))
     + panel('Loot', row('Loot rule', dd('lr', [['', 'Guild rule &middot; ' + LRS[S.lr]]].concat(pairs(Object.keys(LR))), t.lr || ''))
       + ((t.lr || S.lr) === 'Soft reserve' ? row('Reserves', dd('srMax', pairs([1, 2, 3]), t.srMax), 'Per member &middot; per night') : ''))
-    + panel('Requirements', ['T','H','D'].map(r => row(RN[r] === 'Damage' ? 'DPS' : RN[r] + 's', num(r, Array.from({length: +t.size + 1}, (_, i) => i)))).join('') + row('Min gear', num('gear', ['None','55','60','65','70'])))
     + panel('Classes', `<div class="cls" style="padding:6px 10px">${FCLS.map(c => `<button class="${t.cls.includes(c) ? 'on' : ''}" style="color:${CC[c]}" data-act="tcls" data-arg="${c}" title="${t.cls.includes(c) ? 'Approved' : 'Not approved'}">${c}</button>`).join('')}</div>`
       + `<div class="srow ckr" data-act="tbuffs" title="From approved classes"><span>Track buffs</span><span><span class="cb ${t.buffs ? 'on' : ''}"></span></span></div>`)
     + panel('Page', row('Banner', dd('banner', pairs(Object.keys(BANNERS)), t.banner)) + row('Log access', dd('logvis', pairs(['Leader and officers','Whole team']), t.logvis)));

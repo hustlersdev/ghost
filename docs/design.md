@@ -219,15 +219,16 @@ they are on.
 Teams have a page of their own. Its left side lists the teams with their leader and how many spots each has
 filled, and clicking one shows who is on it and when and where it raids. A member can apply to a team there or
 leave one they are on, and the same page lists the members who have no team yet. The Apply or Leave team button
-sits under the banner at the same size as the Team settings button beside it, and a member of the team never
-sees Apply.
+sits at the right end of the banner, on the same line as the team's name, with the Team settings button beside it
+for the team's leadership, and a member of the team never sees Apply. Leave team asks once more in the same spot,
+with Leave and Stay, before the member is taken off the team.
 
 Only guild officers and the Guild Master make teams, and GHOST fixes that rule rather than leaving it to the
 Permissions table. A new team needs a name, a size and a leader, and everything after that belongs to the team.
 The leader can promote any member of the team to team officer, remove one, and pass the lead to a team officer
 when stepping down, after which the old leader stays on as a team officer. The leader and team officers run the
 team's nights: they send invites, are the choices for loot master and run the loot session, edit the team's
-settings and set members' Active, Standby or Reserve status. Being a guild officer gives no say over a team; a
+settings and set members' Active, Reserve or Bench status. Being a guild officer gives no say over a team; a
 guild officer who should help run one is made a team officer like anyone else. The leader adds and removes members, answers applications, and sees the
 team's audit log, which records attendance for each night, loot handed out on the team's raids, members
 joining and leaving, and answers posted for its nights. The log can be filtered to one of those, and only the
@@ -240,20 +241,24 @@ a dark wash, so the text stays readable and GHOST still ships no art of its own.
 name, size, leader, spots filled, attendance and next raid on one line. The sections below it use soft tables
 with no row stripes, so a page that is mostly lists doesn't tire the eyes.
 
-Under the banner, the schedule and requirements sit in the left column and the raid buffs, or the approved
-classes when buff tracking is off, sit in the right one, so the members table starts high on the page. Each
-requirement reads as one line per role, such as "Tanks · 1 of 2".
+Under the banner, the requirements sit in the left column, and the schedule sits at the top of the right one with
+the raid buffs, or the approved classes when buff tracking is off, under it, so the members table starts high on
+the page. Each requirement reads as one line per role, such as "Tanks · 1 of 2", in red when the team is short; the
+section's header carries no summary, because the red lines already say it.
+
+Below the members comes the team's loot history: the most recent items from the raids the team runs, each with the
+date, the item, who won it and the reason, such as "Won with 94" or "Disenchanted".
 
 Everything a team's leadership can change lives in a team settings window, opened by a Team settings button that
 only the leader and the team officers see. The window groups its options in panels of labelled dropdowns: the
 team (name and size, which only the leader changes, then the leader with a Pass lead choice, the team officers
-with a Promote choice, and the raid nights), loot (the team's rule, and the number of reserves each member gets under soft reserve), requirements
-(role targets and minimum gear), classes (the approved classes and the buff tracking switch), and the page (banner
+with a Promote choice, and the raid nights), loot (the team's rule, and the number of reserves each member gets
+under soft reserve), classes (the approved classes and the buff tracking switch), and the page (banner
 and who can read the log). Keeping these out of the page leaves the page for reading.
 
-A leader sets the team's requirements: how many tanks, healers and damage dealers it wants and the lowest gear
-score it accepts. The Requirements section shows each target beside the count of Active members in that role and
-reads "Met" or how many of each role the team is short. A member whose gear is under the minimum shows their
+The leader and team officers set the team's requirements right on the page: how many tanks, healers and damage
+dealers it wants and the lowest gear score it accepts. For them each target in the Requirements section is a
+dropdown, and everyone else sees the plain number beside the count of Active members in that role. A member whose gear is under the minimum shows their
 score in red on the team's list. The raid-night Composition uses the same targets, so "1/2" in red means one
 tank of the two the team asked for.
 
@@ -267,13 +272,18 @@ guild's faction, so a Horde guild sees shamans and their totems in place of pala
 Each member on a team has a Status column with two parts. The first is an activity light, a small round bauble
 that is green if the member was online within the last three days, yellow from three to fourteen days, and red
 after fourteen days. Its tooltip gives the last time seen. The second is the member's standing on that team, which
-only the leader or an officer changes:
+only the leader or a team officer changes:
 
 - Active members hold a core spot and start as Going on every raid night.
-- Standby members are next in when a spot opens. On a raid night they appear in their own Standby list instead
-  of Going, and the leader pulls one in with one click.
-- Reserve members stay on the team without being expected weekly. They appear on a night only if they answer, or
-  in a Reserve list the leader can pull from.
+- Reserve members are the pool that fills the main roster. On a raid night they wait in their own Reserve list
+  instead of Going, and team leadership pulls one in with one click.
+- Bench members are held out by team leadership, which can be a disciplinary step. They show in the night's
+  Bench list marked "team bench" and stay out until their status changes on the Teams page.
+
+A member who posts Absent for a night is benched for that night on every team it belongs to, without anyone
+having to do it. The night's Absent list reads "benched" for the team's leadership, the Going header shows how
+many spots are open and how many reserves are waiting, and on the Teams page the member's status gains a
+"Benched" note naming the night, for any night in the coming week.
 
 Hovering the column header explains the colours and the three standings. Standing is per team, so a member can be
 Active on one team and Reserve on another. Changing it is recorded in the team's audit log.
@@ -474,8 +484,8 @@ game.
 
 The Roster shows gear without anyone being inspected, because each member's addon reports its own gear, item
 level and professions. Clicking a member opens a panel with their name, level, class, rank and when they were last
-online at the top, three tiles for item level, attendance and points, a short list of their teams, join date,
-Discord name, GHOST and alts, and then their gear slot by slot, their professions with skill, their last few raid
+online at the top. A General section that folds like the others holds three tiles for item level, attendance and
+points and a short list of their teams, join date, inviter, Discord name, GHOST and alts, and then come their gear slot by slot, their professions with skill, their last few raid
 nights with the mark for each, and their absences. Clicking the same member again, or empty space in the list,
 closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed,
 and who invited the member, which GHOST reads from the game's message when someone joins.
@@ -514,8 +524,10 @@ run, record their loot the same way under the event's name, and the Loot page's 
 Every roll is kept with the award, not just the winning one. Clicking a row opens the item in the side panel with
 its date, event, loot master and rule, the result, and a ranked list of everyone who rolled: their choice (main
 spec, off spec or reserve), their +1 count, the number the game rolled, and the reroll when a tie was settled by
-one. The winner's row carries a check, and those who passed are listed underneath. A loot council award shows the
-officers who voted instead of rolls. Searching the Loot page finds a player among the rollers as well as the
+one. The winner's row carries a check, and those who passed are listed underneath. An item the loot master hands
+out without a roll reads "Awarded by LM". Hovering that reason lists who held authority in the run: the loot
+master, the team officers there and any guild officers there. The item's side panel shows the same list in an
+"In the run" section in place of rolls. Searching the Loot page finds a player among the rollers as well as the
 winners, and the Mine filter shows items a player rolled on as well as items they received, so a raider can see
 every time they lost a roll. Officers can correct an award, which goes into the guild log as a new entry beside
 the old one, and copy an item's history out as text.
@@ -617,7 +629,7 @@ list of members who have been inactive for a number of days they choose.
 
 The bot posts one message per event in a channel the guild chooses. It has buttons for Going, Late and Absent, and one for
 trials to ask for a fill-in spot, and the bot edits that same message as answers change instead of posting again.
-The post lists Going, Late and Absent, then Standby, Bench and fill-in requests, so a member who lives in
+The post lists Going, Late and Absent, then Reserve, Bench and fill-in requests, so a member who lives in
 Discord learns they are sitting before raid night rather than on it.
 
 The bot and the addon count a night the same way. The headline is everyone going or late against the raid size,
