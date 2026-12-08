@@ -335,8 +335,12 @@ going plays (from the team's approved classes when it tracks buffs), and counts 
 unseen. A role under its target shows red.
 
 Every name on the night carries a small role mark beside it, a shield, a cross or a blade, in the manner of the
-game's group finder. Each member picks their role at first launch and can change it in Settings or in the Role
-column of the Roster. An officer can set anyone's role from the same column, which covers members who never
+game's group finder. Each member picks their main role at first launch and can change it in Settings or in the
+Main role column of the Roster. Beside it, an Off spec column holds a second role from those the member's class
+can fill, and it starts as N/A, which is also the only choice for a class with one role, such as a rogue or a
+mage. The pickers are plain text with a small arrow and no box. A member sees the arrow on their own row; an
+officer's arrows on everyone else's rows appear only while the mouse is over that row, so the list stays quiet.
+An officer can set anyone's roles from the same columns, which covers members who never
 installed GHOST and members whose pick doesn't match what the raid needs. A role an officer set says who set it in
 its tooltip and in the guild log. The member can still change it back, and that is logged too. Team leaders don't
 set roles; they set how many of each role their team needs.
@@ -472,12 +476,20 @@ level and professions. Clicking a member opens a panel with their name, level, c
 online at the top, three tiles for item level, attendance and points, a short list of their teams, join date,
 Discord name, GHOST and alts, and then their gear slot by slot, their professions with skill, their last few raid
 nights with the mark for each, and their absences. Clicking the same member again, or empty space in the list,
-closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed.
+closes the panel and gives the Roster its full width back. It also shows who has linked their Discord account and who has GHOST installed,
+and who invited the member, which GHOST reads from the game's message when someone joins.
+
+Hovering a member on the Roster opens a tooltip shaped like the one the game shows over a player: their name in
+class colour, the guild and rank, and their level and class, followed by their attendance score, item level and
+join date.
 
 Items everywhere in the window show a small icon framed in their quality colour, and hovering one opens a
 tooltip shaped like the game's own. The player panel on the Roster lists the loot that member has won, and its
 gear list shows each item's enchant under it in green, with "No enchant" in red on a slot that takes one and has
-none, so a raid leader can spot what is missing before a night.
+none, so a raid leader can spot what is missing before a night; the Gear header counts the missing ones. Enchants
+are only expected at level 60. Hovering a piece of gear adds its enchant to the item tooltip, and for a slot an
+enchanter can fill it names the enchant and every guildmate who knows it, online ones first. Head, legs and
+shoulders take reputation enchants rather than a profession's, so their tooltip names the source instead.
 
 Loot history is recorded automatically in raids, above a quality threshold the guild sets. Each row shows who
 received the item and why, such as "Won with 94" or "Disenchanted", along with the boss, the raid and how many

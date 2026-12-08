@@ -401,6 +401,14 @@ input[type=range]{width:120px;margin:0;accent-color:var(--gold);vertical-align:m
 .wdays .opt{flex:1;justify-content:center;padding:4px 0;border:1px solid #000;border-radius:2px;color:#9a9a9a;background:linear-gradient(180deg,#2a2721,#1a1815)}
 .wdays .opt.on{color:#fff;background:var(--selbg);border-color:var(--selln)}
 .anote{margin:-2px 0 6px 22px;font-size:calc(12.5px * var(--ts))}
+/* Role pickers on the Roster have no box, only an arrow. An officer's arrows on other members show on row hover. */
+select.rsel{appearance:none;-webkit-appearance:none;padding:0 15px 0 0;border:0;border-radius:0;box-shadow:none;color:inherit;font-size:inherit;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M0 0h9L4.5 6z' fill='%23d8c48a'/%3E%3C/svg%3E") right 2px center/9px 6px no-repeat}
+select.rsel.hov{background-image:none}
+tr.row:hover select.rsel.hov{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M0 0h9L4.5 6z' fill='%23d8c48a'/%3E%3C/svg%3E")}
+select.rsel option{background:#1c1915;color:#fff}
+/* The member tooltip copies the game's unit tooltip, then adds guild facts. */
+#tip .tsep{height:1px;margin:5px 0;background:rgba(255,255,255,.15)}
+#tip .ok{color:#1eff00}#tip .bad{color:var(--bad)}#tip .dim{color:#9a9a9a}
 </style>
 </head>
 <body>
@@ -731,6 +739,18 @@ const GEARLOW = [['Head','Sentry Helm','uncommon',52],['Neck','Copper Choker','u
 const JOINED = ['Mar 3, 2026','Mar 9, 2026','Apr 21, 2026','May 2, 2026','Jun 14, 2026','Jul 1, 2026','Aug 8, 2026','Sep 19, 2026','Oct 5, 2026','Nov 21, 2026','Nov 28, 2026','Oct 30, 2026'];
 // Enchants read from the character's item links; slots that take one and have none are flagged for raid leaders.
 const ENCH = {Head:'+8 Agility', Shoulders:'Zandalar Signet', Back:'+3 Agility', Chest:'+4 Stats', Wrists:'+9 Strength', Hands:'+7 Agility', Legs:'+8 Agility', Feet:'Minor Speed', 'Main hand':'Crusader'};
+// The roles each class can fill; an off spec is any of them other than the main role, or none.
+const CLROLES = {Warrior:['Tank','Damage'], Paladin:['Tank','Healer','Damage'], Hunter:['Damage'], Rogue:['Damage'], Priest:['Healer','Damage'], Shaman:['Healer','Damage'], Mage:['Damage'], Warlock:['Damage'], Druid:['Tank','Healer','Damage']};
+const OSR = {Brakka:'Damage', Sunmere:'Tank', Mirelle:'Damage', Thornwick:'Tank'};
+const osOf = n => OSR[n] || 'N/A';
+// Who invited each member, from the guild's join messages; founders show as such.
+const INVBY = {Kaelis:'Founder', Brakka:'Kaelis', Vexa:'Brakka', Thornwick:'Kaelis', Sunmere:'Mirelle', Nyssa:'Vexa', Mirelle:'Kaelis', Oddleif:'Brakka', Grusk:'Mirelle', Dunmar:'Brakka', Pim:'Nyssa', Halvard:'Sunmere'};
+// Slots a level 60 is expected to enchant but hasn't, for the mockup.
+const MISSE = {Thornwick:['Hands'], Grusk:['Back','Feet'], Oddleif:['Wrists']};
+// Which enchant fills a slot and who in the guild knows it; head, legs and shoulders come from reputation, not a profession.
+const ENCHR = {Back:['Enchant Cloak - Lesser Agility',['Kaelis','Nyssa']], Chest:['Enchant Chest - Greater Stats',['Kaelis','Nyssa']], Wrists:['Enchant Bracer - Superior Strength',['Kaelis']],
+  Hands:['Enchant Gloves - Greater Agility',['Kaelis']], Feet:['Enchant Boots - Minor Speed',['Kaelis','Nyssa']], 'Main hand':['Enchant Weapon - Crusader',['Kaelis','Nyssa']]};
+const ENCHSRC = {Head:'Arcanum &middot; Zandalar Tribe', Legs:'Arcanum &middot; Zandalar Tribe', Shoulders:'Signet &middot; Zandalar Tribe'};
 const ALTS = {Brakka:['Brakkadin'], Vexa:['Vexie','Vexmoon'], Kaelis:['Kaelith']};
 byName('Grusk').ds = 'officers';
 // The player's own choices, each shown in Settings as a short label with a tooltip.
@@ -880,11 +900,15 @@ function main() {
       const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t.includes(S.rt)));
       const o = S.side ? ' style="display:none"' : '';
       // A member picks their own role, and an officer can set anyone's; a role an officer set says so in its tooltip.
-      const role = m => (m.n === S.who || S.officer) ? `${ri(m.n)}<select class="rsel" data-role="${m.n}" title="${ROLEBY[m.n] ? 'Set by ' + ROLEBY[m.n] : m.n === S.who ? 'Own pick' : 'Officers can change'}">${['Tank','Healer','Damage'].map(r => `<option ${RN[ROLE[m.n]] === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`
+      const role = m => (m.n === S.who || S.officer) ? `${ri(m.n)}<select class="rsel ${m.n === S.who ? '' : 'hov'}" data-role="${m.n}" title="${ROLEBY[m.n] ? 'Set by ' + ROLEBY[m.n] : m.n === S.who ? 'Own pick' : 'Officers can change'}">${['Tank','Healer','Damage'].map(r => `<option ${RN[ROLE[m.n]] === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`
         : `<span title="${ROLEBY[m.n] ? 'Set by ' + ROLEBY[m.n] : 'Own pick'}">${ri(m.n)}${RN[ROLE[m.n]]}</span>`;
-      return `<table><tr><th>Name</th><th title="Tank, healer or damage &middot; own pick or officer">Role</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n">Attendance</th><th class="n">Points</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
+      // The off spec lists the class's other roles; a class with only one role has nothing to pick.
+      const os = m => { const opts = ['N/A'].concat(CLROLES[m.c].filter(r => r !== RN[ROLE[m.n]])), v = osOf(m.n);
+        return opts.length > 1 && (m.n === S.who || S.officer) ? `<select class="rsel ${m.n === S.who ? '' : 'hov'}" data-os="${m.n}" title="Off-spec role">${opts.map(r => `<option ${v === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`
+          : `<span class="${v === 'N/A' ? 'dim' : ''}">${v}</span>`; };
+      return `<table><tr><th>Name</th><th title="Tank, healer or damage &middot; own pick or officer">Main role</th><th title="Off-spec role &middot; N/A = none">Off spec</th><th>Rank</th><th${o} class="n">Level</th><th class="n">Gear</th><th>Teams</th><th class="n" title="Attendance">Att.</th><th class="n" title="Attendance points">Pts</th><th${o}>Discord</th><th${o}>GHOST</th><th${o}>Last online</th></tr>` +
         rows.map(m => `<tr class="row ${m.on ? '' : 'off'} ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
-          <td>${nm(m.n)}</td><td>${role(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
+          <td>${nm(m.n)}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
           <td>${m.t.join(', ') || '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? m.at + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
           <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table>`;
     },
@@ -1105,10 +1129,12 @@ function side() {
     member() {
       const m = byName(s.n), i = members.indexOf(m), lvl60 = m.l === 60, set = lvl60 ? GEAR60 : GEARLOW;
       // The panel reads like the game's character sheet: who they are at the top, facts in two columns, then sections.
-      const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]],
+      const kv = [['Teams', m.t.join(', ') || '<span class="dim">None yet</span>'], ['Joined', JOINED[i % JOINED.length]], ['Invited by', INVBY[m.n] === 'Founder' ? '<span class="dim">Founder</span>' : nm(INVBY[m.n] || 'Kaelis')],
         ['Discord', m.d ? (m.n === S.who || S.officer || m.ds !== 'officers' ? '@' + m.d : '<span class="dim">Officers only</span>') : '<span class="dim">Not linked</span>'],
         ['GHOST', m.g ? 'Installed' : '<span class="dim">Not installed</span>'], ['Alts', (ALTS[m.n] || []).join(', ') || '<span class="dim">None known</span>']];
-      const gear = set.map((g, k) => `<div class="gr"><span class="dim">${g[0]}</span><span>${it(g[1], g[2], g[0])}${ENCH[g[0]] ? `<br><span class="ench ${lvl60 && !(m.n === 'Thornwick' && g[0] === 'Hands') ? '' : 'no'}">${lvl60 && !(m.n === 'Thornwick' && g[0] === 'Hands') ? ENCH[g[0]] : 'No enchant'}</span>` : ''}</span><span class="dim">${Math.max(1, g[3] - (lvl60 ? (74 - m.il) : (58 - m.l) * 2) + (k % 3) - 1)}</span></div>`).join('');
+      // Enchants are only expected at level 60; below that the gear list shows none.
+      const miss = lvl60 ? (MISSE[m.n] || []) : [];
+      const gear = set.map((g, k) => `<div class="gr" data-slot="${g[0]}" data-who="${m.n}"><span class="dim">${g[0]}</span><span>${it(g[1], g[2], g[0])}${lvl60 && ENCH[g[0]] ? `<br><span class="ench ${miss.includes(g[0]) ? 'no' : ''}">${miss.includes(g[0]) ? 'No enchant' : ENCH[g[0]]}</span>` : ''}</span><span class="dim">${Math.max(1, g[3] - (lvl60 ? (74 - m.il) : (58 - m.l) * 2) + (k % 3) - 1)}</span></div>`).join('');
       const profs = m.p.split(', ').map((p, k) => `<div class="gr2"><span>${p}</span><span class="dim">${lvl60 ? 300 - k * 15 : 150 + k * 40} / 300</span></div>`).join('');
       const nights = EVENTS.filter(e => e.team && m.t.includes(e.team) && e.d < TODAY).sort(byWhen).reverse().slice(0, 5);
       const att = nights.map((e, k) => { const a = answerOf(e, m, i); return `<div class="gr2"><span>${dname(e.d)}<span class="dim"> &middot; ${e.raid}</span></span><span class="${AC[a]}">${a}</span></div>`; }).join('')
@@ -1118,7 +1144,7 @@ function side() {
           <p class="dim"><span class="dot ${m.on ? 'on' : ''}"></span>${m.on ? 'Online now' : 'Last online ' + m.last.toLowerCase()}</p></div>
         <div class="tiles">${tile(m.il, 'Item level')}${m.t.length ? tile(m.at + '%', 'Attendance') + tile(pts(m), 'Points') : tile('&ndash;', 'Attendance') + tile('&ndash;', 'Points')}</div>
         <div class="facts">${kv.map(r => `<div class="lr"><span class="dim">${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>
-        ${sec('Gear', 'item level ' + m.il, `<div class="gl">${gear}</div>`)}
+        ${sec('Gear', 'item level ' + m.il + (miss.length ? ` &middot; <span class="bad">${miss.length} missing enchant${miss.length > 1 ? 's' : ''}</span>` : ''), `<div class="gl">${gear}</div>`)}
         ${sec('Professions', '', profs)}
         ${(l => l.length ? sec('Loot won', l.length, l.map(x => `<div class="gr2"><span>${it(x[1], x[2], x[4])}</span><span class="dim">${x[0]}</span></div>`).join('')) : '')(loot.filter(x => x[3] === m.n))}
         ${m.t.length ? sec('Attendance', `${m.at}% &middot; ${pts(m)} points`, att) +
@@ -1604,12 +1630,26 @@ document.addEventListener('click', ev => {
   else return;
   render();
 });
+// A gear slot's tooltip adds its enchant and who in the guild can apply one, online first.
+const enchTip = g => { const slot = g.dataset.slot, m = byName(g.dataset.who), lvl60 = m.l === 60, miss = lvl60 && (MISSE[m.n] || []).includes(slot);
+  if (!lvl60 || (!ENCH[slot])) return '';
+  const R = ENCHR[slot], who = R ? R[1].slice().sort((a, b) => byName(b).on - byName(a).on) : [];
+  return `<div class="tsep"></div><div class="${miss ? 'bad' : 'ok'}">${miss ? 'No enchant' : 'Enchanted &middot; ' + ENCH[slot]}</div>`
+    + (R ? `<div class="g">${R[0]}</div>` + who.map(n => `<div>${nm(n)} <span class="dim">&middot; ${byName(n).on ? 'online' : byName(n).last}</span></div>`).join('') : ENCHSRC[slot] ? `<div class="dim">${ENCHSRC[slot]}</div>` : ''); };
+// Tooltips open to the right of what they describe, and flip left or up when the screen edge would cut them off.
+const placeTip = (tip, r) => { tip.style.display = 'block'; const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = (r.right + 8 + w > innerWidth ? r.left - w - 8 : r.right + 8) + 'px'; tip.style.top = Math.max(4, Math.min(r.top, innerHeight - h - 4)) + 'px'; };
 document.addEventListener('mouseover', ev => {
-  const e = ev.target.closest('[data-item]'), tip = $('#tip');
+  const e = ev.target.closest('[data-item]'), tip = $('#tip'), tr = !e && ev.target.closest('#main tr.row[data-act=member]');
+  // Hovering a Roster row shows the member the way the game's unit tooltip does, with guild facts under it.
+  if (tr) { const m = byName(tr.dataset.arg), r = tr.cells[0].getBoundingClientRect(), i = members.indexOf(m);
+    tip.innerHTML = `<div style="color:${CC[m.c]}">${m.n}</div><div class="w">&lt;${$('#guild').textContent}&gt; ${m.r}</div><div class="w">Level ${m.l} ${m.c}</div><div class="tsep"></div>
+      <div class="g">Att. Score: <span class="w">${m.t.length ? m.at + '%' : '&ndash;'}</span></div><div class="g">iLvl: <span class="w">${m.il}</span></div><div class="g">Joined: <span class="w">${JOINED[i % JOINED.length]}</span></div>`;
+    placeTip(tip, r); return; }
   if (!e) { tip.style.display = 'none'; return; }
-  const [n, q, x] = e.dataset.item.split('|'), r = e.getBoundingClientRect();
-  tip.innerHTML = `<div style="color:${QC[q]}">${n}</div><div class="w">${q === 'epic' || q === 'rare' ? 'Binds when picked up' : 'Binds when equipped'}</div>${x ? `<div class="g">${x}</div>` : ''}`;
-  tip.style.display = 'block'; tip.style.left = (r.right + 8) + 'px'; tip.style.top = r.top + 'px';
+  const [n, q, x] = e.dataset.item.split('|'), r = e.getBoundingClientRect(), g = e.closest('.gr[data-slot]');
+  tip.innerHTML = `<div style="color:${QC[q]}">${n}</div><div class="w">${q === 'epic' || q === 'rare' ? 'Binds when picked up' : 'Binds when equipped'}</div>${x ? `<div class="g">${x}</div>` : ''}${g ? enchTip(g) : ''}`;
+  placeTip(tip, r);
 });
 // Escape backs out one step at a time: the setup dialog, then a pending confirmation, then an open form, then the side panel.
 document.addEventListener('keydown', ev => {
@@ -1674,7 +1714,7 @@ document.addEventListener('pointerup', () => {
 document.addEventListener('change', ev => {
   const t = ev.target, sel = t.dataset.sel;
   if (sel) { S[sel] = t.value; if (S.side && S.side.auto && !t.closest('aside')) S.side = null; render(); return; }
-  if (t.dataset.role) { const n = t.dataset.role; ROLE[n] = RK[t.value]; if (n === S.who) delete ROLEBY[n]; else { ROLEBY[n] = S.who; GL.unshift(['Dec 5', 'rank', `${n} &middot; role ${t.value} &middot; by ${S.who}`]); } S.pending++; render(); return; }
+  if (t.dataset.role) { const n = t.dataset.role; ROLE[n] = RK[t.value]; if (OSR[n] === t.value) delete OSR[n]; if (n === S.who) delete ROLEBY[n]; else { ROLEBY[n] = S.who; GL.unshift(['Dec 5', 'rank', `${n} &middot; role ${t.value} &middot; by ${S.who}`]); } S.pending++; render(); return; }
   if (t.dataset.stand) { const tm = teamOf(S.tsel); tm.stand[t.dataset.stand] = t.value; logAdd(S.tsel, 'mem', `${t.dataset.stand} &middot; ${t.value} &middot; by ${S.who}`); S.pending++; render(); return; }
   if (t.dataset.treq) { const tm = teamOf(S.tsel), k = t.dataset.treq; tm.req[k] = k === 'gear' ? t.value : +t.value; logAdd(S.tsel, 'mem', `Requirement &middot; ${k === 'gear' ? 'min gear' : RN[k]} ${t.value} &middot; by ${S.who}`); render(); return; }
   if (t.dataset.pref === 'role') ROLE[S.who] = RK[t.value];
@@ -1694,6 +1734,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.af) { const k = t.dataset.af, f = S.af; f[k] = t.type === 'checkbox' ? t.checked : k === 'from' || k === 'to' ? +t.value : t.value;
     if (k === 'from' && f.to < f.from) f.to = f.from; if (k === 'rep' && t.value !== 'None' && f.to === f.from) f.to = 31; if (k !== 'note') side(); return; }
   if (t.dataset.dtag) { S.dnew = t.value.trim(); return; }
+  if (t.dataset.os) { const n = t.dataset.os; OSR[n] = t.value; if (n !== S.who) GL.unshift(['Dec 5', 'rank', `${n} &middot; off spec ${t.value} &middot; by ${S.who}`]); S.pending++; render(); return; }
   if (t.dataset.pmain) { S.pmain[S.who] = t.value; render(); return; }
   if (t.dataset.orn) { const o = S.oroles[+t.dataset.orn]; GL.unshift(['Dec 5', 'rank', `Officer role &middot; ${o.n} renamed ${t.value} &middot; by ${S.who}`]); o.n = t.value; render(); return; }
   if (t.dataset.orh) { const o = S.oroles[+t.dataset.orh]; o.h = t.value; GL.unshift(['Dec 5', 'rank', `${o.n} &middot; ${t.value} &middot; by ${S.who}`]); render(); return; }
