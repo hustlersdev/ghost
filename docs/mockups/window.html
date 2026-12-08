@@ -600,10 +600,10 @@ function main() {
         let dot = 'none', tip = e.team ? e.team : 'Open to the guild', badge = '';
         if (e.team && mine) { dot = AC[a]; tip += ' &middot; ' + a; }
         else if (!e.team && mine) { dot = 'good'; tip += ' &middot; Going'; }
-        if (isTrial() && fl) { dot = fl.state === 'asked' ? 'gold' : 'good'; tip += fl.state === 'asked' ? ', fill-in asked' : ', filling in'; }
-        else if (S.officer && fl && fl.state === 'asked') { badge = '<span class="bd">1</span>'; tip += ', 1 fill-in request'; }
+        if (isTrial() && fl) { dot = fl.state === 'asked' ? 'gold' : 'good'; tip += fl.state === 'asked' ? ' &middot; fill-in asked' : ' &middot; filling in'; }
+        else if (S.officer && fl && fl.state === 'asked') { badge = '<span class="bd">1</span>'; tip += ' &middot; 1 fill-in request'; }
         const sel = S.side && S.side.k === 'event' && S.side.id === e.id;
-        return `<button class="ev ${e.team ? 'team' : ''} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid}, ${e.time}. ${tip}"><i class="dt d-${dot}"></i><span class="tm">${e.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${e.raid}</span>${badge}</button>`;
+        return `<button class="ev ${e.team ? 'team' : ''} ${sel ? 'sel' : ''}" data-act="event" data-arg="${e.id}" title="${e.raid} &middot; ${e.time} &middot; ${tip}"><i class="dt d-${dot}"></i><span class="tm">${e.time.replace(':00', '').replace(' PM', 'p')}</span><span class="nm">${e.raid}</span>${badge}</button>`;
       };
       let h = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="day"></div><div class="day"></div>';
       for (let d = 1; d <= 31; d++) {
