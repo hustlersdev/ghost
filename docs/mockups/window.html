@@ -581,6 +581,10 @@ select.ph{color:#8a8578}select.ph option{color:var(--text)}select option:disable
 /* A section that scrolls keeps its header in place and scrolls only the content under it. */
 .scol{display:flex;flex-direction:column;overflow:hidden!important}
 .scol>.sb{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 4px}
+.scols{display:flex;flex-direction:column;overflow:hidden!important}
+.scols>.ss{display:flex;flex-direction:column;flex:0 1 auto;min-height:110px}
+.scols>.ss.shut{flex:none;min-height:0}
+.ss>.sb{min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 4px;margin:0 -4px}
 .drwin h3.nf{cursor:default}
 .drterm{margin:0 0 6px}
 .drg>.lst{min-height:0}
@@ -1665,6 +1669,9 @@ const ldrawer = (k, cls, html) => (drOpen(k) ? `<div class="${cls} ${S.drIn === 
 const sec = (k, right, body) => `<h3 data-act="coll" data-arg="${k}"><span><i class="tog">${S.coll[k] ? '+' : '&minus;'}</i>${k}</span>${right !== '' && right != null ? `<span class="r">${right}</span>` : ''}</h3>${S.coll[k] ? '' : body}`;
 // The deathroll window is small and every part of it is always needed, so its section headers are plain titles
 // that do not fold.
+// In a column of several sections, each section keeps its header in place and scrolls only its own content, and the
+// sections share the column's height, a long one giving up room before a short one does.
+const ssec = (k, right, body) => `<div class="ss ${S.coll[k] ? 'shut' : ''}">${sec(k, right, `<div class="sb">${body}</div>`)}</div>`;
 const secF = sec, hsec = (k, right, body) => `<h3 class="nf"><span>${k}</span>${right !== '' && right != null ? `<span class="r">${right}</span>` : ''}</h3>${body}`;
 // Team leaders and the team officers a leader names run their team's nights: invites, the loot session and settings.
 const runs = t => t.lead === S.who || t.ofc.includes(S.who);
@@ -2042,19 +2049,19 @@ function main() {
           const setup = step(1, 'Download', ro('github.com/hustlersdev/ghost/releases')) + step(2, 'Run', 'GHOST Companion &middot; tray icon') + step(3, 'Bot address', ro(BOTADDR))
             + step(4, 'Key', '/ghost key &middot; officers channel') + step(5, 'WoW folder', 'Found on first run') + step(6, 'Check', '/reload &middot; status here') + `<p class="dim">Open source &middot; MIT &middot; Windows</p>`;
           const rec = MEMLOG.slice().sort((a, b) => Date.parse(b.d) - Date.parse(a.d)).slice(0, 4);
-          return `<div class="odash"><div class="lst">`
-            + sec('Waiting', waiting || 'Nothing', go('Trials to review', tdue.length, 'osel', 'Trials', tr.length + ' trial' + (tr.length === 1 ? '' : 's')) + go('Recommended recruits', REC.length, 'osel', 'Recommended', 'Invite or decline')
+          return `<div class="odash"><div class="lst scols">`
+            + ssec('Waiting', waiting || 'Nothing', go('Trials to review', tdue.length, 'osel', 'Trials', tr.length + ' trial' + (tr.length === 1 ? '' : 's')) + go('Recommended recruits', REC.length, 'osel', 'Recommended', 'Invite or decline')
               + go('Absences', aq.length, 'ogo', 'Calendar|log', 'Calendar &middot; to approve') + go('Fill-in requests', fq.length, 'ogo', 'Calendar|', 'Calendar')
               + go('Bank requests', bq.length, 'ogo', 'Bank|', 'Bank &middot; to approve') + go('Bank withdrawals', ba.length, 'ogo', 'Bank|', 'Approved &middot; not withdrawn')
               + go('Changes for Discord', S.pending, 'osel', 'Dashboard', 'Sent at next save'))
-            + sec('Membership', MEMLOG.length, rec.map(x => `<div class="lr"><span>${byName(x.n) ? nm(x.n) : `<span style="color:${CC[x.c]}">${x.n}</span>`} <span class="dim">&middot; ${x.kind.toLowerCase()}</span></span><span class="dim">${x.d.replace(', 2026', '')}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Membership">Full record</button></div>`)
-            + sec('Guild log', 'Latest', glog().slice(0, 6).map(x => `<div class="lr"><span>${x[3]}</span><span class="dim" style="white-space:nowrap">${x[0]}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Guild log">Whole log</button></div>`)
-            + `</div><div class="lst">`
-            + sec('Recruiting', RECR.on ? `<span class="good">${RECR.mode === 'Open' ? 'Open' : RECR.needs.reduce((t, x) => t + x.n, 0) + ' wanted'}</span>` : '<span class="dim">Closed</span>', recEditor() + `<p class="dim">Shown on Overview &middot; all members</p>`)
-            + sec('Discord sync', run.length ? '<span class="good">Running</span>' : '<span class="bad">Not running</span>',
+            + ssec('Membership', MEMLOG.length, rec.map(x => `<div class="lr"><span>${byName(x.n) ? nm(x.n) : `<span style="color:${CC[x.c]}">${x.n}</span>`} <span class="dim">&middot; ${x.kind.toLowerCase()}</span></span><span class="dim">${x.d.replace(', 2026', '')}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Membership">Full record</button></div>`)
+            + ssec('Guild log', 'Latest', glog().slice(0, 6).map(x => `<div class="lr"><span>${x[3]}</span><span class="dim" style="white-space:nowrap">${x[0]}</span></div>`).join('') + `<div class="row2"><button class="btn sm" data-act="osel" data-arg="Guild log">Whole log</button></div>`)
+            + `</div><div class="lst scols">`
+            + ssec('Recruiting', RECR.on ? `<span class="good">${RECR.mode === 'Open' ? 'Open' : RECR.needs.reduce((t, x) => t + x.n, 0) + ' wanted'}</span>` : '<span class="dim">Closed</span>', recEditor() + `<p class="dim">Shown on Overview &middot; all members</p>`)
+            + ssec('Discord sync', run.length ? '<span class="good">Running</span>' : '<span class="bad">Not running</span>',
               ofcs.map(m => { const c = COMPST[m.n] || ['Not set up', '']; return `<div class="lr"><span>${nm(m.n)}</span><span class="${c[0] === 'Running' ? 'good' : c[0] === 'Stopped' ? 'gold' : 'dim'}">${c[0]}${c[1] ? ' &middot; ' + c[1] : ''}</span></div>`; }).join('')
               + kvl('Bot', run.length ? `<span class="good">Connected</span> <span class="dim">&middot; ${BOTADDR}</span>` : '<span class="dim">No companion</span>') + kvl('Last sync', run.length ? '4m ago' : '2 days ago'))
-            + sec('Companion setup', me && me[0] === 'Running' ? 'Done' : '6 steps', me && me[0] === 'Running' && !S.cset ? `<div class="row2"><button class="btn sm" data-act="cset">Show steps</button></div>` : setup)
+            + ssec('Companion setup', me && me[0] === 'Running' ? 'Done' : '6 steps', me && me[0] === 'Running' && !S.cset ? `<div class="row2"><button class="btn sm" data-act="cset">Show steps</button></div>` : setup)
             + `</div></div>`; },
         // Each trial is a card with their numbers, any extensions and their reasons, and the officer actions.
         // Extending or declining asks for a reason first.

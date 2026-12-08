@@ -1181,7 +1181,10 @@ Hovering a row lights it blue the way the game's lists do, and a selected row or
 header bars in the side panel fold their section away when clicked, with a small box showing a plus or minus the
 way the game's own collapsible lists do. The small deathroll window is the exception: everything in it is always
 needed, so its headers are plain titles that do not fold. When a section has more than fits, its header stays put
-and only the content under it scrolls, as the rolls and the chat on the Games page do. Nothing
+and only the content under it scrolls, as the rolls and the chat on the Games page do. Where a column stacks
+several sections, as the officer dashboard does, each section scrolls on its own under its own header and the
+sections share the column's height, a long section giving up room before a short one, while the column itself never
+scrolls. A folded section shrinks to its header and hands its room to the others. Nothing
 in the window carries a coloured stripe along one edge or a coloured glow around its frame.
 
 The mockup in `docs/mockups/window.html` is a web page, so it can only come close. It draws the frame with plain
