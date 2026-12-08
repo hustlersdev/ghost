@@ -118,11 +118,20 @@ between a team's loot history and its log, or the width of the side panel, and a
 the page would need to scroll. Sizes are saved in the player's own settings. Double-clicking a grip puts that one
 section back, and Restore under Settings, Appearance, Layout puts them all back.
 
+Clicking a member, an item or anything else that opens details brings them out in a drawer that slides over the
+right side of the page and covers it, rather than a panel that pushes the page aside, so no column on the Roster or
+anywhere else changes width when the player clicks something. The Calendar is the one exception: its detail panel
+stays docked beside the month, because the next raid's details are always shown there and the month needs to
+stay readable beside them.
+
 Every column that sits beside a page's main content folds away like a drawer, the way the Calendar's detail panel
 always has. A thin strip on the column's inner edge holds an arrow, and clicking it folds the column into that strip,
 which then shows the column's name written down its length so the player can tell what is folded there. That
 covers the team list on Teams, the note list on the Scratchpad, the category list in Settings and the requests
 column on Crafting. Each player's folds are saved with their sizes, so a page opens the way they left it.
+
+Drawers and folding columns slide open and shut instead of appearing at once. A Motion panel under Appearance
+turns the animations off for players who would rather not have them, and sets their speed to Fast, Normal or Slow.
 
 Popup windows, such as Team settings, New team and the setup dialogs, drag by their title bar like the game's own
 frames. A popup stays inside the GHOST window while it moves, and each kind reopens where it was last left.
@@ -223,8 +232,9 @@ Players who never open the guild window can reach GHOST from a minimap button or
 
 Overview is the first page in the row and, unless the player picks another start page, the one the window opens
 on. It answers what is going on in the guild at a glance. The left half holds the guild's message of the day and
-its information text, the same two the game keeps, and officers whose rank lets them change those in the game
-can edit both here, with each change going into the guild log. The right half lists the player's coming events,
+its information text, the same two the game keeps. Only guild officers can edit them, and each change goes into
+the guild log. The message section is as tall as its text, so a longer message makes it taller and leaves less
+room for the information below it, and the box an officer types into grows the same way as they type. The right half lists the player's coming events,
 both their teams' raid nights and guild-wide events, with the date, time, team and their own answer, and clicking
 one opens it on the Calendar. Under that is recent activity, which keeps to members joining and leaving, loot
 handed out and raid nights held, newest first. Each of the four sections scrolls on its own, so the page itself
@@ -376,8 +386,14 @@ answer and when, and taking one back is recorded as well, so the history stays h
 
 On an event open to the whole guild the answers are Going and Not going, and nobody starts as Going.
 
-Officers can read every absence in one list, newest first, and filter it by member or team. The same history
-appears on the member's panel in the Roster.
+An absence a member posts is a request until someone reviews it, because an absence only counts as excused once
+it is approved. A team's leader and its team officers review the absences on their team's raid nights, and guild
+officers review those on guild-wide events. Each absence shows "excuse pending" beside the member's name on the
+night until then, and the member sees the same tag on their own answer. The reviewer approves or declines it with
+a tick or a cross on that row, or from the Absences queue on the Calendar's toolbar, whose button carries the
+number waiting. The queue shows each absence as a small card with the member, the night and the reason, and keeps
+the ones already decided below the waiting ones. Every decision goes into the team's log. A posted absence that
+is changed or posted again goes back to waiting.
 
 ### Raid night for the leader
 
@@ -431,13 +447,25 @@ team member, and the nights they fill in count towards their trial.
 
 On the night, the addon of an officer in the raid notes who is in the group at the start and as the evening goes
 on. Afterwards each expected member is marked Present if they attended or Late. A member who didn't come is marked
-Absent, and the absence is excused when they posted it beforehand with a reason and not excused when they never
-said, as the owner decided on 2026-12-08. A team's leader and team officers can switch an absence between
-excused and not excused for their team's nights, and the switch goes into the team log. Officers can correct any
-other mark. Each member's attendance shows on the Roster.
+Absent. The absence is excused when they posted it beforehand and it was approved, and not excused when they never
+said or the excuse was declined or is still waiting, as the owner decided on 2026-12-08.
+
+Marks can be corrected by whoever runs the night. A team's leader and team officers correct their team's raid
+nights, and guild officers correct guild-wide events, where the expected members are those who signed up as
+Going. Edit attendance on a past night's panel puts a small dropdown on every name, and a team's page offers the
+same thing per member: clicking a name in the team's member table opens that member's panel with the team's
+nights listed, each with its own dropdown for those allowed to change it. Every change goes into the team's log,
+or the guild log for a guild-wide event.
+
+A member's attendance is one score built from every night they were expected, their teams' raid nights and the
+guild-wide events they signed up for, so a team night counts towards it like any other. Present and Late count as
+attended. An approved absence is left out of the count entirely, so it never lowers the score, while an absence
+that was declined or is still waiting counts as missed. The Roster shows the overall score, a team's page shows
+each member's score for that team, and the member's panel lists the score for each team and for guild events
+before the nights themselves.
 
 Attendance also earns points, in the way DKP does. The guild sets what a night is worth for each mark, for
-example ten for Present, five for Late, nothing for an excused absence and minus five for one not excused. Each member's running
+example ten for Present, five for Late, nothing for an approved absence and minus five for one not excused. Each member's running
 total shows on the Roster next to their attendance.
 
 Event times are stored once and shown to each player in their own local time, both in game and in Discord.
@@ -686,8 +714,10 @@ Beside the recipes, a Craft requests column lets a member ask a guild crafter to
 on a recipe's row, or New request at the top of the column, opens the request form as a popup window over the
 page, so backing out is one Cancel button, the cross in its title bar or the Escape key. The member
 types the item's name or shift-clicks its link in the game, picks it from the guild's known recipes, and sees the
-recipe's profession and who knows it before posting. The request also says who brings the materials (the
-requester, the crafter, or to be discussed) and can carry a short note, such as a tip or how many. The form
+recipe's profession and who knows it before posting. The request also says who brings the materials, chosen
+from Requester's Materials, Crafter's Materials and Materials Discussion Needed. The dropdown has no label and
+starts on a greyed line reading "Materials Provided by...", and Post stays disabled until both an item and one of
+the three are picked. The request can also carry a short note, such as a tip or how many. The form
 closes from the cross in its header or its Cancel button, and nothing is posted.
 
 A crafter who knows the recipe claims an open request, which tells the requester who has it, and can drop it
