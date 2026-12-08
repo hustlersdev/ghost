@@ -1224,8 +1224,8 @@ cannot open web links. The bot also adds the link to that night's Discord post. 
 the next morning is flagged to the team leader.
 
 Warcraft Logs accepts logs from WoW: Forever, which has its own section on the site and in Archon, its app, as
-the owner confirmed on 2026-12-08. Whether an addon may turn combat logging on by itself is checked when the addon
-is built. The API needs a free client key, which belongs in the bot's settings file with its other
+the owner confirmed on 2026-12-08. Other addons already turn combat logging on by themselves, so the owner expects
+GHOST can too, and the build confirms it on Forever. The API needs a free client key, which belongs in the bot's settings file with its other
 secrets.
 
 ## The look
@@ -1324,11 +1324,9 @@ the answers are written into the sections above. On 2026-12-08 the owner also co
 Archon app both have sections for WoW: Forever, and that addon messages on a custom channel work on Forever, as
 GuildOS already sends them. These remain:
 
-1. Can an addon turn combat logging on by itself on Forever? Logs are accepted, so this is the only part of the
-   Warcraft Logs question left, and it is checked when the addon is built.
-2. How are versions after 1.0.0 numbered? The owner takes this up in the next session.
-3. How does loot council work? It is planned for after version one and will be listed as a planned feature on the
+1. How are versions after 1.0.0 numbered? The owner takes this up in the next session.
+2. How does loot council work? It is planned for after version one and will be listed as a planned feature on the
    addon's pages once they exist.
-4. The checks in game that the sections above mention wait for the build, because they need a working addon:
-   addon messages during boss fights, Scratchpad drawing speed, clicks passing through a locked note, whether
+3. The checks in game that the sections above mention wait for the build, because they need a working addon:
+   turning combat logging on automatically, addon messages during boss fights, Scratchpad drawing speed, clicks passing through a locked note, whether
    Forever has a guild bank, and reading layers.
