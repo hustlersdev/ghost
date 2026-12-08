@@ -471,7 +471,9 @@ table.fixed{table-layout:fixed}table.fixed td{overflow:hidden;text-overflow:elli
 .lr.pick{cursor:pointer}.lr.pick:hover{background:var(--hov)}
 select:disabled{opacity:.5;cursor:not-allowed}
 .rost{display:flex;flex-direction:column;height:100%}
-.rost .tms{display:block;max-width:134px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rost th.c,.rost td.c{text-align:center}
+.rost th.sth.c{padding-left:15px!important}
+.rost .tms{display:block;max-width:122px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tmain.recs{flex:none;overflow:auto!important;background:var(--bg2) var(--tex);border-top:1px solid #000}
 .dlg.rec{width:440px}.dlg.rec .srow{grid-template-columns:1fr 200px}.dlg.rec input,.dlg.rec select{width:100%}
 .ckline{display:flex;gap:22px;padding:8px 4px}.ckin{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
@@ -1629,8 +1631,8 @@ function main() {
     },
     Roster() {
       const rows = members.filter(m => hit(m.n, m.c, m.r, m.p) && (!S.online || m.on) && (S.rt === 'All' || m.t.includes(S.rt)));
-      // Sorts stack in the order their headers were clicked: the first is the main order, and each later one only
-      // breaks ties left by those before it. A header cycles through ascending, descending and off.
+      // Sorts stack, and the header clicked last leads: each earlier one only breaks ties left by those after it, so
+      // every click visibly reorders the list. A header cycles through ascending, descending and off.
       if (S.rsort.length) rows.sort((a, b) => { for (const x of S.rsort) { const va = RSK[x.k].v(a), vb = RSK[x.k].v(b);
         const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb)); if (c) return c * x.d; } return 0; });
       const th = (k, cls, tip) => { const i = S.rsort.findIndex(x => x.k === k), x = S.rsort[i];
@@ -1647,11 +1649,11 @@ function main() {
       const recs = S.officer && REC.length ? `<div class="hgrip" data-grip="recs" title="Drag &middot; double-click resets"></div><div class="tmain recs" data-rz="recs" style="height:${rzv('recs')}px"><div class="pad">`
         + sec('Recommendations', REC.length, REC.map(r => `<div class="lr"><span><span style="color:${CC[r.c]}">${r.first} ${r.last}</span> <span class="dim">&middot; ${r.l} ${r.spec} ${r.c}${[r.raid && 'raiding', r.pvp && 'PvP', r.craft && ['crafting'].concat([r.p1, r.p2].filter(x => x !== 'N/A')).join(', ')].filter(Boolean).map(x => ' &middot; ' + x).join('')} &middot; by </span>${nm(r.by)}<span class="dim"> &middot; ${r.when}</span></span>
           <span class="row2" style="margin:0"><button class="btn sm ofc" data-act="recinv" data-arg="${r.id}" title="Guild invite &middot; credited to ${r.by}">Invite</button><button class="btn sm ofc" data-act="recno" data-arg="${r.id}">Decline</button></span></div>`).join('')) + `</div></div>` : '';
-      return `<div class="rost"><div class="lst grow"><table><tr>${th('name')}${th('class')}${th('role', '', 'Tank, healer or damage &middot; own pick or officer')}${th('os', '', 'Off-spec role &middot; N/A = none')}${th('rank')}${th('level', 'n')}${th('gear', 'n')}${th('teams')}${th('att', 'n', 'Attendance')}${th('pts', 'n', 'Attendance points')}${th('discord')}${th('ghost')}${th('last')}</tr>` +
+      return `<div class="rost"><div class="lst grow"><table><tr>${th('name', '', 'Character name')}${th('class', 'c', 'Character class')}${th('role', '', 'Tank, healer or damage &middot; own pick or officer')}${th('os', '', 'Off-spec role &middot; N/A = none')}${th('rank', '', 'Guild rank')}${th('level', 'c', 'Character level')}${th('gear', 'c', 'Average item level')}${th('teams', '', 'Raid teams')}${th('att', 'c', 'Raid attendance')}${th('pts', 'c', 'Attendance points')}${th('discord', 'c', 'Discord account link')}${th('ghost', 'c', 'GHOST installed')}${th('last', '', 'Last time online')}</tr>` +
         rows.map(m => `<tr class="row ${m.on ? '' : 'off'} ${S.side && S.side.k === 'member' && S.side.n === m.n ? 'sel' : ''}" data-act="member" data-arg="${m.n}">
-          <td>${nm(m.n)}</td><td>${m.c}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td${o} class="n">${m.l}</td><td class="n">${m.il}</td>
-          <td>${m.t.length ? `<span class="tms" title="${m.t.join(', ')}">${m.t.join(', ')}</span>` : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? attOf(m).pct + '%' : '<span class="dim">&ndash;</span>'}</td><td class="n">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
-          <td${o}>${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td${o}>${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table></div>${recs}</div>`;
+          <td>${nm(m.n)}</td><td class="c">${m.c}</td><td>${role(m)}</td><td>${os(m)}</td><td>${m.r}</td><td class="c">${m.l}</td><td class="c">${m.il}</td>
+          <td>${m.t.length ? `<span class="tms" title="${m.t.join(', ')}">${m.t.join(', ')}</span>` : '<span class="dim">&ndash;</span>'}</td><td class="c">${m.t.length ? attOf(m).pct + '%' : '<span class="dim">&ndash;</span>'}</td><td class="c">${m.t.length ? pts(m) : '<span class="dim">&ndash;</span>'}</td>
+          <td class="c">${m.d ? '<span class="good">Linked</span>' : '<span class="dim">Not linked</span>'}</td><td class="c">${m.g ? '<span class="good">Yes</span>' : '<span class="dim">No</span>'}</td><td${o} class="dim">${m.last}</td></tr>`).join('') + `</table></div>${recs}</div>`;
     },
     Teams() {
       const who = byName(S.who); if (S.tsel == null) S.tsel = (TEAMS.find(x => x.lead === S.who) || {}).n || who.t[0] || TEAMS[0].n; const free = members.filter(m => !m.t.length), t = teamOf(S.tsel);

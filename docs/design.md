@@ -649,7 +649,10 @@ Every column header on the Roster sorts the list. Clicking a header sorts by tha
 makes it descending, and a third takes that column out of the sort. Sorts stack rather than replacing each other,
 and the column clicked last always leads, so the list visibly reorders on every click. Clicking Name, then Class,
 then Main role groups the roster by role, sorts each role by class, and lists names alphabetically within each
-class. Changing a column's direction makes it the leading sort again. A header in the sort shows an arrow pointing up or down beside its title,
+class. Changing a column's direction makes it the leading sort again. Hovering a header names what the column holds,
+even where the title already makes it plain. Columns holding a short value of the same width in every row, which
+are Class, Level, Gear, Att., Pts, Discord and GHOST, are centred under their headers, while names, roles, rank,
+teams and last online read from the left. A header in the sort shows an arrow pointing up or down beside its title,
 with a small number for its place in the order once more than one column is sorted. The arrow has space kept for
 it in every header, so the columns never move as sorts come and go. Rank sorts in the guild's rank order, Last
 online puts those online first, and members on no team sort after those on one. The Roster also has a Class column
