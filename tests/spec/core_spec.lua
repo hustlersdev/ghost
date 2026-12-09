@@ -13,6 +13,13 @@ describe("Core", function()
             assert.are.same({}, c.errors)
         end)
 
+        it("skips an event the client does not have and loads the rest", function()
+            local c = helpers.client({ name = "Tester", unknownEvents = { CRAFT_SHOW = true } })
+            assert.are.same({}, c.errors)
+            assert.is_false(c.ns:On("CRAFT_SHOW", function() end))
+            assert.is_true(c.ns:On("TRADE_SKILL_SHOW", function() end))
+        end)
+
         it("reads the version from the TOC and sets protocol 1", function()
             local c = helpers.coreClient()
             assert.are.equal(c.tocMeta.Version, c.ns.version)

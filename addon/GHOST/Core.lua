@@ -36,13 +36,20 @@ local eventFrame = CreateFrame("Frame")
 local handlers = {}
 
 -- Several files may want the same game event, so each event keeps a list of handlers and the frame is
--- registered once per event.
+-- registered once per event. An event this client does not have, such as CRAFT_SHOW on Forever, is skipped and On
+-- returns false, so one missing event never stops the rest of a file from loading.
+local unknownEvents = {}
 function ns:On(event, handler)
+    if unknownEvents[event] then return false end
     if not handlers[event] then
+        if not pcall(eventFrame.RegisterEvent, eventFrame, event) then
+            unknownEvents[event] = true
+            return false
+        end
         handlers[event] = {}
-        eventFrame:RegisterEvent(event)
     end
     table.insert(handlers[event], handler)
+    return true
 end
 
 function ns:Off(event, handler)
