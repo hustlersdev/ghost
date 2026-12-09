@@ -182,7 +182,10 @@ UI:AddSetting("appearance", "Layout", { kind = "button", label = "Appearance",
 later("privacy", "Guild shared", "Gear", "Gear and item level on the Roster")
 later("privacy", "Guild shared", "Professions", "Recipes on the Crafting page")
 later("privacy", "Guild shared", "Alts", "Shared alt attendance")
-later("privacy", "Map", "Share location", "Dot on guild maps")
+UI:AddSetting("privacy", "Map", { kind = "check", label = "Share location",
+    tip = "Dot on guildmates' world maps · not in instances or combat",
+    get = function() return ns.Location and ns.Location.Sharing() end,
+    set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
 UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings · GHOST",
     value = function()
         local key = GetBindingKey and GetBindingKey("TOGGLEGUILDTAB")
