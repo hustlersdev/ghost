@@ -169,7 +169,8 @@ local FIELDS = {
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
     ["team.member"] = { id = { str, 24, req = true }, m = { "key", req = true }, op = { str, 8, req = true },
         status = { str, 8 } },
-    ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, to = { int, 0 } },
+    ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, to = { int, 0 }, len = { int, 15, 720 },
+        raid = { str, 32 } },
     ["event.create"] = { id = { str, 24, req = true }, name = { str, 48, req = true }, short = { str, 8 },
         at = { int, 0, req = true }, len = { int, 15, 720 }, team = { str, 24 }, cap = { int, 1, 80 } },
     ["event.set"] = { id = { str, 24, req = true }, name = { str, 48 }, short = { str, 8 }, at = { int, 0 },
@@ -181,7 +182,13 @@ local FIELDS = {
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
-    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 } },
+    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 },
+        trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
+        startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 } },
+    ["page.set"] = { page = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
+    ["orole"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 24 }, m = { "key" } },
+    ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
+        why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
@@ -271,7 +278,8 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
-        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil }
+        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
+        trials = {}, oroles = {}, pageAccess = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -412,8 +420,14 @@ end
 APPLY["night.change"] = function(state, e, isOfficer)
     local teamId = e.d.id:match("^(.-)@")
     if not teamId or not (runsTeam(state, teamId, e.a) or isOfficer(e.a)) then return false end
-    state.nights[e.d.id] = { cancel = e.d.cancel, to = e.d.to }
-    logLine(state, e, teamId, e.d.cancel and "Night cancelled" or "Night moved")
+    -- A change keeps what an earlier change set and the entry leaves out, so a night moved and then given a new
+    -- length keeps both.
+    local change = state.nights[e.d.id] or {}
+    for _, field in ipairs({ "cancel", "to", "len", "raid" }) do
+        if e.d[field] ~= nil then change[field] = e.d[field] end
+    end
+    state.nights[e.d.id] = change
+    logLine(state, e, teamId, e.d.cancel and "Night cancelled" or "Night changed")
     return true
 end
 
@@ -505,7 +519,79 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
     if e.d.combatLog then state.combatLog = e.d.combatLog end
+    if e.d.trialDays then state.trialDays = e.d.trialDays end
+    if e.d.trialJoin then state.trialJoin = e.d.trialJoin end
+    if e.d.inactiveDays then state.inactiveDays = e.d.inactiveDays end
+    if e.d.startWindow then state.startWindow = e.d.startWindow end
+    if e.d.mlRemind then state.mlRemind = e.d.mlRemind end
+    if e.d.teamLogs == "leaders" or e.d.teamLogs == "team" then state.teamLogs = e.d.teamLogs end
     return true
+end
+
+-- The Guild Master names the guild's officer roles, each a name and the officer who holds it, and adds, changes
+-- or removes them. Roles keep the order they were added in.
+APPLY["orole"] = function(state, e, _, rankOf)
+    if rankOf(e.a) ~= 0 then return false end
+    local d = e.d
+    local role = state.oroles[d.id]
+    if d.op == "add" then
+        if role or not d.name then return false end
+        state.oroleCount = (state.oroleCount or 0) + 1
+        state.oroles[d.id] = { id = d.id, name = d.name, holder = d.m, n = state.oroleCount }
+        logLine(state, e, nil, "Officer role added · " .. d.name)
+    elseif d.op == "set" then
+        if not role then return false end
+        local was = role.name
+        if d.name and d.name ~= role.name then
+            role.name = d.name
+            logLine(state, e, nil, "Officer role · " .. was .. " renamed " .. d.name)
+        end
+        if d.m and d.m ~= role.holder then
+            role.holder = d.m
+            logLine(state, e, nil, "Officer role · " .. role.name .. " · " .. (d.m:gsub("%-.*$", "")))
+        end
+    elseif d.op == "del" then
+        if not role then return false end
+        state.oroles[d.id] = nil
+        logLine(state, e, nil, "Officer role removed · " .. role.name)
+    else
+        return false
+    end
+    return true
+end
+
+-- Page access: the Guild Master ticks which officer roles and which kinds of member see each page. Overview,
+-- Settings and the Officers page are not in the table. Columns are officer role ids, then "lead" for team leaders,
+-- "raider" for members on a team, "member" and "trial".
+Ledger.PAGES = { "roster", "teams", "calendar", "loot", "crafting", "bank", "scratchpad", "layers", "games" }
+Ledger.PAGE_COLUMNS = { "lead", "raider", "member", "trial" }
+local PAGE_SET, COLUMN_SET = {}, {}
+for _, p in ipairs(Ledger.PAGES) do PAGE_SET[p] = true end
+for _, c in ipairs(Ledger.PAGE_COLUMNS) do COLUMN_SET[c] = true end
+
+APPLY["page.set"] = function(state, e, _, rankOf)
+    local d = e.d
+    if rankOf(e.a) ~= 0 or not PAGE_SET[d.page] then return false end
+    local role = state.oroles[d.col]
+    if not COLUMN_SET[d.col] and not role then return false end
+    state.pageAccess[d.page] = state.pageAccess[d.page] or {}
+    state.pageAccess[d.page][d.col] = d.on
+    local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
+    logLine(state, e, nil, "Page access · " .. d.page:sub(1, 1):upper() .. d.page:sub(2) .. " · " .. who .. " · " ..
+        (d.on == 1 and "shown" or "hidden"))
+    return true
+end
+
+-- Every page is shown to everyone until the Guild Master says otherwise, except the Bank, which trials don't see.
+function Ledger._pageAllowed(state, page, col)
+    local v = state.pageAccess[page] and state.pageAccess[page][col]
+    if v ~= nil then return v == 1 end
+    return not (page == "bank" and col == "trial")
+end
+
+-- The start window is how long before its start a night may be started, an hour unless the guild set another.
+local function startWindow(state)
+    return (state.startWindow or Ledger.START_WINDOW / 60) * 60
 end
 
 -- Whoever runs a night starts it: the team's leader or team officers, the organiser of a guild event, or a guild
@@ -521,7 +607,7 @@ APPLY["run.start"] = function(state, e, isOfficer)
     local d = e.d
     local teamId, at, ev = eventInfo(state, d.ev)
     if not at or state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
-    if e.t < at - Ledger.START_WINDOW then return false end
+    if e.t < at - startWindow(state) then return false end
     -- A cancelled event or night never starts, whatever an out-of-date copy thought.
     local change = state.nights[d.ev]
     if (ev and ev.cancelled) or (change and change.cancel) then return false end
@@ -671,6 +757,41 @@ APPLY["dr.game"] = function(state, e)
     if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
         owe = d.owe, host = e.a, at = e.t, paid = {} }
+    return true
+end
+
+-- Officers start a trial, extend it with a reason, approve it, or decline it with a reason; a declined trial can
+-- be kept on as a Member, which ends it.
+APPLY["trial"] = function(state, e, isOfficer)
+    local d = e.d
+    if not isOfficer(e.a) then return false end
+    local t = state.trials[d.m]
+    if d.op == "start" then
+        if t and (t.st == "running" or t.st == "declined") then return false end
+        local days = state.trialDays or 14
+        state.trials[d.m] = { start = e.t, review = e.t + days * Ledger.DAY, sponsor = d.sponsor, st = "running",
+            ext = {}, by = e.a }
+        logLine(state, e, nil, "Trial started")
+    elseif d.op == "extend" then
+        if not t or t.st ~= "running" or not d.days or not d.why then return false end
+        t.review = t.review + d.days * Ledger.DAY
+        t.ext[#t.ext + 1] = { days = d.days, why = d.why, by = e.a, at = e.t }
+        logLine(state, e, nil, "Trial extended · " .. d.why)
+    elseif d.op == "approve" then
+        if not t or t.st ~= "running" then return false end
+        t.st, t.endBy, t.endAt = "approved", e.a, e.t
+        logLine(state, e, nil, "Trial approved")
+    elseif d.op == "decline" then
+        if not t or t.st ~= "running" or not d.why then return false end
+        t.st, t.why, t.endBy, t.endAt = "declined", d.why, e.a, e.t
+        logLine(state, e, nil, "Trial declined · " .. d.why)
+    elseif d.op == "keep" then
+        if not t or t.st ~= "declined" then return false end
+        t.st = "kept"
+        logLine(state, e, nil, "Kept on as Member")
+    else
+        return false
+    end
     return true
 end
 
@@ -935,9 +1056,13 @@ function Ledger._nights(state, teamId, fromDays, count)
             if n.wd == wd then
                 local id = Ledger._nightId(teamId, days, n.start)
                 local change = state.nights[id]
+                -- A blank raid on a changed night means any raid.
+                local raid = n.raid
+                if change and change.raid then raid = change.raid ~= "" and change.raid or nil end
                 out[#out + 1] = {
                     id = id, team = teamId, at = change and change.to or days * Ledger.DAY + n.start * 60,
-                    len = n.len, raid = n.raid, cancelled = change and change.cancel or nil, night = true,
+                    len = change and change.len or n.len, raid = raid,
+                    cancelled = change and change.cancel or nil, night = true,
                 }
             end
         end
@@ -1421,8 +1546,73 @@ function Ledger:MayRun(evId, key)
 end
 
 function Ledger:CanStart(ev)
-    return self:MayRun(ev.id) and not self:Run(ev.id) and not ev.cancelled and self:Now() >= ev.at - Ledger.START_WINDOW
-        and self:Now() < ev.at + (ev.len or 180) * 60
+    local now = self:Now()
+    return self:MayRun(ev.id) and not self:Run(ev.id) and not ev.cancelled and now >= ev.at - startWindow(self:State())
+        and now < ev.at + (ev.len or 180) * 60
+end
+
+-- OfficerRoles lists the guild's officer roles in the order they were added, and RolesOf the ones a member holds.
+function Ledger:OfficerRoles()
+    local out = {}
+    for _, r in pairs(self:State().oroles) do out[#out + 1] = r end
+    table.sort(out, function(x, y) return x.n < y.n end)
+    return out
+end
+
+function Ledger:RolesOf(key)
+    local out = {}
+    for _, r in ipairs(self:OfficerRoles()) do
+        if r.holder == key then out[#out + 1] = r end
+    end
+    return out
+end
+
+function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end
+
+-- PageColumns gives the columns that decide what a member sees: the officer roles they hold (an officer with none
+-- sees every page), or what kind of member they are, plus team leader when they lead a team.
+function Ledger._pageColumns(st, key, officer)
+    if officer then
+        local out = {}
+        for id, r in pairs(st.oroles) do
+            if r.holder == key then out[#out + 1] = id end
+        end
+        return out, #out == 0
+    end
+    local t = st.trials[key]
+    local onTeam, leads = false, false
+    for _, team in pairs(st.teams) do
+        if team.leader == key then leads = true end
+        if team.members[key] then onTeam = true end
+    end
+    local out = { (t and (t.st == "running" or t.st == "declined")) and "trial" or onTeam and "raider" or "member" }
+    if leads then out[#out + 1] = "lead" end
+    return out, false
+end
+
+-- MaySeePage says whether a member sees a page in their row of tabs. The Guild Master sees everything, and pages
+-- outside the table are always shown.
+function Ledger:MaySeePage(page, key)
+    key = key or ns:PlayerKey()
+    if not key or not PAGE_SET[page] or rankOf(key) == 0 then return true end
+    local st = self:State()
+    local cols, all = Ledger._pageColumns(st, key, self:IsOfficerKey(key))
+    if all then return true end
+    for _, c in ipairs(cols) do
+        if Ledger._pageAllowed(st, page, c) then return true end
+    end
+    return false
+end
+
+-- The guild's own settings, with the defaults a guild starts with.
+function Ledger:StartWindow() return startWindow(self:State()) end
+function Ledger:InactiveDays() return self:State().inactiveDays or 30 end
+function Ledger:MasterLootRemind() return self:State().mlRemind or 2 end
+
+-- TeamLogOpen says who reads a team's audit log: its leadership, or the whole team. A team that never chose
+-- follows the guild's default.
+function Ledger:TeamLogOpen(team)
+    return team and team.logOpen or self:State().teamLogs or "leaders"
 end
 
 function Ledger:AnswerFor(ev, key)

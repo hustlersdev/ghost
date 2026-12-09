@@ -5,7 +5,12 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local LINE_HEIGHT = 18
+local LINE_HEIGHT = 28
+local LEFT_WIDTH = 400
+-- The two lists are tables, as the design draws them: each column a label and a width, and 0 for the one that
+-- takes what is left.
+local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
+local ACTIVITY = { { "Date", 58 }, { "Kind", 76 }, { "What", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
 local ACTIVITY_DAYS = 30
 local ACTIVITY_MAX = 60
@@ -38,6 +43,7 @@ end
 -- bar, and the rest split what is left.
 local function section(parent, title, foldKey)
     local s = CreateFrame("Frame", nil, parent)
+    UI.Card(s)
     s.bar = UI:SectionBar(s, title, foldKey, function() refresh() end)
     s.bar:SetPoint("TOPLEFT")
     s.bar:SetPoint("TOPRIGHT")
@@ -76,7 +82,19 @@ end
 -- Lines in the right column
 ------------------------------------------------------------------------------------------------------------
 
-local function lineButton(list, i)
+local function widths(cols, total)
+    local fixed = 0
+    for _, c in ipairs(cols) do fixed = fixed + c[2] end
+    local out, x = {}, 6
+    for i, c in ipairs(cols) do
+        local w = c[2] > 0 and c[2] or math.max(60, total - fixed - 12)
+        out[i] = { x, w }
+        x = x + w
+    end
+    return out
+end
+
+local function lineButton(list, i, cols)
     list.lines = list.lines or {}
     local line = list.lines[i]
     if line then return line end
@@ -84,20 +102,21 @@ local function lineButton(list, i)
     line:SetHeight(LINE_HEIGHT)
     line:SetPoint("TOPLEFT", 0, -(i - 1) * LINE_HEIGHT)
     line:SetPoint("RIGHT")
+    line.stripe = line:CreateTexture(nil, "BACKGROUND")
+    line.stripe:SetAllPoints()
+    line.stripe:SetColorTexture(1, 1, 1, 0.03)
+    line.stripe:SetShown(i % 2 == 0)
     local hover = line:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetTexture(HOVER)
     hover:SetBlendMode("ADD")
-    line.when = UI:Text(line, "GameFontNormalSmall")
-    line.when:SetPoint("LEFT", 4, 0)
-    line.when:SetWidth(118)
-    line.what = UI:Text(line, "GameFontHighlightSmall")
-    line.what:SetPoint("LEFT", line.when, "RIGHT", 6, 0)
-    line.what:SetPoint("RIGHT", -96, 0)
-    line.what:SetWordWrap(false)
-    line.state = UI:Text(line, "GameFontHighlightSmall")
-    line.state:SetPoint("RIGHT", -6, 0)
-    line.state:SetJustifyH("RIGHT")
+    line.cells = {}
+    for n in ipairs(cols) do
+        local fs = UI:Text(line, "GameFontHighlight")
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        line.cells[n] = fs
+    end
     line:SetScript("OnEnter", function(self)
         if not self.tip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -111,16 +130,34 @@ local function lineButton(list, i)
     return line
 end
 
-local function showList(scroll, rows, empty)
+local function placeCells(cells, w)
+    for n, fs in ipairs(cells) do
+        fs:ClearAllPoints()
+        fs:SetPoint("LEFT", w[n][1], 0)
+        fs:SetWidth(w[n][2] - 8)
+    end
+end
+
+local function showList(s, rows, empty)
+    local scroll, cols = s.scroll, s.cols
     local list = scroll.content
-    list:SetWidth(math.max(1, scroll:GetWidth() - 4))
+    local width = math.max(1, scroll:GetWidth() - 4)
+    list:SetWidth(width)
+    local w = widths(cols, width)
+    placeCells(s.heads, w)
+    for n, seam in ipairs(s.seams or {}) do
+        seam:ClearAllPoints()
+        seam:SetPoint("TOP", s.head, "TOPLEFT", w[n + 1][1] - 5, 0)
+        seam:SetPoint("BOTTOM", s.head, "BOTTOMLEFT", w[n + 1][1] - 5, 0)
+    end
     for i, row in ipairs(rows) do
-        local line = lineButton(list, i)
-        line.when:SetText(row.when)
-        line.what:SetText(row.what)
-        line.state:SetText(row.state or "")
-        local c = row.color or { 1, 1, 1 }
-        line.state:SetTextColor(c[1], c[2], c[3])
+        local line = lineButton(list, i, cols)
+        placeCells(line.cells, w)
+        for n, fs in ipairs(line.cells) do
+            fs:SetText(row.cells[n] or "")
+            local c = row.colors and row.colors[n] or (n == 1 and { 0.75, 0.72, 0.66 }) or { 1, 1, 1 }
+            fs:SetTextColor(c[1], c[2], c[3])
+        end
         line.tip = row.tip
         line:SetScript("OnClick", row.click)
         line:Show()
@@ -143,11 +180,11 @@ local function comingRows()
             local team = ev.team and L:State().teams[ev.team]
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local ans = L:AnswerFor(ev)
+            local state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
             rows[#rows + 1] = {
-                when = dayText(days) .. " · " .. UI.Clock((ev.at % L.DAY) / 60),
-                what = name .. (team and (" · " .. team.name) or ""),
-                state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or (ev.team and "" or "Open"),
-                color = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 },
+                cells = { dayText(days), UI.Clock((ev.at % L.DAY) / 60), name, team and team.name or "Guild-wide",
+                    state },
+                colors = { [5] = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 } },
                 tip = { name, team and team.name or "Whole guild" },
                 click = function() if UI.OpenEvent then UI:OpenEvent(ev) end end,
             }
@@ -165,9 +202,11 @@ local function activityRows()
     if ns.Roster then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
-                items[#items + 1] = { at = m.leftAt, what = (m.name or m.key) .. " left", key = m.key }
+                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. " · left",
+                    key = m.key }
             elseif m.joinedAt and m.joinedAt >= since then
-                items[#items + 1] = { at = m.joinedAt, what = (m.name or m.key) .. " joined", key = m.key }
+                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. " · joined",
+                    key = m.key }
             end
         end
     end
@@ -180,7 +219,10 @@ local function activityRows()
             local name = (ev and ev.name) or (team and (team.name .. " raid night")) or "Raid night"
             local count = 0
             for _ in pairs(run.seen or {}) do count = count + 1 end
-            items[#items + 1] = { at = run.start, what = name .. " held", state = count > 0 and (count .. " seen") }
+            items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
+                what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
+                    (count > 0 and (" · " .. count .. " present") or " · held") }
+            if not ev and not team then items[#items].what = name .. " held" end
         end
     end
     for _, item in ipairs(ns.Loot and ns.Loot.Recent and ns.Loot:Recent(since) or {}) do items[#items + 1] = item end
@@ -188,8 +230,8 @@ local function activityRows()
     local rows = {}
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
-        rows[i] = { when = shortDate(item.at), what = item.what, state = item.state, color = { 0.6, 0.6, 0.6 },
-            click = item.click }
+        rows[i] = { cells = { shortDate(item.at), item.kind or "Loot", item.what, item.team or "" },
+            colors = { [2] = { 0.6, 0.6, 0.6 }, [4] = { 0.85, 0.85, 0.85 } }, click = item.click }
     end
     return rows
 end
@@ -199,13 +241,14 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- Each text shows as plain text, and for an officer the text is a box to type into: Enter saves, Escape puts the
--- guild's text back, and Shift+Enter starts a new line in the information.
+-- guild's text back, and Shift+Enter starts a new line in the information. The message of the day is one line in
+-- the game, but its box wraps so the whole message shows, and Enter there always saves.
 local function textBox(parent, multi, onSave)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetFontObject("GameFontHighlight")
     box:SetAutoFocus(false)
-    box:SetMultiLine(multi)
-    box:SetTextInsets(6, 6, 4, 4)
+    box:SetMultiLine(true)
+    box:SetTextInsets(8, 8, 6, 6)
     box:SetMaxLetters(multi and 500 or 128)
     local bg = box:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -222,7 +265,9 @@ local function textBox(parent, multi, onSave)
             self:Insert("\n")
             return
         end
-        onSave(self:GetText() or "")
+        local text = self:GetText() or ""
+        if not multi then text = text:gsub("\n", " ") end
+        onSave(text)
         self:ClearFocus()
     end)
     return box
@@ -254,78 +299,152 @@ refresh = function()
     page.right:SetShown(inGuild)
     page.outside:SetShown(not inGuild)
     if not inGuild then
-        -- A pick-up player sees the run through its roll: the loot master and the rule, and the item while open.
-        local s = ns.Roll and ns.Roll.session
-        if s then
-            page.run:SetText("Loot master · " .. UI.MemberName(s.lm) .. "\nRule · " ..
-                (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "") ..
-                (s.award and "" or ("\nRolling · " .. (s.link or ""))))
-        else
-            page.run:SetText("|cff808080None · a guild's loot rolls show here in its runs|r")
-        end
+        page.fillOutside()
         return
     end
 
     fillTexts()
-    -- The message section is as tall as its text, and the information takes the rest of the column.
-    local motdHeight = math.max(24, math.min(120, (page.motd.box:GetNumLines() or 1) * 14 + 12))
+    local online = 0
+    for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+        if m.online then online = online + 1 end
+    end
+    -- The title bar already names the guild, so the toolbar gives only who is on.
+    page.subtitle:SetText(online .. " online")
+    -- The message section is as tall as its wrapped text, and the information takes the rest of the column. A
+    -- hidden line in the same font and width measures the text.
+    local measure = page.motd.measure
+    local font, size, flags = page.motd.box:GetFont()
+    if font then measure:SetFont(font, size, flags) end
+    measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 16))
+    measure:SetText(page.motd.box:GetText() or "")
+    -- The whole message always shows: the box grows with it, up to the game's 128 letters at any width.
+    local motdHeight = math.max(28, math.min(220, (measure:GetStringHeight() or 16) + 16))
     page.motd.box:SetHeight(motdHeight)
-    page.recruit.text:SetText(UI.RecruitingText())
-    page.recruit.edit:SetShown(ns.Ledger:IsOfficerKey(ns:PlayerKey()))
-    local recruitHeight = math.max(20, (page.recruit.text:GetStringHeight() or 14) + 8)
+    local recLines = UI.RecruitingLines()
+    for i, l in ipairs(recLines) do
+        local row = page.recruit.rows[i]
+        if not row then
+            row = CreateFrame("Frame", nil, page.recruit.body)
+            row:SetHeight(24)
+            row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
+            row:SetPoint("RIGHT")
+            row.stripe = row:CreateTexture(nil, "BACKGROUND")
+            row.stripe:SetAllPoints()
+            row.stripe:SetColorTexture(1, 1, 1, 0.03)
+            row.stripe:SetShown(i % 2 == 0)
+            row.left = UI:Text(row, "GameFontHighlight")
+            row.left:SetPoint("LEFT", 8, 0)
+            row.right = UI:Text(row, "GameFontHighlight")
+            row.right:SetPoint("RIGHT", -8, 0)
+            page.recruit.rows[i] = row
+        end
+        row.left:SetText(l[1])
+        row.right:SetText(l[2] or "")
+        row:Show()
+    end
+    for i = #recLines + 1, #page.recruit.rows do page.recruit.rows[i]:Hide() end
+    page.recruit.bar.right:SetText(UI.RecruitingStatus())
+    local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
+    page.recruit.edit:SetShown(officer)
+    page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
+    local recruitHeight = #recLines * 24 + 4
     stack(page.left, { page.motd, page.info, page.recruit },
         { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
-    stack(page.right, { page.coming, page.activity }, {})
+    -- Coming up keeps a height the player dragged its grip to, and Recent activity takes the rest.
+    local comingFixed = {}
+    local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
+    if both and UI.Size("overview.coming") then
+        comingFixed[page.coming] = math.max(40, math.min(UI.Size("overview.coming"),
+            (page.right:GetHeight() or 400) - 120))
+    end
+    stack(page.right, { page.coming, page.activity }, comingFixed)
+    page.comingGrip:ClearAllPoints()
+    page.comingGrip:SetPoint("TOPLEFT", page.coming, "BOTTOMLEFT", 0, -1)
+    page.comingGrip:SetPoint("RIGHT", page.coming, "RIGHT")
+    page.comingGrip:SetShown(both)
 
-    local coming = page.filter(comingRows())
+    local coming = comingRows()
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
-    showList(page.coming.scroll, coming, "Nothing planned")
-    showList(page.activity.scroll, page.filter(activityRows()), "Nothing recent")
-    local w = page.info.scroll:GetWidth() - 4
-    page.info.box:SetWidth(math.max(1, w))
+    showList(page.coming, coming, "Nothing planned")
+    showList(page.activity, activityRows(), "Nothing recent")
+    -- The information runs as wide as the message above it, and gives room to a scroll bar only when it needs one.
+    local over = (page.info.box:GetHeight() or 0) > (page.info.scroll:GetHeight() or 0) + 1
+    page.info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
+    page.info.box:SetWidth(math.max(1, (page.info.body:GetWidth() or 300) - (over and 24 or 0)))
     page.info.scroll:Fit(math.max(page.info.scroll:GetHeight() or 0, (page.info.box:GetHeight() or 0)))
 end
 
-local function scrollSection(s)
+local function scrollSection(s, cols)
     s.scroll = UI:Scroll(s.body, 300)
-    s.scroll:SetPoint("TOPLEFT")
+    s.scroll:SetPoint("TOPLEFT", 0, cols and -28 or 0)
     s.scroll:SetPoint("BOTTOMRIGHT", -24, 0)
+    if cols then
+        s.cols = cols
+        s.head = CreateFrame("Frame", nil, s.body)
+        s.head:SetPoint("TOPLEFT")
+        s.head:SetPoint("RIGHT", -24, 0)
+        s.head:SetHeight(26)
+        local bg = s.head:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        UI.Paint(bg, "th")
+        -- The design's table heads: white titles on a shaded band, a light bevel along the top and a dark line
+        -- under it and after each column.
+        local lip = s.head:CreateTexture(nil, "BORDER")
+        lip:SetPoint("TOPLEFT")
+        lip:SetPoint("TOPRIGHT")
+        lip:SetHeight(1)
+        lip:SetColorTexture(1, 1, 1, 0.07)
+        local rule = s.head:CreateTexture(nil, "BORDER")
+        rule:SetPoint("BOTTOMLEFT")
+        rule:SetPoint("BOTTOMRIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 1)
+        s.heads, s.seams = {}, {}
+        for n, c in ipairs(cols) do
+            s.heads[n] = UI:Text(s.head, "GameFontHighlight", c[1])
+            s.heads[n]:SetJustifyH("LEFT")
+            if n < #cols then
+                local seam = s.head:CreateTexture(nil, "BORDER")
+                seam:SetWidth(1)
+                seam:SetColorTexture(0, 0, 0, 1)
+                s.seams[n] = seam
+            end
+        end
+    end
     s.scroll.empty = UI:Text(s.body, "GameFontDisable")
     s.scroll.empty:SetPoint("TOPLEFT", 6, -4)
 end
 
 local function build(container)
     page = container
-    page.query = ""
-    page.filter = function(rows)
-        if page.query == "" then return rows end
-        local out = {}
-        for _, r in ipairs(rows) do
-            if ((r.what or "") .. " " .. (r.when or "")):lower():find(page.query, 1, true) then out[#out + 1] = r end
-        end
-        return out
-    end
-    page.search = UI:CreateSearchBox(page, "Search events and activity", function(text)
-        page.query = text
-        refresh()
-    end)
+    -- The toolbar names the guild and how many are online, as the design's header line does.
+    page.subtitle = UI:Text(page.toolbar, "GameFontHighlight")
+    page.subtitle:SetPoint("LEFT", 10, 0)
     page.left = CreateFrame("Frame", nil, page)
     page.left:SetPoint("TOPLEFT", 6, -6)
-    page.left:SetPoint("BOTTOMRIGHT", page, "BOTTOM", -6, 6)
+    page.left:SetPoint("BOTTOM", 0, 6)
+    page.left:SetWidth(LEFT_WIDTH)
     page.right = CreateFrame("Frame", nil, page)
-    page.right:SetPoint("TOPLEFT", page, "TOP", 6, -6)
+    page.right:SetPoint("TOPLEFT", page.left, "TOPRIGHT", 10, 0)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
-    page.motd = section(page.left, "Message of the day", "overview.motd")
+    page.motd = section(page.left, "Message of the day")
     page.motd.box = textBox(page.motd.body, false, function(text)
         if canEditMotd() and GuildSetMOTD then GuildSetMOTD(text) end
     end)
+    -- The message reads a size up and in light gold, as the design sets it apart from the information below.
+    page.motd.box:SetFontObject("GameFontHighlightMedium")
+    page.motd.box:SetTextColor(1, 0.91, 0.66)
     page.motd.box:SetPoint("TOPLEFT")
     page.motd.box:SetPoint("RIGHT")
+    page.motd.measure = UI:Text(page.motd.body, "GameFontHighlightMedium")
+    page.motd.measure:SetJustifyH("LEFT")
+    page.motd.measure:SetWordWrap(true)
+    page.motd.measure:SetAlpha(0)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
-    page.info = section(page.left, "Guild information", "overview.info")
+    page.info = section(page.left, "Guild information")
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true, function(text)
         if canEditInfo() and SetGuildInfoText then SetGuildInfoText(text) end
@@ -341,59 +460,141 @@ local function build(container)
     page.info.empty:SetPoint("TOPLEFT", 6, -4)
 
     -- The recruiting status every member reads, with Edit for officers.
-    page.recruit = section(page.left, "Recruiting", "overview.recruit")
-    page.recruit.text = UI:Text(page.recruit.body, "GameFontHighlight")
-    page.recruit.text:SetPoint("TOPLEFT", 6, -2)
-    page.recruit.text:SetPoint("RIGHT", -70, 0)
-    page.recruit.text:SetJustifyH("LEFT")
-    page.recruit.text:SetSpacing(3)
-    page.recruit.edit = UI:Button(page.recruit.body, "Edit", 60, function() UI:ShowOfficersTab("recruit") end)
-    page.recruit.edit:SetPoint("TOPRIGHT", -2, 0)
+    page.recruit = section(page.left, "Recruiting")
+    page.recruit.rows = {}
+    page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
+    page.recruit.edit:SetHeight(18)
+    page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
-    page.coming = section(page.right, "Coming up", "overview.coming")
-    scrollSection(page.coming)
-    page.activity = section(page.right, "Recent activity", "overview.activity")
-    scrollSection(page.activity)
+    page.coming = section(page.right, "Upcoming")
+    scrollSection(page.coming, UPCOMING)
+    page.activity = section(page.right, "Recent activity")
+    page.activity.bar.right:SetText("|cff999999Joins · loot · raids|r")
+    page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
+        if v ~= UI.Size("overview.coming") then
+            UI.Size("overview.coming", v)
+            refresh()
+        end
+    end, function()
+        UI.ClearSize("overview.coming")
+        refresh()
+    end)
+    ns.RegisterCallback(page, "LAYOUT_RESET", function() refresh() end)
+    scrollSection(page.activity, ACTIVITY)
 
-    -- A player in no guild sees what GHOST does once a guild runs it, the games, and any guild run they are in.
+    -- A player in no guild sees the design's two columns of panels: what GHOST does once a guild runs it, their
+    -- own listing and the guilds recruiting on the left, and any guild run they are in and the games on the right.
+    -- Each panel has a status on the right of its title and its facts as rows, the name left and the value right.
     local outside = CreateFrame("Frame", nil, page)
     outside:SetPoint("TOPLEFT", 6, -6)
     outside:SetPoint("BOTTOMRIGHT", -6, 6)
     page.outside = outside
-    local whatBar = UI:SectionBar(outside, "With a guild")
-    whatBar:SetPoint("TOPLEFT")
-    whatBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
-    local what = UI:Text(outside, "GameFontHighlight", table.concat({
-        "Roster · gear · professions · alts",
-        "Teams · raid nights · attendance",
-        "Calendar · events · answers",
-        "Loot history · roll window · +1",
-        "Crafting · requests",
-        "Guild bank · requests",
-        "Layers · swaps",
-    }, "\n"))
-    what:SetPoint("TOPLEFT", whatBar, "BOTTOMLEFT", 10, -10)
-    what:SetJustifyH("LEFT")
-    what:SetSpacing(6)
-    local whatNote = UI:Text(outside, "GameFontDisableSmall", "Once a guild runs GHOST · its members sync in game")
-    whatNote:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -12)
+    local function box(title, anchor, side)
+        local p = UI:Panel(outside, title)
+        if anchor then
+            p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+            p:SetPoint("RIGHT", anchor, "RIGHT")
+        elseif side == "left" then
+            p:SetPoint("TOPLEFT")
+            p:SetPoint("RIGHT", outside, "CENTER", -5, 0)
+        else
+            p:SetPoint("TOPLEFT", outside, "TOP", 5, 0)
+            p:SetPoint("RIGHT")
+        end
+        p.status = UI:Text(p, "GameFontHighlightSmall")
+        p.status:SetPoint("TOPRIGHT", -8, -6)
+        return p
+    end
+    local function value(p, text) return UI:Text(p, "GameFontHighlight", text) end
+    local function line(p, text, template)
+        local f = CreateFrame("Frame")
+        local t = UI:Text(f, template or "GameFontDisable", text)
+        t:SetPoint("LEFT", 10, 0)
+        t:SetPoint("RIGHT", -10, 0)
+        t:SetWordWrap(false)
+        p:AddFrame(f, 24)
+        return f
+    end
+    local function buttons(p, list)
+        local f = CreateFrame("Frame")
+        local last
+        for _, b in ipairs(list) do
+            local btn = UI:Button(f, b[1], b[3] or 110, b[2])
+            if last then btn:SetPoint("LEFT", last, "RIGHT", 6, 0) else btn:SetPoint("LEFT", 8, 0) end
+            last = btn
+        end
+        p:AddFrame(f, 32)
+        return f
+    end
 
-    local gamesBar = UI:SectionBar(outside, "Games")
-    gamesBar:SetPoint("TOPLEFT", outside, "TOP", 6, 0)
-    gamesBar:SetPoint("RIGHT")
-    local gamesText = UI:Text(outside, "GameFontHighlight", "Deathroll · pots · 1v1 · no-risk · open to all")
-    gamesText:SetPoint("TOPLEFT", gamesBar, "BOTTOMLEFT", 10, -10)
-    local gamesButton = UI:Button(outside, "Open Games", 120, function() UI:ShowPage("games") end)
-    gamesButton:SetPoint("TOPLEFT", gamesText, "BOTTOMLEFT", 0, -8)
+    local ghost = box("GHOST", nil, "left")
+    ghost.status:SetText("|cff9d9d9dGuild tools|r")
+    line(ghost, "No guild · guild pages wait", "GameFontHighlight")
+    for _, f in ipairs({ { "Calendar", "Raid nights · answers" }, { "Teams", "Rosters · roles · buffs" },
+        { "Loot", "Roll window · history · rules" }, { "Crafting", "Recipes · requests" },
+        { "Bank", "Guild bank · requests · log" }, { "Scratchpad", "Raid drawings · pinned notes" },
+        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll · party lobbies" } }) do
+        ghost:AddRow(f[1], value(ghost, f[2]))
+    end
+    line(ghost, "Once a guild runs GHOST · its members sync in game", "GameFontDisableSmall")
 
-    local runBar = UI:SectionBar(outside, "Guild run")
-    runBar:SetPoint("TOPLEFT", gamesButton, "BOTTOMLEFT", -10, -20)
-    runBar:SetPoint("RIGHT")
-    page.run = UI:Text(outside, "GameFontHighlight")
-    page.run:SetPoint("TOPLEFT", runBar, "BOTTOMLEFT", 10, -10)
-    page.run:SetPoint("RIGHT", -10, 0)
-    page.run:SetJustifyH("LEFT")
-    page.run:SetSpacing(4)
+    page.lfgBox = box("Looking for guild", ghost)
+    page.guildsBox = box("Recruiting guilds", page.lfgBox)
+    page.runBox = box("Guild run", nil, "right")
+    page.gamesBox = box("Games", page.runBox)
+    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies · bets"))
+    buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
+        { "/dr", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 60 } })
+
+    -- The panels that change are filled again on each refresh.
+    page.fillOutside = function()
+        local l = ns.Lfg and ns.Lfg:Listing()
+        local lfg = page.lfgBox
+        lfg:Reset()
+        local listed = l and l.on
+        lfg.status:SetText(listed and UI.Good() .. "Listed|r" or "|cff9d9d9dOff|r")
+        if listed then
+            local parts = UI.ListingParts({ role = l.role, spec = l.spec, nights = table.concat(l.nights, ","),
+                hours = l.hours, pace = l.pace, wants = table.concat(l.wants or {}, ",") })
+            for _, r in ipairs({ { "Role", parts.role }, { "Raid nights", parts.nights }, { "Hours", parts.hours },
+                { "Pace", parts.pace }, { "Interested in", parts.wants } }) do
+                if r[2] then lfg:AddRow(r[1], value(lfg, r[2])) end
+            end
+        else
+            line(lfg, "GHOST guilds on this realm see a listing")
+        end
+        buttons(lfg, { { listed and "Edit listing" or "Set up listing", function() UI:ListingDialog() end, 120 } })
+
+        local guilds = UI.GuildListingLines()
+        local gb = page.guildsBox
+        gb:Reset()
+        gb.status:SetText(#guilds > 0 and ("|cff9d9d9d" .. #guilds .. " listed|r") or "")
+        for i = 1, math.min(6, #guilds) do
+            local g = guilds[i]
+            local whisper = UI:Button(nil, "Whisper", 80, function()
+                if ChatFrame_SendTell and g.from then ChatFrame_SendTell((g.from:gsub("%-.*$", ""))) end
+            end)
+            whisper:SetHeight(20)
+            gb:AddRow(g.name, whisper, g.detail ~= "" and g.detail or nil)
+        end
+        if #guilds == 0 then line(gb, "None listed") end
+
+        -- A pick-up player sees the run through its roll: the loot master, the rule, and the item while open.
+        local s = ns.Roll and ns.Roll.session
+        local run = page.runBox
+        run:Reset()
+        run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")
+        if s then
+            run:AddRow("Loot master", value(run, UI.MemberName(s.lm)))
+            run:AddRow("Rule", value(run, (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "")))
+            run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
+            run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))
+            line(run, "Rolls only · dropped on leaving the group", "GameFontDisableSmall")
+        else
+            line(run, "A guild's loot rolls show here in its runs")
+        end
+    end
+    ns.RegisterCallback(page, "LFG_UPDATED", function() refresh() end)
 
     page:HookScript("OnShow", refresh)
     page:SetScript("OnSizeChanged", function() refresh() end)

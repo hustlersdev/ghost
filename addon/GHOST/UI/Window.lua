@@ -8,8 +8,7 @@ local UI = ns:NewModule("UI")
 
 local ICON = "Interface\\AddOns\\GHOST\\Media\\GHOST"
 local MIN_W, MIN_H = 1000, 560
-local DEFAULT_W, DEFAULT_H = 1060, 600
-local SLIDE_TIME = 0.15
+local DEFAULT_W, DEFAULT_H = 1080, 700
 
 local pages, order = {}, {}
 local frame, current
@@ -53,6 +52,8 @@ function UI:IsPageVisible(def)
         local roster = ns.Roster
         return roster ~= nil and roster.IsOfficer ~= nil and roster:IsOfficer() and true or false
     end
+    -- The Guild Master's Page access table can hide a page from some members.
+    if ns.Ledger and ns.Ledger.MaySeePage and not ns.Ledger:MaySeePage(def.key) then return false end
     return true
 end
 
@@ -92,6 +93,9 @@ function UI:ShowPage(key)
     def.page:Show()
     def.page.toolbar:Show()
     current = def.key
+    UI:ApplyFonts(def.page)
+    UI:ApplyFonts(def.page.toolbar)
+    UI:QueueFonts()
     self:LayoutTabs()
     if not frame:IsShown() then frame:Show() end
 end
@@ -146,7 +150,11 @@ function UI:LayoutTabs()
     if not frame then return end
     local prevLeft, prevRight
     for _, def in ipairs(order) do
-        if not def.tab then createTab(def) end
+        if not def.tab then
+            createTab(def)
+            -- A new tab takes the chosen font before it is sized to its label.
+            UI:ApplyFonts(def.tab)
+        end
         local tab = def.tab
         local shown = self:IsPageVisible(def)
         tab:SetShown(shown)
@@ -240,13 +248,379 @@ local function createTitleDrag()
     end)
 end
 
--- ApplyLook puts the player's Appearance choices on the window: how solid the page fill is and the window's scale.
--- The fill is solid by default, since any see-through shows the inset texture's repeat in big empty areas.
+-- The Appearance choices, as the design lists them. Each list maps a saved value to what it draws, the first entry
+-- of each being the default. Themes are palettes: the window fill, the page, section bars, table headers, cards and
+-- headed boxes, each a pair of colours for its gradient, and the metal of bevels.
+local function hex(s)
+    return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255 }
+end
+local function palette(t)
+    local p = {}
+    for k, v in pairs(t) do p[k] = type(v) == "string" and hex(v) or v end
+    return p
+end
+UI.PALETTES = {
+    classic = palette({ frame = "1a1814", bg = "0f0e0c", bar1 = "34302a", bar2 = "1f1c18", th1 = "3b362d",
+        th2 = "211e19", card1 = "24211c", card2 = "161411", hd1 = "2c2822", hd2 = "151310", gold = "ecc440" }),
+    slate = palette({ frame = "1b1f26", bg = "11141a", bar1 = "2c333f", bar2 = "1a1f27", th1 = "323a47",
+        th2 = "1d232c", card1 = "212833", card2 = "151a22", hd1 = "262d38", hd2 = "141820", gold = "ecc440" }),
+    midnight = palette({ frame = "12121c", bg = "0b0b12", bar1 = "25233a", bar2 = "16152a", th1 = "2a2840",
+        th2 = "18172a", card1 = "1c1b2e", card2 = "12111f", hd1 = "1f1d33", hd2 = "0f0e1c", gold = "ecc440" }),
+    contrast = palette({ frame = "000000", bg = "000000", bar1 = "2a2a2a", bar2 = "161616", th1 = "2e2e2e",
+        th2 = "1a1a1a", card1 = "1c1c1c", card2 = "101010", hd1 = "222222", hd2 = "0a0a0a", gold = "ffd100" }),
+    ellesmere = palette({ frame = "121212", bg = "0e0e0e", bar1 = "1d1d1d", bar2 = "171717", th1 = "1f1f1f",
+        th2 = "191919", card1 = "181818", card2 = "151515", hd1 = "181818", hd2 = "141414", gold = "0cd29d" }),
+}
+UI.THEMES = { { "classic", "Classic" }, { "slate", "Slate" }, { "midnight", "Midnight" },
+    { "contrast", "High contrast" } }
+UI.BORDERS = { { "default", "Default" }, { "thin", "Thin" }, { "gold", "Gold" }, { "none", "None" },
+    { "custom", "Custom" } }
+UI.BORDER_COLOURS = { "6b6659", "8a6a22", "3d8bff", "b3261a", "2a2a2a" }
+UI.TEXTURES = {
+    { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment" },
+    { "marble", "Marble", "Interface\\AddOns\\GHOST\\Media\\Marble" },
+    { "rock", "Rock", "Interface\\AddOns\\GHOST\\Media\\Rock" },
+    { "linen", "Linen", "Interface\\AddOns\\GHOST\\Media\\Linen" },
+    { "slate", "Slate", "Interface\\AddOns\\GHOST\\Media\\Slate" },
+    { "none", "None" },
+}
+-- Expressway is the design's font: a narrow, plain face. GHOST cannot ship it, so it is the one SharedMedia has,
+-- which ElvUI, EllesmereUI and other packs register. When nothing installed brings it, GHOST's own copy of EUI
+-- Highway, a free face that matches it, stands in.
+local NARROW = "Fonts\\ARIALN.TTF"
+local HIGHWAY = "Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf"
+local function expressway()
+    local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
+    return lsm and lsm:Fetch("font", "Expressway", true) or HIGHWAY
+end
+UI.FONTS = {
+    { "expressway", "Expressway" },
+    { "friz", "Friz Quadrata", "Fonts\\FRIZQT__.TTF" },
+    { "arialn", "Arial Narrow", "Fonts\\ARIALN.TTF" },
+    { "morpheus", "Morpheus", "Fonts\\MORPHEUS.TTF" },
+    { "skurri", "Skurri", "Fonts\\SKURRI.TTF" },
+}
+UI.EFFECTS = { { "shadow", "Shadow" }, { "none", "None" }, { "outline", "Outline", "OUTLINE" },
+    { "thick", "Thick outline", "THICKOUTLINE" }, { "both", "Shadow and outline", "OUTLINE" } }
+UI.SPEEDS = { { "normal", "Normal", 0.15 }, { "fast", "Fast", 0.08 }, { "slow", "Slow", 0.3 } }
+
+-- SharedMedia, when another addon brought it, adds its fonts and backgrounds to the lists.
+local function sharedMedia(kind, list)
+    local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
+    if not lsm then return list end
+    local out = {}
+    for i, v in ipairs(list) do out[i] = v end
+    for _, name in ipairs(lsm:List(kind) or {}) do
+        local path = lsm:Fetch(kind, name, true)
+        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. " · SharedMedia", path } end
+    end
+    return out
+end
+function UI.FontChoices()
+    local list = sharedMedia("font", UI.FONTS)
+    if UI.Synced() then
+        list = { { "eui", "From EllesmereUI" } }
+    end
+    return list
+end
+function UI.TextureChoices() return sharedMedia("background", UI.TEXTURES) end
+
+local function pick(list, value)
+    for _, v in ipairs(list) do
+        if v[1] == value then return v end
+    end
+    return list[1]
+end
+
+------------------------------------------------------------------------------------------------------------
+-- EllesmereUI
+------------------------------------------------------------------------------------------------------------
+
+-- EUI gives EllesmereUI's public table when it is loaded with the functions GHOST reads. GHOST only reads its
+-- settings and never writes them.
+function UI.EUI()
+    local eui = rawget(_G, "EllesmereUI")
+    if type(eui) == "table" and type(eui.GetFontPath) == "function" then return eui end
+    return nil
+end
+
+-- With EllesmereUI installed, one switch hands GHOST's look to it: its colours, accent, font and text effect, a thin
+-- dark edge and no texture. The player's own choices stay saved underneath and come back when it is turned off.
+function UI.Synced()
+    local saved = ns.char and ns.char.look
+    return saved ~= nil and saved.euiSync == true and UI.EUI() ~= nil
+end
+
+local function euiLook(saved)
+    local eui = UI.EUI()
+    local look = {}
+    for k, v in pairs(saved) do look[k] = v end
+    look.theme, look.font, look.fontHead, look.fontBody = "ellesmere", "eui", nil, nil
+    look.border, look.tex, look.bg = "thin", "none", 85
+    local ok, flags = pcall(eui.GetFontOutlineFlag)
+    flags = ok and type(flags) == "string" and flags or ""
+    local shadowOk, shadow = pcall(eui.GetFontUseShadow)
+    if flags:find("THICK") then look.fx = "thick"
+    elseif flags:find("OUTLINE") then look.fx = (shadowOk and shadow) and "both" or "outline"
+    else look.fx = (shadowOk and shadow == false) and "none" or "shadow" end
+    return look
+end
+
+-- SavedLook is what the player picked; Look is what is drawn, which EllesmereUI's style replaces while synced.
+function UI.SavedLook()
+    ns.char = ns.char or {}
+    ns.char.look = ns.char.look or {}
+    return ns.char.look
+end
+
+function UI.Look()
+    local saved = ns.char and ns.char.look or {}
+    if UI.Synced() then return euiLook(saved) end
+    return saved
+end
+
+function UI.Palette()
+    local p = UI.PALETTES[UI.Look().theme or "classic"] or UI.PALETTES.classic
+    if UI.Synced() then
+        local eui = UI.EUI()
+        local get = eui.GetAccentColor or eui.ResolveActiveAccent
+        local ok, r, g, b = pcall(get)
+        if ok and r then
+            local q = {}
+            for k, v in pairs(p) do q[k] = v end
+            q.gold = { r, g, b }
+            p = q
+        end
+    end
+    return p
+end
+
+function UI.ThemeColor() return UI.Palette().bg end
+
+-- Paint colours a texture from the palette and keeps it, so a theme change repaints it. bar, th, card and hd are
+-- the darker-below gradients of the design; frame and bg are flat.
+local painted = setmetatable({}, { __mode = "k" })
+local function paint(tex, key, alpha)
+    local p = UI.Palette()
+    local a = alpha or 1
+    if key == "frame" or key == "bg" then
+        local c = p[key]
+        tex:SetColorTexture(c[1], c[2], c[3], a)
+    else
+        local top, bottom = p[key .. "1"], p[key .. "2"]
+        UI.Gradient(tex, "VERTICAL", bottom[1], bottom[2], bottom[3], a, top[1], top[2], top[3], a)
+    end
+end
+function UI.Paint(tex, key, alpha)
+    painted[tex] = { key, alpha }
+    paint(tex, key, alpha)
+end
+
+-- Accent colours a gold heading with the theme's accent, which EllesmereUI's style replaces with its own.
+local accented = setmetatable({}, { __mode = "k" })
+function UI.Accent(fs)
+    accented[fs] = true
+    local c = UI.Palette().gold
+    fs:SetTextColor(c[1], c[2], c[3])
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Colours for yes and no
+------------------------------------------------------------------------------------------------------------
+
+-- Good and Bad are the colour words for yes and no. Colour-blind safe swaps green and red for blue and orange.
+function UI.Good() return UI.Look().cb and "|cff56b4e9" or "|cff5ccf5c" end
+function UI.Bad() return UI.Look().cb and "|cffe69f00" or "|cffe5584d" end
+function UI.Mid() return UI.Look().cb and "|cfff0e442" or "|cffe8c33a" end
+local function answerColours()
+    local c = UI.ANSWER_COLOR
+    if not c then return end
+    local cb = UI.Look().cb
+    c.going = cb and { 0.34, 0.71, 0.91 } or { 0.36, 0.81, 0.36 }
+    c.late = cb and { 0.94, 0.89, 0.26 } or { 0.91, 0.76, 0.23 }
+    c.absent = cb and { 0.9, 0.62, 0 } or { 0.9, 0.35, 0.3 }
+    c.notgoing = c.absent
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Fonts
+------------------------------------------------------------------------------------------------------------
+
+local function fontPath(key)
+    if key == "eui" then
+        local eui = UI.EUI()
+        local ok, path = pcall(eui and eui.GetFontPath)
+        return ok and path or nil
+    end
+    if key == "expressway" or key == nil then return expressway() end
+    return pick(UI.FontChoices(), key)[3]
+end
+
+-- The fonts are set on every piece of text under a frame, remembering each one's own font first so the game's
+-- font comes back when a choice is undone. Headings, in the game's gold templates, can have a font of their own.
+local function fontPlan()
+    local look = UI.Look()
+    local global = fontPath(look.font)
+    local head = look.fontHead and fontPath(look.fontHead) or global
+    local body = look.fontBody and fontPath(look.fontBody) or global
+    local fx = pick(UI.EFFECTS, look.fx or "shadow")
+    local plan = { head = head, body = body, size = (look.size or 100) / 100, flags = fx[3] or "",
+        shadow = fx[1] == "shadow" or fx[1] == "both" }
+    plan.key = table.concat({ tostring(head), tostring(body), plan.size, plan.flags, tostring(plan.shadow) }, "|")
+    return plan
+end
+
+local function isHeading(region)
+    local obj = region.GetFontObject and region:GetFontObject()
+    local name = obj and obj.GetName and obj:GetName() or ""
+    return name:find("Normal") ~= nil
+end
+
+local function setFont(region, plan)
+    if not region.GetFont or not region.SetFont then return end
+    if not region.ghostFont then
+        local path, size, flags = region:GetFont()
+        if not path then return end
+        region.ghostFont = { path, size, flags, isHeading(region) }
+    end
+    if region.ghostPlan == plan.key then return end
+    region.ghostPlan = plan.key
+    local base = region.ghostFont
+    local path = (base[4] and plan.head or plan.body) or base[1]
+    -- Text is never drawn under 12, as the design asks, and a narrow face reads a size larger than the game's.
+    local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
+    region:SetFont(path, math.floor(size * plan.size + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    if region.SetShadowOffset then
+        if plan.shadow then region:SetShadowOffset(1, -1) else region:SetShadowOffset(0, 0) end
+    end
+end
+
+function UI:ApplyFonts(root)
+    local plan = fontPlan()
+    local function walk(f)
+        if not f or type(f) ~= "table" then return end
+        if f.GetObjectType and f:GetObjectType() == "EditBox" then setFont(f, plan) end
+        if f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "FontString" then setFont(r, plan) end
+            end
+        end
+        if f.GetChildren then
+            for _, child in ipairs({ f:GetChildren() }) do walk(child) end
+        end
+        -- A button sized to its label, and a strip of them, take the new font's width.
+        if f.ghostFit then f:ghostFit() end
+        if f.ghostPlace then f:ghostPlace() end
+    end
+    walk(root)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The window
+------------------------------------------------------------------------------------------------------------
+
+-- The border is the game's frame, or the game's is hidden and GHOST draws a thin grey, gold or custom edge, or none.
+local function applyBorder(look)
+    local kind = look.border or "default"
+    local nine = type(frame.NineSlice) == "table" and frame.NineSlice or nil
+    if nine and nine.SetShown then nine:SetShown(kind == "default") end
+    if not frame.edges then
+        frame.edges = {}
+        for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+            local t = frame:CreateTexture(nil, "OVERLAY")
+            t:SetPoint(side[1])
+            t:SetPoint(side[2])
+            t.horizontal = side[3]
+            frame.edges[#frame.edges + 1] = t
+        end
+    end
+    local c = kind == "gold" and { 0.84, 0.71, 0.38 } or (kind == "custom" and hex(look.bcol or UI.BORDER_COLOURS[1]))
+        or (UI.Synced() and { 0, 0, 0 } or { 0.34, 0.32, 0.29 })
+    for _, t in ipairs(frame.edges) do
+        local width = (kind == "gold" or kind == "custom") and 2 or 1
+        if t.horizontal then t:SetHeight(width) else t:SetWidth(width) end
+        t:SetColorTexture(c[1], c[2], c[3], 1)
+        t:SetShown(kind ~= "default" and kind ~= "none")
+    end
+end
+
+-- Background opacity makes the window's own fills see-through and leaves text and icons solid; dialogs keep theirs.
+local function applyFill(look)
+    local a = (look.bg or 100) / 100
+    if frame.calm then
+        local c = UI.Palette().bg
+        frame.calm:SetColorTexture(c[1], c[2], c[3], a)
+    end
+    local inset = type(frame.Inset) == "table" and frame.Inset or nil
+    for _, region in ipairs({ frame.Bg, frame.TitleBg, inset and inset.Bg, frame.TopTileStreaks }) do
+        if type(region) == "table" and type(region.SetAlpha) == "function" then region:SetAlpha(a) end
+    end
+    if frame.calm and not frame.grain then
+        frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 8)
+        frame.grain:SetAllPoints(frame.calm)
+    end
+    -- The texture runs across the whole window under the title, toolbar strip included, as the design has it.
+    local tex = pick(UI.TextureChoices(), look.tex or "parchment")[3]
+    for _, grain in ipairs({ frame.grain, frame.grainAll }) do
+        if tex then
+            grain:SetTexture(tex, "REPEAT", "REPEAT")
+            if grain.SetHorizTile then
+                grain:SetHorizTile(true)
+                grain:SetVertTile(true)
+            end
+            grain:SetAlpha(a)
+        end
+        grain:SetShown(tex ~= nil)
+    end
+    if frame.header then frame.header:SetAlpha(a) end
+end
+
+-- ApplyLook puts the Appearance choices on the window: the theme's colours on every painted surface, the fill's
+-- opacity and texture, the border, the scale, the colours for yes and no, the accent and the fonts.
 function UI:ApplyLook()
+    if UI.Synced() then UI:WatchEllesmere() end
+    answerColours()
+    for tex, how in pairs(painted) do paint(tex, how[1], how[2]) end
+    local gold = UI.Palette().gold
+    for fs in pairs(accented) do fs:SetTextColor(gold[1], gold[2], gold[3]) end
     if not frame then return end
-    local look = ns.char and ns.char.look or {}
-    if frame.calm then frame.calm:SetColorTexture(0.055, 0.05, 0.045, (look.bg or 100) / 100) end
+    local look = UI.Look()
+    applyFill(look)
+    applyBorder(look)
     frame:SetScale((look.scale or 100) / 100)
+    if UI.ApplyDialogLook then UI:ApplyDialogLook() end
+    UI:ApplyFonts(frame)
+end
+
+-- Pages make rows as data arrives and as lists scroll, after the page had its fonts. So the open page is walked
+-- again a moment after anything changes, and once a second while the window shows; text already in the chosen
+-- font is passed over, so a walk with nothing new costs little.
+function UI:QueueFonts()
+    if UI.fontsQueued then return end
+    UI.fontsQueued = true
+    C_Timer.After(0.1, function()
+        UI.fontsQueued = false
+        local def = current and pages[current]
+        if frame and frame:IsShown() and def and def.page then
+            UI:ApplyFonts(def.page)
+            UI:ApplyFonts(def.page.toolbar)
+        end
+    end)
+end
+hooksecurefunc(ns, "Fire", function() if frame and frame:IsShown() then UI:QueueFonts() end end)
+C_Timer.NewTicker(1, function() if frame and frame:IsShown() then UI:QueueFonts() end end)
+
+-- Drawers slide at the chosen speed unless Animations is off.
+function UI.Animate() return UI.Look().anim ~= false end
+function UI.SlideTime() return pick(UI.SPEEDS, UI.Look().speed or "normal")[3] end
+
+-- EllesmereUI tells its plugins when the accent changes, and GHOST repaints then.
+function UI:WatchEllesmere()
+    local eui = UI.EUI()
+    if not eui or UI.euiWatched or type(eui.RegAccent) ~= "function" then return end
+    UI.euiWatched = true
+    pcall(eui.RegAccent, { type = "callback", fn = function() if UI.Synced() then UI:ApplyLook() end end })
 end
 
 -- When the guild has an emblem set at a tabard vendor, the portrait shows it over the GHOST icon, drawn with the
@@ -357,7 +731,7 @@ local function createFooter()
         local newer = comm and comm.newestVersion
         local light, status
         if newer then
-            light, status = "Red", "|cffff4040Update to " .. newer .. "|r"
+            light, status = "Red", UI.Bad() .. "Update to " .. newer .. "|r"
         elseif held or waiting > 0 then
             light, status = "Yellow", held and "Sync paused" or ("Sending " .. waiting)
         else
@@ -386,13 +760,7 @@ local function createFooter()
         showStatus()
     end)
     showStatus()
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    close:SetSize(90, 22)
-    -- The button sits on the footer's middle, level with the version text and clear of the resize grip.
-    close:SetPoint("RIGHT", footer, "RIGHT", -26, 0)
-    close:SetText(CLOSE or "Close")
-    close:SetScript("OnClick", function() frame:Hide() end)
+    -- No Close button in the footer: Escape and the title bar's X close the window.
 end
 
 -- The guild key opens GHOST, so a button beside the close button opens the game's own guild window for anything
@@ -407,9 +775,9 @@ end
 UI.OpenGameGuildWindow = openGameGuildWindow
 
 local function createGuildButton()
-    local button = CreateFrame("Button", "GHOSTGuildButton", frame, "UIPanelButtonTemplate")
-    button:SetSize(60, 18)
-    button:SetText("Guild")
+    -- A quiet button: the design keeps red for actions, and this one only opens the game's own window.
+    local button = UI:FlatButton(frame, "Guild", 50)
+    button:SetHeight(18)
     if frame.CloseButton then
         button:SetPoint("RIGHT", frame.CloseButton, "LEFT", -2, 0)
     else
@@ -468,6 +836,26 @@ function UI:Build()
         frame.calm:SetPoint("TOPLEFT", 2, -2)
         frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
     end
+    frame.grainAll = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
+    frame.grainAll:SetPoint("TOPLEFT", 2, -22)
+    frame.grainAll:SetPoint("BOTTOMRIGHT", -2, 2)
+    -- The title bar is the design's raised strip: the theme's header shade over the game's title art, with a light
+    -- line along its top and a black one under it.
+    frame.header = frame:CreateTexture(nil, "BORDER", nil, 1)
+    frame.header:SetPoint("TOPLEFT", 2, -2)
+    frame.header:SetPoint("TOPRIGHT", -2, -2)
+    frame.header:SetHeight(20)
+    UI.Paint(frame.header, "hd")
+    local lip = frame:CreateTexture(nil, "BORDER", nil, 2)
+    lip:SetPoint("TOPLEFT", frame.header)
+    lip:SetPoint("TOPRIGHT", frame.header)
+    lip:SetHeight(1)
+    lip:SetColorTexture(1, 1, 1, 0.1)
+    local rule = frame:CreateTexture(nil, "BORDER", nil, 2)
+    rule:SetPoint("TOPLEFT", frame.header, "BOTTOMLEFT")
+    rule:SetPoint("TOPRIGHT", frame.header, "BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
     UI:ApplyLook()
     frame.toolbar = CreateFrame("Frame", nil, frame)
     frame.toolbar:SetPoint("TOPLEFT", 62, -28)
@@ -479,6 +867,8 @@ function UI:Build()
     createResizeGrip()
     createFooter()
     restoreGeometry()
+    -- The look went on before the title bar's button and the footer were made, so they take the fonts now.
+    UI:ApplyFonts(frame)
 
     frame:SetScript("OnShow", function()
         playSound("IG_CHARACTER_INFO_OPEN")
@@ -512,6 +902,7 @@ end
 function UI:OnInit()
     ns:On("PLAYER_GUILD_UPDATE", refreshAccess)
     ns.RegisterCallback(self, "ROSTER_UPDATED", refreshAccess)
+    ns.RegisterCallback(self, "LEDGER_UPDATED", refreshAccess)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -528,7 +919,7 @@ local function placeDrawer(drawer)
 end
 
 local function slideDrawer(drawer, elapsed)
-    local step = elapsed / SLIDE_TIME
+    local step = UI.Animate() and elapsed / UI.SlideTime() or 1
     if drawer.target > drawer.progress then
         drawer.progress = math.min(drawer.target, drawer.progress + step)
     else

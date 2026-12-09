@@ -126,6 +126,14 @@ end
 
 -- A host invites a guildmate who asked, at most six in ten minutes, and not in combat when the player said so.
 local hosted = {}
+function Layers:HostedCount()
+    local t = now()
+    local n = 0
+    for _, at in ipairs(hosted) do
+        if t - at <= Layers.HOST_WINDOW then n = n + 1 end
+    end
+    return n
+end
 local function onSwapRequest(d, sender)
     local cfg = settings()
     if not cfg.host or d.l ~= Layers.mine then return end

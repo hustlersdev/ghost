@@ -72,7 +72,7 @@ local WIDGETS = {
         for _, a in pairs(L():State().answers[ev.id] or {}) do
             if n[a.ans] then n[a.ans] = n[a.ans] + 1 end
         end
-        return { whenText(ev.at), "|cff40d040Going " .. n.going .. "|r · Late " .. n.late ..
+        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r · Late " .. n.late ..
             " · |cffff6060Absent " .. (n.absent + n.notgoing) .. "|r" }
     end },
     { key = "online", label = "Online", w = 180, lines = function()

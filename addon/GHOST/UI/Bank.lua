@@ -30,6 +30,23 @@ local function itemInfo(id)
     return name or ("Item " .. id), r, g, b, icon or (GetItemIcon and GetItemIcon(id)) or QUESTION
 end
 
+-- Kind is the item's type as the game names it, such as Consumable or Trade Goods.
+local function kindOf(id)
+    local _, _, _, _, _, kind = GetItemInfo(id)
+    return kind or ""
+end
+
+-- TabOf names the first vault tab holding an item, by the tab's own name when the game gives it.
+local function tabOf(bank, id)
+    local found
+    for tab, items in pairs(bank.tabs or {}) do
+        if items[id] and (not found or tab < found) then found = tab end
+    end
+    if not found then return "" end
+    local name = GetGuildBankTabInfo and GetGuildBankTabInfo(found)
+    return (type(name) == "string" and name ~= "") and name or ("Tab " .. found)
+end
+
 local function money(copper)
     copper = math.floor(math.abs(copper or 0))
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
@@ -145,6 +162,8 @@ local function row(i)
     r.b = UI:Text(r, "GameFontHighlight")
     r.c = UI:Text(r, "GameFontHighlight")
     r.c:SetWordWrap(false)
+    r.d = UI:Text(r, "GameFontDisable")
+    r.d:SetWordWrap(false)
     r.request = UI:Button(r, "Request", 70, function(self) requestDialog(self:GetParent().itemId) end)
     r.request:SetHeight(18)
     r.request:SetPoint("RIGHT", -4, 0)
@@ -172,8 +191,12 @@ local function layout(r)
         r.b:SetPoint("LEFT", 330, 0)
         r.b:SetWidth(60)
         r.b:SetJustifyH("RIGHT")
-        r.c:SetPoint("LEFT", 400, 0)
-        r.c:SetPoint("RIGHT", -80, 0)
+        r.c:SetPoint("LEFT", 404, 0)
+        r.c:SetWidth(120)
+        r.d:ClearAllPoints()
+        r.d:SetPoint("LEFT", 530, 0)
+        r.d:SetPoint("RIGHT", -80, 0)
+        r.d:Show()
     else
         r.c:SetPoint("LEFT", 6, 0)
         r.c:SetWidth(60)
@@ -183,6 +206,7 @@ local function layout(r)
         r.b:SetPoint("LEFT", 356, 0)
         r.b:SetWidth(90)
         r.b:SetJustifyH("RIGHT")
+        r.d:Hide()
     end
 end
 
@@ -207,12 +231,15 @@ local function fillContents(bank)
         r.a:SetTextColor(cr, cg, cb)
         r.b:SetText(tostring(it.n))
         r.b:SetTextColor(1, 1, 1)
-        r.c:SetText("")
+        r.c:SetText(kindOf(it.id))
+        r.c:SetTextColor(0.75, 0.75, 0.75)
+        r.d:SetText(tabOf(bank, it.id))
         r.request:Show()
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
-    return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or "Nothing shared yet") or nil
+    return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or bank.at and "The guild bank is empty"
+        or "Nothing shared yet · open the guild bank") or nil
 end
 
 local function fillLog(bank)
@@ -230,7 +257,8 @@ local function fillLog(bank)
         layout(r)
         r.itemId = l.id
         r.request:Hide()
-        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. "|r")
+        r.c:SetTextColor(1, 1, 1)
+        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (" · " .. l.who) or "") .. "|r")
         if l.id then
             local name, cr, cg, cb, icon = itemInfo(l.id)
             r.icon:SetTexture(icon)
@@ -271,7 +299,7 @@ local function card(i)
     head:SetPoint("TOPRIGHT")
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
-    UI.Gradient(headBg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    UI.Paint(headBg, "th")
     c.number = UI:Text(head, "GameFontNormalSmall")
     c.number:SetPoint("LEFT", 6, 0)
     c.lines = {}
@@ -366,8 +394,10 @@ refresh = function()
         count, empty = fillContents(bank)
         cols[1]:SetText("Item")
         cols[2]:SetText("Count")
-        cols[3]:SetText("")
+        cols[3]:SetText("Kind")
+        cols[4]:SetText("Bank tab")
     else
+        cols[4]:SetText("")
         count, empty = fillLog(bank)
         cols[1]:SetText("Date")
         cols[2]:SetText("Item")
@@ -376,9 +406,12 @@ refresh = function()
     cols[1]:ClearAllPoints()
     cols[2]:ClearAllPoints()
     cols[3]:ClearAllPoints()
+    cols[4]:ClearAllPoints()
     if view == "contents" then
         cols[1]:SetPoint("LEFT", 26, 0)
         cols[2]:SetPoint("LEFT", 346, 0)
+        cols[3]:SetPoint("LEFT", 404, 0)
+        cols[4]:SetPoint("LEFT", 530, 0)
     else
         cols[1]:SetPoint("LEFT", 6, 0)
         cols[2]:SetPoint("LEFT", 90, 0)
@@ -395,6 +428,8 @@ refresh = function()
     if bank.at then
         source:SetText((bank.src == "vault" and "Guild vault" or ("Bank · " .. UI.MemberName(bank.by))) ..
             " · updated " .. dateText(bank.at))
+    elseif ns.Bank.HasVault() then
+        source:SetText("Open the guild bank to share it")
     elseif st.bankChar then
         source:SetText("Bank · " .. UI.MemberName(st.bankChar) .. " · not shared yet")
     else
@@ -454,9 +489,9 @@ local function build(container)
     head:SetPoint("RIGHT", side, "LEFT", -8, 0)
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
-    headBg:SetColorTexture(1, 1, 1, 0.06)
+    UI.Paint(headBg, "th")
     cols = {}
-    for i = 1, 3 do cols[i] = UI:Text(head, "GameFontNormal") end
+    for i = 1, 4 do cols[i] = UI:Text(head, "GameFontHighlightSmall") end
     headCount = UI:Text(head, "GameFontDisableSmall")
     headCount:SetPoint("RIGHT", -24, 0)
     scroll = UI:Scroll(page, 400)
@@ -475,7 +510,8 @@ end
 
 UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
 
--- Officers name the bank character in the Guild settings.
+-- On a client without the game's guild bank, officers name a bank character in the Guild settings.
+if ns.Bank.HasVault() then return end
 UI:AddSetting("guild", "Bank", { kind = "choice", label = "Bank character",
     tip = "Its bags · bank and gold fill the Bank page",
     choices = function()

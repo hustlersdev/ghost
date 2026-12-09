@@ -29,6 +29,8 @@ Data\Deathroll.lua
 Data\Layers.lua
 Data\Scratchpad.lua
 Data\Location.lua
+Data\Trials.lua
+Data\Lfg.lua
 UI\Window.lua
 UI\Widgets.lua
 UI\Pages.lua
@@ -48,6 +50,7 @@ UI\Officers.lua
 UI\Recruiting.lua
 UI\Floaters.lua
 UI\ScreenWidgets.lua
+UI\Reminders.lua
 UI\Scratchpad.lua
 UI\Minimap.lua
 UI\GuildEntry.lua

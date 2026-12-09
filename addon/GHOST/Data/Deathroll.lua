@@ -52,7 +52,7 @@ function DR._new(host, n, kind, opts)
         id = host .. "#" .. n, n = n, host = host, kind = kind, norisk = opts.norisk and true or nil,
         bet = opts.norisk and 0 or (opts.bet or 0), open = math.max(2, open or 1000), seats = { host },
         paid = {}, state = "open", rolls = {}, out = {}, watchers = {}, at = opts.at,
-        tradeCheck = not opts.noTradeCheck or nil,
+        tradeCheck = true,
     }
 end
 
@@ -214,7 +214,8 @@ local function kindText(lobby)
 end
 DR.KindText = kindText
 
--- Open starts a lobby. The announcement goes to group chat, or to guild chat for a guild member in no group.
+-- Open starts a lobby. The announcement goes to raid chat in a raid and party chat in a party, and never to the
+-- guild.
 function DR:Open(kind, opts)
     if self:Mine() then
         ns:Print("Already in a lobby")
@@ -226,7 +227,7 @@ function DR:Open(kind, opts)
     local lobby = DR._new(me(), ns.char.drCount, kind, opts)
     self.lobbies[lobby.id] = lobby
     if opts.announce then
-        local where = groupChannel() or (IsInGuild and IsInGuild() and "GUILD")
+        local where = groupChannel()
         local stake = lobby.norisk and "no gold" or (lobby.kind == "duel" and ("bet " .. gold(lobby.bet))
             or ("buy-in " .. gold(lobby.bet)))
         say("GHOST deathroll #" .. lobby.n .. " · " .. kindText(lobby) .. " · " .. stake .. " · 1-" .. lobby.open ..
@@ -316,8 +317,7 @@ function DR:Close(id)
         for k, amount in pairs(lobby.paid) do
             if k ~= me() then owed[#owed + 1] = name(k) .. " " .. gold(amount) end
         end
-        say("Deathroll #" .. lobby.n .. " closed early · owed back · " .. table.concat(owed, ", "),
-            IsInGuild and IsInGuild() and "GUILD" or nil)
+        say("Deathroll #" .. lobby.n .. " closed early · owed back · " .. table.concat(owed, ", "))
     else
         say("Deathroll #" .. lobby.n .. " over · lobby closed")
     end

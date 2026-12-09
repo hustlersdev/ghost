@@ -102,7 +102,7 @@ local function build()
     local fill = frame:CreateTexture(nil, "BACKGROUND", nil, 7)
     fill:SetPoint("TOPLEFT", 4, -24)
     fill:SetPoint("BOTTOMRIGHT", -4, 4)
-    fill:SetColorTexture(0.055, 0.05, 0.045, 1)
+    UI.Paint(fill, "bg")
     -- Closing the window hides it for this drop only; the next drop opens it again.
     if type(frame.CloseButton) == "table" then
         frame.CloseButton:HookScript("OnClick", function() frame.closedFor = Roll().session and Roll().session.id end)
@@ -217,7 +217,7 @@ local function subLine(s)
     if type(slot) == "string" then parts[#parts + 1] = slot end
     if s.boss then parts[#parts + 1] = s.boss end
     parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
-    if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = "|cff40d040Owned|r" end
+    if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = UI.Good() .. "Owned|r" end
     return table.concat(parts, " · ")
 end
 
