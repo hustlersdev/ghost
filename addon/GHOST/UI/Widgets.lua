@@ -34,7 +34,7 @@ end
 UI.FitButton = fitButton
 
 -- The short names of the loot rules, as banners, the roll window and the Overview show them.
-UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP" }
+UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 
 function UI:Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")

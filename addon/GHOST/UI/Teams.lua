@@ -409,17 +409,26 @@ local function settingsDialog(team)
     local guildRule = Ledger:State().lootRule
     local ruleValue, plusValue = own.rule or "guild", own.plusOne or "guild"
     local rulePick = UI:Dropdown(nil, 170, function()
-        local guildName = guildRule.rule == "dkp" and "DKP" or "MS > OS"
-        return { { "guild", "Guild's · " .. guildName }, { "msos", "MS > OS" }, { "dkp", "DKP" } }
+        return { { "guild", "Guild's · " .. (UI.RULE_NAMES[guildRule.rule] or "MS > OS") }, { "msos", "MS > OS" },
+            { "sr", "Soft reserve" }, { "dkp", "DKP" } }
     end, function(v) ruleValue = v end)
     rulePick:SetValue(ruleValue)
-    lootPanel:AddRow("Rule", rulePick, "Soft reserve to follow")
+    lootPanel:AddRow("Rule", rulePick, "The night's rule applies")
     local plusPick = UI:Dropdown(nil, 170, function()
         return { { "guild", "Guild's · " .. (guildRule.plusOne == "on" and "On" or "Off") }, { "on", "On" },
             { "off", "Off" } }
     end, function(v) plusValue = v end)
     plusPick:SetValue(plusValue)
     lootPanel:AddRow("+1", plusPick, "Each main spec win counts against the next roll")
+    local srValue = team.srMax or 1
+    local srPick = UI:Dropdown(nil, 170, function() return { { 1, "1 item" }, { 2, "2 items" }, { 3, "3 items" } } end,
+        function(v) srValue = v end)
+    srPick:SetValue(srValue)
+    lootPanel:AddRow("Reserves each", srPick, "Soft reserve · locks at the start")
+    local droleBox = UI:EditBox(nil, nil, 170, true)
+    droleBox:SetMaxLetters(20)
+    droleBox:SetText(team.drole ~= "none" and team.drole or "")
+    lootPanel:AddRow("Discord role", droleBox, "Role id pinged for reminders · Discord developer mode")
 
     local reqPanel = UI:Panel(body, "Requirements", RIGHT)
     reqPanel:SetPoint("TOPLEFT", lootPanel, "BOTTOMLEFT", 0, -8)
@@ -534,7 +543,16 @@ local function settingsDialog(team)
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
             classes = #chosen == #tokens and "all" or table.concat(chosen, ","), buffs = buffValue and "on" or "off",
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
+            srMax = srValue,
         }
+        local drole = strtrim(droleBox:GetText() or "")
+        if drole == "" then
+            if team.drole and team.drole ~= "none" then data.drole = "none" end
+        elseif not Ledger._snowflake(drole) then
+            return UI:DialogError(dlg, "Discord role · 17 to 20 digits")
+        else
+            data.drole = drole
+        end
         if (own.rule or "guild") ~= ruleValue or (own.plusOne or "guild") ~= plusValue then
             Ledger:Add("loot.rule", { team = team.id, rule = ruleValue, plusOne = plusValue })
         end

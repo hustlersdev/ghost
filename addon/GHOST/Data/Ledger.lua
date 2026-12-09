@@ -165,7 +165,8 @@ local FIELDS = {
     ["team.set"] = { id = { str, 24, req = true }, name = { str, 32 }, size = { int, 5, 40 }, nights = { "nights" },
         note = { str, 200 }, banner = { str, 16 }, tanks = { int, 0, 10 }, healers = { int, 0, 15 },
         damage = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
-        logOpen = { str, 8 } },
+        logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 } },
+    ["reserve"] = { ev = { str, 64, req = true }, items = { str, 40 } },
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
@@ -188,7 +189,7 @@ local FIELDS = {
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
         startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 },
         dkpKill = { int, 0, 100 }, dkpPresent = { int, -50, 100 }, dkpLate = { int, -50, 100 },
-        dkpExcused = { int, -50, 100 }, dkpAbsent = { int, -50, 100 } },
+        dkpExcused = { int, -50, 100 }, dkpAbsent = { int, -50, 100 }, srSee = { str, 8 } },
     ["page.set"] = { page = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
     ["perm.set"] = { act = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
     ["orole"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 24 }, m = { "key" } },
@@ -226,6 +227,11 @@ local FIELDS = {
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
     ["link"] = { code = { str, 8, req = true } },
 }
+
+-- Discord ids (users, roles, messages, webhooks) are 17 to 20 digits. Nothing else passes as one.
+function Ledger._snowflake(value)
+    return type(value) == "string" and #value >= 17 and #value <= 20 and value:match("^%d+$") ~= nil
+end
 
 local function isKey(value)
     return type(value) == "string" and not isSecret(value) and #value >= 2 and #value <= 64
@@ -287,7 +293,7 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
-        trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {} }
+        trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -349,10 +355,12 @@ end
 APPLY["team.set"] = function(state, e)
     local d, team = e.d, state.teams[e.d.id]
     if not team or not runsTeam(state, d.id, e.a) then return false end
+    -- A Discord id is digits only, 17 to 20 of them, or "none" to clear it.
+    if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
     -- The name and the size belong to the leader alone.
     if (d.name or d.size) and team.leader ~= e.a then return false end
     for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "minGear",
-        "classes", "buffs", "logOpen" }) do
+        "classes", "buffs", "logOpen", "srMax", "drole" }) do
         if d[field] ~= nil then team[field] = d[field] end
     end
     -- "all" approves every class, which is also where a team starts.
@@ -546,6 +554,7 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if e.d.startWindow then state.startWindow = e.d.startWindow end
     if e.d.mlRemind then state.mlRemind = e.d.mlRemind end
     if e.d.teamLogs == "leaders" or e.d.teamLogs == "team" then state.teamLogs = e.d.teamLogs end
+    if e.d.srSee == "raid" or e.d.srSee == "lm" then state.srSee = e.d.srSee end
     state.dkp = state.dkp or {}
     for _, f in ipairs({ "dkpKill", "dkpPresent", "dkpLate", "dkpExcused", "dkpAbsent" }) do
         if e.d[f] then state.dkp[f] = e.d[f] end
@@ -706,6 +715,23 @@ end
 
 -- An officer or leader in the raid sends who they have seen so far. Lists merge, keeping each member's earliest
 -- minute, so two officers' copies agree.
+-- A soft reserve is a member's own list of item ids for a night played under soft reserve, as many as the team
+-- allows (one to three). It locks when the night starts. An empty list takes the reserves back.
+APPLY["reserve"] = function(state, e)
+    local d = e.d
+    local teamId, at = eventInfo(state, d.ev)
+    if not at or not teamId or state.runs[d.ev] or e.t >= at then return false end
+    if Ledger._ruleFor(state, teamId) ~= "sr" then return false end
+    local team = state.teams[teamId]
+    if not team.members[e.a] then return false end
+    local ids = {}
+    for id in (d.items or ""):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
+    if #ids > (team.srMax or 1) then return false end
+    state.reserves[d.ev] = state.reserves[d.ev] or {}
+    state.reserves[d.ev][e.a] = #ids > 0 and ids or nil
+    return true
+end
+
 -- Whoever runs a night confirms its attendance once it is over, which is when Discord's summary goes out. A later
 -- correction still counts; the summary is edited.
 APPLY["run.done"] = function(state, e, isOfficer)
@@ -778,7 +804,7 @@ end
 -- Loot
 ------------------------------------------------------------------------------------------------------------
 
-Ledger.LOOT_RULES = { msos = true, dkp = true }
+Ledger.LOOT_RULES = { msos = true, dkp = true, sr = true }
 -- The guild's DKP amounts until the Guild Master sets them: ten a kill, and attendance adding nothing.
 Ledger.DKP_DEFAULTS = { dkpKill = 10, dkpPresent = 0, dkpLate = 0, dkpExcused = 0, dkpAbsent = 0 }
 Ledger.LOOT_HOW = { looted = true, won = true, de = true, bank = true, lm = true }
@@ -1744,6 +1770,18 @@ function Ledger:RolesOf(key)
 end
 
 function Ledger:DKP() return Ledger._dkp(self:State()) end
+-- Reserves gives a night's soft reserves by member, and Reservers the members who reserved one item, in order.
+function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
+function Ledger:Reservers(evId, itemId)
+    local out = {}
+    for key, ids in pairs(self:Reserves(evId)) do
+        for _, id in ipairs(ids) do
+            if id == itemId then out[#out + 1] = key end
+        end
+    end
+    table.sort(out)
+    return out
+end
 function Ledger:DKPConfig() return setmetatable(self:State().dkp or {}, { __index = Ledger.DKP_DEFAULTS }) end
 -- UsesDKP is true when the guild or any team plays under DKP, which is when points are shown at all.
 function Ledger:UsesDKP()

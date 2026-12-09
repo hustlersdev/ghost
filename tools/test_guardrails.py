@@ -103,6 +103,26 @@ class Version(unittest.TestCase):
         self.assertTrue(g.check_version(repo(tags=["v0.1.0-alpha.6"])))
 
 
+class Channels(unittest.TestCase):
+    COMM = ('Comm.PUBLIC = { LFG = true }\nComm.GROUP = {\n    ROLL_START = true, SR_PICK = true,\n}\n'
+            'if not self:Allowed(msgType, channel) then end\nif not self:Allowed(envelope.t, channel) then end\n')
+
+    def lua(self, code, comm=None):
+        return g.check_channels(repo({"addon/GHOST/Sync/Comm.lua": comm or self.COMM,
+                                      "addon/GHOST/Data/Thing.lua": code}))
+
+    def test_guild_data_on_a_group_channel_fails(self):
+        self.assertTrue(self.lua('ns.Comm:Send("LEDGER", d, ch, nil, "ALERT")\n'))
+        self.assertTrue(self.lua('ns.Comm:Send("REPORT", d, "RAID")\n'))
+
+    def test_cleared_types_and_guild_sends_pass(self):
+        self.assertEqual([], self.lua('ns.Comm:Send("SR_PICK", d, ch)\nns.Comm:Send("LFG", d, "CHANNEL", id)\n'
+                                      'ns.Comm:Send("LEDGER", d, "GUILD")\nns.Comm:Send("SYNC", d, "WHISPER", who)\n'))
+
+    def test_a_comm_that_skips_the_check_fails(self):
+        self.assertTrue(self.lua("", comm="Comm.GROUP = {}\n"))
+
+
 class Events(unittest.TestCase):
     def lua(self, code, path="addon/GHOST/UI/Thing.lua"):
         return g.check_events(repo({path: code}))

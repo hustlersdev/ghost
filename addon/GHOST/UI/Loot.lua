@@ -400,6 +400,7 @@ local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "
 -- What each rule means, shown under the choices so nobody has to guess from a name.
 local RULE_TEXT = {
     msos = "Main spec rolls first · off spec rolls after",
+    sr = "Reservers roll on their item · nobody reserved it, main spec over off spec",
     dkp = "Highest bid wins · each new bid puts the clock back to 15 seconds · the price comes off the winner's points",
 }
 local RULE_SHORT = { msos = "MS > OS", dkp = "DKP" }
@@ -415,14 +416,14 @@ local function ruleDialog()
     local rule, plusOne, quality = st.rule, st.plusOne == "on", st.quality
     local explain
     local rulePick = UI:Dropdown(nil, 190, function()
-        return { { "msos", "Main spec over off spec" }, { "dkp", "DKP · bids spend points" } }
+        return { { "msos", "Main spec over off spec" }, { "sr", "Soft reserve" }, { "dkp", "DKP · bids spend points" } }
     end,
         function(v)
             rule = v
             explain()
         end)
     rulePick:SetValue(rule)
-    form:AddRow("Rule", rulePick, "Soft reserve to follow")
+    form:AddRow("Rule", rulePick, "Teams may choose their own")
     local plus = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     plus:SetSize(24, 24)
     plus:SetChecked(plusOne)

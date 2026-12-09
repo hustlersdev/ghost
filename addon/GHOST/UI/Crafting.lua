@@ -158,6 +158,7 @@ if hooksecurefunc and ChatEdit_InsertLink then
     hooksecurefunc("ChatEdit_InsertLink", function(link)
         local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
         if not focus or not focus.ghostTarget or type(link) ~= "string" then return end
+        focus.ghostLink = link
         local name = link:match("%[(.-)%]")
         if name then focus:SetText(name) end
     end)

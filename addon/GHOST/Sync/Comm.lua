@@ -196,6 +196,10 @@ end
 function Comm:Send(msgType, payload, channel, target, prio, onSent)
     if type(msgType) ~= "string" or type(channel) ~= "string" then return false end
     if channel == "WHISPER" and type(target) ~= "string" then return false end
+    if not self:Allowed(msgType, channel, target and ns:NameKey(target)) then
+        if ns.debug then ns:Print("Kept off", channel, msgType) end
+        return false
+    end
     payload = payload or {}
     if containsSecret(payload) or isSecret(target) or isSecret(channel) then
         if ns.debug then ns:Print("Secret value kept out of", msgType) end
@@ -226,6 +230,40 @@ end
 -- Register(type, handler) adds a handler that is called as handler(payload, sender, channel), with sender
 -- given as the full "Name-Realm". A type may have several handlers.
 Comm.PUBLIC = { LFG = true, LFG_ASK = true, RECRUIT_PUB = true }
+
+-- Group channels and whispers reach players outside the guild, so only these message types may use them: a loot
+-- roll, a deathroll, a group's soft reserve and a layer swap. Everything else is guild data, which goes on the
+-- guild channel or in a whisper to a current guild member only, and is refused anywhere else on the way out and
+-- dropped on the way in. tools/guardrails.py checks every send against this list.
+Comm.GROUP = {
+    ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true,
+    DR_STATE = true, DR_ACT = true, DR_WATCH = true,
+    SR_STATE = true, SR_PICK = true, SR_END = true,
+    SWAP_REQ = true,
+}
+
+-- A guild member is one heard on the guild channel this session, which only guildmates can use, or one in the
+-- saved roster who has not left. Before the first roster scan nobody is known, and a whisper is then allowed.
+Comm.heardInGuild = {}
+function Comm:IsGuildMember(key)
+    if key and Comm.heardInGuild[key] then return true end
+    local g = ns.GuildData and ns:GuildData()
+    local members = g and g.members
+    if not members or next(members) == nil then return g ~= nil end
+    local m = members[key]
+    return m ~= nil and not m.left
+end
+
+-- Allowed says whether a message type may go out, or be taken in, on a channel with a player.
+function Comm:Allowed(msgType, channel, who)
+    -- A player outside any guild, such as one in a pickup run, sends nothing there: the game would refuse it and
+    -- hold every other message back for a while.
+    if channel == "GUILD" or channel == "OFFICER" then return not IsInGuild or IsInGuild() end
+    if channel == "CHANNEL" then return Comm.PUBLIC[msgType] == true end
+    if Comm.GROUP[msgType] then return true end
+    if channel == "WHISPER" then return self:IsGuildMember(who) end
+    return false
+end
 
 function Comm:Register(msgType, handler)
     handlers[msgType] = handlers[msgType] or {}
@@ -270,8 +308,10 @@ function Comm:Receive(text, channel, sender)
         return
     end
 
-    -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there.
-    if channel == "CHANNEL" and not Comm.PUBLIC[envelope.t] then return end
+    -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there,
+    -- and from a group or a whisper only what a player outside the guild may send.
+    if channel == "GUILD" then Comm.heardInGuild[sender] = true end
+    if not self:Allowed(envelope.t, channel, sender) then return end
 
     if ns.debug then ns:Print("In", envelope.t, channel, sender) end
     local list = handlers[envelope.t]

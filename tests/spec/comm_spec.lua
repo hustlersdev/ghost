@@ -76,6 +76,28 @@ describe("Comm", function()
             assert.is_false(Comm:Send("PING", {}, Secret.new()))
         end)
 
+        it("keeps guild data off group channels and out of whispers to players outside the guild", function()
+            local c, world = helpers.client({ name = "Ann" })
+            world:Advance(40)
+            local Comm = c.ns.Comm
+            assert.is_false(Comm:Send("LEDGER", {}, "RAID"))
+            assert.is_false(Comm:Send("REPORT", {}, "PARTY"))
+            assert.is_true(Comm:Send("ROLL_PASS", {}, "RAID"))
+            assert.is_true(Comm:Send("SR_PICK", {}, "PARTY"))
+            assert.is_false(Comm:Send("LEDGER", {}, "WHISPER", "Stranger"))
+            assert.is_true(Comm:Send("SR_STATE", {}, "WHISPER", "Stranger"))
+            assert.is_false(Comm:Send("SR_STATE", {}, "CHANNEL", "5"))
+            -- Guild data arriving on a group channel, or whispered by a stranger, is dropped.
+            local got = 0
+            Comm:Register("LEDGER", function() got = got + 1 end)
+            Comm:Receive(helpers.envelope(c, "LEDGER", { e = {} }), "RAID", "Pug")
+            Comm:Receive(helpers.envelope(c, "LEDGER", { e = {} }), "WHISPER", "Pug")
+            assert.are.equal(0, got)
+            Comm:Receive(helpers.envelope(c, "LEDGER", { e = {} }), "GUILD", "Pal")
+            Comm:Receive(helpers.envelope(c, "LEDGER", { e = {} }), "WHISPER", "Pal")
+            assert.are.equal(2, got)
+        end)
+
         it("never passes a secret to SendAddonMessage", function()
             local c, world = commClient()
             c.ns.Comm:Send("PING", { a = Secret.new() }, "GUILD")

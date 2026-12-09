@@ -282,6 +282,35 @@ def check_wording(repo):
     return out
 
 
+COMM = ADDON + "Sync/Comm.lua"
+SEND = re.compile(r"Comm:Send\(\s*\"([A-Z_]+)\"")
+GUILD_ONLY = re.compile(r"\"(GUILD|OFFICER|WHISPER)\"")
+
+
+def comm_types(source, name):
+    """Reads the message types Comm clears for a channel, from its Comm.NAME = { TYPE = true, ... } table."""
+    m = re.search(r"Comm\." + name + r"\s*=\s*\{(.*?)\}", source, re.S)
+    return set(re.findall(r"([A-Z_]+)\s*=\s*true", m.group(1))) if m else set()
+
+
+def check_channels(repo):
+    """Guild data stays on the guild channel: anything sent on a group or public channel is a type Comm clears for
+    players outside the guild, and Comm checks every message going out and coming in."""
+    out = []
+    comm = repo.text(COMM) or ""
+    if comm and ("self:Allowed(msgType" not in comm or "self:Allowed(envelope.t" not in comm):
+        out.append(f"{COMM}: Comm must check Allowed on every send and every receive")
+    cleared = comm_types(comm, "GROUP") | comm_types(comm, "PUBLIC")
+    for p in addon_lua(repo):
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            m = SEND.search(whole)
+            if not m or GUILD_ONLY.search(whole) or m.group(1) in cleared or allowed(whole, "channels"):
+                continue
+            out.append(f"{p}:{ln}: {m.group(1)} may go out on a group or public channel; add it to Comm.GROUP only if "
+                       "it carries nothing of the guild's, or send it on GUILD")
+    return out
+
+
 def check_actions_pinned(repo):
     """Third-party GitHub Actions are pinned to a full commit SHA."""
     out = []
@@ -381,7 +410,7 @@ def check_handoffs(repo):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_channels, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

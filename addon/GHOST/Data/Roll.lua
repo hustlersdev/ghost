@@ -119,8 +119,12 @@ function Roll:_begin(d, lm)
         id = d.id, link = d.link, item = itemId(d.link), rule = d.rule or "msos", plusOne = d.plus and true or false,
         counts = type(d.pc) == "table" and d.pc or {}, boss = d.boss, lm = lm,
         started = GetTime and GetTime() or 0, duration = tonumber(d.dur) or Roll.DURATION,
-        rolls = {}, passed = {}, ignored = {}, bids = {}, award = nil,
+        rolls = {}, passed = {}, ignored = {}, bids = {}, award = nil, res = {},
     }
+    -- Under soft reserve only the item's reservers roll on it; with none it falls back to main spec over off spec.
+    for _, key in ipairs(type(d.res) == "table" and d.res or {}) do
+        if type(key) == "string" then self.session.res[key] = true end
+    end
     ns:Fire("ROLL_CHANGED", self.session)
 end
 
@@ -130,6 +134,8 @@ function Roll:_onRoll(key, roll, low, high)
     local s = self.session
     if not s or s.award or not key then return false end
     local spec = Roll._specOf(low, high)
+    local reserved = s.rule == "sr" and next(s.res) ~= nil
+    if reserved then spec = s.res[key] and spec == "ms" and "sr" or nil end
     if not spec or s.rolls[key] then
         s.ignored[#s.ignored + 1] = { key = key, roll = roll, low = low, high = high }
         ns:Fire("ROLL_CHANGED", s)
@@ -233,12 +239,26 @@ function Roll:Start(link)
     if Ledger and Ledger.RuleFor then rule, plusOne = Ledger:RuleFor(team) end
     local counts = (plusOne and ev and Ledger:PlusCounts(ev.id)) or {}
     local boss = ns.Loot and ns.Loot.LastBoss and ns.Loot:LastBoss()
+    -- A group's own soft reserve, for a run with players from outside the guild, counts like the night's rule.
+    local group = ns.SoftRes and ns.SoftRes.session
+    if group and rule ~= "dkp" then rule = "sr" end
+    local res = rule == "sr" and ev and Ledger:Reservers(ev.id, itemId(link)) or {}
+    if group then
+        local seen = {}
+        for _, key in ipairs(res) do seen[key] = true end
+        for _, key in ipairs(ns.SoftRes:Reservers(itemId(link))) do
+            if not seen[key] then res[#res + 1] = key end
+        end
+    end
     local d = { id = (Ledger and Ledger.NewId and Ledger:NewId("r")) or tostring(GetTime and GetTime() or 0),
-        link = link, rule = rule, plus = plusOne or nil, pc = counts, boss = boss, dur = Roll.DURATION }
+        link = link, rule = rule, plus = plusOne or nil, pc = counts, boss = boss, dur = Roll.DURATION,
+        res = res and #res > 0 and res or nil }
     self:_begin(d, ns:PlayerKey())
     ns.Comm:Send("ROLL_START", d, ch, nil, "ALERT")
     if rule == "dkp" then
         say("GHOST bids · " .. link .. " · /ghost bid and an amount")
+    elseif d.res then
+        say("GHOST roll · " .. link .. " · reserved by " .. #d.res .. " · reservers /roll 100")
     else
         say("GHOST roll · " .. link .. " · /roll 100 main spec · /roll 99 off spec")
     end

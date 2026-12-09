@@ -12,7 +12,7 @@ local ROW_HEIGHT = 16
 local VISIBLE_ROWS = 8
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local RULES = { msos = "MS > OS", dkp = "DKP" }
+local RULES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 local SPEC = { ms = "MS", os = "OS", sr = "SR" }
 
 local frame, rows = nil, {}
@@ -141,6 +141,7 @@ local function build()
     local os = UI:Button(frame.buttons, "Off spec", bw, function() Roll():Answer("os") end)
     os:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     local pass = UI:Button(frame.buttons, "Pass", bw, function() Roll():Answer("pass") end)
+    frame.passButton = pass
     pass:SetPoint("LEFT", os, "RIGHT", 6, 0)
     -- Under DKP the first two buttons give way to a bid box, and the player can raise a bid until the clock runs out.
     frame.rollButtons = { ms, os }
@@ -228,7 +229,15 @@ local function subLine(s)
     local slot = equipLoc and equipLoc ~= "" and _G[equipLoc]
     if type(slot) == "string" then parts[#parts + 1] = slot end
     if s.boss then parts[#parts + 1] = s.boss end
-    parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
+    local reservers = 0
+    for _ in pairs(s.res or {}) do reservers = reservers + 1 end
+    if s.rule == "sr" and reservers > 0 then
+        parts[#parts + 1] = "Reserved · " .. reservers
+    elseif s.rule == "sr" then
+        parts[#parts + 1] = "Not reserved · MS > OS" .. (s.plusOne and " +1" or "")
+    else
+        parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
+    end
     if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = UI.Good() .. "Owned|r" end
     return table.concat(parts, " · ")
 end
@@ -275,7 +284,13 @@ refresh = function()
         frame.status:SetText("Passed")
     end
     local dkp = s.rule == "dkp"
-    for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp) end
+    -- A reserved item is rolled by its reservers only: they get Reserve roll and Pass, everyone else just watches.
+    local reserved = s.rule == "sr" and next(s.res or {}) ~= nil
+    local reserver = reserved and s.res[me()]
+    for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp and (not reserved or reserver)) end
+    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "Main spec")
+    frame.rollButtons[2]:SetShown(not dkp and not reserved)
+    frame.passButton:SetShown(not reserved or reserver)
     frame.bidBox:SetShown(dkp)
     frame.bidButton:SetShown(dkp)
     if dkp and mine and not s.award then

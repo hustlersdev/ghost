@@ -605,7 +605,7 @@ function Client:MakeEnv()
     env.ReloadUI = function() client.reloads = (client.reloads or 0) + 1 end
 
     -- The guild
-    env.IsInGuild = function() return client.guild ~= nil end
+    env.IsInGuild = function() return client.guild ~= nil and client.guild ~= false end
     env.GetGuildInfo = function(unit)
         if unit ~= "player" or not client.guild then return nil end
         local row = client:GuildRow()

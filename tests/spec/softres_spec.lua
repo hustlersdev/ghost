@@ -1,0 +1,104 @@
+-- A group's own soft reserve: the host checks each player's picks and sends the list out on the group channel
+-- only. A host and a pickup player share a raid here; the raid's members are set by hand, since the harness has
+-- no raid roster.
+
+local helpers = require("helpers")
+
+describe("SoftRes", function()
+    it("reads picks as item ids, no more than allowed", function()
+        local S = helpers.client({ login = false }):Load().ns.SoftRes
+        assert.are.same({ 17076, 18814 }, S._parse("17076,18814", 2))
+        assert.is_nil(S._parse("1,2,3", 2))
+        assert.are.same({}, S._parse("", 1))
+        assert.is_nil(S._parse(("1,"):rep(30), 3))
+    end)
+
+    it("keeps only clean lines from a list that arrived, for players in the group", function()
+        local S = helpers.client({ login = false }):Load().ns.SoftRes
+        local clean = S._clean({ id = "s1", max = 1, picks = { ["Ann-Realm"] = "17076", ["Zed-Realm"] = "1",
+            ["Bob-Realm"] = "1,2" }, forfeit = { ["Ann-Realm"] = 50, ["Nope-Realm"] = 9 }, log = { "1|Lea|locked" } },
+            function(key) return key ~= "Zed-Realm" end)
+        assert.are.same({ ["Ann-Realm"] = { 17076 } }, clean.picks)
+        assert.are.same({ ["Ann-Realm"] = 50 }, clean.forfeit)
+        assert.are.same({ "1|Lea|locked" }, clean.log)
+        assert.is_nil(S._clean({ id = "s1", max = 9 }))
+    end)
+
+    describe("in a raid", function()
+        local world, lea, pug, members
+        before_each(function()
+            world = helpers.world()
+            lea = helpers.client({ name = "Lea", group = 1 }, world)
+            pug = helpers.client({ name = "Pug", group = 1, guild = false }, world)
+            members = { ["Lea-Realm"] = { lead = true }, ["Pug-Realm"] = {}, ["Ann-Realm"] = {} }
+            for _, c in ipairs({ lea, pug }) do
+                c.ns.Roll.Group = function() return members end
+                c.ns.Roll.MayRun = function(_, key) return key == "Lea-Realm" end
+            end
+            world:Advance(40)
+        end)
+
+        local function said(c, text)
+            for _, line in ipairs(c.chat) do
+                if line.text:find(text, 1, true) then return true end
+            end
+            return false
+        end
+
+        it("takes a pickup player's picks through the host and shows them to the whole raid", function()
+            assert.is_true(lea.ns.SoftRes:Open(1))
+            world:Advance(5)
+            assert.is_not_nil(pug.ns.SoftRes.session)
+            assert.is_true(pug.ns.SoftRes:Pick({ 17076 }))
+            world:Advance(5)
+            assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(17076))
+            assert.are.same({ "Pug-Realm" }, pug.ns.SoftRes:Reservers(17076))
+            assert.is_false(pug.ns.SoftRes:Pick({ 1, 2 }))
+        end)
+
+        it("names who has still to pick and locks at the first pull", function()
+            lea.ns.SoftRes:Open(1)
+            lea.ns.SoftRes:Pick({ 17076 })
+            assert.are.same({ "Ann-Realm", "Pug-Realm" }, lea.ns.SoftRes:Missing())
+            lea:StartEncounter()
+            assert.is_true(lea.ns.SoftRes.session.locked)
+            assert.is_true(said(lea, "still to pick: Ann, Pug"))
+            assert.is_true(said(lea, "locked · first pull"))
+            assert.is_false(lea.ns.SoftRes:Pick({ 18814 }))
+        end)
+
+        it("lets the host change a player's reserves after the lock, announced and logged", function()
+            lea.ns.SoftRes:Open(1)
+            lea.ns.SoftRes:Lock(true)
+            assert.is_true(lea.ns.SoftRes:Set("Pug-Realm", { 18814 }))
+            assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(18814))
+            assert.is_true(said(lea, "Lea changed Pug to"))
+            local log = lea.ns.SoftRes.session.log
+            assert.truthy(log[#log]:find("Pug set to 18814", 1, true))
+            assert.is_false(pug.ns.SoftRes:Set("Pug-Realm", { 1 }))
+        end)
+
+        it("forfeits the reserves of a player who leaves, and clears it when they come back", function()
+            lea.ns.SoftRes:Open(1)
+            lea.ns.SoftRes:_take("Pug-Realm", { 17076 })
+            members["Pug-Realm"] = nil
+            assert.is_true(lea.ns.SoftRes:_check())
+            assert.is_number(lea.ns.SoftRes.session.forfeit["Pug-Realm"])
+            assert.are.same({}, lea.ns.SoftRes:Reservers(17076))
+            assert.is_true(said(lea, "Pug left the group · reserve forfeit"))
+            members["Pug-Realm"] = {}
+            assert.is_true(lea.ns.SoftRes:_check())
+            assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(17076))
+        end)
+
+        it("sends nothing of the guild's on the raid channel", function()
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            for _, m in ipairs(helpers.decodeSent(lea)) do
+                if m.channel == "RAID" or m.channel == "PARTY" then
+                    assert.is_true(lea.ns.Comm.GROUP[m.t], m.t)
+                end
+            end
+        end)
+    end)
+end)

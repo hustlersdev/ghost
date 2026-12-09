@@ -235,6 +235,8 @@ SlashCmdList.GHOST = function(text)
         -- The sync log lasts until the next reload, so it never stays on by accident.
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
+    elseif cmd == "sr" or cmd:match("^sr%s") then
+        if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then
         if ns.Roll then ns.Roll:Bid(tonumber(cmd:match("^bid%s+(%d+)"))) end
     elseif cmd:match("^link%s") or cmd == "link" then

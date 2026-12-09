@@ -527,6 +527,8 @@ dkpChoice("Present", "On top of kills", "dkpPresent", points({ 0, 5, 10, 15, 20 
 dkpChoice("Late", "On top of kills", "dkpLate", points({ 0, 2, 5, 10 }))
 dkpChoice("Excused absence", "Posted ahead and approved", "dkpExcused", points({ 0, 2, 5 }))
 dkpChoice("Absence", "Not excused", "dkpAbsent", points({ -20, -10, -5, 0 }))
+guildChoice("Loot", "Soft reserves seen by", "Who sees each member's reserves before the roll", "srSee",
+    { { "raid", "Whole raid" }, { "lm", "Loot master and leaders" } }, "raid")
 UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "Lowest quality kept in loot history",
     choices = function()
         return { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" }, { 5, "Legendary only" } }

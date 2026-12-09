@@ -173,6 +173,9 @@ describe("Self", function()
         it("answers a request by whisper once per cooldown", function()
             local c, world = helpers.client({ name = "Ann" })
             world:Advance(40)
+            -- Bob is a guildmate, heard on the guild channel; a stranger's whisper gets nothing.
+            c.ns.Comm.heardInGuild["Bob-Realm"] = true
+            c.ns.Comm:Receive(helpers.envelope(c, "REPORT_REQ", {}), "WHISPER", "Zed")
             local before = #reportsSent(c)
             c.ns.Comm:Receive(helpers.envelope(c, "REPORT_REQ", {}), "WHISPER", "Bob")
             c.ns.Comm:Receive(helpers.envelope(c, "REPORT_REQ", {}), "WHISPER", "Bob")

@@ -285,6 +285,13 @@ local function teamNightsFrom(ev, count)
     return out
 end
 
+-- Soft reserve for a guild night goes through the ledger, with the shared reserve dialog.
+local function reserveDialog(ev)
+    local team = ev.team and Ledger:State().teams[ev.team]
+    UI.ReserveDialog("Reserve · " .. eventTitle(ev), team and team.srMax or 1, Ledger:Reserves(ev.id)[me()] or {},
+        function(ids) return add("reserve", { ev = ev.id, items = table.concat(ids, ",") }) end)
+end
+
 local function reasonDialog(ev, ans, member)
     local late = ans == "late"
     local WIDTH = 420
@@ -745,6 +752,14 @@ local function fillEvent(ev)
     panel.invite:SetShown(mayRun and run ~= nil and not ended)
     panel.editMarks:SetShown(mayRun and run ~= nil and ended)
     panel.confirmMarks:SetShown(mayRun and run ~= nil and ended and not run.done)
+    -- Under soft reserve a member of the team picks their reserves until the night starts.
+    local srTeam = ev.team and Ledger:State().teams[ev.team]
+    local sr = srTeam and Ledger:RuleFor(ev.team) == "sr" and srTeam.members[me()] and not run and not locked
+    panel.reserve:SetShown(sr and true or false)
+    if sr then
+        local reserved = #(Ledger:Reserves(ev.id)[me()] or {})
+        panel.reserve:SetText("Reserve · " .. reserved .. "/" .. (srTeam.srMax or 1))
+    end
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
         local sub = panel.sub:GetText() or ""
@@ -940,6 +955,15 @@ local function fillEvent(ev)
                 local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
                 if item.a and item.a.why and (item.key == me() or Ledger:Allowed("reasons", nil, ev.team)) then
                     text = text .. " · " .. item.a.why
+                end
+                -- Soft reserves show to the whole raid by default; set to Loot master, only to those who run it.
+                local reserves = Ledger:Reserves(ev.id)[item.key]
+                if reserves and (item.key == me() or runs or Ledger:State().srSee ~= "lm") then
+                    local names = {}
+                    for _, id in ipairs(reserves) do
+                        names[#names + 1] = (GetItemInfo and GetItemInfo(id)) or ("#" .. id)
+                    end
+                    text = text .. " · SR " .. table.concat(names, ", ")
                 end
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, color = { UI.ClassColor(item.key) },
@@ -1357,6 +1381,11 @@ local function build(container, toolbar)
         if ev then add("run.done", { ev = ev.id }) end
     end)
     panel.confirmMarks:SetPoint("LEFT", panel.editMarks, "RIGHT", 6, 0)
+    panel.reserve = UI:Button(c, "Reserve", 100, function()
+        local ev = current()
+        if ev then reserveDialog(ev) end
+    end)
+    panel.reserve:SetPoint("BOTTOMRIGHT", -24, 0)
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
