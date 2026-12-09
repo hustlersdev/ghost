@@ -176,3 +176,195 @@ function UI.ClassColor(key)
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
 end
+
+------------------------------------------------------------------------------------------------------------
+-- Controls that follow the mockup's settings look
+------------------------------------------------------------------------------------------------------------
+
+-- The game's fonts have no tick or cross, which showed as empty boxes in game, so marks are drawn with the
+-- ready check's own textures instead.
+UI.ICON_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
+UI.ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
+UI.ICON_WAIT = "Interface\\RaidFrame\\ReadyCheck-Waiting"
+
+function UI:IconButton(parent, texture, size, tip, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size or 16, size or 16)
+    b:SetNormalTexture(texture)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    if onClick then b:SetScript("OnClick", onClick) end
+    if tip then
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(tip)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    return b
+end
+
+-- A dropdown is a dark box with the current choice and a small arrow, and a click opens the choices as a menu.
+-- choices() returns the list as { value, label } pairs, and onPick(value) runs when one is picked.
+function UI:Dropdown(parent, width, choices, onPick)
+    local d = CreateFrame("Button", nil, parent)
+    d:SetSize(width or 160, 22)
+    local bg = d:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.55)
+    local line = d:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    d.text = UI:Text(d, "GameFontHighlight")
+    d.text:SetPoint("LEFT", 6, 0)
+    d.text:SetPoint("RIGHT", -18, 0)
+    d.text:SetWordWrap(false)
+    local arrow = d:CreateTexture(nil, "ARTWORK")
+    arrow:SetSize(12, 12)
+    arrow:SetPoint("RIGHT", -4, 0)
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    arrow:SetRotation(-math.pi / 2)
+    d:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    function d:SetValue(value)
+        self.value = value
+        for _, c in ipairs(choices()) do
+            if c[1] == value then self.text:SetText(c[2]) end
+        end
+    end
+    d:SetScript("OnClick", function(self)
+        local items = {}
+        for _, c in ipairs(choices()) do
+            items[#items + 1] = { c[2], function()
+                self:SetValue(c[1])
+                if onPick then onPick(c[1]) end
+            end, checked = self.value == c[1] }
+        end
+        UI:Menu(self, items)
+    end)
+    return d
+end
+
+-- A panel is a titled box of rows, each a label on the left and its control on the right, the way the
+-- mockup's settings and team settings are laid out. AddRow returns the row so a caller can hide it later.
+local Panel = {}
+
+function Panel:AddRow(label, control, tip)
+    local row = CreateFrame("Frame", nil, self)
+    row:SetHeight(26)
+    row:SetPoint("TOPLEFT", 0, -self.used)
+    row:SetPoint("RIGHT")
+    if #self.rows % 2 == 1 then
+        local stripe = row:CreateTexture(nil, "BACKGROUND")
+        stripe:SetAllPoints()
+        stripe:SetColorTexture(1, 1, 1, 0.03)
+    end
+    row.label = UI:Text(row, "GameFontNormal", label)
+    row.label:SetPoint("LEFT", 10, 0)
+    if control then
+        control:SetParent(row)
+        control:ClearAllPoints()
+        control:SetPoint("RIGHT", -8, 0)
+    end
+    if tip then
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(tip, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    self.rows[#self.rows + 1] = row
+    self.used = self.used + 26
+    self:SetHeight(self.used + 4)
+    return row
+end
+
+-- AddFrame puts a caller's own frame across the panel's width as the next row.
+function Panel:AddFrame(frame, height)
+    frame:SetParent(self)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", 0, -self.used)
+    frame:SetPoint("RIGHT")
+    frame:SetHeight(height)
+    self.used = self.used + height
+    self:SetHeight(self.used + 4)
+    return frame
+end
+
+-- Reset forgets the rows so a panel whose rows change can lay them out again.
+function Panel:Reset()
+    for _, row in ipairs(self.rows) do row:Hide() end
+    self.rows, self.used = {}, 24
+    self:SetHeight(28)
+end
+
+function UI:Panel(parent, title, width)
+    local p = CreateFrame("Frame", nil, parent)
+    for k, v in pairs(Panel) do p[k] = v end
+    p:SetWidth(width or 460)
+    local bg = p:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.3)
+    local head = p:CreateTexture(nil, "BORDER")
+    head:SetPoint("TOPLEFT")
+    head:SetPoint("TOPRIGHT")
+    head:SetHeight(22)
+    head:SetColorTexture(0.25, 0.2, 0.1, 0.6)
+    p.title = UI:Text(p, "GameFontNormal", title)
+    p.title:SetPoint("TOPLEFT", 8, -5)
+    p.rows, p.used = {}, 24
+    p:SetHeight(28)
+    return p
+end
+
+-- A segment is a row of choices with the one in force lit gold and the others dimmed, like the mockup's answer
+-- row. SetSelected lights one by value.
+function UI:Segment(parent, width, choices, onPick)
+    local seg = CreateFrame("Frame", nil, parent)
+    seg:SetSize(width, 24)
+    seg.buttons = {}
+    local w = (width - (#choices - 1) * 2) / #choices
+    for i, c in ipairs(choices) do
+        local b = UI:Button(seg, c[2], w, function() onPick(c[1]) end)
+        b:SetPoint("LEFT", (i - 1) * (w + 2), 0)
+        b.value = c[1]
+        seg.buttons[i] = b
+    end
+    function seg:SetSelected(value)
+        for _, b in ipairs(self.buttons) do
+            local on = b.value == value
+            if on then b:LockHighlight() else b:UnlockHighlight() end
+            local fs = b:GetFontString()
+            if fs then
+                if on then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.6, 0.6, 0.6) end
+            end
+        end
+    end
+    function seg:SetEnabled(enabled)
+        for _, b in ipairs(self.buttons) do b:SetEnabled(enabled) end
+    end
+    return seg
+end
+
+-- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
+-- template's arrows otherwise sit beside short lists as two empty boxes.
+function UI:Scroll(parent, width)
+    local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(width or 300, 1)
+    scroll:SetScrollChild(content)
+    scroll.content = content
+    function scroll:Fit(height)
+        content:SetHeight(math.max(1, height))
+        local bar = self.ScrollBar
+        if type(bar) == "table" then
+            local over = height > (self:GetHeight() or 0)
+            bar:SetShown(over)
+            if not over then self:SetVerticalScroll(0) end
+        end
+    end
+    return scroll
+end

@@ -31,9 +31,19 @@ local function add(kind, data)
     return false
 end
 
+-- Raids show by their usual short names in the month's cells.
+local RAID_SHORT = { ["Molten Core"] = "MC", ["Onyxia's Lair"] = "Ony", ["Blackwing Lair"] = "BWL",
+    ["Zul'Gurub"] = "ZG", ["Ruins of Ahn'Qiraj"] = "AQ20", ["Temple of Ahn'Qiraj"] = "AQ40", ["Naxxramas"] = "Naxx" }
+
 local function shortName(ev)
-    if ev.night then return ev.raid or "Raid" end
+    if ev.night then return ev.raid and (RAID_SHORT[ev.raid] or ev.raid) or "Raid" end
     return ev.short or ev.name
+end
+
+-- A cell's time is short: 8 PM on the hour, 8:30 PM otherwise.
+local function cellClock(at)
+    local text = UI.Clock((at % Ledger.DAY) / 60)
+    return (text:gsub(":00 ", " "))
 end
 
 local function teamName(teamId)
@@ -85,6 +95,12 @@ local function dayTitle(days)
     local y, m, d = Ledger._civil(days)
     local year = y ~= view.year and (" " .. y) or ""
     return UI.WEEKDAYS[Ledger._weekday(days)] .. " " .. d .. " " .. UI.MONTHS[m] .. year
+end
+
+local function eventTitle(ev)
+    local team = teamName(ev.team)
+    if ev.night then return (ev.raid or "Raid night") .. (team and (" · " .. team) or "") end
+    return ev.name .. (team and (" · " .. team) or "")
 end
 
 local function clockOf(at) return UI.Clock((at % Ledger.DAY) / 60) end
@@ -175,28 +191,64 @@ local function newEventDialog(days)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- Late asks for the reason and an arrival time, Absent for the reason and an optional last day it runs through.
+-- Late and Absent open a small form over the panel. Late asks when the player will arrive, from a list of times
+-- after the start, and Absent how many of the team's coming nights the absence covers. The reason is required,
+-- and only the team's leaders and officers see it.
+local function teamNightsFrom(ev, count)
+    local out, from = {}, math.floor(ev.at / Ledger.DAY)
+    for _, x in ipairs(Ledger:Events(from, 63)) do
+        if x.team == ev.team and x.at >= ev.at and not x.cancelled and #out < count then out[#out + 1] = x end
+    end
+    return out
+end
+
 local function reasonDialog(ev, ans, member)
-    local dlg = UI:Dialog((ans == "late" and "Late · " or "Absent · ") .. shortName(ev), 340, 200)
-    local why = UI:EditBox(dlg.body, "Reason", 290)
-    why:SetPoint("TOPLEFT", 6, -18)
+    local late = ans == "late"
+    local WIDTH = 420
+    local dlg = UI:Dialog((late and "Late · " or "Absent · ") .. eventTitle(ev), WIDTH, 230)
+    local form = UI:Panel(dlg.body, dayTitle(math.floor(ev.at / Ledger.DAY)) .. " · " .. clockOf(ev.at), WIDTH - 28)
+    form:SetPoint("TOPLEFT")
+    local why = UI:EditBox(nil, nil, 250)
     why:SetMaxLetters(120)
-    local extra = UI:EditBox(dlg.body, ans == "late" and "Arrival" or "Through · blank for this night", 90)
-    extra:SetPoint("TOPLEFT", why, "BOTTOMLEFT", 0, -24)
-    if ans == "late" then extra:SetText(UI.Clock(((ev.at % Ledger.DAY) / 60) + 30)) end
+    form:AddRow("Reason", why, "Seen by the team's leader and officers")
+
+    local pick
+    if late then
+        local start = (ev.at % Ledger.DAY) / 60
+        pick = start + 30
+        local arrive = UI:Dropdown(nil, 150, function()
+            local out = {}
+            for _, m in ipairs({ 15, 30, 45, 60, 90, 120 }) do out[#out + 1] = { start + m, UI.Clock(start + m) } end
+            return out
+        end, function(v) pick = v end)
+        arrive:SetValue(pick)
+        form:AddRow("Arriving", arrive)
+    else
+        local nights = teamNightsFrom(ev, 8)
+        pick = ev.at
+        local through = UI:Dropdown(nil, 220, function()
+            local out = {}
+            for i, x in ipairs(nights) do
+                local d = math.floor(x.at / Ledger.DAY)
+                local _, m, day = Ledger._civil(d)
+                local label = UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. day .. " " .. UI.MONTHS[m]:sub(1, 3)
+                out[#out + 1] = { x.at, i == 1 and "This night only" or (label .. " · " .. i .. " nights") }
+            end
+            return out
+        end, function(v) pick = v end)
+        through:SetValue(pick)
+        form:AddRow("Out through", through, "Covers every night of the team up to the one picked")
+    end
+
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")
         if reason == "" then return UI:DialogError(dlg, "Reason needed") end
         local data = { ev = ev.id, m = member or me(), ans = ans, why = reason }
-        local text = strtrim(extra:GetText() or "")
-        if ans == "late" then
-            data.eta = UI.ParseClock(text)
-            if not data.eta then return UI:DialogError(dlg, "Arrival unreadable") end
-        elseif text ~= "" then
-            local d = parseDate(text, view.year)
-            if not d then return UI:DialogError(dlg, "Date unreadable") end
-            data.thru = d * Ledger.DAY + Ledger.DAY - 1
+        if late then
+            data.eta = pick
+        elseif pick > ev.at then
+            data.thru = math.floor(pick / Ledger.DAY) * Ledger.DAY + Ledger.DAY - 1
         end
         if add("answer", data) then
             UI:CloseDialog()
@@ -206,6 +258,7 @@ local function reasonDialog(ev, ans, member)
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    why:SetFocus()
 end
 
 local function myNightsBetween(fromDays, toDays)
@@ -330,12 +383,11 @@ end
 local function queueDialog()
     local items = reviewable()
     local dlg = UI:Dialog("Absences", 440, 420)
-    local scroll = CreateFrame("ScrollFrame", nil, dlg.body, "UIPanelScrollFrameTemplate")
+    local scroll = UI:Scroll(dlg.body, 380)
     scroll:SetPoint("TOPLEFT")
     scroll:SetPoint("BOTTOMRIGHT", -24, 0)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(380, math.max(1, #items * 46))
-    scroll:SetScrollChild(content)
+    local content = scroll.content
+    scroll:Fit(#items * 46)
     for i, item in ipairs(items) do
         local card = CreateFrame("Frame", nil, content)
         card:SetSize(380, 42)
@@ -356,16 +408,16 @@ local function queueDialog()
             local state = UI:Text(card, "GameFontDisableSmall", item.review.ok and "Approved" or "Declined")
             state:SetPoint("RIGHT", -8, 0)
         else
-            local yes = UI:Button(card, "✓", 30, function()
+            local yes = UI:IconButton(card, UI.ICON_YES, 20, "Excuse", function()
                 add("review", { ev = item.ev.id, m = item.key, ok = true })
                 queueDialog()
             end)
-            yes:SetPoint("RIGHT", -40, 0)
-            local no = UI:Button(card, "✗", 30, function()
+            yes:SetPoint("RIGHT", -36, 0)
+            local no = UI:IconButton(card, UI.ICON_NO, 20, "Decline", function()
                 add("review", { ev = item.ev.id, m = item.key })
                 queueDialog()
             end)
-            no:SetPoint("RIGHT", -6, 0)
+            no:SetPoint("RIGHT", -8, 0)
         end
     end
     if #items == 0 then
@@ -397,9 +449,9 @@ local function panelLine(i)
     line.text:SetWordWrap(false)
     line.right = UI:Text(line, "GameFontHighlightSmall")
     line.right:SetPoint("RIGHT", -2, 0)
-    line.yes = UI:Button(line, "✓", 24)
-    line.yes:SetPoint("RIGHT", -30, 0)
-    line.no = UI:Button(line, "✗", 24)
+    line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Excuse")
+    line.yes:SetPoint("RIGHT", -24, 0)
+    line.no = UI:IconButton(line, UI.ICON_NO, 16, "Decline")
     line.no:SetPoint("RIGHT", -2, 0)
     local hl = line:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -443,14 +495,9 @@ local function showLines(lines)
         y = y + (l.heading and 24 or 18)
     end
     for i = #lines + 1, #panelLines do panelLines[i]:Hide() end
-    panel.list:SetHeight(math.max(1, y))
+    panel.scroll:Fit(y)
 end
 
-local function eventTitle(ev)
-    local team = teamName(ev.team)
-    if ev.night then return (ev.raid or "Raid night") .. (team and (" · " .. team) or "") end
-    return ev.name .. (team and (" · " .. team) or "")
-end
 
 local function fillDay(days)
     panel.title:SetText(dayTitle(days))
@@ -509,8 +556,16 @@ local function fillEvent(ev)
     for i, b in ipairs(panel.answerButtons) do
         local ans = choices[i]
         if ans and not ev.cancelled then
-            b:SetText((mine == ans and "✓ " or "") .. ANSWER_TEXT[ans])
-            b:SetAlpha(mine == ans and 1 or 0.6)
+            -- The answer in force is lit gold and the others are dimmed, so it is clear which one holds.
+            b:SetText(ANSWER_TEXT[ans])
+            local fs = b:GetFontString()
+            if mine == ans then
+                b:LockHighlight()
+                if fs then fs:SetTextColor(1, 0.82, 0) end
+            else
+                b:UnlockHighlight()
+                if fs then fs:SetTextColor(0.6, 0.6, 0.6) end
+            end
             b:SetEnabled(not locked)
             b:SetScript("OnClick", function()
                 if ans == "late" or ans == "absent" then
@@ -716,9 +771,7 @@ local function fillGrid()
             local line = cellLine(cell, j)
             line.ev = ev
             local team = ev.team and teamName(ev.team)
-            local hour = math.floor((ev.at % Ledger.DAY) / 3600) % 12
-            if hour == 0 then hour = 12 end
-            line.text:SetText(hour .. " " .. shortName(ev) .. (team and (" " .. team) or ""))
+            line.text:SetText(cellClock(ev.at) .. " · " .. shortName(ev) .. (team and (" · " .. team) or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or 1)
             setDot(line.dot, (Ledger:AnswerFor(ev)))
             line:Show()
@@ -824,6 +877,10 @@ local function build(container, toolbar)
     grid = CreateFrame("Frame", nil, page)
     grid:SetPoint("TOPLEFT", 4, -4)
     grid:SetPoint("BOTTOMRIGHT", -4, 4)
+    -- The month narrows while the side panel is open, so no column hides under it.
+    page.fitGrid = function(open)
+        grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 4)
+    end
     for i, label in ipairs(UI.WEEKDAYS) do
         local head = UI:Text(grid, "GameFontNormalSmall", label)
         head:SetJustifyH("CENTER")
@@ -872,12 +929,10 @@ local function build(container, toolbar)
     end)
     panel.cancelEvent:SetPoint("BOTTOMRIGHT", 0, 0)
 
-    local scroll = CreateFrame("ScrollFrame", nil, c, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
-    scroll:SetPoint("BOTTOMRIGHT", -24, 34)
-    panel.list = CreateFrame("Frame", nil, scroll)
-    panel.list:SetSize(PANEL_WIDTH - 60, 1)
-    scroll:SetScrollChild(panel.list)
+    panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
+    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
+    panel.scroll:SetPoint("BOTTOMRIGHT", -24, 34)
+    panel.list = panel.scroll.content
 
     panel.addTitle = UI:Text(c, "GameFontNormal", "Add")
     panel.addTitle:SetPoint("BOTTOMLEFT", 0, 30)
@@ -885,7 +940,13 @@ local function build(container, toolbar)
     panel.newEvent:SetPoint("BOTTOMLEFT", 0, 0)
     panel.markAway = UI:Button(c, "Mark away", 110, function() awayDialog(view.picked or todayDays()) end)
     panel.markAway:SetPoint("LEFT", panel.newEvent, "RIGHT", 6, 0)
+    local open = panel.Open
+    panel.Open = function(self)
+        page.fitGrid(true)
+        return open(self)
+    end
     panel.onClose = function()
+        page.fitGrid(false)
         view.picked, view.event = nil, nil
         if grid then fillGrid() end
     end

@@ -101,72 +101,171 @@ local function newTeamDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- One line of the raid nights editor: weekday, start, length in hours and the raid's short name.
-local function nightRow(parent, night)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(400, 24)
-    row.wd = night.wd or 3
-    row.day = UI:Button(row, UI.WEEKDAYS[row.wd], 100)
-    row.day:SetPoint("LEFT")
-    row.day:SetScript("OnClick", function(self)
-        local items = {}
-        for i, label in ipairs(UI.WEEKDAYS) do
-            items[#items + 1] = { label, function()
-                row.wd = i
-                self:SetText(label)
-            end, checked = row.wd == i }
-        end
-        UI:Menu(self, items)
-    end)
-    row.start = UI:EditBox(row, nil, 70)
-    row.start:SetPoint("LEFT", row.day, "RIGHT", 10, 0)
-    row.start:SetText(UI.Clock(night.start or 20 * 60))
-    row.len = UI:EditBox(row, nil, 30, true)
-    row.len:SetPoint("LEFT", row.start, "RIGHT", 10, 0)
-    row.len:SetText(tostring(math.floor((night.len or 180) / 60)))
-    row.raid = UI:EditBox(row, nil, 60)
-    row.raid:SetPoint("LEFT", row.len, "RIGHT", 10, 0)
-    row.raid:SetText(night.raid or "")
-    row.remove = CreateFrame("Button", nil, row, "UIPanelCloseButton")
-    row.remove:SetSize(22, 22)
-    row.remove:SetPoint("LEFT", row.raid, "RIGHT", 4, 0)
+-- The raids a night can be set to, by the names the calendar shortens.
+UI.RAIDS = { "Molten Core", "Onyxia's Lair", "Blackwing Lair", "Zul'Gurub", "Ruins of Ahn'Qiraj",
+    "Temple of Ahn'Qiraj", "Naxxramas" }
+
+local function raidChoices()
+    local out = { { "", "Any raid" } }
+    for _, r in ipairs(UI.RAIDS) do out[#out + 1] = { r, r } end
+    return out
+end
+
+-- Start times run every half hour from noon to midnight, which covers every raid night a guild keeps.
+local function startChoices(current)
+    local out, have = {}, false
+    for m = 12 * 60, 23 * 60 + 30, 30 do
+        out[#out + 1] = { m, UI.Clock(m) }
+        if m == current then have = true end
+    end
+    if current and not have then table.insert(out, 1, { current, UI.Clock(current) }) end
+    return out
+end
+
+local function hourChoices()
+    local out = {}
+    for h = 1, 6 do out[#out + 1] = { h * 60, h == 1 and "1 hour" or (h .. " hours") } end
+    return out
+end
+
+-- Raid nights lay out as columns under their own headings: day, start, length and raid, with a remove mark at
+-- the end of each line.
+local NIGHT_COLUMNS = { { "Day", 10, 110 }, { "Starts", 128, 96 }, { "Length", 232, 80 }, { "Raid", 320, 130 } }
+
+local function nightHeader()
+    local head = CreateFrame("Frame")
+    for _, col in ipairs(NIGHT_COLUMNS) do
+        local label = UI:Text(head, "GameFontDisableSmall", col[1])
+        label:SetPoint("LEFT", col[2] + 2, 0)
+    end
+    return head
+end
+
+local function nightRow(night, onRemove)
+    local row = CreateFrame("Frame")
+    row.night = { wd = night.wd or 7, start = night.start or 20 * 60, len = night.len or 180, raid = night.raid or "" }
+    local function weekdays()
+        local out = {}
+        for i, label in ipairs(UI.WEEKDAYS) do out[#out + 1] = { i, label } end
+        return out
+    end
+    local parts = {
+        UI:Dropdown(row, NIGHT_COLUMNS[1][3], weekdays, function(v) row.night.wd = v end),
+        UI:Dropdown(row, NIGHT_COLUMNS[2][3], function() return startChoices(row.night.start) end,
+            function(v) row.night.start = v end),
+        UI:Dropdown(row, NIGHT_COLUMNS[3][3], hourChoices, function(v) row.night.len = v end),
+        UI:Dropdown(row, NIGHT_COLUMNS[4][3], raidChoices, function(v) row.night.raid = v end),
+    }
+    local values = { row.night.wd, row.night.start, row.night.len, row.night.raid }
+    for i, d in ipairs(parts) do
+        d:SetPoint("LEFT", NIGHT_COLUMNS[i][2], 0)
+        d:SetValue(values[i])
+    end
+    -- A length that is not a whole number of hours still shows, as the nearest hour.
+    if not parts[3].text:GetText() or parts[3].text:GetText() == "" then
+        parts[3].text:SetText(math.floor(row.night.len / 60 + 0.5) .. " hours")
+    end
+    local remove = UI:IconButton(row, UI.ICON_NO, 16, "Remove night", onRemove)
+    remove:SetPoint("LEFT", 462, 0)
     return row
 end
 
+local function numberBox(value)
+    local box = UI:EditBox(nil, nil, 40, true)
+    box:SetMaxLetters(2)
+    box:SetText(tostring(value or 0))
+    box:SetJustifyH("CENTER")
+    return box
+end
+
+-- Team settings is a stack of titled panels, each a list of labelled rows: the team itself, its raid nights and
+-- what it asks of its members. The leader alone renames or resizes the team and passes the lead.
 local function settingsDialog(team)
     local isLeader = team.leader == me()
-    local dlg = UI:Dialog("Team settings · " .. team.name, 460, 520)
+    local WIDTH = 520
+    local dlg = UI:Dialog("Team settings · " .. team.name, WIDTH, 400)
     local body = dlg.body
+    local inner = WIDTH - 28
 
-    local name = UI:EditBox(body, "Name", 180)
-    name:SetPoint("TOPLEFT", 6, -18)
+    local teamPanel = UI:Panel(body, "Team", inner)
+    teamPanel:SetPoint("TOPLEFT")
+    local name = UI:EditBox(nil, nil, 200)
+    name:SetMaxLetters(24)
     name:SetText(team.name)
-    local size = UI:EditBox(body, "Size", 40, true)
-    size:SetPoint("LEFT", name, "RIGHT", 20, 0)
-    size:SetText(tostring(team.size))
-    if not isLeader then
-        name:Disable()
-        size:Disable()
+    local sizeValue = team.size
+    local size = UI:Dropdown(nil, 120, function()
+        local out = {}
+        for _, n in ipairs({ 5, 10, 20, 25, 40 }) do out[#out + 1] = { n, n .. " players" } end
+        return out
+    end, function(v) sizeValue = v end)
+    size:SetValue(team.size)
+    if isLeader then
+        teamPanel:AddRow("Name", name)
+        teamPanel:AddRow("Size", size)
+    else
+        teamPanel:AddRow("Name", UI:Text(teamPanel, "GameFontHighlight", team.name))
+        teamPanel:AddRow("Size", UI:Text(teamPanel, "GameFontHighlight", team.size .. " players"))
+    end
+    teamPanel:AddRow("Leader", UI:Text(teamPanel, "GameFontHighlight", UI.MemberName(team.leader)))
+    if isLeader then
+        local officers = {}
+        for key in pairs(team.officers or {}) do officers[#officers + 1] = { key, UI.MemberName(key) } end
+        if #officers > 0 then
+            local pass = UI:Dropdown(nil, 200, function() return officers end, function(key)
+                if add("team.lead", { id = team.id, to = key }) then
+                    UI:CloseDialog()
+                    refresh()
+                end
+            end)
+            pass.text:SetText("Pick a team officer")
+            teamPanel:AddRow("Pass lead", pass, "The new leader is a team officer · the old leader stays one")
+        else
+            teamPanel:AddRow("Pass lead", UI:Text(teamPanel, "GameFontDisable", "Make a team officer first"))
+        end
     end
 
-    local nightsLabel = UI:Text(body, "GameFontNormalSmall", "Raid nights · day · start · hours · raid")
-    nightsLabel:SetPoint("TOPLEFT", name, "BOTTOMLEFT", -4, -16)
+    local nightsPanel = UI:Panel(body, "Raid nights", inner)
+    nightsPanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -8)
     local rows = {}
-    local addButton
+    local addButton = UI:Button(body, "Add night", 100)
+
+    local reqPanel = UI:Panel(body, "Requirements", inner)
+    reqPanel:SetPoint("TOPLEFT", nightsPanel, "BOTTOMLEFT", 0, -8)
+    local tanks, healers, damage = numberBox(team.tanks), numberBox(team.healers), numberBox(team.damage)
+    reqPanel:AddRow("Tanks wanted", tanks)
+    reqPanel:AddRow("Healers wanted", healers)
+    reqPanel:AddRow("Damage wanted", damage)
+    local gear = UI:EditBox(nil, nil, 50, true)
+    gear:SetMaxLetters(3)
+    gear:SetText(tostring(team.minGear or 0))
+    reqPanel:AddRow("Lowest gear", gear, "Lowest gear score · 0 for none")
+    local note = UI:EditBox(nil, nil, 300)
+    note:SetMaxLetters(200)
+    note:SetText(team.note or "")
+    reqPanel:AddRow("Pinned note", note, "Shown at the top of the team")
+
     local function layout()
-        local above = nightsLabel
+        nightsPanel:Reset()
+        if #rows > 0 then nightsPanel:AddFrame(nightHeader(), 16) end
         for _, r in ipairs(rows) do
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == nightsLabel and 4 or 0, -4)
-            above = r
+            nightsPanel:AddFrame(r, 28)
+            r:Show()
         end
+        local foot = CreateFrame("Frame")
+        nightsPanel:AddFrame(foot, 30)
+        addButton:SetParent(foot)
         addButton:ClearAllPoints()
-        addButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == nightsLabel and 4 or 0, -6)
+        addButton:SetPoint("LEFT", 10, 0)
+        addButton:SetShown(#rows < 7)
+        if #rows == 0 then
+            local none = UI:Text(foot, "GameFontDisable", "No raid nights")
+            none:SetPoint("LEFT", addButton, "RIGHT", 12, 0)
+        end
+        dlg:SetHeight(34 + teamPanel:GetHeight() + nightsPanel:GetHeight() + reqPanel:GetHeight() + 16 + 46)
     end
     local function addRow(night)
-        if #rows >= 7 then return end
-        local r = nightRow(body, night)
-        r.remove:SetScript("OnClick", function()
+        local r
+        r = nightRow(night, function()
             for i, x in ipairs(rows) do
                 if x == r then table.remove(rows, i) end
             end
@@ -175,43 +274,19 @@ local function settingsDialog(team)
         end)
         rows[#rows + 1] = r
     end
-    addButton = UI:Button(body, "Add night", 100, function()
-        addRow({})
+    addButton:SetScript("OnClick", function()
+        if #rows < 7 then addRow({}) end
         layout()
     end)
     for _, n in ipairs(team.nights or {}) do addRow(n) end
     layout()
 
-    -- Each target has its own label above its box, spaced wide enough that the labels never run together.
-    local tanks = UI:EditBox(body, "Tanks", 40, true)
-    tanks:SetPoint("TOPLEFT", body, "TOPLEFT", 6, -318)
-    tanks:SetText(tostring(team.tanks or 0))
-    local healers = UI:EditBox(body, "Healers", 40, true)
-    healers:SetPoint("LEFT", tanks, "RIGHT", 40, 0)
-    healers:SetText(tostring(team.healers or 0))
-    local damage = UI:EditBox(body, "Damage", 40, true)
-    damage:SetPoint("LEFT", healers, "RIGHT", 40, 0)
-    damage:SetText(tostring(team.damage or 0))
-    local gear = UI:EditBox(body, "Lowest gear · 0 off", 40, true)
-    gear:SetPoint("LEFT", damage, "RIGHT", 60, 0)
-    gear:SetText(tostring(team.minGear or 0))
-
-    local note = UI:EditBox(body, "Pinned note", 400)
-    note:SetPoint("TOPLEFT", tanks, "BOTTOMLEFT", 0, -26)
-    note:SetMaxLetters(200)
-    note:SetText(team.note or "")
-
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
         local nights = {}
         for _, r in ipairs(rows) do
-            local start = UI.ParseClock(r.start:GetText())
-            local hours = tonumber(r.len:GetText())
-            if not start or not hours or hours < 1 then
-                return UI:DialogError(dlg, "Night time or length unreadable")
-            end
-            local raid = strtrim(r.raid:GetText() or "")
-            nights[#nights + 1] = { wd = r.wd, start = start, len = hours * 60, raid = raid ~= "" and raid or nil }
+            local n = r.night
+            nights[#nights + 1] = { wd = n.wd, start = n.start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
         end
         local data = {
             id = team.id, nights = nights, note = note:GetText() or "",
@@ -219,8 +294,9 @@ local function settingsDialog(team)
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
         }
         if isLeader then
-            data.name = strtrim(name:GetText() or "") ~= "" and strtrim(name:GetText()) or nil
-            data.size = tonumber(size:GetText())
+            local n = strtrim(name:GetText() or "")
+            data.name = n ~= "" and n or nil
+            data.size = sizeValue
         end
         if add("team.set", data) then
             UI:CloseDialog()
@@ -230,40 +306,95 @@ local function settingsDialog(team)
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
-    if isLeader and count(team.officers) > 0 then
-        UI:DialogButton(dlg, "Pass lead", function(self)
-            local items = { { "Pass lead to", nil, title = true } }
-            for key in pairs(team.officers) do
-                items[#items + 1] = { UI.MemberName(key), function()
-                    if add("team.lead", { id = team.id, to = key }) then
-                        UI:CloseDialog()
-                        refresh()
-                    end
-                end }
-            end
-            UI:Menu(self, items)
-        end)
-    end
     if Ledger:IsOfficerKey(me()) then
-        UI:DialogButton(dlg, "Delete", function()
+        local del = UI:Button(body, "Delete team", 110, function()
             if add("team.delete", { id = team.id }) then
                 selectedTeam = nil
                 UI:CloseDialog()
                 refresh()
             end
         end)
+        del:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", 12, 10)
     end
 end
 
+-- Add member picks from the guild's roster: a search box over a list of everyone not yet on the team, online
+-- members first, with class colour, level and rank. Clicking a name picks it and Add puts it on the team.
 local function addMemberDialog(team)
-    local dlg = UI:Dialog("Add member · " .. team.name, 300, 160)
-    local who = UI:EditBox(dlg.body, "Member", 200)
-    who:SetPoint("TOPLEFT", 6, -18)
+    local WIDTH = 380
+    local dlg = UI:Dialog("Add member · " .. team.name, WIDTH, 420)
+    local picked
+    local search = UI:EditBox(dlg.body, nil, WIDTH - 40)
+    search:SetPoint("TOPLEFT", 6, -4)
+    local hint = UI:Text(search, "GameFontDisable", "Search names")
+    hint:SetPoint("LEFT", 2, 0)
+
+    local scroll = UI:Scroll(dlg.body, WIDTH - 54)
+    scroll:SetPoint("TOPLEFT", 0, -32)
+    scroll:SetPoint("BOTTOMRIGHT", -24, 4)
+    local rows = {}
+
+    local function row(i)
+        if rows[i] then return rows[i] end
+        local r = CreateFrame("Button", nil, scroll.content)
+        r:SetHeight(20)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * 20)
+        r:SetPoint("RIGHT")
+        if i % 2 == 0 then
+            local stripe = r:CreateTexture(nil, "BACKGROUND")
+            stripe:SetAllPoints()
+            stripe:SetColorTexture(1, 1, 1, 0.03)
+        end
+        r.sel = r:CreateTexture(nil, "BORDER")
+        r.sel:SetAllPoints()
+        r.sel:SetColorTexture(1, 0.82, 0, 0.18)
+        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+        r.name = UI:Text(r, "GameFontHighlight")
+        r.name:SetPoint("LEFT", 6, 0)
+        r.info = UI:Text(r, "GameFontDisableSmall")
+        r.info:SetPoint("RIGHT", -6, 0)
+        rows[i] = r
+        return r
+    end
+
+    local fill
+    fill = function()
+        local text = string.lower(strtrim(search:GetText() or ""))
+        hint:SetShown(text == "")
+        local found = {}
+        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+            local on = team.members and team.members[m.key]
+            if not on and (text == "" or string.lower(m.name or ""):find(text, 1, true)) then found[#found + 1] = m end
+        end
+        table.sort(found, function(x, y)
+            if x.online ~= y.online then return x.online end
+            return (x.name or "") < (y.name or "")
+        end)
+        for i, m in ipairs(found) do
+            local r = row(i)
+            r.name:SetText(m.name)
+            r.name:SetTextColor(UI.ClassColor(m.key))
+            r.name:SetAlpha(m.online and 1 or 0.6)
+            r.info:SetText((m.level and ("Level " .. m.level) or "") .. (m.rank and (" · " .. m.rank) or ""))
+            r.sel:SetShown(picked == m.key)
+            r:SetScript("OnClick", function()
+                picked = m.key
+                fill()
+            end)
+            r:Show()
+        end
+        for i = #found + 1, #rows do rows[i]:Hide() end
+        scroll:Fit(#found * 20)
+    end
+    search:HookScript("OnTextChanged", fill)
+    fill()
+
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Add", function()
-        local key = UI.FindMember(who:GetText())
-        if not key then return UI:DialogError(dlg, "No such member") end
-        if add("team.member", { id = team.id, m = key, op = "add" }) then
+        if not picked then return UI:DialogError(dlg, "Pick a member") end
+        if add("team.member", { id = team.id, m = picked, op = "add" }) then
             UI:CloseDialog()
             refresh()
         else
@@ -413,10 +544,11 @@ end
 local function logRow(i)
     local row = logRows[i]
     if row then return row end
+    -- A log line wraps onto a second line when it is long, so names are never cut off.
     row = UI:Text(detail.log, "GameFontHighlightSmall")
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * 14)
+    if i == 1 then row:SetPoint("TOPLEFT") else row:SetPoint("TOPLEFT", logRows[i - 1], "BOTTOMLEFT", 0, -4) end
     row:SetPoint("RIGHT")
-    row:SetWordWrap(false)
+    row:SetWordWrap(true)
     logRows[i] = row
     return row
 end
