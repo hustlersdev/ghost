@@ -244,10 +244,11 @@ func (a *App) writeInbox(b *export.Block) error {
 	for author, s := range a.State.Sum[b.Key] {
 		sum[author] = s
 	}
+	// Only posts for events the addon still shows go back, which keeps the inbox under the addon's limit of 500.
 	posts := map[string]any{}
-	for key, p := range a.State.Posts[b.Key] {
-		if len(key) > 3 && key[:3] == "ev:" && p.Msg != "" {
-			posts[key[3:]] = p.Msg
+	for _, e := range b.Events {
+		if p := a.State.Posts[b.Key]["ev:"+e.ID]; p.Msg != "" && len(posts) < 500 {
+			posts[e.ID] = p.Msg
 		}
 	}
 	inbox := map[string]any{
