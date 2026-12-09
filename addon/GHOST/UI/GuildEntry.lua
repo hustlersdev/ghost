@@ -135,6 +135,16 @@ local function buildTab()
     end)
     tab:SetScript("OnLeave", GameTooltip_Hide)
     frame:HookScript("OnShow", refreshTab)
+    -- The game shows some side tabs only after its own update has run, so GHOST's tab moves whenever one of
+    -- them appears or goes, and once more on the next frame after the window opens.
+    for _, name in ipairs(SIDE_TABS) do
+        local side = frame[name]
+        if side then
+            side:HookScript("OnShow", refreshTab)
+            side:HookScript("OnHide", refreshTab)
+        end
+    end
+    frame:HookScript("OnShow", function() C_Timer.After(0, refreshTab) end)
     if frame.OnClubSelected then hooksecurefunc(frame, "OnClubSelected", refreshTab) end
     if frame.SetDisplayMode then hooksecurefunc(frame, "SetDisplayMode", refreshTab) end
     refreshTab()
