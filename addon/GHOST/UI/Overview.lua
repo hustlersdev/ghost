@@ -5,7 +5,12 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local LINE_HEIGHT = 18
+local LINE_HEIGHT = 24
+local LEFT_WIDTH = 400
+-- The two lists are tables, as the design draws them: each column a label and a width, and 0 for the one that
+-- takes what is left.
+local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
+local ACTIVITY = { { "Date", 58 }, { "Kind", 76 }, { "What", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
 local ACTIVITY_DAYS = 30
 local ACTIVITY_MAX = 60
@@ -76,7 +81,19 @@ end
 -- Lines in the right column
 ------------------------------------------------------------------------------------------------------------
 
-local function lineButton(list, i)
+local function widths(cols, total)
+    local fixed = 0
+    for _, c in ipairs(cols) do fixed = fixed + c[2] end
+    local out, x = {}, 6
+    for i, c in ipairs(cols) do
+        local w = c[2] > 0 and c[2] or math.max(60, total - fixed - 12)
+        out[i] = { x, w }
+        x = x + w
+    end
+    return out
+end
+
+local function lineButton(list, i, cols)
     list.lines = list.lines or {}
     local line = list.lines[i]
     if line then return line end
@@ -84,20 +101,21 @@ local function lineButton(list, i)
     line:SetHeight(LINE_HEIGHT)
     line:SetPoint("TOPLEFT", 0, -(i - 1) * LINE_HEIGHT)
     line:SetPoint("RIGHT")
+    line.stripe = line:CreateTexture(nil, "BACKGROUND")
+    line.stripe:SetAllPoints()
+    line.stripe:SetColorTexture(1, 1, 1, 0.03)
+    line.stripe:SetShown(i % 2 == 0)
     local hover = line:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetTexture(HOVER)
     hover:SetBlendMode("ADD")
-    line.when = UI:Text(line, "GameFontNormalSmall")
-    line.when:SetPoint("LEFT", 4, 0)
-    line.when:SetWidth(118)
-    line.what = UI:Text(line, "GameFontHighlightSmall")
-    line.what:SetPoint("LEFT", line.when, "RIGHT", 6, 0)
-    line.what:SetPoint("RIGHT", -96, 0)
-    line.what:SetWordWrap(false)
-    line.state = UI:Text(line, "GameFontHighlightSmall")
-    line.state:SetPoint("RIGHT", -6, 0)
-    line.state:SetJustifyH("RIGHT")
+    line.cells = {}
+    for n in ipairs(cols) do
+        local fs = UI:Text(line, "GameFontHighlight")
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        line.cells[n] = fs
+    end
     line:SetScript("OnEnter", function(self)
         if not self.tip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -111,16 +129,29 @@ local function lineButton(list, i)
     return line
 end
 
-local function showList(scroll, rows, empty)
+local function placeCells(cells, w)
+    for n, fs in ipairs(cells) do
+        fs:ClearAllPoints()
+        fs:SetPoint("LEFT", w[n][1], 0)
+        fs:SetWidth(w[n][2] - 8)
+    end
+end
+
+local function showList(s, rows, empty)
+    local scroll, cols = s.scroll, s.cols
     local list = scroll.content
-    list:SetWidth(math.max(1, scroll:GetWidth() - 4))
+    local width = math.max(1, scroll:GetWidth() - 4)
+    list:SetWidth(width)
+    local w = widths(cols, width)
+    placeCells(s.heads, w)
     for i, row in ipairs(rows) do
-        local line = lineButton(list, i)
-        line.when:SetText(row.when)
-        line.what:SetText(row.what)
-        line.state:SetText(row.state or "")
-        local c = row.color or { 1, 1, 1 }
-        line.state:SetTextColor(c[1], c[2], c[3])
+        local line = lineButton(list, i, cols)
+        placeCells(line.cells, w)
+        for n, fs in ipairs(line.cells) do
+            fs:SetText(row.cells[n] or "")
+            local c = row.colors and row.colors[n] or (n == 1 and { 0.75, 0.72, 0.66 }) or { 1, 1, 1 }
+            fs:SetTextColor(c[1], c[2], c[3])
+        end
         line.tip = row.tip
         line:SetScript("OnClick", row.click)
         line:Show()
@@ -143,11 +174,11 @@ local function comingRows()
             local team = ev.team and L:State().teams[ev.team]
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local ans = L:AnswerFor(ev)
+            local state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
             rows[#rows + 1] = {
-                when = dayText(days) .. " · " .. UI.Clock((ev.at % L.DAY) / 60),
-                what = name .. (team and (" · " .. team.name) or ""),
-                state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or (ev.team and "" or "Open"),
-                color = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 },
+                cells = { dayText(days), UI.Clock((ev.at % L.DAY) / 60), name, team and team.name or "Guild-wide",
+                    state },
+                colors = { [5] = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 } },
                 tip = { name, team and team.name or "Whole guild" },
                 click = function() if UI.OpenEvent then UI:OpenEvent(ev) end end,
             }
@@ -165,9 +196,11 @@ local function activityRows()
     if ns.Roster then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
-                items[#items + 1] = { at = m.leftAt, what = (m.name or m.key) .. " left", key = m.key }
+                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. " · left",
+                    key = m.key }
             elseif m.joinedAt and m.joinedAt >= since then
-                items[#items + 1] = { at = m.joinedAt, what = (m.name or m.key) .. " joined", key = m.key }
+                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. " · joined",
+                    key = m.key }
             end
         end
     end
@@ -180,7 +213,10 @@ local function activityRows()
             local name = (ev and ev.name) or (team and (team.name .. " raid night")) or "Raid night"
             local count = 0
             for _ in pairs(run.seen or {}) do count = count + 1 end
-            items[#items + 1] = { at = run.start, what = name .. " held", state = count > 0 and (count .. " seen") }
+            items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
+                what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
+                    (count > 0 and (" · " .. count .. " present") or " · held") }
+            if not ev and not team then items[#items].what = name .. " held" end
         end
     end
     for _, item in ipairs(ns.Loot and ns.Loot.Recent and ns.Loot:Recent(since) or {}) do items[#items + 1] = item end
@@ -188,8 +224,8 @@ local function activityRows()
     local rows = {}
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
-        rows[i] = { when = shortDate(item.at), what = item.what, state = item.state, color = { 0.6, 0.6, 0.6 },
-            click = item.click }
+        rows[i] = { cells = { shortDate(item.at), item.kind or "Loot", item.what, item.team or "" },
+            colors = { [2] = { 0.6, 0.6, 0.6 }, [4] = { 0.85, 0.85, 0.85 } }, click = item.click }
     end
     return rows
 end
@@ -262,6 +298,12 @@ refresh = function()
     end
 
     fillTexts()
+    local online = 0
+    for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+        if m.online then online = online + 1 end
+    end
+    page.subtitle:SetText(((GetGuildInfo and GetGuildInfo("player")) or "") .. " |cff999999·|r " .. online ..
+        " online")
     -- The message section is as tall as its wrapped text, and the information takes the rest of the column. A
     -- hidden line in the same font and width measures the text.
     local measure = page.motd.measure
@@ -287,43 +329,49 @@ refresh = function()
     page.comingGrip:SetPoint("RIGHT", page.coming, "RIGHT")
     page.comingGrip:SetShown(both)
 
-    local coming = page.filter(comingRows())
+    local coming = comingRows()
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
-    showList(page.coming.scroll, coming, "Nothing planned")
-    showList(page.activity.scroll, page.filter(activityRows()), "Nothing recent")
+    showList(page.coming, coming, "Nothing planned")
+    showList(page.activity, activityRows(), "Nothing recent")
     local w = page.info.scroll:GetWidth() - 4
     page.info.box:SetWidth(math.max(1, w))
     page.info.scroll:Fit(math.max(page.info.scroll:GetHeight() or 0, (page.info.box:GetHeight() or 0)))
 end
 
-local function scrollSection(s)
+local function scrollSection(s, cols)
     s.scroll = UI:Scroll(s.body, 300)
-    s.scroll:SetPoint("TOPLEFT")
+    s.scroll:SetPoint("TOPLEFT", 0, cols and -24 or 0)
     s.scroll:SetPoint("BOTTOMRIGHT", -24, 0)
+    if cols then
+        s.cols = cols
+        s.head = CreateFrame("Frame", nil, s.body)
+        s.head:SetPoint("TOPLEFT")
+        s.head:SetPoint("RIGHT", -24, 0)
+        s.head:SetHeight(20)
+        local bg = s.head:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        UI.Paint(bg, "th")
+        s.heads = {}
+        for n, c in ipairs(cols) do
+            s.heads[n] = UI:Text(s.head, "GameFontHighlightSmall", c[1])
+            s.heads[n]:SetJustifyH("LEFT")
+        end
+    end
     s.scroll.empty = UI:Text(s.body, "GameFontDisable")
     s.scroll.empty:SetPoint("TOPLEFT", 6, -4)
 end
 
 local function build(container)
     page = container
-    page.query = ""
-    page.filter = function(rows)
-        if page.query == "" then return rows end
-        local out = {}
-        for _, r in ipairs(rows) do
-            if ((r.what or "") .. " " .. (r.when or "")):lower():find(page.query, 1, true) then out[#out + 1] = r end
-        end
-        return out
-    end
-    page.search = UI:CreateSearchBox(page, "Search events and activity", function(text)
-        page.query = text
-        refresh()
-    end)
+    -- The toolbar names the guild and how many are online, as the design's header line does.
+    page.subtitle = UI:Text(page.toolbar, "GameFontHighlight")
+    page.subtitle:SetPoint("LEFT", 10, 0)
     page.left = CreateFrame("Frame", nil, page)
     page.left:SetPoint("TOPLEFT", 6, -6)
-    page.left:SetPoint("BOTTOMRIGHT", page, "BOTTOM", -6, 6)
+    page.left:SetPoint("BOTTOM", 0, 6)
+    page.left:SetWidth(LEFT_WIDTH)
     page.right = CreateFrame("Frame", nil, page)
-    page.right:SetPoint("TOPLEFT", page, "TOP", 6, -6)
+    page.right:SetPoint("TOPLEFT", page.left, "TOPRIGHT", 10, 0)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day", "overview.motd")
@@ -358,15 +406,17 @@ local function build(container)
     page.recruit = section(page.left, "Recruiting", "overview.recruit")
     page.recruit.text = UI:Text(page.recruit.body, "GameFontHighlight")
     page.recruit.text:SetPoint("TOPLEFT", 6, -2)
-    page.recruit.text:SetPoint("RIGHT", -70, 0)
+    page.recruit.text:SetPoint("RIGHT", -6, 0)
     page.recruit.text:SetJustifyH("LEFT")
     page.recruit.text:SetSpacing(3)
-    page.recruit.edit = UI:Button(page.recruit.body, "Edit", 60, function() UI:ShowOfficersTab("recruit") end)
-    page.recruit.edit:SetPoint("TOPRIGHT", -2, 0)
+    page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
+    page.recruit.edit:SetHeight(18)
+    page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
-    page.coming = section(page.right, "Coming up", "overview.coming")
-    scrollSection(page.coming)
+    page.coming = section(page.right, "Upcoming", "overview.coming")
+    scrollSection(page.coming, UPCOMING)
     page.activity = section(page.right, "Recent activity", "overview.activity")
+    page.activity.bar.right:SetText("|cff999999Joins · loot · raids|r")
     page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
         if v ~= UI.Size("overview.coming") then
             UI.Size("overview.coming", v)
@@ -377,7 +427,7 @@ local function build(container)
         refresh()
     end)
     ns.RegisterCallback(page, "LAYOUT_RESET", function() refresh() end)
-    scrollSection(page.activity)
+    scrollSection(page.activity, ACTIVITY)
 
     -- A player in no guild sees the design's two columns of panels: what GHOST does once a guild runs it, their
     -- own listing and the guilds recruiting on the left, and any guild run they are in and the games on the right.
