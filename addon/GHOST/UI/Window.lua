@@ -251,45 +251,72 @@ end
 
 -- When the guild has an emblem set at a tabard vendor, the portrait shows it over the GHOST icon, drawn with the
 -- game's own tabard textures and cut round like the portrait. A guild without one keeps the icon.
+-- GuildColour reads one colour from GetGuildLogoInfo's results, which may come as a colour object, a table of
+-- r, g and b, or three numbers on a 0 to 255 or a 0 to 1 scale. It returns the colour and the next unread result.
+local function guildColour(results, i)
+    local v = results[i]
+    if type(v) == "table" then
+        if v.GetRGB then return { v:GetRGB() }, i + 1 end
+        return { v.r or v[1] or 0, v.g or v[2] or 0, v.b or v[3] or 0 }, i + 1
+    end
+    if type(v) ~= "number" then return nil, i end
+    local c = { results[i], results[i + 1] or 0, results[i + 2] or 0 }
+    if c[1] > 1 or c[2] > 1 or c[3] > 1 then c = { c[1] / 255, c[2] / 255, c[3] / 255 } end
+    return c, i + 3
+end
+
+-- The portrait shows the guild's badge: a disc in the guild's border colour, the background colour inside it, and
+-- the emblem on top. Forever's tabard function draws only the emblem, leaving its background and border without a
+-- texture, so GHOST paints those two itself from the guild's logo colours.
 local function showEmblem()
     local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
     local portrait = container and container.portrait or frame.portrait
     if type(portrait) ~= "table" or not portrait.GetObjectType then return end
-    if not (SetSmallGuildTabardTextures or SetLargeGuildTabardTextures) then return end
+    local setTabard = SetLargeGuildTabardTextures or SetSmallGuildTabardTextures
+    if not setTabard then return end
     if not frame.emblem then
         local holder = CreateFrame("Frame", nil, portrait:GetParent())
         holder:SetAllPoints(portrait)
         holder:SetFrameLevel((portrait:GetParent():GetFrameLevel() or 0) + 1)
-        local mask = holder:CreateMaskTexture()
-        mask:SetAllPoints()
-        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
-            "CLAMPTOBLACKADDITIVE")
-        frame.emblem = { holder = holder }
-        for i, part in ipairs({ "bg", "emblem", "border" }) do
-            local tex = holder:CreateTexture(nil, "ARTWORK", nil, i)
+        local function disc(inset, sublevel)
+            local mask = holder:CreateMaskTexture()
+            mask:SetPoint("TOPLEFT", inset, -inset)
+            mask:SetPoint("BOTTOMRIGHT", -inset, inset)
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
+                "CLAMPTOBLACKADDITIVE")
+            local tex = holder:CreateTexture(nil, "ARTWORK", nil, sublevel)
+            tex:SetAllPoints(mask)
             tex:AddMaskTexture(mask)
-            if part == "emblem" then
-                -- The emblem sits centred at about three quarters of the disc, the way the game's guild icons
-                -- frame it.
-                tex:SetPoint("CENTER")
-                tex:SetSize(portrait:GetWidth() * 0.72, portrait:GetHeight() * 0.72)
-            else
-                tex:SetAllPoints()
-            end
-            frame.emblem[part] = tex
+            return tex
         end
+        local size = math.min(portrait:GetWidth(), portrait:GetHeight())
+        local emblem = holder:CreateTexture(nil, "ARTWORK", nil, 3)
+        emblem:SetPoint("CENTER")
+        emblem:SetSize(size * 0.62, size * 0.62)
+        frame.emblem = {
+            holder = holder, border = disc(0, 1), bg = disc(3, 2), emblem = emblem,
+            -- The tabard function also writes a background and a border, which GHOST draws itself instead.
+            spareBg = holder:CreateTexture(nil, "BACKGROUND"), spareBorder = holder:CreateTexture(nil, "BACKGROUND"),
+        }
+        frame.emblem.spareBg:Hide()
+        frame.emblem.spareBorder:Hide()
     end
     local e = frame.emblem
     local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
-    -- The emblem replaces the icon rather than sitting on it, and its backdrop is the tabard's colour, or a dark
-    -- disc when the game leaves the background unset.
     if designed and designed ~= 0 then
-        e.bg:SetColorTexture(0.08, 0.07, 0.06, 1)
-        -- The small set is the one the game draws square guild icons with; the large set is cut for the tabard's
-        -- shape and left the emblem high and clipped.
-        local set = SetSmallGuildTabardTextures or SetLargeGuildTabardTextures
-        set("player", e.emblem, e.bg, e.border)
-        e.border:Hide()
+        setTabard("player", e.emblem, e.spareBg, e.spareBorder)
+        local bg, border = { 0.14, 0.14, 0.14 }, { 0.06, 0.08, 0.08 }
+        if GetGuildLogoInfo then
+            local results = { GetGuildLogoInfo() }
+            local i = 1
+            while i <= #results and type(results[i]) ~= "table" and type(results[i]) ~= "number" do i = i + 1 end
+            local c1, c2
+            c1, i = guildColour(results, i)
+            c2 = guildColour(results, i)
+            bg, border = c1 or bg, c2 or border
+        end
+        e.bg:SetColorTexture(bg[1], bg[2], bg[3], 1)
+        e.border:SetColorTexture(border[1], border[2], border[3], 1)
         e.holder:Show()
         portrait:SetAlpha(0)
     else
