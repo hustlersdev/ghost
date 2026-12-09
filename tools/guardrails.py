@@ -4,6 +4,7 @@ checked is never left to memory.
 
     python tools/guardrails.py            check what git would commit (the index)
     python tools/guardrails.py --list     list the checks
+    python tools/guardrails.py --style-baseline   print the style counts, for tools/style_baseline.json
 
 CI runs it on every pull request and push to main, tests/run.ps1 runs it with luacheck and busted, and the
 pre-commit hook in tools/hooks runs it before each commit (git config core.hooksPath tools/hooks).
@@ -281,8 +282,61 @@ def check_actions_pinned(repo):
     return out
 
 
+# The style module owns colours, fonts and borders: pages take them from UI.TEXT, UI.Hex, UI.Tint, UI.Palette,
+# UI.Paint, UI.Accent and UI.Good, Bad and Mid. Older pages still hold numbers of their own, counted per file in
+# tools/style_baseline.json; a file may hold fewer, never more. Lower the baseline with --style-baseline as pages
+# move over.
+STYLE_MODULE = {ADDON + "UI/Window.lua", ADDON + "UI/Widgets.lua"}
+STYLE_BASELINE = "tools/style_baseline.json"
+COLOUR_CALL = re.compile(r"\b(SetTextColor|SetColorTexture|SetVertexColor|SetShadowColor|SetBackdropColor|"
+                         r"SetBackdropBorderColor|Gradient)\s*\(([^)]*)")
+NUMBER = re.compile(r"(?<![\[\w.])\d*\.?\d+(?![\w\]])")
+COLOUR_CODE = re.compile(r"\|c[fF]{2}[0-9a-fA-F]{6}")
+FONT_FILE = re.compile(r"(Fonts\\|\.ttf$|\.otf$)", re.IGNORECASE)
+
+
+def style_counts(repo):
+    """Counts, per page file, the lines that set a colour, font or border of their own."""
+    counts = {}
+    for p in addon_lua(repo):
+        if p in STYLE_MODULE:
+            continue
+        c = {"colour": 0, "font": 0, "border": 0}
+        for _, code, strings, whole in lua_lines(repo.text(p) or ""):
+            if allowed(whole, "style"):
+                continue
+            if any(NUMBER.search(m.group(2)) for m in COLOUR_CALL.finditer(code)) or \
+                    any(COLOUR_CODE.search(x) for x in strings):
+                c["colour"] += 1
+            if re.search(r"\bSetFont\s*\(", code) or any(FONT_FILE.search(x) for x in strings):
+                c["font"] += 1
+            if re.search(r"\bSetBackdrop\s*\(", code) or any("BackdropTemplate" in x for x in strings):
+                c["border"] += 1
+        counts[p] = {k: v for k, v in c.items() if v}
+    return {p: c for p, c in counts.items() if c}
+
+
+def check_style(repo):
+    """Pages take colours, fonts and borders from the style module; no page gains numbers of its own."""
+    import json
+    raw = repo.text(STYLE_BASELINE)
+    try:
+        base = json.loads(raw) if raw else {}
+    except ValueError:
+        return [f"{STYLE_BASELINE}: not valid JSON"]
+    out = []
+    hint = {"colour": "UI.TEXT / UI.Hex / UI.Tint, UI.Palette, UI.Paint, UI.Good / Bad / Mid",
+            "font": "the fonts UI:ApplyFonts sets", "border": "UI.Card and the window's own border"}
+    for p, c in sorted(style_counts(repo).items()):
+        for kind, n in c.items():
+            allowed_n = base.get(p, {}).get(kind, 0)
+            if n > allowed_n:
+                out.append(f"{p}: {n} lines set a {kind} of their own, {allowed_n} allowed; use {hint[kind]}")
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_actions_pinned]
+          check_events, check_wording, check_actions_pinned, check_style]
 
 
 def run(repo):
@@ -293,6 +347,10 @@ def run(repo):
 
 
 def main(argv):
+    if "--style-baseline" in argv:
+        import json
+        print(json.dumps(style_counts(Repo()), indent=2, sort_keys=True))
+        return 0
     if "--list" in argv:
         for check in CHECKS:
             print(f"{check.__name__[6:]:16} {check.__doc__.split(chr(10))[0]}")

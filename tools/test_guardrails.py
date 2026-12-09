@@ -137,6 +137,38 @@ class Wording(unittest.TestCase):
         self.assertEqual([], self.lua('local t = "a \\" you" -- guardrails-allow: wording by Owner: game text\n'))
 
 
+class Style(unittest.TestCase):
+    PAGE = "addon/GHOST/UI/Thing.lua"
+
+    def check(self, code, baseline=None):
+        files = {self.PAGE: code}
+        if baseline is not None:
+            files["tools/style_baseline.json"] = baseline
+        return g.check_style(repo(files))
+
+    def test_a_page_may_not_set_colours_fonts_or_borders_of_its_own(self):
+        self.assertTrue(self.check("fs:SetTextColor(0.6, 0.6, 0.6)\n"))
+        self.assertTrue(self.check('local t = "|cff808080Offline|r"\n'))
+        self.assertTrue(self.check("tex:SetColorTexture(0, 0, 0, 0.4)\n"))
+        self.assertTrue(self.check('fs:SetFont("Fonts\\\\ARIALN.TTF", 12)\n'))
+        self.assertTrue(self.check('local f = CreateFrame("Frame", nil, p, "BackdropTemplate")\n'))
+
+    def test_colours_from_the_style_module_pass(self):
+        self.assertEqual([], self.check('UI.Tint(fs, "dim")\nfs:SetTextColor(c[1], c[2], c[3])\n'
+                                        'local t = UI.Hex("muted") .. "Offline|r"\n'))
+
+    def test_the_style_module_itself_passes(self):
+        self.assertEqual([], g.check_style(repo({"addon/GHOST/UI/Widgets.lua": "fs:SetTextColor(1, 1, 1)\n"})))
+
+    def test_the_baseline_allows_old_lines_but_not_new_ones(self):
+        base = '{"addon/GHOST/UI/Thing.lua": {"colour": 1}}'
+        self.assertEqual([], self.check("fs:SetTextColor(1, 1, 1)\n", base))
+        self.assertTrue(self.check("fs:SetTextColor(1, 1, 1)\nfs:SetTextColor(1, 0, 0)\n", base))
+
+    def test_an_approved_exception_passes(self):
+        self.assertEqual([], self.check("fs:SetTextColor(1, 0, 0) -- guardrails-allow: style by Owner: game red\n"))
+
+
 class ActionsPinned(unittest.TestCase):
     def wf(self, uses):
         return g.check_actions_pinned(repo({".github/workflows/ci.yml": f"steps:\n      - uses: {uses}\n"}))

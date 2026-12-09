@@ -1,0 +1,58 @@
+{
+  "addon/GHOST/Core.lua": {
+    "colour": 1
+  },
+  "addon/GHOST/UI/Bank.lua": {
+    "colour": 10
+  },
+  "addon/GHOST/UI/Calendar.lua": {
+    "colour": 15
+  },
+  "addon/GHOST/UI/Crafting.lua": {
+    "colour": 10
+  },
+  "addon/GHOST/UI/Floaters.lua": {
+    "colour": 2
+  },
+  "addon/GHOST/UI/Games.lua": {
+    "colour": 19
+  },
+  "addon/GHOST/UI/Layers.lua": {
+    "colour": 10
+  },
+  "addon/GHOST/UI/Loot.lua": {
+    "colour": 5
+  },
+  "addon/GHOST/UI/Officers.lua": {
+    "colour": 20
+  },
+  "addon/GHOST/UI/Overview.lua": {
+    "colour": 14,
+    "font": 1
+  },
+  "addon/GHOST/UI/Recruiting.lua": {
+    "colour": 11
+  },
+  "addon/GHOST/UI/RollWindow.lua": {
+    "colour": 5
+  },
+  "addon/GHOST/UI/Roster.lua": {
+    "colour": 20
+  },
+  "addon/GHOST/UI/Scratchpad.lua": {
+    "colour": 15,
+    "font": 1
+  },
+  "addon/GHOST/UI/ScreenWidgets.lua": {
+    "colour": 12
+  },
+  "addon/GHOST/UI/Settings.lua": {
+    "colour": 16
+  },
+  "addon/GHOST/UI/Setup.lua": {
+    "colour": 2
+  },
+  "addon/GHOST/UI/Teams.lua": {
+    "colour": 29
+  }
+}

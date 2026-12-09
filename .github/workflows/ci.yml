@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub-hosted on purpose: the repository is public, so hosted minutes cost nothing, and a self-hosted runner
+  # would run code from any fork's pull request on the machine it lives on.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
