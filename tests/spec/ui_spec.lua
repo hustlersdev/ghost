@@ -110,6 +110,24 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens Recommend Invite and grows it for the professions", function()
+        local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("overview")
+        c.ns.UI:RecommendDialog()
+        local dlg = c.env.GHOSTDialog
+        local short = dlg:GetHeight()
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.frameType == "CheckButton" and f.scripts and f.scripts.OnClick then
+                f:SetChecked(true)
+                f.scripts.OnClick(f, "LeftButton")
+                break
+            end
+        end
+        assert.is_true(dlg:GetHeight() > short)
+        assert.are.same({}, c.errors)
+    end)
+
     it("lets a player in no guild list themselves and see guilds recruiting", function()
         local world = helpers.world()
         local solo = helpers.client({ name = "Solo", noGuild = true, skipUI = false, allowMissing = true }, world)

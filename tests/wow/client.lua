@@ -266,6 +266,8 @@ function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetFrameLevel(level) self.level = level end
 function Frame:SetSize(w, h) self.width, self.height = w, h end
 function Frame:SetWidth(w) self.width = w end
+function Frame:SetChecked(v) self.checked = v and true or false end
+function Frame:GetChecked() return self.checked == true end
 function Frame:SetHeight(h) self.height = h end
 function Frame:GetWidth() return self.width or 0 end
 function Frame:GetHeight() return self.height or 0 end

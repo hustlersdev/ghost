@@ -199,12 +199,13 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- Each text shows as plain text, and for an officer the text is a box to type into: Enter saves, Escape puts the
--- guild's text back, and Shift+Enter starts a new line in the information.
+-- guild's text back, and Shift+Enter starts a new line in the information. The message of the day is one line in
+-- the game, but its box wraps so the whole message shows, and Enter there always saves.
 local function textBox(parent, multi, onSave)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetFontObject("GameFontHighlight")
     box:SetAutoFocus(false)
-    box:SetMultiLine(multi)
+    box:SetMultiLine(true)
     box:SetTextInsets(6, 6, 4, 4)
     box:SetMaxLetters(multi and 500 or 128)
     local bg = box:CreateTexture(nil, "BACKGROUND")
@@ -222,7 +223,9 @@ local function textBox(parent, multi, onSave)
             self:Insert("\n")
             return
         end
-        onSave(self:GetText() or "")
+        local text = self:GetText() or ""
+        if not multi then text = text:gsub("\n", " ") end
+        onSave(text)
         self:ClearFocus()
     end)
     return box
@@ -282,8 +285,12 @@ refresh = function()
     end
 
     fillTexts()
-    -- The message section is as tall as its text, and the information takes the rest of the column.
-    local motdHeight = math.max(24, math.min(120, (page.motd.box:GetNumLines() or 1) * 14 + 12))
+    -- The message section is as tall as its wrapped text, and the information takes the rest of the column. A
+    -- hidden line in the same font and width measures the text.
+    local measure = page.motd.measure
+    measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 14))
+    measure:SetText(page.motd.box:GetText() or "")
+    local motdHeight = math.max(24, math.min(160, (measure:GetStringHeight() or 14) + 12))
     page.motd.box:SetHeight(motdHeight)
     page.recruit.text:SetText(UI.RecruitingText())
     page.recruit.edit:SetShown(ns.Ledger:IsOfficerKey(ns:PlayerKey()))
@@ -348,6 +355,10 @@ local function build(container)
     end)
     page.motd.box:SetPoint("TOPLEFT")
     page.motd.box:SetPoint("RIGHT")
+    page.motd.measure = UI:Text(page.motd.body, "GameFontHighlight")
+    page.motd.measure:SetJustifyH("LEFT")
+    page.motd.measure:SetWordWrap(true)
+    page.motd.measure:SetAlpha(0)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 

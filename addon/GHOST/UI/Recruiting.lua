@@ -218,46 +218,58 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 function UI:RecommendDialog()
-    local dlg = UI:Dialog("Recommend Invite", 460, 330)
+    local dlg = UI:Dialog("Recommend Invite", 360, 300)
     local body = dlg.body
-    local first = UI:EditBox(body, "First name", 150)
-    first:SetPoint("TOPLEFT", 4, -18)
-    local last = UI:EditBox(body, "Last name", 150)
-    last:SetPoint("LEFT", first, "RIGHT", 16, 0)
     local pick = { class = nil, spec = nil, p1 = "N/A", p2 = "N/A" }
+
+    -- The character: each answer on its own row, its name on the left and the box or list lined up on the right.
+    local who = UI:Panel(body, "Character", 332)
+    who:SetPoint("TOPLEFT")
+    local first = UI:EditBox(nil, nil, 150)
+    who:AddRow("First name", first, "Required")
+    local last = UI:EditBox(nil, nil, 150)
+    who:AddRow("Last name", last, "Required")
     local spec
-    local class = UI:Dropdown(body, 150, function()
+    local class = UI:Dropdown(nil, 156, function()
         local out = {}
         for _, c in ipairs(CLASS_ORDER) do out[#out + 1] = { c, className(c) } end
         return out
     end, function(v)
         pick.class, pick.spec = v, nil
         spec:SetValue(nil)
-        spec.text:SetText("Main spec")
+        spec.text:SetText("|cff777777Pick a class first|r")
+        local firstSpec = (UI.CLASS_SPECS[v] or {})[1]
+        if firstSpec then
+            pick.spec = firstSpec
+            spec:SetValue(firstSpec)
+        end
     end)
-    class:SetPoint("TOPLEFT", first, "BOTTOMLEFT", 0, -26)
-    class.text:SetText("Class")
-    spec = UI:Dropdown(body, 150, function()
+    class.text:SetText("|cff777777Pick|r")
+    who:AddRow("Class", class)
+    spec = UI:Dropdown(nil, 156, function()
         local out = {}
-        for _, s in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { s, s } end
+        for _, sp in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { sp, sp } end
         return out
     end, function(v) pick.spec = v end)
-    spec:SetPoint("LEFT", class, "RIGHT", 16, 0)
-    spec.text:SetText("Main spec")
-    local level = UI:EditBox(body, "Level", 50, true)
-    level:SetPoint("TOPLEFT", class, "BOTTOMLEFT", 0, -26)
+    spec.text:SetText("|cff777777Pick a class first|r")
+    who:AddRow("Main spec", spec)
+    local level = UI:EditBox(nil, nil, 40, true)
+    level:SetMaxLetters(2)
+    who:AddRow("Level", level, "1 to 60")
 
+    -- What they would come for, the three side by side, and two professions once Crafting is ticked.
+    local wants = UI:Panel(body, "Interested in", 332)
+    wants:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -8)
+    local line = CreateFrame("Frame")
     local checks = {}
-    local x = 0
-    for _, k in ipairs({ { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" } }) do
-        local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+    for i, k in ipairs({ { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" } }) do
+        local cb = CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
-        cb:SetPoint("TOPLEFT", level, "BOTTOMLEFT", x, -12)
-        UI:Text(body, "GameFontHighlight", k[2]):SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        cb:SetPoint("LEFT", 6 + (i - 1) * 106, 0)
+        UI:Text(line, "GameFontHighlight", k[2]):SetPoint("LEFT", cb, "RIGHT", 2, 0)
         checks[k[1]] = cb
-        x = x + 110
     end
-    -- Two professions side by side once Crafting is ticked, never the same one twice.
+    wants:AddFrame(line, 28)
     local function profChoices(other)
         return function()
             local out = { { "N/A", "N/A" } }
@@ -267,21 +279,31 @@ function UI:RecommendDialog()
             return out
         end
     end
-    local p1 = UI:Dropdown(body, 150, profChoices("p2"), function(v) pick.p1 = v end)
-    p1:SetPoint("TOPLEFT", checks.raid, "BOTTOMLEFT", 0, -8)
+    local profs = CreateFrame("Frame")
+    local p1 = UI:Dropdown(profs, 150, profChoices("p2"), function(v) pick.p1 = v end)
+    p1:SetPoint("LEFT", 10, 0)
     p1:SetValue("N/A")
-    local p2 = UI:Dropdown(body, 150, profChoices("p1"), function(v) pick.p2 = v end)
-    p2:SetPoint("LEFT", p1, "RIGHT", 16, 0)
+    local p2 = UI:Dropdown(profs, 150, profChoices("p1"), function(v) pick.p2 = v end)
+    p2:SetPoint("RIGHT", -8, 0)
     p2:SetValue("N/A")
-    local function showProf()
-        local on = checks.craft:GetChecked()
-        p1:SetShown(on)
-        p2:SetShown(on)
-    end
-    checks.craft:HookScript("OnClick", showProf)
-    showProf()
+    wants:AddFrame(profs, 28)
 
-    UI:DialogButton(dlg, "Recommend", function()
+    local note = UI:Text(body, "GameFontDisableSmall", "Officers review · credited to " ..
+        (UnitName and UnitName("player") or "the recommender") .. " if invited")
+
+    -- The dialog is as tall as what it holds, so it grows when the professions show.
+    local function fit()
+        local crafting = checks.craft:GetChecked() and true or false
+        profs:SetShown(crafting)
+        wants:SetHeight(crafting and (24 + 28 + 28 + 4) or (24 + 28 + 4))
+        note:ClearAllPoints()
+        note:SetPoint("TOPLEFT", wants, "BOTTOMLEFT", 2, -8)
+        dlg:SetHeight(34 + who:GetHeight() + 8 + wants:GetHeight() + 30 + 44)
+    end
+    checks.craft:HookScript("OnClick", fit)
+    fit()
+
+    UI:DialogButton(dlg, "Send", function()
         local a, b = strtrim(first:GetText() or ""), strtrim(last:GetText() or "")
         local lvl = tonumber(level:GetText())
         if a == "" or b == "" then return UI:DialogError(dlg, "First and last name needed") end
