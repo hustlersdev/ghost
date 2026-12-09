@@ -328,9 +328,9 @@ local function newPanel(parent)
                 colorName(key) .. (key == lobby.host and " |cffffd100Host|r" or ""))
             local s
             if lobby.state == "playing" or lobby.state == "done" then
-                s = lobby.winner == key and "|cff40d040Won|r" or (alive[key] and "In" or "|cff999999Out|r")
+                s = lobby.winner == key and UI.Good() .. "Won|r" or (alive[key] and "In" or "|cff999999Out|r")
             elseif lobby.kind == "pot" and not lobby.norisk then
-                s = lobby.paid[key] and ("|cff40d040Paid " .. gold(lobby.paid[key]) .. "|r") or
+                s = lobby.paid[key] and (UI.Good() .. "Paid " .. gold(lobby.paid[key]) .. "|r") or
                     ((lobby.trading or {})[key] and "|cffffd100Trading|r" or "|cff999999Not in yet|r")
             else
                 s = "Seated"
@@ -415,7 +415,7 @@ local function newPanel(parent)
                 self.rollRows[i] = r
             end
             r:SetText("|cffaaaaaaR" .. roll.round .. "|r  " .. colorName(roll.key) .. " · " ..
-                (roll.roll == 1 and "|cffff4040" or "") .. roll.roll .. (roll.roll == 1 and "|r" or "") ..
+                (roll.roll == 1 and UI.Bad() or "") .. roll.roll .. (roll.roll == 1 and "|r" or "") ..
                 " |cffaaaaaa(1-" .. roll.max .. ")|r")
             r:Show()
         end

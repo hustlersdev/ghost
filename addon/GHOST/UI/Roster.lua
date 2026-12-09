@@ -445,7 +445,7 @@ local function raidLines(m)
         local mark = (L:Marks(r.id) or {})[m.key]
         if mark then
             shown = shown + 1
-            local text = mark.mark == "absent" and (mark.excused and "Excused" or "|cffff6060Absent|r")
+            local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
                 or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
             lines[#lines + 1] = dateText(r.at) .. " · " .. text
             if shown >= 6 then break end

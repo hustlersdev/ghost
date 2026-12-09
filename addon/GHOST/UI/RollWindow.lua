@@ -217,7 +217,7 @@ local function subLine(s)
     if type(slot) == "string" then parts[#parts + 1] = slot end
     if s.boss then parts[#parts + 1] = s.boss end
     parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
-    if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = "|cff40d040Owned|r" end
+    if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = UI.Good() .. "Owned|r" end
     return table.concat(parts, " · ")
 end
 

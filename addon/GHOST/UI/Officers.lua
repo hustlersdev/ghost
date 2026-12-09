@@ -306,7 +306,7 @@ local function memberLines(kind, limit)
             local cr, cg, cb = UI.ClassColor(m.key)
             out[#out + 1] = { text = string.format("|cffaaaaaa%s|r  |cff%02x%02x%02x%s|r%s · %s%s", dateText(m.at),
                 cr * 255, cg * 255, cb * 255, m.name, m.cls ~= "" and (" · " .. m.cls) or "",
-                m.kind == "joined" and "|cff40d040Joined|r" or "|cffff6060Left|r",
+                m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
                 m.gone and " · |cff808080Gone|r" or "") }
             if limit and #out >= limit then break end
         end

@@ -126,6 +126,7 @@ function Roster._sanitize(report)
         end
         if #alts > 0 then clean.alts = alts end
     end
+    if type(report.dc) == "string" and #report.dc <= 40 and report.dc:find("^[^|]+$") then clean.dc = report.dc end
     return clean
 end
 
@@ -284,6 +285,7 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
         record.ilvl = report.ilvl
         record.gear = report.gear
         record.mainKey = report.main
+        record.discord = report.dc
         record.updated = report.updated
         record.relayed = report.relayed or nil
         record.recipes = report.rec

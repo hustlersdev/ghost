@@ -1,0 +1,99 @@
+-- Reminders tells the player in chat, and across the middle of the screen, a set time before a raid night they
+-- answered Going or Late. The login summary puts the next raid and what changed since the last login in chat a
+-- moment after logging in. Both are on by default and turn off in Settings, General.
+
+local ADDON, ns = ...
+local UI = ns.UI
+
+local reminded = {}
+
+local function char()
+    ns.char = ns.char or {}
+    return ns.char
+end
+
+-- NextRaid gives the player's next raid night that has not ended, in a team they belong to.
+function UI.NextRaid()
+    local Ledger = ns.Ledger
+    if not Ledger then return nil end
+    local now = Ledger:Now()
+    for _, ev in ipairs(Ledger:Events(math.floor(now / Ledger.DAY), 28)) do
+        if ev.team and not ev.cancelled and Ledger:TeamRole(ev.team) ~= nil and ev.at + (ev.len or 180) * 60 > now then
+            return ev
+        end
+    end
+    return nil
+end
+
+-- RaidText names a night with its team, day and start: "Molten Core · Raiders · Fri Dec 12 · 8:00 PM".
+function UI.RaidText(ev)
+    local Ledger = ns.Ledger
+    local team = Ledger:State().teams[ev.team]
+    local days = math.floor(ev.at / Ledger.DAY)
+    local _, m, d = Ledger._civil(days)
+    return table.concat({ ev.raid or ev.name or "Raid night", team and team.name or nil,
+        UI.WEEKDAYS[Ledger._weekday(days)]:sub(1, 3) .. " " .. UI.MONTHS[m]:sub(1, 3) .. " " .. d,
+        UI.Clock((ev.at % Ledger.DAY) / 60) }, " · ")
+end
+
+-- Check reminds once for each night inside the lead time the player picked.
+function UI:CheckReminders()
+    local lead = char().remind or 30
+    local Ledger = ns.Ledger
+    if lead <= 0 or not Ledger or not (IsInGuild and IsInGuild()) then return end
+    local now = Ledger:Now()
+    for _, ev in ipairs(Ledger:Events(math.floor(now / Ledger.DAY), 2)) do
+        local ans = ev.team and not ev.cancelled and Ledger:AnswerFor(ev)
+        if (ans == "going" or ans == "late") and not reminded[ev.id] and ev.at > now and ev.at - now <= lead * 60 then
+            reminded[ev.id] = true
+            local mins = math.max(1, math.floor((ev.at - now) / 60 + 0.5))
+            local text = UI.RaidText(ev) .. " · starts in " .. mins .. " min"
+            ns:Print(text)
+            if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then
+                RaidNotice_AddMessage(RaidWarningFrame, "GHOST · " .. text, ChatTypeInfo.RAID_WARNING)
+            end
+            if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
+        end
+    end
+end
+
+-- LoginSummary says the next raid with the player's answer, how many nights this week still have no answer, and
+-- the loot handed out since the last login.
+function UI:LoginSummary()
+    local c = char()
+    local Ledger = ns.Ledger
+    local last = c.lastLogin
+    if Ledger then c.lastLogin = Ledger:Now() end
+    if c.loginSummary == false or not Ledger or not (IsInGuild and IsInGuild()) then return end
+    local lines = {}
+    local ev = UI.NextRaid()
+    if ev then
+        local ans = Ledger:AnswerFor(ev)
+        lines[#lines + 1] = "Next raid · " .. UI.RaidText(ev) .. " · " ..
+            (ans and (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans) or "No answer yet")
+    end
+    local now = Ledger:Now()
+    local open = 0
+    for _, e in ipairs(Ledger:Events(math.floor(now / Ledger.DAY), 7)) do
+        if e.team and not e.cancelled and e.at > now and Ledger:TeamRole(e.team) ~= nil then
+            local own = Ledger:State().answers[e.id] and Ledger:State().answers[e.id][ns:PlayerKey()]
+            if not own then open = open + 1 end
+        end
+    end
+    if open > 0 then lines[#lines + 1] = "Nights this week with no answer · " .. open end
+    if last then
+        local loot = 0
+        for _, item in ipairs(Ledger:Loot()) do
+            if item.at and item.at > last then loot = loot + 1 end
+        end
+        if loot > 0 then lines[#lines + 1] = "Loot since last login · " .. loot .. " items" end
+    end
+    for _, line in ipairs(lines) do ns:Print(line) end
+end
+
+ns:On("PLAYER_LOGIN", function()
+    if not C_Timer then return end
+    -- The roster and the ledger settle a few seconds after login.
+    C_Timer.After(12, function() UI:LoginSummary() end)
+    if C_Timer.NewTicker then C_Timer.NewTicker(30, function() UI:CheckReminders() end) end
+end)

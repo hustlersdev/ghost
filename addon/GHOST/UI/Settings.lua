@@ -90,7 +90,8 @@ end
 
 -- A row named before its feature exists holds the place, greyed, so the panel reads as it will in the end.
 local function later(catKey, panelTitle, label, tip)
-    UI:AddSetting(catKey, panelTitle, { kind = "text", label = label, tip = tip, value = "|cff777777Not yet|r" })
+    UI:AddSetting(catKey, panelTitle, { kind = "text", label = label, tip = tip, value = "|cff777777Not yet|r",
+        later = true })
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -126,8 +127,14 @@ UI:AddSetting("general", "Window", { kind = "check", label = "Minimap button",
         char().minimap.hide = not v or nil
         if ns.MinimapButton and ns.MinimapButton.Refresh then ns.MinimapButton:Refresh() end
     end })
-later("general", "Window", "Login summary", "Changes since last login, in chat")
-later("general", "Reminders", "Before raids", "In-game reminder lead time")
+UI:AddSetting("general", "Window", { kind = "check", label = "Login summary",
+    tip = "Next raid and what changed since last login, in chat",
+    get = function() return char().loginSummary ~= false end,
+    set = function(v) char().loginSummary = v and nil or false end })
+UI:AddSetting("general", "Reminders", { kind = "choice", label = "Before raids",
+    tip = "Chat and screen reminder before a night marked Going or Late",
+    choices = function() return { { 0, "Off" }, { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } end,
+    get = function() return char().remind or 30 end, set = function(v) char().remind = v end })
 later("general", "Reminders", "Discord message", "Reminder as a Discord DM")
 later("general", "Calendar", "Show all teams", "Every team's nights")
 later("general", "Calendar", "Week starts on", "Sunday or Monday")
@@ -153,17 +160,36 @@ UI:AddSetting("appearance", "Window", { kind = "choice", label = "Window scale",
         return out
     end,
     get = function() return look().scale or 100 end, set = function(v) look().scale = v; applyLook() end })
-later("appearance", "Window", "Border", "Default · thin · gold · none")
-later("appearance", "Window", "Texture", "Game art · SharedMedia")
+local function lookChoice(panel, label, field, options, tip, default)
+    UI:AddSetting("appearance", panel, { kind = "choice", label = label, tip = tip,
+        choices = function()
+            local out = {}
+            local opts = type(options) == "function" and options() or options
+            for _, v in ipairs(opts) do out[#out + 1] = { v[1], v[2] } end
+            return out
+        end,
+        get = function() return look()[field] or default end,
+        set = function(v)
+            look()[field] = v ~= default and v or nil
+            applyLook()
+        end })
+end
+lookChoice("Window", "Border", "border", UI.BORDERS, "Game frame · thin · gold · none", "default")
+lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art · SharedMedia · over the page fill", "none")
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other Roster row lighter",
     get = function() return look().stripes ~= false end,
     set = function(v) look().stripes = v and nil or false; applyLook() end })
-later("appearance", "Theme", "Theme", "Classic · Slate · Midnight · High contrast")
-later("appearance", "Theme", "Colour-blind safe", "Blue and orange for good and bad")
-later("appearance", "Font", "Global font", "GHOST only")
-later("appearance", "Font", "Font size", "Never under 12")
-later("appearance", "Font", "Effect", "Shadow or outline")
-later("appearance", "Motion", "Animations", "Drawers and panels slide")
+lookChoice("Theme", "Theme", "theme", UI.THEMES, "Page and dialog colour", "classic")
+UI:AddSetting("appearance", "Theme", { kind = "check", label = "Colour-blind safe",
+    tip = "Blue and orange for yes and no · no red-green",
+    get = function() return look().cb == true end,
+    set = function(v) look().cb = v or nil; applyLook() end })
+lookChoice("Font", "Global font", "font", UI.FontChoices, "GHOST only · game fonts · SharedMedia", "game")
+lookChoice("Font", "Font size", "size", { { 100, "100%" }, { 115, "115%" }, { 130, "130%" } }, "Never under 12", 100)
+lookChoice("Font", "Effect", "fx", UI.EFFECTS, "Shadow or outline", "shadow")
+UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", tip = "Drawers and panels slide",
+    get = function() return look().anim ~= false end,
+    set = function(v) look().anim = v and nil or false end })
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded sections", tip = "Unfold every section",
     text = "Restore", run = function()
         char().folds = nil
@@ -182,9 +208,11 @@ UI:AddSetting("appearance", "Layout", { kind = "button", label = "Appearance",
     end })
 
 -- Widgets, Privacy and Key bindings
-later("privacy", "Guild shared", "Gear", "Gear and item level on the Roster")
-later("privacy", "Guild shared", "Professions", "Recipes on the Crafting page")
-later("privacy", "Guild shared", "Alts", "Shared alt attendance")
+for _, s in ipairs({ { "Gear", "Gear and item level on the Roster" }, { "Professions", "Recipes on the Crafting page" },
+    { "Alts", "Linked alts · shared attendance" } }) do
+    UI:AddSetting("privacy", "Guild shared", { kind = "text", label = s[1], tip = s[2] .. " · always shared",
+        value = "Always" })
+end
 UI:AddSetting("privacy", "Map", { kind = "check", label = "Share location",
     tip = "Dot on guildmates' world maps · not in instances or combat",
     get = function() return ns.Location and ns.Location.Sharing() end,
@@ -259,7 +287,29 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
     holder:SetHeight(math.max(1, #rows) * 22 + 4)
     return holder
 end })
-later("profile", "Discord", "Discord name", "Linked through the guild's bot")
+-- The Discord name is kept for the account and travels with the player's report, so the guild's bot can match it
+-- once it runs. Enter or leaving the box saves it.
+UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
+    tip = "Matched by the guild's bot once it runs · every character", make = function()
+        local box = UI:EditBox(nil, nil, 150)
+        box:SetMaxLetters(32)
+        box:SetText(ns.db and ns.db.discord or "")
+        local function save(self)
+            local v = strtrim(self:GetText() or ""):gsub("|", "")
+            if ns.db and (ns.db.discord or "") ~= v then
+                ns.db.discord = v ~= "" and v or nil
+                if ns.Self and ns.Self.Send then ns.Self:Send() end
+            end
+        end
+        box:SetScript("OnEnterPressed", function(self)
+            save(self)
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEditFocusLost", save)
+        return box
+    end })
+UI:AddSetting("profile", "Discord", { kind = "text", label = "Bot", tip = "Links the name once the guild runs it",
+    value = "|cff9d9d9dNot running yet|r" })
 
 -- Guild: officer ranks are the Guild Master's to set, and every member's copy follows the ledger.
 local function rankNames()
@@ -421,14 +471,15 @@ local function buildCategory(cat)
 end
 
 -- SettingsPanel builds one panel's options in another frame, such as a setup step, from the same rows the Settings
--- page shows. It gives nil for a panel nothing has named.
+-- page shows, leaving out the options still to come. It gives nil for a panel nothing has named.
 function UI:SettingsPanel(parent, catKey, panelTitle, width)
     local cat = category(catKey)
     for _, p in ipairs(cat and cat.panels or {}) do
         if p.title == panelTitle then
             local panel = UI:Panel(parent, p.title, width or PANEL_WIDTH)
             for _, row in ipairs(p.rows) do
-                if row.kind == "frame" then
+                if row.later then -- luacheck: ignore 542
+                elseif row.kind == "frame" then
                     local f = row.make(panel)
                     panel:AddFrame(f, f:GetHeight())
                 else

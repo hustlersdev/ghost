@@ -361,7 +361,7 @@ function UI.RecommendLines(query)
         if #wants > 0 then text = text .. " · " .. table.concat(wants, " · ") end
         text = text .. " · by " .. UI.MemberName(r.by)
         if not query or query == "" or text:lower():find(query, 1, true) then
-            local st = r.st == "waiting" and "Waiting" or (r.st == "invited" and "|cff40d040Invited|r" or
+            local st = r.st == "waiting" and "Waiting" or (r.st == "invited" and UI.Good() .. "Invited|r" or
                 "|cff808080Declined|r")
             lines[#lines + 1] = { text = text, value = st, click = r.st == "waiting" and function(self)
                 UI:Menu(self, { { r.name, nil, title = true },
@@ -463,7 +463,7 @@ function UI.BuildTrials(parent, lineList)
             if t.st == "declined" then parts[#parts + 1] = "declined · " .. t.why .. " · " .. UI.MemberName(t.endBy) end
             local text = table.concat(parts, " · ")
             local due = t.st == "running" and t.review <= now
-            local value = t.st == "declined" and "|cffff6060Declined|r" or
+            local value = t.st == "declined" and UI.Bad() .. "Declined|r" or
                 ((due and "|cffffd100Due " or "Review ") .. dayText(t.review) .. (due and "|r" or ""))
             if not query or query == "" or text:lower():find(query, 1, true) then
                 lines[#lines + 1] = { text = text, value = value, click = function(row)
@@ -663,7 +663,7 @@ function UI.PlayerListingLines(query)
         if not query or query == "" or text:lower():find(query, 1, true) then
             local recent = Ledger():Now() - p.at < 900
             lines[#lines + 1] = { text = text, fit = #fits,
-                value = #fits > 0 and ("|cff40d040Fits " .. table.concat(fits, " · ") .. "|r") or "No nights fit",
+                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, " · ") .. "|r") or "No nights fit",
                 click = function(row)
                     local items = { { UI.MemberName(key), nil, title = true },
                         { "Whisper", function()

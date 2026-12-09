@@ -931,7 +931,7 @@ local function fillClasses(team)
         for _, item in ipairs(buffCasters(team)) do
             chips[#chips + 1] = {
                 icon = spellIcon(item.buff.spell), grey = not item.key,
-                text = item.key and UI.MemberName(item.key) or "|cffff4040–|r",
+                text = item.key and UI.MemberName(item.key) or UI.Bad() .. "–|r",
                 title = item.buff.name, tip = item.key and UI.MemberName(item.key) or "Nobody on the team",
                 color = item.key and { UI.ClassColor(item.key) } or nil,
             }

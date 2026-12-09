@@ -783,7 +783,7 @@ local function fillEvent(ev)
             { "damage", "damage", "DPS" } }) do
             local want = team[x[2]] or 0
             local text = UI.RoleIcon(x[1], 12) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
-            if want > 0 and count[x[1]] < want then text = "|cffff4040" .. text .. "|r" end
+            if want > 0 and count[x[1]] < want then text = UI.Bad() .. text .. "|r" end
             parts[#parts + 1] = text
         end
         if unknown > 0 then parts[#parts + 1] = unknown .. " no role" end

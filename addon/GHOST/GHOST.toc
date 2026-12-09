@@ -50,6 +50,7 @@ UI\Officers.lua
 UI\Recruiting.lua
 UI\Floaters.lua
 UI\ScreenWidgets.lua
+UI\Reminders.lua
 UI\Scratchpad.lua
 UI\Minimap.lua
 UI\GuildEntry.lua

@@ -101,7 +101,7 @@ function UI:Dialog(title, width, height)
             fill:SetPoint("TOPLEFT", 2, -2)
             fill:SetPoint("BOTTOMRIGHT", -2, 2)
         end
-        fill:SetColorTexture(0.055, 0.05, 0.045, 1)
+        dialog.fill = fill
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then dialog.body:Hide() end
@@ -113,8 +113,18 @@ function UI:Dialog(title, width, height)
     dialog:ClearAllPoints()
     dialog:SetPoint("CENTER", UI.frame or UIParent, "CENTER")
     dialog.title:SetText(title)
+    UI:ApplyDialogLook()
     dialog:Show()
+    -- The dialog's own text picks up the font choice once the caller has filled it.
+    C_Timer.After(0, function() if dialog.body then UI:ApplyFonts(dialog) end end)
     return dialog
+end
+
+-- The dialog's fill follows the theme, so dialogs match the window.
+function UI:ApplyDialogLook()
+    if not dialog or not dialog.fill then return end
+    local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
+    dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
 -- AddButton puts a button on the dialog's bottom row, filling from the right.

@@ -91,6 +91,8 @@ function UI:ShowPage(key)
     end
     def.page:Show()
     def.page.toolbar:Show()
+    UI:ApplyFonts(def.page)
+    UI:ApplyFonts(def.page.toolbar)
     current = def.key
     self:LayoutTabs()
     if not frame:IsShown() then frame:Show() end
@@ -240,14 +242,179 @@ local function createTitleDrag()
     end)
 end
 
--- ApplyLook puts the player's Appearance choices on the window: how solid the page fill is and the window's scale.
--- The fill is solid by default, since any see-through shows the inset texture's repeat in big empty areas.
-function UI:ApplyLook()
-    if not frame then return end
-    local look = ns.char and ns.char.look or {}
-    if frame.calm then frame.calm:SetColorTexture(0.055, 0.05, 0.045, (look.bg or 100) / 100) end
-    frame:SetScale((look.scale or 100) / 100)
+-- The Appearance choices. Each table maps a saved value to what it draws; the first entry of each is the default.
+UI.THEMES = {
+    { "classic", "Classic", { 0.055, 0.05, 0.045 } },
+    { "slate", "Slate", { 0.07, 0.08, 0.09 } },
+    { "midnight", "Midnight", { 0.03, 0.035, 0.07 } },
+    { "contrast", "High contrast", { 0, 0, 0 } },
+}
+UI.BORDERS = { { "default", "Default" }, { "thin", "Thin" }, { "gold", "Gold" }, { "none", "None" } }
+UI.TEXTURES = {
+    { "none", "None" },
+    { "rock", "Rock", "Interface\\FrameGeneral\\UI-Background-Rock" },
+    { "marble", "Marble", "Interface\\FrameGeneral\\UI-Background-Marble" },
+}
+UI.FONTS = {
+    { "game", "Game font" },
+    { "friz", "Friz Quadrata", "Fonts\\FRIZQT__.TTF" },
+    { "arialn", "Arial Narrow", "Fonts\\ARIALN.TTF" },
+    { "morpheus", "Morpheus", "Fonts\\MORPHEUS.TTF" },
+    { "skurri", "Skurri", "Fonts\\SKURRI.TTF" },
+}
+UI.EFFECTS = { { "shadow", "Shadow" }, { "outline", "Outline", "OUTLINE" },
+    { "thick", "Thick outline", "THICKOUTLINE" }, { "none", "None" } }
+
+-- SharedMedia, when another addon brought it, adds its fonts and backgrounds to the lists.
+local function sharedMedia(kind, list)
+    local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
+    if not lsm then return list end
+    local out = {}
+    for i, v in ipairs(list) do out[i] = v end
+    local names = lsm:List(kind) or {}
+    for _, name in ipairs(names) do
+        local path = lsm:Fetch(kind, name, true)
+        if path then out[#out + 1] = { "lsm:" .. name, name .. " · SharedMedia", path } end
+    end
+    return out
 end
+function UI.FontChoices() return sharedMedia("font", UI.FONTS) end
+function UI.TextureChoices() return sharedMedia("background", UI.TEXTURES) end
+
+local function pick(list, value)
+    for _, v in ipairs(list) do
+        if v[1] == value then return v end
+    end
+    return list[1]
+end
+
+function UI.Look()
+    ns.char = ns.char or {}
+    return ns.char.look or {}
+end
+
+function UI.ThemeColor()
+    return pick(UI.THEMES, UI.Look().theme)[3]
+end
+
+-- Good and Bad colour words that mean yes and no. Colour-blind safe swaps green and red for blue and orange.
+function UI.Good() return UI.Look().cb and "|cff4da6ff" or "|cff40d040" end
+function UI.Bad() return UI.Look().cb and "|cffff9933" or "|cffff4040" end
+local function answerColours()
+    local c = UI.ANSWER_COLOR
+    if not c then return end
+    local cb = UI.Look().cb
+    c.going = cb and { 0.3, 0.65, 1 } or { 0.2, 0.9, 0.2 }
+    c.absent = cb and { 1, 0.6, 0.2 } or { 0.9, 0.2, 0.2 }
+    c.notgoing = c.absent
+end
+
+-- The fonts are set on every piece of text under a frame, remembering each one's own font first so the game's
+-- font comes back when the choice is undone. Text made later picks the choice up when its page next shows.
+local function fontPlan()
+    local look = UI.Look()
+    local font = pick(UI.FontChoices(), look.font)[3]
+    local size = (look.size or 100) / 100
+    local fx = look.fx or "shadow"
+    if not font and size == 1 and fx == "shadow" then return nil end
+    return { font = font, size = size, flags = pick(UI.EFFECTS, fx)[3] or "", shadow = fx == "shadow" }
+end
+
+local function setFont(region, plan)
+    if not region.GetFont or not region.SetFont then return end
+    if not region.ghostFont then
+        local path, size, flags = region:GetFont()
+        if not path then return end
+        region.ghostFont = { path, size, flags }
+    end
+    local base = region.ghostFont
+    if not plan then
+        region:SetFont(base[1], base[2], base[3])
+        return
+    end
+    region:SetFont(plan.font or base[1], math.max(12, math.floor(base[2] * plan.size + 0.5)),
+        plan.flags ~= "" and plan.flags or base[3])
+    if region.SetShadowOffset then
+        if plan.shadow then region:SetShadowOffset(1, -1) else region:SetShadowOffset(0, 0) end
+    end
+end
+
+function UI:ApplyFonts(root)
+    local plan = fontPlan()
+    if not plan and not UI.fontsTouched then return end
+    UI.fontsTouched = plan ~= nil or UI.fontsTouched
+    local function walk(f)
+        if not f or type(f) ~= "table" then return end
+        if f.GetObjectType and f:GetObjectType() == "EditBox" then setFont(f, plan) end
+        if f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "FontString" then setFont(r, plan) end
+            end
+        end
+        if f.GetChildren then
+            for _, child in ipairs({ f:GetChildren() }) do walk(child) end
+        end
+    end
+    walk(root)
+end
+
+-- The border either stays the game's, or the game's is hidden and GHOST draws a thin grey or a gold edge, or none.
+local function applyBorder(look)
+    local kind = look.border or "default"
+    local nine = type(frame.NineSlice) == "table" and frame.NineSlice or nil
+    if nine and nine.SetShown then nine:SetShown(kind == "default") end
+    if not frame.edges then
+        frame.edges = {}
+        for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+            local t = frame:CreateTexture(nil, "OVERLAY")
+            t:SetPoint(side[1])
+            t:SetPoint(side[2])
+            t.horizontal = side[3]
+            frame.edges[#frame.edges + 1] = t
+        end
+    end
+    for _, t in ipairs(frame.edges) do
+        local width = kind == "gold" and 2 or 1
+        if t.horizontal then t:SetHeight(width) else t:SetWidth(width) end
+        if kind == "gold" then t:SetColorTexture(0.84, 0.71, 0.38, 1) else t:SetColorTexture(0.34, 0.32, 0.29, 1) end
+        t:SetShown(kind == "thin" or kind == "gold")
+    end
+end
+
+-- ApplyLook puts the player's Appearance choices on the window: the page fill's colour from the theme and how solid
+-- it is, a texture over it, the border, the window's scale, the colours for yes and no, and the fonts. The fill is
+-- solid by default, since any see-through shows the inset texture's repeat in big empty areas.
+function UI:ApplyLook()
+    answerColours()
+    if not frame then return end
+    local look = UI.Look()
+    local c = UI.ThemeColor()
+    if frame.calm then frame.calm:SetColorTexture(c[1], c[2], c[3], (look.bg or 100) / 100) end
+    if frame.calm and not frame.grain then
+        frame.grain = frame.body:CreateTexture(nil, "BORDER")
+        frame.grain:SetAllPoints(frame.calm)
+    end
+    if frame.grain then
+        local tex = pick(UI.TextureChoices(), look.tex)[3]
+        if tex then
+            frame.grain:SetTexture(tex, "REPEAT", "REPEAT")
+            if frame.grain.SetHorizTile then
+                frame.grain:SetHorizTile(true)
+                frame.grain:SetVertTile(true)
+            end
+            frame.grain:SetAlpha(0.18)
+        end
+        frame.grain:SetShown(tex ~= nil)
+    end
+    applyBorder(look)
+    frame:SetScale((look.scale or 100) / 100)
+    if UI.ApplyDialogLook then UI:ApplyDialogLook() end
+    UI:ApplyFonts(frame)
+end
+
+-- Drawers slide unless Animations is off.
+function UI.Animate() return UI.Look().anim ~= false end
 
 -- When the guild has an emblem set at a tabard vendor, the portrait shows it over the GHOST icon, drawn with the
 -- game's own tabard textures and cut round like the portrait. A guild without one keeps the icon.
@@ -357,7 +524,7 @@ local function createFooter()
         local newer = comm and comm.newestVersion
         local light, status
         if newer then
-            light, status = "Red", "|cffff4040Update to " .. newer .. "|r"
+            light, status = "Red", UI.Bad() .. "Update to " .. newer .. "|r"
         elseif held or waiting > 0 then
             light, status = "Yellow", held and "Sync paused" or ("Sending " .. waiting)
         else
@@ -528,7 +695,7 @@ local function placeDrawer(drawer)
 end
 
 local function slideDrawer(drawer, elapsed)
-    local step = elapsed / SLIDE_TIME
+    local step = UI.Animate() and elapsed / SLIDE_TIME or 1
     if drawer.target > drawer.progress then
         drawer.progress = math.min(drawer.target, drawer.progress + step)
     else

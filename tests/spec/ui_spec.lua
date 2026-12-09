@@ -101,13 +101,33 @@ describe("UI", function()
             end
             return false
         end
-        for _ = 1, 4 do assert.is_true(press("Next")) end
-        assert.is_true(press("Done"))
+        for _ = 1, 3 do assert.is_true(press("Next")) end
+        assert.is_true(press("Finish"))
         assert.is_not_nil(gm.ns.Ledger:State().guildSetup)
         for _ = 1, 4 do assert.is_true(press("Next")) end
-        assert.is_true(press("Done"))
+        assert.is_true(press("Finish"))
         assert.are.equal("done", gm.ns.char.setup)
         assert.are.same({}, gm.errors)
+    end)
+
+    it("applies the look choices and sends the Discord name with the report", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        ann.ns.char.setup = "done"
+        ann.ns.UI:Toggle("overview")
+        ann.ns.char.look = { theme = "midnight", border = "gold", tex = "rock", cb = true, size = 115, fx = "outline",
+            anim = false }
+        ann.ns.UI:ApplyLook()
+        assert.is_true(ann.ns.UI.Good():find("4da6ff") ~= nil)
+        assert.is_false(ann.ns.UI.Animate())
+        ann.ns.db.discord = "ann#1"
+        ann.ns.Self:Send()
+        world:Advance(5)
+        assert.are.equal("ann#1", gm.ns.Roster:Get("Ann-Realm").discord)
+        ann.ns.UI:LoginSummary()
+        assert.are.same({}, ann.errors)
     end)
 
     it("changes one raid night's start and length from the Calendar", function()

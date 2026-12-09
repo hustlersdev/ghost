@@ -136,7 +136,7 @@ refresh = function()
     end
     local recent = {}
     for _, w in ipairs(L().swaps) do
-        recent[#recent + 1] = (w.ok and "|cff40d040" or "|cffff5050") .. (w.from and (w.from % 10000) or "?") ..
+        recent[#recent + 1] = (w.ok and UI.Good() or UI.Bad()) .. (w.from and (w.from % 10000) or "?") ..
             " to " .. (w.to % 10000) .. "|r · " .. UI.MemberName(w.host)
     end
     recentText:SetText(#recent > 0 and ("Latest · " .. table.concat(recent, "  ")) or "")

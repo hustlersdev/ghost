@@ -442,7 +442,7 @@ refresh = function()
         for _, k in ipairs(sortedCrafters(entry.crafters)) do
             if online(k) then
                 on = on + 1
-                names[#names + 1] = "|cff40d040" .. UI.MemberName(k) .. "|r"
+                names[#names + 1] = UI.Good() .. UI.MemberName(k) .. "|r"
             else
                 names[#names + 1] = "|cff999999" .. UI.MemberName(k) .. "|r"
             end

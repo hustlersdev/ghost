@@ -75,6 +75,8 @@ function Self._assemble(raw)
     end
     if raw.mainKey and raw.mainKey ~= raw.key then report.main = raw.mainKey end
     if raw.alts and #raw.alts > 0 then report.alts = raw.alts end
+    -- The player's Discord name travels with the report, so the guild's bot can match it once it runs.
+    if type(raw.discord) == "string" and raw.discord ~= "" then report.dc = raw.discord end
     return report
 end
 
@@ -207,6 +209,7 @@ function Self:Build()
         mainKey = mainKey,
         alts = alts,
         recipes = ns.char and ns.char.recipes,
+        discord = ns.db and ns.db.discord,
         time = now(),
     })
 end

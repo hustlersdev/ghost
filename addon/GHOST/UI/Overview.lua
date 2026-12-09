@@ -449,7 +449,7 @@ local function build(container)
         local lfg = page.lfgBox
         lfg:Reset()
         local listed = l and l.on
-        lfg.status:SetText(listed and "|cff40d040Listed|r" or "|cff9d9d9dOff|r")
+        lfg.status:SetText(listed and UI.Good() .. "Listed|r" or "|cff9d9d9dOff|r")
         if listed then
             local parts = UI.ListingParts({ role = l.role, spec = l.spec, nights = table.concat(l.nights, ","),
                 hours = l.hours, pace = l.pace, wants = table.concat(l.wants or {}, ",") })
@@ -480,12 +480,12 @@ local function build(container)
         local s = ns.Roll and ns.Roll.session
         local run = page.runBox
         run:Reset()
-        run.status:SetText(s and "|cff40d040In raid|r" or "|cff9d9d9dNone|r")
+        run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")
         if s then
             run:AddRow("Loot master", value(run, UI.MemberName(s.lm)))
             run:AddRow("Rule", value(run, (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "")))
             run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
-            run:AddRow("Guild data", value(run, "|cff40d040None kept|r"))
+            run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))
             line(run, "Rolls only · dropped on leaving the group", "GameFontDisableSmall")
         else
             line(run, "A guild's loot rolls show here in its runs")
