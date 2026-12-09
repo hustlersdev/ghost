@@ -169,7 +169,8 @@ local FIELDS = {
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
     ["team.member"] = { id = { str, 24, req = true }, m = { "key", req = true }, op = { str, 8, req = true },
         status = { str, 8 } },
-    ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, to = { int, 0 } },
+    ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, to = { int, 0 }, len = { int, 15, 720 },
+        raid = { str, 32 } },
     ["event.create"] = { id = { str, 24, req = true }, name = { str, 48, req = true }, short = { str, 8 },
         at = { int, 0, req = true }, len = { int, 15, 720 }, team = { str, 24 }, cap = { int, 1, 80 } },
     ["event.set"] = { id = { str, 24, req = true }, name = { str, 48 }, short = { str, 8 }, at = { int, 0 },
@@ -416,8 +417,14 @@ end
 APPLY["night.change"] = function(state, e, isOfficer)
     local teamId = e.d.id:match("^(.-)@")
     if not teamId or not (runsTeam(state, teamId, e.a) or isOfficer(e.a)) then return false end
-    state.nights[e.d.id] = { cancel = e.d.cancel, to = e.d.to }
-    logLine(state, e, teamId, e.d.cancel and "Night cancelled" or "Night moved")
+    -- A change keeps what an earlier change set and the entry leaves out, so a night moved and then given a new
+    -- length keeps both.
+    local change = state.nights[e.d.id] or {}
+    for _, field in ipairs({ "cancel", "to", "len", "raid" }) do
+        if e.d[field] ~= nil then change[field] = e.d[field] end
+    end
+    state.nights[e.d.id] = change
+    logLine(state, e, teamId, e.d.cancel and "Night cancelled" or "Night changed")
     return true
 end
 
@@ -976,9 +983,13 @@ function Ledger._nights(state, teamId, fromDays, count)
             if n.wd == wd then
                 local id = Ledger._nightId(teamId, days, n.start)
                 local change = state.nights[id]
+                -- A blank raid on a changed night means any raid.
+                local raid = n.raid
+                if change and change.raid then raid = change.raid ~= "" and change.raid or nil end
                 out[#out + 1] = {
                     id = id, team = teamId, at = change and change.to or days * Ledger.DAY + n.start * 60,
-                    len = n.len, raid = n.raid, cancelled = change and change.cancel or nil, night = true,
+                    len = change and change.len or n.len, raid = raid,
+                    cancelled = change and change.cancel or nil, night = true,
                 }
             end
         end

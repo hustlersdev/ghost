@@ -110,6 +110,42 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("changes one raid night's start and length from the Calendar", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local pressed
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.GetText and f:GetText() == "Edit" and f.scripts and f.scripts.OnClick and f:IsShown() then
+                f.scripts.OnClick(f, "LeftButton")
+                pressed = true
+                break
+            end
+        end
+        assert.is_true(pressed)
+        assert.is_true(L:Add("night.change", { id = night.id, to = night.at + 1800, len = 120 }))
+        assert.is_true(L:Add("night.change", { id = night.id, raid = "" }))
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.id == night.id then
+                assert.are.equal(night.at + 1800, ev.at)
+                assert.are.equal(120, ev.len)
+            end
+        end
+        assert.are.same({}, c.errors)
+    end)
+
     it("opens the loot rules and reads the rule back in plain words", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("loot")

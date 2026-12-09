@@ -1062,6 +1062,7 @@ local function fillDetail(state)
     detail.noteButton:SetShown(runs)
 
     detail.settings:SetShown(runs)
+    detail.editSchedule:SetShown(runs)
     if mine then
         detail.join:SetShown(team.leader ~= me())
         detail.join:SetText(confirmLeave and "Leave" or "Leave team")
@@ -1501,6 +1502,14 @@ local function build(container)
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
     detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 6, 0)
     detail.scheduleBar:SetPoint("RIGHT", detail, "RIGHT")
+    -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
+    -- night changes from the Calendar.
+    detail.editSchedule = UI:Button(detail.scheduleBar, "Edit", 50, function()
+        local team = Ledger:State().teams[selectedTeam]
+        if team then settingsDialog(team) end
+    end)
+    detail.editSchedule:SetHeight(18)
+    detail.editSchedule:SetPoint("RIGHT", detail.scheduleBar.right, "LEFT", -8, 0)
     detail.schedule = CreateFrame("Frame", nil, detail)
     detail.schedule:SetPoint("TOPLEFT", detail.scheduleBar, "BOTTOMLEFT", 0, -2)
     detail.schedule:SetPoint("RIGHT", detail.scheduleBar, "RIGHT")
