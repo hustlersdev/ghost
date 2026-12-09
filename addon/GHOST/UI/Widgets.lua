@@ -513,19 +513,31 @@ function UI:FoldColumn(column, o)
     local strip = CreateFrame("Button", nil, column)
     strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    strip:SetWidth(14)
+    -- The strip is the design's fold edge: a narrow bevelled bar, darker toward the page, with a black rule on its
+    -- outer side and a gold arrow in the middle. It carries no title; its tooltip names the column.
+    strip:SetWidth(15)
     local bg = strip:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.35)
+    if inner == "RIGHT" then
+        UI.Gradient(bg, "HORIZONTAL", 0.106, 0.098, 0.082, 1, 0.18, 0.165, 0.137, 1)
+    else
+        UI.Gradient(bg, "HORIZONTAL", 0.18, 0.165, 0.137, 1, 0.106, 0.098, 0.082, 1)
+    end
+    local rule = strip:CreateTexture(nil, "BORDER")
+    rule:SetPoint("TOP" .. inner)
+    rule:SetPoint("BOTTOM" .. inner)
+    rule:SetWidth(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    local bevel = strip:CreateTexture(nil, "BORDER")
+    bevel:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    bevel:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    bevel:SetWidth(1)
+    bevel:SetColorTexture(1, 1, 1, 0.06)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.06)
-    local arrow = strip:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(12, 12)
-    arrow:SetPoint("CENTER")
-    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-    local spelled = UI:Text(strip, "GameFontNormalSmall", (o.label or ""):gsub("(.)", "%1\n"):sub(1, -2))
-    spelled:SetPoint("TOP", 0, -30)
+    hl:SetColorTexture(1, 1, 1, 0.07)
+    local arrow = UI:Text(strip, "GameFontNormal", "<")
+    arrow:SetPoint("CENTER", 1, 0)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
@@ -536,10 +548,9 @@ function UI:FoldColumn(column, o)
         local width = folded and 16 or self:Width()
         column:SetWidth(width)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
-        spelled:SetShown(folded)
         -- The arrow points the way the column will move.
         local outward = (inner == "RIGHT") == folded
-        if outward then arrow:SetTexCoord(0, 1, 0, 1) else arrow:SetTexCoord(1, 0, 0, 1) end
+        arrow:SetText(outward and ">" or "<")
         if self.grip then self.grip:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
