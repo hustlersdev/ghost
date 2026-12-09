@@ -9,6 +9,7 @@ local COLUMN_WIDTH = 190
 local ROW_HEIGHT = 18
 
 local page, holder, swapText, recentText
+local query = ""
 local columns = {}
 local refresh
 
@@ -91,11 +92,14 @@ refresh = function()
     online[me()] = true
     for key in pairs(online) do
         local m = L().members[key]
-        if m and m.l then
-            byLayer[m.l] = byLayer[m.l] or {}
-            table.insert(byLayer[m.l], key)
-        else
-            unknown[#unknown + 1] = key
+        local text = (UI.MemberName(key) .. " " .. (m and m.z or "")):lower()
+        if query == "" or text:find(query, 1, true) then
+            if m and m.l then
+                byLayer[m.l] = byLayer[m.l] or {}
+                table.insert(byLayer[m.l], key)
+            else
+                unknown[#unknown + 1] = key
+            end
         end
     end
     local layers = {}
@@ -140,8 +144,12 @@ end
 
 local function build(container)
     page = container
+    local search = UI:CreateSearchBox(page, "Search members and zones", function(text)
+        query = text
+        refresh()
+    end)
     swapText = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    swapText:SetPoint("LEFT", 10, 0)
+    swapText:SetPoint("LEFT", search, "RIGHT", 12, 0)
     recentText = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     recentText:SetPoint("RIGHT", -10, 0)
     local scroll = CreateFrame("ScrollFrame", nil, page)

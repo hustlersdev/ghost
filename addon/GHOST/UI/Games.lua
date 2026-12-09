@@ -229,7 +229,21 @@ local function newPanel(parent)
         DR():Watch(lobby)
     end
 
-    function P:FillCards(lobbies)
+    -- Matches says whether a lobby has a host or seated player matching the search.
+    function P:Matches(lobby)
+        local q = self.query or ""
+        if q == "" then return true end
+        for _, k in ipairs(lobby.seats) do
+            if nameOf(k):lower():find(q, 1, true) then return true end
+        end
+        return nameOf(lobby.host):lower():find(q, 1, true) ~= nil
+    end
+
+    function P:FillCards(all)
+        local lobbies = {}
+        for _, lobby in ipairs(all) do
+            if self:Matches(lobby) then lobbies[#lobbies + 1] = lobby end
+        end
         local y = 0
         for i, lobby in ipairs(lobbies) do
             local c = self.cards[i]
@@ -435,8 +449,15 @@ local function newPanel(parent)
             if r.key == me() then myPlace = i end
         end
         local shown = {}
-        for i = 1, math.min(10, #list) do shown[#shown + 1] = { i, list[i] } end
-        if myPlace and myPlace > 10 then shown[#shown + 1] = { myPlace, list[myPlace] } end
+        local q = self.query or ""
+        if q ~= "" then
+            for i, r in ipairs(list) do
+                if nameOf(r.key):lower():find(q, 1, true) and #shown < 20 then shown[#shown + 1] = { i, r } end
+            end
+        else
+            for i = 1, math.min(10, #list) do shown[#shown + 1] = { i, list[i] } end
+            if myPlace and myPlace > 10 then shown[#shown + 1] = { myPlace, list[myPlace] } end
+        end
         for i, item in ipairs(shown) do
             local row = self.boardRows[i]
             if not row then
@@ -542,8 +563,12 @@ end
 
 local function build(container)
     local P = newPanel(container)
+    local search = UI:CreateSearchBox(container, "Search players", function(text)
+        P.query = text
+        P:Refresh()
+    end)
     local seg = addTabs(P, container.toolbar)
-    seg:SetPoint("LEFT", 8, 0)
+    seg:SetPoint("LEFT", search, "RIGHT", 10, 0)
     container:HookScript("OnShow", function() P:Refresh() end)
     P:Refresh()
 end

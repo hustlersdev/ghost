@@ -184,6 +184,7 @@ end
 
 local page, list, board, boardCanvas, header, tray
 local pick
+local query = ""
 local tool, color, size, sticker = "pen", 1, 2, nil
 local refresh
 
@@ -226,7 +227,11 @@ local function fillList()
     list.bars = list.bars or {}
     local r = 0
     for gi, g in ipairs(GROUPS) do
-        local notes = lists[g[1]]
+        local notes = {}
+        for _, n in ipairs(lists[g[1]]) do
+            local text = (n.title .. " " .. UI.MemberName(n.owner)):lower()
+            if query == "" or text:find(query, 1, true) then notes[#notes + 1] = n end
+        end
         local bar = list.bars[gi]
         if not bar then
             bar = UI:SectionBar(list.content, g[2], "pad." .. g[1], function() refresh() end)
@@ -421,7 +426,11 @@ local function build(container)
         pick = Pad():New("Note").id
         refresh()
     end)
-    newButton:SetPoint("LEFT", 8, 0)
+    local search = UI:CreateSearchBox(page, "Search notes", function(text)
+        query = text
+        refresh()
+    end)
+    newButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
     local lockAll = UI:Button(page.toolbar, "Lock all", 80, function() UI:LockFloaters(true) end)
     lockAll:SetPoint("RIGHT", -8, 0)
     local unlockAll = UI:Button(page.toolbar, "Unlock all", 80, function() UI:LockFloaters(false) end)

@@ -273,10 +273,10 @@ refresh = function()
     stack(page.left, { page.motd, page.info }, { [page.motd] = motdHeight })
     stack(page.right, { page.coming, page.activity }, {})
 
-    local coming = comingRows()
+    local coming = page.filter(comingRows())
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
     showList(page.coming.scroll, coming, "Nothing planned")
-    showList(page.activity.scroll, activityRows(), "Nothing recent")
+    showList(page.activity.scroll, page.filter(activityRows()), "Nothing recent")
     local w = page.info.scroll:GetWidth() - 4
     page.info.box:SetWidth(math.max(1, w))
     page.info.scroll:Fit(math.max(page.info.scroll:GetHeight() or 0, (page.info.box:GetHeight() or 0)))
@@ -292,6 +292,19 @@ end
 
 local function build(container)
     page = container
+    page.query = ""
+    page.filter = function(rows)
+        if page.query == "" then return rows end
+        local out = {}
+        for _, r in ipairs(rows) do
+            if ((r.what or "") .. " " .. (r.when or "")):lower():find(page.query, 1, true) then out[#out + 1] = r end
+        end
+        return out
+    end
+    page.search = UI:CreateSearchBox(page, "Search events and activity", function(text)
+        page.query = text
+        refresh()
+    end)
     page.left = CreateFrame("Frame", nil, page)
     page.left:SetPoint("TOPLEFT", 6, -6)
     page.left:SetPoint("BOTTOMRIGHT", page, "BOTTOM", -6, 6)

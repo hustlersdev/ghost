@@ -178,11 +178,16 @@ end
 
 local function build(container)
     page = container
-    tabSeg = UI:Segment(page.toolbar, 640, TABS, function(v)
+    local search = UI:CreateSearchBox(page, "Search log and members", function(text)
+        query = text
+        refresh()
+    end)
+    search:SetWidth(180)
+    tabSeg = UI:Segment(page.toolbar, 700, TABS, function(v)
         tab = v
         refresh()
     end)
-    tabSeg:SetPoint("LEFT", 8, 0)
+    tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
 
     local body = CreateFrame("Frame", nil, page)
     body:SetPoint("TOPLEFT", 4, -4)
@@ -216,13 +221,6 @@ local function build(container)
     local log = CreateFrame("Frame", nil, body)
     log:SetAllPoints()
     views.log = log
-    log.search = CreateFrame("EditBox", nil, log, "SearchBoxTemplate")
-    log.search:SetSize(220, 20)
-    log.search:SetPoint("TOPLEFT", 6, -2)
-    log.search:HookScript("OnTextChanged", function(self)
-        query = strtrim(self:GetText() or ""):lower()
-        refresh()
-    end)
     log.team = UI:Dropdown(log, 160, function()
         local out = { { "all", "Every line" }, { "guild", "Guild only" } }
         for id, team in pairs(Ledger():State().teams) do out[#out + 1] = { id, team.name } end
@@ -231,7 +229,7 @@ local function build(container)
         logTeam = v
         refresh()
     end)
-    log.team:SetPoint("LEFT", log.search, "RIGHT", 10, 0)
+    log.team:SetPoint("TOPLEFT", 6, -2)
     log.team:SetValue("all")
     log.copy = UI:Button(log, "Copy as text", 110, function() copyDialog(logLines()) end)
     log.copy:SetPoint("TOPRIGHT", -6, -1)
@@ -269,7 +267,7 @@ end
 local function memberLines(kind, limit)
     local out = {}
     for _, m in ipairs(membership()) do
-        if kind == "all" or kind == m.kind then
+        if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)) then
             local cr, cg, cb = UI.ClassColor(m.key)
             out[#out + 1] = { text = string.format("|cffaaaaaa%s|r  |cff%02x%02x%02x%s|r%s · %s%s", dateText(m.at),
                 cr * 255, cg * 255, cb * 255, m.name, m.cls ~= "" and (" · " .. m.cls) or "",

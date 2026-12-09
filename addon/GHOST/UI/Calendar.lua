@@ -62,6 +62,11 @@ end
 -- The team filter starts on the player's own teams. "all" shows everything, and a team id shows that team plus
 -- the guild-wide events.
 local function visible(ev)
+    if view.query and view.query ~= "" then
+        local team = ev.team and Ledger:State().teams[ev.team]
+        local text = ((ev.name or ev.raid or "") .. " " .. (team and team.name or "")):lower()
+        if not text:find(view.query, 1, true) then return false end
+    end
     if view.team == "all" or not ev.team then return true end
     if view.team == "mine" then return Ledger:TeamRole(ev.team) ~= nil end
     return ev.team == view.team
@@ -994,8 +999,13 @@ local function build(container, toolbar)
     view.year, view.month = y, m
 
     -- The toolbar carries the month with its arrows, the team filter, Away and the Absences queue.
+    local search = UI:CreateSearchBox(page, "Search events", function(text)
+        view.query = text
+        refresh()
+    end)
+    search:SetWidth(170)
     local prev = UI:Button(toolbar, "<", 26, function() step(-1) end)
-    prev:SetPoint("LEFT", 8, 0)
+    prev:SetPoint("LEFT", search, "RIGHT", 10, 0)
     page.month = UI:Button(toolbar, "", 150, function(self) monthPicker(self) end)
     page.month:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     local nextB = UI:Button(toolbar, ">", 26, function() step(1) end)
