@@ -408,37 +408,7 @@ end
 -- Shared pieces
 ------------------------------------------------------------------------------------------------------------
 
--- Gradient paints a texture from one colour to another, or the first colour alone on a client without gradients.
-local function gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
-    tex:SetColorTexture(1, 1, 1, 1)
-    if CreateColor and tex.SetGradient then
-        tex:SetGradient(dir, CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2))
-    else
-        tex:SetColorTexture(r1, g1, b1, a1)
-    end
-end
-
--- A section bar is the mockup's headed strip: a dark gradient between black rules, the title in gold on the left
--- and a count or note on the right.
-local function sectionBar(parent, title)
-    local bar = CreateFrame("Frame", nil, parent)
-    bar:SetHeight(22)
-    local bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    gradient(bg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
-    for _, point in ipairs({ "TOP", "BOTTOM" }) do
-        local rule = bar:CreateTexture(nil, "BORDER")
-        rule:SetPoint(point .. "LEFT")
-        rule:SetPoint(point .. "RIGHT")
-        rule:SetHeight(1)
-        rule:SetColorTexture(0, 0, 0, 1)
-    end
-    bar.title = UI:Text(bar, "GameFontNormal", title)
-    bar.title:SetPoint("LEFT", 8, 0)
-    bar.right = UI:Text(bar, "GameFontHighlightSmall")
-    bar.right:SetPoint("RIGHT", -8, 0)
-    return bar
-end
+local gradient = UI.Gradient
 
 -- Each raid has its own banner colours, dark on the left where the name sits and richer on the right.
 local BANNERS = {
@@ -451,6 +421,23 @@ local BANNERS = {
     ["Naxxramas"]           = { 0.04, 0.06, 0.09, 0.19, 0.27, 0.35 },
 }
 local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
+
+-- The banner art is the encounter journal's own background for the raid, so GHOST ships none of its own. A raid
+-- whose art the client lacks keeps its colours alone.
+local BANNER_ART = {
+    ["Molten Core"]    = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-MoltenCore",
+    ["Blackwing Lair"] = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-BlackwingLair",
+    ["Onyxia's Lair"]  = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-OnyxiasLair",
+    ["Zul'Gurub"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-ZulGurub",
+    ["Naxxramas"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-Naxxramas",
+}
+
+local function bannerArt(raid)
+    local path = BANNER_ART[raid]
+    if not path then return nil end
+    if GetFileIDFromPath and not GetFileIDFromPath(path) then return nil end
+    return path
+end
 
 ------------------------------------------------------------------------------------------------------------
 -- The team list
@@ -703,6 +690,9 @@ local function fillDetail(state)
     local raid = team.nights and team.nights[1] and team.nights[1].raid
     local c = BANNERS[raid] or PLAIN_BANNER
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
+    local art = bannerArt(raid)
+    detail.bannerArt:SetShown(art ~= nil)
+    if art then detail.bannerArt:SetTexture(art) end
 
     local keys = {}
     for key in pairs(team.members) do keys[#keys + 1] = key end
@@ -760,9 +750,13 @@ local function fillDetail(state)
     detail.scheduleBar.right:SetText(#nights .. (#nights == 1 and " night" or " nights"))
     local nightLines = fillLines(detail.schedule, nights)
     detail.noNights:SetShown(#nights == 0)
-    local tall = math.max(reqLines, math.max(nightLines, 1)) * 20
-    detail.req:SetHeight(tall)
-    detail.schedule:SetHeight(tall)
+    local reqOpen, nightsOpen = not detail.reqBar:IsFolded(), not detail.scheduleBar:IsFolded()
+    detail.req:SetShown(reqOpen)
+    detail.schedule:SetShown(nightsOpen)
+    local tall = math.max(reqOpen and reqLines or 0, nightsOpen and math.max(nightLines, 1) or 0) * 20
+    detail.req:SetHeight(math.max(tall, 1))
+    detail.schedule:SetHeight(math.max(tall, 1))
+    detail.grid:SetHeight(22 + (tall > 0 and (tall + 4) or 0))
 
     -- Members: Active first, then Reserve, then Bench, each by name.
     local order = { active = 1, reserve = 2, bench = 3 }
@@ -812,13 +806,29 @@ local function fillDetail(state)
     local bar = detail.membersScroll.ScrollBar
     if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
 
-    -- Applications and the log sit in a strip along the bottom for the team's leadership only.
+    -- Applications and the log sit in a strip along the bottom for the team's leadership only. A folded section
+    -- shrinks to its bar, and when the members are folded the strip takes the room they leave.
+    local leads = team.leader == me()
+    local membersOpen = not detail.membersBar:IsFolded()
+    detail.membersHead:SetShown(membersOpen)
+    detail.membersScroll:SetShown(membersOpen)
     detail.lower:SetShown(runs)
+    local lowerOpen = (leads and not detail.requestsBar:IsFolded()) or not detail.logBar:IsFolded()
+    detail.lower:ClearAllPoints()
+    detail.lower:SetPoint("BOTTOMLEFT")
+    detail.lower:SetPoint("BOTTOMRIGHT")
+    if not lowerOpen then
+        detail.lower:SetHeight(22)
+    elseif membersOpen then
+        detail.lower:SetHeight(160)
+    else
+        detail.lower:SetPoint("TOP", detail.membersBar, "BOTTOM", 0, -8)
+    end
     detail.membersScroll:SetPoint("BOTTOMRIGHT", runs and detail.lower or detail, runs and "TOPRIGHT" or "BOTTOMRIGHT",
         -22, runs and 8 or 4)
-    local leads = team.leader == me()
     detail.requestsBar:SetShown(leads)
-    detail.requests:SetShown(leads)
+    detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
+    detail.log:SetShown(not detail.logBar:IsFolded())
     detail.logBar:ClearAllPoints()
     if leads then
         detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
@@ -894,7 +904,7 @@ local function build(container)
     listEdge:SetPoint("BOTTOMRIGHT")
     listEdge:SetWidth(1)
     listEdge:SetColorTexture(0, 0, 0, 1)
-    local listBar = sectionBar(listFrame, "Teams")
+    local listBar = UI:SectionBar(listFrame, "Teams")
     listBar:SetPoint("TOPLEFT")
     listBar:SetPoint("TOPRIGHT", -1, 0)
     list = CreateFrame("Frame", nil, listFrame)
@@ -919,10 +929,15 @@ local function build(container)
     banner:SetHeight(78)
     detail.bannerBg = banner:CreateTexture(nil, "BACKGROUND", nil, -2)
     detail.bannerBg:SetAllPoints()
-    local shade = banner:CreateTexture(nil, "BACKGROUND", nil, -1)
+    -- The art's picture fills the top left of its file, and the banner shows a band across its middle.
+    detail.bannerArt = banner:CreateTexture(nil, "BACKGROUND", nil, -1)
+    detail.bannerArt:SetAllPoints()
+    detail.bannerArt:SetTexCoord(0, 0.68, 0.24, 0.44)
+    detail.bannerArt:Hide()
+    local shade = banner:CreateTexture(nil, "BACKGROUND", nil, 0)
     shade:SetAllPoints()
     gradient(shade, "HORIZONTAL", 0, 0, 0, 0.7, 0, 0, 0, 0.25)
-    local floor = banner:CreateTexture(nil, "BACKGROUND", nil, 0)
+    local floor = banner:CreateTexture(nil, "BACKGROUND", nil, 1)
     floor:SetPoint("BOTTOMLEFT")
     floor:SetPoint("BOTTOMRIGHT")
     floor:SetHeight(36)
@@ -975,9 +990,15 @@ local function build(container)
     detail.settings:HookScript("OnHide", function() detail.join:SetPoint("RIGHT", detail.settings, "RIGHT") end)
     detail.settings:HookScript("OnShow", function() detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0) end)
 
-    -- Requirements and Schedule sit side by side under the banner.
-    local reqBar = sectionBar(detail, "Requirements")
-    reqBar:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
+    -- Requirements and Schedule sit side by side under the banner in a grid as tall as the taller of the two.
+    local function relayout() refresh() end
+    detail.grid = CreateFrame("Frame", nil, detail)
+    detail.grid:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
+    detail.grid:SetPoint("RIGHT", detail, "RIGHT")
+    detail.grid:SetHeight(80)
+    local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
+    detail.reqBar = reqBar
+    reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
     reqBar:SetPoint("RIGHT", detail, "CENTER", -6, 0)
     reqBar.right:SetText("Active members")
     detail.req = CreateFrame("Frame", nil, detail)
@@ -985,8 +1006,8 @@ local function build(container)
     detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
     detail.req:SetHeight(60)
 
-    detail.scheduleBar = sectionBar(detail, "Schedule")
-    detail.scheduleBar:SetPoint("TOPLEFT", banner, "BOTTOM", 6, -8)
+    detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
+    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 6, 0)
     detail.scheduleBar:SetPoint("RIGHT", detail, "RIGHT")
     detail.schedule = CreateFrame("Frame", nil, detail)
     detail.schedule:SetPoint("TOPLEFT", detail.scheduleBar, "BOTTOMLEFT", 0, -2)
@@ -995,8 +1016,8 @@ local function build(container)
     detail.noNights = UI:Text(detail.schedule, "GameFontDisable", "No raid nights yet")
     detail.noNights:SetPoint("TOPLEFT", 8, -3)
 
-    detail.membersBar = sectionBar(detail, "Members")
-    detail.membersBar:SetPoint("TOPLEFT", detail.req, "BOTTOMLEFT", 0, -8)
+    detail.membersBar = UI:SectionBar(detail, "Members", "teams.members", relayout)
+    detail.membersBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -8)
     detail.membersBar:SetPoint("RIGHT", detail, "RIGHT")
     detail.addMember = UI:Button(detail.membersBar, "Add member", 100, function()
         local team = Ledger:State().teams[selectedTeam]
@@ -1006,6 +1027,7 @@ local function build(container)
     detail.addMember:SetPoint("RIGHT", -3, 0)
 
     local head = CreateFrame("Frame", nil, detail)
+    detail.membersHead = head
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT", 0, -2)
     head:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
@@ -1034,7 +1056,7 @@ local function build(container)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
     detail.lower:SetHeight(160)
-    detail.requestsBar = sectionBar(detail.lower, "Applications")
+    detail.requestsBar = UI:SectionBar(detail.lower, "Applications", "teams.requests", relayout)
     detail.requestsBar:SetPoint("TOPLEFT")
     detail.requestsBar:SetPoint("RIGHT", detail.lower, "CENTER", -4, 0)
     detail.requests = CreateFrame("Frame", nil, detail.lower)
@@ -1043,7 +1065,7 @@ local function build(container)
     detail.noRequests = UI:Text(detail.requests, "GameFontDisable", "None waiting")
     detail.noRequests:SetPoint("TOPLEFT", 8, -4)
 
-    detail.logBar = sectionBar(detail.lower, "Log")
+    detail.logBar = UI:SectionBar(detail.lower, "Log", "teams.log", relayout)
     detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
     detail.logBar:SetPoint("TOPRIGHT")
     detail.log = CreateFrame("Frame", nil, detail.lower)

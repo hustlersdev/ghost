@@ -301,6 +301,67 @@ function Panel:Reset()
     self:SetHeight(28)
 end
 
+-- Gradient paints a texture from one colour to another, or the first colour alone on a client without gradients.
+function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
+    tex:SetColorTexture(1, 1, 1, 1)
+    if CreateColor and tex.SetGradient then
+        tex:SetGradient(dir, CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2))
+    else
+        tex:SetColorTexture(r1, g1, b1, a1)
+    end
+end
+
+-- A section bar is the mockup's headed strip: a dark gradient between black rules, the title in gold on the left
+-- and a count or note on the right. Given a fold key it folds its section away when clicked, with the game's plus
+-- and minus box, and remembers the fold for the character. onFold runs after each click so the page can lay out.
+function UI:SectionBar(parent, title, foldKey, onFold)
+    local bar = CreateFrame("Button", nil, parent)
+    bar:SetHeight(22)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    UI.Gradient(bg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    for _, point in ipairs({ "TOP", "BOTTOM" }) do
+        local rule = bar:CreateTexture(nil, "BORDER")
+        rule:SetPoint(point .. "LEFT")
+        rule:SetPoint(point .. "RIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 1)
+    end
+    bar.title = UI:Text(bar, "GameFontNormal", title)
+    bar.right = UI:Text(bar, "GameFontHighlightSmall")
+    bar.right:SetPoint("RIGHT", -8, 0)
+    if not foldKey then
+        bar.title:SetPoint("LEFT", 8, 0)
+        bar:EnableMouse(false)
+        function bar:IsFolded() return false end
+        return bar
+    end
+    bar.box = bar:CreateTexture(nil, "ARTWORK")
+    bar.box:SetSize(14, 14)
+    bar.box:SetPoint("LEFT", 6, 0)
+    bar.title:SetPoint("LEFT", bar.box, "RIGHT", 4, 0)
+    local hl = bar:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.05)
+    local function folds()
+        ns.char = ns.char or {}
+        ns.char.folds = ns.char.folds or {}
+        return ns.char.folds
+    end
+    function bar:IsFolded() return folds()[foldKey] == true end
+    function bar:ShowBox()
+        self.box:SetTexture(self:IsFolded() and "Interface\\Buttons\\UI-PlusButton-Up"
+            or "Interface\\Buttons\\UI-MinusButton-Up")
+    end
+    bar:SetScript("OnClick", function(self)
+        folds()[foldKey] = not self:IsFolded() or nil
+        self:ShowBox()
+        if onFold then onFold() end
+    end)
+    bar:ShowBox()
+    return bar
+end
+
 function UI:Panel(parent, title, width)
     local p = CreateFrame("Frame", nil, parent)
     for k, v in pairs(Panel) do p[k] = v end
