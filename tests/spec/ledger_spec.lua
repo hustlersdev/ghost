@@ -255,6 +255,62 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("loot", function()
+        local function team()
+            return {
+                entry("Gm-Realm", 10, "team.create", { id = "t1", name = "Core", size = 20, leader = "Lea-Realm" }),
+            }
+        end
+
+        it("records loot from officers and a night's leadership, and refuses members and repeats", function()
+            local list = team()
+            list[#list + 1] = entry("Off-Realm", 20, "loot.add", { id = "l1", item = 17076, to = "Ann-Realm",
+                boss = "Ragnaros", zone = "Molten Core", how = "won", roll = 94, spec = "ms" })
+            list[#list + 1] = entry("Lea-Realm", 21, "loot.add", { id = "l2", item = 1, to = "Ann-Realm",
+                ev = "t1@2026-12-09@1200" })
+            list[#list + 1] = entry("Mem-Realm", 22, "loot.add", { id = "l3", item = 2, to = "Mem-Realm" })
+            list[#list + 1] = entry("Off-Realm", 23, "loot.add", { id = "l1", item = 3, to = "Bob-Realm" })
+            local st = L._replay(list, isOfficer)
+            assert.are.equal(17076, st.loot.l1.item)
+            assert.are.equal("won", st.loot.l1.how)
+            assert.are.equal("t1", st.loot.l2.team)
+            assert.is_nil(st.loot.l3)
+        end)
+
+        it("corrects an award with a reason and keeps the edit", function()
+            local list = team()
+            list[#list + 1] = entry("Off-Realm", 20, "loot.add", { id = "l1", item = 5, to = "Ann-Realm" })
+            list[#list + 1] = entry("Mem-Realm", 21, "loot.edit", { id = "l1", to = "Mem-Realm", why = "mine" })
+            list[#list + 1] = entry("Off-Realm", 22, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Misclick" })
+            local item = L._replay(list, isOfficer).loot.l1
+            assert.are.equal("Bob-Realm", item.to)
+            assert.are.same({ from = "Ann-Realm", to = "Bob-Realm", why = "Misclick" },
+                { from = item.edits[1].from, to = item.edits[1].to, why = item.edits[1].why })
+            assert.are.equal(1, #item.edits)
+        end)
+
+        it("lets a team choose its own rule and +1 and hand them back to the guild's", function()
+            local list = team()
+            list[#list + 1] = entry("Off-Realm", 20, "loot.rule", { plusOne = "on", quality = 3 })
+            list[#list + 1] = entry("Lea-Realm", 21, "loot.rule", { team = "t1", plusOne = "off" })
+            local st = L._replay(list, isOfficer)
+            assert.are.equal(3, st.lootRule.quality)
+            assert.are.same({ "msos", false, false, true }, { L._ruleFor(st, "t1") })
+            assert.are.same({ "msos", true, false, false }, { L._ruleFor(st, nil) })
+            list[#list + 1] = entry("Lea-Realm", 22, "loot.rule", { team = "t1", plusOne = "guild" })
+            assert.are.same({ "msos", true, false, false }, { L._ruleFor(L._replay(list, isOfficer), "t1") })
+        end)
+
+        it("counts main spec wins on a night as +1", function()
+            local list = team()
+            for i, who in ipairs({ "Ann-Realm", "Ann-Realm", "Bob-Realm" }) do
+                list[#list + 1] = entry("Off-Realm", 20 + i, "loot.add", { id = "l" .. i, item = i, to = who,
+                    ev = "e1", how = "won", spec = i == 3 and "os" or "ms" })
+            end
+            assert.are.same({ ["Ann-Realm"] = 2 }, L._plusCounts(L._replay(list, isOfficer), "e1"))
+        end)
+    end)
+
     it("sets a team's banner and note and clears them again", function()
         local list = {
             entry("Gm-Realm", 100, "team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }),

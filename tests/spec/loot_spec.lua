@@ -1,0 +1,28 @@
+-- The loot recorder reads the game's loot lines, so these specs feed it lines in the game's own formats.
+
+local helpers = require("helpers")
+
+describe("Loot", function()
+    local Loot
+    before_each(function() Loot = helpers.client({ login = false }):Load().ns.Loot end)
+
+    it("turns the game's loot formats into patterns", function()
+        assert.are.equal("^(.+) receives loot: (.+)%.$", Loot._pattern("%s receives loot: %s."))
+    end)
+
+    it("reads who received which item", function()
+        local link = "|cffa335ee|Hitem:17076::::::::60:::::|h[Bonereaver's Edge]|h|r"
+        local key, got = Loot._parse("Ann receives loot: " .. link .. ".")
+        assert.are.equal(link, got)
+        assert.is_truthy(key:find("^Ann"))
+        local own = Loot._parse("You receive loot: " .. link .. "x2.")
+        assert.is_truthy(own)
+        assert.is_nil(Loot._parse("Ann has selected Greed for: " .. link))
+    end)
+
+    it("reads an item's id and quality from its link", function()
+        assert.are.same({ 17076, 4 }, { Loot._itemOf("|cffa335ee|Hitem:17076::::|h[Edge]|h|r") })
+        assert.are.same({ 2589, 1 }, { Loot._itemOf("|cffffffff|Hitem:2589::::|h[Linen Cloth]|h|r") })
+        assert.is_nil(Loot._itemOf("no link"))
+    end)
+end)

@@ -491,6 +491,10 @@ function Client:MakeEnv()
     env.RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
     env.LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior" }
     env.CLOSE = "Close"
+    env.LOOT_ITEM = "%s receives loot: %s."
+    env.LOOT_ITEM_MULTIPLE = "%s receives loot: %sx%d."
+    env.LOOT_ITEM_SELF = "You receive loot: %s."
+    env.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
     env.GetBindingKey = function() return nil end
     -- The scroll box system is stood in for by objects whose methods do nothing, since the specs only check
     -- that the pages build and fill without errors.

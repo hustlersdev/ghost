@@ -185,6 +185,11 @@ local FIELDS = {
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
     ["run.mark"] = { ev = { str, 48, req = true }, m = { "key", req = true }, mark = { str, 8, req = true } },
+    ["loot.add"] = { id = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key", req = true },
+        ev = { str, 64 }, zone = { str, 40 }, boss = { str, 40 }, how = { str, 8 }, roll = { int, 0, 1000 },
+        spec = { str, 8 }, n = { int, 0, 80 } },
+    ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
+    ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
 }
 
 local function isKey(value)
@@ -244,7 +249,7 @@ end
 -- entries by author then id.
 local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
-        runs = {}, marks = {} }
+        runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 } }
 end
 
 local function teamRole(state, teamId, key)
@@ -537,6 +542,90 @@ APPLY["away.remove"] = function(state, e)
     if not (state.away[e.a] and state.away[e.a][e.d.id]) then return false end
     state.away[e.a][e.d.id] = nil
     return true
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Loot
+------------------------------------------------------------------------------------------------------------
+
+Ledger.LOOT_RULES = { msos = true }
+Ledger.LOOT_HOW = { looted = true, won = true, de = true, bank = true, lm = true }
+Ledger.LOOT_SPEC = { ms = true, os = true, sr = true }
+
+-- Loot is recorded by whoever runs the night it dropped on, the organiser of a guild event, or an officer. Loot
+-- from no recorded night, such as a pick-up raid, is an officer's or a team leader's to record.
+local function mayRecordLoot(state, evId, key, isOfficer)
+    if isOfficer(key) then return true end
+    if evId then return mayRun(state, evId, key, isOfficer) end
+    return leadsAnyTeam(state, key)
+end
+
+APPLY["loot.add"] = function(state, e, isOfficer)
+    local d = e.d
+    if state.loot[d.id] or not mayRecordLoot(state, d.ev, e.a, isOfficer) then return false end
+    local teamId = d.ev and eventInfo(state, d.ev) or nil
+    state.loot[d.id] = { id = d.id, item = d.item, to = d.to, ev = d.ev, team = teamId, zone = d.zone, boss = d.boss,
+        how = Ledger.LOOT_HOW[d.how] and d.how or "looted", roll = d.roll, spec = Ledger.LOOT_SPEC[d.spec] and d.spec,
+        n = d.n, at = e.t, by = e.a, edits = {} }
+    logLine(state, e, teamId, "Loot recorded")
+    return true
+end
+
+-- An award is corrected by the same people who may record it, with a reason that stays on the item.
+APPLY["loot.edit"] = function(state, e, isOfficer)
+    local item = state.loot[e.d.id]
+    if not item or item.to == e.d.to or not mayRecordLoot(state, item.ev, e.a, isOfficer) then return false end
+    item.edits[#item.edits + 1] = { from = item.to, to = e.d.to, why = e.d.why, by = e.a, at = e.t }
+    item.to = e.d.to
+    logLine(state, e, item.team, "Award changed")
+    return true
+end
+
+-- Officers choose the guild's loot rule and the quality worth recording, and a team's leadership can give the
+-- team its own rule and +1 switch, which "guild" hands back to the guild's.
+APPLY["loot.rule"] = function(state, e, isOfficer)
+    local d = e.d
+    local target
+    if d.team then
+        local team = state.teams[d.team]
+        if not team or not runsTeam(state, d.team, e.a) then return false end
+        team.lootRule = team.lootRule or {}
+        target = team.lootRule
+    else
+        if not isOfficer(e.a) then return false end
+        target = state.lootRule
+        if d.quality then target.quality = d.quality end
+    end
+    -- "guild" hands a team's choice back to the guild, and the guild's own rule can never be unset.
+    if d.rule == "guild" and d.team then
+        target.rule = nil
+    elseif Ledger.LOOT_RULES[d.rule] then
+        target.rule = d.rule
+    end
+    if d.plusOne == "guild" and d.team then
+        target.plusOne = nil
+    elseif d.plusOne == "on" or d.plusOne == "off" then
+        target.plusOne = d.plusOne
+    end
+    logLine(state, e, d.team, "Loot rule changed")
+    return true
+end
+
+-- RuleFor gives the rule and +1 switch in force for a team, falling back to the guild's for whatever the team has
+-- not chosen, with whether each came from the team.
+function Ledger._ruleFor(state, teamId)
+    local guild = state.lootRule
+    local own = teamId and state.teams[teamId] and state.teams[teamId].lootRule or {}
+    return own.rule or guild.rule, (own.plusOne or guild.plusOne) == "on", own.rule ~= nil, own.plusOne ~= nil
+end
+
+-- PlusCounts gives each member's +1 count on a night: one for every main spec win recorded on it.
+function Ledger._plusCounts(state, evId)
+    local out = {}
+    for _, item in pairs(state.loot) do
+        if item.ev == evId and item.how == "won" and item.spec == "ms" then out[item.to] = (out[item.to] or 0) + 1 end
+    end
+    return out
 end
 
 -- Replay builds the state from a list of clean entries, sorting the list in place. rankOf(key) gives a member's
@@ -937,6 +1026,32 @@ function Ledger:Attendance(key, teamId)
         end
     end
     return attended, counted
+end
+
+-- Loot lists every recorded item, newest first.
+function Ledger:Loot()
+    local out = {}
+    for _, item in pairs(self:State().loot) do out[#out + 1] = item end
+    table.sort(out, function(x, y)
+        if x.at ~= y.at then return x.at > y.at end
+        return x.id > y.id
+    end)
+    return out
+end
+
+function Ledger:RuleFor(teamId)
+    return Ledger._ruleFor(self:State(), teamId)
+end
+
+function Ledger:PlusCounts(evId)
+    return Ledger._plusCounts(self:State(), evId)
+end
+
+function Ledger:MayRecordLoot(evId, key)
+    key = key or ns:PlayerKey()
+    if self:IsOfficerKey(key) then return true end
+    if evId then return self:MayRun(evId, key) end
+    return self:CanCreateEvents(key)
 end
 
 -- MayRun says whether the player may start and mark a night, and CanStart whether it may be started now.

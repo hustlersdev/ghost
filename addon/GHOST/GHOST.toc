@@ -21,6 +21,7 @@ Data\Self.lua
 Data\Roster.lua
 Data\Ledger.lua
 Data\Raid.lua
+Data\Loot.lua
 UI\Window.lua
 UI\Widgets.lua
 UI\Pages.lua
