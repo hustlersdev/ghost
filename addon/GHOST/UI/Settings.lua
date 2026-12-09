@@ -10,7 +10,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local LIST_WIDTH = 120
-local PANEL_WIDTH = 360
+local PANEL_WIDTH = 300
 local GAP = 10
 
 local page, list, scroll
@@ -383,11 +383,13 @@ local function buildCategory(cat)
     return holder
 end
 
--- Panels flow into as many columns as fit, each panel going under the shortest column so far.
+-- Panels flow into as many columns as fit at their narrowest, then widen to fill the page, each panel going under
+-- the shortest column so far.
 local function layout(holder)
     local width = scroll:GetWidth() or 0
     if width <= 0 then width = 2 * PANEL_WIDTH + GAP end
     local columns = math.max(1, math.floor((width - 4 + GAP) / (PANEL_WIDTH + GAP)))
+    local panelWidth = math.floor((width - 4 - (columns - 1) * GAP) / columns)
     local heights = {}
     for i = 1, columns do heights[i] = 0 end
     for _, panel in ipairs(holder.panels) do
@@ -396,7 +398,8 @@ local function layout(holder)
             if heights[i] < heights[col] then col = i end
         end
         panel:ClearAllPoints()
-        panel:SetPoint("TOPLEFT", (col - 1) * (PANEL_WIDTH + GAP), -heights[col])
+        panel:SetWidth(panelWidth)
+        panel:SetPoint("TOPLEFT", (col - 1) * (panelWidth + GAP), -heights[col])
         heights[col] = heights[col] + panel:GetHeight() + GAP
     end
     local tallest = 0
@@ -420,6 +423,7 @@ function UI:ShowSettings(key)
     local cat = category(key or selected)
     if not cat or (cat.show and not cat.show()) then cat = cats[1] end
     selected = cat.key
+    if page.heading then page.heading:SetText("Settings · " .. cat.label) end
     for k, holder in pairs(built) do
         if k ~= cat.key then holder:Hide() end
     end
@@ -459,8 +463,13 @@ function UI:ShowSettings(key)
     for i = #cats + 1, #categoryButtons do categoryButtons[i]:Hide() end
 end
 
-function UI.BuildSettings(container)
+function UI.BuildSettings(container, toolbar)
     page = container
+    -- The toolbar strip names the open category, where other pages keep their search box.
+    if toolbar then
+        page.heading = UI:Text(toolbar, "GameFontNormalLarge")
+        page.heading:SetPoint("LEFT", 10, 0)
+    end
     local left = CreateFrame("Frame", nil, page)
     left:SetPoint("TOPLEFT", 4, -4)
     left:SetPoint("BOTTOMLEFT", 4, 4)

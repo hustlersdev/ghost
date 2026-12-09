@@ -273,11 +273,16 @@ local function showEmblem()
     end
     local e = frame.emblem
     local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
+    -- The emblem replaces the icon rather than sitting on it, and its backdrop is the tabard's colour, or a dark
+    -- disc when the game leaves the background unset.
     if designed and designed ~= 0 then
+        e.bg:SetColorTexture(0.08, 0.07, 0.06, 1)
         SetLargeGuildTabardTextures("player", e.emblem, e.bg, e.border)
         e.holder:Show()
+        portrait:SetAlpha(0)
     else
         e.holder:Hide()
+        portrait:SetAlpha(1)
     end
 end
 
