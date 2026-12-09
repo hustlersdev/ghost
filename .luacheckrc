@@ -37,7 +37,7 @@ local wow_read_globals = {
     -- Frames, templates and the interface
     "CreateFrame", "UIParent", "Minimap", "GameTooltip", "UISpecialFrames", "DEFAULT_CHAT_FRAME",
     "CommunitiesFrame", "C_Club", "GameTooltip_Hide", "GetBindingKey", "ClearOverrideBindings", "SetOverrideBindingClick",
-    "InCombatLockdown", "hooksecurefunc",
+    "InCombatLockdown", "hooksecurefunc", "ToggleGuildFrame", "ToggleCommunitiesFrame",
     "PanelTemplates_TabResize", "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab",
     "SetPortraitToTexture", "GetCursorPosition", "PlaySound", "SOUNDKIT",
     "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView", "CreateDataProvider",

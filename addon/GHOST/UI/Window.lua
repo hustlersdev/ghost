@@ -246,6 +246,36 @@ local function createFooter()
     close:SetScript("OnClick", function() frame:Hide() end)
 end
 
+-- The guild key opens GHOST, so a button beside the close button opens the game's own guild window for anything
+-- GHOST does not cover. It is the only way back to that window for a player without the micro menu.
+local function openGameGuildWindow()
+    if ToggleGuildFrame then
+        ToggleGuildFrame()
+    elseif ToggleCommunitiesFrame then
+        ToggleCommunitiesFrame()
+    end
+end
+UI.OpenGameGuildWindow = openGameGuildWindow
+
+local function createGuildButton()
+    local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    button:SetSize(64, 20)
+    button:SetText("Guild")
+    if frame.CloseButton then
+        button:SetPoint("RIGHT", frame.CloseButton, "LEFT", -2, 0)
+    else
+        button:SetPoint("TOPRIGHT", -30, -2)
+    end
+    button:SetFrameLevel(frame:GetFrameLevel() + 10)
+    button:SetScript("OnClick", openGameGuildWindow)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Game guild window")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+end
+
 -- ButtonFrameTemplate is the retail frame with the round portrait, the gold title and an inset for content, the
 -- same one the game's collections and guild windows use. BasicFrameTemplateWithInset is a plainer stand-in in
 -- case Forever lacks it.
@@ -280,6 +310,7 @@ function UI:Build()
     frame.toolbar:SetHeight(28)
 
     createTitleDrag()
+    createGuildButton()
     createResizeGrip()
     createFooter()
     restoreGeometry()
