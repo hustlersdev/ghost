@@ -1,0 +1,11 @@
+-- Busted reads this file when run with --config-file=tests/.busted from the repository's root, which is how
+-- tests/run.ps1 and the CI workflow call it.
+return {
+    default = {
+        ROOT = { "tests/spec" },
+        pattern = "_spec",
+        lpath = "tests/?.lua;tests/?/init.lua",
+        ["auto-insulate"] = true,
+        verbose = true,
+    },
+}

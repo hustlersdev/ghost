@@ -1,0 +1,495 @@
+-- The Roster page lists the guild's members from ns.Roster in a table whose header stays put while the rows
+-- scroll. Sorts stack the way the design describes, hovering a row shows a tooltip shaped like the game's
+-- player tooltip, and clicking one opens the member in a drawer.
+
+local ADDON, ns = ...
+local UI = ns.UI
+
+local ROW_HEIGHT = 18
+local HEADER_HEIGHT = 20
+local ARROW_SPACE = 18
+local DRAWER_WIDTH = 300
+local DASH = "–"
+
+-- The columns run left to right in the mockup's order. Name has no width because it takes whatever the others
+-- leave, and since every other column is placed from the right edge, a column never moves when a sort changes.
+local COLUMNS = {
+    { key = "name",  label = "Name",        tip = "Character name" },
+    { key = "class", label = "Class",       tip = "Character class",        width = 90,  center = true },
+    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 90 },
+    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
+    { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
+    { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
+}
+
+do
+    local offset = 0
+    for i = #COLUMNS, 2, -1 do
+        COLUMNS[i].right = offset
+        offset = offset + COLUMNS[i].width
+    end
+    COLUMNS[1].right = offset
+end
+
+-- A header's text and a cell's text share the same box, so a centred value sits under its centred title. The
+-- box always leaves ARROW_SPACE free on the right of a header for the sort arrow.
+local function placeInColumn(region, parent, col, rightInset)
+    if col.width then
+        region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + 4, 0)
+    else
+        region:SetPoint("LEFT", parent, "LEFT", 4, 0)
+    end
+    region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- How a member reads
+------------------------------------------------------------------------------------------------------------
+
+local function className(token)
+    return (token and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]) or token or "?"
+end
+
+local function classColor(token)
+    local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if c then return c.r, c.g, c.b end
+    return 1, 1, 1
+end
+
+local function ilvlText(m)
+    return m.ilvl and tostring(math.floor(m.ilvl + 0.5)) or DASH
+end
+
+-- lastOnline counts seconds since the member was last seen, and the roster shows it in the largest whole unit.
+local function lastText(m)
+    if m.online then return "Online" end
+    local s = m.lastOnline
+    if not s then return DASH end
+    if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min" end
+    if s < 86400 then return math.floor(s / 3600) .. " h" end
+    if s < 86400 * 60 then return math.floor(s / 86400) .. " d" end
+    return math.floor(s / (86400 * 30)) .. " mo"
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Sorting and search
+------------------------------------------------------------------------------------------------------------
+
+-- Each column sorts by a plain value. Rank uses the guild's rank order, and Last online puts members who are
+-- online first and then the most recently seen, with members never seen at the end.
+local SORT_VALUE = {
+    name  = function(m) return (m.name or m.key or ""):lower() end,
+    class = function(m) return className(m.class):lower() end,
+    role  = function() return 0 end,
+    rank  = function(m) return m.rankIndex or 99 end,
+    level = function(m) return m.level or 0 end,
+    gear  = function(m) return m.ilvl or -1 end,
+    ghost = function(m) return m.hasGhost and 0 or 1 end,
+    last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
+}
+
+-- The first entry leads and each later one only breaks the ties left by those before it. The member's key
+-- settles any tie that remains, so the order never shuffles between refreshes.
+local sorts = {}
+
+local function compare(a, b)
+    for _, s in ipairs(sorts) do
+        local va, vb = SORT_VALUE[s.key](a), SORT_VALUE[s.key](b)
+        if va ~= vb then
+            if s.dir > 0 then return va < vb end
+            return va > vb
+        end
+    end
+    return (a.key or "") < (b.key or "")
+end
+
+-- A click adds the column ascending, a second click turns it descending, and a third takes it out. Adding a
+-- column or changing its direction moves it to the front, so the column clicked last always leads.
+local function cycleSort(key)
+    for i, s in ipairs(sorts) do
+        if s.key == key then
+            table.remove(sorts, i)
+            if s.dir > 0 then
+                s.dir = -1
+                table.insert(sorts, 1, s)
+            end
+            return
+        end
+    end
+    table.insert(sorts, 1, { key = key, dir = 1 })
+end
+
+local query = ""
+
+local function matches(m)
+    if query == "" then return true end
+    local fields = { m.name, className(m.class), m.rank, m.zone, m.note }
+    for _, field in ipairs(fields) do
+        if type(field) == "string" and field:lower():find(query, 1, true) then return true end
+    end
+    return false
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The page
+------------------------------------------------------------------------------------------------------------
+
+local page, scrollBox, drawer, countText, emptyText, showCoveredHeaders
+local headers = {}
+local selected
+local dirty = true
+local owner = {}
+
+local function tooltip(row)
+    local m = row.member
+    if not m then return end
+    GameTooltip:SetOwner(row, "ANCHOR_CURSOR_RIGHT", 16, 0)
+    GameTooltip:AddLine(m.name or m.key, classColor(m.class))
+    local guild = GetGuildInfo("player")
+    if guild then GameTooltip:AddLine("<" .. guild .. "> " .. (m.rank or ""), 1, 1, 1) end
+    GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. className(m.class), 1, 1, 1)
+    local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
+    GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
+    GameTooltip:Show()
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The drawer
+------------------------------------------------------------------------------------------------------------
+
+local function updateSelection()
+    if scrollBox and scrollBox.ForEachFrame then
+        scrollBox:ForEachFrame(function(row)
+            row.selected:SetShown(row.member ~= nil and row.member.key == selected)
+        end)
+    end
+end
+
+local DETAILS = {
+    { key = "ilvl",  label = "Item level" },
+    { key = "ghost", label = "GHOST" },
+    { key = "profs", label = "Professions" },
+}
+
+-- The drawer covers the right-hand columns, and a header whose left edge sits under it or just outside it would
+-- peek out as a stray letter beside the drawer's edge, so those headers hide while it is open. The header bar ends
+-- 16 short of the page for the scroll bar, which is why that is added to each column's distance from the right.
+function showCoveredHeaders(show)
+    for _, h in ipairs(headers) do
+        local col = h.col
+        if col.width and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
+            h:SetShown(show)
+        end
+    end
+end
+
+local function buildDrawer()
+    drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
+    local c = drawer.content
+
+    drawer.name = c:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    drawer.name:SetPoint("TOPLEFT", 0, -2)
+    drawer.name:SetPoint("RIGHT", -24, 0)
+    drawer.name:SetJustifyH("LEFT")
+    drawer.name:SetWordWrap(false)
+
+    drawer.sub = c:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    drawer.sub:SetPoint("TOPLEFT", drawer.name, "BOTTOMLEFT", 0, -6)
+    drawer.sub:SetPoint("RIGHT")
+    drawer.sub:SetJustifyH("LEFT")
+
+    drawer.status = c:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    drawer.status:SetPoint("TOPLEFT", drawer.sub, "BOTTOMLEFT", 0, -4)
+    drawer.status:SetPoint("RIGHT")
+    drawer.status:SetJustifyH("LEFT")
+
+    -- Each label sits under the value before it, because the professions value can run to several lines.
+    drawer.values = {}
+    local above, x, gap = drawer.status, 0, -16
+    for _, d in ipairs(DETAILS) do
+        local label = c:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", x, gap)
+        label:SetWidth(96)
+        label:SetJustifyH("LEFT")
+        label:SetText(d.label)
+        local value = c:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        value:SetPoint("TOPLEFT", label, "TOPRIGHT", 8, 0)
+        value:SetPoint("RIGHT", c, "RIGHT")
+        value:SetJustifyH("LEFT")
+        value:SetJustifyV("TOP")
+        drawer.values[d.key] = value
+        above, x, gap = value, -104, -8
+    end
+
+    drawer.onClose = function()
+        selected = nil
+        updateSelection()
+        showCoveredHeaders(true)
+    end
+end
+
+local function fillDrawer(m)
+    drawer.name:SetText(m.name or m.key)
+    drawer.name:SetTextColor(classColor(m.class))
+    drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. " · " .. (m.rank or DASH))
+    if m.online then
+        drawer.status:SetText(m.zone and ("Online · " .. m.zone) or "Online")
+    else
+        drawer.status:SetText("Last online · " .. lastText(m))
+    end
+    drawer.values.ilvl:SetText(m.ilvl and string.format("%.1f", m.ilvl) or DASH)
+    drawer.values.ghost:SetText(m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
+    local profs = {}
+    for _, p in ipairs(m.professions or {}) do
+        profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
+    end
+    drawer.values.profs:SetText(#profs > 0 and table.concat(profs, "\n") or DASH)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Rows
+------------------------------------------------------------------------------------------------------------
+
+-- Clicking a member opens the drawer on them, and clicking the same member again closes it.
+local function onRowClick(row)
+    local m = row.member
+    if not m then return end
+    if selected == m.key and drawer:IsOpen() then
+        drawer:Close()
+        return
+    end
+    selected = m.key
+    fillDrawer(m)
+    drawer:Open()
+    showCoveredHeaders(false)
+    updateSelection()
+end
+
+local function setupRow(row)
+    row.cells = {}
+    for _, col in ipairs(COLUMNS) do
+        local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        fs:SetWordWrap(false)
+        fs:SetJustifyH(col.center and "CENTER" or "LEFT")
+        placeInColumn(fs, row, col, col.center and ARROW_SPACE or 4)
+        row.cells[col.key] = fs
+    end
+
+    -- The blue bar is the friends list's own hover highlight, and a selected row takes a faint gold tint.
+    local hover = row:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    hover:SetBlendMode("ADD")
+
+    row.selected = row:CreateTexture(nil, "BACKGROUND")
+    row.selected:SetAllPoints()
+    row.selected:SetColorTexture(1, 0.82, 0, 0.15)
+    row.selected:Hide()
+
+    row:SetScript("OnEnter", tooltip)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:SetScript("OnClick", onRowClick)
+end
+
+local function fillRow(row, m)
+    row.member = m
+    local c = row.cells
+    c.name:SetText(m.name or m.key)
+    c.name:SetTextColor(classColor(m.class))
+    c.class:SetText(className(m.class))
+    c.role:SetText("?")
+    c.role:SetTextColor(0.6, 0.6, 0.6)
+    c.rank:SetText(m.rank or DASH)
+    c.level:SetText(m.level and tostring(m.level) or DASH)
+    c.gear:SetText(ilvlText(m))
+    if m.hasGhost then
+        c.ghost:SetText("Yes")
+        c.ghost:SetTextColor(0.25, 1, 0.25)
+    else
+        c.ghost:SetText("No")
+        c.ghost:SetTextColor(0.6, 0.6, 0.6)
+    end
+    c.last:SetText(lastText(m))
+    if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
+    -- Offline members fade a little, the way the game's own guild list greys them.
+    row:SetAlpha(m.online and 1 or 0.7)
+    row.selected:SetShown(m.key == selected)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Header
+------------------------------------------------------------------------------------------------------------
+
+local function updateHeaders()
+    for _, h in ipairs(headers) do
+        local place, dir
+        for i, s in ipairs(sorts) do
+            if s.key == h.key then place, dir = i, s.dir end
+        end
+        h.arrow:SetShown(place ~= nil)
+        if dir then
+            -- The texture's arrow points down, so an ascending sort flips it to point up.
+            if dir > 0 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
+        end
+        h.order:SetShown(place ~= nil and #sorts > 1)
+        h.order:SetText(place or "")
+    end
+end
+
+local refresh
+
+local function headerTooltip(h)
+    GameTooltip:SetOwner(h, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(h.col.label)
+    local state = "Click · sort"
+    for i, s in ipairs(sorts) do
+        if s.key == h.key then
+            state = (s.dir > 0 and "Ascending" or "Descending") .. (#sorts > 1 and (" · sort " .. i) or "")
+        end
+    end
+    GameTooltip:AddLine(h.col.tip .. " · " .. state, 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function buildHeader()
+    local bar = CreateFrame("Frame", nil, page)
+    bar:SetPoint("TOPLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", -16, 0)
+    bar:SetHeight(HEADER_HEIGHT)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(1, 1, 1, 0.06)
+
+    for _, col in ipairs(COLUMNS) do
+        local h = CreateFrame("Button", nil, bar)
+        h:SetHeight(HEADER_HEIGHT)
+        if col.width then
+            h:SetPoint("LEFT", bar, "RIGHT", -(col.right + col.width), 0)
+        else
+            h:SetPoint("LEFT", bar, "LEFT", 0, 0)
+        end
+        h:SetPoint("RIGHT", bar, "RIGHT", -col.right, 0)
+        h.key, h.col = col.key, col
+
+        h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        h.text:SetWordWrap(false)
+        h.text:SetJustifyH(col.center and "CENTER" or "LEFT")
+        h.text:SetPoint("LEFT", 4, 0)
+        h.text:SetPoint("RIGHT", -ARROW_SPACE, 0)
+        h.text:SetText(col.label)
+
+        h.arrow = h:CreateTexture(nil, "ARTWORK")
+        h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+        h.arrow:SetSize(9, 8)
+        h.arrow:SetPoint("RIGHT", -8, 0)
+        h.arrow:Hide()
+
+        h.order = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        h.order:SetPoint("LEFT", h.arrow, "RIGHT", 1, -3)
+        h.order:Hide()
+
+        local hl = h:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+
+        h:SetScript("OnClick", function()
+            cycleSort(col.key)
+            refresh()
+            headerTooltip(h)
+        end)
+        h:SetScript("OnEnter", headerTooltip)
+        h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        headers[#headers + 1] = h
+    end
+    return bar
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Refresh
+------------------------------------------------------------------------------------------------------------
+
+refresh = function()
+    if not page then return end
+    if not page:IsVisible() then
+        dirty = true
+        return
+    end
+    dirty = false
+
+    local roster = ns.Roster
+    local members = roster and roster.GetMembers and roster:GetMembers() or {}
+    local list, online = {}, 0
+    for _, m in ipairs(members) do
+        if m.online then online = online + 1 end
+        if matches(m) then list[#list + 1] = m end
+    end
+    table.sort(list, compare)
+
+    scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+    countText:SetText(#members .. " members · " .. online .. " online")
+    emptyText:SetShown(#list == 0)
+    emptyText:SetText(query ~= "" and "No matches" or "No members")
+    updateHeaders()
+
+    -- A member who left while the drawer showed them closes it, and one who changed is shown again.
+    if selected and drawer:IsOpen() then
+        local m = roster and roster.Get and roster:Get(selected)
+        if m then fillDrawer(m) else drawer:Close() end
+    end
+end
+
+local function closeDrawer()
+    if drawer and drawer:IsOpen() then drawer:Close() end
+end
+
+local function build(container, toolbar)
+    page = container
+
+    UI:CreateSearchBox(page, "Search members", function(text)
+        query = text
+        refresh()
+    end)
+    countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    countText:SetPoint("RIGHT", -8, 0)
+
+    local header = buildHeader()
+
+    scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
+    scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
+    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 0)
+
+    local barTemplate = UI.HasTemplate("MinimalScrollBar") and "MinimalScrollBar" or "WowTrimScrollBar"
+    local bar = CreateFrame("EventFrame", nil, page, barTemplate)
+    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
+    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(ROW_HEIGHT)
+    view:SetElementInitializer("Button", function(row, member)
+        if not row.cells then setupRow(row) end
+        fillRow(row, member)
+    end)
+    ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
+
+    emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
+    emptyText:SetPoint("CENTER")
+    emptyText:Hide()
+
+    buildDrawer()
+
+    -- Clicking empty space in the list closes the drawer. The rows, headers and drawer take their own clicks
+    -- first, so only a click on nothing reaches the page.
+    page:EnableMouse(true)
+    page:SetScript("OnMouseDown", closeDrawer)
+    scrollBox:HookScript("OnMouseDown", closeDrawer)
+
+    page:HookScript("OnShow", function()
+        if dirty then refresh() end
+    end)
+    ns.RegisterCallback(owner, "ROSTER_UPDATED", refresh)
+    refresh()
+end
+
+UI:RegisterPage({ key = "roster", label = "Roster", order = 20, build = build })

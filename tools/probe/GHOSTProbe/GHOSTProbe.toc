@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: GHOST Probe
+## Notes: Throwaway checks of the Forever client for GHOST
+## Version: 0.1.0
+## SavedVariables: GHOSTProbeDB
+## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
+
+GHOSTProbe.lua

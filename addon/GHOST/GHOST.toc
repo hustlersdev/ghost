@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: GHOST
+## Notes: Guild Hub: Organize, Schedule, Track
+## Author: hustlersdev
+## Version: 0.1.0-alpha.3
+## IconTexture: Interface\AddOns\GHOST\Media\GHOST
+## SavedVariables: GHOSTDB
+## SavedVariablesPerCharacter: GHOSTCharDB
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\AceComm-3.0\ChatThrottleLib.lua
+Libs\AceComm-3.0\AceComm-3.0.lua
+Libs\LibSerialize\LibSerialize.lua
+Libs\LibDeflate\LibDeflate.lua
+
+Core.lua
+Sync\Codec.lua
+Sync\Comm.lua
+Data\Self.lua
+Data\Roster.lua
+UI\Window.lua
+UI\Pages.lua
+UI\Roster.lua
+UI\Minimap.lua
+UI\GuildEntry.lua
