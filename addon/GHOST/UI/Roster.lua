@@ -15,7 +15,7 @@ local DASH = "–"
 -- leave, and since every other column is placed from the right edge, a column never moves when a sort changes.
 local COLUMNS = {
     { key = "name",  label = "Name",        tip = "Character name" },
-    { key = "class", label = "Class",       tip = "Character class",        width = 90,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 56,  center = true },
     { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 90 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
     { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
@@ -253,9 +253,47 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- Clicking a member opens the drawer on them, and clicking the same member again closes it.
-local function onRowClick(row)
+-- The game's own guild member menu, the one its guild roster opens on a right click, needs the member's club
+-- record, so the record is looked up by name among the guild's club members. When the client has no such menu
+-- the older guild menu is tried, and failing that a short menu of Whisper and Invite.
+local function clubMember(m)
+    local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
+    if not clubId or not C_Club.GetClubMembers then return nil end
+    for _, id in ipairs(C_Club.GetClubMembers(clubId) or {}) do
+        local info = C_Club.GetMemberInfo(clubId, id)
+        if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+            return info, clubId
+        end
+    end
+end
+
+local function memberMenu(row)
+    local m = row.member
+    local name = m.name or m.key
+    if UnitPopup_OpenMenu then
+        local info, clubId = clubMember(m)
+        if info then
+            local ok = pcall(UnitPopup_OpenMenu, "COMMUNITIES_GUILD_MEMBER", {
+                clubMemberInfo = info, clubInfo = C_Club.GetClubInfo(clubId), clubId = clubId,
+                guid = info.guid, name = info.name, isMobile = info.isRemoteChat, owner = row,
+            })
+            if ok then return end
+        end
+        if pcall(UnitPopup_OpenMenu, "GUILD", { name = name, owner = row }) then return end
+    end
+    UI:Menu(row, {
+        { name, nil, title = true },
+        { "Whisper", function() ChatFrame_SendTell(name) end },
+        { "Invite", function()
+            if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
+        end },
+    })
+end
+
+local function onRowClick(row, button)
     local m = row.member
     if not m then return end
+    if button == "RightButton" then return memberMenu(row) end
     if selected == m.key and drawer:IsOpen() then
         drawer:Close()
         return
@@ -290,7 +328,14 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
+
+    -- The class shows as its icon, the way the game's own roster shows it, with the name in the tooltip.
+    row.classIcon = row:CreateTexture(nil, "ARTWORK")
+    row.classIcon:SetSize(16, 16)
+    row.classIcon:SetTexture("Interface\\WorldStateFrame\\Icons-Classes")
+    row.classIcon:SetPoint("CENTER", row.cells.class, "CENTER", 0, 0)
 end
 
 local function fillRow(row, m)
@@ -298,7 +343,15 @@ local function fillRow(row, m)
     local c = row.cells
     c.name:SetText(m.name or m.key)
     c.name:SetTextColor(classColor(m.class))
-    c.class:SetText(className(m.class))
+    local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
+    if coords then
+        row.classIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+        row.classIcon:Show()
+        c.class:SetText("")
+    else
+        row.classIcon:Hide()
+        c.class:SetText(className(m.class))
+    end
     c.role:SetText("?")
     c.role:SetTextColor(0.6, 0.6, 0.6)
     c.rank:SetText(m.rank or DASH)
@@ -423,7 +476,7 @@ refresh = function()
     local list, online = {}, 0
     for _, m in ipairs(members) do
         if m.online then online = online + 1 end
-        if matches(m) then list[#list + 1] = m end
+        if matches(m) and (m.online or not (ns.char and ns.char.hideOffline)) then list[#list + 1] = m end
     end
     table.sort(list, compare)
 
@@ -453,6 +506,18 @@ local function build(container, toolbar)
     end)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     countText:SetPoint("RIGHT", -8, 0)
+
+    -- Hide offline sits beside the count and is remembered for the character.
+    local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    hide:SetSize(24, 24)
+    hide:SetChecked(ns.char and ns.char.hideOffline or false)
+    local hideLabel = UI:Text(toolbar, "GameFontNormalSmall", "Hide offline")
+    hideLabel:SetPoint("RIGHT", countText, "LEFT", -16, 0)
+    hide:SetPoint("RIGHT", hideLabel, "LEFT", -2, 0)
+    hide:SetScript("OnClick", function(self)
+        if ns.char then ns.char.hideOffline = self:GetChecked() and true or nil end
+        refresh()
+    end)
 
     local header = buildHeader()
 

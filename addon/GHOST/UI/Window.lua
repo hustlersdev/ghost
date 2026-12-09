@@ -241,7 +241,8 @@ local function createFooter()
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     close:SetSize(90, 22)
-    close:SetPoint("BOTTOMRIGHT", -22, 3)
+    -- The button sits in the middle of the footer bar, level with the version text and clear of the resize grip.
+    close:SetPoint("RIGHT", frame, "BOTTOMRIGHT", -26, 14)
     close:SetText(CLOSE or "Close")
     close:SetScript("OnClick", function() frame:Hide() end)
 end
