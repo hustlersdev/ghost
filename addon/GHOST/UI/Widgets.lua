@@ -312,6 +312,8 @@ end
 
 -- AddFrame puts a caller's own frame across the panel's width as the next row.
 function Panel:AddFrame(frame, height)
+    self.frames = self.frames or {}
+    self.frames[#self.frames + 1] = frame
     frame:SetParent(self)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", 0, -self.used)
@@ -325,6 +327,8 @@ end
 -- Reset forgets the rows so a panel whose rows change can lay them out again.
 function Panel:Reset()
     for _, row in ipairs(self.rows) do row:Hide() end
+    for _, f in ipairs(self.frames or {}) do f:Hide() end
+    self.frames = {}
     self.rows, self.used = {}, 24
     self:SetHeight(28)
 end

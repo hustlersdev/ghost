@@ -522,6 +522,17 @@ function UI.ListingText(d, name)
     return table.concat(out, " · ")
 end
 
+-- ListingParts splits a listing into the rows the Overview shows: role, nights, hours, pace and interests.
+function UI.ListingParts(d)
+    return {
+        role = d.role and ((UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" · " .. d.spec) or "")) or nil,
+        nights = d.nights and d.nights ~= "" and listText(d.nights, WEEKDAYS) or nil,
+        hours = d.hours ~= "" and d.hours or nil,
+        pace = d.pace and (PACE_NAMES[d.pace] or d.pace) or nil,
+        wants = d.wants and d.wants ~= "" and listText(d.wants, WANT_NAMES) or nil,
+    }
+end
+
 function UI:ListingDialog()
     local l = ns.Lfg:Listing()
     local class = UnitClass and select(2, UnitClass("player")) or "WARRIOR"
@@ -627,7 +638,7 @@ function UI.GuildListingLines()
             text = text .. table.concat(needs, " · ")
         end
         if d.nights and d.nights ~= "" then text = text .. " · " .. d.nights .. " · guild's time" end
-        lines[#lines + 1] = { text = text, from = g.from }
+        lines[#lines + 1] = { text = text, from = g.from, name = name, detail = text:sub(#name + 4) }
     end
     table.sort(lines, function(a, b) return a.text < b.text end)
     return lines

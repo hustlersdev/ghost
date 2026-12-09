@@ -257,30 +257,7 @@ refresh = function()
     page.right:SetShown(inGuild)
     page.outside:SetShown(not inGuild)
     if not inGuild then
-        -- A pick-up player sees the run through its roll: the loot master and the rule, and the item while open.
-        local s = ns.Roll and ns.Roll.session
-        if s then
-            page.run:SetText("Loot master · " .. UI.MemberName(s.lm) .. "\nRule · " ..
-                (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "") ..
-                (s.award and "" or ("\nRolling · " .. (s.link or ""))))
-        else
-            page.run:SetText("|cff808080None · a guild's loot rolls show here in its runs|r")
-        end
-        local l = ns.Lfg and ns.Lfg:Listing()
-        page.lfgStatus:SetText(l and l.on and ("Listed · " .. UI.ListingText({ role = l.role, spec = l.spec,
-            nights = table.concat(l.nights, ","), pace = l.pace }, "")) or "Not listed")
-        local guilds = UI.GuildListingLines()
-        for i, b in ipairs(page.guilds) do
-            local g = guilds[i]
-            b:SetShown(g ~= nil)
-            if g then
-                b.text:SetText(g.text)
-                b:SetScript("OnClick", function()
-                    if ChatFrame_SendTell and g.from then ChatFrame_SendTell((g.from:gsub("%-.*$", ""))) end
-                end)
-            end
-        end
-        page.guildsNone:SetShown(#guilds == 0)
+        page.fillOutside()
         return
     end
 
@@ -402,77 +379,119 @@ local function build(container)
     ns.RegisterCallback(page, "LAYOUT_RESET", function() refresh() end)
     scrollSection(page.activity)
 
-    -- A player in no guild sees what GHOST does once a guild runs it, the games, and any guild run they are in.
+    -- A player in no guild sees the design's two columns of panels: what GHOST does once a guild runs it, their
+    -- own listing and the guilds recruiting on the left, and any guild run they are in and the games on the right.
+    -- Each panel has a status on the right of its title and its facts as rows, the name left and the value right.
     local outside = CreateFrame("Frame", nil, page)
     outside:SetPoint("TOPLEFT", 6, -6)
     outside:SetPoint("BOTTOMRIGHT", -6, 6)
     page.outside = outside
-    local whatBar = UI:SectionBar(outside, "With a guild")
-    whatBar:SetPoint("TOPLEFT")
-    whatBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
-    local what = UI:Text(outside, "GameFontHighlight", table.concat({
-        "Roster · gear · professions · alts",
-        "Teams · raid nights · attendance",
-        "Calendar · events · answers",
-        "Loot history · roll window · +1",
-        "Crafting · requests",
-        "Guild bank · requests",
-        "Layers · swaps",
-    }, "\n"))
-    what:SetPoint("TOPLEFT", whatBar, "BOTTOMLEFT", 10, -10)
-    what:SetJustifyH("LEFT")
-    what:SetSpacing(6)
-    local whatNote = UI:Text(outside, "GameFontDisableSmall", "Once a guild runs GHOST · its members sync in game")
-    whatNote:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -12)
-
-    -- The player's own listing and the guilds recruiting publicly on this realm.
-    local lfgBar = UI:SectionBar(outside, "Looking for guild")
-    lfgBar:SetPoint("TOPLEFT", whatNote, "BOTTOMLEFT", -10, -20)
-    lfgBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
-    page.lfgStatus = UI:Text(outside, "GameFontHighlight")
-    page.lfgStatus:SetPoint("TOPLEFT", lfgBar, "BOTTOMLEFT", 10, -10)
-    page.lfgStatus:SetPoint("RIGHT", outside, "CENTER", -16, 0)
-    page.lfgStatus:SetJustifyH("LEFT")
-    local lfgEdit = UI:Button(outside, "Edit listing", 110, function() UI:ListingDialog() end)
-    lfgEdit:SetPoint("TOPLEFT", page.lfgStatus, "BOTTOMLEFT", 0, -8)
-    local guildsBar = UI:SectionBar(outside, "Guilds recruiting")
-    guildsBar:SetPoint("TOPLEFT", lfgEdit, "BOTTOMLEFT", -10, -20)
-    guildsBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
-    page.guilds = {}
-    for i = 1, 6 do
-        local b = CreateFrame("Button", nil, outside)
-        b:SetHeight(18)
-        b:SetPoint("TOPLEFT", guildsBar, "BOTTOMLEFT", 10, -6 - (i - 1) * 19)
-        b:SetPoint("RIGHT", outside, "CENTER", -16, 0)
-        b.text = UI:Text(b, "GameFontHighlightSmall")
-        b.text:SetAllPoints()
-        b.text:SetJustifyH("LEFT")
-        b.text:SetWordWrap(false)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.05)
-        page.guilds[i] = b
+    local function box(title, anchor, side)
+        local p = UI:Panel(outside, title)
+        if anchor then
+            p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+            p:SetPoint("RIGHT", anchor, "RIGHT")
+        elseif side == "left" then
+            p:SetPoint("TOPLEFT")
+            p:SetPoint("RIGHT", outside, "CENTER", -5, 0)
+        else
+            p:SetPoint("TOPLEFT", outside, "TOP", 5, 0)
+            p:SetPoint("RIGHT")
+        end
+        p.status = UI:Text(p, "GameFontHighlightSmall")
+        p.status:SetPoint("TOPRIGHT", -8, -6)
+        return p
     end
-    page.guildsNone = UI:Text(outside, "GameFontDisable", "None heard yet")
-    page.guildsNone:SetPoint("TOPLEFT", guildsBar, "BOTTOMLEFT", 10, -6)
+    local function value(p, text) return UI:Text(p, "GameFontHighlight", text) end
+    local function line(p, text, template)
+        local f = CreateFrame("Frame")
+        local t = UI:Text(f, template or "GameFontDisable", text)
+        t:SetPoint("LEFT", 10, 0)
+        t:SetPoint("RIGHT", -10, 0)
+        t:SetWordWrap(false)
+        p:AddFrame(f, 24)
+        return f
+    end
+    local function buttons(p, list)
+        local f = CreateFrame("Frame")
+        local last
+        for _, b in ipairs(list) do
+            local btn = UI:Button(f, b[1], b[3] or 110, b[2])
+            if last then btn:SetPoint("LEFT", last, "RIGHT", 6, 0) else btn:SetPoint("LEFT", 8, 0) end
+            last = btn
+        end
+        p:AddFrame(f, 32)
+        return f
+    end
+
+    local ghost = box("GHOST", nil, "left")
+    ghost.status:SetText("|cff9d9d9dGuild tools|r")
+    line(ghost, "No guild · guild pages wait", "GameFontHighlight")
+    for _, f in ipairs({ { "Calendar", "Raid nights · answers" }, { "Teams", "Rosters · roles · buffs" },
+        { "Loot", "Roll window · history · rules" }, { "Crafting", "Recipes · requests" },
+        { "Bank", "Guild bank · requests · log" }, { "Scratchpad", "Raid drawings · pinned notes" },
+        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll · party lobbies" } }) do
+        ghost:AddRow(f[1], value(ghost, f[2]))
+    end
+    line(ghost, "Once a guild runs GHOST · its members sync in game", "GameFontDisableSmall")
+
+    page.lfgBox = box("Looking for guild", ghost)
+    page.guildsBox = box("Recruiting guilds", page.lfgBox)
+    page.runBox = box("Guild run", nil, "right")
+    page.gamesBox = box("Games", page.runBox)
+    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies · bets"))
+    buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
+        { "/dr", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 60 } })
+
+    -- The panels that change are filled again on each refresh.
+    page.fillOutside = function()
+        local l = ns.Lfg and ns.Lfg:Listing()
+        local lfg = page.lfgBox
+        lfg:Reset()
+        local listed = l and l.on
+        lfg.status:SetText(listed and "|cff40d040Listed|r" or "|cff9d9d9dOff|r")
+        if listed then
+            local parts = UI.ListingParts({ role = l.role, spec = l.spec, nights = table.concat(l.nights, ","),
+                hours = l.hours, pace = l.pace, wants = table.concat(l.wants or {}, ",") })
+            for _, r in ipairs({ { "Role", parts.role }, { "Raid nights", parts.nights }, { "Hours", parts.hours },
+                { "Pace", parts.pace }, { "Interested in", parts.wants } }) do
+                if r[2] then lfg:AddRow(r[1], value(lfg, r[2])) end
+            end
+        else
+            line(lfg, "GHOST guilds on this realm see a listing")
+        end
+        buttons(lfg, { { listed and "Edit listing" or "Set up listing", function() UI:ListingDialog() end, 120 } })
+
+        local guilds = UI.GuildListingLines()
+        local gb = page.guildsBox
+        gb:Reset()
+        gb.status:SetText(#guilds > 0 and ("|cff9d9d9d" .. #guilds .. " listed|r") or "")
+        for i = 1, math.min(6, #guilds) do
+            local g = guilds[i]
+            local whisper = UI:Button(nil, "Whisper", 80, function()
+                if ChatFrame_SendTell and g.from then ChatFrame_SendTell((g.from:gsub("%-.*$", ""))) end
+            end)
+            whisper:SetHeight(20)
+            gb:AddRow(g.name, whisper, g.detail ~= "" and g.detail or nil)
+        end
+        if #guilds == 0 then line(gb, "None listed") end
+
+        -- A pick-up player sees the run through its roll: the loot master, the rule, and the item while open.
+        local s = ns.Roll and ns.Roll.session
+        local run = page.runBox
+        run:Reset()
+        run.status:SetText(s and "|cff40d040In raid|r" or "|cff9d9d9dNone|r")
+        if s then
+            run:AddRow("Loot master", value(run, UI.MemberName(s.lm)))
+            run:AddRow("Rule", value(run, (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "")))
+            run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
+            run:AddRow("Guild data", value(run, "|cff40d040None kept|r"))
+            line(run, "Rolls only · dropped on leaving the group", "GameFontDisableSmall")
+        else
+            line(run, "A guild's loot rolls show here in its runs")
+        end
+    end
     ns.RegisterCallback(page, "LFG_UPDATED", function() refresh() end)
-
-    local gamesBar = UI:SectionBar(outside, "Games")
-    gamesBar:SetPoint("TOPLEFT", outside, "TOP", 6, 0)
-    gamesBar:SetPoint("RIGHT")
-    local gamesText = UI:Text(outside, "GameFontHighlight", "Deathroll · pots · 1v1 · no-risk · open to all")
-    gamesText:SetPoint("TOPLEFT", gamesBar, "BOTTOMLEFT", 10, -10)
-    local gamesButton = UI:Button(outside, "Open Games", 120, function() UI:ShowPage("games") end)
-    gamesButton:SetPoint("TOPLEFT", gamesText, "BOTTOMLEFT", 0, -8)
-
-    local runBar = UI:SectionBar(outside, "Guild run")
-    runBar:SetPoint("TOPLEFT", gamesButton, "BOTTOMLEFT", -10, -20)
-    runBar:SetPoint("RIGHT")
-    page.run = UI:Text(outside, "GameFontHighlight")
-    page.run:SetPoint("TOPLEFT", runBar, "BOTTOMLEFT", 10, -10)
-    page.run:SetPoint("RIGHT", -10, 0)
-    page.run:SetJustifyH("LEFT")
-    page.run:SetSpacing(4)
 
     page:HookScript("OnShow", refresh)
     page:SetScript("OnSizeChanged", function() refresh() end)
