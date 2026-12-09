@@ -185,6 +185,7 @@ local FIELDS = {
     ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
         startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 } },
+    ["page.set"] = { page = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
     ["orole"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 24 }, m = { "key" } },
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
@@ -278,7 +279,7 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
-        trials = {}, oroles = {} }
+        trials = {}, oroles = {}, pageAccess = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -557,6 +558,35 @@ APPLY["orole"] = function(state, e, _, rankOf)
         return false
     end
     return true
+end
+
+-- Page access: the Guild Master ticks which officer roles and which kinds of member see each page. Overview,
+-- Settings and the Officers page are not in the table. Columns are officer role ids, then "lead" for team leaders,
+-- "raider" for members on a team, "member" and "trial".
+Ledger.PAGES = { "roster", "teams", "calendar", "loot", "crafting", "bank", "scratchpad", "layers", "games" }
+Ledger.PAGE_COLUMNS = { "lead", "raider", "member", "trial" }
+local PAGE_SET, COLUMN_SET = {}, {}
+for _, p in ipairs(Ledger.PAGES) do PAGE_SET[p] = true end
+for _, c in ipairs(Ledger.PAGE_COLUMNS) do COLUMN_SET[c] = true end
+
+APPLY["page.set"] = function(state, e, _, rankOf)
+    local d = e.d
+    if rankOf(e.a) ~= 0 or not PAGE_SET[d.page] then return false end
+    local role = state.oroles[d.col]
+    if not COLUMN_SET[d.col] and not role then return false end
+    state.pageAccess[d.page] = state.pageAccess[d.page] or {}
+    state.pageAccess[d.page][d.col] = d.on
+    local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
+    logLine(state, e, nil, "Page access · " .. d.page:sub(1, 1):upper() .. d.page:sub(2) .. " · " .. who .. " · " ..
+        (d.on == 1 and "shown" or "hidden"))
+    return true
+end
+
+-- Every page is shown to everyone until the Guild Master says otherwise, except the Bank, which trials don't see.
+function Ledger._pageAllowed(state, page, col)
+    local v = state.pageAccess[page] and state.pageAccess[page][col]
+    if v ~= nil then return v == 1 end
+    return not (page == "bank" and col == "trial")
 end
 
 -- The start window is how long before its start a night may be started, an hour unless the guild set another.
@@ -1535,6 +1565,43 @@ function Ledger:RolesOf(key)
         if r.holder == key then out[#out + 1] = r end
     end
     return out
+end
+
+function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end
+
+-- PageColumns gives the columns that decide what a member sees: the officer roles they hold (an officer with none
+-- sees every page), or what kind of member they are, plus team leader when they lead a team.
+function Ledger._pageColumns(st, key, officer)
+    if officer then
+        local out = {}
+        for id, r in pairs(st.oroles) do
+            if r.holder == key then out[#out + 1] = id end
+        end
+        return out, #out == 0
+    end
+    local t = st.trials[key]
+    local onTeam, leads = false, false
+    for _, team in pairs(st.teams) do
+        if team.leader == key then leads = true end
+        if team.members[key] then onTeam = true end
+    end
+    local out = { (t and (t.st == "running" or t.st == "declined")) and "trial" or onTeam and "raider" or "member" }
+    if leads then out[#out + 1] = "lead" end
+    return out, false
+end
+
+-- MaySeePage says whether a member sees a page in their row of tabs. The Guild Master sees everything, and pages
+-- outside the table are always shown.
+function Ledger:MaySeePage(page, key)
+    key = key or ns:PlayerKey()
+    if not key or not PAGE_SET[page] or rankOf(key) == 0 then return true end
+    local st = self:State()
+    local cols, all = Ledger._pageColumns(st, key, self:IsOfficerKey(key))
+    if all then return true end
+    for _, c in ipairs(cols) do
+        if Ledger._pageAllowed(st, page, c) then return true end
+    end
+    return false
 end
 
 -- The guild's own settings, with the defaults a guild starts with.

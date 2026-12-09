@@ -540,6 +540,38 @@ describe("Ledger", function()
             assert.is_nil(L._replay(list, isOfficer).oroles.o3)
         end)
 
+        it("shows pages by the Guild Master's page access, hiding the Bank from trials by default", function()
+            local list = {
+                entry("Gm-Realm", 10, "team.create", { id = "t1", name = "Core", size = 20, leader = "Lea-Realm" }),
+                entry("Lea-Realm", 11, "team.member", { id = "t1", m = "Ann-Realm", op = "add" }),
+                entry("Off-Realm", 12, "trial", { m = "Tia-Realm", op = "start" }),
+                entry("Gm-Realm", 13, "orole", { id = "o1", op = "add", name = "Banker", m = "Off-Realm" }),
+                entry("Off-Realm", 14, "page.set", { page = "loot", col = "member", on = 0 }),
+                entry("Gm-Realm", 15, "page.set", { page = "loot", col = "member", on = 0 }),
+                entry("Gm-Realm", 16, "page.set", { page = "games", col = "o1", on = 0 }),
+                entry("Gm-Realm", 17, "page.set", { page = "overview", col = "member", on = 0 }),
+                entry("Gm-Realm", 18, "page.set", { page = "games", col = "nobody", on = 0 }),
+            }
+            local s = L._replay(list, isOfficer)
+            local function sees(key, page, officer)
+                local cols, all = L._pageColumns(s, key, officer)
+                if all then return true end
+                for _, c in ipairs(cols) do
+                    if L._pageAllowed(s, page, c) then return true end
+                end
+                return false
+            end
+            assert.is_false(sees("Bob-Realm", "loot"))
+            assert.is_true(sees("Ann-Realm", "loot"))
+            assert.is_true(sees("Lea-Realm", "loot"))
+            assert.is_false(sees("Tia-Realm", "bank"))
+            assert.is_true(sees("Bob-Realm", "bank"))
+            assert.is_false(sees("Off-Realm", "games", true))
+            assert.is_true(sees("Two-Realm", "games", true))
+            assert.is_nil(s.pageAccess.overview)
+            assert.is_nil(s.pageAccess.games.nobody)
+        end)
+
         it("keeps the guild's settings from the Guild Master only", function()
             local list = {
                 entry("Off-Realm", 10, "guild.set", { inactiveDays = 60, mlRemind = 0, teamLogs = "team" }),

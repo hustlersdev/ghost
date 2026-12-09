@@ -52,6 +52,8 @@ function UI:IsPageVisible(def)
         local roster = ns.Roster
         return roster ~= nil and roster.IsOfficer ~= nil and roster:IsOfficer() and true or false
     end
+    -- The Guild Master's Page access table can hide a page from some members.
+    if ns.Ledger and ns.Ledger.MaySeePage and not ns.Ledger:MaySeePage(def.key) then return false end
     return true
 end
 
@@ -900,6 +902,7 @@ end
 function UI:OnInit()
     ns:On("PLAYER_GUILD_UPDATE", refreshAccess)
     ns.RegisterCallback(self, "ROSTER_UPDATED", refreshAccess)
+    ns.RegisterCallback(self, "LEDGER_UPDATED", refreshAccess)
 end
 
 ------------------------------------------------------------------------------------------------------------

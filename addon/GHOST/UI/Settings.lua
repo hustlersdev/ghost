@@ -59,7 +59,7 @@ local CATEGORIES = {
     { key = "privacy",     label = "Privacy",      show = inGuild, panels = {} },
     { key = "bindings",    label = "Key bindings", panels = {} },
     { key = "guild",       label = "Guild",        show = isOfficer, panels = {} },
-    { key = "permissions", label = "Permissions",  show = isOfficer, panels = {} },
+    { key = "permissions", label = "Permissions",  show = isOfficer, panels = {}, wide = true },
     { key = "about",       label = "About",        panels = {} },
     { key = "changelog",   label = "Changelog",    panels = {} },
 }
@@ -450,7 +450,7 @@ UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent
             local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove role", function()
                 Ledger:Add("orole", { id = r.id, op = "del" })
             end)
-            remove:SetPoint("TOPRIGHT", -10, -y - 3)
+            remove:SetPoint("LEFT", who, "RIGHT", 6, 0)
             y = y + 26
         else
             local line = UI:Text(holder, "GameFontHighlight", r.name)
@@ -527,8 +527,74 @@ later("guild", "Discord", "Bot", "Companion app · address and key")
 later("guild", "Discord", "Night posts", "Each raid night posted with its answers")
 later("guild", "Discord", "Rank roles", "Rank to Discord role")
 later("guild", "Discord", "Team roles", "Team Discord role")
-later("permissions", "Actions", "Permissions", "What each rank and role may do")
-later("permissions", "Pages", "Page access", "Which ranks see each page")
+-- Page access is a table with a row for each page and a column for each officer role and kind of member. Only the
+-- Guild Master ticks it; everyone else reads it. Overview, Settings and Officers are not in it.
+local PAGE_COLUMN_NAMES = { lead = "Team leader", raider = "Raider", member = "Member", trial = "Trial" }
+UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(parent)
+    local holder = CreateFrame("Frame", nil, parent)
+    local Ledger = ns.Ledger
+    local gm = isGuildMaster()
+    local cols = {}
+    for _, r in ipairs(Ledger:OfficerRoles()) do cols[#cols + 1] = { r.id, r.name, "Officer role · " .. r.name } end
+    for _, c in ipairs(Ledger.PAGE_COLUMNS) do
+        cols[#cols + 1] = { c, PAGE_COLUMN_NAMES[c], c == "lead" and "Leads a team" or c == "raider" and "On a team"
+            or c == "trial" and "On trial" or "Every other member" }
+    end
+    local labels = {}
+    for _, def in ipairs(UI:GetPages()) do labels[def.key] = def.label end
+    local NAME_W, COL_W, ROW_H = 110, 84, 24
+    local function cellX(i) return 10 + NAME_W + (i - 1) * COL_W end
+    for i, c in ipairs(cols) do
+        local head = UI:Text(holder, "GameFontNormalSmall", c[2])
+        head:SetPoint("TOPLEFT", cellX(i), -2)
+        head:SetWidth(COL_W - 4)
+        head:SetJustifyH("CENTER")
+        head:SetWordWrap(false)
+    end
+    for row, pg in ipairs(Ledger.PAGES) do
+        local y = -row * ROW_H
+        if row % 2 == 0 then
+            local stripe = holder:CreateTexture(nil, "BACKGROUND")
+            stripe:SetPoint("TOPLEFT", 4, y + 2)
+            stripe:SetPoint("RIGHT", -4, 0)
+            stripe:SetHeight(ROW_H)
+            stripe:SetColorTexture(1, 1, 1, 0.04)
+        end
+        local name = UI:Text(holder, "GameFontHighlight", labels[pg] or pg)
+        name:SetPoint("TOPLEFT", 10, y - 3)
+        for i, c in ipairs(cols) do
+            local cb = CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate")
+            cb:SetSize(22, 22)
+            cb:SetPoint("TOPLEFT", cellX(i) + (COL_W - 4 - 22) / 2, y + 2)
+            cb:SetChecked(Ledger:PageAllowed(pg, c[1]))
+            if gm then
+                cb:SetScript("OnClick", function(self)
+                    if not Ledger:Add("page.set", { page = pg, col = c[1], on = self:GetChecked() and 1 or 0 }) then
+                        self:SetChecked(not self:GetChecked())
+                    end
+                end)
+            elseif cb.Disable then
+                cb:Disable()
+            end
+            cb:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine((labels[pg] or pg) .. " · " .. c[2], 1, 1, 1)
+                GameTooltip:AddLine(c[3] .. (gm and "" or " · Guild Master edits"), nil, nil, nil, true)
+                GameTooltip:Show()
+            end)
+            cb:SetScript("OnLeave", GameTooltip_Hide)
+        end
+    end
+    local foot = UI:Text(holder, "GameFontDisable", (gm and "Changes logged" or "Read only · Guild Master edits") ..
+        " · Guild Master and officers without a role see every page · Overview and Settings always shown")
+    foot:SetPoint("TOPLEFT", 10, -(#Ledger.PAGES + 1) * ROW_H - 4)
+    foot:SetPoint("RIGHT", -10, 0)
+    foot:SetJustifyH("LEFT")
+    holder:SetHeight((#Ledger.PAGES + 1) * ROW_H + 26)
+    holder:SetWidth(cellX(#cols + 1) + 10)
+    return holder
+end })
+later("permissions", "Actions", "Permissions", "What each role may do")
 
 -- About is the same for every player, in a guild or not. The game cannot open a browser, so links sit in boxes
 -- the player can select and copy.
@@ -687,6 +753,7 @@ local function buildCategory(cat)
     holder:SetPoint("TOPLEFT")
     holder:SetPoint("RIGHT")
     holder.panels = {}
+    holder.wide = cat.wide
     for _, p in ipairs(cat.panels) do
         local rows = {}
         for _, row in ipairs(p.rows) do
@@ -736,6 +803,8 @@ local function layout(holder)
     local width = scroll:GetWidth() or 0
     if width <= 0 then width = 2 * PANEL_WIDTH + GAP end
     local columns = math.max(1, math.floor((width - 4 + GAP) / (PANEL_WIDTH + GAP)))
+    -- A category of tables, such as Permissions, takes the whole width in one column.
+    if holder.wide then columns = 1 end
     local panelWidth = math.floor((width - 4 - (columns - 1) * GAP) / columns)
     local heights = {}
     for i = 1, columns do heights[i] = 0 end
@@ -774,7 +843,7 @@ function UI:ShowSettings(key)
         if k ~= cat.key then holder:Hide() end
     end
     -- Categories whose options read live data are built afresh each time they open.
-    local fresh = cat.key == "profile" or cat.key == "guild" or cat.key == "bindings"
+    local fresh = cat.key == "profile" or cat.key == "guild" or cat.key == "bindings" or cat.key == "permissions"
     if fresh and built[cat.key] then
         built[cat.key]:Hide()
         built[cat.key] = nil
@@ -852,7 +921,9 @@ function UI.BuildSettings(container, toolbar)
 
     page:HookScript("OnShow", function() UI:ShowSettings(selected) end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", function()
-        if page:IsVisible() and (selected == "profile" or selected == "guild") then UI:ShowSettings(selected) end
+        if page:IsVisible() and (selected == "profile" or selected == "guild" or selected == "permissions") then
+            UI:ShowSettings(selected)
+        end
     end)
     UI:ShowSettings(selected)
 end
