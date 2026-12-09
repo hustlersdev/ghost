@@ -35,6 +35,16 @@ describe("Roll", function()
         assert.are.equal("A", ranked[1].key)
     end)
 
+    it("keeps every ranked roll with the award and reads them back", function()
+        local rolls = { ["Ann-Realm"] = { roll = 94, spec = "ms" }, ["Bob-Realm"] = { roll = 50, spec = "os" } }
+        local ranked = Roll._rank(rolls, true, { ["Ann-Realm"] = 2 })
+        local back = ns.Ledger._rollsOf(Roll._rollsText(ranked))
+        assert.are.equal(2, #back)
+        assert.are.same({ key = "Ann-Realm", spec = "ms", roll = 94, count = 2 }, back[1])
+        assert.are.equal("os", back[2].spec)
+        assert.is_nil(Roll._rollsText({}))
+    end)
+
     it("takes one roll in range from each player and keeps the rest aside", function()
         Roll:_begin({ id = "r1", link = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r" }, "Lm-Realm")
         assert.is_true(Roll:_onRoll("Ann-Realm", 50, 1, 100))

@@ -188,7 +188,7 @@ local FIELDS = {
     ["run.mark"] = { ev = { str, 48, req = true }, m = { "key", req = true }, mark = { str, 8, req = true } },
     ["loot.add"] = { id = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key", req = true },
         ev = { str, 64 }, zone = { str, 40 }, boss = { str, 40 }, how = { str, 8 }, roll = { int, 0, 1000 },
-        spec = { str, 8 }, n = { int, 0, 80 } },
+        spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 } },
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
@@ -589,7 +589,7 @@ APPLY["loot.add"] = function(state, e, isOfficer)
     local teamId = d.ev and eventInfo(state, d.ev) or nil
     state.loot[d.id] = { id = d.id, item = d.item, to = d.to, ev = d.ev, team = teamId, zone = d.zone, boss = d.boss,
         how = Ledger.LOOT_HOW[d.how] and d.how or "looted", roll = d.roll, spec = Ledger.LOOT_SPEC[d.spec] and d.spec,
-        n = d.n, at = e.t, by = e.a, edits = {} }
+        n = d.n, rolls = d.rolls, at = e.t, by = e.a, edits = {} }
     logLine(state, e, teamId, "Loot recorded")
     return true
 end
@@ -1245,6 +1245,15 @@ function Ledger:Events(fromDays, count)
 end
 
 -- NightSet gives a night's benches, pulled reserves and loot master, and Fills its fill-in requests by member.
+-- RollsOf reads the rolls kept with an item, "key,spec,roll,count" joined by ";", in the order they ranked.
+function Ledger._rollsOf(text)
+    local out = {}
+    for key, spec, roll, count in tostring(text or ""):gmatch("([^,;]+),(%a+),(%d+),(%d+)") do
+        out[#out + 1] = { key = key, spec = spec, roll = tonumber(roll), count = tonumber(count) }
+    end
+    return out
+end
+
 function Ledger:NightSet(evId)
     return self:State().nightSet[evId] or { bench = {}, pull = {} }
 end

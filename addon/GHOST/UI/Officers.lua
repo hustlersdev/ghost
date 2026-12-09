@@ -148,7 +148,12 @@ end
 local function copyDialog(lines)
     local plain = {}
     for i, l in ipairs(lines) do plain[i] = l.plain end
-    local dlg = UI:Dialog("Copy guild log", 560, 380)
+    UI:CopyText("Copy guild log", table.concat(plain, "\n"))
+end
+
+-- CopyText opens a dialog with the text selected, ready to copy out of the game.
+function UI:CopyText(title, text)
+    local dlg = UI:Dialog(title, 560, 380)
     local scroll = CreateFrame("ScrollFrame", nil, dlg.body, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT")
     scroll:SetPoint("BOTTOMRIGHT", -24, 0)
@@ -157,7 +162,7 @@ local function copyDialog(lines)
     box:SetFontObject("GameFontHighlightSmall")
     box:SetWidth(500)
     box:SetAutoFocus(false)
-    box:SetText(table.concat(plain, "\n"))
+    box:SetText(text)
     box:SetScript("OnEscapePressed", function() UI:CloseDialog() end)
     scroll:SetScrollChild(box)
     box:HighlightText()

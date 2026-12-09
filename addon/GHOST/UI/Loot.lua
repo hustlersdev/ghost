@@ -109,13 +109,20 @@ end
 -- Filtering
 ------------------------------------------------------------------------------------------------------------
 
+local function rolledOn(item, key)
+    return item.rolls and item.rolls:find(key .. ",", 1, true) ~= nil
+end
+
 local function matches(item)
-    if filter == "mine" and item.to ~= me() then return false end
+    if filter == "mine" and item.to ~= me() and not rolledOn(item, me()) then return false end
     if filter == "events" and (item.team or not item.ev) then return false end
     if filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then return false end
     if query == "" then return true end
     local name = itemInfo(item.item)
-    local hay = (name .. " " .. UI.MemberName(item.to) .. " " .. (item.boss or "") .. " " .. (item.zone or "")):lower()
+    local rollers = {}
+    for _, r in ipairs(Ledger()._rollsOf(item.rolls)) do rollers[#rollers + 1] = UI.MemberName(r.key) end
+    local hay = (name .. " " .. UI.MemberName(item.to) .. " " .. (item.boss or "") .. " " .. (item.zone or "") ..
+        " " .. table.concat(rollers, " ")):lower()
     return hay:find(query, 1, true) ~= nil
 end
 
@@ -283,8 +290,18 @@ local function buildDrawer()
         above = l
     end
 
+    drawer.rollsBar = UI:SectionBar(c, "Rolls")
+    drawer.rollsBar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -16)
+    drawer.rollsBar:SetPoint("RIGHT", c, "RIGHT")
+    drawer.rolls = UI:Text(c, "GameFontHighlightSmall")
+    drawer.rolls:SetPoint("TOPLEFT", drawer.rollsBar, "BOTTOMLEFT", 4, -6)
+    drawer.rolls:SetPoint("RIGHT", c, "RIGHT")
+    drawer.rolls:SetJustifyH("LEFT")
+    drawer.rolls:SetJustifyV("TOP")
+    drawer.rolls:SetSpacing(3)
+
     drawer.editsBar = UI:SectionBar(c, "Edits")
-    drawer.editsBar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -16)
+    drawer.editsBar:SetPoint("TOPLEFT", drawer.rolls, "BOTTOMLEFT", -4, -12)
     drawer.editsBar:SetPoint("RIGHT", c, "RIGHT")
     drawer.edits = UI:Text(c, "GameFontHighlightSmall")
     drawer.edits:SetPoint("TOPLEFT", drawer.editsBar, "BOTTOMLEFT", 4, -6)
@@ -297,11 +314,39 @@ local function buildDrawer()
         if item then editAwardDialog(item) end
     end)
     drawer.edit:SetPoint("BOTTOMLEFT", 0, 0)
+    drawer.copy = UI:Button(c, "Copy as text", 110, function()
+        local item = selected and Ledger():State().loot[selected]
+        if item then UI:CopyText("Copy item history", UI.LootText(item)) end
+    end)
+    drawer.copy:SetPoint("LEFT", drawer.edit, "RIGHT", 6, 0)
 
     drawer.onClose = function()
         selected = nil
         refresh()
     end
+end
+
+-- RollLines gives an item's ranked rolls as text lines, the winner ticked.
+function UI.RollLines(item)
+    local out = {}
+    for i, r in ipairs(Ledger()._rollsOf(item.rolls)) do
+        out[#out + 1] = string.format("%d. %s%s · %s · %d%s", i, UI.MemberName(r.key),
+            r.key == item.to and " |cff40d040+|r" or "", r.spec == "os" and "Off spec" or "Main spec", r.roll,
+            r.count > 0 and (" · +" .. r.count) or "")
+    end
+    return out
+end
+
+-- LootText is an item's history as plain text for officers to copy out.
+function UI.LootText(item)
+    local lines = { (itemInfo(item.item)), dateText(item.at) .. " · " .. (eventName(item) or "No night") ..
+        " · " .. (item.boss or "") .. " · " .. (item.zone or ""), "Winner · " .. UI.MemberName(item.to) .. " · " ..
+        reasonText(item), "Loot master · " .. UI.MemberName(item.by) }
+    for _, l in ipairs(UI.RollLines(item)) do lines[#lines + 1] = (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    for _, e in ipairs(item.edits or {}) do
+        lines[#lines + 1] = "Edit · " .. UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) .. " · " .. e.why
+    end
+    return table.concat(lines, "\n")
 end
 
 function UI.FillLootDrawer(item)
@@ -326,6 +371,17 @@ function UI.FillLootDrawer(item)
     end
     drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or "None")
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
+    drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
+    -- The ranked rolls with the winner ticked. An item handed out without a roll names the loot master instead.
+    local rolls = {}
+    for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
+    if #rolls == 0 then
+        drawer.rollsBar.title:SetText("In the run")
+        drawer.rolls:SetText("Loot master · " .. UI.MemberName(item.by))
+    else
+        drawer.rollsBar.title:SetText("Rolls · " .. #rolls)
+        drawer.rolls:SetText(table.concat(rolls, "\n"))
+    end
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -367,6 +423,146 @@ local function ruleDialog()
 end
 
 ------------------------------------------------------------------------------------------------------------
+-- The loot session
+------------------------------------------------------------------------------------------------------------
+
+-- The session sits above the history during a raid: the loot master's items waiting to be rolled on the left, and
+-- the roll in progress on the right, ranked by the rule with an Award on every row. Anyone else sees it read only.
+local SESSION_HEIGHT = 176
+local SESSION_ROWS = 6
+local session
+
+local function owns(key, itemId)
+    for _, item in pairs(Ledger():State().loot) do
+        if item.to == key and item.item == itemId then return true end
+    end
+    return false
+end
+
+local function clock(seconds)
+    seconds = math.max(0, math.floor(seconds))
+    return string.format("%d:%02d", math.floor(seconds / 3600), math.floor(seconds / 60) % 60)
+end
+
+local function sessionRow(parent, i)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(20)
+    row:SetPoint("TOPLEFT", 0, -24 - (i - 1) * 21)
+    row:SetPoint("RIGHT")
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row.text = UI:Text(row, "GameFontHighlight")
+    row.text:SetPoint("LEFT", 4, 0)
+    row.text:SetPoint("RIGHT", -84, 0)
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
+    row.right = UI:Text(row, "GameFontHighlightSmall")
+    row.right:SetPoint("RIGHT", -4, 0)
+    row.button = UI:Button(row, "Award", 64, function() end)
+    row.button:SetPoint("RIGHT", -2, 0)
+    row.button:SetHeight(18)
+    return row
+end
+
+local function buildSession()
+    session = CreateFrame("Frame", nil, page)
+    session:SetPoint("TOPLEFT")
+    session:SetPoint("TOPRIGHT", -16, 0)
+    session:SetHeight(SESSION_HEIGHT)
+    session.listBar = UI:SectionBar(session, "Loot to roll")
+    session.listBar:SetPoint("TOPLEFT")
+    session.listBar:SetPoint("RIGHT", session, "CENTER", -6, 0)
+    session.rollBar = UI:SectionBar(session, "Rolling")
+    session.rollBar:SetPoint("TOPLEFT", session, "TOP", 6, 0)
+    session.rollBar:SetPoint("RIGHT")
+    local left = CreateFrame("Frame", nil, session)
+    left:SetPoint("TOPLEFT")
+    left:SetPoint("BOTTOMRIGHT", session, "BOTTOM", -6, 0)
+    local right = CreateFrame("Frame", nil, session)
+    right:SetPoint("TOPLEFT", session, "TOP", 6, 0)
+    right:SetPoint("BOTTOMRIGHT")
+    session.items, session.rolls = {}, {}
+    for i = 1, SESSION_ROWS do
+        session.items[i] = sessionRow(left, i)
+        session.rolls[i] = sessionRow(right, i)
+    end
+    session.empty = UI:Text(right, "GameFontDisable", "No roll open")
+    session.empty:SetPoint("TOPLEFT", 6, -30)
+    session.listEmpty = UI:Text(left, "GameFontDisable", "Nothing waiting")
+    session.listEmpty:SetPoint("TOPLEFT", 6, -30)
+    local function settle(how) return function() ns.Roll:Settle(how) end end
+    session.de = UI:Button(right, "Disenchant", 90, settle("de"))
+    session.de:SetPoint("BOTTOMLEFT", 0, 2)
+    session.bank = UI:Button(right, "Bank", 60, settle("bank"))
+    session.bank:SetPoint("LEFT", session.de, "RIGHT", 4, 0)
+    session.cancel = UI:Button(right, "Cancel", 70, function() ns.Roll:Cancel() end)
+    session.cancel:SetPoint("LEFT", session.bank, "RIGHT", 4, 0)
+end
+
+-- FillSession shows or hides the session and returns how much room it takes.
+local function fillSession()
+    local Roll, Loot = ns.Roll, ns.Loot
+    local s = Roll and Roll.session
+    local waiting = Loot and Loot:ToRoll() or {}
+    local isLm = Roll and Roll:MayRun(me())
+    if not s and #waiting == 0 then
+        session:Hide()
+        return 0
+    end
+    session:Show()
+    local now = Ledger():Now()
+    session.listBar.right:SetText(#waiting > 0 and tostring(#waiting) or "")
+    session.listEmpty:SetShown(#waiting == 0)
+    for i, row in ipairs(session.items) do
+        local it = waiting[i]
+        row:SetShown(it ~= nil)
+        if it then
+            row.text:SetText(it.link or itemInfo(it.item))
+            row.right:SetText(clock(Loot.TRADE_WINDOW - (now - it.at)) .. " left")
+            row.right:SetPoint("RIGHT", isLm and -70 or -4, 0)
+            row.button:SetShown(isLm and not s)
+            row.button:SetText("Roll off")
+            row.button:SetScript("OnClick", function() Roll:Start(it.link) end)
+            row:SetScript("OnClick", isLm and function(self)
+                UI:Menu(self, {
+                    { it.link or "", nil, title = true },
+                    { "Roll off", function() Roll:Start(it.link) end },
+                    { "Disenchant", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "de" }) end },
+                    { "Guild bank", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "bank" }) end },
+                })
+            end or nil)
+        end
+    end
+
+    local mine = s and s.lm == me() and not s.award
+    session.de:SetShown(mine or false)
+    session.bank:SetShown(mine or false)
+    session.cancel:SetShown(mine or false)
+    session.empty:SetShown(not s)
+    session.rollBar.title:SetText(s and ("Rolling · " .. (s.link or "")) or "Rolling")
+    local ranked = s and Roll:Ranked() or {}
+    session.rollBar.right:SetText(s and (s.award and ("Won by " .. UI.MemberName(s.award.to))
+        or (#ranked .. " rolled · " .. math.ceil(Roll:TimeLeft()) .. "s")) or "")
+    for i, row in ipairs(session.rolls) do
+        local r = ranked[i]
+        row:SetShown(r ~= nil)
+        if r then
+            local owned = s.item and owns(r.key, s.item)
+            row.text:SetText(i .. ". " .. UI.MemberName(r.key) .. (owned and " · owned" or ""))
+            row.text:SetTextColor(UI.ClassColor(r.key))
+            row.right:SetText((r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS")) .. " · " .. r.roll ..
+                ((r.count or 0) > 0 and (" · +" .. r.count) or ""))
+            row.right:SetPoint("RIGHT", mine and -70 or -4, 0)
+            row.button:SetShown(mine or false)
+            row.button:SetText(i == 1 and "Award" or "Give")
+            row.button:SetScript("OnClick", function() Roll:Award(r.key) end)
+            row:SetScript("OnClick", nil)
+        end
+    end
+    return SESSION_HEIGHT + 6
+end
+
+------------------------------------------------------------------------------------------------------------
 -- Building and refreshing
 ------------------------------------------------------------------------------------------------------------
 
@@ -380,6 +576,8 @@ refresh = function()
             item.rowIndex = #list
         end
     end
+    page.header:SetPoint("TOPLEFT", 0, -fillSession())
+    page.header:SetPoint("TOPRIGHT", -16, -(session:IsShown() and SESSION_HEIGHT + 6 or 0))
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     countText:SetText(#all .. " items · " .. ruleText(nil))
     emptyText:SetShown(#list == 0)
@@ -418,6 +616,7 @@ local function build(container, toolbar)
     local header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT")
     header:SetPoint("TOPRIGHT", -16, 0)
+    page.header = header
     header:SetHeight(HEADER_HEIGHT)
     local bg = header:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -445,6 +644,13 @@ local function build(container, toolbar)
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
     buildDrawer()
+    buildSession()
+    ns.RegisterCallback(owner, "LOOT_UPDATED", refresh)
+    ns.RegisterCallback(owner, "ROLL_CHANGED", refresh)
+    -- The timers tick while the session shows.
+    C_Timer.NewTicker(1, function()
+        if session:IsShown() and page:IsVisible() then fillSession() end
+    end)
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)

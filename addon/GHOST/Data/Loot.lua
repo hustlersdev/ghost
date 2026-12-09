@@ -124,7 +124,8 @@ function Loot:Record(key, link)
         how = "looted" }
     -- An item awarded through GHOST's roll a moment ago records its roll with it.
     if award and (award.to == key or award.any) then
-        data.how, data.roll, data.spec, data.n = award.how, award.roll, award.spec, award.n
+        data.how, data.roll, data.spec, data.n, data.rolls = award.how, award.roll, award.spec, award.n,
+            award.rolls
         self.pending[id] = nil
     end
     return Ledger:Add("loot.add", data)
@@ -159,7 +160,8 @@ end
 function Loot:_write(it, to, award)
     local Ledger = ns.Ledger
     return Ledger:Add("loot.add", { id = Ledger:NewId("l"), item = it.item, to = to, ev = it.ev, zone = it.zone,
-        boss = it.boss, how = award.how or "won", roll = award.roll, spec = award.spec, n = award.n })
+        boss = it.boss, how = award.how or "won", roll = award.roll, spec = award.spec, n = award.n,
+        rolls = award.rolls })
 end
 
 -- Settle hands out the item at a place in the list: to a player with the roll that won it, or to the loot master

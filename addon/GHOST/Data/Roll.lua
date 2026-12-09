@@ -138,6 +138,18 @@ function Roll:_onRoll(key, roll, low, high)
     return true
 end
 
+-- RollsText keeps the ranked rolls with the award, short enough for the ledger.
+function Roll._rollsText(ranked)
+    local parts, size = {}, 0
+    for _, r in ipairs(ranked) do
+        local part = string.format("%s,%s,%d,%d", r.key, r.spec or "ms", r.roll or 0, r.count or 0)
+        if size + #part + 1 > 1200 then break end
+        parts[#parts + 1] = part
+        size = size + #part + 1
+    end
+    return #parts > 0 and table.concat(parts, ";") or nil
+end
+
 function Roll:Ranked()
     local s = self.session
     if not s then return {} end
@@ -207,7 +219,7 @@ function Roll:Award(key)
     end
     if not pick then return false end
     local award = { to = pick.key, roll = pick.roll, spec = pick.spec, how = pick.roll and "won" or "lm",
-        n = #ranked }
+        n = #ranked, rolls = Roll._rollsText(ranked) }
     self:_settle(award)
     ns.Comm:Send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how },
         channel() or "RAID", nil, "ALERT")
@@ -221,7 +233,7 @@ function Roll:Settle(how)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
     if how ~= "de" and how ~= "bank" then return false end
-    self:_settle({ how = how, n = #self:Ranked() })
+    self:_settle({ how = how, n = #self:Ranked(), rolls = Roll._rollsText(self:Ranked()) })
     ns.Comm:Send("ROLL_AWARD", { id = s.id, how = how }, channel() or "RAID", nil, "ALERT")
     say(s.link .. " · " .. (how == "de" and "disenchanted" or "to the guild bank"))
     return true
@@ -249,7 +261,7 @@ function Roll:_settle(award)
     elseif s.lm == ns:PlayerKey() and ns.Loot and s.item then
         ns.Loot.pending = ns.Loot.pending or {}
         ns.Loot.pending[s.item] = { to = award.to, any = award.to == nil, how = award.how, roll = award.roll,
-            spec = award.spec, n = award.n }
+            spec = award.spec, n = award.n, rolls = award.rolls }
     end
     ns:Fire("ROLL_CHANGED", s)
 end
