@@ -1202,12 +1202,18 @@ local function fillDetail(state)
     local top, bottom = detail.membersBar:GetBottom(), detail:GetBottom()
     local room = (top and bottom) and (top - bottom - 26) or 300
     local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
-    local membersHeight = math.max(ROW_HEIGHT, math.min(rowsHeight, room - 8 - (lowerOpen and 120 or 22)))
+    -- A height the player dragged the grip to holds, within the same limits.
+    detail.membersMax = room - 8 - (lowerOpen and 120 or 22)
+    local membersHeight = math.max(ROW_HEIGHT, math.min(UI.Size("teams.members") or rowsHeight, detail.membersMax))
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
     detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
     detail.membersScroll:SetHeight(membersHeight)
     if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > membersHeight) end
+    detail.membersGrip:ClearAllPoints()
+    detail.membersGrip:SetPoint("TOPLEFT", detail.membersScroll, "BOTTOMLEFT", 0, -1)
+    detail.membersGrip:SetPoint("RIGHT", detail, "RIGHT")
+    detail.membersGrip:SetShown(membersOpen and lowerOpen)
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT")
     detail.lower:SetPoint("RIGHT")
@@ -1230,15 +1236,29 @@ local function fillDetail(state)
     detail.loot:SetShown(not detail.lootBar:IsFolded())
     local stripWidth = detail.lower:GetWidth() or 600
     local share = (stripWidth - (#columns - 1) * 8) / #columns
+    -- The first column keeps a width the player dragged it to, and the others share the rest.
+    local first = share
+    if #columns > 1 and UI.Size("teams.lower") then
+        first = math.max(150, math.min(UI.Size("teams.lower"), stripWidth - (#columns - 1) * 158))
+        share = (stripWidth - first - (#columns - 1) * 8) / (#columns - 1)
+    end
+    detail.lowerMax = stripWidth - (#columns - 1) * 158
+    local x = 0
     for i, col in ipairs(columns) do
+        local w = i == 1 and first or share
         col[1]:ClearAllPoints()
-        col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", (i - 1) * (share + 8), 0)
-        col[1]:SetWidth(share)
+        col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", x, 0)
+        col[1]:SetWidth(w)
+        x = x + w + 8
         col[2]:ClearAllPoints()
         col[2]:SetPoint("TOPLEFT", col[1], "BOTTOMLEFT", 0, -4)
         col[2]:SetPoint("TOPRIGHT", col[1], "BOTTOMRIGHT", 0, -4)
         col[2]:SetPoint("BOTTOM", detail.lower, "BOTTOM")
     end
+    detail.lowerGrip:ClearAllPoints()
+    detail.lowerGrip:SetPoint("TOPLEFT", columns[1][1], "TOPRIGHT", 1, 0)
+    detail.lowerGrip:SetPoint("BOTTOM", detail.lower, "BOTTOM")
+    detail.lowerGrip:SetShown(lowerOpen and #columns > 1)
 
     local items = {}
     for _, item in ipairs(Ledger:Loot()) do
@@ -1549,10 +1569,30 @@ local function build(container)
     scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
+    detail.membersGrip = UI:Grip(detail, "y", function() return detail.membersScroll:GetHeight() end, function(v)
+        v = math.max(ROW_HEIGHT * 3, math.min(v, detail.membersMax or v))
+        if v ~= UI.Size("teams.members") then
+            UI.Size("teams.members", v)
+            refresh()
+        end
+    end, function()
+        UI.ClearSize("teams.members")
+        refresh()
+    end)
     detail.lower = CreateFrame("Frame", nil, detail)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
     detail.lower:SetHeight(160)
+    detail.lowerGrip = UI:Grip(detail.lower, "x", function() return detail.lootBar:GetWidth() end, function(v)
+        v = math.max(150, math.min(v, detail.lowerMax or v))
+        if v ~= UI.Size("teams.lower") then
+            UI.Size("teams.lower", v)
+            refresh()
+        end
+    end, function()
+        UI.ClearSize("teams.lower")
+        refresh()
+    end)
     detail.lootBar = UI:SectionBar(detail.lower, "Loot history", "teams.loot", relayout)
     detail.lootBar:SetPoint("TOPLEFT")
     detail.loot = CreateFrame("Frame", nil, detail.lower)
@@ -1584,6 +1624,7 @@ local function build(container)
     detail:SetScript("OnSizeChanged", function() refresh() end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "LOOK_CHANGED", refresh)
+    ns.RegisterCallback(page, "LAYOUT_RESET", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     refresh()
 end

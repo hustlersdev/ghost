@@ -604,10 +604,71 @@ function UI:FoldColumn(column, o)
     return c
 end
 
--- RestoreColumns opens every folded column and puts every width back.
+-- Grip is a thin line between two sections that the player drags to resize them. axis "y" sits under a section and
+-- dragging it down makes that section taller; axis "x" sits right of one and dragging right makes it wider. get
+-- gives the size when the drag starts, set takes the new one, and a double-click calls reset.
+function UI:Grip(parent, axis, get, set, reset)
+    local grip = CreateFrame("Frame", nil, parent)
+    if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
+    grip:EnableMouse(true)
+    grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    local line = grip:CreateTexture(nil, "OVERLAY")
+    if axis == "y" then
+        line:SetPoint("LEFT")
+        line:SetPoint("RIGHT")
+        line:SetHeight(2)
+    else
+        line:SetPoint("TOP")
+        line:SetPoint("BOTTOM")
+        line:SetWidth(2)
+    end
+    line:SetColorTexture(1, 0.82, 0, 0)
+    local lastClick = 0
+    grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
+    grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+    grip:SetScript("OnMouseDown", function()
+        local now = GetTime and GetTime() or 0
+        if now - lastClick < 0.35 then
+            lastClick = 0
+            reset()
+            return
+        end
+        lastClick = now
+        local scale = parent:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        local start, from = get(), (axis == "y" and cy or cx) / scale
+        grip.dragging = true
+        grip:SetScript("OnUpdate", function()
+            local x, y = GetCursorPosition()
+            local at = (axis == "y" and y or x) / scale
+            set(math.floor(start + (axis == "y" and (from - at) or (at - from))))
+        end)
+    end)
+    grip:SetScript("OnMouseUp", function()
+        grip.dragging = false
+        grip:SetScript("OnUpdate", nil)
+        line:SetColorTexture(1, 0.82, 0, 0)
+    end)
+    return grip
+end
+
+-- Size reads and keeps a section's size by name in the player's own settings.
+function UI.Size(key, value)
+    ns.char = ns.char or {}
+    ns.char.sizes = ns.char.sizes or {}
+    if value ~= nil then ns.char.sizes[key] = value end
+    return ns.char.sizes[key]
+end
+
+function UI.ClearSize(key)
+    if ns.char and ns.char.sizes then ns.char.sizes[key] = nil end
+end
+
+-- RestoreColumns opens every folded column and puts every width and section size back.
 function UI:RestoreColumns()
     store("sizes")
     ns.char.sizes = nil
+    ns:Fire("LAYOUT_RESET")
     for _, c in ipairs(columns) do
         store("folds")[c.o.key] = nil
         c:Apply()

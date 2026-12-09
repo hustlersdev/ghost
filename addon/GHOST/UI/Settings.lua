@@ -169,7 +169,7 @@ UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded section
         char().folds = nil
         applyLook()
     end })
-UI:AddSetting("appearance", "Layout", { kind = "button", label = "Columns", tip = "Open every column · first widths",
+UI:AddSetting("appearance", "Layout", { kind = "button", label = "Sizes", tip = "Open every column · first widths and heights",
     text = "Restore", run = function() UI:RestoreColumns() end })
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Appearance",
     tip = "Every option above back to default",

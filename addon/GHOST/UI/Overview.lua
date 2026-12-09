@@ -275,7 +275,18 @@ refresh = function()
     local recruitHeight = math.max(20, (page.recruit.text:GetStringHeight() or 14) + 8)
     stack(page.left, { page.motd, page.info, page.recruit },
         { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
-    stack(page.right, { page.coming, page.activity }, {})
+    -- Coming up keeps a height the player dragged its grip to, and Recent activity takes the rest.
+    local comingFixed = {}
+    local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
+    if both and UI.Size("overview.coming") then
+        comingFixed[page.coming] = math.max(40, math.min(UI.Size("overview.coming"),
+            (page.right:GetHeight() or 400) - 120))
+    end
+    stack(page.right, { page.coming, page.activity }, comingFixed)
+    page.comingGrip:ClearAllPoints()
+    page.comingGrip:SetPoint("TOPLEFT", page.coming, "BOTTOMLEFT", 0, -1)
+    page.comingGrip:SetPoint("RIGHT", page.coming, "RIGHT")
+    page.comingGrip:SetShown(both)
 
     local coming = page.filter(comingRows())
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
@@ -353,6 +364,16 @@ local function build(container)
     page.coming = section(page.right, "Coming up", "overview.coming")
     scrollSection(page.coming)
     page.activity = section(page.right, "Recent activity", "overview.activity")
+    page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
+        if v ~= UI.Size("overview.coming") then
+            UI.Size("overview.coming", v)
+            refresh()
+        end
+    end, function()
+        UI.ClearSize("overview.coming")
+        refresh()
+    end)
+    ns.RegisterCallback(page, "LAYOUT_RESET", function() refresh() end)
     scrollSection(page.activity)
 
     -- A player in no guild sees what GHOST does once a guild runs it, the games, and any guild run they are in.
