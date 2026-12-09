@@ -1,0 +1,278 @@
+-- Guild widgets are small read-only floaters that each show one guild fact: the next raid with the player's
+-- answer, the next raid's counts, who is online, the last items looted, the player's attendance, a guild feed, the
+-- bank's gold and flasks, and the loot master's loot to roll. None is on until the player turns it on in the
+-- Widgets settings. Only Loot to roll acts, through the loot master's right-click on an item.
+
+local ADDON, ns = ...
+local UI = ns.UI
+
+local ROW = 14
+local frames = {}
+
+local function L() return ns.Ledger end
+local function me() return ns:PlayerKey() end
+
+local function cfg()
+    ns.char = ns.char or {}
+    ns.char.widgets = ns.char.widgets or { on = {}, lootRows = 5 }
+    return ns.char.widgets
+end
+
+local function colored(key)
+    local r, g, b = UI.ClassColor(key)
+    return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
+end
+
+local function nextRaid()
+    local Ledger = L()
+    local now = Ledger:Now()
+    for _, ev in ipairs(Ledger:Events(math.floor(now / Ledger.DAY), 14)) do
+        if ev.team and Ledger:TeamRole(ev.team) ~= nil and not ev.cancelled and ev.at + (ev.len or 180) * 60 > now then
+            return ev
+        end
+    end
+    return nil
+end
+
+local function whenText(at)
+    local Ledger = L()
+    local days = math.floor(at / Ledger.DAY) - math.floor(Ledger:Now() / Ledger.DAY)
+    local day = days == 0 and "Today" or (days == 1 and "Tomorrow" or ("In " .. days .. " days"))
+    return day .. " · " .. UI.Clock((at % Ledger.DAY) / 60)
+end
+
+-- ItemInfo gives an item's name and quality, or nothing while the game has not loaded the item.
+local function itemInfo(id)
+    if not GetItemInfo then return nil end
+    local name, _, quality = GetItemInfo(id)
+    return name, quality
+end
+
+local function itemName(id)
+    local name, quality = itemInfo(id)
+    if not name then return "Item " .. id end
+    local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    return c and (c.hex or "|cffffffff") .. name .. "|r" or name
+end
+
+-- Each widget gives its lines. A line is text, or { text, right, click } for the loot list.
+local WIDGETS = {
+    { key = "nextraid", label = "Next raid", w = 200, lines = function()
+        local ev = nextRaid()
+        if not ev then return { "|cff808080None planned|r" } end
+        local team = L():State().teams[ev.team]
+        local ans = L():AnswerFor(ev)
+        return { (ev.raid or ev.name or "Raid night") .. (team and (" · " .. team.name) or ""), whenText(ev.at),
+            ans and ("Answer · " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans)) or "|cffffd100No answer yet|r" }
+    end },
+    { key = "counts", label = "Next raid counts", w = 200, lines = function()
+        local ev = nextRaid()
+        if not ev then return { "|cff808080None planned|r" } end
+        local n = { going = 0, late = 0, absent = 0, notgoing = 0 }
+        for _, a in pairs(L():State().answers[ev.id] or {}) do
+            if n[a.ans] then n[a.ans] = n[a.ans] + 1 end
+        end
+        return { whenText(ev.at), "|cff40d040Going " .. n.going .. "|r · Late " .. n.late ..
+            " · |cffff6060Absent " .. (n.absent + n.notgoing) .. "|r" }
+    end },
+    { key = "online", label = "Online", w = 180, lines = function()
+        local names = {}
+        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+            if m.online then names[#names + 1] = m.key end
+        end
+        table.sort(names, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+        local out = { #names .. " online" }
+        for i = 1, math.min(8, #names) do out[#out + 1] = colored(names[i]) end
+        if #names > 8 then out[#out + 1] = "|cff808080+" .. (#names - 8) .. " more|r" end
+        return out
+    end },
+    { key = "loot", label = "Recent loot", w = 220, lines = function()
+        local out = {}
+        for _, item in ipairs(L():Loot()) do
+            out[#out + 1] = itemName(item.item) .. " · " .. colored(item.to)
+            if #out >= (cfg().lootRows or 5) then break end
+        end
+        if #out == 0 then out[1] = "|cff808080Nothing yet|r" end
+        return out
+    end },
+    { key = "attendance", label = "Attendance", w = 160, lines = function()
+        local got, counted = L():Attendance(me())
+        if counted == 0 then return { "|cff808080No nights yet|r" } end
+        return { math.floor(got / counted * 100 + 0.5) .. "% · " .. got .. " of " .. counted }
+    end },
+    { key = "feed", label = "Guild feed", w = 240, lines = function()
+        local Ledger = L()
+        local since = Ledger:Now() - 7 * Ledger.DAY
+        local items = {}
+        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers(true) or {}) do
+            if m.joinedAt and m.joinedAt >= since and not m.left then
+                items[#items + 1] = { at = m.joinedAt, text = colored(m.key) .. " joined" }
+            end
+        end
+        for _, item in ipairs(Ledger:Loot()) do
+            if item.at < since then break end
+            local _, quality = itemInfo(item.item)
+            if (quality or 4) >= 4 then
+                items[#items + 1] = { at = item.at, text = colored(item.to) .. " · " .. itemName(item.item) }
+            end
+        end
+        table.sort(items, function(a, b) return a.at > b.at end)
+        local out = {}
+        for i = 1, math.min(6, #items) do out[i] = items[i].text end
+        if #out == 0 then out[1] = "|cff808080Quiet week|r" end
+        return out
+    end },
+    { key = "bank", label = "Guild bank", w = 180, lines = function()
+        local c = ns.Bank and ns.Bank:Contents() or {}
+        if not c.at then return { "|cff808080Not read yet|r" } end
+        local flasks = 0
+        for id, n in pairs(c.items or {}) do
+            local name = GetItemInfo and GetItemInfo(id)
+            if name and name:find("Flask", 1, true) then flasks = flasks + n end
+        end
+        return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks · " .. flasks }
+    end },
+    { key = "toroll", label = "Loot to roll", w = 240, lines = function()
+        local out = {}
+        local now = L():Now()
+        for i, it in ipairs(ns.Loot and ns.Loot:ToRoll() or {}) do
+            local left = math.max(0, ns.Loot.TRADE_WINDOW - (now - it.at))
+            out[#out + 1] = { it.link or itemName(it.item), string.format("%d:%02d", left / 3600, (left % 3600) / 60),
+                index = i, item = it }
+        end
+        if #out == 0 then out[1] = "|cff808080Nothing waiting|r" end
+        return out
+    end },
+}
+UI.SCREEN_WIDGETS = WIDGETS
+
+-- The loot master's menu on an item waiting to be rolled.
+local function rollMenu(row)
+    local it = row.data.item
+    local Roll = ns.Roll
+    if not (Roll and Roll:MayRun(me())) then return end
+    local s = Roll.session
+    local items = { { it.link or itemName(it.item), nil, title = true } }
+    if s and s.item == it.item and not s.award then
+        local top = Roll:Ranked()[1]
+        if top then
+            items[#items + 1] = { "Award to " .. UI.MemberName(top.key), function() Roll:Award(top.key) end }
+        end
+    elseif not s or s.award then
+        items[#items + 1] = { "Roll off", function() Roll:Start(it.link) end }
+    end
+    items[#items + 1] = { "Disenchant", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "de" }) end }
+    items[#items + 1] = { "Guild bank", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "bank" }) end }
+    UI:Menu(row, items)
+end
+
+local function fill(def)
+    local f = frames[def.key]
+    if not f or not f:IsShown() then return end
+    local lines = def.lines()
+    f.rows = f.rows or {}
+    for i, line in ipairs(lines) do
+        local r = f.rows[i]
+        if not r then
+            r = CreateFrame("Button", nil, f.body)
+            r:SetHeight(ROW)
+            r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+            r:SetPoint("RIGHT")
+            r.text = UI:Text(r, "GameFontHighlightSmall")
+            r.text:SetPoint("LEFT", 2, 0)
+            r.text:SetPoint("RIGHT", -40, 0)
+            r.text:SetJustifyH("LEFT")
+            r.text:SetWordWrap(false)
+            r.right = UI:Text(r, "GameFontDisableSmall")
+            r.right:SetPoint("RIGHT", -2, 0)
+            r:RegisterForClicks("RightButtonUp")
+            r:SetScript("OnClick", function(self) if self.data then rollMenu(self) end end)
+            r:SetScript("OnEnter", function(self)
+                if self.data and self.data.item and self.data.item.link then
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:SetHyperlink(self.data.item.link)
+                    GameTooltip:Show()
+                end
+            end)
+            r:SetScript("OnLeave", GameTooltip_Hide)
+            f.rows[i] = r
+        end
+        local isTable = type(line) == "table"
+        r.text:SetText(isTable and line[1] or line)
+        r.right:SetText(isTable and line[2] or "")
+        r.data = isTable and line or nil
+        r:EnableMouse(isTable)
+        r:Show()
+    end
+    for i = #lines + 1, #f.rows do f.rows[i]:Hide() end
+    f:SetHeight(24 + #lines * ROW + 4)
+end
+
+local function refreshAll()
+    for _, def in ipairs(WIDGETS) do fill(def) end
+end
+UI.RefreshScreenWidgets = refreshAll
+
+function UI:SetWidget(key, on)
+    cfg().on[key] = on and true or nil
+    local def
+    for _, d in ipairs(WIDGETS) do
+        if d.key == key then def = d end
+    end
+    if not def then return end
+    if on and not frames[key] then
+        frames[key] = UI:Floater("w_" .. key, def.label, def.w, 60, function() cfg().on[key] = nil end)
+    end
+    if frames[key] then frames[key]:Want(on) end
+    fill(def)
+end
+
+-- The settings: one switch for each widget, then Placement and Look.
+for _, def in ipairs(WIDGETS) do
+    UI:AddSetting("widgets", "Widgets", { kind = "check", label = def.label,
+        get = function() return cfg().on[def.key] == true end,
+        set = function(v) UI:SetWidget(def.key, v) end })
+end
+UI:AddSetting("widgets", "Placement", { kind = "check", label = "Show widgets", tip = "Widgets and pinned notes",
+    get = function() return UI.FloatLook().shown ~= false end,
+    set = function(v)
+        UI.FloatLook().shown = v and true or false
+        UI:RefreshFloaters()
+    end })
+UI:AddSetting("widgets", "Placement", { kind = "button", label = "Lock all", text = "Lock",
+    run = function() UI:LockFloaters(true) end })
+UI:AddSetting("widgets", "Placement", { kind = "button", label = "Unlock all", text = "Unlock",
+    run = function() UI:LockFloaters(false) end })
+UI:AddSetting("widgets", "Placement", { kind = "button", label = "Places", tip = "Back to the middle of the screen",
+    text = "Reset", run = function() UI:ResetFloaters() end })
+UI:AddSetting("widgets", "Look", { kind = "choice", label = "Background",
+    choices = function() return { { 0, "None" }, { 0.3, "Light" }, { 0.6, "Medium" }, { 0.9, "Solid" } } end,
+    get = function() return UI.FloatLook().bg end,
+    set = function(v)
+        UI.FloatLook().bg = v
+        UI:RefreshFloaters()
+    end })
+UI:AddSetting("widgets", "Look", { kind = "choice", label = "In combat",
+    choices = function() return { { "show", "Show" }, { "fade", "Fade" }, { "hide", "Hide" } } end,
+    get = function() return UI.FloatLook().combat end,
+    set = function(v)
+        UI.FloatLook().combat = v
+        UI:RefreshFloaters()
+    end })
+UI:AddSetting("widgets", "Recent loot", { kind = "choice", label = "Rows",
+    choices = function() return { { 3, "3" }, { 5, "5" }, { 8, "8" }, { 10, "10" } } end,
+    get = function() return cfg().lootRows or 5 end,
+    set = function(v)
+        cfg().lootRows = v
+        refreshAll()
+    end })
+
+local owner = {}
+for _, msg in ipairs({ "LEDGER_UPDATED", "ROSTER_UPDATED", "LOOT_UPDATED", "BANK_UPDATED", "ROLL_CHANGED" }) do
+    ns.RegisterCallback(owner, msg, refreshAll)
+end
+-- Widgets the player turned on come back at login, and the trade timers tick once a minute.
+ns:On("PLAYER_LOGIN", function()
+    for key in pairs(cfg().on) do UI:SetWidget(key, true) end
+    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(60, refreshAll) end
+end)

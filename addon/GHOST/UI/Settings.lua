@@ -179,10 +179,6 @@ UI:AddSetting("appearance", "Layout", { kind = "button", label = "Appearance",
     end })
 
 -- Widgets, Privacy and Key bindings
-later("widgets", "Placement", "Show widgets", "Widgets on the screen")
-later("widgets", "Placement", "Position", "Lock or move widgets")
-later("widgets", "Look", "Background", "Widget backdrop")
-later("widgets", "Look", "In combat", "Show · fade · hide")
 later("privacy", "Guild shared", "Gear", "Gear and item level on the Roster")
 later("privacy", "Guild shared", "Professions", "Recipes on the Crafting page")
 later("privacy", "Guild shared", "Alts", "Shared alt attendance")

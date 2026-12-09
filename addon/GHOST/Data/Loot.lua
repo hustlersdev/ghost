@@ -9,6 +9,7 @@ local Loot = ns:NewModule("Loot")
 
 Loot.BOSS_WINDOW = 600
 Loot.RUN_MARGIN = 3600
+Loot.TRADE_WINDOW = 7200
 
 local lastBoss, lastBossAt
 
@@ -113,6 +114,11 @@ function Loot:Record(key, link)
     local boss
     if lastBoss and lastBossAt and Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then boss = lastBoss end
     local award = self.pending and self.pending[id]
+    -- A boss item the loot master gives to themself with no award waiting goes on the list of loot to roll, and
+    -- is recorded once it is rolled off, disenchanted or banked.
+    if not award and key == ns:PlayerKey() and boss and ns.Roll and ns.Roll:MayRun(key) then
+        return self:AddToRoll(link, id, ev and ev.id, zone, boss)
+    end
     local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev and ev.id, zone = zone, boss = boss,
         how = "looted" }
     -- An item awarded through GHOST's roll a moment ago records its roll with it.
@@ -121,6 +127,58 @@ function Loot:Record(key, link)
         self.pending[id] = nil
     end
     return Ledger:Add("loot.add", data)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Loot to roll
+------------------------------------------------------------------------------------------------------------
+
+-- ToRoll lists the loot master's boss items not yet handed out, kept per character so a reload keeps them. An
+-- item stays until it is settled or its trade window closes, and then it is recorded as the loot master's own.
+function Loot:ToRoll()
+    ns.char = ns.char or {}
+    ns.char.toRoll = ns.char.toRoll or {}
+    local list, now = ns.char.toRoll, ns.Ledger:Now()
+    for i = #list, 1, -1 do
+        if now - list[i].at > Loot.TRADE_WINDOW then
+            local it = table.remove(list, i)
+            self:_write(it, ns:PlayerKey(), { how = "lm" })
+        end
+    end
+    return list
+end
+
+function Loot:AddToRoll(link, id, ev, zone, boss)
+    local list = self:ToRoll()
+    list[#list + 1] = { link = link, item = id, ev = ev, zone = zone, boss = boss, at = ns.Ledger:Now() }
+    ns:Fire("LOOT_UPDATED")
+    return true
+end
+
+function Loot:_write(it, to, award)
+    local Ledger = ns.Ledger
+    return Ledger:Add("loot.add", { id = Ledger:NewId("l"), item = it.item, to = to, ev = it.ev, zone = it.zone,
+        boss = it.boss, how = award.how or "won", roll = award.roll, spec = award.spec, n = award.n })
+end
+
+-- Settle hands out the item at a place in the list: to a player with the roll that won it, or to the loot master
+-- for "de" or "bank".
+function Loot:Settle(index, to, award)
+    local list = self:ToRoll()
+    local it = list[index]
+    if not it then return false end
+    table.remove(list, index)
+    self:_write(it, to or ns:PlayerKey(), award or {})
+    ns:Fire("LOOT_UPDATED")
+    return true
+end
+
+-- IndexOf finds an item on the list by its id.
+function Loot:IndexOf(item)
+    for i, it in ipairs(self:ToRoll()) do
+        if it.item == item then return i end
+    end
+    return nil
 end
 
 local function onLoot(_, text, _, _, _, name2)

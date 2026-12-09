@@ -243,7 +243,10 @@ function Roll:_settle(award)
     local s = self.session
     s.award = award
     -- The loot master's recorder writes the item with its roll when the game reports who received it.
-    if s.lm == ns:PlayerKey() and ns.Loot and s.item then
+    local listed = s.lm == ns:PlayerKey() and ns.Loot and s.item and ns.Loot.IndexOf and ns.Loot:IndexOf(s.item)
+    if listed then
+        ns.Loot:Settle(listed, award.to, award)
+    elseif s.lm == ns:PlayerKey() and ns.Loot and s.item then
         ns.Loot.pending = ns.Loot.pending or {}
         ns.Loot.pending[s.item] = { to = award.to, any = award.to == nil, how = award.how, roll = award.roll,
             spec = award.spec, n = award.n }
