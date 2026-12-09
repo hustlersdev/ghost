@@ -381,6 +381,96 @@ function UI.WaitingRecommendations()
     return n
 end
 
+-- InvitePlayer asks an officer for a character name and sends the guild invite, as /ginvite would.
+function UI:InvitePlayer()
+    local dlg = UI:Dialog("Invite a player", 320, 130)
+    local box = UI:EditBox(dlg.body, "Character name", 280)
+    box:SetPoint("TOPLEFT", 4, -4)
+    box:SetFocus()
+    local function send()
+        local name = strtrim(box:GetText() or "")
+        if name == "" then return end
+        if GuildInvite then
+            GuildInvite(name)
+        elseif C_GuildInfo and C_GuildInfo.Invite then
+            C_GuildInfo.Invite(name)
+        end
+        UI:CloseDialog()
+    end
+    box:SetScript("OnEnterPressed", send)
+    UI:DialogButton(dlg, "Invite", send)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+end
+
+-- RosterRecommendations is the section under the Roster's list where officers invite or decline the players
+-- members recommended. It shows only while one waits, and tells the list how much room it takes.
+function UI.RosterRecommendations(page, onHeight)
+    local box = CreateFrame("Frame", nil, page)
+    box:SetPoint("BOTTOMLEFT")
+    box:SetPoint("BOTTOMRIGHT")
+    local bar = UI:SectionBar(box, "Recommendations")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    local rows = {}
+    function box:Refresh()
+        local waiting = {}
+        if Ledger():IsOfficerKey(ns:PlayerKey()) then
+            for _, r in ipairs(UI.Recommendations()) do
+                if r.st == "waiting" then waiting[#waiting + 1] = r end
+            end
+        end
+        local shown = math.min(#waiting, 4)
+        for i = 1, math.max(shown, #rows) do
+            local r, row = waiting[i], rows[i]
+            if r and not row then
+                row = CreateFrame("Frame", nil, box)
+                row:SetHeight(26)
+                row:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -4 - (i - 1) * 28)
+                row:SetPoint("RIGHT")
+                row.decline = UI:Button(row, "Decline", 64)
+                row.decline:SetPoint("RIGHT", -6, 0)
+                row.invite = UI:Button(row, "Invite", 56)
+                row.invite:SetPoint("RIGHT", row.decline, "LEFT", -4, 0)
+                row.text = UI:Text(row, "GameFontHighlight")
+                row.text:SetPoint("LEFT", 8, 0)
+                row.text:SetPoint("RIGHT", row.invite, "LEFT", -8, 0)
+                row.text:SetJustifyH("LEFT")
+                row.text:SetWordWrap(false)
+                rows[i] = row
+            end
+            if row then row:SetShown(r ~= nil) end
+            if r and i <= shown then
+                local wants = {}
+                if r.raid then wants[#wants + 1] = "raiding" end
+                if r.pvp then wants[#wants + 1] = "PvP" end
+                if r.craft then
+                    local craft = { "crafting" }
+                    if r.p1 then craft[#craft + 1] = r.p1 end
+                    if r.p2 then craft[#craft + 1] = r.p2 end
+                    wants[#wants + 1] = table.concat(craft, ", ")
+                end
+                local cls = r.class or "WARRIOR"
+                local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+                local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name)
+                    or r.name
+                local parts = { (r.lvl or "?") .. " " .. (r.spec and (r.spec .. " ") or "") .. className(cls) }
+                for _, w in ipairs(wants) do parts[#parts + 1] = w end
+                parts[#parts + 1] = "by " .. UI.MemberName(r.by)
+                row.text:SetText(name .. " |cffa0a0a0· " .. table.concat(parts, " · ") .. "|r")
+                row.invite:SetScript("OnClick", function() invite(r) end)
+                row.decline:SetScript("OnClick", function() Ledger():Add("rec", { id = r.id, op = "decline" }) end)
+            end
+        end
+        bar.right:SetText(#waiting)
+        local height = shown > 0 and (22 + 8 + shown * 28) or 0
+        box:SetHeight(math.max(1, height))
+        box:SetShown(shown > 0)
+        onHeight(height)
+    end
+    ns.RegisterCallback(box, "LEDGER_UPDATED", function() box:Refresh() end)
+    return box
+end
+
 -- The Roster's toolbar gets the Recommend Invite button once the page is built.
 function UI.AddRecommendButton(toolbar, after)
     local b = UI:Button(toolbar, "Recommend Invite", 130, function() UI:RecommendDialog() end)

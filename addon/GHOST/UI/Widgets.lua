@@ -484,7 +484,7 @@ UI.CLASS_ROLES = {
     PRIEST = { "healer", "damage" }, SHAMAN = { "healer", "damage" }, HUNTER = { "damage" }, ROGUE = { "damage" },
     MAGE = { "damage" }, WARLOCK = { "damage" },
 }
-UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "DPS" }
+UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "Damage" }
 local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
 
 -- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.

@@ -253,7 +253,7 @@ lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art · SharedMed
     true)
 
 lookChoice("Font", "Global font", "font", UI.FontChoices,
-    "GHOST only · Expressway when installed, else Friz Quadrata · SharedMedia", "expressway", true)
+    "GHOST only · Expressway when installed, else Arial Narrow · SharedMedia", "expressway", true)
 local function fontOr(label)
     return function()
         local out = { { "global", label } }

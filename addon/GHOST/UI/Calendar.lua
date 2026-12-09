@@ -48,10 +48,12 @@ local function shortName(ev)
     return ev.short or ev.name
 end
 
--- A cell's time is short: 8 PM on the hour, 8:30 PM otherwise.
+-- A cell's time is short, as the design writes it: 8p on the hour, 10:30p otherwise, or 20:00 on a 24-hour clock.
 local function cellClock(at)
     local text = UI.Clock((at % Ledger.DAY) / 60)
-    return (text:gsub(":00 ", " "))
+    if not text:find("M$") then return text end
+    text = text:gsub(":00 ", " "):gsub(" PM$", "p"):gsub(" AM$", "a")
+    return text
 end
 
 local function teamName(teamId)
@@ -1082,7 +1084,8 @@ local function fillGrid()
             local line = cellLine(cell, j)
             line.ev = ev
             local team = ev.team and teamName(ev.team)
-            line.text:SetText(cellClock(ev.at) .. " · " .. shortName(ev) .. (team and (" · " .. team) or ""))
+            line.text:SetText(cellClock(ev.at) .. " |cffffd100" .. shortName(ev) .. "|r" ..
+                (team and (" |cffa0a0a0" .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or 1)
             setDot(line.dot, (Ledger:AnswerFor(ev)))
             line:Show()
@@ -1162,14 +1165,10 @@ local function build(container, toolbar)
     view.year, view.month = y, m
     view.team = ns.char and ns.char.calAll and "all" or "mine"
 
-    -- The toolbar carries the month with its arrows, the team filter, Away and the Absences queue.
-    local search = UI:CreateSearchBox(page, "Search events", function(text)
-        view.query = text
-        refresh()
-    end)
-    search:SetWidth(170)
+    -- The toolbar carries the month with its arrows, the team filter, the answer legend, then Away, the Absences
+    -- queue and New event, as the design lays it out.
     local prev = UI:Button(toolbar, "<", 26, function() step(-1) end)
-    prev:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    prev:SetPoint("LEFT", 8, 0)
     page.month = UI:Button(toolbar, "", 150, function(self) monthPicker(self) end)
     page.month:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     local nextB = UI:Button(toolbar, ">", 26, function() step(1) end)
@@ -1189,9 +1188,23 @@ local function build(container, toolbar)
         end
         UI:Menu(self, items)
     end)
-    page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 16, 0)
+    page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
+    local legendAnchor, legendGap = page.teamButton, 14
+    local legend = { { "going", "Going" }, { "late", "Late" }, { "absent", "Absent" }, { nil, "Not signed up" } }
+    for _, item in ipairs(legend) do
+        local dot = toolbar:CreateTexture(nil, "ARTWORK")
+        dot:SetSize(8, 8)
+        dot:SetTexture(DOT)
+        setDot(dot, item[1])
+        dot:SetPoint("LEFT", legendAnchor, "RIGHT", legendGap, 0)
+        local label = UI:Text(toolbar, "GameFontHighlight", item[2])
+        label:SetPoint("LEFT", dot, "RIGHT", 4, 0)
+        legendAnchor, legendGap = label, 10
+    end
+    local newEvent = UI:Button(toolbar, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
+    newEvent:SetPoint("RIGHT", -8, 0)
     page.queue = UI:Button(toolbar, "Absences", 110, queueDialog)
-    page.queue:SetPoint("RIGHT", -8, 0)
+    page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
     local away = UI:Button(toolbar, "Away", 70, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
 

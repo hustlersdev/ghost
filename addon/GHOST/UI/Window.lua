@@ -90,9 +90,10 @@ function UI:ShowPage(key)
     end
     def.page:Show()
     def.page.toolbar:Show()
+    current = def.key
     UI:ApplyFonts(def.page)
     UI:ApplyFonts(def.page.toolbar)
-    current = def.key
+    UI:QueueFonts()
     self:LayoutTabs()
     if not frame:IsShown() then frame:Show() end
 end
@@ -277,11 +278,13 @@ UI.TEXTURES = {
     { "slate", "Slate", "Interface\\AddOns\\GHOST\\Media\\Slate" },
     { "none", "None" },
 }
--- Expressway is the design's font. GHOST cannot ship it, so it is the one SharedMedia has, which ElvUI and other
--- packs register, and the game's Friz Quadrata stands in when nothing installed brings it.
+-- Expressway is the design's font: a narrow, plain face. GHOST cannot ship it, so it is the one SharedMedia has,
+-- which ElvUI and other packs register, and the game's own Arial Narrow, the nearest face every client has, stands
+-- in when nothing installed brings it.
+local NARROW = "Fonts\\ARIALN.TTF"
 local function expressway()
     local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
-    return lsm and lsm:Fetch("font", "Expressway", true) or nil
+    return lsm and lsm:Fetch("font", "Expressway", true) or NARROW
 end
 UI.FONTS = {
     { "expressway", "Expressway" },
@@ -477,7 +480,9 @@ local function setFont(region, plan)
     region.ghostPlan = plan.key
     local base = region.ghostFont
     local path = (base[4] and plan.head or plan.body) or base[1]
-    region:SetFont(path, math.floor(base[2] * plan.size + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    -- Text is never drawn under 12, as the design asks, and a narrow face reads a size larger than the game's.
+    local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
+    region:SetFont(path, math.floor(size * plan.size + 0.5), plan.flags ~= "" and plan.flags or base[3])
     if region.SetShadowOffset then
         if plan.shadow then region:SetShadowOffset(1, -1) else region:SetShadowOffset(0, 0) end
     end
@@ -575,6 +580,24 @@ function UI:ApplyLook()
     if UI.ApplyDialogLook then UI:ApplyDialogLook() end
     UI:ApplyFonts(frame)
 end
+
+-- Pages make rows as data arrives and as lists scroll, after the page had its fonts. So the open page is walked
+-- again a moment after anything changes, and once a second while the window shows; text already in the chosen
+-- font is passed over, so a walk with nothing new costs little.
+function UI:QueueFonts()
+    if UI.fontsQueued then return end
+    UI.fontsQueued = true
+    C_Timer.After(0.1, function()
+        UI.fontsQueued = false
+        local def = current and pages[current]
+        if frame and frame:IsShown() and def and def.page then
+            UI:ApplyFonts(def.page)
+            UI:ApplyFonts(def.page.toolbar)
+        end
+    end)
+end
+hooksecurefunc(ns, "Fire", function() if frame and frame:IsShown() then UI:QueueFonts() end end)
+C_Timer.NewTicker(1, function() if frame and frame:IsShown() then UI:QueueFonts() end end)
 
 -- Drawers slide at the chosen speed unless Animations is off.
 function UI.Animate() return UI.Look().anim ~= false end
