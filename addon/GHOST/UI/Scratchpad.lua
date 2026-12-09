@@ -157,14 +157,20 @@ local function drawPinned(id)
         return
     end
     f.title:SetText(note.title)
-    f.opacity = (pins()[id].op or 70) / 100
+    -- A pinned note starts see-through, so only its drawing shows over the game. Pins from before kept 70.
+    local pin = pins()[id]
+    if not pin.clear then
+        if pin.op == 70 then pin.op = 0 end
+        pin.clear = true
+    end
+    f.opacity = (pin.op or 0) / 100
     f:Want(true)
     f.canvas:Draw(note)
 end
 
 function UI:PinNote(id, on)
     if on then
-        pins()[id] = pins()[id] or { op = 70 }
+        pins()[id] = pins()[id] or { op = 0, clear = true }
         if not pinned[id] then
             local f = UI:Floater("n_" .. id, "Note", 260, 200, function() UI:PinNote(id, false) end)
             f.canvas = canvas(f.body)
@@ -312,8 +318,8 @@ local function fillHeader()
     header.op:SetShown(pin ~= nil)
     header.opBox:SetShown(pin ~= nil)
     if pin then
-        header.op:SetValue(pin.op or 70)
-        if not header.opBox:HasFocus() then header.opBox:SetText(tostring(pin.op or 70)) end
+        header.op:SetValue(pin.op or 0)
+        if not header.opBox:HasFocus() then header.opBox:SetText(tostring(pin.op or 0)) end
     end
 end
 
@@ -494,7 +500,7 @@ local function build(container)
     local op = CreateFrame("Slider", nil, header)
     op:SetSize(80, 14)
     op:SetOrientation("HORIZONTAL")
-    op:SetMinMaxValues(10, 100)
+    op:SetMinMaxValues(0, 100)
     op:SetValueStep(5)
     op:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
     local track = op:CreateTexture(nil, "BACKGROUND")
@@ -511,7 +517,7 @@ local function build(container)
         local n = current()
         local pin = n and pins()[n.id]
         if not pin then return end
-        pin.op = math.max(10, math.min(100, math.floor(v / 5 + 0.5) * 5))
+        pin.op = math.max(0, math.min(100, math.floor(v / 5 + 0.5) * 5))
         drawPinned(n.id)
     end
     op:SetScript("OnValueChanged", function(_, v, user)
@@ -523,7 +529,7 @@ local function build(container)
         local v = tonumber(self:GetText())
         if v then
             setOpacity(v)
-            op:SetValue(math.max(10, math.min(100, v)))
+            op:SetValue(math.max(0, math.min(100, v)))
         end
         self:ClearFocus()
     end)
@@ -550,7 +556,9 @@ local function build(container)
     tray = CreateFrame("Frame", nil, page)
     tray:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 26, 0)
     tray:SetPoint("BOTTOMRIGHT", -4, 4)
-    tray:SetHeight(28)
+    -- The tray is two rows, so nothing overlaps on a narrow window: the tools, colours and text on top with Undo
+    -- and Erase all on the right, and the raid markers under them.
+    tray:SetHeight(54)
     local trayBg = tray:CreateTexture(nil, "BACKGROUND")
     trayBg:SetAllPoints()
     trayBg:SetColorTexture(0, 0, 0, 0.4)
@@ -562,7 +570,7 @@ local function build(container)
             refresh()
         end)
         b.value = t[1]
-        if last then b:SetPoint("LEFT", last, "RIGHT", 2, 0) else b:SetPoint("LEFT", 4, 0) end
+        if last then b:SetPoint("LEFT", last, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", 4, -3) end
         last = b
         tray.tools[#tray.tools + 1] = b
     end
@@ -597,10 +605,10 @@ local function build(container)
     tray.size:SetValue(2)
     tray.size:SetPoint("LEFT", tray.text, "RIGHT", 4, 0)
     tray.stickers = {}
-    -- The stickers sit right of the text box's place, so the tray doesn't shift when Text is picked.
+    -- The markers have the second row to themselves.
     local anchor = CreateFrame("Frame", nil, tray)
     anchor:SetSize(1, 1)
-    anchor:SetPoint("LEFT", last, "RIGHT", 210, 0)
+    anchor:SetPoint("BOTTOMLEFT", 2, 15)
     last = anchor
     for i = 1, 8 do
         local b = CreateFrame("Button", nil, tray)
@@ -628,11 +636,11 @@ local function build(container)
         last = b
         tray.stickers[i] = b
     end
-    tray.clear = UI:Button(tray, "Clear", 50, function()
+    tray.clear = UI:Button(tray, "Clear markers", 100, function()
         if current() then Pad():ClearMarks(current()) end
     end)
     tray.clear:SetHeight(22)
-    tray.clear:SetPoint("LEFT", last, "RIGHT", 4, 0)
+    tray.clear:SetPoint("LEFT", last, "RIGHT", 8, 0)
     tray.wipe = UI:Button(tray, "Erase all", 70, function()
         local n = current()
         if not n then return end
@@ -640,7 +648,7 @@ local function build(container)
             function() Pad():EraseAll(n) end)
     end)
     tray.wipe:SetHeight(22)
-    tray.wipe:SetPoint("RIGHT", -4, 0)
+    tray.wipe:SetPoint("TOPRIGHT", -4, -4)
     tray.undo = UI:Button(tray, "Undo", 50, function()
         if current() then Pad():Undo(current()) end
     end)
