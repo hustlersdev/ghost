@@ -127,6 +127,7 @@ function Roster._sanitize(report)
         if #alts > 0 then clean.alts = alts end
     end
     if type(report.dc) == "string" and #report.dc <= 40 and report.dc:find("^[^|]+$") then clean.dc = report.dc end
+    if ns.Ledger._snowflake(report.did) then clean.did = report.did end
     return clean
 end
 

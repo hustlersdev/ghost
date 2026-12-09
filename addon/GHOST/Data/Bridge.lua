@@ -21,10 +21,12 @@ Bridge.EXPORT_VERSION = 1
 Bridge.INBOX_VERSION = 1
 Bridge.MAX_EXPORT = 2000
 Bridge.MAX_IMPORT = 2000
+Bridge.MAX_POSTS = 500
 Bridge.LINK_CODE = "^%w%w%w%w%w%w%w?%w?$"
 -- The only kinds of entry the bot makes. Anything else numbered as the bot's is refused.
 Bridge.BOT_KINDS = { answer = true, fill = true }
 
+local L = ns.Ledger
 local imported = false
 
 local function data()
@@ -74,17 +76,29 @@ function Bridge._read(inbox, guildName)
     for key, name in pairs(type(inbox.links) == "table" and inbox.links or {}) do
         if type(key) == "string" and #key <= 64 and type(name) == "string" and #name <= 40 then links[key] = name end
     end
+    -- The companion names itself and its webhook, and lists the Discord message it posted for each event.
+    local cid = L._companionId(inbox.cid) and inbox.cid or nil
+    local hook = L._snowflake(inbox.hook) and inbox.hook or nil
+    local posts, n = {}, 0
+    for ev, msg in pairs(type(inbox.posts) == "table" and inbox.posts or {}) do
+        if n >= Bridge.MAX_POSTS then break end
+        if type(ev) == "string" and #ev <= 64 and L._snowflake(msg) then
+            posts[ev] = msg
+            n = n + 1
+        end
+    end
     local entries = {}
     for i, e in ipairs(type(inbox.entries) == "table" and inbox.entries or {}) do
         if i > Bridge.MAX_IMPORT then break end
         if type(e) == "table" and Bridge.FromDiscord(e) and Bridge.BOT_KINDS[e.k] then entries[#entries + 1] = e end
     end
-    return { at = tonumber(inbox.at) or 0, sum = sum, links = links, entries = entries }
+    return { at = tonumber(inbox.at) or 0, sum = sum, links = links, entries = entries, cid = cid, hook = hook,
+        posts = posts }
 end
 
 -- Export builds the block the companion reads. info carries the guild, the writer and the clock; members and
 -- reports are the guild's saved tables. Officer-only data goes in `off` only when the writer is an officer.
-function Bridge._export(info, entries, sum, members, reports, officerRank)
+function Bridge._export(info, entries, sum, members, reports, officerRank, state)
     local out = Bridge._outbox(entries, sum)
     local list, more = {}, 0
     for i, e in ipairs(out) do
@@ -99,7 +113,8 @@ function Bridge._export(info, entries, sum, members, reports, officerRank)
         if not m.left then
             local rep = reports and reports[key]
             roster[key] = { n = m.name, c = m.class, r = m.rankIndex, g = rep ~= nil or nil,
-                v = rep and rep.ver or nil, seen = m.lastOnlineAt, dn = rep and rep.dc or nil }
+                v = rep and rep.ver or nil, seen = m.lastOnlineAt, dn = rep and rep.dc or nil,
+                did = (rep and L._snowflake(rep.did) and rep.did) or (state and state.discIds[key]) or nil }
             if type(m.rankIndex) == "number" and m.rank then
                 ranks[m.rankIndex] = { n = m.rank, officer = m.rankIndex <= officerRank }
             end
@@ -110,6 +125,7 @@ function Bridge._export(info, entries, sum, members, reports, officerRank)
         at = info.at, wall = info.wall, by = info.by, officer = info.officer or false,
         entries = list, more = more, inboxAt = info.inboxAt,
         roster = roster, ranks = ranks,
+        publisher = state and state.publisher or nil, posts = state and state.posts or nil,
         off = info.officer and (info.off or {}) or nil,
     }
 end
@@ -127,7 +143,6 @@ local function sorted(set)
 end
 
 function Bridge._view(state, now, itemName)
-    local L = ns.Ledger
     local today = math.floor(now / L.DAY)
     local list = {}
     for _, ev in pairs(state.events) do list[#list + 1] = ev end
@@ -175,6 +190,7 @@ function Bridge._view(state, now, itemName)
             end
             events[#events + 1] = {
                 id = ev.id, kind = ev.night and "night" or "event", team = ev.team, teamName = team and team.name,
+                role = team and team.drole or nil,
                 title = ev.name or (team and team.name .. (ev.raid and (" · " .. ev.raid) or "")) or ev.id,
                 start = ev.at, minutes = minutes, size = team and team.size or ev.cap, locked = now >= ev.at,
                 going = by.going, late = by.late, absent = by.absent, reserve = by.reserve, bench = by.bench,
@@ -223,6 +239,19 @@ function Bridge:Import()
     if not inbox or inbox.at <= (store.at or 0) then return end
     store.problem = nil
     store.at, store.sum, store.links = inbox.at, inbox.sum, inbox.links
+    store.cid, store.hook = inbox.cid, inbox.hook
+    -- The publishing companion's post ids go into the ledger through an officer's copy, so a companion that takes
+    -- over later edits the same messages instead of posting again.
+    local pub = ns.Ledger:Publisher()
+    if pub and inbox.cid == pub.cid and ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
+        local known = ns.Ledger:State().posts
+        for ev, msg in pairs(inbox.posts) do
+            local had = known[ev]
+            if not had or had.msg ~= msg or had.hook ~= pub.hook then
+                ns.Ledger:Add("post.set", { ev = ev, msg = msg, hook = pub.hook })
+            end
+        end
+    end
     local fresh = {}
     for _, e in ipairs(inbox.entries) do
         if ns.Ledger:Store(e, true) then fresh[#fresh + 1] = e end
@@ -258,7 +287,7 @@ function Bridge:WriteExport()
     }
     local led = guild.ledger or {}
     local export = Bridge._export(info, led.entries, store.sum, guild.members, guild.reports,
-        ns.Ledger:State().officerRank or ns.Ledger.DEFAULT_OFFICER_RANK)
+        ns.Ledger:State().officerRank or ns.Ledger.DEFAULT_OFFICER_RANK, ns.Ledger:State())
     local ok, view = pcall(Bridge._view, ns.Ledger:State(), info.wall, function(id)
         return GetItemInfo and (GetItemInfo(id)) or nil
     end)
@@ -290,6 +319,20 @@ end
 function Bridge:Problem()
     local store = data()
     return store and store.problem or nil
+end
+
+-- Companion is this PC's companion, as its last inbox named it: { cid, hook }, or nil.
+function Bridge:Companion()
+    local store = data()
+    if not store or not store.cid then return nil end
+    return { cid = store.cid, hook = store.hook }
+end
+
+-- Publish makes this PC's companion the one that posts for the guild, for an officer.
+function Bridge:Publish()
+    local mine = self:Companion()
+    if not mine or not mine.hook then return false end
+    return ns.Ledger:Add("pub.set", { cid = mine.cid, hook = mine.hook })
 end
 
 function Bridge:DiscordName(key)

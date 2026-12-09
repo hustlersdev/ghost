@@ -45,6 +45,30 @@ describe("Bridge", function()
         assert.are.equal(1, #inbox.entries)
     end)
 
+    it("reads the companion's name, webhook and post ids, and only digits as ids", function()
+        local inbox = B._read({ v = 1, guild = "G", cid = "parker-pc", hook = "223456789012345678",
+            posts = { e1 = "323456789012345678", e2 = "abc", e3 = "12" } }, "G")
+        assert.are.equal("parker-pc", inbox.cid)
+        assert.are.equal("223456789012345678", inbox.hook)
+        assert.are.same({ e1 = "323456789012345678" }, inbox.posts)
+        local bad = B._read({ v = 1, guild = "G", cid = "<b>", hook = "x" }, "G")
+        assert.is_nil(bad.cid)
+        assert.is_nil(bad.hook)
+    end)
+
+    it("exports the publisher, the post ids and each member's Discord id", function()
+        local members = { ["Ann-Realm"] = { name = "Ann" }, ["Bob-Realm"] = { name = "Bob" } }
+        local reports = { ["Ann-Realm"] = { did = "123456789012345678" } }
+        local state = { publisher = { cid = "pc", hook = "223456789012345678" },
+            posts = { e1 = { msg = "323456789012345678", hook = "223456789012345678" } },
+            discIds = { ["Bob-Realm"] = "423456789012345678" } }
+        local out = B._export({}, {}, {}, members, reports, 1, state)
+        assert.are.equal("pc", out.publisher.cid)
+        assert.are.equal("323456789012345678", out.posts.e1.msg)
+        assert.are.equal("123456789012345678", out.roster["Ann-Realm"].did)
+        assert.are.equal("423456789012345678", out.roster["Bob-Realm"].did)
+    end)
+
     it("exports the entries the bot lacks, oldest first, the roster and the ranks", function()
         local entries = {
             ["Ann-Realm#2"] = { a = "Ann-Realm", s = 2, t = 20, k = "answer", d = {} },

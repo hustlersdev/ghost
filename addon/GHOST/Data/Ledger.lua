@@ -226,6 +226,9 @@ local FIELDS = {
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
     ["link"] = { code = { str, 8, req = true } },
+    ["pub.set"] = { cid = { str, 32, req = true }, hook = { str, 20, req = true } },
+    ["post.set"] = { ev = { str, 64, req = true }, msg = { str, 20, req = true }, hook = { str, 20, req = true } },
+    ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
 }
 
 -- Discord ids (users, roles, messages, webhooks) are 17 to 20 digits. Nothing else passes as one.
@@ -293,7 +296,8 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
-        trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {} }
+        trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
+        posts = {}, discIds = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -539,6 +543,35 @@ end
 -- the Discord member named in /link.
 APPLY["link"] = function(state, e)
     state.links[e.a] = e.d.code
+    return true
+end
+
+-- Companion ids are short names of letters, digits, "-" and "_"; every Discord id is a snowflake.
+function Ledger._companionId(value)
+    return type(value) == "string" and #value >= 1 and #value <= 32 and value:match("^[%w_%-]+$") ~= nil
+end
+
+-- One companion posts for the guild: the one an officer chose with "Publish from this PC". Every other companion
+-- stands by, and taking over is always someone's choice, so two PCs never post the same night twice.
+APPLY["pub.set"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) or not Ledger._companionId(e.d.cid) or not Ledger._snowflake(e.d.hook) then return false end
+    state.publisher = { cid = e.d.cid, hook = e.d.hook, by = e.a, at = e.t }
+    logLine(state, e, nil, "Discord posts now from companion " .. e.d.cid)
+    return true
+end
+
+-- The publisher's Discord message for each event, so a companion that takes over edits the same posts.
+APPLY["post.set"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) or not Ledger._snowflake(e.d.msg) or not Ledger._snowflake(e.d.hook) then return false end
+    state.posts[e.d.ev] = { msg = e.d.msg, hook = e.d.hook }
+    return true
+end
+
+-- An officer's record of a member's Discord user id, for members who have not set it on their own profile.
+-- "none" clears it.
+APPLY["disc.id"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) or not Ledger._snowflake(e.d.id) and e.d.id ~= "none" then return false end
+    state.discIds[e.d.m] = e.d.id ~= "none" and e.d.id or nil
     return true
 end
 
@@ -1772,6 +1805,7 @@ end
 function Ledger:DKP() return Ledger._dkp(self:State()) end
 -- Reserves gives a night's soft reserves by member, and Reservers the members who reserved one item, in order.
 function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
+function Ledger:Publisher() return self:State().publisher end
 function Ledger:Reservers(evId, itemId)
     local out = {}
     for key, ids in pairs(self:Reserves(evId)) do

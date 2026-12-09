@@ -384,6 +384,31 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
+-- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post.
+UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id",
+    tip = "For mentions in posts · Discord Developer Mode, Copy User ID", make = function()
+        local box = UI:EditBox(nil, nil, 150)
+        box:SetMaxLetters(20)
+        box:SetNumeric(true)
+        box:SetText(ns.db and ns.db.discordId or "")
+        local function save(self)
+            local v = strtrim(self:GetText() or "")
+            if v ~= "" and not ns.Ledger._snowflake(v) then
+                self:SetText(ns.db and ns.db.discordId or "")
+                return
+            end
+            if ns.db and (ns.db.discordId or "") ~= v then
+                ns.db.discordId = v ~= "" and v or nil
+                if ns.Self and ns.Self.Send then ns.Self:Send() end
+            end
+        end
+        box:SetScript("OnEnterPressed", function(self)
+            save(self)
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEditFocusLost", save)
+        return box
+    end })
 UI:AddSetting("profile", "Discord", { kind = "text", label = "Link", tip = "/link in Discord gives a code",
     value = "/ghost link CODE" })
 

@@ -228,7 +228,7 @@ local function panel(parent, title, buttonText, onButton)
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
         local h = 22 + #lines * PANEL_ROW + 4
-        if self.button then
+        if self.button and self.button:IsShown() then
             self.button:ClearAllPoints()
             self.button:SetPoint("TOPLEFT", self.bar, "BOTTOMLEFT", 8, -(#lines * PANEL_ROW) - 4)
             h = h + 26
@@ -284,6 +284,12 @@ local function build(container)
     dash.sync:SetPoint("TOPLEFT", dash.recruit, "BOTTOMLEFT", 0, -10)
     dash.sync:SetPoint("RIGHT")
     dash.companion = panel(right, "Companion setup")
+    -- Only one companion posts for the guild. Choosing this PC's is an action, so it is a red button.
+    dash.companion.button = UI:Button(dash.companion, "Publish from this PC", 150, function()
+        if ns.Bridge and ns.Bridge:Publish() then refresh() end
+    end)
+    UI.FitButton(dash.companion.button)
+    dash.companion.button:Hide()
     dash.companion:SetPoint("TOPLEFT", dash.sync, "BOTTOMLEFT", 0, -10)
     dash.companion:SetPoint("RIGHT")
 
@@ -434,7 +440,18 @@ refresh = function()
         if Bridge and Bridge:Problem() == "version" then
             steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer · update GHOST|r" }
         end
+        local mine = Bridge and Bridge:Companion()
+        local pub = Ledger():Publisher()
         if seen then
+            steps[#steps + 1] = { text = "This PC's companion",
+                value = mine and mine.cid or UI.Hex("muted") .. "Unnamed|r" }
+            if pub then
+                local here = (mine and mine.cid == pub.cid) and " · this PC" or ""
+                steps[#steps + 1] = { text = "Posting · " .. pub.cid .. here,
+                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. " · " .. dateText(pub.at) .. "|r" }
+            else
+                steps[#steps + 1] = { text = "Posting", value = UI.Bad() .. "No companion chosen|r" }
+            end
             steps[#steps + 1] = { text = "Changes for Discord", value = tostring(Bridge:PendingCount()) }
             steps[#steps + 1] = { text = UI.Hex("muted") .. "Sent at this officer's next reload or logout|r" }
         else
@@ -442,6 +459,9 @@ refresh = function()
             steps[#steps + 1] = { text = "2 · Pairing code from the guild's Discord" }
             steps[#steps + 1] = { text = "3 · Reload here · the companion reads the save" }
         end
+        local me = ns:PlayerKey()
+        d.companion.button:SetShown(mine ~= nil and mine.hook ~= nil and Ledger():IsOfficerKey(me)
+            and not (pub and pub.cid == mine.cid and pub.hook == mine.hook))
         d.companion:Fill(steps, seen and (UI.Good() .. "Paired|r") or UI.Hex("muted") .. "Not set up|r")
     elseif tab == "log" then
         views.log.list:Fill(logLines(), "Nothing yet")

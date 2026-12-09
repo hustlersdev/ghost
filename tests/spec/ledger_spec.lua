@@ -18,6 +18,24 @@ describe("Ledger", function()
         return L._clean({ a = a, s = seq, t = t, k = k, d = d })
     end
 
+    it("keeps the companion that posts, its post ids and Discord ids from officers only", function()
+        local id, hook = "123456789012345678", "223456789012345678"
+        local s = L._replay({
+            entry("Ann-Realm", 1, "pub.set", { cid = "ann-pc", hook = hook }),
+            entry("Off-Realm", 2, "pub.set", { cid = "bad id!", hook = hook }),
+            entry("Off-Realm", 3, "pub.set", { cid = "off-pc", hook = hook }),
+            entry("Off-Realm", 4, "post.set", { ev = "e1", msg = id, hook = hook }),
+            entry("Off-Realm", 5, "post.set", { ev = "e2", msg = "12", hook = hook }),
+            entry("Ann-Realm", 6, "post.set", { ev = "e3", msg = id, hook = hook }),
+            entry("Off-Realm", 7, "disc.id", { m = "Ann-Realm", id = id }),
+            entry("Bob-Realm", 8, "disc.id", { m = "Bob-Realm", id = id }),
+        }, isOfficer)
+        assert.are.equal("off-pc", s.publisher.cid)
+        assert.are.equal("Off-Realm", s.publisher.by)
+        assert.are.same({ e1 = { msg = id, hook = hook } }, s.posts)
+        assert.are.same({ ["Ann-Realm"] = id }, s.discIds)
+    end)
+
     describe("dates", function()
         it("turns days into civil dates and back", function()
             assert.are.equal(0, L._days(1970, 1, 1))
