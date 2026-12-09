@@ -108,12 +108,17 @@ local function transmit(item)
         if ns.debug then ns:Print("Send failed", item.envelope.t, err) end
         return false
     end
+    if ns.debug then ns:Print("Out", item.envelope.t, item.channel, item.target or "", #text .. " bytes") end
     local callback
-    if item.onSent then
+    if item.onSent or ns.debug then
         -- AceComm calls back once per part as (its own argument, bytes sent so far, total bytes, whether the game
         -- took the part), so the caller hears about it only when the last byte has left.
         callback = function(_, bytesSoFar, total, didSend)
-            if bytesSoFar >= total then item.onSent(didSend ~= false) end
+            if bytesSoFar < total then return end
+            if ns.debug and didSend == false then
+                ns:Print("Refused by the game", item.envelope.t, item.channel, item.target or "")
+            end
+            if item.onSent then item.onSent(didSend ~= false) end
         end
     end
     Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
@@ -201,6 +206,7 @@ function Comm:Receive(text, channel, sender)
         return
     end
 
+    if ns.debug then ns:Print("In", envelope.t, channel, sender) end
     local list = handlers[envelope.t]
     if not list then return end
     local payload = type(envelope.d) == "table" and envelope.d or {}

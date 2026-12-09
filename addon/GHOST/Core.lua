@@ -213,6 +213,10 @@ SlashCmdList.GHOST = function(text)
     local cmd = strtrim(text or ""):lower()
     if cmd == "version" then
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
+    elseif cmd == "debug" then
+        -- The sync log lasts until the next reload, so it never stays on by accident.
+        ns.debug = not ns.debug
+        ns:Print("Sync log " .. (ns.debug and "on" or "off"))
     elseif ns.UI and ns.UI.Toggle then
         ns.UI:Toggle(cmd ~= "" and cmd or nil)
     end

@@ -384,10 +384,16 @@ function Roster:AcceptOwn(report)
     self:Accept(report, true)
 end
 
+local heard = {}
 local function onReport(payload, sender)
     -- A REPORT is only ever sent by the member it describes, so one about somebody else is dropped.
     if payload.key ~= sender then return end
     Roster:Accept(payload, true)
+    -- The first report from a member this session usually means they just logged in and have never heard ours.
+    if not heard[sender] then
+        heard[sender] = true
+        ns:Fire("MEMBER_ARRIVED", sender)
+    end
 end
 
 ------------------------------------------------------------------------------------------------------------

@@ -16,6 +16,9 @@ Self.LOGIN_DELAY_MAX = 30
 Self.DEBOUNCE = 10
 -- One player can ask for a report at most this often, which keeps a spammed request from using the budget.
 Self.REQUEST_COOLDOWN = 30
+Self.ANSWER_DELAY_MIN = 2
+Self.ANSWER_DELAY_MAX = 8
+Self.ANSWER_COOLDOWN = 120
 
 -- The equipped slots worth reporting. The shirt (4) and the tabard (19) say nothing about readiness.
 Self.SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
@@ -243,8 +246,25 @@ local function onRequest(_, sender)
     Self:Send(sender)
 end
 
+-- A member who logs in after the player hears nothing from the player's login broadcast, so the first report from
+-- a newcomer is answered with the player's own. The answer goes to the whole guild rather than as a whisper,
+-- because the sync whispers never reached the other player in the first two-player test on Forever. One answer
+-- every ANSWER_COOLDOWN seconds covers everyone who arrived in that time.
+local lastAnswer, answerPending = -math.huge, false
+local function onArrival()
+    if answerPending or GetTime() - lastAnswer < Self.ANSWER_COOLDOWN then return end
+    answerPending = true
+    local delay = Self.ANSWER_DELAY_MIN + math.random() * (Self.ANSWER_DELAY_MAX - Self.ANSWER_DELAY_MIN)
+    C_Timer.After(delay, function()
+        answerPending = false
+        lastAnswer = GetTime()
+        Self:Send()
+    end)
+end
+
 function Self:OnInit()
     ns.Comm:Register("REPORT_REQ", onRequest)
+    ns.RegisterCallback(Self, "MEMBER_ARRIVED", onArrival)
 end
 
 function Self:OnLogin()
