@@ -41,6 +41,7 @@ UI\RollWindow.lua
 UI\Crafting.lua
 UI\Games.lua
 UI\Settings.lua
+UI\Setup.lua
 UI\Bank.lua
 UI\Layers.lua
 UI\Officers.lua

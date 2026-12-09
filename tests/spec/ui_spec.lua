@@ -85,6 +85,31 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("walks the Guild Master through the guild setup, then their own", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("overview")
+        world:Advance(1)
+        local function press(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.scripts and f.scripts.OnClick then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+            return false
+        end
+        for _ = 1, 4 do assert.is_true(press("Next")) end
+        assert.is_true(press("Done"))
+        assert.is_not_nil(gm.ns.Ledger:State().guildSetup)
+        for _ = 1, 4 do assert.is_true(press("Next")) end
+        assert.is_true(press("Done"))
+        assert.are.equal("done", gm.ns.char.setup)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens every Settings category", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

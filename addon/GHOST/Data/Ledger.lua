@@ -181,7 +181,7 @@ local FIELDS = {
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
-    ["guild.set"] = { officerRank = { int, 0, 9 } },
+    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
@@ -497,6 +497,8 @@ end
 APPLY["guild.set"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     if e.d.officerRank then state.officerRank = e.d.officerRank end
+    -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
+    if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
     return true
 end
 
@@ -1244,7 +1246,6 @@ function Ledger:Events(fromDays, count)
     return out
 end
 
--- NightSet gives a night's benches, pulled reserves and loot master, and Fills its fill-in requests by member.
 -- RollsOf reads the rolls kept with an item, "key,spec,roll,count" joined by ";", in the order they ranked.
 function Ledger._rollsOf(text)
     local out = {}
@@ -1254,6 +1255,7 @@ function Ledger._rollsOf(text)
     return out
 end
 
+-- NightSet gives a night's benches, pulled reserves and loot master, and Fills its fill-in requests by member.
 function Ledger:NightSet(evId)
     return self:State().nightSet[evId] or { bench = {}, pull = {} }
 end

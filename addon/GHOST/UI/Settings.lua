@@ -397,6 +397,27 @@ local function buildCategory(cat)
     return holder
 end
 
+-- SettingsPanel builds one panel's options in another frame, such as a setup step, from the same rows the Settings
+-- page shows. It gives nil for a panel nothing has named.
+function UI:SettingsPanel(parent, catKey, panelTitle, width)
+    local cat = category(catKey)
+    for _, p in ipairs(cat and cat.panels or {}) do
+        if p.title == panelTitle then
+            local panel = UI:Panel(parent, p.title, width or PANEL_WIDTH)
+            for _, row in ipairs(p.rows) do
+                if row.kind == "frame" then
+                    local f = row.make(panel)
+                    panel:AddFrame(f, f:GetHeight())
+                else
+                    panel:AddRow(row.label, control(row, panel), row.tip)
+                end
+            end
+            return panel
+        end
+    end
+    return nil
+end
+
 -- Panels flow into as many columns as fit at their narrowest, then widen to fill the page, each panel going under
 -- the shortest column so far.
 local function layout(holder)
