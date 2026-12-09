@@ -258,15 +258,21 @@ end
 UI.OpenGameGuildWindow = openGameGuildWindow
 
 local function createGuildButton()
-    local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    button:SetSize(64, 20)
+    local button = CreateFrame("Button", "GHOSTGuildButton", frame, "UIPanelButtonTemplate")
+    button:SetSize(60, 18)
     button:SetText("Guild")
     if frame.CloseButton then
         button:SetPoint("RIGHT", frame.CloseButton, "LEFT", -2, 0)
     else
         button:SetPoint("TOPRIGHT", -30, -2)
     end
-    button:SetFrameLevel(frame:GetFrameLevel() + 10)
+    -- The retail frame draws its border on a NineSlice child several hundred levels above the frame, so a button
+    -- placed only a little above the frame sits underneath that border and never shows.
+    local level = frame:GetFrameLevel()
+    for _, child in ipairs({ frame.NineSlice, frame.CloseButton, frame.TitleContainer }) do
+        if child and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
+    end
+    button:SetFrameLevel(level + 1)
     button:SetScript("OnClick", openGameGuildWindow)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
