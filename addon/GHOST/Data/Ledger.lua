@@ -19,6 +19,7 @@ local ADDON, ns = ...
 local Ledger = ns:NewModule("Ledger")
 
 Ledger.DAY = 86400
+Ledger.BOT_SEQ = 1000000000
 Ledger.WEEKS_AHEAD = 4
 Ledger.MAX_FUTURE = 300
 Ledger.MAX_BATCH = 6
@@ -175,6 +176,7 @@ local FIELDS = {
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
     ["guild.set"] = { officerRank = { int, 0, 9 } },
+    ["link"] = { code = { str, 8, req = true } },
 }
 
 local function isKey(value)
@@ -411,7 +413,8 @@ APPLY["answer"] = function(state, e, isOfficer)
     if d.ans == "clear" then
         state.answers[d.ev][d.m] = nil
     else
-        state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t }
+        state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t,
+            seq = e.s }
     end
     -- A posted or changed absence waits for review again.
     if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
@@ -445,6 +448,14 @@ end
 APPLY["guild.set"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     if e.d.officerRank then state.officerRank = e.d.officerRank end
+    return true
+end
+
+-- A link code ties the author to a Discord account once the bot matches it with the /link that handed it out.
+-- The copy keeps only the latest code, so a member who asks for a new one replaces the old.
+APPLY["link"] = function(state, e)
+    state.links = state.links or {}
+    state.links[e.a] = e.d.code
     return true
 end
 
@@ -677,7 +688,8 @@ local function onEntries(payload, sender)
         local e = payload.e[i]
         if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" then
             heardIds[e.a .. "#" .. e.s] = true
-            Ledger:Store(e, e.a == sender)
+            -- An entry the bot numbered came from Discord, and the bot vouches for it whoever passes it on.
+            Ledger:Store(e, e.a == sender or e.s >= Ledger.BOT_SEQ)
         end
     end
 end
@@ -734,6 +746,19 @@ local function onSummary(payload)
         local delay = Ledger.ANSWER_DELAY_MIN + math.random() * (Ledger.ANSWER_DELAY_MAX - Ledger.ANSWER_DELAY_MIN)
         C_Timer.After(delay, sendAnswer)
     end
+end
+
+-- Broadcast passes entries this copy took from elsewhere, such as Discord, on to the guild a batch at a time.
+function Ledger:Broadcast(entries)
+    local batch = {}
+    for _, e in ipairs(entries) do
+        batch[#batch + 1] = wire(e)
+        if #batch >= Ledger.MAX_BATCH then
+            ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK")
+            batch = {}
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
 end
 
 function Ledger:SendSummary()

@@ -536,6 +536,7 @@ local function fillDay(days)
     panel.markAway:SetShown(future)
     panel.addTitle:SetShown(future)
     for _, b in ipairs(panel.answerButtons) do b:Hide() end
+    panel.status:SetText("")
     panel.cancelEvent:Hide()
     panel.back:Hide()
 end
@@ -581,6 +582,18 @@ local function fillEvent(ev)
         else
             b:Hide()
         end
+    end
+    -- Once a companion carries the guild to Discord, the player's own answer says whether it has got there.
+    local held = (Ledger:State().answers[ev.id] or {})[me()]
+    local Bridge = ns.Bridge
+    if held and held.by == me() and held.seq and Bridge and Bridge:LastSeen() then
+        if Bridge:Status({ a = me(), s = held.seq }) == "discord" then
+            panel.status:SetText("|cff40ff40On Discord|r")
+        else
+            panel.status:SetText("|cffffd100Waiting · reaches Discord at the next officer reload|r")
+        end
+    else
+        panel.status:SetText("")
     end
     panel.cancelEvent:SetShown(runs and not ev.cancelled)
     panel.back:Show()
@@ -811,6 +824,12 @@ local function fillToolbar()
         return false
     end)())
     page.queue:SetText(pending > 0 and ("Absences · " .. pending) or "Absences")
+
+    -- An officer whose companion carries the guild to Discord sees how many changes wait for their next reload.
+    local Bridge = ns.Bridge
+    local waiting = Bridge and Bridge:LastSeen() and Ledger:IsOfficerKey(me()) and Bridge:PendingCount() or 0
+    page.reload:SetShown(waiting > 0)
+    page.reload:SetText("Reload · " .. waiting .. " for Discord")
 end
 
 refresh = function()
@@ -874,6 +893,9 @@ local function build(container, toolbar)
     page.queue:SetPoint("RIGHT", -8, 0)
     local away = UI:Button(toolbar, "Away", 70, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
+    page.reload = UI:Button(toolbar, "", 150, function() ReloadUI() end)
+    page.reload:SetPoint("RIGHT", away, "LEFT", -12, 0)
+    page.reload:Hide()
 
     grid = CreateFrame("Frame", nil, page)
     grid:SetPoint("TOPLEFT", 4, -4)
@@ -919,6 +941,8 @@ local function build(container, toolbar)
         b:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", (i - 1) * 94, -8)
         panel.answerButtons[i] = b
     end
+    panel.status = UI:Text(c, "GameFontHighlightSmall")
+    panel.status:SetPoint("TOPLEFT", panel.answerButtons[1], "BOTTOMLEFT", 0, -4)
     panel.cancelEvent = UI:Button(c, "Cancel event", 110, function()
         local ev = view.event
         if not ev then return end
@@ -954,6 +978,7 @@ local function build(container, toolbar)
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(page, "BRIDGE_UPDATED", refresh)
     refresh()
 end
 

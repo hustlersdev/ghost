@@ -19,9 +19,12 @@ describe("GHOST.toc", function()
         for _, file in ipairs(files) do
             assert.is_nil(seen[file], "listed twice: " .. file)
             seen[file] = true
-            local f = io.open(root .. file, "r")
-            assert.is_not_nil(f, "missing: " .. file)
-            if f then f:close() end
+            -- The companion writes Inbox.lua, so it is the one file the repo does not hold.
+            if file ~= "Inbox.lua" then
+                local f = io.open(root .. file, "r")
+                assert.is_not_nil(f, "missing: " .. file)
+                if f then f:close() end
+            end
         end
     end)
 

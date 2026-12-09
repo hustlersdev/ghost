@@ -20,6 +20,8 @@ Sync\Comm.lua
 Data\Self.lua
 Data\Roster.lua
 Data\Ledger.lua
+Inbox.lua
+Data\Bridge.lua
 UI\Window.lua
 UI\Widgets.lua
 UI\Pages.lua

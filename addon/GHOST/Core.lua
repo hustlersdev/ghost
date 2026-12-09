@@ -217,6 +217,8 @@ SlashCmdList.GHOST = function(text)
         -- The sync log lasts until the next reload, so it never stays on by accident.
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
+    elseif cmd:match("^link%s") or cmd == "link" then
+        ns.Bridge:Link(text:match("^%s*%S+%s*(.-)%s*$"))
     elseif ns.UI and ns.UI.Toggle then
         ns.UI:Toggle(cmd ~= "" and cmd or nil)
     end

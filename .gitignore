@@ -1,2 +1,5 @@
 # The GuildOS reference clone. Read-only study material, never part of this repo.
 reference/
+
+# Written by the companion on the officer's computer, never part of the repo.
+addon/GHOST/Inbox.lua

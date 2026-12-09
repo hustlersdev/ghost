@@ -577,6 +577,9 @@ function Client:MakeEnv()
         return p.name, 0, p.skill, p.max
     end
 
+    -- A reload in the stub only counts, since the specs log in again by hand when they need to.
+    env.ReloadUI = function() client.reloads = (client.reloads or 0) + 1 end
+
     -- The guild
     env.IsInGuild = function() return client.guild ~= nil end
     env.GetGuildInfo = function(unit)
@@ -730,6 +733,10 @@ function Client:Load()
     -- The UI files are left out of logic tests, which never draw anything.
     for _, file in ipairs(files) do
         local skipped = self.skipUI and file:match("^UI/")
+        -- Inbox.lua exists only once a companion has written it, and the game skips a missing file quietly.
+        if file == "Inbox.lua" and not fileExists(self.root .. file) then
+            skipped = true
+        end
         if not skipped and not fileExists(self.root .. file) then
             if not self.allowMissing then error("TOC lists a missing file: " .. file, 0) end
             self.missing[#self.missing + 1] = file
