@@ -171,6 +171,25 @@ describe("Ledger", function()
             assert.is_nil((L._answerFor(s, night, "Cat-Realm")))
         end)
 
+        it("benches for one night, pulls a reserve in, and gives a fill-in spot", function()
+            local list = setup()
+            local ev = "t1@2026-12-08@1200"
+            list[#list + 1] = entry("Lea-Realm", 20, "night.set", { ev = ev, op = "bench", m = "Ann-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 21, "night.set", { ev = ev, op = "pull", m = "Bob-Realm" })
+            list[#list + 1] = entry("Ann-Realm", 22, "night.set", { ev = ev, op = "pull", m = "Ann-Realm" })
+            list[#list + 1] = entry("Cat-Realm", 23, "fill", { ev = ev, op = "ask", m = "Cat-Realm" })
+            list[#list + 1] = entry("Cat-Realm", 24, "fill", { ev = ev, op = "give", m = "Cat-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 25, "fill", { ev = ev, op = "give", m = "Cat-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 26, "night.set", { ev = ev, op = "lm", m = "Lea-Realm" })
+            local s = L._replay(list, isOfficer)
+            local night = L._nights(s, "t1", tuesday, 1)[1]
+            assert.are.equal("bench", (L._answerFor(s, night, "Ann-Realm")))
+            assert.are.equal("going", (L._answerFor(s, night, "Bob-Realm")))
+            assert.are.equal("going", (L._answerFor(s, night, "Cat-Realm")))
+            assert.are.equal("given", s.fills[ev]["Cat-Realm"].st)
+            assert.are.equal("Lea-Realm", s.nightSet[ev].lm)
+        end)
+
         it("locks a member's own answer at the start, but not the leader's change", function()
             local list = setup()
             local start = tuesday * day + 20 * 3600

@@ -200,6 +200,9 @@ local FIELDS = {
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
+    ["night.set"] = { ev = { str, 64, req = true }, op = { str, 8, req = true }, m = { "key", req = true } },
+    ["fill"] = { ev = { str, 64, req = true }, op = { str, 8, req = true }, m = { "key", req = true },
+        note = { str, 120 } },
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
 }
@@ -263,7 +266,7 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
-        deathroll = {}, notesDeleted = {}, alts = {} }
+        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -663,6 +666,58 @@ APPLY["dr.game"] = function(state, e)
     return true
 end
 
+-- Whoever runs a night benches a member for that night or takes the bench back, pulls a reserve in or out, and
+-- names the night's loot master from the team's leader and officers.
+local NIGHT_OPS = { bench = true, unbench = true, pull = true, unpull = true, lm = true }
+APPLY["night.set"] = function(state, e, isOfficer)
+    local d = e.d
+    local teamId, at = eventInfo(state, d.ev)
+    if not at or not NIGHT_OPS[d.op] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+    local n = state.nightSet[d.ev] or { bench = {}, pull = {} }
+    state.nightSet[d.ev] = n
+    if d.op == "bench" or d.op == "unbench" then
+        n.bench[d.m] = d.op == "bench" or nil
+        logLine(state, e, teamId, d.op == "bench" and "Benched for the night" or "Bench taken back")
+    elseif d.op == "pull" or d.op == "unpull" then
+        local team = teamId and state.teams[teamId]
+        if d.op == "pull" and not (team and team.members[d.m] == "reserve") then return false end
+        n.pull[d.m] = d.op == "pull" or nil
+        logLine(state, e, teamId, d.op == "pull" and "Reserve pulled in" or "Reserve sent back")
+    else
+        if teamId and not runsTeam(state, teamId, d.m) then return false end
+        n.lm = d.m
+        logLine(state, e, teamId, "Loot master set")
+    end
+    return true
+end
+
+-- A member who isn't on a night's team asks to fill in, and whoever runs the night gives a spot or declines. The
+-- asker can take the request back while it waits.
+APPLY["fill"] = function(state, e, isOfficer)
+    local d = e.d
+    local teamId, at = eventInfo(state, d.ev)
+    if not at or not teamId then return false end
+    local team = state.teams[teamId]
+    state.fills[d.ev] = state.fills[d.ev] or {}
+    local f = state.fills[d.ev][d.m]
+    if d.op == "ask" then
+        if d.m ~= e.a or (team and team.members[d.m]) or (f and f.st ~= "cancel") then return false end
+        state.fills[d.ev][d.m] = { st = "asked", note = d.note, at = e.t }
+        logLine(state, e, teamId, "Fill-in asked")
+    elseif d.op == "cancel" then
+        if d.m ~= e.a or not f or f.st ~= "asked" then return false end
+        f.st = "cancel"
+    elseif d.op == "give" or d.op == "decline" then
+        if not f or f.st == "cancel" or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        f.st = d.op == "give" and "given" or "declined"
+        f.by = e.a
+        logLine(state, e, teamId, d.op == "give" and "Fill-in spot given" or "Fill-in declined")
+    else
+        return false
+    end
+    return true
+end
+
 -- Officers tie a character to its main, or untie it with no main. A main is never itself an alt, and a character
 -- that is some other character's main can't become an alt, so links are always one step deep.
 APPLY["alt.set"] = function(state, e, isOfficer)
@@ -873,6 +928,10 @@ function Ledger._marks(state, evId)
         if not team and (a.ans == "going" or a.ans == "late") then keys[key] = true end
     end
     for key in pairs(run.seen) do keys[key] = true end
+    for key, f in pairs(state.fills[evId] or {}) do
+        if f.st == "given" then keys[key] = true end
+    end
+    local night = state.nightSet[evId]
     local evObj = { id = evId, team = teamId, at = at, night = ev == nil }
     local out = {}
     for key in pairs(keys) do
@@ -880,8 +939,11 @@ function Ledger._marks(state, evId)
         local mark, excused
         if seen then
             mark = seen <= Ledger.LATE_GRACE and "present" or "late"
-        elseif team and team.members[key] == "bench" then
+        elseif (team and team.members[key] == "bench") or (night and night.bench[key]) then
             mark = "bench"
+        elseif team and team.members[key] == "reserve" and not (night and night.pull[key]) then
+            -- A reserve nobody pulled in wasn't expected, so the night leaves them out.
+            mark = nil
         else
             mark = "absent"
             local ans = Ledger._answerFor(state, evObj, key)
@@ -893,7 +955,7 @@ function Ledger._marks(state, evId)
             mark = fixed
             if fixed ~= "absent" then excused = nil end
         end
-        out[key] = { mark = mark, excused = excused or nil }
+        if mark then out[key] = { mark = mark, excused = excused or nil } end
     end
     return out
 end
@@ -917,7 +979,15 @@ end
 
 function Ledger._answerFor(state, ev, key)
     local own = state.answers[ev.id] and state.answers[ev.id][key]
+    local night = state.nightSet[ev.id]
+    -- A bench for the night holds over everything but the member's own Absent or Late.
+    if night and night.bench[key] and not (own and (own.ans == "absent" or own.ans == "late")) then
+        return "bench", own
+    end
     if own then return own.ans, own end
+    if night and night.pull[key] then return "going", nil end
+    local fill = state.fills[ev.id] and state.fills[ev.id][key]
+    if fill and fill.st == "given" then return "going", nil end
     if ev.team then
         for evId, byMember in pairs(state.answers) do
             local a = byMember[key]
@@ -1172,6 +1242,15 @@ function Ledger:Events(fromDays, count)
     end
     table.sort(out, function(x, y) return x.at < y.at end)
     return out
+end
+
+-- NightSet gives a night's benches, pulled reserves and loot master, and Fills its fill-in requests by member.
+function Ledger:NightSet(evId)
+    return self:State().nightSet[evId] or { bench = {}, pull = {} }
+end
+
+function Ledger:Fills(evId)
+    return self:State().fills[evId] or {}
 end
 
 function Ledger:Run(evId)

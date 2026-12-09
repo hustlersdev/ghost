@@ -760,11 +760,98 @@ local function fillEvent(ev)
         showLines(lines)
         return
     end
+    -- The loot master for the night, picked by whoever runs it from the team's leader and officers.
+    local nightSet = Ledger:NightSet(ev.id)
+    if team then
+        local lm = nightSet.lm or team.leader
+        lines[#lines + 1] = { "Loot master · " .. (lm and UI.MemberName(lm) or "–"), runs and "Change" or nil,
+            heading = true, onClick = runs and function(line)
+                local items = { { "Loot master", nil, title = true } }
+                local pool = { team.leader }
+                for k in pairs(team.officers) do pool[#pool + 1] = k end
+                for _, k in ipairs(pool) do
+                    items[#items + 1] = { UI.MemberName(k), function()
+                        add("night.set", { ev = ev.id, op = "lm", m = k })
+                    end, checked = k == lm }
+                end
+                if IsInRaid and IsInRaid() and UnitIsGroupLeader and UnitIsGroupLeader("player") and SetLootMethod then
+                    items[#items + 1] = { "Set master loot", function()
+                        SetLootMethod("master", (lm or ""):gsub("%-.*$", ""))
+                    end }
+                end
+                UI:Menu(line, items)
+            end or nil }
+    end
+    -- Fill-in requests: the leadership gives a spot or declines, and a player off the team asks or takes it back.
+    local fills = Ledger:Fills(ev.id)
+    if team then
+        local asked = {}
+        for key, f in pairs(fills) do
+            if f.st == "asked" then asked[#asked + 1] = key end
+        end
+        table.sort(asked)
+        if runs and #asked > 0 then
+            lines[#lines + 1] = { "Fill-in requests · " .. #asked, heading = true }
+            for _, key in ipairs(asked) do
+                lines[#lines + 1] = { UI.MemberName(key) .. (fills[key].note and (" · " .. fills[key].note) or ""),
+                    "Give or decline", color = { UI.ClassColor(key) }, onClick = function(line)
+                        UI:Menu(line, { { UI.MemberName(key), nil, title = true },
+                            { "Give a spot", function() add("fill", { ev = ev.id, op = "give", m = key }) end },
+                            { "Decline", function() add("fill", { ev = ev.id, op = "decline", m = key }) end } })
+                    end }
+            end
+        end
+        if not team.members[me()] and not locked and not ev.cancelled then
+            local f = fills[me()]
+            local state = f and f.st
+            if not state or state == "cancel" then
+                lines[#lines + 1] = { "Ask to fill in", nil, heading = true, onClick = function()
+                    add("fill", { ev = ev.id, op = "ask", m = me() })
+                end }
+            elseif state == "asked" then
+                lines[#lines + 1] = { "Fill-in asked · waiting", "Take back", heading = true, onClick = function()
+                    add("fill", { ev = ev.id, op = "cancel", m = me() })
+                end }
+            else
+                lines[#lines + 1] = { state == "given" and "Fill-in spot given" or "Fill-in declined", heading = true }
+            end
+        end
+    end
+    -- Whoever runs the night benches or pulls in from a name's menu, before the night locks.
+    local function nightMenu(key, ans)
+        if not runs or not team or locked then return nil end
+        return function(line)
+            local items = { { UI.MemberName(key), nil, title = true } }
+            if ans == "bench" and nightSet.bench[key] then
+                items[#items + 1] = { "Take back the bench", function()
+                    add("night.set", { ev = ev.id, op = "unbench", m = key })
+                end }
+            elseif ans == "going" or ans == "late" then
+                items[#items + 1] = { "Bench for this night", function()
+                    add("night.set", { ev = ev.id, op = "bench", m = key })
+                end }
+            end
+            if ans == "reserve" then
+                items[#items + 1] = { "Pull in", function() add("night.set", { ev = ev.id, op = "pull", m = key }) end }
+            elseif nightSet.pull[key] then
+                items[#items + 1] = { "Send back to reserve", function()
+                    add("night.set", { ev = ev.id, op = "unpull", m = key })
+                end }
+            end
+            if #items > 1 then UI:Menu(line, items) end
+        end
+    end
     for _, ans in ipairs({ "going", "late", "absent", "notgoing", "reserve", "bench" }) do
         local list = groups[ans]
         if #list > 0 then
             table.sort(list, function(x, y) return UI.MemberName(x.key) < UI.MemberName(y.key) end)
-            lines[#lines + 1] = { ANSWER_TEXT[ans] .. " · " .. #list, heading = true }
+            local head = ANSWER_TEXT[ans] .. " · " .. #list
+            -- The Going header tells the leadership how many spots are open and how many reserves wait.
+            if ans == "going" and runs and team then
+                local open = math.max(0, (team.size or 0) - #list - #groups.late)
+                head = head .. " · " .. open .. " open · " .. #groups.reserve .. " in reserve"
+            end
+            lines[#lines + 1] = { head, heading = true }
             for _, item in ipairs(list) do
                 local right
                 if ans == "late" and item.a and item.a.eta then right = UI.Clock(item.a.eta) end
@@ -775,8 +862,10 @@ local function fillEvent(ev)
                 end
                 local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
                 if item.a and item.a.why and (runs or item.key == me()) then text = text .. " · " .. item.a.why end
+                if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, color = { UI.ClassColor(item.key) },
-                    review = (runs and pending) and { ev = ev.id, key = item.key } or nil }
+                    review = (runs and pending) and { ev = ev.id, key = item.key } or nil,
+                    onClick = nightMenu(item.key, ans) }
             end
         end
     end
