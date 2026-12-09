@@ -523,6 +523,23 @@ describe("Ledger", function()
             assert.is_nil(s.teams.t3)
         end)
 
+        it("lets only the Guild Master name, change and remove officer roles", function()
+            local list = {
+                entry("Off-Realm", 10, "orole", { id = "o1", op = "add", name = "Raid lead", m = "Off-Realm" }),
+                entry("Gm-Realm", 11, "orole", { id = "o2", op = "add", name = "Recruiter", m = "Off-Realm" }),
+                entry("Gm-Realm", 12, "orole", { id = "o3", op = "add", name = "Banker" }),
+                entry("Gm-Realm", 13, "orole", { id = "o2", op = "set", name = "Recruiting", m = "Gm-Realm" }),
+                entry("Off-Realm", 14, "orole", { id = "o3", op = "del" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.oroles.o1)
+            assert.are.equal("Recruiting", s.oroles.o2.name)
+            assert.are.equal("Gm-Realm", s.oroles.o2.holder)
+            assert.is_not_nil(s.oroles.o3)
+            list[#list + 1] = entry("Gm-Realm", 15, "orole", { id = "o3", op = "del" })
+            assert.is_nil(L._replay(list, isOfficer).oroles.o3)
+        end)
+
         it("keeps the guild's settings from the Guild Master only", function()
             local list = {
                 entry("Off-Realm", 10, "guild.set", { inactiveDays = 60, mlRemind = 0, teamLogs = "team" }),

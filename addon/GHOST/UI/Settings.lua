@@ -412,7 +412,73 @@ UI:AddSetting("guild", "Officer ranks", { kind = "choice", label = "Officers dow
     end, enabled = isGuildMaster })
 UI:AddSetting("guild", "Time", { kind = "text", label = "Guild time zone", tip = "Calendar · events · raid hours",
     value = "Server time" })
-later("guild", "Officer roles", "Roles", "Raid lead · recruiter · banker")
+-- Officer roles: the Guild Master names each role and picks the officer who holds it, and everyone else reads them.
+local function officerChoices()
+    local out = {}
+    for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+        if ns.Ledger:IsOfficerKey(m.key) then out[#out + 1] = { m.key, UI.MemberName(m.key) } end
+    end
+    table.sort(out, function(x, y) return x[2] < y[2] end)
+    return out
+end
+UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent)
+    local holder = CreateFrame("Frame", nil, parent)
+    local Ledger = ns.Ledger
+    local roles = Ledger and Ledger:OfficerRoles() or {}
+    local gm = isGuildMaster()
+    local y = 0
+    for _, r in ipairs(roles) do
+        if gm then
+            local name = UI:EditBox(holder, nil, 110)
+            name:SetPoint("TOPLEFT", 10, -y)
+            name:SetMaxLetters(24)
+            name:SetText(r.name)
+            local function save(self)
+                local v = strtrim(self:GetText() or ""):gsub("|", "")
+                if v ~= "" and v ~= r.name then Ledger:Add("orole", { id = r.id, op = "set", name = v }) end
+            end
+            name:SetScript("OnEnterPressed", function(self)
+                save(self)
+                self:ClearFocus()
+            end)
+            name:SetScript("OnEditFocusLost", save)
+            local who = UI:Dropdown(holder, 120, officerChoices, function(v)
+                Ledger:Add("orole", { id = r.id, op = "set", m = v })
+            end)
+            who:SetPoint("LEFT", name, "RIGHT", 8, 0)
+            who:SetValue(r.holder)
+            local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove role", function()
+                Ledger:Add("orole", { id = r.id, op = "del" })
+            end)
+            remove:SetPoint("TOPRIGHT", -10, -y - 3)
+            y = y + 26
+        else
+            local line = UI:Text(holder, "GameFontHighlight", r.name)
+            line:SetPoint("TOPLEFT", 10, -y - 3)
+            local who = UI:Text(holder, "GameFontHighlight", r.holder and UI.MemberName(r.holder) or "–")
+            who:SetPoint("TOPRIGHT", -10, -y - 3)
+            y = y + 22
+        end
+    end
+    if #roles == 0 then
+        local none = UI:Text(holder, "GameFontDisable", "None yet · raid lead, recruiter or banker")
+        none:SetPoint("TOPLEFT", 10, -y - 3)
+        y = y + 22
+    end
+    if gm then
+        local add = UI:Button(holder, "+ Role", 70, function()
+            Ledger:Add("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
+        end)
+        add:SetPoint("TOPLEFT", 10, -y - 2)
+        y = y + 28
+    else
+        local note = UI:Text(holder, "GameFontDisable", "Guild Master edits")
+        note:SetPoint("TOPLEFT", 10, -y - 3)
+        y = y + 22
+    end
+    holder:SetHeight(y + 4)
+    return holder
+end })
 UI:AddSetting("guild", "Members", { kind = "check", label = "Join as trial", tip = "New members start a trial",
     get = function() return ns.Ledger and (ns.Ledger:State().trialJoin or 1) == 1 end,
     set = function(v)

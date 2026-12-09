@@ -185,6 +185,7 @@ local FIELDS = {
     ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
         startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 } },
+    ["orole"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 24 }, m = { "key" } },
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
@@ -277,7 +278,7 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
-        trials = {} }
+        trials = {}, oroles = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -523,6 +524,38 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if e.d.startWindow then state.startWindow = e.d.startWindow end
     if e.d.mlRemind then state.mlRemind = e.d.mlRemind end
     if e.d.teamLogs == "leaders" or e.d.teamLogs == "team" then state.teamLogs = e.d.teamLogs end
+    return true
+end
+
+-- The Guild Master names the guild's officer roles, each a name and the officer who holds it, and adds, changes
+-- or removes them. Roles keep the order they were added in.
+APPLY["orole"] = function(state, e, _, rankOf)
+    if rankOf(e.a) ~= 0 then return false end
+    local d = e.d
+    local role = state.oroles[d.id]
+    if d.op == "add" then
+        if role or not d.name then return false end
+        state.oroleCount = (state.oroleCount or 0) + 1
+        state.oroles[d.id] = { id = d.id, name = d.name, holder = d.m, n = state.oroleCount }
+        logLine(state, e, nil, "Officer role added · " .. d.name)
+    elseif d.op == "set" then
+        if not role then return false end
+        local was = role.name
+        if d.name and d.name ~= role.name then
+            role.name = d.name
+            logLine(state, e, nil, "Officer role · " .. was .. " renamed " .. d.name)
+        end
+        if d.m and d.m ~= role.holder then
+            role.holder = d.m
+            logLine(state, e, nil, "Officer role · " .. role.name .. " · " .. (d.m:gsub("%-.*$", "")))
+        end
+    elseif d.op == "del" then
+        if not role then return false end
+        state.oroles[d.id] = nil
+        logLine(state, e, nil, "Officer role removed · " .. role.name)
+    else
+        return false
+    end
     return true
 end
 
@@ -1486,6 +1519,22 @@ function Ledger:CanStart(ev)
     local now = self:Now()
     return self:MayRun(ev.id) and not self:Run(ev.id) and not ev.cancelled and now >= ev.at - startWindow(self:State())
         and now < ev.at + (ev.len or 180) * 60
+end
+
+-- OfficerRoles lists the guild's officer roles in the order they were added, and RolesOf the ones a member holds.
+function Ledger:OfficerRoles()
+    local out = {}
+    for _, r in pairs(self:State().oroles) do out[#out + 1] = r end
+    table.sort(out, function(x, y) return x.n < y.n end)
+    return out
+end
+
+function Ledger:RolesOf(key)
+    local out = {}
+    for _, r in ipairs(self:OfficerRoles()) do
+        if r.holder == key then out[#out + 1] = r end
+    end
+    return out
 end
 
 -- The guild's own settings, with the defaults a guild starts with.
