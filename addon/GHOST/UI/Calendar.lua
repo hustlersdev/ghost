@@ -240,6 +240,7 @@ local function reasonDialog(ev, ans, member)
         form:AddRow("Out through", through, "Covers every night of the team up to the one picked")
     end
 
+    dlg:SetHeight(34 + form:GetHeight() + 56)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")
