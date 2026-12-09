@@ -609,6 +609,32 @@ local function fillEvent(ev)
     end
     local reviews = Ledger:State().reviews[ev.id] or {}
     local lines = {}
+
+    -- The night's leadership sees the composition first: those going or late by main role against the team's
+    -- targets, with a role short of its target in red, then how many are late or unseen.
+    local team = ev.team and Ledger:State().teams[ev.team]
+    if runs and team then
+        local count = { tank = 0, healer = 0, damage = 0 }
+        local unknown = 0
+        for _, ans in ipairs({ "going", "late" }) do
+            for _, item in ipairs(groups[ans]) do
+                local role = (UI.RoleOf(item.key) or {}).main
+                if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
+            end
+        end
+        local parts = {}
+        for _, x in ipairs({ { "tank", "tanks", "Tanks" }, { "healer", "healers", "Healers" },
+            { "damage", "damage", "Damage" } }) do
+            local want = team[x[2]] or 0
+            local text = UI.RoleIcon(x[1], 12) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
+            if want > 0 and count[x[1]] < want then text = "|cffff4040" .. text .. "|r" end
+            parts[#parts + 1] = text
+        end
+        if unknown > 0 then parts[#parts + 1] = unknown .. " no role" end
+        lines[#lines + 1] = { "Composition · " .. (#groups.going + #groups.late) .. " of " .. (team.size or 0),
+            heading = true }
+        lines[#lines + 1] = { table.concat(parts, "   ") }
+    end
     for _, ans in ipairs({ "going", "late", "absent", "notgoing", "reserve", "bench" }) do
         local list = groups[ans]
         if #list > 0 then
@@ -622,7 +648,7 @@ local function fillEvent(ev)
                 if (ans == "absent" or ans == "late") and item.a then
                     right = review and (review.ok and "Excused" or "Declined") or "Excuse pending"
                 end
-                local text = UI.MemberName(item.key)
+                local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
                 if item.a and item.a.why and (runs or item.key == me()) then text = text .. " · " .. item.a.why end
                 lines[#lines + 1] = { text, right, ans = ans, color = { UI.ClassColor(item.key) },
                     review = (runs and pending) and { ev = ev.id, key = item.key } or nil }

@@ -31,6 +31,7 @@ Ledger.MAX_AWAY_DAYS = 92
 
 local ANSWERS = { going = true, late = true, absent = true, notgoing = true, clear = true }
 local STANDINGS = { active = true, reserve = true, bench = true }
+local ROLES = { tank = true, healer = true, damage = true }
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -175,6 +176,7 @@ local FIELDS = {
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
     ["guild.set"] = { officerRank = { int, 0, 9 } },
+    ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
 }
 
 local function isKey(value)
@@ -220,7 +222,7 @@ end
 -- The state a replay builds. Teams and events are keyed by id, answers by event id then member, and away
 -- entries by author then id.
 local function newState()
-    return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {} }
+    return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -445,6 +447,23 @@ end
 APPLY["guild.set"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     if e.d.officerRank then state.officerRank = e.d.officerRank end
+    return true
+end
+
+-- A member picks their own main and off spec roles, and an officer can set anyone's. Off spec "none" clears it.
+-- Who set a role is kept, so the tooltip can say when an officer chose it.
+APPLY["role.set"] = function(state, e, isOfficer)
+    local d = e.d
+    if d.m ~= e.a and not isOfficer(e.a) then return false end
+    local main = d.main and ROLES[d.main] and d.main or nil
+    local off = d.off and (ROLES[d.off] or d.off == "none") and d.off or nil
+    if not main and not off then return false end
+    local held = state.roles[d.m] or {}
+    state.roles[d.m] = held
+    if main then held.main = main end
+    if off then held.off = off ~= "none" and off or nil end
+    if held.off == held.main then held.off = nil end
+    held.by = e.a
     return true
 end
 

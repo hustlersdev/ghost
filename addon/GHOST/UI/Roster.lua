@@ -17,6 +17,7 @@ local COLUMNS = {
     { key = "name",  label = "Name",        tip = "Character name" },
     { key = "class", label = "Class",       tip = "Character class",        width = 56,  center = true },
     { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 90 },
+    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 84 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
     { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
@@ -83,7 +84,8 @@ end
 local SORT_VALUE = {
     name  = function(m) return (m.name or m.key or ""):lower() end,
     class = function(m) return className(m.class):lower() end,
-    role  = function() return 0 end,
+    role  = function(m) local r = UI.RoleOf(m.key) return r and r.main or "zz" end,
+    off   = function(m) local r = UI.RoleOf(m.key) return r and r.off or "zz" end,
     rank  = function(m) return m.rankIndex or 99 end,
     level = function(m) return m.level or 0 end,
     gear  = function(m) return m.ilvl or -1 end,
@@ -112,6 +114,31 @@ local function compare(a, b)
     local na, nb = SORT_VALUE.name(a), SORT_VALUE.name(b)
     if na ~= nb then return na < nb end
     return (a.key or "") < (b.key or "")
+end
+
+local ARROW = " |TInterface\\ChatFrame\\ChatFrameExpandArrow:10:10:0:-1|t"
+
+-- A role picker lists the roles the member's class can fill. Off spec also offers None, and only roles other than
+-- the main one.
+local function canSetRoles(m)
+    return m.key == ns:PlayerKey() or (ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey()))
+end
+
+local function rolePicker(owner, m, field)
+    local roles = UI.RoleOf(m.key) or {}
+    local items = { { field == "main" and "Main role" or "Off spec", nil, title = true } }
+    for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or { "tank", "healer", "damage" }) do
+        if field == "main" or role ~= roles.main then
+            items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
+                ns.Ledger:Add("role.set", { m = m.key, [field] = role })
+            end, checked = roles[field] == role }
+        end
+    end
+    if field == "off" then
+        items[#items + 1] = { "None", function() ns.Ledger:Add("role.set", { m = m.key, off = "none" }) end,
+            checked = roles.off == nil }
+    end
+    UI:Menu(owner, items)
 end
 
 -- An officer can hide officer notes on this page, for streaming or sharing the screen.
@@ -346,6 +373,37 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Clicking a role cell opens its picker for the member themself or an officer, and passes any other click on.
+    for _, field in ipairs({ "main", "off" }) do
+        local cell = row.cells[field == "main" and "role" or "off"]
+        local pick = CreateFrame("Button", nil, row)
+        pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
+        pick:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 0, 0)
+        pick:SetHeight(ROW_HEIGHT)
+        pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        pick:SetScript("OnClick", function(self, button)
+            local m = row.member
+            if m and button == "LeftButton" and canSetRoles(m) then
+                rolePicker(self, m, field)
+            else
+                onRowClick(row, button)
+            end
+        end)
+        pick:SetScript("OnEnter", function()
+            local m = row.member
+            if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then
+                cell:SetText((field == "main" and row.roleText or row.offText) .. ARROW)
+            end
+            tooltip(row)
+        end)
+        pick:SetScript("OnLeave", function()
+            local m = row.member
+            if m and m.key ~= ns:PlayerKey() then
+                cell:SetText(field == "main" and row.roleText or row.offText)
+            end
+            GameTooltip:Hide()
+        end)
+    end
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
 
@@ -370,8 +428,21 @@ local function fillRow(row, m)
         row.classIcon:Hide()
         c.class:SetText(className(m.class))
     end
-    c.role:SetText("?")
-    c.role:SetTextColor(0.6, 0.6, 0.6)
+    -- Roles show with the group finder's mark. A member's own row carries an arrow to pick, and officers get the
+    -- arrow on any row the mouse is over.
+    local roles = UI.RoleOf(m.key) or {}
+    local function roleText(role, empty)
+        if not role then return empty end
+        return UI.RoleIcon(role, 12) .. " " .. UI.ROLE_TEXT[role]
+    end
+    row.roleText = roleText(roles.main, "?")
+    row.offText = roleText(roles.off, #(UI.CLASS_ROLES[m.class or ""] or {}) > 1 and "?" or "N/A")
+    local mine = m.key == ns:PlayerKey()
+    local arrow = mine and ARROW or ""
+    c.role:SetText(row.roleText .. arrow)
+    c.off:SetText(row.offText .. arrow)
+    if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
+    if roles.off then c.off:SetTextColor(1, 1, 1) else c.off:SetTextColor(0.6, 0.6, 0.6) end
     c.rank:SetText(m.rank or DASH)
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
@@ -593,6 +664,7 @@ local function build(container, toolbar)
         if dirty then refresh() end
     end)
     ns.RegisterCallback(owner, "ROSTER_UPDATED", refresh)
+    ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)
     refresh()
 end
 

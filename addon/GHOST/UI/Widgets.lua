@@ -368,3 +368,35 @@ function UI:Scroll(parent, width)
     end
     return scroll
 end
+
+------------------------------------------------------------------------------------------------------------
+-- Roles
+------------------------------------------------------------------------------------------------------------
+
+-- The roles each class can fill, main role first among them as the usual pick.
+UI.CLASS_ROLES = {
+    WARRIOR = { "tank", "damage" }, PALADIN = { "healer", "tank", "damage" }, DRUID = { "healer", "tank", "damage" },
+    PRIEST = { "healer", "damage" }, SHAMAN = { "healer", "damage" }, HUNTER = { "damage" }, ROGUE = { "damage" },
+    MAGE = { "damage" }, WARLOCK = { "damage" },
+}
+UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "Damage" }
+local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
+
+-- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.
+function UI.RoleIcon(role, size)
+    if not role then return "" end
+    size = size or 14
+    if GetTexCoordsForRole then
+        local l, r, t, b = GetTexCoordsForRole(ROLE_ATLAS[role])
+        if l then
+            return string.format("|TInterface\\LFGFrame\\UI-LFG-ICON-ROLES:%d:%d:0:0:256:256:%d:%d:%d:%d|t", size, size,
+                l * 256, r * 256, t * 256, b * 256)
+        end
+    end
+    return (UI.ROLE_TEXT[role] or "?"):sub(1, 1)
+end
+
+function UI.RoleOf(key)
+    local roles = ns.Ledger and ns.Ledger:State().roles
+    return roles and roles[key] or nil
+end

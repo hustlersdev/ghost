@@ -239,6 +239,22 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("roles", function()
+        it("lets a member set their own roles and an officer set anyone's", function()
+            local list = {
+                entry("Ann-Realm", 10, "role.set", { m = "Ann-Realm", main = "healer", off = "damage" }),
+                entry("Bob-Realm", 11, "role.set", { m = "Ann-Realm", main = "tank" }),
+                entry("Off-Realm", 12, "role.set", { m = "Bob-Realm", main = "tank" }),
+                entry("Ann-Realm", 13, "role.set", { m = "Ann-Realm", off = "healer" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.are.equal("healer", s.roles["Ann-Realm"].main)
+            assert.is_nil(s.roles["Ann-Realm"].off)
+            assert.are.equal("tank", s.roles["Bob-Realm"].main)
+            assert.are.equal("Off-Realm", s.roles["Bob-Realm"].by)
+        end)
+    end)
+
     describe("officer ranks", function()
         it("lets only the Guild Master move the officer rank", function()
             local list = {
