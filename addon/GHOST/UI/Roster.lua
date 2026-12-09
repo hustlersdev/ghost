@@ -11,40 +11,62 @@ local ARROW_SPACE = 18
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
--- The columns run left to right in the mockup's order. Name has no width because it takes whatever the others
--- leave, and since every other column is placed from the right edge, a column never moves when a sort changes.
+-- The columns follow the game's own guild roster, Level, Class, Name, Zone, Rank and Note, with GHOST's own columns
+-- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
+-- edge and those after it from the right, so no column moves when a sort changes.
 local COLUMNS = {
-    { key = "name",  label = "Name",        tip = "Character name" },
-    { key = "class", label = "Class",       tip = "Character class",        width = 56,  center = true },
-    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 90 },
-    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 84 },
-    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
-    { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
-    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
-    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers", width = 190 },
-    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 50, center = true },
-    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
-    { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
+    { key = "level", label = "Lvl",         tip = "Character level",        width = 40,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 44,  center = true },
+    { key = "name",  label = "Name",        tip = "Character name",         width = 150 },
+    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 130 },
+    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 104 },
+    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers" },
+    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 84 },
+    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 80 },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 46,  center = true },
+    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 60,  center = true },
+    { key = "last",  label = "Last online", tip = "Last time online",       width = 90 },
 }
 
 do
-    local offset = 0
-    for i = #COLUMNS, 2, -1 do
-        COLUMNS[i].right = offset
-        offset = offset + COLUMNS[i].width
+    local flex
+    local left = 0
+    for i, col in ipairs(COLUMNS) do
+        if not col.width then
+            flex = i
+            break
+        end
+        col.left = left
+        left = left + col.width
     end
-    COLUMNS[1].right = offset
+    local right = 0
+    for i = #COLUMNS, flex + 1, -1 do
+        COLUMNS[i].right = right
+        right = right + COLUMNS[i].width
+    end
+    COLUMNS[flex].left, COLUMNS[flex].right = left, right
+end
+
+-- Edges anchors a region across one column of parent, inset by the given amounts.
+local function edges(region, parent, col, leftInset, rightInset)
+    if col.right then
+        if col.width then
+            region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + leftInset, 0)
+        else
+            region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
+        end
+        region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
+    else
+        region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
+        region:SetPoint("RIGHT", parent, "LEFT", col.left + col.width - rightInset, 0)
+    end
 end
 
 -- A header's text and a cell's text share the same box, so a centred value sits under its centred title. The
 -- box always leaves ARROW_SPACE free on the right of a header for the sort arrow.
 local function placeInColumn(region, parent, col, rightInset)
-    if col.width then
-        region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + 4, 0)
-    else
-        region:SetPoint("LEFT", parent, "LEFT", 4, 0)
-    end
-    region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
+    edges(region, parent, col, 4, rightInset)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -93,6 +115,7 @@ local SORT_VALUE = {
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
     note  = function(m) return (m.note or ""):lower() end,
+    zone  = function(m) return m.online and (m.zone or ""):lower() or "~" end,
     att   = function(m)
         local a, n = ns.Ledger:Attendance(m.key)
         return n > 0 and a / n or -1
@@ -229,7 +252,7 @@ local DETAILS = {
 function showCoveredHeaders(show)
     for _, h in ipairs(headers) do
         local col = h.col
-        if col.width and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
+        if col.width and col.right and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
             h:SetShown(show)
         end
     end
@@ -449,6 +472,7 @@ local function fillRow(row, m)
     if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
     if roles.off then c.off:SetTextColor(1, 1, 1) else c.off:SetTextColor(0.6, 0.6, 0.6) end
     c.rank:SetText(m.rank or DASH)
+    c.zone:SetText(m.online and (m.zone or DASH) or "")
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
     if m.hasGhost then
@@ -520,12 +544,7 @@ local function buildHeader()
     for _, col in ipairs(COLUMNS) do
         local h = CreateFrame("Button", nil, bar)
         h:SetHeight(HEADER_HEIGHT)
-        if col.width then
-            h:SetPoint("LEFT", bar, "RIGHT", -(col.right + col.width), 0)
-        else
-            h:SetPoint("LEFT", bar, "LEFT", 0, 0)
-        end
-        h:SetPoint("RIGHT", bar, "RIGHT", -col.right, 0)
+        edges(h, bar, col, 0, 0)
         h.key, h.col = col.key, col
 
         h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
