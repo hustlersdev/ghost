@@ -270,7 +270,7 @@ local function createGuildButton()
     -- placed only a little above the frame sits underneath that border and never shows.
     local level = frame:GetFrameLevel()
     for _, child in ipairs({ frame.NineSlice, frame.CloseButton, frame.TitleContainer }) do
-        if child and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
+        if type(child) == "table" and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
     end
     button:SetFrameLevel(level + 1)
     button:SetScript("OnClick", openGameGuildWindow)
@@ -470,7 +470,7 @@ function UI:CreateSearchBox(page, hint, onChange)
     local box = CreateFrame("EditBox", nil, page.toolbar, "SearchBoxTemplate")
     box:SetSize(230, 20)
     box:SetPoint("LEFT", 8, 0)
-    if box.Instructions then box.Instructions:SetText(hint) end
+    if type(box.Instructions) == "table" then box.Instructions:SetText(hint) end
     box:HookScript("OnTextChanged", function(self)
         onChange(strtrim(self:GetText() or ""):lower())
     end)

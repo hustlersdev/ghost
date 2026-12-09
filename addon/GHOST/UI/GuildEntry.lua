@@ -121,7 +121,7 @@ local function buildTab()
     -- The guild window's border sits far above the frame itself, so the tab takes a level above it as well.
     local level = frame:GetFrameLevel()
     for _, child in ipairs({ frame.NineSlice, frame.ChatTab, frame.RosterTab }) do
-        if child and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
+        if type(child) == "table" and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
     end
     tab:SetFrameLevel(level + 1)
     local back = tab:CreateTexture(nil, "BACKGROUND")

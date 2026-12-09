@@ -1,5 +1,6 @@
--- Every page in the design's table is registered here, in the order its tab appears. The Roster registers itself
--- from its own file, and each page that is still a placeholder shows a short label until its file arrives.
+-- Every page in the design's table is registered here, in the order its tab appears. The Roster and Teams pages
+-- register themselves from their own files, and each page that is still a placeholder shows a short label until
+-- its file arrives.
 
 local ADDON, ns = ...
 local UI = ns.UI
@@ -37,7 +38,6 @@ end
 
 local PAGES = {
     { key = "overview",   label = "Overview",   order = 10, outsideGuild = true },
-    { key = "teams",      label = "Teams",      order = 30 },
     { key = "calendar",   label = "Calendar",   order = 40 },
     { key = "loot",       label = "Loot",       order = 50 },
     { key = "crafting",   label = "Crafting",   order = 60 },

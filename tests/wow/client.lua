@@ -170,7 +170,9 @@ local function newFrame(client, frameType, name, parent)
         client = client,
         frameType = frameType or "Frame",
         name = name,
-        parent = parent,
+        -- A template's child regions come back from the stub as no-op functions, so a frame parented to one
+        -- is treated as having no parent.
+        parent = type(parent) == "table" and parent or nil,
         scripts = {},
         events = {},
         allEvents = false,
@@ -251,6 +253,18 @@ end
 function Frame:CreateFontString(name) return newFrame(self.client, "FontString", name, self) end
 function Frame:CreateTexture(name) return newFrame(self.client, "Texture", name, self) end
 function Frame:CreateAnimationGroup(name) return newFrame(self.client, "AnimationGroup", name, self) end
+-- Frame levels, sizes and text are kept so layout code that reads them back gets numbers and strings.
+function Frame:GetFrameLevel() return self.level or 1 end
+function Frame:SetFrameLevel(level) self.level = level end
+function Frame:SetSize(w, h) self.width, self.height = w, h end
+function Frame:SetWidth(w) self.width = w end
+function Frame:SetHeight(h) self.height = h end
+function Frame:GetWidth() return self.width or 0 end
+function Frame:GetHeight() return self.height or 0 end
+function Frame:GetSize() return self.width or 0, self.height or 0 end
+function Frame:SetText(text) self.text = text end
+function Frame:GetText() return self.text or "" end
+function Frame:GetChildren() return end
 
 function Client:RunOnUpdate(dt)
     for _, frame in ipairs(self.frames) do
@@ -472,6 +486,24 @@ function Client:MakeEnv()
 
     -- Frames
     env.CreateFrame = function(frameType, name, parent) return newFrame(client, frameType, name, parent) end
+    -- The few UI globals the window reads as data rather than calls.
+    env.UISpecialFrames = {}
+    env.RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
+    env.LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior" }
+    env.CLOSE = "Close"
+    env.GetBindingKey = function() return nil end
+    -- The scroll box system is stood in for by objects whose methods do nothing, since the specs only check
+    -- that the pages build and fill without errors.
+    local function inert()
+        return setmetatable({}, { __index = function() return function() end end })
+    end
+    env.CreateScrollBoxListLinearView = inert
+    env.CreateDataProvider = function(list) local p = inert(); p.list = list; return p end
+    env.ScrollUtil = inert()
+    env.ScrollBoxConstants = { RetainScrollPosition = 1, DiscardScrollPosition = 0 }
+    env.GetBindingAction = function() return "" end
+    env.SetOverrideBindingClick = function() end
+    env.ClearOverrideBindings = function() end
     env.UIParent = newFrame(client, "Frame", "UIParent")
     env.SlashCmdList = {}
     env.C_EventUtils = { IsEventValid = function() return true end }
