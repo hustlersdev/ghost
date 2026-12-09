@@ -254,7 +254,8 @@ end
 local function showEmblem()
     local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
     local portrait = container and container.portrait or frame.portrait
-    if type(portrait) ~= "table" or not portrait.GetObjectType or not SetLargeGuildTabardTextures then return end
+    if type(portrait) ~= "table" or not portrait.GetObjectType then return end
+    if not (SetSmallGuildTabardTextures or SetLargeGuildTabardTextures) then return end
     if not frame.emblem then
         local holder = CreateFrame("Frame", nil, portrait:GetParent())
         holder:SetAllPoints(portrait)
@@ -266,8 +267,15 @@ local function showEmblem()
         frame.emblem = { holder = holder }
         for i, part in ipairs({ "bg", "emblem", "border" }) do
             local tex = holder:CreateTexture(nil, "ARTWORK", nil, i)
-            tex:SetAllPoints()
             tex:AddMaskTexture(mask)
+            if part == "emblem" then
+                -- The emblem sits centred at about three quarters of the disc, the way the game's guild icons
+                -- frame it.
+                tex:SetPoint("CENTER")
+                tex:SetSize(portrait:GetWidth() * 0.72, portrait:GetHeight() * 0.72)
+            else
+                tex:SetAllPoints()
+            end
             frame.emblem[part] = tex
         end
     end
@@ -277,7 +285,11 @@ local function showEmblem()
     -- disc when the game leaves the background unset.
     if designed and designed ~= 0 then
         e.bg:SetColorTexture(0.08, 0.07, 0.06, 1)
-        SetLargeGuildTabardTextures("player", e.emblem, e.bg, e.border)
+        -- The small set is the one the game draws square guild icons with; the large set is cut for the tabard's
+        -- shape and left the emblem high and clipped.
+        local set = SetSmallGuildTabardTextures or SetLargeGuildTabardTextures
+        set("player", e.emblem, e.bg, e.border)
+        e.border:Hide()
         e.holder:Show()
         portrait:SetAlpha(0)
     else
