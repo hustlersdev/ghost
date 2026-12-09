@@ -302,12 +302,13 @@ UI.TEXTURES = {
     { "none", "None" },
 }
 -- Expressway is the design's font: a narrow, plain face. GHOST cannot ship it, so it is the one SharedMedia has,
--- which ElvUI and other packs register, and the game's own Arial Narrow, the nearest face every client has, stands
--- in when nothing installed brings it.
+-- which ElvUI, EllesmereUI and other packs register. When nothing installed brings it, GHOST's own copy of EUI
+-- Highway, a free face that matches it, stands in.
 local NARROW = "Fonts\\ARIALN.TTF"
+local HIGHWAY = "Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf"
 local function expressway()
     local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
-    return lsm and lsm:Fetch("font", "Expressway", true) or NARROW
+    return lsm and lsm:Fetch("font", "Expressway", true) or HIGHWAY
 end
 UI.FONTS = {
     { "expressway", "Expressway" },

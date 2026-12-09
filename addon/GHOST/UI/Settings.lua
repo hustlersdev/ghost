@@ -253,7 +253,7 @@ lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art · SharedMed
     true)
 
 lookChoice("Font", "Global font", "font", UI.FontChoices,
-    "GHOST only · Expressway when installed, else Arial Narrow · SharedMedia", "expressway", true)
+    "GHOST only · Expressway when installed, else EUI Highway · SharedMedia", "expressway", true)
 local function fontOr(label)
     return function()
         local out = { { "global", label } }
@@ -477,6 +477,7 @@ UI:AddSetting("about", "Source", { kind = "control", label = "Source", tip = "Se
 UI:AddSetting("about", "Source", { kind = "text", label = "Bug reports", value = "GitHub issues" })
 UI:AddSetting("about", "Credits", { kind = "text", label = "Testing", value = "Hostiles guild" })
 UI:AddSetting("about", "Credits", { kind = "text", label = "Contributors", value = "Approved on GitHub" })
+UI:AddSetting("about", "Credits", { kind = "text", label = "Font", value = "EUI Highway · EllesmereUI" })
 UI:AddSetting("about", "AI use", { kind = "text", label = "Built with", value = "Claude by Anthropic" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Made by", value = "@Vegas on Discord" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostiles |cffff2020(H)|r · WoW: Forever" })
