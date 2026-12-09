@@ -136,7 +136,7 @@ end
 -- The page
 ------------------------------------------------------------------------------------------------------------
 
-local page, scrollBox, drawer, countText, emptyText
+local page, scrollBox, drawer, countText, emptyText, showCoveredHeaders
 local headers = {}
 local selected
 local dirty = true
@@ -172,6 +172,18 @@ local DETAILS = {
     { key = "ghost", label = "GHOST" },
     { key = "profs", label = "Professions" },
 }
+
+-- The drawer covers the right-hand columns, and a header whose left edge sits just outside it would peek out as a
+-- stray letter beside the drawer's edge, so those headers hide while it is open. The header bar ends 16 short of
+-- the page for the scroll bar, which is why that is added to each column's distance from the right.
+function showCoveredHeaders(show)
+    for _, h in ipairs(headers) do
+        local col = h.col
+        if col.width and col.right + col.width + 16 > DRAWER_WIDTH - 12 then
+            h:SetShown(show)
+        end
+    end
+end
 
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
@@ -214,6 +226,7 @@ local function buildDrawer()
     drawer.onClose = function()
         selected = nil
         updateSelection()
+        showCoveredHeaders(true)
     end
 end
 
@@ -250,6 +263,7 @@ local function onRowClick(row)
     selected = m.key
     fillDrawer(m)
     drawer:Open()
+    showCoveredHeaders(false)
     updateSelection()
 end
 

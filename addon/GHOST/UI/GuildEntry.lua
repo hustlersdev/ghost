@@ -17,6 +17,11 @@ local opener = CreateFrame("Button", "GHOSTOpenButton", UIParent)
 opener:Hide()
 opener:SetScript("OnClick", function() UI:Toggle() end)
 
+-- Shift and the guild key opens the game's own guild window, since the plain key now belongs to GHOST.
+local gameOpener = CreateFrame("Button", "GHOSTGameGuildButton", UIParent)
+gameOpener:Hide()
+gameOpener:SetScript("OnClick", function() UI.OpenGameGuildWindow() end)
+
 local owner = CreateFrame("Frame")
 local pending, applied = false, nil
 
@@ -42,6 +47,13 @@ function Entry:ApplyBindings()
     ClearOverrideBindings(owner)
     for _, key in ipairs(keys) do
         SetOverrideBindingClick(owner, false, key, "GHOSTOpenButton", "LeftButton")
+        -- A key that already carries a modifier gets no shifted twin, and neither does one whose shifted form the
+        -- player has bound to something else, so no binding of theirs is ever taken away.
+        local shifted = "SHIFT-" .. key
+        local current = GetBindingAction(shifted)
+        if not key:find("-", 1, true) and (current == "" or current == nil or current == "TOGGLEGUILDTAB") then
+            SetOverrideBindingClick(owner, false, shifted, "GHOSTGameGuildButton", "LeftButton")
+        end
     end
 end
 
@@ -69,7 +81,9 @@ end
 local function guildSelected(frame)
     if not (frame.GetSelectedClubId and C_Club and C_Club.GetGuildClubId) then return IsInGuild() end
     local selected, guild = frame:GetSelectedClubId(), C_Club.GetGuildClubId()
-    return guild ~= nil and selected == guild
+    -- Without a club id for the guild there is nothing to compare, so the tab follows guild membership instead.
+    if guild == nil then return IsInGuild() end
+    return selected == guild
 end
 
 local function refreshTab()
@@ -94,8 +108,14 @@ end
 local function buildTab()
     local frame = CommunitiesFrame
     if tab or not frame then return end
-    tab = CreateFrame("CheckButton", nil, frame)
+    tab = CreateFrame("CheckButton", "GHOSTGuildTab", frame)
     tab:SetSize(32, 32)
+    -- The guild window's border sits far above the frame itself, so the tab takes a level above it as well.
+    local level = frame:GetFrameLevel()
+    for _, child in ipairs({ frame.NineSlice, frame.ChatTab, frame.RosterTab }) do
+        if child and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
+    end
+    tab:SetFrameLevel(level + 1)
     local back = tab:CreateTexture(nil, "BACKGROUND")
     back:SetTexture("Interface\\SpellBook\\SpellBook-SkillLineTab")
     back:SetSize(64, 64)
