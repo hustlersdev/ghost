@@ -7,7 +7,6 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 18
 local HEADER_HEIGHT = 20
-local ARROW_SPACE = 18
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
@@ -15,18 +14,18 @@ local DASH = "–"
 -- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
 -- edge and those after it from the right, so no column moves when a sort changes.
 local COLUMNS = {
-    { key = "level", label = "Lvl",         tip = "Character level",        width = 40,  center = true },
-    { key = "class", label = "Class",       tip = "Character class",        width = 44,  center = true },
-    { key = "name",  label = "Name",        tip = "Character name",         width = 150 },
-    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 130 },
-    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 104 },
+    { key = "level", label = "Lvl",         tip = "Character level",        width = 34,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 46,  center = true },
+    { key = "name",  label = "Name",        tip = "Character name",         width = 140 },
+    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 118 },
+    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
     { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers" },
-    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 84 },
-    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 80 },
-    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 46,  center = true },
-    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
-    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 60,  center = true },
-    { key = "last",  label = "Last online", tip = "Last time online",       width = 90 },
+    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 76 },
+    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 68 },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 44,  center = true },
+    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 40, center = true },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 56,  center = true },
+    { key = "last",  label = "Last online", tip = "Last time online",       width = 84 },
 }
 
 do
@@ -64,7 +63,7 @@ local function edges(region, parent, col, leftInset, rightInset)
 end
 
 -- A header's text and a cell's text share the same box, so a centred value sits under its centred title. The
--- box always leaves ARROW_SPACE free on the right of a header for the sort arrow.
+-- sort arrow follows the header's label.
 local function placeInColumn(region, parent, col, rightInset)
     edges(region, parent, col, 4, rightInset)
 end
@@ -384,7 +383,7 @@ local function setupRow(row)
         local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         fs:SetWordWrap(false)
         fs:SetJustifyH(col.center and "CENTER" or "LEFT")
-        placeInColumn(fs, row, col, col.center and ARROW_SPACE or 4)
+        placeInColumn(fs, row, col, 4)
         row.cells[col.key] = fs
     end
 
@@ -514,6 +513,12 @@ local function updateHeaders()
             if s.key == h.key then place, dir = i, s.dir end
         end
         h.arrow:SetShown(place ~= nil)
+        -- The arrow sits just after the label, which in a centred column is half the spare room in.
+        local tw = h.text:GetStringWidth() or 0
+        local bw = h.text:GetWidth() or tw
+        local x = h.col.center and (bw + tw) / 2 or tw
+        h.arrow:ClearAllPoints()
+        h.arrow:SetPoint("LEFT", h.text, "LEFT", math.min(x, bw - 6) + 2, 0)
         if dir then
             -- The texture's arrow points down, so an ascending sort flips it to point up.
             if dir > 0 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
@@ -557,13 +562,13 @@ local function buildHeader()
         h.text:SetWordWrap(false)
         h.text:SetJustifyH(col.center and "CENTER" or "LEFT")
         h.text:SetPoint("LEFT", 4, 0)
-        h.text:SetPoint("RIGHT", -ARROW_SPACE, 0)
+        h.text:SetPoint("RIGHT", -2, 0)
         h.text:SetText(col.label)
 
         h.arrow = h:CreateTexture(nil, "ARTWORK")
         h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
         h.arrow:SetSize(9, 8)
-        h.arrow:SetPoint("RIGHT", -8, 0)
+        h.arrow:SetPoint("LEFT", h.text, "LEFT", 0, 0)
         h.arrow:Hide()
 
         h.order = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")

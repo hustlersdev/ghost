@@ -7,8 +7,8 @@ local ADDON, ns = ...
 local UI = ns:NewModule("UI")
 
 local ICON = "Interface\\AddOns\\GHOST\\Media\\GHOST"
-local MIN_W, MIN_H = 900, 560
-local DEFAULT_W, DEFAULT_H = 940, 600
+local MIN_W, MIN_H = 1000, 560
+local DEFAULT_W, DEFAULT_H = 1060, 600
 local SLIDE_TIME = 0.15
 
 local pages, order = {}, {}
