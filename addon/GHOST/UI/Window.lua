@@ -772,13 +772,7 @@ local function createFooter()
         showStatus()
     end)
     showStatus()
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    close:SetSize(90, 22)
-    -- The button sits on the footer's middle, level with the version text and clear of the resize grip.
-    close:SetPoint("RIGHT", footer, "RIGHT", -26, 0)
-    close:SetText(CLOSE or "Close")
-    close:SetScript("OnClick", function() frame:Hide() end)
+    -- No Close button in the footer: Escape and the title bar's X close the window.
 end
 
 -- The guild key opens GHOST, so a button beside the close button opens the game's own guild window for anything
