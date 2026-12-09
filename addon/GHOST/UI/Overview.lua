@@ -303,8 +303,8 @@ refresh = function()
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
         if m.online then online = online + 1 end
     end
-    page.subtitle:SetText(((GetGuildInfo and GetGuildInfo("player")) or "") .. " |cff999999·|r " .. online ..
-        " online")
+    -- The title bar already names the guild, so the toolbar gives only who is on.
+    page.subtitle:SetText(online .. " online")
     -- The message section is as tall as its wrapped text, and the information takes the rest of the column. A
     -- hidden line in the same font and width measures the text.
     local measure = page.motd.measure
