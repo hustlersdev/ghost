@@ -5,7 +5,7 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local LINE_HEIGHT = 24
+local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
 -- The two lists are tables, as the design draws them: each column a label and a width, and 0 for the one that
 -- takes what is left.
@@ -145,6 +145,11 @@ local function showList(s, rows, empty)
     list:SetWidth(width)
     local w = widths(cols, width)
     placeCells(s.heads, w)
+    for n, seam in ipairs(s.seams or {}) do
+        seam:ClearAllPoints()
+        seam:SetPoint("TOP", s.head, "TOPLEFT", w[n + 1][1] - 5, 0)
+        seam:SetPoint("BOTTOM", s.head, "BOTTOMLEFT", w[n + 1][1] - 5, 0)
+    end
     for i, row in ipairs(rows) do
         local line = lineButton(list, i, cols)
         placeCells(line.cells, w)
@@ -371,21 +376,39 @@ end
 
 local function scrollSection(s, cols)
     s.scroll = UI:Scroll(s.body, 300)
-    s.scroll:SetPoint("TOPLEFT", 0, cols and -24 or 0)
+    s.scroll:SetPoint("TOPLEFT", 0, cols and -28 or 0)
     s.scroll:SetPoint("BOTTOMRIGHT", -24, 0)
     if cols then
         s.cols = cols
         s.head = CreateFrame("Frame", nil, s.body)
         s.head:SetPoint("TOPLEFT")
         s.head:SetPoint("RIGHT", -24, 0)
-        s.head:SetHeight(20)
+        s.head:SetHeight(26)
         local bg = s.head:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         UI.Paint(bg, "th")
-        s.heads = {}
+        -- The design's table heads: white titles on a shaded band, a light bevel along the top and a dark line
+        -- under it and after each column.
+        local lip = s.head:CreateTexture(nil, "BORDER")
+        lip:SetPoint("TOPLEFT")
+        lip:SetPoint("TOPRIGHT")
+        lip:SetHeight(1)
+        lip:SetColorTexture(1, 1, 1, 0.07)
+        local rule = s.head:CreateTexture(nil, "BORDER")
+        rule:SetPoint("BOTTOMLEFT")
+        rule:SetPoint("BOTTOMRIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 1)
+        s.heads, s.seams = {}, {}
         for n, c in ipairs(cols) do
-            s.heads[n] = UI:Text(s.head, "GameFontHighlightSmall", c[1])
+            s.heads[n] = UI:Text(s.head, "GameFontHighlight", c[1])
             s.heads[n]:SetJustifyH("LEFT")
+            if n < #cols then
+                local seam = s.head:CreateTexture(nil, "BORDER")
+                seam:SetWidth(1)
+                seam:SetColorTexture(0, 0, 0, 1)
+                s.seams[n] = seam
+            end
         end
     end
     s.scroll.empty = UI:Text(s.body, "GameFontDisable")
