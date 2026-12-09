@@ -195,6 +195,9 @@ local FIELDS = {
         name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 } },
     ["craft.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true } },
     ["bank.char"] = { m = { "key" } },
+    ["dr.game"] = { id = { str, 24, req = true }, n = { int, 0 }, kind = { str, 8, req = true }, norisk = { "bool" },
+        players = { str, 400, req = true }, pot = { int, 0 }, owe = { str, 400 } },
+    ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
 }
@@ -257,7 +260,8 @@ end
 local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
-        crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0 }
+        crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
+        deathroll = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -636,6 +640,31 @@ APPLY["craft.step"] = function(state, e)
     c.changed = e.t
     logLine(state, e, nil, step.text)
     return true
+end
+
+-- A finished deathroll goes into the guild's history from its host's copy. A debt in it closes when the player
+-- owed, or the debtor's trade seen by the player owed, marks it paid.
+APPLY["dr.game"] = function(state, e)
+    local d = e.d
+    if state.deathroll[d.id] or (d.kind ~= "pot" and d.kind ~= "duel") then return false end
+    state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
+        owe = d.owe, host = e.a, at = e.t, paid = {} }
+    return true
+end
+
+APPLY["dr.paid"] = function(state, e)
+    local g = state.deathroll[e.d.id]
+    if not g then return false end
+    local i = 0
+    for _, to in tostring(g.owe or ""):gmatch("([^,>]+)>([^,:]+):%d+") do
+        i = i + 1
+        if i == e.d.i then
+            if to ~= e.a or g.paid[i] then return false end
+            g.paid[i] = true
+            return true
+        end
+    end
+    return false
 end
 
 -- Officers name the guild's bank character, whose bags, bank and gold the Bank page shows.
@@ -1159,6 +1188,13 @@ function Ledger:BankRequests()
     local out = {}
     for _, r in pairs(self:State().bankReqs) do out[#out + 1] = r end
     table.sort(out, function(x, y) return x.n > y.n end)
+    return out
+end
+
+function Ledger:DeathrollGames()
+    local out = {}
+    for _, g in pairs(self:State().deathroll) do out[#out + 1] = g end
+    table.sort(out, function(x, y) return x.at > y.at end)
     return out
 end
 

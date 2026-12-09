@@ -11,7 +11,8 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
-        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "settings" }) do
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "settings" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -74,7 +75,7 @@ describe("UI", function()
         L:Add("loot.add", { id = "l1", item = 17076, to = "Gm-Realm", boss = "Ragnaros", how = "won", roll = 90 })
         L:Add("craft.add", { id = "c1", item = 7076, name = "Essence", prof = "Alchemy", mats = "req" })
         L:Add("bank.req", { id = "b1", items = "7076:2" })
-        for _, key in ipairs({ "overview", "teams", "calendar", "loot", "crafting", "bank", "settings" }) do
+        for _, key in ipairs({ "overview", "teams", "calendar", "loot", "crafting", "bank", "games", "settings" }) do
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end

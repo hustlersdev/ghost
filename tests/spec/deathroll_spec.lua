@@ -1,0 +1,66 @@
+-- Deathroll's rules are pure functions on a lobby table, so these specs play games out roll by roll.
+
+local helpers = require("helpers")
+
+describe("Deathroll", function()
+    local DR
+    before_each(function() DR = helpers.client({ login = false }):Load().ns.Deathroll end)
+
+    it("opens at the bet in gold times the multiplier", function()
+        local lobby = DR._new("Ann", 1, "pot", { bet = 50000, mult = 1000 })
+        assert.are.equal(5000, lobby.open)
+        assert.are.equal(1000, DR._new("Ann", 2, "duel", { norisk = true, open = 1000 }).open)
+    end)
+
+    it("locks a 1v1 once both seats are taken", function()
+        local lobby = DR._new("Ann", 1, "duel", { bet = 10000, mult = 100 })
+        assert.is_true(DR._join(lobby, "Bob"))
+        assert.is_true(lobby.locked)
+        assert.is_false(DR._join(lobby, "Cid"))
+    end)
+
+    it("waits for every buy-in in a pot with gold", function()
+        local lobby = DR._new("Ann", 1, "pot", { bet = 10000, mult = 100 })
+        DR._join(lobby, "Bob")
+        lobby.paid.Ann = 10000
+        assert.is_false(DR._start(lobby))
+        lobby.paid.Bob = 10000
+        assert.is_true(DR._start(lobby))
+        assert.are.equal("Ann", DR._current(lobby))
+    end)
+
+    it("plays a 1v1 to the first 1 and has the loser owe the bet", function()
+        local lobby = DR._new("Ann", 1, "duel", { bet = 10000, mult = 100 })
+        DR._join(lobby, "Bob")
+        DR._start(lobby)
+        assert.is_false(DR._roll(lobby, "Bob", 50, 1, 100))
+        assert.is_true(DR._roll(lobby, "Ann", 40, 1, 100))
+        assert.is_false(DR._roll(lobby, "Bob", 3, 1, 100))
+        assert.are.equal("won", DR._roll(lobby, "Bob", 1, 1, 40))
+        assert.are.same({ "Ann", "Bob" }, lobby.out)
+        assert.are.same({ { from = "Bob", to = "Ann", amount = 10000 } }, DR._debts(lobby))
+    end)
+
+    it("restarts the round led by the second roller after a knockout", function()
+        local lobby = DR._new("Ann", 1, "pot", { norisk = true, open = 100 })
+        DR._join(lobby, "Bob")
+        DR._join(lobby, "Cid")
+        DR._start(lobby)
+        DR._roll(lobby, "Ann", 60, 1, 100)
+        DR._roll(lobby, "Bob", 10, 1, 60)
+        assert.are.equal("out", DR._roll(lobby, "Cid", 1, 1, 10))
+        assert.are.same({ "Bob", 100 }, { DR._current(lobby), lobby.max })
+    end)
+
+    it("ranks players by their record and leaves no-risk games out", function()
+        local list = DR._standings({
+            { kind = "duel", players = "Ann,Bob", pot = 10000 },
+            { kind = "duel", players = "Bob,Ann", pot = 30000 },
+            { kind = "duel", norisk = true, players = "Ann,Bob" },
+        })
+        local by = {}
+        for _, r in ipairs(list) do by[r.key] = r end
+        assert.are.same({ 2, 1, 20000 }, { by.Bob.games, by.Bob.wins, by.Bob.net })
+        assert.are.equal(-20000, by.Ann.net)
+    end)
+end)
