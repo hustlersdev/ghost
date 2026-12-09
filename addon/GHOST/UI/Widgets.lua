@@ -9,6 +9,19 @@ UI.WEEKDAYS_SHORT = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
     "November", "December" }
 
+-- The named text colours, from the design: white for values, body for ordinary text, dim for secondary text,
+-- muted for offline and disabled, gold for the accent and warn for late or attention. Pages take colours from here,
+-- from UI.Palette, UI.Paint and UI.Accent for surfaces and headings, from UI.Good, UI.Bad and UI.Mid for yes and
+-- no, and from the game's class and item quality colours, never from numbers of their own.
+UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050" }
+
+-- Hex gives a named colour as a chat colour code, and Tint colours a font string with it.
+function UI.Hex(name) return "|cff" .. (UI.TEXT[name] or UI.TEXT.body) end
+function UI.Tint(fs, name)
+    local h = UI.TEXT[name] or UI.TEXT.body
+    fs:SetTextColor(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255)
+end
+
 -- A button grows to fit its label, so a longer word or a larger font never runs past its edges. The width given
 -- is the least it takes.
 local function fitButton(b)

@@ -24,6 +24,26 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("draws the Guild and Permissions settings with officer roles and page access", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("orole", { id = "o1", op = "add", name = "Banker", m = "Gm-Realm" }))
+        assert.is_true(L:Add("page.set", { page = "bank", col = "member", on = 0 }))
+        assert.is_true(L:Add("guild.set", { inactiveDays = 60, mlRemind = 0 }))
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        for _, cat in ipairs({ "guild", "permissions" }) do
+            gm.ns.UI:ShowSettings(cat)
+            world:Advance(1)
+        end
+        assert.is_false(L:PageAllowed("bank", "member"))
+        assert.are.equal(60, L:InactiveDays())
+        assert.are.equal("|cffa39e94", gm.ns.UI.Hex("dim"))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens every tab of the Officers page and the guild log copy", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
