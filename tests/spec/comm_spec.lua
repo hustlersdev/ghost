@@ -112,7 +112,7 @@ describe("Comm", function()
             assert.are.same({ { didSend = true, parts = parts } }, calls)
         end)
 
-        it("tells onSent when the game refused the message", function()
+        it("retries a refused message and gives up after the retries", function()
             local c, world = commClient()
             local result
             c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL", function(didSend) result = didSend end)
@@ -125,7 +125,19 @@ describe("Comm", function()
             c:SetLockdown(true)
             c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL", function(didSend) refused = didSend end)
             world:Advance(5)
+            -- The first refusal puts the message back on the queue and holds everything for a while.
+            assert.is_nil(refused)
+            assert.are.equal("refused", select(2, c.ns.Comm:IsHeld()))
+            world:Advance(120)
             assert.is_false(refused)
+
+            -- A lockdown that lifts in time lets the retry through.
+            local late
+            c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL", function(didSend) late = didSend end)
+            world:Advance(5)
+            c:SetLockdown(false)
+            world:Advance(60)
+            assert.is_true(late)
         end)
     end)
 
