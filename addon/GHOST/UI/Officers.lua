@@ -421,10 +421,28 @@ refresh = function()
                     UI.MemberName(m.key)), value = "|cff808080Not set up|r" }
             end
         end
-        sync[#sync + 1] = { text = "|cffa0a0a0Bot|r", value = "|cff808080No companion|r" }
-        d.sync:Fill(sync, UI.Bad() .. "Not running|r")
-        d.companion:Fill({ { text = "|cff808080The companion app arrives in a later release|r" } },
-            "|cff808080Later|r")
+        -- The companion's last inbox is the only word the game gets from Discord, so its time is the health line.
+        local Bridge = ns.Bridge
+        local seen = Bridge and Bridge:LastSeen()
+        local stale = seen and (GetServerTime() - seen) > 86400
+        sync[#sync + 1] = { text = "|cffa0a0a0Companion|r",
+            value = seen and ((stale and UI.Bad() or UI.Good()) .. "Last inbox · " .. dateText(seen) .. "|r")
+                or UI.Hex("muted") .. "No companion|r" }
+        d.sync:Fill(sync, seen and (stale and UI.Bad() .. "Silent a day|r" or UI.Good() .. "Running|r")
+            or UI.Bad() .. "Not running|r")
+        local steps = {}
+        if Bridge and Bridge:Problem() == "version" then
+            steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer · update GHOST|r" }
+        end
+        if seen then
+            steps[#steps + 1] = { text = "Changes for Discord", value = tostring(Bridge:PendingCount()) }
+            steps[#steps + 1] = { text = UI.Hex("muted") .. "Sent at this officer's next reload or logout|r" }
+        else
+            steps[#steps + 1] = { text = "1 · Companion from the GHOST releases page" }
+            steps[#steps + 1] = { text = "2 · Pairing code from the guild's Discord" }
+            steps[#steps + 1] = { text = "3 · Reload here · the companion reads the save" }
+        end
+        d.companion:Fill(steps, seen and (UI.Good() .. "Paired|r") or UI.Hex("muted") .. "Not set up|r")
     elseif tab == "log" then
         views.log.list:Fill(logLines(), "Nothing yet")
     elseif tab == "members" then

@@ -15,11 +15,13 @@ Libs\LibSerialize\LibSerialize.lua
 Libs\LibDeflate\LibDeflate.lua
 
 Core.lua
+Inbox.lua
 Sync\Codec.lua
 Sync\Comm.lua
 Data\Self.lua
 Data\Roster.lua
 Data\Ledger.lua
+Data\Bridge.lua
 Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua

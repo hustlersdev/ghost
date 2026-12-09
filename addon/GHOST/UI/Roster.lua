@@ -419,7 +419,8 @@ local function generalLines(m)
         profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
     end
     lines[#lines + 1] = "Professions · " .. (#profs > 0 and table.concat(profs, ", ") or DASH)
-    lines[#lines + 1] = "|cff808080Discord · comes with the companion app|r"
+    local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
+    lines[#lines + 1] = linked and ("Discord · " .. linked) or "|cff808080Discord · not linked|r"
     return lines
 end
 
@@ -494,7 +495,7 @@ local function fillDrawer(m)
     S.officer.shown = officer
     S.officer.officer = officer
     if officer then
-        S.officer.text:SetText("|cff808080Nickname and Discord link · come with the companion app|r")
+        S.officer.text:SetText("|cff808080Discord link · /link in Discord, then /ghost link CODE|r")
         local main = ns.Ledger:MainOf(m.key)
         S.officer.alt:SetText(main and "Change main" or "Set main")
         S.officer.clear:SetEnabled(main ~= nil)

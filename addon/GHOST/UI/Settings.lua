@@ -384,8 +384,8 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
-UI:AddSetting("profile", "Discord", { kind = "text", label = "Bot", tip = "Links the name once the guild runs it",
-    value = "|cff9d9d9dNot running yet|r" })
+UI:AddSetting("profile", "Discord", { kind = "text", label = "Link", tip = "/link in Discord gives a code",
+    value = "/ghost link CODE" })
 
 -- Guild: officer ranks are the Guild Master's to set, and every member's copy follows the ledger.
 local function rankNames()
@@ -523,7 +523,8 @@ UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on
     end })
 later("guild", "Warcraft Logs", "Report links", "Found by the guild's bot · on each night")
 later("guild", "Warcraft Logs", "Missing report", "Flagged to the team leader next morning")
-later("guild", "Discord", "Bot", "Companion app · address and key")
+UI:AddSetting("guild", "Discord", { kind = "text", label = "Companion", tip = "Status and setup on the Officers page",
+    value = "Officers page" })
 later("guild", "Discord", "Night posts", "Each raid night posted with its answers")
 later("guild", "Discord", "Rank roles", "Rank to Discord role")
 later("guild", "Discord", "Team roles", "Team Discord role")

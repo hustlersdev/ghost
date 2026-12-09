@@ -19,6 +19,8 @@ local ADDON, ns = ...
 local Ledger = ns:NewModule("Ledger")
 
 Ledger.DAY = 86400
+-- Entries made in Discord are numbered from here up, so they never meet the numbers a copy hands out itself.
+Ledger.BOT_SEQ = 1000000000
 Ledger.START_WINDOW = 3600
 Ledger.LATE_GRACE = 15
 Ledger.MAX_RUN_MINUTES = 720
@@ -217,6 +219,7 @@ local FIELDS = {
         note = { str, 120 } },
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
+    ["link"] = { code = { str, 8, req = true } },
 }
 
 local function isKey(value)
@@ -279,7 +282,7 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
-        trials = {}, oroles = {}, pageAccess = {} }
+        trials = {}, oroles = {}, pageAccess = {}, links = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -482,7 +485,8 @@ APPLY["answer"] = function(state, e, isOfficer)
     if d.ans == "clear" then
         state.answers[d.ev][d.m] = nil
     else
-        state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t }
+        state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t,
+            seq = e.s }
     end
     -- A posted or changed absence waits for review again.
     if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
@@ -513,6 +517,14 @@ end
 
 -- The Guild Master sets which ranks count as officers, the lowest rank index that still does. It lives in the
 -- ledger so every copy agrees, and the guild can change it when its ranks change.
+-- A link code ties the author to a Discord account once the bot matches it with the /link that handed it out.
+-- Only the latest code counts. The code is seen by the guild, so the bot accepts it only from the character
+-- the Discord member named in /link.
+APPLY["link"] = function(state, e)
+    state.links[e.a] = e.d.code
+    return true
+end
+
 APPLY["guild.set"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     if e.d.officerRank then state.officerRank = e.d.officerRank end
@@ -1172,13 +1184,22 @@ end
 
 -- A summary maps each author to the highest sequence held and how many entries are held from them, which shows
 -- both entries missing at the end and gaps in the middle.
+-- Entries numbered by the bot are counted under the author's key with "@d" added, so they never look like a gap
+-- in the numbers the author's own copy hands out.
+local function sumKey(e)
+    if e.s >= Ledger.BOT_SEQ then return e.a .. "@d" end
+    return e.a
+end
+Ledger._sumKey = sumKey
+
 function Ledger._summary(entries)
     local sum = {}
     for _, e in pairs(entries) do
-        local s = sum[e.a]
+        local k = sumKey(e)
+        local s = sum[k]
         if not s then
             s = { 0, 0 }
-            sum[e.a] = s
+            sum[k] = s
         end
         if e.s > s[1] then s[1] = e.s end
         s[2] = s[2] + 1
@@ -1205,12 +1226,13 @@ function Ledger._missing(entries, sum)
     local mine = Ledger._summary(entries)
     local out = {}
     for id, e in pairs(entries) do
-        local theirs = sum[e.a]
+        local k = sumKey(e)
+        local theirs = sum[k]
         if not theirs then
             out[#out + 1] = id
         else
             local gap = theirs[2] < theirs[1]
-            if e.s > theirs[1] or (gap and mine[e.a][2] > theirs[2]) then out[#out + 1] = id end
+            if e.s > theirs[1] or (gap and mine[k][2] > theirs[2]) then out[#out + 1] = id end
         end
     end
     table.sort(out, function(x, y) return Ledger._before(entries[x], entries[y]) end)
@@ -1286,7 +1308,7 @@ function Ledger:Store(entry, direct)
     if not direct then clean.prov = true end
     -- An entry of the player's own coming back, after a lost saved file or from another computer, moves the
     -- sequence past it so new entries never reuse its id.
-    if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) then led.seq = clean.s end
+    if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
     led.entries[id] = clean
     self:Changed()
     return true
@@ -1317,13 +1339,32 @@ function Ledger:Add(kind, data)
     return true
 end
 
+-- An answer the bot numbered is vouched for by the bot, so it counts as confirmed when an officer passes it on
+-- from the companion's inbox. From anyone else, or of any kind the bot never makes, it stays provisional.
+function Ledger._botRelay(e, sender)
+    return e.s >= Ledger.BOT_SEQ and (e.k == "answer" or e.k == "fill") and Ledger:IsOfficerKey(sender)
+end
+
+-- Broadcast passes entries this copy took from elsewhere, such as Discord, on to the guild a batch at a time.
+function Ledger:Broadcast(entries)
+    local batch = {}
+    for _, e in ipairs(entries) do
+        batch[#batch + 1] = wire(e)
+        if #batch >= Ledger.MAX_BATCH then
+            ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK")
+            batch = {}
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
+end
+
 local function onEntries(payload, sender)
     if type(payload.e) ~= "table" then return end
     for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
         local e = payload.e[i]
         if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" then
             heardIds[e.a .. "#" .. e.s] = true
-            Ledger:Store(e, e.a == sender)
+            Ledger:Store(e, e.a == sender or Ledger._botRelay(e, sender))
         end
     end
 end

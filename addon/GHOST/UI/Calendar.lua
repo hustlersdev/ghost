@@ -691,6 +691,14 @@ local function fillEvent(ev)
     if ev.cap then facts[#facts + 1] = ev.cap .. " spots" end
     local locked = Ledger:Now() >= ev.at
     if locked then facts[#facts + 1] = "Locked · " .. clockOf(ev.at) end
+    -- Once a companion carries the guild to Discord, the player's own answer says whether it has got there.
+    local held = (Ledger:State().answers[ev.id] or {})[me()]
+    local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
+    if where == "discord" then
+        facts[#facts + 1] = UI.Good() .. "On Discord|r"
+    elseif where == "waiting" then
+        facts[#facts + 1] = UI.Mid() .. "Waiting for Discord|r"
+    end
     panel.sub:SetText(table.concat(facts, " · "))
 
     local runs = Ledger:IsOfficerKey(me()) or (ev.team and Ledger:RunsTeam(ev.team)) or ev.by == me()
@@ -1161,6 +1169,12 @@ local function fillToolbar()
         return false
     end)())
     page.queue:SetText(pending > 0 and ("Absences · " .. pending) or "Absences")
+
+    -- An officer whose companion carries the guild to Discord sees how many changes wait for their next reload.
+    local Bridge = ns.Bridge
+    local waiting = Bridge and Bridge:LastSeen() and Ledger:IsOfficerKey(me()) and Bridge:PendingCount() or 0
+    page.reload:SetShown(waiting > 0)
+    page.reload:SetText("Reload · " .. waiting .. " for Discord")
 end
 
 refresh = function()
@@ -1249,6 +1263,9 @@ local function build(container, toolbar)
     page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
     local away = UI:Button(toolbar, "Away", 70, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
+    page.reload = UI:Button(toolbar, "Reload", 70, function() ReloadUI() end)
+    page.reload:SetPoint("RIGHT", away, "LEFT", -12, 0)
+    page.reload:Hide()
 
     grid = CreateFrame("Frame", nil, page)
     grid:SetPoint("TOPLEFT", 4, -4)
@@ -1357,6 +1374,7 @@ local function build(container, toolbar)
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(page, "BRIDGE_UPDATED", refresh)
     refresh()
 end
 

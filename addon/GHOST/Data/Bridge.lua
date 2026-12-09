@@ -1,0 +1,227 @@
+-- The bridge carries the guild's record between the game and Discord. An addon cannot reach the internet, so the
+-- companion on an officer's computer does the carrying through files, and the contract both sides keep is
+-- versioned by a whole number `v` that changes only when a field is renamed, removed or changes meaning.
+--
+-- Out: on every save the game writes GHOSTDB.export[guildKey], which the companion reads as data. It holds the
+-- ledger entries the bot has not acknowledged, the roster and the ranks, and never anything secret.
+-- In: the companion writes Inbox.lua into the addon's folder, which the game loads at the next login or reload as
+-- GHOST_INBOX. The bridge takes from it the answers made in Discord, the bot's summary of what it already holds,
+-- and the Discord names of linked members, and checks every field before using any of it.
+--
+-- Entries made in Discord carry the member as their author and a sequence number from BOT_SEQ upwards, so they
+-- never collide with the numbers the member's own copy hands out. The bot's summary counts only the game's
+-- numbers, which is how an entry made in game knows it has reached Discord.
+
+local ADDON, ns = ...
+
+local Bridge = ns:NewModule("Bridge")
+
+Bridge.BOT_SEQ = ns.Ledger.BOT_SEQ
+Bridge.EXPORT_VERSION = 1
+Bridge.INBOX_VERSION = 1
+Bridge.MAX_EXPORT = 2000
+Bridge.MAX_IMPORT = 2000
+Bridge.LINK_CODE = "^%w%w%w%w%w%w%w?%w?$"
+-- The only kinds of entry the bot makes. Anything else numbered as the bot's is refused.
+Bridge.BOT_KINDS = { answer = true, fill = true }
+
+local imported = false
+
+local function data()
+    local guild = ns:GuildData()
+    if not guild then return nil end
+    guild.bridge = guild.bridge or {}
+    return guild.bridge
+end
+
+-- An entry from Discord is one the bot numbered.
+function Bridge.FromDiscord(entry)
+    return type(entry.s) == "number" and entry.s >= Bridge.BOT_SEQ
+end
+
+-- An entry made in game is on Discord once the bot's summary for its author reaches its number.
+function Bridge.Reached(sum, entry)
+    if Bridge.FromDiscord(entry) then return true end
+    local held = sum and sum[entry.a]
+    return type(held) == "number" and held >= entry.s
+end
+
+-- Outbox lists the entries made in game that the bot does not hold yet, oldest first.
+function Bridge._outbox(entries, sum)
+    local out = {}
+    for _, e in pairs(entries or {}) do
+        if not Bridge.Reached(sum, e) then out[#out + 1] = e end
+    end
+    table.sort(out, function(x, y) return ns.Ledger._before(x, y) end)
+    return out
+end
+
+function Bridge.Pending(entries, sum)
+    return #Bridge._outbox(entries, sum)
+end
+
+-- Read checks an inbox the companion wrote and returns its parts, or nil and a reason when it is not for this
+-- guild or not a version this copy understands.
+function Bridge._read(inbox, guildName)
+    if type(inbox) ~= "table" then return nil, "none" end
+    if inbox.v ~= Bridge.INBOX_VERSION then return nil, "version" end
+    if type(inbox.guild) ~= "string" or inbox.guild ~= guildName then return nil, "guild" end
+    local sum = {}
+    for a, s in pairs(type(inbox.sum) == "table" and inbox.sum or {}) do
+        if type(a) == "string" and #a <= 64 and type(s) == "number" then sum[a] = s end
+    end
+    local links = {}
+    for key, name in pairs(type(inbox.links) == "table" and inbox.links or {}) do
+        if type(key) == "string" and #key <= 64 and type(name) == "string" and #name <= 40 then links[key] = name end
+    end
+    local entries = {}
+    for i, e in ipairs(type(inbox.entries) == "table" and inbox.entries or {}) do
+        if i > Bridge.MAX_IMPORT then break end
+        if type(e) == "table" and Bridge.FromDiscord(e) and Bridge.BOT_KINDS[e.k] then entries[#entries + 1] = e end
+    end
+    return { at = tonumber(inbox.at) or 0, sum = sum, links = links, entries = entries }
+end
+
+-- Export builds the block the companion reads. info carries the guild, the writer and the clock; members and
+-- reports are the guild's saved tables. Officer-only data goes in `off` only when the writer is an officer.
+function Bridge._export(info, entries, sum, members, reports, officerRank)
+    local out = Bridge._outbox(entries, sum)
+    local list, more = {}, 0
+    for i, e in ipairs(out) do
+        if i > Bridge.MAX_EXPORT then
+            more = #out - Bridge.MAX_EXPORT
+            break
+        end
+        list[i] = { a = e.a, s = e.s, t = e.t, k = e.k, d = e.d }
+    end
+    local roster, ranks = {}, {}
+    for key, m in pairs(members or {}) do
+        if not m.left then
+            local rep = reports and reports[key]
+            roster[key] = { n = m.name, c = m.class, r = m.rankIndex, g = rep ~= nil or nil,
+                v = rep and rep.ver or nil, seen = m.lastOnlineAt }
+            if type(m.rankIndex) == "number" and m.rank then
+                ranks[m.rankIndex] = { n = m.rank, officer = m.rankIndex <= officerRank }
+            end
+        end
+    end
+    return {
+        v = Bridge.EXPORT_VERSION, addon = info.addon, guild = info.guild, key = info.key,
+        at = info.at, wall = info.wall, by = info.by, officer = info.officer or false,
+        entries = list, more = more, inboxAt = info.inboxAt,
+        roster = roster, ranks = ranks,
+        off = info.officer and (info.off or {}) or nil,
+    }
+end
+
+-- Import takes the inbox once per session, as soon as the guild is known. Answers from Discord are stored as
+-- confirmed, since the bot vouches for them, and are passed on to the guild so members online see them too.
+function Bridge:Import()
+    if imported then return end
+    local guildName = GetGuildInfo("player")
+    local store = data()
+    if not guildName or not store then return end
+    imported = true
+    local inbox, why = Bridge._read(_G.GHOST_INBOX, guildName)
+    if why == "version" then
+        store.problem = "version"
+        ns:Print("The companion's inbox is a newer version · update GHOST")
+        return
+    end
+    if not inbox or inbox.at <= (store.at or 0) then return end
+    store.problem = nil
+    store.at, store.sum, store.links = inbox.at, inbox.sum, inbox.links
+    local fresh = {}
+    for _, e in ipairs(inbox.entries) do
+        if ns.Ledger:Store(e, true) then fresh[#fresh + 1] = e end
+    end
+    if #fresh > 0 then ns.Ledger:Broadcast(fresh) end
+    ns:Fire("BRIDGE_UPDATED")
+end
+
+-- The export is written by an officer's copy, or by any copy on an account where a companion has left an inbox,
+-- so members who never run one keep no second copy of the ledger in their saved file.
+function Bridge:Writes()
+    local store = data()
+    if store and store.at then return true end
+    local me = ns:PlayerKey()
+    return me ~= nil and ns.Ledger:IsOfficerKey(me)
+end
+
+function Bridge:WriteExport()
+    local guild, key = ns:GuildData(), ns:GuildKey()
+    if not guild or not key then return end
+    ns.db.export = ns.db.export or {}
+    if not self:Writes() then
+        ns.db.export[key] = nil
+        return
+    end
+    local store = data()
+    local me = ns:PlayerKey()
+    local officer = ns.Ledger:IsOfficerKey(me)
+    local info = {
+        addon = ns.version,
+        guild = GetGuildInfo("player"), key = key, at = GetServerTime(), wall = ns.Ledger:Now(), by = me,
+        officer = officer, inboxAt = store.at,
+    }
+    local led = guild.ledger or {}
+    ns.db.export[key] = Bridge._export(info, led.entries, store.sum, guild.members, guild.reports,
+        ns.Ledger:State().officerRank or ns.Ledger.DEFAULT_OFFICER_RANK)
+end
+
+-- Status says where one of the player's own entries has got to: "discord", "waiting", or nil with no companion.
+function Bridge:Status(entry)
+    local store = data()
+    if not entry or not store or not store.at then return nil end
+    return Bridge.Reached(store.sum, entry) and "discord" or "waiting"
+end
+
+function Bridge:PendingCount()
+    local store = data()
+    local guild = ns:GuildData()
+    local led = guild and guild.ledger
+    if not store or not led then return 0 end
+    return Bridge.Pending(led.entries, store.sum)
+end
+
+-- LastSeen is the time the companion wrote the inbox this copy last took, or nil when none has.
+function Bridge:LastSeen()
+    local store = data()
+    return store and store.at or nil
+end
+
+function Bridge:Problem()
+    local store = data()
+    return store and store.problem or nil
+end
+
+function Bridge:DiscordName(key)
+    local store = data()
+    return store and store.links and store.links[key] or nil
+end
+
+-- Link takes the code a member got from /link in Discord. The code goes into the ledger under the player's own
+-- name, and the game's word for who sent it is what lets the bot trust the link.
+function Bridge:Link(code)
+    code = strtrim(code or ""):upper()
+    if not code:match(Bridge.LINK_CODE) then
+        ns:Print("Link code · 6 to 8 letters and digits from /link in Discord")
+        return false
+    end
+    if ns.Ledger:Add("link", { code = code }) then
+        ns:Print("Link code sent · reaches Discord at the next officer reload")
+        return true
+    end
+    ns:Print("Link code not sent")
+    return false
+end
+
+function Bridge:OnInit()
+    ns.RegisterCallback(self, "ROSTER_UPDATED", function() self:Import() end)
+    -- The game writes saved files after PLAYER_LOGOUT, on a logout and on a reload alike.
+    ns:On("PLAYER_LOGOUT", function() self:WriteExport() end)
+end
+
+function Bridge:OnLogin()
+    self:Import()
+end

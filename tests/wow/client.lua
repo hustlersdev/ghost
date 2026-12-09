@@ -601,6 +601,9 @@ function Client:MakeEnv()
         return p.name, 0, p.skill, p.max
     end
 
+    -- A reload in the stub only counts, since the specs log in again by hand when they need to.
+    env.ReloadUI = function() client.reloads = (client.reloads or 0) + 1 end
+
     -- The guild
     env.IsInGuild = function() return client.guild ~= nil end
     env.GetGuildInfo = function(unit)
@@ -759,6 +762,8 @@ function Client:Load()
             self.missing[#self.missing + 1] = file
         elseif not skipped then
             self:LoadFile(file)
+            -- client.inbox stands in for the Inbox.lua a companion wrote over the shipped empty one.
+            if file == "Inbox.lua" and self.inbox then self.env.GHOST_INBOX = self.inbox end
         end
     end
     -- A spec can add its own code after the addon's files, for example a module that records when Core calls
