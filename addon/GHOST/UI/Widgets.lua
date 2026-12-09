@@ -488,22 +488,18 @@ function UI:Panel(parent, title, width)
     return p
 end
 
--- A card is the design's box: a faint lift over the page in a black edge with a thin bevel inside it, so each
--- section reads as its own block.
+-- A card is a section's block: a slightly lighter fill than the page with a faint edge, so each section reads on
+-- its own while the one strong border stays the window's.
 function UI.Card(f, inset)
     local d = inset or 0
     local edge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     edge:SetPoint("TOPLEFT", -d, d)
     edge:SetPoint("BOTTOMRIGHT", d, -d)
-    edge:SetColorTexture(0, 0, 0, 1)
-    local bevel = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    bevel:SetPoint("TOPLEFT", edge, "TOPLEFT", 1, -1)
-    bevel:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -1, 1)
-    bevel:SetColorTexture(0.42, 0.38, 0.30, 0.35)
-    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-    fill:SetPoint("TOPLEFT", bevel, "TOPLEFT", 1, -1)
-    fill:SetPoint("BOTTOMRIGHT", bevel, "BOTTOMRIGHT", -1, 1)
-    UI.Paint(fill, "card")
+    edge:SetColorTexture(1, 1, 1, 0.06)
+    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fill:SetPoint("TOPLEFT", edge, "TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -1, 1)
+    UI.Paint(fill, "card", 0.6)
     f.card = fill
     return fill
 end

@@ -243,7 +243,7 @@ local function textBox(parent, multi, onSave)
     box:SetFontObject("GameFontHighlight")
     box:SetAutoFocus(false)
     box:SetMultiLine(true)
-    box:SetTextInsets(6, 6, 4, 4)
+    box:SetTextInsets(8, 8, 6, 6)
     box:SetMaxLetters(multi and 500 or 128)
     local bg = box:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -308,9 +308,12 @@ refresh = function()
     -- The message section is as tall as its wrapped text, and the information takes the rest of the column. A
     -- hidden line in the same font and width measures the text.
     local measure = page.motd.measure
-    measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 14))
+    local font, size, flags = page.motd.box:GetFont()
+    if font then measure:SetFont(font, size, flags) end
+    measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 16))
     measure:SetText(page.motd.box:GetText() or "")
-    local motdHeight = math.max(24, math.min(160, (measure:GetStringHeight() or 14) + 12))
+    -- The whole message always shows: the box grows with it, up to the game's 128 letters at any width.
+    local motdHeight = math.max(28, math.min(220, (measure:GetStringHeight() or 16) + 16))
     page.motd.box:SetHeight(motdHeight)
     page.recruit.text:SetText(UI.RecruitingText())
     page.recruit.edit:SetShown(ns.Ledger:IsOfficerKey(ns:PlayerKey()))
@@ -334,8 +337,10 @@ refresh = function()
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
     showList(page.coming, coming, "Nothing planned")
     showList(page.activity, activityRows(), "Nothing recent")
-    local w = page.info.scroll:GetWidth() - 4
-    page.info.box:SetWidth(math.max(1, w))
+    -- The information runs as wide as the message above it, and gives room to a scroll bar only when it needs one.
+    local over = (page.info.box:GetHeight() or 0) > (page.info.scroll:GetHeight() or 0) + 1
+    page.info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
+    page.info.box:SetWidth(math.max(1, (page.info.body:GetWidth() or 300) - (over and 24 or 0)))
     page.info.scroll:Fit(math.max(page.info.scroll:GetHeight() or 0, (page.info.box:GetHeight() or 0)))
 end
 
@@ -379,9 +384,12 @@ local function build(container)
     page.motd.box = textBox(page.motd.body, false, function(text)
         if canEditMotd() and GuildSetMOTD then GuildSetMOTD(text) end
     end)
+    -- The message reads a size up and in light gold, as the design sets it apart from the information below.
+    page.motd.box:SetFontObject("GameFontHighlightMedium")
+    page.motd.box:SetTextColor(1, 0.91, 0.66)
     page.motd.box:SetPoint("TOPLEFT")
     page.motd.box:SetPoint("RIGHT")
-    page.motd.measure = UI:Text(page.motd.body, "GameFontHighlight")
+    page.motd.measure = UI:Text(page.motd.body, "GameFontHighlightMedium")
     page.motd.measure:SetJustifyH("LEFT")
     page.motd.measure:SetWordWrap(true)
     page.motd.measure:SetAlpha(0)
