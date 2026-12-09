@@ -136,10 +136,24 @@ UI:AddSetting("general", "Reminders", { kind = "choice", label = "Before raids",
     choices = function() return { { 0, "Off" }, { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } end,
     get = function() return char().remind or 30 end, set = function(v) char().remind = v end })
 later("general", "Reminders", "Discord message", "Reminder as a Discord DM")
-later("general", "Calendar", "Show all teams", "Every team's nights")
-later("general", "Calendar", "Week starts on", "Sunday or Monday")
-later("general", "Scratchpad", "Pins at login", "Pinned notes shown at login")
-later("general", "Scratchpad", "Pushed note alert", "Chat alert on pushed notes")
+-- A check saved on the character, on unless the player turned it off, or off unless turned on.
+local function charCheck(cat, panel, label, field, tip, onByDefault)
+    UI:AddSetting(cat, panel, { kind = "check", label = label, tip = tip,
+        get = function()
+            if onByDefault then return char()[field] ~= false end
+            return char()[field] == true
+        end,
+        set = function(v)
+            if onByDefault then char()[field] = (not v) and false or nil else char()[field] = v or nil end
+        end })
+end
+charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights · opens on All teams")
+UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on",
+    choices = function() return { { "sun", "Sunday" }, { "mon", "Monday" } } end,
+    get = function() return char().weekMon and "mon" or "sun" end,
+    set = function(v) char().weekMon = v == "mon" or nil end })
+charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
+charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team", true)
 
 -- Appearance, in the design's panels. With EllesmereUI synced, the choices it sets are locked and show its values,
 -- and the player's own stay saved underneath.

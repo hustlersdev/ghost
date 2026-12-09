@@ -958,10 +958,14 @@ end
 -- The month grid
 ------------------------------------------------------------------------------------------------------------
 
+-- Weeks start on Sunday, as the game's calendar starts them, or on Monday when the player picked it.
+local function mondayFirst() return ns.char and ns.char.weekMon == true end
+
 local function firstShownDay()
     local first = Ledger._days(view.year, view.month, 1)
-    -- Weeks start on Sunday, as the game's calendar starts them.
-    return first - (Ledger._weekday(first) - 1)
+    local back = Ledger._weekday(first) - 1
+    if mondayFirst() then back = (back + 6) % 7 end
+    return first - back
 end
 
 local function cellLine(cell, i)
@@ -1121,6 +1125,10 @@ end
 
 refresh = function()
     if not page or not page:IsVisible() then return end
+    for i = 1, 7 do
+        local head = grid["head" .. i]
+        if head then head:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (mondayFirst() and 1 or 0)) % 7 + 1]) end
+    end
     fillToolbar()
     layoutGrid()
     fillGrid()
@@ -1152,6 +1160,7 @@ local function build(container, toolbar)
     Ledger = ns.Ledger
     local y, m = Ledger._civil(todayDays())
     view.year, view.month = y, m
+    view.team = ns.char and ns.char.calAll and "all" or "mine"
 
     -- The toolbar carries the month with its arrows, the team filter, Away and the Absences queue.
     local search = UI:CreateSearchBox(page, "Search events", function(text)
@@ -1193,7 +1202,7 @@ local function build(container, toolbar)
     page.fitGrid = function(open)
         grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 4)
     end
-    for i, label in ipairs(UI.WEEKDAYS) do
+    for i, label in ipairs(UI.WEEKDAYS_SHORT) do
         local head = UI:Text(grid, "GameFontNormalSmall", label)
         head:SetJustifyH("CENTER")
         head.col = i

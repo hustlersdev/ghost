@@ -687,6 +687,7 @@ UI:RegisterPage({ key = "scratchpad", label = "Scratchpad", order = 80, build = 
 local owner = {}
 ns.RegisterCallback(owner, "SCRATCH_CHANGED", function(_, id) if id and pinned[id] then drawPinned(id) end end)
 ns:On("PLAYER_LOGIN", function()
+    if ns.char and ns.char.pinsLogin == false then return end
     for id in pairs(pins()) do UI:PinNote(id, true) end
 end)
 

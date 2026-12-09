@@ -336,6 +336,13 @@ local function onNote(d, sender)
     local old = theirs()[n.id]
     if old and old.at > n.at then return end
     theirs()[n.id] = n
+    -- A note newly pushed to one of the player's teams says so in chat, unless the player turned that off.
+    local alerts = not (ns.char and ns.char.pushAlert == false)
+    if alerts and n.team and (not old or old.team ~= n.team) and ns.Ledger:TeamRole(n.team) then
+        local team = ns.Ledger:State().teams[n.team]
+        ns:Print("Note pushed to " .. (team and team.name or "team") .. " · " .. (n.title or "Note") .. " · " ..
+            sender:gsub("%-.*$", ""))
+    end
     ns:Fire("SCRATCH_CHANGED", n.id)
 end
 

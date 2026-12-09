@@ -130,6 +130,17 @@ describe("UI", function()
         assert.are.same({}, ann.errors)
     end)
 
+    it("opens the Calendar on all teams with weeks from Monday when the player picked both", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        c.ns.char.calAll, c.ns.char.weekMon = true, true
+        c.ns.UI:Toggle("calendar")
+        world:Advance(1)
+        assert.are.same({}, c.errors)
+    end)
+
     it("syncs the look with EllesmereUI and gives the own look back when turned off", function()
         local accent
         local eui = {
