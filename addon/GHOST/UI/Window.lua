@@ -268,6 +268,9 @@ end
 -- The portrait shows the guild's badge: a disc in the guild's border colour, the background colour inside it, and
 -- the emblem on top. Forever's tabard function draws only the emblem, leaving its background and border without a
 -- texture, so GHOST paints those two itself from the guild's logo colours.
+-- How much of the emblem's tile the badge shows, and where the art's middle sits down the tile.
+local EMBLEM_CROP, EMBLEM_MIDDLE = 0.66, 0.42
+
 local function showEmblem()
     local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
     local portrait = container and container.portrait or frame.portrait
@@ -292,7 +295,7 @@ local function showEmblem()
         local size = math.min(portrait:GetWidth(), portrait:GetHeight())
         local emblem = holder:CreateTexture(nil, "ARTWORK", nil, 3)
         emblem:SetPoint("CENTER")
-        emblem:SetSize(size * 0.62, size * 0.62)
+        emblem:SetSize(size * 0.8, size * 0.8)
         frame.emblem = {
             holder = holder, border = disc(0, 1), bg = disc(3, 2), emblem = emblem,
             -- The tabard function also writes a background and a border, which GHOST draws itself instead.
@@ -305,6 +308,14 @@ local function showEmblem()
     local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
     if designed and designed ~= 0 then
         setTabard("player", e.emblem, e.spareBg, e.spareBorder)
+        -- The emblem's tile is cut for a tabard, with a wide margin and the art above the middle, so the badge
+        -- shows the centre of the tile, nudged up to the art.
+        local l, t, _, b, r = e.emblem:GetTexCoord()
+        if type(l) == "number" and type(r) == "number" and type(t) == "number" and type(b) == "number" then
+            local w, h = (r - l) * EMBLEM_CROP, (b - t) * EMBLEM_CROP
+            local cx, cy = (l + r) / 2, t + (b - t) * EMBLEM_MIDDLE
+            e.emblem:SetTexCoord(cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2)
+        end
         local bg, border = { 0.14, 0.14, 0.14 }, { 0.06, 0.08, 0.08 }
         if GetGuildLogoInfo then
             local results = { GetGuildLogoInfo() }
