@@ -17,6 +17,7 @@ exclude_files = {
     ".lua/",
     ".luarocks/",
     "lua_modules/",
+    "internal/",
 }
 
 -- These are the game's functions, tables and constants that the addon reads. When a file starts using a new

@@ -102,7 +102,7 @@ local function build()
     local fill = frame:CreateTexture(nil, "BACKGROUND", nil, 7)
     fill:SetPoint("TOPLEFT", 4, -24)
     fill:SetPoint("BOTTOMRIGHT", -4, 4)
-    fill:SetColorTexture(0.055, 0.05, 0.045, 1)
+    UI.Paint(fill, "bg")
     -- Closing the window hides it for this drop only; the next drop opens it again.
     if type(frame.CloseButton) == "table" then
         frame.CloseButton:HookScript("OnClick", function() frame.closedFor = Roll().session and Roll().session.id end)

@@ -165,7 +165,7 @@ end
 -- showing) behave like the game's.
 local Frame = {}
 
-local function newFrame(client, frameType, name, parent)
+local function newFrame(client, frameType, name, parent, template, layer)
     local frame = {
         client = client,
         frameType = frameType or "Frame",
@@ -188,8 +188,11 @@ local function newFrame(client, frameType, name, parent)
             return nil
         end,
     })
+    frame.template, frame.layer = template, layer
     client.frames[#client.frames + 1] = frame
     if name and client.env then client.env[name] = frame end
+    -- A tool that draws the UI from the stub sets OnNewFrame to fill in what a template would have made.
+    if Client.OnNewFrame then Client.OnNewFrame(frame) end
     return frame
 end
 
@@ -258,8 +261,10 @@ function Frame:IsVisible()
     if self.parent and self.parent.IsVisible then return self.parent:IsVisible() end
     return true
 end
-function Frame:CreateFontString(name) return newFrame(self.client, "FontString", name, self) end
-function Frame:CreateTexture(name) return newFrame(self.client, "Texture", name, self) end
+function Frame:CreateFontString(name, layer, template)
+    return newFrame(self.client, "FontString", name, self, template, layer)
+end
+function Frame:CreateTexture(name, layer) return newFrame(self.client, "Texture", name, self, nil, layer) end
 function Frame:CreateAnimationGroup(name) return newFrame(self.client, "AnimationGroup", name, self) end
 -- Frame levels, sizes and text are kept so layout code that reads them back gets numbers and strings.
 function Frame:GetFrameLevel() return self.level or 1 end
@@ -495,7 +500,9 @@ function Client:MakeEnv()
     }
 
     -- Frames
-    env.CreateFrame = function(frameType, name, parent) return newFrame(client, frameType, name, parent) end
+    env.CreateFrame = function(frameType, name, parent, template)
+        return newFrame(client, frameType, name, parent, template)
+    end
     -- The few UI globals the window reads as data rather than calls.
     env.UISpecialFrames = {}
     env.RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
@@ -864,5 +871,7 @@ function Client:SentOn(prefix)
     end
     return list
 end
+
+Client.Frame = Frame
 
 return Client

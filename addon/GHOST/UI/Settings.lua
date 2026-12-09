@@ -141,70 +141,132 @@ later("general", "Calendar", "Week starts on", "Sunday or Monday")
 later("general", "Scratchpad", "Pins at login", "Pinned notes shown at login")
 later("general", "Scratchpad", "Pushed note alert", "Chat alert on pushed notes")
 
--- Appearance
+-- Appearance, in the design's panels. With EllesmereUI synced, the choices it sets are locked and show its values,
+-- and the player's own stay saved underneath.
 local function applyLook()
     if UI.ApplyLook then UI:ApplyLook() end
     ns:Fire("LOOK_CHANGED")
 end
-UI:AddSetting("appearance", "Window", { kind = "choice", label = "Background", tip = "How solid the page fill is",
-    choices = function()
-        local out = {}
-        for _, v in ipairs({ 100, 95, 90, 80, 70 }) do out[#out + 1] = { v, v .. "%" } end
-        return out
-    end,
-    get = function() return look().bg or 100 end, set = function(v) look().bg = v; applyLook() end })
-UI:AddSetting("appearance", "Window", { kind = "choice", label = "Window scale",
-    choices = function()
-        local out = {}
-        for _, v in ipairs({ 70, 80, 90, 100, 110, 125 }) do out[#out + 1] = { v, v .. "%" } end
-        return out
-    end,
-    get = function() return look().scale or 100 end, set = function(v) look().scale = v; applyLook() end })
-local function lookChoice(panel, label, field, options, tip, default)
+local function redraw()
+    if built.appearance then built.appearance:Hide() end
+    built.appearance = nil
+    if selected == "appearance" and UI.ShowSettings then UI:ShowSettings("appearance") end
+end
+local function own() return not UI.Synced() end
+local function lookChoice(panel, label, field, options, tip, default, locked)
     UI:AddSetting("appearance", panel, { kind = "choice", label = label, tip = tip,
+        enabled = locked and own or nil,
         choices = function()
             local out = {}
             local opts = type(options) == "function" and options() or options
             for _, v in ipairs(opts) do out[#out + 1] = { v[1], v[2] } end
             return out
         end,
-        get = function() return look()[field] or default end,
+        get = function() return UI.Look()[field] or default end,
         set = function(v)
             look()[field] = v ~= default and v or nil
             applyLook()
+            if field == "border" or field == "anim" then redraw() end
         end })
 end
-lookChoice("Window", "Border", "border", UI.BORDERS, "Game frame · thin · gold · none", "default")
-lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art · SharedMedia · over the page fill", "none")
-UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other Roster row lighter",
-    get = function() return look().stripes ~= false end,
-    set = function(v) look().stripes = v and nil or false; applyLook() end })
-lookChoice("Theme", "Theme", "theme", UI.THEMES, "Page and dialog colour", "classic")
-UI:AddSetting("appearance", "Theme", { kind = "check", label = "Colour-blind safe",
-    tip = "Blue and orange for yes and no · no red-green",
-    get = function() return look().cb == true end,
-    set = function(v) look().cb = v or nil; applyLook() end })
-lookChoice("Font", "Global font", "font", UI.FontChoices, "GHOST only · game fonts · SharedMedia", "game")
-lookChoice("Font", "Font size", "size", { { 100, "100%" }, { 115, "115%" }, { 130, "130%" } }, "Never under 12", 100)
-lookChoice("Font", "Effect", "fx", UI.EFFECTS, "Shadow or outline", "shadow")
-UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", tip = "Drawers and panels slide",
-    get = function() return look().anim ~= false end,
-    set = function(v) look().anim = v and nil or false end })
+
+UI:AddSetting("appearance", "EllesmereUI", { kind = "check", label = "Sync style",
+    tip = "Theme, fonts, border and texture from EllesmereUI · off = GHOST style",
+    show = function() return UI.EUI() ~= nil end,
+    get = function() return UI.Synced() end,
+    set = function(v)
+        look().euiSync = v or nil
+        UI:WatchEllesmere()
+        applyLook()
+        redraw()
+    end })
+UI:AddSetting("appearance", "EllesmereUI", { kind = "text", label = "EllesmereUI",
+    show = function() return UI.EUI() ~= nil end,
+    value = function() return UI.Synced() and "Detected · style synced" or "Detected · not synced" end })
+
+UI:AddSetting("appearance", "Layout", { kind = "button", label = "Section sizes",
+    tip = "Dragged sizes · back to default", text = "Restore", run = function() UI:RestoreColumns() end })
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded sections", tip = "Unfold every section",
     text = "Restore", run = function()
         char().folds = nil
         applyLook()
     end })
-UI:AddSetting("appearance", "Layout", { kind = "button", label = "Sizes",
-    tip = "Open every column · first widths and heights",
-    text = "Restore", run = function() UI:RestoreColumns() end })
-UI:AddSetting("appearance", "Layout", { kind = "button", label = "Appearance",
-    tip = "Every option above back to default",
-    text = "Reset", run = function()
-        char().look = nil
+
+lookChoice("Theme", "Theme", "theme", function()
+    if UI.Synced() then return { { "ellesmere", "EllesmereUI" } } end
+    return UI.THEMES
+end, nil, "classic", true)
+UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
+    get = function() return look().stripes ~= false end,
+    set = function(v) look().stripes = v and nil or false; applyLook() end })
+
+UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", tip = "Drawers and panels slide",
+    get = function() return look().anim ~= false end,
+    set = function(v)
+        look().anim = v and nil or false
+        redraw()
+    end })
+UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed",
+    show = function() return look().anim ~= false end,
+    choices = function()
+        local out = {}
+        for _, v in ipairs(UI.SPEEDS) do out[#out + 1] = { v[1], v[2] } end
+        return out
+    end,
+    get = function() return look().speed or "normal" end,
+    set = function(v) look().speed = v ~= "normal" and v or nil end })
+
+UI:AddSetting("appearance", "Window", { kind = "slider", label = "Background", min = 20, max = 100, step = 5,
+    suffix = "%", enabled = own,
+    tip = function() return UI.Synced() and "Set by EllesmereUI" or "Text stays solid" end,
+    get = function() return UI.Look().bg or 100 end,
+    set = function(v)
+        look().bg = v ~= 100 and v or nil
         applyLook()
-        built.appearance = nil
-        UI:ShowSettings("appearance")
+    end })
+lookChoice("Window", "Border", "border", function()
+    if UI.Synced() then return { { "thin", "From EllesmereUI" } } end
+    return UI.BORDERS
+end, nil, "default", true)
+UI:AddSetting("appearance", "Window", { kind = "swatches", label = "Border colour", colours = UI.BORDER_COLOURS,
+    show = function() return own() and look().border == "custom" end,
+    get = function() return look().bcol or UI.BORDER_COLOURS[1] end,
+    set = function(v)
+        look().bcol = v
+        applyLook()
+    end })
+lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art · SharedMedia · detected at login", "parchment",
+    true)
+
+lookChoice("Font", "Global font", "font", UI.FontChoices,
+    "GHOST only · Expressway when installed, else Friz Quadrata · SharedMedia", "expressway", true)
+local function fontOr(label)
+    return function()
+        local out = { { "global", label } }
+        for _, v in ipairs(UI.FontChoices()) do out[#out + 1] = v end
+        return out
+    end
+end
+lookChoice("Font", "Headers", "fontHead", fontOr("Global font"), nil, "global", true)
+lookChoice("Font", "Normal text", "fontBody", fontOr("Global font"), nil, "global", true)
+lookChoice("Font", "Font size", "size", { { 100, "100%" }, { 115, "115%" }, { 130, "130%" } }, "Every text larger",
+    100)
+lookChoice("Font", "Effect", "fx", UI.EFFECTS, "Shadow or border", "shadow", true)
+
+lookChoice("Size", "Window scale", "scale", { { 70, "70%" }, { 80, "80%" }, { 90, "90%" }, { 100, "100%" },
+    { 110, "110%" }, { 125, "125%" } }, nil, 100)
+
+UI:AddSetting("appearance", "Colour", { kind = "check", label = "Colour-blind safe",
+    tip = "Blue, yellow, orange · no red-green",
+    get = function() return look().cb == true end,
+    set = function(v) look().cb = v or nil; applyLook() end })
+
+UI:AddSetting("appearance", "Defaults", { kind = "button", label = "Appearance", tip = "Every option back to default",
+    text = "Reset", run = function()
+        local sync = look().euiSync
+        char().look = { euiSync = sync }
+        applyLook()
+        redraw()
     end })
 
 -- Widgets, Privacy and Key bindings
@@ -429,13 +491,89 @@ end
 -- Drawing a category
 ------------------------------------------------------------------------------------------------------------
 
+-- A slider shows its value beside it and saves on each step.
+local function slider(row)
+    local holder = CreateFrame("Frame")
+    holder:SetSize(150, 20)
+    local s = CreateFrame("Slider", nil, holder)
+    s:SetPoint("LEFT")
+    s:SetSize(104, 14)
+    s:SetOrientation("HORIZONTAL")
+    s:SetMinMaxValues(row.min, row.max)
+    s:SetValueStep(row.step)
+    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+    s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local track = s:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("LEFT")
+    track:SetPoint("RIGHT")
+    track:SetHeight(4)
+    track:SetColorTexture(1, 1, 1, 0.2)
+    local value = UI:Text(holder, "GameFontHighlight", "")
+    value:SetPoint("LEFT", s, "RIGHT", 8, 0)
+    local function show(v) value:SetText(math.floor(v + 0.5) .. (row.suffix or "")) end
+    s:SetValue(row.get())
+    show(row.get())
+    s:SetScript("OnValueChanged", function(_, v)
+        v = math.floor(v / row.step + 0.5) * row.step
+        show(v)
+        if v ~= row.get() then row.set(v) end
+    end)
+    if row.enabled and not row.enabled() then
+        s:EnableMouse(false)
+        s:SetAlpha(0.4)
+    end
+    holder.slider = s
+    return holder
+end
+
+-- Swatches are a row of colour squares with a gold edge on the one picked.
+local function swatches(row)
+    local holder = CreateFrame("Frame")
+    holder:SetSize(#row.colours * 20, 18)
+    holder.swatches = {}
+    local function mark()
+        for _, sw in ipairs(holder.swatches) do sw.edge:SetShown(sw.colour == row.get()) end
+    end
+    for i, hex in ipairs(row.colours) do
+        local sw = CreateFrame("Button", nil, holder)
+        sw:SetSize(16, 16)
+        sw:SetPoint("LEFT", (i - 1) * 20, 0)
+        sw.colour = hex
+        sw.edge = sw:CreateTexture(nil, "BACKGROUND")
+        sw.edge:SetPoint("TOPLEFT", -2, 2)
+        sw.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+        sw.edge:SetColorTexture(1, 0.82, 0, 1)
+        local fill = sw:CreateTexture(nil, "ARTWORK")
+        fill:SetAllPoints()
+        fill:SetColorTexture(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+            tonumber(hex:sub(5, 6), 16) / 255, 1)
+        sw:SetScript("OnClick", function()
+            row.set(hex)
+            mark()
+        end)
+        holder.swatches[i] = sw
+    end
+    mark()
+    return holder
+end
+
+local function tipOf(row)
+    if type(row.tip) == "function" then return row.tip() end
+    return row.tip
+end
+
 local function control(row, panel)
     if row.kind == "check" then
         local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         cb:SetChecked(row.get())
         cb:SetScript("OnClick", function(self) row.set(self:GetChecked() and true or false) end)
+        if row.enabled and not row.enabled() and cb.Disable then cb:Disable() end
         return cb
+    elseif row.kind == "slider" then
+        return slider(row)
+    elseif row.kind == "swatches" then
+        return swatches(row)
     elseif row.kind == "choice" then
         local d = UI:Dropdown(nil, 150, row.choices, function(v) row.set(v) end)
         d:SetValue(row.get())
@@ -456,16 +594,22 @@ local function buildCategory(cat)
     holder:SetPoint("RIGHT")
     holder.panels = {}
     for _, p in ipairs(cat.panels) do
-        local panel = UI:Panel(holder, p.title, PANEL_WIDTH)
+        local rows = {}
         for _, row in ipairs(p.rows) do
-            if row.kind == "frame" then
-                local f = row.make(panel)
-                panel:AddFrame(f, f:GetHeight())
-            else
-                panel:AddRow(row.label, control(row, panel), row.tip)
-            end
+            if not row.show or row.show() then rows[#rows + 1] = row end
         end
-        holder.panels[#holder.panels + 1] = panel
+        if #rows > 0 then
+            local panel = UI:Panel(holder, p.title, PANEL_WIDTH)
+            for _, row in ipairs(rows) do
+                if row.kind == "frame" then
+                    local f = row.make(panel)
+                    panel:AddFrame(f, f:GetHeight())
+                else
+                    panel:AddRow(row.label, control(row, panel), tipOf(row))
+                end
+            end
+            holder.panels[#holder.panels + 1] = panel
+        end
     end
     return holder
 end
@@ -478,12 +622,12 @@ function UI:SettingsPanel(parent, catKey, panelTitle, width)
         if p.title == panelTitle then
             local panel = UI:Panel(parent, p.title, width or PANEL_WIDTH)
             for _, row in ipairs(p.rows) do
-                if row.later then -- luacheck: ignore 542
+                if row.later or (row.show and not row.show()) then -- luacheck: ignore 542
                 elseif row.kind == "frame" then
                     local f = row.make(panel)
                     panel:AddFrame(f, f:GetHeight())
                 else
-                    panel:AddRow(row.label, control(row, panel), row.tip)
+                    panel:AddRow(row.label, control(row, panel), tipOf(row))
                 end
             end
             return panel

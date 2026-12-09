@@ -120,7 +120,7 @@ describe("UI", function()
         ann.ns.char.look = { theme = "midnight", border = "gold", tex = "rock", cb = true, size = 115, fx = "outline",
             anim = false }
         ann.ns.UI:ApplyLook()
-        assert.is_true(ann.ns.UI.Good():find("4da6ff") ~= nil)
+        assert.is_true(ann.ns.UI.Good():find("56b4e9") ~= nil)
         assert.is_false(ann.ns.UI.Animate())
         ann.ns.db.discord = "ann#1"
         ann.ns.Self:Send()
@@ -128,6 +128,45 @@ describe("UI", function()
         assert.are.equal("ann#1", gm.ns.Roster:Get("Ann-Realm").discord)
         ann.ns.UI:LoginSummary()
         assert.are.same({}, ann.errors)
+    end)
+
+    it("syncs the look with EllesmereUI and gives the own look back when turned off", function()
+        local accent
+        local eui = {
+            GetFontPath = function() return "Interface/AddOns/EllesmereUI/eui.ttf" end,
+            GetFontOutlineFlag = function() return "OUTLINE" end,
+            GetFontUseShadow = function() return true end,
+            GetAccentColor = function() return 0.05, 0.82, 0.62 end,
+            RegAccent = function(o) accent = o.fn end,
+        }
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true,
+            globals = { EllesmereUI = eui } }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        c.ns.UI:Toggle("settings")
+        local UI = c.ns.UI
+        UI.SavedLook().theme = "midnight"
+        UI.SavedLook().bg = 60
+        assert.is_false(UI.Synced())
+        UI.SavedLook().euiSync = true
+        UI:WatchEllesmere()
+        UI:ApplyLook()
+        assert.is_true(UI.Synced())
+        local look = UI.Look()
+        assert.are.equal("ellesmere", look.theme)
+        assert.are.equal(85, look.bg)
+        assert.are.equal("both", look.fx)
+        assert.are.equal("none", look.tex)
+        assert.are.same({ 0.05, 0.82, 0.62 }, UI.Palette().gold)
+        assert.is_function(accent)
+        accent()
+        UI:ShowSettings("appearance")
+        UI.SavedLook().euiSync = nil
+        UI:ApplyLook()
+        assert.are.equal("midnight", UI.Look().theme)
+        assert.are.equal(60, UI.Look().bg)
+        assert.are.same({}, c.errors)
     end)
 
     it("changes one raid night's start and length from the Calendar", function()
