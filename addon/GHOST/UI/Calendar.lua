@@ -48,10 +48,12 @@ local function shortName(ev)
     return ev.short or ev.name
 end
 
--- A cell's time is short: 8 PM on the hour, 8:30 PM otherwise.
+-- A cell's time is short, as the design writes it: 8p on the hour, 10:30p otherwise, or 20:00 on a 24-hour clock.
 local function cellClock(at)
     local text = UI.Clock((at % Ledger.DAY) / 60)
-    return (text:gsub(":00 ", " "))
+    if not text:find("M$") then return text end
+    text = text:gsub(":00 ", " "):gsub(" PM$", "p"):gsub(" AM$", "a")
+    return text
 end
 
 local function teamName(teamId)
@@ -124,78 +126,141 @@ local function clockOf(at) return UI.Clock((at % Ledger.DAY) / 60) end
 
 -- New event is a form of labelled rows like the Absent form, with pickers for the day, the start, the length, who
 -- it is for and how many spots it has, so nothing has to be typed but the name.
-local function newEventDialog(days)
+-- The event form makes a new event, and given one that exists it changes it. A one-off event keeps every field
+-- open but who it is for. A team's raid night changes on its own day only: its start, length and raid, leaving the
+-- team's weekly schedule as it is, which Team settings changes.
+local function eventDialog(days, ev)
     local WIDTH = 420
-    local dlg = UI:Dialog("New event", WIDTH, 300)
-    local form = UI:Panel(dlg.body, "Event", WIDTH - 28)
+    local night = ev and ev.night
+    local dlg = UI:Dialog(not ev and "New event" or night and ("Change night · " .. teamName(ev.team))
+        or "Edit event", WIDTH, 300)
+    local form = UI:Panel(dlg.body, night and "Raid night" or "Event", WIDTH - 28)
     form:SetPoint("TOPLEFT")
 
-    local name = UI:EditBox(nil, nil, 220)
-    name:SetMaxLetters(32)
-    form:AddRow("Name", name)
-    local short = UI:EditBox(nil, nil, 70)
-    short:SetMaxLetters(6)
-    form:AddRow("Short name", short, "Calendar cells · six letters at most")
+    local name, short
+    if not night then
+        name = UI:EditBox(nil, nil, 220)
+        name:SetMaxLetters(32)
+        name:SetText(ev and ev.name or "")
+        form:AddRow("Name", name)
+        short = UI:EditBox(nil, nil, 70)
+        short:SetMaxLetters(6)
+        short:SetText(ev and ev.short or "")
+        form:AddRow("Short name", short, "Calendar cells · six letters at most")
+    end
 
-    local day = math.max(days, todayDays())
-    local dayPick = UI:Dropdown(nil, 160, function()
-        local out = {}
-        for d = todayDays(), todayDays() + 90 do
-            local _, m, dd = Ledger._civil(d)
-            out[#out + 1] = { d, UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. dd .. " " .. UI.MONTHS[m]:sub(1, 3) }
-        end
-        return out
-    end, function(v) day = v end)
-    dayPick:SetValue(day)
-    form:AddRow("Day", dayPick)
+    local day = ev and math.floor(ev.at / Ledger.DAY) or math.max(days, todayDays())
+    if night then
+        form:AddRow("Day", UI:Text(form, "GameFontHighlight", dayTitle(day)),
+            "Same day · weekly nights in Team settings")
+    else
+        local first = math.min(day, todayDays())
+        local dayPick = UI:Dropdown(nil, 160, function()
+            local out = {}
+            for d = first, todayDays() + 90 do
+                local _, m, dd = Ledger._civil(d)
+                out[#out + 1] = { d, UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. dd .. " " ..
+                    UI.MONTHS[m]:sub(1, 3) }
+            end
+            return out
+        end, function(v) day = v end)
+        dayPick:SetValue(day)
+        form:AddRow("Day", dayPick)
+    end
 
-    local start = 20 * 60
+    local start = ev and math.floor((ev.at % Ledger.DAY) / 60) or 20 * 60
     local startPick = UI:Dropdown(nil, 120, function()
-        local out = {}
-        for m = 0, 23 * 60 + 30, 30 do out[#out + 1] = { m, UI.Clock(m) } end
+        local out, seen = {}, false
+        for m = 0, 23 * 60 + 45, 15 do
+            if m == start then seen = true end
+            out[#out + 1] = { m, UI.Clock(m) }
+        end
+        if not seen then table.insert(out, 1, { start, UI.Clock(start) }) end
         return out
     end, function(v) start = v end)
     startPick:SetValue(start)
     form:AddRow("Starts", startPick)
 
-    local length = 180
+    local length = ev and ev.len or 180
     local lengthPick = UI:Dropdown(nil, 120, function()
-        local out = {}
-        for h = 1, 6 do out[#out + 1] = { h * 60, h == 1 and "1 hour" or (h .. " hours") } end
+        local out, seen = {}, false
+        for m = 30, 6 * 60, 30 do
+            if m == length then seen = true end
+            local h, rest = math.floor(m / 60), m % 60
+            local text = h == 0 and (rest .. " minutes") or (h == 1 and "1 hour" or (h .. " hours"))
+            if h > 0 and rest > 0 then text = h .. "h " .. rest .. "m" end
+            out[#out + 1] = { m, text }
+        end
+        if not seen then table.insert(out, 1, { length, length .. " minutes" }) end
         return out
     end, function(v) length = v end)
     lengthPick:SetValue(length)
     form:AddRow("Length", lengthPick)
 
-    local teamId = ""
-    local forPick = UI:Dropdown(nil, 160, function()
-        local out = { { "", "Whole guild" } }
-        local officer = Ledger:IsOfficerKey(me())
-        for id, team in pairs(Ledger:State().teams) do
-            if officer or Ledger:RunsTeam(id) then out[#out + 1] = { id, team.name } end
-        end
-        return out
-    end, function(v) teamId = v end)
-    forPick:SetValue(teamId)
-    form:AddRow("For", forPick, "A team's event starts its members as Going")
+    local raid
+    if night then
+        raid = UI:EditBox(nil, nil, 170)
+        raid:SetMaxLetters(32)
+        raid:SetText(ev.raid or "")
+        form:AddRow("Raid", raid, "Blank for any raid")
+    end
 
-    local cap = 0
-    local capPick = UI:Dropdown(nil, 120, function()
-        local out = { { 0, "No limit" } }
-        for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " spots" } end
-        return out
-    end, function(v) cap = v end)
-    capPick:SetValue(cap)
-    form:AddRow("Spots", capPick, "Going list closes when full")
+    local teamId = ev and ev.team or ""
+    local cap = ev and ev.cap or 0
+    if not night then
+        if ev then
+            form:AddRow("For", UI:Text(form, "GameFontHighlight", ev.team and teamName(ev.team) or "Whole guild"))
+        else
+            local forPick = UI:Dropdown(nil, 160, function()
+                local out = { { "", "Whole guild" } }
+                local officer = Ledger:IsOfficerKey(me())
+                for id, team in pairs(Ledger:State().teams) do
+                    if officer or Ledger:RunsTeam(id) then out[#out + 1] = { id, team.name } end
+                end
+                return out
+            end, function(v) teamId = v end)
+            forPick:SetValue(teamId)
+            form:AddRow("For", forPick, "A team's event starts its members as Going")
+        end
+        local capPick = UI:Dropdown(nil, 120, function()
+            local out = { { 0, "No limit" } }
+            for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " spots" } end
+            return out
+        end, function(v) cap = v end)
+        capPick:SetValue(cap)
+        form:AddRow("Spots", capPick, "Going list closes when full")
+    end
 
     dlg:SetHeight(34 + form:GetHeight() + 56)
     UI:DialogError(dlg, "")
-    UI:DialogButton(dlg, "Create", function()
+    UI:DialogButton(dlg, ev and "Save" or "Create", function()
+        local at = day * Ledger.DAY + start * 60
+        if night then
+            local r = strtrim(raid:GetText() or "")
+            if add("night.change", { id = ev.id, to = at, len = length, raid = r }) then
+                UI:CloseDialog()
+                refresh()
+            else
+                UI:DialogError(dlg, "Team leaders and officers only")
+            end
+            return
+        end
         local n = strtrim(name:GetText() or "")
         if n == "" then return UI:DialogError(dlg, "Name needed") end
-        local data = { id = Ledger:NewId("e"), name = n, at = day * Ledger.DAY + start * 60, len = length,
-            team = teamId ~= "" and teamId or nil, cap = cap > 0 and cap or nil }
         local sh = strtrim(short:GetText() or "")
+        if ev then
+            if add("event.set", { id = ev.id, name = n, short = sh ~= "" and sh or nil, at = at, len = length,
+                cap = cap > 0 and cap or nil }) then
+                view.picked, view.event = day, ev.id
+                UI:CloseDialog()
+                refresh()
+            else
+                UI:DialogError(dlg, "Not saved")
+            end
+            return
+        end
+        local data = { id = Ledger:NewId("e"), name = n, at = at, len = length,
+            team = teamId ~= "" and teamId or nil, cap = cap > 0 and cap or nil }
         if sh ~= "" then data.short = sh end
         if add("event.create", data) then
             view.picked, view.event = day, data.id
@@ -206,7 +271,7 @@ local function newEventDialog(days)
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
-    name:SetFocus()
+    if name then name:SetFocus() end
 end
 
 -- Late and Absent open a small form over the panel. Late asks when the player will arrive, from a list of times
@@ -614,6 +679,7 @@ local function fillDay(days)
     panel.editMarks:Hide()
     for _, b in ipairs(panel.answerButtons) do b:Hide() end
     panel.cancelEvent:Hide()
+    panel.editEvent:Hide()
     panel.back:Hide()
 end
 
@@ -660,6 +726,7 @@ local function fillEvent(ev)
         end
     end
     panel.cancelEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
+    panel.editEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
 
     -- Whoever runs the night starts it from an hour before, then invites those going. Once it is over they can
     -- correct the marks.
@@ -718,7 +785,7 @@ local function fillEvent(ev)
             { "damage", "damage", "DPS" } }) do
             local want = team[x[2]] or 0
             local text = UI.RoleIcon(x[1], 12) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
-            if want > 0 and count[x[1]] < want then text = "|cffff4040" .. text .. "|r" end
+            if want > 0 and count[x[1]] < want then text = UI.Bad() .. text .. "|r" end
             parts[#parts + 1] = text
         end
         if unknown > 0 then parts[#parts + 1] = unknown .. " no role" end
@@ -893,10 +960,14 @@ end
 -- The month grid
 ------------------------------------------------------------------------------------------------------------
 
+-- Weeks start on Sunday, as the game's calendar starts them, or on Monday when the player picked it.
+local function mondayFirst() return ns.char and ns.char.weekMon == true end
+
 local function firstShownDay()
     local first = Ledger._days(view.year, view.month, 1)
-    -- Weeks start on Sunday, as the game's calendar starts them.
-    return first - (Ledger._weekday(first) - 1)
+    local back = Ledger._weekday(first) - 1
+    if mondayFirst() then back = (back + 6) % 7 end
+    return first - back
 end
 
 local function cellLine(cell, i)
@@ -946,10 +1017,27 @@ end
 local function buildCell(i)
     local cell = CreateFrame("Button", nil, grid)
     cell.lines = {}
+    -- Each day is a bevelled tile, as in an Outlook month: a soft top-down shade, a light edge along the top and
+    -- left, and a dark one along the bottom and right.
     local bg = cell:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.03)
+    UI.Paint(bg, "card")
     cell.bg = bg
+    cell.today = cell:CreateTexture(nil, "BACKGROUND", nil, 1)
+    cell.today:SetAllPoints()
+    UI.Gradient(cell.today, "VERTICAL", 1, 0.82, 0.3, 0.04, 1, 0.82, 0.3, 0.16)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", 1, 1, 0.07 }, { "TOPLEFT", "BOTTOMLEFT", 1, 1, 0.05 },
+        { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 0, 0.8 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 0.8 } }) do
+        local t = cell:CreateTexture(nil, "BORDER")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[1]:find("LEFT") and e[2]:find("LEFT") or e[1]:find("RIGHT") and e[2]:find("RIGHT") then
+            t:SetWidth(1)
+        else
+            t:SetHeight(1)
+        end
+        t:SetColorTexture(e[3], e[3], e[3], e[5])
+    end
     local hover = cell:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(1, 1, 1, 0.05)
@@ -958,9 +1046,17 @@ local function buildCell(i)
     cell.mark:SetColorTexture(1, 1, 1, 0.12)
     cell.num = UI:Text(cell, "GameFontNormalSmall")
     cell.num:SetPoint("TOPLEFT", 4, -3)
-    cell.away = UI:Text(cell, "GameFontDisableSmall")
-    cell.away:SetPoint("BOTTOMLEFT", 4, 3)
-    cell.away:SetPoint("RIGHT", -2, 0)
+    -- Known absences sit in a dark band along the foot of the day.
+    cell.awayBand = cell:CreateTexture(nil, "ARTWORK")
+    cell.awayBand:SetPoint("BOTTOMLEFT", 2, 2)
+    cell.awayBand:SetPoint("BOTTOMRIGHT", -2, 2)
+    cell.awayBand:SetHeight(16)
+    cell.awayBand:SetColorTexture(0, 0, 0, 0.45)
+    cell.away = UI:Text(cell, "GameFontHighlightSmall")
+    cell.away:SetPoint("BOTTOMLEFT", 6, 4)
+    cell.away:SetPoint("RIGHT", -4, 0)
+    cell.away:SetJustifyH("LEFT")
+    cell.away:SetTextColor(0.8, 0.8, 0.8)
     cell.away:SetWordWrap(false)
     cell:SetScript("OnClick", onCellClick)
     cells[i] = cell
@@ -997,12 +1093,12 @@ local function fillGrid()
         local days = first + i - 1
         cell.days = days
         local _, m, d = Ledger._civil(days)
-        cell.num:SetText(d)
         local inMonth = m == view.month
         cell:SetAlpha(inMonth and 1 or 0.45)
         cell.mark:SetShown(days == view.picked)
-        cell.bg:SetColorTexture(1, 1, 1, days == today and 0.1 or 0.03)
-        if days == today then cell.num:SetTextColor(1, 1, 1) else cell.num:SetTextColor(1, 0.82, 0) end
+        cell.today:SetShown(days == today)
+        cell.num:SetText(days == today and (d .. " Today") or d)
+        if days == today then cell.num:SetTextColor(1, 0.82, 0) else cell.num:SetTextColor(1, 1, 1) end
 
         -- A day shows up to maxLines events, or one fewer and a line that says how many more there are.
         local list = byDay[days] or {}
@@ -1013,7 +1109,8 @@ local function fillGrid()
             local line = cellLine(cell, j)
             line.ev = ev
             local team = ev.team and teamName(ev.team)
-            line.text:SetText(cellClock(ev.at) .. " · " .. shortName(ev) .. (team and (" · " .. team) or ""))
+            line.text:SetText(cellClock(ev.at) .. " |cffffd100" .. shortName(ev) .. "|r" ..
+                (team and (" |cffa0a0a0" .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or 1)
             setDot(line.dot, (Ledger:AnswerFor(ev)))
             line:Show()
@@ -1029,21 +1126,33 @@ local function fillGrid()
         end
         for j = shown + 1, #cell.lines do cell.lines[j]:Hide() end
 
-        local away = awayOn(days)
-        if #away == 1 then
-            cell.away:SetText(UI.MemberName(away[1].key) .. " away")
-        elseif #away > 1 then
-            cell.away:SetText(#away .. " unavailable")
+        -- Known absences: members marked away that day and those who answered Absent to one of its events.
+        local out, names = {}, {}
+        for _, a in ipairs(awayOn(days)) do
+            if not out[a.key] then out[a.key] = true; names[#names + 1] = a.key end
+        end
+        local answers = Ledger:State().answers or {}
+        for _, ev in ipairs(list) do
+            for key, a in pairs(answers[ev.id] or {}) do
+                if a.ans == "absent" and not out[key] then out[key] = true; names[#names + 1] = key end
+            end
+        end
+        if #names == 1 then
+            cell.away:SetText(UI.MemberName(names[1]) .. " away")
+        elseif #names > 1 then
+            cell.away:SetText(#names .. " unavailable")
         else
             cell.away:SetText("")
         end
+        cell.awayBand:SetShown(#names > 0)
     end
 end
 
 local function fillToolbar()
     page.month:SetText(UI.MONTHS[view.month] .. " " .. view.year)
     local label = view.team == "mine" and "My teams" or (view.team == "all" and "All teams" or teamName(view.team))
-    page.teamButton:SetText(label or "All teams")
+    page.teamButton.text:SetText(label or "All teams")
+    page.teamButton.value = view.team
     local pending = pendingCount()
     page.queue:SetShown(Ledger:IsOfficerKey(me()) or pending > 0 or (function()
         for id in pairs(Ledger:State().teams) do
@@ -1056,6 +1165,10 @@ end
 
 refresh = function()
     if not page or not page:IsVisible() then return end
+    for i = 1, 7 do
+        local head = grid["head" .. i]
+        if head then head:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (mondayFirst() and 1 or 0)) % 7 + 1]) end
+    end
     fillToolbar()
     layoutGrid()
     fillGrid()
@@ -1087,16 +1200,20 @@ local function build(container, toolbar)
     Ledger = ns.Ledger
     local y, m = Ledger._civil(todayDays())
     view.year, view.month = y, m
+    view.team = ns.char and ns.char.calAll and "all" or "mine"
 
-    -- The toolbar carries the month with its arrows, the team filter, Away and the Absences queue.
-    local search = UI:CreateSearchBox(page, "Search events", function(text)
-        view.query = text
-        refresh()
-    end)
-    search:SetWidth(170)
+    -- The toolbar carries the month with its arrows, the team filter, the answer legend, then Away, the Absences
+    -- queue and New event, as the design lays it out.
     local prev = UI:Button(toolbar, "<", 26, function() step(-1) end)
-    prev:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    page.month = UI:Button(toolbar, "", 150, function(self) monthPicker(self) end)
+    prev:SetPoint("LEFT", 8, 0)
+    -- The month reads as a heading with a picker, as in the design, not as an action button.
+    page.month = CreateFrame("Button", nil, toolbar)
+    page.month:SetSize(150, 22)
+    page.month.label = UI:Text(page.month, "GameFontNormalLarge")
+    page.month.label:SetPoint("CENTER")
+    UI.Accent(page.month.label)
+    function page.month:SetText(t) self.label:SetText(t) end
+    page.month:SetScript("OnClick", function(self) monthPicker(self) end)
     page.month:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     local nextB = UI:Button(toolbar, ">", 26, function() step(1) end)
     nextB:SetPoint("LEFT", page.month, "RIGHT", 4, 0)
@@ -1105,19 +1222,31 @@ local function build(container, toolbar)
         refresh()
     end)
     todayB:SetPoint("LEFT", nextB, "RIGHT", 8, 0)
-    page.teamButton = UI:Button(toolbar, "My teams", 140, function(self)
-        local items = {
-            { "My teams", function() view.team = "mine"; refresh() end, checked = view.team == "mine" },
-            { "All teams", function() view.team = "all"; refresh() end, checked = view.team == "all" },
-        }
-        for id, team in pairs(Ledger:State().teams) do
-            items[#items + 1] = { team.name, function() view.team = id; refresh() end, checked = view.team == id }
-        end
-        UI:Menu(self, items)
+    page.teamButton = UI:Dropdown(toolbar, 140, function()
+        local items = { { "mine", "My teams" }, { "all", "All teams" } }
+        for id, team in pairs(Ledger:State().teams) do items[#items + 1] = { id, team.name } end
+        return items
+    end, function(v)
+        view.team = v
+        refresh()
     end)
-    page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 16, 0)
+    page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
+    local legendAnchor, legendGap = page.teamButton, 14
+    local legend = { { "going", "Going" }, { "late", "Late" }, { "absent", "Absent" }, { nil, "Not signed up" } }
+    for _, item in ipairs(legend) do
+        local dot = toolbar:CreateTexture(nil, "ARTWORK")
+        dot:SetSize(8, 8)
+        dot:SetTexture(DOT)
+        setDot(dot, item[1])
+        dot:SetPoint("LEFT", legendAnchor, "RIGHT", legendGap, 0)
+        local label = UI:Text(toolbar, "GameFontHighlight", item[2])
+        label:SetPoint("LEFT", dot, "RIGHT", 4, 0)
+        legendAnchor, legendGap = label, 10
+    end
+    local newEvent = UI:Button(toolbar, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
+    newEvent:SetPoint("RIGHT", -8, 0)
     page.queue = UI:Button(toolbar, "Absences", 110, queueDialog)
-    page.queue:SetPoint("RIGHT", -8, 0)
+    page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
     local away = UI:Button(toolbar, "Away", 70, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
 
@@ -1128,7 +1257,7 @@ local function build(container, toolbar)
     page.fitGrid = function(open)
         grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 4)
     end
-    for i, label in ipairs(UI.WEEKDAYS) do
+    for i, label in ipairs(UI.WEEKDAYS_SHORT) do
         local head = UI:Text(grid, "GameFontNormalSmall", label)
         head:SetJustifyH("CENTER")
         head.col = i
@@ -1177,6 +1306,12 @@ local function build(container, toolbar)
         end)
     end)
     panel.cancelEvent:SetPoint("BOTTOMRIGHT", 0, 0)
+    panel.editEvent = UI:Button(c, "Edit", 70, function()
+        for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
+            if ev.id == view.event then return eventDialog(math.floor(ev.at / Ledger.DAY), ev) end
+        end
+    end)
+    panel.editEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
     local function current()
         for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
             if ev.id == view.event then return ev end
@@ -1205,7 +1340,7 @@ local function build(container, toolbar)
 
     panel.addTitle = UI:Text(c, "GameFontNormal", "Add")
     panel.addTitle:SetPoint("BOTTOMLEFT", 0, 30)
-    panel.newEvent = UI:Button(c, "New event", 110, function() newEventDialog(view.picked or todayDays()) end)
+    panel.newEvent = UI:Button(c, "New event", 110, function() eventDialog(view.picked or todayDays()) end)
     panel.newEvent:SetPoint("BOTTOMLEFT", 0, 0)
     panel.markAway = UI:Button(c, "Mark away", 110, function() awayDialog(view.picked or todayDays()) end)
     panel.markAway:SetPoint("LEFT", panel.newEvent, "RIGHT", 6, 0)

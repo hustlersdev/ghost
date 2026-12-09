@@ -208,9 +208,23 @@ function Loot:Recent(since)
     local out = {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.at < since then break end
-        local name = GetItemInfo and GetItemInfo(item.item)
-        local who = ns.UI and ns.UI.MemberName and ns.UI.MemberName(item.to) or item.to
-        out[#out + 1] = { at = item.at, what = (name or ("Item " .. item.item)) .. " · " .. who }
+        -- As the design reads it: the item in its quality colour, who took it in their class colour, and how.
+        local name, _, quality = nil, nil, nil
+        if GetItemInfo then name, _, quality = GetItemInfo(item.item) end
+        local UI = ns.UI
+        local who = UI and UI.MemberName and UI.MemberName(item.to) or item.to
+        local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+        local itemText = name or ("Item " .. item.item)
+        if q and q.hex then itemText = q.hex .. itemText .. "|r" end
+        if UI and UI.ClassColor then
+            local r, g, b = UI.ClassColor(item.to)
+            who = string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, who)
+        end
+        local how = (item.how == "won" or item.how == "roll") and item.roll and ("won with " .. item.roll)
+            or (item.how == "de" and "disenchanted") or nil
+        local team = item.team and ns.Ledger:State().teams[item.team]
+        out[#out + 1] = { at = item.at, kind = "Loot", team = team and team.name,
+            what = itemText .. " · " .. who .. (how and (" · " .. how) or "") }
     end
     return out
 end

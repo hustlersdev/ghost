@@ -155,11 +155,6 @@ local function newPanel(parent)
     open:SetText("1000")
     open:SetScript("OnTextChanged", function(self) opts.open = tonumber(self:GetText()) or 1000 end)
     fp:AddRow("Opening", open, "No-risk only")
-    local check = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
-    check:SetSize(24, 24)
-    check:SetChecked(true)
-    check:SetScript("OnClick", function(self) opts.check = self:GetChecked() and true or false end)
-    fp:AddRow("Trade check", check, "Buy-ins count once traded")
     local announce = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     announce:SetSize(24, 24)
     announce:SetChecked(true)
@@ -168,7 +163,7 @@ local function newPanel(parent)
     P.announceBox = announce
     local go = UI:Button(nil, "Open lobby", 120, function()
         local lobby = DR():Open(opts.kind, { norisk = opts.norisk, bet = math.floor((opts.bet or 0) * 10000),
-            mult = opts.mult, open = opts.open, noTradeCheck = not opts.check, announce = opts.announce })
+            mult = opts.mult, open = opts.open, announce = opts.announce })
         if lobby then
             P.pick = lobby.id
             P:Refresh()
@@ -222,9 +217,8 @@ local function newPanel(parent)
         if lobby then self:FillLobby(lobby) end
         if self.pick == "new" then
             local where = (IsInRaid and IsInRaid() and "raid chat") or (IsInGroup and IsInGroup() and "party chat")
-                or (IsInGuild and IsInGuild() and "guild chat")
             self.announceBox:SetShown(where ~= nil)
-            self.announceRow.label:SetText(where and ("Announce · " .. where) or "No chat to announce in")
+            self.announceRow.label:SetText(where and ("Announce · " .. where) or "Announce · in a party or raid")
         end
         DR():Watch(lobby)
     end
@@ -334,9 +328,9 @@ local function newPanel(parent)
                 colorName(key) .. (key == lobby.host and " |cffffd100Host|r" or ""))
             local s
             if lobby.state == "playing" or lobby.state == "done" then
-                s = lobby.winner == key and "|cff40d040Won|r" or (alive[key] and "In" or "|cff999999Out|r")
+                s = lobby.winner == key and UI.Good() .. "Won|r" or (alive[key] and "In" or "|cff999999Out|r")
             elseif lobby.kind == "pot" and not lobby.norisk then
-                s = lobby.paid[key] and ("|cff40d040Paid " .. gold(lobby.paid[key]) .. "|r") or
+                s = lobby.paid[key] and (UI.Good() .. "Paid " .. gold(lobby.paid[key]) .. "|r") or
                     ((lobby.trading or {})[key] and "|cffffd100Trading|r" or "|cff999999Not in yet|r")
             else
                 s = "Seated"
@@ -421,7 +415,7 @@ local function newPanel(parent)
                 self.rollRows[i] = r
             end
             r:SetText("|cffaaaaaaR" .. roll.round .. "|r  " .. colorName(roll.key) .. " · " ..
-                (roll.roll == 1 and "|cffff4040" or "") .. roll.roll .. (roll.roll == 1 and "|r" or "") ..
+                (roll.roll == 1 and UI.Bad() or "") .. roll.roll .. (roll.roll == 1 and "|r" or "") ..
                 " |cffaaaaaa(1-" .. roll.max .. ")|r")
             r:Show()
         end
@@ -570,17 +564,38 @@ local function gamesColumn(container)
     local bg = col:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.3)
-    local bar = UI:SectionBar(col, "Games")
-    bar:SetPoint("TOPLEFT")
-    bar:SetPoint("TOPRIGHT", -15, 0)
-    local entry = UI:Button(col, "Deathroll", 120, function() end)
-    entry:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 6, -6)
-    entry:LockHighlight()
+    -- The games are rows down the side, the picked one lit, as on the design: a name and a line under it.
+    local list = CreateFrame("Frame", nil, col)
+    list:SetPoint("TOPLEFT")
+    list:SetPoint("BOTTOMRIGHT", -15, 0)
+    local function gameRow(i, title, line, on)
+        local r = CreateFrame("Button", nil, list)
+        r:SetHeight(40)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * 40)
+        r:SetPoint("RIGHT")
+        local sel = r:CreateTexture(nil, "BACKGROUND")
+        sel:SetAllPoints()
+        if on then UI.Gradient(sel, "HORIZONTAL", 0.93, 0.77, 0.25, 0.2, 0.93, 0.77, 0.25, 0.03)
+        else sel:SetColorTexture(0, 0, 0, 0) end
+        local rule = r:CreateTexture(nil, "BORDER")
+        rule:SetPoint("BOTTOMLEFT")
+        rule:SetPoint("BOTTOMRIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 0.55)
+        local name = UI:Text(r, "GameFontHighlight", title)
+        name:SetPoint("TOPLEFT", 10, -6)
+        if not on then name:SetTextColor(0.55, 0.55, 0.55) end
+        local sub = UI:Text(r, "GameFontDisableSmall", line)
+        sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+        return r
+    end
+    gameRow(1, "Deathroll", "Party · raid · bets", true)
+    gameRow(2, "More games", "Later", false)
     ns.char = ns.char or {}
     ns.char.folds = ns.char.folds or {}
     ns.char.folds["games.list"] = true
     local fold
-    fold = UI:FoldColumn(col, { key = "games.list", label = "Games", width = 150, hide = { bar, entry },
+    fold = UI:FoldColumn(col, { key = "games.list", label = "Games", width = 170, hide = { list },
         onChange = function(_, folded)
             if folded or not fold then return end
             C_Timer.After(15, function()
@@ -629,7 +644,7 @@ function UI:ToggleDeathroll()
         local fill = window:CreateTexture(nil, "BACKGROUND", nil, 7)
         fill:SetPoint("TOPLEFT", 4, -24)
         fill:SetPoint("BOTTOMRIGHT", -4, 4)
-        fill:SetColorTexture(0.055, 0.05, 0.045, 1)
+        UI.Paint(fill, "bg")
         local top = CreateFrame("Frame", nil, window)
         top:SetPoint("TOPLEFT", 8, -28)
         top:SetPoint("TOPRIGHT", -8, -28)

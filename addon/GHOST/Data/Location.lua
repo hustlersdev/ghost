@@ -1,7 +1,8 @@
 -- Location shows guildmates who share where they are as dots on the world map, in their class colour with the
 -- name on hover. Nothing is sent while nobody is looking: a player with the world map open asks the guild every
 -- few seconds, and each guildmate who shares answers that player alone. Nobody answers from inside an instance or
--- during combat, and a player who turns sharing off simply stops answering. Sharing starts off, in Privacy.
+-- during combat, and a player who turns sharing off simply stops answering. Sharing starts on, and turns off in
+-- Privacy.
 
 local ADDON, ns = ...
 
@@ -19,12 +20,12 @@ local function now() return GetTime and GetTime() or 0 end
 
 function Loc.Sharing()
     ns.char = ns.char or {}
-    return ns.char.shareLocation == true
+    return ns.char.shareLocation ~= false
 end
 
 function Loc.SetSharing(on)
     ns.char = ns.char or {}
-    ns.char.shareLocation = on and true or nil
+    if on then ns.char.shareLocation = nil else ns.char.shareLocation = false end
 end
 
 -- Mine gives the player's map and place on it in thousandths, or nil when there is nothing to share.

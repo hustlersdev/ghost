@@ -9,10 +9,88 @@ UI.WEEKDAYS_SHORT = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
     "November", "December" }
 
+-- The named text colours, from the design: white for values, body for ordinary text, dim for secondary text,
+-- muted for offline and disabled, gold for the accent and warn for late or attention. Pages take colours from here,
+-- from UI.Palette, UI.Paint and UI.Accent for surfaces and headings, from UI.Good, UI.Bad and UI.Mid for yes and
+-- no, and from the game's class and item quality colours, never from numbers of their own.
+UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050" }
+
+-- Hex gives a named colour as a chat colour code, and Tint colours a font string with it.
+function UI.Hex(name) return "|cff" .. (UI.TEXT[name] or UI.TEXT.body) end
+function UI.Tint(fs, name)
+    local h = UI.TEXT[name] or UI.TEXT.body
+    fs:SetTextColor(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255)
+end
+
+-- A button grows to fit its label, so a longer word or a larger font never runs past its edges. The width given
+-- is the least it takes.
+local function fitButton(b)
+    local fs = b.label or (b.GetFontString and b:GetFontString())
+    if type(fs) ~= "table" or not fs.GetStringWidth then return end
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    local need = math.ceil((fs:GetStringWidth() or 0) + 20)
+    b:SetWidth(math.max(b.minWidth or 0, need))
+end
+UI.FitButton = fitButton
+
 function UI:Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 100, 22)
+    b.minWidth = width or 100
+    local setText = b.SetText
+    b.SetText = function(self, t)
+        setText(self, t)
+        fitButton(self)
+    end
+    b.ghostFit = fitButton
     b:SetText(text)
+    if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+-- A flat button is the design's dark choice: a bevelled grey-brown face in a black edge, white when chosen and
+-- grey otherwise. Segments, page tabs and quiet window buttons use it, so red stays for actions.
+function UI:FlatButton(parent, text, width, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width or 80, 22)
+    b.minWidth = width or 80
+    local edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    edge:SetAllPoints()
+    edge:SetColorTexture(0, 0, 0, 1)
+    b.face = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.face:SetPoint("TOPLEFT", 1, -1)
+    b.face:SetPoint("BOTTOMRIGHT", -1, 1)
+    local shine = b:CreateTexture(nil, "BORDER")
+    shine:SetPoint("TOPLEFT", 1, -1)
+    shine:SetPoint("TOPRIGHT", -1, -1)
+    shine:SetHeight(1)
+    shine:SetColorTexture(1, 1, 1, 0.08)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(b.face)
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("CENTER")
+    if b.SetFontString then b:SetFontString(b.label) end
+    function b:GetText() return self.label:GetText() end
+    function b:SetOn(on)
+        self.on = on and true or false
+        if on then
+            UI.Gradient(self.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
+            self.label:SetTextColor(1, 1, 1)
+        else
+            UI.Gradient(self.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
+            self.label:SetTextColor(0.6, 0.6, 0.6)
+        end
+    end
+    b.SetText = function(self, t)
+        self.label:SetText(t)
+        fitButton(self)
+    end
+    b.ghostFit = fitButton
+    b:SetText(text)
+    b:SetOn(false)
+    b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(1, 1, 1) end end)
+    b:SetScript("OnLeave", function(self) self:SetOn(self.on) end)
     if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
@@ -101,7 +179,7 @@ function UI:Dialog(title, width, height)
             fill:SetPoint("TOPLEFT", 2, -2)
             fill:SetPoint("BOTTOMRIGHT", -2, 2)
         end
-        fill:SetColorTexture(0.055, 0.05, 0.045, 1)
+        dialog.fill = fill
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then dialog.body:Hide() end
@@ -113,8 +191,18 @@ function UI:Dialog(title, width, height)
     dialog:ClearAllPoints()
     dialog:SetPoint("CENTER", UI.frame or UIParent, "CENTER")
     dialog.title:SetText(title)
+    UI:ApplyDialogLook()
     dialog:Show()
+    -- The dialog's own text picks up the font choice once the caller has filled it.
+    C_Timer.After(0, function() if dialog.body then UI:ApplyFonts(dialog) end end)
     return dialog
+end
+
+-- The dialog's fill follows the theme, so dialogs match the window.
+function UI:ApplyDialogLook()
+    if not dialog or not dialog.fill then return end
+    local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
+    dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
 -- AddButton puts a button on the dialog's bottom row, filling from the right.
@@ -312,6 +400,8 @@ end
 
 -- AddFrame puts a caller's own frame across the panel's width as the next row.
 function Panel:AddFrame(frame, height)
+    self.frames = self.frames or {}
+    self.frames[#self.frames + 1] = frame
     frame:SetParent(self)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", 0, -self.used)
@@ -325,6 +415,8 @@ end
 -- Reset forgets the rows so a panel whose rows change can lay them out again.
 function Panel:Reset()
     for _, row in ipairs(self.rows) do row:Hide() end
+    for _, f in ipairs(self.frames or {}) do f:Hide() end
+    self.frames = {}
     self.rows, self.used = {}, 24
     self:SetHeight(28)
 end
@@ -347,7 +439,7 @@ function UI:SectionBar(parent, title, foldKey, onFold)
     bar:SetHeight(22)
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    UI.Gradient(bg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    UI.Paint(bg, "bar")
     for _, point in ipairs({ "TOP", "BOTTOM" }) do
         local rule = bar:CreateTexture(nil, "BORDER")
         rule:SetPoint(point .. "LEFT")
@@ -356,6 +448,7 @@ function UI:SectionBar(parent, title, foldKey, onFold)
         rule:SetColorTexture(0, 0, 0, 1)
     end
     bar.title = UI:Text(bar, "GameFontNormal", title)
+    UI.Accent(bar.title)
     bar.right = UI:Text(bar, "GameFontHighlightSmall")
     bar.right:SetPoint("RIGHT", -8, 0)
     if not foldKey then
@@ -394,19 +487,34 @@ function UI:Panel(parent, title, width)
     local p = CreateFrame("Frame", nil, parent)
     for k, v in pairs(Panel) do p[k] = v end
     p:SetWidth(width or 460)
-    local bg = p:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.3)
+    UI.Card(p)
     local head = p:CreateTexture(nil, "BORDER")
     head:SetPoint("TOPLEFT")
     head:SetPoint("TOPRIGHT")
     head:SetHeight(22)
-    head:SetColorTexture(0.25, 0.2, 0.1, 0.6)
+    UI.Paint(head, "bar")
     p.title = UI:Text(p, "GameFontNormal", title)
+    UI.Accent(p.title)
     p.title:SetPoint("TOPLEFT", 8, -5)
     p.rows, p.used = {}, 24
     p:SetHeight(28)
     return p
+end
+
+-- A card is a section's block: a slightly lighter fill than the page with a faint edge, so each section reads on
+-- its own while the one strong border stays the window's.
+function UI.Card(f, inset)
+    local d = inset or 0
+    local edge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    edge:SetPoint("TOPLEFT", -d, d)
+    edge:SetPoint("BOTTOMRIGHT", d, -d)
+    edge:SetColorTexture(1, 1, 1, 0.06)
+    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fill:SetPoint("TOPLEFT", edge, "TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -1, 1)
+    UI.Paint(fill, "card", 0.6)
+    f.card = fill
+    return fill
 end
 
 -- A segment is a row of choices with the one in force lit gold and the others dimmed, like the mockup's answer
@@ -415,22 +523,31 @@ function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetSize(width, 24)
     seg.buttons = {}
-    local w = (width - (#choices - 1) * 2) / #choices
+    -- The design draws a segment as dark options in a sunken strip, with the chosen one lit.
+    local well = seg:CreateTexture(nil, "BACKGROUND")
+    well:SetAllPoints()
+    well:SetColorTexture(0, 0, 0, 0.4)
+    local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
-        local b = UI:Button(seg, c[2], w, function() onPick(c[1]) end)
-        b:SetPoint("LEFT", (i - 1) * (w + 2), 0)
+        local b = UI:FlatButton(seg, c[2], w, function() onPick(c[1]) end)
+        b:SetHeight(20)
         b.value = c[1]
         seg.buttons[i] = b
     end
-    function seg:SetSelected(value)
+    -- Options that grew to fit their labels push the ones after them along, and the strip takes the total.
+    function seg:Place()
+        local x = 2
         for _, b in ipairs(self.buttons) do
-            local on = b.value == value
-            if on then b:LockHighlight() else b:UnlockHighlight() end
-            local fs = b:GetFontString()
-            if fs then
-                if on then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.6, 0.6, 0.6) end
-            end
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + b:GetWidth() + 2
         end
+        self:SetWidth(math.max(width, x))
+    end
+    seg:Place()
+    seg.ghostPlace = seg.Place
+    function seg:SetSelected(value)
+        for _, b in ipairs(self.buttons) do b:SetOn(b.value == value) end
     end
     function seg:SetEnabled(enabled)
         for _, b in ipairs(self.buttons) do b:SetEnabled(enabled) end
@@ -468,7 +585,7 @@ UI.CLASS_ROLES = {
     PRIEST = { "healer", "damage" }, SHAMAN = { "healer", "damage" }, HUNTER = { "damage" }, ROGUE = { "damage" },
     MAGE = { "damage" }, WARLOCK = { "damage" },
 }
-UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "DPS" }
+UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "Damage" }
 local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
 
 -- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.
@@ -513,19 +630,31 @@ function UI:FoldColumn(column, o)
     local strip = CreateFrame("Button", nil, column)
     strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    strip:SetWidth(14)
+    -- The strip is the design's fold edge: a narrow bevelled bar, darker toward the page, with a black rule on its
+    -- outer side and a gold arrow in the middle. It carries no title; its tooltip names the column.
+    strip:SetWidth(15)
     local bg = strip:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.35)
+    if inner == "RIGHT" then
+        UI.Gradient(bg, "HORIZONTAL", 0.106, 0.098, 0.082, 1, 0.18, 0.165, 0.137, 1)
+    else
+        UI.Gradient(bg, "HORIZONTAL", 0.18, 0.165, 0.137, 1, 0.106, 0.098, 0.082, 1)
+    end
+    local rule = strip:CreateTexture(nil, "BORDER")
+    rule:SetPoint("TOP" .. inner)
+    rule:SetPoint("BOTTOM" .. inner)
+    rule:SetWidth(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    local bevel = strip:CreateTexture(nil, "BORDER")
+    bevel:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    bevel:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    bevel:SetWidth(1)
+    bevel:SetColorTexture(1, 1, 1, 0.06)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.06)
-    local arrow = strip:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(12, 12)
-    arrow:SetPoint("CENTER")
-    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-    local spelled = UI:Text(strip, "GameFontNormalSmall", (o.label or ""):gsub("(.)", "%1\n"):sub(1, -2))
-    spelled:SetPoint("TOP", 0, -30)
+    hl:SetColorTexture(1, 1, 1, 0.07)
+    local arrow = UI:Text(strip, "GameFontNormal", "<")
+    arrow:SetPoint("CENTER", 1, 0)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
@@ -536,10 +665,9 @@ function UI:FoldColumn(column, o)
         local width = folded and 16 or self:Width()
         column:SetWidth(width)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
-        spelled:SetShown(folded)
         -- The arrow points the way the column will move.
         local outward = (inner == "RIGHT") == folded
-        if outward then arrow:SetTexCoord(0, 1, 0, 1) else arrow:SetTexCoord(1, 0, 0, 1) end
+        arrow:SetText(outward and ">" or "<")
         if self.grip then self.grip:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
@@ -604,10 +732,71 @@ function UI:FoldColumn(column, o)
     return c
 end
 
--- RestoreColumns opens every folded column and puts every width back.
+-- Grip is a thin line between two sections that the player drags to resize them. axis "y" sits under a section and
+-- dragging it down makes that section taller; axis "x" sits right of one and dragging right makes it wider. get
+-- gives the size when the drag starts, set takes the new one, and a double-click calls reset.
+function UI:Grip(parent, axis, get, set, reset)
+    local grip = CreateFrame("Frame", nil, parent)
+    if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
+    grip:EnableMouse(true)
+    grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    local line = grip:CreateTexture(nil, "OVERLAY")
+    if axis == "y" then
+        line:SetPoint("LEFT")
+        line:SetPoint("RIGHT")
+        line:SetHeight(2)
+    else
+        line:SetPoint("TOP")
+        line:SetPoint("BOTTOM")
+        line:SetWidth(2)
+    end
+    line:SetColorTexture(1, 0.82, 0, 0)
+    local lastClick = 0
+    grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
+    grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+    grip:SetScript("OnMouseDown", function()
+        local now = GetTime and GetTime() or 0
+        if now - lastClick < 0.35 then
+            lastClick = 0
+            reset()
+            return
+        end
+        lastClick = now
+        local scale = parent:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        local start, from = get(), (axis == "y" and cy or cx) / scale
+        grip.dragging = true
+        grip:SetScript("OnUpdate", function()
+            local x, y = GetCursorPosition()
+            local at = (axis == "y" and y or x) / scale
+            set(math.floor(start + (axis == "y" and (from - at) or (at - from))))
+        end)
+    end)
+    grip:SetScript("OnMouseUp", function()
+        grip.dragging = false
+        grip:SetScript("OnUpdate", nil)
+        line:SetColorTexture(1, 0.82, 0, 0)
+    end)
+    return grip
+end
+
+-- Size reads and keeps a section's size by name in the player's own settings.
+function UI.Size(key, value)
+    ns.char = ns.char or {}
+    ns.char.sizes = ns.char.sizes or {}
+    if value ~= nil then ns.char.sizes[key] = value end
+    return ns.char.sizes[key]
+end
+
+function UI.ClearSize(key)
+    if ns.char and ns.char.sizes then ns.char.sizes[key] = nil end
+end
+
+-- RestoreColumns opens every folded column and puts every width and section size back.
 function UI:RestoreColumns()
     store("sizes")
     ns.char.sizes = nil
+    ns:Fire("LAYOUT_RESET")
     for _, c in ipairs(columns) do
         store("folds")[c.o.key] = nil
         c:Apply()

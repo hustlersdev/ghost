@@ -468,7 +468,8 @@ local function settingsDialog(team)
     note:SetMaxLetters(200)
     note:SetText(team.note or "")
     pagePanel:AddRow("Pinned note", note, "Shown at the top of the team")
-    local logValue = team.logOpen or "leaders"
+    local logStart = Ledger:TeamLogOpen(team)
+    local logValue = logStart
     local logPick = UI:Dropdown(nil, 170, function()
         return { { "leaders", "Leadership" }, { "team", "Whole team" } }
     end, function(v) logValue = v end)
@@ -531,7 +532,7 @@ local function settingsDialog(team)
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
             classes = #chosen == #tokens and "all" or table.concat(chosen, ","), buffs = buffValue and "on" or "off",
-            logOpen = logValue,
+            logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
         }
         if (own.rule or "guild") ~= ruleValue or (own.plusOne or "guild") ~= plusValue then
             Ledger:Add("loot.rule", { team = team.id, rule = ruleValue, plusOne = plusValue })
@@ -875,13 +876,29 @@ local function lootRow(i)
     local row = lootRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, detail.loot)
-    row:SetHeight(18)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * 18)
+    row:SetHeight(22)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
     row:SetPoint("RIGHT")
-    row.text = UI:Text(row, "GameFontHighlightSmall")
-    row.text:SetPoint("LEFT", 6, 0)
-    row.text:SetPoint("RIGHT", -4, 0)
-    row.text:SetWordWrap(false)
+    -- Date, item, who and how, in columns as the design's loot table has them.
+    local function cell(left, right, grey)
+        local fs = UI:Text(row, grey and "GameFontDisable" or "GameFontHighlight")
+        fs:SetPoint("LEFT", row, "LEFT", left, 0)
+        if right then fs:SetPoint("RIGHT", row, "LEFT", right, 0) else fs:SetPoint("RIGHT", -4, 0) end
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        return fs
+    end
+    row.date = cell(8, 54, true)
+    row.item = cell(58, 0)
+    row.who = cell(0, 0)
+    row.how = cell(0, nil, true)
+    row:SetScript("OnSizeChanged", function(self, w)
+        w = w or self:GetWidth() or 400
+        self.item:SetPoint("RIGHT", self, "LEFT", 58 + (w - 58) * 0.5, 0)
+        self.who:SetPoint("LEFT", self, "LEFT", 62 + (w - 58) * 0.5, 0)
+        self.who:SetPoint("RIGHT", self, "LEFT", 58 + (w - 58) * 0.72, 0)
+        self.how:SetPoint("LEFT", self, "LEFT", 62 + (w - 58) * 0.72, 0)
+    end)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
@@ -931,12 +948,15 @@ local function fillClasses(team)
         for _, item in ipairs(buffCasters(team)) do
             chips[#chips + 1] = {
                 icon = spellIcon(item.buff.spell), grey = not item.key,
-                text = item.key and UI.MemberName(item.key) or "|cffff4040–|r",
+                text = item.key and UI.MemberName(item.key) or UI.Bad() .. "–|r",
                 title = item.buff.name, tip = item.key and UI.MemberName(item.key) or "Nobody on the team",
                 color = item.key and { UI.ClassColor(item.key) } or nil,
             }
         end
-        detail.classesLabel:SetText("Buffs")
+        local have = 0
+        for _, chip in ipairs(chips) do if not chip.grey then have = have + 1 end end
+        detail.classesLabel:SetText("Raid buffs")
+        detail.classesBar.right:SetText(have .. " of " .. #chips)
     else
         local ok = approved(team)
         for _, token in ipairs(factionClasses()) do
@@ -949,6 +969,7 @@ local function fillClasses(team)
             end
         end
         detail.classesLabel:SetText("Classes")
+        detail.classesBar.right:SetText(#chips .. " approved")
     end
     local x = 0
     for i, item in ipairs(chips) do
@@ -965,7 +986,7 @@ local function fillClasses(team)
         chip.text:SetWidth(w - 34)
         chip:SetWidth(w)
         chip:ClearAllPoints()
-        chip:SetPoint("LEFT", detail.classesLabel, "RIGHT", 10 + x, 0)
+        chip:SetPoint("LEFT", detail.classes, "LEFT", 8 + x, 0)
         x = x + w
         chip:Show()
     end
@@ -1062,6 +1083,7 @@ local function fillDetail(state)
     detail.noteButton:SetShown(runs)
 
     detail.settings:SetShown(runs)
+    detail.editSchedule:SetShown(runs)
     if mine then
         detail.join:SetShown(team.leader ~= me())
         detail.join:SetText(confirmLeave and "Leave" or "Leave team")
@@ -1192,7 +1214,7 @@ local function fillDetail(state)
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
     -- section shrinks to its bar.
     local leads = team.leader == me()
-    local readsLog = runs or (mine and team.logOpen == "team")
+    local readsLog = runs or (mine and ns.Ledger:TeamLogOpen(team) == "team")
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)
@@ -1202,12 +1224,18 @@ local function fillDetail(state)
     local top, bottom = detail.membersBar:GetBottom(), detail:GetBottom()
     local room = (top and bottom) and (top - bottom - 26) or 300
     local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
-    local membersHeight = math.max(ROW_HEIGHT, math.min(rowsHeight, room - 8 - (lowerOpen and 120 or 22)))
+    -- A height the player dragged the grip to holds, within the same limits.
+    detail.membersMax = room - 8 - (lowerOpen and 120 or 22)
+    local membersHeight = math.max(ROW_HEIGHT, math.min(UI.Size("teams.members") or rowsHeight, detail.membersMax))
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
     detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
     detail.membersScroll:SetHeight(membersHeight)
     if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > membersHeight) end
+    detail.membersGrip:ClearAllPoints()
+    detail.membersGrip:SetPoint("TOPLEFT", detail.membersScroll, "BOTTOMLEFT", 0, -1)
+    detail.membersGrip:SetPoint("RIGHT", detail, "RIGHT")
+    detail.membersGrip:SetShown(membersOpen and lowerOpen)
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT")
     detail.lower:SetPoint("RIGHT")
@@ -1218,34 +1246,64 @@ local function fillDetail(state)
         detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
         detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
     end
-    -- The strip's sections share its width equally: loot history always, then applications and the log for those
-    -- who see them.
+    -- Loot history takes the strip's left side, and requests and the audit log, for those who see them, stack on
+    -- the right as the design lays them out.
     local columns = { { detail.lootBar, detail.loot } }
-    if leads then columns[#columns + 1] = { detail.requestsBar, detail.requests } end
-    if readsLog then columns[#columns + 1] = { detail.logBar, detail.log } end
+    local stacked = {}
+    if leads then stacked[#stacked + 1] = { detail.requestsBar, detail.requests } end
+    if readsLog then stacked[#stacked + 1] = { detail.logBar, detail.log } end
+    if #stacked > 0 then columns[2] = stacked[1] end
     detail.requestsBar:SetShown(leads)
     detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
     detail.logBar:SetShown(readsLog)
     detail.log:SetShown(readsLog and not detail.logBar:IsFolded())
     detail.loot:SetShown(not detail.lootBar:IsFolded())
     local stripWidth = detail.lower:GetWidth() or 600
-    local share = (stripWidth - (#columns - 1) * 8) / #columns
+    local share = #columns > 1 and (stripWidth - 8) * 0.4 or stripWidth
+    -- The first column keeps a width the player dragged it to, and the others share the rest.
+    local first = #columns > 1 and (stripWidth - 8) * 0.6 or stripWidth
+    if #columns > 1 and UI.Size("teams.lower") then
+        first = math.max(150, math.min(UI.Size("teams.lower"), stripWidth - (#columns - 1) * 158))
+        share = (stripWidth - first - (#columns - 1) * 8) / (#columns - 1)
+    end
+    detail.lowerMax = stripWidth - (#columns - 1) * 158
+    local x = 0
     for i, col in ipairs(columns) do
+        local w = i == 1 and first or share
         col[1]:ClearAllPoints()
-        col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", (i - 1) * (share + 8), 0)
-        col[1]:SetWidth(share)
+        col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", x, 0)
+        col[1]:SetWidth(w)
+        x = x + w + 8
         col[2]:ClearAllPoints()
         col[2]:SetPoint("TOPLEFT", col[1], "BOTTOMLEFT", 0, -4)
         col[2]:SetPoint("TOPRIGHT", col[1], "BOTTOMRIGHT", 0, -4)
         col[2]:SetPoint("BOTTOM", detail.lower, "BOTTOM")
     end
+    if #stacked > 1 then
+        local half = (detail.lower:GetHeight() or 160) / 2
+        detail.requests:ClearAllPoints()
+        detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -4)
+        detail.requests:SetPoint("TOPRIGHT", detail.requestsBar, "BOTTOMRIGHT", 0, -4)
+        detail.requests:SetHeight(math.max(1, half - 34))
+        detail.logBar:ClearAllPoints()
+        detail.logBar:SetPoint("TOPLEFT", detail.requestsBar, "TOPLEFT", 0, -half)
+        detail.logBar:SetPoint("TOPRIGHT", detail.requestsBar, "TOPRIGHT", 0, -half)
+        detail.log:ClearAllPoints()
+        detail.log:SetPoint("TOPLEFT", detail.logBar, "BOTTOMLEFT", 0, -4)
+        detail.log:SetPoint("TOPRIGHT", detail.logBar, "BOTTOMRIGHT", 0, -4)
+        detail.log:SetPoint("BOTTOM", detail.lower, "BOTTOM")
+    end
+    detail.lowerGrip:ClearAllPoints()
+    detail.lowerGrip:SetPoint("TOPLEFT", columns[1][1], "TOPRIGHT", 1, 0)
+    detail.lowerGrip:SetPoint("BOTTOM", detail.lower, "BOTTOM")
+    detail.lowerGrip:SetShown(lowerOpen and #columns > 1)
 
     local items = {}
     for _, item in ipairs(Ledger:Loot()) do
         if item.team == team.id then items[#items + 1] = item end
         if #items >= 20 then break end
     end
-    detail.lootBar.right:SetText(#items > 0 and tostring(#items) or "")
+    detail.lootBar.right:SetText(#items > 0 and (#items .. (#items == 1 and " item" or " items")) or "")
     for i, item in ipairs(items) do
         local row = lootRow(i)
         local name, _, quality = GetItemInfo(item.item)
@@ -1253,10 +1311,14 @@ local function fillDetail(state)
         if quality and GetItemQualityColor then qr, qg, qb = GetItemQualityColor(quality) end
         local _, mo, d = Ledger._civil(math.floor(item.at / Ledger.DAY))
         local cr, cg, cb = UI.ClassColor(item.to)
-        row.text:SetText(string.format("|cffaaaaaa%s %d|r  |cff%02x%02x%02x%s|r · |cff%02x%02x%02x%s|r · %s",
-            UI.MONTHS[mo]:sub(1, 3), d, qr * 255, qg * 255, qb * 255, name or ("Item " .. item.item),
-            cr * 255, cg * 255, cb * 255, UI.MemberName(item.to), item.how == "won" and item.roll
-            and ("Won with " .. item.roll) or (item.how == "de" and "Disenchanted" or "Looted")))
+        row.date:SetText(UI.MONTHS[mo]:sub(1, 3) .. " " .. d)
+        row.item:SetText(name or ("Item " .. item.item))
+        row.item:SetTextColor(qr, qg, qb)
+        row.who:SetText(UI.MemberName(item.to))
+        row.who:SetTextColor(cr, cg, cb)
+        row.how:SetText((item.how == "won" or item.how == "roll") and item.roll and ("Won with " .. item.roll)
+            or (item.how == "de" and "Disenchanted" or "Looted"))
+        row:GetScript("OnSizeChanged")(row, detail.loot:GetWidth())
         row.itemId, row.lootId = item.item, item.id
         row:Show()
     end
@@ -1481,6 +1543,14 @@ local function build(container)
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
     detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 6, 0)
     detail.scheduleBar:SetPoint("RIGHT", detail, "RIGHT")
+    -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
+    -- night changes from the Calendar.
+    detail.editSchedule = UI:Button(detail.scheduleBar, "Edit", 50, function()
+        local team = Ledger:State().teams[selectedTeam]
+        if team then settingsDialog(team) end
+    end)
+    detail.editSchedule:SetHeight(18)
+    detail.editSchedule:SetPoint("RIGHT", detail.scheduleBar.right, "LEFT", -8, 0)
     detail.schedule = CreateFrame("Frame", nil, detail)
     detail.schedule:SetPoint("TOPLEFT", detail.scheduleBar, "BOTTOMLEFT", 0, -2)
     detail.schedule:SetPoint("RIGHT", detail.scheduleBar, "RIGHT")
@@ -1489,13 +1559,15 @@ local function build(container)
     detail.noNights:SetPoint("TOPLEFT", 8, -3)
 
     -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
+    detail.classesBar = UI:SectionBar(detail, "Classes")
+    detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
+    detail.classesBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.classesLabel = detail.classesBar.title
     detail.classes = CreateFrame("Frame", nil, detail)
-    detail.classes:SetHeight(22)
-    detail.classes:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
+    detail.classes:SetHeight(26)
+    detail.classes:SetPoint("TOPLEFT", detail.classesBar, "BOTTOMLEFT", 0, -2)
     detail.classes:SetPoint("RIGHT", detail, "RIGHT")
     if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
-    detail.classesLabel = UI:Text(detail.classes, "GameFontNormal", "Classes")
-    detail.classesLabel:SetPoint("LEFT", 8, 0)
 
     detail.membersBar = UI:SectionBar(detail, "Members", "teams.members", relayout)
     detail.membersBar:SetPoint("TOPLEFT", detail.classes, "BOTTOMLEFT", 0, -6)
@@ -1549,10 +1621,30 @@ local function build(container)
     scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
+    detail.membersGrip = UI:Grip(detail, "y", function() return detail.membersScroll:GetHeight() end, function(v)
+        v = math.max(ROW_HEIGHT * 3, math.min(v, detail.membersMax or v))
+        if v ~= UI.Size("teams.members") then
+            UI.Size("teams.members", v)
+            refresh()
+        end
+    end, function()
+        UI.ClearSize("teams.members")
+        refresh()
+    end)
     detail.lower = CreateFrame("Frame", nil, detail)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
     detail.lower:SetHeight(160)
+    detail.lowerGrip = UI:Grip(detail.lower, "x", function() return detail.lootBar:GetWidth() end, function(v)
+        v = math.max(150, math.min(v, detail.lowerMax or v))
+        if v ~= UI.Size("teams.lower") then
+            UI.Size("teams.lower", v)
+            refresh()
+        end
+    end, function()
+        UI.ClearSize("teams.lower")
+        refresh()
+    end)
     detail.lootBar = UI:SectionBar(detail.lower, "Loot history", "teams.loot", relayout)
     detail.lootBar:SetPoint("TOPLEFT")
     detail.loot = CreateFrame("Frame", nil, detail.lower)
@@ -1561,7 +1653,7 @@ local function build(container)
     if detail.loot.SetClipsChildren then detail.loot:SetClipsChildren(true) end
     detail.noLoot = UI:Text(detail.loot, "GameFontDisable", "No loot yet")
     detail.noLoot:SetPoint("TOPLEFT", 6, -2)
-    detail.requestsBar = UI:SectionBar(detail.lower, "Applications", "teams.requests", relayout)
+    detail.requestsBar = UI:SectionBar(detail.lower, "Requests", "teams.requests", relayout)
     detail.requestsBar:SetPoint("TOPLEFT")
     detail.requestsBar:SetPoint("RIGHT", detail.lower, "CENTER", -4, 0)
     detail.requests = CreateFrame("Frame", nil, detail.lower)
@@ -1570,7 +1662,7 @@ local function build(container)
     detail.noRequests = UI:Text(detail.requests, "GameFontDisable", "None waiting")
     detail.noRequests:SetPoint("TOPLEFT", 8, -4)
 
-    detail.logBar = UI:SectionBar(detail.lower, "Log", "teams.log", relayout)
+    detail.logBar = UI:SectionBar(detail.lower, "Audit log", "teams.log", relayout)
     detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
     detail.logBar:SetPoint("TOPRIGHT")
     detail.log = CreateFrame("Frame", nil, detail.lower)
@@ -1584,6 +1676,7 @@ local function build(container)
     detail:SetScript("OnSizeChanged", function() refresh() end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "LOOK_CHANGED", refresh)
+    ns.RegisterCallback(page, "LAYOUT_RESET", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     refresh()
 end

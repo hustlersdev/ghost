@@ -24,7 +24,7 @@ local COLUMNS = {
 }
 
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
-local rows, cards, profButtons = {}, {}, {}
+local rows, cards = {}, {}
 local query, profFilter, requestFilter = "", nil, "moving"
 local confirmCancel
 local refresh
@@ -237,7 +237,7 @@ local function card(i)
     head:SetPoint("TOPRIGHT")
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
-    UI.Gradient(headBg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    UI.Paint(headBg, "th")
     c.number = UI:Text(head, "GameFontNormalSmall")
     c.number:SetPoint("LEFT", 6, 0)
     c.item = UI:Text(head, "GameFontHighlightSmall")
@@ -373,6 +373,8 @@ end
 -- Building and refreshing
 ------------------------------------------------------------------------------------------------------------
 
+-- The profession row is flat buttons in a dark well, All first, rebuilt only when the set of professions changes.
+local profKey
 local function fillProfessions(index)
     local profs, seen = {}, {}
     for _, entry in ipairs(index) do
@@ -382,30 +384,22 @@ local function fillProfessions(index)
         end
     end
     table.sort(profs)
-    table.insert(profs, 1, false)
-    local x = 0
-    for i, prof in ipairs(profs) do
-        local b = profButtons[i]
-        if not b then
-            b = UI:Button(profBar, "", 80)
-            b:SetHeight(20)
-            profButtons[i] = b
-        end
-        b:SetText(prof or "All")
-        b:SetWidth(math.max(50, (b:GetFontString() and b:GetFontString():GetStringWidth() or 40) + 20))
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", x, 0)
-        x = x + b:GetWidth() + 2
-        b:SetScript("OnClick", function()
-            profFilter = prof or nil
+    if profFilter and not seen[profFilter] then profFilter = nil end
+    local key = table.concat(profs, "|")
+    if key ~= profKey then
+        profKey = key
+        if profBar.seg then profBar.seg:Hide() end
+        local choices = { { "", "All" } }
+        for _, prof in ipairs(profs) do choices[#choices + 1] = { prof, prof } end
+        profBar.seg = UI:Segment(profBar, 60, choices, function(v)
+            profFilter = v ~= "" and v or nil
             refresh()
         end)
-        local on = (prof or nil) == profFilter
-        local fs = b:GetFontString()
-        if fs then if on then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.75, 0.75, 0.75) end end
-        b:Show()
+        profBar.seg:SetPoint("LEFT")
+        if UI.ApplyFonts then UI:ApplyFonts(profBar.seg) end
+        profBar.seg:Place()
     end
-    for i = #profs + 1, #profButtons do profButtons[i]:Hide() end
+    profBar.seg:SetSelected(profFilter or "")
 end
 
 refresh = function()
@@ -442,7 +436,7 @@ refresh = function()
         for _, k in ipairs(sortedCrafters(entry.crafters)) do
             if online(k) then
                 on = on + 1
-                names[#names + 1] = "|cff40d040" .. UI.MemberName(k) .. "|r"
+                names[#names + 1] = UI.Good() .. UI.MemberName(k) .. "|r"
             else
                 names[#names + 1] = "|cff999999" .. UI.MemberName(k) .. "|r"
             end
@@ -470,7 +464,7 @@ local function build(container)
     end)
     search.ghostTarget = true
     profBar = CreateFrame("Frame", nil, page.toolbar)
-    profBar:SetHeight(20)
+    profBar:SetHeight(24)
     profBar:SetPoint("LEFT", search, "RIGHT", 12, 0)
     profBar:SetPoint("RIGHT", -140, 0)
     withoutText = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")

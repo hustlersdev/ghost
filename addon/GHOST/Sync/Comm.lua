@@ -225,6 +225,8 @@ end
 
 -- Register(type, handler) adds a handler that is called as handler(payload, sender, channel), with sender
 -- given as the full "Name-Realm". A type may have several handlers.
+Comm.PUBLIC = { LFG = true, LFG_ASK = true, RECRUIT_PUB = true }
+
 function Comm:Register(msgType, handler)
     handlers[msgType] = handlers[msgType] or {}
     table.insert(handlers[msgType], handler)
@@ -267,6 +269,9 @@ function Comm:Receive(text, channel, sender)
     elseif verdict == "older" then
         return
     end
+
+    -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there.
+    if channel == "CHANNEL" and not Comm.PUBLIC[envelope.t] then return end
 
     if ns.debug then ns:Print("In", envelope.t, channel, sender) end
     local list = handlers[envelope.t]

@@ -24,6 +24,26 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("draws the Guild and Permissions settings with officer roles and page access", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("orole", { id = "o1", op = "add", name = "Banker", m = "Gm-Realm" }))
+        assert.is_true(L:Add("page.set", { page = "bank", col = "member", on = 0 }))
+        assert.is_true(L:Add("guild.set", { inactiveDays = 60, mlRemind = 0 }))
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        for _, cat in ipairs({ "guild", "permissions" }) do
+            gm.ns.UI:ShowSettings(cat)
+            world:Advance(1)
+        end
+        assert.is_false(L:PageAllowed("bank", "member"))
+        assert.are.equal(60, L:InactiveDays())
+        assert.are.equal("|cffa39e94", gm.ns.UI.Hex("dim"))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens every tab of the Officers page and the guild log copy", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -101,13 +121,174 @@ describe("UI", function()
             end
             return false
         end
-        for _ = 1, 4 do assert.is_true(press("Next")) end
-        assert.is_true(press("Done"))
+        for _ = 1, 3 do assert.is_true(press("Next")) end
+        assert.is_true(press("Finish"))
         assert.is_not_nil(gm.ns.Ledger:State().guildSetup)
         for _ = 1, 4 do assert.is_true(press("Next")) end
-        assert.is_true(press("Done"))
+        assert.is_true(press("Finish"))
         assert.are.equal("done", gm.ns.char.setup)
         assert.are.same({}, gm.errors)
+    end)
+
+    it("applies the look choices and sends the Discord name with the report", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        ann.ns.char.setup = "done"
+        ann.ns.UI:Toggle("overview")
+        ann.ns.char.look = { theme = "midnight", border = "gold", tex = "rock", cb = true, size = 115, fx = "outline",
+            anim = false }
+        ann.ns.UI:ApplyLook()
+        assert.is_true(ann.ns.UI.Good():find("56b4e9") ~= nil)
+        assert.is_false(ann.ns.UI.Animate())
+        ann.ns.db.discord = "ann#1"
+        ann.ns.Self:Send()
+        world:Advance(5)
+        assert.are.equal("ann#1", gm.ns.Roster:Get("Ann-Realm").discord)
+        ann.ns.UI:LoginSummary()
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("opens the Calendar on all teams with weeks from Monday when the player picked both", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        c.ns.char.calAll, c.ns.char.weekMon = true, true
+        c.ns.UI:Toggle("calendar")
+        world:Advance(1)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("syncs the look with EllesmereUI and gives the own look back when turned off", function()
+        local accent
+        local eui = {
+            GetFontPath = function() return "Interface/AddOns/EllesmereUI/eui.ttf" end,
+            GetFontOutlineFlag = function() return "OUTLINE" end,
+            GetFontUseShadow = function() return true end,
+            GetAccentColor = function() return 0.05, 0.82, 0.62 end,
+            RegAccent = function(o) accent = o.fn end,
+        }
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true,
+            globals = { EllesmereUI = eui } }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        c.ns.UI:Toggle("settings")
+        local UI = c.ns.UI
+        UI.SavedLook().theme = "midnight"
+        UI.SavedLook().bg = 60
+        assert.is_false(UI.Synced())
+        UI.SavedLook().euiSync = true
+        UI:WatchEllesmere()
+        UI:ApplyLook()
+        assert.is_true(UI.Synced())
+        local look = UI.Look()
+        assert.are.equal("ellesmere", look.theme)
+        assert.are.equal(85, look.bg)
+        assert.are.equal("both", look.fx)
+        assert.are.equal("none", look.tex)
+        assert.are.same({ 0.05, 0.82, 0.62 }, UI.Palette().gold)
+        assert.is_function(accent)
+        accent()
+        UI:ShowSettings("appearance")
+        UI.SavedLook().euiSync = nil
+        UI:ApplyLook()
+        assert.are.equal("midnight", UI.Look().theme)
+        assert.are.equal(60, UI.Look().bg)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("changes one raid night's start and length from the Calendar", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local pressed
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.GetText and f:GetText() == "Edit" and f.scripts and f.scripts.OnClick and f:IsShown() then
+                f.scripts.OnClick(f, "LeftButton")
+                pressed = true
+                break
+            end
+        end
+        assert.is_true(pressed)
+        assert.is_true(L:Add("night.change", { id = night.id, to = night.at + 1800, len = 120 }))
+        assert.is_true(L:Add("night.change", { id = night.id, raid = "" }))
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.id == night.id then
+                assert.are.equal(night.at + 1800, ev.at)
+                assert.are.equal(120, ev.len)
+            end
+        end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("opens the loot rules and reads the rule back in plain words", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("loot")
+        local opened
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.GetText and f:GetText() == "Loot rule" and f.scripts and f.scripts.OnClick then
+                f.scripts.OnClick(f, "LeftButton")
+                opened = true
+                break
+            end
+        end
+        assert.is_true(opened)
+        assert.is_true(c.env.GHOSTDialog:GetHeight() > 100)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("opens Recommend Invite and grows it for the professions", function()
+        local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("overview")
+        c.ns.UI:RecommendDialog()
+        local dlg = c.env.GHOSTDialog
+        local short = dlg:GetHeight()
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.frameType == "CheckButton" and f.scripts and f.scripts.OnClick then
+                f:SetChecked(true)
+                f.scripts.OnClick(f, "LeftButton")
+                break
+            end
+        end
+        assert.is_true(dlg:GetHeight() > short)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("lets a player in no guild list themselves and see guilds recruiting", function()
+        local world = helpers.world()
+        local solo = helpers.client({ name = "Solo", noGuild = true, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        solo.ns.db.guildsSeen = { Hostiles = { at = solo.ns.Ledger:Now(), from = "Off-Realm",
+            d = { open = true, nights = "Tue · Thu 8pm" } } }
+        solo.ns.UI:Toggle("overview")
+        world:Advance(1)
+        solo.ns.UI:ListingDialog()
+        for i = #solo.frames, 1, -1 do
+            local f = solo.frames[i]
+            if f.GetText and f:GetText() == "Save" and f.scripts and f.scripts.OnClick then
+                f.scripts.OnClick(f, "LeftButton")
+                break
+            end
+        end
+        world:Advance(5)
+        assert.are.same({}, solo.errors)
     end)
 
     it("opens every Settings category", function()

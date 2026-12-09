@@ -5,8 +5,8 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local ROW_HEIGHT = 18
-local HEADER_HEIGHT = 20
+local ROW_HEIGHT = 22
+local HEADER_HEIGHT = 22
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
@@ -36,19 +36,18 @@ local function teamText(key)
 end
 
 local COLUMNS = {
-    { key = "level", label = "Lvl",         tip = "Character level",        width = 34,  center = true },
-    { key = "class", label = "Class",       tip = "Character class",        width = 46,  center = true },
-    { key = "name",  label = "Name",        tip = "Character name",         width = 132 },
-    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 110 },
+    { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
+    { key = "class", label = "Class",       tip = "Character class",        width = 62 },
+    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 78 },
+    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 70 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
-    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers" },
-    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 76 },
-    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 68 },
-    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 100 },
-    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 44,  center = true },
-    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 40, center = true },
-    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 56,  center = true },
-    { key = "last",  label = "Last online", tip = "Last time online",       width = 84 },
+    { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true },
+    { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
+    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
+    { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 54,  center = true },
+    { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
 do
@@ -114,10 +113,10 @@ local function lastText(m)
     if m.online then return "Online" end
     local s = m.lastOnline
     if not s then return DASH end
-    if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min" end
-    if s < 86400 then return math.floor(s / 3600) .. " h" end
-    if s < 86400 * 60 then return math.floor(s / 86400) .. " d" end
-    return math.floor(s / (86400 * 30)) .. " mo"
+    local function ago(n, unit) return n .. " " .. unit .. (n == 1 and "" or "s") .. " ago" end
+    if s < 3600 then return ago(math.max(1, math.floor(s / 60)), "minute") end
+    if s < 86400 then return ago(math.floor(s / 3600), "hour") end
+    return ago(math.floor(s / 86400), "day")
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -136,9 +135,8 @@ local SORT_VALUE = {
     gear  = function(m) return m.ilvl or -1 end,
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
-    note  = function(m) return (m.note or ""):lower() end,
     team  = function(m) return teamText(m.key):lower() end,
-    zone  = function(m) return m.online and (m.zone or ""):lower() or "~" end,
+    dc    = function(m) return m.discord and m.discord:lower() or "~" end,
     att   = function(m)
         local a, n = ns.Ledger:Attendance(m.key)
         return n > 0 and a / n or -1
@@ -192,11 +190,6 @@ local function rolePicker(owner, m, field)
     UI:Menu(owner, items)
 end
 
--- An officer can hide officer notes on this page, for streaming or sharing the screen.
-local function showOfficerNotes()
-    return not (ns.char and ns.char.hideOfficerNotes)
-end
-
 -- A click adds the column ascending, a second click turns it descending, and a third takes it out. Adding a
 -- column or changing its direction moves it to the front, so the column clicked last always leads.
 local function cycleSort(key)
@@ -214,6 +207,19 @@ local function cycleSort(key)
 end
 
 local query = ""
+-- The toolbar narrows the list to one team, and officers can list only the members gone a month or more.
+local teamFilter
+local inactiveOnly = false
+-- Inactive is offline for the guild's number of days, thirty unless the Guild Master set another.
+local function inactiveAfter()
+    return (ns.Ledger and ns.Ledger:InactiveDays() or 30) * 86400
+end
+
+local function onTeam(m)
+    if not teamFilter then return true end
+    local t = (ns.Ledger:State().teams or {})[teamFilter]
+    return t ~= nil and t.members[m.key] ~= nil
+end
 
 local function matches(m)
     if query == "" then return true end
@@ -228,7 +234,7 @@ end
 -- The page
 ------------------------------------------------------------------------------------------------------------
 
-local page, scrollBox, drawer, countText, emptyText, showCoveredHeaders
+local page, scrollBox, drawer, emptyText, showCoveredHeaders
 local headers = {}
 local selected
 local dirty = true
@@ -245,7 +251,7 @@ local function tooltip(row)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
     if m.note and m.note ~= "" then GameTooltip:AddLine(m.note, 0.8, 0.8, 0.8, true) end
-    if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
+    if m.officerNote and m.officerNote ~= "" then
         GameTooltip:AddLine(m.officerNote, 1, 0.6, 0.2, true)
     end
     GameTooltip:Show()
@@ -445,7 +451,7 @@ local function raidLines(m)
         local mark = (L:Marks(r.id) or {})[m.key]
         if mark then
             shown = shown + 1
-            local text = mark.mark == "absent" and (mark.excused and "Excused" or "|cffff6060Absent|r")
+            local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
                 or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
             lines[#lines + 1] = dateText(r.at) .. " · " .. text
             if shown >= 6 then break end
@@ -526,6 +532,12 @@ local function memberMenu(row)
                 function() UI:PickMain(m.key) end } }
         if main then
             items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
+        end
+        local trial = ns.Ledger:State().trials[m.key]
+        if not trial or trial.st == "approved" or trial.st == "kept" then
+            items[#items + 1] = { "Start trial", function()
+                ns.Ledger:Add("trial", { m = m.key, op = "start" })
+            end }
         end
         items[#items + 1] = { "Guild menu", function() openGameMenu(row) end }
         return UI:Menu(row, items)
@@ -633,11 +645,6 @@ local function setupRow(row)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
 
-    -- The class shows as its icon, the way the game's own roster shows it, with the name in the tooltip.
-    row.classIcon = row:CreateTexture(nil, "ARTWORK")
-    row.classIcon:SetSize(16, 16)
-    row.classIcon:SetTexture("Interface\\WorldStateFrame\\Icons-Classes")
-    row.classIcon:SetPoint("CENTER", row.cells.class, "CENTER", 0, 0)
 end
 
 local function fillRow(row, m)
@@ -647,15 +654,7 @@ local function fillRow(row, m)
     local c = row.cells
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080· Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
-    local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
-    if coords then
-        row.classIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-        row.classIcon:Show()
-        c.class:SetText("")
-    else
-        row.classIcon:Hide()
-        c.class:SetText(className(m.class))
-    end
+    c.class:SetText(className(m.class))
     -- Roles show with the group finder's mark. A member's own row carries an arrow to pick, and officers get the
     -- arrow on any row the mouse is over.
     local roles = UI.RoleOf(m.key) or {}
@@ -664,7 +663,9 @@ local function fillRow(row, m)
         return UI.RoleIcon(role, 12) .. " " .. UI.ROLE_TEXT[role]
     end
     row.roleText = roleText(roles.main, "?")
-    row.offText = roleText(roles.off, #(UI.CLASS_ROLES[m.class or ""] or {}) > 1 and "?" or "N/A")
+    row.offText = roleText(roles.off, "N/A")
+    -- Offline members read fainter, as the design shows them.
+    row:SetAlpha(m.online and 1 or 0.6)
     local mine = m.key == ns:PlayerKey()
     local arrow = mine and ARROW or ""
     c.role:SetText(row.roleText .. arrow)
@@ -672,7 +673,6 @@ local function fillRow(row, m)
     if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
     if roles.off then c.off:SetTextColor(1, 1, 1) else c.off:SetTextColor(0.6, 0.6, 0.6) end
     c.rank:SetText(m.rank or DASH)
-    c.zone:SetText(m.online and (m.zone or DASH) or "")
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
     if m.hasGhost then
@@ -684,22 +684,18 @@ local function fillRow(row, m)
             c.ghost:SetText("Old")
             c.ghost:SetTextColor(1, 0.55, 0.1)
         else
-            c.ghost:SetText("Good")
+            c.ghost:SetText("Yes")
             c.ghost:SetTextColor(0.25, 1, 0.25)
         end
     else
-        c.ghost:SetText("Missing")
-        c.ghost:SetTextColor(1, 0.3, 0.3)
+        c.ghost:SetText("No")
+        c.ghost:SetTextColor(0.6, 0.6, 0.6)
     end
-    local note = m.note or ""
-    if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
-        note = (note ~= "" and (note .. "  ") or "") .. "|cffff9933" .. m.officerNote .. "|r"
-    end
-    c.note:SetText(note)
-    c.note:SetTextColor(0.8, 0.8, 0.8)
     local attended, counted = ns.Ledger:Attendance(m.key)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
     c.team:SetText(teamText(m.key))
+    c.dc:SetText(m.discord and "Linked" or "Not linked")
+    if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.
@@ -813,15 +809,19 @@ refresh = function()
     local list, online = {}, 0
     for _, m in ipairs(members) do
         if m.online then online = online + 1 end
-        if matches(m) and (m.online or not (ns.char and ns.char.hideOffline)) then list[#list + 1] = m end
+        if matches(m) and onTeam(m) and (m.online or not (ns.char and ns.char.hideOffline))
+            and (not inactiveOnly or (not m.online and (m.lastOnline or 0) >= inactiveAfter())) then
+            list[#list + 1] = m
+        end
     end
     table.sort(list, compare)
     for i, m in ipairs(list) do m.rowIndex = i end
 
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
-    countText:SetText(#members .. " members · " .. online .. " online")
+    page.online:SetText(online .. " online")
     emptyText:SetShown(#list == 0)
-    emptyText:SetText(query ~= "" and "No matches" or "No members")
+    emptyText:SetText(inactiveOnly and "No inactive members" or query ~= "" and "No matches" or "No members")
+    if page.recs then page.recs:Refresh() end
     updateHeaders()
 
     -- A member who left while the drawer showed them closes it, and one who changed is shown again.
@@ -838,46 +838,73 @@ end
 local function build(container, toolbar)
     page = container
 
-    UI:CreateSearchBox(page, "Search members", function(text)
+    local search = UI:CreateSearchBox(page, "Search members", function(text)
         query = text
         refresh()
     end)
-    countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    countText:SetPoint("RIGHT", -8, 0)
 
-    -- Hide offline sits beside the count and is remembered for the character.
+    -- Online only and the team pick sit beside the search, as in the design; officers' buttons sit on the right.
     local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
     hide:SetSize(24, 24)
+    hide:SetPoint("LEFT", search, "RIGHT", 10, 0)
     hide:SetChecked(ns.char and ns.char.hideOffline or false)
-    local hideLabel = UI:Text(toolbar, "GameFontNormalSmall", "Hide offline")
-    hideLabel:SetPoint("RIGHT", countText, "LEFT", -16, 0)
-    hide:SetPoint("RIGHT", hideLabel, "LEFT", -2, 0)
+    local hideLabel = UI:Text(toolbar, "GameFontHighlight", "Online only")
+    hideLabel:SetPoint("LEFT", hide, "RIGHT", 2, 0)
     hide:SetScript("OnClick", function(self)
         if ns.char then ns.char.hideOffline = self:GetChecked() and true or nil end
         refresh()
     end)
-
-    -- Only officers see officer notes, so only they get the box that hides them.
-    local hideNotes = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
-    hideNotes:SetSize(24, 24)
-    hideNotes:SetChecked(ns.char and ns.char.hideOfficerNotes or false)
-    local notesLabel = UI:Text(hideNotes, "GameFontNormalSmall", "Hide officer notes")
-    notesLabel:SetPoint("RIGHT", hide, "LEFT", -14, 0)
-    hideNotes:SetPoint("RIGHT", notesLabel, "LEFT", -2, 0)
-    hideNotes:SetScript("OnClick", function(self)
-        if ns.char then ns.char.hideOfficerNotes = self:GetChecked() and true or nil end
+    local teams = UI:Dropdown(toolbar, 140, function()
+        local list = { { false, "All teams" } }
+        local named = {}
+        for id, t in pairs(ns.Ledger:State().teams or {}) do named[#named + 1] = { id, t.name } end
+        table.sort(named, function(a, b) return a[2] < b[2] end)
+        for _, t in ipairs(named) do list[#list + 1] = t end
+        return list
+    end, function(id)
+        teamFilter = id or nil
         refresh()
     end)
-    UI.AddRecommendButton(toolbar, hideNotes)
-    page:HookScript("OnShow", function()
-        hideNotes:SetShown(ns.Roster and ns.Roster.IsOfficer and ns.Roster:IsOfficer() or false)
+    teams:SetPoint("LEFT", hideLabel, "RIGHT", 12, 0)
+    teams:SetValue(false)
+
+    local inactive = UI:Button(toolbar, "Inactive members", 130, function(self)
+        inactiveOnly = not inactiveOnly
+        self:SetText(inactiveOnly and "All members" or "Inactive members")
+        refresh()
     end)
+    inactive:SetPoint("RIGHT", -8, 0)
+    inactive:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Offline " .. (ns.Ledger and ns.Ledger:InactiveDays() or 30) .. " days or more", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    inactive:SetScript("OnLeave", GameTooltip_Hide)
+    local invite = UI:Button(toolbar, "Invite a player", 120, function() UI:InvitePlayer() end)
+    invite:SetPoint("RIGHT", inactive, "LEFT", -6, 0)
+    local recommend = UI.AddRecommendButton(toolbar, inactive)
+    recommend:ClearAllPoints()
+    recommend:SetPoint("RIGHT", -8, 0)
+    page.online = UI:Text(toolbar, "GameFontDisable")
+    local function officerTools()
+        local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
+        inactive:SetShown(officer)
+        invite:SetShown(officer)
+        recommend:SetShown(not officer)
+        page.online:ClearAllPoints()
+        page.online:SetPoint("RIGHT", officer and invite or recommend, "LEFT", -12, 0)
+    end
+    page:HookScript("OnShow", officerTools)
+    officerTools()
 
     local header = buildHeader()
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
     scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 0)
+    page.recs = UI.RosterRecommendations(page, function(height)
+        scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, height > 0 and height + 6 or 0)
+    end)
 
     local barTemplate = UI.HasTemplate("MinimalScrollBar") and "MinimalScrollBar" or "WowTrimScrollBar"
     local bar = CreateFrame("EventFrame", nil, page, barTemplate)

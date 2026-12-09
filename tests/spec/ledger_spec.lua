@@ -147,6 +147,27 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("trials", function()
+        it("starts, extends with a reason, and declines then keeps a trial", function()
+            local day = L.DAY
+            local list = {
+                entry("Ann-Realm", 10, "trial", { m = "New-Realm", op = "start" }),
+                entry("Off-Realm", 11, "trial", { m = "New-Realm", op = "start", sponsor = "Ann-Realm" }),
+                entry("Off-Realm", 12, "trial", { m = "New-Realm", op = "start" }),
+                entry("Off-Realm", 13, "trial", { m = "New-Realm", op = "extend", days = 7 }),
+                entry("Off-Realm", 14, "trial", { m = "New-Realm", op = "extend", days = 7, why = "Missed a week" }),
+                entry("Off-Realm", 15, "trial", { m = "New-Realm", op = "decline", why = "Rarely online" }),
+            }
+            local s = L._replay(list, isOfficer)
+            local t = s.trials["New-Realm"]
+            assert.are.equal("Ann-Realm", t.sponsor)
+            assert.are.equal(11 + 21 * day, t.review)
+            assert.are.equal("declined", t.st)
+            list[#list + 1] = entry("Off-Realm", 16, "trial", { m = "New-Realm", op = "keep" })
+            assert.are.equal("kept", L._replay(list, isOfficer).trials["New-Realm"].st)
+        end)
+    end)
+
     describe("nights and answers", function()
         local day, tuesday
 
@@ -447,6 +468,15 @@ describe("Ledger", function()
             assert.is_not_nil(L._replay(list, isOfficer).runs.e1)
         end)
 
+        it("follows the start window the Guild Master sets", function()
+            local list = night()
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { startWindow = 120 })
+            list[#list + 1] = entry("Lea-Realm", at - 90 * 60, "run.start", { ev = "e1" })
+            assert.is_not_nil(L._replay(list, isOfficer).runs.e1)
+            list[#list - 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { startWindow = 30 })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1)
+        end)
+
         it("marks present, late, bench and absent, and leaves an approved absence out of the score", function()
             local list = night()
             list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
@@ -491,6 +521,71 @@ describe("Ledger", function()
                 leader = "Off-Realm" })
             s = L._replay(list, isOfficer)
             assert.is_nil(s.teams.t3)
+        end)
+
+        it("lets only the Guild Master name, change and remove officer roles", function()
+            local list = {
+                entry("Off-Realm", 10, "orole", { id = "o1", op = "add", name = "Raid lead", m = "Off-Realm" }),
+                entry("Gm-Realm", 11, "orole", { id = "o2", op = "add", name = "Recruiter", m = "Off-Realm" }),
+                entry("Gm-Realm", 12, "orole", { id = "o3", op = "add", name = "Banker" }),
+                entry("Gm-Realm", 13, "orole", { id = "o2", op = "set", name = "Recruiting", m = "Gm-Realm" }),
+                entry("Off-Realm", 14, "orole", { id = "o3", op = "del" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.oroles.o1)
+            assert.are.equal("Recruiting", s.oroles.o2.name)
+            assert.are.equal("Gm-Realm", s.oroles.o2.holder)
+            assert.is_not_nil(s.oroles.o3)
+            list[#list + 1] = entry("Gm-Realm", 15, "orole", { id = "o3", op = "del" })
+            assert.is_nil(L._replay(list, isOfficer).oroles.o3)
+        end)
+
+        it("shows pages by the Guild Master's page access, hiding the Bank from trials by default", function()
+            local list = {
+                entry("Gm-Realm", 10, "team.create", { id = "t1", name = "Core", size = 20, leader = "Lea-Realm" }),
+                entry("Lea-Realm", 11, "team.member", { id = "t1", m = "Ann-Realm", op = "add" }),
+                entry("Off-Realm", 12, "trial", { m = "Tia-Realm", op = "start" }),
+                entry("Gm-Realm", 13, "orole", { id = "o1", op = "add", name = "Banker", m = "Off-Realm" }),
+                entry("Off-Realm", 14, "page.set", { page = "loot", col = "member", on = 0 }),
+                entry("Gm-Realm", 15, "page.set", { page = "loot", col = "member", on = 0 }),
+                entry("Gm-Realm", 16, "page.set", { page = "games", col = "o1", on = 0 }),
+                entry("Gm-Realm", 17, "page.set", { page = "overview", col = "member", on = 0 }),
+                entry("Gm-Realm", 18, "page.set", { page = "games", col = "nobody", on = 0 }),
+            }
+            local s = L._replay(list, isOfficer)
+            local function sees(key, page, officer)
+                local cols, all = L._pageColumns(s, key, officer)
+                if all then return true end
+                for _, c in ipairs(cols) do
+                    if L._pageAllowed(s, page, c) then return true end
+                end
+                return false
+            end
+            assert.is_false(sees("Bob-Realm", "loot"))
+            assert.is_true(sees("Ann-Realm", "loot"))
+            assert.is_true(sees("Lea-Realm", "loot"))
+            assert.is_false(sees("Tia-Realm", "bank"))
+            assert.is_true(sees("Bob-Realm", "bank"))
+            assert.is_false(sees("Off-Realm", "games", true))
+            assert.is_true(sees("Two-Realm", "games", true))
+            assert.is_nil(s.pageAccess.overview)
+            assert.is_nil(s.pageAccess.games.nobody)
+        end)
+
+        it("keeps the guild's settings from the Guild Master only", function()
+            local list = {
+                entry("Off-Realm", 10, "guild.set", { inactiveDays = 60, mlRemind = 0, teamLogs = "team" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.inactiveDays)
+            assert.is_nil(s.mlRemind)
+            list[#list + 1] = entry("Gm-Realm", 11, "guild.set", { inactiveDays = 60, mlRemind = 0,
+                teamLogs = "team" })
+            list[#list + 1] = entry("Gm-Realm", 12, "guild.set", { teamLogs = "nobody", inactiveDays = 3 })
+            s = L._replay(list, isOfficer)
+            assert.are.equal(60, s.inactiveDays)
+            assert.are.equal(0, s.mlRemind)
+            assert.are.equal("team", s.teamLogs)
         end)
     end)
 
