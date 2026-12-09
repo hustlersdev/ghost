@@ -20,6 +20,7 @@ local COLUMNS = {
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
     { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
+    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers", width = 190 },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
 }
@@ -88,13 +89,17 @@ local SORT_VALUE = {
     gear  = function(m) return m.ilvl or -1 end,
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
+    note  = function(m) return (m.note or ""):lower() end,
 }
 
 -- The first entry leads and each later one only breaks the ties left by those before it. The member's key
 -- settles any tie that remains, so the order never shuffles between refreshes.
 local sorts = {}
 
+-- Members online always come before those offline, whatever the sort. Within each, the columns picked lead, and
+-- rank from the top and then name settle the rest, which is the order the roster opens in.
 local function compare(a, b)
+    if a.online ~= b.online then return a.online end
     for _, s in ipairs(sorts) do
         local va, vb = SORT_VALUE[s.key](a), SORT_VALUE[s.key](b)
         if va ~= vb then
@@ -102,7 +107,16 @@ local function compare(a, b)
             return va > vb
         end
     end
+    local ra, rb = a.rankIndex or 99, b.rankIndex or 99
+    if ra ~= rb then return ra < rb end
+    local na, nb = SORT_VALUE.name(a), SORT_VALUE.name(b)
+    if na ~= nb then return na < nb end
     return (a.key or "") < (b.key or "")
+end
+
+-- An officer can hide officer notes on this page, for streaming or sharing the screen.
+local function showOfficerNotes()
+    return not (ns.char and ns.char.hideOfficerNotes)
 end
 
 -- A click adds the column ascending, a second click turns it descending, and a third takes it out. Adding a
@@ -152,6 +166,10 @@ local function tooltip(row)
     GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. className(m.class), 1, 1, 1)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
+    if m.note and m.note ~= "" then GameTooltip:AddLine(m.note, 0.8, 0.8, 0.8, true) end
+    if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
+        GameTooltip:AddLine(m.officerNote, 1, 0.6, 0.2, true)
+    end
     GameTooltip:Show()
 end
 
@@ -364,6 +382,12 @@ local function fillRow(row, m)
         c.ghost:SetText("No")
         c.ghost:SetTextColor(0.6, 0.6, 0.6)
     end
+    local note = m.note or ""
+    if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
+        note = (note ~= "" and (note .. "  ") or "") .. "|cffff9933" .. m.officerNote .. "|r"
+    end
+    c.note:SetText(note)
+    c.note:SetTextColor(0.8, 0.8, 0.8)
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.
@@ -517,6 +541,21 @@ local function build(container, toolbar)
     hide:SetScript("OnClick", function(self)
         if ns.char then ns.char.hideOffline = self:GetChecked() and true or nil end
         refresh()
+    end)
+
+    -- Only officers see officer notes, so only they get the box that hides them.
+    local hideNotes = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    hideNotes:SetSize(24, 24)
+    hideNotes:SetChecked(ns.char and ns.char.hideOfficerNotes or false)
+    local notesLabel = UI:Text(hideNotes, "GameFontNormalSmall", "Hide officer notes")
+    notesLabel:SetPoint("RIGHT", hide, "LEFT", -14, 0)
+    hideNotes:SetPoint("RIGHT", notesLabel, "LEFT", -2, 0)
+    hideNotes:SetScript("OnClick", function(self)
+        if ns.char then ns.char.hideOfficerNotes = self:GetChecked() and true or nil end
+        refresh()
+    end)
+    page:HookScript("OnShow", function()
+        hideNotes:SetShown(ns.Roster and ns.Roster.IsOfficer and ns.Roster:IsOfficer() or false)
     end)
 
     local header = buildHeader()
