@@ -253,7 +253,18 @@ refresh = function()
     page.left:SetShown(inGuild)
     page.right:SetShown(inGuild)
     page.outside:SetShown(not inGuild)
-    if not inGuild then return end
+    if not inGuild then
+        -- A pick-up player sees the run through its roll: the loot master and the rule, and the item while open.
+        local s = ns.Roll and ns.Roll.session
+        if s then
+            page.run:SetText("Loot master · " .. UI.MemberName(s.lm) .. "\nRule · " ..
+                (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "") ..
+                (s.award and "" or ("\nRolling · " .. (s.link or ""))))
+        else
+            page.run:SetText("|cff808080None · a guild's loot rolls show here in its runs|r")
+        end
+        return
+    end
 
     fillTexts()
     -- The message section is as tall as its text, and the information takes the rest of the column.
@@ -317,16 +328,52 @@ local function build(container)
     page.activity = section(page.right, "Recent activity", "overview.activity")
     scrollSection(page.activity)
 
-    -- A player in no guild sees what GHOST does once a guild runs it.
-    page.outside = UI:Text(page, "GameFontHighlight",
-        "No guild · Roster, teams, calendar, loot and more once a guild runs GHOST · Games open to all")
-    page.outside:SetPoint("CENTER")
+    -- A player in no guild sees what GHOST does once a guild runs it, the games, and any guild run they are in.
+    local outside = CreateFrame("Frame", nil, page)
+    outside:SetPoint("TOPLEFT", 6, -6)
+    outside:SetPoint("BOTTOMRIGHT", -6, 6)
+    page.outside = outside
+    local whatBar = UI:SectionBar(outside, "With a guild")
+    whatBar:SetPoint("TOPLEFT")
+    whatBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
+    local what = UI:Text(outside, "GameFontHighlight", table.concat({
+        "Roster · gear · professions · alts",
+        "Teams · raid nights · attendance",
+        "Calendar · events · answers",
+        "Loot history · roll window · +1",
+        "Crafting · requests",
+        "Guild bank · requests",
+        "Layers · swaps",
+    }, "\n"))
+    what:SetPoint("TOPLEFT", whatBar, "BOTTOMLEFT", 10, -10)
+    what:SetJustifyH("LEFT")
+    what:SetSpacing(6)
+    local whatNote = UI:Text(outside, "GameFontDisableSmall", "Once a guild runs GHOST · its members sync in game")
+    whatNote:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -12)
+
+    local gamesBar = UI:SectionBar(outside, "Games")
+    gamesBar:SetPoint("TOPLEFT", outside, "TOP", 6, 0)
+    gamesBar:SetPoint("RIGHT")
+    local gamesText = UI:Text(outside, "GameFontHighlight", "Deathroll · pots · 1v1 · no-risk · open to all")
+    gamesText:SetPoint("TOPLEFT", gamesBar, "BOTTOMLEFT", 10, -10)
+    local gamesButton = UI:Button(outside, "Open Games", 120, function() UI:ShowPage("games") end)
+    gamesButton:SetPoint("TOPLEFT", gamesText, "BOTTOMLEFT", 0, -8)
+
+    local runBar = UI:SectionBar(outside, "Guild run")
+    runBar:SetPoint("TOPLEFT", gamesButton, "BOTTOMLEFT", -10, -20)
+    runBar:SetPoint("RIGHT")
+    page.run = UI:Text(outside, "GameFontHighlight")
+    page.run:SetPoint("TOPLEFT", runBar, "BOTTOMLEFT", 10, -10)
+    page.run:SetPoint("RIGHT", -10, 0)
+    page.run:SetJustifyH("LEFT")
+    page.run:SetSpacing(4)
 
     page:HookScript("OnShow", refresh)
     page:SetScript("OnSizeChanged", function() refresh() end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     ns.RegisterCallback(page, "LOOT_UPDATED", refresh)
+    ns.RegisterCallback(page, "ROLL_CHANGED", refresh)
     ns:On("GUILD_MOTD", function() refresh() end)
     refresh()
 end
