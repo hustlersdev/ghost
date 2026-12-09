@@ -234,7 +234,7 @@ local function settingsDialog(team)
     local tanks, healers, damage = numberBox(team.tanks), numberBox(team.healers), numberBox(team.damage)
     reqPanel:AddRow("Tanks wanted", tanks)
     reqPanel:AddRow("Healers wanted", healers)
-    reqPanel:AddRow("Damage wanted", damage)
+    reqPanel:AddRow("DPS wanted", damage)
     local gear = UI:EditBox(nil, nil, 50, true)
     gear:SetMaxLetters(3)
     gear:SetText(tostring(team.minGear or 0))
@@ -589,7 +589,7 @@ local function fillDetail(state)
     end
     detail.schedule:SetText(#nights > 0 and table.concat(nights, "\n") or "No raid nights")
     local req = {}
-    for _, r in ipairs({ { "Tanks", team.tanks }, { "Healers", team.healers }, { "Damage", team.damage } }) do
+    for _, r in ipairs({ { "Tanks", team.tanks }, { "Healers", team.healers }, { "DPS", team.damage } }) do
         if r[2] and r[2] > 0 then req[#req + 1] = r[1] .. " · " .. r[2] .. " wanted" end
     end
     if team.minGear and team.minGear > 0 then req[#req + 1] = "Gear · " .. team.minGear .. " or more" end

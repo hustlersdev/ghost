@@ -394,6 +394,11 @@ local function setupRow(row)
     hover:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hover:SetBlendMode("ADD")
 
+    -- Every other row is a shade lighter, as in the mockup, so a long line is easy to follow across.
+    row.stripe = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.stripe:SetAllPoints()
+    row.stripe:SetColorTexture(1, 1, 1, 0.05)
+
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.15)
@@ -444,6 +449,7 @@ end
 
 local function fillRow(row, m)
     row.member = m
+    row.stripe:SetShown((m.rowIndex or 0) % 2 == 0)
     local c = row.cells
     c.name:SetText(m.name or m.key)
     c.name:SetTextColor(classColor(m.class))
@@ -600,6 +606,7 @@ refresh = function()
         if matches(m) and (m.online or not (ns.char and ns.char.hideOffline)) then list[#list + 1] = m end
     end
     table.sort(list, compare)
+    for i, m in ipairs(list) do m.rowIndex = i end
 
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     countText:SetText(#members .. " members · " .. online .. " online")

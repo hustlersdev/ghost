@@ -645,7 +645,7 @@ local function fillEvent(ev)
         end
         local parts = {}
         for _, x in ipairs({ { "tank", "tanks", "Tanks" }, { "healer", "healers", "Healers" },
-            { "damage", "damage", "Damage" } }) do
+            { "damage", "damage", "DPS" } }) do
             local want = team[x[2]] or 0
             local text = UI.RoleIcon(x[1], 12) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
             if want > 0 and count[x[1]] < want then text = "|cffff4040" .. text .. "|r" end
