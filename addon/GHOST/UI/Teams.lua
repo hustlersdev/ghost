@@ -94,6 +94,21 @@ local BANNERS = {
 }
 local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
 
+-- Bare colour banners run from a deep shade on the left to a bright one on the right, with no art.
+local COLOUR_BANNERS = {
+    { "crimson", "Crimson", 0.12, 0.02, 0.02, 0.55, 0.08, 0.06 },
+    { "ember", "Ember", 0.14, 0.05, 0.01, 0.62, 0.28, 0.04 },
+    { "gold", "Gold", 0.12, 0.09, 0.02, 0.6, 0.47, 0.12 },
+    { "emerald", "Emerald", 0.02, 0.1, 0.04, 0.1, 0.45, 0.2 },
+    { "teal", "Teal", 0.02, 0.09, 0.1, 0.06, 0.4, 0.42 },
+    { "azure", "Azure", 0.02, 0.05, 0.14, 0.1, 0.3, 0.62 },
+    { "violet", "Violet", 0.07, 0.03, 0.12, 0.36, 0.16, 0.55 },
+    { "rose", "Rose", 0.12, 0.03, 0.07, 0.58, 0.18, 0.36 },
+    { "frost", "Frost", 0.08, 0.1, 0.13, 0.5, 0.6, 0.7 },
+    { "shadow", "Shadow", 0.02, 0.02, 0.03, 0.16, 0.16, 0.2 },
+}
+for _, c in ipairs(COLOUR_BANNERS) do BANNERS[c[2]] = { c[3], c[4], c[5], c[6], c[7], c[8] } end
+
 -- The banner art is the encounter journal's own background for the raid, so GHOST ships none of its own. A raid
 -- whose art the client lacks keeps its colours alone.
 local BANNER_ART = {
@@ -110,6 +125,7 @@ local BANNER_PRESETS = {
     { "auto", "First raid night" }, { "plain", "Plain" }, { "mc", "Molten Core" }, { "ony", "Onyxia's Lair" },
     { "bwl", "Blackwing Lair" }, { "zg", "Zul'Gurub" }, { "aq", "Temple of Ahn'Qiraj" }, { "naxx", "Naxxramas" },
 }
+for _, c in ipairs(COLOUR_BANNERS) do BANNER_PRESETS[#BANNER_PRESETS + 1] = { c[1], c[2] } end
 
 -- An emptied text field is sent as a single space, since the ledger drops empty strings, and the ledger clears
 -- the field when it sees one.
