@@ -1,5 +1,6 @@
--- Every page in the design's table is registered here, in the order its tab appears. The Roster registers itself
--- from its own file, and each page that is still a placeholder shows a short label until its file arrives.
+-- Every page in the design's table is registered here, in the order its tab appears. The Roster, Teams and Calendar
+-- pages register themselves from their own files, and each page that is still a placeholder shows a short label until
+-- its file arrives.
 
 local ADDON, ns = ...
 local UI = ns.UI
@@ -30,15 +31,56 @@ local function settings(page)
     version:SetPoint("TOP", full, "BOTTOM", 0, -6)
     version:SetText("Version " .. tostring(ns.version) .. " · WoW: Forever")
 
-    local soon = page:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    soon:SetPoint("TOP", version, "BOTTOM", 0, -18)
-    soon:SetText("Settings · coming soon")
+    -- Until the Settings categories and the Permissions table exist, the Guild Master picks the officer ranks here:
+    -- every rank from the Guild Master down to the one picked counts as an officer. The choice goes into the
+    -- ledger, so every member's copy agrees on it.
+    local officers = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    officers:SetPoint("TOP", version, "BOTTOM", 0, -24)
+    local pick = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    pick:SetSize(200, 22)
+    pick:SetPoint("TOP", officers, "BOTTOM", 0, -6)
+
+    local function rankNames()
+        local names = {}
+        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+            if m.rankIndex and m.rank then names[m.rankIndex] = m.rank end
+        end
+        return names
+    end
+
+    local function fill()
+        local Ledger = ns.Ledger
+        if not Ledger then return end
+        local limit = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
+        local names, list = rankNames(), {}
+        for i = 0, limit do list[#list + 1] = names[i] or ("Rank " .. (i + 1)) end
+        officers:SetText("Officer ranks · " .. table.concat(list, " · "))
+        local me = ns:PlayerKey()
+        local m = me and ns.Roster and ns.Roster:Get(me)
+        pick:SetShown(m ~= nil and m.rankIndex == 0)
+        pick:SetText("Change officer ranks")
+    end
+
+    pick:SetScript("OnClick", function(self)
+        local names, items = rankNames(), { { "Officers down to", nil, title = true } }
+        local limit = ns.Ledger:State().officerRank or ns.Ledger.DEFAULT_OFFICER_RANK
+        for i = 0, 9 do
+            if names[i] then
+                items[#items + 1] = { names[i], function()
+                    if not ns.Ledger:Add("guild.set", { officerRank = i }) then ns:Print("Guild Master only") end
+                end, checked = limit == i }
+            end
+        end
+        UI:Menu(self, items)
+    end)
+
+    page:HookScript("OnShow", fill)
+    ns.RegisterCallback(page, "LEDGER_UPDATED", fill)
+    fill()
 end
 
 local PAGES = {
     { key = "overview",   label = "Overview",   order = 10, outsideGuild = true },
-    { key = "teams",      label = "Teams",      order = 30 },
-    { key = "calendar",   label = "Calendar",   order = 40 },
     { key = "loot",       label = "Loot",       order = 50 },
     { key = "crafting",   label = "Crafting",   order = 60 },
     { key = "bank",       label = "Bank",       order = 70 },

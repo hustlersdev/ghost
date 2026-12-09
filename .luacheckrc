@@ -32,12 +32,12 @@ local wow_read_globals = {
     "geterrorhandler", "issecretvalue",
 
     -- Time and timers
-    "GetTime", "GetServerTime", "C_Timer",
+    "GetTime", "GetServerTime", "C_Timer", "C_DateAndTime",
 
     -- Frames, templates and the interface
     "CreateFrame", "UIParent", "Minimap", "GameTooltip", "UISpecialFrames", "DEFAULT_CHAT_FRAME",
     "CommunitiesFrame", "C_Club", "GameTooltip_Hide", "GetBindingKey", "GetBindingAction", "ClearOverrideBindings", "SetOverrideBindingClick",
-    "InCombatLockdown", "hooksecurefunc", "ToggleGuildFrame", "ToggleCommunitiesFrame",
+    "InCombatLockdown", "hooksecurefunc", "MenuUtil", "UIDropDownMenu_Initialize", "UIDropDownMenu_CreateInfo", "UIDropDownMenu_AddButton", "ToggleDropDownMenu", "UnitPopup_OpenMenu", "ChatFrame_SendTell", "C_PartyInfo", "CLASS_ICON_TCOORDS", "ToggleGuildFrame", "ToggleCommunitiesFrame",
     "PanelTemplates_TabResize", "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab",
     "SetPortraitToTexture", "GetCursorPosition", "PlaySound", "SOUNDKIT",
     "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView", "CreateDataProvider",

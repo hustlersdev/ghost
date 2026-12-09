@@ -15,11 +15,12 @@ local DASH = "–"
 -- leave, and since every other column is placed from the right edge, a column never moves when a sort changes.
 local COLUMNS = {
     { key = "name",  label = "Name",        tip = "Character name" },
-    { key = "class", label = "Class",       tip = "Character class",        width = 90,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 56,  center = true },
     { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 90 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
     { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
+    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers", width = 190 },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
 }
@@ -88,13 +89,17 @@ local SORT_VALUE = {
     gear  = function(m) return m.ilvl or -1 end,
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
+    note  = function(m) return (m.note or ""):lower() end,
 }
 
 -- The first entry leads and each later one only breaks the ties left by those before it. The member's key
 -- settles any tie that remains, so the order never shuffles between refreshes.
 local sorts = {}
 
+-- Members online always come before those offline, whatever the sort. Within each, the columns picked lead, and
+-- rank from the top and then name settle the rest, which is the order the roster opens in.
 local function compare(a, b)
+    if a.online ~= b.online then return a.online end
     for _, s in ipairs(sorts) do
         local va, vb = SORT_VALUE[s.key](a), SORT_VALUE[s.key](b)
         if va ~= vb then
@@ -102,7 +107,16 @@ local function compare(a, b)
             return va > vb
         end
     end
+    local ra, rb = a.rankIndex or 99, b.rankIndex or 99
+    if ra ~= rb then return ra < rb end
+    local na, nb = SORT_VALUE.name(a), SORT_VALUE.name(b)
+    if na ~= nb then return na < nb end
     return (a.key or "") < (b.key or "")
+end
+
+-- An officer can hide officer notes on this page, for streaming or sharing the screen.
+local function showOfficerNotes()
+    return not (ns.char and ns.char.hideOfficerNotes)
 end
 
 -- A click adds the column ascending, a second click turns it descending, and a third takes it out. Adding a
@@ -152,6 +166,10 @@ local function tooltip(row)
     GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. className(m.class), 1, 1, 1)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
+    if m.note and m.note ~= "" then GameTooltip:AddLine(m.note, 0.8, 0.8, 0.8, true) end
+    if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
+        GameTooltip:AddLine(m.officerNote, 1, 0.6, 0.2, true)
+    end
     GameTooltip:Show()
 end
 
@@ -253,9 +271,47 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- Clicking a member opens the drawer on them, and clicking the same member again closes it.
-local function onRowClick(row)
+-- The game's own guild member menu, the one its guild roster opens on a right click, needs the member's club
+-- record, so the record is looked up by name among the guild's club members. When the client has no such menu
+-- the older guild menu is tried, and failing that a short menu of Whisper and Invite.
+local function clubMember(m)
+    local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
+    if not clubId or not C_Club.GetClubMembers then return nil end
+    for _, id in ipairs(C_Club.GetClubMembers(clubId) or {}) do
+        local info = C_Club.GetMemberInfo(clubId, id)
+        if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+            return info, clubId
+        end
+    end
+end
+
+local function memberMenu(row)
+    local m = row.member
+    local name = m.name or m.key
+    if UnitPopup_OpenMenu then
+        local info, clubId = clubMember(m)
+        if info then
+            local ok = pcall(UnitPopup_OpenMenu, "COMMUNITIES_GUILD_MEMBER", {
+                clubMemberInfo = info, clubInfo = C_Club.GetClubInfo(clubId), clubId = clubId,
+                guid = info.guid, name = info.name, isMobile = info.isRemoteChat, owner = row,
+            })
+            if ok then return end
+        end
+        if pcall(UnitPopup_OpenMenu, "GUILD", { name = name, owner = row }) then return end
+    end
+    UI:Menu(row, {
+        { name, nil, title = true },
+        { "Whisper", function() ChatFrame_SendTell(name) end },
+        { "Invite", function()
+            if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
+        end },
+    })
+end
+
+local function onRowClick(row, button)
     local m = row.member
     if not m then return end
+    if button == "RightButton" then return memberMenu(row) end
     if selected == m.key and drawer:IsOpen() then
         drawer:Close()
         return
@@ -290,7 +346,14 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
+
+    -- The class shows as its icon, the way the game's own roster shows it, with the name in the tooltip.
+    row.classIcon = row:CreateTexture(nil, "ARTWORK")
+    row.classIcon:SetSize(16, 16)
+    row.classIcon:SetTexture("Interface\\WorldStateFrame\\Icons-Classes")
+    row.classIcon:SetPoint("CENTER", row.cells.class, "CENTER", 0, 0)
 end
 
 local function fillRow(row, m)
@@ -298,7 +361,15 @@ local function fillRow(row, m)
     local c = row.cells
     c.name:SetText(m.name or m.key)
     c.name:SetTextColor(classColor(m.class))
-    c.class:SetText(className(m.class))
+    local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
+    if coords then
+        row.classIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+        row.classIcon:Show()
+        c.class:SetText("")
+    else
+        row.classIcon:Hide()
+        c.class:SetText(className(m.class))
+    end
     c.role:SetText("?")
     c.role:SetTextColor(0.6, 0.6, 0.6)
     c.rank:SetText(m.rank or DASH)
@@ -311,6 +382,12 @@ local function fillRow(row, m)
         c.ghost:SetText("No")
         c.ghost:SetTextColor(0.6, 0.6, 0.6)
     end
+    local note = m.note or ""
+    if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
+        note = (note ~= "" and (note .. "  ") or "") .. "|cffff9933" .. m.officerNote .. "|r"
+    end
+    c.note:SetText(note)
+    c.note:SetTextColor(0.8, 0.8, 0.8)
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.
@@ -423,7 +500,7 @@ refresh = function()
     local list, online = {}, 0
     for _, m in ipairs(members) do
         if m.online then online = online + 1 end
-        if matches(m) then list[#list + 1] = m end
+        if matches(m) and (m.online or not (ns.char and ns.char.hideOffline)) then list[#list + 1] = m end
     end
     table.sort(list, compare)
 
@@ -453,6 +530,33 @@ local function build(container, toolbar)
     end)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     countText:SetPoint("RIGHT", -8, 0)
+
+    -- Hide offline sits beside the count and is remembered for the character.
+    local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    hide:SetSize(24, 24)
+    hide:SetChecked(ns.char and ns.char.hideOffline or false)
+    local hideLabel = UI:Text(toolbar, "GameFontNormalSmall", "Hide offline")
+    hideLabel:SetPoint("RIGHT", countText, "LEFT", -16, 0)
+    hide:SetPoint("RIGHT", hideLabel, "LEFT", -2, 0)
+    hide:SetScript("OnClick", function(self)
+        if ns.char then ns.char.hideOffline = self:GetChecked() and true or nil end
+        refresh()
+    end)
+
+    -- Only officers see officer notes, so only they get the box that hides them.
+    local hideNotes = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    hideNotes:SetSize(24, 24)
+    hideNotes:SetChecked(ns.char and ns.char.hideOfficerNotes or false)
+    local notesLabel = UI:Text(hideNotes, "GameFontNormalSmall", "Hide officer notes")
+    notesLabel:SetPoint("RIGHT", hide, "LEFT", -14, 0)
+    hideNotes:SetPoint("RIGHT", notesLabel, "LEFT", -2, 0)
+    hideNotes:SetScript("OnClick", function(self)
+        if ns.char then ns.char.hideOfficerNotes = self:GetChecked() and true or nil end
+        refresh()
+    end)
+    page:HookScript("OnShow", function()
+        hideNotes:SetShown(ns.Roster and ns.Roster.IsOfficer and ns.Roster:IsOfficer() or false)
+    end)
 
     local header = buildHeader()
 

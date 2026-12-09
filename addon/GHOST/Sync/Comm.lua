@@ -17,9 +17,12 @@ Comm.PREFIX = "GHOST"
 -- The queue is capped so that a long fight with a chatty guild cannot grow it without bound. The oldest
 -- message goes first when it is full, since a newer report replaces what an older one said anyway.
 Comm.MAX_QUEUE = 100
+Comm.MAX_RETRIES = 3
+Comm.REFUSED_WAIT = 15
 
 local handlers = {}
 local queue = {}
+local refusedAt
 local encounterActive = false
 local flushTicker
 local playerKey
@@ -72,6 +75,9 @@ Comm._compareProtocol = compareProtocol
 -- chat messaging lockdown.
 function Comm:IsHeld()
     if encounterActive then return true, "encounter" end
+    -- After the game refuses a message, everything waits a while, since the refusal is the surest sign of a
+    -- lockdown the flags have not caught up with.
+    if refusedAt and GetTime() - refusedAt < Comm.REFUSED_WAIT then return true, "refused" end
     if IsEncounterInProgress and IsEncounterInProgress() then return true, "encounter" end
     if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
         local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
@@ -109,17 +115,25 @@ local function transmit(item)
         return false
     end
     if ns.debug then ns:Print("Out", item.envelope.t, item.channel, item.target or "", #text .. " bytes") end
-    local callback
-    if item.onSent or ns.debug then
-        -- AceComm calls back once per part as (its own argument, bytes sent so far, total bytes, whether the game
-        -- took the part), so the caller hears about it only when the last byte has left.
-        callback = function(_, bytesSoFar, total, didSend)
-            if bytesSoFar < total then return end
-            if ns.debug and didSend == false then
-                ns:Print("Refused by the game", item.envelope.t, item.channel, item.target or "")
-            end
-            if item.onSent then item.onSent(didSend ~= false) end
+    -- AceComm calls back once per part as (its own argument, bytes sent so far, total bytes, whether the game took
+    -- the part). The in-game boss test showed the lockdown flag can still read false at the pull, so a message
+    -- accepted just before a fight may reach the game during it and be refused. A refused part marks the whole
+    -- message, which goes back on the queue once its last part is done, up to Comm.MAX_RETRIES times.
+    local refused = false
+    local function callback(_, bytesSoFar, total, didSend)
+        if didSend == false then refused = true end
+        if bytesSoFar < total then return end
+        if refused and (item.tries or 0) < Comm.MAX_RETRIES then
+            item.tries = (item.tries or 0) + 1
+            refusedAt = GetTime()
+            if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
+            if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
+            queue[#queue + 1] = item
+            startTicker()
+            return
         end
+        if ns.debug and refused then ns:Print("Refused by the game", item.envelope.t, item.channel) end
+        if item.onSent then item.onSent(not refused) end
     end
     Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
     return true

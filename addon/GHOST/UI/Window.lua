@@ -95,7 +95,8 @@ function UI:GetCurrentPage()
     return current
 end
 
--- Without a page name the window opens on the start page or closes. With one it opens on that page, and naming
+-- Without a page name the window opens on the page it last showed, or on the start page the first time after a
+-- login or reload, or closes. With one it opens on that page, and naming
 -- the page already in front closes the window, so a key binding per page works as a toggle.
 function UI:Toggle(key)
     if key and not pages[key] then
@@ -106,7 +107,8 @@ function UI:Toggle(key)
         frame:Hide()
         return
     end
-    self:ShowPage(key or (ns.char and ns.char.startPage) or "overview")
+    local last = current and pages[current] and self:IsPageVisible(pages[current]) and current
+    self:ShowPage(key or last or (ns.char and ns.char.startPage) or "overview")
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -241,7 +243,8 @@ local function createFooter()
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     close:SetSize(90, 22)
-    close:SetPoint("BOTTOMRIGHT", -22, 3)
+    -- The button sits in the middle of the footer bar, level with the version text and clear of the resize grip.
+    close:SetPoint("RIGHT", frame, "BOTTOMRIGHT", -26, 14)
     close:SetText(CLOSE or "Close")
     close:SetScript("OnClick", function() frame:Hide() end)
 end
@@ -270,7 +273,7 @@ local function createGuildButton()
     -- placed only a little above the frame sits underneath that border and never shows.
     local level = frame:GetFrameLevel()
     for _, child in ipairs({ frame.NineSlice, frame.CloseButton, frame.TitleContainer }) do
-        if child and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
+        if type(child) == "table" and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
     end
     button:SetFrameLevel(level + 1)
     button:SetScript("OnClick", openGameGuildWindow)
@@ -470,7 +473,7 @@ function UI:CreateSearchBox(page, hint, onChange)
     local box = CreateFrame("EditBox", nil, page.toolbar, "SearchBoxTemplate")
     box:SetSize(230, 20)
     box:SetPoint("LEFT", 8, 0)
-    if box.Instructions then box.Instructions:SetText(hint) end
+    if type(box.Instructions) == "table" then box.Instructions:SetText(hint) end
     box:HookScript("OnTextChanged", function(self)
         onChange(strtrim(self:GetText() or ""):lower())
     end)
