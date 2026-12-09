@@ -1,0 +1,559 @@
+-- The Crafting page finds who in the guild can make something. The recipe table lists everything the guild's
+-- crafters with GHOST reported, with the profession and the crafters, online ones first, and a row of buttons
+-- narrows it to one profession. Clicking a row offers a whisper to an online crafter and a request. Beside the
+-- table, the Craft requests column holds the guild's requests as cards, with the top crafters under them.
+
+local ADDON, ns = ...
+local UI = ns.UI
+
+local ROW_HEIGHT = 20
+local REQUESTS_WIDTH = 330
+local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local MATS = { req = "Requester's Materials", crafter = "Crafter's Materials", talk = "Materials Discussion Needed" }
+local STATUS = { open = "Open", claimed = "Claimed", crafted = "Crafted", received = "Received",
+    cancelled = "Cancelled" }
+local STATUS_COLOR = { open = { 1, 0.82, 0 }, claimed = { 0.4, 0.75, 1 }, crafted = { 0.25, 0.85, 0.25 },
+    received = { 0.6, 0.6, 0.6 }, cancelled = { 0.6, 0.6, 0.6 } }
+
+-- Recipe columns keep fixed widths, so narrowing the list never shifts them.
+local COLUMNS = {
+    { key = "item", label = "Item", left = 6, width = 250 },
+    { key = "prof", label = "Profession", left = 262, width = 110 },
+    { key = "crafters", label = "Crafters", left = 378 },
+}
+
+local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
+local rows, cards, profButtons = {}, {}, {}
+local query, profFilter, requestFilter = "", nil, "moving"
+local confirmCancel
+local refresh
+
+local function Ledger() return ns.Ledger end
+local function me() return ns:PlayerKey() end
+
+-- ThingInfo gives the name, colour and icon of what a recipe makes: an item, or an enchant's spell.
+local function thingInfo(id)
+    if id > 0 then
+        local name, link, quality, _, _, _, _, _, _, icon = GetItemInfo(id)
+        local r, g, b = 1, 1, 1
+        if quality and GetItemQualityColor then r, g, b = GetItemQualityColor(quality) end
+        return name or ("Item " .. id), r, g, b, icon or (GetItemIcon and GetItemIcon(id)) or QUESTION, link
+    end
+    local name, icon
+    if C_Spell and C_Spell.GetSpellInfo then
+        local info = C_Spell.GetSpellInfo(-id)
+        if info then name, icon = info.name, info.iconID end
+    elseif GetSpellInfo then
+        local n, _, ic = GetSpellInfo(-id)
+        name, icon = n, ic
+    end
+    return name or ("Spell " .. -id), 1, 1, 1, icon or QUESTION, nil
+end
+
+local function online(key)
+    local m = ns.Roster and ns.Roster:Get(key)
+    return m and m.online
+end
+
+local function sortedCrafters(keys)
+    local out = {}
+    for _, k in ipairs(keys) do out[#out + 1] = k end
+    table.sort(out, function(a, b)
+        local x, y = online(a) and 1 or 0, online(b) and 1 or 0
+        if x ~= y then return x > y end
+        return UI.MemberName(a) < UI.MemberName(b)
+    end)
+    return out
+end
+
+local function dateText(at)
+    local _, m, d = Ledger()._civil(math.floor(at / Ledger().DAY))
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The request form
+------------------------------------------------------------------------------------------------------------
+
+local function requestDialog(preset)
+    local WIDTH = 440
+    local dlg = UI:Dialog("New craft request", WIDTH, 260)
+    local form = UI:Panel(dlg.body, "Request", WIDTH - 28)
+    form:SetPoint("TOPLEFT")
+    local picked = preset
+    local mats
+    local post
+    local _, byId = ns.Crafting:Index()
+
+    -- The item is typed or shift-clicked into the box, and picked from the guild's known recipes that match.
+    local box = UI:EditBox(nil, nil, 200)
+    box:SetMaxLetters(64)
+    local pick = UI:Dropdown(nil, 200, function()
+        local text = strtrim(box:GetText() or ""):lower()
+        local out = {}
+        for id in pairs(byId) do
+            local name = thingInfo(id)
+            if text == "" or name:lower():find(text, 1, true) then out[#out + 1] = { id, name } end
+        end
+        table.sort(out, function(x, y) return x[2] < y[2] end)
+        while #out > 30 do table.remove(out) end
+        if #out == 0 then out[1] = { 0, "No known recipe matches" } end
+        return out
+    end, function(v)
+        if v ~= 0 then picked = v end
+        post()
+    end)
+    pick.text:SetText("Pick a recipe")
+    box.ghostTarget = true
+    box:SetScript("OnTextChanged", function() pick.text:SetText("Pick a recipe") end)
+    form:AddRow("Item", box, "Type a name or shift-click a link")
+    form:AddRow("Recipe", pick)
+    local who = UI:Text(form, "GameFontHighlightSmall", "")
+    who:SetWidth(240)
+    who:SetWordWrap(true)
+    form:AddRow("Known by", who)
+
+    local matsPick = UI:Dropdown(nil, 240, function()
+        return { { "req", MATS.req }, { "crafter", MATS.crafter }, { "talk", MATS.talk } }
+    end, function(v)
+        mats = v
+        post()
+    end)
+    matsPick.text:SetText("|cff808080Materials Provided by...|r")
+    form:AddRow("", matsPick)
+    local note = UI:EditBox(nil, nil, 240)
+    note:SetMaxLetters(120)
+    form:AddRow("Note", note, "A tip or how many")
+    dlg:SetHeight(34 + form:GetHeight() + 56)
+
+    local postButton = UI:DialogButton(dlg, "Post", function()
+        local entry = picked and byId[picked]
+        if not entry or not mats then return end
+        local name = thingInfo(picked)
+        local text = strtrim(note:GetText() or "")
+        if Ledger():Add("craft.add", { id = Ledger():NewId("c"), item = picked, name = name, prof = entry.prof,
+            mats = mats, note = text ~= "" and text or nil }) then
+            UI:CloseDialog()
+        end
+    end)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    post = function()
+        local entry = picked and byId[picked]
+        if entry then
+            local name, r, g, b = thingInfo(picked)
+            pick.text:SetText(name)
+            pick.text:SetTextColor(r, g, b)
+            local names = {}
+            for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = UI.MemberName(k) end
+            who:SetText(entry.prof .. " · " .. table.concat(names, ", "))
+        end
+        postButton:SetEnabled(entry ~= nil and mats ~= nil)
+    end
+    post()
+end
+
+-- A shift-clicked link goes into whichever GHOST box has the focus, as the game's own search boxes take it.
+if hooksecurefunc and ChatEdit_InsertLink then
+    hooksecurefunc("ChatEdit_InsertLink", function(link)
+        local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+        if not focus or not focus.ghostTarget or type(link) ~= "string" then return end
+        local name = link:match("%[(.-)%]")
+        if name then focus:SetText(name) end
+    end)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Recipe rows
+------------------------------------------------------------------------------------------------------------
+
+local function row(i)
+    if rows[i] then return rows[i] end
+    local r = CreateFrame("Button", nil, list)
+    r:SetHeight(ROW_HEIGHT)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
+    r:SetPoint("RIGHT")
+    r.stripe = r:CreateTexture(nil, "BACKGROUND")
+    r.stripe:SetAllPoints()
+    r.stripe:SetColorTexture(1, 1, 1, 0.05)
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture(HOVER)
+    hl:SetBlendMode("ADD")
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(16, 16)
+    r.icon:SetPoint("LEFT", COLUMNS[1].left, 0)
+    r.cells = {}
+    for _, col in ipairs(COLUMNS) do
+        local fs = UI:Text(r, "GameFontHighlight")
+        fs:SetWordWrap(false)
+        fs:SetJustifyH("LEFT")
+        fs:SetPoint("LEFT", col.left + (col.key == "item" and 20 or 0), 0)
+        if col.width then fs:SetWidth(col.width - (col.key == "item" and 22 or 4)) else fs:SetPoint("RIGHT", -6, 0) end
+        r.cells[col.key] = fs
+    end
+    r:SetScript("OnEnter", function(self)
+        if not self.entry then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local id = self.entry.id
+        if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    r:SetScript("OnClick", function(self)
+        local entry = self.entry
+        if not entry then return end
+        local items = { { (thingInfo(entry.id)), nil, title = true } }
+        for _, key in ipairs(sortedCrafters(entry.crafters)) do
+            if online(key) and key ~= me() then
+                items[#items + 1] = { "Whisper " .. UI.MemberName(key), function()
+                    if ChatFrame_SendTell then ChatFrame_SendTell(UI.MemberName(key)) end
+                end }
+            end
+        end
+        items[#items + 1] = { "Request", function() requestDialog(entry.id) end }
+        UI:Menu(self, items)
+    end)
+    rows[i] = r
+    return r
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Request cards
+------------------------------------------------------------------------------------------------------------
+
+local CARD_LINES = { "Status", "Asked by", "Crafter", "Materials", "Note" }
+
+local function card(i)
+    if cards[i] then return cards[i] end
+    local c = CreateFrame("Frame", nil, reqScroll.content)
+    c:SetWidth(REQUESTS_WIDTH - 30)
+    local bg = c:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.35)
+    local head = CreateFrame("Button", nil, c)
+    head:SetHeight(20)
+    head:SetPoint("TOPLEFT")
+    head:SetPoint("TOPRIGHT")
+    local headBg = head:CreateTexture(nil, "BACKGROUND")
+    headBg:SetAllPoints()
+    UI.Gradient(headBg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    c.number = UI:Text(head, "GameFontNormalSmall")
+    c.number:SetPoint("LEFT", 6, 0)
+    c.item = UI:Text(head, "GameFontHighlightSmall")
+    c.item:SetPoint("LEFT", c.number, "RIGHT", 6, 0)
+    c.item:SetPoint("RIGHT", -6, 0)
+    c.item:SetWordWrap(false)
+    head:SetScript("OnEnter", function(self)
+        local id = c.craft and c.craft.item
+        if not id then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
+        GameTooltip:Show()
+    end)
+    head:SetScript("OnLeave", GameTooltip_Hide)
+    c.lines = {}
+    local above = head
+    for _, label in ipairs(CARD_LINES) do
+        local l = UI:Text(c, "GameFontDisableSmall", label)
+        l:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == head and 6 or 0, -3)
+        l:SetWidth(68)
+        local v = UI:Text(c, "GameFontHighlightSmall")
+        v:SetPoint("LEFT", l, "RIGHT", 4, 0)
+        v:SetPoint("RIGHT", c, "RIGHT", -6, 0)
+        v:SetWordWrap(false)
+        c.lines[label] = v
+        above = l
+    end
+    c.buttons = {}
+    for j = 1, 2 do
+        local b = UI:Button(c, "", 80)
+        b:SetHeight(20)
+        if j == 1 then b:SetPoint("BOTTOMRIGHT", -6, 6) else b:SetPoint("RIGHT", c.buttons[1], "LEFT", -4, 0) end
+        c.buttons[j] = b
+    end
+    c:SetHeight(20 + #CARD_LINES * 15 + 34)
+    cards[i] = c
+    return c
+end
+
+local function step(c, op)
+    if op == "cancel" and confirmCancel ~= c.id then
+        confirmCancel = c.id
+        return refresh()
+    end
+    confirmCancel = nil
+    if not Ledger():Add("craft.step", { id = c.id, op = op }) then ns:Print("Not allowed") end
+end
+
+-- Actions gives the buttons a card shows the player, right to left.
+local function actions(c)
+    local out = {}
+    local mine, claimed = c.by == me(), c.crafter == me()
+    if c.status == "open" and not mine and ns.Crafting:CanCraft(me(), c.item) then
+        out[#out + 1] = { "Claim", "claim" }
+    end
+    if c.status == "claimed" and claimed then
+        out[#out + 1] = { "Crafted", "done" }
+        out[#out + 1] = { "Drop", "drop" }
+    end
+    if c.status == "crafted" and mine then out[#out + 1] = { "Received", "got" } end
+    if (c.status == "open" or c.status == "claimed") and mine and #out < 2 then
+        out[#out + 1] = { confirmCancel == c.id and "Confirm" or "Cancel", "cancel" }
+    end
+    return out
+end
+
+local function wanted(c)
+    if requestFilter == "moving" then return c.status == "open" or c.status == "claimed" or c.status == "crafted" end
+    if requestFilter == "mine" then return c.by == me() or c.crafter == me() end
+    if requestFilter == "can" then return c.status == "open" and ns.Crafting:CanCraft(me(), c.item) end
+    if requestFilter == "done" then return c.status == "received" end
+    return true
+end
+
+local function fillRequests(byId)
+    local shown = {}
+    for _, c in ipairs(Ledger():Crafts()) do
+        if wanted(c) then shown[#shown + 1] = c end
+    end
+    local y = 0
+    for i, c in ipairs(shown) do
+        local f = card(i)
+        f.craft, f.id = c, c.id
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", 0, -y)
+        y = y + f:GetHeight() + 6
+        f.number:SetText("#" .. c.n)
+        local name, r, g, b = thingInfo(c.item)
+        f.item:SetText(c.name or name)
+        f.item:SetTextColor(r, g, b)
+        local col = STATUS_COLOR[c.status] or { 1, 1, 1 }
+        f.lines.Status:SetText(STATUS[c.status] or c.status)
+        f.lines.Status:SetTextColor(col[1], col[2], col[3])
+        f.lines["Asked by"]:SetText(UI.MemberName(c.by) .. " · " .. dateText(c.at))
+        if c.crafter then
+            f.lines.Crafter:SetText(UI.MemberName(c.crafter))
+            f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
+        else
+            local entry = byId[c.item]
+            local n = entry and #entry.crafters or 0
+            f.lines.Crafter:SetText(n .. (n == 1 and " member can craft" or " members can craft"))
+            f.lines.Crafter:SetTextColor(0.7, 0.7, 0.7)
+        end
+        f.lines.Materials:SetText(MATS[c.mats] or "")
+        f.lines.Note:SetText(c.note or "–")
+        local acts = actions(c)
+        for j, button in ipairs(f.buttons) do
+            local a = acts[j]
+            button:SetShown(a ~= nil)
+            if a then
+                button:SetText(a[1])
+                button:SetScript("OnClick", function() step(c, a[2]) end)
+            end
+        end
+        f:Show()
+    end
+    for i = #shown + 1, #cards do cards[i]:Hide() end
+    reqScroll.none:SetShown(#shown == 0)
+    reqScroll:Fit(y)
+
+    local points, top = Ledger():CraftPoints(), {}
+    for key, n in pairs(points) do top[#top + 1] = { key, n } end
+    table.sort(top, function(x, y2)
+        if x[2] ~= y2[2] then return x[2] > y2[2] end
+        return x[1] < y2[1]
+    end)
+    local lines = {}
+    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.MemberName(top[i][1]) .. " · " .. top[i][2] end
+    topText:SetText(#lines > 0 and table.concat(lines, "\n") or "No crafts confirmed yet")
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Building and refreshing
+------------------------------------------------------------------------------------------------------------
+
+local function fillProfessions(index)
+    local profs, seen = {}, {}
+    for _, entry in ipairs(index) do
+        if not seen[entry.prof] then
+            seen[entry.prof] = true
+            profs[#profs + 1] = entry.prof
+        end
+    end
+    table.sort(profs)
+    table.insert(profs, 1, false)
+    local x = 0
+    for i, prof in ipairs(profs) do
+        local b = profButtons[i]
+        if not b then
+            b = UI:Button(profBar, "", 80)
+            b:SetHeight(20)
+            profButtons[i] = b
+        end
+        b:SetText(prof or "All")
+        b:SetWidth(math.max(50, (b:GetFontString() and b:GetFontString():GetStringWidth() or 40) + 20))
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", x, 0)
+        x = x + b:GetWidth() + 2
+        b:SetScript("OnClick", function()
+            profFilter = prof or nil
+            refresh()
+        end)
+        local on = (prof or nil) == profFilter
+        local fs = b:GetFontString()
+        if fs then if on then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.75, 0.75, 0.75) end end
+        b:Show()
+    end
+    for i = #profs + 1, #profButtons do profButtons[i]:Hide() end
+end
+
+refresh = function()
+    if not page or not page:IsVisible() then return end
+    local index, byId, without = ns.Crafting:Index()
+    fillProfessions(index)
+    local shown = {}
+    for _, entry in ipairs(index) do
+        if not profFilter or entry.prof == profFilter then
+            local name = thingInfo(entry.id)
+            local hay = name:lower()
+            if query ~= "" then
+                for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
+            end
+            if query == "" or hay:find(query, 1, true) then
+                entry.name = name
+                shown[#shown + 1] = entry
+            end
+        end
+    end
+    table.sort(shown, function(x, y)
+        if x.name ~= y.name then return x.name < y.name end
+        return x.id < y.id
+    end)
+    for i, entry in ipairs(shown) do
+        local r = row(i)
+        r.entry = entry
+        local name, cr, cg, cb, icon = thingInfo(entry.id)
+        r.icon:SetTexture(icon)
+        r.cells.item:SetText(name)
+        r.cells.item:SetTextColor(cr, cg, cb)
+        r.cells.prof:SetText(entry.prof)
+        local names, on = {}, 0
+        for _, k in ipairs(sortedCrafters(entry.crafters)) do
+            if online(k) then
+                on = on + 1
+                names[#names + 1] = "|cff40d040" .. UI.MemberName(k) .. "|r"
+            else
+                names[#names + 1] = "|cff999999" .. UI.MemberName(k) .. "|r"
+            end
+        end
+        r.cells.crafters:SetText(table.concat(names, ", "))
+        r.stripe:SetShown(i % 2 == 0)
+        r:Show()
+    end
+    for i = #shown + 1, #rows do rows[i]:Hide() end
+    scroll:Fit(#shown * ROW_HEIGHT)
+    scroll.none:SetShown(#shown == 0)
+    scroll.none:SetText(#index == 0
+        and "No recipes shared yet · a crafter's recipes arrive once they open the profession" or "No matches")
+    headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
+    withoutText:SetText(#without > 0 and (#without .. " without GHOST") or "")
+    withoutText.names = without
+    fillRequests(byId)
+end
+
+local function build(container)
+    page = container
+    local search = UI:CreateSearchBox(page, "Search items and crafters", function(text)
+        query = text
+        refresh()
+    end)
+    search.ghostTarget = true
+    profBar = CreateFrame("Frame", nil, page.toolbar)
+    profBar:SetHeight(20)
+    profBar:SetPoint("LEFT", search, "RIGHT", 12, 0)
+    profBar:SetPoint("RIGHT", -140, 0)
+    withoutText = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    withoutText:SetPoint("RIGHT", -10, 0)
+    local tip = CreateFrame("Frame", nil, page.toolbar)
+    tip:SetAllPoints(withoutText)
+    tip:SetScript("OnEnter", function(self)
+        local names = withoutText.names or {}
+        if #names == 0 then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Members without GHOST share no recipes")
+        local shown = {}
+        for i = 1, math.min(20, #names) do shown[i] = UI.MemberName(names[i]) end
+        GameTooltip:AddLine(table.concat(shown, ", ") .. (#names > 20 and " and more" or ""), 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    tip:SetScript("OnLeave", GameTooltip_Hide)
+
+    -- The Craft requests column on the right.
+    local side = CreateFrame("Frame", nil, page)
+    side:SetPoint("TOPRIGHT", -4, -4)
+    side:SetPoint("BOTTOMRIGHT", -4, 4)
+    side:SetWidth(REQUESTS_WIDTH)
+    local sideBg = side:CreateTexture(nil, "BACKGROUND")
+    sideBg:SetAllPoints()
+    sideBg:SetColorTexture(0, 0, 0, 0.3)
+    local reqBar = UI:SectionBar(side, "Craft requests")
+    reqBar:SetPoint("TOPLEFT")
+    reqBar:SetPoint("TOPRIGHT")
+    local newButton = UI:Button(reqBar, "New request", 100, function() requestDialog(nil) end)
+    newButton:SetHeight(18)
+    newButton:SetPoint("RIGHT", -3, 0)
+    reqFilter = UI:Dropdown(side, REQUESTS_WIDTH - 12, function()
+        return { { "moving", "Still moving" }, { "mine", "Mine" }, { "can", "Can craft now" },
+            { "done", "Completed" } }
+    end, function(v)
+        requestFilter = v
+        refresh()
+    end)
+    reqFilter:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 6, -6)
+    reqFilter:SetValue(requestFilter)
+
+    local topBar = UI:SectionBar(side, "Top crafters")
+    topBar:SetPoint("BOTTOMLEFT", 0, 96)
+    topBar:SetPoint("RIGHT")
+    topText = UI:Text(side, "GameFontHighlightSmall")
+    topText:SetPoint("TOPLEFT", topBar, "BOTTOMLEFT", 8, -6)
+    topText:SetJustifyH("LEFT")
+    topText:SetSpacing(2)
+
+    reqScroll = UI:Scroll(side, REQUESTS_WIDTH - 30)
+    reqScroll:SetPoint("TOPLEFT", reqFilter, "BOTTOMLEFT", -2, -8)
+    reqScroll:SetPoint("BOTTOMRIGHT", topBar, "TOPRIGHT", -24, 8)
+    reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
+    reqScroll.none:SetPoint("TOPLEFT", 4, -2)
+
+    -- The recipe table fills the rest.
+    local head = CreateFrame("Frame", nil, page)
+    head:SetHeight(20)
+    head:SetPoint("TOPLEFT", 4, -4)
+    head:SetPoint("RIGHT", side, "LEFT", -8, 0)
+    local headBg = head:CreateTexture(nil, "BACKGROUND")
+    headBg:SetAllPoints()
+    headBg:SetColorTexture(1, 1, 1, 0.06)
+    for _, col in ipairs(COLUMNS) do
+        local fs = UI:Text(head, "GameFontNormal", col.label)
+        fs:SetPoint("LEFT", col.left + (col.key == "item" and 20 or 0), 0)
+    end
+    headerCount = UI:Text(head, "GameFontDisableSmall")
+    headerCount:SetPoint("RIGHT", -24, 0)
+    scroll = UI:Scroll(page, 400)
+    scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+    scroll:SetPoint("BOTTOMRIGHT", side, "BOTTOMLEFT", -30, 0)
+    scroll:SetScript("OnSizeChanged", function(_, w) scroll.content:SetWidth(w) end)
+    list = scroll.content
+    scroll.none = UI:Text(list, "GameFontDisable", "")
+    scroll.none:SetPoint("TOPLEFT", 8, -6)
+
+    page:HookScript("OnShow", refresh)
+    ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
+    ns.RegisterCallback(page, "RECIPES_CHANGED", refresh)
+    refresh()
+end
+
+UI:RegisterPage({ key = "crafting", label = "Crafting", order = 60, build = build })

@@ -62,6 +62,17 @@ function Self._assemble(raw)
         for slot, link in pairs(raw.gear) do gear[slot] = link end
         report.gear = gear
     end
+    -- Recipes go by profession as the ids of what each one makes: an item id, or a negative spell id for an
+    -- enchant, which makes no item.
+    if type(raw.recipes) == "table" and next(raw.recipes) then
+        local rec = {}
+        for prof, ids in pairs(raw.recipes) do
+            local list = {}
+            for i, id in ipairs(ids) do list[i] = id end
+            rec[prof] = list
+        end
+        report.rec = rec
+    end
     if raw.mainKey and raw.mainKey ~= raw.key then report.main = raw.mainKey end
     if raw.alts and #raw.alts > 0 then report.alts = raw.alts end
     return report
@@ -195,6 +206,7 @@ function Self:Build()
         version = ns.version,
         mainKey = mainKey,
         alts = alts,
+        recipes = ns.char and ns.char.recipes,
         time = now(),
     })
 end

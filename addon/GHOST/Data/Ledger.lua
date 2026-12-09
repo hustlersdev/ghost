@@ -191,6 +191,9 @@ local FIELDS = {
         spec = { str, 8 }, n = { int, 0, 80 } },
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
+    ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
+        name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 } },
+    ["craft.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true } },
 }
 
 local function isKey(value)
@@ -250,7 +253,8 @@ end
 -- entries by author then id.
 local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
-        runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 } }
+        runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
+        crafts = {}, craftCount = 0 }
 end
 
 local function teamRole(state, teamId, key)
@@ -582,6 +586,52 @@ APPLY["loot.edit"] = function(state, e, isOfficer)
     item.edits[#item.edits + 1] = { from = item.to, to = e.d.to, why = e.d.why, by = e.a, at = e.t }
     item.to = e.d.to
     logLine(state, e, item.team, "Award changed")
+    return true
+end
+
+-- A craft request moves from open to claimed, crafted and received. The requester posts and cancels it until it is
+-- crafted, a crafter claims it and drops it back, the crafter who claimed it marks it crafted, and only the
+-- requester's Received completes it, so a crafter cannot score their own work.
+Ledger.CRAFT_MATS = { req = true, crafter = true, talk = true }
+
+APPLY["craft.add"] = function(state, e)
+    local d = e.d
+    if state.crafts[d.id] or not Ledger.CRAFT_MATS[d.mats] or d.item == 0 then return false end
+    state.craftCount = state.craftCount + 1
+    state.crafts[d.id] = { id = d.id, n = 100 + state.craftCount, item = d.item, name = d.name, prof = d.prof,
+        mats = d.mats, note = d.note, by = e.a, at = e.t, status = "open" }
+    logLine(state, e, nil, "Craft requested")
+    return true
+end
+
+local CRAFT_STEPS = {
+    claim = { from = "open", to = "claimed", text = "Craft claimed" },
+    drop = { from = "claimed", to = "open", text = "Craft dropped", crafter = true },
+    done = { from = "claimed", to = "crafted", text = "Crafted", crafter = true },
+    got = { from = "crafted", to = "received", text = "Craft received", requester = true },
+    cancel = { text = "Craft cancelled", requester = true },
+}
+
+APPLY["craft.step"] = function(state, e)
+    local c = state.crafts[e.d.id]
+    local step = CRAFT_STEPS[e.d.op]
+    if not c or not step then return false end
+    if step.requester and c.by ~= e.a then return false end
+    if step.crafter and c.crafter ~= e.a then return false end
+    if e.d.op == "cancel" then
+        if c.status ~= "open" and c.status ~= "claimed" then return false end
+    elseif c.status ~= step.from then
+        return false
+    end
+    if e.d.op == "claim" then
+        if c.by == e.a then return false end
+        c.crafter = e.a
+    elseif e.d.op == "drop" then
+        c.crafter = nil
+    end
+    c.status = e.d.op == "cancel" and "cancelled" or step.to
+    c.changed = e.t
+    logLine(state, e, nil, step.text)
     return true
 end
 
@@ -1040,6 +1090,22 @@ function Ledger:Loot()
         if x.at ~= y.at then return x.at > y.at end
         return x.id > y.id
     end)
+    return out
+end
+
+-- Crafts gives the craft requests newest first, and CraftPoints the confirmed crafts of each crafter.
+function Ledger:Crafts()
+    local out = {}
+    for _, c in pairs(self:State().crafts) do out[#out + 1] = c end
+    table.sort(out, function(x, y) return x.n > y.n end)
+    return out
+end
+
+function Ledger:CraftPoints()
+    local out = {}
+    for _, c in pairs(self:State().crafts) do
+        if c.status == "received" and c.crafter then out[c.crafter] = (out[c.crafter] or 0) + 1 end
+    end
     return out
 end
 

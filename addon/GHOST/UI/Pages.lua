@@ -17,7 +17,6 @@ local function settings(page, toolbar)
 end
 
 local PAGES = {
-    { key = "crafting",   label = "Crafting",   order = 60 },
     { key = "bank",       label = "Bank",       order = 70 },
     { key = "scratchpad", label = "Scratchpad", order = 80 },
     { key = "layers",     label = "Layers",     order = 90 },

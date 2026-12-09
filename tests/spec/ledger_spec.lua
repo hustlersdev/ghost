@@ -336,6 +336,32 @@ describe("Ledger", function()
         assert.is_nil(L._replay(list, isOfficer).teams.t1.classes)
     end)
 
+    it("moves a craft request from open to received and scores the crafter", function()
+        local list = {
+            entry("Ann-Realm", 100, "craft.add", { id = "c1", item = 7076, prof = "Alchemy", mats = "req" }),
+            entry("Ann-Realm", 101, "craft.step", { id = "c1", op = "claim" }),
+            entry("Bob-Realm", 102, "craft.step", { id = "c1", op = "claim" }),
+            entry("Ann-Realm", 103, "craft.step", { id = "c1", op = "done" }),
+            entry("Bob-Realm", 104, "craft.step", { id = "c1", op = "done" }),
+            entry("Bob-Realm", 105, "craft.step", { id = "c1", op = "got" }),
+            entry("Ann-Realm", 106, "craft.step", { id = "c1", op = "got" }),
+        }
+        local c = L._replay(list, isOfficer).crafts.c1
+        assert.are.same({ "received", "Bob-Realm", 101 }, { c.status, c.crafter, c.n })
+    end)
+
+    it("lets only the requester cancel a craft request, and only before it is crafted", function()
+        local list = {
+            entry("Ann-Realm", 100, "craft.add", { id = "c1", item = 7076, mats = "talk" }),
+            entry("Bob-Realm", 101, "craft.step", { id = "c1", op = "cancel" }),
+        }
+        assert.are.equal("open", L._replay(list, isOfficer).crafts.c1.status)
+        list[#list + 1] = entry("Ann-Realm", 102, "craft.step", { id = "c1", op = "cancel" })
+        assert.are.equal("cancelled", L._replay(list, isOfficer).crafts.c1.status)
+        list = { entry("Ann-Realm", 100, "craft.add", { id = "c2", item = 7076, mats = "nope" }) }
+        assert.is_nil(L._replay(list, isOfficer).crafts.c2)
+    end)
+
     describe("attendance", function()
         local DAY = 86400
         local at = 20000 * DAY + 20 * 3600

@@ -26,3 +26,12 @@ describe("Loot", function()
         assert.is_nil(Loot._itemOf("no link"))
     end)
 end)
+
+describe("Crafting", function()
+    it("reads what a recipe makes from its link", function()
+        local Crafting = helpers.client({ login = false }):Load().ns.Crafting
+        assert.are.equal(7076, Crafting._idOf("|cff1eff00|Hitem:7076::::|h[Essence of Earth]|h|r"))
+        assert.are.equal(-20034, Crafting._idOf("|cffffffff|Henchant:20034|h[Enchant Weapon - Crusader]|h|r"))
+        assert.is_nil(Crafting._idOf("plain text"))
+    end)
+end)
