@@ -13,15 +13,38 @@ local DASH = "–"
 -- The columns follow the game's own guild roster, Level, Class, Name, Zone, Rank and Note, with GHOST's own columns
 -- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
 -- edge and those after it from the right, so no column moves when a sort changes.
+-- TeamText names the raid teams a member is on, worked out once per ledger state.
+local teamCache = setmetatable({}, { __mode = "k" })
+local function teamText(key)
+    local st = ns.Ledger:State()
+    local held = teamCache[st]
+    if not held then
+        held = {}
+        for _, t in pairs(st.teams or {}) do
+            for k in pairs(t.members) do
+                held[k] = held[k] or {}
+                table.insert(held[k], t.name)
+            end
+        end
+        for k, names in pairs(held) do
+            table.sort(names)
+            held[k] = table.concat(names, ", ")
+        end
+        teamCache[st] = held
+    end
+    return held[key] or ""
+end
+
 local COLUMNS = {
     { key = "level", label = "Lvl",         tip = "Character level",        width = 34,  center = true },
     { key = "class", label = "Class",       tip = "Character class",        width = 46,  center = true },
-    { key = "name",  label = "Name",        tip = "Character name",         width = 140 },
-    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 118 },
+    { key = "name",  label = "Name",        tip = "Character name",         width = 132 },
+    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 110 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
     { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers" },
     { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 76 },
     { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 68 },
+    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 100 },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 44,  center = true },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 40, center = true },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 56,  center = true },
@@ -114,6 +137,7 @@ local SORT_VALUE = {
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
     note  = function(m) return (m.note or ""):lower() end,
+    team  = function(m) return teamText(m.key):lower() end,
     zone  = function(m) return m.online and (m.zone or ""):lower() or "~" end,
     att   = function(m)
         local a, n = ns.Ledger:Attendance(m.key)
@@ -495,6 +519,7 @@ local function fillRow(row, m)
     c.note:SetTextColor(0.8, 0.8, 0.8)
     local attended, counted = ns.Ledger:Attendance(m.key)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
+    c.team:SetText(teamText(m.key))
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.

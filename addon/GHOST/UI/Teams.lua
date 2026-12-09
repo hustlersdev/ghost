@@ -405,6 +405,54 @@ local function addMemberDialog(team)
 end
 
 ------------------------------------------------------------------------------------------------------------
+-- Shared pieces
+------------------------------------------------------------------------------------------------------------
+
+-- Gradient paints a texture from one colour to another, or the first colour alone on a client without gradients.
+local function gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
+    tex:SetColorTexture(1, 1, 1, 1)
+    if CreateColor and tex.SetGradient then
+        tex:SetGradient(dir, CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2))
+    else
+        tex:SetColorTexture(r1, g1, b1, a1)
+    end
+end
+
+-- A section bar is the mockup's headed strip: a dark gradient between black rules, the title in gold on the left
+-- and a count or note on the right.
+local function sectionBar(parent, title)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetHeight(22)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    gradient(bg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    for _, point in ipairs({ "TOP", "BOTTOM" }) do
+        local rule = bar:CreateTexture(nil, "BORDER")
+        rule:SetPoint(point .. "LEFT")
+        rule:SetPoint(point .. "RIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 1)
+    end
+    bar.title = UI:Text(bar, "GameFontNormal", title)
+    bar.title:SetPoint("LEFT", 8, 0)
+    bar.right = UI:Text(bar, "GameFontHighlightSmall")
+    bar.right:SetPoint("RIGHT", -8, 0)
+    return bar
+end
+
+-- Each raid has its own banner colours, dark on the left where the name sits and richer on the right.
+local BANNERS = {
+    ["Molten Core"]         = { 0.11, 0.04, 0.02, 0.48, 0.2, 0.07 },
+    ["Blackwing Lair"]      = { 0.08, 0.05, 0.06, 0.35, 0.16, 0.16 },
+    ["Onyxia's Lair"]       = { 0.05, 0.05, 0.07, 0.27, 0.23, 0.31 },
+    ["Zul'Gurub"]           = { 0.04, 0.09, 0.05, 0.18, 0.32, 0.2 },
+    ["Ruins of Ahn'Qiraj"]  = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
+    ["Temple of Ahn'Qiraj"] = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
+    ["Naxxramas"]           = { 0.04, 0.06, 0.09, 0.19, 0.27, 0.35 },
+}
+local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
+
+------------------------------------------------------------------------------------------------------------
 -- The team list
 ------------------------------------------------------------------------------------------------------------
 
@@ -412,21 +460,29 @@ local function listRow(i)
     local row = listRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, list)
-    row:SetSize(LIST_WIDTH - 8, 40)
-    row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 42)
-    row.name = UI:Text(row, "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", 6, -4)
+    row:SetHeight(44)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 44)
+    row:SetPoint("RIGHT")
+    row.sel = row:CreateTexture(nil, "BACKGROUND")
+    row.sel:SetAllPoints()
+    gradient(row.sel, "HORIZONTAL", 0.93, 0.77, 0.25, 0.22, 0.93, 0.77, 0.25, 0.03)
+    local rule = row:CreateTexture(nil, "BORDER")
+    rule:SetPoint("BOTTOMLEFT")
+    rule:SetPoint("BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 0.6)
+    row.name = UI:Text(row, "GameFontHighlightMedium")
+    row.name:SetPoint("TOPLEFT", 10, -7)
     row.name:SetPoint("RIGHT", -6, 0)
+    row.name:SetWordWrap(false)
     row.sub = UI:Text(row, "GameFontHighlightSmall")
-    row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
     row.sub:SetPoint("RIGHT", -6, 0)
+    row.sub:SetTextColor(0.8, 0.8, 0.8)
     row.sub:SetWordWrap(false)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.06)
-    row.sel = row:CreateTexture(nil, "BACKGROUND")
-    row.sel:SetAllPoints()
-    row.sel:SetColorTexture(1, 0.82, 0, 0.15)
     row:SetScript("OnClick", function(self)
         selectedTeam = self.teamId
         confirmLeave = false
@@ -451,11 +507,25 @@ local function fillList(state)
     for i, team in ipairs(teams) do
         local row = listRow(i)
         row.teamId = team.id
-        local mark = (team.leader == me() or team.officers[me()]) and " ·  yours" or ""
-        row.name:SetText(team.name .. mark)
-        local sub = UI.MemberName(team.leader) .. " · " .. count(team.members) .. "/" .. team.size
+        row.name:SetText(team.name)
+        -- The second line gives how full the team is and the player's place on it.
+        local sub = count(team.members) .. "/" .. team.size .. " filled"
         local standing = team.members[me()]
-        if standing and standing ~= "active" then sub = sub .. " · " .. STANDING[standing] end
+        if team.leader == me() then
+            sub = sub .. " · |cff40d040Leading|r"
+        elseif team.officers[me()] then
+            sub = sub .. " · |cff40d040Officer|r"
+        elseif standing then
+            sub = sub .. " · |cff40d040" .. (standing == "active" and "Member" or STANDING[standing]) .. "|r"
+        elseif team.applied[me()] then
+            sub = sub .. " · |cffffd100Applied|r"
+        end
+        if team.leader == me() then
+            local waiting = count(team.applied)
+            if waiting > 0 then
+                sub = sub .. " · |cffffd100" .. waiting .. (waiting == 1 and " request" or " requests") .. "|r"
+            end
+        end
         row.sub:SetText(sub)
         row.sel:SetShown(team.id == selectedTeam)
         row:Show()
@@ -469,6 +539,32 @@ end
 -- The team's detail
 ------------------------------------------------------------------------------------------------------------
 
+-- The members table's columns, as left edge and width. Other teams takes whatever is left before Attendance.
+local MEMBER_COLUMNS = {
+    { key = "name",   label = "Name",        left = 6,   width = 200 },
+    { key = "status", label = "Status",      left = 210, width = 90 },
+    { key = "class",  label = "Class",       left = 304, width = 86 },
+    { key = "gear",   label = "Gear",        left = 394, width = 44, center = true },
+    { key = "others", label = "Other teams", left = 446 },
+    { key = "att",    label = "Attendance",  width = 76, right = true },
+}
+
+local function placeMemberColumn(region, parent, col)
+    if col.right then
+        region:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
+        region:SetWidth(col.width)
+        region:SetJustifyH("RIGHT")
+        return
+    end
+    region:SetPoint("LEFT", parent, "LEFT", col.left, 0)
+    if col.width then
+        region:SetWidth(col.width)
+    else
+        region:SetPoint("RIGHT", parent, "RIGHT", -90, 0)
+    end
+    region:SetJustifyH(col.center and "CENTER" or "LEFT")
+end
+
 local function memberRow(i)
     local row = memberRows[i]
     if row then return row end
@@ -476,19 +572,25 @@ local function memberRow(i)
     row:SetHeight(ROW_HEIGHT)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
     row:SetPoint("RIGHT")
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    row.stripe:SetColorTexture(1, 1, 1, 0.04)
+    row.stripe:SetShown(i % 2 == 0)
+    row.cells = {}
+    for _, col in ipairs(MEMBER_COLUMNS) do
+        local fs = UI:Text(row, "GameFontHighlight")
+        fs:SetWordWrap(false)
+        placeMemberColumn(fs, row, col)
+        row.cells[col.key] = fs
+    end
+    -- The status light leads the status cell: green when seen in the last three days, gold within two weeks, red after.
     row.light = row:CreateTexture(nil, "ARTWORK")
     row.light:SetSize(10, 10)
-    row.light:SetPoint("LEFT", 4, 0)
+    row.light:SetPoint("LEFT", MEMBER_COLUMNS[2].left, 0)
     row.light:SetTexture("Interface\\COMMON\\Indicator-Gray")
-    row.name = UI:Text(row, "GameFontHighlight")
-    row.name:SetPoint("LEFT", 20, 0)
-    row.name:SetWidth(180)
-    row.class = UI:Text(row, "GameFontHighlight")
-    row.class:SetPoint("LEFT", 210, 0)
-    row.class:SetWidth(90)
-    row.standing = UI:Text(row, "GameFontHighlight")
-    row.standing:SetPoint("LEFT", 310, 0)
-    row.standing:SetWidth(160)
+    row.cells.status:ClearAllPoints()
+    row.cells.status:SetPoint("LEFT", row.light, "RIGHT", 5, 0)
+    row.cells.status:SetWidth(MEMBER_COLUMNS[2].width - 15)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.06)
@@ -528,15 +630,15 @@ local function requestRow(i)
     local row = requestRows[i]
     if row then return row end
     row = CreateFrame("Frame", nil, detail.requests)
-    row:SetHeight(22)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
+    row:SetHeight(24)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
     row:SetPoint("RIGHT")
     row.name = UI:Text(row, "GameFontHighlight")
-    row.name:SetPoint("LEFT", 2, 0)
-    row.accept = UI:Button(row, "Accept", 64)
-    row.accept:SetPoint("RIGHT", -70, 0)
-    row.decline = UI:Button(row, "Decline", 64)
-    row.decline:SetPoint("RIGHT", -2, 0)
+    row.name:SetPoint("LEFT", 6, 0)
+    row.accept = UI:IconButton(row, UI.ICON_YES, 18, "Accept")
+    row.accept:SetPoint("RIGHT", -28, 0)
+    row.decline = UI:IconButton(row, UI.ICON_NO, 18, "Decline")
+    row.decline:SetPoint("RIGHT", -4, 0)
     requestRows[i] = row
     return row
 end
@@ -546,11 +648,49 @@ local function logRow(i)
     if row then return row end
     -- A log line wraps onto a second line when it is long, so names are never cut off.
     row = UI:Text(detail.log, "GameFontHighlightSmall")
-    if i == 1 then row:SetPoint("TOPLEFT") else row:SetPoint("TOPLEFT", logRows[i - 1], "BOTTOMLEFT", 0, -4) end
-    row:SetPoint("RIGHT")
+    if i == 1 then row:SetPoint("TOPLEFT", 6, 0) else row:SetPoint("TOPLEFT", logRows[i - 1], "BOTTOMLEFT", 0, -4) end
+    row:SetPoint("RIGHT", -6, 0)
     row:SetWordWrap(true)
+    row:SetJustifyH("LEFT")
     logRows[i] = row
     return row
+end
+
+-- Lines fills a block of label and value lines, made on first use, and gives back how many it showed.
+local function fillLines(holder, items)
+    holder.lines = holder.lines or {}
+    for i, item in ipairs(items) do
+        local line = holder.lines[i]
+        if not line then
+            line = CreateFrame("Frame", nil, holder)
+            line:SetHeight(20)
+            line:SetPoint("TOPLEFT", 0, -(i - 1) * 20)
+            line:SetPoint("RIGHT")
+            line.label = UI:Text(line, "GameFontHighlight")
+            line.label:SetPoint("LEFT", 8, 0)
+            line.mid = UI:Text(line, "GameFontHighlight")
+            line.mid:SetPoint("LEFT", 120, 0)
+            line.value = UI:Text(line, "GameFontHighlight")
+            line.value:SetPoint("RIGHT", -8, 0)
+            holder.lines[i] = line
+        end
+        line.label:SetText(item[1])
+        line.mid:SetText(item[3] or "")
+        line.value:SetText(item[2] or "")
+        line.value:SetTextColor(unpack(item.color or { 1, 1, 1 }))
+        line:Show()
+    end
+    for i = #items + 1, #holder.lines do holder.lines[i]:Hide() end
+    return #items
+end
+
+local function teamsOf(state, key, except)
+    local names = {}
+    for _, t in pairs(state.teams) do
+        if t.id ~= except and t.members[key] then names[#names + 1] = t.name end
+    end
+    table.sort(names)
+    return names
 end
 
 local function fillDetail(state)
@@ -561,16 +701,32 @@ local function fillDetail(state)
     local mine = team.members[me()]
     local runs = Ledger:RunsTeam(team.id)
 
+    -- The banner takes the colours of the team's first raid night.
+    local raid = team.nights and team.nights[1] and team.nights[1].raid
+    local c = BANNERS[raid] or PLAIN_BANNER
+    gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
+
+    local keys = {}
+    for key in pairs(team.members) do keys[#keys + 1] = key end
+    local total, scored = 0, 0
+    for _, key in ipairs(keys) do
+        local attended, counted = Ledger:Attendance(key, team.id)
+        if counted > 0 then
+            total = total + attended / counted
+            scored = scored + 1
+        end
+    end
+
     detail.title:SetText(team.name)
-    local facts = { team.size .. " players", "Leader " .. UI.MemberName(team.leader),
-        count(team.members) .. "/" .. team.size .. " filled" }
+    local facts = { team.size .. "-player", "Leader " .. UI.MemberName(team.leader),
+        #keys .. "/" .. team.size .. " filled" }
+    if scored > 0 then facts[#facts + 1] = math.floor(total * 100 / scored + 0.5) .. "% attendance" end
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
     detail.facts:SetText(table.concat(facts, " · "))
     detail.note:SetText(team.note or "")
 
     detail.settings:SetShown(runs)
-    detail.addMember:SetShown(team.leader == me())
     if mine then
         detail.join:SetShown(team.leader ~= me())
         detail.join:SetText(confirmLeave and "Leave" or "Leave team")
@@ -581,44 +737,75 @@ local function fillDetail(state)
         detail.stay:Hide()
     end
 
-    -- The schedule lists the raid nights and the requirements the role targets and gear floor.
+    -- Requirements read the Active members by main role against the team's targets, red where short.
+    local have = { tank = 0, healer = 0, damage = 0 }
+    for _, key in ipairs(keys) do
+        local role = team.members[key] == "active" and UI.RoleOf(key)
+        if role and role.main and have[role.main] then have[role.main] = have[role.main] + 1 end
+    end
+    local req = {}
+    for _, r in ipairs({ { "tank", "Tanks", team.tanks }, { "healer", "Healers", team.healers },
+        { "damage", "DPS", team.damage } }) do
+        local want = r[3] or 0
+        local short = want > 0 and have[r[1]] < want
+        req[#req + 1] = { UI.RoleIcon(r[1], 14) .. " " .. r[2], have[r[1]] .. (want > 0 and (" of " .. want) or ""),
+            color = short and { 1, 0.3, 0.3 } or nil }
+    end
+    if team.minGear and team.minGear > 0 then req[#req + 1] = { "Lowest gear", tostring(team.minGear) } end
+    local reqLines = fillLines(detail.req, req)
+
     local nights = {}
     for _, n in ipairs(team.nights or {}) do
-        nights[#nights + 1] = UI.WEEKDAYS[n.wd] .. " · " .. UI.Clock(n.start) .. " · " .. math.floor(n.len / 60) ..
-            "h" .. (n.raid and (" · " .. n.raid) or "")
+        nights[#nights + 1] = { UI.WEEKDAYS[n.wd], "|cffaaaaaa" .. UI.Clock(n.start) .. " · " ..
+            math.floor(n.len / 60) .. "h|r", n.raid or "Any raid" }
     end
-    detail.schedule:SetText(#nights > 0 and table.concat(nights, "\n") or "No raid nights")
-    local req = {}
-    for _, r in ipairs({ { "Tanks", team.tanks }, { "Healers", team.healers }, { "DPS", team.damage } }) do
-        if r[2] and r[2] > 0 then req[#req + 1] = r[1] .. " · " .. r[2] .. " wanted" end
-    end
-    if team.minGear and team.minGear > 0 then req[#req + 1] = "Gear · " .. team.minGear .. " or more" end
-    detail.req:SetText(#req > 0 and table.concat(req, "\n") or "None set")
+    detail.scheduleBar.right:SetText(#nights .. (#nights == 1 and " night" or " nights"))
+    local nightLines = fillLines(detail.schedule, nights)
+    detail.noNights:SetShown(#nights == 0)
+    local tall = math.max(reqLines, math.max(nightLines, 1)) * 20
+    detail.req:SetHeight(tall)
+    detail.schedule:SetHeight(tall)
 
-    local keys = {}
-    for key in pairs(team.members) do keys[#keys + 1] = key end
+    -- Members: Active first, then Reserve, then Bench, each by name.
     local order = { active = 1, reserve = 2, bench = 3 }
     table.sort(keys, function(a, b)
         local x, y = order[team.members[a]], order[team.members[b]]
         if x ~= y then return x < y end
         return UI.MemberName(a) < UI.MemberName(b)
     end)
+    detail.membersBar.right:SetText(#keys .. "/" .. team.size)
+    detail.addMember:SetShown(team.leader == me())
+    detail.membersBar.right:SetPoint("RIGHT", team.leader == me() and -112 or -8, 0)
     for i, key in ipairs(keys) do
         local row = memberRow(i)
         row.key = key
         local r, g, b, seen = light(key)
         row.light:SetVertexColor(r, g, b)
         row.seen = seen
-        row.name:SetText(UI.MemberName(key))
-        row.name:SetTextColor(UI.ClassColor(key))
+        local tag = key == team.leader and "  |cffffd100Leader|r"
+            or (team.officers[key] and "  |cffffd100Officer|r" or "")
+        local cr, cg, cb = UI.ClassColor(key)
+        row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,
+            UI.MemberName(key), tag))
+        local standing = team.members[key]
+        row.cells.status:SetText(STANDING[standing])
+        if standing == "active" then
+            row.cells.status:SetTextColor(1, 1, 1)
+        else
+            row.cells.status:SetTextColor(0.6, 0.6, 0.6)
+        end
         local m = ns.Roster:Get(key)
         local cls = m and m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]
-        row.class:SetText(cls or DASH)
-        local role = key == team.leader and "Leader" or (team.officers[key] and "Team officer" or nil)
-        -- The member's attendance on this team's recorded nights follows their standing.
+        row.cells.class:SetText(cls or DASH)
+        local ilvl = m and m.ilvl
+        row.cells.gear:SetText(ilvl and tostring(math.floor(ilvl)) or DASH)
+        local low = ilvl and team.minGear and team.minGear > 0 and ilvl < team.minGear
+        if low then row.cells.gear:SetTextColor(1, 0.3, 0.3) else row.cells.gear:SetTextColor(1, 1, 1) end
+        local others = teamsOf(state, key, team.id)
+        row.cells.others:SetText(#others > 0 and table.concat(others, ", ") or DASH)
         local attended, counted = Ledger:Attendance(key, team.id)
-        local score = counted > 0 and (" · " .. math.floor(attended * 100 / counted + 0.5) .. "%") or ""
-        row.standing:SetText(STANDING[team.members[key]] .. (role and (" · " .. role) or "") .. score)
+        row.cells.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
+        row:SetAlpha(m and m.online and 1 or 0.75)
         row:Show()
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
@@ -627,22 +814,37 @@ local function fillDetail(state)
     local bar = detail.membersScroll.ScrollBar
     if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
 
-    -- Applications and the log are for the team's leadership only.
+    -- Applications and the log sit in a strip along the bottom for the team's leadership only.
+    detail.lower:SetShown(runs)
+    detail.membersScroll:SetPoint("BOTTOMRIGHT", runs and detail.lower or detail, runs and "TOPRIGHT" or "BOTTOMRIGHT",
+        -22, runs and 8 or 4)
+    local leads = team.leader == me()
+    detail.requestsBar:SetShown(leads)
+    detail.requests:SetShown(leads)
+    detail.logBar:ClearAllPoints()
+    if leads then
+        detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
+    else
+        detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOPLEFT")
+    end
+    detail.logBar:SetPoint("TOPRIGHT", detail.lower, "TOPRIGHT")
+
     local applied = {}
-    if team.leader == me() then
+    if leads then
         for key in pairs(team.applied) do applied[#applied + 1] = key end
         table.sort(applied)
     end
-    detail.requestsTitle:SetShown(team.leader == me())
+    detail.requestsBar.right:SetText(#applied > 0 and tostring(#applied) or "")
     for i, key in ipairs(applied) do
         local row = requestRow(i)
         row.name:SetText(UI.MemberName(key))
+        row.name:SetTextColor(UI.ClassColor(key))
         row.accept:SetScript("OnClick", function() add("team.member", { id = team.id, m = key, op = "add" }) end)
         row.decline:SetScript("OnClick", function() add("team.member", { id = team.id, m = key, op = "decline" }) end)
         row:Show()
     end
     for i = #applied + 1, #requestRows do requestRows[i]:Hide() end
-    detail.noRequests:SetShown(team.leader == me() and #applied == 0)
+    detail.noRequests:SetShown(leads and #applied == 0)
 
     local lines = {}
     if runs then
@@ -651,19 +853,19 @@ local function fillDetail(state)
             if line.team == team.id and line.text then
                 local who = line.d and line.d.m and (" · " .. UI.MemberName(line.d.m)) or ""
                 local _, m, d = Ledger._civil(math.floor(line.t / Ledger.DAY))
-                lines[#lines + 1] = UI.MONTHS[m]:sub(1, 3) .. " " .. d .. " · " .. line.text .. who ..
+                lines[#lines + 1] = "|cffaaaaaa" .. UI.MONTHS[m]:sub(1, 3) .. " " .. d .. "|r  " .. line.text .. who ..
                     " · " .. UI.MemberName(line.a)
                 if #lines >= 12 then break end
             end
         end
     end
-    detail.logTitle:SetShown(runs)
     for i, text in ipairs(lines) do
         local row = logRow(i)
         row:SetText(text)
         row:Show()
     end
     for i = #lines + 1, #logRows do logRows[i]:Hide() end
+    detail.noLog:SetShown(runs and #lines == 0)
 end
 
 refresh = function()
@@ -677,61 +879,77 @@ end
 -- Building the page
 ------------------------------------------------------------------------------------------------------------
 
-local function section(parent, title)
-    local fs = UI:Text(parent, "GameFontNormal", title)
-    return fs
-end
-
 local function build(container)
     page = container
     Ledger = ns.Ledger
 
-    list = CreateFrame("Frame", nil, page)
-    list:SetPoint("TOPLEFT", 4, -4)
-    list:SetPoint("BOTTOMLEFT", 4, 4)
-    list:SetWidth(LIST_WIDTH)
-    local listBg = list:CreateTexture(nil, "BACKGROUND")
+    -- The team list is a column of rows divided by dark rules, the picked team lit with a gold wash.
+    local listFrame = CreateFrame("Frame", nil, page)
+    listFrame:SetPoint("TOPLEFT", 4, -4)
+    listFrame:SetPoint("BOTTOMLEFT", 4, 4)
+    listFrame:SetWidth(LIST_WIDTH)
+    local listBg = listFrame:CreateTexture(nil, "BACKGROUND")
     listBg:SetAllPoints()
-    listBg:SetColorTexture(0, 0, 0, 0.25)
+    listBg:SetColorTexture(0, 0, 0, 0.3)
+    local listEdge = listFrame:CreateTexture(nil, "BORDER")
+    listEdge:SetPoint("TOPRIGHT")
+    listEdge:SetPoint("BOTTOMRIGHT")
+    listEdge:SetWidth(1)
+    listEdge:SetColorTexture(0, 0, 0, 1)
+    local listBar = sectionBar(listFrame, "Teams")
+    listBar:SetPoint("TOPLEFT")
+    listBar:SetPoint("TOPRIGHT", -1, 0)
+    list = CreateFrame("Frame", nil, listFrame)
+    list:SetPoint("TOPLEFT", listBar, "BOTTOMLEFT")
+    list:SetPoint("BOTTOMRIGHT", -1, 40)
     list.empty = UI:Text(list, "GameFontDisable", "No teams yet")
     list.empty:SetPoint("TOP", 0, -16)
-    list.newTeam = UI:Button(list, "New team", LIST_WIDTH - 16, newTeamDialog)
-    list.newTeam:SetPoint("BOTTOM", 0, 8)
+    list.newTeam = UI:Button(listFrame, "New team", LIST_WIDTH - 24, newTeamDialog)
+    list.newTeam:SetPoint("BOTTOM", 0, 10)
 
     page.none = UI:Text(page, "GameFontDisableLarge", "No team picked")
     page.none:SetPoint("CENTER", LIST_WIDTH / 2, 0)
 
     detail = CreateFrame("Frame", nil, page)
-    detail:SetPoint("TOPLEFT", list, "TOPRIGHT", 10, 0)
-    detail:SetPoint("BOTTOMRIGHT", -6, 4)
+    detail:SetPoint("TOPLEFT", listFrame, "TOPRIGHT", 8, 0)
+    detail:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    -- The banner is a dark band with the team's name and facts, and its buttons at the right end.
+    -- The banner carries the raid's colours behind a dark shade, so the gold name and the facts stay readable.
     local banner = CreateFrame("Frame", nil, detail)
     banner:SetPoint("TOPLEFT")
     banner:SetPoint("TOPRIGHT")
-    banner:SetHeight(64)
-    local wash = banner:CreateTexture(nil, "BACKGROUND")
-    wash:SetAllPoints()
-    wash:SetColorTexture(0.1, 0.08, 0.05, 0.85)
+    banner:SetHeight(78)
+    detail.bannerBg = banner:CreateTexture(nil, "BACKGROUND", nil, -2)
+    detail.bannerBg:SetAllPoints()
+    local shade = banner:CreateTexture(nil, "BACKGROUND", nil, -1)
+    shade:SetAllPoints()
+    gradient(shade, "HORIZONTAL", 0, 0, 0, 0.7, 0, 0, 0, 0.25)
+    local floor = banner:CreateTexture(nil, "BACKGROUND", nil, 0)
+    floor:SetPoint("BOTTOMLEFT")
+    floor:SetPoint("BOTTOMRIGHT")
+    floor:SetHeight(36)
+    gradient(floor, "VERTICAL", 0, 0, 0, 0.45, 0, 0, 0, 0)
     local edge = banner:CreateTexture(nil, "BORDER")
     edge:SetPoint("BOTTOMLEFT")
     edge:SetPoint("BOTTOMRIGHT")
     edge:SetHeight(1)
-    edge:SetColorTexture(0.45, 0.36, 0.16, 1)
-    detail.title = UI:Text(banner, "GameFontNormalLarge")
-    detail.title:SetPoint("TOPLEFT", 10, -8)
-    detail.facts = UI:Text(banner, "GameFontHighlightSmall")
-    detail.facts:SetPoint("TOPLEFT", detail.title, "BOTTOMLEFT", 0, -4)
+    edge:SetColorTexture(0, 0, 0, 1)
+    detail.title = UI:Text(banner, "GameFontNormalHuge")
+    detail.title:SetPoint("TOPLEFT", 14, -12)
+    detail.facts = UI:Text(banner, "GameFontHighlight")
+    detail.facts:SetPoint("TOPLEFT", detail.title, "BOTTOMLEFT", 0, -6)
+    detail.facts:SetPoint("RIGHT", -14, 0)
+    detail.facts:SetWordWrap(false)
     detail.note = UI:Text(banner, "GameFontNormalSmall")
     detail.note:SetPoint("TOPLEFT", detail.facts, "BOTTOMLEFT", 0, -4)
-    detail.note:SetPoint("RIGHT", -10, 0)
+    detail.note:SetPoint("RIGHT", -14, 0)
     detail.note:SetWordWrap(false)
 
     detail.settings = UI:Button(banner, "Team settings", 110, function()
         local team = Ledger:State().teams[selectedTeam]
         if team then settingsDialog(team) end
     end)
-    detail.settings:SetPoint("TOPRIGHT", -8, -8)
+    detail.settings:SetPoint("TOPRIGHT", -10, -10)
     detail.join = UI:Button(banner, "Apply", 90, function()
         local team = Ledger:State().teams[selectedTeam]
         if not team then return end
@@ -759,45 +977,83 @@ local function build(container)
     detail.settings:HookScript("OnHide", function() detail.join:SetPoint("RIGHT", detail.settings, "RIGHT") end)
     detail.settings:HookScript("OnShow", function() detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0) end)
 
-    local scheduleTitle = section(detail, "Schedule")
-    scheduleTitle:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 6, -10)
-    detail.schedule = UI:Text(detail, "GameFontHighlight")
-    detail.schedule:SetPoint("TOPLEFT", scheduleTitle, "BOTTOMLEFT", 0, -4)
-    local reqTitle = section(detail, "Requirements")
-    reqTitle:SetPoint("TOPLEFT", banner, "BOTTOM", 6, -10)
-    detail.req = UI:Text(detail, "GameFontHighlight")
-    detail.req:SetPoint("TOPLEFT", reqTitle, "BOTTOMLEFT", 0, -4)
+    -- Requirements and Schedule sit side by side under the banner.
+    local reqBar = sectionBar(detail, "Requirements")
+    reqBar:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
+    reqBar:SetPoint("RIGHT", detail, "CENTER", -6, 0)
+    reqBar.right:SetText("Active members")
+    detail.req = CreateFrame("Frame", nil, detail)
+    detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
+    detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
+    detail.req:SetHeight(60)
 
-    local membersTitle = section(detail, "Members")
-    membersTitle:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 6, -96)
-    detail.addMember = UI:Button(detail, "Add member", 100, function()
+    detail.scheduleBar = sectionBar(detail, "Schedule")
+    detail.scheduleBar:SetPoint("TOPLEFT", banner, "BOTTOM", 6, -8)
+    detail.scheduleBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.schedule = CreateFrame("Frame", nil, detail)
+    detail.schedule:SetPoint("TOPLEFT", detail.scheduleBar, "BOTTOMLEFT", 0, -2)
+    detail.schedule:SetPoint("RIGHT", detail.scheduleBar, "RIGHT")
+    detail.schedule:SetHeight(60)
+    detail.noNights = UI:Text(detail.schedule, "GameFontDisable", "No raid nights yet")
+    detail.noNights:SetPoint("TOPLEFT", 8, -3)
+
+    detail.membersBar = sectionBar(detail, "Members")
+    detail.membersBar:SetPoint("TOPLEFT", detail.req, "BOTTOMLEFT", 0, -8)
+    detail.membersBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.addMember = UI:Button(detail.membersBar, "Add member", 100, function()
         local team = Ledger:State().teams[selectedTeam]
         if team then addMemberDialog(team) end
     end)
-    detail.addMember:SetPoint("LEFT", membersTitle, "RIGHT", 10, 0)
+    detail.addMember:SetHeight(18)
+    detail.addMember:SetPoint("RIGHT", -3, 0)
+
+    local head = CreateFrame("Frame", nil, detail)
+    head:SetHeight(20)
+    head:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT", 0, -2)
+    head:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
+    for _, col in ipairs(MEMBER_COLUMNS) do
+        local fs = UI:Text(head, "GameFontNormalSmall", col.label)
+        placeMemberColumn(fs, head, col)
+    end
+    local headRule = head:CreateTexture(nil, "BORDER")
+    headRule:SetPoint("BOTTOMLEFT")
+    headRule:SetPoint("BOTTOMRIGHT")
+    headRule:SetHeight(1)
+    headRule:SetColorTexture(1, 1, 1, 0.08)
+
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", membersTitle, "BOTTOMLEFT", -6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", detail, "BOTTOMLEFT", 480, 4)
+    scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+    scroll:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", -22, 4)
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
-    detail.members:SetSize(450, 1)
+    detail.members:SetSize(600, 1)
     scroll:SetScrollChild(detail.members)
+    scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
 
-    detail.requestsTitle = section(detail, "Applications")
-    detail.requestsTitle:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 510, -96)
-    detail.requests = CreateFrame("Frame", nil, detail)
-    detail.requests:SetPoint("TOPLEFT", detail.requestsTitle, "BOTTOMLEFT", 0, -6)
-    detail.requests:SetPoint("RIGHT", detail, "RIGHT", -4, 0)
-    detail.requests:SetHeight(110)
+    -- The lower strip holds Applications on the left, for the leader, and the team's log.
+    detail.lower = CreateFrame("Frame", nil, detail)
+    detail.lower:SetPoint("BOTTOMLEFT")
+    detail.lower:SetPoint("BOTTOMRIGHT")
+    detail.lower:SetHeight(160)
+    detail.requestsBar = sectionBar(detail.lower, "Applications")
+    detail.requestsBar:SetPoint("TOPLEFT")
+    detail.requestsBar:SetPoint("RIGHT", detail.lower, "CENTER", -4, 0)
+    detail.requests = CreateFrame("Frame", nil, detail.lower)
+    detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -2)
+    detail.requests:SetPoint("BOTTOMRIGHT", detail.lower, "BOTTOM", -4, 0)
     detail.noRequests = UI:Text(detail.requests, "GameFontDisable", "None waiting")
-    detail.noRequests:SetPoint("TOPLEFT")
+    detail.noRequests:SetPoint("TOPLEFT", 8, -4)
 
-    detail.logTitle = section(detail, "Log")
-    detail.logTitle:SetPoint("TOPLEFT", detail.requests, "BOTTOMLEFT", 0, -10)
-    detail.log = CreateFrame("Frame", nil, detail)
-    detail.log:SetPoint("TOPLEFT", detail.logTitle, "BOTTOMLEFT", 0, -6)
-    detail.log:SetPoint("BOTTOMRIGHT", -4, 4)
+    detail.logBar = sectionBar(detail.lower, "Log")
+    detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
+    detail.logBar:SetPoint("TOPRIGHT")
+    detail.log = CreateFrame("Frame", nil, detail.lower)
+    detail.log:SetPoint("TOPLEFT", detail.logBar, "BOTTOMLEFT", 0, -4)
+    detail.log:SetPoint("BOTTOMRIGHT")
+    if detail.log.SetClipsChildren then detail.log:SetClipsChildren(true) end
+    detail.noLog = UI:Text(detail.log, "GameFontDisable", "Nothing yet")
+    detail.noLog:SetPoint("TOPLEFT", 6, 0)
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
