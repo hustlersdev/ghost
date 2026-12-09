@@ -123,6 +123,19 @@ class Channels(unittest.TestCase):
         self.assertTrue(self.lua("", comm="Comm.GROUP = {}\n"))
 
 
+class Sublevels(unittest.TestCase):
+    def lua(self, code):
+        return g.check_sublevels(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_sublevel_outside_the_range_fails(self):
+        self.assertTrue(self.lua('local t = f:CreateTexture(nil, "BACKGROUND", nil, 8)\n'))
+        self.assertTrue(self.lua('t:SetDrawLayer("ARTWORK", -9)\n'))
+
+    def test_sublevels_in_range_pass(self):
+        self.assertEqual([], self.lua('f:CreateTexture(nil, "BACKGROUND", nil, -8)\nf:CreateTexture(nil, "BORDER", nil, 7)\n'
+                                      't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
+
+
 class Events(unittest.TestCase):
     def lua(self, code, path="addon/GHOST/UI/Thing.lua"):
         return g.check_events(repo({path: code}))

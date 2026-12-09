@@ -264,7 +264,20 @@ end
 function Frame:CreateFontString(name, layer, template)
     return newFrame(self.client, "FontString", name, self, template, layer)
 end
-function Frame:CreateTexture(name, layer) return newFrame(self.client, "Texture", name, self, nil, layer) end
+-- The game refuses a draw sublevel outside -8 to 7, with the same message as here.
+local function checkSublevel(owner, fn, sublevel)
+    if sublevel ~= nil and (type(sublevel) ~= "number" or sublevel < -8 or sublevel > 7) then
+        error((owner.name or "Frame") .. ":" .. fn .. "(): Sublevel must be between -8 and 7", 3)
+    end
+end
+function Frame:CreateTexture(name, layer, _, sublevel)
+    checkSublevel(self, "CreateTexture", sublevel)
+    return newFrame(self.client, "Texture", name, self, nil, layer)
+end
+function Frame:SetDrawLayer(layer, sublevel)
+    checkSublevel(self, "SetDrawLayer", sublevel)
+    self.layer = layer
+end
 function Frame:CreateAnimationGroup(name) return newFrame(self.client, "AnimationGroup", name, self) end
 -- Frame levels, sizes and text are kept so layout code that reads them back gets numbers and strings.
 function Frame:GetFrameLevel() return self.level or 1 end

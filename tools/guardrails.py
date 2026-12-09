@@ -311,6 +311,22 @@ def check_channels(repo):
     return out
 
 
+SUBLEVEL = re.compile(r"(?:CreateTexture|CreateMaskTexture|CreateLine)\([^)]*,[^)]*,[^)]*,\s*(-?\d+)\s*\)"
+                      r"|SetDrawLayer\([^,)]*,\s*(-?\d+)\s*\)")
+
+
+def check_sublevels(repo):
+    """Texture draw sublevels stay between -8 and 7; the game refuses anything else and the window fails to open."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            for m in SUBLEVEL.finditer(code):
+                n = int(m.group(1) or m.group(2))
+                if not -8 <= n <= 7 and not allowed(whole, "sublevels"):
+                    out.append(f"{p}:{ln}: draw sublevel {n} is outside -8 to 7, which the game refuses")
+    return out
+
+
 def check_actions_pinned(repo):
     """Third-party GitHub Actions are pinned to a full commit SHA."""
     out = []
@@ -410,7 +426,7 @@ def check_handoffs(repo):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_channels, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_channels, check_sublevels, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

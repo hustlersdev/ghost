@@ -557,7 +557,7 @@ local function applyFill(look)
         if type(region) == "table" and type(region.SetAlpha) == "function" then region:SetAlpha(a) end
     end
     if frame.calm and not frame.grain then
-        frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 8)
+        frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
         frame.grain:SetAllPoints(frame.calm)
     end
     -- The texture runs across the whole window under the title, toolbar strip included, as the design has it.
@@ -832,7 +832,7 @@ function UI:Build()
     -- The inset's rock texture fights small text, so a near-solid dark fill calms it and leaves the frame itself
     -- as the game draws it.
     if type(frame.body) == "table" and frame.body.CreateTexture then
-        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
+        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 6)
         frame.calm:SetPoint("TOPLEFT", 2, -2)
         frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
     end
