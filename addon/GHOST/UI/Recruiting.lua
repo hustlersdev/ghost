@@ -51,24 +51,40 @@ end
 local function needText(n)
     local who = UI.ROLE_TEXT[n.role] or n.role
     if n.class ~= "any" then
-        who = who .. " · " .. (n.spec ~= "any" and (n.spec .. " ") or "") .. className(n.class)
+        local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[n.class]
+        local name = className(n.class)
+        if c then name = string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) end
+        who = who .. " · " .. (n.spec ~= "any" and (n.spec .. " ") or "") .. name
     end
     return n.count .. " " .. who
 end
 
--- RecruitingText is the status every member reads on the Overview.
-function UI.RecruitingText()
+-- RecruitingStatus is the short state for a section's header: Open, how many are wanted, or Closed.
+function UI.RecruitingStatus()
     local r = Ledger() and Ledger():State().recruiting
-    if not r or not r.on then return "Not recruiting" end
-    local lines = {}
-    if r.open then
-        lines[1] = "Recruiting · any role · any class"
-    else
-        lines[1] = "Recruiting"
-        for _, n in ipairs(UI.ParseNeeds(r.needs)) do lines[#lines + 1] = "  " .. needText(n) end
+    if not r or not r.on then return "|cff808080Closed|r" end
+    local wanted = 0
+    if not r.open then
+        for _, n in ipairs(UI.ParseNeeds(r.needs)) do wanted = wanted + (n.count or 0) end
     end
-    if r.nights and r.nights ~= "" then lines[#lines + 1] = "Raids · " .. r.nights .. " · server time" end
-    return table.concat(lines, "\n")
+    return UI.Good() .. (wanted > 0 and ("Open · " .. wanted .. " wanted") or "Open") .. "|r"
+end
+
+-- RecruitingLines lays the status out as the design's rows: each need on its own line, then the raid nights as a
+-- label and value. A guild not recruiting gets one dim line.
+function UI.RecruitingLines()
+    local r = Ledger() and Ledger():State().recruiting
+    if not r or not r.on then return { { "|cff808080Not recruiting|r" } } end
+    local lines = {}
+    local needs = not r.open and UI.ParseNeeds(r.needs) or {}
+    if #needs == 0 then
+        lines[1] = { "|cffa0a0a0Looking for|r", "Any role · any class" }
+    else
+        for _, n in ipairs(needs) do lines[#lines + 1] = { needText(n) } end
+    end
+    local nights = (r.nights and r.nights ~= "") and r.nights or "|cff808080Not set|r"
+    lines[#lines + 1] = { "|cffa0a0a0Raid nights|r", nights }
+    return lines
 end
 
 ------------------------------------------------------------------------------------------------------------

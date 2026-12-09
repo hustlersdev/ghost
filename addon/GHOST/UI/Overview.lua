@@ -315,9 +315,34 @@ refresh = function()
     -- The whole message always shows: the box grows with it, up to the game's 128 letters at any width.
     local motdHeight = math.max(28, math.min(220, (measure:GetStringHeight() or 16) + 16))
     page.motd.box:SetHeight(motdHeight)
-    page.recruit.text:SetText(UI.RecruitingText())
-    page.recruit.edit:SetShown(ns.Ledger:IsOfficerKey(ns:PlayerKey()))
-    local recruitHeight = math.max(20, (page.recruit.text:GetStringHeight() or 14) + 8)
+    local recLines = UI.RecruitingLines()
+    for i, l in ipairs(recLines) do
+        local row = page.recruit.rows[i]
+        if not row then
+            row = CreateFrame("Frame", nil, page.recruit.body)
+            row:SetHeight(24)
+            row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
+            row:SetPoint("RIGHT")
+            row.stripe = row:CreateTexture(nil, "BACKGROUND")
+            row.stripe:SetAllPoints()
+            row.stripe:SetColorTexture(1, 1, 1, 0.03)
+            row.stripe:SetShown(i % 2 == 0)
+            row.left = UI:Text(row, "GameFontHighlight")
+            row.left:SetPoint("LEFT", 8, 0)
+            row.right = UI:Text(row, "GameFontHighlight")
+            row.right:SetPoint("RIGHT", -8, 0)
+            page.recruit.rows[i] = row
+        end
+        row.left:SetText(l[1])
+        row.right:SetText(l[2] or "")
+        row:Show()
+    end
+    for i = #recLines + 1, #page.recruit.rows do page.recruit.rows[i]:Hide() end
+    page.recruit.bar.right:SetText(UI.RecruitingStatus())
+    local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
+    page.recruit.edit:SetShown(officer)
+    page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
+    local recruitHeight = #recLines * 24 + 4
     stack(page.left, { page.motd, page.info, page.recruit },
         { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
     -- Coming up keeps a height the player dragged its grip to, and Recent activity takes the rest.
@@ -413,11 +438,7 @@ local function build(container)
 
     -- The recruiting status every member reads, with Edit for officers.
     page.recruit = section(page.left, "Recruiting", "overview.recruit")
-    page.recruit.text = UI:Text(page.recruit.body, "GameFontHighlight")
-    page.recruit.text:SetPoint("TOPLEFT", 6, -2)
-    page.recruit.text:SetPoint("RIGHT", -6, 0)
-    page.recruit.text:SetJustifyH("LEFT")
-    page.recruit.text:SetSpacing(3)
+    page.recruit.rows = {}
     page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
