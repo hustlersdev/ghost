@@ -36,7 +36,7 @@ ARCHIVES_ALLOWED = {"addon/GHOST.zip"}
 NOTE_PATTERNS = [r"(^|/)internal/", r"(^|/)reference/", r"(^|/)mockups?/", r"(^|/)agents\.md$", r"(^|/)claude\.md$",
                  r"(^|/)\.claude/", r"handoff", r"decisions?\.md$", r"(^|/)design\.md$", r"(^|/)notes?/"]
 
-VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?$")
+VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?$")
 ALLOW = re.compile(r"guardrails-allow:\s*([a-z-]+)\s+by\s+([^:]+?)\s*:\s*(\S.*)$")
 YOU = re.compile(r"\b(you|your|yours|yourself|you're|you've|you'll)\b", re.IGNORECASE)
 REGISTER = re.compile(r"[:.]\s*Register(Unit)?Event\s*\(")
@@ -223,7 +223,7 @@ def check_fonts(repo):
 
 
 def check_version(repo):
-    """Versions are semver, -alpha.N before 1.0.0, with no leading v, and the changelog leads with the TOC's."""
+    """Versions are semver, -alpha.N or -beta.N before 1.0.0, with no leading v, and the changelog leads with the TOC's."""
     out = []
     toc = repo.text(TOC) or ""
     m = re.search(r"^## Version:\s*(\S+)", toc, re.MULTILINE)
@@ -232,9 +232,9 @@ def check_version(repo):
     version = m.group(1)
     v = VERSION.match(version)
     if not v:
-        out.append(f"{TOC}: version {version} is not MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-alpha.N")
+        out.append(f"{TOC}: version {version} is not MAJOR.MINOR.PATCH, optionally -alpha.N or -beta.N")
     elif v.group(1) == "0" and v.group(4) is None:
-        out.append(f"{TOC}: version {version} is before 1.0.0 and needs -alpha.N")
+        out.append(f"{TOC}: version {version} is before 1.0.0 and needs -alpha.N or -beta.N")
     settings = repo.text(SETTINGS) or ""
     first = re.search(r'\{\s*v\s*=\s*"([^"]+)"', settings[settings.find("CHANGES"):]) if "CHANGES" in settings else None
     if first and first.group(1) != version:
