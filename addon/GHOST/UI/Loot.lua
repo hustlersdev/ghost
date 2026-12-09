@@ -462,4 +462,15 @@ local function build(container, toolbar)
     refresh()
 end
 
+-- OpenLoot shows the Loot page with one item open in the drawer, for pages that list loot elsewhere.
+function UI:OpenLoot(id)
+    self:ShowPage("loot")
+    local item = drawer and Ledger():State().loot[id]
+    if not item then return end
+    selected = id
+    UI.FillLootDrawer(item)
+    drawer:Open()
+    refresh()
+end
+
 UI:RegisterPage({ key = "loot", label = "Loot", order = 50, build = build })

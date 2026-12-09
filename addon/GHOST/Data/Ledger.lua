@@ -162,7 +162,8 @@ local FIELDS = {
         leader = { "key", req = true } },
     ["team.set"] = { id = { str, 24, req = true }, name = { str, 32 }, size = { int, 5, 40 }, nights = { "nights" },
         note = { str, 200 }, banner = { str, 16 }, tanks = { int, 0, 10 }, healers = { int, 0, 15 },
-        damage = { int, 0, 40 }, minGear = { int, 0, 400 } },
+        damage = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
+        logOpen = { str, 8 } },
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
@@ -313,9 +314,12 @@ APPLY["team.set"] = function(state, e)
     if not team or not runsTeam(state, d.id, e.a) then return false end
     -- The name and the size belong to the leader alone.
     if (d.name or d.size) and team.leader ~= e.a then return false end
-    for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "minGear" }) do
+    for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "minGear",
+        "classes", "buffs", "logOpen" }) do
         if d[field] ~= nil then team[field] = d[field] end
     end
+    -- "all" approves every class, which is also where a team starts.
+    if team.classes == "all" then team.classes = nil end
     -- A blank note clears the note, and the automatic banner clears the leader's pick.
     if team.note and not team.note:find("%S") then team.note = nil end
     if team.banner == "auto" then team.banner = nil end

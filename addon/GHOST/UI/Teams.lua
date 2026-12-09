@@ -13,7 +13,7 @@ local STANDING = { active = "Active", reserve = "Reserve", bench = "Bench" }
 local DASH = "–"
 
 local page, list, detail
-local listRows, memberRows, requestRows, logRows = {}, {}, {}, {}
+local listRows, memberRows, requestRows, logRows, lootRows, classChips = {}, {}, {}, {}, {}, {}
 local selectedTeam, confirmLeave
 local refresh
 
@@ -148,6 +148,94 @@ local function bannerArt(raid)
     return path
 end
 
+-- The classes a guild can field follow its faction, so a Horde guild sees shamans and an Alliance guild
+-- paladins.
+local function factionClasses()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local out = { "WARRIOR", "ROGUE", "HUNTER", "MAGE", "WARLOCK", "PRIEST", "DRUID" }
+    if faction == "Alliance" then table.insert(out, "PALADIN") else table.insert(out, "SHAMAN") end
+    return out
+end
+
+local function className(token)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]) or token
+end
+
+local function classIcon(token, size)
+    local c = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[token]
+    if not c then return "" end
+    local file = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+    return string.format("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t", file, size or 14, size or 14, c[1] * 256, c[2] * 256,
+        c[3] * 256, c[4] * 256)
+end
+
+-- Approved gives a team's approved classes as a set. A team that never chose approves every class.
+local function approved(team)
+    local out = {}
+    if not team.classes then
+        for _, token in ipairs(factionClasses()) do out[token] = true end
+        return out
+    end
+    for token in team.classes:gmatch("[A-Z]+") do out[token] = true end
+    return out
+end
+
+-- The raid buffs a team tracks, each with the class that brings it. One paladin gives one blessing, so each
+-- blessing needs a paladin of its own; any one caster covers the rest of a class's buffs.
+local BUFFS = {
+    { spell = 1243, name = "Power Word: Fortitude", class = "PRIEST" },
+    { spell = 1459, name = "Arcane Intellect", class = "MAGE" },
+    { spell = 1126, name = "Mark of the Wild", class = "DRUID" },
+    { spell = 6673, name = "Battle Shout", class = "WARRIOR" },
+    { spell = 19506, name = "Trueshot Aura", class = "HUNTER" },
+    { spell = 6201, name = "Healthstones", class = "WARLOCK" },
+    { spell = 8075, name = "Strength of Earth Totem", class = "SHAMAN" },
+    { spell = 5675, name = "Mana Spring Totem", class = "SHAMAN" },
+    { spell = 8512, name = "Windfury Totem", class = "SHAMAN" },
+    { spell = 19740, name = "Blessing of Might", class = "PALADIN", each = true },
+    { spell = 19742, name = "Blessing of Wisdom", class = "PALADIN", each = true },
+    { spell = 20217, name = "Blessing of Kings", class = "PALADIN", each = true },
+    { spell = 1038, name = "Blessing of Salvation", class = "PALADIN", each = true },
+}
+
+local function spellIcon(id)
+    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
+    if GetSpellTexture then return GetSpellTexture(id) end
+    return nil
+end
+
+-- BuffCasters pairs each buff the approved classes bring with the Active member who casts it, or false when
+-- nobody on the team can.
+local function buffCasters(team)
+    local ok = approved(team)
+    local byClass = {}
+    for key, standing in pairs(team.members) do
+        local m = standing == "active" and ns.Roster and ns.Roster:Get(key)
+        if m and m.class then
+            byClass[m.class] = byClass[m.class] or {}
+            table.insert(byClass[m.class], key)
+        end
+    end
+    for _, keys in pairs(byClass) do table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end) end
+    local out, used = {}, {}
+    local have = {}
+    for _, token in ipairs(factionClasses()) do have[token] = true end
+    for _, b in ipairs(BUFFS) do
+        if have[b.class] and ok[b.class] then
+            local keys = byClass[b.class] or {}
+            local who
+            if b.each then
+                used[b.class] = (used[b.class] or 0) + 1
+                who = keys[used[b.class]]
+            else
+                who = keys[1]
+            end
+            out[#out + 1] = { buff = b, key = who or false }
+        end
+    end
+    return out
+end
+
 -- The officer who makes a team leads it to begin with, and passes the lead from Team settings once the new
 -- leader is on the team as a team officer.
 local function newTeamDialog()
@@ -261,14 +349,16 @@ local function numberBox(value)
     return box
 end
 
--- Team settings is a stack of titled panels, each a list of labelled rows: the team itself, its raid nights and
--- what it asks of its members. The leader alone renames or resizes the team and passes the lead.
+-- Team settings lays its titled panels out in two columns: the team and its raid nights on the left, and the
+-- loot rule, requirements, classes and the page on the right. The leader alone renames or resizes the team and
+-- passes the lead.
 local function settingsDialog(team)
     local isLeader = team.leader == me()
-    local WIDTH = 520
+    local LEFT, RIGHT, GAP = 492, 330, 10
+    local WIDTH = LEFT + RIGHT + GAP + 28
     local dlg = UI:Dialog("Team settings · " .. team.name, WIDTH, 400)
     local body = dlg.body
-    local inner = WIDTH - 28
+    local inner = LEFT
 
     local teamPanel = UI:Panel(body, "Team", inner)
     teamPanel:SetPoint("TOPLEFT")
@@ -312,8 +402,26 @@ local function settingsDialog(team)
     local rows = {}
     local addButton = UI:Button(body, "Add night", 100)
 
-    local reqPanel = UI:Panel(body, "Requirements", inner)
-    reqPanel:SetPoint("TOPLEFT", nightsPanel, "BOTTOMLEFT", 0, -8)
+    -- The loot rule and +1 start as the guild's, and a choice here gives the team its own.
+    local lootPanel = UI:Panel(body, "Loot", RIGHT)
+    lootPanel:SetPoint("TOPLEFT", teamPanel, "TOPRIGHT", GAP, 0)
+    local own = team.lootRule or {}
+    local guildRule = Ledger:State().lootRule
+    local ruleValue, plusValue = own.rule or "guild", own.plusOne or "guild"
+    local rulePick = UI:Dropdown(nil, 170, function()
+        return { { "guild", "Guild's · MS > OS" }, { "msos", "MS > OS" } }
+    end, function(v) ruleValue = v end)
+    rulePick:SetValue(ruleValue)
+    lootPanel:AddRow("Rule", rulePick, "Soft reserve and DKP to follow")
+    local plusPick = UI:Dropdown(nil, 170, function()
+        return { { "guild", "Guild's · " .. (guildRule.plusOne == "on" and "On" or "Off") }, { "on", "On" },
+            { "off", "Off" } }
+    end, function(v) plusValue = v end)
+    plusPick:SetValue(plusValue)
+    lootPanel:AddRow("+1", plusPick, "Each main spec win counts against the next roll")
+
+    local reqPanel = UI:Panel(body, "Requirements", RIGHT)
+    reqPanel:SetPoint("TOPLEFT", lootPanel, "BOTTOMLEFT", 0, -8)
     local tanks, healers, damage = numberBox(team.tanks), numberBox(team.healers), numberBox(team.damage)
     reqPanel:AddRow("Tanks wanted", tanks)
     reqPanel:AddRow("Healers wanted", healers)
@@ -322,14 +430,50 @@ local function settingsDialog(team)
     gear:SetMaxLetters(3)
     gear:SetText(tostring(team.minGear or 0))
     reqPanel:AddRow("Lowest gear", gear, "Lowest gear score · 0 for none")
-    local note = UI:EditBox(nil, nil, 300)
+
+    -- Approved classes are a grid of ticks, and buff tracking lists the buffs those classes bring.
+    local classPanel = UI:Panel(body, "Classes", RIGHT)
+    classPanel:SetPoint("TOPLEFT", reqPanel, "BOTTOMLEFT", 0, -8)
+    local picked = approved(team)
+    local grid = CreateFrame("Frame")
+    local tokens = factionClasses()
+    for i, token in ipairs(tokens) do
+        local cb = CreateFrame("CheckButton", nil, grid, "UICheckButtonTemplate")
+        cb:SetSize(22, 22)
+        cb:SetPoint("TOPLEFT", 8 + ((i - 1) % 2) * 160, -2 - math.floor((i - 1) / 2) * 24)
+        cb:SetChecked(picked[token] or false)
+        cb:SetScript("OnClick", function(self) picked[token] = self:GetChecked() and true or nil end)
+        local label = UI:Text(grid, "GameFontHighlight", classIcon(token, 14) .. " " .. className(token))
+        label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        local r, g, b = 1, 1, 1
+        local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+        if cc then r, g, b = cc.r, cc.g, cc.b end
+        label:SetTextColor(r, g, b)
+    end
+    classPanel:AddFrame(grid, math.ceil(#tokens / 2) * 24 + 6)
+    local buffValue = team.buffs == "on"
+    local buffBox = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+    buffBox:SetSize(24, 24)
+    buffBox:SetChecked(buffValue)
+    buffBox:SetScript("OnClick", function(self) buffValue = self:GetChecked() and true or false end)
+    classPanel:AddRow("Track buffs", buffBox, "Raid buffs the approved classes bring, above the members")
+
+    local pagePanel = UI:Panel(body, "Page", RIGHT)
+    pagePanel:SetPoint("TOPLEFT", classPanel, "BOTTOMLEFT", 0, -8)
+    local bannerValue = team.banner or "auto"
+    local bannerPick = UI:Dropdown(nil, 170, function() return BANNER_PRESETS end, function(v) bannerValue = v end)
+    bannerPick:SetValue(bannerValue)
+    pagePanel:AddRow("Banner", bannerPick, "Art or colour at the top of the team")
+    local note = UI:EditBox(nil, nil, 170)
     note:SetMaxLetters(200)
     note:SetText(team.note or "")
-    reqPanel:AddRow("Pinned note", note, "Shown at the top of the team")
-    local bannerValue = team.banner or "auto"
-    local bannerPick = UI:Dropdown(nil, 180, function() return BANNER_PRESETS end, function(v) bannerValue = v end)
-    bannerPick:SetValue(bannerValue)
-    reqPanel:AddRow("Banner", bannerPick, "Raid art at the top of the team")
+    pagePanel:AddRow("Pinned note", note, "Shown at the top of the team")
+    local logValue = team.logOpen or "leaders"
+    local logPick = UI:Dropdown(nil, 170, function()
+        return { { "leaders", "Leadership" }, { "team", "Whole team" } }
+    end, function(v) logValue = v end)
+    logPick:SetValue(logValue)
+    pagePanel:AddRow("Log readers", logPick, "Who reads the team's log")
 
     local function layout()
         nightsPanel:Reset()
@@ -348,7 +492,10 @@ local function settingsDialog(team)
             local none = UI:Text(foot, "GameFontDisable", "No raid nights")
             none:SetPoint("LEFT", addButton, "RIGHT", 12, 0)
         end
-        dlg:SetHeight(34 + teamPanel:GetHeight() + nightsPanel:GetHeight() + reqPanel:GetHeight() + 16 + 46)
+        local leftHeight = teamPanel:GetHeight() + 8 + nightsPanel:GetHeight()
+        local rightHeight = lootPanel:GetHeight() + reqPanel:GetHeight() + classPanel:GetHeight()
+            + pagePanel:GetHeight() + 24
+        dlg:SetHeight(34 + math.max(leftHeight, rightHeight) + 16 + 46)
     end
     local function addRow(night)
         local r
@@ -375,11 +522,20 @@ local function settingsDialog(team)
             local n = r.night
             nights[#nights + 1] = { wd = n.wd, start = n.start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
         end
+        local chosen = {}
+        for _, token in ipairs(tokens) do
+            if picked[token] then chosen[#chosen + 1] = token end
+        end
         local data = {
             id = team.id, nights = nights, note = clearable(note:GetText()), banner = bannerValue,
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
+            classes = #chosen == #tokens and "all" or table.concat(chosen, ","), buffs = buffValue and "on" or "off",
+            logOpen = logValue,
         }
+        if (own.rule or "guild") ~= ruleValue or (own.plusOne or "guild") ~= plusValue then
+            Ledger:Add("loot.rule", { team = team.id, rule = ruleValue, plusOne = plusValue })
+        end
         if isLeader then
             local n = strtrim(name:GetText() or "")
             data.name = n ~= "" and n or nil
@@ -712,6 +868,109 @@ local function logRow(i)
     return row
 end
 
+-- A loot line gives the date, the item in its quality colour, the winner and the reason, and opens the item on
+-- the Loot page when clicked.
+local function lootRow(i)
+    local row = lootRows[i]
+    if row then return row end
+    row = CreateFrame("Button", nil, detail.loot)
+    row:SetHeight(18)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 18)
+    row:SetPoint("RIGHT")
+    row.text = UI:Text(row, "GameFontHighlightSmall")
+    row.text:SetPoint("LEFT", 6, 0)
+    row.text:SetPoint("RIGHT", -4, 0)
+    row.text:SetWordWrap(false)
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    hl:SetBlendMode("ADD")
+    row:SetScript("OnEnter", function(self)
+        if not self.itemId then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:" .. self.itemId)
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnClick", function(self)
+        if self.lootId and UI.OpenLoot then UI:OpenLoot(self.lootId) end
+    end)
+    lootRows[i] = row
+    return row
+end
+
+local function classChip(i)
+    local chip = classChips[i]
+    if chip then return chip end
+    chip = CreateFrame("Frame", nil, detail.classes)
+    chip:SetHeight(20)
+    chip.icon = chip:CreateTexture(nil, "ARTWORK")
+    chip.icon:SetSize(18, 18)
+    chip.icon:SetPoint("LEFT")
+    chip.text = UI:Text(chip, "GameFontHighlightSmall")
+    chip.text:SetPoint("LEFT", chip.icon, "RIGHT", 4, 0)
+    chip.text:SetWordWrap(false)
+    chip:EnableMouse(true)
+    chip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(self.tipTitle or "")
+        if self.tipText then GameTooltip:AddLine(self.tipText, 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    chip:SetScript("OnLeave", GameTooltip_Hide)
+    classChips[i] = chip
+    return chip
+end
+
+-- The classes row lists the approved classes, or with buff tracking on the buffs they bring, each with the Active
+-- member who casts it. A buff nobody on the team casts shows greyed with a red dash.
+local function fillClasses(team)
+    local chips = {}
+    if team.buffs == "on" then
+        for _, item in ipairs(buffCasters(team)) do
+            chips[#chips + 1] = {
+                icon = spellIcon(item.buff.spell), grey = not item.key,
+                text = item.key and UI.MemberName(item.key) or "|cffff4040–|r",
+                title = item.buff.name, tip = item.key and UI.MemberName(item.key) or "Nobody on the team",
+                color = item.key and { UI.ClassColor(item.key) } or nil,
+            }
+        end
+        detail.classesLabel:SetText("Buffs")
+    else
+        local ok = approved(team)
+        for _, token in ipairs(factionClasses()) do
+            if ok[token] then
+                local tc = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[token]
+                local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+                chips[#chips + 1] = { icon = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
+                    coords = tc, text = className(token), title = className(token), tip = "Approved",
+                    color = cc and { cc.r, cc.g, cc.b } or nil }
+            end
+        end
+        detail.classesLabel:SetText("Classes")
+    end
+    local x = 0
+    for i, item in ipairs(chips) do
+        local chip = classChip(i)
+        chip.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        if item.coords then chip.icon:SetTexCoord(unpack(item.coords)) else chip.icon:SetTexCoord(0, 1, 0, 1) end
+        chip.icon:SetDesaturated(item.grey or false)
+        chip.icon:SetAlpha(item.grey and 0.5 or 1)
+        chip.text:SetText(item.text)
+        local col = item.color or { 1, 1, 1 }
+        chip.text:SetTextColor(col[1], col[2], col[3])
+        chip.tipTitle, chip.tipText = item.title, item.tip
+        local w = 22 + math.min(90, (chip.text:GetStringWidth() or 40)) + 12
+        chip.text:SetWidth(w - 34)
+        chip:SetWidth(w)
+        chip:ClearAllPoints()
+        chip:SetPoint("LEFT", detail.classesLabel, "RIGHT", 10 + x, 0)
+        x = x + w
+        chip:Show()
+    end
+    for i = #chips + 1, #classChips do classChips[i]:Hide() end
+end
+
 -- Lines fills a block of label and value lines, made on first use, and gives back how many it showed.
 local function fillLines(holder, items)
     holder.lines = holder.lines or {}
@@ -790,6 +1049,12 @@ local function fillDetail(state)
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
     detail.facts:SetText(table.concat(facts, " · "))
+    -- The Loot tag names the rule in force and whether it is the guild's or the team's own.
+    local rule, plusOne, ownRule, ownPlus = Ledger:RuleFor(team.id)
+    detail.lootTag.text:SetText("Loot · " .. (({ msos = "MS > OS" })[rule] or rule) .. (plusOne and " +1" or ""))
+    detail.lootTag:SetWidth((detail.lootTag.text:GetStringWidth() or 80) + 16)
+    detail.lootTag.tip = (ownRule or ownPlus) and "Team's own rule" or "Guild's rule"
+    fillClasses(team)
     -- The leadership sees a prompt where the note would be, and clicks it to write or change the note.
     local note = team.note ~= "" and team.note or nil
     detail.note:SetText(note or (runs and "|cff888888Pin a note|r" or ""))
@@ -899,6 +1164,12 @@ local function fillDetail(state)
         local m = ns.Roster:Get(key)
         local cls = m and m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]
         row.cells.class:SetText(cls or DASH)
+        -- A member whose class the team has not approved shows it in red.
+        if m and m.class and not approved(team)[m.class] then
+            row.cells.class:SetTextColor(1, 0.3, 0.3)
+        else
+            row.cells.class:SetTextColor(1, 1, 1)
+        end
         local ilvl = m and m.ilvl
         row.cells.gear:SetText(ilvl and tostring(math.floor(ilvl)) or DASH)
         local low = ilvl and team.minGear and team.minGear > 0 and ilvl < team.minGear
@@ -920,17 +1191,17 @@ local function fillDetail(state)
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
     -- section shrinks to its bar.
     local leads = team.leader == me()
+    local readsLog = runs or (mine and team.logOpen == "team")
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)
-    detail.lower:SetShown(runs)
-    local lowerOpen = (leads and not detail.requestsBar:IsFolded()) or not detail.logBar:IsFolded()
+    detail.lower:SetShown(true)
+    local lowerOpen = not detail.lootBar:IsFolded() or (leads and not detail.requestsBar:IsFolded())
+        or (readsLog and not detail.logBar:IsFolded())
     local top, bottom = detail.membersBar:GetBottom(), detail:GetBottom()
     local room = (top and bottom) and (top - bottom - 26) or 300
     local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
-    local membersHeight = room
-    if runs then membersHeight = math.min(rowsHeight, room - 8 - (lowerOpen and 120 or 22)) end
-    membersHeight = math.max(ROW_HEIGHT, membersHeight)
+    local membersHeight = math.max(ROW_HEIGHT, math.min(rowsHeight, room - 8 - (lowerOpen and 120 or 22)))
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
     detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
@@ -946,16 +1217,50 @@ local function fillDetail(state)
         detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
         detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
     end
+    -- The strip's sections share its width equally: loot history always, then applications and the log for those
+    -- who see them.
+    local columns = { { detail.lootBar, detail.loot } }
+    if leads then columns[#columns + 1] = { detail.requestsBar, detail.requests } end
+    if readsLog then columns[#columns + 1] = { detail.logBar, detail.log } end
     detail.requestsBar:SetShown(leads)
     detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
-    detail.log:SetShown(not detail.logBar:IsFolded())
-    detail.logBar:ClearAllPoints()
-    if leads then
-        detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
-    else
-        detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOPLEFT")
+    detail.logBar:SetShown(readsLog)
+    detail.log:SetShown(readsLog and not detail.logBar:IsFolded())
+    detail.loot:SetShown(not detail.lootBar:IsFolded())
+    local stripWidth = detail.lower:GetWidth() or 600
+    local share = (stripWidth - (#columns - 1) * 8) / #columns
+    for i, col in ipairs(columns) do
+        col[1]:ClearAllPoints()
+        col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", (i - 1) * (share + 8), 0)
+        col[1]:SetWidth(share)
+        col[2]:ClearAllPoints()
+        col[2]:SetPoint("TOPLEFT", col[1], "BOTTOMLEFT", 0, -4)
+        col[2]:SetPoint("TOPRIGHT", col[1], "BOTTOMRIGHT", 0, -4)
+        col[2]:SetPoint("BOTTOM", detail.lower, "BOTTOM")
     end
-    detail.logBar:SetPoint("TOPRIGHT", detail.lower, "TOPRIGHT")
+
+    local items = {}
+    for _, item in ipairs(Ledger:Loot()) do
+        if item.team == team.id then items[#items + 1] = item end
+        if #items >= 20 then break end
+    end
+    detail.lootBar.right:SetText(#items > 0 and tostring(#items) or "")
+    for i, item in ipairs(items) do
+        local row = lootRow(i)
+        local name, _, quality = GetItemInfo(item.item)
+        local qr, qg, qb = 1, 1, 1
+        if quality and GetItemQualityColor then qr, qg, qb = GetItemQualityColor(quality) end
+        local _, mo, d = Ledger._civil(math.floor(item.at / Ledger.DAY))
+        local cr, cg, cb = UI.ClassColor(item.to)
+        row.text:SetText(string.format("|cffaaaaaa%s %d|r  |cff%02x%02x%02x%s|r · |cff%02x%02x%02x%s|r · %s",
+            UI.MONTHS[mo]:sub(1, 3), d, qr * 255, qg * 255, qb * 255, name or ("Item " .. item.item),
+            cr * 255, cg * 255, cb * 255, UI.MemberName(item.to), item.how == "won" and item.roll
+            and ("Won with " .. item.roll) or (item.how == "de" and "Disenchanted" or "Looted")))
+        row.itemId, row.lootId = item.item, item.id
+        row:Show()
+    end
+    for i = #items + 1, #lootRows do lootRows[i]:Hide() end
+    detail.noLoot:SetShown(#items == 0)
 
     local applied = {}
     if leads then
@@ -975,7 +1280,7 @@ local function fillDetail(state)
     detail.noRequests:SetShown(leads and #applied == 0)
 
     local lines = {}
-    if runs then
+    if readsLog then
         for i = #state.log, 1, -1 do
             local line = state.log[i]
             if line.team == team.id and line.text then
@@ -993,7 +1298,7 @@ local function fillDetail(state)
         row:Show()
     end
     for i = #lines + 1, #logRows do logRows[i]:Hide() end
-    detail.noLog:SetShown(runs and #lines == 0)
+    detail.noLog:SetShown(readsLog and #lines == 0)
 end
 
 refresh = function()
@@ -1145,6 +1450,22 @@ local function build(container)
         if team then settingsDialog(team) end
     end)
     detail.settings:SetPoint("TOPRIGHT", -10, -10)
+    detail.lootTag = CreateFrame("Frame", nil, banner)
+    detail.lootTag:SetHeight(18)
+    detail.lootTag:SetPoint("TOPRIGHT", detail.settings, "BOTTOMRIGHT", 0, -6)
+    local tagBg = detail.lootTag:CreateTexture(nil, "BACKGROUND")
+    tagBg:SetAllPoints()
+    tagBg:SetColorTexture(0, 0, 0, 0.45)
+    detail.lootTag.text = UI:Text(detail.lootTag, "GameFontNormalSmall")
+    detail.lootTag.text:SetPoint("CENTER")
+    detail.lootTag:EnableMouse(true)
+    detail.lootTag:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Loot rule")
+        GameTooltip:AddLine(self.tip or "", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    detail.lootTag:SetScript("OnLeave", GameTooltip_Hide)
     detail.join = UI:Button(banner, "Apply", 90, function()
         local team = Ledger:State().teams[selectedTeam]
         if not team then return end
@@ -1198,8 +1519,17 @@ local function build(container)
     detail.noNights = UI:Text(detail.schedule, "GameFontDisable", "No raid nights yet")
     detail.noNights:SetPoint("TOPLEFT", 8, -3)
 
+    -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
+    detail.classes = CreateFrame("Frame", nil, detail)
+    detail.classes:SetHeight(22)
+    detail.classes:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
+    detail.classes:SetPoint("RIGHT", detail, "RIGHT")
+    if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
+    detail.classesLabel = UI:Text(detail.classes, "GameFontNormal", "Classes")
+    detail.classesLabel:SetPoint("LEFT", 8, 0)
+
     detail.membersBar = UI:SectionBar(detail, "Members", "teams.members", relayout)
-    detail.membersBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -8)
+    detail.membersBar:SetPoint("TOPLEFT", detail.classes, "BOTTOMLEFT", 0, -6)
     detail.membersBar:SetPoint("RIGHT", detail, "RIGHT")
     detail.addMember = UI:Button(detail.membersBar, "Add member", 100, function()
         local team = Ledger:State().teams[selectedTeam]
@@ -1249,11 +1579,19 @@ local function build(container)
     scroll:SetScrollChild(detail.members)
     scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
 
-    -- The lower strip holds Applications on the left, for the leader, and the team's log.
+    -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
     detail.lower = CreateFrame("Frame", nil, detail)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
     detail.lower:SetHeight(160)
+    detail.lootBar = UI:SectionBar(detail.lower, "Loot history", "teams.loot", relayout)
+    detail.lootBar:SetPoint("TOPLEFT")
+    detail.loot = CreateFrame("Frame", nil, detail.lower)
+    detail.loot:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
+    detail.loot:SetPoint("BOTTOMRIGHT")
+    if detail.loot.SetClipsChildren then detail.loot:SetClipsChildren(true) end
+    detail.noLoot = UI:Text(detail.loot, "GameFontDisable", "No loot yet")
+    detail.noLoot:SetPoint("TOPLEFT", 6, -2)
     detail.requestsBar = UI:SectionBar(detail.lower, "Applications", "teams.requests", relayout)
     detail.requestsBar:SetPoint("TOPLEFT")
     detail.requestsBar:SetPoint("RIGHT", detail.lower, "CENTER", -4, 0)

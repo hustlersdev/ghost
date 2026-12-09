@@ -324,6 +324,18 @@ describe("Ledger", function()
         assert.is_nil(team.note)
     end)
 
+    it("keeps a team's approved classes, buff tracking and log readers", function()
+        local list = {
+            entry("Gm-Realm", 100, "team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }),
+            entry("Gm-Realm", 101, "team.set", { id = "t1", classes = "WARRIOR,PRIEST", buffs = "on",
+                logOpen = "team" }),
+        }
+        local team = L._replay(list, isOfficer).teams.t1
+        assert.are.same({ "WARRIOR,PRIEST", "on", "team" }, { team.classes, team.buffs, team.logOpen })
+        list[#list + 1] = entry("Gm-Realm", 102, "team.set", { id = "t1", classes = "all" })
+        assert.is_nil(L._replay(list, isOfficer).teams.t1.classes)
+    end)
+
     describe("attendance", function()
         local DAY = 86400
         local at = 20000 * DAY + 20 * 3600
