@@ -405,7 +405,7 @@ local function build(container)
     page.right:SetPoint("TOPLEFT", page.left, "TOPRIGHT", 10, 0)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
-    page.motd = section(page.left, "Message of the day", "overview.motd")
+    page.motd = section(page.left, "Message of the day")
     page.motd.box = textBox(page.motd.body, false, function(text)
         if canEditMotd() and GuildSetMOTD then GuildSetMOTD(text) end
     end)
@@ -421,7 +421,7 @@ local function build(container)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
-    page.info = section(page.left, "Guild information", "overview.info")
+    page.info = section(page.left, "Guild information")
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true, function(text)
         if canEditInfo() and SetGuildInfoText then SetGuildInfoText(text) end
@@ -437,15 +437,15 @@ local function build(container)
     page.info.empty:SetPoint("TOPLEFT", 6, -4)
 
     -- The recruiting status every member reads, with Edit for officers.
-    page.recruit = section(page.left, "Recruiting", "overview.recruit")
+    page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
     page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
-    page.coming = section(page.right, "Upcoming", "overview.coming")
+    page.coming = section(page.right, "Upcoming")
     scrollSection(page.coming, UPCOMING)
-    page.activity = section(page.right, "Recent activity", "overview.activity")
+    page.activity = section(page.right, "Recent activity")
     page.activity.bar.right:SetText("|cff999999Joins · loot · raids|r")
     page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
         if v ~= UI.Size("overview.coming") then
