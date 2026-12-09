@@ -45,6 +45,15 @@ describe("Self", function()
             assert.is_nil(r.alts)
         end)
 
+        it("carries the recipes by profession, and the roster keeps only sound ones", function()
+            local r = Self._assemble({ key = "Ann-Realm", time = 1, recipes = { Alchemy = { 7076, 13444 },
+                Enchanting = { -20034 } } })
+            assert.are.same({ Alchemy = { 7076, 13444 }, Enchanting = { -20034 } }, r.rec)
+            local Roster = helpers.client({ login = false }):Load().ns.Roster
+            r.rec.Bad = { "x", 0 }
+            assert.are.same({ Alchemy = { 7076, 13444 }, Enchanting = { -20034 } }, Roster._sanitize(r).rec)
+        end)
+
         it("copies the lists it is given", function()
             local gear = { [1] = LINK }
             local r = Self._assemble({ key = "Ann-Realm", gear = gear, time = 1 })

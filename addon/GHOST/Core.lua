@@ -210,8 +210,19 @@ end)
 
 SLASH_GHOST1 = "/ghost"
 SlashCmdList.GHOST = function(text)
-    local cmd = strtrim(text or ""):lower()
-    if cmd == "version" then
+    local raw = strtrim(text or "")
+    local cmd = raw:lower()
+    if cmd:find("^roll") then
+        -- "/ghost roll" with an item link starts a roll for it, and "/ghost roll" alone reopens the open one.
+        local link = raw:match("|c%x+|Hitem:.-|h.-|h|r")
+        if link and ns.Roll then
+            ns.Roll:Start(link)
+        elseif ns.Roll and ns.Roll.session then
+            ns:Fire("ROLL_CHANGED", ns.Roll.session)
+        else
+            ns:Print("/ghost roll · item link")
+        end
+    elseif cmd == "version" then
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
     elseif cmd == "debug" then
         -- The sync log lasts until the next reload, so it never stays on by accident.

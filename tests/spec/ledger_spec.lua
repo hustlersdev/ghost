@@ -128,6 +128,25 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("recruiting", function()
+        it("lets officers set the status and any member recommend, officers deciding", function()
+            local list = {
+                entry("Ann-Realm", 10, "recruit.set", { on = true, open = true }),
+                entry("Off-Realm", 11, "recruit.set", { on = true, open = false, needs = "2:healer:PRIEST:Holy" }),
+                entry("Ann-Realm", 12, "rec", { id = "r1", op = "add", name = "Bo Lee", class = "MAGE", lvl = 60 }),
+                entry("Ann-Realm", 13, "rec", { id = "r2", op = "add", name = "Single", class = "MAGE", lvl = 60 }),
+                entry("Ann-Realm", 14, "rec", { id = "r1", op = "invite" }),
+                entry("Off-Realm", 15, "rec", { id = "r1", op = "invite" }),
+                entry("Off-Realm", 16, "rec", { id = "r1", op = "decline" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_false(s.recruiting.open)
+            assert.are.equal("Off-Realm", s.recruiting.by)
+            assert.are.equal("invited", s.recs.r1.st)
+            assert.is_nil(s.recs.r2)
+        end)
+    end)
+
     describe("nights and answers", function()
         local day, tuesday
 
@@ -169,6 +188,25 @@ describe("Ledger", function()
             assert.are.equal("going", (L._answerFor(s, night, "Ann-Realm")))
             assert.are.equal("reserve", (L._answerFor(s, night, "Bob-Realm")))
             assert.is_nil((L._answerFor(s, night, "Cat-Realm")))
+        end)
+
+        it("benches for one night, pulls a reserve in, and gives a fill-in spot", function()
+            local list = setup()
+            local ev = "t1@2026-12-08@1200"
+            list[#list + 1] = entry("Lea-Realm", 20, "night.set", { ev = ev, op = "bench", m = "Ann-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 21, "night.set", { ev = ev, op = "pull", m = "Bob-Realm" })
+            list[#list + 1] = entry("Ann-Realm", 22, "night.set", { ev = ev, op = "pull", m = "Ann-Realm" })
+            list[#list + 1] = entry("Cat-Realm", 23, "fill", { ev = ev, op = "ask", m = "Cat-Realm" })
+            list[#list + 1] = entry("Cat-Realm", 24, "fill", { ev = ev, op = "give", m = "Cat-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 25, "fill", { ev = ev, op = "give", m = "Cat-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 26, "night.set", { ev = ev, op = "lm", m = "Lea-Realm" })
+            local s = L._replay(list, isOfficer)
+            local night = L._nights(s, "t1", tuesday, 1)[1]
+            assert.are.equal("bench", (L._answerFor(s, night, "Ann-Realm")))
+            assert.are.equal("going", (L._answerFor(s, night, "Bob-Realm")))
+            assert.are.equal("going", (L._answerFor(s, night, "Cat-Realm")))
+            assert.are.equal("given", s.fills[ev]["Cat-Realm"].st)
+            assert.are.equal("Lea-Realm", s.nightSet[ev].lm)
         end)
 
         it("locks a member's own answer at the start, but not the leader's change", function()
@@ -239,6 +277,201 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("roles", function()
+        it("lets a member set their own roles and an officer set anyone's", function()
+            local list = {
+                entry("Ann-Realm", 10, "role.set", { m = "Ann-Realm", main = "healer", off = "damage" }),
+                entry("Bob-Realm", 11, "role.set", { m = "Ann-Realm", main = "tank" }),
+                entry("Off-Realm", 12, "role.set", { m = "Bob-Realm", main = "tank" }),
+                entry("Ann-Realm", 13, "role.set", { m = "Ann-Realm", off = "healer" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.are.equal("healer", s.roles["Ann-Realm"].main)
+            assert.is_nil(s.roles["Ann-Realm"].off)
+            assert.are.equal("tank", s.roles["Bob-Realm"].main)
+            assert.are.equal("Off-Realm", s.roles["Bob-Realm"].by)
+        end)
+    end)
+
+    describe("loot", function()
+        local function team()
+            return {
+                entry("Gm-Realm", 10, "team.create", { id = "t1", name = "Core", size = 20, leader = "Lea-Realm" }),
+            }
+        end
+
+        it("records loot from officers and a night's leadership, and refuses members and repeats", function()
+            local list = team()
+            list[#list + 1] = entry("Off-Realm", 20, "loot.add", { id = "l1", item = 17076, to = "Ann-Realm",
+                boss = "Ragnaros", zone = "Molten Core", how = "won", roll = 94, spec = "ms" })
+            list[#list + 1] = entry("Lea-Realm", 21, "loot.add", { id = "l2", item = 1, to = "Ann-Realm",
+                ev = "t1@2026-12-09@1200" })
+            list[#list + 1] = entry("Mem-Realm", 22, "loot.add", { id = "l3", item = 2, to = "Mem-Realm" })
+            list[#list + 1] = entry("Off-Realm", 23, "loot.add", { id = "l1", item = 3, to = "Bob-Realm" })
+            local st = L._replay(list, isOfficer)
+            assert.are.equal(17076, st.loot.l1.item)
+            assert.are.equal("won", st.loot.l1.how)
+            assert.are.equal("t1", st.loot.l2.team)
+            assert.is_nil(st.loot.l3)
+        end)
+
+        it("corrects an award with a reason and keeps the edit", function()
+            local list = team()
+            list[#list + 1] = entry("Off-Realm", 20, "loot.add", { id = "l1", item = 5, to = "Ann-Realm" })
+            list[#list + 1] = entry("Mem-Realm", 21, "loot.edit", { id = "l1", to = "Mem-Realm", why = "mine" })
+            list[#list + 1] = entry("Off-Realm", 22, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Misclick" })
+            local item = L._replay(list, isOfficer).loot.l1
+            assert.are.equal("Bob-Realm", item.to)
+            assert.are.same({ from = "Ann-Realm", to = "Bob-Realm", why = "Misclick" },
+                { from = item.edits[1].from, to = item.edits[1].to, why = item.edits[1].why })
+            assert.are.equal(1, #item.edits)
+        end)
+
+        it("lets a team choose its own rule and +1 and hand them back to the guild's", function()
+            local list = team()
+            list[#list + 1] = entry("Off-Realm", 20, "loot.rule", { plusOne = "on", quality = 3 })
+            list[#list + 1] = entry("Lea-Realm", 21, "loot.rule", { team = "t1", plusOne = "off" })
+            local st = L._replay(list, isOfficer)
+            assert.are.equal(3, st.lootRule.quality)
+            assert.are.same({ "msos", false, false, true }, { L._ruleFor(st, "t1") })
+            assert.are.same({ "msos", true, false, false }, { L._ruleFor(st, nil) })
+            list[#list + 1] = entry("Lea-Realm", 22, "loot.rule", { team = "t1", plusOne = "guild" })
+            assert.are.same({ "msos", true, false, false }, { L._ruleFor(L._replay(list, isOfficer), "t1") })
+        end)
+
+        it("counts main spec wins on a night as +1", function()
+            local list = team()
+            for i, who in ipairs({ "Ann-Realm", "Ann-Realm", "Bob-Realm" }) do
+                list[#list + 1] = entry("Off-Realm", 20 + i, "loot.add", { id = "l" .. i, item = i, to = who,
+                    ev = "e1", how = "won", spec = i == 3 and "os" or "ms" })
+            end
+            assert.are.same({ ["Ann-Realm"] = 2 }, L._plusCounts(L._replay(list, isOfficer), "e1"))
+        end)
+    end)
+
+    it("sets a team's banner and note and clears them again", function()
+        local list = {
+            entry("Gm-Realm", 100, "team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }),
+            entry("Gm-Realm", 101, "team.set", { id = "t1", banner = "mc", note = "Fire resist" }),
+        }
+        local team = L._replay(list, isOfficer).teams.t1
+        assert.are.same({ "mc", "Fire resist" }, { team.banner, team.note })
+        list[#list + 1] = entry("Gm-Realm", 102, "team.set", { id = "t1", banner = "auto", note = " " })
+        team = L._replay(list, isOfficer).teams.t1
+        assert.is_nil(team.banner)
+        assert.is_nil(team.note)
+    end)
+
+    it("keeps a team's approved classes, buff tracking and log readers", function()
+        local list = {
+            entry("Gm-Realm", 100, "team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }),
+            entry("Gm-Realm", 101, "team.set", { id = "t1", classes = "WARRIOR,PRIEST", buffs = "on",
+                logOpen = "team" }),
+        }
+        local team = L._replay(list, isOfficer).teams.t1
+        assert.are.same({ "WARRIOR,PRIEST", "on", "team" }, { team.classes, team.buffs, team.logOpen })
+        list[#list + 1] = entry("Gm-Realm", 102, "team.set", { id = "t1", classes = "all" })
+        assert.is_nil(L._replay(list, isOfficer).teams.t1.classes)
+    end)
+
+    it("moves a craft request from open to received and scores the crafter", function()
+        local list = {
+            entry("Ann-Realm", 100, "craft.add", { id = "c1", item = 7076, prof = "Alchemy", mats = "req" }),
+            entry("Ann-Realm", 101, "craft.step", { id = "c1", op = "claim" }),
+            entry("Bob-Realm", 102, "craft.step", { id = "c1", op = "claim" }),
+            entry("Ann-Realm", 103, "craft.step", { id = "c1", op = "done" }),
+            entry("Bob-Realm", 104, "craft.step", { id = "c1", op = "done" }),
+            entry("Bob-Realm", 105, "craft.step", { id = "c1", op = "got" }),
+            entry("Ann-Realm", 106, "craft.step", { id = "c1", op = "got" }),
+        }
+        local c = L._replay(list, isOfficer).crafts.c1
+        assert.are.same({ "received", "Bob-Realm", 101 }, { c.status, c.crafter, c.n })
+    end)
+
+    it("lets only the requester cancel a craft request, and only before it is crafted", function()
+        local list = {
+            entry("Ann-Realm", 100, "craft.add", { id = "c1", item = 7076, mats = "talk" }),
+            entry("Bob-Realm", 101, "craft.step", { id = "c1", op = "cancel" }),
+        }
+        assert.are.equal("open", L._replay(list, isOfficer).crafts.c1.status)
+        list[#list + 1] = entry("Ann-Realm", 102, "craft.step", { id = "c1", op = "cancel" })
+        assert.are.equal("cancelled", L._replay(list, isOfficer).crafts.c1.status)
+        list = { entry("Ann-Realm", 100, "craft.add", { id = "c2", item = 7076, mats = "nope" }) }
+        assert.is_nil(L._replay(list, isOfficer).crafts.c2)
+    end)
+
+    it("takes bank requests that officers other than the requester approve and fill", function()
+        local list = {
+            entry("Gm-Realm", 100, "bank.req", { id = "b1", items = "13444:5,13446:2", note = "Raid" }),
+            entry("Gm-Realm", 101, "bank.step", { id = "b1", op = "approve" }),
+            entry("Ann-Realm", 102, "bank.step", { id = "b1", op = "approve" }),
+        }
+        local r = L._replay(list, isOfficer).bankReqs.b1
+        assert.are.same({ { id = 13444, n = 5 }, { id = 13446, n = 2 } }, r.items)
+        assert.are.equal("waiting", r.status)
+        list[#list + 1] = entry("Off-Realm", 103, "bank.step", { id = "b1", op = "approve" })
+        list[#list + 1] = entry("Gm-Realm", 104, "bank.step", { id = "b1", op = "fill" })
+        r = L._replay(list, isOfficer).bankReqs.b1
+        assert.are.same({ "filled", "Gm-Realm" }, { r.status, r.officer })
+        list = { entry("Ann-Realm", 100, "bank.req", { id = "b2", items = "nothing" }) }
+        assert.is_nil(L._replay(list, isOfficer).bankReqs.b2)
+    end)
+
+    describe("attendance", function()
+        local DAY = 86400
+        local at = 20000 * DAY + 20 * 3600
+        local function night()
+            return {
+                entry("Gm-Realm", at - 9 * DAY, "team.create", { id = "t1", name = "Core", size = 20,
+                    leader = "Lea-Realm" }),
+                entry("Lea-Realm", at - 9 * DAY + 1, "team.member", { id = "t1", m = "Ann-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 2, "team.member", { id = "t1", m = "Bob-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 3, "team.member", { id = "t1", m = "Cat-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 4, "team.member", { id = "t1", m = "Dan-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 5, "team.member", { id = "t1", m = "Dan-Realm", op = "status",
+                    status = "bench" }),
+                entry("Gm-Realm", at - 9 * DAY + 6, "event.create", { id = "e1", name = "Raid", at = at,
+                    team = "t1" }),
+                entry("Cat-Realm", at - DAY, "answer", { ev = "e1", m = "Cat-Realm", ans = "absent", why = "Work" }),
+                entry("Lea-Realm", at - DAY + 5, "review", { ev = "e1", m = "Cat-Realm", ok = true }),
+            }
+        end
+
+        it("opens a night to its leader an hour before and not sooner", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 2 * 3600, "run.start", { ev = "e1" })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1)
+            list[#list] = entry("Ann-Realm", at - 600, "run.start", { ev = "e1" })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1)
+            list[#list] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            assert.is_not_nil(L._replay(list, isOfficer).runs.e1)
+        end)
+
+        it("marks present, late, bench and absent, and leaves an approved absence out of the score", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            list[#list + 1] = entry("Lea-Realm", at + 600, "run.seen", { ev = "e1",
+                seen = { ["Lea-Realm"] = 0, ["Ann-Realm"] = 5 } })
+            list[#list + 1] = entry("Gm-Realm", at + 1200, "run.seen", { ev = "e1", seen = { ["Ann-Realm"] = 40 } })
+            list[#list + 1] = entry("Lea-Realm", at + 3000, "run.seen", { ev = "e1", seen = { ["Bob-Realm"] = 50 } })
+            local s = L._replay(list, isOfficer)
+            local m = L._marks(s, "e1")
+            assert.are.equal("present", m["Ann-Realm"].mark)
+            assert.are.equal("late", m["Bob-Realm"].mark)
+            assert.are.equal("bench", m["Dan-Realm"].mark)
+            assert.are.equal("absent", m["Cat-Realm"].mark)
+            assert.is_true(m["Cat-Realm"].excused)
+            assert.are.same({ 1, 1 }, { L._attendance(s, "Bob-Realm") })
+            assert.are.same({ 0, 0 }, { L._attendance(s, "Cat-Realm") })
+
+            list[#list + 1] = entry("Lea-Realm", at + 4 * 3600, "run.mark", { ev = "e1", m = "Bob-Realm",
+                mark = "absent" })
+            s = L._replay(list, isOfficer)
+            assert.are.same({ 0, 1 }, { L._attendance(s, "Bob-Realm") })
+            assert.are.same({ 1, 1 }, { L._attendance(s, "Ann-Realm", "t1") })
+        end)
+    end)
+
     describe("officer ranks", function()
         it("lets only the Guild Master move the officer rank", function()
             local list = {
@@ -284,6 +517,27 @@ describe("Ledger between clients", function()
 
     before_each(function() world = helpers.world() end)
 
+    it("replaces a relayed entry with its author's own and moves the sequence past the player's entries", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        local led = gm.ns:GuildData().ledger
+        assert.is_true(L:Store({ a = "Ann-Realm", s = 1, t = L:Now(), k = "away.remove", d = { id = "forged" } }))
+        assert.is_true(L:Store({ a = "Ann-Realm", s = 1, t = L:Now(), k = "away.remove", d = { id = "real" } }, true))
+        assert.are.equal("real", led.entries["Ann-Realm#1"].d.id)
+        assert.is_nil(led.entries["Ann-Realm#1"].prov)
+        L:Store({ a = "Gm-Realm", s = 40, t = L:Now(), k = "away.remove", d = { id = "old" } })
+        assert.are.equal(40, led.seq)
+    end)
+
+    it("refuses a deathroll game recorded by someone not in it", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_false(L:Add("dr.game", { id = "d1", kind = "duel", players = "Ann-Realm,Bob-Realm", pot = 100 }))
+        assert.is_true(L:Add("dr.game", { id = "d2", kind = "duel", players = "Ann-Realm,Gm-Realm", pot = 100 }))
+    end)
+
     local function login(name, opts)
         opts = opts or {}
         opts.name = name
@@ -325,5 +579,21 @@ describe("Ledger between clients", function()
         assert.is_not_nil(held)
         assert.is_true(held.prov)
         assert.are.same({}, ann.errors)
+    end)
+end)
+
+describe("Alts", function()
+    it("lets officers tie an alt to a main one step deep, and untie it", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("alt.set", { m = "Bob-Realm", main = "Ann-Realm" }))
+        assert.are.equal("Ann-Realm", L:MainOf("Bob-Realm"))
+        assert.are.same({ "Bob-Realm" }, L:AltsOf("Ann-Realm"))
+        assert.is_false(L:Add("alt.set", { m = "Cid-Realm", main = "Bob-Realm" }))
+        assert.is_false(L:Add("alt.set", { m = "Ann-Realm", main = "Cid-Realm" }))
+        assert.is_true(L:Add("alt.set", { m = "Bob-Realm" }))
+        assert.is_nil(L:MainOf("Bob-Realm"))
     end)
 end)

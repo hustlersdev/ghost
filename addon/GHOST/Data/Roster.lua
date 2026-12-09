@@ -89,6 +89,24 @@ function Roster._sanitize(report)
         end
         if #list > 0 then clean.prof = list end
     end
+    if type(report.rec) == "table" then
+        local rec, profs = {}, 0
+        for prof, ids in pairs(report.rec) do
+            if profs >= 6 then break end
+            if str(prof, 40) and type(ids) == "table" then
+                local list = {}
+                for i = 1, math.min(#ids, 800) do
+                    local id = num(ids[i], -10000000, 10000000)
+                    if id and id ~= 0 then list[#list + 1] = math.floor(id) end
+                end
+                if #list > 0 then
+                    rec[prof] = list
+                    profs = profs + 1
+                end
+            end
+        end
+        if profs > 0 then clean.rec = rec end
+    end
     if type(report.gear) == "table" then
         local gear, any = {}, false
         for slot = 1, 19 do
@@ -201,11 +219,13 @@ end
 -- marked left rather than deleted, and one who comes back is marked present again.
 function Roster._applyScan(members, rows, complete, nowTime)
     local seen, changed = {}, false
+    -- The first scan of a guild finds everyone at once, so only members who turn up after it count as joining.
+    local known = next(members) ~= nil
     for _, row in ipairs(rows) do
         seen[row.key] = true
         local m = members[row.key]
         if not m then
-            m = {}
+            m = { joinedAt = known and nowTime or nil }
             members[row.key] = m
             changed = true
         end
@@ -216,7 +236,7 @@ function Roster._applyScan(members, rows, complete, nowTime)
             end
         end
         if m.left then
-            m.left, m.leftAt = nil, nil
+            m.left, m.leftAt, m.joinedAt = nil, nil, nowTime
             changed = true
         end
         if row.online then
@@ -251,6 +271,8 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
         zone = live and live.online and live.zone or nil,
         note = member.note or "",
         left = member.left or nil,
+        leftAt = member.leftAt,
+        joinedAt = member.joinedAt,
         hasGhost = report ~= nil,
     }
     if not record.online and member.lastOnlineAt and nowTime then
@@ -264,6 +286,7 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
         record.mainKey = report.main
         record.updated = report.updated
         record.relayed = report.relayed or nil
+        record.recipes = report.rec
         if report.prof then
             local list = {}
             for i, p in ipairs(report.prof) do list[i] = { name = p.name, skill = p.skill, max = p.max } end

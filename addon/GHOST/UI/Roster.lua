@@ -7,42 +7,88 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 18
 local HEADER_HEIGHT = 20
-local ARROW_SPACE = 18
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
--- The columns run left to right in the mockup's order. Name has no width because it takes whatever the others
--- leave, and since every other column is placed from the right edge, a column never moves when a sort changes.
+-- The columns follow the game's own guild roster, Level, Class, Name, Zone, Rank and Note, with GHOST's own columns
+-- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
+-- edge and those after it from the right, so no column moves when a sort changes.
+-- TeamText names the raid teams a member is on, worked out once per ledger state.
+local teamCache = setmetatable({}, { __mode = "k" })
+local function teamText(key)
+    local st = ns.Ledger:State()
+    local held = teamCache[st]
+    if not held then
+        held = {}
+        for _, t in pairs(st.teams or {}) do
+            for k in pairs(t.members) do
+                held[k] = held[k] or {}
+                table.insert(held[k], t.name)
+            end
+        end
+        for k, names in pairs(held) do
+            table.sort(names)
+            held[k] = table.concat(names, ", ")
+        end
+        teamCache[st] = held
+    end
+    return held[key] or ""
+end
+
 local COLUMNS = {
-    { key = "name",  label = "Name",        tip = "Character name" },
-    { key = "class", label = "Class",       tip = "Character class",        width = 56,  center = true },
-    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 90 },
-    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 120 },
-    { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
-    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
-    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers", width = 190 },
-    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
-    { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
+    { key = "level", label = "Lvl",         tip = "Character level",        width = 34,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 46,  center = true },
+    { key = "name",  label = "Name",        tip = "Character name",         width = 132 },
+    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 110 },
+    { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
+    { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers" },
+    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 76 },
+    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 68 },
+    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 100 },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 44,  center = true },
+    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 40, center = true },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 56,  center = true },
+    { key = "last",  label = "Last online", tip = "Last time online",       width = 84 },
 }
 
 do
-    local offset = 0
-    for i = #COLUMNS, 2, -1 do
-        COLUMNS[i].right = offset
-        offset = offset + COLUMNS[i].width
+    local flex
+    local left = 0
+    for i, col in ipairs(COLUMNS) do
+        if not col.width then
+            flex = i
+            break
+        end
+        col.left = left
+        left = left + col.width
     end
-    COLUMNS[1].right = offset
+    local right = 0
+    for i = #COLUMNS, flex + 1, -1 do
+        COLUMNS[i].right = right
+        right = right + COLUMNS[i].width
+    end
+    COLUMNS[flex].left, COLUMNS[flex].right = left, right
+end
+
+-- Edges anchors a region across one column of parent, inset by the given amounts.
+local function edges(region, parent, col, leftInset, rightInset)
+    if col.right then
+        if col.width then
+            region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + leftInset, 0)
+        else
+            region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
+        end
+        region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
+    else
+        region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
+        region:SetPoint("RIGHT", parent, "LEFT", col.left + col.width - rightInset, 0)
+    end
 end
 
 -- A header's text and a cell's text share the same box, so a centred value sits under its centred title. The
--- box always leaves ARROW_SPACE free on the right of a header for the sort arrow.
+-- sort arrow follows the header's label.
 local function placeInColumn(region, parent, col, rightInset)
-    if col.width then
-        region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + 4, 0)
-    else
-        region:SetPoint("LEFT", parent, "LEFT", 4, 0)
-    end
-    region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
+    edges(region, parent, col, 4, rightInset)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -83,13 +129,20 @@ end
 local SORT_VALUE = {
     name  = function(m) return (m.name or m.key or ""):lower() end,
     class = function(m) return className(m.class):lower() end,
-    role  = function() return 0 end,
+    role  = function(m) local r = UI.RoleOf(m.key) return r and r.main or "zz" end,
+    off   = function(m) local r = UI.RoleOf(m.key) return r and r.off or "zz" end,
     rank  = function(m) return m.rankIndex or 99 end,
     level = function(m) return m.level or 0 end,
     gear  = function(m) return m.ilvl or -1 end,
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
     note  = function(m) return (m.note or ""):lower() end,
+    team  = function(m) return teamText(m.key):lower() end,
+    zone  = function(m) return m.online and (m.zone or ""):lower() or "~" end,
+    att   = function(m)
+        local a, n = ns.Ledger:Attendance(m.key)
+        return n > 0 and a / n or -1
+    end,
 }
 
 -- The first entry leads and each later one only breaks the ties left by those before it. The member's key
@@ -112,6 +165,31 @@ local function compare(a, b)
     local na, nb = SORT_VALUE.name(a), SORT_VALUE.name(b)
     if na ~= nb then return na < nb end
     return (a.key or "") < (b.key or "")
+end
+
+local ARROW = " |TInterface\\ChatFrame\\ChatFrameExpandArrow:10:10:0:-1|t"
+
+-- A role picker lists the roles the member's class can fill. Off spec also offers None, and only roles other than
+-- the main one.
+local function canSetRoles(m)
+    return m.key == ns:PlayerKey() or (ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey()))
+end
+
+local function rolePicker(owner, m, field)
+    local roles = UI.RoleOf(m.key) or {}
+    local items = { { field == "main" and "Main role" or "Off spec", nil, title = true } }
+    for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or { "tank", "healer", "damage" }) do
+        if field == "main" or role ~= roles.main then
+            items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
+                ns.Ledger:Add("role.set", { m = m.key, [field] = role })
+            end, checked = roles[field] == role }
+        end
+    end
+    if field == "off" then
+        items[#items + 1] = { "None", function() ns.Ledger:Add("role.set", { m = m.key, off = "none" }) end,
+            checked = roles.off == nil }
+    end
+    UI:Menu(owner, items)
 end
 
 -- An officer can hide officer notes on this page, for streaming or sharing the screen.
@@ -185,11 +263,17 @@ local function updateSelection()
     end
 end
 
-local DETAILS = {
-    { key = "ilvl",  label = "Item level" },
-    { key = "ghost", label = "GHOST" },
-    { key = "profs", label = "Professions" },
-}
+-- The drawer holds the member in folding sections: General with the facts and links, Gear slot by slot with
+-- missing enchants, Raids with attendance and the latest nights, Loot won, Crafting, and Officer for officers. Each
+-- section is a bar and one block of text, so the drawer scrolls as one list.
+local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs",
+    [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Finger", [12] = "Finger", [13] = "Trinket", [14] = "Trinket",
+    [15] = "Back", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
+local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
+local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
+    [15] = true, [16] = true }
+local SECTIONS = { { "general", "General" }, { "gear", "Gear" }, { "raids", "Raids" }, { "loot", "Loot won" },
+    { "crafting", "Crafting" }, { "officer", "Officer" } }
 
 -- The drawer covers the right-hand columns, and a header whose left edge sits under it or just outside it would
 -- peek out as a stray letter beside the drawer's edge, so those headers hide while it is open. The header bar ends
@@ -197,11 +281,13 @@ local DETAILS = {
 function showCoveredHeaders(show)
     for _, h in ipairs(headers) do
         local col = h.col
-        if col.width and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
+        if col.width and col.right and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
             h:SetShown(show)
         end
     end
 end
+
+local layoutDrawer
 
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
@@ -223,23 +309,46 @@ local function buildDrawer()
     drawer.status:SetPoint("RIGHT")
     drawer.status:SetJustifyH("LEFT")
 
-    -- Each label sits under the value before it, because the professions value can run to several lines.
-    drawer.values = {}
-    local above, x, gap = drawer.status, 0, -16
-    for _, d in ipairs(DETAILS) do
-        local label = c:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", x, gap)
-        label:SetWidth(96)
-        label:SetJustifyH("LEFT")
-        label:SetText(d.label)
-        local value = c:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        value:SetPoint("TOPLEFT", label, "TOPRIGHT", 8, 0)
-        value:SetPoint("RIGHT", c, "RIGHT")
-        value:SetJustifyH("LEFT")
-        value:SetJustifyV("TOP")
-        drawer.values[d.key] = value
-        above, x, gap = value, -104, -8
+    drawer.scroll = UI:Scroll(c, DRAWER_WIDTH - 50)
+    drawer.scroll:SetPoint("TOPLEFT", drawer.status, "BOTTOMLEFT", 0, -10)
+    drawer.scroll:SetPoint("BOTTOMRIGHT", -20, 0)
+    local body = drawer.scroll.content
+    drawer.sections = {}
+    for _, sec in ipairs(SECTIONS) do
+        local bar = UI:SectionBar(body, sec[2], "roster.drawer." .. sec[1], function() layoutDrawer() end)
+        bar:SetWidth(DRAWER_WIDTH - 52)
+        local text = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        text:SetWidth(DRAWER_WIDTH - 60)
+        text:SetJustifyH("LEFT")
+        text:SetJustifyV("TOP")
+        text:SetSpacing(3)
+        drawer.sections[sec[1]] = { bar = bar, text = text }
     end
+    -- The officer section's buttons sit under its text.
+    local off = drawer.sections.officer
+    off.buttons = CreateFrame("Frame", nil, body)
+    off.buttons:SetSize(DRAWER_WIDTH - 52, 52)
+    off.alt = UI:Button(off.buttons, "Set main", 110, function()
+        if drawer.member then UI:PickMain(drawer.member.key) end
+    end)
+    off.alt:SetPoint("TOPLEFT", 0, 0)
+    off.clear = UI:Button(off.buttons, "Clear main", 110, function()
+        if drawer.member then ns.Ledger:Add("alt.set", { m = drawer.member.key }) end
+    end)
+    off.clear:SetPoint("LEFT", off.alt, "RIGHT", 6, 0)
+    off.remove = UI:Button(off.buttons, "Remove from guild", 150, function()
+        local m = drawer.member
+        if not m then return end
+        UI:Confirm("Remove from guild", (m.name or m.key) .. " · out of the guild", "Remove", function()
+            local name = m.name or m.key
+            if C_GuildInfo and C_GuildInfo.RemoveFromGuild then
+                C_GuildInfo.RemoveFromGuild(name)
+            elseif GuildUninvite then
+                GuildUninvite(name)
+            end
+        end)
+    end)
+    off.remove:SetPoint("TOPLEFT", off.alt, "BOTTOMLEFT", 0, -4)
 
     drawer.onClose = function()
         selected = nil
@@ -248,7 +357,119 @@ local function buildDrawer()
     end
 end
 
+layoutDrawer = function()
+    local y = 0
+    for _, sec in ipairs(SECTIONS) do
+        local s = drawer.sections[sec[1]]
+        local shown = s.shown ~= false
+        s.bar:SetShown(shown)
+        local open = shown and not s.bar:IsFolded()
+        s.text:SetShown(open)
+        if s.buttons then s.buttons:SetShown(open and s.officer) end
+        if shown then
+            s.bar:ClearAllPoints()
+            s.bar:SetPoint("TOPLEFT", 0, -y)
+            y = y + 24
+            if open then
+                s.text:ClearAllPoints()
+                s.text:SetPoint("TOPLEFT", 6, -y)
+                y = y + (s.text:GetStringHeight() or 0) + 8
+                if s.buttons and s.officer then
+                    s.buttons:ClearAllPoints()
+                    s.buttons:SetPoint("TOPLEFT", 4, -y)
+                    y = y + 56
+                end
+            end
+        end
+    end
+    drawer.scroll:Fit(y)
+end
+
+local function dateText(at)
+    local L = ns.Ledger
+    local _, mo, d = L._civil(math.floor(at / L.DAY))
+    return UI.MONTHS[mo]:sub(1, 3) .. " " .. d
+end
+
+local function generalLines(m)
+    local L = ns.Ledger
+    local lines = {}
+    local teams = teamText(m.key)
+    lines[#lines + 1] = "Teams · " .. (teams ~= "" and teams or DASH)
+    lines[#lines + 1] = "Item level · " .. (m.ilvl and string.format("%.1f", m.ilvl) or DASH)
+    lines[#lines + 1] = "GHOST · " .. (m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
+    lines[#lines + 1] = "Joined · " .. (m.joinedAt and dateText(m.joinedAt) or DASH)
+    local main = L:MainOf(m.key)
+    if main then
+        lines[#lines + 1] = "Alt of · " .. UI.MemberName(main)
+    else
+        local alts = L:AltsOf(m.key)
+        local names = {}
+        for i, k in ipairs(alts) do names[i] = UI.MemberName(k) end
+        lines[#lines + 1] = "Alts · " .. (#names > 0 and table.concat(names, ", ") or DASH)
+    end
+    local profs = {}
+    for _, p in ipairs(m.professions or {}) do
+        profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
+    end
+    lines[#lines + 1] = "Professions · " .. (#profs > 0 and table.concat(profs, ", ") or DASH)
+    lines[#lines + 1] = "|cff808080Discord · comes with the companion app|r"
+    return lines
+end
+
+local function gearLines(m)
+    local gear = m.gear
+    if not gear or not next(gear) then return { "|cff808080No report yet · needs GHOST on that character|r" } end
+    local lines = {}
+    for _, slot in ipairs(SLOT_ORDER) do
+        local link = gear[slot]
+        if link then
+            local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
+            local warn = ENCHANTABLE[slot] and enchant == 0 and " |cffff6060· No enchant|r" or ""
+            lines[#lines + 1] = "|cffaaaaaa" .. SLOT_NAMES[slot] .. "|r  " .. link .. warn
+        end
+    end
+    return lines
+end
+
+local function raidLines(m)
+    local L = ns.Ledger
+    local got, counted = L:Attendance(m.key)
+    local lines = { "Attendance · " .. (counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "% · " .. got ..
+        " of " .. counted) or DASH) }
+    local runs = {}
+    for evId, run in pairs(L:State().runs) do runs[#runs + 1] = { id = evId, at = run.start } end
+    table.sort(runs, function(a, b) return a.at > b.at end)
+    local shown = 0
+    for _, r in ipairs(runs) do
+        local mark = (L:Marks(r.id) or {})[m.key]
+        if mark then
+            shown = shown + 1
+            local text = mark.mark == "absent" and (mark.excused and "Excused" or "|cffff6060Absent|r")
+                or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
+            lines[#lines + 1] = dateText(r.at) .. " · " .. text
+            if shown >= 6 then break end
+        end
+    end
+    return lines
+end
+
+local function lootLines(m)
+    local lines = {}
+    for _, item in ipairs(ns.Ledger:Loot()) do
+        if item.to == m.key then
+            local name = GetItemInfo and GetItemInfo(item.item)
+            lines[#lines + 1] = dateText(item.at) .. " · " .. (name or ("Item " .. item.item)) ..
+                (item.how == "won" and item.roll and (" · " .. item.roll) or "")
+            if #lines >= 8 then break end
+        end
+    end
+    if #lines == 0 then lines[1] = DASH end
+    return lines
+end
+
 local function fillDrawer(m)
+    drawer.member = m
     drawer.name:SetText(m.name or m.key)
     drawer.name:SetTextColor(classColor(m.class))
     drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. " · " .. (m.rank or DASH))
@@ -257,13 +478,22 @@ local function fillDrawer(m)
     else
         drawer.status:SetText("Last online · " .. lastText(m))
     end
-    drawer.values.ilvl:SetText(m.ilvl and string.format("%.1f", m.ilvl) or DASH)
-    drawer.values.ghost:SetText(m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
-    local profs = {}
-    for _, p in ipairs(m.professions or {}) do
-        profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
+    local S = drawer.sections
+    S.general.text:SetText(table.concat(generalLines(m), "\n"))
+    S.gear.text:SetText(table.concat(gearLines(m), "\n"))
+    S.raids.text:SetText(table.concat(raidLines(m), "\n"))
+    S.loot.text:SetText(table.concat(lootLines(m), "\n"))
+    S.crafting.text:SetText("Crafts received · " .. tostring(ns.Ledger:CraftPoints()[m.key] or 0))
+    local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
+    S.officer.shown = officer
+    S.officer.officer = officer
+    if officer then
+        S.officer.text:SetText("|cff808080Nickname and Discord link · come with the companion app|r")
+        local main = ns.Ledger:MainOf(m.key)
+        S.officer.alt:SetText(main and "Change main" or "Set main")
+        S.officer.clear:SetEnabled(main ~= nil)
     end
-    drawer.values.profs:SetText(#profs > 0 and table.concat(profs, "\n") or DASH)
+    layoutDrawer()
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -285,7 +515,25 @@ local function clubMember(m)
     end
 end
 
+local openGameMenu
 local function memberMenu(row)
+    local m = row.member
+    -- Officers get GHOST's own choices first, with the game's guild menu one click away.
+    if ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
+        local main = ns.Ledger:MainOf(m.key)
+        local items = { { m.name or m.key, nil, title = true },
+            { main and ("Change main · " .. UI.MemberName(main)) or "Set as alt of…",
+                function() UI:PickMain(m.key) end } }
+        if main then
+            items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
+        end
+        items[#items + 1] = { "Guild menu", function() openGameMenu(row) end }
+        return UI:Menu(row, items)
+    end
+    openGameMenu(row)
+end
+
+openGameMenu = function(row)
     local m = row.member
     local name = m.name or m.key
     if UnitPopup_OpenMenu then
@@ -329,7 +577,7 @@ local function setupRow(row)
         local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         fs:SetWordWrap(false)
         fs:SetJustifyH(col.center and "CENTER" or "LEFT")
-        placeInColumn(fs, row, col, col.center and ARROW_SPACE or 4)
+        placeInColumn(fs, row, col, 4)
         row.cells[col.key] = fs
     end
 
@@ -339,6 +587,11 @@ local function setupRow(row)
     hover:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hover:SetBlendMode("ADD")
 
+    -- Every other row is a shade lighter, as in the mockup, so a long line is easy to follow across.
+    row.stripe = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.stripe:SetAllPoints()
+    row.stripe:SetColorTexture(1, 1, 1, 0.05)
+
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.15)
@@ -346,6 +599,37 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Clicking a role cell opens its picker for the member themself or an officer, and passes any other click on.
+    for _, field in ipairs({ "main", "off" }) do
+        local cell = row.cells[field == "main" and "role" or "off"]
+        local pick = CreateFrame("Button", nil, row)
+        pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
+        pick:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 0, 0)
+        pick:SetHeight(ROW_HEIGHT)
+        pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        pick:SetScript("OnClick", function(self, button)
+            local m = row.member
+            if m and button == "LeftButton" and canSetRoles(m) then
+                rolePicker(self, m, field)
+            else
+                onRowClick(row, button)
+            end
+        end)
+        pick:SetScript("OnEnter", function()
+            local m = row.member
+            if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then
+                cell:SetText((field == "main" and row.roleText or row.offText) .. ARROW)
+            end
+            tooltip(row)
+        end)
+        pick:SetScript("OnLeave", function()
+            local m = row.member
+            if m and m.key ~= ns:PlayerKey() then
+                cell:SetText(field == "main" and row.roleText or row.offText)
+            end
+            GameTooltip:Hide()
+        end)
+    end
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
 
@@ -358,8 +642,10 @@ end
 
 local function fillRow(row, m)
     row.member = m
+    local stripes = not (ns.char and ns.char.look and ns.char.look.stripes == false)
+    row.stripe:SetShown(stripes and (m.rowIndex or 0) % 2 == 0)
     local c = row.cells
-    c.name:SetText(m.name or m.key)
+    c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080· Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
     local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
     if coords then
@@ -370,17 +656,40 @@ local function fillRow(row, m)
         row.classIcon:Hide()
         c.class:SetText(className(m.class))
     end
-    c.role:SetText("?")
-    c.role:SetTextColor(0.6, 0.6, 0.6)
+    -- Roles show with the group finder's mark. A member's own row carries an arrow to pick, and officers get the
+    -- arrow on any row the mouse is over.
+    local roles = UI.RoleOf(m.key) or {}
+    local function roleText(role, empty)
+        if not role then return empty end
+        return UI.RoleIcon(role, 12) .. " " .. UI.ROLE_TEXT[role]
+    end
+    row.roleText = roleText(roles.main, "?")
+    row.offText = roleText(roles.off, #(UI.CLASS_ROLES[m.class or ""] or {}) > 1 and "?" or "N/A")
+    local mine = m.key == ns:PlayerKey()
+    local arrow = mine and ARROW or ""
+    c.role:SetText(row.roleText .. arrow)
+    c.off:SetText(row.offText .. arrow)
+    if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
+    if roles.off then c.off:SetTextColor(1, 1, 1) else c.off:SetTextColor(0.6, 0.6, 0.6) end
     c.rank:SetText(m.rank or DASH)
+    c.zone:SetText(m.online and (m.zone or DASH) or "")
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
     if m.hasGhost then
-        c.ghost:SetText("Yes")
-        c.ghost:SetTextColor(0.25, 1, 0.25)
+        -- Good when the member's copy is as new as any the guild has heard of, Old when a guildmate runs a newer one.
+        local comm = ns.Comm
+        local av = m.key == ns:PlayerKey() and ns.version or (comm and comm.versions[m.key]) or m.ghostVersion
+        local newest = (comm and comm.newestVersion) or ns.version
+        if comm and av and comm.CompareVersions(av, newest) < 0 then
+            c.ghost:SetText("Old")
+            c.ghost:SetTextColor(1, 0.55, 0.1)
+        else
+            c.ghost:SetText("Good")
+            c.ghost:SetTextColor(0.25, 1, 0.25)
+        end
     else
-        c.ghost:SetText("No")
-        c.ghost:SetTextColor(0.6, 0.6, 0.6)
+        c.ghost:SetText("Missing")
+        c.ghost:SetTextColor(1, 0.3, 0.3)
     end
     local note = m.note or ""
     if m.officerNote and m.officerNote ~= "" and showOfficerNotes() then
@@ -388,6 +697,9 @@ local function fillRow(row, m)
     end
     c.note:SetText(note)
     c.note:SetTextColor(0.8, 0.8, 0.8)
+    local attended, counted = ns.Ledger:Attendance(m.key)
+    c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
+    c.team:SetText(teamText(m.key))
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.
@@ -406,6 +718,12 @@ local function updateHeaders()
             if s.key == h.key then place, dir = i, s.dir end
         end
         h.arrow:SetShown(place ~= nil)
+        -- The arrow sits just after the label, which in a centred column is half the spare room in.
+        local tw = h.text:GetStringWidth() or 0
+        local bw = h.text:GetWidth() or tw
+        local x = h.col.center and (bw + tw) / 2 or tw
+        h.arrow:ClearAllPoints()
+        h.arrow:SetPoint("LEFT", h.text, "LEFT", math.min(x, bw - 6) + 2, 0)
         if dir then
             -- The texture's arrow points down, so an ascending sort flips it to point up.
             if dir > 0 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
@@ -442,25 +760,20 @@ local function buildHeader()
     for _, col in ipairs(COLUMNS) do
         local h = CreateFrame("Button", nil, bar)
         h:SetHeight(HEADER_HEIGHT)
-        if col.width then
-            h:SetPoint("LEFT", bar, "RIGHT", -(col.right + col.width), 0)
-        else
-            h:SetPoint("LEFT", bar, "LEFT", 0, 0)
-        end
-        h:SetPoint("RIGHT", bar, "RIGHT", -col.right, 0)
+        edges(h, bar, col, 0, 0)
         h.key, h.col = col.key, col
 
         h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         h.text:SetWordWrap(false)
         h.text:SetJustifyH(col.center and "CENTER" or "LEFT")
         h.text:SetPoint("LEFT", 4, 0)
-        h.text:SetPoint("RIGHT", -ARROW_SPACE, 0)
+        h.text:SetPoint("RIGHT", -2, 0)
         h.text:SetText(col.label)
 
         h.arrow = h:CreateTexture(nil, "ARTWORK")
         h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
         h.arrow:SetSize(9, 8)
-        h.arrow:SetPoint("RIGHT", -8, 0)
+        h.arrow:SetPoint("LEFT", h.text, "LEFT", 0, 0)
         h.arrow:Hide()
 
         h.order = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -503,6 +816,7 @@ refresh = function()
         if matches(m) and (m.online or not (ns.char and ns.char.hideOffline)) then list[#list + 1] = m end
     end
     table.sort(list, compare)
+    for i, m in ipairs(list) do m.rowIndex = i end
 
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     countText:SetText(#members .. " members · " .. online .. " online")
@@ -554,6 +868,7 @@ local function build(container, toolbar)
         if ns.char then ns.char.hideOfficerNotes = self:GetChecked() and true or nil end
         refresh()
     end)
+    UI.AddRecommendButton(toolbar, hideNotes)
     page:HookScript("OnShow", function()
         hideNotes:SetShown(ns.Roster and ns.Roster.IsOfficer and ns.Roster:IsOfficer() or false)
     end)
@@ -593,7 +908,66 @@ local function build(container, toolbar)
         if dirty then refresh() end
     end)
     ns.RegisterCallback(owner, "ROSTER_UPDATED", refresh)
+    ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(owner, "LOOK_CHANGED", refresh)
     refresh()
 end
 
 UI:RegisterPage({ key = "roster", label = "Roster", order = 20, build = build })
+
+-- ShowMember opens the Roster with one member in the drawer, for links from other pages.
+function UI:ShowMember(key)
+    UI:ShowPage("roster")
+    local m = ns.Roster:Get(key)
+    if not m or not drawer then return end
+    selected = key
+    fillDrawer(m)
+    drawer:Open()
+    showCoveredHeaders(false)
+    updateSelection()
+end
+
+-- PickMain asks an officer which member an alt belongs to: a name box, and up to eight members matching it.
+-- Members already tied as alts aren't offered, since a main is never itself an alt.
+function UI:PickMain(altKey)
+    local dlg = UI:Dialog("Main for " .. UI.MemberName(altKey), 320, 280)
+    local box = UI:EditBox(dlg.body, nil, 200)
+    box:SetPoint("TOPLEFT", 4, -4)
+    box:SetFocus()
+    local rows = {}
+    local function fill()
+        local q = strtrim(box:GetText() or ""):lower()
+        local found = {}
+        for _, m in ipairs(ns.Roster:GetMembers()) do
+            local name = (m.name or m.key)
+            if m.key ~= altKey and not ns.Ledger:MainOf(m.key) and (q == "" or name:lower():find(q, 1, true)) then
+                found[#found + 1] = m
+            end
+        end
+        table.sort(found, function(a, b) return (a.name or a.key) < (b.name or b.key) end)
+        for i = 1, 8 do
+            local m = found[i]
+            local r = rows[i]
+            if not r then
+                r = UI:Button(dlg.body, "", 280)
+                r:SetHeight(20)
+                r:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -6 - (i - 1) * 22)
+                rows[i] = r
+            end
+            r:SetShown(m ~= nil)
+            if m then
+                r:SetText((m.name or m.key) .. " · " .. (m.rank or ""))
+                r:SetScript("OnClick", function()
+                    if ns.Ledger:Add("alt.set", { m = altKey, main = m.key }) then
+                        UI:CloseDialog()
+                    else
+                        UI:DialogError(dlg, "Not saved · has alts of its own")
+                    end
+                end)
+            end
+        end
+    end
+    box:SetScript("OnTextChanged", fill)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    fill()
+end

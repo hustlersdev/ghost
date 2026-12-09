@@ -1,0 +1,366 @@
+-- Recruiting has three homes. Officers set the guild's recruiting status on the Officers page: on or off, open to
+-- anyone or a list of needs, each a count and a role narrowed to a class and spec if they like, with the raid nights
+-- and hours a recruit should make. Every member reads that status on the Overview. Any member can suggest someone
+-- with Recommend Invite on the Roster, and officers invite or decline them from the Officers page's Recommended tab.
+--
+-- Listing the status publicly, for players outside the guild, needs a hidden channel the live client has to prove
+-- first, so its box is kept and does nothing beyond saving the choice.
+
+local ADDON, ns = ...
+local UI = ns.UI
+
+local function Ledger() return ns.Ledger end
+
+UI.CLASS_SPECS = {
+    WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },
+    HUNTER = { "Beast Mastery", "Marksmanship", "Survival" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
+    PRIEST = { "Discipline", "Holy", "Shadow" }, SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+    MAGE = { "Arcane", "Fire", "Frost" }, WARLOCK = { "Affliction", "Demonology", "Destruction" },
+    DRUID = { "Balance", "Feral", "Restoration" },
+}
+local CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local PROFESSIONS = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism", "Leatherworking",
+    "Mining", "Skinning", "Tailoring" }
+
+local function className(class)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or
+        (class:sub(1, 1) .. class:sub(2):lower())
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Needs, kept as "count:role:class:spec" joined by ";", with "any" for a class or spec left open
+------------------------------------------------------------------------------------------------------------
+
+function UI.ParseNeeds(text)
+    local out = {}
+    for count, role, class, spec in tostring(text or ""):gmatch("(%d+):(%a+):([%a_]+):([^;]+)") do
+        out[#out + 1] = { count = tonumber(count), role = role, class = class, spec = spec }
+    end
+    return out
+end
+
+function UI.JoinNeeds(needs)
+    local parts = {}
+    for _, n in ipairs(needs) do
+        parts[#parts + 1] = string.format("%d:%s:%s:%s", n.count or 1, n.role or "damage", n.class or "any",
+            n.spec or "any")
+    end
+    return table.concat(parts, ";")
+end
+
+local function needText(n)
+    local who = UI.ROLE_TEXT[n.role] or n.role
+    if n.class ~= "any" then
+        who = who .. " · " .. (n.spec ~= "any" and (n.spec .. " ") or "") .. className(n.class)
+    end
+    return n.count .. " " .. who
+end
+
+-- RecruitingText is the status every member reads on the Overview.
+function UI.RecruitingText()
+    local r = Ledger() and Ledger():State().recruiting
+    if not r or not r.on then return "Not recruiting" end
+    local lines = {}
+    if r.open then
+        lines[1] = "Recruiting · any role · any class"
+    else
+        lines[1] = "Recruiting"
+        for _, n in ipairs(UI.ParseNeeds(r.needs)) do lines[#lines + 1] = "  " .. needText(n) end
+    end
+    if r.nights and r.nights ~= "" then lines[#lines + 1] = "Raids · " .. r.nights .. " · server time" end
+    return table.concat(lines, "\n")
+end
+
+------------------------------------------------------------------------------------------------------------
+-- The officers' editor
+------------------------------------------------------------------------------------------------------------
+
+function UI.BuildRecruitEditor(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetAllPoints()
+    local bar = UI:SectionBar(f, "Recruiting")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    local draft
+
+    local on = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    on:SetSize(24, 24)
+    on:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 4, -6)
+    UI:Text(f, "GameFontHighlight", "Recruiting"):SetPoint("LEFT", on, "RIGHT", 2, 0)
+    local pub = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    pub:SetSize(24, 24)
+    pub:SetPoint("LEFT", on, "RIGHT", 120, 0)
+    UI:Text(f, "GameFontHighlight", "List publicly"):SetPoint("LEFT", pub, "RIGHT", 2, 0)
+    local kind = UI:Segment(f, 260, { { "open", "Open recruitment" }, { "needs", "Specific needs" } }, function(v)
+        draft.open = v == "open"
+        f:Fill()
+    end)
+    kind:SetPoint("TOPLEFT", on, "BOTTOMLEFT", 0, -8)
+
+    local rows = {}
+    local function needRow(i)
+        local r = rows[i]
+        if r then return r end
+        r = CreateFrame("Frame", nil, f)
+        r:SetSize(560, 24)
+        r:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10 - (i - 1) * 28)
+        r.count = UI:EditBox(r, nil, 36, true)
+        r.count:SetPoint("LEFT")
+        r.count:SetScript("OnTextChanged", function(self)
+            local n = draft.needs[r.index]
+            if n then n.count = math.max(1, math.min(40, tonumber(self:GetText()) or 1)) end
+        end)
+        r.role = UI:Dropdown(r, 100, function()
+            return { { "tank", "Tank" }, { "healer", "Healer" }, { "damage", "DPS" } }
+        end, function(v)
+            local n = draft.needs[r.index]
+            n.role = v
+            -- A class that cannot play the new role is cleared, and its spec with it.
+            local ok = n.class == "any"
+            for _, role in ipairs(UI.CLASS_ROLES[n.class] or {}) do if role == v then ok = true end end
+            if not ok then n.class, n.spec = "any", "any" end
+            f:Fill()
+        end)
+        r.role:SetPoint("LEFT", r.count, "RIGHT", 8, 0)
+        r.class = UI:Dropdown(r, 120, function()
+            local out = { { "any", "Any class" } }
+            local n = draft.needs[r.index]
+            for _, class in ipairs(CLASS_ORDER) do
+                for _, role in ipairs(UI.CLASS_ROLES[class]) do
+                    if role == (n and n.role) then out[#out + 1] = { class, className(class) } end
+                end
+            end
+            return out
+        end, function(v)
+            local n = draft.needs[r.index]
+            n.class, n.spec = v, "any"
+            f:Fill()
+        end)
+        r.class:SetPoint("LEFT", r.role, "RIGHT", 8, 0)
+        r.spec = UI:Dropdown(r, 130, function()
+            local out = { { "any", "Any spec" } }
+            local n = draft.needs[r.index]
+            for _, s in ipairs(UI.CLASS_SPECS[n and n.class] or {}) do out[#out + 1] = { s, s } end
+            return out
+        end, function(v)
+            draft.needs[r.index].spec = v
+        end)
+        r.spec:SetPoint("LEFT", r.class, "RIGHT", 8, 0)
+        r.remove = UI:Button(r, "–", 24, function()
+            table.remove(draft.needs, r.index)
+            f:Fill()
+        end)
+        r.remove:SetPoint("LEFT", r.spec, "RIGHT", 8, 0)
+        rows[i] = r
+        return r
+    end
+    local add = UI:Button(f, "Add need", 90, function()
+        if #draft.needs < 8 then
+            draft.needs[#draft.needs + 1] = { count = 1, role = "damage", class = "any", spec = "any" }
+            f:Fill()
+        end
+    end)
+    local nightsLabel = UI:Text(f, "GameFontNormal", "Raid nights and hours")
+    local nights = UI:EditBox(f, nil, 300)
+    nights:SetMaxLetters(120)
+    nights:SetScript("OnTextChanged", function(self) draft.nights = self:GetText() end)
+    local save = UI:Button(f, "Save", 90, function()
+        local ok = Ledger():Add("recruit.set", { on = on:GetChecked() and true or false, open = draft.open,
+            needs = UI.JoinNeeds(draft.needs), nights = draft.nights or "", pub = pub:GetChecked() and true or false })
+        if not ok then ns:Print("Officers only") end
+    end)
+    local pubNote = UI:Text(f, "GameFontDisableSmall", "Public listing waits on a live client check · choice is kept")
+
+    function f:Load()
+        local r = Ledger():State().recruiting or {}
+        draft = { open = r.open ~= false, needs = UI.ParseNeeds(r.needs), nights = r.nights or "" }
+        on:SetChecked(r.on or false)
+        pub:SetChecked(r.pub or false)
+        nights:SetText(draft.nights)
+        self:Fill()
+    end
+
+    function f:Fill()
+        kind:SetSelected(draft.open and "open" or "needs")
+        local shown = draft.open and 0 or #draft.needs
+        for i = 1, math.max(#rows, shown) do
+            local r = needRow(i)
+            local n = draft.needs[i]
+            r:SetShown(i <= shown)
+            if i <= shown then
+                r.index = i
+                r.count:SetText(tostring(n.count))
+                r.role:SetValue(n.role)
+                r.class:SetValue(n.class)
+                r.spec:SetValue(n.spec)
+            end
+        end
+        add:SetShown(not draft.open)
+        add:ClearAllPoints()
+        add:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10 - shown * 28)
+        nightsLabel:ClearAllPoints()
+        nightsLabel:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10 - shown * 28 - (draft.open and 0 or 34))
+        nights:ClearAllPoints()
+        nights:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", 0, -4)
+        save:ClearAllPoints()
+        save:SetPoint("TOPLEFT", nights, "BOTTOMLEFT", 0, -12)
+        pubNote:ClearAllPoints()
+        pubNote:SetPoint("LEFT", save, "RIGHT", 12, 0)
+    end
+
+    f:SetScript("OnShow", function(self) self:Load() end)
+    f:Load()
+    return f
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Recommend Invite
+------------------------------------------------------------------------------------------------------------
+
+function UI:RecommendDialog()
+    local dlg = UI:Dialog("Recommend Invite", 460, 330)
+    local body = dlg.body
+    local first = UI:EditBox(body, "First name", 150)
+    first:SetPoint("TOPLEFT", 4, -18)
+    local last = UI:EditBox(body, "Last name", 150)
+    last:SetPoint("LEFT", first, "RIGHT", 16, 0)
+    local pick = { class = nil, spec = nil, p1 = "N/A", p2 = "N/A" }
+    local spec
+    local class = UI:Dropdown(body, 150, function()
+        local out = {}
+        for _, c in ipairs(CLASS_ORDER) do out[#out + 1] = { c, className(c) } end
+        return out
+    end, function(v)
+        pick.class, pick.spec = v, nil
+        spec:SetValue(nil)
+        spec.text:SetText("Main spec")
+    end)
+    class:SetPoint("TOPLEFT", first, "BOTTOMLEFT", 0, -26)
+    class.text:SetText("Class")
+    spec = UI:Dropdown(body, 150, function()
+        local out = {}
+        for _, s in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { s, s } end
+        return out
+    end, function(v) pick.spec = v end)
+    spec:SetPoint("LEFT", class, "RIGHT", 16, 0)
+    spec.text:SetText("Main spec")
+    local level = UI:EditBox(body, "Level", 50, true)
+    level:SetPoint("TOPLEFT", class, "BOTTOMLEFT", 0, -26)
+
+    local checks = {}
+    local x = 0
+    for _, k in ipairs({ { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" } }) do
+        local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("TOPLEFT", level, "BOTTOMLEFT", x, -12)
+        UI:Text(body, "GameFontHighlight", k[2]):SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        checks[k[1]] = cb
+        x = x + 110
+    end
+    -- Two professions side by side once Crafting is ticked, never the same one twice.
+    local function profChoices(other)
+        return function()
+            local out = { { "N/A", "N/A" } }
+            for _, p in ipairs(PROFESSIONS) do
+                if p ~= pick[other] then out[#out + 1] = { p, p } end
+            end
+            return out
+        end
+    end
+    local p1 = UI:Dropdown(body, 150, profChoices("p2"), function(v) pick.p1 = v end)
+    p1:SetPoint("TOPLEFT", checks.raid, "BOTTOMLEFT", 0, -8)
+    p1:SetValue("N/A")
+    local p2 = UI:Dropdown(body, 150, profChoices("p1"), function(v) pick.p2 = v end)
+    p2:SetPoint("LEFT", p1, "RIGHT", 16, 0)
+    p2:SetValue("N/A")
+    local function showProf()
+        local on = checks.craft:GetChecked()
+        p1:SetShown(on)
+        p2:SetShown(on)
+    end
+    checks.craft:HookScript("OnClick", showProf)
+    showProf()
+
+    UI:DialogButton(dlg, "Recommend", function()
+        local a, b = strtrim(first:GetText() or ""), strtrim(last:GetText() or "")
+        local lvl = tonumber(level:GetText())
+        if a == "" or b == "" then return UI:DialogError(dlg, "First and last name needed") end
+        if not pick.class then return UI:DialogError(dlg, "Class needed") end
+        if not lvl or lvl < 1 or lvl > 60 then return UI:DialogError(dlg, "Level 1 to 60") end
+        local craft = checks.craft:GetChecked() and true or false
+        local ok = Ledger():Add("rec", { id = Ledger():NewId("rc"), op = "add", name = a .. " " .. b,
+            class = pick.class, spec = pick.spec, lvl = lvl, raid = checks.raid:GetChecked() and true or false,
+            pvp = checks.pvp:GetChecked() and true or false, craft = craft,
+            p1 = craft and pick.p1 ~= "N/A" and pick.p1 or nil, p2 = craft and pick.p2 ~= "N/A" and pick.p2 or nil })
+        if ok then UI:CloseDialog() else UI:DialogError(dlg, "Not saved") end
+    end)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Recommendations for officers
+------------------------------------------------------------------------------------------------------------
+
+-- Recommendations lists the waiting ones first, newest first, then the decided ones.
+function UI.Recommendations()
+    local out = {}
+    for id, r in pairs(Ledger():State().recs) do
+        r.id = id
+        out[#out + 1] = r
+    end
+    table.sort(out, function(a, b)
+        if (a.st == "waiting") ~= (b.st == "waiting") then return a.st == "waiting" end
+        return a.at > b.at
+    end)
+    return out
+end
+
+local function invite(r)
+    -- The first name is the character's name in the game; the last name is part of how Forever shows them.
+    local name = r.name:match("^(%S+)")
+    if C_GuildInfo and C_GuildInfo.Invite then
+        C_GuildInfo.Invite(name)
+    elseif GuildInvite then
+        GuildInvite(name)
+    end
+    Ledger():Add("rec", { id = r.id, op = "invite" })
+end
+
+function UI.RecommendLines(query)
+    local lines = {}
+    for _, r in ipairs(UI.Recommendations()) do
+        local text = r.name .. " · " .. className(r.class or "WARRIOR") .. (r.spec and (" · " .. r.spec) or "") ..
+            " · " .. (r.lvl or "?")
+        local wants = {}
+        if r.raid then wants[#wants + 1] = "Raiding" end
+        if r.pvp then wants[#wants + 1] = "PvP" end
+        if r.craft then wants[#wants + 1] = (r.p1 or "Crafting") .. (r.p2 and (" · " .. r.p2) or "") end
+        if #wants > 0 then text = text .. " · " .. table.concat(wants, " · ") end
+        text = text .. " · by " .. UI.MemberName(r.by)
+        if not query or query == "" or text:lower():find(query, 1, true) then
+            local st = r.st == "waiting" and "Waiting" or (r.st == "invited" and "|cff40d040Invited|r" or
+                "|cff808080Declined|r")
+            lines[#lines + 1] = { text = text, value = st, click = r.st == "waiting" and function(self)
+                UI:Menu(self, { { r.name, nil, title = true },
+                    { "Invite", function() invite(r) end },
+                    { "Decline", function() Ledger():Add("rec", { id = r.id, op = "decline" }) end } })
+            end or nil }
+        end
+    end
+    return lines
+end
+
+function UI.WaitingRecommendations()
+    local n = 0
+    for _, r in pairs(Ledger():State().recs) do
+        if r.st == "waiting" then n = n + 1 end
+    end
+    return n
+end
+
+-- The Roster's toolbar gets the Recommend Invite button once the page is built.
+function UI.AddRecommendButton(toolbar, after)
+    local b = UI:Button(toolbar, "Recommend Invite", 130, function() UI:RecommendDialog() end)
+    b:SetPoint("RIGHT", after, "LEFT", -16, 0)
+    return b
+end

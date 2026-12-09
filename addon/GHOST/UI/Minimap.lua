@@ -85,6 +85,11 @@ local function create()
     button:SetShown(not settings().hide)
 end
 
+-- Refresh shows or hides the button after the Settings choice changes.
+function MinimapButton:Refresh()
+    if button then button:SetShown(not settings().hide) end
+end
+
 function MinimapButton:OnLogin()
     if Minimap then create() end
 end

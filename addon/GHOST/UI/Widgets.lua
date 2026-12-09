@@ -91,6 +91,17 @@ function UI:Dialog(title, width, height)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
         dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         dialog.title:SetPoint("TOP", 0, -5)
+        -- A solid fill covers the template's rock texture, as on the window, so small text reads cleanly.
+        local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
+        local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
+        if inset == dialog then
+            fill:SetPoint("TOPLEFT", 4, -24)
+            fill:SetPoint("BOTTOMRIGHT", -4, 4)
+        else
+            fill:SetPoint("TOPLEFT", 2, -2)
+            fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        end
+        fill:SetColorTexture(0.055, 0.05, 0.045, 1)
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then dialog.body:Hide() end
@@ -120,6 +131,22 @@ function UI:DialogButton(dlg, text, onClick)
     return b
 end
 
+-- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
+-- Cancel.
+function UI:Confirm(title, text, action, onYes)
+    local dlg = self:Dialog(title, 340, 120)
+    local line = self:Text(dlg.body, "GameFontHighlight", text)
+    line:SetPoint("TOPLEFT", 4, -4)
+    line:SetPoint("RIGHT", -4, 0)
+    line:SetJustifyH("LEFT")
+    self:DialogButton(dlg, "Cancel", function() self:CloseDialog() end)
+    self:DialogButton(dlg, action, function()
+        self:CloseDialog()
+        onYes()
+    end)
+    return dlg
+end
+
 function UI:CloseDialog()
     if dialog then dialog:Hide() end
 end
@@ -136,6 +163,7 @@ end
 -- Clock turns minutes after midnight into "8:00 PM", the way the game's own calendar writes times.
 function UI.Clock(minutes)
     local h, m = math.floor(minutes / 60) % 24, minutes % 60
+    if ns.char and ns.char.clock24 then return string.format("%02d:%02d", h, m) end
     local suffix = h < 12 and "AM" or "PM"
     local h12 = h % 12
     if h12 == 0 then h12 = 12 end
@@ -301,6 +329,67 @@ function Panel:Reset()
     self:SetHeight(28)
 end
 
+-- Gradient paints a texture from one colour to another, or the first colour alone on a client without gradients.
+function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
+    tex:SetColorTexture(1, 1, 1, 1)
+    if CreateColor and tex.SetGradient then
+        tex:SetGradient(dir, CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2))
+    else
+        tex:SetColorTexture(r1, g1, b1, a1)
+    end
+end
+
+-- A section bar is the mockup's headed strip: a dark gradient between black rules, the title in gold on the left
+-- and a count or note on the right. Given a fold key it folds its section away when clicked, with the game's plus
+-- and minus box, and remembers the fold for the character. onFold runs after each click so the page can lay out.
+function UI:SectionBar(parent, title, foldKey, onFold)
+    local bar = CreateFrame("Button", nil, parent)
+    bar:SetHeight(22)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    UI.Gradient(bg, "VERTICAL", 0.12, 0.11, 0.09, 1, 0.2, 0.19, 0.16, 1)
+    for _, point in ipairs({ "TOP", "BOTTOM" }) do
+        local rule = bar:CreateTexture(nil, "BORDER")
+        rule:SetPoint(point .. "LEFT")
+        rule:SetPoint(point .. "RIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 1)
+    end
+    bar.title = UI:Text(bar, "GameFontNormal", title)
+    bar.right = UI:Text(bar, "GameFontHighlightSmall")
+    bar.right:SetPoint("RIGHT", -8, 0)
+    if not foldKey then
+        bar.title:SetPoint("LEFT", 8, 0)
+        bar:EnableMouse(false)
+        function bar:IsFolded() return false end
+        return bar
+    end
+    bar.box = bar:CreateTexture(nil, "ARTWORK")
+    bar.box:SetSize(14, 14)
+    bar.box:SetPoint("LEFT", 6, 0)
+    bar.title:SetPoint("LEFT", bar.box, "RIGHT", 4, 0)
+    local hl = bar:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.05)
+    local function folds()
+        ns.char = ns.char or {}
+        ns.char.folds = ns.char.folds or {}
+        return ns.char.folds
+    end
+    function bar:IsFolded() return folds()[foldKey] == true end
+    function bar:ShowBox()
+        self.box:SetTexture(self:IsFolded() and "Interface\\Buttons\\UI-PlusButton-Up"
+            or "Interface\\Buttons\\UI-MinusButton-Up")
+    end
+    bar:SetScript("OnClick", function(self)
+        folds()[foldKey] = not self:IsFolded() or nil
+        self:ShowBox()
+        if onFold then onFold() end
+    end)
+    bar:ShowBox()
+    return bar
+end
+
 function UI:Panel(parent, title, width)
     local p = CreateFrame("Frame", nil, parent)
     for k, v in pairs(Panel) do p[k] = v end
@@ -367,4 +456,160 @@ function UI:Scroll(parent, width)
         end
     end
     return scroll
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Roles
+------------------------------------------------------------------------------------------------------------
+
+-- The roles each class can fill, main role first among them as the usual pick.
+UI.CLASS_ROLES = {
+    WARRIOR = { "tank", "damage" }, PALADIN = { "healer", "tank", "damage" }, DRUID = { "healer", "tank", "damage" },
+    PRIEST = { "healer", "damage" }, SHAMAN = { "healer", "damage" }, HUNTER = { "damage" }, ROGUE = { "damage" },
+    MAGE = { "damage" }, WARLOCK = { "damage" },
+}
+UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "DPS" }
+local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
+
+-- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.
+function UI.RoleIcon(role, size)
+    if not role then return "" end
+    size = size or 14
+    if GetTexCoordsForRole then
+        local l, r, t, b = GetTexCoordsForRole(ROLE_ATLAS[role])
+        if l then
+            return string.format("|TInterface\\LFGFrame\\UI-LFG-ICON-ROLES:%d:%d:0:0:256:256:%d:%d:%d:%d|t", size, size,
+                l * 256, r * 256, t * 256, b * 256)
+        end
+    end
+    return (UI.ROLE_TEXT[role] or "?"):sub(1, 1)
+end
+
+function UI.RoleOf(key)
+    local roles = ns.Ledger and ns.Ledger:State().roles
+    return roles and roles[key] or nil
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Folding and resizing side columns
+------------------------------------------------------------------------------------------------------------
+
+-- A column beside a page's main content folds into a thin strip on its inner edge, which then spells out the
+-- column's name down its length. A resizable column also has a grip line just past the strip: dragging it sets the
+-- width and double-clicking it puts the width back. Folds and widths are kept per character, and Restore under
+-- Appearance, Layout puts every column back.
+local columns = {}
+
+local function store(name)
+    ns.char = ns.char or {}
+    ns.char[name] = ns.char[name] or {}
+    return ns.char[name]
+end
+
+-- FoldColumn takes { key, label, width, side = "left" or "right", hide = { frames }, min, max, resizable,
+-- onChange(width, folded) } and returns the column's control with Apply.
+function UI:FoldColumn(column, o)
+    local inner = o.side == "right" and "LEFT" or "RIGHT"
+    local strip = CreateFrame("Button", nil, column)
+    strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    strip:SetWidth(14)
+    local bg = strip:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.35)
+    local hl = strip:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    local arrow = strip:CreateTexture(nil, "ARTWORK")
+    arrow:SetSize(12, 12)
+    arrow:SetPoint("CENTER")
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    local spelled = UI:Text(strip, "GameFontNormalSmall", (o.label or ""):gsub("(.)", "%1\n"):sub(1, -2))
+    spelled:SetPoint("TOP", 0, -30)
+
+    local c = { column = column, o = o, strip = strip }
+    function c:Width()
+        return store("sizes")[o.key] or o.width
+    end
+    function c:Apply()
+        local folded = store("folds")[o.key] == true
+        local width = folded and 16 or self:Width()
+        column:SetWidth(width)
+        for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
+        spelled:SetShown(folded)
+        -- The arrow points the way the column will move.
+        local outward = (inner == "RIGHT") == folded
+        if outward then arrow:SetTexCoord(0, 1, 0, 1) else arrow:SetTexCoord(1, 0, 0, 1) end
+        if self.grip then self.grip:SetShown(not folded) end
+        if o.onChange then o.onChange(width, folded) end
+    end
+    strip:SetScript("OnClick", function()
+        local folds = store("folds")
+        folds[o.key] = not folds[o.key] or nil
+        c:Apply()
+    end)
+    strip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_" .. inner)
+        GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
+        GameTooltip:Show()
+    end)
+    strip:SetScript("OnLeave", GameTooltip_Hide)
+
+    if o.resizable then
+        local grip = CreateFrame("Frame", nil, column)
+        grip:SetPoint("TOP" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "TOP" .. inner, 0, 0)
+        grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
+        grip:SetWidth(6)
+        grip:EnableMouse(true)
+        local line = grip:CreateTexture(nil, "OVERLAY")
+        line:SetPoint("TOP")
+        line:SetPoint("BOTTOM")
+        line:SetWidth(2)
+        line:SetColorTexture(1, 0.82, 0, 0)
+        local lastClick = 0
+        grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
+        grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+        grip:SetScript("OnMouseDown", function()
+            local now = GetTime and GetTime() or 0
+            if now - lastClick < 0.35 then
+                store("sizes")[o.key] = nil
+                c:Apply()
+                lastClick = 0
+                return
+            end
+            lastClick = now
+            local scale = column:GetEffectiveScale()
+            local startX = GetCursorPosition() / scale
+            local startW = c:Width()
+            grip.dragging = true
+            grip:SetScript("OnUpdate", function()
+                local x = GetCursorPosition() / scale
+                local delta = inner == "RIGHT" and (x - startX) or (startX - x)
+                local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
+                store("sizes")[o.key] = w
+                column:SetWidth(w)
+                if o.onChange then o.onChange(w, false) end
+            end)
+        end)
+        grip:SetScript("OnMouseUp", function()
+            grip.dragging = false
+            grip:SetScript("OnUpdate", nil)
+            line:SetColorTexture(1, 0.82, 0, 0)
+            c:Apply()
+        end)
+        c.grip = grip
+    end
+    columns[#columns + 1] = c
+    c:Apply()
+    return c
+end
+
+-- RestoreColumns opens every folded column and puts every width back.
+function UI:RestoreColumns()
+    store("sizes")
+    ns.char.sizes = nil
+    for _, c in ipairs(columns) do
+        store("folds")[c.o.key] = nil
+        c:Apply()
+    end
 end

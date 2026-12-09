@@ -7,8 +7,8 @@ local ADDON, ns = ...
 local UI = ns:NewModule("UI")
 
 local ICON = "Interface\\AddOns\\GHOST\\Media\\GHOST"
-local MIN_W, MIN_H = 900, 560
-local DEFAULT_W, DEFAULT_H = 940, 600
+local MIN_W, MIN_H = 1000, 560
+local DEFAULT_W, DEFAULT_H = 1060, 600
 local SLIDE_TIME = 0.15
 
 local pages, order = {}, {}
@@ -40,6 +40,11 @@ function UI:RegisterPage(def)
     order[#order + 1] = def
     table.sort(order, function(a, b) return (a.order or 0) < (b.order or 0) end)
     if frame then self:LayoutTabs() end
+end
+
+-- GetPages lists every registered page in tab order.
+function UI:GetPages()
+    return order
 end
 
 function UI:IsPageVisible(def)
@@ -173,7 +178,7 @@ end
 
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    local title = guild and (guild .. ": Ghost Tools") or "GHOST"
+    local title = guild and ("GuildHub: " .. guild) or "GuildHub"
     if frame.SetTitle then
         frame:SetTitle(title)
     elseif frame.TitleText then
@@ -235,16 +240,157 @@ local function createTitleDrag()
     end)
 end
 
+-- ApplyLook puts the player's Appearance choices on the window: how solid the page fill is and the window's scale.
+-- The fill is solid by default, since any see-through shows the inset texture's repeat in big empty areas.
+function UI:ApplyLook()
+    if not frame then return end
+    local look = ns.char and ns.char.look or {}
+    if frame.calm then frame.calm:SetColorTexture(0.055, 0.05, 0.045, (look.bg or 100) / 100) end
+    frame:SetScale((look.scale or 100) / 100)
+end
+
+-- When the guild has an emblem set at a tabard vendor, the portrait shows it over the GHOST icon, drawn with the
+-- game's own tabard textures and cut round like the portrait. A guild without one keeps the icon.
+-- GuildColour reads one colour from GetGuildLogoInfo's results, which may come as a colour object, a table of
+-- r, g and b, or three numbers on a 0 to 255 or a 0 to 1 scale. It returns the colour and the next unread result.
+local function guildColour(results, i)
+    local v = results[i]
+    if type(v) == "table" then
+        if v.GetRGB then return { v:GetRGB() }, i + 1 end
+        return { v.r or v[1] or 0, v.g or v[2] or 0, v.b or v[3] or 0 }, i + 1
+    end
+    if type(v) ~= "number" then return nil, i end
+    local c = { results[i], results[i + 1] or 0, results[i + 2] or 0 }
+    if c[1] > 1 or c[2] > 1 or c[3] > 1 then c = { c[1] / 255, c[2] / 255, c[3] / 255 } end
+    return c, i + 3
+end
+
+-- The portrait shows the guild's badge: a disc in the guild's border colour, the background colour inside it, and
+-- the emblem on top. Forever's tabard function draws only the emblem, leaving its background and border without a
+-- texture, so GHOST paints those two itself from the guild's logo colours.
+-- How much of the emblem's tile the badge shows, and where the art's middle sits down the tile.
+local EMBLEM_CROP, EMBLEM_MIDDLE = 0.66, 0.56
+
+local function showEmblem()
+    local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
+    local portrait = container and container.portrait or frame.portrait
+    if type(portrait) ~= "table" or not portrait.GetObjectType then return end
+    local setTabard = SetLargeGuildTabardTextures or SetSmallGuildTabardTextures
+    if not setTabard then return end
+    if not frame.emblem then
+        local holder = CreateFrame("Frame", nil, portrait:GetParent())
+        holder:SetAllPoints(portrait)
+        holder:SetFrameLevel((portrait:GetParent():GetFrameLevel() or 0) + 1)
+        local function disc(inset, sublevel)
+            local mask = holder:CreateMaskTexture()
+            mask:SetPoint("TOPLEFT", inset, -inset)
+            mask:SetPoint("BOTTOMRIGHT", -inset, inset)
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
+                "CLAMPTOBLACKADDITIVE")
+            local tex = holder:CreateTexture(nil, "ARTWORK", nil, sublevel)
+            tex:SetAllPoints(mask)
+            tex:AddMaskTexture(mask)
+            return tex
+        end
+        local size = math.min(portrait:GetWidth(), portrait:GetHeight())
+        local emblem = holder:CreateTexture(nil, "ARTWORK", nil, 3)
+        emblem:SetPoint("CENTER")
+        emblem:SetSize(size * 0.8, size * 0.8)
+        frame.emblem = {
+            holder = holder, border = disc(0, 1), bg = disc(3, 2), emblem = emblem,
+            -- The tabard function also writes a background and a border, which GHOST draws itself instead.
+            spareBg = holder:CreateTexture(nil, "BACKGROUND"), spareBorder = holder:CreateTexture(nil, "BACKGROUND"),
+        }
+        frame.emblem.spareBg:Hide()
+        frame.emblem.spareBorder:Hide()
+    end
+    local e = frame.emblem
+    local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
+    if designed and designed ~= 0 then
+        setTabard("player", e.emblem, e.spareBg, e.spareBorder)
+        -- The emblem's tile is cut for a tabard, with a wide margin and the art below the middle, so the badge
+        -- shows the centre of the tile, moved down to the art.
+        local l, t, _, b, r = e.emblem:GetTexCoord()
+        if type(l) == "number" and type(r) == "number" and type(t) == "number" and type(b) == "number" then
+            local w, h = (r - l) * EMBLEM_CROP, (b - t) * EMBLEM_CROP
+            local cx, cy = (l + r) / 2, t + (b - t) * EMBLEM_MIDDLE
+            e.emblem:SetTexCoord(cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2)
+        end
+        local bg, border = { 0.14, 0.14, 0.14 }, { 0.06, 0.08, 0.08 }
+        if GetGuildLogoInfo then
+            local results = { GetGuildLogoInfo() }
+            local i = 1
+            while i <= #results and type(results[i]) ~= "table" and type(results[i]) ~= "number" do i = i + 1 end
+            local c1, c2
+            c1, i = guildColour(results, i)
+            c2 = guildColour(results, i)
+            bg, border = c1 or bg, c2 or border
+        end
+        e.bg:SetColorTexture(bg[1], bg[2], bg[3], 1)
+        e.border:SetColorTexture(border[1], border[2], border[3], 1)
+        e.holder:Show()
+        portrait:SetAlpha(0)
+    else
+        e.holder:Hide()
+        portrait:SetAlpha(1)
+    end
+end
+
 local function createFooter()
-    local version = frame:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    version:SetPoint("BOTTOMLEFT", 14, 8)
-    version:SetText("GHOST " .. tostring(ns.version))
+    -- The footer is the strip between the inset and the frame's bottom border, and both its items sit on its middle.
+    local footer = CreateFrame("Frame", nil, frame)
+    footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")
+    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 4)
+    frame.footer = footer
+    -- The footer reads the sync status beside a bauble, green while nothing waits to go out and amber while
+    -- messages are held or queued, then the clock guild times are on, then the version.
+    local bauble = footer:CreateTexture(nil, "ARTWORK")
+    bauble:SetSize(14, 14)
+    bauble:SetPoint("LEFT", 10, 0)
+    local version = footer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    version:SetPoint("LEFT", bauble, "RIGHT", 4, 0)
     frame.version = version
+    local function showStatus()
+        local comm = ns.Comm
+        local held = comm and comm.IsHeld and comm:IsHeld()
+        local waiting = comm and comm.QueueSize and comm:QueueSize() or 0
+        local newer = comm and comm.newestVersion
+        local light, status
+        if newer then
+            light, status = "Red", "|cffff4040Update to " .. newer .. "|r"
+        elseif held or waiting > 0 then
+            light, status = "Yellow", held and "Sync paused" or ("Sending " .. waiting)
+        else
+            light, status = "Green", "|cff40ff40Synced|r"
+        end
+        bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light)
+        footer.tip = newer and ("A guildmate runs " .. newer .. " · this copy " .. tostring(ns.version))
+            or (held and "Held during boss fights and chat lockdown · sent after")
+            or (waiting > 0 and "Messages waiting to go out")
+            or "Up to date with the guild"
+        version:SetText(status .. " · Server time · GHOST " .. tostring(ns.version))
+    end
+    local since = 0
+    footer:EnableMouse(true)
+    footer:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Sync")
+        GameTooltip:AddLine(self.tip or "", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    footer:SetScript("OnLeave", GameTooltip_Hide)
+    footer:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if since < 1 then return end
+        since = 0
+        showStatus()
+    end)
+    showStatus()
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     close:SetSize(90, 22)
-    -- The button sits in the middle of the footer bar, level with the version text and clear of the resize grip.
-    close:SetPoint("RIGHT", frame, "BOTTOMRIGHT", -26, 14)
+    -- The button sits on the footer's middle, level with the version text and clear of the resize grip.
+    close:SetPoint("RIGHT", footer, "RIGHT", -26, 0)
     close:SetText(CLOSE or "Close")
     close:SetScript("OnClick", function() frame:Hide() end)
 end
@@ -312,7 +458,17 @@ function UI:Build()
         SetPortraitToTexture(frame.portrait, ICON)
     end
 
+    showEmblem()
+
     frame.body = frame.Inset or frame
+    -- The inset's rock texture fights small text, so a near-solid dark fill calms it and leaves the frame itself
+    -- as the game draws it.
+    if type(frame.body) == "table" and frame.body.CreateTexture then
+        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
+        frame.calm:SetPoint("TOPLEFT", 2, -2)
+        frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
+    end
+    UI:ApplyLook()
     frame.toolbar = CreateFrame("Frame", nil, frame)
     frame.toolbar:SetPoint("TOPLEFT", 62, -28)
     frame.toolbar:SetPoint("TOPRIGHT", -10, -28)
@@ -344,6 +500,7 @@ end
 local function refreshAccess()
     if not (frame and frame:IsShown()) then return end
     updateTitle()
+    showEmblem()
     local def = current and pages[current]
     if def and UI:IsPageVisible(def) then
         UI:LayoutTabs()

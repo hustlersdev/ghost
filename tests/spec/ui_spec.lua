@@ -11,7 +11,8 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
-        for _, key in ipairs({ "roster", "teams", "calendar", "settings" }) do
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -20,6 +21,128 @@ describe("UI", function()
         world:Advance(1)
         gm.ns.UI:Toggle("calendar")
         world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens every tab of the Officers page and the guild log copy", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        for _, key in ipairs({ "dash", "log", "members", "trials", "recruit", "recommended", "lfg", "copy" }) do
+            gm.ns.UI:ShowOfficersTab(key)
+            world:Advance(1)
+        end
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("turns on every widget, locks them and lists loot to roll", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.Loot:AddToRoll("|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r", 19019, nil, "MC", "Rag")
+        for _, def in ipairs(gm.ns.UI.SCREEN_WIDGETS) do gm.ns.UI:SetWidget(def.key, true) end
+        gm.ns.UI:LockFloaters(true)
+        gm.ns.UI:ResetFloaters()
+        gm.ns.UI:ToggleFloaters()
+        gm.ns.UI:ToggleFloaters()
+        world:Advance(61)
+        assert.are.equal(1, #gm.ns.Loot:ToRoll())
+        assert.is_true(gm.ns.Loot:Settle(1, nil, { how = "de" }))
+        assert.are.equal(0, #gm.ns.Loot:ToRoll())
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("draws on a note and pins it to the screen", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local Pad = gm.ns.Scratchpad
+        local note = Pad:New("Plan")
+        Pad:AddStroke(note, 1, { 0, 0, 500, 500, 1000, 0 })
+        Pad:AddLabel(note, 100, 100, "Tanks", 3, 2)
+        Pad:Mark(note, 8, 500, 500)
+        gm.ns.UI:Toggle("scratchpad")
+        world:Advance(1)
+        gm.ns.UI:PinNote(note.id, true)
+        Pad:Undo(note)
+        Pad:Erase(note, 500, 500, 30)
+        Pad:EraseAll(note)
+        gm.ns.UI:PinNote(note.id, false)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens a member's drawer and sets a main from the picker", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("roster")
+        world:Advance(1)
+        gm.ns.UI:PickMain("Gm-Realm")
+        assert.is_true(gm.ns.Ledger:Add("alt.set", { m = "Alt-Realm", main = "Gm-Realm" }))
+        gm.ns.UI:ShowMember("Gm-Realm")
+        world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("walks the Guild Master through the guild setup, then their own", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("overview")
+        world:Advance(1)
+        local function press(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.scripts and f.scripts.OnClick then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+            return false
+        end
+        for _ = 1, 4 do assert.is_true(press("Next")) end
+        assert.is_true(press("Done"))
+        assert.is_not_nil(gm.ns.Ledger:State().guildSetup)
+        for _ = 1, 4 do assert.is_true(press("Next")) end
+        assert.is_true(press("Done"))
+        assert.are.equal("done", gm.ns.char.setup)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens every Settings category", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        for _, key in ipairs({ "profile", "general", "appearance", "widgets", "privacy", "bindings", "guild",
+            "permissions", "about", "changelog", "general" }) do
+            gm.ns.UI:ShowSettings(key)
+        end
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens the roll window for a roll and clicks through it", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local Roll = gm.ns.Roll
+        local before = #gm.frames
+        Roll:_begin({ id = "r1", link = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r", plus = true }, "Gm-Realm")
+        Roll:_onRoll("Ann-Realm", 50, 1, 100)
+        Roll:_onRoll("Gm-Realm", 70, 1, 99)
+        world:Advance(1)
+        local failures = {}
+        for i = before + 1, #gm.frames do
+            local f = gm.frames[i]
+            local click = f.scripts and f.scripts.OnClick
+            if click then
+                local ok, err = pcall(click, f, "LeftButton")
+                if not ok then failures[#failures + 1] = tostring(err) end
+            end
+        end
+        assert.are.same({}, failures)
         assert.are.same({}, gm.errors)
     end)
 
@@ -35,7 +158,10 @@ describe("UI", function()
         L:Add("team.set", { id = "t1",
             nights = { { wd = L._weekday(today + 1), start = 1200, len = 180, raid = "MC" } } })
         L:Add("event.create", { id = "e1", name = "Meeting", at = (today + 2) * L.DAY + 3600 * 20 })
-        for _, key in ipairs({ "teams", "calendar", "settings" }) do
+        L:Add("loot.add", { id = "l1", item = 17076, to = "Gm-Realm", boss = "Ragnaros", how = "won", roll = 90 })
+        L:Add("craft.add", { id = "c1", item = 7076, name = "Essence", prof = "Alchemy", mats = "req" })
+        L:Add("bank.req", { id = "b1", items = "7076:2" })
+        for _, key in ipairs({ "overview", "teams", "calendar", "loot", "crafting", "bank", "games", "settings" }) do
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end
