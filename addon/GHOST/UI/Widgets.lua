@@ -9,10 +9,75 @@ UI.WEEKDAYS_SHORT = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
     "November", "December" }
 
+-- A button grows to fit its label, so a longer word or a larger font never runs past its edges. The width given
+-- is the least it takes.
+local function fitButton(b)
+    local fs = b.label or (b.GetFontString and b:GetFontString())
+    if type(fs) ~= "table" or not fs.GetStringWidth then return end
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    local need = math.ceil((fs:GetStringWidth() or 0) + 20)
+    b:SetWidth(math.max(b.minWidth or 0, need))
+end
+UI.FitButton = fitButton
+
 function UI:Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 100, 22)
+    b.minWidth = width or 100
+    local setText = b.SetText
+    b.SetText = function(self, t)
+        setText(self, t)
+        fitButton(self)
+    end
+    b.ghostFit = fitButton
     b:SetText(text)
+    if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+-- A flat button is the design's dark choice: a bevelled grey-brown face in a black edge, white when chosen and
+-- grey otherwise. Segments, page tabs and quiet window buttons use it, so red stays for actions.
+function UI:FlatButton(parent, text, width, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width or 80, 22)
+    b.minWidth = width or 80
+    local edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    edge:SetAllPoints()
+    edge:SetColorTexture(0, 0, 0, 1)
+    b.face = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.face:SetPoint("TOPLEFT", 1, -1)
+    b.face:SetPoint("BOTTOMRIGHT", -1, 1)
+    local shine = b:CreateTexture(nil, "BORDER")
+    shine:SetPoint("TOPLEFT", 1, -1)
+    shine:SetPoint("TOPRIGHT", -1, -1)
+    shine:SetHeight(1)
+    shine:SetColorTexture(1, 1, 1, 0.08)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(b.face)
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("CENTER")
+    if b.SetFontString then b:SetFontString(b.label) end
+    function b:GetText() return self.label:GetText() end
+    function b:SetOn(on)
+        self.on = on and true or false
+        if on then
+            UI.Gradient(self.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
+            self.label:SetTextColor(1, 1, 1)
+        else
+            UI.Gradient(self.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
+            self.label:SetTextColor(0.6, 0.6, 0.6)
+        end
+    end
+    b.SetText = function(self, t)
+        self.label:SetText(t)
+        fitButton(self)
+    end
+    b.ghostFit = fitButton
+    b:SetText(text)
+    b:SetOn(false)
+    b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(1, 1, 1) end end)
+    b:SetScript("OnLeave", function(self) self:SetOn(self.on) end)
     if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
@@ -409,9 +474,7 @@ function UI:Panel(parent, title, width)
     local p = CreateFrame("Frame", nil, parent)
     for k, v in pairs(Panel) do p[k] = v end
     p:SetWidth(width or 460)
-    local bg = p:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.3)
+    UI.Card(p)
     local head = p:CreateTexture(nil, "BORDER")
     head:SetPoint("TOPLEFT")
     head:SetPoint("TOPRIGHT")
@@ -425,28 +488,57 @@ function UI:Panel(parent, title, width)
     return p
 end
 
+-- A card is the design's box: a faint lift over the page in a black edge with a thin bevel inside it, so each
+-- section reads as its own block.
+function UI.Card(f, inset)
+    local d = inset or 0
+    local edge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    edge:SetPoint("TOPLEFT", -d, d)
+    edge:SetPoint("BOTTOMRIGHT", d, -d)
+    edge:SetColorTexture(0, 0, 0, 1)
+    local bevel = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    bevel:SetPoint("TOPLEFT", edge, "TOPLEFT", 1, -1)
+    bevel:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -1, 1)
+    bevel:SetColorTexture(0.42, 0.38, 0.30, 0.35)
+    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    fill:SetPoint("TOPLEFT", bevel, "TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", bevel, "BOTTOMRIGHT", -1, 1)
+    UI.Paint(fill, "card")
+    f.card = fill
+    return fill
+end
+
 -- A segment is a row of choices with the one in force lit gold and the others dimmed, like the mockup's answer
 -- row. SetSelected lights one by value.
 function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetSize(width, 24)
     seg.buttons = {}
-    local w = (width - (#choices - 1) * 2) / #choices
+    -- The design draws a segment as dark options in a sunken strip, with the chosen one lit.
+    local well = seg:CreateTexture(nil, "BACKGROUND")
+    well:SetAllPoints()
+    well:SetColorTexture(0, 0, 0, 0.4)
+    local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
-        local b = UI:Button(seg, c[2], w, function() onPick(c[1]) end)
-        b:SetPoint("LEFT", (i - 1) * (w + 2), 0)
+        local b = UI:FlatButton(seg, c[2], w, function() onPick(c[1]) end)
+        b:SetHeight(20)
         b.value = c[1]
         seg.buttons[i] = b
     end
-    function seg:SetSelected(value)
+    -- Options that grew to fit their labels push the ones after them along, and the strip takes the total.
+    function seg:Place()
+        local x = 2
         for _, b in ipairs(self.buttons) do
-            local on = b.value == value
-            if on then b:LockHighlight() else b:UnlockHighlight() end
-            local fs = b:GetFontString()
-            if fs then
-                if on then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.6, 0.6, 0.6) end
-            end
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + b:GetWidth() + 2
         end
+        self:SetWidth(math.max(width, x))
+    end
+    seg:Place()
+    seg.ghostPlace = seg.Place
+    function seg:SetSelected(value)
+        for _, b in ipairs(self.buttons) do b:SetOn(b.value == value) end
     end
     function seg:SetEnabled(enabled)
         for _, b in ipairs(self.buttons) do b:SetEnabled(enabled) end

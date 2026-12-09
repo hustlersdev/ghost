@@ -43,6 +43,7 @@ end
 -- bar, and the rest split what is left.
 local function section(parent, title, foldKey)
     local s = CreateFrame("Frame", nil, parent)
+    UI.Card(s)
     s.bar = UI:SectionBar(s, title, foldKey, function() refresh() end)
     s.bar:SetPoint("TOPLEFT")
     s.bar:SetPoint("TOPRIGHT")

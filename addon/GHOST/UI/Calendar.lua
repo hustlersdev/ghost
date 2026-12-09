@@ -1115,7 +1115,8 @@ end
 local function fillToolbar()
     page.month:SetText(UI.MONTHS[view.month] .. " " .. view.year)
     local label = view.team == "mine" and "My teams" or (view.team == "all" and "All teams" or teamName(view.team))
-    page.teamButton:SetText(label or "All teams")
+    page.teamButton.text:SetText(label or "All teams")
+    page.teamButton.value = view.team
     local pending = pendingCount()
     page.queue:SetShown(Ledger:IsOfficerKey(me()) or pending > 0 or (function()
         for id in pairs(Ledger:State().teams) do
@@ -1169,7 +1170,12 @@ local function build(container, toolbar)
     -- queue and New event, as the design lays it out.
     local prev = UI:Button(toolbar, "<", 26, function() step(-1) end)
     prev:SetPoint("LEFT", 8, 0)
-    page.month = UI:Button(toolbar, "", 150, function(self) monthPicker(self) end)
+    -- The month reads as a heading with a picker, as in the design, not as an action button.
+    page.month = CreateFrame("Button", nil, toolbar)
+    page.month:SetSize(150, 22)
+    page.month:SetNormalFontObject("GameFontNormalLarge")
+    page.month:SetText(" ")
+    page.month:SetScript("OnClick", function(self) monthPicker(self) end)
     page.month:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     local nextB = UI:Button(toolbar, ">", 26, function() step(1) end)
     nextB:SetPoint("LEFT", page.month, "RIGHT", 4, 0)
@@ -1178,15 +1184,13 @@ local function build(container, toolbar)
         refresh()
     end)
     todayB:SetPoint("LEFT", nextB, "RIGHT", 8, 0)
-    page.teamButton = UI:Button(toolbar, "My teams", 140, function(self)
-        local items = {
-            { "My teams", function() view.team = "mine"; refresh() end, checked = view.team == "mine" },
-            { "All teams", function() view.team = "all"; refresh() end, checked = view.team == "all" },
-        }
-        for id, team in pairs(Ledger:State().teams) do
-            items[#items + 1] = { team.name, function() view.team = id; refresh() end, checked = view.team == id }
-        end
-        UI:Menu(self, items)
+    page.teamButton = UI:Dropdown(toolbar, 140, function()
+        local items = { { "mine", "My teams" }, { "all", "All teams" } }
+        for id, team in pairs(Ledger:State().teams) do items[#items + 1] = { id, team.name } end
+        return items
+    end, function(v)
+        view.team = v
+        refresh()
     end)
     page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
     local legendAnchor, legendGap = page.teamButton, 14

@@ -501,6 +501,9 @@ function UI:ApplyFonts(root)
         if f.GetChildren then
             for _, child in ipairs({ f:GetChildren() }) do walk(child) end
         end
+        -- A button sized to its label, and a strip of them, take the new font's width.
+        if f.ghostFit then f:ghostFit() end
+        if f.ghostPlace then f:ghostPlace() end
     end
     walk(root)
 end
@@ -550,18 +553,20 @@ local function applyFill(look)
         frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 8)
         frame.grain:SetAllPoints(frame.calm)
     end
-    if frame.grain then
-        local tex = pick(UI.TextureChoices(), look.tex or "parchment")[3]
+    -- The texture runs across the whole window under the title, toolbar strip included, as the design has it.
+    local tex = pick(UI.TextureChoices(), look.tex or "parchment")[3]
+    for _, grain in ipairs({ frame.grain, frame.grainAll }) do
         if tex then
-            frame.grain:SetTexture(tex, "REPEAT", "REPEAT")
-            if frame.grain.SetHorizTile then
-                frame.grain:SetHorizTile(true)
-                frame.grain:SetVertTile(true)
+            grain:SetTexture(tex, "REPEAT", "REPEAT")
+            if grain.SetHorizTile then
+                grain:SetHorizTile(true)
+                grain:SetVertTile(true)
             end
-            frame.grain:SetAlpha(a)
+            grain:SetAlpha(a)
         end
-        frame.grain:SetShown(tex ~= nil)
+        grain:SetShown(tex ~= nil)
     end
+    if frame.header then frame.header:SetAlpha(a) end
 end
 
 -- ApplyLook puts the Appearance choices on the window: the theme's colours on every painted surface, the fill's
@@ -769,9 +774,9 @@ end
 UI.OpenGameGuildWindow = openGameGuildWindow
 
 local function createGuildButton()
-    local button = CreateFrame("Button", "GHOSTGuildButton", frame, "UIPanelButtonTemplate")
-    button:SetSize(60, 18)
-    button:SetText("Guild")
+    -- A quiet button: the design keeps red for actions, and this one only opens the game's own window.
+    local button = UI:FlatButton(frame, "Guild", 50)
+    button:SetHeight(18)
     if frame.CloseButton then
         button:SetPoint("RIGHT", frame.CloseButton, "LEFT", -2, 0)
     else
@@ -830,6 +835,26 @@ function UI:Build()
         frame.calm:SetPoint("TOPLEFT", 2, -2)
         frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
     end
+    frame.grainAll = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
+    frame.grainAll:SetPoint("TOPLEFT", 2, -22)
+    frame.grainAll:SetPoint("BOTTOMRIGHT", -2, 2)
+    -- The title bar is the design's raised strip: the theme's header shade over the game's title art, with a light
+    -- line along its top and a black one under it.
+    frame.header = frame:CreateTexture(nil, "BORDER", nil, 1)
+    frame.header:SetPoint("TOPLEFT", 2, -2)
+    frame.header:SetPoint("TOPRIGHT", -2, -2)
+    frame.header:SetHeight(20)
+    UI.Paint(frame.header, "hd")
+    local lip = frame:CreateTexture(nil, "BORDER", nil, 2)
+    lip:SetPoint("TOPLEFT", frame.header)
+    lip:SetPoint("TOPRIGHT", frame.header)
+    lip:SetHeight(1)
+    lip:SetColorTexture(1, 1, 1, 0.1)
+    local rule = frame:CreateTexture(nil, "BORDER", nil, 2)
+    rule:SetPoint("TOPLEFT", frame.header, "BOTTOMLEFT")
+    rule:SetPoint("TOPRIGHT", frame.header, "BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
     UI:ApplyLook()
     frame.toolbar = CreateFrame("Frame", nil, frame)
     frame.toolbar:SetPoint("TOPLEFT", 62, -28)
