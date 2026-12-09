@@ -76,6 +76,55 @@ end
 -- Dialogs
 ------------------------------------------------------------------------------------------------------------
 
+------------------------------------------------------------------------------------------------------------
+-- Shared pieces
+------------------------------------------------------------------------------------------------------------
+
+local gradient = UI.Gradient
+
+-- Each raid has its own banner colours, dark on the left where the name sits and richer on the right.
+local BANNERS = {
+    ["Molten Core"]         = { 0.11, 0.04, 0.02, 0.48, 0.2, 0.07 },
+    ["Blackwing Lair"]      = { 0.08, 0.05, 0.06, 0.35, 0.16, 0.16 },
+    ["Onyxia's Lair"]       = { 0.05, 0.05, 0.07, 0.27, 0.23, 0.31 },
+    ["Zul'Gurub"]           = { 0.04, 0.09, 0.05, 0.18, 0.32, 0.2 },
+    ["Ruins of Ahn'Qiraj"]  = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
+    ["Temple of Ahn'Qiraj"] = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
+    ["Naxxramas"]           = { 0.04, 0.06, 0.09, 0.19, 0.27, 0.35 },
+}
+local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
+
+-- The banner art is the encounter journal's own background for the raid, so GHOST ships none of its own. A raid
+-- whose art the client lacks keeps its colours alone.
+local BANNER_ART = {
+    ["Molten Core"]    = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-MoltenCore",
+    ["Blackwing Lair"] = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-BlackwingLair",
+    ["Onyxia's Lair"]  = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-OnyxiasLair",
+    ["Zul'Gurub"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-ZulGurub",
+    ["Naxxramas"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-Naxxramas",
+}
+
+-- The banner presets a leader picks in Team settings, stored by a short key. Without one the banner follows the
+-- team's first raid night.
+local BANNER_PRESETS = {
+    { "", "First raid night" }, { "plain", "Plain" }, { "mc", "Molten Core" }, { "ony", "Onyxia's Lair" },
+    { "bwl", "Blackwing Lair" }, { "zg", "Zul'Gurub" }, { "aq", "Temple of Ahn'Qiraj" }, { "naxx", "Naxxramas" },
+}
+
+local function bannerRaid(team)
+    for _, b in ipairs(BANNER_PRESETS) do
+        if b[1] ~= "" and b[1] == team.banner then return b[1] == "plain" and "Plain" or b[2] end
+    end
+    return team.nights and team.nights[1] and team.nights[1].raid
+end
+
+local function bannerArt(raid)
+    local path = BANNER_ART[raid]
+    if not path then return nil end
+    if GetFileIDFromPath and not GetFileIDFromPath(path) then return nil end
+    return path
+end
+
 -- The officer who makes a team leads it to begin with, and passes the lead from Team settings once the new
 -- leader is on the team as a team officer.
 local function newTeamDialog()
@@ -243,6 +292,10 @@ local function settingsDialog(team)
     note:SetMaxLetters(200)
     note:SetText(team.note or "")
     reqPanel:AddRow("Pinned note", note, "Shown at the top of the team")
+    local bannerValue = team.banner or ""
+    local bannerPick = UI:Dropdown(nil, 180, function() return BANNER_PRESETS end, function(v) bannerValue = v end)
+    bannerPick:SetValue(bannerValue)
+    reqPanel:AddRow("Banner", bannerPick, "Raid art at the top of the team")
 
     local function layout()
         nightsPanel:Reset()
@@ -289,7 +342,7 @@ local function settingsDialog(team)
             nights[#nights + 1] = { wd = n.wd, start = n.start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
         end
         local data = {
-            id = team.id, nights = nights, note = note:GetText() or "",
+            id = team.id, nights = nights, note = note:GetText() or "", banner = bannerValue,
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
         }
@@ -405,41 +458,6 @@ local function addMemberDialog(team)
 end
 
 ------------------------------------------------------------------------------------------------------------
--- Shared pieces
-------------------------------------------------------------------------------------------------------------
-
-local gradient = UI.Gradient
-
--- Each raid has its own banner colours, dark on the left where the name sits and richer on the right.
-local BANNERS = {
-    ["Molten Core"]         = { 0.11, 0.04, 0.02, 0.48, 0.2, 0.07 },
-    ["Blackwing Lair"]      = { 0.08, 0.05, 0.06, 0.35, 0.16, 0.16 },
-    ["Onyxia's Lair"]       = { 0.05, 0.05, 0.07, 0.27, 0.23, 0.31 },
-    ["Zul'Gurub"]           = { 0.04, 0.09, 0.05, 0.18, 0.32, 0.2 },
-    ["Ruins of Ahn'Qiraj"]  = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
-    ["Temple of Ahn'Qiraj"] = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
-    ["Naxxramas"]           = { 0.04, 0.06, 0.09, 0.19, 0.27, 0.35 },
-}
-local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
-
--- The banner art is the encounter journal's own background for the raid, so GHOST ships none of its own. A raid
--- whose art the client lacks keeps its colours alone.
-local BANNER_ART = {
-    ["Molten Core"]    = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-MoltenCore",
-    ["Blackwing Lair"] = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-BlackwingLair",
-    ["Onyxia's Lair"]  = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-OnyxiasLair",
-    ["Zul'Gurub"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-ZulGurub",
-    ["Naxxramas"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-Naxxramas",
-}
-
-local function bannerArt(raid)
-    local path = BANNER_ART[raid]
-    if not path then return nil end
-    if GetFileIDFromPath and not GetFileIDFromPath(path) then return nil end
-    return path
-end
-
-------------------------------------------------------------------------------------------------------------
 -- The team list
 ------------------------------------------------------------------------------------------------------------
 
@@ -480,8 +498,26 @@ local function listRow(i)
     return row
 end
 
+local searchText = ""
+
+-- A team matches the search when its name or one of its members' names holds the text.
+local function matches(team)
+    if searchText == "" then return true end
+    if team.name:lower():find(searchText, 1, true) then return true end
+    for key in pairs(team.members) do
+        if UI.MemberName(key):lower():find(searchText, 1, true) then return true end
+    end
+    return false
+end
+
 local function fillList(state)
-    local teams = sortedTeams(state)
+    local teams = {}
+    for _, t in ipairs(sortedTeams(state)) do
+        if matches(t) then teams[#teams + 1] = t end
+    end
+    if searchText ~= "" and teams[1] and not (selectedTeam and matches(state.teams[selectedTeam] or teams[1])) then
+        selectedTeam = teams[1].id
+    end
     if not selectedTeam or not state.teams[selectedTeam] then
         selectedTeam = nil
         for _, t in ipairs(teams) do
@@ -520,6 +556,7 @@ local function fillList(state)
     end
     for i = #teams + 1, #listRows do listRows[i]:Hide() end
     list.empty:SetShown(#teams == 0)
+    list.empty:SetText(searchText ~= "" and "No match" or "No teams yet")
     list.newTeam:SetShown(Ledger:IsOfficerKey(me()))
 end
 
@@ -530,10 +567,10 @@ end
 -- The members table's columns, as left edge and width. Other teams takes whatever is left before Attendance.
 local MEMBER_COLUMNS = {
     { key = "name",   label = "Name",        left = 6,   width = 200 },
-    { key = "status", label = "Status",      left = 210, width = 90 },
-    { key = "class",  label = "Class",       left = 304, width = 86 },
-    { key = "gear",   label = "Gear",        left = 394, width = 44, center = true },
-    { key = "others", label = "Other teams", left = 446 },
+    { key = "status", label = "Status",      left = 210, width = 150 },
+    { key = "class",  label = "Class",       left = 364, width = 86 },
+    { key = "gear",   label = "Gear",        left = 454, width = 44, center = true },
+    { key = "others", label = "Other teams", left = 506 },
     { key = "att",    label = "Attendance",  width = 76, right = true },
 }
 
@@ -647,7 +684,7 @@ local function fillLines(holder, items)
     for i, item in ipairs(items) do
         local line = holder.lines[i]
         if not line then
-            line = CreateFrame("Frame", nil, holder)
+            line = CreateFrame("Button", nil, holder)
             line:SetHeight(20)
             line:SetPoint("TOPLEFT", 0, -(i - 1) * 20)
             line:SetPoint("RIGHT")
@@ -657,12 +694,18 @@ local function fillLines(holder, items)
             line.mid:SetPoint("LEFT", 120, 0)
             line.value = UI:Text(line, "GameFontHighlight")
             line.value:SetPoint("RIGHT", -8, 0)
+            line.hl = line:CreateTexture(nil, "HIGHLIGHT")
+            line.hl:SetAllPoints()
+            line.hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+            line.hl:SetBlendMode("ADD")
             holder.lines[i] = line
         end
         line.label:SetText(item[1])
         line.mid:SetText(item[3] or "")
         line.value:SetText(item[2] or "")
         line.value:SetTextColor(unpack(item.color or { 1, 1, 1 }))
+        line:SetScript("OnClick", item.onClick)
+        line:EnableMouse(item.onClick ~= nil)
         line:Show()
     end
     for i = #items + 1, #holder.lines do holder.lines[i]:Hide() end
@@ -687,7 +730,7 @@ local function fillDetail(state)
     local runs = Ledger:RunsTeam(team.id)
 
     -- The banner takes the colours of the team's first raid night.
-    local raid = team.nights and team.nights[1] and team.nights[1].raid
+    local raid = bannerRaid(team)
     local c = BANNERS[raid] or PLAIN_BANNER
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
     local art = bannerArt(raid)
@@ -712,7 +755,10 @@ local function fillDetail(state)
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
     detail.facts:SetText(table.concat(facts, " · "))
-    detail.note:SetText(team.note or "")
+    -- The leadership sees a prompt where the note would be, and clicks it to write or change the note.
+    local note = team.note ~= "" and team.note or nil
+    detail.note:SetText(note or (runs and "|cff888888Pin a note|r" or ""))
+    detail.noteButton:SetShown(runs)
 
     detail.settings:SetShown(runs)
     if mine then
@@ -736,8 +782,22 @@ local function fillDetail(state)
         { "damage", "DPS", team.damage } }) do
         local want = r[3] or 0
         local short = want > 0 and have[r[1]] < want
-        req[#req + 1] = { UI.RoleIcon(r[1], 14) .. " " .. r[2], have[r[1]] .. (want > 0 and (" of " .. want) or ""),
+        local field = r[1] == "tank" and "tanks" or (r[1] == "healer" and "healers" or "damage")
+        local item = { UI.RoleIcon(r[1], 14) .. " " .. r[2], have[r[1]] .. (want > 0 and (" of " .. want) or ""),
             color = short and { 1, 0.3, 0.3 } or nil }
+        -- The team's leadership sets each target by clicking its line.
+        if runs then
+            item[2] = item[2] .. " |TInterface\\ChatFrame\\ChatFrameExpandArrow:12|t"
+            item.onClick = function(self)
+                local items = { { r[2] .. " wanted", nil, title = true } }
+                for n = 0, math.min(team.size, field == "tanks" and 10 or (field == "healers" and 15 or 40)) do
+                    items[#items + 1] = { tostring(n), function() add("team.set", { id = team.id, [field] = n }) end,
+                        checked = want == n }
+                end
+                UI:Menu(self, items)
+            end
+        end
+        req[#req + 1] = item
     end
     if team.minGear and team.minGear > 0 then req[#req + 1] = { "Lowest gear", tostring(team.minGear) } end
     local reqLines = fillLines(detail.req, req)
@@ -757,6 +817,20 @@ local function fillDetail(state)
     detail.req:SetHeight(math.max(tall, 1))
     detail.schedule:SetHeight(math.max(tall, 1))
     detail.grid:SetHeight(22 + (tall > 0 and (tall + 4) or 0))
+
+    -- A member who posted Absent for one of the team's nights in the coming week is benched for it, and the
+    -- status names the first such day.
+    local benchedOn = {}
+    local now = Ledger:Now()
+    for _, ev in ipairs(Ledger:Events(today(), 8)) do
+        if ev.team == team.id and not ev.cancelled and ev.at >= now and ev.at < now + 7 * Ledger.DAY then
+            for key, a in pairs(state.answers[ev.id] or {}) do
+                if a.ans == "absent" and not benchedOn[key] then
+                    benchedOn[key] = UI.WEEKDAYS_SHORT[Ledger._weekday(math.floor(ev.at / Ledger.DAY))]
+                end
+            end
+        end
+    end
 
     -- Members: Active first, then Reserve, then Bench, each by name.
     local order = { active = 1, reserve = 2, bench = 3 }
@@ -780,7 +854,8 @@ local function fillDetail(state)
         row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,
             UI.MemberName(key), tag))
         local standing = team.members[key]
-        row.cells.status:SetText(STANDING[standing])
+        local out = benchedOn[key]
+        row.cells.status:SetText(STANDING[standing] .. (out and (" |cffffd100Benched " .. out .. "|r") or ""))
         if standing == "active" then
             row.cells.status:SetTextColor(1, 1, 1)
         else
@@ -890,6 +965,10 @@ end
 local function build(container)
     page = container
     Ledger = ns.Ledger
+    UI:CreateSearchBox(page, "Search teams and members", function(text)
+        searchText = text
+        refresh()
+    end)
 
     -- The team list is a column of rows divided by dark rules, the picked team lit with a gold wash.
     local listFrame = CreateFrame("Frame", nil, page)
@@ -957,6 +1036,21 @@ local function build(container)
     detail.note:SetPoint("TOPLEFT", detail.facts, "BOTTOMLEFT", 0, -4)
     detail.note:SetPoint("RIGHT", -14, 0)
     detail.note:SetWordWrap(false)
+    detail.noteButton = CreateFrame("Button", nil, banner)
+    detail.noteButton:SetAllPoints(detail.note)
+    detail.noteButton:SetScript("OnClick", function()
+        local team = Ledger:State().teams[selectedTeam]
+        if not team then return end
+        local dlg = UI:Dialog("Pinned note", 420, 120)
+        local box = UI:EditBox(dlg.body, nil, 380)
+        box:SetMaxLetters(200)
+        box:SetPoint("TOPLEFT", 6, -10)
+        box:SetText(team.note or "")
+        UI:DialogButton(dlg, "Save", function()
+            if add("team.set", { id = team.id, note = box:GetText() or "" }) then UI:CloseDialog() end
+        end)
+        UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    end)
 
     detail.settings = UI:Button(banner, "Team settings", 110, function()
         local team = Ledger:State().teams[selectedTeam]
