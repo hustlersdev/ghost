@@ -167,7 +167,11 @@ function UI:LayoutTabs()
     if not frame then return end
     local prevLeft, prevRight
     for _, def in ipairs(order) do
-        if not def.tab then createTab(def) end
+        if not def.tab then
+            createTab(def)
+            -- A new tab takes the chosen font before it is sized to its label.
+            UI:ApplyFonts(def.tab)
+        end
         local tab = def.tab
         local shown = self:IsPageVisible(def)
         tab:SetShown(shown)
@@ -879,6 +883,8 @@ function UI:Build()
     createResizeGrip()
     createFooter()
     restoreGeometry()
+    -- The look went on before the title bar's button and the footer were made, so they take the fonts now.
+    UI:ApplyFonts(frame)
 
     frame:SetScript("OnShow", function()
         playSound("IG_CHARACTER_INFO_OPEN")
