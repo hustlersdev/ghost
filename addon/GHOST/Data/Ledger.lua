@@ -194,6 +194,9 @@ local FIELDS = {
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
         name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 } },
     ["craft.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true } },
+    ["bank.char"] = { m = { "key" } },
+    ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
+    ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
 }
 
 local function isKey(value)
@@ -254,7 +257,7 @@ end
 local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
-        crafts = {}, craftCount = 0 }
+        crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0 }
 end
 
 local function teamRole(state, teamId, key)
@@ -631,6 +634,57 @@ APPLY["craft.step"] = function(state, e)
     end
     c.status = e.d.op == "cancel" and "cancelled" or step.to
     c.changed = e.t
+    logLine(state, e, nil, step.text)
+    return true
+end
+
+-- Officers name the guild's bank character, whose bags, bank and gold the Bank page shows.
+APPLY["bank.char"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) then return false end
+    state.bankChar = e.d.m
+    logLine(state, e, nil, e.d.m and "Bank character named" or "Bank character cleared")
+    return true
+end
+
+-- Items reads a request's items, written "id:count" and joined by commas, into a list.
+function Ledger._bankItems(text)
+    local out = {}
+    for id, n in tostring(text or ""):gmatch("(%d+):(%d+)") do
+        id, n = tonumber(id), tonumber(n)
+        if id > 0 and n > 0 and n <= 1000 and #out < 12 then out[#out + 1] = { id = id, n = n } end
+    end
+    return out
+end
+
+-- A bank request waits for an officer, who approves or declines it, though never their own. An approved request
+-- is filled from the vault, and the requester can cancel while it still waits.
+APPLY["bank.req"] = function(state, e)
+    local d = e.d
+    local items = Ledger._bankItems(d.items)
+    if state.bankReqs[d.id] or #items == 0 then return false end
+    state.bankCount = state.bankCount + 1
+    state.bankReqs[d.id] = { id = d.id, n = 200 + state.bankCount, items = items, note = d.note, by = e.a, at = e.t,
+        status = "waiting" }
+    logLine(state, e, nil, "Bank request")
+    return true
+end
+
+local BANK_STEPS = {
+    approve = { from = "waiting", to = "approved", officer = true, text = "Bank request approved" },
+    decline = { from = "waiting", to = "declined", officer = true, text = "Bank request declined" },
+    cancel = { from = "waiting", to = "cancelled", requester = true, text = "Bank request cancelled" },
+    fill = { from = "approved", to = "filled", officer = true, text = "Bank request filled" },
+}
+
+APPLY["bank.step"] = function(state, e, isOfficer)
+    local r = state.bankReqs[e.d.id]
+    local step = BANK_STEPS[e.d.op]
+    if not r or not step or r.status ~= step.from then return false end
+    if step.requester and r.by ~= e.a then return false end
+    if step.officer and (not isOfficer(e.a) or (e.d.op ~= "fill" and r.by == e.a)) then return false end
+    r.status = step.to
+    r.changed, r.officer = e.t, step.officer and e.a or r.officer
+    r.why = e.d.why or r.why
     logLine(state, e, nil, step.text)
     return true
 end
@@ -1097,6 +1151,13 @@ end
 function Ledger:Crafts()
     local out = {}
     for _, c in pairs(self:State().crafts) do out[#out + 1] = c end
+    table.sort(out, function(x, y) return x.n > y.n end)
+    return out
+end
+
+function Ledger:BankRequests()
+    local out = {}
+    for _, r in pairs(self:State().bankReqs) do out[#out + 1] = r end
     table.sort(out, function(x, y) return x.n > y.n end)
     return out
 end

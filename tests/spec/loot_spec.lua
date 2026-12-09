@@ -35,3 +35,13 @@ describe("Crafting", function()
         assert.is_nil(Crafting._idOf("plain text"))
     end)
 end)
+
+describe("Bank", function()
+    it("works out deposits and withdrawals from one look to the next", function()
+        local Bank = helpers.client({ login = false }):Load().ns.Bank
+        local changes, gold = Bank._diff({ items = { [1] = 5, [2] = 3 }, gold = 100 },
+            { items = { [1] = 2, [3] = 4 }, gold = 250 })
+        assert.are.same({ { id = 1, n = -3 }, { id = 2, n = -3 }, { id = 3, n = 4 } }, changes)
+        assert.are.equal(150, gold)
+    end)
+end)

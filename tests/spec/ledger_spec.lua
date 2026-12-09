@@ -362,6 +362,23 @@ describe("Ledger", function()
         assert.is_nil(L._replay(list, isOfficer).crafts.c2)
     end)
 
+    it("takes bank requests that officers other than the requester approve and fill", function()
+        local list = {
+            entry("Gm-Realm", 100, "bank.req", { id = "b1", items = "13444:5,13446:2", note = "Raid" }),
+            entry("Gm-Realm", 101, "bank.step", { id = "b1", op = "approve" }),
+            entry("Ann-Realm", 102, "bank.step", { id = "b1", op = "approve" }),
+        }
+        local r = L._replay(list, isOfficer).bankReqs.b1
+        assert.are.same({ { id = 13444, n = 5 }, { id = 13446, n = 2 } }, r.items)
+        assert.are.equal("waiting", r.status)
+        list[#list + 1] = entry("Off-Realm", 103, "bank.step", { id = "b1", op = "approve" })
+        list[#list + 1] = entry("Gm-Realm", 104, "bank.step", { id = "b1", op = "fill" })
+        r = L._replay(list, isOfficer).bankReqs.b1
+        assert.are.same({ "filled", "Gm-Realm" }, { r.status, r.officer })
+        list = { entry("Ann-Realm", 100, "bank.req", { id = "b2", items = "nothing" }) }
+        assert.is_nil(L._replay(list, isOfficer).bankReqs.b2)
+    end)
+
     describe("attendance", function()
         local DAY = 86400
         local at = 20000 * DAY + 20 * 3600

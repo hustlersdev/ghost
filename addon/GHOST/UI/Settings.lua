@@ -286,7 +286,14 @@ later("guild", "Members", "Inactive after")
 later("guild", "Events", "Start window", "Before start · groups fill")
 later("guild", "Events", "Master loot reminder", "Chat · until set")
 later("guild", "Team logs", "Default visibility", "Leader and officers · whole team")
-later("guild", "Loot", "Record loot", "Quality to record")
+UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "Lowest quality kept in loot history",
+    choices = function()
+        return { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" }, { 5, "Legendary only" } }
+    end,
+    get = function() return ns.Ledger and ns.Ledger:State().lootRule.quality or 4 end,
+    set = function(v)
+        if not ns.Ledger:Add("loot.rule", { quality = v }) then ns:Print("Officers only") end
+    end })
 later("guild", "Discord", "Rank roles", "Rank to Discord role")
 later("guild", "Discord", "Team roles", "Team Discord role")
 later("permissions", "Actions", "Permissions", "What each rank and role may do")
