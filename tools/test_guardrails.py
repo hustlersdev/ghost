@@ -38,8 +38,11 @@ class DesignNotes(unittest.TestCase):
 
 class Layout(unittest.TestCase):
     def test_a_new_top_level_folder_fails(self):
-        self.assertTrue(g.check_layout(repo({"companion/app.py": "x"})))
         self.assertTrue(g.check_layout(repo({"bot/index.js": "x"})))
+        self.assertTrue(g.check_layout(repo({"server/main.go": "x"})))
+
+    def test_the_companion_folder_is_agreed(self):
+        self.assertEqual([], g.check_layout(repo({"companion/go.mod": "x"})))
 
     def test_only_the_addon_and_its_zip_sit_under_addon(self):
         self.assertTrue(g.check_layout(repo({"addon/GHOSTProbe/x.lua": "x"})))

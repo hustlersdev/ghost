@@ -62,3 +62,41 @@ jobs:
 
       - name: Specs
         run: busted --config-file=tests/.busted -o utfTerminal
+
+  # The companion is Go with no third-party modules. One of its tests loads the inbox it writes in LuaJIT, the
+  # engine the game runs it in, so this job installs LuaJIT the same way the test job does.
+  companion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: companion
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: "luajit-2.1"
+
+      - name: Vet and test
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          GOOS=windows go vet ./...
+          GHOST_LUA="$(command -v luajit || command -v lua)" go test ./...
+
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: Windows build
+        run: GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /tmp/ghost-companion.exe ./cmd/ghost-companion

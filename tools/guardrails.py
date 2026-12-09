@@ -28,8 +28,8 @@ SETTINGS = ADDON + "UI/Settings.lua"
 
 # What may sit at the top of the repository. A new top-level folder, such as a companion app or a bot, is a decision
 # for the owner, so it is added here in the same change.
-TOP_LEVEL = {".github", ".gitattributes", ".gitignore", ".luacheckrc", "LICENSE", "README.md", "addon", "docs",
-             "tests", "tools"}
+TOP_LEVEL = {".github", ".gitattributes", ".gitignore", ".luacheckrc", "LICENSE", "README.md", "addon", "companion",
+             "docs", "tests", "tools"}
 ADDON_LEVEL = {"addon/GHOST", "addon/GHOST.zip"}
 ARCHIVES_ALLOWED = {"addon/GHOST.zip"}
 
