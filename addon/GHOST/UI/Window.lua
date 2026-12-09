@@ -343,6 +343,14 @@ function UI:Build()
     end
 
     frame.body = frame.Inset or frame
+    -- The inset's rock texture fights small text, so a near-solid dark fill calms it and leaves the frame itself
+    -- as the game draws it.
+    if type(frame.body) == "table" and frame.body.CreateTexture then
+        local calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
+        calm:SetPoint("TOPLEFT", 2, -2)
+        calm:SetPoint("BOTTOMRIGHT", -2, 2)
+        calm:SetColorTexture(0.055, 0.05, 0.045, 0.9)
+    end
     frame.toolbar = CreateFrame("Frame", nil, frame)
     frame.toolbar:SetPoint("TOPLEFT", 62, -28)
     frame.toolbar:SetPoint("TOPRIGHT", -10, -28)

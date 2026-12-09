@@ -881,26 +881,36 @@ local function fillDetail(state)
     local bar = detail.membersScroll.ScrollBar
     if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
 
-    -- Applications and the log sit in a strip along the bottom for the team's leadership only. A folded section
-    -- shrinks to its bar, and when the members are folded the strip takes the room they leave.
+    -- Applications and the log sit under the members for the team's leadership only. The members table is as tall
+    -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
+    -- section shrinks to its bar.
     local leads = team.leader == me()
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)
     detail.lower:SetShown(runs)
     local lowerOpen = (leads and not detail.requestsBar:IsFolded()) or not detail.logBar:IsFolded()
+    local top, bottom = detail.membersBar:GetBottom(), detail:GetBottom()
+    local room = (top and bottom) and (top - bottom - 26) or 300
+    local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
+    local membersHeight = room
+    if runs then membersHeight = math.min(rowsHeight, room - 8 - (lowerOpen and 120 or 22)) end
+    membersHeight = math.max(ROW_HEIGHT, membersHeight)
+    detail.membersScroll:ClearAllPoints()
+    detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
+    detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
+    detail.membersScroll:SetHeight(membersHeight)
+    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > membersHeight) end
     detail.lower:ClearAllPoints()
-    detail.lower:SetPoint("BOTTOMLEFT")
-    detail.lower:SetPoint("BOTTOMRIGHT")
+    detail.lower:SetPoint("LEFT")
+    detail.lower:SetPoint("RIGHT")
     if not lowerOpen then
+        detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
         detail.lower:SetHeight(22)
-    elseif membersOpen then
-        detail.lower:SetHeight(160)
     else
-        detail.lower:SetPoint("TOP", detail.membersBar, "BOTTOM", 0, -8)
+        detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
+        detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
     end
-    detail.membersScroll:SetPoint("BOTTOMRIGHT", runs and detail.lower or detail, runs and "TOPRIGHT" or "BOTTOMRIGHT",
-        -22, runs and 8 or 4)
     detail.requestsBar:SetShown(leads)
     detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
     detail.log:SetShown(not detail.logBar:IsFolded())
@@ -1193,7 +1203,8 @@ local function build(container)
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", -22, 4)
+    scroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
+    scroll:SetHeight(200)
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
     detail.members:SetSize(600, 1)
@@ -1225,6 +1236,7 @@ local function build(container)
     detail.noLog:SetPoint("TOPLEFT", 6, 0)
 
     page:HookScript("OnShow", refresh)
+    detail:SetScript("OnSizeChanged", function() refresh() end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     refresh()
