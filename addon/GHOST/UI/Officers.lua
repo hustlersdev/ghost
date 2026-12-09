@@ -69,7 +69,8 @@ end
 -- What the tabs read
 ------------------------------------------------------------------------------------------------------------
 
--- Waiting gathers what officers have to act on, each with its count and the page that handles it.
+-- Waiting gathers what officers have to act on, in the design's order, each with its count and the page or tab
+-- that handles it.
 local function waiting()
     local L = Ledger()
     local st = L:State()
@@ -85,6 +86,12 @@ local function waiting()
             end
         end
     end
+    local fills = 0
+    for _, asks in pairs(st.fills or {}) do
+        for _, f in pairs(asks) do
+            if f.st == "asked" then fills = fills + 1 end
+        end
+    end
     local bankWaiting, bankApproved = 0, 0
     for _, r in pairs(st.bankReqs) do
         if r.status == "waiting" then bankWaiting = bankWaiting + 1 end
@@ -95,16 +102,15 @@ local function waiting()
         if c.status == "open" then crafts = crafts + 1 end
     end
     local go = function(key) return function() UI:ShowPage(key) end end
+    local otab = function(key) return function() UI:ShowOfficersTab(key) end end
     return {
-        { text = "Absences and late answers to review", value = tostring(excuses), click = go("calendar") },
-        { text = "Bank requests to approve", value = tostring(bankWaiting), click = go("bank") },
-        { text = "Bank requests approved · not filled", value = tostring(bankApproved), click = go("bank") },
-        { text = "Craft requests open", value = tostring(crafts), click = go("crafting") },
-        { text = "Trials due for review", value = tostring(ns.Trials:Due()),
-            click = function() UI:ShowOfficersTab("trials") end },
-        { text = "Recommended recruits", value = tostring(UI.WaitingRecommendations()),
-            click = function() UI:ShowOfficersTab("recommended") end },
-        { text = "|cff808080Changes waiting for Discord|r", value = "–" },
+        { text = "Trials to review", n = ns.Trials:Due(), click = otab("trials") },
+        { text = "Recommended recruits", n = UI.WaitingRecommendations(), click = otab("recommended") },
+        { text = "Absences", n = excuses, click = go("calendar") },
+        { text = "Fill-in requests", n = fills, click = go("calendar") },
+        { text = "Bank requests", n = bankWaiting, click = go("bank") },
+        { text = "Bank withdrawals", n = bankApproved, click = go("bank") },
+        { text = "Craft requests", n = crafts, click = go("crafting") },
     }
 end
 
@@ -172,6 +178,66 @@ function UI:CopyText(title, text)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
 end
 
+-- Panel is a titled card whose rows size it: each row has text on the left and a value on the right, and an
+-- optional button sits under the rows.
+local PANEL_ROW = 24
+local function panel(parent, title, buttonText, onButton)
+    local p = CreateFrame("Frame", nil, parent)
+    UI.Card(p)
+    p.bar = UI:SectionBar(p, title)
+    p.bar:SetPoint("TOPLEFT")
+    p.bar:SetPoint("TOPRIGHT")
+    p.rows = {}
+    if buttonText then
+        -- These open another tab, so they are quiet buttons: the design keeps red for actions.
+        p.button = UI:FlatButton(p, buttonText, 90, onButton)
+        p.button:SetHeight(20)
+    end
+    function p:Fill(lines, status, empty)
+        self.bar.right:SetText(status or "")
+        if #lines == 0 and empty then lines = { { text = "|cff808080" .. empty .. "|r" } } end
+        for i, line in ipairs(lines) do
+            local r = self.rows[i]
+            if not r then
+                r = CreateFrame("Button", nil, self)
+                r:SetHeight(PANEL_ROW)
+                r:SetPoint("TOPLEFT", self.bar, "BOTTOMLEFT", 0, -(i - 1) * PANEL_ROW)
+                r:SetPoint("RIGHT")
+                r.stripe = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+                r.stripe:SetAllPoints()
+                r.stripe:SetColorTexture(1, 1, 1, 0.03)
+                r.stripe:SetShown(i % 2 == 0)
+                local hl = r:CreateTexture(nil, "HIGHLIGHT")
+                hl:SetAllPoints()
+                hl:SetColorTexture(1, 1, 1, 0.05)
+                r.text = UI:Text(r, "GameFontHighlight")
+                r.text:SetPoint("LEFT", 10, 0)
+                r.text:SetPoint("RIGHT", -110, 0)
+                r.text:SetJustifyH("LEFT")
+                r.text:SetWordWrap(false)
+                r.value = UI:Text(r, "GameFontHighlight")
+                r.value:SetPoint("RIGHT", -10, 0)
+                r.value:SetJustifyH("RIGHT")
+                self.rows[i] = r
+            end
+            r.text:SetText(line.text)
+            r.value:SetText(line.value or "")
+            r:SetScript("OnClick", line.click)
+            r:EnableMouse(line.click ~= nil)
+            r:Show()
+        end
+        for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
+        local h = 22 + #lines * PANEL_ROW + 4
+        if self.button then
+            self.button:ClearAllPoints()
+            self.button:SetPoint("TOPLEFT", self.bar, "BOTTOMLEFT", 8, -(#lines * PANEL_ROW) - 4)
+            h = h + 26
+        end
+        self:SetHeight(h)
+    end
+    return p
+end
+
 local function build(container)
     page = container
     local search = UI:CreateSearchBox(page, "Search log and members", function(text)
@@ -189,50 +255,37 @@ local function build(container)
     body:SetPoint("TOPLEFT", 4, -4)
     body:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    -- Dashboard: what waits on the left, the latest membership changes and log lines on the right.
+    -- Dashboard, as the design lays it out: what waits, the latest membership and the latest log lines down the
+    -- left, and recruiting, Discord sync and the companion's setup down the right. Each is a titled panel with its
+    -- status on the right of the title and its lines as rows, the name left and the value right.
     local dash = CreateFrame("Frame", nil, body)
     dash:SetAllPoints()
     views.dash = dash
-    local waitBar = UI:SectionBar(dash, "Waiting on officers")
-    waitBar:SetPoint("TOPLEFT")
-    waitBar:SetPoint("RIGHT", dash, "CENTER", -6, 0)
-    dash.waiting = lineList(dash)
-    dash.waiting:SetPoint("TOPLEFT", waitBar, "BOTTOMLEFT", 0, -2)
-    dash.waiting:SetPoint("BOTTOMRIGHT", dash, "BOTTOM", -30, 150)
-    -- Discord sync lists each officer with their companion's state. The companion and bot are their own build,
-    -- so every officer reads Not set up until then.
-    local syncBar = UI:SectionBar(dash, "Discord sync")
-    syncBar:SetPoint("TOPLEFT", dash.waiting, "BOTTOMLEFT", 0, -8)
-    syncBar:SetPoint("RIGHT", dash, "CENTER", -6, 0)
-    syncBar.right:SetText("Bot · not connected")
-    dash.sync = lineList(dash)
-    dash.sync:SetPoint("TOPLEFT", syncBar, "BOTTOMLEFT", 0, -2)
-    dash.sync:SetPoint("BOTTOMRIGHT", dash, "BOTTOM", -30, 0)
-    local memBar = UI:SectionBar(dash, "Latest membership")
-    memBar:SetPoint("TOPLEFT", dash, "TOP", 6, 0)
-    memBar:SetPoint("RIGHT")
-    dash.members = lineList(dash)
-    dash.members:SetPoint("TOPLEFT", memBar, "BOTTOMLEFT", 0, -2)
-    dash.members:SetPoint("RIGHT", -24, 0)
-    dash.members:SetHeight(UI.Size("officers.members") or 140)
-    -- Latest membership resizes from the grip under it, and the guild log takes what is left.
-    local memGrip = UI:Grip(dash, "y", function() return dash.members:GetHeight() end, function(v)
-        v = math.max(60, math.min(v, (dash:GetHeight() or 400) - 120))
-        UI.Size("officers.members", v)
-        dash.members:SetHeight(v)
-    end, function()
-        UI.ClearSize("officers.members")
-        dash.members:SetHeight(140)
-    end)
-    memGrip:SetPoint("TOPLEFT", dash.members, "BOTTOMLEFT", 0, -1)
-    memGrip:SetPoint("RIGHT")
-    ns.RegisterCallback(dash, "LAYOUT_RESET", function() dash.members:SetHeight(140) end)
-    local logBar = UI:SectionBar(dash, "Guild log")
-    logBar:SetPoint("TOPLEFT", dash.members, "BOTTOMLEFT", 0, -8)
-    logBar:SetPoint("RIGHT")
-    dash.log = lineList(dash)
-    dash.log:SetPoint("TOPLEFT", logBar, "BOTTOMLEFT", 0, -2)
-    dash.log:SetPoint("BOTTOMRIGHT", -24, 0)
+    local left = CreateFrame("Frame", nil, dash)
+    left:SetPoint("TOPLEFT")
+    left:SetPoint("BOTTOMRIGHT", dash, "BOTTOM", -5, 0)
+    local right = CreateFrame("Frame", nil, dash)
+    right:SetPoint("TOPLEFT", dash, "TOP", 5, 0)
+    right:SetPoint("BOTTOMRIGHT")
+    dash.waiting = panel(left, "Waiting")
+    dash.waiting:SetPoint("TOPLEFT")
+    dash.waiting:SetPoint("RIGHT")
+    dash.members = panel(left, "Membership", "Full record", function() UI:ShowOfficersTab("members") end)
+    dash.members:SetPoint("TOPLEFT", dash.waiting, "BOTTOMLEFT", 0, -10)
+    dash.members:SetPoint("RIGHT")
+    dash.log = panel(left, "Guild log", "Whole log", function() UI:ShowOfficersTab("log") end)
+    dash.log:SetPoint("TOPLEFT", dash.members, "BOTTOMLEFT", 0, -10)
+    dash.log:SetPoint("RIGHT")
+    dash.recruit = panel(right, "Recruiting", "Edit", function() UI:ShowOfficersTab("recruit") end)
+    dash.recruit:SetPoint("TOPLEFT")
+    dash.recruit:SetPoint("RIGHT")
+    -- The companion and bot are their own build, so every officer reads Not set up until then.
+    dash.sync = panel(right, "Discord sync")
+    dash.sync:SetPoint("TOPLEFT", dash.recruit, "BOTTOMLEFT", 0, -10)
+    dash.sync:SetPoint("RIGHT")
+    dash.companion = panel(right, "Companion setup")
+    dash.companion:SetPoint("TOPLEFT", dash.sync, "BOTTOMLEFT", 0, -10)
+    dash.companion:SetPoint("RIGHT")
 
     -- Guild log: every line, filtered by team, searched, and copied out as text.
     local log = CreateFrame("Frame", nil, body)
@@ -318,19 +371,60 @@ refresh = function()
     if not page or not page:IsVisible() then return end
     tabSeg:SetSelected(tab)
     for key, v in pairs(views) do v:SetShown(key == tab) end
+    local waitLines, waitTotal = {}, 0
+    for i, w in ipairs(waiting()) do
+        waitTotal = waitTotal + w.n
+        waitLines[i] = { text = w.text, click = w.click,
+            value = w.n > 0 and ("|cffffd100" .. w.n .. "|r") or "|cff808080None|r" }
+    end
+    -- Each tab carries its count beside its name, as the design's do.
+    local counts = { dash = waitTotal, log = #logLines(), members = #membership(), trials = #ns.Trials:List(),
+        recommended = UI.WaitingRecommendations(), lfg = #UI.PlayerListingLines("") }
+    for i, b in ipairs(tabSeg.buttons) do
+        local n = counts[b.value]
+        b:SetText(TABS[i][2] .. ((n and n > 0) and ("  |cff999999" .. n .. "|r") or ""))
+    end
+    tabSeg:Place()
     if tab == "dash" then
-        views.dash.waiting:Fill(waiting())
-        views.dash.members:Fill(memberLines("all", 8), "Nothing yet")
+        local d = views.dash
+        d.waiting:Fill(waitLines, waitTotal > 0 and ("|cffffd100" .. waitTotal .. "|r") or "|cff808080Nothing|r")
+        local mem = {}
+        for _, m in ipairs(membership()) do
+            if #mem >= 4 then break end
+            local cr, cg, cb = UI.ClassColor(m.key)
+            mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r |cff999999· %s|r", cr * 255, cg * 255,
+                cb * 255, m.name, m.kind), value = "|cff999999" .. dateText(m.at) .. "|r" }
+        end
+        d.members:Fill(mem, tostring(#membership()), "Nothing yet")
+        local logs = {}
+        local st = Ledger():State()
+        for i = #st.log, 1, -1 do
+            local line = st.log[i]
+            if line.text then
+                local team = line.team and st.teams[line.team]
+                logs[#logs + 1] = { text = (team and (team.name .. " · ") or "") .. line.text ..
+                    (line.d and line.d.m and (" · " .. UI.MemberName(line.d.m)) or ""),
+                    value = "|cff999999" .. dateText(line.t) .. "|r" }
+                if #logs >= 6 then break end
+            end
+        end
+        d.log:Fill(logs, "|cff999999Latest|r", "Nothing yet")
+        local rec = {}
+        for i, l in ipairs(UI.RecruitingLines()) do rec[i] = { text = l[1], value = l[2] } end
+        rec[#rec + 1] = { text = "|cff808080Shown on Overview · all members|r" }
+        d.recruit:Fill(rec, UI.RecruitingStatus())
         local sync = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
             if Ledger():IsOfficerKey(m.key) then
-                sync[#sync + 1] = { text = UI.MemberName(m.key) .. " · companion", value = "|cff808080Not set up|r" }
+                local cr, cg, cb = UI.ClassColor(m.key)
+                sync[#sync + 1] = { text = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255,
+                    UI.MemberName(m.key)), value = "|cff808080Not set up|r" }
             end
         end
-        views.dash.sync:Fill(sync, "No officers seen")
-        local lines = logLines()
-        while #lines > 30 do table.remove(lines) end
-        views.dash.log:Fill(lines, "Nothing yet")
+        sync[#sync + 1] = { text = "|cffa0a0a0Bot|r", value = "|cff808080No companion|r" }
+        d.sync:Fill(sync, UI.Bad() .. "Not running|r")
+        d.companion:Fill({ { text = "|cff808080The companion app arrives in a later release|r" } },
+            "|cff808080Later|r")
     elseif tab == "log" then
         views.log.list:Fill(logLines(), "Nothing yet")
     elseif tab == "members" then
