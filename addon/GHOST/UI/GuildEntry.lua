@@ -67,14 +67,22 @@ local tab
 -- showing, so it never lands on a game tab or another addon's.
 local SIDE_TABS = { "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab" }
 
+-- Forever names some of its side tabs differently from retail, so besides the known names any shown child that
+-- hangs off the window's right edge at tab size counts as a side tab too.
+local function isSideTab(frame, t)
+    if not (t and t ~= tab and t:IsShown() and t:GetBottom() and t:GetLeft()) then return false end
+    local right = frame:GetRight()
+    local w, h = t:GetSize()
+    return right and t:GetLeft() >= right - 12 and w <= 48 and h <= 48 and w >= 20
+end
+
 local function lowestTab(frame)
     local lowest
-    for _, name in ipairs(SIDE_TABS) do
-        local t = frame[name]
-        if t and t:IsShown() and t:GetBottom() and (not lowest or t:GetBottom() < lowest:GetBottom()) then
-            lowest = t
-        end
+    local function consider(t)
+        if isSideTab(frame, t) and (not lowest or t:GetBottom() < lowest:GetBottom()) then lowest = t end
     end
+    for _, name in ipairs(SIDE_TABS) do consider(frame[name]) end
+    for _, child in ipairs({ frame:GetChildren() }) do consider(child) end
     return lowest
 end
 
