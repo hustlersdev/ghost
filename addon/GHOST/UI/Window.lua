@@ -269,7 +269,7 @@ end
 -- the emblem on top. Forever's tabard function draws only the emblem, leaving its background and border without a
 -- texture, so GHOST paints those two itself from the guild's logo colours.
 -- How much of the emblem's tile the badge shows, and where the art's middle sits down the tile.
-local EMBLEM_CROP, EMBLEM_MIDDLE = 0.66, 0.42
+local EMBLEM_CROP, EMBLEM_MIDDLE = 0.66, 0.56
 
 local function showEmblem()
     local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
@@ -308,8 +308,8 @@ local function showEmblem()
     local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
     if designed and designed ~= 0 then
         setTabard("player", e.emblem, e.spareBg, e.spareBorder)
-        -- The emblem's tile is cut for a tabard, with a wide margin and the art above the middle, so the badge
-        -- shows the centre of the tile, nudged up to the art.
+        -- The emblem's tile is cut for a tabard, with a wide margin and the art below the middle, so the badge
+        -- shows the centre of the tile, moved down to the art.
         local l, t, _, b, r = e.emblem:GetTexCoord()
         if type(l) == "number" and type(r) == "number" and type(t) == "number" and type(b) == "number" then
             local w, h = (r - l) * EMBLEM_CROP, (b - t) * EMBLEM_CROP
