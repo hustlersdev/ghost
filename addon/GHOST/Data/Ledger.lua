@@ -199,6 +199,7 @@ local FIELDS = {
         players = { str, 400, req = true }, pot = { int, 0 }, owe = { str, 400 } },
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
+    ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
 }
@@ -262,7 +263,7 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
-        deathroll = {}, notesDeleted = {} }
+        deathroll = {}, notesDeleted = {}, alts = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -659,6 +660,26 @@ APPLY["dr.game"] = function(state, e)
     if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
         owe = d.owe, host = e.a, at = e.t, paid = {} }
+    return true
+end
+
+-- Officers tie a character to its main, or untie it with no main. A main is never itself an alt, and a character
+-- that is some other character's main can't become an alt, so links are always one step deep.
+APPLY["alt.set"] = function(state, e, isOfficer)
+    local d = e.d
+    if not isOfficer(e.a) then return false end
+    if d.main then
+        if d.main == d.m or state.alts[d.main] then return false end
+        for _, main in pairs(state.alts) do
+            if main == d.m then return false end
+        end
+        state.alts[d.m] = d.main
+        logLine(state, e, nil, "Alt set · " .. d.m .. " · main " .. d.main)
+    else
+        if not state.alts[d.m] then return false end
+        state.alts[d.m] = nil
+        logLine(state, e, nil, "Alt cleared · " .. d.m)
+    end
     return true
 end
 
@@ -1223,6 +1244,20 @@ function Ledger:DeathrollGames()
     local out = {}
     for _, g in pairs(self:State().deathroll) do out[#out + 1] = g end
     table.sort(out, function(x, y) return x.at > y.at end)
+    return out
+end
+
+-- MainOf gives the main an officer tied a character to, and AltsOf the characters tied to a main.
+function Ledger:MainOf(key)
+    return self:State().alts[key]
+end
+
+function Ledger:AltsOf(main)
+    local out = {}
+    for alt, m in pairs(self:State().alts) do
+        if m == main then out[#out + 1] = alt end
+    end
+    table.sort(out)
     return out
 end
 
