@@ -131,6 +131,22 @@ function UI:DialogButton(dlg, text, onClick)
     return b
 end
 
+-- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
+-- Cancel.
+function UI:Confirm(title, text, action, onYes)
+    local dlg = self:Dialog(title, 340, 120)
+    local line = self:Text(dlg.body, "GameFontHighlight", text)
+    line:SetPoint("TOPLEFT", 4, -4)
+    line:SetPoint("RIGHT", -4, 0)
+    line:SetJustifyH("LEFT")
+    self:DialogButton(dlg, "Cancel", function() self:CloseDialog() end)
+    self:DialogButton(dlg, action, function()
+        self:CloseDialog()
+        onYes()
+    end)
+    return dlg
+end
+
 function UI:CloseDialog()
     if dialog then dialog:Hide() end
 end

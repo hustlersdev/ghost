@@ -213,12 +213,7 @@ local function noteMenu(row, note)
     end
     if Pad():IsMine(note) or (ns.Ledger:IsOfficerKey(me()) and (note.share or note.team)) then
         items[#items + 1] = { "Delete", function()
-            local dlg = UI:Dialog("Delete note", 320, 120)
-            UI:Text(dlg.body, "GameFontHighlight", note.title .. " · gone for everyone"):SetPoint("TOPLEFT")
-            UI:DialogButton(dlg, "Delete", function()
-                Pad():Delete(note)
-                UI:CloseDialog()
-            end)
+            UI:Confirm("Delete note", note.title .. " · gone for everyone", "Delete", function() Pad():Delete(note) end)
         end }
     end
     UI:Menu(row, items)
@@ -298,7 +293,12 @@ local function fillHeader()
     header.share:SetShown(own)
     header.share:SetChecked(n and n.share == "guild" or false)
     header.shareLabel:SetShown(own)
-    local mayPush = own and (ns.Ledger:IsOfficerKey(me()) or next(ns.Ledger:State().teams) ~= nil)
+    local mayPush = own and ns.Ledger:IsOfficerKey(me())
+    if own and not mayPush then
+        for id in pairs(ns.Ledger:State().teams) do
+            if (ns.Ledger:TeamRole(id) == "leader" or ns.Ledger:TeamRole(id) == "officer") then mayPush = true end
+        end
+    end
     header.push:SetShown(mayPush and true or false)
     if mayPush then header.push:SetValue(n.team or "none") end
     header.pin:SetShown(n ~= nil)
@@ -456,7 +456,8 @@ local function build(container)
     header.push = UI:Dropdown(header, 120, function()
         local out = { { "none", "No team" } }
         for id, team in pairs(ns.Ledger:State().teams) do
-            if ns.Ledger:IsOfficerKey(me()) or ns.Ledger:TeamRole(id) == "lead" then
+            local role = ns.Ledger:TeamRole(id)
+            if ns.Ledger:IsOfficerKey(me()) or role == "leader" or role == "officer" then
                 out[#out + 1] = { id, team.name }
             end
         end
@@ -616,12 +617,8 @@ local function build(container)
     tray.wipe = UI:Button(tray, "Erase all", 70, function()
         local n = current()
         if not n then return end
-        local dlg = UI:Dialog("Erase all", 300, 110)
-        UI:Text(dlg.body, "GameFontHighlight", n.title .. " · every stroke, label and marker"):SetPoint("TOPLEFT")
-        UI:DialogButton(dlg, "Erase", function()
-            Pad():EraseAll(n)
-            UI:CloseDialog()
-        end)
+        UI:Confirm("Erase all", n.title .. " · every stroke, label and marker", "Erase",
+            function() Pad():EraseAll(n) end)
     end)
     tray.wipe:SetHeight(22)
     tray.wipe:SetPoint("RIGHT", -4, 0)

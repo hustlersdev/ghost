@@ -1066,11 +1066,13 @@ local function build(container, toolbar)
     panel.cancelEvent = UI:Button(c, "Cancel event", 110, function()
         local ev = view.event
         if not ev then return end
-        if ev:find("@", 1, true) then
-            add("night.change", { id = ev, cancel = true })
-        else
-            add("event.cancel", { id = ev })
-        end
+        UI:Confirm("Cancel event", "Answers kept · event marked cancelled for everyone", "Cancel event", function()
+            if ev:find("@", 1, true) then
+                add("night.change", { id = ev, cancel = true })
+            else
+                add("event.cancel", { id = ev })
+            end
+        end)
     end)
     panel.cancelEvent:SetPoint("BOTTOMRIGHT", 0, 0)
     local function current()

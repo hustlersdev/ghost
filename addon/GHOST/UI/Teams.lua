@@ -551,11 +551,10 @@ local function settingsDialog(team)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
     if Ledger:IsOfficerKey(me()) then
         local del = UI:Button(body, "Delete team", 110, function()
-            if add("team.delete", { id = team.id }) then
-                selectedTeam = nil
-                UI:CloseDialog()
+            UI:Confirm("Delete team", team.name .. " · members, nights and log removed", "Delete", function()
+                if add("team.delete", { id = team.id }) then selectedTeam = nil end
                 refresh()
-            end
+            end)
         end)
         del:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", 12, 10)
     end
@@ -829,7 +828,9 @@ local function memberRow(i)
                 add("team.officer", { id = team.id, m = key, on = not promoted })
             end }
             items[#items + 1] = { "Remove from team", function()
-                add("team.member", { id = team.id, m = key, op = "remove" })
+                UI:Confirm("Remove from team", UI.MemberName(key) .. " · off " .. team.name, "Remove", function()
+                    add("team.member", { id = team.id, m = key, op = "remove" })
+                end)
             end }
         end
         UI:Menu(self, items)

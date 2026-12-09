@@ -31,7 +31,7 @@ end
 local function applyLock(f)
     local locked = f.saved.locked and true or false
     f.outline:SetShown(not locked)
-    f.lock:SetText(locked and "U" or "L")
+    f.lock:SetText(locked and "Unlock" or "Lock")
     f:SetMovable(not locked)
     local alpha = locked and (f:IsMouseOver() and 1 or 0) or 1
     f.lock:SetAlpha(alpha)
@@ -94,14 +94,14 @@ function UI:Floater(id, title, width, height, onClose)
     end
     f.title = UI:Text(f, "GameFontNormalSmall", title)
     f.title:SetPoint("TOPLEFT", 6, -4)
-    f.close = UI:Button(f, "x", 18, function()
+    f.close = UI:Button(f, "Close", 44, function()
         f.wanted = false
         f:Hide()
         if f.onClose then f.onClose() end
     end)
     f.close:SetHeight(16)
     f.close:SetPoint("TOPRIGHT", -2, -2)
-    f.lock = UI:Button(f, "L", 18, function()
+    f.lock = UI:Button(f, "Lock", 50, function()
         f.saved.locked = not f.saved.locked
         applyLock(f)
     end)

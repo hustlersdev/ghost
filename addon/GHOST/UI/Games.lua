@@ -334,7 +334,10 @@ local function newPanel(parent)
                 if lobby.state == "open" and lobby.kind == "pot" and not lobby.norisk and not lobby.paid[key] then
                     items[#items + 1] = { "Mark in", function() D:MarkPaid(lobby.id, key) end }
                 end
-                items[#items + 1] = { "Remove", function() D:Remove(lobby.id, key) end }
+                items[#items + 1] = { "Remove", function()
+                    UI:Confirm("Remove player", nameOf(key) .. (lobby.paid[key] and " · buy-in owed back" or ""),
+                        "Remove", function() D:Remove(lobby.id, key) end)
+                end }
                 UI:Menu(btn, items)
             end)
             r:Show()
@@ -370,7 +373,12 @@ local function newPanel(parent)
             elseif lobby.state == "done" then
                 acts[#acts + 1] = { "Again", function() D:Again(lobby.id) end }
             end
-            if lobby.state ~= "closed" then acts[#acts + 1] = { "Close", function() D:Close(lobby.id) end } end
+            if lobby.state ~= "closed" then
+                acts[#acts + 1] = { "Close", function()
+                    UI:Confirm("Close lobby", "Deathroll #" .. lobby.n .. " · buy-ins owed back", "Close",
+                        function() D:Close(lobby.id) end)
+                end }
+            end
         elseif lobby.state == "open" and not seated and not lobby.locked then
             acts[#acts + 1] = { "Join", function() D:Join(lobby) end, D:Mine() == nil }
         elseif lobby.state == "open" and seated and not (lobby.paid or {})[me()] then
