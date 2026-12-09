@@ -744,10 +744,11 @@ local function fillEvent(ev)
     panel.startEvent:SetShown(Ledger:CanStart(ev))
     panel.invite:SetShown(mayRun and run ~= nil and not ended)
     panel.editMarks:SetShown(mayRun and run ~= nil and ended)
+    panel.confirmMarks:SetShown(mayRun and run ~= nil and ended and not run.done)
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
         local sub = panel.sub:GetText() or ""
-        panel.sub:SetText(sub .. " · Started " .. clockOf(run.at))
+        panel.sub:SetText(sub .. " · Started " .. clockOf(run.at) .. (run.done and " · Attendance confirmed" or ""))
     end
     panel.back:Show()
     panel.newEvent:Hide()
@@ -1351,6 +1352,11 @@ local function build(container, toolbar)
         refresh()
     end)
     panel.editMarks:SetPoint("BOTTOMLEFT", 0, 0)
+    panel.confirmMarks = UI:Button(c, "Confirm attendance", 140, function()
+        local ev = current()
+        if ev then add("run.done", { ev = ev.id }) end
+    end)
+    panel.confirmMarks:SetPoint("LEFT", panel.editMarks, "RIGHT", 6, 0)
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)

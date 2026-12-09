@@ -478,6 +478,11 @@ describe("Ledger", function()
             assert.are.equal(20, pts["Bob-Realm"])
             assert.are.equal(2, pts["Cat-Realm"])
             assert.is_nil(pts["Dan-Realm"])
+            -- Only whoever runs the night confirms its attendance, and only once.
+            list[#list + 1] = entry("Ann-Realm", at + 4 * 3600, "run.done", { ev = "e1" })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1.done)
+            list[#list + 1] = entry("Lea-Realm", at + 4 * 3600 + 1, "run.done", { ev = "e1" })
+            assert.are.equal(at + 4 * 3600 + 1, L._replay(list, isOfficer).runs.e1.done)
         end)
 
         it("opens a night to its leader an hour before and not sooner", function()

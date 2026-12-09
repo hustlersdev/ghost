@@ -198,6 +198,7 @@ local FIELDS = {
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
     ["run.kill"] = { ev = { str, 48, req = true }, boss = { str, 40, req = true } },
+    ["run.done"] = { ev = { str, 48, req = true } },
     ["run.mark"] = { ev = { str, 48, req = true }, m = { "key", req = true }, mark = { str, 8, req = true } },
     ["loot.add"] = { id = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key", req = true },
         ev = { str, 64 }, zone = { str, 40 }, boss = { str, 40 }, how = { str, 8 }, roll = { int, 0, 1000 },
@@ -705,6 +706,16 @@ end
 
 -- An officer or leader in the raid sends who they have seen so far. Lists merge, keeping each member's earliest
 -- minute, so two officers' copies agree.
+-- Whoever runs a night confirms its attendance once it is over, which is when Discord's summary goes out. A later
+-- correction still counts; the summary is edited.
+APPLY["run.done"] = function(state, e, isOfficer)
+    local run = state.runs[e.d.ev]
+    if not run or run.done or not mayRun(state, e.d.ev, e.a, isOfficer) then return false end
+    run.done = e.t
+    logLine(state, e, (eventInfo(state, e.d.ev)), "Attendance confirmed")
+    return true
+end
+
 -- A boss killed on a started night, noted by whoever runs it. Each boss counts once a night.
 APPLY["run.kill"] = function(state, e, isOfficer)
     local d = e.d

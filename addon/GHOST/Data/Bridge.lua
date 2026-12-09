@@ -99,7 +99,7 @@ function Bridge._export(info, entries, sum, members, reports, officerRank)
         if not m.left then
             local rep = reports and reports[key]
             roster[key] = { n = m.name, c = m.class, r = m.rankIndex, g = rep ~= nil or nil,
-                v = rep and rep.ver or nil, seen = m.lastOnlineAt }
+                v = rep and rep.ver or nil, seen = m.lastOnlineAt, dn = rep and rep.dc or nil }
             if type(m.rankIndex) == "number" and m.rank then
                 ranks[m.rankIndex] = { n = m.rank, officer = m.rankIndex <= officerRank }
             end
@@ -112,6 +112,98 @@ function Bridge._export(info, entries, sum, members, reports, officerRank)
         roster = roster, ranks = ranks,
         off = info.officer and (info.off or {}) or nil,
     }
+end
+
+-- View is a snapshot of what Discord shows, worked out by the addon so a companion with no bot behind it (a
+-- webhook only) can post events and summaries without replaying the ledger itself. Reasons never go in it. Events
+-- run from a day ago to two weeks ahead; finished nights are the last week's whose attendance was confirmed.
+Bridge.VIEW_BACK, Bridge.VIEW_AHEAD, Bridge.VIEW_DONE = 1, 14, 7
+
+local function sorted(set)
+    local out = {}
+    for key in pairs(set) do out[#out + 1] = key end
+    table.sort(out)
+    return out
+end
+
+function Bridge._view(state, now, itemName)
+    local L = ns.Ledger
+    local today = math.floor(now / L.DAY)
+    local list = {}
+    for _, ev in pairs(state.events) do list[#list + 1] = ev end
+    for teamId in pairs(state.teams) do
+        for _, n in ipairs(L._nights(state, teamId, today - Bridge.VIEW_DONE, Bridge.VIEW_DONE + Bridge.VIEW_AHEAD)) do
+            list[#list + 1] = n
+        end
+    end
+    table.sort(list, function(x, y) return x.at < y.at end)
+    local events, done = {}, {}
+    for _, ev in ipairs(list) do
+        local team = ev.team and state.teams[ev.team]
+        local minutes = ev.len or 180
+        local over = now >= ev.at + minutes * 60
+        local run = state.runs[ev.id]
+        if ev.at >= (today - Bridge.VIEW_BACK) * L.DAY and ev.at < (today + Bridge.VIEW_AHEAD) * L.DAY
+            and not ev.cancelled then
+            local by = { going = {}, late = {}, absent = {}, reserve = {}, bench = {}, unanswered = {} }
+            local keys = {}
+            if team then
+                for key in pairs(team.members) do keys[key] = true end
+            end
+            for key in pairs(state.answers[ev.id] or {}) do keys[key] = true end
+            local roles = { tank = { 0, team and team.tanks or 0 }, healer = { 0, team and team.healers or 0 },
+                damage = { 0, team and team.damage or 0 } }
+            for key in pairs(keys) do
+                local ans, own = L._answerFor(state, ev, key)
+                if ans == "late" then
+                    by.late[#by.late + 1] = { key, own and own.eta }
+                elseif ans == "notgoing" then
+                    by.absent[#by.absent + 1] = key
+                elseif by[ans] then
+                    by[ans][#by[ans] + 1] = key
+                elseif not ans then
+                    by.unanswered[#by.unanswered + 1] = key
+                end
+                local role = state.roles[key] and state.roles[key].main
+                if (ans == "going" or ans == "late") and roles[role] then roles[role][1] = roles[role][1] + 1 end
+            end
+            for _, k in ipairs({ "going", "absent", "reserve", "bench", "unanswered" }) do table.sort(by[k]) end
+            table.sort(by.late, function(x, y) return x[1] < y[1] end)
+            local fill = {}
+            for key, f in pairs(state.fills[ev.id] or {}) do
+                if f.st == "asked" then fill[key] = true end
+            end
+            events[#events + 1] = {
+                id = ev.id, kind = ev.night and "night" or "event", team = ev.team, teamName = team and team.name,
+                title = ev.name or (team and team.name .. (ev.raid and (" · " .. ev.raid) or "")) or ev.id,
+                start = ev.at, minutes = minutes, size = team and team.size or ev.cap, locked = now >= ev.at,
+                going = by.going, late = by.late, absent = by.absent, reserve = by.reserve, bench = by.bench,
+                fill = sorted(fill), unanswered = by.unanswered,
+                roles = { tank = roles.tank, healer = roles.healer, damage = roles.damage },
+            }
+        end
+        if over and run and run.done and ev.at >= (today - Bridge.VIEW_DONE) * L.DAY then
+            local marks = { present = {}, late = {}, absent = {}, bench = {} }
+            for key, m in pairs(L._marks(state, ev.id) or {}) do
+                if marks[m.mark] then marks[m.mark][#marks[m.mark] + 1] = key end
+            end
+            for _, v in pairs(marks) do table.sort(v) end
+            local loot = {}
+            for _, item in pairs(state.loot) do
+                if item.ev == ev.id then
+                    local how = item.how == "de" and "disenchanted" or item.how == "bank" and "to the guild bank"
+                        or item.cost and ("won for " .. item.cost)
+                        or item.roll and ("won with " .. item.roll) or "looted"
+                    loot[#loot + 1] = { id = item.item, item = itemName and itemName(item.item) or nil, to = item.to,
+                        how = how, at = item.at }
+                end
+            end
+            table.sort(loot, function(x, y) return x.at < y.at end)
+            done[#done + 1] = { id = ev.id, team = ev.team, start = ev.at, present = marks.present, late = marks.late,
+                absent = marks.absent, bench = marks.bench, loot = loot }
+        end
+    end
+    return { at = now, events = events, done = done }
 end
 
 -- Import takes the inbox once per session, as soon as the guild is known. Answers from Discord are stored as
@@ -165,8 +257,13 @@ function Bridge:WriteExport()
         officer = officer, inboxAt = store.at,
     }
     local led = guild.ledger or {}
-    ns.db.export[key] = Bridge._export(info, led.entries, store.sum, guild.members, guild.reports,
+    local export = Bridge._export(info, led.entries, store.sum, guild.members, guild.reports,
         ns.Ledger:State().officerRank or ns.Ledger.DEFAULT_OFFICER_RANK)
+    local ok, view = pcall(Bridge._view, ns.Ledger:State(), info.wall, function(id)
+        return GetItemInfo and (GetItemInfo(id)) or nil
+    end)
+    if ok then export.view = view end
+    ns.db.export[key] = export
 end
 
 -- Status says where one of the player's own entries has got to: "discord", "waiting", or nil with no companion.

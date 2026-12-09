@@ -130,6 +130,12 @@ describe("Bridge in game", function()
         assert.is_true(export.officer)
         assert.are.equal(officer.ns.Bridge:LastSeen(), export.inboxAt)
         assert.is_table(export.roster["Ann-Realm"])
+        -- The snapshot a webhook-only companion posts from: the event with Ann going, and no reasons anywhere.
+        local ev = export.view.events[1]
+        assert.are.equal("e1", ev.id)
+        assert.are.equal("event", ev.kind)
+        assert.are.same({ "Ann-Realm" }, ev.going)
+        assert.is_false(ev.locked)
     end)
 
     it("keeps an answer numbered as the bot's provisional unless an officer passes it on", function()
