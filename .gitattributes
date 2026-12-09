@@ -1,0 +1,2 @@
+# Hooks run under sh, which needs LF even on Windows working copies.
+tools/hooks/* text eol=lf
