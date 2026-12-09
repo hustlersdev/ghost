@@ -212,7 +212,8 @@ local function fillContents(bank)
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
-    return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or "Nothing shared yet") or nil
+    return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or bank.at and "The guild bank is empty"
+        or "Nothing shared yet · open the guild bank") or nil
 end
 
 local function fillLog(bank)
@@ -230,7 +231,7 @@ local function fillLog(bank)
         layout(r)
         r.itemId = l.id
         r.request:Hide()
-        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. "|r")
+        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (" · " .. l.who) or "") .. "|r")
         if l.id then
             local name, cr, cg, cb, icon = itemInfo(l.id)
             r.icon:SetTexture(icon)
@@ -395,6 +396,8 @@ refresh = function()
     if bank.at then
         source:SetText((bank.src == "vault" and "Guild vault" or ("Bank · " .. UI.MemberName(bank.by))) ..
             " · updated " .. dateText(bank.at))
+    elseif ns.Bank.HasVault() then
+        source:SetText("Open the guild bank to share it")
     elseif st.bankChar then
         source:SetText("Bank · " .. UI.MemberName(st.bankChar) .. " · not shared yet")
     else
@@ -475,7 +478,8 @@ end
 
 UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
 
--- Officers name the bank character in the Guild settings.
+-- On a client without the game's guild bank, officers name a bank character in the Guild settings.
+if ns.Bank.HasVault() then return end
 UI:AddSetting("guild", "Bank", { kind = "choice", label = "Bank character",
     tip = "Its bags · bank and gold fill the Bank page",
     choices = function()
