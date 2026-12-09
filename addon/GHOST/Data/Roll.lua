@@ -323,7 +323,19 @@ local function onSystem(_, text)
     Roll:_onRoll(ns:NameKey(name), roll, low, high)
 end
 
+-- Alt-click on an item in the loot window or the bags starts a roll for it, for the loot master. The game sends
+-- every modified click on an item through HandleModifiedItemClick, so one hook covers both.
+local function onModifiedClick(link)
+    if not (IsAltKeyDown and IsAltKeyDown()) or (IsShiftKeyDown and IsShiftKeyDown())
+        or (IsControlKeyDown and IsControlKeyDown()) then return end
+    if type(link) ~= "string" or isSecret(link) or not link:find("|Hitem:", 1, true) then return end
+    if not Roll:MayRun(ns:PlayerKey()) then return end
+    if Roll.session and not Roll.session.award then return end
+    Roll:Start(link)
+end
+
 function Roll:OnInit()
+    if hooksecurefunc and HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", onModifiedClick) end
     ns.Comm:Register("ROLL_START", onStart)
     ns.Comm:Register("ROLL_PASS", onPass)
     ns.Comm:Register("ROLL_AWARD", onAward)
