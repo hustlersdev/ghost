@@ -1017,10 +1017,27 @@ end
 local function buildCell(i)
     local cell = CreateFrame("Button", nil, grid)
     cell.lines = {}
+    -- Each day is a bevelled tile, as in an Outlook month: a soft top-down shade, a light edge along the top and
+    -- left, and a dark one along the bottom and right.
     local bg = cell:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.03)
+    UI.Paint(bg, "card")
     cell.bg = bg
+    cell.today = cell:CreateTexture(nil, "BACKGROUND", nil, 1)
+    cell.today:SetAllPoints()
+    UI.Gradient(cell.today, "VERTICAL", 1, 0.82, 0.3, 0.04, 1, 0.82, 0.3, 0.16)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", 1, 1, 0.07 }, { "TOPLEFT", "BOTTOMLEFT", 1, 1, 0.05 },
+        { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 0, 0.8 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 0.8 } }) do
+        local t = cell:CreateTexture(nil, "BORDER")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[1]:find("LEFT") and e[2]:find("LEFT") or e[1]:find("RIGHT") and e[2]:find("RIGHT") then
+            t:SetWidth(1)
+        else
+            t:SetHeight(1)
+        end
+        t:SetColorTexture(e[3], e[3], e[3], e[5])
+    end
     local hover = cell:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(1, 1, 1, 0.05)
@@ -1029,9 +1046,17 @@ local function buildCell(i)
     cell.mark:SetColorTexture(1, 1, 1, 0.12)
     cell.num = UI:Text(cell, "GameFontNormalSmall")
     cell.num:SetPoint("TOPLEFT", 4, -3)
-    cell.away = UI:Text(cell, "GameFontDisableSmall")
-    cell.away:SetPoint("BOTTOMLEFT", 4, 3)
-    cell.away:SetPoint("RIGHT", -2, 0)
+    -- Known absences sit in a dark band along the foot of the day.
+    cell.awayBand = cell:CreateTexture(nil, "ARTWORK")
+    cell.awayBand:SetPoint("BOTTOMLEFT", 2, 2)
+    cell.awayBand:SetPoint("BOTTOMRIGHT", -2, 2)
+    cell.awayBand:SetHeight(16)
+    cell.awayBand:SetColorTexture(0, 0, 0, 0.45)
+    cell.away = UI:Text(cell, "GameFontHighlightSmall")
+    cell.away:SetPoint("BOTTOMLEFT", 6, 4)
+    cell.away:SetPoint("RIGHT", -4, 0)
+    cell.away:SetJustifyH("LEFT")
+    cell.away:SetTextColor(0.8, 0.8, 0.8)
     cell.away:SetWordWrap(false)
     cell:SetScript("OnClick", onCellClick)
     cells[i] = cell
@@ -1068,12 +1093,12 @@ local function fillGrid()
         local days = first + i - 1
         cell.days = days
         local _, m, d = Ledger._civil(days)
-        cell.num:SetText(d)
         local inMonth = m == view.month
         cell:SetAlpha(inMonth and 1 or 0.45)
         cell.mark:SetShown(days == view.picked)
-        cell.bg:SetColorTexture(1, 1, 1, days == today and 0.1 or 0.03)
-        if days == today then cell.num:SetTextColor(1, 1, 1) else cell.num:SetTextColor(1, 0.82, 0) end
+        cell.today:SetShown(days == today)
+        cell.num:SetText(days == today and (d .. " Today") or d)
+        if days == today then cell.num:SetTextColor(1, 0.82, 0) else cell.num:SetTextColor(1, 1, 1) end
 
         -- A day shows up to maxLines events, or one fewer and a line that says how many more there are.
         local list = byDay[days] or {}
@@ -1101,14 +1126,25 @@ local function fillGrid()
         end
         for j = shown + 1, #cell.lines do cell.lines[j]:Hide() end
 
-        local away = awayOn(days)
-        if #away == 1 then
-            cell.away:SetText(UI.MemberName(away[1].key) .. " away")
-        elseif #away > 1 then
-            cell.away:SetText(#away .. " unavailable")
+        -- Known absences: members marked away that day and those who answered Absent to one of its events.
+        local out, names = {}, {}
+        for _, a in ipairs(awayOn(days)) do
+            if not out[a.key] then out[a.key] = true; names[#names + 1] = a.key end
+        end
+        local answers = Ledger:State().answers or {}
+        for _, ev in ipairs(list) do
+            for key, a in pairs(answers[ev.id] or {}) do
+                if a.ans == "absent" and not out[key] then out[key] = true; names[#names + 1] = key end
+            end
+        end
+        if #names == 1 then
+            cell.away:SetText(UI.MemberName(names[1]) .. " away")
+        elseif #names > 1 then
+            cell.away:SetText(#names .. " unavailable")
         else
             cell.away:SetText("")
         end
+        cell.awayBand:SetShown(#names > 0)
     end
 end
 
@@ -1173,8 +1209,10 @@ local function build(container, toolbar)
     -- The month reads as a heading with a picker, as in the design, not as an action button.
     page.month = CreateFrame("Button", nil, toolbar)
     page.month:SetSize(150, 22)
-    page.month:SetNormalFontObject("GameFontNormalLarge")
-    page.month:SetText(" ")
+    page.month.label = UI:Text(page.month, "GameFontNormalLarge")
+    page.month.label:SetPoint("CENTER")
+    UI.Accent(page.month.label)
+    function page.month:SetText(t) self.label:SetText(t) end
     page.month:SetScript("OnClick", function(self) monthPicker(self) end)
     page.month:SetPoint("LEFT", prev, "RIGHT", 4, 0)
     local nextB = UI:Button(toolbar, ">", 26, function() step(1) end)
