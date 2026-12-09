@@ -63,7 +63,7 @@ describe("Comm", function()
             world:Advance(5)
             local sent = helpers.decodeSent(c)
             assert.are.equal(1, #sent)
-            assert.are.same({ v = 1, t = "PING", d = { x = 1 }, channel = "GUILD" }, sent[1])
+            assert.are.same({ v = 1, av = c.ns.version, t = "PING", d = { x = 1 }, channel = "GUILD" }, sent[1])
         end)
 
         it("refuses bad arguments and secrets", function()
@@ -199,6 +199,27 @@ describe("Comm", function()
             assert.are.equal(0, #got)
             assert.are.same({ { 2, "Other-Realm" } }, fired)
             assert.are.equal(2, c.ns.Comm.updateNeeded)
+        end)
+
+        it("tells the player once for each newer release a guildmate runs", function()
+            local owner, fired = {}, {}
+            c.ns.version = "0.1.0-alpha.5"
+            c.ns.RegisterCallback(owner, "NEWER_VERSION", function(_, v) fired[#fired + 1] = v end)
+            for _, av in ipairs({ "0.1.0-alpha.4", "0.1.0-alpha.6", "0.1.0-alpha.6", "0.1.0", "dev" }) do
+                c.ns.Comm:Receive(c.ns.Codec.Encode({ v = c.ns.protocol, av = av, t = "PING", d = {} }), "GUILD",
+                    "Other")
+            end
+            assert.are.same({ "0.1.0-alpha.6", "0.1.0" }, fired)
+            assert.are.equal("0.1.0", c.ns.Comm.newestVersion)
+        end)
+
+        it("orders release versions", function()
+            local cmp = c.ns.Comm.CompareVersions
+            assert.are.equal(-1, cmp("0.1.0-alpha.5", "0.1.0-alpha.10"))
+            assert.are.equal(-1, cmp("0.1.0-alpha.9", "0.1.0"))
+            assert.are.equal(1, cmp("1.0.0", "0.9.9"))
+            assert.are.equal(-1, cmp("0.1.0-alpha.5", "0.1.0-beta.1"))
+            assert.are.equal(0, cmp("dev", "1.0.0"))
         end)
 
         it("reports a failing handler and still runs the others", function()

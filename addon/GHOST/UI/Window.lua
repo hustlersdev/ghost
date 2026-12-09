@@ -307,9 +307,8 @@ local function createFooter()
     -- The footer reads the sync status beside a bauble, green while nothing waits to go out and amber while
     -- messages are held or queued, then the clock guild times are on, then the version.
     local bauble = footer:CreateTexture(nil, "ARTWORK")
-    bauble:SetSize(12, 12)
+    bauble:SetSize(14, 14)
     bauble:SetPoint("LEFT", 10, 0)
-    bauble:SetTexture("Interface\\COMMON\\Indicator-Gray")
     local version = footer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     version:SetPoint("LEFT", bauble, "RIGHT", 4, 0)
     frame.version = version
@@ -317,15 +316,31 @@ local function createFooter()
         local comm = ns.Comm
         local held = comm and comm.IsHeld and comm:IsHeld()
         local waiting = comm and comm.QueueSize and comm:QueueSize() or 0
-        if held or waiting > 0 then
-            bauble:SetVertexColor(1, 0.7, 0.1)
+        local newer = comm and comm.newestVersion
+        local light, status
+        if newer then
+            light, status = "Red", "|cffff4040Update to " .. newer .. "|r"
+        elseif held or waiting > 0 then
+            light, status = "Yellow", held and "Sync paused" or ("Sending " .. waiting)
         else
-            bauble:SetVertexColor(0.2, 0.9, 0.2)
+            light, status = "Green", "|cff40ff40Synced|r"
         end
-        local status = held and "Sync held" or (waiting > 0 and ("Sending " .. waiting) or "Synced")
+        bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light)
+        footer.tip = newer and ("A guildmate runs " .. newer .. " · this copy " .. tostring(ns.version))
+            or (held and "Held during boss fights and chat lockdown · sent after")
+            or (waiting > 0 and "Messages waiting to go out")
+            or "Up to date with the guild"
         version:SetText(status .. " · Server time · GHOST " .. tostring(ns.version))
     end
     local since = 0
+    footer:EnableMouse(true)
+    footer:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Sync")
+        GameTooltip:AddLine(self.tip or "", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    footer:SetScript("OnLeave", GameTooltip_Hide)
     footer:SetScript("OnUpdate", function(_, elapsed)
         since = since + elapsed
         if since < 1 then return end

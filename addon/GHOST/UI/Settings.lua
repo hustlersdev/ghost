@@ -326,8 +326,10 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.1.0-alpha.6", added = { "Version check with guildmates", "Mark away and New event forms",
+        "Settings categories" }, fixed = { "Footer sync light" } },
     { v = "0.1.0-alpha.5", added = { "Roles and night composition", "Start event · Invite Going", "Attendance",
-        "Teams page restyle", "Settings categories" }, fixed = { "Roster columns", "Footer alignment" } },
+        "Teams page restyle" }, fixed = { "Roster columns", "Footer alignment" } },
 }
 for _, c in ipairs(CHANGES) do
     for _, part in ipairs({ { "added", "Added", "|cff40d040" }, { "fixed", "Fixed", "|cffffd100" },

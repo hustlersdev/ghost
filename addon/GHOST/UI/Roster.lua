@@ -506,8 +506,13 @@ local function fillRow(row, m)
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
     if m.hasGhost then
-        c.ghost:SetText("Yes")
-        c.ghost:SetTextColor(0.25, 1, 0.25)
+        -- The column names the release a member's copy last reported, red when a guildmate runs a newer one.
+        local comm = ns.Comm
+        local av = m.key == ns:PlayerKey() and ns.version or (comm and comm.versions[m.key])
+        local newest = comm and comm.newestVersion
+        local behind = av and newest and comm.CompareVersions(av, newest) < 0
+        c.ghost:SetText(av and av:gsub("^0%.1%.0%-", "") or "Yes")
+        if behind then c.ghost:SetTextColor(1, 0.3, 0.3) else c.ghost:SetTextColor(0.25, 1, 0.25) end
     else
         c.ghost:SetText("No")
         c.ghost:SetTextColor(0.6, 0.6, 0.6)

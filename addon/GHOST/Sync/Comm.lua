@@ -27,6 +27,8 @@ local encounterActive = false
 local flushTicker
 local playerKey
 local warnedUpdate = false
+-- The release each guildmate's copy last reported, by name.
+Comm.versions = {}
 
 ------------------------------------------------------------------------------------------------------------
 -- Pure helpers, kept on the module so the test harness can reach them
@@ -73,6 +75,42 @@ Comm._compareProtocol = compareProtocol
 -- Every decision about whether a message may leave now goes through this one function, so the probe's
 -- findings can change it in one place. Today it holds during a boss encounter and while the client reports a
 -- chat messaging lockdown.
+-- CompareVersions orders two release versions such as "0.1.0-alpha.5" and "1.0.0": -1 when a is older, 1 when
+-- newer and 0 when the same or when either cannot be read, as with a "dev" copy. A pre-release comes before its
+-- release, and pre-release parts compare as numbers where both are numbers.
+function Comm.CompareVersions(a, b)
+    if type(a) ~= "string" or type(b) ~= "string" then return 0 end
+    local function parse(v)
+        local core, pre = v:match("^(%d+%.%d+%.%d+)%-?(.*)$")
+        if not core then return nil end
+        local nums = {}
+        for n in core:gmatch("%d+") do nums[#nums + 1] = tonumber(n) end
+        local parts = {}
+        for p in pre:gmatch("[^%.]+") do parts[#parts + 1] = tonumber(p) or p end
+        return nums, parts
+    end
+    local an, ap = parse(a)
+    local bn, bp = parse(b)
+    if not an or not bn then return 0 end
+    for i = 1, 3 do
+        if an[i] ~= bn[i] then return an[i] < bn[i] and -1 or 1 end
+    end
+    if #ap == 0 or #bp == 0 then
+        if #ap == #bp then return 0 end
+        return #ap == 0 and 1 or -1
+    end
+    for i = 1, math.max(#ap, #bp) do
+        local x, y = ap[i], bp[i]
+        if x == nil then return -1 end
+        if y == nil then return 1 end
+        if x ~= y then
+            if type(x) == type(y) then return x < y and -1 or 1 end
+            return type(x) == "number" and -1 or 1
+        end
+    end
+    return 0
+end
+
 function Comm:IsHeld()
     if encounterActive then return true, "encounter" end
     -- After the game refuses a message, everything waits a while, since the refusal is the surest sign of a
@@ -165,7 +203,7 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
     end
 
     local item = {
-        envelope = { v = ns.protocol, t = msgType, d = payload },
+        envelope = { v = ns.protocol, av = ns.version, t = msgType, d = payload },
         channel = channel,
         target = target,
         prio = prio or "NORMAL",
@@ -205,6 +243,16 @@ function Comm:Receive(text, channel, sender)
 
     local ok, envelope = ns.Codec.Decode(text)
     if not ok or type(envelope.t) ~= "string" then return end
+
+    -- Every message carries the sender's release, so a copy learns it is out of date the first time it hears from
+    -- a guildmate on a newer one, and says so once for each newer release it hears of.
+    Comm.versions[sender] = type(envelope.av) == "string" and envelope.av or nil
+    if Comm.CompareVersions(ns.version, envelope.av) < 0
+        and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0 then
+        Comm.newestVersion = envelope.av
+        ns:Print("GHOST " .. envelope.av .. " is out · this copy is " .. tostring(ns.version) .. " · update")
+        ns:Fire("NEWER_VERSION", envelope.av, sender)
+    end
 
     local verdict = compareProtocol(envelope.v, ns.protocol)
     if verdict == "newer" then
