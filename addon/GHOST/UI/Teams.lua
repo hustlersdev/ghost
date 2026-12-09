@@ -409,10 +409,11 @@ local function settingsDialog(team)
     local guildRule = Ledger:State().lootRule
     local ruleValue, plusValue = own.rule or "guild", own.plusOne or "guild"
     local rulePick = UI:Dropdown(nil, 170, function()
-        return { { "guild", "Guild's · MS > OS" }, { "msos", "MS > OS" } }
+        local guildName = guildRule.rule == "dkp" and "DKP" or "MS > OS"
+        return { { "guild", "Guild's · " .. guildName }, { "msos", "MS > OS" }, { "dkp", "DKP" } }
     end, function(v) ruleValue = v end)
     rulePick:SetValue(ruleValue)
-    lootPanel:AddRow("Rule", rulePick, "Soft reserve and DKP to follow")
+    lootPanel:AddRow("Rule", rulePick, "Soft reserve to follow")
     local plusPick = UI:Dropdown(nil, 170, function()
         return { { "guild", "Guild's · " .. (guildRule.plusOne == "on" and "On" or "Off") }, { "on", "On" },
             { "off", "Off" } }
@@ -1073,7 +1074,7 @@ local function fillDetail(state)
     detail.facts:SetText(table.concat(facts, " · "))
     -- The Loot tag names the rule in force and whether it is the guild's or the team's own.
     local rule, plusOne, ownRule, ownPlus = Ledger:RuleFor(team.id)
-    detail.lootTag.text:SetText("Loot · " .. (({ msos = "MS > OS" })[rule] or rule) .. (plusOne and " +1" or ""))
+    detail.lootTag.text:SetText("Loot · " .. (UI.RULE_NAMES[rule] or rule) .. (plusOne and " +1" or ""))
     detail.lootTag:SetWidth((detail.lootTag.text:GetStringWidth() or 80) + 16)
     detail.lootTag.tip = (ownRule or ownPlus) and "Team's own rule" or "Guild's rule"
     fillClasses(team)

@@ -33,6 +33,9 @@ local function fitButton(b)
 end
 UI.FitButton = fitButton
 
+-- The short names of the loot rules, as banners, the roll window and the Overview show them.
+UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP" }
+
 function UI:Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 100, 22)

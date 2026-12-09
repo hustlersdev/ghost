@@ -12,7 +12,7 @@ local ROW_HEIGHT = 16
 local VISIBLE_ROWS = 8
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local RULES = { msos = "MS > OS" }
+local RULES = { msos = "MS > OS", dkp = "DKP" }
 local SPEC = { ms = "MS", os = "OS", sr = "SR" }
 
 local frame, rows = nil, {}
@@ -142,6 +142,18 @@ local function build()
     os:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     local pass = UI:Button(frame.buttons, "Pass", bw, function() Roll():Answer("pass") end)
     pass:SetPoint("LEFT", os, "RIGHT", 6, 0)
+    -- Under DKP the first two buttons give way to a bid box, and the player can raise a bid until the clock runs out.
+    frame.rollButtons = { ms, os }
+    frame.bidBox = UI:EditBox(frame.buttons, nil, bw, true)
+    frame.bidBox:SetPoint("LEFT", 4, 0)
+    frame.bidBox:SetMaxLetters(6)
+    local function bid()
+        if Roll():Bid(tonumber(frame.bidBox:GetText())) then frame.bidBox:SetText("") end
+        frame.bidBox:ClearFocus()
+    end
+    frame.bidBox:SetScript("OnEnterPressed", bid)
+    frame.bidButton = UI:Button(frame.buttons, "Bid", bw, bid)
+    frame.bidButton:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     frame.status = UI:Text(frame, "GameFontNormal")
     frame.status:SetPoint("LEFT", frame.buttons, "LEFT", 2, 0)
     frame.status:SetPoint("RIGHT", frame.buttons, "RIGHT")
@@ -262,7 +274,14 @@ refresh = function()
     elseif passedMe then
         frame.status:SetText("Passed")
     end
-    local answered = s.award or mine or passedMe
+    local dkp = s.rule == "dkp"
+    for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp) end
+    frame.bidBox:SetShown(dkp)
+    frame.bidButton:SetShown(dkp)
+    if dkp and mine and not s.award then
+        frame.status:SetText("Bid " .. mine.bid .. " · Rank " .. myRank .. " of " .. #ranked)
+    end
+    local answered = s.award or passedMe or (mine and not dkp)
     frame.buttons:SetShown(not answered)
     frame.status:SetShown(answered and true or false)
 

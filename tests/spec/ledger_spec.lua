@@ -458,6 +458,28 @@ describe("Ledger", function()
             }
         end
 
+        it("adds up DKP from kills and attendance, less loot, only under the DKP rule", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            list[#list + 1] = entry("Lea-Realm", at + 60, "run.seen", { ev = "e1",
+                seen = { ["Ann-Realm"] = 0, ["Bob-Realm"] = 40 } })
+            list[#list + 1] = entry("Lea-Realm", at + 1800, "run.kill", { ev = "e1", boss = "Lucifron" })
+            list[#list + 1] = entry("Lea-Realm", at + 1801, "run.kill", { ev = "e1", boss = "Lucifron" })
+            list[#list + 1] = entry("Lea-Realm", at + 3600, "run.kill", { ev = "e1", boss = "Magmadar" })
+            list[#list + 1] = entry("Lea-Realm", at + 3700, "loot.add", { id = "l1", item = 1, to = "Ann-Realm",
+                ev = "e1", cost = 15 })
+            -- Under MS > OS nobody has points.
+            assert.are.same({ ["Ann-Realm"] = -15 }, L._dkp(L._replay(list, isOfficer)))
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "loot.rule", { rule = "dkp" })
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { dkpKill = 10, dkpPresent = 5,
+                dkpExcused = 2, dkpAbsent = -10 })
+            local pts = L._dkp(L._replay(list, isOfficer))
+            assert.are.equal(20 + 5 - 15, pts["Ann-Realm"])
+            assert.are.equal(20, pts["Bob-Realm"])
+            assert.are.equal(2, pts["Cat-Realm"])
+            assert.is_nil(pts["Dan-Realm"])
+        end)
+
         it("opens a night to its leader an hour before and not sooner", function()
             local list = night()
             list[#list + 1] = entry("Lea-Realm", at - 2 * 3600, "run.start", { ev = "e1" })

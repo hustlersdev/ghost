@@ -507,6 +507,26 @@ guildChoice("Events", "Master loot reminder", "Raid leader · chat until set", "
     { { 0, "Off" }, { 1, "Every minute" }, { 2, "Every 2 minutes" }, { 5, "Every 5 minutes" } }, 2)
 guildChoice("Team logs", "Default visibility", "Teams that never chose · leader can change", "teamLogs",
     { { "leaders", "Leadership" }, { "team", "Whole team" } }, "leaders")
+-- DKP amounts, for a guild or team on the DKP rule: every member in the raid earns the kill amount for each boss,
+-- and the attendance amounts on top. Other rules show no points.
+local function dkpChoice(label, tip, field, choices)
+    UI:AddSetting("guild", "DKP", { kind = "choice", label = label, tip = tip,
+        choices = function() return choices end,
+        get = function() return ns.Ledger and ns.Ledger:DKPConfig()[field] end,
+        set = function(v)
+            if not ns.Ledger:Add("guild.set", { [field] = v }) then ns:Print("Guild Master only") end
+        end, enabled = isGuildMaster })
+end
+local function points(amounts)
+    local out = {}
+    for i, n in ipairs(amounts) do out[i] = { n, (n > 0 and "+" or "") .. n } end
+    return out
+end
+dkpChoice("Each boss", "Points for everyone in the raid", "dkpKill", points({ 0, 5, 10, 15, 20, 25, 50 }))
+dkpChoice("Present", "On top of kills", "dkpPresent", points({ 0, 5, 10, 15, 20 }))
+dkpChoice("Late", "On top of kills", "dkpLate", points({ 0, 2, 5, 10 }))
+dkpChoice("Excused absence", "Posted ahead and approved", "dkpExcused", points({ 0, 2, 5 }))
+dkpChoice("Absence", "Not excused", "dkpAbsent", points({ -20, -10, -5, 0 }))
 UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "Lowest quality kept in loot history",
     choices = function()
         return { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" }, { 5, "Legendary only" } }

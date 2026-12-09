@@ -10,6 +10,13 @@ describe("Roll", function()
         Roll = ns.Roll
     end)
 
+    it("ranks DKP bids from the highest, an equal bid going to the first", function()
+        local ranked = Roll._rankBids({ A = { bid = 30, at = 2 }, B = { bid = 50, at = 3 }, C = { bid = 30, at = 1 } })
+        assert.are.equal("B", ranked[1].key)
+        assert.are.equal("C", ranked[2].key)
+        assert.are.equal(50, ranked[1].bid)
+    end)
+
     it("reads a /roll result", function()
         assert.are.same({ "Ann", 94, 1, 100 }, { Roll._parseRoll("Ann rolls 94 (1-100)") })
         assert.is_nil(Roll._parseRoll("Ann receives loot: something."))

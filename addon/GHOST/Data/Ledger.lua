@@ -186,7 +186,9 @@ local FIELDS = {
     ["away.remove"] = { id = { str, 24, req = true } },
     ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
-        startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 } },
+        startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 },
+        dkpKill = { int, 0, 100 }, dkpPresent = { int, -50, 100 }, dkpLate = { int, -50, 100 },
+        dkpExcused = { int, -50, 100 }, dkpAbsent = { int, -50, 100 } },
     ["page.set"] = { page = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
     ["perm.set"] = { act = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
     ["orole"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 24 }, m = { "key" } },
@@ -195,10 +197,11 @@ local FIELDS = {
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
+    ["run.kill"] = { ev = { str, 48, req = true }, boss = { str, 40, req = true } },
     ["run.mark"] = { ev = { str, 48, req = true }, m = { "key", req = true }, mark = { str, 8, req = true } },
     ["loot.add"] = { id = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key", req = true },
         ev = { str, 64 }, zone = { str, 40 }, boss = { str, 40 }, how = { str, 8 }, roll = { int, 0, 1000 },
-        spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 } },
+        spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 }, cost = { int, 0, 100000 } },
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
@@ -542,6 +545,10 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if e.d.startWindow then state.startWindow = e.d.startWindow end
     if e.d.mlRemind then state.mlRemind = e.d.mlRemind end
     if e.d.teamLogs == "leaders" or e.d.teamLogs == "team" then state.teamLogs = e.d.teamLogs end
+    state.dkp = state.dkp or {}
+    for _, f in ipairs({ "dkpKill", "dkpPresent", "dkpLate", "dkpExcused", "dkpAbsent" }) do
+        if e.d[f] then state.dkp[f] = e.d[f] end
+    end
     return true
 end
 
@@ -698,6 +705,18 @@ end
 
 -- An officer or leader in the raid sends who they have seen so far. Lists merge, keeping each member's earliest
 -- minute, so two officers' copies agree.
+-- A boss killed on a started night, noted by whoever runs it. Each boss counts once a night.
+APPLY["run.kill"] = function(state, e, isOfficer)
+    local d = e.d
+    local run = state.runs[d.ev]
+    if not run or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+    run.kills = run.kills or {}
+    if run.kills[d.boss] then return false end
+    run.kills[d.boss] = e.t
+    logLine(state, e, (eventInfo(state, d.ev)), "Boss killed · " .. d.boss)
+    return true
+end
+
 APPLY["run.seen"] = function(state, e, isOfficer)
     local d = e.d
     local run = state.runs[d.ev]
@@ -748,7 +767,9 @@ end
 -- Loot
 ------------------------------------------------------------------------------------------------------------
 
-Ledger.LOOT_RULES = { msos = true }
+Ledger.LOOT_RULES = { msos = true, dkp = true }
+-- The guild's DKP amounts until the Guild Master sets them: ten a kill, and attendance adding nothing.
+Ledger.DKP_DEFAULTS = { dkpKill = 10, dkpPresent = 0, dkpLate = 0, dkpExcused = 0, dkpAbsent = 0 }
 Ledger.LOOT_HOW = { looted = true, won = true, de = true, bank = true, lm = true }
 Ledger.LOOT_SPEC = { ms = true, os = true, sr = true }
 
@@ -766,7 +787,7 @@ APPLY["loot.add"] = function(state, e, isOfficer)
     local teamId = d.ev and eventInfo(state, d.ev) or nil
     state.loot[d.id] = { id = d.id, item = d.item, to = d.to, ev = d.ev, team = teamId, zone = d.zone, boss = d.boss,
         how = Ledger.LOOT_HOW[d.how] and d.how or "looted", roll = d.roll, spec = Ledger.LOOT_SPEC[d.spec] and d.spec,
-        n = d.n, rolls = d.rolls, at = e.t, by = e.a, edits = {} }
+        n = d.n, rolls = d.rolls, cost = d.cost, at = e.t, by = e.a, edits = {} }
     logLine(state, e, teamId, "Loot recorded")
     return true
 end
@@ -1088,6 +1109,34 @@ end
 
 -- RuleFor gives the rule and +1 switch in force for a team, falling back to the guild's for whatever the team has
 -- not chosen, with whether each came from the team.
+-- DKP adds up, for every night played under the DKP rule, the guild's amount for each boss killed for everyone in
+-- the raid, plus the points for each member's attendance mark, less the price of every item they won under it.
+-- Nothing is stored: the totals come from the log every time, like attendance.
+function Ledger._dkp(state)
+    local cfg = setmetatable(state.dkp or {}, { __index = Ledger.DKP_DEFAULTS })
+    local total = {}
+    local function add(key, n)
+        if n ~= 0 then total[key] = (total[key] or 0) + n end
+    end
+    for evId, run in pairs(state.runs) do
+        local teamId = eventInfo(state, evId)
+        if Ledger._ruleFor(state, teamId) == "dkp" then
+            local kills = 0
+            for _ in pairs(run.kills or {}) do kills = kills + 1 end
+            for key, m in pairs(Ledger._marks(state, evId) or {}) do
+                if m.mark == "present" or m.mark == "late" then add(key, kills * cfg.dkpKill) end
+                if m.mark == "present" then add(key, cfg.dkpPresent)
+                elseif m.mark == "late" then add(key, cfg.dkpLate)
+                elseif m.mark == "absent" then add(key, m.excused and cfg.dkpExcused or cfg.dkpAbsent) end
+            end
+        end
+    end
+    for _, item in pairs(state.loot) do
+        if item.cost then add(item.to, -item.cost) end
+    end
+    return total
+end
+
 function Ledger._ruleFor(state, teamId)
     local guild = state.lootRule
     local own = teamId and state.teams[teamId] and state.teams[teamId].lootRule or {}
@@ -1683,6 +1732,17 @@ function Ledger:RolesOf(key)
     return out
 end
 
+function Ledger:DKP() return Ledger._dkp(self:State()) end
+function Ledger:DKPConfig() return setmetatable(self:State().dkp or {}, { __index = Ledger.DKP_DEFAULTS }) end
+-- UsesDKP is true when the guild or any team plays under DKP, which is when points are shown at all.
+function Ledger:UsesDKP()
+    local st = self:State()
+    if st.lootRule.rule == "dkp" then return true end
+    for _, team in pairs(st.teams) do
+        if team.lootRule and team.lootRule.rule == "dkp" then return true end
+    end
+    return false
+end
 function Ledger:ActAllowed(act, col) return Ledger._actAllowed(self:State(), act, col) end
 function Ledger:Allowed(act, key, teamId) return Ledger._allowed(self:State(), act, key or ns:PlayerKey(), teamId) end
 function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end

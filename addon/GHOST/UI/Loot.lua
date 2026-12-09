@@ -102,7 +102,7 @@ end
 
 local function ruleText(teamId)
     local rule, plusOne = Ledger():RuleFor(teamId)
-    local name = ({ msos = "MS > OS" })[rule] or rule
+    local name = ({ msos = "MS > OS", dkp = "DKP" })[rule] or rule
     return name .. (plusOne and " +1" or "")
 end
 
@@ -400,8 +400,9 @@ local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "
 -- What each rule means, shown under the choices so nobody has to guess from a name.
 local RULE_TEXT = {
     msos = "Main spec rolls first · off spec rolls after",
+    dkp = "Highest bid wins · each new bid puts the clock back to 15 seconds · the price comes off the winner's points",
 }
-local RULE_SHORT = { msos = "MS > OS" }
+local RULE_SHORT = { msos = "MS > OS", dkp = "DKP" }
 
 -- The loot rule window follows the design's Loot rules panel: the rule, +1 per win and what is recorded, each on
 -- its own row, then a box that says in plain words how the picked rule hands out loot, and what is in use now.
@@ -413,13 +414,15 @@ local function ruleDialog()
     local st = Ledger():State().lootRule
     local rule, plusOne, quality = st.rule, st.plusOne == "on", st.quality
     local explain
-    local rulePick = UI:Dropdown(nil, 190, function() return { { "msos", "Main spec over off spec" } } end,
+    local rulePick = UI:Dropdown(nil, 190, function()
+        return { { "msos", "Main spec over off spec" }, { "dkp", "DKP · bids spend points" } }
+    end,
         function(v)
             rule = v
             explain()
         end)
     rulePick:SetValue(rule)
-    form:AddRow("Rule", rulePick, "Soft reserve and DKP to follow")
+    form:AddRow("Rule", rulePick, "Soft reserve to follow")
     local plus = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     plus:SetSize(24, 24)
     plus:SetChecked(plusOne)

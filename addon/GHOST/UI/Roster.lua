@@ -45,6 +45,8 @@ local COLUMNS = {
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true },
     { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
+    { key = "pts",   label = "Pts",         tip = "DKP · kills and attendance less loot · DKP rule only", width = 42,
+      center = true },
     { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 54,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
@@ -141,6 +143,7 @@ local SORT_VALUE = {
         local a, n = ns.Ledger:Attendance(m.key)
         return n > 0 and a / n or -1
     end,
+    pts   = function(m) return -(ns.Ledger:DKP()[m.key] or 0) end,
 }
 
 -- The first entry leads and each later one only breaks the ties left by those before it. The member's key
@@ -694,6 +697,8 @@ local function fillRow(row, m)
     end
     local attended, counted = ns.Ledger:Attendance(m.key)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
+    -- A guild on any other loot rule sees no points at all.
+    c.pts:SetText(ns.Ledger:UsesDKP() and tostring(ns.Ledger:DKP()[m.key] or 0) or DASH)
     c.team:SetText(teamText(m.key))
     c.dc:SetText(m.discord and "Linked" or "Not linked")
     if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
