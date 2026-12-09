@@ -263,6 +263,21 @@ refresh = function()
         else
             page.run:SetText("|cff808080None · a guild's loot rolls show here in its runs|r")
         end
+        local l = ns.Lfg and ns.Lfg:Listing()
+        page.lfgStatus:SetText(l and l.on and ("Listed · " .. UI.ListingText({ role = l.role, spec = l.spec,
+            nights = table.concat(l.nights, ","), pace = l.pace }, "")) or "Not listed")
+        local guilds = UI.GuildListingLines()
+        for i, b in ipairs(page.guilds) do
+            local g = guilds[i]
+            b:SetShown(g ~= nil)
+            if g then
+                b.text:SetText(g.text)
+                b:SetScript("OnClick", function()
+                    if ChatFrame_SendTell and g.from then ChatFrame_SendTell((g.from:gsub("%-.*$", ""))) end
+                end)
+            end
+        end
+        page.guildsNone:SetShown(#guilds == 0)
         return
     end
 
@@ -398,6 +413,38 @@ local function build(container)
     what:SetSpacing(6)
     local whatNote = UI:Text(outside, "GameFontDisableSmall", "Once a guild runs GHOST · its members sync in game")
     whatNote:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -12)
+
+    -- The player's own listing and the guilds recruiting publicly on this realm.
+    local lfgBar = UI:SectionBar(outside, "Looking for guild")
+    lfgBar:SetPoint("TOPLEFT", whatNote, "BOTTOMLEFT", -10, -20)
+    lfgBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
+    page.lfgStatus = UI:Text(outside, "GameFontHighlight")
+    page.lfgStatus:SetPoint("TOPLEFT", lfgBar, "BOTTOMLEFT", 10, -10)
+    page.lfgStatus:SetPoint("RIGHT", outside, "CENTER", -16, 0)
+    page.lfgStatus:SetJustifyH("LEFT")
+    local lfgEdit = UI:Button(outside, "Edit listing", 110, function() UI:ListingDialog() end)
+    lfgEdit:SetPoint("TOPLEFT", page.lfgStatus, "BOTTOMLEFT", 0, -8)
+    local guildsBar = UI:SectionBar(outside, "Guilds recruiting")
+    guildsBar:SetPoint("TOPLEFT", lfgEdit, "BOTTOMLEFT", -10, -20)
+    guildsBar:SetPoint("RIGHT", outside, "CENTER", -6, 0)
+    page.guilds = {}
+    for i = 1, 6 do
+        local b = CreateFrame("Button", nil, outside)
+        b:SetHeight(18)
+        b:SetPoint("TOPLEFT", guildsBar, "BOTTOMLEFT", 10, -6 - (i - 1) * 19)
+        b:SetPoint("RIGHT", outside, "CENTER", -16, 0)
+        b.text = UI:Text(b, "GameFontHighlightSmall")
+        b.text:SetAllPoints()
+        b.text:SetJustifyH("LEFT")
+        b.text:SetWordWrap(false)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.05)
+        page.guilds[i] = b
+    end
+    page.guildsNone = UI:Text(outside, "GameFontDisable", "None heard yet")
+    page.guildsNone:SetPoint("TOPLEFT", guildsBar, "BOTTOMLEFT", 10, -6)
+    ns.RegisterCallback(page, "LFG_UPDATED", function() refresh() end)
 
     local gamesBar = UI:SectionBar(outside, "Games")
     gamesBar:SetPoint("TOPLEFT", outside, "TOP", 6, 0)

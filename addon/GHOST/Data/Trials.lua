@@ -50,7 +50,7 @@ end
 
 -- ChatLines gives the guild chat lines this copy has seen from a member.
 function Trials:ChatLines(key)
-    local counts = ns.db and ns.db.trialChat
+    local counts = ns:GuildData() and ns:GuildData().trialChat
     return counts and counts[key] or 0
 end
 
@@ -80,9 +80,10 @@ function Trials:OnInit()
     ns:On("CHAT_MSG_GUILD", function(_, _, sender)
         local key = sender and ns:NameKey(sender)
         local t = key and Ledger():State().trials[key]
-        if t and t.st == "running" and ns.db then
-            ns.db.trialChat = ns.db.trialChat or {}
-            ns.db.trialChat[key] = (ns.db.trialChat[key] or 0) + 1
+        local g = ns:GuildData()
+        if t and t.st == "running" and g then
+            g.trialChat = g.trialChat or {}
+            g.trialChat[key] = (g.trialChat[key] or 0) + 1
         end
     end)
     ns.RegisterCallback(Trials, "ROSTER_UPDATED", function() Trials:_onJoins() end)

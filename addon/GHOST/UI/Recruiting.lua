@@ -466,3 +466,188 @@ function UI.BuildTrials(parent, lineList)
     end
     return f
 end
+
+------------------------------------------------------------------------------------------------------------
+-- Looking for guild
+------------------------------------------------------------------------------------------------------------
+
+-- Weekdays follow the team nights' numbering, 1 for Sunday.
+local WEEKDAYS = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+local PACES = { { "casual", "Casual" }, { "steady", "Steady" }, { "hardcore", "Hardcore" } }
+local WANTS = { { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" }, { "social", "Social" } }
+
+local function listText(csv, names)
+    local out = {}
+    for v in tostring(csv or ""):gmatch("[^,]+") do out[#out + 1] = names[tonumber(v) or v] or v end
+    return table.concat(out, " · ")
+end
+
+local WANT_NAMES, PACE_NAMES = {}, {}
+for _, w in ipairs(WANTS) do WANT_NAMES[w[1]] = w[2] end
+for _, p in ipairs(PACES) do PACE_NAMES[p[1]] = p[2] end
+
+-- ListingText is a listing as a recruiter reads it.
+function UI.ListingText(d, name)
+    local parts = { name or "", (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "") }
+    if d.role then parts[#parts + 1] = (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" · " .. d.spec) or "") end
+    if d.nights and d.nights ~= "" then parts[#parts + 1] = listText(d.nights, WEEKDAYS) end
+    if d.hours and d.hours ~= "" then parts[#parts + 1] = d.hours end
+    if d.pace then parts[#parts + 1] = PACE_NAMES[d.pace] or d.pace end
+    if d.wants and d.wants ~= "" then parts[#parts + 1] = listText(d.wants, WANT_NAMES) end
+    if d.note and d.note ~= "" then parts[#parts + 1] = "\"" .. d.note .. "\"" end
+    local out = {}
+    for _, p in ipairs(parts) do if p ~= "" then out[#out + 1] = p end end
+    return table.concat(out, " · ")
+end
+
+function UI:ListingDialog()
+    local l = ns.Lfg:Listing()
+    local class = UnitClass and select(2, UnitClass("player")) or "WARRIOR"
+    local dlg = UI:Dialog("Looking for guild", 520, 400)
+    local body = dlg.body
+    local preview
+    local function current()
+        return { cls = class, lvl = UnitLevel and UnitLevel("player"), role = l.role, spec = l.spec,
+            nights = table.concat(l.nights, ","), hours = l.hours, pace = l.pace, wants = table.concat(l.wants, ","),
+            note = l.note }
+    end
+    local function update() preview:SetText(UI.ListingText(current(), UnitName and UnitName("player") or "")) end
+
+    local on = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+    on:SetSize(24, 24)
+    on:SetPoint("TOPLEFT", 0, 0)
+    on:SetChecked(l.on)
+    UI:Text(body, "GameFontHighlight", "Listed · recruiters on this realm see it"):SetPoint("LEFT", on, "RIGHT", 2, 0)
+    local role = UI:Dropdown(body, 120, function()
+        local out = {}
+        for _, r in ipairs(UI.CLASS_ROLES[class] or {}) do out[#out + 1] = { r, UI.ROLE_TEXT[r] } end
+        return out
+    end, function(v) l.role = v; update() end)
+    role:SetPoint("TOPLEFT", on, "BOTTOMLEFT", 4, -10)
+    if l.role then role:SetValue(l.role) else role.text:SetText("Role") end
+    local spec = UI:Dropdown(body, 140, function()
+        local out = {}
+        for _, s in ipairs(UI.CLASS_SPECS[class] or {}) do out[#out + 1] = { s, s } end
+        return out
+    end, function(v) l.spec = v; update() end)
+    spec:SetPoint("LEFT", role, "RIGHT", 10, 0)
+    if l.spec then spec:SetValue(l.spec) else spec.text:SetText("Main spec") end
+
+    local nightsLabel = UI:Text(body, "GameFontNormal", "Raid nights")
+    nightsLabel:SetPoint("TOPLEFT", role, "BOTTOMLEFT", 0, -12)
+    local picked = {}
+    for _, n in ipairs(l.nights) do picked[tonumber(n)] = true end
+    for i, day in ipairs(WEEKDAYS) do
+        local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        cb:SetSize(22, 22)
+        cb:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", (i - 1) * 66, -2)
+        cb:SetChecked(picked[i] or false)
+        UI:Text(body, "GameFontHighlightSmall", day):SetPoint("LEFT", cb, "RIGHT", 0, 0)
+        cb:SetScript("OnClick", function(self)
+            picked[i] = self:GetChecked() or nil
+            l.nights = {}
+            for d = 1, 7 do if picked[d] then l.nights[#l.nights + 1] = d end end
+            update()
+        end)
+    end
+    local hours = UI:EditBox(body, "Raid hours · server time", 200)
+    hours:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", 4, -46)
+    hours:SetText(l.hours or "")
+    hours:SetScript("OnTextChanged", function(self) l.hours = self:GetText(); update() end)
+    local pace = UI:Segment(body, 240, PACES, function(v) l.pace = v; update() end)
+    pace:SetPoint("LEFT", hours, "RIGHT", 16, 0)
+    pace:SetSelected(l.pace)
+    local wanted = {}
+    for _, w in ipairs(l.wants) do wanted[w] = true end
+    for i, w in ipairs(WANTS) do
+        local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        cb:SetSize(22, 22)
+        cb:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", -4 + (i - 1) * 110, -10)
+        cb:SetChecked(wanted[w[1]] or false)
+        UI:Text(body, "GameFontHighlightSmall", w[2]):SetPoint("LEFT", cb, "RIGHT", 0, 0)
+        cb:SetScript("OnClick", function(self)
+            wanted[w[1]] = self:GetChecked() or nil
+            l.wants = {}
+            for _, x in ipairs(WANTS) do if wanted[x[1]] then l.wants[#l.wants + 1] = x[1] end end
+            update()
+        end)
+    end
+    local note = UI:EditBox(body, "Note", 460)
+    note:SetMaxLetters(100)
+    note:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", 0, -52)
+    note:SetText(l.note or "")
+    note:SetScript("OnTextChanged", function(self) l.note = self:GetText(); update() end)
+    preview = UI:Text(body, "GameFontHighlightSmall")
+    preview:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
+    preview:SetPoint("RIGHT", -4, 0)
+    preview:SetJustifyH("LEFT")
+    update()
+    UI:DialogButton(dlg, "Save", function()
+        l.on = on:GetChecked() and true or false
+        if l.on then
+            ns.Lfg:Join()
+            C_Timer.After(2, function() ns.Lfg:Announce() end)
+        end
+        UI:CloseDialog()
+        ns:Fire("LFG_UPDATED")
+    end)
+end
+
+-- GuildListingLines lists the guilds recruiting publicly, for a player in no guild, each a click from a whisper.
+function UI.GuildListingLines()
+    local lines = {}
+    for name, g in pairs(ns.Lfg:Guilds()) do
+        local d = g.d
+        local text = name .. " · " .. (d.open and "any role" or "")
+        if not d.open then
+            local needs = {}
+            for _, n in ipairs(UI.ParseNeeds(d.needs)) do needs[#needs + 1] = needText(n) end
+            text = text .. table.concat(needs, " · ")
+        end
+        if d.nights and d.nights ~= "" then text = text .. " · " .. d.nights .. " · guild's time" end
+        lines[#lines + 1] = { text = text, from = g.from }
+    end
+    table.sort(lines, function(a, b) return a.text < b.text end)
+    return lines
+end
+
+-- PlayerListingLines lists the players looking for a guild for officers, those who can make one of the guild's
+-- raid nights first, each with which nights they can make.
+function UI.PlayerListingLines(query)
+    local st = Ledger():State()
+    local guildNights = {}
+    for _, team in pairs(st.teams) do
+        for _, n in ipairs(team.nights or {}) do guildNights[n.wd] = true end
+    end
+    local lines = {}
+    for key, p in pairs(ns.Lfg:Players()) do
+        local fits = {}
+        for v in tostring(p.d.nights or ""):gmatch("[^,]+") do
+            local wd = tonumber(v)
+            if wd and guildNights[wd] then fits[#fits + 1] = WEEKDAYS[wd] end
+        end
+        local text = UI.ListingText(p.d, UI.MemberName(key))
+        if not query or query == "" or text:lower():find(query, 1, true) then
+            local recent = Ledger():Now() - p.at < 900
+            lines[#lines + 1] = { text = text, fit = #fits,
+                value = #fits > 0 and ("|cff40d040Fits " .. table.concat(fits, " · ") .. "|r") or "No nights fit",
+                click = function(row)
+                    local items = { { UI.MemberName(key), nil, title = true },
+                        { "Whisper", function()
+                            if ChatFrame_SendTell then ChatFrame_SendTell((key:gsub("%-.*$", ""))) end
+                        end } }
+                    if recent then
+                        items[#items + 1] = { "Guild invite", function()
+                            if GuildInvite then GuildInvite((key:gsub("%-.*$", ""))) end
+                        end }
+                    end
+                    UI:Menu(row, items)
+                end }
+        end
+    end
+    table.sort(lines, function(a, b)
+        if (a.fit > 0) ~= (b.fit > 0) then return a.fit > 0 end
+        return a.text < b.text
+    end)
+    return lines
+end

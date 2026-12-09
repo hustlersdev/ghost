@@ -110,6 +110,26 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("lets a player in no guild list themselves and see guilds recruiting", function()
+        local world = helpers.world()
+        local solo = helpers.client({ name = "Solo", noGuild = true, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        solo.ns.db.guildsSeen = { Hostiles = { at = solo.ns.Ledger:Now(), from = "Off-Realm",
+            d = { open = true, nights = "Tue · Thu 8pm" } } }
+        solo.ns.UI:Toggle("overview")
+        world:Advance(1)
+        solo.ns.UI:ListingDialog()
+        for i = #solo.frames, 1, -1 do
+            local f = solo.frames[i]
+            if f.GetText and f:GetText() == "Save" and f.scripts and f.scripts.OnClick then
+                f.scripts.OnClick(f, "LeftButton")
+                break
+            end
+        end
+        world:Advance(5)
+        assert.are.same({}, solo.errors)
+    end)
+
     it("opens every Settings category", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

@@ -172,17 +172,6 @@ function UI:CopyText(title, text)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
 end
 
-local function placeholder(parent, title, text)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetAllPoints()
-    local bar = UI:SectionBar(f, title)
-    bar:SetPoint("TOPLEFT")
-    bar:SetPoint("TOPRIGHT")
-    local t = UI:Text(f, "GameFontDisable", text)
-    t:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 10, -12)
-    return f
-end
-
 local function build(container)
     page = container
     local search = UI:CreateSearchBox(page, "Search log and members", function(text)
@@ -292,7 +281,17 @@ local function build(container)
     rec.list:SetPoint("TOPLEFT", recBar, "BOTTOMLEFT", 0, -2)
     rec.list:SetPoint("BOTTOMRIGHT", -24, 0)
     views.recommended = rec
-    views.lfg = placeholder(body, "Looking for guild", "Comes with recruitment")
+    local lfg = CreateFrame("Frame", nil, body)
+    lfg:SetAllPoints()
+    local lfgBar = UI:SectionBar(lfg, "Looking for guild")
+    lfgBar:SetPoint("TOPLEFT")
+    lfgBar:SetPoint("TOPRIGHT")
+    lfgBar.right:SetText("Players on this realm · last week")
+    lfg.list = lineList(lfg)
+    lfg.list:SetPoint("TOPLEFT", lfgBar, "BOTTOMLEFT", 0, -2)
+    lfg.list:SetPoint("BOTTOMRIGHT", -24, 0)
+    views.lfg = lfg
+    ns.RegisterCallback(lfg, "LFG_UPDATED", function() refresh() end)
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
@@ -336,6 +335,8 @@ refresh = function()
         views.log.list:Fill(logLines(), "Nothing yet")
     elseif tab == "members" then
         views.members.list:Fill(memberLines(memberKind), "Nothing yet")
+    elseif tab == "lfg" then
+        views.lfg.list:Fill(UI.PlayerListingLines(query), "Nobody listed yet")
     elseif tab == "trials" then
         views.trials:Refresh(query)
     elseif tab == "recommended" then

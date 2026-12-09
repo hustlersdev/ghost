@@ -164,6 +164,15 @@ describe("Comm", function()
             assert.are.equal("Far-Elsewhere", got[1][2])
         end)
 
+        it("reads only listing messages from the public channel", function()
+            local listed
+            c.ns.Comm:Register("LFG", function() listed = true end)
+            c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "CHANNEL", "Stranger")
+            c.ns.Comm:Receive(helpers.envelope(c, "LFG", {}), "CHANNEL", "Stranger")
+            assert.are.same({}, got)
+            assert.is_true(listed)
+        end)
+
         it("ignores the player's own echo", function()
             c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "GUILD", "Tester")
             c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "GUILD", "Tester-Realm")
