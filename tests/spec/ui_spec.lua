@@ -12,7 +12,7 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "settings" }) do
+            "layers", "settings" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)

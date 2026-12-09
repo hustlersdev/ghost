@@ -18,7 +18,6 @@ end
 
 local PAGES = {
     { key = "scratchpad", label = "Scratchpad", order = 80 },
-    { key = "layers",     label = "Layers",     order = 90 },
     { key = "officers",   label = "Officers",   order = 110, officer = true },
     { key = "settings",   label = "Settings",   order = 1000, outsideGuild = true, right = true, build = settings },
 }

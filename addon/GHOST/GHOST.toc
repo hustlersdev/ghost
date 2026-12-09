@@ -26,6 +26,7 @@ Data\Roll.lua
 Data\Crafting.lua
 Data\Bank.lua
 Data\Deathroll.lua
+Data\Layers.lua
 UI\Window.lua
 UI\Widgets.lua
 UI\Pages.lua
@@ -39,5 +40,6 @@ UI\Crafting.lua
 UI\Games.lua
 UI\Settings.lua
 UI\Bank.lua
+UI\Layers.lua
 UI\Minimap.lua
 UI\GuildEntry.lua

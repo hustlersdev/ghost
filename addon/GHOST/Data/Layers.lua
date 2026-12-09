@@ -1,0 +1,186 @@
+-- Layers works out which copy of a zone, or layer, each online member is on, and moves the player to another
+-- one. A creature's GUID carries the zone part that differs between layers, so the player's layer is read from any
+-- creature the player targets, mouses over or sees a nameplate for, and each copy tells the guild its own.
+--
+-- A swap asks a guildmate on the other layer who hosts swaps to invite the player. The player's copy accepts the
+-- invite, waits until a creature shows the new layer, and leaves the group again. Reading layers this way, and
+-- whether Forever limits how often a player can change layer, still need checking in game.
+
+local ADDON, ns = ...
+
+local Layers = ns:NewModule("Layers")
+
+Layers.SHARE_GAP = 10
+Layers.SWAP_TIMEOUT = 90
+Layers.HOST_LIMIT = 6
+Layers.HOST_WINDOW = 600
+Layers.members = {}
+Layers.swaps = {}
+
+local function isSecret(value)
+    return issecretvalue and issecretvalue(value) or false
+end
+
+local function now() return GetTime and GetTime() or 0 end
+
+-- LayerOf reads the zone part of a creature's GUID, "Creature-0-server-instance-zone-npc-spawn".
+function Layers._layerOf(guid)
+    if type(guid) ~= "string" or isSecret(guid) then return nil end
+    local kind, _, _, _, zone = strsplit("-", guid)
+    if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+    return tonumber(zone)
+end
+
+local function zoneName()
+    return GetRealZoneText and GetRealZoneText() or nil
+end
+
+local function settings()
+    ns.char = ns.char or {}
+    ns.char.layers = ns.char.layers or { host = true, accept = true, leave = true, combat = true }
+    return ns.char.layers
+end
+Layers.Settings = settings
+
+local function share()
+    if not (IsInGuild and IsInGuild()) or not Layers.mine then return end
+    local t = now()
+    if Layers.sharedAt and t - Layers.sharedAt < Layers.SHARE_GAP and Layers.sharedLayer == Layers.mine then return end
+    Layers.sharedAt, Layers.sharedLayer = t, Layers.mine
+    -- Hosting goes with the layer, so the list knows whom to ask for a swap.
+    ns.Comm:Send("LAYER", { l = Layers.mine, z = zoneName(), h = settings().host or nil }, "GUILD", nil, "NORMAL")
+end
+
+local function saw(unit)
+    if not UnitGUID then return end
+    local layer = Layers._layerOf(UnitGUID(unit))
+    if not layer or layer == Layers.mine then return end
+    local was = Layers.mine
+    Layers.mine = layer
+    Layers.members[ns:PlayerKey()] = { l = layer, z = zoneName(), at = now() }
+    share()
+    ns:Fire("LAYERS_CHANGED")
+    -- A swap in progress ends once the player is seen on a different layer.
+    local s = Layers.swap
+    if s and was and layer ~= was and s.step ~= "done" then Layers:_swapStep("moved") end
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Swapping
+------------------------------------------------------------------------------------------------------------
+
+local STEP_TEXT = { asking = "Asking host", invited = "Invited", joined = "In the group · waiting to move",
+    moved = "Moved", done = "Done", failed = "No swap" }
+Layers.STEP_TEXT = STEP_TEXT
+
+-- Hosts lists the guildmates on a layer who can host a swap, those who reported hosting.
+function Layers:Hosts(layer)
+    local out = {}
+    for key, m in pairs(self.members) do
+        if m.l == layer and m.host and key ~= ns:PlayerKey() then out[#out + 1] = key end
+    end
+    table.sort(out)
+    return out
+end
+
+function Layers:Swap(layer)
+    if self.swap and self.swap.step ~= "done" and self.swap.step ~= "failed" then return false end
+    if IsInGroup and IsInGroup() then
+        ns:Print("Leave the group first")
+        return false
+    end
+    local hosts = self:Hosts(layer)
+    if #hosts == 0 then return false end
+    local host = hosts[math.random(#hosts)]
+    self.swap = { layer = layer, host = host, from = self.mine, step = "asking", at = now() }
+    ns.Comm:Send("SWAP_REQ", { l = layer }, "WHISPER", host, "ALERT")
+    ns:Fire("LAYERS_CHANGED")
+    C_Timer.After(Layers.SWAP_TIMEOUT, function()
+        local s = Layers.swap
+        if s and s.host == host and s.step ~= "done" and s.step ~= "failed" then Layers:_swapStep("failed") end
+    end)
+    return true
+end
+
+function Layers:_swapStep(step)
+    local s = self.swap
+    if not s then return end
+    s.step = step
+    if step == "moved" then
+        if settings().leave and IsInGroup and IsInGroup() then
+            if C_PartyInfo and C_PartyInfo.LeaveParty then
+                C_PartyInfo.LeaveParty()
+            elseif LeaveParty then
+                LeaveParty()
+            end
+        end
+        s.step = "done"
+    end
+    if s.step == "done" or s.step == "failed" then
+        table.insert(self.swaps, 1, { from = s.from, to = s.layer, host = s.host, ok = s.step == "done", at = now() })
+        while #self.swaps > 5 do table.remove(self.swaps) end
+    end
+    ns:Fire("LAYERS_CHANGED")
+end
+
+-- A host invites a guildmate who asked, at most six in ten minutes, and not in combat when the player said so.
+local hosted = {}
+local function onSwapRequest(d, sender)
+    local cfg = settings()
+    if not cfg.host or d.l ~= Layers.mine then return end
+    if cfg.combat and InCombatLockdown and InCombatLockdown() then return end
+    local t = now()
+    while hosted[1] and t - hosted[1] > Layers.HOST_WINDOW do table.remove(hosted, 1) end
+    if #hosted >= Layers.HOST_LIMIT then return end
+    hosted[#hosted + 1] = t
+    local target = sender:gsub("%-.*$", "")
+    if C_PartyInfo and C_PartyInfo.InviteUnit then
+        C_PartyInfo.InviteUnit(target)
+    elseif InviteUnit then
+        InviteUnit(target)
+    end
+end
+
+local function onInvite(_, inviter)
+    local s = Layers.swap
+    if not s or s.step ~= "asking" or not settings().accept or type(inviter) ~= "string" or isSecret(inviter) then
+        return
+    end
+    if ns:NameKey(inviter) ~= s.host then return end
+    Layers:_swapStep("invited")
+    if AcceptGroup then AcceptGroup() end
+    if StaticPopup_Hide then StaticPopup_Hide("PARTY_INVITE") end
+end
+
+local function onGroupJoined()
+    local s = Layers.swap
+    if s and s.step == "invited" then Layers:_swapStep("joined") end
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Start-up
+------------------------------------------------------------------------------------------------------------
+
+local function onLayer(d, sender)
+    if type(d.l) ~= "number" then return end
+    Layers.members[sender] = { l = d.l, z = type(d.z) == "string" and d.z:sub(1, 40) or nil, at = now(),
+        host = d.h and true or nil }
+    ns:Fire("LAYERS_CHANGED")
+end
+
+function Layers:OnInit()
+    ns.Comm:Register("LAYER", function(d, sender) onLayer(d, sender) end)
+    ns.Comm:Register("SWAP_REQ", onSwapRequest)
+    ns:On("PLAYER_TARGET_CHANGED", function() saw("target") end)
+    ns:On("UPDATE_MOUSEOVER_UNIT", function() saw("mouseover") end)
+    ns:On("NAME_PLATE_UNIT_ADDED", function(_, unit) saw(unit) end)
+    ns:On("PARTY_INVITE_REQUEST", onInvite)
+    ns:On("GROUP_JOINED", onGroupJoined)
+    -- A new zone has its own layer, unknown until a creature there is seen.
+    ns:On("ZONE_CHANGED_NEW_AREA", function()
+        Layers.mine = nil
+        Layers.members[ns:PlayerKey()] = nil
+        ns:Fire("LAYERS_CHANGED")
+    end)
+end
+

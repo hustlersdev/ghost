@@ -64,3 +64,12 @@ describe("Deathroll", function()
         assert.are.equal(-20000, by.Ann.net)
     end)
 end)
+
+describe("Layers", function()
+    it("reads the layer from a creature's GUID", function()
+        local Layers = helpers.client({ login = false }):Load().ns.Layers
+        assert.are.equal(4321, Layers._layerOf("Creature-0-5250-0-4321-3100-0000123456"))
+        assert.is_nil(Layers._layerOf("Player-5250-00000001"))
+        assert.is_nil(Layers._layerOf(nil))
+    end)
+end)
