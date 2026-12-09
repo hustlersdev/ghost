@@ -129,25 +129,6 @@ local function selectTab(tab, selected)
         PanelTemplates_DeselectTab(tab)
     end
     if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
-    -- The tab in front glows warm from the window down, with a gold line along its foot and white text, so it
-    -- reads as selected whatever the game's tab art does.
-    if not tab.ghostGlow then
-        tab.ghostGlow = tab:CreateTexture(nil, "ARTWORK", nil, 7)
-        tab.ghostGlow:SetPoint("TOPLEFT", 4, -2)
-        tab.ghostGlow:SetPoint("BOTTOMRIGHT", -4, 4)
-        UI.Gradient(tab.ghostGlow, "VERTICAL", 1, 0.82, 0.3, 0, 1, 0.82, 0.3, 0.22)
-        tab.ghostLine = tab:CreateTexture(nil, "ARTWORK", nil, 7)
-        tab.ghostLine:SetPoint("BOTTOMLEFT", 6, 4)
-        tab.ghostLine:SetPoint("BOTTOMRIGHT", -6, 4)
-        tab.ghostLine:SetHeight(2)
-        tab.ghostLine:SetColorTexture(1, 0.82, 0, 0.9)
-    end
-    tab.ghostGlow:SetShown(selected)
-    tab.ghostLine:SetShown(selected)
-    local fs = tab.GetFontString and tab:GetFontString()
-    if type(fs) == "table" and fs.SetTextColor then
-        if selected then fs:SetTextColor(1, 1, 1) else fs:SetTextColor(1, 0.82, 0) end
-    end
 end
 
 local function createTab(def)
