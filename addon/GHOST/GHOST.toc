@@ -22,6 +22,7 @@ Data\Roster.lua
 Data\Ledger.lua
 Data\Raid.lua
 Data\Loot.lua
+Data\Roll.lua
 UI\Window.lua
 UI\Widgets.lua
 UI\Pages.lua
@@ -30,6 +31,7 @@ UI\Teams.lua
 UI\Calendar.lua
 UI\Overview.lua
 UI\Loot.lua
+UI\RollWindow.lua
 UI\Settings.lua
 UI\Minimap.lua
 UI\GuildEntry.lua

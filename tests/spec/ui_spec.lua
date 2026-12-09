@@ -36,6 +36,29 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens the roll window for a roll and clicks through it", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local Roll = gm.ns.Roll
+        local before = #gm.frames
+        Roll:_begin({ id = "r1", link = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r", plus = true }, "Gm-Realm")
+        Roll:_onRoll("Ann-Realm", 50, 1, 100)
+        Roll:_onRoll("Gm-Realm", 70, 1, 99)
+        world:Advance(1)
+        local failures = {}
+        for i = before + 1, #gm.frames do
+            local f = gm.frames[i]
+            local click = f.scripts and f.scripts.OnClick
+            if click then
+                local ok, err = pcall(click, f, "LeftButton")
+                if not ok then failures[#failures + 1] = tostring(err) end
+            end
+        end
+        assert.are.same({}, failures)
+        assert.are.same({}, gm.errors)
+    end)
+
     -- Clicking every button the pages made, once each, walks most of the code behind them: menus, dialogs, the
     -- calendar's day panel and the answer buttons. Buttons made by those clicks are left alone.
     it("survives a click on every button", function()

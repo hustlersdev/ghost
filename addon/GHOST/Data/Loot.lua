@@ -116,7 +116,7 @@ function Loot:Record(key, link)
     local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev and ev.id, zone = zone, boss = boss,
         how = "looted" }
     -- An item awarded through GHOST's roll a moment ago records its roll with it.
-    if award and award.to == key then
+    if award and (award.to == key or award.any) then
         data.how, data.roll, data.spec, data.n = award.how, award.roll, award.spec, award.n
         self.pending[id] = nil
     end
@@ -130,6 +130,12 @@ local function onLoot(_, text, _, _, _, name2)
         key = ns:NameKey(name2)
     end
     if key and link then Loot:Record(key, link) end
+end
+
+-- LastBoss names the boss killed in the last few minutes, for a roll started now.
+function Loot:LastBoss()
+    if lastBoss and lastBossAt and ns.Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then return lastBoss end
+    return nil
 end
 
 -- Recent gives the items handed out since a time, for the Overview's activity list.
