@@ -45,7 +45,8 @@ function Raid:Active()
     local Ledger = ns.Ledger
     local now, out = Ledger:Now(), {}
     for evId, run in pairs(Ledger:State().runs) do
-        local evs = Ledger:Events(math.floor(run.start / Ledger.DAY), 1)
+        -- Nights started more than a day ago are long over, so their calendar is never looked up.
+        local evs = run.start > now - Ledger.DAY and Ledger:Events(math.floor(run.start / Ledger.DAY), 1) or {}
         for _, ev in ipairs(evs) do
             if ev.id == evId and now < ev.at + (ev.len or 180) * 60 and Ledger:MayRun(evId) then
                 out[#out + 1] = { ev = ev, run = run }

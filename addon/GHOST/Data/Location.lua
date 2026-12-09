@@ -8,7 +8,7 @@ local ADDON, ns = ...
 local Loc = ns:NewModule("Location")
 
 Loc.ASK_GAP = 5
-Loc.ANSWER_GAP = 3
+Loc.ANSWER_GAP = 4
 Loc.STALE = 20
 Loc.positions = {}
 
@@ -40,12 +40,13 @@ function Loc:Mine()
     return map, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
 end
 
-local function onAsk(_, sender)
+-- An ask names the map being looked at, and only guildmates on that map answer.
+local function onAsk(d, sender)
     if sender == ns:PlayerKey() or not Loc.Sharing() then return end
     local t = now()
     if answered[sender] and t - answered[sender] < Loc.ANSWER_GAP then return end
     local map, x, y = Loc:Mine()
-    if not map then return end
+    if not map or (type(d.m) == "number" and d.m ~= map) then return end
     answered[sender] = t
     ns.Comm:Send("POS", { m = map, x = x, y = y }, "WHISPER", sender, "BULK")
 end
@@ -127,7 +128,8 @@ local function startAsking()
             Loc:Draw()
             return
         end
-        ns.Comm:Send("POS_ASK", {}, "GUILD", nil, "BULK")
+        local map = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
+        ns.Comm:Send("POS_ASK", { m = map }, "GUILD", nil, "BULK")
         Loc:Draw()
     end
     ask()

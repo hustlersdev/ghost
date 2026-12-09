@@ -110,17 +110,16 @@ function UI:Floater(id, title, width, height, onClose)
     f.body = CreateFrame("Frame", nil, f)
     f.body:SetPoint("TOPLEFT", 4, -20)
     f.body:SetPoint("BOTTOMRIGHT", -4, 4)
-    -- Hover fades a locked floater's buttons in; OnUpdate is cheap here because it only checks the pointer.
-    local was
-    f:SetScript("OnUpdate", function(self)
-        if not self.saved.locked then return end
-        local over = self:IsMouseOver()
-        if over ~= was then
-            was = over
-            self.lock:SetAlpha(over and 1 or 0)
-            self.close:SetAlpha(over and 1 or 0)
-        end
-    end)
+    -- Hover fades a locked floater's buttons in. Leaving onto one of its own buttons still counts as over it.
+    local function hover(on)
+        if not f.saved.locked then return end
+        f.lock:SetAlpha(on and 1 or 0)
+        f.close:SetAlpha(on and 1 or 0)
+    end
+    for _, w in ipairs({ f, f.lock, f.close }) do
+        w:HookScript("OnEnter", function() hover(true) end)
+        w:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+    end
     function f:Want(on)
         self.wanted = on and true or false
         applyLook(self)

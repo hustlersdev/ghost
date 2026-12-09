@@ -92,7 +92,8 @@ function Loot:RunNow()
     local now = Ledger:Now()
     local best
     for evId, run in pairs(Ledger:State().runs) do
-        local evs = Ledger:Events(math.floor(run.start / Ledger.DAY), 1)
+        local evs = run.start > now - Ledger.DAY - Loot.RUN_MARGIN and
+            Ledger:Events(math.floor(run.start / Ledger.DAY), 1) or {}
         for _, ev in ipairs(evs) do
             local ends = ev.at + (ev.len or 180) * 60
             if ev.id == evId and now >= ev.at - Loot.RUN_MARGIN and now < ends + Loot.RUN_MARGIN then
@@ -167,8 +168,12 @@ function Loot:Settle(index, to, award)
     local list = self:ToRoll()
     local it = list[index]
     if not it then return false end
+    -- The item leaves the list only once the ledger took it, so a refused write never loses it.
+    if not self:_write(it, to or ns:PlayerKey(), award or {}) then
+        ns:Print("Not recorded · " .. (it.link or ("item " .. it.item)))
+        return false
+    end
     table.remove(list, index)
-    self:_write(it, to or ns:PlayerKey(), award or {})
     ns:Fire("LOOT_UPDATED")
     return true
 end

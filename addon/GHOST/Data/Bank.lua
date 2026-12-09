@@ -137,6 +137,8 @@ local function onBank(d, sender)
     if not st or (d.src ~= "vault" and st.bankChar ~= sender) then return end
     local s = store()
     if not s or type(d.at) ~= "number" or (s.at and d.at <= s.at) or type(d.items) ~= "table" then return end
+    -- A look stamped ahead of now would hold its place against every real one after it.
+    if d.at > now() + 300 then return end
     local items = {}
     for id, n in pairs(d.items) do
         if type(id) == "number" and type(n) == "number" and n > 0 and n < 1e6 then items[id] = math.floor(n) end

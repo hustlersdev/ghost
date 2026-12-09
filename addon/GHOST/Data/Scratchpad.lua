@@ -174,10 +174,25 @@ local function send(note, channel, target)
     ns.Comm:Send("NOTE", Pad._clean(note), channel or "GUILD", target, "BULK")
 end
 
--- Save stamps the note and, when it is shared or pushed, sends it to the guild.
-function Pad:Save(note)
+-- Save stamps the note and, when it is shared or pushed, sends it to the guild two seconds after the last change,
+-- so a burst of strokes goes out once. Quiet saves wait for a later one, as the eraser does while dragging.
+local pending = {}
+function Pad:Save(note, quiet)
     note.at = now()
-    if mine()[note.id] and (note.share or note.team) then send(note) end
+    if quiet then
+        pending[note.id] = pending[note.id] or false
+        return
+    end
+    if mine()[note.id] and (note.share or note.team) then
+        if not pending[note.id] then
+            pending[note.id] = true
+            C_Timer.After(2, function()
+                pending[note.id] = nil
+                local n = mine()[note.id]
+                if n and (n.share or n.team) then send(n) end
+            end)
+        end
+    end
     ns:Fire("SCRATCH_CHANGED", note.id)
 end
 
@@ -254,8 +269,9 @@ function Pad:Undo(note)
     if last then self:Save(note) end
 end
 
--- Erase takes away every stroke and label within a radius of a point.
-function Pad:Erase(note, x, y, r)
+-- Erase takes away every stroke and label within a radius of a point. While dragging it saves quietly, and the
+-- drag's end saves once.
+function Pad:Erase(note, x, y, r, quiet)
     local changed = false
     for i = #note.strokes, 1, -1 do
         local p = note.strokes[i].p
@@ -276,7 +292,7 @@ function Pad:Erase(note, x, y, r)
     end
     if changed then
         note.undo = nil
-        self:Save(note)
+        self:Save(note, quiet)
     end
     return changed
 end

@@ -403,7 +403,9 @@ local function awayDialog(days)
             local covered = awayCovers(data, math.floor(ev.at / Ledger.DAY))
             local current = Ledger:AnswerFor(ev)
             if covered and current ~= "absent" and ev.at > Ledger:Now() then
-                add("answer", { ev = ev.id, m = me(), ans = "absent", why = data.note or "Away" })
+                -- An officers-only note stays off the answer, which every member's copy shows.
+                add("answer", { ev = ev.id, m = me(), ans = "absent",
+                    why = (not data.officers and data.note) or "Away" })
             end
         end
         UI:CloseDialog()

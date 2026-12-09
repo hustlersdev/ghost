@@ -378,6 +378,7 @@ local function onBoardUp()
     local d = drawing
     drawing = nil
     if d and d.p and current() then Pad():AddStroke(current(), color, d.p) end
+    if d and d.erased and current() then Pad():Save(current()) end
     refresh()
 end
 
@@ -386,7 +387,10 @@ local function onBoardUpdate()
     if not drawing then return end
     local x, y = cursorPoint()
     if drawing.erase then
-        Pad():Erase(current(), x, y, 25)
+        if Pad():Erase(current(), x, y, 25, true) then
+            drawing.erased = true
+            boardCanvas:Draw(current())
+        end
         return
     end
     local p = drawing.p

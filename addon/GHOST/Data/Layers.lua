@@ -10,7 +10,7 @@ local ADDON, ns = ...
 
 local Layers = ns:NewModule("Layers")
 
-Layers.SHARE_GAP = 10
+Layers.SHARE_GAP = 60
 Layers.SWAP_TIMEOUT = 90
 Layers.HOST_LIMIT = 6
 Layers.HOST_WINDOW = 600
@@ -44,6 +44,7 @@ Layers.Settings = settings
 
 local function share()
     if not (IsInGuild and IsInGuild()) or not Layers.mine then return end
+    if IsInInstance and IsInInstance() then return end
     local t = now()
     if Layers.sharedAt and t - Layers.sharedAt < Layers.SHARE_GAP and Layers.sharedLayer == Layers.mine then return end
     Layers.sharedAt, Layers.sharedLayer = t, Layers.mine
@@ -52,7 +53,7 @@ local function share()
 end
 
 local function saw(unit)
-    if not UnitGUID then return end
+    if not UnitGUID or (IsInInstance and IsInInstance()) then return end
     local layer = Layers._layerOf(UnitGUID(unit))
     if not layer or layer == Layers.mine then return end
     local was = Layers.mine

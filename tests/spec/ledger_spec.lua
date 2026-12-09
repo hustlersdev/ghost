@@ -479,6 +479,27 @@ describe("Ledger between clients", function()
 
     before_each(function() world = helpers.world() end)
 
+    it("replaces a relayed entry with its author's own and moves the sequence past the player's entries", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        local led = gm.ns:GuildData().ledger
+        assert.is_true(L:Store({ a = "Ann-Realm", s = 1, t = L:Now(), k = "away.remove", d = { id = "forged" } }))
+        assert.is_true(L:Store({ a = "Ann-Realm", s = 1, t = L:Now(), k = "away.remove", d = { id = "real" } }, true))
+        assert.are.equal("real", led.entries["Ann-Realm#1"].d.id)
+        assert.is_nil(led.entries["Ann-Realm#1"].prov)
+        L:Store({ a = "Gm-Realm", s = 40, t = L:Now(), k = "away.remove", d = { id = "old" } })
+        assert.are.equal(40, led.seq)
+    end)
+
+    it("refuses a deathroll game recorded by someone not in it", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_false(L:Add("dr.game", { id = "d1", kind = "duel", players = "Ann-Realm,Bob-Realm", pot = 100 }))
+        assert.is_true(L:Add("dr.game", { id = "d2", kind = "duel", players = "Ann-Realm,Gm-Realm", pot = 100 }))
+    end)
+
     local function login(name, opts)
         opts = opts or {}
         opts.name = name

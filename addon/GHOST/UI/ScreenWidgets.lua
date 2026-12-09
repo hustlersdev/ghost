@@ -78,11 +78,11 @@ local WIDGETS = {
     { key = "online", label = "Online", w = 180, lines = function()
         local names = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
-            if m.online then names[#names + 1] = m.key end
+            if m.online then names[#names + 1] = { key = m.key, name = UI.MemberName(m.key) } end
         end
-        table.sort(names, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+        table.sort(names, function(a, b) return a.name < b.name end)
         local out = { #names .. " online" }
-        for i = 1, math.min(8, #names) do out[#out + 1] = colored(names[i]) end
+        for i = 1, math.min(8, #names) do out[#out + 1] = colored(names[i].key) end
         if #names > 8 then out[#out + 1] = "|cff808080+" .. (#names - 8) .. " more|r" end
         return out
     end },
@@ -268,8 +268,17 @@ UI:AddSetting("widgets", "Recent loot", { kind = "choice", label = "Rows",
     end })
 
 local owner = {}
+local queued = false
+local function soon()
+    if queued then return end
+    queued = true
+    C_Timer.After(0.5, function()
+        queued = false
+        refreshAll()
+    end)
+end
 for _, msg in ipairs({ "LEDGER_UPDATED", "ROSTER_UPDATED", "LOOT_UPDATED", "BANK_UPDATED", "ROLL_CHANGED" }) do
-    ns.RegisterCallback(owner, msg, refreshAll)
+    ns.RegisterCallback(owner, msg, soon)
 end
 -- Widgets the player turned on come back at login, and the trade timers tick once a minute.
 ns:On("PLAYER_LOGIN", function()

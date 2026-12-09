@@ -507,9 +507,12 @@ end
 
 APPLY["run.start"] = function(state, e, isOfficer)
     local d = e.d
-    local teamId, at = eventInfo(state, d.ev)
+    local teamId, at, ev = eventInfo(state, d.ev)
     if not at or state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
     if e.t < at - Ledger.START_WINDOW then return false end
+    -- A cancelled event or night never starts, whatever an out-of-date copy thought.
+    local change = state.nights[d.ev]
+    if (ev and ev.cancelled) or (change and change.cancel) then return false end
     state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {} }
     logLine(state, e, teamId, "Night started")
     return true
@@ -648,6 +651,12 @@ end
 APPLY["dr.game"] = function(state, e)
     local d = e.d
     if state.deathroll[d.id] or (d.kind ~= "pot" and d.kind ~= "duel") then return false end
+    -- Only a player in the game may record it, so nobody can post debts between others.
+    local inGame = false
+    for name in tostring(d.players):gmatch("[^,]+") do
+        if name == e.a then inGame = true end
+    end
+    if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
         owe = d.owe, host = e.a, at = e.t, paid = {} }
     return true
@@ -1012,14 +1021,18 @@ function Ledger:Store(entry, direct)
     local id = Ledger._id(clean)
     local held = led.entries[id]
     if held then
+        -- The author's own copy of an entry replaces a relayed one, whose content may have been altered.
         if held.prov and direct then
-            held.prov = nil
+            led.entries[id] = clean
             self:Changed()
             return true
         end
         return false
     end
     if not direct then clean.prov = true end
+    -- An entry of the player's own coming back, after a lost saved file or from another computer, moves the
+    -- sequence past it so new entries never reuse its id.
+    if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) then led.seq = clean.s end
     led.entries[id] = clean
     self:Changed()
     return true
@@ -1270,9 +1283,13 @@ end
 
 -- NewId makes an id for a new team, event or away entry from the player's sequence and the server time, which
 -- no other copy can produce.
+-- NewId makes an id for a new team, item or note: the time, a count of ids made this session and a random part,
+-- so two made in one second, or by two players at once, differ.
+local idCount = 0
 function Ledger:NewId(prefix)
-    local led = store()
-    return (prefix or "x") .. string.format("%x%x", GetServerTime() % 0x1000000, ((led and led.seq) or 0) + 1)
+    idCount = idCount + 1
+    return (prefix or "x") .. string.format("%x%x%03x", GetServerTime() % 0x1000000, idCount % 0x1000,
+        math.random(0, 0xfff))
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -1282,7 +1299,29 @@ end
 function Ledger:OnInit()
     ns.Comm:Register("LEDGER", onEntries)
     ns.Comm:Register("LEDGER_SUM", onSummary)
-    ns.RegisterCallback(self, "ROSTER_UPDATED", function() self:Changed() end)
+    -- Only ranks and departures change what the ledger allows, so a roster update that moves neither (a zone,
+    -- a level, a report) keeps the replayed state.
+    local ranks = {}
+    ns.RegisterCallback(self, "ROSTER_UPDATED", function()
+        local g = ns:GuildData()
+        local changed = false
+        local seen = {}
+        for key, m in pairs(g and g.members or {}) do
+            local sig = (m.rankIndex or -1) .. (m.left and "x" or "")
+            seen[key] = true
+            if ranks[key] ~= sig then
+                ranks[key] = sig
+                changed = true
+            end
+        end
+        for key in pairs(ranks) do
+            if not seen[key] then
+                ranks[key] = nil
+                changed = true
+            end
+        end
+        if changed then self:Changed() end
+    end)
 end
 
 function Ledger:OnLogin()
