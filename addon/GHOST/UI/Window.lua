@@ -236,15 +236,20 @@ local function createTitleDrag()
 end
 
 local function createFooter()
-    local version = frame:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    version:SetPoint("BOTTOMLEFT", 14, 8)
+    -- The footer is the strip between the inset and the frame's bottom border, and both its items sit on its middle.
+    local footer = CreateFrame("Frame", nil, frame)
+    footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")
+    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 4)
+    frame.footer = footer
+    local version = footer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    version:SetPoint("LEFT", 10, 0)
     version:SetText("GHOST " .. tostring(ns.version))
     frame.version = version
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     close:SetSize(90, 22)
-    -- The button sits in the middle of the footer bar, level with the version text and clear of the resize grip.
-    close:SetPoint("RIGHT", frame, "BOTTOMRIGHT", -26, 14)
+    -- The button sits on the footer's middle, level with the version text and clear of the resize grip.
+    close:SetPoint("RIGHT", footer, "RIGHT", -26, 0)
     close:SetText(CLOSE or "Close")
     close:SetScript("OnClick", function() frame:Hide() end)
 end
