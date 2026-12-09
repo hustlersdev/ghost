@@ -460,7 +460,8 @@ local function panelLine(i)
     line.no:SetPoint("RIGHT", -2, 0)
     local hl = line:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.05)
+    hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    hl:SetBlendMode("ADD")
     panelLines[i] = line
     return line
 end

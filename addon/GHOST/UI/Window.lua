@@ -241,10 +241,35 @@ local function createFooter()
     footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")
     footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 4)
     frame.footer = footer
+    -- The footer reads the sync status beside a bauble, green while nothing waits to go out and amber while
+    -- messages are held or queued, then the clock guild times are on, then the version.
+    local bauble = footer:CreateTexture(nil, "ARTWORK")
+    bauble:SetSize(12, 12)
+    bauble:SetPoint("LEFT", 10, 0)
+    bauble:SetTexture("Interface\\COMMON\\Indicator-Gray")
     local version = footer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    version:SetPoint("LEFT", 10, 0)
-    version:SetText("GHOST " .. tostring(ns.version))
+    version:SetPoint("LEFT", bauble, "RIGHT", 4, 0)
     frame.version = version
+    local function showStatus()
+        local comm = ns.Comm
+        local held = comm and comm.IsHeld and comm:IsHeld()
+        local waiting = comm and comm.QueueSize and comm:QueueSize() or 0
+        if held or waiting > 0 then
+            bauble:SetVertexColor(1, 0.7, 0.1)
+        else
+            bauble:SetVertexColor(0.2, 0.9, 0.2)
+        end
+        local status = held and "Sync held" or (waiting > 0 and ("Sending " .. waiting) or "Synced")
+        version:SetText(status .. " · Server time · GHOST " .. tostring(ns.version))
+    end
+    local since = 0
+    footer:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if since < 1 then return end
+        since = 0
+        showStatus()
+    end)
+    showStatus()
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     close:SetSize(90, 22)

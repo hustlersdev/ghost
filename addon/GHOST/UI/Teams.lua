@@ -1034,6 +1034,21 @@ local function build(container)
     for _, col in ipairs(MEMBER_COLUMNS) do
         local fs = UI:Text(head, "GameFontNormalSmall", col.label)
         placeMemberColumn(fs, head, col)
+        if col.key == "status" then
+            -- Hovering Status explains the light's colours and the three standings.
+            local tip = CreateFrame("Frame", nil, head)
+            tip:SetAllPoints(fs)
+            tip:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine("Status")
+                GameTooltip:AddLine("Light · green seen in 3 days · yellow 3 to 14 days · red longer", 1, 1, 1)
+                GameTooltip:AddLine("Active · core spot · going by default", 1, 1, 1)
+                GameTooltip:AddLine("Reserve · fills open spots", 1, 1, 1)
+                GameTooltip:AddLine("Bench · held out by team leadership", 1, 1, 1)
+                GameTooltip:Show()
+            end)
+            tip:SetScript("OnLeave", GameTooltip_Hide)
+        end
     end
     local headRule = head:CreateTexture(nil, "BORDER")
     headRule:SetPoint("BOTTOMLEFT")
