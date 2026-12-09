@@ -391,26 +391,64 @@ end
 local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" },
     { 5, "Legendary only" } }
 
+-- What each rule means, shown under the choices so nobody has to guess from a name.
+local RULE_TEXT = {
+    msos = "Main spec rolls first · off spec rolls after",
+}
+local RULE_SHORT = { msos = "MS > OS" }
+
+-- The loot rule window follows the design's Loot rules panel: the rule, +1 per win and what is recorded, each on
+-- its own row, then a box that says in plain words how the picked rule hands out loot, and what is in use now.
 local function ruleDialog()
     local WIDTH = 400
-    local dlg = UI:Dialog("Loot rule · Guild", WIDTH, 220)
-    local form = UI:Panel(dlg.body, "Guild loot", WIDTH - 28)
+    local dlg = UI:Dialog("Loot rules · Guild", WIDTH, 260)
+    local form = UI:Panel(dlg.body, "Guild rule", WIDTH - 28)
     form:SetPoint("TOPLEFT")
     local st = Ledger():State().lootRule
     local rule, plusOne, quality = st.rule, st.plusOne == "on", st.quality
-    local rulePick = UI:Dropdown(nil, 180, function() return { { "msos", "Main spec over off spec" } } end,
-        function(v) rule = v end)
+    local explain
+    local rulePick = UI:Dropdown(nil, 190, function() return { { "msos", "Main spec over off spec" } } end,
+        function(v)
+            rule = v
+            explain()
+        end)
     rulePick:SetValue(rule)
     form:AddRow("Rule", rulePick, "Soft reserve and DKP to follow")
     local plus = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     plus:SetSize(24, 24)
     plus:SetChecked(plusOne)
-    plus:SetScript("OnClick", function(self) plusOne = self:GetChecked() and true or false end)
-    form:AddRow("+1", plus, "Each main spec win counts against the next roll · teams may choose their own")
-    local qPick = UI:Dropdown(nil, 180, function() return QUALITY_CHOICES end, function(v) quality = v end)
+    plus:SetScript("OnClick", function(self)
+        plusOne = self:GetChecked() and true or false
+        explain()
+    end)
+    form:AddRow("+1 per win", plus, "Each main spec win adds 1 · fewest wins roll first · off spec never counts")
+    local qPick = UI:Dropdown(nil, 190, function() return QUALITY_CHOICES end, function(v) quality = v end)
     qPick:SetValue(quality)
-    form:AddRow("Record", qPick, "Lowest quality kept in loot history")
-    dlg:SetHeight(34 + form:GetHeight() + 56)
+    form:AddRow("Record loot", qPick, "Lowest quality kept in loot history")
+
+    -- The box under the rows reads the picked rule back in plain words.
+    local box = CreateFrame("Frame", nil, dlg.body)
+    box:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -8)
+    box:SetPoint("RIGHT", form, "RIGHT")
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.3)
+    local text = UI:Text(box, "GameFontHighlight")
+    text:SetPoint("TOPLEFT", 10, -8)
+    text:SetPoint("RIGHT", -10, 0)
+    text:SetSpacing(4)
+    local inUse = UI:Text(dlg.body, "GameFontDisableSmall", "In use · " .. (RULE_SHORT[st.rule] or "MS > OS") ..
+        (st.plusOne == "on" and " · +1" or "") .. " · teams may set their own")
+    inUse:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -8)
+    explain = function()
+        local lines = { RULE_TEXT[rule] or RULE_TEXT.msos }
+        lines[#lines + 1] = plusOne and "+1 on · each main spec win counts against the next roll"
+            or "+1 off · every roll counts the same"
+        text:SetText(table.concat(lines, "\n"))
+        box:SetHeight(16 + 2 * 18)
+        dlg:SetHeight(34 + form:GetHeight() + 8 + box:GetHeight() + 26 + 46)
+    end
+    explain()
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
         if Ledger():Add("loot.rule", { rule = rule, plusOne = plusOne and "on" or "off", quality = quality }) then

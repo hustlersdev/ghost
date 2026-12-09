@@ -110,6 +110,23 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens the loot rules and reads the rule back in plain words", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("loot")
+        local opened
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.GetText and f:GetText() == "Loot rule" and f.scripts and f.scripts.OnClick then
+                f.scripts.OnClick(f, "LeftButton")
+                opened = true
+                break
+            end
+        end
+        assert.is_true(opened)
+        assert.is_true(c.env.GHOSTDialog:GetHeight() > 100)
+        assert.are.same({}, c.errors)
+    end)
+
     it("opens Recommend Invite and grows it for the professions", function()
         local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("overview")
