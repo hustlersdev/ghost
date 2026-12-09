@@ -270,7 +270,11 @@ refresh = function()
     -- The message section is as tall as its text, and the information takes the rest of the column.
     local motdHeight = math.max(24, math.min(120, (page.motd.box:GetNumLines() or 1) * 14 + 12))
     page.motd.box:SetHeight(motdHeight)
-    stack(page.left, { page.motd, page.info }, { [page.motd] = motdHeight })
+    page.recruit.text:SetText(UI.RecruitingText())
+    page.recruit.edit:SetShown(ns.Ledger:IsOfficerKey(ns:PlayerKey()))
+    local recruitHeight = math.max(20, (page.recruit.text:GetStringHeight() or 14) + 8)
+    stack(page.left, { page.motd, page.info, page.recruit },
+        { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
     stack(page.right, { page.coming, page.activity }, {})
 
     local coming = page.filter(comingRows())
@@ -335,6 +339,16 @@ local function build(container)
     page.info.scroll.empty:Hide()
     page.info.empty = UI:Text(page.info.body, "GameFontDisable")
     page.info.empty:SetPoint("TOPLEFT", 6, -4)
+
+    -- The recruiting status every member reads, with Edit for officers.
+    page.recruit = section(page.left, "Recruiting", "overview.recruit")
+    page.recruit.text = UI:Text(page.recruit.body, "GameFontHighlight")
+    page.recruit.text:SetPoint("TOPLEFT", 6, -2)
+    page.recruit.text:SetPoint("RIGHT", -70, 0)
+    page.recruit.text:SetJustifyH("LEFT")
+    page.recruit.text:SetSpacing(3)
+    page.recruit.edit = UI:Button(page.recruit.body, "Edit", 60, function() UI:ShowOfficersTab("recruit") end)
+    page.recruit.edit:SetPoint("TOPRIGHT", -2, 0)
 
     page.coming = section(page.right, "Coming up", "overview.coming")
     scrollSection(page.coming)

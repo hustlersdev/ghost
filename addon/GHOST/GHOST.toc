@@ -45,6 +45,7 @@ UI\Setup.lua
 UI\Bank.lua
 UI\Layers.lua
 UI\Officers.lua
+UI\Recruiting.lua
 UI\Floaters.lua
 UI\ScreenWidgets.lua
 UI\Scratchpad.lua

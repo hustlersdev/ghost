@@ -1,8 +1,8 @@
 -- The Officers page is the officers' own. It opens on a dashboard of everything waiting on officers, each line
 -- with its count and a click to where it is handled, beside the latest membership changes and guild log lines.
 -- Its other tabs hold the guild log, which joins every team's log with the guild's own lines, and the membership
--- record of joins and departures. Trials, the recruitment message, recommended recruits and the Looking for guild
--- list come with recruitment, build step 8, and hold their places until then.
+-- record of joins and departures, the recruiting status and the recruits members have recommended. Trials and the
+-- Looking for guild list hold their places until their own build steps.
 
 local ADDON, ns = ...
 local UI = ns.UI
@@ -101,7 +101,8 @@ local function waiting()
         { text = "Bank requests approved · not filled", value = tostring(bankApproved), click = go("bank") },
         { text = "Craft requests open", value = tostring(crafts), click = go("crafting") },
         { text = "|cff808080Trials due for review|r", value = "–" },
-        { text = "|cff808080Recommended recruits|r", value = "–" },
+        { text = "Recommended recruits", value = tostring(UI.WaitingRecommendations()),
+            click = function() UI:ShowOfficersTab("recommended") end },
         { text = "|cff808080Changes waiting for Discord|r", value = "–" },
     }
 end
@@ -259,8 +260,16 @@ local function build(container)
     members.list:SetPoint("BOTTOMRIGHT", -24, 0)
 
     views.trials = placeholder(body, "Trials", "Comes with recruitment")
-    views.recruit = placeholder(body, "Recruitment message", "Comes with recruitment")
-    views.recommended = placeholder(body, "Recommended", "Comes with recruitment")
+    views.recruit = UI.BuildRecruitEditor(body)
+    local rec = CreateFrame("Frame", nil, body)
+    rec:SetAllPoints()
+    local recBar = UI:SectionBar(rec, "Recommended")
+    recBar:SetPoint("TOPLEFT")
+    recBar:SetPoint("TOPRIGHT")
+    rec.list = lineList(rec)
+    rec.list:SetPoint("TOPLEFT", recBar, "BOTTOMLEFT", 0, -2)
+    rec.list:SetPoint("BOTTOMRIGHT", -24, 0)
+    views.recommended = rec
     views.lfg = placeholder(body, "Looking for guild", "Comes with recruitment")
 
     page:HookScript("OnShow", refresh)
@@ -298,6 +307,8 @@ refresh = function()
         views.log.list:Fill(logLines(), "Nothing yet")
     elseif tab == "members" then
         views.members.list:Fill(memberLines(memberKind), "Nothing yet")
+    elseif tab == "recommended" then
+        views.recommended.list:Fill(UI.RecommendLines(query), "No recommendations")
     end
 end
 

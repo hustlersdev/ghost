@@ -128,6 +128,25 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("recruiting", function()
+        it("lets officers set the status and any member recommend, officers deciding", function()
+            local list = {
+                entry("Ann-Realm", 10, "recruit.set", { on = true, open = true }),
+                entry("Off-Realm", 11, "recruit.set", { on = true, open = false, needs = "2:healer:PRIEST:Holy" }),
+                entry("Ann-Realm", 12, "rec", { id = "r1", op = "add", name = "Bo Lee", class = "MAGE", lvl = 60 }),
+                entry("Ann-Realm", 13, "rec", { id = "r2", op = "add", name = "Single", class = "MAGE", lvl = 60 }),
+                entry("Ann-Realm", 14, "rec", { id = "r1", op = "invite" }),
+                entry("Off-Realm", 15, "rec", { id = "r1", op = "invite" }),
+                entry("Off-Realm", 16, "rec", { id = "r1", op = "decline" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_false(s.recruiting.open)
+            assert.are.equal("Off-Realm", s.recruiting.by)
+            assert.are.equal("invited", s.recs.r1.st)
+            assert.is_nil(s.recs.r2)
+        end)
+    end)
+
     describe("nights and answers", function()
         local day, tuesday
 

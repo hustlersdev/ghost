@@ -200,6 +200,11 @@ local FIELDS = {
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
+    ["recruit.set"] = { on = { "bool" }, open = { "bool" }, needs = { str, 400 }, nights = { str, 120 },
+        pub = { "bool" } },
+    ["rec"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 48 }, class = { str, 12 },
+        spec = { str, 16 }, lvl = { int, 1, 60 }, raid = { "bool" }, pvp = { "bool" }, craft = { "bool" },
+        p1 = { str, 16 }, p2 = { str, 16 } },
     ["night.set"] = { ev = { str, 64, req = true }, op = { str, 8, req = true }, m = { "key", req = true } },
     ["fill"] = { ev = { str, 64, req = true }, op = { str, 8, req = true }, m = { "key", req = true },
         note = { str, 120 } },
@@ -266,7 +271,7 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
-        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {} }
+        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil }
 end
 
 local function teamRole(state, teamId, key)
@@ -665,6 +670,36 @@ APPLY["dr.game"] = function(state, e)
     if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
         owe = d.owe, host = e.a, at = e.t, paid = {} }
+    return true
+end
+
+-- Officers set the guild's recruiting status, which every member reads on the Overview.
+APPLY["recruit.set"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) then return false end
+    local d = e.d
+    state.recruiting = { on = d.on or false, open = d.open or false, needs = d.needs, nights = d.nights,
+        pub = d.pub or false, at = e.t, by = e.a }
+    logLine(state, e, nil, d.on and "Recruiting updated" or "Recruiting off")
+    return true
+end
+
+-- Any member recommends someone for the guild, and an officer invites or declines them.
+APPLY["rec"] = function(state, e, isOfficer)
+    local d = e.d
+    local r = state.recs[d.id]
+    if d.op == "add" then
+        if r or not d.name or not d.name:find("%S+%s+%S+") then return false end
+        state.recs[d.id] = { name = d.name, class = d.class, spec = d.spec, lvl = d.lvl, raid = d.raid, pvp = d.pvp,
+            craft = d.craft, p1 = d.p1, p2 = d.p2, by = e.a, at = e.t, st = "waiting" }
+        logLine(state, e, nil, "Recommended " .. d.name)
+    elseif d.op == "invite" or d.op == "decline" then
+        if not r or r.st ~= "waiting" or not isOfficer(e.a) then return false end
+        r.st = d.op == "invite" and "invited" or "declined"
+        r.officer = e.a
+        logLine(state, e, nil, (d.op == "invite" and "Invited " or "Declined ") .. r.name)
+    else
+        return false
+    end
     return true
 end
 

@@ -868,6 +868,7 @@ local function build(container, toolbar)
         if ns.char then ns.char.hideOfficerNotes = self:GetChecked() and true or nil end
         refresh()
     end)
+    UI.AddRecommendButton(toolbar, hideNotes)
     page:HookScript("OnShow", function()
         hideNotes:SetShown(ns.Roster and ns.Roster.IsOfficer and ns.Roster:IsOfficer() or false)
     end)
