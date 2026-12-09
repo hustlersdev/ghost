@@ -274,74 +274,127 @@ local function myNightsBetween(fromDays, toDays)
     return out
 end
 
+-- Mark away is a form of labelled rows like the Absent form: the stretch as two date pickers, a note, who reads
+-- the note, and a Repeating tick that opens the weekday and interval rows only when it is wanted. Marking away
+-- always posts Absent for the player's own raid nights it covers, since that is what being away means.
+local function dayLabel(d)
+    local _, m, day = Ledger._civil(d)
+    return UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. day .. " " .. UI.MONTHS[m]:sub(1, 3)
+end
+
+local function checkBox(checked, onClick)
+    local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+    cb:SetSize(24, 24)
+    cb:SetChecked(checked)
+    if onClick then cb:SetScript("OnClick", onClick) end
+    return cb
+end
+
 local function awayDialog(days)
-    local dlg = UI:Dialog("Mark away", 380, 320)
-    local body = dlg.body
-    local from = UI:EditBox(body, "From", 90)
-    from:SetPoint("TOPLEFT", 6, -18)
-    from:SetText(dateText(days))
-    local to = UI:EditBox(body, "To", 90)
-    to:SetPoint("LEFT", from, "RIGHT", 16, 0)
-    to:SetText(dateText(days))
-    local note = UI:EditBox(body, "Note", 320)
-    note:SetPoint("TOPLEFT", from, "BOTTOMLEFT", 0, -24)
+    local WIDTH = 420
+    local dlg = UI:Dialog("Mark away", WIDTH, 260)
+    local first = math.max(days, todayDays())
+    local fromValue, toValue = first, first
+    local form = UI:Panel(dlg.body, "Away", WIDTH - 28)
+    form:SetPoint("TOPLEFT")
+
+    local toPick
+    local fromPick = UI:Dropdown(nil, 150, function()
+        local out = {}
+        for d = todayDays(), todayDays() + 90 do out[#out + 1] = { d, dayLabel(d) } end
+        return out
+    end, function(v)
+        fromValue = v
+        if toValue < v then
+            toValue = v
+            toPick:SetValue(v)
+        end
+    end)
+    fromPick:SetValue(fromValue)
+    toPick = UI:Dropdown(nil, 150, function()
+        local out = {}
+        for d = fromValue, fromValue + Ledger.MAX_AWAY_DAYS do
+            local label = d == fromValue and "Same day" or (dayLabel(d) .. " · " .. (d - fromValue + 1) .. " days")
+            out[#out + 1] = { d, label }
+        end
+        return out
+    end, function(v) toValue = v end)
+    toPick:SetValue(toValue)
+
+    local note = UI:EditBox(nil, nil, 250)
     note:SetMaxLetters(120)
+    local officersOnly = checkBox(false)
 
-    local officersOnly = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
-    officersOnly:SetPoint("TOPLEFT", note, "BOTTOMLEFT", -8, -6)
-    local officersText = UI:Text(body, "GameFontHighlightSmall", "Note for officers only")
-    officersText:SetPoint("LEFT", officersOnly, "RIGHT", 2, 0)
-
-    -- The repeat picks weekdays. With none picked the whole stretch counts.
-    local picked, dayButtons = {}, {}
-    local repeatText = UI:Text(body, "GameFontNormalSmall", "Repeat on · none for every day")
-    repeatText:SetPoint("TOPLEFT", officersOnly, "BOTTOMLEFT", 8, -6)
+    -- The weekday buttons light gold when picked, like the answer row.
+    local picked = {}
+    local week = CreateFrame("Frame")
+    week:SetSize(7 * 34, 22)
     for i, label in ipairs(UI.WEEKDAYS_SHORT) do
-        local b = UI:Button(body, label, 44)
-        b:SetPoint("TOPLEFT", repeatText, "BOTTOMLEFT", (i - 1) * 46 - 4, -4)
-        b:SetScript("OnClick", function(self)
+        local b = UI:Button(week, label:sub(1, 2), 32)
+        b:SetHeight(20)
+        b:SetPoint("LEFT", (i - 1) * 34, 0)
+        local function show()
+            local fs = b:GetFontString()
+            if picked[i] then b:LockHighlight() else b:UnlockHighlight() end
+            if fs then
+                if picked[i] then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.6, 0.6, 0.6) end
+            end
+        end
+        b:SetScript("OnClick", function()
             picked[i] = not picked[i] or nil
-            self:SetAlpha(picked[i] and 1 or 0.55)
+            show()
         end)
-        b:SetAlpha(0.55)
-        dayButtons[i] = b
+        show()
     end
     local every = 1
-    local everyButton = UI:Button(body, "Every week", 120)
-    everyButton:SetPoint("TOPLEFT", dayButtons[1], "BOTTOMLEFT", 0, -6)
-    everyButton:SetScript("OnClick", function(self)
-        every = every == 1 and 2 or 1
-        self:SetText(every == 1 and "Every week" or "Every other week")
+    local everyPick = UI:Dropdown(nil, 160, function()
+        return { { 1, "Every week" }, { 2, "Every other week" } }
+    end, function(v) every = v end)
+    everyPick:SetValue(every)
+
+    local repeating = false
+    local layout
+    local repeatBox = checkBox(false, function(self)
+        repeating = self:GetChecked() and true or false
+        layout()
     end)
 
-    local post = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
-    post:SetPoint("TOPLEFT", everyButton, "BOTTOMLEFT", -4, -6)
-    post:SetChecked(true)
-    local postText = UI:Text(body, "GameFontHighlightSmall", "Post Absent for own raid nights")
-    postText:SetPoint("LEFT", post, "RIGHT", 2, 0)
+    layout = function()
+        form:Reset()
+        form:AddRow("From", fromPick)
+        form:AddRow("To", toPick, "Three months at most")
+        form:AddRow("Note", note, "Also the reason on the Absent posts")
+        form:AddRow("Officers only", officersOnly, "Only officers read the note")
+        form:AddRow("Repeating", repeatBox, "Only some weekdays in the stretch")
+        if repeating then
+            form:AddRow("On", week)
+            form:AddRow("Every", everyPick)
+        end
+        dlg:SetHeight(34 + form:GetHeight() + 56)
+    end
+    layout()
 
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
-        local f, t = parseDate(from:GetText(), view.year), parseDate(to:GetText(), view.year)
-        if not f or not t or t < f then return UI:DialogError(dlg, "Dates unreadable") end
-        if t - f > Ledger.MAX_AWAY_DAYS then return UI:DialogError(dlg, "Three months at most") end
+        local f, t = fromValue, toValue
         local wds = {}
-        for i = 1, 7 do
-            if picked[i] then wds[#wds + 1] = i end
+        if repeating then
+            for i = 1, 7 do
+                if picked[i] then wds[#wds + 1] = i end
+            end
+            if #wds == 0 then return UI:DialogError(dlg, "Pick a day") end
         end
+        local text = strtrim(note:GetText() or "")
         local data = { id = Ledger:NewId("a"), from = f * Ledger.DAY, to = t * Ledger.DAY + Ledger.DAY - 1,
-            note = strtrim(note:GetText() or "") ~= "" and strtrim(note:GetText()) or nil,
-            officers = officersOnly:GetChecked() or nil, days = #wds > 0 and wds or nil,
-            every = #wds > 0 and every or nil, post = post:GetChecked() or nil }
+            note = text ~= "" and text or nil, officers = officersOnly:GetChecked() or nil,
+            days = #wds > 0 and wds or nil, every = #wds > 0 and every or nil, post = true }
         if not add("away.set", data) then return UI:DialogError(dlg, "Not saved") end
-        -- The tick posts Absent for each of the player's raid nights the stretch covers, with the note as reason.
-        if data.post then
-            for _, ev in ipairs(myNightsBetween(f, t)) do
-                local covered = awayCovers(data, math.floor(ev.at / Ledger.DAY))
-                local current = Ledger:AnswerFor(ev)
-                if covered and current ~= "absent" and ev.at > Ledger:Now() then
-                    add("answer", { ev = ev.id, m = me(), ans = "absent", why = data.note or "Away" })
-                end
+        -- Absent goes up for each of the player's raid nights the stretch covers, with the note as the reason.
+        for _, ev in ipairs(myNightsBetween(f, t)) do
+            local covered = awayCovers(data, math.floor(ev.at / Ledger.DAY))
+            local current = Ledger:AnswerFor(ev)
+            if covered and current ~= "absent" and ev.at > Ledger:Now() then
+                add("answer", { ev = ev.id, m = me(), ans = "absent", why = data.note or "Away" })
             end
         end
         UI:CloseDialog()
