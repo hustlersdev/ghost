@@ -8,7 +8,7 @@ local UI = ns:NewModule("UI")
 
 local ICON = "Interface\\AddOns\\GHOST\\Media\\GHOST"
 local MIN_W, MIN_H = 1000, 560
-local DEFAULT_W, DEFAULT_H = 1060, 600
+local DEFAULT_W, DEFAULT_H = 1080, 700
 
 local pages, order = {}, {}
 local frame, current
@@ -179,7 +179,7 @@ end
 
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    local title = guild and ("GuildHub: " .. guild) or "GuildHub"
+    local title = guild and (guild .. ": Ghost Tools") or "Ghost Tools"
     if frame.SetTitle then
         frame:SetTitle(title)
     elseif frame.TitleText then

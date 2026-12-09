@@ -9,7 +9,7 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local LIST_WIDTH = 120
+local LIST_WIDTH = 132
 local PANEL_WIDTH = 300
 local GAP = 10
 
@@ -676,7 +676,6 @@ function UI:ShowSettings(key)
     local cat = category(key or selected)
     if not cat or (cat.show and not cat.show()) then cat = cats[1] end
     selected = cat.key
-    if page.heading then page.heading:SetText("Settings · " .. cat.label) end
     for k, holder in pairs(built) do
         if k ~= cat.key then holder:Hide() end
     end
@@ -718,10 +717,15 @@ end
 
 function UI.BuildSettings(container, toolbar)
     page = container
-    -- The toolbar strip names the open category, where other pages keep their search box.
+    -- The toolbar strip names the page and whose settings these are, with the setup steps again on the right.
     if toolbar then
-        page.heading = UI:Text(toolbar, "GameFontNormalLarge")
+        page.heading = UI:Text(toolbar, "GameFontNormalLarge", "Settings")
         page.heading:SetPoint("LEFT", 10, 0)
+        UI.Accent(page.heading)
+        page.who = UI:Text(toolbar, "GameFontDisable", (UnitName("player") or "") .. " · this character")
+        page.who:SetPoint("LEFT", page.heading, "RIGHT", 8, -1)
+        page.setup = UI:Button(toolbar, "Setup again", 100, function() UI:RunSetup() end)
+        page.setup:SetPoint("RIGHT", -4, 0)
     end
     local left = CreateFrame("Frame", nil, page)
     left:SetPoint("TOPLEFT", 4, -4)

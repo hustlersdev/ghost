@@ -270,7 +270,5 @@ hooksecurefunc(UI, "ShowPage", function()
     C_Timer.After(0.5, run)
 end)
 
-UI:AddSetting("general", "Setup", { kind = "button", label = "Setup", text = "Run again", tip = "First-launch setup",
-    run = function() UI:RunSetup() end })
 UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again",
     tip = "Guild Master · officer ranks · rules · Discord", run = function() UI:RunGuildSetup() end })
