@@ -526,6 +526,10 @@ local function build(container)
     reqScroll:SetPoint("BOTTOMRIGHT", topBar, "TOPRIGHT", -24, 8)
     reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
+    reqBar:SetPoint("TOPLEFT", 15, 0)
+    topBar:SetPoint("BOTTOMLEFT", 15, 96)
+    UI:FoldColumn(side, { key = "crafting.requests", label = "Requests", width = REQUESTS_WIDTH, side = "right",
+        hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
 
     -- The recipe table fills the rest.
     local head = CreateFrame("Frame", nil, page)

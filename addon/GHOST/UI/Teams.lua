@@ -1345,45 +1345,13 @@ local function build(container)
     list.newTeam = UI:Button(listFrame, "New team", LIST_WIDTH - 24, newTeamDialog)
     list.newTeam:SetPoint("BOTTOM", 0, 10)
 
-    -- The team list folds into a thin strip on its inner edge, which then spells out the list's name down its
-    -- length. The fold is kept per character.
-    local strip = CreateFrame("Button", nil, listFrame)
-    strip:SetPoint("TOPRIGHT", -1, 0)
-    strip:SetPoint("BOTTOMRIGHT", -1, 0)
-    strip:SetWidth(14)
-    local stripBg = strip:CreateTexture(nil, "BACKGROUND")
-    stripBg:SetAllPoints()
-    stripBg:SetColorTexture(0, 0, 0, 0.35)
-    local stripHl = strip:CreateTexture(nil, "HIGHLIGHT")
-    stripHl:SetAllPoints()
-    stripHl:SetColorTexture(1, 1, 1, 0.06)
-    local arrow = strip:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(12, 12)
-    arrow:SetPoint("CENTER")
-    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-    local spelled = UI:Text(strip, "GameFontNormalSmall", "T\ne\na\nm\ns")
-    spelled:SetPoint("TOP", 0, -30)
-    local function applyFold()
-        ns.char = ns.char or {}
-        ns.char.folds = ns.char.folds or {}
-        local folded = ns.char.folds["teams.list"] == true
-        listFrame:SetWidth(folded and 16 or LIST_WIDTH)
-        listBar:SetShown(not folded)
-        list:SetShown(not folded)
-        list.newTeam:SetAlpha(folded and 0 or 1)
-        list.newTeam:EnableMouse(not folded)
-        spelled:SetShown(folded)
-        -- The arrow points the way the column will move: left to fold it, right to open it.
-        if folded then arrow:SetTexCoord(0, 1, 0, 1) else arrow:SetTexCoord(1, 0, 0, 1) end
-        listBar:SetPoint("TOPRIGHT", -15, 0)
-        list:SetPoint("BOTTOMRIGHT", -15, 40)
-    end
-    strip:SetScript("OnClick", function()
-        ns.char.folds = ns.char.folds or {}
-        ns.char.folds["teams.list"] = not ns.char.folds["teams.list"] or nil
-        applyFold()
-    end)
-    applyFold()
+    -- The team list folds into a thin strip on its inner edge and resizes from the grip beside it.
+    listBar:SetPoint("TOPRIGHT", -15, 0)
+    list:SetPoint("BOTTOMRIGHT", -15, 40)
+    list.newTeam:SetPoint("LEFT", 6, 0)
+    list.newTeam:SetPoint("RIGHT", -20, 0)
+    UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
+        min = 150, max = 360, hide = { listBar, list, list.newTeam } })
 
     page.none = UI:Text(page, "GameFontDisableLarge", "No team picked")
     page.none:SetPoint("CENTER", LIST_WIDTH / 2, 0)

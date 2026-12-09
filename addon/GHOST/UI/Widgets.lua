@@ -489,3 +489,127 @@ function UI.RoleOf(key)
     local roles = ns.Ledger and ns.Ledger:State().roles
     return roles and roles[key] or nil
 end
+
+------------------------------------------------------------------------------------------------------------
+-- Folding and resizing side columns
+------------------------------------------------------------------------------------------------------------
+
+-- A column beside a page's main content folds into a thin strip on its inner edge, which then spells out the
+-- column's name down its length. A resizable column also has a grip line just past the strip: dragging it sets the
+-- width and double-clicking it puts the width back. Folds and widths are kept per character, and Restore under
+-- Appearance, Layout puts every column back.
+local columns = {}
+
+local function store(name)
+    ns.char = ns.char or {}
+    ns.char[name] = ns.char[name] or {}
+    return ns.char[name]
+end
+
+-- FoldColumn takes { key, label, width, side = "left" or "right", hide = { frames }, min, max, resizable,
+-- onChange(width, folded) } and returns the column's control with Apply.
+function UI:FoldColumn(column, o)
+    local inner = o.side == "right" and "LEFT" or "RIGHT"
+    local strip = CreateFrame("Button", nil, column)
+    strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    strip:SetWidth(14)
+    local bg = strip:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.35)
+    local hl = strip:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    local arrow = strip:CreateTexture(nil, "ARTWORK")
+    arrow:SetSize(12, 12)
+    arrow:SetPoint("CENTER")
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    local spelled = UI:Text(strip, "GameFontNormalSmall", (o.label or ""):gsub("(.)", "%1\n"):sub(1, -2))
+    spelled:SetPoint("TOP", 0, -30)
+
+    local c = { column = column, o = o, strip = strip }
+    function c:Width()
+        return store("sizes")[o.key] or o.width
+    end
+    function c:Apply()
+        local folded = store("folds")[o.key] == true
+        local width = folded and 16 or self:Width()
+        column:SetWidth(width)
+        for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
+        spelled:SetShown(folded)
+        -- The arrow points the way the column will move.
+        local outward = (inner == "RIGHT") == folded
+        if outward then arrow:SetTexCoord(0, 1, 0, 1) else arrow:SetTexCoord(1, 0, 0, 1) end
+        if self.grip then self.grip:SetShown(not folded) end
+        if o.onChange then o.onChange(width, folded) end
+    end
+    strip:SetScript("OnClick", function()
+        local folds = store("folds")
+        folds[o.key] = not folds[o.key] or nil
+        c:Apply()
+    end)
+    strip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_" .. inner)
+        GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
+        GameTooltip:Show()
+    end)
+    strip:SetScript("OnLeave", GameTooltip_Hide)
+
+    if o.resizable then
+        local grip = CreateFrame("Frame", nil, column)
+        grip:SetPoint("TOP" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "TOP" .. inner, 0, 0)
+        grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
+        grip:SetWidth(6)
+        grip:EnableMouse(true)
+        local line = grip:CreateTexture(nil, "OVERLAY")
+        line:SetPoint("TOP")
+        line:SetPoint("BOTTOM")
+        line:SetWidth(2)
+        line:SetColorTexture(1, 0.82, 0, 0)
+        local lastClick = 0
+        grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
+        grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+        grip:SetScript("OnMouseDown", function()
+            local now = GetTime and GetTime() or 0
+            if now - lastClick < 0.35 then
+                store("sizes")[o.key] = nil
+                c:Apply()
+                lastClick = 0
+                return
+            end
+            lastClick = now
+            local scale = column:GetEffectiveScale()
+            local startX = GetCursorPosition() / scale
+            local startW = c:Width()
+            grip.dragging = true
+            grip:SetScript("OnUpdate", function()
+                local x = GetCursorPosition() / scale
+                local delta = inner == "RIGHT" and (x - startX) or (startX - x)
+                local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
+                store("sizes")[o.key] = w
+                column:SetWidth(w)
+                if o.onChange then o.onChange(w, false) end
+            end)
+        end)
+        grip:SetScript("OnMouseUp", function()
+            grip.dragging = false
+            grip:SetScript("OnUpdate", nil)
+            line:SetColorTexture(1, 0.82, 0, 0)
+            c:Apply()
+        end)
+        c.grip = grip
+    end
+    columns[#columns + 1] = c
+    c:Apply()
+    return c
+end
+
+-- RestoreColumns opens every folded column and puts every width back.
+function UI:RestoreColumns()
+    store("sizes")
+    ns.char.sizes = nil
+    for _, c in ipairs(columns) do
+        store("folds")[c.o.key] = nil
+        c:Apply()
+    end
+end

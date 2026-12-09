@@ -169,6 +169,8 @@ UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded section
         char().folds = nil
         applyLook()
     end })
+UI:AddSetting("appearance", "Layout", { kind = "button", label = "Columns", tip = "Open every column · first widths",
+    text = "Restore", run = function() UI:RestoreColumns() end })
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Appearance",
     tip = "Every option above back to default",
     text = "Reset", run = function()
@@ -474,10 +476,10 @@ function UI:ShowSettings(key)
     for i, c in ipairs(cats) do
         local b = categoryButtons[i]
         if not b then
-            b = CreateFrame("Button", nil, list)
+            b = CreateFrame("Button", nil, list.items or list)
             b:SetHeight(26)
             b:SetPoint("TOPLEFT", 0, -26 - (i - 1) * 26)
-            b:SetPoint("RIGHT")
+            b:SetPoint("RIGHT", -15, 0)
             b.sel = b:CreateTexture(nil, "BACKGROUND")
             b.sel:SetAllPoints()
             UI.Gradient(b.sel, "HORIZONTAL", 0.93, 0.77, 0.25, 0.22, 0.93, 0.77, 0.25, 0.03)
@@ -520,7 +522,12 @@ function UI.BuildSettings(container, toolbar)
     list = left
     local bar = UI:SectionBar(left, "Settings")
     bar:SetPoint("TOPLEFT")
-    bar:SetPoint("TOPRIGHT", -1, 0)
+    bar:SetPoint("TOPRIGHT", -15, 0)
+    left.bar = bar
+    left.items = CreateFrame("Frame", nil, left)
+    left.items:SetAllPoints()
+    UI:FoldColumn(left, { key = "settings.list", label = "Settings", width = LIST_WIDTH, resizable = true,
+        min = 110, max = 240, hide = { bar, left.items } })
 
     scroll = UI:Scroll(page, 2 * PANEL_WIDTH + GAP)
     scroll:SetPoint("TOPLEFT", left, "TOPRIGHT", 10, 0)

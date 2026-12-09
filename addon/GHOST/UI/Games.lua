@@ -561,8 +561,41 @@ end
 -- The page and the window
 ------------------------------------------------------------------------------------------------------------
 
+-- The list of games down the left starts folded, since deathroll is the only game for now, and folds itself away
+-- again 15 seconds after it is opened. Once more games arrive it will stay where the player leaves it.
+local function gamesColumn(container)
+    local col = CreateFrame("Frame", nil, container)
+    col:SetPoint("TOPLEFT", 4, -4)
+    col:SetPoint("BOTTOMLEFT", 4, 4)
+    local bg = col:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.3)
+    local bar = UI:SectionBar(col, "Games")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT", -15, 0)
+    local entry = UI:Button(col, "Deathroll", 120, function() end)
+    entry:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 6, -6)
+    entry:LockHighlight()
+    ns.char = ns.char or {}
+    ns.char.folds = ns.char.folds or {}
+    ns.char.folds["games.list"] = true
+    local fold
+    fold = UI:FoldColumn(col, { key = "games.list", label = "Games", width = 150, hide = { bar, entry },
+        onChange = function(_, folded)
+            if folded or not fold then return end
+            C_Timer.After(15, function()
+                ns.char.folds["games.list"] = true
+                fold:Apply()
+            end)
+        end })
+    local holder = CreateFrame("Frame", nil, container)
+    holder:SetPoint("TOPLEFT", col, "TOPRIGHT", 4, 4)
+    holder:SetPoint("BOTTOMRIGHT")
+    return holder
+end
+
 local function build(container)
-    local P = newPanel(container)
+    local P = newPanel(gamesColumn(container))
     local search = UI:CreateSearchBox(container, "Search players", function(text)
         P.query = text
         P:Refresh()
