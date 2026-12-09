@@ -19,6 +19,7 @@ Sync\Codec.lua
 Sync\Comm.lua
 Data\Self.lua
 Data\Roster.lua
+Data\Ledger.lua
 UI\Window.lua
 UI\Pages.lua
 UI\Roster.lua
