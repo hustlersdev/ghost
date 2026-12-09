@@ -95,7 +95,8 @@ function UI:GetCurrentPage()
     return current
 end
 
--- Without a page name the window opens on the start page or closes. With one it opens on that page, and naming
+-- Without a page name the window opens on the page it last showed, or on the start page the first time after a
+-- login or reload, or closes. With one it opens on that page, and naming
 -- the page already in front closes the window, so a key binding per page works as a toggle.
 function UI:Toggle(key)
     if key and not pages[key] then
@@ -106,7 +107,8 @@ function UI:Toggle(key)
         frame:Hide()
         return
     end
-    self:ShowPage(key or (ns.char and ns.char.startPage) or "overview")
+    local last = current and pages[current] and self:IsPageVisible(pages[current]) and current
+    self:ShowPage(key or last or (ns.char and ns.char.startPage) or "overview")
 end
 
 ------------------------------------------------------------------------------------------------------------
