@@ -128,18 +128,29 @@ end
 -- The officer who makes a team leads it to begin with, and passes the lead from Team settings once the new
 -- leader is on the team as a team officer.
 local function newTeamDialog()
-    local dlg = UI:Dialog("New team", 320, 170)
-    local name = UI:EditBox(dlg.body, "Name", 200)
-    name:SetPoint("TOPLEFT", 6, -18)
-    local size = UI:EditBox(dlg.body, "Size", 50, true)
-    size:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -22)
-    size:SetText("20")
+    local WIDTH = 380
+    local dlg = UI:Dialog("New team", WIDTH, 170)
+    local form = UI:Panel(dlg.body, "Team", WIDTH - 28)
+    form:SetPoint("TOPLEFT")
+    local name = UI:EditBox(nil, nil, 200)
+    name:SetMaxLetters(32)
+    form:AddRow("Name", name)
+    local sizeValue = 20
+    local size = UI:Dropdown(nil, 120, function()
+        local out = {}
+        for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " players" } end
+        return out
+    end, function(v) sizeValue = v end)
+    size:SetValue(sizeValue)
+    form:AddRow("Size", size)
+    form:AddRow("Leader", UI:Text(form, "GameFontHighlight", UI.MemberName(me())), "Passed from Team settings")
+    dlg:SetHeight(34 + form:GetHeight() + 56)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Create", function()
         local n = strtrim(name:GetText() or "")
         if n == "" then return UI:DialogError(dlg, "Name needed") end
         local id = Ledger:NewId("t")
-        if add("team.create", { id = id, name = n, size = tonumber(size:GetText()) or 20, leader = me() }) then
+        if add("team.create", { id = id, name = n, size = sizeValue, leader = me() }) then
             selectedTeam = id
             UI:CloseDialog()
             refresh()
@@ -1091,11 +1102,14 @@ local function build(container)
     detail.noteButton:SetScript("OnClick", function()
         local team = Ledger:State().teams[selectedTeam]
         if not team then return end
-        local dlg = UI:Dialog("Pinned note", 420, 120)
-        local box = UI:EditBox(dlg.body, nil, 380)
+        local dlg = UI:Dialog("Pinned note · " .. team.name, 460, 140)
+        local form = UI:Panel(dlg.body, "Shown at the top of the team", 432)
+        form:SetPoint("TOPLEFT")
+        local box = UI:EditBox(nil, nil, 320)
         box:SetMaxLetters(200)
-        box:SetPoint("TOPLEFT", 6, -10)
         box:SetText(team.note or "")
+        form:AddRow("Note", box)
+        dlg:SetHeight(34 + form:GetHeight() + 56)
         UI:DialogButton(dlg, "Save", function()
             if add("team.set", { id = team.id, note = box:GetText() or "" }) then UI:CloseDialog() end
         end)

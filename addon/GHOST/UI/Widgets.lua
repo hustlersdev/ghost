@@ -91,6 +91,17 @@ function UI:Dialog(title, width, height)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
         dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         dialog.title:SetPoint("TOP", 0, -5)
+        -- A solid fill covers the template's rock texture, as on the window, so small text reads cleanly.
+        local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
+        local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
+        if inset == dialog then
+            fill:SetPoint("TOPLEFT", 4, -24)
+            fill:SetPoint("BOTTOMRIGHT", -4, 4)
+        else
+            fill:SetPoint("TOPLEFT", 2, -2)
+            fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        end
+        fill:SetColorTexture(0.055, 0.05, 0.045, 1)
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then dialog.body:Hide() end

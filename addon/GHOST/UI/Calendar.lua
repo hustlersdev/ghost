@@ -109,83 +109,87 @@ end
 
 local function clockOf(at) return UI.Clock((at % Ledger.DAY) / 60) end
 
--- ParseDate reads "12/20", "12/20/2026" or "2026-12-20" and returns days, or nil.
-local function parseDate(text, year)
-    text = strtrim(text or "")
-    local y, m, d = text:match("^(%d%d%d%d)%-(%d+)%-(%d+)$")
-    if not y then
-        m, d, y = text:match("^(%d+)/(%d+)/?(%d*)$")
-        if y == "" then y = nil end
-    end
-    y, m, d = tonumber(y or year), tonumber(m), tonumber(d)
-    if not y or not m or not d or m < 1 or m > 12 or d < 1 or d > 31 then return nil end
-    return Ledger._days(y, m, d)
-end
-
-local function dateText(days)
-    local y, m, d = Ledger._civil(days)
-    return m .. "/" .. d .. "/" .. y
-end
-
 ------------------------------------------------------------------------------------------------------------
 -- Dialogs: new event, answering Late or Absent, marking away, the absences queue
 ------------------------------------------------------------------------------------------------------------
 
+-- New event is a form of labelled rows like the Absent form, with pickers for the day, the start, the length, who
+-- it is for and how many spots it has, so nothing has to be typed but the name.
 local function newEventDialog(days)
-    local dlg = UI:Dialog("New event", 360, 300)
-    local body = dlg.body
-    local name = UI:EditBox(body, "Name", 220)
-    name:SetPoint("TOPLEFT", 6, -18)
-    local short = UI:EditBox(body, "Short", 60)
-    short:SetPoint("LEFT", name, "RIGHT", 16, 0)
-    local date = UI:EditBox(body, "Date", 90)
-    date:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -24)
-    date:SetText(dateText(days))
-    local start = UI:EditBox(body, "Start", 70)
-    start:SetPoint("LEFT", date, "RIGHT", 16, 0)
-    start:SetText("8:00 PM")
-    local hours = UI:EditBox(body, "Hours", 30, true)
-    hours:SetPoint("LEFT", start, "RIGHT", 16, 0)
-    hours:SetText("3")
-    local cap = UI:EditBox(body, "Spots · blank for any", 40, true)
-    cap:SetPoint("TOPLEFT", date, "BOTTOMLEFT", 0, -24)
+    local WIDTH = 420
+    local dlg = UI:Dialog("New event", WIDTH, 300)
+    local form = UI:Panel(dlg.body, "Event", WIDTH - 28)
+    form:SetPoint("TOPLEFT")
 
-    local teamId
-    local teamButton = UI:Button(body, "Whole guild", 150)
-    teamButton:SetPoint("TOPLEFT", cap, "BOTTOMLEFT", -4, -24)
-    local teamLabel = UI:Text(body, "GameFontNormalSmall", "For")
-    teamLabel:SetPoint("BOTTOMLEFT", teamButton, "TOPLEFT", 0, 2)
-    teamButton:SetScript("OnClick", function(self)
-        local items = { { "Whole guild", function()
-            teamId = nil
-            self:SetText("Whole guild")
-        end, checked = teamId == nil } }
+    local name = UI:EditBox(nil, nil, 220)
+    name:SetMaxLetters(32)
+    form:AddRow("Name", name)
+    local short = UI:EditBox(nil, nil, 70)
+    short:SetMaxLetters(6)
+    form:AddRow("Short name", short, "Calendar cells · six letters at most")
+
+    local day = math.max(days, todayDays())
+    local dayPick = UI:Dropdown(nil, 160, function()
+        local out = {}
+        for d = todayDays(), todayDays() + 90 do
+            local _, m, dd = Ledger._civil(d)
+            out[#out + 1] = { d, UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. dd .. " " .. UI.MONTHS[m]:sub(1, 3) }
+        end
+        return out
+    end, function(v) day = v end)
+    dayPick:SetValue(day)
+    form:AddRow("Day", dayPick)
+
+    local start = 20 * 60
+    local startPick = UI:Dropdown(nil, 120, function()
+        local out = {}
+        for m = 0, 23 * 60 + 30, 30 do out[#out + 1] = { m, UI.Clock(m) } end
+        return out
+    end, function(v) start = v end)
+    startPick:SetValue(start)
+    form:AddRow("Starts", startPick)
+
+    local length = 180
+    local lengthPick = UI:Dropdown(nil, 120, function()
+        local out = {}
+        for h = 1, 6 do out[#out + 1] = { h * 60, h == 1 and "1 hour" or (h .. " hours") } end
+        return out
+    end, function(v) length = v end)
+    lengthPick:SetValue(length)
+    form:AddRow("Length", lengthPick)
+
+    local teamId = ""
+    local forPick = UI:Dropdown(nil, 160, function()
+        local out = { { "", "Whole guild" } }
         local officer = Ledger:IsOfficerKey(me())
         for id, team in pairs(Ledger:State().teams) do
-            if officer or Ledger:RunsTeam(id) then
-                items[#items + 1] = { team.name, function()
-                    teamId = id
-                    self:SetText(team.name)
-                end, checked = teamId == id }
-            end
+            if officer or Ledger:RunsTeam(id) then out[#out + 1] = { id, team.name } end
         end
-        UI:Menu(self, items)
-    end)
+        return out
+    end, function(v) teamId = v end)
+    forPick:SetValue(teamId)
+    form:AddRow("For", forPick, "A team's event starts its members as Going")
 
+    local cap = 0
+    local capPick = UI:Dropdown(nil, 120, function()
+        local out = { { 0, "No limit" } }
+        for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " spots" } end
+        return out
+    end, function(v) cap = v end)
+    capPick:SetValue(cap)
+    form:AddRow("Spots", capPick, "Going list closes when full")
+
+    dlg:SetHeight(34 + form:GetHeight() + 56)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Create", function()
         local n = strtrim(name:GetText() or "")
-        local d = parseDate(date:GetText(), view.year)
-        local s = UI.ParseClock(start:GetText())
-        local h = tonumber(hours:GetText())
         if n == "" then return UI:DialogError(dlg, "Name needed") end
-        if not d or not s then return UI:DialogError(dlg, "Date or start unreadable") end
-        local data = { id = Ledger:NewId("e"), name = n, at = d * Ledger.DAY + s * 60, len = (h or 3) * 60,
-            team = teamId, cap = tonumber(cap:GetText()) }
+        local data = { id = Ledger:NewId("e"), name = n, at = day * Ledger.DAY + start * 60, len = length,
+            team = teamId ~= "" and teamId or nil, cap = cap > 0 and cap or nil }
         local sh = strtrim(short:GetText() or "")
         if sh ~= "" then data.short = sh end
         if add("event.create", data) then
-            view.picked, view.event = d, data.id
+            view.picked, view.event = day, data.id
             UI:CloseDialog()
             refresh()
         else
@@ -193,6 +197,7 @@ local function newEventDialog(days)
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    name:SetFocus()
 end
 
 -- Late and Absent open a small form over the panel. Late asks when the player will arrive, from a list of times
