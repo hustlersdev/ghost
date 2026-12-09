@@ -508,9 +508,9 @@ local function fillRow(row, m)
     if m.hasGhost then
         -- Good when the member's copy is as new as any the guild has heard of, Old when a guildmate runs a newer one.
         local comm = ns.Comm
-        local av = m.key == ns:PlayerKey() and ns.version or (comm and comm.versions[m.key])
-        local newest = comm and comm.newestVersion
-        if av and newest and comm.CompareVersions(av, newest) < 0 then
+        local av = m.key == ns:PlayerKey() and ns.version or (comm and comm.versions[m.key]) or m.ghostVersion
+        local newest = (comm and comm.newestVersion) or ns.version
+        if comm and av and comm.CompareVersions(av, newest) < 0 then
             c.ghost:SetText("Old")
             c.ghost:SetTextColor(1, 0.55, 0.1)
         else

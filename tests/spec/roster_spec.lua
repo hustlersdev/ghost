@@ -197,6 +197,17 @@ describe("Roster", function()
             assert.is_nil(members["Bob-R"].left)
         end)
 
+        it("dates a join only after the first scan, and again when a member comes back", function()
+            local members = {}
+            R._applyScan(members, { row("Ann-R") }, true, 100)
+            assert.is_nil(members["Ann-R"].joinedAt)
+            R._applyScan(members, { row("Ann-R"), row("Bob-R") }, true, 200)
+            assert.are.equal(200, members["Bob-R"].joinedAt)
+            R._applyScan(members, { row("Ann-R") }, true, 300)
+            R._applyScan(members, { row("Ann-R"), row("Bob-R") }, true, 400)
+            assert.are.equal(400, members["Bob-R"].joinedAt)
+        end)
+
         it("does not mark everyone left on an empty scan", function()
             local members = {}
             R._applyScan(members, { row("Ann-R") }, true, 100)

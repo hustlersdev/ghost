@@ -17,7 +17,6 @@ local function settings(page, toolbar)
 end
 
 local PAGES = {
-    { key = "overview",   label = "Overview",   order = 10, outsideGuild = true },
     { key = "loot",       label = "Loot",       order = 50 },
     { key = "crafting",   label = "Crafting",   order = 60 },
     { key = "bank",       label = "Bank",       order = 70 },

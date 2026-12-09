@@ -201,11 +201,13 @@ end
 -- marked left rather than deleted, and one who comes back is marked present again.
 function Roster._applyScan(members, rows, complete, nowTime)
     local seen, changed = {}, false
+    -- The first scan of a guild finds everyone at once, so only members who turn up after it count as joining.
+    local known = next(members) ~= nil
     for _, row in ipairs(rows) do
         seen[row.key] = true
         local m = members[row.key]
         if not m then
-            m = {}
+            m = { joinedAt = known and nowTime or nil }
             members[row.key] = m
             changed = true
         end
@@ -216,7 +218,7 @@ function Roster._applyScan(members, rows, complete, nowTime)
             end
         end
         if m.left then
-            m.left, m.leftAt = nil, nil
+            m.left, m.leftAt, m.joinedAt = nil, nil, nowTime
             changed = true
         end
         if row.online then
@@ -251,6 +253,8 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
         zone = live and live.online and live.zone or nil,
         note = member.note or "",
         left = member.left or nil,
+        leftAt = member.leftAt,
+        joinedAt = member.joinedAt,
         hasGhost = report ~= nil,
     }
     if not record.online and member.lastOnlineAt and nowTime then

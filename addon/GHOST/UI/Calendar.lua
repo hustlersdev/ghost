@@ -18,6 +18,8 @@ local ANSWER_TEXT = { going = "Going", late = "Late", absent = "Absent", notgoin
 local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent = { 0.9, 0.2, 0.2 },
     notgoing = { 0.9, 0.2, 0.2 }, reserve = { 0.6, 0.6, 0.6 }, bench = { 0.6, 0.6, 0.6 } }
 
+UI.ANSWER_TEXT, UI.ANSWER_COLOR = ANSWER_TEXT, ANSWER_COLOR
+
 local MARK_TEXT = { present = "Present", late = "Late", bench = "Bench", absent = "Absent" }
 local MARK_DOT = { present = "going", late = "late", bench = "bench", absent = "absent" }
 local editing
@@ -38,6 +40,8 @@ end
 -- Raids show by their usual short names in the month's cells.
 local RAID_SHORT = { ["Molten Core"] = "MC", ["Onyxia's Lair"] = "Ony", ["Blackwing Lair"] = "BWL",
     ["Zul'Gurub"] = "ZG", ["Ruins of Ahn'Qiraj"] = "AQ20", ["Temple of Ahn'Qiraj"] = "AQ40", ["Naxxramas"] = "Naxx" }
+
+UI.RAID_SHORT = RAID_SHORT
 
 local function shortName(ev)
     if ev.night then return ev.raid and (RAID_SHORT[ev.raid] or ev.raid) or "Raid" end
@@ -1115,6 +1119,16 @@ local function build(container, toolbar)
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     refresh()
+end
+
+-- OpenEvent shows the Calendar on an event's month with the event open in the side panel, for pages that list
+-- events elsewhere, such as the Overview.
+function UI:OpenEvent(ev)
+    self:ShowPage("calendar")
+    local days = math.floor(ev.at / Ledger.DAY)
+    view.year, view.month = Ledger._civil(days)
+    view.picked, view.event = days, ev.id
+    if refresh and grid then refresh() end
 end
 
 UI:RegisterPage({ key = "calendar", label = "Calendar", order = 40, build = build })
