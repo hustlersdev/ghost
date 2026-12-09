@@ -5,8 +5,8 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local ROW_HEIGHT = 18
-local HEADER_HEIGHT = 20
+local ROW_HEIGHT = 22
+local HEADER_HEIGHT = 22
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
@@ -36,19 +36,20 @@ local function teamText(key)
 end
 
 local COLUMNS = {
-    { key = "level", label = "Lvl",         tip = "Character level",        width = 34,  center = true },
-    { key = "class", label = "Class",       tip = "Character class",        width = 46,  center = true },
-    { key = "name",  label = "Name",        tip = "Character name",         width = 132 },
-    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 110 },
+    { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
+    { key = "class", label = "Class",       tip = "Character class",        width = 62 },
+    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 78 },
+    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 70 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
+    { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
+    { key = "zone",  label = "Zone",        tip = "Where an online member is", width = 100 },
     { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers" },
-    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 76 },
-    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 68 },
-    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 100 },
-    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 44,  center = true },
-    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 40, center = true },
-    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 56,  center = true },
-    { key = "last",  label = "Last online", tip = "Last time online",       width = 84 },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true },
+    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 96 },
+    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 42, center = true },
+    { key = "dc",    label = "Discord",     tip = "Discord name the member gave", width = 84 },
+    { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 54,  center = true },
+    { key = "last",  label = "Last online", tip = "Last time online",       width = 78 },
 }
 
 do
@@ -139,6 +140,7 @@ local SORT_VALUE = {
     note  = function(m) return (m.note or ""):lower() end,
     team  = function(m) return teamText(m.key):lower() end,
     zone  = function(m) return m.online and (m.zone or ""):lower() or "~" end,
+    dc    = function(m) return m.discord and m.discord:lower() or "~" end,
     att   = function(m)
         local a, n = ns.Ledger:Attendance(m.key)
         return n > 0 and a / n or -1
@@ -639,11 +641,6 @@ local function setupRow(row)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
 
-    -- The class shows as its icon, the way the game's own roster shows it, with the name in the tooltip.
-    row.classIcon = row:CreateTexture(nil, "ARTWORK")
-    row.classIcon:SetSize(16, 16)
-    row.classIcon:SetTexture("Interface\\WorldStateFrame\\Icons-Classes")
-    row.classIcon:SetPoint("CENTER", row.cells.class, "CENTER", 0, 0)
 end
 
 local function fillRow(row, m)
@@ -653,15 +650,7 @@ local function fillRow(row, m)
     local c = row.cells
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080· Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
-    local coords = m.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[m.class]
-    if coords then
-        row.classIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-        row.classIcon:Show()
-        c.class:SetText("")
-    else
-        row.classIcon:Hide()
-        c.class:SetText(className(m.class))
-    end
+    c.class:SetText(className(m.class))
     -- Roles show with the group finder's mark. A member's own row carries an arrow to pick, and officers get the
     -- arrow on any row the mouse is over.
     local roles = UI.RoleOf(m.key) or {}
@@ -690,11 +679,11 @@ local function fillRow(row, m)
             c.ghost:SetText("Old")
             c.ghost:SetTextColor(1, 0.55, 0.1)
         else
-            c.ghost:SetText("Good")
+            c.ghost:SetText("Yes")
             c.ghost:SetTextColor(0.25, 1, 0.25)
         end
     else
-        c.ghost:SetText("Missing")
+        c.ghost:SetText("No")
         c.ghost:SetTextColor(1, 0.3, 0.3)
     end
     local note = m.note or ""
@@ -706,6 +695,8 @@ local function fillRow(row, m)
     local attended, counted = ns.Ledger:Attendance(m.key)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
     c.team:SetText(teamText(m.key))
+    c.dc:SetText(m.discord or DASH)
+    if m.discord then c.dc:SetTextColor(0.55, 0.6, 1) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.
@@ -855,7 +846,7 @@ local function build(container, toolbar)
     local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
     hide:SetSize(24, 24)
     hide:SetChecked(ns.char and ns.char.hideOffline or false)
-    local hideLabel = UI:Text(toolbar, "GameFontNormalSmall", "Hide offline")
+    local hideLabel = UI:Text(toolbar, "GameFontNormalSmall", "Online only")
     hideLabel:SetPoint("RIGHT", countText, "LEFT", -16, 0)
     hide:SetPoint("RIGHT", hideLabel, "LEFT", -2, 0)
     hide:SetScript("OnClick", function(self)
