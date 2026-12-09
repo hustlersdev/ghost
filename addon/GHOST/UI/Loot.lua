@@ -6,7 +6,7 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local ROW_HEIGHT = 20
+local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 20
 local DRAWER_WIDTH = 300
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
@@ -15,8 +15,9 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local COLUMNS = {
     { key = "date",   label = "Date",   width = 64 },
     { key = "item",   label = "Item" },
-    { key = "to",     label = "Winner", width = 140 },
+    { key = "to",     label = "Received", width = 130 },
     { key = "reason", label = "Reason", width = 130 },
+    { key = "rolls",  label = "Rolls",  width = 50 },
     { key = "boss",   label = "Boss",   width = 130 },
     { key = "raid",   label = "Raid",   width = 120 },
 }
@@ -191,6 +192,11 @@ local function fillRow(row, item)
     c.to:SetText(UI.MemberName(item.to))
     c.to:SetTextColor(UI.ClassColor(item.to))
     c.reason:SetText(reasonText(item))
+    local rolls = 0
+    if type(item.rolls) == "table" then
+        for _ in pairs(item.rolls) do rolls = rolls + 1 end
+    end
+    c.rolls:SetText(rolls > 0 and tostring(rolls) or "–")
     c.boss:SetText(item.boss or "–")
     c.raid:SetText(item.zone or eventName(item) or "–")
     row.stripe:SetShown(item.rowIndex % 2 == 0 and not (ns.char and ns.char.look and ns.char.look.stripes == false))
