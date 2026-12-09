@@ -572,6 +572,44 @@ describe("Ledger", function()
             assert.is_nil(s.pageAccess.games.nobody)
         end)
 
+        it("lets each role act by the Guild Master's Permissions table", function()
+            local list = {
+                entry("Gm-Realm", 10, "team.create", { id = "t1", name = "Core", size = 20, leader = "Lea-Realm" }),
+                entry("Gm-Realm", 10, "team.create", { id = "t2", name = "Alt", size = 10, leader = "Zed-Realm" }),
+                entry("Lea-Realm", 11, "team.member", { id = "t1", m = "Ann-Realm", op = "add" }),
+                entry("Off-Realm", 12, "trial", { m = "Tia-Realm", op = "start" }),
+                entry("Gm-Realm", 13, "orole", { id = "o1", op = "add", name = "Banker", m = "Off-Realm" }),
+            }
+            local s = L._replay(list, isOfficer)
+            -- Defaults: officer roles hold every officer row, leaders their own team's, members little.
+            assert.is_true(L._allowed(s, "lootrule", "Off-Realm"))
+            assert.is_true(L._allowed(s, "movenights", "Lea-Realm", "t1"))
+            assert.is_false(L._allowed(s, "movenights", "Lea-Realm", "t2"))
+            assert.is_false(L._allowed(s, "runloot", "Bob-Realm"))
+            assert.is_true(L._allowed(s, "recruit", "Ann-Realm"))
+            assert.is_true(L._allowed(s, "sharenotes", "Tia-Realm"))
+            assert.is_false(L._allowed(s, "readnotes", "Lea-Realm"))
+            assert.is_true(L._allowed(s, "readnotes", "Gm-Realm"))
+
+            list[#list + 1] = entry("Lea-Realm", 19, "night.change", { id = "t1@50", cancel = true })
+            list[#list + 1] = entry("Off-Realm", 20, "perm.set", { act = "runloot", col = "member", on = 1 })
+            list[#list + 1] = entry("Gm-Realm", 21, "perm.set", { act = "runloot", col = "member", on = 1 })
+            list[#list + 1] = entry("Gm-Realm", 22, "perm.set", { act = "lootrule", col = "o1", on = 0 })
+            list[#list + 1] = entry("Gm-Realm", 23, "perm.set", { act = "movenights", col = "lead", on = 0 })
+            list[#list + 1] = entry("Gm-Realm", 24, "perm.set", { act = "nothing", col = "lead", on = 1 })
+            list[#list + 1] = entry("Gm-Realm", 25, "perm.set", { act = "runloot", col = "nobody", on = 1 })
+            list[#list + 1] = entry("Off-Realm", 26, "loot.rule", { rule = "msos", quality = 3 })
+            list[#list + 1] = entry("Lea-Realm", 27, "night.change", { id = "t1@100", cancel = true })
+            s = L._replay(list, isOfficer)
+            assert.is_true(L._allowed(s, "runloot", "Bob-Realm"))
+            assert.is_false(L._allowed(s, "lootrule", "Off-Realm"))
+            assert.are.equal(4, s.lootRule.quality)
+            assert.is_nil(s.nights["t1@100"])
+            assert.is_true(s.nights["t1@50"].cancel)
+            assert.is_nil(s.perms.nothing)
+            assert.is_nil(s.perms.runloot.nobody)
+        end)
+
         it("keeps the guild's settings from the Guild Master only", function()
             local list = {
                 entry("Off-Realm", 10, "guild.set", { inactiveDays = 60, mlRemind = 0, teamLogs = "team" }),

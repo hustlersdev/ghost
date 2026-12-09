@@ -528,22 +528,27 @@ UI:AddSetting("guild", "Discord", { kind = "text", label = "Companion", tip = "S
 later("guild", "Discord", "Night posts", "Each raid night posted with its answers")
 later("guild", "Discord", "Rank roles", "Rank to Discord role")
 later("guild", "Discord", "Team roles", "Team Discord role")
--- Page access is a table with a row for each page and a column for each officer role and kind of member. Only the
--- Guild Master ticks it; everyone else reads it. Overview, Settings and Officers are not in it.
+-- Page access and Actions are tables with a row for each page or action and a column for each officer role and
+-- kind of member. Only the Guild Master ticks them; everyone else reads them. Overview, Settings and Officers are
+-- not in Page access, and the fixed rows of Actions show who GHOST itself allows.
 local PAGE_COLUMN_NAMES = { lead = "Team leader", raider = "Raider", member = "Member", trial = "Trial" }
-UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(parent)
-    local holder = CreateFrame("Frame", nil, parent)
-    local Ledger = ns.Ledger
-    local gm = isGuildMaster()
+
+local function accessColumns()
     local cols = {}
-    for _, r in ipairs(Ledger:OfficerRoles()) do cols[#cols + 1] = { r.id, r.name, "Officer role · " .. r.name } end
-    for _, c in ipairs(Ledger.PAGE_COLUMNS) do
-        cols[#cols + 1] = { c, PAGE_COLUMN_NAMES[c], c == "lead" and "Leads a team" or c == "raider" and "On a team"
-            or c == "trial" and "On trial" or "Every other member" }
+    for _, r in ipairs(ns.Ledger:OfficerRoles()) do cols[#cols + 1] = { r.id, r.name, "Officer role · " .. r.name } end
+    for _, c in ipairs(ns.Ledger.PAGE_COLUMNS) do
+        cols[#cols + 1] = { c, PAGE_COLUMN_NAMES[c], c == "lead" and "Leads a team · own team only" or
+            c == "raider" and "On a team" or c == "trial" and "On trial" or "Every other member" }
     end
-    local labels = {}
-    for _, def in ipairs(UI:GetPages()) do labels[def.key] = def.label end
-    local NAME_W, COL_W, ROW_H = 110, 84, 24
+    return cols
+end
+
+-- rows: { key, label, fixed = tip } ; get(key, col) and set(key, col, on) read and write one tick.
+local function accessTable(parent, rows, get, set, footText)
+    local holder = CreateFrame("Frame", nil, parent)
+    local gm = isGuildMaster()
+    local cols = accessColumns()
+    local NAME_W, COL_W, ROW_H = 130, 84, 24
     local function cellX(i) return 10 + NAME_W + (i - 1) * COL_W end
     for i, c in ipairs(cols) do
         local head = UI:Text(holder, "GameFontNormalSmall", c[2])
@@ -552,7 +557,7 @@ UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(pa
         head:SetJustifyH("CENTER")
         head:SetWordWrap(false)
     end
-    for row, pg in ipairs(Ledger.PAGES) do
+    for row, r in ipairs(rows) do
         local y = -row * ROW_H
         if row % 2 == 0 then
             local stripe = holder:CreateTexture(nil, "BACKGROUND")
@@ -561,41 +566,73 @@ UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(pa
             stripe:SetHeight(ROW_H)
             stripe:SetColorTexture(1, 1, 1, 0.04)
         end
-        local name = UI:Text(holder, "GameFontHighlight", labels[pg] or pg)
+        local name = UI:Text(holder, r.fixed and "GameFontDisable" or "GameFontHighlight", r[2])
         name:SetPoint("TOPLEFT", 10, y - 3)
+        name:SetWidth(NAME_W - 6)
+        name:SetJustifyH("LEFT")
+        name:SetWordWrap(false)
         for i, c in ipairs(cols) do
             local cb = CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate")
             cb:SetSize(22, 22)
             cb:SetPoint("TOPLEFT", cellX(i) + (COL_W - 4 - 22) / 2, y + 2)
-            cb:SetChecked(Ledger:PageAllowed(pg, c[1]))
-            if gm then
+            cb:SetChecked(get(r[1], c[1]))
+            if gm and not r.fixed then
                 cb:SetScript("OnClick", function(self)
-                    if not Ledger:Add("page.set", { page = pg, col = c[1], on = self:GetChecked() and 1 or 0 }) then
-                        self:SetChecked(not self:GetChecked())
-                    end
+                    if not set(r[1], c[1], self:GetChecked()) then self:SetChecked(not self:GetChecked()) end
                 end)
             elseif cb.Disable then
                 cb:Disable()
             end
             cb:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:AddLine((labels[pg] or pg) .. " · " .. c[2], 1, 1, 1)
-                GameTooltip:AddLine(c[3] .. (gm and "" or " · Guild Master edits"), nil, nil, nil, true)
+                GameTooltip:AddLine(r[2] .. " · " .. c[2], 1, 1, 1)
+                GameTooltip:AddLine(r.fixed or (c[3] .. (gm and "" or " · Guild Master edits")), nil, nil, nil, true)
                 GameTooltip:Show()
             end)
             cb:SetScript("OnLeave", GameTooltip_Hide)
         end
     end
     local foot = UI:Text(holder, "GameFontDisable", (gm and "Changes logged" or "Read only · Guild Master edits") ..
-        " · Guild Master and officers without a role see every page · Overview and Settings always shown")
-    foot:SetPoint("TOPLEFT", 10, -(#Ledger.PAGES + 1) * ROW_H - 4)
+        " · " .. footText)
+    foot:SetPoint("TOPLEFT", 10, -(#rows + 1) * ROW_H - 4)
     foot:SetPoint("RIGHT", -10, 0)
     foot:SetJustifyH("LEFT")
-    holder:SetHeight((#Ledger.PAGES + 1) * ROW_H + 26)
+    holder:SetHeight((#rows + 1) * ROW_H + 26)
     holder:SetWidth(cellX(#cols + 1) + 10)
     return holder
+end
+
+UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(parent)
+    local Ledger = ns.Ledger
+    local labels = {}
+    for _, def in ipairs(UI:GetPages()) do labels[def.key] = def.label end
+    local rows = {}
+    for _, pg in ipairs(Ledger.PAGES) do rows[#rows + 1] = { pg, labels[pg] or pg } end
+    return accessTable(parent, rows,
+        function(pg, col) return Ledger:PageAllowed(pg, col) end,
+        function(pg, col, on) return Ledger:Add("page.set", { page = pg, col = col, on = on and 1 or 0 }) end,
+        "Guild Master and officers without a role see every page · Overview and Settings always shown")
 end })
-later("permissions", "Actions", "Permissions", "What each role may do")
+
+UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent)
+    local Ledger = ns.Ledger
+    local rows = {
+        { "teams", "Create teams", fixed = "Guild Master and officer roles · fixed" },
+        { "events", "Create events", fixed = "Guild Master, officer roles and team leaders · fixed" },
+    }
+    for _, a in ipairs(Ledger.ACTIONS) do rows[#rows + 1] = { a[1], a[2] } end
+    local FIXED = { teams = { lead = false }, events = { lead = true } }
+    return accessTable(parent, rows,
+        function(act, col)
+            local f = FIXED[act]
+            -- Officer roles always may; of the member columns only team leaders, and only for events.
+            if f then return not PAGE_COLUMN_NAMES[col] or f[col] == true end
+            return Ledger:ActAllowed(act, col)
+        end,
+        function(act, col, on) return Ledger:Add("perm.set", { act = act, col = col, on = on and 1 or 0 }) end,
+        "Guild Master may do everything · officers without a role keep every officer row · team leaders run " ..
+        "their own team whatever the table says")
+end })
 
 -- About is the same for every player, in a guild or not. The game cannot open a browser, so links sit in boxes
 -- the player can select and copy.

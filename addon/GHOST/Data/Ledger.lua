@@ -188,6 +188,7 @@ local FIELDS = {
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
         startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 } },
     ["page.set"] = { page = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
+    ["perm.set"] = { act = { str, 16, req = true }, col = { str, 24, req = true }, on = { int, 0, 1, req = true } },
     ["orole"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 24 }, m = { "key" } },
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
@@ -282,7 +283,7 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
-        trials = {}, oroles = {}, pageAccess = {}, links = {} }
+        trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -420,9 +421,13 @@ APPLY["team.member"] = function(state, e)
     return true
 end
 
-APPLY["night.change"] = function(state, e, isOfficer)
+APPLY["night.change"] = function(state, e)
     local teamId = e.d.id:match("^(.-)@")
-    if not teamId or not (runsTeam(state, teamId, e.a) or isOfficer(e.a)) then return false end
+    if not teamId then return false end
+    -- Team officers run their team; anyone else moves nights by the Permissions table.
+    if not (teamRole(state, teamId, e.a) == "officer" or Ledger._allowed(state, "movenights", e.a, teamId)) then
+        return false
+    end
     -- A change keeps what an earlier change set and the entry leaves out, so a night moved and then given a new
     -- length keeps both.
     local change = state.nights[e.d.id] or {}
@@ -594,6 +599,69 @@ APPLY["page.set"] = function(state, e, _, rankOf)
     return true
 end
 
+-- Actions: the rest of the Permissions table, one row for each thing a role may do. Each default lists the
+-- columns that may: "officer" stands for every officer role (and an officer who holds none), and the "lead" column
+-- counts only for the leader's own team. Running a team stays with its leader and team officers whatever the
+-- table says, and Create teams and Create events are fixed rules rather than rows.
+Ledger.ACTIONS = {
+    { "movenights", "Move nights", "officer lead" },
+    { "fills", "Fill-in requests", "officer lead" },
+    { "fixatt", "Fix attendance", "officer lead" },
+    { "reasons", "Absence reasons", "officer lead" },
+    { "lootrule", "Loot rule", "officer" },
+    { "runloot", "Run loot", "officer lead" },
+    { "pushnotes", "Push notes", "officer lead" },
+    { "sharenotes", "Share notes", "officer lead raider member trial" },
+    { "readnotes", "Read officer notes", "officer" },
+    { "writenotes", "Write officer notes", "officer" },
+    { "recruit", "Post recruitment", "officer raider" },
+}
+local ACTION_DEFAULT = {}
+for _, a in ipairs(Ledger.ACTIONS) do
+    ACTION_DEFAULT[a[1]] = {}
+    for col in a[3]:gmatch("%S+") do ACTION_DEFAULT[a[1]][col] = true end
+end
+
+APPLY["perm.set"] = function(state, e, _, rankOf)
+    local d = e.d
+    if rankOf(e.a) ~= 0 or not ACTION_DEFAULT[d.act] then return false end
+    local role = state.oroles[d.col]
+    if not COLUMN_SET[d.col] and not role then return false end
+    state.perms[d.act] = state.perms[d.act] or {}
+    state.perms[d.act][d.col] = d.on
+    local label
+    for _, a in ipairs(Ledger.ACTIONS) do
+        if a[1] == d.act then label = a[2] end
+    end
+    local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
+    logLine(state, e, nil, "Permission · " .. label .. " · " .. who .. " · " .. (d.on == 1 and "allowed" or "removed"))
+    return true
+end
+
+function Ledger._actAllowed(state, act, col)
+    local v = state.perms[act] and state.perms[act][col]
+    if v ~= nil then return v == 1 end
+    local def = ACTION_DEFAULT[act]
+    if not def then return false end
+    if state.oroles[col] then return def.officer == true end
+    return def[col] == true
+end
+
+-- Allowed answers whether key may take an action, for a team's business when teamId is given. The Guild Master
+-- always may.
+function Ledger._allowed(state, act, key, teamId)
+    local rankOf, isOfficer = state.rankOf, state.isOfficer
+    if not rankOf or not key then return false end
+    if rankOf(key) == 0 then return true end
+    local cols, plainOfficer = Ledger._pageColumns(state, key, isOfficer(key))
+    if plainOfficer then return Ledger._actAllowed(state, act, "officer") end
+    for _, col in ipairs(cols) do
+        local counts = col ~= "lead" or not teamId or (state.teams[teamId] and state.teams[teamId].leader == key)
+        if counts and Ledger._actAllowed(state, act, col) then return true end
+    end
+    return false
+end
+
 -- Every page is shown to everyone until the Guild Master says otherwise, except the Bank, which trials don't see.
 function Ledger._pageAllowed(state, page, col)
     local v = state.pageAccess[page] and state.pageAccess[page][col]
@@ -643,7 +711,10 @@ end
 -- A correction sets one member's mark on a night and goes into the log.
 APPLY["run.mark"] = function(state, e, isOfficer)
     local d = e.d
-    if not MARKS[d.mark] or not state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+    if not MARKS[d.mark] or not state.runs[d.ev] then return false end
+    if not (mayRun(state, d.ev, e.a, isOfficer) or Ledger._allowed(state, "fixatt", e.a, (eventInfo(state, d.ev)))) then
+        return false
+    end
     state.marks[d.ev] = state.marks[d.ev] or {}
     state.marks[d.ev][d.m] = d.mark
     logLine(state, e, (eventInfo(state, d.ev)), "Attendance · " .. d.m:gsub("%-.*$", "") .. " " .. d.mark)
@@ -684,7 +755,7 @@ Ledger.LOOT_SPEC = { ms = true, os = true, sr = true }
 -- Loot is recorded by whoever runs the night it dropped on, the organiser of a guild event, or an officer. Loot
 -- from no recorded night, such as a pick-up raid, is an officer's or a team leader's to record.
 local function mayRecordLoot(state, evId, key, isOfficer)
-    if isOfficer(key) then return true end
+    if Ledger._allowed(state, "runloot", key, evId and (eventInfo(state, evId))) then return true end
     if evId then return mayRun(state, evId, key, isOfficer) end
     return leadsAnyTeam(state, key)
 end
@@ -808,8 +879,8 @@ APPLY["trial"] = function(state, e, isOfficer)
 end
 
 -- Officers set the guild's recruiting status, which every member reads on the Overview.
-APPLY["recruit.set"] = function(state, e, isOfficer)
-    if not isOfficer(e.a) then return false end
+APPLY["recruit.set"] = function(state, e)
+    if not Ledger._allowed(state, "recruit", e.a) then return false end
     local d = e.d
     state.recruiting = { on = d.on or false, open = d.open or false, needs = d.needs, nights = d.nights,
         pub = d.pub or false, at = e.t, by = e.a }
@@ -879,7 +950,9 @@ APPLY["fill"] = function(state, e, isOfficer)
         if d.m ~= e.a or not f or f.st ~= "asked" then return false end
         f.st = "cancel"
     elseif d.op == "give" or d.op == "decline" then
-        if not f or f.st == "cancel" or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        if not f or f.st == "cancel" then return false end
+        local may = mayRun(state, d.ev, e.a, isOfficer) or Ledger._allowed(state, "fills", e.a, teamId)
+        if not may then return false end
         f.st = d.op == "give" and "given" or "declined"
         f.by = e.a
         logLine(state, e, teamId, d.op == "give" and "Fill-in spot given" or "Fill-in declined")
@@ -985,7 +1058,7 @@ end
 
 -- Officers choose the guild's loot rule and the quality worth recording, and a team's leadership can give the
 -- team its own rule and +1 switch, which "guild" hands back to the guild's.
-APPLY["loot.rule"] = function(state, e, isOfficer)
+APPLY["loot.rule"] = function(state, e)
     local d = e.d
     local target
     if d.team then
@@ -994,7 +1067,7 @@ APPLY["loot.rule"] = function(state, e, isOfficer)
         team.lootRule = team.lootRule or {}
         target = team.lootRule
     else
-        if not isOfficer(e.a) then return false end
+        if not Ledger._allowed(state, "lootrule", e.a) then return false end
         target = state.lootRule
         if d.quality then target.quality = d.quality end
     end
@@ -1043,6 +1116,8 @@ function Ledger._replay(entries, rankOf)
         local rank = rankOf(key)
         return rank ~= nil and rank <= (state.officerRank or Ledger.DEFAULT_OFFICER_RANK)
     end
+    -- The Permissions table needs both to answer who may act, so the state keeps them for the replay's length.
+    state.isOfficer, state.rankOf = isOfficer, rankOf
     for _, e in ipairs(entries) do
         local fn = APPLY[e.k]
         if fn then
@@ -1608,6 +1683,8 @@ function Ledger:RolesOf(key)
     return out
 end
 
+function Ledger:ActAllowed(act, col) return Ledger._actAllowed(self:State(), act, col) end
+function Ledger:Allowed(act, key, teamId) return Ledger._allowed(self:State(), act, key or ns:PlayerKey(), teamId) end
 function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end
 
 -- PageColumns gives the columns that decide what a member sees: the officer roles they hold (an officer with none

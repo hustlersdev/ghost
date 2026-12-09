@@ -251,7 +251,7 @@ local function tooltip(row)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
     if m.note and m.note ~= "" then GameTooltip:AddLine(m.note, 0.8, 0.8, 0.8, true) end
-    if m.officerNote and m.officerNote ~= "" then
+    if m.officerNote and m.officerNote ~= "" and ns.Ledger:Allowed("readnotes") then
         GameTooltip:AddLine(m.officerNote, 1, 0.6, 0.2, true)
     end
     GameTooltip:Show()

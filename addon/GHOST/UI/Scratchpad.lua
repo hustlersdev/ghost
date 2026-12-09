@@ -301,10 +301,11 @@ local function fillHeader()
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
         header.titleText:SetText(n.title .. " · " .. UI.MemberName(n.owner))
     end
-    header.share:SetShown(own)
+    local mayShare = own and ns.Ledger:Allowed("sharenotes")
+    header.share:SetShown(mayShare)
     header.share:SetChecked(n and n.share == "guild" or false)
-    header.shareLabel:SetShown(own)
-    local mayPush = own and ns.Ledger:IsOfficerKey(me())
+    header.shareLabel:SetShown(mayShare)
+    local mayPush = own and ns.Ledger:Allowed("pushnotes")
     if own and not mayPush then
         for id in pairs(ns.Ledger:State().teams) do
             if (ns.Ledger:TeamRole(id) == "leader" or ns.Ledger:TeamRole(id) == "officer") then mayPush = true end

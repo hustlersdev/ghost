@@ -937,7 +937,9 @@ local function fillEvent(ev)
                     right = review and (review.ok and "Excused" or "Declined") or "Excuse pending"
                 end
                 local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
-                if item.a and item.a.why and (runs or item.key == me()) then text = text .. " · " .. item.a.why end
+                if item.a and item.a.why and (item.key == me() or Ledger:Allowed("reasons", nil, ev.team)) then
+                    text = text .. " · " .. item.a.why
+                end
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, color = { UI.ClassColor(item.key) },
                     review = (runs and pending) and { ev = ev.id, key = item.key } or nil,
