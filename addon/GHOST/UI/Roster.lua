@@ -527,6 +527,12 @@ local function memberMenu(row)
         if main then
             items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
         end
+        local trial = ns.Ledger:State().trials[m.key]
+        if not trial or trial.st == "approved" or trial.st == "kept" then
+            items[#items + 1] = { "Start trial", function()
+                ns.Ledger:Add("trial", { m = m.key, op = "start" })
+            end }
+        end
         items[#items + 1] = { "Guild menu", function() openGameMenu(row) end }
         return UI:Menu(row, items)
     end

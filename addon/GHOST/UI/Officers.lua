@@ -100,7 +100,8 @@ local function waiting()
         { text = "Bank requests to approve", value = tostring(bankWaiting), click = go("bank") },
         { text = "Bank requests approved · not filled", value = tostring(bankApproved), click = go("bank") },
         { text = "Craft requests open", value = tostring(crafts), click = go("crafting") },
-        { text = "|cff808080Trials due for review|r", value = "–" },
+        { text = "Trials due for review", value = tostring(ns.Trials:Due()),
+            click = function() UI:ShowOfficersTab("trials") end },
         { text = "Recommended recruits", value = tostring(UI.WaitingRecommendations()),
             click = function() UI:ShowOfficersTab("recommended") end },
         { text = "|cff808080Changes waiting for Discord|r", value = "–" },
@@ -268,7 +269,7 @@ local function build(container)
     members.list:SetPoint("TOPLEFT", 0, -28)
     members.list:SetPoint("BOTTOMRIGHT", -24, 0)
 
-    views.trials = placeholder(body, "Trials", "Comes with recruitment")
+    views.trials = UI.BuildTrials(body, lineList)
     views.recruit = UI.BuildRecruitEditor(body)
     local rec = CreateFrame("Frame", nil, body)
     rec:SetAllPoints()
@@ -323,6 +324,8 @@ refresh = function()
         views.log.list:Fill(logLines(), "Nothing yet")
     elseif tab == "members" then
         views.members.list:Fill(memberLines(memberKind), "Nothing yet")
+    elseif tab == "trials" then
+        views.trials:Refresh(query)
     elseif tab == "recommended" then
         views.recommended.list:Fill(UI.RecommendLines(query), "No recommendations")
     end

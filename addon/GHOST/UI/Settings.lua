@@ -286,7 +286,17 @@ UI:AddSetting("guild", "Officer ranks", { kind = "choice", label = "Officers dow
 UI:AddSetting("guild", "Time", { kind = "text", label = "Guild time zone", tip = "Calendar · events · raid hours",
     value = "Server time" })
 later("guild", "Officer roles", "Roles", "Raid lead · recruiter · banker")
-later("guild", "Members", "Join as trial")
+UI:AddSetting("guild", "Members", { kind = "check", label = "Join as trial", tip = "New members start a trial",
+    get = function() return ns.Ledger and (ns.Ledger:State().trialJoin or 1) == 1 end,
+    set = function(v)
+        if not ns.Ledger:Add("guild.set", { trialJoin = v and 1 or 0 }) then ns:Print("Guild Master only") end
+    end })
+UI:AddSetting("guild", "Members", { kind = "choice", label = "Trial length", tip = "Days until the review",
+    choices = function() return { { 7, "1 week" }, { 14, "2 weeks" }, { 21, "3 weeks" }, { 30, "30 days" } } end,
+    get = function() return ns.Ledger and ns.Ledger:State().trialDays or 14 end,
+    set = function(v)
+        if not ns.Ledger:Add("guild.set", { trialDays = v }) then ns:Print("Guild Master only") end
+    end })
 later("guild", "Members", "Inactive after")
 later("guild", "Events", "Start window", "Before start · groups fill")
 later("guild", "Events", "Master loot reminder", "Chat · until set")

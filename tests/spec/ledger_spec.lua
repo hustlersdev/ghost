@@ -147,6 +147,27 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("trials", function()
+        it("starts, extends with a reason, and declines then keeps a trial", function()
+            local day = L.DAY
+            local list = {
+                entry("Ann-Realm", 10, "trial", { m = "New-Realm", op = "start" }),
+                entry("Off-Realm", 11, "trial", { m = "New-Realm", op = "start", sponsor = "Ann-Realm" }),
+                entry("Off-Realm", 12, "trial", { m = "New-Realm", op = "start" }),
+                entry("Off-Realm", 13, "trial", { m = "New-Realm", op = "extend", days = 7 }),
+                entry("Off-Realm", 14, "trial", { m = "New-Realm", op = "extend", days = 7, why = "Missed a week" }),
+                entry("Off-Realm", 15, "trial", { m = "New-Realm", op = "decline", why = "Rarely online" }),
+            }
+            local s = L._replay(list, isOfficer)
+            local t = s.trials["New-Realm"]
+            assert.are.equal("Ann-Realm", t.sponsor)
+            assert.are.equal(11 + 21 * day, t.review)
+            assert.are.equal("declined", t.st)
+            list[#list + 1] = entry("Off-Realm", 16, "trial", { m = "New-Realm", op = "keep" })
+            assert.are.equal("kept", L._replay(list, isOfficer).trials["New-Realm"].st)
+        end)
+    end)
+
     describe("nights and answers", function()
         local day, tuesday
 

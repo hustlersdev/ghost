@@ -181,7 +181,10 @@ local FIELDS = {
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
-    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 } },
+    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 },
+        trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 } },
+    ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
+        why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
@@ -271,7 +274,8 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
-        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil }
+        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
+        trials = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -505,6 +509,8 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
     if e.d.combatLog then state.combatLog = e.d.combatLog end
+    if e.d.trialDays then state.trialDays = e.d.trialDays end
+    if e.d.trialJoin then state.trialJoin = e.d.trialJoin end
     return true
 end
 
@@ -671,6 +677,41 @@ APPLY["dr.game"] = function(state, e)
     if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
         owe = d.owe, host = e.a, at = e.t, paid = {} }
+    return true
+end
+
+-- Officers start a trial, extend it with a reason, approve it, or decline it with a reason; a declined trial can
+-- be kept on as a Member, which ends it.
+APPLY["trial"] = function(state, e, isOfficer)
+    local d = e.d
+    if not isOfficer(e.a) then return false end
+    local t = state.trials[d.m]
+    if d.op == "start" then
+        if t and (t.st == "running" or t.st == "declined") then return false end
+        local days = state.trialDays or 14
+        state.trials[d.m] = { start = e.t, review = e.t + days * Ledger.DAY, sponsor = d.sponsor, st = "running",
+            ext = {}, by = e.a }
+        logLine(state, e, nil, "Trial started")
+    elseif d.op == "extend" then
+        if not t or t.st ~= "running" or not d.days or not d.why then return false end
+        t.review = t.review + d.days * Ledger.DAY
+        t.ext[#t.ext + 1] = { days = d.days, why = d.why, by = e.a, at = e.t }
+        logLine(state, e, nil, "Trial extended · " .. d.why)
+    elseif d.op == "approve" then
+        if not t or t.st ~= "running" then return false end
+        t.st, t.endBy, t.endAt = "approved", e.a, e.t
+        logLine(state, e, nil, "Trial approved")
+    elseif d.op == "decline" then
+        if not t or t.st ~= "running" or not d.why then return false end
+        t.st, t.why, t.endBy, t.endAt = "declined", d.why, e.a, e.t
+        logLine(state, e, nil, "Trial declined · " .. d.why)
+    elseif d.op == "keep" then
+        if not t or t.st ~= "declined" then return false end
+        t.st = "kept"
+        logLine(state, e, nil, "Kept on as Member")
+    else
+        return false
+    end
     return true
 end
 

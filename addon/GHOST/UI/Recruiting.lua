@@ -318,10 +318,11 @@ end
 local function invite(r)
     -- The first name is the character's name in the game; the last name is part of how Forever shows them.
     local name = r.name:match("^(%S+)")
-    if C_GuildInfo and C_GuildInfo.Invite then
-        C_GuildInfo.Invite(name)
-    elseif GuildInvite then
+    -- GuildInvite is what /ginvite runs, so it works wherever the slash command does.
+    if GuildInvite then
         GuildInvite(name)
+    elseif C_GuildInfo and C_GuildInfo.Invite then
+        C_GuildInfo.Invite(name)
     end
     Ledger():Add("rec", { id = r.id, op = "invite" })
 end
@@ -363,4 +364,105 @@ function UI.AddRecommendButton(toolbar, after)
     local b = UI:Button(toolbar, "Recommend Invite", 130, function() UI:RecommendDialog() end)
     b:SetPoint("RIGHT", after, "LEFT", -16, 0)
     return b
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Trials
+------------------------------------------------------------------------------------------------------------
+
+local function dayText(at)
+    local _, m, d = Ledger()._civil(math.floor(at / Ledger().DAY))
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d
+end
+
+-- ReasonDialog asks for a reason before an extension or a decline saves. Extend picks a length and shows the new
+-- review date; Decline offers to whisper the reason to the trial, ticked to begin with.
+local function reasonDialog(key, t, op)
+    local dlg = UI:Dialog((op == "extend" and "Extend trial · " or "Decline trial · ") .. UI.MemberName(key), 420,
+        op == "extend" and 220 or 200)
+    local days = 7
+    local dateLine
+    if op == "extend" then
+        local seg
+        seg = UI:Segment(dlg.body, 300, { { 7, "1 week" }, { 14, "2 weeks" }, { 30, "30 days" } }, function(v)
+            days = v
+            seg:SetSelected(v)
+            dateLine:SetText("New review · " .. dayText(t.review + days * Ledger().DAY))
+        end)
+        seg:SetPoint("TOPLEFT", 4, -4)
+        seg:SetSelected(days)
+        dateLine = UI:Text(dlg.body, "GameFontHighlight", "New review · " .. dayText(t.review + days * Ledger().DAY))
+        dateLine:SetPoint("TOPLEFT", seg, "BOTTOMLEFT", 0, -10)
+    end
+    local why = UI:EditBox(dlg.body, "Reason", 380)
+    why:SetMaxLetters(160)
+    why:SetPoint("TOPLEFT", 4, op == "extend" and -76 or -18)
+    local whisper
+    if op == "decline" then
+        whisper = CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate")
+        whisper:SetSize(24, 24)
+        whisper:SetPoint("TOPLEFT", why, "BOTTOMLEFT", -4, -8)
+        whisper:SetChecked(true)
+        UI:Text(dlg.body, "GameFontHighlight", "Whisper the reason"):SetPoint("LEFT", whisper, "RIGHT", 2, 0)
+    end
+    UI:DialogButton(dlg, op == "extend" and "Extend" or "Decline", function()
+        local text = strtrim(why:GetText() or "")
+        if text == "" then return UI:DialogError(dlg, "Reason needed") end
+        if not Ledger():Add("trial", { m = key, op = op, days = op == "extend" and days or nil, why = text }) then
+            return UI:DialogError(dlg, "Not saved")
+        end
+        if whisper and whisper:GetChecked() and SendChatMessage then
+            SendChatMessage(text, "WHISPER", nil, (key:gsub("%-.*$", "")))
+        end
+        UI:CloseDialog()
+    end)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+end
+
+-- BuildTrials makes the Trials tab: a card line per trial with its numbers, sponsor and dates, and a menu of
+-- Approve, Extend and Decline, or Keep as Member for a declined one.
+function UI.BuildTrials(parent, lineList)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetAllPoints()
+    local bar = UI:SectionBar(f, "Trials")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    f.list = lineList(f)
+    f.list:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
+    f.list:SetPoint("BOTTOMRIGHT", -24, 0)
+    function f:Refresh(query)
+        local now, lines = Ledger():Now(), {}
+        for _, x in ipairs(ns.Trials:List()) do
+            local key, t = x.key, x.t
+            local parts = { UI.MemberName(key), "since " .. dayText(t.start),
+                "sponsor " .. (t.sponsor and UI.MemberName(t.sponsor) or "none"),
+                "filled in " .. ns.Trials:FilledIn(key, t.start), "guild chat " .. ns.Trials:ChatLines(key) }
+            if #t.ext > 0 then parts[#parts + 1] = "extended · " .. t.ext[#t.ext].why end
+            if t.st == "declined" then parts[#parts + 1] = "declined · " .. t.why .. " · " .. UI.MemberName(t.endBy) end
+            local text = table.concat(parts, " · ")
+            local due = t.st == "running" and t.review <= now
+            local value = t.st == "declined" and "|cffff6060Declined|r" or
+                ((due and "|cffffd100Due " or "Review ") .. dayText(t.review) .. (due and "|r" or ""))
+            if not query or query == "" or text:lower():find(query, 1, true) then
+                lines[#lines + 1] = { text = text, value = value, click = function(row)
+                    local items = { { UI.MemberName(key), nil, title = true } }
+                    if t.st == "running" then
+                        items[#items + 1] = { "Approve", function()
+                            Ledger():Add("trial", { m = key, op = "approve" })
+                            ns:Print("Promote " .. UI.MemberName(key) .. " to Raider in the guild window")
+                        end }
+                        items[#items + 1] = { "Extend", function() reasonDialog(key, t, "extend") end }
+                        items[#items + 1] = { "Decline", function() reasonDialog(key, t, "decline") end }
+                    else
+                        items[#items + 1] = { "Keep as Member", function()
+                            Ledger():Add("trial", { m = key, op = "keep" })
+                        end }
+                    end
+                    UI:Menu(row, items)
+                end }
+            end
+        end
+        self.list:Fill(lines, "No trials")
+    end
+    return f
 end
