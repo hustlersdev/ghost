@@ -731,6 +731,7 @@ local function fillEvent(ev)
     local marks = Ledger:Marks(ev.id)
     local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     if marks and over then
+        lines[#lines + 1] = { "Warcraft Logs", "|cff808080Report link · from the guild's bot|r", heading = true }
         local byMark = { present = {}, late = {}, bench = {}, absent = {} }
         for key, m in pairs(marks) do table.insert(byMark[m.mark], { key = key, excused = m.excused }) end
         for _, mark in ipairs({ "present", "late", "bench", "absent" }) do

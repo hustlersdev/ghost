@@ -181,7 +181,7 @@ local FIELDS = {
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
-    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" } },
+    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
     ["run.start"] = { ev = { str, 48, req = true } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
@@ -504,6 +504,7 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if e.d.officerRank then state.officerRank = e.d.officerRank end
     -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
+    if e.d.combatLog then state.combatLog = e.d.combatLog end
     return true
 end
 

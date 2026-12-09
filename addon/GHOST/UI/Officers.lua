@@ -208,7 +208,16 @@ local function build(container)
     waitBar:SetPoint("RIGHT", dash, "CENTER", -6, 0)
     dash.waiting = lineList(dash)
     dash.waiting:SetPoint("TOPLEFT", waitBar, "BOTTOMLEFT", 0, -2)
-    dash.waiting:SetPoint("BOTTOMRIGHT", dash, "BOTTOM", -30, 0)
+    dash.waiting:SetPoint("BOTTOMRIGHT", dash, "BOTTOM", -30, 150)
+    -- Discord sync lists each officer with their companion's state. The companion and bot are their own build,
+    -- so every officer reads Not set up until then.
+    local syncBar = UI:SectionBar(dash, "Discord sync")
+    syncBar:SetPoint("TOPLEFT", dash.waiting, "BOTTOMLEFT", 0, -8)
+    syncBar:SetPoint("RIGHT", dash, "CENTER", -6, 0)
+    syncBar.right:SetText("Bot · not connected")
+    dash.sync = lineList(dash)
+    dash.sync:SetPoint("TOPLEFT", syncBar, "BOTTOMLEFT", 0, -2)
+    dash.sync:SetPoint("BOTTOMRIGHT", dash, "BOTTOM", -30, 0)
     local memBar = UI:SectionBar(dash, "Latest membership")
     memBar:SetPoint("TOPLEFT", dash, "TOP", 6, 0)
     memBar:SetPoint("RIGHT")
@@ -300,6 +309,13 @@ refresh = function()
     if tab == "dash" then
         views.dash.waiting:Fill(waiting())
         views.dash.members:Fill(memberLines("all", 8), "Nothing yet")
+        local sync = {}
+        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+            if Ledger():IsOfficerKey(m.key) then
+                sync[#sync + 1] = { text = UI.MemberName(m.key) .. " · companion", value = "|cff808080Not set up|r" }
+            end
+        end
+        views.dash.sync:Fill(sync, "No officers seen")
         local lines = logLines()
         while #lines > 30 do table.remove(lines) end
         views.dash.log:Fill(lines, "Nothing yet")

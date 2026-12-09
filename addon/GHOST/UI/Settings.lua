@@ -299,6 +299,16 @@ UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "
     set = function(v)
         if not ns.Ledger:Add("loot.rule", { quality = v }) then ns:Print("Officers only") end
     end })
+UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
+    tip = "On inside the raid · off on leaving · Guild Master sets",
+    get = function() return ns.Ledger and (ns.Ledger:State().combatLog or 1) == 1 end,
+    set = function(v)
+        if not ns.Ledger:Add("guild.set", { combatLog = v and 1 or 0 }) then ns:Print("Guild Master only") end
+    end })
+later("guild", "Warcraft Logs", "Report links", "Found by the guild's bot · on each night")
+later("guild", "Warcraft Logs", "Missing report", "Flagged to the team leader next morning")
+later("guild", "Discord", "Bot", "Companion app · address and key")
+later("guild", "Discord", "Night posts", "Each raid night posted with its answers")
 later("guild", "Discord", "Rank roles", "Rank to Discord role")
 later("guild", "Discord", "Team roles", "Team Discord role")
 later("permissions", "Actions", "Permissions", "What each rank and role may do")

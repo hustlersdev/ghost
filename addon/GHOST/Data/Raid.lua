@@ -146,8 +146,46 @@ local function onGroupChanged()
     Raid:Look(false)
 end
 
+-- Tonight gives a started night the player is part of that has not ended: a night of one of their teams, or an
+-- event they answered Going or Late.
+function Raid:Tonight()
+    local Ledger = ns.Ledger
+    local st, now, me = Ledger:State(), Ledger:Now(), ns:PlayerKey()
+    for evId, run in pairs(st.runs) do
+        if run.start > now - Ledger.DAY then
+            for _, ev in ipairs(Ledger:Events(math.floor(run.start / Ledger.DAY), 1)) do
+                if ev.id == evId and now < ev.at + (ev.len or 180) * 60 then
+                    local ans = Ledger:AnswerFor(ev, me)
+                    if (ev.team and Ledger:TeamRole(ev.team)) or ans == "going" or ans == "late" then return ev end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- On a raid night the combat log goes on when the player enters a raid instance, for Warcraft Logs, and off again
+-- when they leave, unless it was on before GHOST touched it. The guild can switch this off in Settings, Guild.
+local loggingByUs = false
+local function checkCombatLog()
+    if not LoggingCombat or not IsInInstance then return end
+    local inside, kind = IsInInstance()
+    local wanted = inside and kind == "raid" and (ns.Ledger:State().combatLog or 1) == 1 and Raid:Tonight() ~= nil
+    if wanted and not LoggingCombat() then
+        LoggingCombat(true)
+        loggingByUs = true
+        ns:Print("Combat log on · Warcraft Logs")
+    elseif not (inside and kind == "raid") and loggingByUs then
+        LoggingCombat(false)
+        loggingByUs = false
+        ns:Print("Combat log off")
+    end
+end
+
 function Raid:OnInit()
     ns:On("GROUP_ROSTER_UPDATE", onGroupChanged)
+    ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, checkCombatLog) end)
+    ns:On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(2, checkCombatLog) end)
 end
 
 function Raid:OnLogin()
