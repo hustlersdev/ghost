@@ -19,6 +19,10 @@ local ADDON, ns = ...
 local Ledger = ns:NewModule("Ledger")
 
 Ledger.DAY = 86400
+Ledger.START_WINDOW = 3600
+Ledger.LATE_GRACE = 15
+Ledger.MAX_RUN_MINUTES = 720
+Ledger.MAX_RUN_SIZE = 60
 Ledger.WEEKS_AHEAD = 4
 Ledger.MAX_FUTURE = 300
 Ledger.MAX_BATCH = 6
@@ -32,6 +36,7 @@ Ledger.MAX_AWAY_DAYS = 92
 local ANSWERS = { going = true, late = true, absent = true, notgoing = true, clear = true }
 local STANDINGS = { active = true, reserve = true, bench = true }
 local ROLES = { tank = true, healer = true, damage = true }
+local MARKS = { present = true, late = true, absent = true, bench = true }
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -177,6 +182,9 @@ local FIELDS = {
     ["away.remove"] = { id = { str, 24, req = true } },
     ["guild.set"] = { officerRank = { int, 0, 9 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
+    ["run.start"] = { ev = { str, 48, req = true } },
+    ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
+    ["run.mark"] = { ev = { str, 48, req = true }, m = { "key", req = true }, mark = { str, 8, req = true } },
 }
 
 local function isKey(value)
@@ -188,6 +196,19 @@ local function cleanField(spec, value)
     if kind == "key" then return isKey(value) and value or nil end
     if kind == "bool" then return value == true or nil end
     if kind == "nights" then return cleanNights(value) end
+    -- A seen list maps members to the minute after the start they were first in the raid.
+    if kind == "seen" then
+        if type(value) ~= "table" then return nil end
+        local out, n = {}, 0
+        for key, minute in pairs(value) do
+            local m = int(minute, 0, Ledger.MAX_RUN_MINUTES)
+            if isKey(key) and m and n < Ledger.MAX_RUN_SIZE then
+                out[key] = m
+                n = n + 1
+            end
+        end
+        return n > 0 and out or nil
+    end
     if kind == "days" then
         if type(value) ~= "table" then return nil end
         local out = {}
@@ -222,7 +243,8 @@ end
 -- The state a replay builds. Teams and events are keyed by id, answers by event id then member, and away
 -- entries by author then id.
 local function newState()
-    return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {} }
+    return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
+        runs = {}, marks = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -450,6 +472,47 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     return true
 end
 
+-- Whoever runs a night starts it: the team's leader or team officers, the organiser of a guild event, or a guild
+-- officer. Starting opens no sooner than the guild's window before the start.
+local function mayRun(state, evId, key, isOfficer)
+    local teamId, _, ev = eventInfo(state, evId)
+    if teamId and runsTeam(state, teamId, key) then return true end
+    if ev and ev.by == key then return true end
+    return isOfficer(key)
+end
+
+APPLY["run.start"] = function(state, e, isOfficer)
+    local d = e.d
+    local teamId, at = eventInfo(state, d.ev)
+    if not at or state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+    if e.t < at - Ledger.START_WINDOW then return false end
+    state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {} }
+    logLine(state, e, teamId, "Night started")
+    return true
+end
+
+-- An officer or leader in the raid sends who they have seen so far. Lists merge, keeping each member's earliest
+-- minute, so two officers' copies agree.
+APPLY["run.seen"] = function(state, e, isOfficer)
+    local d = e.d
+    local run = state.runs[d.ev]
+    if not run or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+    for key, minute in pairs(d.seen) do
+        if not run.seen[key] or minute < run.seen[key] then run.seen[key] = minute end
+    end
+    return true
+end
+
+-- A correction sets one member's mark on a night and goes into the log.
+APPLY["run.mark"] = function(state, e, isOfficer)
+    local d = e.d
+    if not MARKS[d.mark] or not state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+    state.marks[d.ev] = state.marks[d.ev] or {}
+    state.marks[d.ev][d.m] = d.mark
+    logLine(state, e, (eventInfo(state, d.ev)), "Attendance · " .. d.m:gsub("%-.*$", "") .. " " .. d.mark)
+    return true
+end
+
 -- A member picks their own main and off spec roles, and an officer can set anyone's. Off spec "none" clears it.
 -- Who set a role is kept, so the tooltip can say when an officer chose it.
 APPLY["role.set"] = function(state, e, isOfficer)
@@ -525,6 +588,65 @@ end
 -- AnswerFor gives a member's answer for an event, falling back to what they start as: Going for a team night
 -- or team event when they are an Active member, nothing otherwise. An Absent answer with a later end date
 -- covers the member's nights up to that date.
+-- Marks gives every member's mark on a recorded night. Expected members are the team's for a raid night, or those
+-- going or late for a guild event, and anyone seen in the raid counts too. A member first seen within the grace
+-- period is Present and later Late, a benched member is Bench, and anyone else Absent, excused only when their
+-- absence was posted and approved. Corrections win over all of it. A night nobody started has no marks.
+function Ledger._marks(state, evId)
+    local run = state.runs[evId]
+    if not run then return nil end
+    local teamId, at, ev = eventInfo(state, evId)
+    local team = teamId and state.teams[teamId]
+    local keys = {}
+    if team then
+        for key in pairs(team.members) do keys[key] = true end
+    end
+    for key, a in pairs(state.answers[evId] or {}) do
+        if not team and (a.ans == "going" or a.ans == "late") then keys[key] = true end
+    end
+    for key in pairs(run.seen) do keys[key] = true end
+    local evObj = { id = evId, team = teamId, at = at, night = ev == nil }
+    local out = {}
+    for key in pairs(keys) do
+        local seen = run.seen[key]
+        local mark, excused
+        if seen then
+            mark = seen <= Ledger.LATE_GRACE and "present" or "late"
+        elseif team and team.members[key] == "bench" then
+            mark = "bench"
+        else
+            mark = "absent"
+            local ans = Ledger._answerFor(state, evObj, key)
+            local review = state.reviews[evId] and state.reviews[evId][key]
+            excused = (ans == "absent" or ans == "late") and review and review.ok or false
+        end
+        local fixed = state.marks[evId] and state.marks[evId][key]
+        if fixed then
+            mark = fixed
+            if fixed ~= "absent" then excused = nil end
+        end
+        out[key] = { mark = mark, excused = excused or nil }
+    end
+    return out
+end
+
+-- Attendance scores a member over every recorded night they were expected, or only one team's nights. Present,
+-- Late and Bench count as attended, an excused absence is left out, and any other absence counts as missed.
+function Ledger._attendance(state, key, teamId)
+    local attended, counted = 0, 0
+    for evId in pairs(state.runs) do
+        local evTeam = eventInfo(state, evId)
+        if not teamId or evTeam == teamId then
+            local m = (Ledger._marks(state, evId) or {})[key]
+            if m and not (m.mark == "absent" and m.excused) then
+                counted = counted + 1
+                if m.mark ~= "absent" then attended = attended + 1 end
+            end
+        end
+    end
+    return attended, counted
+end
+
 function Ledger._answerFor(state, ev, key)
     local own = state.answers[ev.id] and state.answers[ev.id][key]
     if own then return own.ans, own end
@@ -778,6 +900,55 @@ function Ledger:Events(fromDays, count)
     end
     table.sort(out, function(x, y) return x.at < y.at end)
     return out
+end
+
+function Ledger:Run(evId)
+    return self:State().runs[evId]
+end
+
+-- Marks are worked out once per state, since the Roster asks for every member's score on each refresh.
+local markCache = setmetatable({}, { __mode = "k" })
+
+function Ledger:Marks(evId)
+    local st = self:State()
+    local held = markCache[st]
+    if not held then
+        held = {}
+        markCache[st] = held
+    end
+    if held[evId] == nil then held[evId] = Ledger._marks(st, evId) or false end
+    return held[evId] or nil
+end
+
+function Ledger:Attendance(key, teamId)
+    local st = self:State()
+    local attended, counted = 0, 0
+    for evId in pairs(st.runs) do
+        local evTeam = eventInfo(st, evId)
+        if not teamId or evTeam == teamId then
+            local m = (self:Marks(evId) or {})[key]
+            if m and not (m.mark == "absent" and m.excused) then
+                counted = counted + 1
+                if m.mark ~= "absent" then attended = attended + 1 end
+            end
+        end
+    end
+    return attended, counted
+end
+
+-- MayRun says whether the player may start and mark a night, and CanStart whether it may be started now.
+function Ledger:MayRun(evId, key)
+    local st = self:State()
+    key = key or ns:PlayerKey()
+    local teamId, _, ev = eventInfo(st, evId)
+    if teamId and runsTeam(st, teamId, key) then return true end
+    if ev and ev.by == key then return true end
+    return self:IsOfficerKey(key)
+end
+
+function Ledger:CanStart(ev)
+    return self:MayRun(ev.id) and not self:Run(ev.id) and not ev.cancelled and self:Now() >= ev.at - Ledger.START_WINDOW
+        and self:Now() < ev.at + (ev.len or 180) * 60
 end
 
 function Ledger:AnswerFor(ev, key)

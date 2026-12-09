@@ -615,7 +615,10 @@ local function fillDetail(state)
         local cls = m and m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]
         row.class:SetText(cls or DASH)
         local role = key == team.leader and "Leader" or (team.officers[key] and "Team officer" or nil)
-        row.standing:SetText(STANDING[team.members[key]] .. (role and (" · " .. role) or ""))
+        -- The member's attendance on this team's recorded nights follows their standing.
+        local attended, counted = Ledger:Attendance(key, team.id)
+        local score = counted > 0 and (" · " .. math.floor(attended * 100 / counted + 0.5) .. "%") or ""
+        row.standing:SetText(STANDING[team.members[key]] .. (role and (" · " .. role) or "") .. score)
         row:Show()
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end

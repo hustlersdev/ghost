@@ -18,6 +18,10 @@ local ANSWER_TEXT = { going = "Going", late = "Late", absent = "Absent", notgoin
 local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent = { 0.9, 0.2, 0.2 },
     notgoing = { 0.9, 0.2, 0.2 }, reserve = { 0.6, 0.6, 0.6 }, bench = { 0.6, 0.6, 0.6 } }
 
+local MARK_TEXT = { present = "Present", late = "Late", bench = "Bench", absent = "Absent" }
+local MARK_DOT = { present = "going", late = "late", bench = "bench", absent = "absent" }
+local editing
+
 local page, grid, panel
 local cells = {}
 local view = { year = nil, month = nil, team = "mine", picked = nil, event = nil }
@@ -535,6 +539,9 @@ local function fillDay(days)
     panel.newEvent:SetShown(future and Ledger:CanCreateEvents())
     panel.markAway:SetShown(future)
     panel.addTitle:SetShown(future)
+    panel.startEvent:Hide()
+    panel.invite:Hide()
+    panel.editMarks:Hide()
     for _, b in ipairs(panel.answerButtons) do b:Hide() end
     panel.cancelEvent:Hide()
     panel.back:Hide()
@@ -582,7 +589,21 @@ local function fillEvent(ev)
             b:Hide()
         end
     end
-    panel.cancelEvent:SetShown(runs and not ev.cancelled)
+    panel.cancelEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
+
+    -- Whoever runs the night starts it from an hour before, then invites those going. Once it is over they can
+    -- correct the marks.
+    local run = Ledger:Run(ev.id)
+    local mayRun = Ledger:MayRun(ev.id)
+    local ended = Ledger:Now() >= ev.at + (ev.len or 180) * 60
+    panel.startEvent:SetShown(Ledger:CanStart(ev))
+    panel.invite:SetShown(mayRun and run ~= nil and not ended)
+    panel.editMarks:SetShown(mayRun and run ~= nil and ended)
+    panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
+    if run then
+        local sub = panel.sub:GetText() or ""
+        panel.sub:SetText(sub .. " · Started " .. clockOf(run.at))
+    end
     panel.back:Show()
     panel.newEvent:Hide()
     panel.markAway:Hide()
@@ -634,6 +655,40 @@ local function fillEvent(ev)
         lines[#lines + 1] = { "Composition · " .. (#groups.going + #groups.late) .. " of " .. (team.size or 0),
             heading = true }
         lines[#lines + 1] = { table.concat(parts, "   ") }
+    end
+    -- A started night that has ended shows its attendance marks instead of the answers. Whoever runs it can turn
+    -- on Edit attendance, and then clicking a name picks a new mark.
+    local marks = Ledger:Marks(ev.id)
+    local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
+    if marks and over then
+        local byMark = { present = {}, late = {}, bench = {}, absent = {} }
+        for key, m in pairs(marks) do table.insert(byMark[m.mark], { key = key, excused = m.excused }) end
+        for _, mark in ipairs({ "present", "late", "bench", "absent" }) do
+            local list = byMark[mark]
+            if #list > 0 then
+                table.sort(list, function(x, y) return UI.MemberName(x.key) < UI.MemberName(y.key) end)
+                lines[#lines + 1] = { MARK_TEXT[mark] .. " · " .. #list, heading = true }
+                for _, item in ipairs(list) do
+                    local key = item.key
+                    lines[#lines + 1] = {
+                        UI.RoleIcon((UI.RoleOf(key) or {}).main, 12) .. " " .. UI.MemberName(key),
+                        mark == "absent" and (item.excused and "Excused" or "Not excused") or nil,
+                        ans = MARK_DOT[mark], color = { UI.ClassColor(key) },
+                        onClick = (editing == ev.id) and function(line)
+                            local items = { { UI.MemberName(key), nil, title = true } }
+                            for _, m in ipairs({ "present", "late", "bench", "absent" }) do
+                                items[#items + 1] = { MARK_TEXT[m], function()
+                                    add("run.mark", { ev = ev.id, m = key, mark = m })
+                                end, checked = m == mark }
+                            end
+                            UI:Menu(line, items)
+                        end or nil,
+                    }
+                end
+            end
+        end
+        showLines(lines)
+        return
     end
     for _, ans in ipairs({ "going", "late", "absent", "notgoing", "reserve", "bench" }) do
         local list = groups[ans]
@@ -955,6 +1010,26 @@ local function build(container, toolbar)
         end
     end)
     panel.cancelEvent:SetPoint("BOTTOMRIGHT", 0, 0)
+    local function current()
+        for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
+            if ev.id == view.event then return ev end
+        end
+    end
+    panel.startEvent = UI:Button(c, "Start event", 110, function()
+        local ev = current()
+        if ev and ns.Raid:Start(ev) then refresh() end
+    end)
+    panel.startEvent:SetPoint("BOTTOMLEFT", 0, 0)
+    panel.invite = UI:Button(c, "Invite Going", 110, function()
+        local ev = current()
+        if ev then ns.Raid:InviteGoing(ev) end
+    end)
+    panel.invite:SetPoint("BOTTOMLEFT", 0, 0)
+    panel.editMarks = UI:Button(c, "Edit attendance", 130, function()
+        editing = editing ~= view.event and view.event or nil
+        refresh()
+    end)
+    panel.editMarks:SetPoint("BOTTOMLEFT", 0, 0)
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)

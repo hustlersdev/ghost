@@ -255,6 +255,61 @@ describe("Ledger", function()
         end)
     end)
 
+    describe("attendance", function()
+        local DAY = 86400
+        local at = 20000 * DAY + 20 * 3600
+        local function night()
+            return {
+                entry("Gm-Realm", at - 9 * DAY, "team.create", { id = "t1", name = "Core", size = 20,
+                    leader = "Lea-Realm" }),
+                entry("Lea-Realm", at - 9 * DAY + 1, "team.member", { id = "t1", m = "Ann-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 2, "team.member", { id = "t1", m = "Bob-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 3, "team.member", { id = "t1", m = "Cat-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 4, "team.member", { id = "t1", m = "Dan-Realm", op = "add" }),
+                entry("Lea-Realm", at - 9 * DAY + 5, "team.member", { id = "t1", m = "Dan-Realm", op = "status",
+                    status = "bench" }),
+                entry("Gm-Realm", at - 9 * DAY + 6, "event.create", { id = "e1", name = "Raid", at = at,
+                    team = "t1" }),
+                entry("Cat-Realm", at - DAY, "answer", { ev = "e1", m = "Cat-Realm", ans = "absent", why = "Work" }),
+                entry("Lea-Realm", at - DAY + 5, "review", { ev = "e1", m = "Cat-Realm", ok = true }),
+            }
+        end
+
+        it("opens a night to its leader an hour before and not sooner", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 2 * 3600, "run.start", { ev = "e1" })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1)
+            list[#list] = entry("Ann-Realm", at - 600, "run.start", { ev = "e1" })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1)
+            list[#list] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            assert.is_not_nil(L._replay(list, isOfficer).runs.e1)
+        end)
+
+        it("marks present, late, bench and absent, and leaves an approved absence out of the score", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            list[#list + 1] = entry("Lea-Realm", at + 600, "run.seen", { ev = "e1",
+                seen = { ["Lea-Realm"] = 0, ["Ann-Realm"] = 5 } })
+            list[#list + 1] = entry("Gm-Realm", at + 1200, "run.seen", { ev = "e1", seen = { ["Ann-Realm"] = 40 } })
+            list[#list + 1] = entry("Lea-Realm", at + 3000, "run.seen", { ev = "e1", seen = { ["Bob-Realm"] = 50 } })
+            local s = L._replay(list, isOfficer)
+            local m = L._marks(s, "e1")
+            assert.are.equal("present", m["Ann-Realm"].mark)
+            assert.are.equal("late", m["Bob-Realm"].mark)
+            assert.are.equal("bench", m["Dan-Realm"].mark)
+            assert.are.equal("absent", m["Cat-Realm"].mark)
+            assert.is_true(m["Cat-Realm"].excused)
+            assert.are.same({ 1, 1 }, { L._attendance(s, "Bob-Realm") })
+            assert.are.same({ 0, 0 }, { L._attendance(s, "Cat-Realm") })
+
+            list[#list + 1] = entry("Lea-Realm", at + 4 * 3600, "run.mark", { ev = "e1", m = "Bob-Realm",
+                mark = "absent" })
+            s = L._replay(list, isOfficer)
+            assert.are.same({ 0, 1 }, { L._attendance(s, "Bob-Realm") })
+            assert.are.same({ 1, 1 }, { L._attendance(s, "Ann-Realm", "t1") })
+        end)
+    end)
+
     describe("officer ranks", function()
         it("lets only the Guild Master move the officer rank", function()
             local list = {

@@ -22,6 +22,7 @@ local COLUMNS = {
     { key = "level", label = "Level",       tip = "Character level",        width = 56,  center = true },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 60,  center = true },
     { key = "note",  label = "Note",        tip = "Guild note · officer note in orange for officers", width = 190 },
+    { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 50, center = true },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 76,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 104 },
 }
@@ -92,6 +93,10 @@ local SORT_VALUE = {
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
     note  = function(m) return (m.note or ""):lower() end,
+    att   = function(m)
+        local a, n = ns.Ledger:Attendance(m.key)
+        return n > 0 and a / n or -1
+    end,
 }
 
 -- The first entry leads and each later one only breaks the ties left by those before it. The member's key
@@ -459,6 +464,8 @@ local function fillRow(row, m)
     end
     c.note:SetText(note)
     c.note:SetTextColor(0.8, 0.8, 0.8)
+    local attended, counted = ns.Ledger:Attendance(m.key)
+    c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
     -- Offline members fade a little, the way the game's own guild list greys them.
