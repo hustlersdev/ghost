@@ -1,5 +1,5 @@
-# Lints the Lua code with luacheck and runs the busted specs under LuaJIT 2.1, the same tools a contributor
-# uses locally through tests/run.ps1. Third-party actions are pinned to full commit SHAs, with the tag each SHA
+# Runs the guardrails, lints the Lua code with luacheck and runs the busted specs under LuaJIT 2.1, the same tools
+# a contributor uses locally through tests/run.ps1. Third-party actions are pinned to full commit SHAs, with the tag each SHA
 # was taken from in the comment beside it, so a moved tag cannot change what runs here.
 
 name: CI
@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub-hosted on purpose: the repository is public, so hosted minutes cost nothing, and a self-hosted runner
+  # would run code from any fork's pull request on the machine it lives on.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -49,6 +51,11 @@ jobs:
           luarocks install penlight 1.15.0-1
           luarocks install mediator_lua 1.1.2-0
           luarocks install busted 2.3.0-1
+
+      - name: Guardrails
+        run: |
+          python3 tools/guardrails.py
+          python3 -m unittest discover -s tools -p "test_*.py"
 
       - name: Lint
         run: luacheck .
