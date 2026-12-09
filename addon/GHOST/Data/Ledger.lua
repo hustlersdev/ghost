@@ -1184,6 +1184,12 @@ function Ledger:Crafts()
     return out
 end
 
+-- EventAt gives when an event or a team's night starts, or nil for an id it does not know.
+function Ledger:EventAt(evId)
+    local _, at = eventInfo(self:State(), evId)
+    return at
+end
+
 function Ledger:BankRequests()
     local out = {}
     for _, r in pairs(self:State().bankReqs) do out[#out + 1] = r end

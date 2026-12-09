@@ -12,7 +12,7 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "settings" }) do
+            "layers", "officers", "settings" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -21,6 +21,18 @@ describe("UI", function()
         world:Advance(1)
         gm.ns.UI:Toggle("calendar")
         world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens every tab of the Officers page and the guild log copy", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        for _, key in ipairs({ "dash", "log", "members", "trials", "recruit", "recommended", "lfg", "copy" }) do
+            gm.ns.UI:ShowOfficersTab(key)
+            world:Advance(1)
+        end
         assert.are.same({}, gm.errors)
     end)
 
