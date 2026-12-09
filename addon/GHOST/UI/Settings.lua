@@ -188,8 +188,12 @@ UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST",
         local key = GetBindingKey and GetBindingKey("TOGGLEGUILDTAB")
         return char().gameGuildFirst and "From the guild window" or (key or "J")
     end })
-later("bindings", "Key bindings", "Open Scratchpad")
-later("bindings", "Key bindings", "Pinned notes")
+for _, b in ipairs({ { "GHOST_SCRATCHPAD", "Open Scratchpad" }, { "GHOST_PINNED", "Pinned notes and widgets" } }) do
+    UI:AddSetting("bindings", "Key bindings", { kind = "text", label = b[2], tip = "Game's Key Bindings · GHOST",
+        value = function()
+            return GetBindingKey and GetBindingKey(b[1]) or "|cff777777Not set|r"
+        end })
+end
 
 -- Profile: the account's characters and the stretches marked away.
 UI:AddSetting("profile", "Characters", { kind = "frame", label = nil, make = function(parent)

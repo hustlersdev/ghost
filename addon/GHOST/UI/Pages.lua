@@ -17,7 +17,6 @@ local function settings(page, toolbar)
 end
 
 local PAGES = {
-    { key = "scratchpad", label = "Scratchpad", order = 80 },
     { key = "settings",   label = "Settings",   order = 1000, outsideGuild = true, right = true, build = settings },
 }
 

@@ -198,6 +198,7 @@ local FIELDS = {
     ["dr.game"] = { id = { str, 24, req = true }, n = { int, 0 }, kind = { str, 8, req = true }, norisk = { "bool" },
         players = { str, 400, req = true }, pot = { int, 0 }, owe = { str, 400 } },
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
+    ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
 }
@@ -261,7 +262,7 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
-        deathroll = {} }
+        deathroll = {}, notesDeleted = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -649,6 +650,14 @@ APPLY["dr.game"] = function(state, e)
     if state.deathroll[d.id] or (d.kind ~= "pot" and d.kind ~= "duel") then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
         owe = d.owe, host = e.a, at = e.t, paid = {} }
+    return true
+end
+
+-- An officer deleting someone else's shared note removes it for everyone and leaves a line in the guild log.
+APPLY["note.del"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) or state.notesDeleted[e.d.id] then return false end
+    state.notesDeleted[e.d.id] = true
+    logLine(state, e, nil, "Note deleted · " .. (e.d.title or "Note") .. " · " .. (e.d.owner or "?"))
     return true
 end
 

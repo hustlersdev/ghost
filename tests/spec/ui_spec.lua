@@ -12,7 +12,7 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "settings" }) do
+            "layers", "officers", "scratchpad", "settings" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -50,6 +50,25 @@ describe("UI", function()
         assert.are.equal(1, #gm.ns.Loot:ToRoll())
         assert.is_true(gm.ns.Loot:Settle(1, nil, { how = "de" }))
         assert.are.equal(0, #gm.ns.Loot:ToRoll())
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("draws on a note and pins it to the screen", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local Pad = gm.ns.Scratchpad
+        local note = Pad:New("Plan")
+        Pad:AddStroke(note, 1, { 0, 0, 500, 500, 1000, 0 })
+        Pad:AddLabel(note, 100, 100, "Tanks", 3, 2)
+        Pad:Mark(note, 8, 500, 500)
+        gm.ns.UI:Toggle("scratchpad")
+        world:Advance(1)
+        gm.ns.UI:PinNote(note.id, true)
+        Pad:Undo(note)
+        Pad:Erase(note, 500, 500, 30)
+        Pad:EraseAll(note)
+        gm.ns.UI:PinNote(note.id, false)
         assert.are.same({}, gm.errors)
     end)
 
