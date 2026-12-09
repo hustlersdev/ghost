@@ -198,7 +198,15 @@ function Frame:GetParent() return self.parent end
 function Frame:SetParent(parent) self.parent = parent end
 function Frame:GetObjectType() return self.frameType end
 function Frame:IsObjectType(t) return self.frameType == t end
-function Frame:RegisterEvent(event) self.events[event] = true end
+-- The game refuses an event its client does not have, as Forever does with CRAFT_SHOW; opts.unknownEvents lists
+-- the events a test client refuses.
+function Frame:RegisterEvent(event)
+    local unknown = self.client.opts.unknownEvents
+    if unknown and unknown[event] then
+        error('Frame:RegisterEvent(): Attempt to register unknown event "' .. event .. '"')
+    end
+    self.events[event] = true
+end
 function Frame:RegisterUnitEvent(event) self.events[event] = true end
 function Frame:UnregisterEvent(event) self.events[event] = nil end
 function Frame:RegisterAllEvents() self.allEvents = true end
