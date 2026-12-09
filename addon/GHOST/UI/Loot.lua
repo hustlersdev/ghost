@@ -4,6 +4,9 @@
 -- award. Officers also choose the guild's loot rule from the toolbar.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
+local GetItemIcon = ns.GetItemIcon
+local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 
 local ROW_HEIGHT = 22

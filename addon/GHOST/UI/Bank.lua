@@ -3,6 +3,9 @@
 -- both, the Requests column holds the members' requests as cards that officers approve, decline and fill.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
+local GetItemIcon = ns.GetItemIcon
+local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 
 local ROW_HEIGHT = 20

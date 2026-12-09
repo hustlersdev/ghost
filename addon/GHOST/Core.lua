@@ -12,6 +12,14 @@ ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON,
 -- when the major version goes up. A copy that hears a higher number shows "Update needed".
 ns.protocol = 1
 
+-- Forever moved the item functions into C_Item, and GetItemInfo is gone from the globals there. GHOST reads them
+-- through these, which take the global where a client still has it.
+local C_Item = _G.C_Item or {}
+ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
+ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
+ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
+ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
+
 local GOLD = "|cffd4a017"
 
 function ns:Print(...)
@@ -211,7 +219,18 @@ ns:On("ADDON_LOADED", function(_, name)
     callAll("OnInit")
 end)
 
+-- MissingApi lists the game globals GHOST reads that this client does not have, from ApiNames.lua.
+function ns:MissingApi()
+    local out = {}
+    for _, name in ipairs(ns.API_NAMES or {}) do
+        if _G[name] == nil then out[#out + 1] = name end
+    end
+    return out
+end
+
 ns:On("PLAYER_LOGIN", function()
+    -- Kept in the saved file, so the list can be read after a /reload without anyone copying it from chat.
+    if ns.db then ns.db.apiCheck = { at = GetServerTime and GetServerTime() or 0, missing = ns:MissingApi() } end
     callAll("OnLogin")
 end)
 
@@ -235,6 +254,10 @@ SlashCmdList.GHOST = function(text)
         -- The sync log lasts until the next reload, so it never stays on by accident.
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
+    elseif cmd == "api" then
+        local missing = ns:MissingApi()
+        ns:Print(#missing == 0 and "Every game function GHOST uses is here"
+            or ("Missing on this client · " .. table.concat(missing, ", ")))
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then

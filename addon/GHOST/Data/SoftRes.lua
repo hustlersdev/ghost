@@ -17,6 +17,7 @@
 -- clears.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 
 local SoftRes = ns:NewModule("SoftRes")
 

@@ -15,6 +15,7 @@ Libs\LibSerialize\LibSerialize.lua
 Libs\LibDeflate\LibDeflate.lua
 
 Core.lua
+ApiNames.lua
 Inbox.lua
 Sync\Codec.lua
 Sync\Comm.lua

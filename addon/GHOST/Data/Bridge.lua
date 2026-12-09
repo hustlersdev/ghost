@@ -13,6 +13,7 @@
 -- numbers, which is how an entry made in game knows it has reached Discord.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 
 local Bridge = ns:NewModule("Bridge")
 

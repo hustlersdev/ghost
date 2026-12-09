@@ -5,6 +5,10 @@
 -- master also sees Award, Disenchant, Bank and Cancel, and can right-click a row to give the item to that player.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
+local GetItemIcon = ns.GetItemIcon
+local GetItemQualityColor = ns.GetItemQualityColor
+local GetItemCount = ns.GetItemCount
 local UI = ns.UI
 
 local WIDTH = 320

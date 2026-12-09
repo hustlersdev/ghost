@@ -3,6 +3,7 @@
 -- takes the reserves back. onSave(ids) returns true when the reserves were taken.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
 
 function UI.ReserveDialog(title, count, held, onSave)

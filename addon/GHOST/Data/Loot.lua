@@ -4,6 +4,7 @@
 -- boss killed within a few minutes and the instance it dropped in.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 
 local Loot = ns:NewModule("Loot")
 

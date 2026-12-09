@@ -523,8 +523,14 @@ function Client:MakeEnv()
     env.CLOSE = "Close"
     env.LOOT_ITEM = "%s receives loot: %s."
     env.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
-    -- The game has loaded no items in the harness, which is what it answers for one it has not seen yet.
-    env.GetItemInfo = env.GetItemInfo or function() return nil end
+    -- The game has loaded no items in the harness, which is what it answers for one it has not seen yet. Forever
+    -- keeps the item functions only in C_Item, with no GetItemInfo global, so the harness does the same.
+    env.GetItemInfo = nil
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetItemInfo = env.C_Item.GetItemInfo or function() return nil end
+    env.C_Item.GetItemIconByID = env.C_Item.GetItemIconByID or function() return nil end
+    env.C_Item.GetItemQualityColor = env.C_Item.GetItemQualityColor or function() return 1, 1, 1 end
+    env.C_Item.GetItemCount = env.C_Item.GetItemCount or function() return 0 end
     env.LOOT_ITEM_MULTIPLE = "%s receives loot: %sx%d."
     env.LOOT_ITEM_SELF = "You receive loot: %s."
     env.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."

@@ -4,6 +4,8 @@
 -- Everything here reads from and writes to the ledger, so a change shows on every member's copy.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
+local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 local Ledger
 

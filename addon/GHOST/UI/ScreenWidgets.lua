@@ -4,6 +4,7 @@
 -- Widgets settings. Only Loot to roll acts, through the loot master's right-click on an item.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
 
 local ROW = 14

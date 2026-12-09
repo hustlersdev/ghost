@@ -3,6 +3,7 @@
 -- player tooltip, and clicking one opens the member in a drawer.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
