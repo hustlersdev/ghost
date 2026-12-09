@@ -107,13 +107,20 @@ local BANNER_ART = {
 -- The banner presets a leader picks in Team settings, stored by a short key. Without one the banner follows the
 -- team's first raid night.
 local BANNER_PRESETS = {
-    { "", "First raid night" }, { "plain", "Plain" }, { "mc", "Molten Core" }, { "ony", "Onyxia's Lair" },
+    { "auto", "First raid night" }, { "plain", "Plain" }, { "mc", "Molten Core" }, { "ony", "Onyxia's Lair" },
     { "bwl", "Blackwing Lair" }, { "zg", "Zul'Gurub" }, { "aq", "Temple of Ahn'Qiraj" }, { "naxx", "Naxxramas" },
 }
 
+-- An emptied text field is sent as a single space, since the ledger drops empty strings, and the ledger clears
+-- the field when it sees one.
+local function clearable(text)
+    text = strtrim(text or "")
+    return text ~= "" and text or " "
+end
+
 local function bannerRaid(team)
     for _, b in ipairs(BANNER_PRESETS) do
-        if b[1] ~= "" and b[1] == team.banner then return b[1] == "plain" and "Plain" or b[2] end
+        if b[1] ~= "auto" and b[1] == team.banner then return b[1] == "plain" and "Plain" or b[2] end
     end
     return team.nights and team.nights[1] and team.nights[1].raid
 end
@@ -303,7 +310,7 @@ local function settingsDialog(team)
     note:SetMaxLetters(200)
     note:SetText(team.note or "")
     reqPanel:AddRow("Pinned note", note, "Shown at the top of the team")
-    local bannerValue = team.banner or ""
+    local bannerValue = team.banner or "auto"
     local bannerPick = UI:Dropdown(nil, 180, function() return BANNER_PRESETS end, function(v) bannerValue = v end)
     bannerPick:SetValue(bannerValue)
     reqPanel:AddRow("Banner", bannerPick, "Raid art at the top of the team")
@@ -353,7 +360,7 @@ local function settingsDialog(team)
             nights[#nights + 1] = { wd = n.wd, start = n.start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
         end
         local data = {
-            id = team.id, nights = nights, note = note:GetText() or "", banner = bannerValue,
+            id = team.id, nights = nights, note = clearable(note:GetText()), banner = bannerValue,
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
         }
@@ -746,7 +753,8 @@ local function fillDetail(state)
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
     local art = bannerArt(raid)
     detail.bannerArt:SetShown(art ~= nil)
-    if art then detail.bannerArt:SetTexture(art) end
+    -- SetTexture reports a file it could not load, and the banner then keeps its colours alone.
+    if art and detail.bannerArt:SetTexture(art) == false then detail.bannerArt:Hide() end
 
     local keys = {}
     for key in pairs(team.members) do keys[#keys + 1] = key end
@@ -1076,7 +1084,7 @@ local function build(container)
     detail.bannerArt:Hide()
     local shade = banner:CreateTexture(nil, "BACKGROUND", nil, 0)
     shade:SetAllPoints()
-    gradient(shade, "HORIZONTAL", 0, 0, 0, 0.7, 0, 0, 0, 0.25)
+    gradient(shade, "HORIZONTAL", 0, 0, 0, 0.6, 0, 0, 0, 0.1)
     local floor = banner:CreateTexture(nil, "BACKGROUND", nil, 1)
     floor:SetPoint("BOTTOMLEFT")
     floor:SetPoint("BOTTOMRIGHT")
@@ -1111,7 +1119,7 @@ local function build(container)
         form:AddRow("Note", box)
         dlg:SetHeight(34 + form:GetHeight() + 56)
         UI:DialogButton(dlg, "Save", function()
-            if add("team.set", { id = team.id, note = box:GetText() or "" }) then UI:CloseDialog() end
+            if add("team.set", { id = team.id, note = clearable(box:GetText()) }) then UI:CloseDialog() end
         end)
         UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
     end)

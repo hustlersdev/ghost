@@ -311,6 +311,9 @@ APPLY["team.set"] = function(state, e)
     for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "minGear" }) do
         if d[field] ~= nil then team[field] = d[field] end
     end
+    -- A blank note clears the note, and the automatic banner clears the leader's pick.
+    if team.note and not team.note:find("%S") then team.note = nil end
+    if team.banner == "auto" then team.banner = nil end
     logLine(state, e, d.id, "Settings changed")
     return true
 end

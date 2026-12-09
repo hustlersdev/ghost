@@ -255,6 +255,19 @@ describe("Ledger", function()
         end)
     end)
 
+    it("sets a team's banner and note and clears them again", function()
+        local list = {
+            entry("Gm-Realm", 100, "team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }),
+            entry("Gm-Realm", 101, "team.set", { id = "t1", banner = "mc", note = "Fire resist" }),
+        }
+        local team = L._replay(list, isOfficer).teams.t1
+        assert.are.same({ "mc", "Fire resist" }, { team.banner, team.note })
+        list[#list + 1] = entry("Gm-Realm", 102, "team.set", { id = "t1", banner = "auto", note = " " })
+        team = L._replay(list, isOfficer).teams.t1
+        assert.is_nil(team.banner)
+        assert.is_nil(team.note)
+    end)
+
     describe("attendance", function()
         local DAY = 86400
         local at = 20000 * DAY + 20 * 3600
