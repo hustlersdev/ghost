@@ -25,5 +25,6 @@ UI\Widgets.lua
 UI\Pages.lua
 UI\Roster.lua
 UI\Teams.lua
+UI\Calendar.lua
 UI\Minimap.lua
 UI\GuildEntry.lua

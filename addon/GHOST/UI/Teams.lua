@@ -76,23 +76,21 @@ end
 -- Dialogs
 ------------------------------------------------------------------------------------------------------------
 
+-- The officer who makes a team leads it to begin with, and passes the lead from Team settings once the new
+-- leader is on the team as a team officer.
 local function newTeamDialog()
-    local dlg = UI:Dialog("New team", 320, 220)
+    local dlg = UI:Dialog("New team", 320, 170)
     local name = UI:EditBox(dlg.body, "Name", 200)
     name:SetPoint("TOPLEFT", 6, -18)
     local size = UI:EditBox(dlg.body, "Size", 50, true)
     size:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -22)
     size:SetText("20")
-    local leader = UI:EditBox(dlg.body, "Leader", 200)
-    leader:SetPoint("TOPLEFT", size, "BOTTOMLEFT", 0, -22)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Create", function()
-        local key = UI.FindMember(leader:GetText())
         local n = strtrim(name:GetText() or "")
         if n == "" then return UI:DialogError(dlg, "Name needed") end
-        if not key then return UI:DialogError(dlg, "No such member") end
         local id = Ledger:NewId("t")
-        if add("team.create", { id = id, name = n, size = tonumber(size:GetText()) or 20, leader = key }) then
+        if add("team.create", { id = id, name = n, size = tonumber(size:GetText()) or 20, leader = me() }) then
             selectedTeam = id
             UI:CloseDialog()
             refresh()
@@ -137,7 +135,7 @@ end
 
 local function settingsDialog(team)
     local isLeader = team.leader == me()
-    local dlg = UI:Dialog("Team settings · " .. team.name, 460, 470)
+    local dlg = UI:Dialog("Team settings · " .. team.name, 460, 520)
     local body = dlg.body
 
     local name = UI:EditBox(body, "Name", 180)
@@ -184,19 +182,18 @@ local function settingsDialog(team)
     for _, n in ipairs(team.nights or {}) do addRow(n) end
     layout()
 
-    local targetsLabel = UI:Text(body, "GameFontNormalSmall", "Role targets · tanks · healers · damage")
-    targetsLabel:SetPoint("TOPLEFT", body, "TOPLEFT", 2, -250)
-    local tanks = UI:EditBox(body, nil, 30, true)
-    tanks:SetPoint("TOPLEFT", targetsLabel, "BOTTOMLEFT", 4, -4)
+    -- Each target has its own label above its box, spaced wide enough that the labels never run together.
+    local tanks = UI:EditBox(body, "Tanks", 40, true)
+    tanks:SetPoint("TOPLEFT", body, "TOPLEFT", 6, -318)
     tanks:SetText(tostring(team.tanks or 0))
-    local healers = UI:EditBox(body, nil, 30, true)
-    healers:SetPoint("LEFT", tanks, "RIGHT", 12, 0)
+    local healers = UI:EditBox(body, "Healers", 40, true)
+    healers:SetPoint("LEFT", tanks, "RIGHT", 40, 0)
     healers:SetText(tostring(team.healers or 0))
-    local damage = UI:EditBox(body, nil, 30, true)
-    damage:SetPoint("LEFT", healers, "RIGHT", 12, 0)
+    local damage = UI:EditBox(body, "Damage", 40, true)
+    damage:SetPoint("LEFT", healers, "RIGHT", 40, 0)
     damage:SetText(tostring(team.damage or 0))
-    local gear = UI:EditBox(body, "Lowest gear · 0 for off", 40, true)
-    gear:SetPoint("LEFT", damage, "RIGHT", 40, 0)
+    local gear = UI:EditBox(body, "Lowest gear · 0 off", 40, true)
+    gear:SetPoint("LEFT", damage, "RIGHT", 60, 0)
     gear:SetText(tostring(team.minGear or 0))
 
     local note = UI:EditBox(body, "Pinned note", 400)
@@ -491,6 +488,9 @@ local function fillDetail(state)
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
     detail.members:SetHeight(math.max(1, #keys * ROW_HEIGHT))
+    -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
+    local bar = detail.membersScroll.ScrollBar
+    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
 
     -- Applications and the log are for the team's leadership only.
     local applied = {}
@@ -515,7 +515,9 @@ local function fillDetail(state)
             local line = state.log[i]
             if line.team == team.id and line.text then
                 local who = line.d and line.d.m and (" · " .. UI.MemberName(line.d.m)) or ""
-                lines[#lines + 1] = whenText(line.t) .. " · " .. UI.MemberName(line.a) .. " · " .. line.text .. who
+                local _, m, d = Ledger._civil(math.floor(line.t / Ledger.DAY))
+                lines[#lines + 1] = UI.MONTHS[m]:sub(1, 3) .. " " .. d .. " · " .. line.text .. who ..
+                    " · " .. UI.MemberName(line.a)
                 if #lines >= 12 then break end
             end
         end
@@ -641,13 +643,14 @@ local function build(container)
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", membersTitle, "BOTTOMLEFT", -6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", detail, "BOTTOM", 96, 4)
+    scroll:SetPoint("BOTTOMRIGHT", detail, "BOTTOMLEFT", 480, 4)
+    detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
-    detail.members:SetSize(470, 1)
+    detail.members:SetSize(450, 1)
     scroll:SetScrollChild(detail.members)
 
     detail.requestsTitle = section(detail, "Applications")
-    detail.requestsTitle:SetPoint("TOPLEFT", banner, "BOTTOM", 140, -96)
+    detail.requestsTitle:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 510, -96)
     detail.requests = CreateFrame("Frame", nil, detail)
     detail.requests:SetPoint("TOPLEFT", detail.requestsTitle, "BOTTOMLEFT", 0, -6)
     detail.requests:SetPoint("RIGHT", detail, "RIGHT", -4, 0)

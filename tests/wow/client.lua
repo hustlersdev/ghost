@@ -500,6 +500,18 @@ function Client:MakeEnv()
     env.CreateScrollBoxListLinearView = inert
     env.CreateDataProvider = function(list) local p = inert(); p.list = list; return p end
     env.ScrollUtil = inert()
+    -- A context menu records what it would list, so a spec can check a menu was built without drawing it.
+    env.MenuUtil = {
+        CreateContextMenu = function(owner, generator)
+            local root = { items = {} }
+            local function item(kind)
+                return function(self, text) self.items[#self.items + 1] = { kind = kind, text = text } end
+            end
+            root.CreateTitle, root.CreateButton, root.CreateRadio = item("title"), item("button"), item("radio")
+            generator(owner, root)
+            client.lastMenu = root.items
+        end,
+    }
     env.ScrollBoxConstants = { RetainScrollPosition = 1, DiscardScrollPosition = 0 }
     env.GetBindingAction = function() return "" end
     env.SetOverrideBindingClick = function() end

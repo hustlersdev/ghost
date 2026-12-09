@@ -4,8 +4,9 @@
 
 local helpers = require("helpers")
 
-local OFFICERS = { ["Gm-Realm"] = true, ["Off-Realm"] = true }
-local function isOfficer(key) return OFFICERS[key] or false end
+-- The replay asks for ranks: the Guild Master is 0, an officer 1 and everyone else 2.
+local RANKS = { ["Gm-Realm"] = 0, ["Off-Realm"] = 1 }
+local function isOfficer(key) return RANKS[key] or 2 end
 
 describe("Ledger", function()
     local L
@@ -235,6 +236,28 @@ describe("Ledger", function()
             local s = L._replay(list, isOfficer)
             assert.is_not_nil(s.away["Ann-Realm"].a1)
             assert.is_nil(s.away["Ann-Realm"].a2)
+        end)
+    end)
+
+    describe("officer ranks", function()
+        it("lets only the Guild Master move the officer rank", function()
+            local list = {
+                entry("Off-Realm", 10, "guild.set", { officerRank = 2 }),
+                entry("Ann-Realm", 11, "team.create", { id = "t1", name = "A", size = 10, leader = "Ann-Realm" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.teams.t1)
+            list[#list + 1] = entry("Gm-Realm", 12, "guild.set", { officerRank = 2 })
+            list[#list + 1] = entry("Ann-Realm", 13, "team.create", { id = "t2", name = "B", size = 10,
+                leader = "Ann-Realm" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal(2, s.officerRank)
+            assert.is_not_nil(s.teams.t2)
+            list[#list + 1] = entry("Gm-Realm", 14, "guild.set", { officerRank = 0 })
+            list[#list + 1] = entry("Off-Realm", 15, "team.create", { id = "t3", name = "C", size = 10,
+                leader = "Off-Realm" })
+            s = L._replay(list, isOfficer)
+            assert.is_nil(s.teams.t3)
         end)
     end)
 

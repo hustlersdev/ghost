@@ -174,6 +174,7 @@ local FIELDS = {
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
+    ["guild.set"] = { officerRank = { int, 0, 9 } },
 }
 
 local function isKey(value)
@@ -263,7 +264,8 @@ local function logLine(state, entry, teamId, text)
 end
 
 -- Apply changes the state for one entry when its author may make it, and returns whether it did.
--- isOfficer(key) says whether a member holds an officer rank in the guild.
+-- isOfficer(key) says whether a member holds an officer rank in the guild, and rankOf(key) gives their rank
+-- index, 0 for the Guild Master.
 local APPLY = {}
 
 APPLY["team.create"] = function(state, e, isOfficer)
@@ -438,21 +440,37 @@ APPLY["away.set"] = function(state, e)
     return true
 end
 
+-- The Guild Master sets which ranks count as officers, the lowest rank index that still does. It lives in the
+-- ledger so every copy agrees, and the guild can change it when its ranks change.
+APPLY["guild.set"] = function(state, e, _, rankOf)
+    if rankOf(e.a) ~= 0 then return false end
+    if e.d.officerRank then state.officerRank = e.d.officerRank end
+    return true
+end
+
 APPLY["away.remove"] = function(state, e)
     if not (state.away[e.a] and state.away[e.a][e.d.id]) then return false end
     state.away[e.a][e.d.id] = nil
     return true
 end
 
--- Replay builds the state from a list of clean entries, sorting the list in place. It also returns the set of
--- entries that took effect, kept apart from the entries themselves so nothing extra lands in the saved file.
-function Ledger._replay(entries, isOfficer)
+-- Replay builds the state from a list of clean entries, sorting the list in place. rankOf(key) gives a member's
+-- rank index or nil, and a member counts as an officer at or above the officer rank the state holds at that
+-- point, which is the second rank until the Guild Master sets another. Replay also returns the set of entries
+-- that took effect, kept apart from the entries themselves so nothing extra lands in the saved file.
+Ledger.DEFAULT_OFFICER_RANK = 1
+
+function Ledger._replay(entries, rankOf)
     table.sort(entries, Ledger._before)
     local state, took = newState(), {}
+    local function isOfficer(key)
+        local rank = rankOf(key)
+        return rank ~= nil and rank <= (state.officerRank or Ledger.DEFAULT_OFFICER_RANK)
+    end
     for _, e in ipairs(entries) do
         local fn = APPLY[e.k]
         if fn then
-            local ok, applied = pcall(fn, state, e, isOfficer)
+            local ok, applied = pcall(fn, state, e, isOfficer, rankOf)
             if ok and applied then took[e] = true end
         end
     end
@@ -572,18 +590,18 @@ local function store()
     return guild.ledger
 end
 
--- An officer is the Guild Master or a member whose rank is at or above the guild's officer rank, which is the
--- second rank unless the guild has set another.
-function Ledger:IsOfficerKey(key)
-    if not key then return false end
-    local member = ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
-    if not member or member.left or type(member.rankIndex) ~= "number" then return false end
-    local guild = ns:GuildData()
-    local limit = guild and guild.officerRank or 1
-    return member.rankIndex <= limit
+-- A member's rank comes from the game's roster, and a member who left has none.
+local function rankOf(key)
+    local member = key and ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
+    if not member or member.left or type(member.rankIndex) ~= "number" then return nil end
+    return member.rankIndex
 end
 
-local function isOfficer(key) return Ledger:IsOfficerKey(key) end
+-- An officer is the Guild Master or a member whose rank is at or above the guild's officer rank.
+function Ledger:IsOfficerKey(key)
+    local rank = rankOf(key)
+    return rank ~= nil and rank <= (self:State().officerRank or Ledger.DEFAULT_OFFICER_RANK)
+end
 
 function Ledger:Changed()
     state = nil
@@ -601,7 +619,7 @@ function Ledger:State()
     if not led then return newState() end
     local list = {}
     for _, e in pairs(led.entries) do list[#list + 1] = e end
-    state = Ledger._replay(list, isOfficer)
+    state = Ledger._replay(list, rankOf)
     return state
 end
 
@@ -644,7 +662,7 @@ function Ledger:Add(kind, data)
     local trial = {}
     for _, e in pairs(led.entries) do trial[#trial + 1] = e end
     trial[#trial + 1] = entry
-    local _, took = Ledger._replay(trial, isOfficer)
+    local _, took = Ledger._replay(trial, rankOf)
     if not took[entry] then return false end
     led.seq = entry.s
     led.entries[Ledger._id(entry)] = entry
