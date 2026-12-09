@@ -1238,6 +1238,7 @@ local function build(container)
     page:HookScript("OnShow", refresh)
     detail:SetScript("OnSizeChanged", function() refresh() end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(page, "LOOK_CHANGED", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     refresh()
 end

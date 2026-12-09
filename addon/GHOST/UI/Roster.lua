@@ -472,7 +472,8 @@ end
 
 local function fillRow(row, m)
     row.member = m
-    row.stripe:SetShown((m.rowIndex or 0) % 2 == 0)
+    local stripes = not (ns.char and ns.char.look and ns.char.look.stripes == false)
+    row.stripe:SetShown(stripes and (m.rowIndex or 0) % 2 == 0)
     local c = row.cells
     c.name:SetText(m.name or m.key)
     c.name:SetTextColor(classColor(m.class))
@@ -728,6 +729,7 @@ local function build(container, toolbar)
     end)
     ns.RegisterCallback(owner, "ROSTER_UPDATED", refresh)
     ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(owner, "LOOK_CHANGED", refresh)
     refresh()
 end
 

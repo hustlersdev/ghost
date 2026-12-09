@@ -136,6 +136,7 @@ end
 -- Clock turns minutes after midnight into "8:00 PM", the way the game's own calendar writes times.
 function UI.Clock(minutes)
     local h, m = math.floor(minutes / 60) % 24, minutes % 60
+    if ns.char and ns.char.clock24 then return string.format("%02d:%02d", h, m) end
     local suffix = h < 12 and "AM" or "PM"
     local h12 = h % 12
     if h12 == 0 then h12 = 12 end

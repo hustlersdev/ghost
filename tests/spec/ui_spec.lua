@@ -23,6 +23,19 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens every Settings category", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        for _, key in ipairs({ "profile", "general", "appearance", "widgets", "privacy", "bindings", "guild",
+            "permissions", "about", "changelog", "general" }) do
+            gm.ns.UI:ShowSettings(key)
+        end
+        assert.are.same({}, gm.errors)
+    end)
+
     -- Clicking every button the pages made, once each, walks most of the code behind them: menus, dialogs, the
     -- calendar's day panel and the answer buttons. Buttons made by those clicks are left alone.
     it("survives a click on every button", function()

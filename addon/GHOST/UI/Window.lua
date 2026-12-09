@@ -42,6 +42,11 @@ function UI:RegisterPage(def)
     if frame then self:LayoutTabs() end
 end
 
+-- GetPages lists every registered page in tab order.
+function UI:GetPages()
+    return order
+end
+
 function UI:IsPageVisible(def)
     if not IsInGuild() then return def.outsideGuild and true or false end
     if def.officer then
@@ -235,6 +240,47 @@ local function createTitleDrag()
     end)
 end
 
+-- ApplyLook puts the player's Appearance choices on the window: how solid the page fill is and the window's scale.
+-- The fill is solid by default, since any see-through shows the inset texture's repeat in big empty areas.
+function UI:ApplyLook()
+    if not frame then return end
+    local look = ns.char and ns.char.look or {}
+    if frame.calm then frame.calm:SetColorTexture(0.055, 0.05, 0.045, (look.bg or 100) / 100) end
+    frame:SetScale((look.scale or 100) / 100)
+end
+
+-- When the guild has an emblem set at a tabard vendor, the portrait shows it over the GHOST icon, drawn with the
+-- game's own tabard textures and cut round like the portrait. A guild without one keeps the icon.
+local function showEmblem()
+    local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
+    local portrait = container and container.portrait or frame.portrait
+    if type(portrait) ~= "table" or not portrait.GetObjectType or not SetLargeGuildTabardTextures then return end
+    if not frame.emblem then
+        local holder = CreateFrame("Frame", nil, portrait:GetParent())
+        holder:SetAllPoints(portrait)
+        holder:SetFrameLevel((portrait:GetParent():GetFrameLevel() or 0) + 1)
+        local mask = holder:CreateMaskTexture()
+        mask:SetAllPoints()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
+            "CLAMPTOBLACKADDITIVE")
+        frame.emblem = { holder = holder }
+        for i, part in ipairs({ "bg", "emblem", "border" }) do
+            local tex = holder:CreateTexture(nil, "ARTWORK", nil, i)
+            tex:SetAllPoints()
+            tex:AddMaskTexture(mask)
+            frame.emblem[part] = tex
+        end
+    end
+    local e = frame.emblem
+    local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
+    if designed and designed ~= 0 then
+        SetLargeGuildTabardTextures("player", e.emblem, e.bg, e.border)
+        e.holder:Show()
+    else
+        e.holder:Hide()
+    end
+end
+
 local function createFooter()
     -- The footer is the strip between the inset and the frame's bottom border, and both its items sit on its middle.
     local footer = CreateFrame("Frame", nil, frame)
@@ -342,15 +388,17 @@ function UI:Build()
         SetPortraitToTexture(frame.portrait, ICON)
     end
 
+    showEmblem()
+
     frame.body = frame.Inset or frame
     -- The inset's rock texture fights small text, so a near-solid dark fill calms it and leaves the frame itself
     -- as the game draws it.
     if type(frame.body) == "table" and frame.body.CreateTexture then
-        local calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
-        calm:SetPoint("TOPLEFT", 2, -2)
-        calm:SetPoint("BOTTOMRIGHT", -2, 2)
-        calm:SetColorTexture(0.055, 0.05, 0.045, 0.9)
+        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
+        frame.calm:SetPoint("TOPLEFT", 2, -2)
+        frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
     end
+    UI:ApplyLook()
     frame.toolbar = CreateFrame("Frame", nil, frame)
     frame.toolbar:SetPoint("TOPLEFT", 62, -28)
     frame.toolbar:SetPoint("TOPRIGHT", -10, -28)
@@ -382,6 +430,7 @@ end
 local function refreshAccess()
     if not (frame and frame:IsShown()) then return end
     updateTitle()
+    showEmblem()
     local def = current and pages[current]
     if def and UI:IsPageVisible(def) then
         UI:LayoutTabs()
