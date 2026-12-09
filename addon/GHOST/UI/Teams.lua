@@ -468,7 +468,8 @@ local function settingsDialog(team)
     note:SetMaxLetters(200)
     note:SetText(team.note or "")
     pagePanel:AddRow("Pinned note", note, "Shown at the top of the team")
-    local logValue = team.logOpen or "leaders"
+    local logStart = Ledger:TeamLogOpen(team)
+    local logValue = logStart
     local logPick = UI:Dropdown(nil, 170, function()
         return { { "leaders", "Leadership" }, { "team", "Whole team" } }
     end, function(v) logValue = v end)
@@ -531,7 +532,7 @@ local function settingsDialog(team)
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
             classes = #chosen == #tokens and "all" or table.concat(chosen, ","), buffs = buffValue and "on" or "off",
-            logOpen = logValue,
+            logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
         }
         if (own.rule or "guild") ~= ruleValue or (own.plusOne or "guild") ~= plusValue then
             Ledger:Add("loot.rule", { team = team.id, rule = ruleValue, plusOne = plusValue })
@@ -1213,7 +1214,7 @@ local function fillDetail(state)
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
     -- section shrinks to its bar.
     local leads = team.leader == me()
-    local readsLog = runs or (mine and team.logOpen == "team")
+    local readsLog = runs or (mine and ns.Ledger:TeamLogOpen(team) == "team")
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)

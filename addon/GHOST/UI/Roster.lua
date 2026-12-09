@@ -210,7 +210,10 @@ local query = ""
 -- The toolbar narrows the list to one team, and officers can list only the members gone a month or more.
 local teamFilter
 local inactiveOnly = false
-local INACTIVE_AFTER = 30 * 86400
+-- Inactive is offline for the guild's number of days, thirty unless the Guild Master set another.
+local function inactiveAfter()
+    return (ns.Ledger and ns.Ledger:InactiveDays() or 30) * 86400
+end
 
 local function onTeam(m)
     if not teamFilter then return true end
@@ -807,7 +810,7 @@ refresh = function()
     for _, m in ipairs(members) do
         if m.online then online = online + 1 end
         if matches(m) and onTeam(m) and (m.online or not (ns.char and ns.char.hideOffline))
-            and (not inactiveOnly or (not m.online and (m.lastOnline or 0) >= INACTIVE_AFTER)) then
+            and (not inactiveOnly or (not m.online and (m.lastOnline or 0) >= inactiveAfter())) then
             list[#list + 1] = m
         end
     end
@@ -873,7 +876,7 @@ local function build(container, toolbar)
     inactive:SetPoint("RIGHT", -8, 0)
     inactive:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine("Offline 30 days or more", 1, 1, 1)
+        GameTooltip:AddLine("Offline " .. (ns.Ledger and ns.Ledger:InactiveDays() or 30) .. " days or more", 1, 1, 1)
         GameTooltip:Show()
     end)
     inactive:SetScript("OnLeave", GameTooltip_Hide)

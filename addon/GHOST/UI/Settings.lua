@@ -424,10 +424,23 @@ UI:AddSetting("guild", "Members", { kind = "choice", label = "Trial length", tip
     set = function(v)
         if not ns.Ledger:Add("guild.set", { trialDays = v }) then ns:Print("Guild Master only") end
     end })
-later("guild", "Members", "Inactive after")
-later("guild", "Events", "Start window", "Before start · groups fill")
-later("guild", "Events", "Master loot reminder", "Chat · until set")
-later("guild", "Team logs", "Default visibility", "Leader and officers · whole team")
+-- A guild-wide choice the Guild Master sets, read back from the ledger with its default.
+local function guildChoice(panel, label, tip, field, choices, default)
+    UI:AddSetting("guild", panel, { kind = "choice", label = label, tip = tip,
+        choices = function() return choices end,
+        get = function() return ns.Ledger and ns.Ledger:State()[field] or default end,
+        set = function(v)
+            if not ns.Ledger:Add("guild.set", { [field] = v }) then ns:Print("Guild Master only") end
+        end, enabled = isGuildMaster })
+end
+guildChoice("Members", "Inactive after", "Offline this long · Roster's inactive list", "inactiveDays",
+    { { 14, "2 weeks" }, { 30, "30 days" }, { 60, "60 days" }, { 90, "90 days" } }, 30)
+guildChoice("Events", "Start window", "Before start · groups fill", "startWindow",
+    { { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" }, { 120, "2 hours" } }, 60)
+guildChoice("Events", "Master loot reminder", "Raid leader · chat until set", "mlRemind",
+    { { 0, "Off" }, { 1, "Every minute" }, { 2, "Every 2 minutes" }, { 5, "Every 5 minutes" } }, 2)
+guildChoice("Team logs", "Default visibility", "Teams that never chose · leader can change", "teamLogs",
+    { { "leaders", "Leadership" }, { "team", "Whole team" } }, "leaders")
 UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "Lowest quality kept in loot history",
     choices = function()
         return { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" }, { 5, "Legendary only" } }

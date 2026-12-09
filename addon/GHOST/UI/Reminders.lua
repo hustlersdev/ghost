@@ -57,6 +57,30 @@ function UI:CheckReminders()
     end
 end
 
+-- The master loot reminder tells the raid leader in chat, at the guild's interval, while a started night they run
+-- has no master loot with the night's loot master. Officers turn it off in Settings, Guild, Events.
+local lastLootNag = 0
+function UI:CheckMasterLoot()
+    local Ledger, Roll = ns.Ledger, ns.Roll
+    if not Ledger or not Roll or not (IsInRaid and IsInRaid()) then return end
+    if not (UnitIsGroupLeader and UnitIsGroupLeader("player")) then return end
+    local every = Ledger:MasterLootRemind()
+    local now = Ledger:Now()
+    if every <= 0 or now - lastLootNag < every * 60 then return end
+    for _, ev in ipairs(Ledger:Events(math.floor(now / Ledger.DAY) - 1, 2)) do
+        local team = ev.team and Ledger:State().teams[ev.team]
+        if team and Ledger:Run(ev.id) and Ledger:MayRun(ev.id) and now < ev.at + (ev.len or 180) * 60 then
+            local lm = Ledger:NightSet(ev.id).lm or team.leader
+            local g = lm and Roll:Group()[lm]
+            if g and not g.ml then
+                lastLootNag = now
+                ns:Print("Master loot not set · loot master " .. UI.MemberName(lm) .. " · night panel, Set master loot")
+            end
+            return
+        end
+    end
+end
+
 -- LoginSummary says the next raid with the player's answer, how many nights this week still have no answer, and
 -- the loot handed out since the last login.
 function UI:LoginSummary()
@@ -95,5 +119,8 @@ ns:On("PLAYER_LOGIN", function()
     if not C_Timer then return end
     -- The roster and the ledger settle a few seconds after login.
     C_Timer.After(12, function() UI:LoginSummary() end)
-    if C_Timer.NewTicker then C_Timer.NewTicker(30, function() UI:CheckReminders() end) end
+    if C_Timer.NewTicker then C_Timer.NewTicker(30, function()
+        UI:CheckReminders()
+        UI:CheckMasterLoot()
+    end) end
 end)

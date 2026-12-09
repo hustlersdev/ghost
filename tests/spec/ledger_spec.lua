@@ -468,6 +468,15 @@ describe("Ledger", function()
             assert.is_not_nil(L._replay(list, isOfficer).runs.e1)
         end)
 
+        it("follows the start window the Guild Master sets", function()
+            local list = night()
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { startWindow = 120 })
+            list[#list + 1] = entry("Lea-Realm", at - 90 * 60, "run.start", { ev = "e1" })
+            assert.is_not_nil(L._replay(list, isOfficer).runs.e1)
+            list[#list - 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { startWindow = 30 })
+            assert.is_nil(L._replay(list, isOfficer).runs.e1)
+        end)
+
         it("marks present, late, bench and absent, and leaves an approved absence out of the score", function()
             local list = night()
             list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
@@ -512,6 +521,22 @@ describe("Ledger", function()
                 leader = "Off-Realm" })
             s = L._replay(list, isOfficer)
             assert.is_nil(s.teams.t3)
+        end)
+
+        it("keeps the guild's settings from the Guild Master only", function()
+            local list = {
+                entry("Off-Realm", 10, "guild.set", { inactiveDays = 60, mlRemind = 0, teamLogs = "team" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.inactiveDays)
+            assert.is_nil(s.mlRemind)
+            list[#list + 1] = entry("Gm-Realm", 11, "guild.set", { inactiveDays = 60, mlRemind = 0,
+                teamLogs = "team" })
+            list[#list + 1] = entry("Gm-Realm", 12, "guild.set", { teamLogs = "nobody", inactiveDays = 3 })
+            s = L._replay(list, isOfficer)
+            assert.are.equal(60, s.inactiveDays)
+            assert.are.equal(0, s.mlRemind)
+            assert.are.equal("team", s.teamLogs)
         end)
     end)
 
