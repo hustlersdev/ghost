@@ -169,6 +169,30 @@ class Style(unittest.TestCase):
         self.assertEqual([], self.check("fs:SetTextColor(1, 0, 0) -- guardrails-allow: style by Owner: game red\n"))
 
 
+class Handoffs(unittest.TestCase):
+    GOOD = ("# Session 205 handoff, 2026-12-09\n\n## Summary\n\n" + "word " * 40 + "\n\n"
+            "Topics: guardrails, settings\nTranscript: session titled '205 | x'\n\n## State\n\n- a\n")
+
+    def check(self, text):
+        return g.check_handoffs(repo({"__handoffs__": {"205-handoff.md": text}}))
+
+    def test_a_handoff_with_a_summary_passes(self):
+        self.assertEqual([], self.check(self.GOOD))
+
+    def test_a_missing_or_late_summary_fails(self):
+        self.assertTrue(self.check(self.GOOD.replace("## Summary", "## Notes")))
+        self.assertTrue(self.check("# Session 205 handoff\n\n## State\n\n## Summary\n"))
+
+    def test_a_summary_too_short_or_too_long_fails(self):
+        self.assertTrue(self.check(self.GOOD.replace("word " * 40, "word " * 5)))
+        self.assertTrue(self.check(self.GOOD.replace("word " * 40, "word " * 200)))
+
+    def test_topics_transcript_and_title_are_needed(self):
+        self.assertTrue(self.check(self.GOOD.replace("Topics:", "Subjects:")))
+        self.assertTrue(self.check(self.GOOD.replace("Transcript:", "Log:")))
+        self.assertTrue(self.check(self.GOOD.replace("# Session 205 handoff", "# Handoff")))
+
+
 class ActionsPinned(unittest.TestCase):
     def wf(self, uses):
         return g.check_actions_pinned(repo({".github/workflows/ci.yml": f"steps:\n      - uses: {uses}\n"}))

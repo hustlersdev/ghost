@@ -91,6 +91,16 @@ class Repo:
     def tags(self):
         return [t for t in self.git("tag", "--list").splitlines() if t]
 
+    def handoffs(self):
+        """Session handoffs are untracked, so they are read from disk where a clone keeps them (none in CI)."""
+        import glob
+        import os
+        out = {}
+        for path in glob.glob(os.path.join(self.root, HANDOFFS, "[0-9]*-handoff.md")):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                out[os.path.basename(path)] = f.read()
+        return out
+
 
 class Fake:
     """A repository held in memory, for the tests."""
@@ -106,6 +116,9 @@ class Fake:
 
     def tags(self):
         return self._tags
+
+    def handoffs(self):
+        return self.files.get("__handoffs__", {})
 
 
 def allowed(line, key):
@@ -335,8 +348,40 @@ def check_style(repo):
     return out
 
 
+# Each session's handoff opens with a summary of the whole session, so a later session can tell from a few lines
+# whether the rest of it, or the session's transcript, is worth reading.
+HANDOFFS = "internal/sessions"
+
+
+def handoff_problems(name, text):
+    out = []
+    lines = text.replace("\r\n", "\n").split("\n")
+    if not re.match(r"^# Session \d+ handoff", lines[0] if lines else ""):
+        out.append(f"{name}: first line is '# Session NNN handoff, <date>'")
+    heads = [i for i, line in enumerate(lines) if line.startswith("## ")]
+    if not heads or lines[heads[0]].strip() != "## Summary":
+        return out + [f"{name}: the first section is '## Summary'"]
+    end = heads[1] if len(heads) > 1 else len(lines)
+    body = lines[heads[0] + 1:end]
+    words = len(re.findall(r"\S+", " ".join(x for x in body if not re.match(r"^(Topics|Transcript):", x))))
+    if not 30 <= words <= 150:
+        out.append(f"{name}: the summary is {words} words; keep it between 30 and 150")
+    for label in ("Topics", "Transcript"):
+        if not any(x.startswith(label + ":") for x in body):
+            out.append(f"{name}: the summary needs a '{label}:' line")
+    return out
+
+
+def check_handoffs(repo):
+    """Every session handoff opens with a short summary, its topics and where its transcript is."""
+    out = []
+    for name, text in sorted(repo.handoffs().items()):
+        out += handoff_problems(f"{HANDOFFS}/{name}", text)
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_actions_pinned, check_style]
+          check_events, check_wording, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):
