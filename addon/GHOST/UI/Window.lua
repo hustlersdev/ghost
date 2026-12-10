@@ -1023,6 +1023,7 @@ function UI:CreateDrawer(page, width)
     local close = CreateFrame("Button", nil, drawer, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
     close:SetScript("OnClick", function() drawer:Close() end)
+    drawer.close = close
 
     drawer.content = CreateFrame("Frame", nil, drawer)
     drawer.content:SetPoint("TOPLEFT", 12, -12)

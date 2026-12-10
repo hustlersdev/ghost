@@ -166,7 +166,8 @@ local function approved(team)
 end
 
 -- The raid buffs and debuffs each class brings, after the buff and debuff groups of Wowhead's Forever raid
--- composition tool. "talent" marks one that needs a talent, so a member of the class may not have it. One paladin
+-- composition tool, raid-wide utility only: talents that only add to a player's own damage stay out. "talent"
+-- marks one that needs a talent, so a member of the class may not have it. One paladin
 -- gives one blessing, so each blessing needs a paladin of its own; any one member covers the rest of a class's.
 local EFFECTS = {
     { kind = "buff", spell = 6673, name = "Battle Shout", what = "Attack power", class = "WARRIOR" },
@@ -207,12 +208,6 @@ local EFFECTS = {
     { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Fire and frost damage taken",
         class = "WARLOCK" },
     { kind = "debuff", spell = 17862, name = "Curse of Shadow", what = "Shadow damage taken", class = "WARLOCK" },
-    { kind = "debuff", spell = 11180, name = "Winter's Chill", what = "Frost crit taken", class = "MAGE",
-        talent = true },
-    { kind = "debuff", spell = 22959, name = "Improved Scorch", what = "Fire damage taken", class = "MAGE",
-        talent = true },
-    { kind = "debuff", spell = 15257, name = "Shadow Weaving", what = "Shadow damage taken", class = "PRIEST",
-        talent = true },
     { kind = "debuff", spell = 20186, name = "Judgement of Wisdom", what = "Mana back to attackers",
         class = "PALADIN" },
     { kind = "debuff", spell = 21183, name = "Judgement of the Crusader", what = "Holy damage taken",

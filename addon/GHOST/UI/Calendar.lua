@@ -1341,16 +1341,22 @@ local function build(container, toolbar)
     local c = panel.content
     panel.title = UI:Text(c, "GameFontNormalLarge")
     panel.title:SetPoint("TOPLEFT", 0, -2)
-    panel.title:SetPoint("RIGHT", -24, 0)
+    panel.title:SetPoint("RIGHT", -84, 0)
     panel.title:SetWordWrap(false)
     panel.sub = UI:Text(c, "GameFontHighlightSmall")
     panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -4)
     panel.sub:SetPoint("RIGHT")
-    panel.back = UI:Button(c, "Day", 50, function()
+    -- Back returns from an event to its day, beside the drawer's close button.
+    panel.back = UI:Button(panel, "Back", 56, function()
         view.event = nil
         refresh()
     end)
-    panel.back:SetPoint("TOPRIGHT", -24, 0)
+    panel.back:SetHeight(22)
+    if panel.close then
+        panel.back:SetPoint("RIGHT", panel.close, "LEFT", -2, 0)
+    else
+        panel.back:SetPoint("TOPRIGHT", -36, -6)
+    end
     panel.answerButtons = {}
     for i = 1, 3 do
         local b = UI:Button(c, "", 90)
