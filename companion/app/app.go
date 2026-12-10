@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/hustlersdev/ghost/companion/export"
@@ -167,9 +168,13 @@ func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error)
 		a.State.Posts[b.Key] = posts
 	}
 	// A post another publisher made through the same webhook is edited, not posted again.
-	for ev, p := range b.Posts {
-		if _, ok := posts[ev]; !ok && p.Hook == a.HookID {
-			posts[ev] = store.Post{Msg: p.Msg}
+	// Its reminders already due were sent by that publisher, so they are not sent again.
+	adopted := map[string]bool{}
+	for shared, p := range b.Posts {
+		key := stateKey(shared)
+		if _, ok := posts[key]; !ok && p.Hook == a.HookID {
+			posts[key] = store.Post{Msg: p.Msg}
+			adopted[shared] = true
 		}
 	}
 	n := 0
@@ -212,6 +217,9 @@ func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error)
 				continue
 			}
 			a.State.Reminded[key] = true
+			if adopted[e.ID] {
+				continue
+			}
 			if m, ok := render.Reminder(b, e, r.label); ok {
 				if _, err := a.Hook.Post(ctx, m); err != nil {
 					return n, "publishing", err
@@ -231,6 +239,23 @@ func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error)
 	return n, "publishing", nil
 }
 
+// Post ids travel to the addon keyed by event id. The schedule and the night summaries ride along under keys
+// that no event id takes, so a new publisher edits those too instead of posting them again.
+const (
+	sharedSchedule = "_schedule"
+	sharedNight    = "_n:"
+)
+
+func stateKey(shared string) string {
+	switch {
+	case shared == sharedSchedule:
+		return "schedule"
+	case strings.HasPrefix(shared, sharedNight):
+		return "night:" + strings.TrimPrefix(shared, sharedNight)
+	}
+	return "ev:" + shared
+}
+
 func hash(m webhook.Message) string {
 	data, _ := json.Marshal(m)
 	sum := sha256.Sum256(data)
@@ -244,12 +269,19 @@ func (a *App) writeInbox(b *export.Block) error {
 	for author, s := range a.State.Sum[b.Key] {
 		sum[author] = s
 	}
-	// Only posts for events the addon still shows go back, which keeps the inbox under the addon's limit of 500.
+	// Only posts for what the addon still shows go back, which keeps the inbox under the addon's limit of 500.
 	posts := map[string]any{}
-	for _, e := range b.Events {
-		if p := a.State.Posts[b.Key]["ev:"+e.ID]; p.Msg != "" && len(posts) < 500 {
-			posts[e.ID] = p.Msg
+	share := func(shared string) {
+		if p := a.State.Posts[b.Key][stateKey(shared)]; p.Msg != "" && len(posts) < 500 {
+			posts[shared] = p.Msg
 		}
+	}
+	share(sharedSchedule)
+	for _, e := range b.Events {
+		share(e.ID)
+	}
+	for _, n := range b.Done {
+		share(sharedNight + n.ID)
 	}
 	inbox := map[string]any{
 		"v": InboxVersion, "guild": b.Guild, "at": a.Now().Unix(), "cid": a.Config.CID,

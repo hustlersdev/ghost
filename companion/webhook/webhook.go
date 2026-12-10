@@ -200,3 +200,9 @@ func retryAfter(header string, body []byte) time.Duration {
 	}
 	return time.Duration(secs * float64(time.Second))
 }
+
+// ForTest returns a hook that sends to base, a stand-in for Discord in tests, with the client given. Nothing in
+// the companion calls it; a real hook only ever comes from Parse.
+func ForTest(base string, client *http.Client) *Hook {
+	return &Hook{ID: "123456789012345678", token: "test-token-not-secret-0123456789", base: base, http: client}
+}

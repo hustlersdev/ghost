@@ -11,6 +11,8 @@ keeps the guild's Discord channel up to date through a webhook, and leaves GHOST
 
 ## Set up
 
+The step-by-step guide for another guild's officer is [GUIDE.md](GUIDE.md). In short:
+
 1. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.
 2. Run `ghost-companion.exe`. It looks for WoW: Forever where Battle.net installs it, on every drive. The first
    time, a small window shows the folder it found (or the ones it found) and asks for the webhook address. Press
