@@ -127,22 +127,19 @@ end
 local legacyMenu
 function UI:Menu(owner, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
+        -- The game draws the menu in its own font. Its lines are built by the menu compositor, which refuses
+        -- SetFont from addons (an error each time a menu opened), so GHOST never restyles them.
         MenuUtil.CreateContextMenu(owner, function(_, root)
             for _, item in ipairs(items) do
-                local desc
                 if item.title then
-                    desc = root:CreateTitle(item[1])
+                    root:CreateTitle(item[1])
                 elseif item.toggle ~= nil then
                     -- A toggle is a tick box that stays open, for switching several things in one visit.
-                    desc = root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
+                    root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
                 elseif item.checked ~= nil then
-                    desc = root:CreateRadio(item[1], function() return item.checked end, item[2])
+                    root:CreateRadio(item[1], function() return item.checked end, item[2])
                 else
-                    desc = root:CreateButton(item[1], item[2])
-                end
-                -- The game draws the menu; each line takes GHOST's fonts so it matches the window.
-                if desc and desc.AddInitializer then
-                    desc:AddInitializer(function(button) UI:ApplyFonts(button) end)
+                    root:CreateButton(item[1], item[2])
                 end
             end
         end)
