@@ -131,6 +131,9 @@ function UI:Menu(owner, items)
             for _, item in ipairs(items) do
                 if item.title then
                     root:CreateTitle(item[1])
+                elseif item.toggle ~= nil then
+                    -- A toggle is a tick box that stays open, for switching several things in one visit.
+                    root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
                 elseif item.checked ~= nil then
                     root:CreateRadio(item[1], function() return item.checked end, item[2])
                 else
@@ -149,8 +152,13 @@ function UI:Menu(owner, items)
             local info = UIDropDownMenu_CreateInfo()
             info.text = item[1]
             info.isTitle = item.title
-            info.notCheckable = item.checked == nil
+            info.notCheckable = item.checked == nil and item.toggle == nil
             info.checked = item.checked
+            if item.toggle ~= nil then
+                info.checked = item.toggle()
+                info.isNotRadio = true
+                info.keepShownOnClick = true
+            end
             info.func = item[2]
             UIDropDownMenu_AddButton(info)
         end

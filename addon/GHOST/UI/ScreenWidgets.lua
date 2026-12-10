@@ -146,6 +146,7 @@ local WIDGETS = {
     end },
 }
 UI.SCREEN_WIDGETS = WIDGETS
+function UI.WidgetOn(key) return cfg().on[key] == true end
 
 -- The loot master's menu on an item waiting to be rolled.
 local function rollMenu(row)

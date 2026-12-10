@@ -443,6 +443,16 @@ local function build(container)
     lockAll:SetPoint("RIGHT", -8, 0)
     local unlockAll = UI:Button(page.toolbar, "Unlock all", 80, function() UI:LockFloaters(false) end)
     unlockAll:SetPoint("RIGHT", lockAll, "LEFT", -4, 0)
+    -- The on-screen widgets can be switched here as well as in Settings > Widgets.
+    local widgets = UI:FlatButton(page.toolbar, "Widgets", 80, function(self)
+        local items = { { "On screen", nil, title = true } }
+        for _, def in ipairs(UI.SCREEN_WIDGETS or {}) do
+            items[#items + 1] = { def.label, function() UI:SetWidget(def.key, not UI.WidgetOn(def.key)) end,
+                toggle = function() return UI.WidgetOn(def.key) end }
+        end
+        UI:Menu(self, items)
+    end)
+    widgets:SetPoint("RIGHT", unlockAll, "LEFT", -12, 0)
 
     -- The note list is a side column that folds into a strip like the others.
     local listCol = CreateFrame("Frame", nil, page)

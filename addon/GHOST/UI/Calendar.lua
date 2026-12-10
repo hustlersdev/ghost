@@ -1039,6 +1039,10 @@ local function cellLine(cell, i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(eventTitle(self.ev))
         GameTooltip:AddLine(dayTitle(math.floor(self.ev.at / Ledger.DAY)) .. ", " .. clockOf(self.ev.at), 1, 1, 1)
+        -- The player's own answer, in the colour of the event's dot.
+        local ans = Ledger:AnswerFor(self.ev)
+        local c = ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
+        GameTooltip:AddLine(ANSWER_TEXT[ans] or "Not signed up", c[1], c[2], c[3])
         GameTooltip:Show()
     end)
     line:SetScript("OnLeave", function()
@@ -1295,23 +1299,6 @@ local function build(container, toolbar)
         refresh()
     end)
     page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
-    -- The answer legend is a quiet key along the foot of the month, out of the toolbar's way.
-    local legendAnchor, legendGap
-    local legend = { { "going", "Going" }, { "late", "Late" }, { "absent", "Absent" }, { nil, "Not signed up" } }
-    for _, item in ipairs(legend) do
-        local dot = page:CreateTexture(nil, "ARTWORK")
-        dot:SetSize(8, 8)
-        dot:SetTexture(DOT)
-        setDot(dot, item[1])
-        if legendAnchor then
-            dot:SetPoint("LEFT", legendAnchor, "RIGHT", legendGap, 0)
-        else
-            dot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 10, 8)
-        end
-        local label = UI:Text(page, "GameFontDisableSmall", item[2])
-        label:SetPoint("LEFT", dot, "RIGHT", 4, 0)
-        legendAnchor, legendGap = label, 12
-    end
     local newEvent = UI:Button(toolbar, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
     newEvent:SetPoint("RIGHT", -8, 0)
     page.queue = UI:Button(toolbar, "Absences", 110, queueDialog)
@@ -1324,10 +1311,10 @@ local function build(container, toolbar)
 
     grid = CreateFrame("Frame", nil, page)
     grid:SetPoint("TOPLEFT", 4, -4)
-    grid:SetPoint("BOTTOMRIGHT", -4, 22)
+    grid:SetPoint("BOTTOMRIGHT", -4, 4)
     -- The month narrows while the side panel is open, so no column hides under it.
     page.fitGrid = function(open)
-        grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 22)
+        grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 4)
     end
     for i, label in ipairs(UI.WEEKDAYS_SHORT) do
         local head = UI:Text(grid, "GameFontNormalSmall", label)
