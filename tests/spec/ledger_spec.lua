@@ -36,6 +36,24 @@ describe("Ledger", function()
         assert.are.same({ ["Ann-Realm"] = id }, s.discIds)
     end)
 
+    it("reads a time in the guild's zone, with each region's summer time", function()
+        local H = 3600
+        local winter = L._days(2026, 1, 15) * L.DAY + 20 * H
+        local summer = L._days(2026, 7, 15) * L.DAY + 20 * H
+        assert.equal(winter - 5 * H, L._zoneTime(winter, "est"))
+        assert.equal(summer - 4 * H, L._zoneTime(summer, "est"))
+        assert.equal(winter, L._zoneTime(winter, "uk"))
+        assert.equal(summer + H, L._zoneTime(summer, "uk"))
+        assert.equal(winter + 11 * H, L._zoneTime(winter, "aest"))
+        assert.equal(summer + 10 * H, L._zoneTime(summer, "aest"))
+        assert.is_nil(L._zoneTime(winter, "server"))
+        local s = L._replay({
+            entry("Off-Realm", 1, "guild.set", { tz = "est" }),
+            entry("Gm-Realm", 2, "guild.set", { tz = "bogus" }),
+        }, RANKS)
+        assert.is_nil(s.tz)
+    end)
+
     it("splits damage into melee and ranged, reading an old damage role by class", function()
         assert.equal("melee", L._role("damage", "WARRIOR"))
         assert.equal("ranged", L._role("damage", "MAGE"))

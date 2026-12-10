@@ -132,6 +132,60 @@ function Ledger:Now()
     return GetServerTime() + offset
 end
 
+-- The guild picks the time zone its times read in. Times are kept in server time; a zone only changes how they
+-- show. Each zone has its standard hours from UTC and the summer time rule it follows.
+Ledger.ZONES = {
+    { "server", "Server time" },
+    { "pst", "US Pacific", -8, "us" }, { "mst", "US Mountain", -7, "us" }, { "cst", "US Central", -6, "us" },
+    { "est", "US Eastern", -5, "us" }, { "utc", "UTC", 0 }, { "uk", "UK and Ireland", 0, "eu" },
+    { "cet", "Central Europe", 1, "eu" }, { "eet", "Eastern Europe", 2, "eu" },
+    { "aest", "Australia East", 10, "au" },
+}
+local ZONE = {}
+for _, z in ipairs(Ledger.ZONES) do ZONE[z[1]] = z end
+
+local function nthSunday(y, m, n)
+    local first = Ledger._days(y, m, 1)
+    return first + (8 - Ledger._weekday(first)) % 7 + (n - 1) * 7
+end
+local function lastSunday(y, m)
+    local nextFirst = m == 12 and Ledger._days(y + 1, 1, 1) or Ledger._days(y, m + 1, 1)
+    local last = nextFirst - 1
+    return last - (Ledger._weekday(last) - 1)
+end
+
+-- ZoneTime gives the wall clock in a zone for a UTC time, in ledger seconds, or nil for server time. Summer time
+-- starts and ends at the hour each region changes its clocks.
+function Ledger._zoneTime(utc, id)
+    local z = ZONE[id or "server"]
+    if not z or not z[3] then return nil end
+    local std = utc + z[3] * 3600
+    local y = Ledger._civil(math.floor(std / Ledger.DAY))
+    local summer = false
+    if z[4] == "us" then
+        summer = std >= nthSunday(y, 3, 2) * Ledger.DAY + 2 * 3600 and std < nthSunday(y, 11, 1) * Ledger.DAY + 3600
+    elseif z[4] == "eu" then
+        summer = utc >= lastSunday(y, 3) * Ledger.DAY + 3600 and utc < lastSunday(y, 10) * Ledger.DAY + 3600
+    elseif z[4] == "au" then
+        summer = not (std >= nthSunday(y, 4, 1) * Ledger.DAY + 2 * 3600 and std < nthSunday(y, 10, 1) * Ledger.DAY
+            + 2 * 3600)
+    end
+    return std + (summer and 3600 or 0)
+end
+
+function Ledger._zoneName(id)
+    local z = ZONE[id or "server"]
+    return z and z[2] or "Server time"
+end
+
+-- GuildTime turns a server time into the guild's own zone, or gives it back unchanged when the guild keeps server
+-- time.
+function Ledger:GuildTime(at)
+    self:Now()
+    local tz = self:State().tz
+    return tz and Ledger._zoneTime(at - offset, tz) or at
+end
+
 ------------------------------------------------------------------------------------------------------------
 -- Entries
 ------------------------------------------------------------------------------------------------------------
@@ -197,7 +251,7 @@ local FIELDS = {
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true } },
-    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, combatLog = { int, 0, 1 },
+    ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, tz = { str, 8 }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
         startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 },
         dkpKill = { int, 0, 100 }, dkpPresent = { int, -50, 100 }, dkpLate = { int, -50, 100 },
@@ -613,6 +667,7 @@ end
 APPLY["guild.set"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     if e.d.officerRank then state.officerRank = e.d.officerRank end
+    if e.d.tz and ZONE[e.d.tz] then state.tz = e.d.tz ~= "server" and e.d.tz or nil end
     -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
     if e.d.combatLog then state.combatLog = e.d.combatLog end

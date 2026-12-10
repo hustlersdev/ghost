@@ -138,7 +138,11 @@ local function eventTitle(ev)
     return ev.name .. (team and (" · " .. team) or "")
 end
 
-local function clockOf(at) return UI.Clock((at % Ledger.DAY) / 60) end
+-- Times show in the guild's time zone when it has picked one.
+local function clockOf(at)
+    local t = Ledger:GuildTime(at)
+    return UI.Clock((t % Ledger.DAY) / 60)
+end
 
 ------------------------------------------------------------------------------------------------------------
 -- Dialogs: new event, answering Late or Absent, marking away, the absences queue

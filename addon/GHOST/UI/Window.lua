@@ -744,7 +744,9 @@ local function createFooter()
             or (held and "Held during boss fights and chat lockdown · sent after")
             or (waiting > 0 and "Messages waiting to go out")
             or "Up to date with the guild"
-        version:SetText(status .. " · Server time · GHOST " .. tostring(ns.version))
+        local L = ns.Ledger
+        version:SetText(status .. " · " .. (L and L._zoneName(L:State().tz) or "Server time") .. " · GHOST "
+            .. tostring(ns.version))
     end
     local since = 0
     footer:EnableMouse(true)

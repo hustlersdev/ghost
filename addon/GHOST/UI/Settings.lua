@@ -439,8 +439,17 @@ UI:AddSetting("guild", "Officer ranks", { kind = "choice", label = "Officers dow
     set = function(v)
         if not ns.Ledger:Add("guild.set", { officerRank = v }) then ns:Print("Guild Master only") end
     end, enabled = isGuildMaster })
-UI:AddSetting("guild", "Time", { kind = "text", label = "Guild time zone", tip = "Calendar · events · raid hours",
-    value = "Server time" })
+-- The guild's time zone: the Calendar, events and raid hours read in it. Times are still kept in server time.
+UI:AddSetting("guild", "Time", { kind = "choice", label = "Guild time zone", tip = "Calendar · events · raid hours",
+    choices = function()
+        local out = {}
+        for _, z in ipairs(ns.Ledger.ZONES) do out[#out + 1] = { z[1], z[2] } end
+        return out
+    end,
+    get = function() return ns.Ledger and ns.Ledger:State().tz or "server" end,
+    set = function(v)
+        if not ns.Ledger:Add("guild.set", { tz = v }) then ns:Print("Guild Master only") end
+    end, enabled = isGuildMaster })
 -- Officer roles: the Guild Master names each role and picks the officer who holds it, and everyone else reads them.
 local function officerChoices()
     local out = {}
@@ -494,6 +503,15 @@ UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent
         none:SetPoint("TOPLEFT", 10, -y - 3)
         y = y + 22
     end
+    -- What a role is for, said once under the list.
+    local about = UI:Text(holder, "GameFontDisableSmall", "A named job held by one officer. Each role gets its own "
+        .. "column under Settings > Permissions, to choose what its holder may do. Officers with no role keep "
+        .. "every officer right.")
+    about:SetPoint("TOPLEFT", 10, -y - 2)
+    about:SetPoint("RIGHT", -10, 0)
+    about:SetJustifyH("LEFT")
+    about:SetWordWrap(true)
+    y = y + (about:GetStringHeight() or 24) + 8
     if gm then
         local add = UI:Button(holder, "+ Role", 70, function()
             Ledger:Add("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
