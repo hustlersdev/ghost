@@ -90,7 +90,7 @@ class Version(unittest.TestCase):
         self.assertEqual([], g.check_version(self.toc("1.0.0")))
         self.assertEqual([], g.check_version(self.toc("0.9.0-beta.2")))
         self.assertTrue(g.check_version(self.toc("0.9.0-rc.1")))
-        self.assertTrue(g.check_version(self.toc("0.1.0")))
+        self.assertEqual([], g.check_version(self.toc("0.9.0")))
         self.assertTrue(g.check_version(self.toc("v0.1.0-alpha.6")))
         self.assertTrue(g.check_version(self.toc("0.1-alpha.6")))
 

@@ -807,6 +807,7 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.9.0", added = { "First release on CurseForge, with updates through the CurseForge app" } },
     { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions, Actions", "DKP, points and bids",
         "Confirm attendance", "Soft reserve for nights and pickup runs", "Discord user id on the Profile",
         "Forever raids, Barrow Deeps, Hyjal Summit, Onyxia's Lair", "Discord invite on the Overview" },
