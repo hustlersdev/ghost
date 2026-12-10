@@ -73,6 +73,12 @@ describe("UI", function()
         assert.is_true(seen["2/10"])
         assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
+        -- The team logs button is a greyed-out place holder for now.
+        local logs
+        for _, f in ipairs(gm.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Logs" then logs = f end
+        end
+        assert.is_false(logs:IsEnabled())
         assert.is_true(seen["Bench (1)"])
         assert.are.same({}, gm.errors)
     end)

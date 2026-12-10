@@ -1544,10 +1544,24 @@ end
 local function build(container)
     page = container
     Ledger = ns.Ledger
-    UI:CreateSearchBox(page, "Search teams and members", function(text)
+    local searchBox = UI:CreateSearchBox(page, "Search teams and members", function(text)
         searchText = text
         refresh()
     end)
+    -- A place for the team's raid logs, to view in game later: shown now, greyed out. Parker, 2026-12-10.
+    local logs = UI:FlatButton(page.toolbar, "Logs", 70)
+    UI.FitButton(logs)
+    logs:SetPoint("LEFT", searchBox, "RIGHT", 10, 0)
+    logs:Disable()
+    if logs.SetMotionScriptsWhileDisabled then logs:SetMotionScriptsWhileDisabled(true) end
+    logs:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Team logs", 1, 1, 1)
+        GameTooltip:AddLine("Raid logs to view in game, coming later", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    logs:SetScript("OnLeave", GameTooltip_Hide)
+    page.logsButton = logs
 
     -- The team list is a column of rows divided by dark rules, the picked team lit with a gold wash.
     local listFrame = CreateFrame("Frame", nil, page)

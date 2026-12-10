@@ -256,6 +256,11 @@ function Frame:SetShown(shown)
     if shown then self:Show() else self:Hide() end
 end
 function Frame:IsShown() return self.shown end
+-- Buttons and boxes start enabled, as in the game.
+function Frame:Enable() self.disabled = nil end
+function Frame:Disable() self.disabled = true end
+function Frame:SetEnabled(on) self.disabled = not on or nil end
+function Frame:IsEnabled() return not self.disabled end
 function Frame:IsVisible()
     if not self.shown then return false end
     if self.parent and self.parent.IsVisible then return self.parent:IsVisible() end
