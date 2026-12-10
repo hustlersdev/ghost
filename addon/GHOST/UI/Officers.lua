@@ -378,7 +378,7 @@ local function build(container)
     end)
     log.kind:SetPoint("LEFT", log.who, "RIGHT", 8, 0)
     log.kind:SetValue("all")
-    log.since = UI:Dropdown(log, 120, LOG_SINCE, function(v)
+    log.since = UI:Dropdown(log, 120, function() return LOG_SINCE end, function(v)
         logSince = v
         refresh()
     end)
