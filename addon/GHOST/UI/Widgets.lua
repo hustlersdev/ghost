@@ -726,6 +726,30 @@ function UI:Segment(parent, width, choices, onPick)
     return seg
 end
 
+-- Shade fills a texture with one of the shared washes: stripe (every other row), hover, selected (a gold tint) or
+-- well (a dark recess behind a side list).
+local SHADES = { stripe = { 1, 1, 1, 0.04 }, hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
+    well = { 0, 0, 0, 0.3 } }
+function UI.Shade(tex, kind)
+    local c = SHADES[kind] or SHADES.stripe
+    tex:SetColorTexture(c[1], c[2], c[3], c[4])
+end
+
+-- Glow lights a tab or list entry that wants attention with a soft gold wash over it.
+function UI.Glow(frame, on)
+    if not frame.ghostGlow then
+        local g = frame:CreateTexture(nil, "OVERLAY")
+        g:SetPoint("TOPLEFT", -2, 2)
+        g:SetPoint("BOTTOMRIGHT", 2, -2)
+        g:SetTexture("Interface\\Buttons\\UI-Panel-Button-Glow")
+        g:SetTexCoord(0, 0.75, 0, 0.609375)
+        g:SetBlendMode("ADD")
+        g:SetVertexColor(1, 0.82, 0)
+        frame.ghostGlow = g
+    end
+    frame.ghostGlow:SetShown(on and true or false)
+end
+
 -- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
 -- template's arrows otherwise sit beside short lists as two empty boxes.
 function UI:Scroll(parent, width)

@@ -75,6 +75,39 @@ describe("UI", function()
         assert.is_nil((gm.ns.RaidOf({ ["Someone Else"] = 1 })))
     end)
 
+    it("picks soft reserves and a wishlist from a raid's loot on the Loot page, glowing until picked", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 10, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", srMax = 2, nights = { { wd = L._weekday(today + 2),
+            start = 1200, len = 180, raid = "Barrow Deeps" } } }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "sr" }))
+        local UI = c.ns.UI
+        assert.is_true(UI.NeedsReserves())
+        UI:Toggle("loot")
+        local function button(text)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
+            end
+        end
+        local tab = button("Soft reserves")
+        assert.is_true(tab.ghostGlow:IsShown())
+        tab.scripts.OnClick(tab, "LeftButton")
+        local reserve = button("Reserve")
+        reserve.scripts.OnClick(reserve, "LeftButton")
+        local night = UI.ReserveNights("Barrow Deeps")[1]
+        assert.are.equal(1, #L:Reserves(night.id)[c.ns:PlayerKey()])
+        assert.is_false(UI.NeedsReserves())
+        local want = button("Wishlist")
+        want.scripts.OnClick(want, "LeftButton")
+        assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
+        assert.are.same({}, c.errors)
+    end)
+
     it("draws the Guild and Permissions settings with officer roles and page access", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
