@@ -86,11 +86,14 @@ func setup(dir *store.Dir) error {
 		return strings.Trim(strings.TrimSpace(strings.TrimPrefix(s, "\uFEFF")), `"`)
 	}
 	fmt.Println("GHOST Companion setup")
+	if cfg.WoW == "" {
+		cfg.WoW = app.Detect()
+	}
 	wow := ask(fmt.Sprintf("Game folder, the one holding WTF and Interface [%s]: ", cfg.WoW))
 	if wow == "" {
 		wow = cfg.WoW
 	}
-	if _, err := os.Stat(filepath.Join(wow, "Interface", "AddOns", "GHOST")); err != nil {
+	if !app.Installed(wow) {
 		return fmt.Errorf("GHOST is not installed under %s", filepath.Join(wow, "Interface", "AddOns"))
 	}
 	cfg.WoW = wow
@@ -208,7 +211,16 @@ func runTray(dir *store.Dir) error {
 	if err != nil {
 		return err
 	}
+	// The game folder is found by itself where it can be; setup opens only for what is still missing.
 	if cfg.WoW == "" {
+		if wow := app.Detect(); wow != "" {
+			cfg.WoW = wow
+			if err := dir.SaveConfig(cfg); err != nil {
+				return err
+			}
+		}
+	}
+	if cfg.WoW == "" || cfg.Webhook == "" {
 		launchSelf("setup")
 	}
 	status := make(chan string, 1)

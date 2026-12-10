@@ -12,8 +12,9 @@ keeps the guild's Discord channel up to date through a webhook, and leaves GHOST
 ## Set up
 
 1. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.
-2. Run `ghost-companion.exe`. The first time, a small window asks for the game folder (the one holding `WTF` and
-   `Interface`) and the webhook address. After that it sits in the notification area; right-click the ghost for
+2. Run `ghost-companion.exe`. It finds WoW: Forever by itself where Battle.net installs it; the first time, a small
+   window asks for the webhook address (and the game folder, the one holding `WTF` and `Interface`, if it was not
+   found). After that it sits in the notification area; right-click the ghost for
    its status, Set up…, Open GHOST folder, Start with Windows and Quit.
 3. In game, `/reload`, open the Officers page and press **Publish from this PC**.
 
