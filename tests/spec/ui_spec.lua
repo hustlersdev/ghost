@@ -24,6 +24,30 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("keeps the login summary and raid reminders out of chat until turned on", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 1), start = 1200,
+            len = 180 } } }))
+        local function said(word)
+            for _, line in ipairs(c.printed) do
+                if line:find(word, 1, true) then return true end
+            end
+            return false
+        end
+        c.printed = {}
+        c.ns.UI:LoginSummary()
+        assert.is_false(said("Next raid"))
+        c.ns.char.loginSummary = true
+        c.ns.UI:LoginSummary()
+        assert.is_true(said("Next raid"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("draws the Guild and Permissions settings with officer roles and page access", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

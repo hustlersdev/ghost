@@ -1,6 +1,6 @@
 -- Reminders tells the player in chat, and across the middle of the screen, a set time before a raid night they
 -- answered Going or Late. The login summary puts the next raid and what changed since the last login in chat a
--- moment after logging in. Both are on by default and turn off in Settings, General.
+-- moment after logging in. Both are off until the player turns them on in Settings, General (Parker, 2026-12-10).
 
 local ADDON, ns = ...
 local UI = ns.UI
@@ -38,7 +38,7 @@ end
 
 -- Check reminds once for each night inside the lead time the player picked.
 function UI:CheckReminders()
-    local lead = char().remind or 30
+    local lead = char().remind or 0
     local Ledger = ns.Ledger
     if lead <= 0 or not Ledger or not (IsInGuild and IsInGuild()) then return end
     local now = Ledger:Now()
@@ -88,7 +88,7 @@ function UI:LoginSummary()
     local Ledger = ns.Ledger
     local last = c.lastLogin
     if Ledger then c.lastLogin = Ledger:Now() end
-    if c.loginSummary == false or not Ledger or not (IsInGuild and IsInGuild()) then return end
+    if c.loginSummary ~= true or not Ledger or not (IsInGuild and IsInGuild()) then return end
     local lines = {}
     local ev = UI.NextRaid()
     if ev then

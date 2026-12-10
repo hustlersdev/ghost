@@ -65,7 +65,7 @@ local function playerSummary()
     rows[#rows + 1] = { "Shared", "Gear · professions · alts" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
     rows[#rows + 1] = { "Theme", choiceName(UI.THEMES or {}, look.theme, "classic") }
-    local lead = c.remind or 30
+    local lead = c.remind or 0
     rows[#rows + 1] = { "Reminders", lead > 0 and (choiceName({ { 15, "15 minutes" }, { 30, "30 minutes" },
         { 60, "1 hour" } }, lead) .. " before") or dim("Off") }
     local start = c.startPage or "overview"
