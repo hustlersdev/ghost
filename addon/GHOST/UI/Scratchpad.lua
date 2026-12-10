@@ -164,6 +164,8 @@ local function drawPinned(id)
         pin.clear = true
     end
     f.opacity = (pin.op or 0) / 100
+    -- The note's name over the drawing can be hidden, note by note, so only the drawing shows.
+    f.title:SetShown(not pin.noTitle)
     f:Want(true)
     f.canvas:Draw(note)
 end
@@ -181,6 +183,15 @@ function UI:PinNote(id, on)
     else
         pins()[id] = nil
     end
+    drawPinned(id)
+    ns:Fire("SCRATCH_CHANGED", id)
+end
+
+-- ShowPinTitle shows or hides a pinned note's title on screen, remembered with the pin.
+function UI:ShowPinTitle(id, on)
+    local pin = pins()[id]
+    if not pin then return end
+    pin.noTitle = not on or nil
     drawPinned(id)
     ns:Fire("SCRATCH_CHANGED", id)
 end
@@ -211,6 +222,10 @@ local function noteMenu(row, note)
     local items = { { note.title, nil, title = true } }
     items[#items + 1] = { pins()[note.id] and "Unpin" or "Pin to screen",
         function() UI:PinNote(note.id, not pins()[note.id]) end }
+    if pins()[note.id] then
+        items[#items + 1] = { "Title on screen", function() UI:ShowPinTitle(note.id, pins()[note.id].noTitle) end,
+            toggle = function() return pins()[note.id] ~= nil and not pins()[note.id].noTitle end }
+    end
     if not Pad():IsMine(note) then
         local hidden = charStore("hiddenNotes", {})[note.id]
         items[#items + 1] = { hidden and "Show" or "Hide", function() Pad():Hide(note, not hidden) end }
@@ -320,6 +335,9 @@ local function fillHeader()
     local pin = n and pins()[n.id]
     header.op:SetShown(pin ~= nil)
     header.opBox:SetShown(pin ~= nil)
+    header.showTitle:SetShown(pin ~= nil)
+    header.showTitleLabel:SetShown(pin ~= nil)
+    header.showTitle:SetChecked(pin ~= nil and not pin.noTitle)
     if pin then
         header.op:SetValue(pin.op or 0)
         if not header.opBox:HasFocus() then header.opBox:SetText(tostring(pin.op or 0)) end
@@ -546,6 +564,15 @@ local function build(container)
         end
         self:ClearFocus()
     end)
+    -- Whether the pinned note shows its title over the drawing.
+    header.showTitle = CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate")
+    header.showTitle:SetSize(22, 22)
+    header.showTitle:SetPoint("LEFT", header.opBox, "RIGHT", 8, 0)
+    header.showTitle:SetScript("OnClick", function(self)
+        if current() then UI:ShowPinTitle(current().id, self:GetChecked()) end
+    end)
+    header.showTitleLabel = UI:Text(header, "GameFontHighlightSmall", "Title")
+    header.showTitleLabel:SetPoint("LEFT", header.showTitle, "RIGHT", 0, 0)
     header.grid = CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate")
     header.grid:SetSize(22, 22)
     header.grid:SetPoint("RIGHT", -60, 0)
