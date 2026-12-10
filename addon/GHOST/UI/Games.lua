@@ -126,8 +126,9 @@ local function newPanel(parent)
     local form = CreateFrame("Frame", nil, P.right)
     form:SetAllPoints()
     P.form = form
-    local fp = UI:Panel(form, "New lobby", 360)
-    fp:SetPoint("TOPLEFT")
+    -- The form is centred in the space beside the list, a little down from the top, so it does not sit in a corner.
+    local fp = UI:Panel(form, "New lobby", 400)
+    fp:SetPoint("TOP", 0, -24)
     local opts = { kind = "pot", norisk = false, bet = 5, mult = 1000, open = 1000, check = true, announce = true }
     local kindSeg = UI:Segment(nil, 200, { { "pot", "Deathpot" }, { "duel", "1v1" } }, function(v)
         opts.kind = v
@@ -615,8 +616,13 @@ local function build(container)
         P.query = text
         P:Refresh()
     end)
+    -- The game in play is named in the top bar with a skull, and its tabs sit to its right.
+    local title = UI:Text(container.toolbar, "GameFontNormalLarge",
+        "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:18:18|t Deathroll")
+    title:SetPoint("LEFT", search, "RIGHT", 14, 0)
+    UI.Accent(title)
     local seg = addTabs(P, container.toolbar)
-    seg:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    seg:SetPoint("LEFT", title, "RIGHT", 14, 0)
     container:HookScript("OnShow", function() P:Refresh() end)
     P:Refresh()
 end
