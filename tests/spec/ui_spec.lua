@@ -11,6 +11,7 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
+        assert.is_true(gm.ns.Ledger:Add("invite.set", { url = "https://discord.gg/abc123" }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
             "layers", "officers", "scratchpad", "settings" }) do
             gm.ns.UI:Toggle(key)

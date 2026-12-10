@@ -36,6 +36,22 @@ describe("Ledger", function()
         assert.are.same({ ["Ann-Realm"] = id }, s.discIds)
     end)
 
+    it("keeps a Discord invite link from officers only, and only a Discord one", function()
+        local s = L._replay({
+            entry("Off-Realm", 1, "invite.set", { url = "https://discord.gg/AbC-12" }),
+            entry("Ann-Realm", 2, "invite.set", { url = "https://discord.gg/mine" }),
+            entry("Off-Realm", 3, "invite.set", { url = "https://evil.example/discord.gg/x" }),
+        }, isOfficer)
+        assert.are.equal("https://discord.gg/AbC-12", s.discordInvite.url)
+        assert.is_true(L._discordInvite("https://discord.com/invite/abc"))
+        assert.is_false(L._discordInvite("http://discord.gg/abc"))
+        s = L._replay({
+            entry("Off-Realm", 1, "invite.set", { url = "https://discord.gg/AbC-12" }),
+            entry("Off-Realm", 2, "invite.set", { url = "none" }),
+        }, isOfficer)
+        assert.is_nil(s.discordInvite)
+    end)
+
     describe("dates", function()
         it("turns days into civil dates and back", function()
             assert.are.equal(0, L._days(1970, 1, 1))

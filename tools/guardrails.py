@@ -344,6 +344,21 @@ def check_raids(repo):
     return out
 
 
+# The game refuses an addon that sets the message of the day or the guild information, so GHOST shows them read
+# only and never calls the setters. Parker, 2026-12-10.
+GUILD_TEXT_SET = re.compile(r"\b(?:GuildSetMOTD|SetGuildInfoText|C_GuildInfo\.SetMOTD)\s*\(")
+
+
+def check_guild_text(repo):
+    """GHOST never calls the message of the day or guild information setters, which the game blocks."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            if GUILD_TEXT_SET.search(code) and not allowed(whole, "guild_text"):
+                out.append(f"{p}:{ln}: the game blocks addons from setting the MOTD or guild information")
+    return out
+
+
 def check_actions_pinned(repo):
     """Third-party GitHub Actions are pinned to a full commit SHA."""
     out = []
@@ -443,7 +458,7 @@ def check_handoffs(repo):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_channels, check_sublevels, check_raids, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

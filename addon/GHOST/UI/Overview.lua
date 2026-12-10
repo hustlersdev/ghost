@@ -3,8 +3,6 @@
 -- the guild's recent activity. Each section scrolls on its own, so the page itself never does.
 
 local ADDON, ns = ...
-local GuildSetMOTD = ns.GuildSetMOTD
-local CanEditMOTD = ns.CanEditMOTD
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
 
@@ -25,8 +23,6 @@ local refresh
 local function Ledger() return ns.Ledger end
 local function todayDays() return math.floor(Ledger():Now() / Ledger().DAY) end
 
-local function canEditMotd() return CanEditMOTD and CanEditMOTD() end
-local function canEditInfo() return CanEditGuildInfo and CanEditGuildInfo() end
 
 local function dayText(days)
     local _, m, d = Ledger()._civil(days)
@@ -249,52 +245,51 @@ end
 -- The message of the day and the guild information
 ------------------------------------------------------------------------------------------------------------
 
--- Each text shows as plain text, and for an officer the text is a box to type into: Enter saves, Escape puts the
--- guild's text back, and Shift+Enter starts a new line in the information. The message of the day is one line in
--- the game, but its box wraps so the whole message shows, and Enter there always saves.
-local function textBox(parent, multi, onSave)
+-- Each text shows read only. The game refuses an addon that sets the message of the day or the guild information,
+-- so they are edited in the game's own guild window. A multi-line box that takes no clicks shows the wrapped text.
+local function textBox(parent, multi)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetFontObject("GameFontHighlight")
     box:SetAutoFocus(false)
     box:SetMultiLine(true)
     box:SetTextInsets(8, 8, 6, 6)
     box:SetMaxLetters(multi and 500 or 128)
-    local bg = box:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0)
-    box.bg = bg
-    box:SetScript("OnEditFocusGained", function(self) self.bg:SetColorTexture(0, 0, 0, 0.4) end)
-    box:SetScript("OnEditFocusLost", function(self)
-        self.bg:SetColorTexture(1, 1, 1, 0)
-        refresh()
-    end)
-    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    box:SetScript("OnEnterPressed", function(self)
-        if multi and IsShiftKeyDown() then
-            self:Insert("\n")
-            return
-        end
-        local text = self:GetText() or ""
-        if not multi then text = text:gsub("\n", " ") end
-        onSave(text)
-        self:ClearFocus()
-    end)
+    box:EnableMouse(false)
+    box:EnableKeyboard(false)
     return box
+end
+
+-- The invite opens in a small box with the link selected, ready for Ctrl+C: the game cannot open a browser.
+local function inviteDialog(url)
+    local dlg = UI:Dialog("Discord invite", 380, 120)
+    local box = UI:EditBox(dlg.body, nil, 340)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText(url)
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
+    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    box:SetFocus()
+    box:HighlightText()
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies · paste in a browser or Discord")
+    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
 end
 
 local function fillTexts()
     local motd = (GetGuildRosterMOTD and GetGuildRosterMOTD()) or ""
     local info = (GetGuildInfoText and GetGuildInfoText()) or ""
     local m = page.motd
-    if not m.box:HasFocus() then m.box:SetText(motd) end
-    m.box:EnableMouse(canEditMotd() and true or false)
-    m.empty:SetShown(motd == "" and not m.box:HasFocus())
-    m.empty:SetText(canEditMotd() and "Click to write" or "None")
+    m.box:SetText(motd)
+    m.empty:SetShown(motd == "")
+    m.empty:SetText("None")
     local i = page.info
-    if not i.box:HasFocus() then i.box:SetText(info) end
-    i.box:EnableMouse(canEditInfo() and true or false)
-    i.empty:SetShown(info == "" and not i.box:HasFocus())
-    i.empty:SetText(canEditInfo() and "Click to write" or "None")
+    i.box:SetText(info)
+    i.empty:SetShown(info == "")
+    i.empty:SetText("None")
+    local invite = ns.Ledger:State().discordInvite
+    page.discord.url = invite and invite.url
+    page.discord.link:SetText(invite and invite.url or "")
+    page.discord:SetShown(invite ~= nil)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -357,8 +352,9 @@ refresh = function()
     page.recruit.edit:SetShown(officer)
     page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
     local recruitHeight = #recLines * 24 + 4
-    stack(page.left, { page.motd, page.info, page.recruit },
-        { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
+    local left = { page.motd, page.info, page.recruit }
+    if page.discord:IsShown() then table.insert(left, 2, page.discord) end
+    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = 26, [page.recruit] = recruitHeight })
     -- Coming up keeps a height the player dragged its grip to, and Recent activity takes the rest.
     local comingFixed = {}
     local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
@@ -438,9 +434,7 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
-    page.motd.box = textBox(page.motd.body, false, function(text)
-        if canEditMotd() and GuildSetMOTD then GuildSetMOTD(text) end
-    end)
+    page.motd.box = textBox(page.motd.body, false)
     -- The message reads a size up and in light gold, as the design sets it apart from the information below.
     page.motd.box:SetFontObject("GameFontHighlightMedium")
     page.motd.box:SetTextColor(1, 0.91, 0.66)
@@ -453,11 +447,23 @@ local function build(container)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
+    -- The guild's Discord invite sits between the message and the information, when officers have set one in
+    -- Settings > Guild > Discord.
+    page.discord = section(page.left, "Discord")
+    page.discord.link = UI:Text(page.discord.body, "GameFontHighlight")
+    page.discord.link:SetPoint("LEFT", 8, 0)
+    page.discord.link:SetPoint("RIGHT", -96, 0)
+    page.discord.link:SetWordWrap(false)
+    page.discord.copy = UI:FlatButton(page.discord.body, "Copy link", 80, function()
+        if page.discord.url then inviteDialog(page.discord.url) end
+    end)
+    page.discord.copy:SetHeight(20)
+    page.discord.copy:SetPoint("RIGHT", -4, 0)
+    page.discord:Hide()
+
     page.info = section(page.left, "Guild information")
     scrollSection(page.info)
-    page.info.box = textBox(page.info.scroll.content, true, function(text)
-        if canEditInfo() and SetGuildInfoText then SetGuildInfoText(text) end
-    end)
+    page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")
     page.info.box:SetHeight(400)
     page.info.box:SetScript("OnTextChanged", function(self)

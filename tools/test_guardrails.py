@@ -148,6 +148,20 @@ class Raids(unittest.TestCase):
         self.assertEqual([], self.lua('local R = { "Barrow Deeps", "Hyjal Summit", "Onyxia\'s Lair" }\n'))
 
 
+class GuildText(unittest.TestCase):
+    def lua(self, code):
+        return g.check_guild_text(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_setter_call_fails(self):
+        self.assertTrue(self.lua('GuildSetMOTD(text)\n'))
+        self.assertTrue(self.lua('C_GuildInfo.SetMOTD(text)\n'))
+        self.assertTrue(self.lua('SetGuildInfoText(text)\n'))
+
+    def test_reading_and_a_shim_pass(self):
+        self.assertEqual([], self.lua('ns.GuildSetMOTD = _G.GuildSetMOTD\nlocal m = GetGuildRosterMOTD()\n'
+                                      '-- GuildSetMOTD(x) is blocked\n'))
+
+
 class Events(unittest.TestCase):
     def lua(self, code, path="addon/GHOST/UI/Thing.lua"):
         return g.check_events(repo({path: code}))

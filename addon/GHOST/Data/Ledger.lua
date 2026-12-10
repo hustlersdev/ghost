@@ -229,7 +229,16 @@ local FIELDS = {
     ["pub.set"] = { cid = { str, 32, req = true }, hook = { str, 20, req = true } },
     ["post.set"] = { ev = { str, 64, req = true }, msg = { str, 20, req = true }, hook = { str, 20, req = true } },
     ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
+    ["invite.set"] = { url = { str, 120, req = true } },
 }
+
+-- A Discord invite is a discord.gg or discord.com/invite link and nothing else, so the Overview's copy box never
+-- carries another site. "none" clears it.
+function Ledger._discordInvite(url)
+    if type(url) ~= "string" then return false end
+    local code = url:match("^https://discord%.gg/([%w%-]+)$") or url:match("^https://discord%.com/invite/([%w%-]+)$")
+    return code ~= nil and #code >= 2 and #code <= 32
+end
 
 -- Discord ids (users, roles, messages, webhooks) are 17 to 20 digits. Nothing else passes as one.
 function Ledger._snowflake(value)
@@ -564,6 +573,20 @@ end
 APPLY["post.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or not Ledger._snowflake(e.d.msg) or not Ledger._snowflake(e.d.hook) then return false end
     state.posts[e.d.ev] = { msg = e.d.msg, hook = e.d.hook }
+    return true
+end
+
+-- The guild's Discord invite, which officers set and every member sees on the Overview.
+APPLY["invite.set"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) then return false end
+    if e.d.url == "none" then
+        state.discordInvite = nil
+    elseif Ledger._discordInvite(e.d.url) then
+        state.discordInvite = { url = e.d.url, at = e.t, by = e.a }
+    else
+        return false
+    end
+    logLine(state, e, nil, state.discordInvite and "Discord invite set" or "Discord invite cleared")
     return true
 end
 

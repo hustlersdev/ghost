@@ -574,6 +574,37 @@ UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on
     end })
 later("guild", "Warcraft Logs", "Report links", "Found by the guild's bot · on each night")
 later("guild", "Warcraft Logs", "Missing report", "Flagged to the team leader next morning")
+-- The guild's Discord invite, shown on every member's Overview with a box to copy it. Officers set it.
+UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
+    tip = "Shown on the Overview to copy · discord.gg link", make = function()
+        local box = UI:EditBox(nil, nil, 200)
+        box:SetMaxLetters(120)
+        local function current()
+            local invite = ns.Ledger:State().discordInvite
+            return invite and invite.url or ""
+        end
+        box:SetText(current())
+        if not isOfficer() then
+            box:Disable()
+            return box
+        end
+        local function save(self)
+            local v = strtrim(self:GetText() or "")
+            if v:match("^discord") then v = "https://" .. v end
+            if v == current() then return end
+            if v == "" then
+                ns.Ledger:Add("invite.set", { url = "none" })
+            elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add("invite.set", { url = v })) then
+                self:SetText(current())
+            end
+        end
+        box:SetScript("OnEnterPressed", function(self)
+            save(self)
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEditFocusLost", save)
+        return box
+    end })
 UI:AddSetting("guild", "Discord", { kind = "text", label = "Companion", tip = "Status and setup on the Officers page",
     value = "Officers page" })
 later("guild", "Discord", "Night posts", "Each raid night posted with its answers")
