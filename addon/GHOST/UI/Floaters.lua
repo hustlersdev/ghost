@@ -31,6 +31,10 @@ end
 local function applyLock(f)
     local locked = f.saved.locked and true or false
     f.outline:SetShown(not locked)
+    if f.grip then
+        f.grip:SetShown(not locked)
+        f.reset:SetShown(not locked)
+    end
     f.lock:SetText(locked and "Unlock" or "Lock")
     f:SetMovable(not locked)
     local alpha = locked and (f:IsMouseOver() and 1 or 0) or 1
@@ -115,10 +119,49 @@ function UI:Floater(id, title, width, height, onClose)
         if not f.saved.locked then return end
         f.lock:SetAlpha(on and 1 or 0)
         f.close:SetAlpha(on and 1 or 0)
+        if f.reset then f.reset:SetAlpha(on and 1 or 0) end
     end
     for _, w in ipairs({ f, f.lock, f.close }) do
         w:HookScript("OnEnter", function() hover(true) end)
         w:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+    end
+    -- EnableResize gives a floater a corner grip to drag it bigger or smaller, shown while it is unlocked, and a
+    -- Reset button that puts back the size it started at. The size is kept with its place.
+    function f:EnableResize(minW, minH, maxW, maxH)
+        if self.grip then return end
+        self:SetResizable(true)
+        if self.SetResizeBounds then
+            self:SetResizeBounds(minW, minH, maxW, maxH)
+        elseif self.SetMinResize then
+            self:SetMinResize(minW, minH)
+            if self.SetMaxResize then self:SetMaxResize(maxW, maxH) end
+        end
+        local grip = CreateFrame("Button", nil, self)
+        grip:SetSize(16, 16)
+        grip:SetPoint("BOTTOMRIGHT", -1, 1)
+        grip:SetFrameLevel(self:GetFrameLevel() + 10)
+        grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+        grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+        grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+        grip:SetScript("OnMouseDown", function()
+            if not self.saved.locked then self:StartSizing("BOTTOMRIGHT") end
+        end)
+        grip:SetScript("OnMouseUp", function()
+            self:StopMovingOrSizing()
+            self.saved.w, self.saved.h = math.floor(self:GetWidth() + 0.5), math.floor(self:GetHeight() + 0.5)
+            local point, _, rel, x, y = self:GetPoint(1)
+            self.saved.point, self.saved.rel, self.saved.x, self.saved.y = point, rel, x, y
+        end)
+        self.grip = grip
+        self.reset = UI:Button(self, "Reset", 50, function()
+            self.saved.w, self.saved.h = nil, nil
+            self:SetSize(width, height)
+        end)
+        self.reset:SetHeight(16)
+        self.reset:SetPoint("RIGHT", self.lock, "LEFT", -2, 0)
+        self.reset:HookScript("OnEnter", function() hover(true) end)
+        self.reset:HookScript("OnLeave", function() hover(self:IsMouseOver()) end)
+        applyLock(self)
     end
     function f:Want(on)
         self.wanted = on and true or false

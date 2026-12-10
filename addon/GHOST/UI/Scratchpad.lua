@@ -174,6 +174,7 @@ function UI:PinNote(id, on)
         if not pinned[id] then
             local f = UI:Floater("n_" .. id, "Note", 260, 200, function() UI:PinNote(id, false) end)
             f.canvas = canvas(f.body)
+            f:EnableResize(160, 120, 1200, 900)
             f:SetScript("OnSizeChanged", function() drawPinned(id) end)
             pinned[id] = f
         end
