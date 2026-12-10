@@ -8,6 +8,7 @@ local UI = ns.UI
 
 local SIDE_WIDTH = 260
 local MIN_COLUMN = 180
+local MAX_COLUMN = 280
 local ROW_HEIGHT = 20
 local GAP = 8
 
@@ -134,22 +135,27 @@ local function fillColumn(c, layer, keys)
     for i = #keys + 1, #c.rows do c.rows[i]:Hide() end
     c.none:SetShown(#keys == 0)
     c.scroll:Fit(#keys * ROW_HEIGHT)
+    c.want = 24 + 4 + math.max(1, #keys) * ROW_HEIGHT + 6 + 38
     c:Show()
 end
 
--- The columns share the width beside the side panel, never narrower than a name and its zone; past that they run
--- sideways and the mouse wheel scrolls them.
+-- Each layer is a card as tall as its members and no wider than a name and its zone need; when there are more
+-- than fit, they run sideways and the mouse wheel scrolls them. It gives back the tallest card's height.
 local function placeColumns(n)
     local width = scroll:GetWidth() or 0
-    local each = math.max(MIN_COLUMN, math.floor((width - (n - 1) * GAP) / math.max(1, n)))
+    local height = scroll:GetHeight() or 0
+    local each = math.min(MAX_COLUMN, math.max(MIN_COLUMN, math.floor((width - (n - 1) * GAP) / math.max(1, n))))
+    local tallest = 0
     for i = 1, n do
         local c = columns[i]
+        local h = height > 0 and math.min(c.want or 120, height) or (c.want or 120)
+        tallest = math.max(tallest, h)
         c:ClearAllPoints()
         c:SetPoint("TOPLEFT", (i - 1) * (each + GAP), 0)
-        c:SetPoint("BOTTOM")
-        c:SetWidth(each)
+        c:SetSize(each, h)
     end
     holder:SetWidth(math.max(1, n * (each + GAP) - GAP))
+    return tallest
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -222,7 +228,7 @@ local function fillSwap()
     local list = {}
     if not s then
         swapSec.bar.right:SetText("|cff999999Idle|r")
-        list[1] = { "|cff999999Layer to join, Swap here|r" }
+        list[1] = { "|cff999999Pick Swap here on a layer to join it|r" }
     elseif s.step == "failed" then
         swapSec.bar.right:SetText(UI.Bad() .. "No swap|r")
         list[1] = { UI.Bad() .. "No invite from " .. UI.MemberName(s.host) .. "|r" }
@@ -240,7 +246,9 @@ end
 
 local function fillHosting()
     local cfg = L().Settings()
-    hostSec.bar.right:SetText(cfg.host and (UI.Good() .. "On|r") or "|cff999999Off|r")
+    local status = not cfg.host and "|cff999999Off|r" or (L().Grouped() and (UI.Mid() .. "Paused, in a group|r")
+        or (UI.Good() .. "On|r"))
+    hostSec.bar.right:SetText(status)
     for _, cb in ipairs(hostSec.checks) do cb:SetChecked(cfg[cb.field] == true) end
     hostSec.count:SetText("Hosted, " .. L():HostedCount() .. " of " .. L().HOST_LIMIT .. " per " ..
         math.floor(L().HOST_WINDOW / 60) .. " min")
@@ -249,7 +257,7 @@ end
 local function buildHosting()
     hostSec.checks = {}
     local y = 2
-    for _, o in ipairs({ { "host", "Host swaps", "Invite guildmates asking for this layer" },
+    for _, o in ipairs({ { "host", "Host swaps", "Invite guildmates asking for this layer, paused while in a group" },
         { "accept", "Accept host invites", "Guild hosts only" }, { "leave", "Leave group after", "Once moved" },
         { "combat", "Pause in combat", "No hosting while fighting" } }) do
         local cb = CreateFrame("CheckButton", nil, hostSec.body, "UICheckButtonTemplate")
@@ -261,6 +269,7 @@ local function buildHosting()
         cb:SetScript("OnClick", function(self)
             L().Settings()[self.field] = self:GetChecked() and true or false
             fillHosting()
+            if self.field == "host" then L():Reshare() end
         end)
         cb:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -313,8 +322,19 @@ refresh = function()
     table.sort(layers, function(a, b) return a < b end)
     for i, layer in ipairs(layers) do fillColumn(column(i), layer, byLayer[layer]) end
     for i = #layers + 1, #columns do columns[i]:Hide() end
-    placeColumns(#layers)
+    local tallest = placeColumns(#layers)
     page.empty:SetShown(#layers == 0)
+    -- With few layers known, a line under the cards says where the rest come from.
+    local quiet = 0
+    for _, u in ipairs(unknown) do
+        if not u[2] then quiet = quiet + 1 end
+    end
+    page.hint:ClearAllPoints()
+    page.hint:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -(tallest + 12))
+    page.hint:SetPoint("RIGHT", scroll, "RIGHT", -4, 0)
+    page.hint:SetText("Other layers show as members with GHOST target creatures." ..
+        (quiet > 0 and ("|n" .. quiet .. " online without GHOST, never placed on a layer.") or ""))
+    page.hint:SetShown(#layers > 0 and #layers < 3)
 
     -- The toolbar: the player's layer and zone, how it was found, and how many are online.
     local mine = L().members[me()]
@@ -399,6 +419,9 @@ local function build(container)
     end)
     page.empty = UI:Text(page, "GameFontDisable", "No layers seen yet, target any creature")
     page.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 10, -10)
+    page.hint = UI:Text(page, "GameFontDisable")
+    page.hint:SetJustifyH("LEFT")
+    page.hint:SetSpacing(3)
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LAYERS_CHANGED", refresh)

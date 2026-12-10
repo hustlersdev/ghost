@@ -42,14 +42,31 @@ local function settings()
 end
 Layers.Settings = settings
 
+-- Hosting pauses by itself while the player is in a party or raid, and comes back once they leave.
+function Layers.Grouped()
+    return (IsInGroup and IsInGroup()) and true or false
+end
+
+function Layers.Hosting()
+    return settings().host == true and not Layers.Grouped()
+end
+
 local function share()
     if not (IsInGuild and IsInGuild()) or not Layers.mine then return end
     if IsInInstance and IsInInstance() then return end
     local t = now()
-    if Layers.sharedAt and t - Layers.sharedAt < Layers.SHARE_GAP and Layers.sharedLayer == Layers.mine then return end
-    Layers.sharedAt, Layers.sharedLayer = t, Layers.mine
+    local hosting = Layers.Hosting()
+    if Layers.sharedAt and t - Layers.sharedAt < Layers.SHARE_GAP and Layers.sharedLayer == Layers.mine
+        and Layers.sharedHost == hosting then return end
+    Layers.sharedAt, Layers.sharedLayer, Layers.sharedHost = t, Layers.mine, hosting
     -- Hosting goes with the layer, so the list knows whom to ask for a swap.
-    ns.Comm:Send("LAYER", { l = Layers.mine, z = zoneName(), h = settings().host or nil }, "GUILD", nil, "NORMAL")
+    ns.Comm:Send("LAYER", { l = Layers.mine, z = zoneName(), h = hosting or nil }, "GUILD", nil, "NORMAL")
+end
+
+-- Reshare tells the guild at once when the player turns hosting on or off.
+function Layers:Reshare()
+    Layers.sharedAt = nil
+    share()
 end
 
 local function saw(unit)
@@ -136,7 +153,7 @@ function Layers:HostedCount()
 end
 local function onSwapRequest(d, sender)
     local cfg = settings()
-    if not cfg.host or d.l ~= Layers.mine then return end
+    if not Layers.Hosting() or d.l ~= Layers.mine then return end
     if cfg.combat and InCombatLockdown and InCombatLockdown() then return end
     local t = now()
     while hosted[1] and t - hosted[1] > Layers.HOST_WINDOW do table.remove(hosted, 1) end
@@ -185,6 +202,13 @@ function Layers:OnInit()
     ns:On("NAME_PLATE_UNIT_ADDED", function(_, unit) saw(unit) end)
     ns:On("PARTY_INVITE_REQUEST", onInvite)
     ns:On("GROUP_JOINED", onGroupJoined)
+    -- Joining or leaving a group pauses or resumes hosting, and the guild hears it.
+    ns:On("GROUP_ROSTER_UPDATE", function()
+        if Layers.sharedHost ~= Layers.Hosting() then
+            share()
+            ns:Fire("LAYERS_CHANGED")
+        end
+    end)
     -- A new zone has its own layer, unknown until a creature there is seen.
     ns:On("ZONE_CHANGED_NEW_AREA", function()
         Layers.mine = nil
