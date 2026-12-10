@@ -332,6 +332,13 @@ local function onEnd(d, sender, ch)
 end
 
 -- List prints the run's reserves, forfeits and log to the player's own chat window.
+-- Clock reads a time in the 12 or 24 hour form chosen in Settings.
+local function clock(at)
+    local t = date("*t", at)
+    if ns.UI and ns.UI.Clock then return ns.UI.Clock(t.hour * 60 + t.min) end
+    return date("%H:%M", at)
+end
+
 function SoftRes:List()
     local s = self.session
     if not s then
@@ -346,12 +353,12 @@ function SoftRes:List()
         local names = {}
         for i, id in ipairs(s.picks[key]) do names[i] = itemText(id) end
         local line = short(key) .. ", " .. table.concat(names, ", ")
-        if s.forfeit[key] then line = line .. ", forfeit " .. date("%H:%M", s.forfeit[key]) end
+        if s.forfeit[key] then line = line .. ", forfeit " .. clock(s.forfeit[key]) end
         ns:Print(line)
     end
     for _, entry in ipairs(s.log or {}) do
         local at, who, what = entry:match("^(%d+)|([^|]*)|(.*)$")
-        if at then ns:Print(date("%H:%M", tonumber(at)) .. ", " .. who .. ", " .. what) end
+        if at then ns:Print(clock(tonumber(at)) .. ", " .. who .. ", " .. what) end
     end
     return true
 end

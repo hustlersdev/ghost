@@ -683,16 +683,13 @@ local function fillDay(days)
         end
     end
     showLines(lines)
-    local future = days >= todayDays()
-    panel.newEvent:SetShown(future and Ledger:CanCreateEvents())
-    panel.markAway:SetShown(future)
-    panel.addTitle:SetShown(future)
     panel.startEvent:Hide()
     panel.invite:Hide()
     panel.editMarks:Hide()
     for _, b in ipairs(panel.answerButtons) do b:Hide() end
     panel.cancelEvent:Hide()
     panel.editEvent:Hide()
+    panel.deleteEvent:Hide()
     panel.back:Hide()
 end
 
@@ -776,9 +773,6 @@ local function fillEvent(ev)
         panel.sub:SetText(sub .. ", Started " .. clockOf(run.at) .. (run.done and ", Attendance confirmed" or ""))
     end
     panel.back:Show()
-    panel.newEvent:Hide()
-    panel.markAway:Hide()
-    panel.addTitle:Hide()
 
     -- Everyone on the event's team, or everyone who answered a guild event, sorted into the answers.
     local keys, seen = {}, {}
@@ -1460,12 +1454,6 @@ local function build(container, toolbar)
     panel.scroll:SetPoint("BOTTOMRIGHT", -24, 34)
     panel.list = panel.scroll.content
 
-    panel.addTitle = UI:Text(c, "GameFontNormal", "Add")
-    panel.addTitle:SetPoint("BOTTOMLEFT", 0, 30)
-    panel.newEvent = UI:Button(c, "New event", 110, function() eventDialog(view.picked or todayDays()) end)
-    panel.newEvent:SetPoint("BOTTOMLEFT", 0, 0)
-    panel.markAway = UI:Button(c, "Set time off", 110, function() awayDialog(view.picked or todayDays()) end)
-    panel.markAway:SetPoint("LEFT", panel.newEvent, "RIGHT", 6, 0)
     local open = panel.Open
     panel.Open = function(self)
         page.fitGrid(true)
