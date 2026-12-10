@@ -65,12 +65,14 @@ ns.RAID_LOOT = {
             { 279042, "Corrupted Boots of the Harbinger" }, { 278451, "Crown of Vigilance" } },
     },
     ["Onyxia's Lair"] = {
-        ["Onyxia"] = { -- also Shard of the Scale (trinket) and Deathbringer (axe), ids not yet known
+        -- Also Shard of the Scale (trinket), Deathbringer (axe) and Vis'kag the Bloodletter (sword), ids not yet
+        -- known: the 17075 some lists give Vis'kag is its Classic id, which Wowhead's Forever database lacks.
+        ["Onyxia"] = {
             { 278548, "Sash of the Broodmother" }, { 278549, "Bracers of Royal Authority" },
             { 278550, "Regent's Veil" }, { 278551, "Matron's Call" }, { 278552, "Grips of Influence" },
             { 278553, "Prestor's Stride" }, { 279031, "Corrupted Helm of the Warden" },
             { 279032, "Corrupted Helm of the Sentinel" }, { 279033, "Corrupted Helm of the Harbinger" },
-            { 17075, "Vis'kag the Bloodletter", "?" }, { 228166, "Key to the Kingdom", "?" } },
+            { 228166, "Key to the Kingdom", "?" } },
     },
 }
 

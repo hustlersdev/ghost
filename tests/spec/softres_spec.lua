@@ -114,7 +114,7 @@ describe("SoftRes", function()
         assert.are.equal("Onyxia", loot[1][1])
         local unsure = {}
         for _, it in ipairs(loot[1][2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
-        assert.are.same({ 17075, 228166 }, unsure)
+        assert.are.same({ 228166 }, unsure)
         local hyjal = ns.RaidLoot("Hyjal Summit")
         assert.are.equal("Bandalar", hyjal[1][1])
         assert.are.equal("Sash of the Broodmother", ns.RaidItemName(278548))
