@@ -223,6 +223,7 @@ function UI:SetWidget(key, on)
     if not def then return end
     if on and not frames[key] then
         frames[key] = UI:Floater("w_" .. key, def.label, def.w, 60, function() cfg().on[key] = nil end)
+        frames[key]:EnableScale(0.6, 2.5)
     end
     if frames[key] then frames[key]:Want(on) end
     fill(def)
