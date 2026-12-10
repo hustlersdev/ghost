@@ -505,6 +505,25 @@ local function settingsDialog(team)
     local srPick = UI:Dropdown(nil, 170, function() return { { 1, "1 item" }, { 2, "2 items" }, { 3, "3 items" } } end,
         function(v) srValue = v end)
     srPick:SetValue(srValue)
+    -- The team's loot master and disenchanter, from its seated members; each raid night starts with them and can
+    -- change them for that night. Parker, 2026-12-10.
+    local function seated(first)
+        return function()
+            local out = { { "none", first } }
+            local keys = {}
+            for key, standing in pairs(team.members) do
+                if standing == "active" then keys[#keys + 1] = key end
+            end
+            table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+            for _, key in ipairs(keys) do out[#out + 1] = { key, UI.MemberName(key) } end
+            return out
+        end
+    end
+    local lmValue, deValue = team.lm or "none", team.de or "none"
+    local lmPick = UI:Dropdown(nil, 170, seated("Team leader"), function(v) lmValue = v end)
+    lmPick:SetValue(lmValue)
+    local dePick = UI:Dropdown(nil, 170, seated("Nobody"), function(v) deValue = v end)
+    dePick:SetValue(deValue)
     local droleBox = UI:EditBox(nil, nil, 170, true)
     droleBox:SetMaxLetters(20)
     droleBox:SetText(team.drole ~= "none" and team.drole or "")
@@ -514,6 +533,8 @@ local function settingsDialog(team)
         local rule = ruleValue == "guild" and guildRule.rule or ruleValue
         srPick:SetShown(rule == "sr")
         if rule == "sr" then lootPanel:AddRow("Reserves each", srPick, "Soft reserve, locks at the first pull") end
+        lootPanel:AddRow("Loot master", lmPick, "Each raid night starts with this loot master")
+        lootPanel:AddRow("Disenchanter", dePick, "Each raid night starts with this disenchanter")
         lootPanel:AddRow("Discord role", droleBox, "Role id pinged for reminders, Discord developer mode")
     end
 
@@ -604,6 +625,8 @@ local function settingsDialog(team)
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
             srMax = srValue,
         }
+        if lmValue ~= (team.lm or "none") then data.lm = lmValue end
+        if deValue ~= (team.de or "none") then data.de = deValue end
         local drole = strtrim(droleBox:GetText() or "")
         if drole == "" then
             if team.drole and team.drole ~= "none" then data.drole = "none" end

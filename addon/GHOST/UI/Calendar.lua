@@ -931,11 +931,17 @@ local function fillEvent(ev)
                 end
                 UI:Menu(line, items)
             end or nil }
-        local lm = nightSet.lm or team.leader
+        -- The night starts with the team's own loot master and disenchanter, set in Team settings.
+        local lm = nightSet.lm or team.lm or team.leader
         lines[#lines + 1] = { roleLine("Loot master", lm), runs and "Change" or nil,
             heading = true, onClick = runs and function(line)
                 local items = { { "Loot master", nil, title = true } }
-                for _, k in ipairs(leadership()) do
+                local seated = {}
+                for k, standing in pairs(team.members) do
+                    if standing == "active" then seated[#seated + 1] = k end
+                end
+                table.sort(seated, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+                for _, k in ipairs(seated) do
                     items[#items + 1] = { UI.MemberName(k), function()
                         add("night.set", { ev = ev.id, op = "lm", m = k })
                     end, checked = k == lm }
@@ -948,6 +954,8 @@ local function fillEvent(ev)
                 UI:Menu(line, items)
             end or nil }
         local de = nightSet.de
+        if de == nil then de = team.de end
+        de = de or nil
         lines[#lines + 1] = { roleLine("Disenchanter", de), runs and "Change" or nil,
             heading = true, onClick = runs and function(line)
                 local items = { { "Disenchanter", nil, title = true } }

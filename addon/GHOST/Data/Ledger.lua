@@ -231,7 +231,7 @@ local FIELDS = {
         note = { str, 200 }, banner = { str, 16 }, tanks = { int, 0, 10 }, healers = { int, 0, 15 },
         damage = { int, 0, 40 }, melee = { int, 0, 40 },
         ranged = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
-        logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 } },
+        logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 }, lm = { str, 64 }, de = { str, 64 } },
     ["reserve"] = { ev = { str, 64, req = true }, items = { str, 40 } },
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
@@ -440,10 +440,17 @@ APPLY["team.set"] = function(state, e)
     if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
     -- The name and the size belong to the leader alone.
     if (d.name or d.size) and team.leader ~= e.a then return false end
+    -- The team's own loot master and disenchanter come from its seated (Active) members, or "none" to clear them.
+    -- Parker, 2026-12-10.
+    for _, field in ipairs({ "lm", "de" }) do
+        if d[field] and d[field] ~= "none" and team.members[d[field]] ~= "active" then return false end
+    end
     for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "melee",
-        "ranged", "minGear", "classes", "buffs", "logOpen", "srMax", "drole" }) do
+        "ranged", "minGear", "classes", "buffs", "logOpen", "srMax", "drole", "lm", "de" }) do
         if d[field] ~= nil then team[field] = d[field] end
     end
+    if team.lm == "none" then team.lm = nil end
+    if team.de == "none" then team.de = nil end
     -- "all" approves every class, which is also where a team starts.
     if team.classes == "all" then team.classes = nil end
     -- A blank note clears the note, and the automatic banner clears the leader's pick.
@@ -1149,10 +1156,13 @@ APPLY["night.set"] = function(state, e, isOfficer)
         n.de = d.m
         logLine(state, e, teamId, "Disenchanter set")
     elseif d.op == "unde" then
-        n.de = nil
+        -- False, not nil, so a night with nobody disenchanting does not fall back to the team's disenchanter.
+        n.de = false
         logLine(state, e, teamId, "Disenchanter cleared")
     else
-        if teamId and not runsTeam(state, teamId, d.m) then return false end
+        local team = teamId and state.teams[teamId]
+        local seated = d.op == "lm" and team and team.members[d.m] == "active"
+        if teamId and not seated and not runsTeam(state, teamId, d.m) then return false end
         n[d.op] = d.m
         logLine(state, e, teamId, d.op == "rl" and "Raid leader set" or "Loot master set")
     end
