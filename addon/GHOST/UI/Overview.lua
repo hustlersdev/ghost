@@ -11,7 +11,7 @@ local LEFT_WIDTH = 400
 -- The two lists are tables, as the design draws them: each column a label and a width, and 0 for the one that
 -- takes what is left.
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
-local ACTIVITY = { { "Date", 58 }, { "Kind", 76 }, { "What", 0 }, { "Team", 120 } }
+local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
 local ACTIVITY_DAYS = 30
 local ACTIVITY_MAX = 60
@@ -202,17 +202,15 @@ local function activityRows()
     -- online, and from what roster scans noticed while that log has never been read.
     local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
     for _, e in ipairs(logged or {}) do
-        items[#items + 1] = { at = e.at, kind = "Members", key = e.key, what = UI.MemberName(e.key) .. ", "
-            .. e.kind .. (e.by and (" by " .. UI.MemberName(e.by)) or "") }
+        items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind
+            .. (e.by and (" by " .. UI.ColoredName(e.by)) or "") }
     end
     if ns.Roster and not logged then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
-                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. ", left",
-                    key = m.key }
+                items[#items + 1] = { at = m.leftAt, what = UI.ColoredName(m.key) .. " left", key = m.key }
             elseif m.joinedAt and m.joinedAt >= since then
-                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. ", joined",
-                    key = m.key }
+                items[#items + 1] = { at = m.joinedAt, what = UI.ColoredName(m.key) .. " joined", key = m.key }
             end
         end
     end
@@ -231,8 +229,8 @@ local function activityRows()
             local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
             local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
                 or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
-            items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
-                what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
+            items[#items + 1] = { at = run.start, team = team and team.name,
+                what = (ev and ev.name or "Raid night") ..
                     (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
         end
@@ -242,8 +240,8 @@ local function activityRows()
     local rows = {}
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
-        rows[i] = { cells = { shortDate(item.at), item.kind or "Loot", item.what, item.team or "" },
-            colors = { [2] = { 0.6, 0.6, 0.6 }, [4] = { 0.85, 0.85, 0.85 } }, click = item.click }
+        rows[i] = { cells = { shortDate(item.at), item.what, item.team or "" },
+            colors = { [3] = { 0.85, 0.85, 0.85 } }, click = item.click }
     end
     return rows
 end

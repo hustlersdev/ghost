@@ -136,7 +136,7 @@ local function newPanel(parent)
     end)
     P.kindSeg = kindSeg
     kindSeg:SetSelected("pot")
-    fp:AddRow("Kind", kindSeg)
+    fp:AddRow("Game", kindSeg)
     local norisk = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     norisk:SetSize(24, 24)
     norisk:SetScript("OnClick", function(self) opts.norisk = self:GetChecked() and true or false end)

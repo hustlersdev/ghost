@@ -466,8 +466,23 @@ def check_handoffs(repo):
     return out
 
 
+# "Kind" as a column or row label reads poorly; rows say what happened in words, or the label names the thing
+# (Game, Type). Parker, 2026-12-10.
+KIND_LABEL = re.compile(r"""["']Kind["']""")
+
+
+def check_kind_label(repo):
+    """No column or row is labelled "Kind"."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, _, whole in lua_lines(repo.text(p) or ""):
+            if KIND_LABEL.search(whole) and not allowed(whole, "kind_label"):
+                out.append(f'{p}:{ln}: a "Kind" label; say what happened in the row, or name the thing')
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_kind_label]
 
 
 def run(repo):

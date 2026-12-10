@@ -313,6 +313,16 @@ function UI.MemberName(key)
     return (m and m.name) or (key and key:gsub("%-.*$", "")) or "?"
 end
 
+-- ColoredName is a member's name in their class colour, or plain when GHOST does not know the class, as for
+-- someone who left before their copy was ever seen.
+function UI.ColoredName(key)
+    local name = UI.MemberName(key)
+    local m = key and ns.Roster and ns.Roster:Get(key)
+    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    if not c then return name end
+    return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
+end
+
 function UI.ClassColor(key)
     local m = key and ns.Roster and ns.Roster:Get(key)
     local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]

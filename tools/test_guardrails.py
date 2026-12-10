@@ -136,6 +136,18 @@ class Sublevels(unittest.TestCase):
                                       't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
 
 
+class KindLabel(unittest.TestCase):
+    def lua(self, code):
+        return g.check_kind_label(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_kind_column_fails(self):
+        self.assertTrue(self.lua('local COLS = { { "Date", 58 }, { "Kind", 76 } }\n'))
+        self.assertTrue(self.lua("form:AddRow('Kind', seg)\n"))
+
+    def test_other_uses_pass(self):
+        self.assertEqual([], self.lua('local kind = "pot"\nform:AddRow("Game", seg)\n'))
+
+
 class Raids(unittest.TestCase):
     def lua(self, code):
         return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))
