@@ -248,7 +248,7 @@ local function newTeamDialog()
     size:SetValue(sizeValue)
     form:AddRow("Size", size)
     form:AddRow("Leader", UI:Text(form, "GameFontHighlight", UI.MemberName(me())), "Passed from Team settings")
-    dlg:SetHeight(34 + form:GetHeight() + 52)
+    UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Create", function()
         local n = strtrim(name:GetText() or "")
@@ -328,17 +328,6 @@ local function raidField(row, width)
     return box
 end
 
--- Start times run every half hour from noon to midnight, which covers every raid night a guild keeps.
-local function startChoices(current)
-    local out, have = {}, false
-    for m = 12 * 60, 23 * 60 + 30, 30 do
-        out[#out + 1] = { m, UI.Clock(m) }
-        if m == current then have = true end
-    end
-    if current and not have then table.insert(out, 1, { current, UI.Clock(current) }) end
-    return out
-end
-
 local function hourChoices()
     local out = {}
     for h = 1, 6 do out[#out + 1] = { h * 60, h == 1 and "1 hour" or (h .. " hours") } end
@@ -347,7 +336,7 @@ end
 
 -- Raid nights lay out as columns under their own headings: day, start, length and raid, with a remove mark at
 -- the end of each line.
-local NIGHT_COLUMNS = { { "Day", 10, 110 }, { "Starts", 128, 96 }, { "Length", 232, 80 }, { "Raid", 320, 130 } }
+local NIGHT_COLUMNS = { { "Day", 10, 96 }, { "Starts", 114, 144 }, { "Length", 266, 80 }, { "Raid", 354, 104 } }
 
 local function nightHeader()
     local head = CreateFrame("Frame")
@@ -368,8 +357,7 @@ local function nightRow(night, onRemove)
     end
     local parts = {
         UI:Dropdown(row, NIGHT_COLUMNS[1][3], weekdays, function(v) row.night.wd = v end),
-        UI:Dropdown(row, NIGHT_COLUMNS[2][3], function() return startChoices(row.night.start) end,
-            function(v) row.night.start = v end),
+        UI:TimePicker(row, function(v) row.night.start = v end),
         UI:Dropdown(row, NIGHT_COLUMNS[3][3], hourChoices, function(v) row.night.len = v end),
         raidField(row, NIGHT_COLUMNS[4][3]),
     }
@@ -383,7 +371,7 @@ local function nightRow(night, onRemove)
         parts[3].text:SetText(math.floor(row.night.len / 60 + 0.5) .. " hours")
     end
     local remove = UI:IconButton(row, UI.ICON_NO, 16, "Remove night", onRemove)
-    remove:SetPoint("LEFT", 462, 0)
+    remove:SetPoint("LEFT", 470, 0)
     return row
 end
 
@@ -1512,7 +1500,7 @@ local function build(container)
         box:SetMaxLetters(200)
         box:SetText(team.note or "")
         form:AddRow("Note", box)
-        dlg:SetHeight(34 + form:GetHeight() + 52)
+        UI:FitDialog(dlg, form)
         UI:DialogButton(dlg, "Save", function()
             if add("team.set", { id = team.id, note = clearable(box:GetText()) }) then UI:CloseDialog() end
         end)

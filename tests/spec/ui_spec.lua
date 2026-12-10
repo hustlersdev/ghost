@@ -407,6 +407,17 @@ describe("UI", function()
             end
         end
         assert.is_true(pressed)
+        -- The dialog is as wide as its rows need, and the start is an hour, minute and AM/PM, not one long list.
+        local dlg = c.env.GHOSTDialog
+        assert.is_true(dlg:GetWidth() >= 280 and dlg:GetWidth() < 420, "dialog width " .. dlg:GetWidth())
+        local menus = 0
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.scripts.OnClick and f.parent and f.parent.hour == f then
+                menus = menus + 1
+                assert.are.equal("8", f.text and f.text:GetText())
+            end
+        end
+        assert.are.equal(1, menus)
         assert.is_true(L:Add("night.change", { id = night.id, to = night.at + 1800, len = 120 }))
         assert.is_true(L:Add("night.change", { id = night.id, raid = "" }))
         for _, ev in ipairs(L:Events(today, 7)) do

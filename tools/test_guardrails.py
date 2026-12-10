@@ -152,6 +152,21 @@ class Sublevels(unittest.TestCase):
                                       't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
 
 
+class Dropdowns(unittest.TestCase):
+    def lua(self, code):
+        return g.check_dropdowns(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_long_fixed_dropdown_fails(self):
+        self.assertTrue(self.lua('local d = UI:Dropdown(nil, 120, function()\n    local out = {}\n'
+                                 '    for m = 0, 23 * 60 + 45, 15 do out[#out + 1] = { m, m } end\n'))
+        self.assertTrue(self.lua('local function startChoices()\n    for m = 12 * 60, 23 * 60 + 45, 15 do end\n'))
+
+    def test_short_lists_and_other_loops_pass(self):
+        self.assertEqual([], self.lua('local d = UI:Dropdown(nil, 120, function()\n    for h = 1, 12 do end\n'))
+        self.assertEqual([], self.lua('local function build()\n    for i = 1, 200 do end\n'))
+        self.assertEqual([], self.lua('local d = UI:Dropdown(nil, 1, function()\n    for i = 1, #list do end\n'))
+
+
 class Raids(unittest.TestCase):
     def lua(self, code):
         return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))

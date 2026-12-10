@@ -186,15 +186,7 @@ local function eventDialog(days, ev)
     end
 
     local start = ev and math.floor((ev.at % Ledger.DAY) / 60) or 20 * 60
-    local startPick = UI:Dropdown(nil, 120, function()
-        local out, seen = {}, false
-        for m = 0, 23 * 60 + 45, 15 do
-            if m == start then seen = true end
-            out[#out + 1] = { m, UI.Clock(m) }
-        end
-        if not seen then table.insert(out, 1, { start, UI.Clock(start) }) end
-        return out
-    end, function(v) start = v end)
+    local startPick = UI:TimePicker(nil, function(v) start = v end)
     startPick:SetValue(start)
     form:AddRow("Starts", startPick)
 
@@ -248,7 +240,7 @@ local function eventDialog(days, ev)
         form:AddRow("Spots", capPick, "Going list closes when full")
     end
 
-    dlg:SetHeight(34 + form:GetHeight() + 52)
+    UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, ev and "Save" or "Create", function()
         local at = day * Ledger.DAY + start * 60
@@ -355,7 +347,7 @@ local function reasonDialog(ev, ans, member)
         form:AddRow("Out through", through, "Every night of the team up to the one picked")
     end
 
-    dlg:SetHeight(34 + form:GetHeight() + 52)
+    UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")
@@ -470,7 +462,7 @@ local function awayDialog(days)
             form:AddRow("On", week)
             form:AddRow("Every", everyPick)
         end
-        dlg:SetHeight(34 + form:GetHeight() + 52)
+        UI:FitDialog(dlg, form)
     end
     layout()
 

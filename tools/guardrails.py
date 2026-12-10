@@ -358,6 +358,44 @@ def check_sublevels(repo):
     return out
 
 
+# A dropdown is a short menu: a fixed list of more than MAX_CHOICES (a for loop over constants inside a dropdown's
+# choices) is a picker of its own, such as UI:TimePicker. Lists that grow with the guild are not counted. Parker,
+# 2026-12-10, after a 96-entry start time list.
+MAX_CHOICES = 24
+NUMERIC_FOR = re.compile(r"\bfor\s+\w+\s*=\s*([-\d\s*+/()]+),\s*([-\d\s*+/()]+?)\s*(?:,\s*([-\d\s*+/()]+?)\s*)?do\b")
+CHOICE_START = re.compile(r"Dropdown\(|function\s+[\w.:]*[Cc]hoices\s*\(")
+
+
+def _number(text):
+    if not re.fullmatch(r"[-\d\s*+/()]+", text):
+        return None
+    try:
+        return eval(text, {"__builtins__": {}}, {})
+    except Exception:
+        return None
+
+
+def check_dropdowns(repo):
+    """A dropdown's fixed list of choices has at most MAX_CHOICES entries."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        for i, (ln, code, _, whole) in enumerate(lines):
+            m = NUMERIC_FOR.search(code)
+            if not m:
+                continue
+            near = any(CHOICE_START.search(c) for _, c, _, _ in lines[max(0, i - 6):i + 1])
+            a, b = _number(m.group(1)), _number(m.group(2))
+            step = _number(m.group(3)) if m.group(3) else 1
+            if not near or a is None or b is None or not step:
+                continue
+            count = int((b - a) // step) + 1
+            if count > MAX_CHOICES and not allowed(whole, "dropdowns"):
+                out.append(f"{p}:{ln}: a dropdown with {count} choices; at most {MAX_CHOICES}, use a picker such as "
+                           "UI:TimePicker")
+    return out
+
+
 # Forever follows its own raid path, so the addon names only Forever's raids (UI.RAIDS in UI/Teams.lua), never
 # Classic-only ones. Parker, 2026-12-10.
 CLASSIC_RAIDS = re.compile(r"Molten Core|Blackwing Lair|Zul'?Gurub|Ahn'?Qiraj|Naxxramas|MoltenCore|BlackwingLair",
@@ -490,7 +528,7 @@ def check_handoffs(repo):
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

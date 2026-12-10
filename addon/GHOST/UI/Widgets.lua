@@ -242,6 +242,15 @@ function UI:DialogButton(dlg, text, onClick)
     return b
 end
 
+-- FitDialog sizes a dialog to its form: as wide as the form needs, the title and a row of buttons, and as tall as
+-- the form, its margins and the button row (STYLE.md L8). extra adds height for anything under the form.
+function UI:FitDialog(dlg, form, extra)
+    local need = form.NeededWidth and form:NeededWidth()
+    local width = math.max((need or form:GetWidth()) + 28, (dlg.title:GetStringWidth() or 0) + 70, 280)
+    if need then form:SetWidth(width - 28) end
+    dlg:SetSize(width, 34 + form:GetHeight() + 52 + (extra or 0))
+end
+
 -- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
 -- Cancel.
 -- Confirm asks a plain question, with what happens after it, and two buttons that say what each does: the action
@@ -387,6 +396,56 @@ function UI:Dropdown(parent, width, choices, onPick)
         UI:Menu(self, items)
     end)
     return d
+end
+
+-- A time picker is a short row of dropdowns, the hour, the minute and, on a 12 hour clock, AM or PM, so no list
+-- runs long. Minutes step by a quarter hour; a time on another minute keeps that minute as a choice.
+-- onPick(minutes) runs with minutes after midnight whenever any part changes.
+function UI:TimePicker(parent, onPick)
+    local t = CreateFrame("Frame", nil, parent)
+    t:SetHeight(22)
+    t.value = 20 * 60
+    local function h24() return ns.char and ns.char.clock24 end
+    local function set(minutes)
+        t.value = minutes % (24 * 60)
+        if onPick then onPick(t.value) end
+        t:SetValue(t.value)
+    end
+    t.hour = UI:Dropdown(t, 42, function()
+        local out = {}
+        if h24() then
+            for h = 0, 23 do out[#out + 1] = { h, string.format("%02d", h) } end
+        else
+            for h = 1, 12 do out[#out + 1] = { h % 12, tostring(h) } end
+        end
+        return out
+    end, function(h)
+        local pm = not h24() and t.value >= 12 * 60
+        set((h + (pm and 12 or 0)) * 60 + t.value % 60)
+    end)
+    t.hour:SetPoint("LEFT")
+    t.minute = UI:Dropdown(t, 46, function()
+        local out, cur = {}, t.value % 60
+        for m = 0, 45, 15 do out[#out + 1] = { m, string.format("%02d", m) } end
+        if cur % 15 ~= 0 then table.insert(out, math.floor(cur / 15) + 2, { cur, string.format("%02d", cur) }) end
+        return out
+    end, function(m) set(math.floor(t.value / 60) * 60 + m) end)
+    t.minute:SetPoint("LEFT", t.hour, "RIGHT", 3, 0)
+    t.half = UI:Dropdown(t, 50, function() return { { 0, "AM" }, { 1, "PM" } } end, function(pm)
+        set(t.value % (12 * 60) + pm * 12 * 60)
+    end)
+    t.half:SetPoint("LEFT", t.minute, "RIGHT", 3, 0)
+    function t:SetValue(minutes)
+        self.value = (minutes or 0) % (24 * 60)
+        local h = math.floor(self.value / 60)
+        self.hour:SetValue(h24() and h or h % 12)
+        self.minute:SetValue(self.value % 60)
+        self.half:SetValue(h >= 12 and 1 or 0)
+        self.half:SetShown(not h24())
+        self:SetWidth(h24() and 91 or 144)
+    end
+    t:SetValue(t.value)
+    return t
 end
 
 -- A date picker looks like a dropdown and opens a small month to pick a day from, with arrows between months.
@@ -549,6 +608,7 @@ function Panel:AddRow(label, control, tip)
     end
     row.label = UI:Text(row, "GameFontNormal", label)
     row.label:SetPoint("LEFT", 10, 0)
+    row.control = control
     if control then
         control:SetParent(row)
         control:ClearAllPoints()
@@ -567,6 +627,23 @@ function Panel:AddRow(label, control, tip)
     self.used = self.used + 26
     self:SetHeight(self.used + 4)
     return row
+end
+
+-- NeededWidth is how wide the panel must be for its title and every row's label and control, or nil when a row
+-- holds a frame of unknown width, which keeps the width the caller gave.
+function Panel:NeededWidth()
+    if self.frames and #self.frames > 0 then return nil end
+    local need = (self.title:GetStringWidth() or 0) + 16
+    for _, row in ipairs(self.rows) do
+        local c = row.control
+        local cw = 0
+        if c then
+            cw = c:IsObjectType("FontString") and c:GetStringWidth() or c:GetWidth()
+            if not cw or cw <= 0 then return nil end
+        end
+        need = math.max(need, 10 + (row.label:GetStringWidth() or 0) + 20 + cw + 8)
+    end
+    return math.ceil(need)
 end
 
 -- AddFrame puts a caller's own frame across the panel's width as the next row.

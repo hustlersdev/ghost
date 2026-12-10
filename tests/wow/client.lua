@@ -292,6 +292,11 @@ function Frame:GetHeight() return self.height or 0 end
 function Frame:GetSize() return self.width or 0, self.height or 0 end
 function Frame:SetText(text) self.text = text end
 function Frame:GetText() return self.text or "" end
+-- Text measures about seven pixels a letter, colour codes aside, near enough for layout checks.
+function Frame:GetStringWidth()
+    local text = tostring(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    return #text * 7
+end
 -- Children are the frames made with this one as parent, in the order they were made; font strings and textures
 -- are regions, not children.
 function Frame:GetChildren()

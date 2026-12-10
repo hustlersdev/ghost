@@ -129,7 +129,7 @@ local function requestDialog(preset)
     local note = UI:EditBox(nil, nil, 240)
     note:SetMaxLetters(120)
     form:AddRow("Note", note, "A tip or how many")
-    dlg:SetHeight(34 + form:GetHeight() + 52)
+    UI:FitDialog(dlg, form)
 
     local postButton = UI:DialogButton(dlg, "Post", function()
         local entry = picked and byId[picked]
