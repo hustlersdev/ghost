@@ -287,9 +287,13 @@ local function fillTexts()
     i.empty:SetShown(info == "")
     i.empty:SetText("None")
     local invite = ns.Ledger:State().discordInvite
+    -- With no link set, officers still see the row, with a button to set one; members see nothing.
+    local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.discord.url = invite and invite.url
-    page.discord.link:SetText(invite and invite.url or "")
-    page.discord:SetShown(invite ~= nil)
+    page.discord.link:SetText(invite and invite.url or "No invite link yet")
+    page.discord.link:SetFontObject(invite and "GameFontHighlight" or "GameFontDisable")
+    page.discord.copy:SetText(setter and "Set link" or "Copy link")
+    page.discord:SetShown(invite ~= nil or setter)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -455,7 +459,12 @@ local function build(container)
     page.discord.link:SetPoint("RIGHT", -96, 0)
     page.discord.link:SetWordWrap(false)
     page.discord.copy = UI:FlatButton(page.discord.body, "Copy link", 80, function()
-        if page.discord.url then inviteDialog(page.discord.url) end
+        if page.discord.url then
+            inviteDialog(page.discord.url)
+        else
+            UI:ShowPage("settings")
+            UI:ShowSettings("guild")
+        end
     end)
     page.discord.copy:SetHeight(20)
     page.discord.copy:SetPoint("RIGHT", -4, 0)
