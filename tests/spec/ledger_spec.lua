@@ -342,7 +342,7 @@ describe("Ledger", function()
         it("records loot from officers and a night's leadership, and refuses members and repeats", function()
             local list = team()
             list[#list + 1] = entry("Off-Realm", 20, "loot.add", { id = "l1", item = 17076, to = "Ann-Realm",
-                boss = "Ragnaros", zone = "Molten Core", how = "won", roll = 94, spec = "ms" })
+                boss = "Onyxia", zone = "Onyxia's Lair", how = "won", roll = 94, spec = "ms" })
             list[#list + 1] = entry("Lea-Realm", 21, "loot.add", { id = "l2", item = 1, to = "Ann-Realm",
                 ev = "t1@2026-12-09@1200" })
             list[#list + 1] = entry("Mem-Realm", 22, "loot.add", { id = "l3", item = 2, to = "Mem-Realm" })

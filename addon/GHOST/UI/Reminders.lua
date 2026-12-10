@@ -25,7 +25,7 @@ function UI.NextRaid()
     return nil
 end
 
--- RaidText names a night with its team, day and start: "Molten Core · Raiders · Fri Dec 12 · 8:00 PM".
+-- RaidText names a night with its team, day and start: "<raid> · Raiders · Fri Dec 12 · 8:00 PM".
 function UI.RaidText(ev)
     local Ledger = ns.Ledger
     local team = Ledger:State().teams[ev.team]

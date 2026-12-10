@@ -136,6 +136,18 @@ class Sublevels(unittest.TestCase):
                                       't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
 
 
+class Raids(unittest.TestCase):
+    def lua(self, code):
+        return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_classic_raid_fails(self):
+        self.assertTrue(self.lua('local r = "Molten Core"\n'))
+        self.assertTrue(self.lua('-- the Blackwing Lair banner\n'))
+
+    def test_forever_raids_pass(self):
+        self.assertEqual([], self.lua('local R = { "Barrow Deeps", "Hyjal Summit", "Onyxia\'s Lair" }\n'))
+
+
 class Events(unittest.TestCase):
     def lua(self, code, path="addon/GHOST/UI/Thing.lua"):
         return g.check_events(repo({path: code}))

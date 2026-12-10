@@ -39,14 +39,24 @@ local function add(kind, data)
     return false
 end
 
--- Raids show by their usual short names in the month's cells.
-local RAID_SHORT = { ["Molten Core"] = "MC", ["Onyxia's Lair"] = "Ony", ["Blackwing Lair"] = "BWL",
-    ["Zul'Gurub"] = "ZG", ["Ruins of Ahn'Qiraj"] = "AQ20", ["Temple of Ahn'Qiraj"] = "AQ40", ["Naxxramas"] = "Naxx" }
-
-UI.RAID_SHORT = RAID_SHORT
+-- A raid shows in the month's cells by its short name from UI.RAIDS (Forever's raids), or whole while it fits; a
+-- longer one shows by the first letters of its words, leaving out "of" and "the".
+local SMALL_WORDS = { of = true, the = true }
+function UI.RaidShort(name)
+    if type(name) ~= "string" or name == "" then return "Raid" end
+    for _, r in ipairs(UI.RAIDS or {}) do
+        if r.name == name then return r.short end
+    end
+    if #name <= 12 then return name end
+    local letters = {}
+    for word in name:gmatch("[%a']+") do
+        if not SMALL_WORDS[word:lower()] then letters[#letters + 1] = word:sub(1, 1):upper() end
+    end
+    return #letters >= 2 and table.concat(letters) or name
+end
 
 local function shortName(ev)
-    if ev.night then return ev.raid and (RAID_SHORT[ev.raid] or ev.raid) or "Raid" end
+    if ev.night then return UI.RaidShort(ev.raid) end
     return ev.short or ev.name
 end
 

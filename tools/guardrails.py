@@ -327,6 +327,23 @@ def check_sublevels(repo):
     return out
 
 
+# Forever follows its own raid path, so the addon names only Forever's raids (UI.RAIDS in UI/Teams.lua), never
+# Classic-only ones. Parker, 2026-12-10.
+CLASSIC_RAIDS = re.compile(r"Molten Core|Blackwing Lair|Zul'?Gurub|Ahn'?Qiraj|Naxxramas|MoltenCore|BlackwingLair",
+                           re.IGNORECASE)
+
+
+def check_raids(repo):
+    """The addon names Forever's raids only, never Classic-only ones such as Molten Core."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, _, whole in lua_lines(repo.text(p) or ""):
+            m = CLASSIC_RAIDS.search(whole)
+            if m and not allowed(whole, "raids"):
+                out.append(f"{p}:{ln}: {m.group(0)} is not a Forever raid; use UI.RAIDS")
+    return out
+
+
 def check_actions_pinned(repo):
     """Third-party GitHub Actions are pinned to a full commit SHA."""
     out = []
@@ -426,7 +443,7 @@ def check_handoffs(repo):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_channels, check_sublevels, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_channels, check_sublevels, check_raids, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

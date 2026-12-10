@@ -24,6 +24,21 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("lists Forever's raids first, then raids the guild uses, and shortens them for the calendar", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1",
+            nights = { { wd = 3, start = 1200, len = 180, raid = "Some Later Raid" } } }))
+        assert.are.same({ "Barrow Deeps", "Hyjal Summit", "Onyxia's Lair", "Some Later Raid" }, UI.KnownRaids())
+        assert.are.equal("Ony", UI.RaidShort("Onyxia's Lair"))
+        assert.are.equal("SLR", UI.RaidShort("Some Later Raid"))
+        assert.are.equal("Short Raid", UI.RaidShort("Short Raid"))
+        assert.are.equal("Raid", UI.RaidShort(nil))
+    end)
+
     it("draws the Guild and Permissions settings with officer roles and page access", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -370,7 +385,7 @@ describe("UI", function()
         local today = math.floor(L:Now() / L.DAY)
         L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" })
         L:Add("team.set", { id = "t1",
-            nights = { { wd = L._weekday(today + 1), start = 1200, len = 180, raid = "Molten Core" } } })
+            nights = { { wd = L._weekday(today + 1), start = 1200, len = 180, raid = "Hyjal Summit" } } })
         local failures = {}
         local function clickNew(from)
             local list = {}

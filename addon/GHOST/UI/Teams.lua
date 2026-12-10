@@ -84,16 +84,9 @@ end
 
 local gradient = UI.Gradient
 
--- Each raid has its own banner colours, dark on the left where the name sits and richer on the right.
-local BANNERS = {
-    ["Molten Core"]         = { 0.11, 0.04, 0.02, 0.48, 0.2, 0.07 },
-    ["Blackwing Lair"]      = { 0.08, 0.05, 0.06, 0.35, 0.16, 0.16 },
-    ["Onyxia's Lair"]       = { 0.05, 0.05, 0.07, 0.27, 0.23, 0.31 },
-    ["Zul'Gurub"]           = { 0.04, 0.09, 0.05, 0.18, 0.32, 0.2 },
-    ["Ruins of Ahn'Qiraj"]  = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
-    ["Temple of Ahn'Qiraj"] = { 0.1, 0.08, 0.03, 0.42, 0.33, 0.14 },
-    ["Naxxramas"]           = { 0.04, 0.06, 0.09, 0.19, 0.27, 0.35 },
-}
+-- Banner colours by name, dark on the left where the name sits and richer on the right. GHOST ships no raid art
+-- of its own: a raid banner is whatever art the client has for it.
+local BANNERS = {}
 local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
 
 -- Bare colour banners run from a deep shade on the left to a bright one on the right, with no art.
@@ -111,22 +104,9 @@ local COLOUR_BANNERS = {
 }
 for _, c in ipairs(COLOUR_BANNERS) do BANNERS[c[2]] = { c[3], c[4], c[5], c[6], c[7], c[8] } end
 
--- The banner art is the encounter journal's own background for the raid, so GHOST ships none of its own. A raid
--- whose art the client lacks keeps its colours alone.
-local BANNER_ART = {
-    ["Molten Core"]    = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-MoltenCore",
-    ["Blackwing Lair"] = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-BlackwingLair",
-    ["Onyxia's Lair"]  = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-OnyxiasLair",
-    ["Zul'Gurub"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-ZulGurub",
-    ["Naxxramas"]      = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-Naxxramas",
-}
-
 -- The banner presets a leader picks in Team settings, stored by a short key. Without one the banner follows the
--- team's first raid night.
-local BANNER_PRESETS = {
-    { "auto", "First raid night" }, { "plain", "Plain" }, { "mc", "Molten Core" }, { "ony", "Onyxia's Lair" },
-    { "bwl", "Blackwing Lair" }, { "zg", "Zul'Gurub" }, { "aq", "Temple of Ahn'Qiraj" }, { "naxx", "Naxxramas" },
-}
+-- team's first raid night. A key the list no longer has, such as an old raid preset, also follows the raid night.
+local BANNER_PRESETS = { { "auto", "First raid night" }, { "plain", "Plain" } }
 for _, c in ipairs(COLOUR_BANNERS) do BANNER_PRESETS[#BANNER_PRESETS + 1] = { c[1], c[2] } end
 
 -- An emptied text field is sent as a single space, since the ledger drops empty strings, and the ledger clears
@@ -143,10 +123,13 @@ local function bannerRaid(team)
     return team.nights and team.nights[1] and team.nights[1].raid
 end
 
+-- The banner art is the encounter journal's own background for the raid, found by the raid's name with its
+-- spaces and marks taken out, so GHOST ships none of its own. A raid whose art the client lacks, or a client that
+-- cannot say, keeps the plain colours.
 local function bannerArt(raid)
-    local path = BANNER_ART[raid]
-    if not path then return nil end
-    if GetFileIDFromPath and not GetFileIDFromPath(path) then return nil end
+    if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not GetFileIDFromPath then return nil end
+    local path = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-" .. raid:gsub("[^%a%d]", "")
+    if not GetFileIDFromPath(path) then return nil end
     return path
 end
 
@@ -274,14 +257,72 @@ local function newTeamDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- The raids a night can be set to, by the names the calendar shortens.
-UI.RAIDS = { "Molten Core", "Onyxia's Lair", "Blackwing Lair", "Zul'Gurub", "Ruins of Ahn'Qiraj",
-    "Temple of Ahn'Qiraj", "Naxxramas" }
+-- Forever's raids, which follow their own path rather than Classic's (live 9 December 2026, all weekly resets):
+-- name, players and the short name the calendar's cells use. A night's raid is typed, and the arrow beside it
+-- offers these, then any other raid the guild's teams use or this character has entered, so a raid Blizzard adds
+-- later works before GHOST lists it.
+UI.RAIDS = {
+    { name = "Barrow Deeps", size = 10, short = "Barrow" },
+    { name = "Hyjal Summit", size = 20, short = "Hyjal" },
+    { name = "Onyxia's Lair", size = 40, short = "Ony" },
+}
 
-local function raidChoices()
-    local out = { { "", "Any raid" } }
-    for _, r in ipairs(UI.RAIDS) do out[#out + 1] = { r, r } end
+function UI.KnownRaids()
+    local seen, out = {}, {}
+    for _, r in ipairs(UI.RAIDS) do
+        seen[r.name] = true
+        out[#out + 1] = r.name
+    end
+    local listed = #out
+    local others = {}
+    local function addOther(name)
+        if type(name) == "string" and name ~= "" and not seen[name] then
+            seen[name] = true
+            others[#others + 1] = name
+        end
+    end
+    for _, team in pairs(ns.Ledger:State().teams) do
+        for _, night in ipairs(team.nights or {}) do addOther(night.raid) end
+    end
+    for name in pairs(ns.db and ns.db.raidsSeen or {}) do addOther(name) end
+    table.sort(others)
+    for i, name in ipairs(others) do out[listed + i] = name end
     return out
+end
+
+ns:On("PLAYER_ENTERING_WORLD", function()
+    if not (GetInstanceInfo and ns.db) then return end
+    local name, kind = GetInstanceInfo()
+    if kind == "raid" and type(name) == "string" and name ~= "" then
+        ns.db.raidsSeen = ns.db.raidsSeen or {}
+        ns.db.raidsSeen[name] = true
+    end
+end)
+
+local function raidField(row, width)
+    local box = UI:EditBox(row, nil, width - 18)
+    box:SetMaxLetters(40)
+    box:SetText(row.night.raid or "")
+    box:SetScript("OnTextChanged", function(self) row.night.raid = strtrim(self:GetText() or "") end)
+    local arrow = CreateFrame("Button", nil, row)
+    arrow:SetSize(16, 16)
+    arrow:SetPoint("LEFT", box, "RIGHT", 2, 0)
+    local tex = arrow:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints()
+    tex:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    tex:SetRotation(-math.pi / 2)
+    arrow:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    arrow:SetScript("OnClick", function(self)
+        local items = { { "Any raid", function() box:SetText("") end, checked = row.night.raid == "" } }
+        for _, name in ipairs(UI.KnownRaids()) do
+            local size
+            for _, r in ipairs(UI.RAIDS) do if r.name == name then size = r.size end end
+            local label = size and (name .. " · " .. size) or name
+            items[#items + 1] = { label, function() box:SetText(name) end, checked = row.night.raid == name }
+        end
+        UI:Menu(self, items)
+    end)
+    return box
 end
 
 -- Start times run every half hour from noon to midnight, which covers every raid night a guild keeps.
@@ -327,12 +368,12 @@ local function nightRow(night, onRemove)
         UI:Dropdown(row, NIGHT_COLUMNS[2][3], function() return startChoices(row.night.start) end,
             function(v) row.night.start = v end),
         UI:Dropdown(row, NIGHT_COLUMNS[3][3], hourChoices, function(v) row.night.len = v end),
-        UI:Dropdown(row, NIGHT_COLUMNS[4][3], raidChoices, function(v) row.night.raid = v end),
+        raidField(row, NIGHT_COLUMNS[4][3]),
     }
-    local values = { row.night.wd, row.night.start, row.night.len, row.night.raid }
+    local values = { row.night.wd, row.night.start, row.night.len }
     for i, d in ipairs(parts) do
-        d:SetPoint("LEFT", NIGHT_COLUMNS[i][2], 0)
-        d:SetValue(values[i])
+        d:SetPoint("LEFT", NIGHT_COLUMNS[i][2] + (i == 4 and 6 or 0), 0)
+        if values[i] ~= nil then d:SetValue(values[i]) end
     end
     -- A length that is not a whole number of hours still shows, as the nearest hour.
     if not parts[3].text:GetText() or parts[3].text:GetText() == "" then
