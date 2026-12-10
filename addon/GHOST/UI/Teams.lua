@@ -165,23 +165,60 @@ local function approved(team)
     return out
 end
 
--- The raid buffs a team tracks, each with the class that brings it. One paladin gives one blessing, so each
--- blessing needs a paladin of its own; any one caster covers the rest of a class's buffs.
-local BUFFS = {
-    { spell = 1243, name = "Power Word: Fortitude", class = "PRIEST" },
-    { spell = 1459, name = "Arcane Intellect", class = "MAGE" },
-    { spell = 1126, name = "Mark of the Wild", class = "DRUID" },
-    { spell = 6673, name = "Battle Shout", class = "WARRIOR" },
-    { spell = 19506, name = "Trueshot Aura", class = "HUNTER" },
-    { spell = 6201, name = "Healthstones", class = "WARLOCK" },
-    { spell = 8075, name = "Strength of Earth Totem", class = "SHAMAN" },
-    { spell = 5675, name = "Mana Spring Totem", class = "SHAMAN" },
-    { spell = 8512, name = "Windfury Totem", class = "SHAMAN" },
-    { spell = 19740, name = "Blessing of Might", class = "PALADIN", each = true },
-    { spell = 19742, name = "Blessing of Wisdom", class = "PALADIN", each = true },
-    { spell = 20217, name = "Blessing of Kings", class = "PALADIN", each = true },
-    { spell = 1038, name = "Blessing of Salvation", class = "PALADIN", each = true },
+-- The raid buffs and debuffs each class brings, after the buff and debuff groups of Wowhead's Forever raid
+-- composition tool. "talent" marks one that needs a talent, so a member of the class may not have it. One paladin
+-- gives one blessing, so each blessing needs a paladin of its own; any one member covers the rest of a class's.
+local EFFECTS = {
+    { kind = "buff", spell = 6673, name = "Battle Shout", what = "Attack power", class = "WARRIOR" },
+    { kind = "buff", spell = 1459, name = "Arcane Intellect", what = "Intellect", class = "MAGE" },
+    { kind = "buff", spell = 1243, name = "Power Word: Fortitude", what = "Stamina", class = "PRIEST" },
+    { kind = "buff", spell = 14752, name = "Divine Spirit", what = "Spirit", class = "PRIEST", talent = true },
+    { kind = "buff", spell = 976, name = "Shadow Protection", what = "Shadow resistance", class = "PRIEST" },
+    { kind = "buff", spell = 1126, name = "Mark of the Wild", what = "Armor, stats and resistances", class = "DRUID" },
+    { kind = "buff", spell = 17007, name = "Leader of the Pack", what = "Melee and ranged crit", class = "DRUID",
+        talent = true },
+    { kind = "buff", spell = 24907, name = "Moonkin Aura", what = "Spell crit", class = "DRUID", talent = true },
+    { kind = "buff", spell = 19506, name = "Trueshot Aura", what = "Attack power", class = "HUNTER", talent = true },
+    { kind = "buff", spell = 6307, name = "Blood Pact", what = "Stamina", class = "WARLOCK" },
+    { kind = "buff", spell = 6201, name = "Healthstones", what = "Healing", class = "WARLOCK" },
+    { kind = "buff", spell = 8075, name = "Strength of Earth Totem", what = "Strength", class = "SHAMAN" },
+    { kind = "buff", spell = 8835, name = "Grace of Air Totem", what = "Agility", class = "SHAMAN" },
+    { kind = "buff", spell = 8512, name = "Windfury Totem", what = "Extra melee attack", class = "SHAMAN" },
+    { kind = "buff", spell = 5675, name = "Mana Spring Totem", what = "Mana regen", class = "SHAMAN" },
+    { kind = "buff", spell = 8184, name = "Fire Resistance Totem", what = "Fire resistance", class = "SHAMAN" },
+    { kind = "buff", spell = 8181, name = "Frost Resistance Totem", what = "Frost resistance", class = "SHAMAN" },
+    { kind = "buff", spell = 10595, name = "Nature Resistance Totem", what = "Nature resistance", class = "SHAMAN" },
+    { kind = "buff", spell = 19740, name = "Blessing of Might", what = "Attack power", class = "PALADIN", each = true },
+    { kind = "buff", spell = 19742, name = "Blessing of Wisdom", what = "Mana regen", class = "PALADIN", each = true },
+    { kind = "buff", spell = 20217, name = "Blessing of Kings", what = "All stats", class = "PALADIN", each = true,
+        talent = true },
+    { kind = "buff", spell = 1038, name = "Blessing of Salvation", what = "Less threat", class = "PALADIN",
+        each = true },
+    { kind = "buff", spell = 465, name = "Devotion Aura", what = "Armor", class = "PALADIN" },
+    { kind = "debuff", spell = 7386, name = "Sunder Armor", what = "Reduced armor", class = "WARRIOR" },
+    { kind = "debuff", spell = 1160, name = "Demoralizing Shout", what = "Reduced melee attack power",
+        class = "WARRIOR" },
+    { kind = "debuff", spell = 6343, name = "Thunder Clap", what = "Slower attacks", class = "WARRIOR" },
+    { kind = "debuff", spell = 8647, name = "Expose Armor", what = "Reduced armor", class = "ROGUE" },
+    { kind = "debuff", spell = 770, name = "Faerie Fire", what = "Reduced armor", class = "DRUID" },
+    { kind = "debuff", spell = 99, name = "Demoralizing Roar", what = "Reduced melee attack power", class = "DRUID" },
+    { kind = "debuff", spell = 1130, name = "Hunter's Mark", what = "Ranged attack power", class = "HUNTER" },
+    { kind = "debuff", spell = 704, name = "Curse of Recklessness", what = "Reduced armor", class = "WARLOCK" },
+    { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Fire and frost damage taken",
+        class = "WARLOCK" },
+    { kind = "debuff", spell = 17862, name = "Curse of Shadow", what = "Shadow damage taken", class = "WARLOCK" },
+    { kind = "debuff", spell = 11180, name = "Winter's Chill", what = "Frost crit taken", class = "MAGE",
+        talent = true },
+    { kind = "debuff", spell = 22959, name = "Improved Scorch", what = "Fire damage taken", class = "MAGE",
+        talent = true },
+    { kind = "debuff", spell = 15257, name = "Shadow Weaving", what = "Shadow damage taken", class = "PRIEST",
+        talent = true },
+    { kind = "debuff", spell = 20186, name = "Judgement of Wisdom", what = "Mana back to attackers",
+        class = "PALADIN" },
+    { kind = "debuff", spell = 21183, name = "Judgement of the Crusader", what = "Holy damage taken",
+        class = "PALADIN" },
 }
+UI.RAID_EFFECTS = EFFECTS
 
 local function spellIcon(id)
     if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
@@ -189,10 +226,9 @@ local function spellIcon(id)
     return nil
 end
 
--- BuffCasters pairs each buff the approved classes bring with the Active member who casts it, or false when
--- nobody on the team can.
+-- BuffCasters pairs each buff and debuff the guild's faction can field with the Active member who brings it, or
+-- false when nobody on the team does.
 local function buffCasters(team)
-    local ok = approved(team)
     local byClass = {}
     for key, standing in pairs(team.members) do
         local m = standing == "active" and ns.Roster and ns.Roster:Get(key)
@@ -205,8 +241,8 @@ local function buffCasters(team)
     local out, used = {}, {}
     local have = {}
     for _, token in ipairs(factionClasses()) do have[token] = true end
-    for _, b in ipairs(BUFFS) do
-        if have[b.class] and ok[b.class] then
+    for _, b in ipairs(EFFECTS) do
+        if have[b.class] then
             local keys = byClass[b.class] or {}
             local who
             if b.each then
@@ -479,7 +515,7 @@ local function settingsDialog(team)
     gear:SetText(tostring(team.minGear or 0))
     reqPanel:AddRow("Lowest gear", gear, "Lowest gear score · 0 for none")
 
-    -- Approved classes are a grid of ticks, and buff tracking lists the buffs those classes bring.
+    -- Approved classes are a grid of ticks; a member of another class shows in red on the team.
     local classPanel = UI:Panel(body, "Classes", RIGHT)
     classPanel:SetPoint("TOPLEFT", reqPanel, "BOTTOMLEFT", 0, -8)
     local picked = approved(team)
@@ -499,12 +535,6 @@ local function settingsDialog(team)
         label:SetTextColor(r, g, b)
     end
     classPanel:AddFrame(grid, math.ceil(#tokens / 2) * 24 + 6)
-    local buffValue = team.buffs == "on"
-    local buffBox = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
-    buffBox:SetSize(24, 24)
-    buffBox:SetChecked(buffValue)
-    buffBox:SetScript("OnClick", function(self) buffValue = self:GetChecked() and true or false end)
-    classPanel:AddRow("Track buffs", buffBox, "Raid buffs the approved classes bring, above the members")
 
     local pagePanel = UI:Panel(body, "Page", RIGHT)
     pagePanel:SetPoint("TOPLEFT", classPanel, "BOTTOMLEFT", 0, -8)
@@ -579,7 +609,7 @@ local function settingsDialog(team)
             id = team.id, nights = nights, note = clearable(note:GetText()), banner = bannerValue,
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
-            classes = #chosen == #tokens and "all" or table.concat(chosen, ","), buffs = buffValue and "on" or "off",
+            classes = #chosen == #tokens and "all" or table.concat(chosen, ","),
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
             srMax = srValue,
         }
@@ -974,13 +1004,15 @@ local function lootRow(i)
     return row
 end
 
+local EFFECT_SIZE = 22
+
 local function classChip(i)
     local chip = classChips[i]
     if chip then return chip end
     chip = CreateFrame("Frame", nil, detail.classes)
     chip:SetHeight(20)
     chip.icon = chip:CreateTexture(nil, "ARTWORK")
-    chip.icon:SetSize(18, 18)
+    chip.icon:SetSize(EFFECT_SIZE, EFFECT_SIZE)
     chip.icon:SetPoint("LEFT")
     chip.text = UI:Text(chip, "GameFontHighlightSmall")
     chip.text:SetPoint("LEFT", chip.icon, "RIGHT", 4, 0)
@@ -997,57 +1029,44 @@ local function classChip(i)
     return chip
 end
 
--- The classes row lists the approved classes, or with buff tracking on the buffs they bring, each with the Active
--- member who casts it. A buff nobody on the team casts shows greyed with a red dash.
+-- The raid buffs row shows, under the team's header, every buff and then every debuff the guild's classes bring,
+-- as icons: bright when an Active member brings it, greyed when nobody does. The tooltip names the effect, what
+-- it does and who brings it.
 local function fillClasses(team)
-    local chips = {}
-    if team.buffs == "on" then
-        for _, item in ipairs(buffCasters(team)) do
-            chips[#chips + 1] = {
-                icon = spellIcon(item.buff.spell), grey = not item.key,
-                text = item.key and UI.MemberName(item.key) or UI.Bad() .. "–|r",
-                title = item.buff.name, tip = item.key and UI.MemberName(item.key) or "Nobody on the team",
-                color = item.key and { UI.ClassColor(item.key) } or nil,
-            }
-        end
+    local groups = { buff = {}, debuff = {} }
+    for _, item in ipairs(buffCasters(team)) do
+        local b = item.buff
+        local tip = b.what .. (item.key and ("|n" .. UI.MemberName(item.key)) or "|nNobody on the team")
+        if b.talent then tip = tip .. "|n|cff999999Needs a talent|r" end
+        table.insert(groups[b.kind], { icon = spellIcon(b.spell), grey = not item.key, title = b.name, tip = tip })
+    end
+    local counts = {}
+    local n = 0
+    for row, kind in ipairs({ "buff", "debuff" }) do
         local have = 0
-        for _, chip in ipairs(chips) do if not chip.grey then have = have + 1 end end
-        detail.classesLabel:SetText("Raid buffs")
-        detail.classesBar.right:SetText(have .. " of " .. #chips)
-    else
-        local ok = approved(team)
-        for _, token in ipairs(factionClasses()) do
-            if ok[token] then
-                local tc = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[token]
-                local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-                chips[#chips + 1] = { icon = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
-                    coords = tc, text = className(token), title = className(token), tip = "Approved",
-                    color = cc and { cc.r, cc.g, cc.b } or nil }
-            end
+        local label = detail.effectLabels[row]
+        label:SetText(kind == "buff" and "Buffs" or "Debuffs")
+        for i, item in ipairs(groups[kind]) do
+            n = n + 1
+            local chip = classChip(n)
+            chip.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            chip.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            chip.icon:SetDesaturated(item.grey)
+            chip.icon:SetAlpha(item.grey and 0.35 or 1)
+            chip.text:SetText("")
+            chip.tipTitle, chip.tipText = item.title, item.tip
+            chip:SetWidth(EFFECT_SIZE)
+            chip:ClearAllPoints()
+            chip:SetPoint("TOPLEFT", detail.classes, "TOPLEFT", 70 + (i - 1) * (EFFECT_SIZE + 3),
+                -2 - (row - 1) * (EFFECT_SIZE + 4))
+            chip:Show()
+            if not item.grey then have = have + 1 end
         end
-        detail.classesLabel:SetText("Classes")
-        detail.classesBar.right:SetText(#chips .. " approved")
+        counts[#counts + 1] = (kind == "buff" and "Buffs " or "Debuffs ") .. have .. " of " .. #groups[kind]
     end
-    local x = 0
-    for i, item in ipairs(chips) do
-        local chip = classChip(i)
-        chip.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-        if item.coords then chip.icon:SetTexCoord(unpack(item.coords)) else chip.icon:SetTexCoord(0, 1, 0, 1) end
-        chip.icon:SetDesaturated(item.grey or false)
-        chip.icon:SetAlpha(item.grey and 0.5 or 1)
-        chip.text:SetText(item.text)
-        local col = item.color or { 1, 1, 1 }
-        chip.text:SetTextColor(col[1], col[2], col[3])
-        chip.tipTitle, chip.tipText = item.title, item.tip
-        local w = 22 + math.min(90, (chip.text:GetStringWidth() or 40)) + 12
-        chip.text:SetWidth(w - 34)
-        chip:SetWidth(w)
-        chip:ClearAllPoints()
-        chip:SetPoint("LEFT", detail.classes, "LEFT", 8 + x, 0)
-        x = x + w
-        chip:Show()
-    end
-    for i = #chips + 1, #classChips do classChips[i]:Hide() end
+    for i = n + 1, #classChips do classChips[i]:Hide() end
+    detail.classesLabel:SetText("Raid buffs and debuffs")
+    detail.classesBar.right:SetText(table.concat(counts, " · "))
 end
 
 -- Lines fills a block of label and value lines, made on first use, and gives back how many it showed.
@@ -1130,8 +1149,11 @@ local function fillDetail(state)
     detail.facts:SetText(table.concat(facts, " · "))
     -- The Loot tag names the rule in force and whether it is the guild's or the team's own.
     local rule, plusOne, ownRule, ownPlus = Ledger:RuleFor(team.id)
-    detail.lootTag.text:SetText("Loot · " .. (UI.RULE_NAMES[rule] or rule) .. (plusOne and " +1" or ""))
+    -- Two lines, as Parker asked: the heading, then the rule in white under it.
+    detail.lootTag.text:SetText("Loot System:|n|cffffffff" .. (UI.RULE_NAMES[rule] or rule) .. (plusOne and " +1" or "")
+        .. "|r")
     detail.lootTag:SetWidth((detail.lootTag.text:GetStringWidth() or 80) + 16)
+    detail.lootTag:SetHeight((detail.lootTag.text:GetStringHeight() or 24) + 8)
     detail.lootTag.tip = (ownRule or ownPlus) and "Team's own rule" or "Guild's rule"
     fillClasses(team)
     -- The leadership sees a prompt where the note would be, and clicks it to write or change the note.
@@ -1282,7 +1304,7 @@ local function fillDetail(state)
     local room = (top and bottom) and (top - bottom - 26) or 300
     local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
     -- A height the player dragged the grip to holds, within the same limits.
-    detail.membersMax = room - 8 - (lowerOpen and 120 or 22)
+    detail.membersMax = room - 8 - (lowerOpen and 120 or ((leads and readsLog) and 48 or 22))
     local membersHeight = math.max(ROW_HEIGHT, math.min(UI.Size("teams.members") or rowsHeight, detail.membersMax))
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
@@ -1296,9 +1318,11 @@ local function fillDetail(state)
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT")
     detail.lower:SetPoint("RIGHT")
+    -- Folded, the strip is as tall as its bars, with requests and the log stacked one under the other.
+    local stackedBars = (leads and readsLog) and 2 or 1
     if not lowerOpen then
         detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
-        detail.lower:SetHeight(22)
+        detail.lower:SetHeight(stackedBars * 22 + (stackedBars - 1) * 4)
     else
         detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
         detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
@@ -1337,7 +1361,8 @@ local function fillDetail(state)
         col[2]:SetPoint("BOTTOM", detail.lower, "BOTTOM")
     end
     if #stacked > 1 then
-        local half = (detail.lower:GetHeight() or 160) / 2
+        -- Folded requests give the log the room right under their bar; open, the two share the height.
+        local half = detail.requestsBar:IsFolded() and 26 or math.max(26, (detail.lower:GetHeight() or 160) / 2)
         detail.requests:ClearAllPoints()
         detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -4)
         detail.requests:SetPoint("TOPRIGHT", detail.requestsBar, "BOTTOMRIGHT", 0, -4)
@@ -1539,13 +1564,14 @@ local function build(container)
     end)
     detail.settings:SetPoint("TOPRIGHT", -10, -10)
     detail.lootTag = CreateFrame("Frame", nil, banner)
-    detail.lootTag:SetHeight(18)
+    detail.lootTag:SetHeight(32)
     detail.lootTag:SetPoint("TOPRIGHT", detail.settings, "BOTTOMRIGHT", 0, -6)
     local tagBg = detail.lootTag:CreateTexture(nil, "BACKGROUND")
     tagBg:SetAllPoints()
     tagBg:SetColorTexture(0, 0, 0, 0.45)
     detail.lootTag.text = UI:Text(detail.lootTag, "GameFontNormalSmall")
     detail.lootTag.text:SetPoint("CENTER")
+    detail.lootTag.text:SetJustifyH("CENTER")
     detail.lootTag:EnableMouse(true)
     detail.lootTag:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1621,7 +1647,13 @@ local function build(container)
     detail.classesBar:SetPoint("RIGHT", detail, "RIGHT")
     detail.classesLabel = detail.classesBar.title
     detail.classes = CreateFrame("Frame", nil, detail)
-    detail.classes:SetHeight(26)
+    detail.classes:SetHeight(2 * (EFFECT_SIZE + 4) + 2)
+    detail.effectLabels = {}
+    for row = 1, 2 do
+        local label = UI:Text(detail.classes, "GameFontDisable")
+        label:SetPoint("TOPLEFT", 8, -2 - (row - 1) * (EFFECT_SIZE + 4) - 5)
+        detail.effectLabels[row] = label
+    end
     detail.classes:SetPoint("TOPLEFT", detail.classesBar, "BOTTOMLEFT", 0, -2)
     detail.classes:SetPoint("RIGHT", detail, "RIGHT")
     if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
