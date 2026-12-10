@@ -803,6 +803,15 @@ function UI:Segment(parent, width, choices, onPick)
     return seg
 end
 
+-- Shade fills a texture with one of the shared washes: stripe (every other row), hover, selected (a gold tint) or
+-- well (a dark recess behind a side list) or rule (a thin gold line under a header).
+local SHADES = { stripe = { 1, 1, 1, 0.04 }, hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
+    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
+function UI.Shade(tex, kind)
+    local c = SHADES[kind] or SHADES.stripe
+    tex:SetColorTexture(c[1], c[2], c[3], c[4])
+end
+
 -- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
 -- template's arrows otherwise sit beside short lists as two empty boxes.
 function UI:Scroll(parent, width)

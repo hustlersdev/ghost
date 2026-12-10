@@ -594,9 +594,16 @@ local function panelLine(i)
     local line = panelLines[i]
     if line then return line end
     line = CreateFrame("Button", nil, panel.list)
-    line:SetHeight(18)
+    line:SetHeight(20)
     line:SetPoint("LEFT")
     line:SetPoint("RIGHT")
+    -- A heading is a section bar like the Roster drawer's; rows under it are striped.
+    line.bar = line:CreateTexture(nil, "BACKGROUND")
+    line.bar:SetAllPoints()
+    UI.Paint(line.bar, "bar")
+    line.stripe = line:CreateTexture(nil, "BACKGROUND")
+    line.stripe:SetAllPoints()
+    UI.Shade(line.stripe, "stripe")
     line.dot = line:CreateTexture(nil, "ARTWORK")
     line.dot:SetSize(10, 10)
     line.dot:SetPoint("LEFT", 2, 0)
@@ -606,7 +613,7 @@ local function panelLine(i)
     line.text:SetPoint("RIGHT", -64, 0)
     line.text:SetWordWrap(false)
     line.right = UI:Text(line, "GameFontHighlightSmall")
-    line.right:SetPoint("RIGHT", -2, 0)
+    line.right:SetPoint("RIGHT", -6, 0)
     line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Excuse")
     line.yes:SetPoint("RIGHT", -24, 0)
     line.no = UI:IconButton(line, UI.ICON_NO, 16, "Decline")
@@ -627,16 +634,25 @@ end
 -- Lines is a list of { text, right, ans, onClick, review = { ev, key } } that the panel shows in order. A line
 -- with no ans and no onClick is a heading.
 local function showLines(lines)
-    local y = 0
+    local y, row = 0, 0
     for i, l in ipairs(lines) do
         local line = panelLine(i)
+        -- Sections stand apart: a gap above each heading but the first, and rows striped from the heading down.
+        if l.heading and i > 1 then y = y + 8 end
+        row = l.heading and 0 or row + 1
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT", 0, -y)
         line:SetPoint("RIGHT")
+        line:SetHeight(l.heading and 22 or 20)
+        line.bar:SetShown(l.heading or false)
+        line.stripe:SetShown(not l.heading and row % 2 == 0)
+        line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
         line.text:SetText(l[1])
         line.text:SetFontObject(l.heading and "GameFontNormal" or "GameFontHighlight")
         if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
         line.right:SetText(l[2] or "")
+        -- A heading's action, such as Change, reads as a link at the bar's right end.
+        line.right:SetFontObject(l.heading and l.onClick and "GameFontNormalSmall" or "GameFontHighlightSmall")
         line.dot:SetShown(l.ans ~= nil)
         setDot(line.dot, l.ans)
         line:SetScript("OnClick", l.onClick)
@@ -651,7 +667,7 @@ local function showLines(lines)
             line.no:SetScript("OnClick", function() add("review", { ev = l.review.ev, m = l.review.key }) end)
         end
         line:Show()
-        y = y + (l.heading and 24 or 18)
+        y = y + (l.heading and 24 or 20)
     end
     for i = #lines + 1, #panelLines do panelLines[i]:Hide() end
     panel.scroll:Fit(y)
@@ -661,6 +677,7 @@ end
 local function fillDay(days)
     panel.title:SetText(dayTitle(days))
     panel.sub:SetText("")
+    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -16)
     local lines = {}
     lines[#lines + 1] = { "Events", heading = true }
     local any = false
@@ -779,7 +796,7 @@ local function fillEvent(ev)
     panel.editEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
     panel.deleteEvent:SetShown(runs and not Ledger:Run(ev.id))
     -- The list starts under the answer buttons, or right under the facts when there are none.
-    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, ev.cancelled and -10 or -40)
+    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, ev.cancelled and -16 or -46)
 
     -- Whoever runs the night starts it from an hour before, then invites those going. Once it is over they can
     -- correct the marks.
@@ -845,14 +862,14 @@ local function fillEvent(ev)
         for _, role in ipairs(shown) do
             local x = { role, UI.ROLE_FIELD[role] }
             local want = team[x[2]] or 0
-            local text = UI.RoleIcon(x[1], 12) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
+            local text = UI.RoleIcon(x[1], 14) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
             if want > 0 and count[x[1]] < want then text = UI.Bad() .. text .. "|r" end
             parts[#parts + 1] = text
         end
         if unknown > 0 then parts[#parts + 1] = unknown .. " no role" end
         lines[#lines + 1] = { "Composition, " .. (#groups.going + #groups.late) .. " of " .. (team.size or 0),
             heading = true }
-        lines[#lines + 1] = { table.concat(parts, "   ") }
+        lines[#lines + 1] = { table.concat(parts, "      ") }
     end
     -- A started night that has ended shows its attendance marks instead of the answers. Whoever runs it can turn
     -- on Edit attendance, and then clicking a name picks a new mark.
@@ -1356,6 +1373,16 @@ local function build(container, toolbar)
     panel.sub = UI:Text(c, "GameFontHighlightSmall")
     panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -4)
     panel.sub:SetPoint("RIGHT")
+    -- The header block: title, day, hours and the answer buttons on a band of their own, ruled off from the list.
+    panel.head = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
+    panel.head:SetPoint("TOPLEFT", 2, 0)
+    panel.head:SetPoint("TOPRIGHT")
+    UI.Paint(panel.head, "hd", 0.85)
+    panel.headRule = panel:CreateTexture(nil, "BORDER")
+    panel.headRule:SetPoint("TOPLEFT", panel.head, "BOTTOMLEFT")
+    panel.headRule:SetPoint("TOPRIGHT", panel.head, "BOTTOMRIGHT")
+    panel.headRule:SetHeight(1)
+    UI.Shade(panel.headRule, "rule")
     -- Back returns from an event to its day, beside the drawer's close button.
     panel.back = UI:Button(panel, "Back", 56, function()
         view.event = nil
@@ -1473,6 +1500,7 @@ local function build(container, toolbar)
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
+    panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
     panel.scroll:SetPoint("BOTTOMRIGHT", -24, 34)
     panel.list = panel.scroll.content
 

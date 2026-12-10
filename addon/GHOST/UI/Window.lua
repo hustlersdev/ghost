@@ -1040,11 +1040,11 @@ end
 -- Drawers' backgrounds: a texture from GHOST's own media over a dark fill, or a plain fill. Parchment is the
 -- default. Parker, 2026-12-10.
 UI.DRAWER_STYLES = {
-    { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment", 0.45 },
-    { "stone", "Stone", "Interface\\AddOns\\GHOST\\Media\\Rock", 0.4 },
-    { "marble", "Marble", "Interface\\AddOns\\GHOST\\Media\\Marble", 0.35 },
-    { "flat", "Flat" },
-    { "dark", "Dark" },
+    { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment", 1, { 0.19, 0.15, 0.10 } },
+    { "stone", "Stone", "Interface\\AddOns\\GHOST\\Media\\Rock", 1, { 0.11, 0.11, 0.11 } },
+    { "marble", "Marble", "Interface\\AddOns\\GHOST\\Media\\Marble", 1, { 0.13, 0.13, 0.14 } },
+    { "flat", "Flat", nil, nil, { 0.06, 0.06, 0.07 } },
+    { "dark", "Dark", nil, nil, { 0.02, 0.02, 0.02 } },
 }
 
 function UI.ApplyDrawerLook(drawer)
@@ -1053,11 +1053,10 @@ function UI.ApplyDrawerLook(drawer)
     for _, s in ipairs(UI.DRAWER_STYLES) do
         if s[1] == key then style = s end
     end
-    if style[1] == "dark" then
-        drawer.bg:SetColorTexture(0.02, 0.02, 0.02, 1)
-    else
-        drawer.bg:SetColorTexture(0.06, 0.06, 0.07, 1)
-    end
+    -- The media are faint grain, mostly see-through, so each style's fill gives the colour (parchment a warm dark
+    -- tan) and the grain lies over it at full strength. At 45% the grain had vanished on the dark fill in game.
+    local fill = style[5]
+    drawer.bg:SetColorTexture(fill[1], fill[2], fill[3], 1)
     local tex = style[3]
     if tex then
         drawer.grain:SetTexture(tex, "REPEAT", "REPEAT")
