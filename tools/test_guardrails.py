@@ -136,6 +136,19 @@ class Sublevels(unittest.TestCase):
                                       't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
 
 
+class MenuFonts(unittest.TestCase):
+    def lua(self, code):
+        return g.check_menu_fonts(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_fonts_in_a_menu_initializer_fail(self):
+        self.assertTrue(self.lua('b:AddInitializer(function(button)\n    UI:ApplyFonts(button)\nend)\n'))
+        self.assertTrue(self.lua('b:AddInitializer(function(button)\n    button.fontString:SetFont(f, 12)\nend)\n'))
+
+    def test_other_initializers_and_fonts_pass(self):
+        self.assertEqual([], self.lua('b:AddInitializer(function(button)\n    button:SetWidth(90)\nend)\n'))
+        self.assertEqual([], self.lua('UI:ApplyFonts(frame)\n'))
+
+
 class Raids(unittest.TestCase):
     def lua(self, code):
         return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))

@@ -466,8 +466,29 @@ def check_handoffs(repo):
     return out
 
 
+# The game's menu compositor refuses SetFont from an addon and errors each time a menu opens, so nothing GHOST hands
+# a Blizzard menu (an AddInitializer callback) may restyle its fonts. 0.9.0 shipped that error. Rule 52.
+MENU_HOOK = re.compile(r"AddInitializer|CreateContextMenu|MenuUtil\.")
+MENU_FONT = re.compile(r"ApplyFonts|SetFont\b|SetFontObject")
+
+
+def check_menu_fonts(repo):
+    """Nothing passed to a Blizzard menu sets fonts; the menu compositor refuses SetFont from addons."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        for i, (ln, code, _, whole) in enumerate(lines):
+            if "AddInitializer" not in code:
+                continue
+            for ln2, code2, _, whole2 in lines[i:i + 10]:
+                problem = f"{p}:{ln2}: fonts set inside a menu initializer; the game refuses it (rule 52)"
+                if MENU_FONT.search(code2) and not allowed(whole2, "menu_fonts") and problem not in out:
+                    out.append(problem)
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts]
 
 
 def run(repo):
