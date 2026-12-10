@@ -794,14 +794,14 @@ local function createFooter()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         -- Parker's layout: the heading, when sync last ran, then the version and whether it is current.
         GameTooltip:AddLine("Sync Status")
-        GameTooltip:AddLine(self.when or "Not synced yet", 1, 1, 1)
+        -- Each value sits right after its gold label, so the tooltip is only as wide as its longest line.
+        local gold = UI.Hex("gold")
+        local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
+        GameTooltip:AddLine(gold .. "Last sync:|r " .. when, 1, 1, 1)
         if self.tip then GameTooltip:AddLine(self.tip, 0.7, 0.7, 0.7, true) end
-        GameTooltip:AddDoubleLine("Addon Version:", tostring(ns.version), nil, nil, nil, 1, 1, 1)
-        if self.outdated then
-            GameTooltip:AddDoubleLine("Addon Status:", "Outdated", nil, nil, nil, 1, 0.3, 0.3)
-        else
-            GameTooltip:AddDoubleLine("Addon Status:", "Up-to-date", nil, nil, nil, 0.25, 1, 0.25)
-        end
+        GameTooltip:AddLine(gold .. "Addon Version:|r " .. tostring(ns.version), 1, 1, 1)
+        GameTooltip:AddLine(gold .. "Addon Status:|r " .. (self.outdated and (UI.Bad() .. "Outdated|r")
+            or (UI.Good() .. "Up-to-date|r")), 1, 1, 1)
         GameTooltip:Show()
     end)
     footer:SetScript("OnLeave", GameTooltip_Hide)

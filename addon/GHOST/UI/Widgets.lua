@@ -222,17 +222,23 @@ function UI:ApplyDialogLook()
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
--- AddButton puts a button on the dialog's bottom row, filling from the right.
+-- DialogButton puts a button on the dialog's bottom row. The row is centred, the first button added on the right,
+-- so Cancel sits beside the action whichever order a caller adds them in.
 function UI:DialogButton(dlg, text, onClick)
     local b = self:Button(dlg.body, text, 90, onClick)
-    b:ClearAllPoints()
-    local last = dlg.buttons[#dlg.buttons]
-    if last then
-        b:SetPoint("RIGHT", last, "LEFT", -6, 0)
-    else
-        b:SetPoint("BOTTOMRIGHT", dlg, "BOTTOMRIGHT", -12, 10)
-    end
     dlg.buttons[#dlg.buttons + 1] = b
+    local gap, total = 6, 0
+    for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
+    -- The first is placed from the centre and the rest chained to it, so a button that refits its text stays
+    -- beside its neighbour.
+    for i, btn in ipairs(dlg.buttons) do
+        btn:ClearAllPoints()
+        if i == 1 then
+            btn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", (total - gap) / 2, 10)
+        else
+            btn:SetPoint("RIGHT", dlg.buttons[i - 1], "LEFT", -gap, 0)
+        end
+    end
     return b
 end
 
@@ -260,7 +266,7 @@ end
 function UI:DialogError(dlg, text)
     if not dlg.error then
         dlg.error = dlg:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
-        dlg.error:SetPoint("BOTTOMLEFT", 16, 16)
+        dlg.error:SetPoint("BOTTOM", 0, 36)
     end
     dlg.error:SetText(text or "")
 end

@@ -263,6 +263,27 @@ describe("Ledger", function()
             assert.is_nil(nights[2].cancelled)
         end)
 
+        it("keeps staff removing a member's absence or time off in the audit log", function()
+            local list = setup()
+            list[#list + 1] = entry("Ann-Realm", 20, "answer", { ev = "t1@2026-12-08@1200", m = "Ann-Realm",
+                ans = "absent", why = "Away" })
+            list[#list + 1] = entry("Ann-Realm", 21, "away.set", { id = "a1", from = tuesday * day,
+                to = tuesday * day + day })
+            list[#list + 1] = entry("Bob-Realm", 22, "away.remove", { id = "a1", m = "Ann-Realm" })
+            list[#list + 1] = entry("Gm-Realm", 23, "answer", { ev = "t1@2026-12-08@1200", m = "Ann-Realm",
+                ans = "clear" })
+            list[#list + 1] = entry("Gm-Realm", 24, "away.remove", { id = "a1", m = "Ann-Realm" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.answers["t1@2026-12-08@1200"]["Ann-Realm"])
+            assert.is_nil(s.away["Ann-Realm"]["a1"])
+            local seen = {}
+            for _, line in ipairs(s.log) do
+                if line.a == "Gm-Realm" and line.text then seen[line.text] = true end
+            end
+            assert.is_true(seen["Answer removed"])
+            assert.is_true(seen["Time off removed"])
+        end)
+
         it("deletes a single night off the calendar, and one-off events only for those who may", function()
             local list = setup()
             list[#list + 1] = entry("Lea-Realm", 20, "night.change", { id = "t1@2026-12-08@1200", del = true })

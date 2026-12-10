@@ -248,7 +248,7 @@ local function eventDialog(days, ev)
         form:AddRow("Spots", capPick, "Going list closes when full")
     end
 
-    dlg:SetHeight(34 + form:GetHeight() + 56)
+    dlg:SetHeight(34 + form:GetHeight() + 52)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, ev and "Save" or "Create", function()
         local at = day * Ledger.DAY + start * 60
@@ -309,6 +309,14 @@ local function reserveDialog(ev)
         function(ids) return add("reserve", { ev = ev.id, items = table.concat(ids, ",") }) end, ev.raid)
 end
 
+-- SourceOf finds the event an answer was posted on, since an Absent posted through several nights is held on the
+-- first of them.
+local function sourceOf(answer, key)
+    for evId, byMember in pairs(Ledger:State().answers) do
+        if byMember[key] == answer then return evId end
+    end
+end
+
 local function reasonDialog(ev, ans, member)
     local late = ans == "late"
     local WIDTH = 420
@@ -347,7 +355,7 @@ local function reasonDialog(ev, ans, member)
         form:AddRow("Out through", through, "Every night of the team up to the one picked")
     end
 
-    dlg:SetHeight(34 + form:GetHeight() + 70)
+    dlg:SetHeight(34 + form:GetHeight() + 52)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")
@@ -462,7 +470,7 @@ local function awayDialog(days)
             form:AddRow("On", week)
             form:AddRow("Every", everyPick)
         end
-        dlg:SetHeight(34 + form:GetHeight() + 56)
+        dlg:SetHeight(34 + form:GetHeight() + 52)
     end
     layout()
 
@@ -554,8 +562,14 @@ local function queueDialog()
         who:SetTextColor(UI.ClassColor(item.key))
         local why = UI:Text(card, "GameFontHighlightSmall", item.answer.why or "")
         why:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -4)
-        why:SetPoint("RIGHT", -80, 0)
+        why:SetPoint("RIGHT", -140, 0)
         why:SetWordWrap(false)
+        -- Staff remove an absence outright; the audit log keeps who did it.
+        local remove = UI:FlatButton(card, "Remove", 56, function()
+            add("answer", { ev = sourceOf(item.answer, item.key) or item.ev.id, m = item.key, ans = "clear" })
+            queueDialog()
+        end)
+        remove:SetPoint("RIGHT", -70, 0)
         if item.review then
             local state = UI:Text(card, "GameFontDisableSmall", item.review.ok and "Approved" or "Declined")
             state:SetPoint("RIGHT", -8, 0)
@@ -675,10 +689,11 @@ local function fillDay(days)
         lines[#lines + 1] = { "Away", heading = true }
         for _, a in ipairs(away) do
             local note = noteVisible(a.key, a.entry) and a.entry.note or nil
+            local mayRemove = a.key == me() or Ledger:IsOfficerKey(me())
             lines[#lines + 1] = { UI.MemberName(a.key) .. (note and (", " .. note) or ""),
-                a.key == me() and "Remove" or nil, color = { UI.ClassColor(a.key) },
-                onClick = a.key == me() and function()
-                    add("away.remove", { id = a.entry.id })
+                mayRemove and "Remove" or nil, color = { UI.ClassColor(a.key) },
+                onClick = mayRemove and function()
+                    add("away.remove", { id = a.entry.id, m = a.key ~= me() and a.key or nil })
                 end or nil }
         end
     end
@@ -749,15 +764,25 @@ local function fillEvent(ev)
                 if fs then fs:SetTextColor(0.6, 0.6, 0.6) end
             end
             b:SetEnabled(not locked)
+            -- The answer in force, clicked again, is taken back; an Absent through several nights is taken back
+            -- from the night it was posted on.
             b:SetScript("OnClick", function()
-                if ans == "late" or ans == "absent" then
+                if mine == ans and own then
+                    add("answer", { ev = sourceOf(own, me()) or ev.id, m = me(), ans = "clear" })
+                elseif ans == "late" or ans == "absent" then
                     reasonDialog(ev, ans)
-                elseif mine == ans and own then
-                    add("answer", { ev = ev.id, m = me(), ans = "clear" })
                 else
                     add("answer", { ev = ev.id, m = me(), ans = ans })
                 end
             end)
+            b.tip = (mine == ans and own) and ("Take back " .. ANSWER_TEXT[ans]) or nil
+            b:SetScript("OnEnter", function(self)
+                if not self.tip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText(self.tip)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
             b:SetWidth(90)
             b:Show()
         else

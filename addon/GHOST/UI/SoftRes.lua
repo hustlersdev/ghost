@@ -66,7 +66,7 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
         boxes[i] = box
         form:AddRow("Reserve " .. i, box)
     end
-    dlg:SetHeight(34 + form:GetHeight() + 56)
+    dlg:SetHeight(34 + form:GetHeight() + 52)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
         local ids = {}

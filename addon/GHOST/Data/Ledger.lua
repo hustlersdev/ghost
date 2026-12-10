@@ -252,7 +252,7 @@ local FIELDS = {
     ["review"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ok = { "bool" } },
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
-    ["away.remove"] = { id = { str, 24, req = true } },
+    ["away.remove"] = { id = { str, 24, req = true }, m = { "key" } },
     ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, tz = { str, 8 }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
         startWindow = { int, 15, 180 }, mlRemind = { int, 0, 10 }, teamLogs = { str, 8 },
@@ -454,8 +454,10 @@ APPLY["team.set"] = function(state, e)
 end
 
 APPLY["team.delete"] = function(state, e, isOfficer)
-    if not isOfficer(e.a) or not state.teams[e.d.id] then return false end
+    local team = state.teams[e.d.id]
+    if not isOfficer(e.a) or not team then return false end
     state.teams[e.d.id] = nil
+    logLine(state, e, nil, "Team deleted, " .. (team.name or e.d.id))
     return true
 end
 
@@ -597,7 +599,10 @@ APPLY["answer"] = function(state, e, isOfficer)
     end
     -- A posted or changed absence waits for review again.
     if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
-    logLine(state, e, teamId, d.ans == "absent" and "Absent posted" or (d.ans == "late" and "Late posted" or nil))
+    -- Staff changing another member's answer is always kept in the audit log.
+    local text = d.ans == "absent" and "Absent posted" or (d.ans == "late" and "Late posted" or nil)
+    if d.m ~= e.a then text = d.ans == "clear" and "Answer removed" or "Answer set" end
+    logLine(state, e, teamId, text)
     return true
 end
 
@@ -681,6 +686,7 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if e.d.tz and ZONE[e.d.tz] then state.tz = e.d.tz ~= "server" and e.d.tz or nil end
     -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
+    logLine(state, e, nil, "Guild settings changed")
     if e.d.combatLog then state.combatLog = e.d.combatLog end
     if e.d.trialDays then state.trialDays = e.d.trialDays end
     if e.d.trialJoin then state.trialJoin = e.d.trialJoin end
@@ -925,12 +931,18 @@ APPLY["role.set"] = function(state, e, isOfficer)
     if off then held.off = off ~= "none" and off or nil end
     if held.off == held.main then held.off = nil end
     held.by = e.a
+    -- An officer setting someone else's role is kept in the audit log.
+    if d.m ~= e.a then logLine(state, e, nil, "Role set") end
     return true
 end
 
-APPLY["away.remove"] = function(state, e)
-    if not (state.away[e.a] and state.away[e.a][e.d.id]) then return false end
-    state.away[e.a][e.d.id] = nil
+-- A member takes back their own time off; an officer may remove anyone's, and that is kept in the audit log.
+APPLY["away.remove"] = function(state, e, isOfficer)
+    local m = e.d.m or e.a
+    if m ~= e.a and not isOfficer(e.a) then return false end
+    if not (state.away[m] and state.away[m][e.d.id]) then return false end
+    state.away[m][e.d.id] = nil
+    if m ~= e.a then logLine(state, e, nil, "Time off removed") end
     return true
 end
 
