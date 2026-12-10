@@ -1881,7 +1881,8 @@ function Ledger:SendSummary()
     if not led then return end
     local blocked = Ledger._blocked(led.entries)
     local payload = { sum = Ledger._summary(led.entries), pv = #blocked > 0 and blocked or nil }
-    ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")end
+    ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")
+end
 
 ------------------------------------------------------------------------------------------------------------
 -- Reading the state for the UI
