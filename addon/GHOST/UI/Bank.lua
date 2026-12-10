@@ -478,6 +478,7 @@ local function build(container)
     reqScroll = UI:Scroll(side, REQUESTS_WIDTH - 30)
     reqScroll:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 4, -6)
     reqScroll:SetPoint("BOTTOMRIGHT", -24, 6)
+    reqScroll:EdgeToEdge(24, 6)
     reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
 

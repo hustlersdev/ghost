@@ -744,6 +744,12 @@ function UI:Scroll(parent, width)
     content:SetSize(width or 300, 1)
     scroll:SetScrollChild(content)
     scroll.content = content
+    -- EdgeToEdge makes a list run to its parent's right edge: the content follows the frame's width, and room for
+    -- the bar is kept only while it shows (STYLE.md L12). y is the bottom offset the caller anchored with.
+    function scroll:EdgeToEdge(room, y, keepWidth)
+        self.barRoom, self.barRoomY = room or 24, y or 0
+        if not keepWidth then self:HookScript("OnSizeChanged", function(f, w) f.content:SetWidth(w) end) end
+    end
     function scroll:Fit(height)
         content:SetHeight(math.max(1, height))
         local bar = self.ScrollBar
