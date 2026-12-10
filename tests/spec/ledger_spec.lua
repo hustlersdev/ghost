@@ -794,6 +794,78 @@ describe("Ledger", function()
     end)
 end)
 
+describe("Ledger trust", function()
+    local L
+    before_each(function() L = helpers.client({ login = false }):Load().ns.Ledger end)
+    local seq = 0
+    local function entry(a, t, k, d, prov)
+        seq = seq + 1
+        local e = L._clean({ a = a, s = seq, t = t, k = k, d = d })
+        e.prov = prov
+        return e
+    end
+    local function team(a, t, id, prov)
+        return entry(a, t, "team.create", { id = id, name = id, size = 10, leader = a }, prov)
+    end
+
+    it("judges an officer's entries by the rank they held when writing them", function()
+        local now = { ["Gm-Realm"] = 0, ["Off-Realm"] = 3 }
+        local s = L._replay({
+            entry("Gm-Realm", 1, "rank", { r = { ["Off-Realm"] = 1 } }),
+            team("Off-Realm", 2, "kept"),
+            entry("Gm-Realm", 3, "rank", { r = { ["Off-Realm"] = 3 } }),
+            team("Off-Realm", 4, "late"),
+        }, function(k) return now[k] end)
+        assert.is_not_nil(s.teams.kept)
+        assert.is_nil(s.teams.late)
+        assert.are.equal(3, s.ranks["Off-Realm"])
+    end)
+
+    it("keeps a departed officer's entries and honours a promotion not yet recorded", function()
+        local now = { ["Gm-Realm"] = 0, ["New-Realm"] = 1 }
+        local s = L._replay({
+            entry("Gm-Realm", 1, "rank", { r = { ["Old-Realm"] = 1, ["New-Realm"] = 4 } }),
+            team("Old-Realm", 2, "old"),
+            team("New-Realm", 3, "new"),
+        }, function(k) return now[k] end)
+        assert.is_not_nil(s.teams.old)
+        assert.is_not_nil(s.teams.new)
+    end)
+
+    it("takes rank records from the Guild Master only", function()
+        local s = L._replay({ entry("Off-Realm", 1, "rank", { r = { ["Ann-Realm"] = 0 } }) },
+            function(k) return ({ ["Gm-Realm"] = 0, ["Off-Realm"] = 1 })[k] end)
+        assert.is_nil(s.ranks["Ann-Realm"])
+    end)
+
+    it("lets a relayed entry count only for what a member does for themselves", function()
+        local ranks = function(k) return ({ ["Gm-Realm"] = 0, ["Off-Realm"] = 1 })[k] or 2 end
+        local s = L._replay({
+            team("Off-Realm", 1, "real"),
+            team("Off-Realm", 2, "forged", true),
+            entry("Ann-Realm", 3, "role.set", { m = "Ann-Realm", main = "healer" }, true),
+            entry("Bob-Realm", 4, "role.set", { m = "Ann-Realm", main = "tank" }, true),
+        }, ranks)
+        assert.is_not_nil(s.teams.real)
+        assert.is_nil(s.teams.forged)
+        assert.are.equal("healer", s.roles["Ann-Realm"].main)
+        local blocked = L._blocked({ a = team("Off-Realm", 5, "x", true), b = team("Off-Realm", 6, "y"),
+            c = entry("Ann-Realm", 7, "role.set", { m = "Ann-Realm", main = "healer" }, true) })
+        assert.are.equal(1, #blocked)
+    end)
+
+    it("splits rank changes into entries of a few members each", function()
+        local members = {}
+        for i = 1, 30 do members["M" .. i .. "-Realm"] = 2 end
+        members["M1-Realm"] = 1
+        local chunks = L._rankChanges({ ["M2-Realm"] = 2 }, members)
+        local n = 0
+        for _, c in ipairs(chunks) do for _ in pairs(c) do n = n + 1 end end
+        assert.are.equal(29, n)
+        assert.are.equal(2, #chunks)
+    end)
+end)
+
 describe("Ledger between clients", function()
     local world
 
@@ -857,10 +929,32 @@ describe("Ledger between clients", function()
         local bob = login("Bob")
         world:Advance(60)
         local guild = bob.ns:GuildData()
-        local held = guild.ledger.entries["Gm-Realm#1"]
-        assert.is_not_nil(held)
-        assert.is_true(held.prov)
+        local id
+        for key, e in pairs(guild.ledger.entries) do
+            if e.k == "team.create" then id = key end
+        end
+        assert.is_not_nil(id)
+        assert.is_true(guild.ledger.entries[id].prov)
+        assert.is_nil(bob.ns.Ledger:State().teams.t1)
+        -- When the Guild Master comes back, Bob's copy asks and gets the Guild Master's own copy.
+        local back = helpers.client({ name = "Gm", rankIndex = 0, seed = 7, login = false }, world)
+        back.saved = gm.saved
+        back:Login()
+        world:Advance(90)
+        assert.is_nil(guild.ledger.entries[id].prov)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
         assert.are.same({}, ann.errors)
+        assert.are.same({}, bob.errors)
+    end)
+
+    it("has the Guild Master's copy record ranks in the ledger", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        login("Ann", { rankIndex = 1 })
+        world:Advance(60)
+        local ranks = gm.ns.Ledger:State().ranks
+        assert.are.equal(0, ranks["Gm-Realm"])
+        assert.are.equal(1, ranks["Ann-Realm"])
+        assert.are.same({}, gm.errors)
     end)
 end)
 

@@ -34,6 +34,8 @@ Ledger.ANSWER_DELAY_MAX = 10
 Ledger.SUMMARY_DELAY_MIN = 6
 Ledger.SUMMARY_DELAY_MAX = 18
 Ledger.MAX_AWAY_DAYS = 92
+Ledger.RANKS_PER_ENTRY = 25
+Ledger.MAX_BLOCKED = 60
 
 local ANSWERS = { going = true, late = true, absent = true, notgoing = true, clear = true }
 local STANDINGS = { active = true, reserve = true, bench = true }
@@ -298,6 +300,7 @@ local FIELDS = {
     ["post.set"] = { ev = { str, 64, req = true }, msg = { str, 20, req = true }, hook = { str, 20, req = true } },
     ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
     ["invite.set"] = { url = { str, 120, req = true } },
+    ["rank"] = { r = { "ranks", req = true } },
 }
 
 -- A Discord invite is a discord.gg or discord.com/invite link and nothing else, so the Overview's copy box never
@@ -330,6 +333,19 @@ local function cleanField(spec, value)
             local m = int(minute, 0, Ledger.MAX_RUN_MINUTES)
             if isKey(key) and m and n < Ledger.MAX_RUN_SIZE then
                 out[key] = m
+                n = n + 1
+            end
+        end
+        return n > 0 and out or nil
+    end
+    -- A rank list maps members to their guild rank index, 0 for the Guild Master.
+    if kind == "ranks" then
+        if type(value) ~= "table" then return nil end
+        local out, n = {}, 0
+        for key, rank in pairs(value) do
+            local r = int(rank, 0, 9)
+            if isKey(key) and r and n < Ledger.RANKS_PER_ENTRY then
+                out[key] = r
                 n = n + 1
             end
         end
@@ -374,7 +390,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {} }
+        posts = {}, discIds = {}, ranks = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -421,6 +437,14 @@ end
 -- isOfficer(key) says whether a member holds an officer rank in the guild, and rankOf(key) gives their rank
 -- index, 0 for the Guild Master.
 local APPLY = {}
+
+-- The Guild Master records members' ranks as they change, so later replays judge each entry by the rank its
+-- author held when writing it.
+APPLY["rank"] = function(state, e, _, rankOf)
+    if rankOf(e.a) ~= 0 then return false end
+    for key, r in pairs(e.d.r) do state.ranks[key] = r end
+    return true
+end
 
 APPLY["team.create"] = function(state, e, isOfficer)
     local d = e.d
@@ -1344,20 +1368,92 @@ Ledger.DEFAULT_OFFICER_RANK = 1
 function Ledger._replay(entries, rankOf)
     table.sort(entries, Ledger._before)
     local state, took = newState(), {}
+    -- Ranks are judged as they stood when each entry was written (decision D2). The Guild Master's copy writes
+    -- rank entries as it sees ranks change, and replay keeps that history in state.ranks. An entry is judged by
+    -- the rank its author held then. The roster's rank today stands in only where the history has nothing newer
+    -- to say: for a member it never recorded, and for a change made since its last record, such as a promotion
+    -- the Guild Master has yet to see. A member who has left keeps the rank the history last gave them.
+    local lastRecord, firstRank = {}, {}
+    for _, e in ipairs(entries) do
+        if e.k == "rank" and not e.prov and type(e.d.r) == "table" then
+            for key, r in pairs(e.d.r) do
+                lastRecord[key] = e
+                if firstRank[key] == nil then firstRank[key] = r end
+            end
+        end
+    end
+    local current
+    local function rankAt(key)
+        local held, live = state.ranks[key], rankOf(key)
+        if held == nil then
+            if live ~= nil then return live end
+            return firstRank[key]
+        end
+        local later = current and lastRecord[key] and Ledger._before(current, lastRecord[key])
+        if later or live == nil then return held end
+        return math.min(held, live)
+    end
     local function isOfficer(key)
-        local rank = rankOf(key)
+        local rank = rankAt(key)
         return rank ~= nil and rank <= (state.officerRank or Ledger.DEFAULT_OFFICER_RANK)
     end
     -- The Permissions table needs both to answer who may act, so the state keeps them for the replay's length.
-    state.isOfficer, state.rankOf = isOfficer, rankOf
+    state.isOfficer, state.rankOf = isOfficer, rankAt
     for _, e in ipairs(entries) do
+        current = e
         local fn = APPLY[e.k]
-        if fn then
-            local ok, applied = pcall(fn, state, e, isOfficer, rankOf)
+        -- A relayed copy that has not yet come from its author counts only for what members do for themselves
+        -- (decision D1), so a client that makes up an officer's entry changes nothing with it.
+        if fn and not (e.prov and not Ledger._relayable(e)) then
+            local ok, applied = pcall(fn, state, e, isOfficer, rankAt)
             if ok and applied then took[e] = true end
         end
     end
+    current = nil
     return state, took
+end
+
+-- The kinds a member writes for themselves. A relayed copy of one of these is trusted before its author confirms
+-- it, as long as it is about its own author; every other kind needs the author's own copy.
+local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
+    reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
+    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true }
+
+function Ledger._relayable(e)
+    return RELAYABLE[e.k] == true and (e.d.m == nil or e.d.m == e.a)
+end
+
+-- Blocked lists the ids of relayed entries that wait for their author's own copy, newest first and at most
+-- MAX_BLOCKED, so a summary can ask the authors to send them.
+function Ledger._blocked(entries)
+    local list = {}
+    for _, e in pairs(entries) do
+        if e.prov and not Ledger._relayable(e) then list[#list + 1] = e end
+    end
+    table.sort(list, function(x, y) return Ledger._before(y, x) end)
+    local ids = {}
+    for i = 1, math.min(#list, Ledger.MAX_BLOCKED) do ids[i] = Ledger._id(list[i]) end
+    return ids
+end
+
+-- RankChanges gives the roster's ranks that differ from what the ledger last recorded, in lists of at most
+-- RANKS_PER_ENTRY, for the Guild Master's copy to write. members maps keys to rank indexes.
+function Ledger._rankChanges(recorded, members)
+    local keys = {}
+    for key, rank in pairs(members) do
+        if recorded[key] ~= rank then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    local out, chunk, n = {}, nil, 0
+    for _, key in ipairs(keys) do
+        if not chunk or n >= Ledger.RANKS_PER_ENTRY then
+            chunk, n = {}, 0
+            out[#out + 1] = chunk
+        end
+        chunk[key] = members[key]
+        n = n + 1
+    end
+    return out
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -1612,7 +1708,12 @@ function Ledger:Store(entry, direct)
         end
         return false
     end
-    if not direct then clean.prov = true end
+    if not direct then
+        clean.prov = true
+        -- A relayed entry that has to wait for its author makes this copy ask for it in a moment, in case the
+        -- author is online.
+        if not Ledger._relayable(clean) then self:AskAuthors() end
+    end
     -- An entry of the player's own coming back, after a lost saved file or from another computer, moves the
     -- sequence past it so new entries never reuse its id.
     if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
@@ -1702,9 +1803,42 @@ local function sendAnswer()
     flush()
 end
 
-local function onSummary(payload)
+-- A summary also names relayed entries its copy holds that wait for their author. The author's copy sends its own
+-- of those at once, which confirms them everywhere; nobody else can.
+local function sendOwn(blocked)
+    local led = store()
+    local me = ns:PlayerKey()
+    if not led or not me or type(blocked) ~= "table" then return end
+    local batch = {}
+    for i = 1, math.min(#blocked, Ledger.MAX_BLOCKED) do
+        local id = blocked[i]
+        local e = type(id) == "string" and led.entries[id]
+        if e and e.a == me and not e.prov then
+            heardIds[id] = true
+            batch[#batch + 1] = wire(e)
+            if #batch >= Ledger.MAX_BATCH then
+                ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK")
+                batch = {}
+            end
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
+end
+
+local function onSummary(payload, sender)
     local led = store()
     if not led then return end
+    sendOwn(payload.pv)
+    -- An author who logs in while this copy holds relayed entries of theirs gets this copy's summary, so they can
+    -- send their own copies of those entries.
+    if type(sender) == "string" then
+        for _, id in ipairs(Ledger._blocked(led.entries)) do
+            if led.entries[id].a == sender then
+                Ledger:AskAuthors()
+                break
+            end
+        end
+    end
     local sum = Ledger._cleanSummary(payload.sum)
     if #Ledger._missing(led.entries, sum) == 0 then return end
     -- Summaries that arrive while an answer waits are merged, keeping the lower count for each author, so one
@@ -1730,11 +1864,24 @@ local function onSummary(payload)
     end
 end
 
+-- AskAuthors sends this copy's summary, which names the relayed entries waiting for their authors, a few seconds
+-- from now, once for any number of calls in between.
+local askTimer
+function Ledger:AskAuthors()
+    if askTimer then return end
+    askTimer = true
+    C_Timer.After(Ledger.SUMMARY_DELAY_MIN + math.random() * Ledger.SUMMARY_DELAY_MIN, function()
+        askTimer = nil
+        Ledger:SendSummary()
+    end)
+end
+
 function Ledger:SendSummary()
     local led = store()
     if not led then return end
-    ns.Comm:Send("LEDGER_SUM", { sum = Ledger._summary(led.entries) }, "GUILD", nil, "NORMAL")
-end
+    local blocked = Ledger._blocked(led.entries)
+    local payload = { sum = Ledger._summary(led.entries), pv = #blocked > 0 and blocked or nil }
+    ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")end
 
 ------------------------------------------------------------------------------------------------------------
 -- Reading the state for the UI
@@ -2045,7 +2192,31 @@ function Ledger:OnInit()
                 changed = true
             end
         end
-        if changed then self:Changed() end
+        if changed then
+            self:Changed()
+            self:RecordRanks()
+        end
+    end)
+end
+
+-- RecordRanks has the Guild Master's copy write the ranks that changed since the ledger last recorded them, a
+-- few seconds after the roster settles, so every copy can judge old entries by the ranks of their day.
+local rankTimer
+function Ledger:RecordRanks()
+    if rankTimer then return end
+    rankTimer = true
+    C_Timer.After(5, function()
+        rankTimer = nil
+        local me = ns:PlayerKey()
+        if not me or rankOf(me) ~= 0 then return end
+        local g = ns:GuildData()
+        local members = {}
+        for key, m in pairs(g and g.members or {}) do
+            if not m.left and type(m.rankIndex) == "number" then members[key] = m.rankIndex end
+        end
+        for _, chunk in ipairs(Ledger._rankChanges(self:State().ranks, members)) do
+            self:Add("rank", { r = chunk })
+        end
     end)
 end
 

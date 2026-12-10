@@ -44,7 +44,8 @@ end
 
 -- An entry made in game is on Discord once the bot's summary for its author reaches its number.
 function Bridge.Reached(sum, entry)
-    if Bridge.FromDiscord(entry) then return true end
+    -- Rank records only serve the game's own replay, so they never wait on the bot.
+    if Bridge.FromDiscord(entry) or entry.k == "rank" then return true end
     local held = sum and sum[entry.a]
     return type(held) == "number" and held >= entry.s
 end
