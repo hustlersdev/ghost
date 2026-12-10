@@ -118,7 +118,7 @@ UI:AddSetting("general", "Window", { kind = "check", label = "Vault window",
     get = function() return char().vaultWindow ~= false end,
     set = function(v) char().vaultWindow = v and nil or false end })
 UI:AddSetting("general", "Window", { kind = "check", label = "Game guild window first",
-    tip = "Guild key opens the game window · GHOST from its tab",
+    tip = "Guild key opens the game window, GHOST from its tab",
     get = function() return char().gameGuildFirst == true end,
     set = function(v)
         char().gameGuildFirst = v or nil
@@ -151,7 +151,7 @@ local function charCheck(cat, panel, label, field, tip, onByDefault)
             if onByDefault then char()[field] = (not v) and false or nil else char()[field] = v or nil end
         end })
 end
-charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights · opens on All teams")
+charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights, opens on All teams")
 UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on",
     choices = function() return { { "sun", "Sunday" }, { "mon", "Monday" } } end,
     get = function() return char().weekMon and "mon" or "sun" end,
@@ -189,7 +189,7 @@ local function lookChoice(panel, label, field, options, tip, default, locked)
 end
 
 UI:AddSetting("appearance", "EllesmereUI", { kind = "check", label = "Sync style",
-    tip = "Theme, fonts, border and texture from EllesmereUI · off = GHOST style",
+    tip = "Theme, fonts, border and texture from EllesmereUI, off = GHOST style",
     show = function() return UI.EUI() ~= nil end,
     get = function() return UI.Synced() end,
     set = function(v)
@@ -200,10 +200,10 @@ UI:AddSetting("appearance", "EllesmereUI", { kind = "check", label = "Sync style
     end })
 UI:AddSetting("appearance", "EllesmereUI", { kind = "text", label = "EllesmereUI",
     show = function() return UI.EUI() ~= nil end,
-    value = function() return UI.Synced() and "Detected · style synced" or "Detected · not synced" end })
+    value = function() return UI.Synced() and "Detected, style synced" or "Detected, not synced" end })
 
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Section sizes",
-    tip = "Dragged sizes · back to default", text = "Restore", run = function() UI:RestoreColumns() end })
+    tip = "Dragged sizes, back to default", text = "Restore", run = function() UI:RestoreColumns() end })
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded sections", tip = "Unfold every section",
     text = "Restore", run = function()
         char().folds = nil
@@ -253,11 +253,11 @@ UI:AddSetting("appearance", "Window", { kind = "swatches", label = "Border colou
         look().bcol = v
         applyLook()
     end })
-lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art · SharedMedia · detected at login", "parchment",
+lookChoice("Window", "Texture", "tex", UI.TextureChoices, "Game art, SharedMedia, detected at login", "parchment",
     true)
 
 lookChoice("Font", "Global font", "font", UI.FontChoices,
-    "GHOST only · Expressway when installed, else EUI Highway · SharedMedia", "expressway", true)
+    "GHOST only, Expressway when installed, else EUI Highway, SharedMedia", "expressway", true)
 local function fontOr(label)
     return function()
         local out = { { "global", label } }
@@ -275,7 +275,7 @@ lookChoice("Size", "Window scale", "scale", { { 70, "70%" }, { 80, "80%" }, { 90
     { 110, "110%" }, { 125, "125%" } }, nil, 100)
 
 UI:AddSetting("appearance", "Colour", { kind = "check", label = "Colour-blind safe",
-    tip = "Blue, yellow, orange · no red-green",
+    tip = "Blue, yellow, orange, no red-green",
     get = function() return look().cb == true end,
     set = function(v) look().cb = v or nil; applyLook() end })
 
@@ -289,21 +289,21 @@ UI:AddSetting("appearance", "Defaults", { kind = "button", label = "Appearance",
 
 -- Widgets, Privacy and Key bindings
 for _, s in ipairs({ { "Gear", "Gear and item level on the Roster" }, { "Professions", "Recipes on the Crafting page" },
-    { "Alts", "Linked alts · shared attendance" } }) do
-    UI:AddSetting("privacy", "Guild shared", { kind = "text", label = s[1], tip = s[2] .. " · always shared",
+    { "Alts", "Linked alts, shared attendance" } }) do
+    UI:AddSetting("privacy", "Guild shared", { kind = "text", label = s[1], tip = s[2] .. ", always shared",
         value = "Always" })
 end
 UI:AddSetting("privacy", "Map", { kind = "check", label = "Share location",
-    tip = "Dot on guildmates' world maps · not in instances or combat",
+    tip = "Dot on guildmates' world maps, not in instances or combat",
     get = function() return ns.Location and ns.Location.Sharing() end,
     set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
-UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings · GHOST",
+UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings, GHOST",
     value = function()
         local key = GetBindingKey and GetBindingKey("TOGGLEGUILDTAB")
         return char().gameGuildFirst and "From the guild window" or (key or "J")
     end })
 for _, b in ipairs({ { "GHOST_SCRATCHPAD", "Open Scratchpad" }, { "GHOST_PINNED", "Pinned notes and widgets" } }) do
-    UI:AddSetting("bindings", "Key bindings", { kind = "text", label = b[2], tip = "Game's Key Bindings · GHOST",
+    UI:AddSetting("bindings", "Key bindings", { kind = "text", label = b[2], tip = "Game's Key Bindings, GHOST",
         value = function()
             return GetBindingKey and GetBindingKey(b[1]) or "|cff777777Not set|r"
         end })
@@ -370,7 +370,7 @@ end })
 -- The Discord name is kept for the account and travels with the player's report, so the guild's bot can match it
 -- once it runs. Enter or leaving the box saves it.
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
-    tip = "Matched by the guild's bot once it runs · every character", make = function()
+    tip = "Matched by the guild's bot once it runs, every character", make = function()
         local box = UI:EditBox(nil, nil, 150)
         box:SetMaxLetters(32)
         box:SetText(ns.db and ns.db.discord or "")
@@ -390,7 +390,7 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
     end })
 -- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post.
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id",
-    tip = "For mentions in posts · Discord Developer Mode, Copy User ID", make = function()
+    tip = "For mentions in posts, Discord Developer Mode, Copy User ID", make = function()
         local box = UI:EditBox(nil, nil, 150)
         box:SetMaxLetters(20)
         box:SetNumeric(true)
@@ -425,7 +425,7 @@ local function rankNames()
     return names
 end
 UI:AddSetting("guild", "Officer ranks", { kind = "choice", label = "Officers down to",
-    tip = "Every rank from Guild Master to this one · Guild Master sets",
+    tip = "Every rank from Guild Master to this one, Guild Master sets",
     choices = function()
         local names, out = rankNames(), {}
         for i = 0, 9 do
@@ -440,7 +440,7 @@ UI:AddSetting("guild", "Officer ranks", { kind = "choice", label = "Officers dow
         if not ns.Ledger:Add("guild.set", { officerRank = v }) then ns:Print("Guild Master only") end
     end, enabled = isGuildMaster })
 -- The guild's time zone: the Calendar, events and raid hours read in it. Times are still kept in server time.
-UI:AddSetting("guild", "Time", { kind = "choice", label = "Guild time zone", tip = "Calendar · events · raid hours",
+UI:AddSetting("guild", "Time", { kind = "choice", label = "Guild time zone", tip = "Calendar, events, raid hours",
     choices = function()
         local out = {}
         for _, z in ipairs(ns.Ledger.ZONES) do out[#out + 1] = { z[1], z[2] } end
@@ -499,7 +499,7 @@ UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent
         end
     end
     if #roles == 0 then
-        local none = UI:Text(holder, "GameFontDisable", "None yet · raid lead, recruiter or banker")
+        local none = UI:Text(holder, "GameFontDisable", "None yet, raid lead, recruiter or banker")
         none:SetPoint("TOPLEFT", 10, -y - 3)
         y = y + 22
     end
@@ -546,13 +546,13 @@ local function guildChoice(panel, label, tip, field, choices, default)
             if not ns.Ledger:Add("guild.set", { [field] = v }) then ns:Print("Guild Master only") end
         end, enabled = isGuildMaster })
 end
-guildChoice("Members", "Inactive after", "Offline this long · Roster's inactive list", "inactiveDays",
+guildChoice("Members", "Inactive after", "Offline this long, Roster's inactive list", "inactiveDays",
     { { 14, "2 weeks" }, { 30, "30 days" }, { 60, "60 days" }, { 90, "90 days" } }, 30)
-guildChoice("Events", "Start window", "Before start · groups fill", "startWindow",
+guildChoice("Events", "Start window", "Before start, groups fill", "startWindow",
     { { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" }, { 120, "2 hours" } }, 60)
-guildChoice("Events", "Master loot reminder", "Raid leader · chat until set", "mlRemind",
+guildChoice("Events", "Master loot reminder", "Raid leader, chat until set", "mlRemind",
     { { 0, "Off" }, { 1, "Every minute" }, { 2, "Every 2 minutes" }, { 5, "Every 5 minutes" } }, 2)
-guildChoice("Team logs", "Default visibility", "Teams that never chose · leader can change", "teamLogs",
+guildChoice("Team logs", "Default visibility", "Teams that never chose, leader can change", "teamLogs",
     { { "leaders", "Leadership" }, { "team", "Whole team" } }, "leaders")
 -- DKP amounts, for a guild or team on the DKP rule: every member in the raid earns the kill amount for each boss,
 -- and the attendance amounts on top. Other rules show no points.
@@ -585,16 +585,16 @@ UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "
         if not ns.Ledger:Add("loot.rule", { quality = v }) then ns:Print("Officers only") end
     end })
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
-    tip = "On inside the raid · off on leaving · Guild Master sets",
+    tip = "On inside the raid, off on leaving, Guild Master sets",
     get = function() return ns.Ledger and (ns.Ledger:State().combatLog or 1) == 1 end,
     set = function(v)
         if not ns.Ledger:Add("guild.set", { combatLog = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })
-later("guild", "Warcraft Logs", "Report links", "Found by the guild's bot · on each night")
+later("guild", "Warcraft Logs", "Report links", "Found by the guild's bot, on each night")
 later("guild", "Warcraft Logs", "Missing report", "Flagged to the team leader next morning")
 -- The guild's Discord invite, shown on every member's Overview with a box to copy it. Officers set it.
 UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
-    tip = "Shown on the Overview to copy · discord.gg link", make = function()
+    tip = "Shown on the Overview to copy, discord.gg link", make = function()
         local box = UI:EditBox(nil, nil, 200)
         box:SetMaxLetters(120)
         local function current()
@@ -635,9 +635,9 @@ local PAGE_COLUMN_NAMES = { lead = "Team leader", raider = "Raider", member = "M
 
 local function accessColumns()
     local cols = {}
-    for _, r in ipairs(ns.Ledger:OfficerRoles()) do cols[#cols + 1] = { r.id, r.name, "Officer role · " .. r.name } end
+    for _, r in ipairs(ns.Ledger:OfficerRoles()) do cols[#cols + 1] = { r.id, r.name, "Officer role, " .. r.name } end
     for _, c in ipairs(ns.Ledger.PAGE_COLUMNS) do
-        cols[#cols + 1] = { c, PAGE_COLUMN_NAMES[c], c == "lead" and "Leads a team · own team only" or
+        cols[#cols + 1] = { c, PAGE_COLUMN_NAMES[c], c == "lead" and "Leads a team, own team only" or
             c == "raider" and "On a team" or c == "trial" and "On trial" or "Every other member" }
     end
     return cols
@@ -685,15 +685,15 @@ local function accessTable(parent, rows, get, set, footText)
             end
             cb:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:AddLine(r[2] .. " · " .. c[2], 1, 1, 1)
-                GameTooltip:AddLine(r.fixed or (c[3] .. (gm and "" or " · Guild Master edits")), nil, nil, nil, true)
+                GameTooltip:AddLine(r[2] .. ", " .. c[2], 1, 1, 1)
+                GameTooltip:AddLine(r.fixed or (c[3] .. (gm and "" or ", Guild Master edits")), nil, nil, nil, true)
                 GameTooltip:Show()
             end)
             cb:SetScript("OnLeave", GameTooltip_Hide)
         end
     end
-    local foot = UI:Text(holder, "GameFontDisable", (gm and "Changes logged" or "Read only · Guild Master edits") ..
-        " · " .. footText)
+    local foot = UI:Text(holder, "GameFontDisable", (gm and "Changes logged" or "Read only, Guild Master edits") ..
+        ", " .. footText)
     foot:SetPoint("TOPLEFT", 10, -(#rows + 1) * ROW_H - 4)
     foot:SetPoint("RIGHT", -10, 0)
     foot:SetJustifyH("LEFT")
@@ -711,14 +711,14 @@ UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(pa
     return accessTable(parent, rows,
         function(pg, col) return Ledger:PageAllowed(pg, col) end,
         function(pg, col, on) return Ledger:Add("page.set", { page = pg, col = col, on = on and 1 or 0 }) end,
-        "Guild Master and officers without a role see every page · Overview and Settings always shown")
+        "Guild Master and officers without a role see every page, Overview and Settings always shown")
 end })
 
 UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent)
     local Ledger = ns.Ledger
     local rows = {
-        { "teams", "Create teams", fixed = "Guild Master and officer roles · fixed" },
-        { "events", "Create events", fixed = "Guild Master, officer roles and team leaders · fixed" },
+        { "teams", "Create teams", fixed = "Guild Master and officer roles, fixed" },
+        { "events", "Create events", fixed = "Guild Master, officer roles and team leaders, fixed" },
     }
     for _, a in ipairs(Ledger.ACTIONS) do rows[#rows + 1] = { a[1], a[2] } end
     local FIXED = { teams = { lead = false }, events = { lead = true } }
@@ -730,7 +730,7 @@ UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent
             return Ledger:ActAllowed(act, col)
         end,
         function(act, col, on) return Ledger:Add("perm.set", { act = act, col = col, on = on and 1 or 0 }) end,
-        "Guild Master may do everything · officers without a role keep every officer row · team leaders run " ..
+        "Guild Master may do everything, officers without a role keep every officer row, team leaders run " ..
         "their own team whatever the table says")
 end })
 
@@ -755,29 +755,29 @@ UI:AddSetting("about", "GHOST", { kind = "text", label = "Game", value = "WoW: F
 UI:AddSetting("about", "Sync", { kind = "text", label = "In game", value = "Guild addon messages" })
 UI:AddSetting("about", "Sync", { kind = "text", label = "Offline", value = "Caught up on return" })
 UI:AddSetting("about", "Sync", { kind = "text", label = "Boss fights", value = "Sent after combat" })
-UI:AddSetting("about", "Source", { kind = "control", label = "Source", tip = "Select · Ctrl+C",
+UI:AddSetting("about", "Source", { kind = "control", label = "Source", tip = "Select, Ctrl+C",
     make = copyBox("https://github.com/hustlersdev/ghost") })
 UI:AddSetting("about", "Source", { kind = "text", label = "Bug reports", value = "GitHub issues" })
 UI:AddSetting("about", "Credits", { kind = "text", label = "Testing", value = "Hostiles guild" })
 UI:AddSetting("about", "Credits", { kind = "text", label = "Contributors", value = "Approved on GitHub" })
-UI:AddSetting("about", "Credits", { kind = "text", label = "Font", value = "EUI Highway · EllesmereUI" })
+UI:AddSetting("about", "Credits", { kind = "text", label = "Font", value = "EUI Highway, EllesmereUI" })
 UI:AddSetting("about", "AI use", { kind = "text", label = "Built with", value = "Claude by Anthropic" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Made by", value = "@Vegas on Discord" })
-UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostiles |cffff2020(H)|r · WoW: Forever" })
+UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostiles |cffff2020(H)|r, WoW: Forever" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hostiles", value = "Founded 2026" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", value = "Founded 2019" })
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
-    { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions · Actions", "DKP · points and bids",
+    { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions, Actions", "DKP, points and bids",
         "Confirm attendance", "Soft reserve for nights and pickup runs", "Discord user id on the Profile",
-        "Forever raids · Barrow Deeps, Hyjal Summit, Onyxia's Lair", "Discord invite on the Overview" },
+        "Forever raids, Barrow Deeps, Hyjal Summit, Onyxia's Lair", "Discord invite on the Overview" },
         fixed = { "Window failing to open", "Bank page on Forever", "Chat and invite calls on Forever" } },
     { v = "0.1.0-alpha.6", added = { "Version check with guildmates", "Mark away and New event forms",
         "Settings categories", "Overview page", "Loot history and the Loot page", "Roll window",
         "Team loot, classes and buffs", "Crafting page and craft requests", "Bank page and bank requests" },
         fixed = { "Footer sync light", "Guild badge colours" } },
-    { v = "0.1.0-alpha.5", added = { "Roles and night composition", "Start event · Invite Going", "Attendance",
+    { v = "0.1.0-alpha.5", added = { "Roles and night composition", "Start event, Invite Going", "Attendance",
         "Teams page restyle" }, fixed = { "Roster columns", "Footer alignment" } },
 }
 for _, c in ipairs(CHANGES) do
@@ -1027,7 +1027,7 @@ function UI.BuildSettings(container, toolbar)
         page.heading = UI:Text(toolbar, "GameFontNormalLarge", "Settings")
         page.heading:SetPoint("LEFT", 10, 0)
         UI.Accent(page.heading)
-        page.who = UI:Text(toolbar, "GameFontDisable", (UnitName("player") or "") .. " · this character")
+        page.who = UI:Text(toolbar, "GameFontDisable", (UnitName("player") or "") .. ", this character")
         page.who:SetPoint("LEFT", page.heading, "RIGHT", 8, -1)
         page.setup = UI:Button(toolbar, "Setup again", 100, function() UI:RunSetup() end)
         page.setup:SetPoint("RIGHT", -4, 0)

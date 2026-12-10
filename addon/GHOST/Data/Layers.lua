@@ -70,7 +70,7 @@ end
 -- Swapping
 ------------------------------------------------------------------------------------------------------------
 
-local STEP_TEXT = { asking = "Asking host", invited = "Invited", joined = "In the group · waiting to move",
+local STEP_TEXT = { asking = "Asking host", invited = "Invited", joined = "In the group, waiting to move",
     moved = "Moved", done = "Done", failed = "No swap" }
 Layers.STEP_TEXT = STEP_TEXT
 

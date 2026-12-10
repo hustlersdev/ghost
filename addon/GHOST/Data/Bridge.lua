@@ -200,7 +200,7 @@ function Bridge._view(state, now, itemName)
             events[#events + 1] = {
                 id = ev.id, kind = ev.night and "night" or "event", team = ev.team, teamName = team and team.name,
                 role = team and team.drole or nil,
-                title = ev.name or (team and team.name .. (ev.raid and (" · " .. ev.raid) or "")) or ev.id,
+                title = ev.name or (team and team.name .. (ev.raid and (", " .. ev.raid) or "")) or ev.id,
                 start = ev.at, minutes = minutes, size = team and team.size or ev.cap, locked = now >= ev.at,
                 going = by.going, late = by.late, absent = by.absent, reserve = by.reserve, bench = by.bench,
                 fill = sorted(fill), unanswered = by.unanswered,
@@ -243,7 +243,7 @@ function Bridge:Import()
     local inbox, why = Bridge._read(_G.GHOST_INBOX, guildName)
     if why == "version" then
         store.problem = "version"
-        ns:Print("The companion's inbox is a newer version · update GHOST")
+        ns:Print("The companion's inbox is a newer version, update GHOST")
         return
     end
     if not inbox or inbox.at <= (store.at or 0) then return end
@@ -355,11 +355,11 @@ end
 function Bridge:Link(code)
     code = strtrim(code or ""):upper()
     if not code:match(Bridge.LINK_CODE) then
-        ns:Print("Link code · 6 to 8 letters and digits from /link in Discord")
+        ns:Print("Link code, 6 to 8 letters and digits from /link in Discord")
         return false
     end
     if ns.Ledger:Add("link", { code = code }) then
-        ns:Print("Link code sent · reaches Discord at the next officer reload")
+        ns:Print("Link code sent, reaches Discord at the next officer reload")
         return true
     end
     ns:Print("Link code not sent")

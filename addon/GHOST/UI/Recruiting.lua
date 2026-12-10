@@ -56,7 +56,7 @@ local function needText(n)
         local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[n.class]
         local name = className(n.class)
         if c then name = string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) end
-        who = who .. " · " .. (n.spec ~= "any" and (n.spec .. " ") or "") .. name
+        who = who .. ", " .. (n.spec ~= "any" and (n.spec .. " ") or "") .. name
     end
     return n.count .. " " .. who
 end
@@ -69,7 +69,7 @@ function UI.RecruitingStatus()
     if not r.open then
         for _, n in ipairs(UI.ParseNeeds(r.needs)) do wanted = wanted + (n.count or 0) end
     end
-    return UI.Good() .. (wanted > 0 and ("Open · " .. wanted .. " wanted") or "Open") .. "|r"
+    return UI.Good() .. (wanted > 0 and ("Open, " .. wanted .. " wanted") or "Open") .. "|r"
 end
 
 -- RecruitingLines lays the status out as the design's rows: each need on its own line, then the raid nights as a
@@ -80,7 +80,7 @@ function UI.RecruitingLines()
     local lines = {}
     local needs = not r.open and UI.ParseNeeds(r.needs) or {}
     if #needs == 0 then
-        lines[1] = { "|cffa0a0a0Looking for|r", "Any role · any class" }
+        lines[1] = { "|cffa0a0a0Looking for|r", "Any role, any class" }
     else
         for _, n in ipairs(needs) do lines[#lines + 1] = { needText(n) } end
     end
@@ -187,7 +187,7 @@ function UI.BuildRecruitEditor(parent)
             needs = UI.JoinNeeds(draft.needs), nights = draft.nights or "", pub = pub:GetChecked() and true or false })
         if not ok then ns:Print("Officers only") end
     end)
-    local pubNote = UI:Text(f, "GameFontDisableSmall", "Public listing waits on a live client check · choice is kept")
+    local pubNote = UI:Text(f, "GameFontDisableSmall", "Public listing waits on a live client check, choice is kept")
 
     function f:Load()
         local r = Ledger():State().recruiting or {}
@@ -306,7 +306,7 @@ function UI:RecommendDialog()
     p2:SetValue("N/A")
     wants:AddFrame(profs, 28)
 
-    local note = UI:Text(body, "GameFontDisableSmall", "Officers review · credited to " ..
+    local note = UI:Text(body, "GameFontDisableSmall", "Officers review, credited to " ..
         (UnitName and UnitName("player") or "the recommender") .. " if invited")
 
     -- The dialog is as tall as what it holds, so it grows when the professions show.
@@ -370,14 +370,14 @@ end
 function UI.RecommendLines(query)
     local lines = {}
     for _, r in ipairs(UI.Recommendations()) do
-        local text = r.name .. " · " .. className(r.class or "WARRIOR") .. (r.spec and (" · " .. r.spec) or "") ..
-            " · " .. (r.lvl or "?")
+        local text = r.name .. ", " .. className(r.class or "WARRIOR") .. (r.spec and (", " .. r.spec) or "") ..
+            ", " .. (r.lvl or "?")
         local wants = {}
         if r.raid then wants[#wants + 1] = "Raiding" end
         if r.pvp then wants[#wants + 1] = "PvP" end
-        if r.craft then wants[#wants + 1] = (r.p1 or "Crafting") .. (r.p2 and (" · " .. r.p2) or "") end
-        if #wants > 0 then text = text .. " · " .. table.concat(wants, " · ") end
-        text = text .. " · by " .. UI.MemberName(r.by)
+        if r.craft then wants[#wants + 1] = (r.p1 or "Crafting") .. (r.p2 and (", " .. r.p2) or "") end
+        if #wants > 0 then text = text .. ", " .. table.concat(wants, ", ") end
+        text = text .. ", by " .. UI.MemberName(r.by)
         if not query or query == "" or text:lower():find(query, 1, true) then
             local st = r.st == "waiting" and "Waiting" or (r.st == "invited" and UI.Good() .. "Invited|r" or
                 "|cff808080Declined|r")
@@ -474,7 +474,7 @@ function UI.RosterRecommendations(page, onHeight)
                 local parts = { (r.lvl or "?") .. " " .. (r.spec and (r.spec .. " ") or "") .. className(cls) }
                 for _, w in ipairs(wants) do parts[#parts + 1] = w end
                 parts[#parts + 1] = "by " .. UI.MemberName(r.by)
-                row.text:SetText(name .. " |cffa0a0a0· " .. table.concat(parts, " · ") .. "|r")
+                row.text:SetText(name .. " |cffa0a0a0" .. table.concat(parts, ", ") .. "|r")
                 row.invite:SetScript("OnClick", function() invite(r) end)
                 row.decline:SetScript("OnClick", function() Ledger():Add("rec", { id = r.id, op = "decline" }) end)
             end
@@ -508,7 +508,7 @@ end
 -- ReasonDialog asks for a reason before an extension or a decline saves. Extend picks a length and shows the new
 -- review date; Decline offers to whisper the reason to the trial, ticked to begin with.
 local function reasonDialog(key, t, op)
-    local dlg = UI:Dialog((op == "extend" and "Extend trial · " or "Decline trial · ") .. UI.MemberName(key), 420,
+    local dlg = UI:Dialog((op == "extend" and "Extend trial, " or "Decline trial, ") .. UI.MemberName(key), 420,
         op == "extend" and 220 or 200)
     local days = 7
     local dateLine
@@ -517,11 +517,11 @@ local function reasonDialog(key, t, op)
         seg = UI:Segment(dlg.body, 300, { { 7, "1 week" }, { 14, "2 weeks" }, { 30, "30 days" } }, function(v)
             days = v
             seg:SetSelected(v)
-            dateLine:SetText("New review · " .. dayText(t.review + days * Ledger().DAY))
+            dateLine:SetText("New review, " .. dayText(t.review + days * Ledger().DAY))
         end)
         seg:SetPoint("TOPLEFT", 4, -4)
         seg:SetSelected(days)
-        dateLine = UI:Text(dlg.body, "GameFontHighlight", "New review · " .. dayText(t.review + days * Ledger().DAY))
+        dateLine = UI:Text(dlg.body, "GameFontHighlight", "New review, " .. dayText(t.review + days * Ledger().DAY))
         dateLine:SetPoint("TOPLEFT", seg, "BOTTOMLEFT", 0, -10)
     end
     local why = UI:EditBox(dlg.body, "Reason", 380)
@@ -567,9 +567,9 @@ function UI.BuildTrials(parent, lineList)
             local parts = { UI.MemberName(key), "since " .. dayText(t.start),
                 "sponsor " .. (t.sponsor and UI.MemberName(t.sponsor) or "none"),
                 "filled in " .. ns.Trials:FilledIn(key, t.start), "guild chat " .. ns.Trials:ChatLines(key) }
-            if #t.ext > 0 then parts[#parts + 1] = "extended · " .. t.ext[#t.ext].why end
-            if t.st == "declined" then parts[#parts + 1] = "declined · " .. t.why .. " · " .. UI.MemberName(t.endBy) end
-            local text = table.concat(parts, " · ")
+            if #t.ext > 0 then parts[#parts + 1] = "extended, " .. t.ext[#t.ext].why end
+            if t.st == "declined" then parts[#parts + 1] = "declined, " .. t.why .. ", " .. UI.MemberName(t.endBy) end
+            local text = table.concat(parts, ", ")
             local due = t.st == "running" and t.review <= now
             local value = t.st == "declined" and UI.Bad() .. "Declined|r" or
                 ((due and "|cffffd100Due " or "Review ") .. dayText(t.review) .. (due and "|r" or ""))
@@ -609,7 +609,7 @@ local WANTS = { { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" }
 local function listText(csv, names)
     local out = {}
     for v in tostring(csv or ""):gmatch("[^,]+") do out[#out + 1] = names[tonumber(v) or v] or v end
-    return table.concat(out, " · ")
+    return table.concat(out, ", ")
 end
 
 local WANT_NAMES, PACE_NAMES = {}, {}
@@ -619,7 +619,7 @@ for _, p in ipairs(PACES) do PACE_NAMES[p[1]] = p[2] end
 -- ListingText is a listing as a recruiter reads it.
 function UI.ListingText(d, name)
     local parts = { name or "", (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "") }
-    if d.role then parts[#parts + 1] = (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" · " .. d.spec) or "") end
+    if d.role then parts[#parts + 1] = (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (", " .. d.spec) or "") end
     if d.nights and d.nights ~= "" then parts[#parts + 1] = listText(d.nights, WEEKDAYS) end
     if d.hours and d.hours ~= "" then parts[#parts + 1] = d.hours end
     if d.pace then parts[#parts + 1] = PACE_NAMES[d.pace] or d.pace end
@@ -627,13 +627,13 @@ function UI.ListingText(d, name)
     if d.note and d.note ~= "" then parts[#parts + 1] = "\"" .. d.note .. "\"" end
     local out = {}
     for _, p in ipairs(parts) do if p ~= "" then out[#out + 1] = p end end
-    return table.concat(out, " · ")
+    return table.concat(out, ", ")
 end
 
 -- ListingParts splits a listing into the rows the Overview shows: role, nights, hours, pace and interests.
 function UI.ListingParts(d)
     return {
-        role = d.role and ((UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" · " .. d.spec) or "")) or nil,
+        role = d.role and ((UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (", " .. d.spec) or "")) or nil,
         nights = d.nights and d.nights ~= "" and listText(d.nights, WEEKDAYS) or nil,
         hours = d.hours ~= "" and d.hours or nil,
         pace = d.pace and (PACE_NAMES[d.pace] or d.pace) or nil,
@@ -658,7 +658,7 @@ function UI:ListingDialog()
     on:SetSize(24, 24)
     on:SetPoint("TOPLEFT", 0, 0)
     on:SetChecked(l.on)
-    UI:Text(body, "GameFontHighlight", "Listed · recruiters on this realm see it"):SetPoint("LEFT", on, "RIGHT", 2, 0)
+    UI:Text(body, "GameFontHighlight", "Listed, recruiters on this realm see it"):SetPoint("LEFT", on, "RIGHT", 2, 0)
     local role = UI:Dropdown(body, 120, function()
         local out = {}
         for _, r in ipairs(UI.CLASS_ROLES[class] or {}) do out[#out + 1] = { r, UI.ROLE_TEXT[r] } end
@@ -691,7 +691,7 @@ function UI:ListingDialog()
             update()
         end)
     end
-    local hours = UI:EditBox(body, "Raid hours · server time", 200)
+    local hours = UI:EditBox(body, "Raid hours, server time", 200)
     hours:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", 4, -46)
     hours:SetText(l.hours or "")
     hours:SetScript("OnTextChanged", function(self) l.hours = self:GetText(); update() end)
@@ -739,13 +739,13 @@ function UI.GuildListingLines()
     local lines = {}
     for name, g in pairs(ns.Lfg:Guilds()) do
         local d = g.d
-        local text = name .. " · " .. (d.open and "any role" or "")
+        local text = name .. ", " .. (d.open and "any role" or "")
         if not d.open then
             local needs = {}
             for _, n in ipairs(UI.ParseNeeds(d.needs)) do needs[#needs + 1] = needText(n) end
-            text = text .. table.concat(needs, " · ")
+            text = text .. table.concat(needs, ", ")
         end
-        if d.nights and d.nights ~= "" then text = text .. " · " .. d.nights .. " · guild's time" end
+        if d.nights and d.nights ~= "" then text = text .. ", " .. d.nights .. ", guild's time" end
         lines[#lines + 1] = { text = text, from = g.from, name = name, detail = text:sub(#name + 4) }
     end
     table.sort(lines, function(a, b) return a.text < b.text end)
@@ -771,7 +771,7 @@ function UI.PlayerListingLines(query)
         if not query or query == "" or text:lower():find(query, 1, true) then
             local recent = Ledger():Now() - p.at < 900
             lines[#lines + 1] = { text = text, fit = #fits,
-                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, " · ") .. "|r") or "No nights fit",
+                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, ", ") .. "|r") or "No nights fit",
                 click = function(row)
                     local items = { { UI.MemberName(key), nil, title = true },
                         { "Whisper", function()

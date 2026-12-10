@@ -39,7 +39,7 @@ local GOLD = "|cffd4a017"
 function ns:Print(...)
     local parts = { ... }
     for i = 1, #parts do parts[i] = tostring(parts[i]) end
-    DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, " · "))
+    DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, ", "))
 end
 
 -- Internal messages such as ROSTER_UPDATED go through CallbackHandler, so a page can listen with
@@ -260,7 +260,7 @@ SlashCmdList.GHOST = function(text)
         elseif ns.Roll and ns.Roll.session then
             ns:Fire("ROLL_CHANGED", ns.Roll.session)
         else
-            ns:Print("/ghost roll · item link")
+            ns:Print("/ghost roll, item link")
         end
     elseif cmd == "version" then
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
@@ -271,7 +271,7 @@ SlashCmdList.GHOST = function(text)
     elseif cmd == "api" then
         local missing = ns:MissingApi()
         ns:Print(#missing == 0 and "Every game function GHOST uses is here"
-            or ("Missing on this client · " .. table.concat(missing, ", ")))
+            or ("Missing on this client, " .. table.concat(missing, ", ")))
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then

@@ -282,6 +282,17 @@ def check_wording(repo):
     return out
 
 
+def check_spacer_dot(repo):
+    """Player-facing text has no middle-dot spacer; the window's footer is the one place that keeps it."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, strings, whole in lua_lines(repo.text(p) or ""):
+            for s in strings:
+                if "·" in s and not allowed(whole, "spacer-dot"):
+                    out.append(f"{p}:{ln}: no middle-dot spacer in player-facing text: {s[:60]!r}")
+    return out
+
+
 COMM = ADDON + "Sync/Comm.lua"
 SEND = re.compile(r"Comm:Send\(\s*\"([A-Z_]+)\"")
 GUILD_ONLY = re.compile(r"\"(GUILD|OFFICER|WHISPER)\"")
@@ -458,7 +469,7 @@ def check_handoffs(repo):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

@@ -695,22 +695,22 @@ APPLY["orole"] = function(state, e, _, rankOf)
         if role or not d.name then return false end
         state.oroleCount = (state.oroleCount or 0) + 1
         state.oroles[d.id] = { id = d.id, name = d.name, holder = d.m, n = state.oroleCount }
-        logLine(state, e, nil, "Officer role added · " .. d.name)
+        logLine(state, e, nil, "Officer role added, " .. d.name)
     elseif d.op == "set" then
         if not role then return false end
         local was = role.name
         if d.name and d.name ~= role.name then
             role.name = d.name
-            logLine(state, e, nil, "Officer role · " .. was .. " renamed " .. d.name)
+            logLine(state, e, nil, "Officer role, " .. was .. " renamed " .. d.name)
         end
         if d.m and d.m ~= role.holder then
             role.holder = d.m
-            logLine(state, e, nil, "Officer role · " .. role.name .. " · " .. (d.m:gsub("%-.*$", "")))
+            logLine(state, e, nil, "Officer role, " .. role.name .. ", " .. (d.m:gsub("%-.*$", "")))
         end
     elseif d.op == "del" then
         if not role then return false end
         state.oroles[d.id] = nil
-        logLine(state, e, nil, "Officer role removed · " .. role.name)
+        logLine(state, e, nil, "Officer role removed, " .. role.name)
     else
         return false
     end
@@ -734,7 +734,7 @@ APPLY["page.set"] = function(state, e, _, rankOf)
     state.pageAccess[d.page] = state.pageAccess[d.page] or {}
     state.pageAccess[d.page][d.col] = d.on
     local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
-    logLine(state, e, nil, "Page access · " .. d.page:sub(1, 1):upper() .. d.page:sub(2) .. " · " .. who .. " · " ..
+    logLine(state, e, nil, "Page access, " .. d.page:sub(1, 1):upper() .. d.page:sub(2) .. ", " .. who .. ", " ..
         (d.on == 1 and "shown" or "hidden"))
     return true
 end
@@ -774,7 +774,7 @@ APPLY["perm.set"] = function(state, e, _, rankOf)
         if a[1] == d.act then label = a[2] end
     end
     local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
-    logLine(state, e, nil, "Permission · " .. label .. " · " .. who .. " · " .. (d.on == 1 and "allowed" or "removed"))
+    logLine(state, e, nil, "Permission, " .. label .. ", " .. who .. ", " .. (d.on == 1 and "allowed" or "removed"))
     return true
 end
 
@@ -873,7 +873,7 @@ APPLY["run.kill"] = function(state, e, isOfficer)
     run.kills = run.kills or {}
     if run.kills[d.boss] then return false end
     run.kills[d.boss] = e.t
-    logLine(state, e, (eventInfo(state, d.ev)), "Boss killed · " .. d.boss)
+    logLine(state, e, (eventInfo(state, d.ev)), "Boss killed, " .. d.boss)
     return true
 end
 
@@ -896,7 +896,7 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     end
     state.marks[d.ev] = state.marks[d.ev] or {}
     state.marks[d.ev][d.m] = d.mark
-    logLine(state, e, (eventInfo(state, d.ev)), "Attendance · " .. d.m:gsub("%-.*$", "") .. " " .. d.mark)
+    logLine(state, e, (eventInfo(state, d.ev)), "Attendance, " .. d.m:gsub("%-.*$", "") .. " " .. d.mark)
     return true
 end
 
@@ -1040,7 +1040,7 @@ APPLY["trial"] = function(state, e, isOfficer)
         if not t or t.st ~= "running" or not d.days or not d.why then return false end
         t.review = t.review + d.days * Ledger.DAY
         t.ext[#t.ext + 1] = { days = d.days, why = d.why, by = e.a, at = e.t }
-        logLine(state, e, nil, "Trial extended · " .. d.why)
+        logLine(state, e, nil, "Trial extended, " .. d.why)
     elseif d.op == "approve" then
         if not t or t.st ~= "running" then return false end
         t.st, t.endBy, t.endAt = "approved", e.a, e.t
@@ -1048,7 +1048,7 @@ APPLY["trial"] = function(state, e, isOfficer)
     elseif d.op == "decline" then
         if not t or t.st ~= "running" or not d.why then return false end
         t.st, t.why, t.endBy, t.endAt = "declined", d.why, e.a, e.t
-        logLine(state, e, nil, "Trial declined · " .. d.why)
+        logLine(state, e, nil, "Trial declined, " .. d.why)
     elseif d.op == "keep" then
         if not t or t.st ~= "declined" then return false end
         t.st = "kept"
@@ -1154,11 +1154,11 @@ APPLY["alt.set"] = function(state, e, isOfficer)
             if main == d.m then return false end
         end
         state.alts[d.m] = d.main
-        logLine(state, e, nil, "Alt set · " .. d.m .. " · main " .. d.main)
+        logLine(state, e, nil, "Alt set, " .. d.m .. ", main " .. d.main)
     else
         if not state.alts[d.m] then return false end
         state.alts[d.m] = nil
-        logLine(state, e, nil, "Alt cleared · " .. d.m)
+        logLine(state, e, nil, "Alt cleared, " .. d.m)
     end
     return true
 end
@@ -1167,7 +1167,7 @@ end
 APPLY["note.del"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or state.notesDeleted[e.d.id] then return false end
     state.notesDeleted[e.d.id] = true
-    logLine(state, e, nil, "Note deleted · " .. (e.d.title or "Note") .. " · " .. (e.d.owner or "?"))
+    logLine(state, e, nil, "Note deleted, " .. (e.d.title or "Note") .. ", " .. (e.d.owner or "?"))
     return true
 end
 

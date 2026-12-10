@@ -196,6 +196,19 @@ class Wording(unittest.TestCase):
         self.assertEqual([], self.lua('local t = "a \\" you" -- guardrails-allow: wording by Owner: game text\n'))
 
 
+class SpacerDot(unittest.TestCase):
+    def lua(self, code):
+        return g.check_spacer_dot(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_middle_dot_in_a_string_fails(self):
+        self.assertTrue(self.lua('local t = "Away \u00b7 2 days"\n'))
+
+    def test_comments_and_the_tagged_footer_pass(self):
+        self.assertEqual([], self.lua('-- a \u00b7 b\nlocal t = "Away, 2 days"\n'))
+        tagged = 't:SetText(a .. " \u00b7 " .. b) -- guardrails-allow: spacer-dot by Owner: footer\n'
+        self.assertEqual([], self.lua(tagged))
+
+
 class Style(unittest.TestCase):
     PAGE = "addon/GHOST/UI/Thing.lua"
 

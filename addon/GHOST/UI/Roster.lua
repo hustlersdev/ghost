@@ -48,7 +48,7 @@ local COLUMNS = {
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true },
     { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
-    { key = "pts",   label = "Pts",         tip = "DKP · kills and attendance less loot · DKP rule only", width = 42,
+    { key = "pts",   label = "Pts",         tip = "DKP, kills and attendance less loot, DKP rule only", width = 42,
       center = true },
     { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 54,  center = true },
@@ -351,7 +351,7 @@ local function buildDrawer()
     off.remove = UI:Button(off.buttons, "Remove from guild", 150, function()
         local m = drawer.member
         if not m then return end
-        UI:Confirm("Remove from guild", (m.name or m.key) .. " · out of the guild", "Remove", function()
+        UI:Confirm("Remove from guild", (m.name or m.key) .. ", out of the guild", "Remove", function()
             local name = m.name or m.key
             if C_GuildInfo and C_GuildInfo.RemoveFromGuild then
                 C_GuildInfo.RemoveFromGuild(name)
@@ -407,38 +407,38 @@ local function generalLines(m)
     local L = ns.Ledger
     local lines = {}
     local teams = teamText(m.key)
-    lines[#lines + 1] = "Teams · " .. (teams ~= "" and teams or DASH)
-    lines[#lines + 1] = "Item level · " .. (m.ilvl and string.format("%.1f", m.ilvl) or DASH)
-    lines[#lines + 1] = "GHOST · " .. (m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
-    lines[#lines + 1] = "Joined · " .. (m.joinedAt and dateText(m.joinedAt) or DASH)
+    lines[#lines + 1] = "Teams, " .. (teams ~= "" and teams or DASH)
+    lines[#lines + 1] = "Item level, " .. (m.ilvl and string.format("%.1f", m.ilvl) or DASH)
+    lines[#lines + 1] = "GHOST, " .. (m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
+    lines[#lines + 1] = "Joined, " .. (m.joinedAt and dateText(m.joinedAt) or DASH)
     local main = L:MainOf(m.key)
     if main then
-        lines[#lines + 1] = "Alt of · " .. UI.MemberName(main)
+        lines[#lines + 1] = "Alt of, " .. UI.MemberName(main)
     else
         local alts = L:AltsOf(m.key)
         local names = {}
         for i, k in ipairs(alts) do names[i] = UI.MemberName(k) end
-        lines[#lines + 1] = "Alts · " .. (#names > 0 and table.concat(names, ", ") or DASH)
+        lines[#lines + 1] = "Alts, " .. (#names > 0 and table.concat(names, ", ") or DASH)
     end
     local profs = {}
     for _, p in ipairs(m.professions or {}) do
         profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
     end
-    lines[#lines + 1] = "Professions · " .. (#profs > 0 and table.concat(profs, ", ") or DASH)
+    lines[#lines + 1] = "Professions, " .. (#profs > 0 and table.concat(profs, ", ") or DASH)
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
-    lines[#lines + 1] = linked and ("Discord · " .. linked) or "|cff808080Discord · not linked|r"
+    lines[#lines + 1] = linked and ("Discord, " .. linked) or "|cff808080Discord, not linked|r"
     return lines
 end
 
 local function gearLines(m)
     local gear = m.gear
-    if not gear or not next(gear) then return { "|cff808080No report yet · needs GHOST on that character|r" } end
+    if not gear or not next(gear) then return { "|cff808080No report yet, needs GHOST on that character|r" } end
     local lines = {}
     for _, slot in ipairs(SLOT_ORDER) do
         local link = gear[slot]
         if link then
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
-            local warn = ENCHANTABLE[slot] and enchant == 0 and " |cffff6060· No enchant|r" or ""
+            local warn = ENCHANTABLE[slot] and enchant == 0 and " |cffff6060No enchant|r" or ""
             lines[#lines + 1] = "|cffaaaaaa" .. SLOT_NAMES[slot] .. "|r  " .. link .. warn
         end
     end
@@ -448,7 +448,7 @@ end
 local function raidLines(m)
     local L = ns.Ledger
     local got, counted = L:Attendance(m.key)
-    local lines = { "Attendance · " .. (counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "% · " .. got ..
+    local lines = { "Attendance, " .. (counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%, " .. got ..
         " of " .. counted) or DASH) }
     local runs = {}
     for evId, run in pairs(L:State().runs) do runs[#runs + 1] = { id = evId, at = run.start } end
@@ -460,7 +460,7 @@ local function raidLines(m)
             shown = shown + 1
             local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
                 or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
-            lines[#lines + 1] = dateText(r.at) .. " · " .. text
+            lines[#lines + 1] = dateText(r.at) .. ", " .. text
             if shown >= 6 then break end
         end
     end
@@ -472,8 +472,8 @@ local function lootLines(m)
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.to == m.key then
             local name = GetItemInfo and GetItemInfo(item.item)
-            lines[#lines + 1] = dateText(item.at) .. " · " .. (name or ("Item " .. item.item)) ..
-                (item.how == "won" and item.roll and (" · " .. item.roll) or "")
+            lines[#lines + 1] = dateText(item.at) .. ", " .. (name or ("Item " .. item.item)) ..
+                (item.how == "won" and item.roll and (", " .. item.roll) or "")
             if #lines >= 8 then break end
         end
     end
@@ -485,23 +485,23 @@ local function fillDrawer(m)
     drawer.member = m
     drawer.name:SetText(m.name or m.key)
     drawer.name:SetTextColor(classColor(m.class))
-    drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. " · " .. (m.rank or DASH))
+    drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. ", " .. (m.rank or DASH))
     if m.online then
-        drawer.status:SetText(m.zone and ("Online · " .. m.zone) or "Online")
+        drawer.status:SetText(m.zone and ("Online, " .. m.zone) or "Online")
     else
-        drawer.status:SetText("Last online · " .. lastText(m))
+        drawer.status:SetText("Last online, " .. lastText(m))
     end
     local S = drawer.sections
     S.general.text:SetText(table.concat(generalLines(m), "\n"))
     S.gear.text:SetText(table.concat(gearLines(m), "\n"))
     S.raids.text:SetText(table.concat(raidLines(m), "\n"))
     S.loot.text:SetText(table.concat(lootLines(m), "\n"))
-    S.crafting.text:SetText("Crafts received · " .. tostring(ns.Ledger:CraftPoints()[m.key] or 0))
+    S.crafting.text:SetText("Crafts received, " .. tostring(ns.Ledger:CraftPoints()[m.key] or 0))
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     S.officer.shown = officer
     S.officer.officer = officer
     if officer then
-        S.officer.text:SetText("|cff808080Discord link · /link in Discord, then /ghost link CODE|r")
+        S.officer.text:SetText("|cff808080Discord link, /link in Discord, then /ghost link CODE|r")
         local main = ns.Ledger:MainOf(m.key)
         S.officer.alt:SetText(main and "Change main" or "Set main")
         S.officer.clear:SetEnabled(main ~= nil)
@@ -535,7 +535,7 @@ local function memberMenu(row)
     if ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
         local main = ns.Ledger:MainOf(m.key)
         local items = { { m.name or m.key, nil, title = true },
-            { main and ("Change main · " .. UI.MemberName(main)) or "Set as alt of…",
+            { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
                 function() UI:PickMain(m.key) end } }
         if main then
             items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
@@ -659,7 +659,7 @@ local function fillRow(row, m)
     local stripes = not (ns.char and ns.char.look and ns.char.look.stripes == false)
     row.stripe:SetShown(stripes and (m.rowIndex or 0) % 2 == 0)
     local c = row.cells
-    c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080· Alt|r" or ""))
+    c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
     c.class:SetText(className(m.class))
     -- Roles show with the group finder's mark. A member's own row carries an arrow to pick, and officers get the
@@ -743,13 +743,13 @@ local refresh
 local function headerTooltip(h)
     GameTooltip:SetOwner(h, "ANCHOR_BOTTOM")
     GameTooltip:AddLine(h.col.label)
-    local state = "Click · sort"
+    local state = "Click, sort"
     for i, s in ipairs(sorts) do
         if s.key == h.key then
-            state = (s.dir > 0 and "Ascending" or "Descending") .. (#sorts > 1 and (" · sort " .. i) or "")
+            state = (s.dir > 0 and "Ascending" or "Descending") .. (#sorts > 1 and (", sort " .. i) or "")
         end
     end
-    GameTooltip:AddLine(h.col.tip .. " · " .. state, 1, 1, 1)
+    GameTooltip:AddLine(h.col.tip .. ", " .. state, 1, 1, 1)
     GameTooltip:Show()
 end
 
@@ -992,12 +992,12 @@ function UI:PickMain(altKey)
             end
             r:SetShown(m ~= nil)
             if m then
-                r:SetText((m.name or m.key) .. " · " .. (m.rank or ""))
+                r:SetText((m.name or m.key) .. ", " .. (m.rank or ""))
                 r:SetScript("OnClick", function()
                     if ns.Ledger:Add("alt.set", { m = altKey, main = m.key }) then
                         UI:CloseDialog()
                     else
-                        UI:DialogError(dlg, "Not saved · has alts of its own")
+                        UI:DialogError(dlg, "Not saved, has alts of its own")
                     end
                 end)
             end

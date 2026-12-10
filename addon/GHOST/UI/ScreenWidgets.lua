@@ -39,7 +39,7 @@ local function whenText(at)
     local Ledger = L()
     local days = math.floor(at / Ledger.DAY) - math.floor(Ledger:Now() / Ledger.DAY)
     local day = days == 0 and "Today" or (days == 1 and "Tomorrow" or ("In " .. days .. " days"))
-    return day .. " · " .. UI.Clock((at % Ledger.DAY) / 60)
+    return day .. ", " .. UI.Clock((at % Ledger.DAY) / 60)
 end
 
 -- ItemInfo gives an item's name and quality, or nothing while the game has not loaded the item.
@@ -63,8 +63,8 @@ local WIDGETS = {
         if not ev then return { "|cff808080None planned|r" } end
         local team = L():State().teams[ev.team]
         local ans = L():AnswerFor(ev)
-        return { (ev.raid or ev.name or "Raid night") .. (team and (" · " .. team.name) or ""), whenText(ev.at),
-            ans and ("Answer · " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans)) or "|cffffd100No answer yet|r" }
+        return { (ev.raid or ev.name or "Raid night") .. (team and (", " .. team.name) or ""), whenText(ev.at),
+            ans and ("Answer, " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans)) or "|cffffd100No answer yet|r" }
     end },
     { key = "counts", label = "Next raid counts", w = 200, lines = function()
         local ev = nextRaid()
@@ -73,8 +73,8 @@ local WIDGETS = {
         for _, a in pairs(L():State().answers[ev.id] or {}) do
             if n[a.ans] then n[a.ans] = n[a.ans] + 1 end
         end
-        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r · Late " .. n.late ..
-            " · |cffff6060Absent " .. (n.absent + n.notgoing) .. "|r" }
+        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r, Late " .. n.late ..
+            ", |cffff6060Absent " .. (n.absent + n.notgoing) .. "|r" }
     end },
     { key = "online", label = "Online", w = 180, lines = function()
         local names = {}
@@ -90,7 +90,7 @@ local WIDGETS = {
     { key = "loot", label = "Recent loot", w = 220, lines = function()
         local out = {}
         for _, item in ipairs(L():Loot()) do
-            out[#out + 1] = itemName(item.item) .. " · " .. colored(item.to)
+            out[#out + 1] = itemName(item.item) .. ", " .. colored(item.to)
             if #out >= (cfg().lootRows or 5) then break end
         end
         if #out == 0 then out[1] = "|cff808080Nothing yet|r" end
@@ -99,7 +99,7 @@ local WIDGETS = {
     { key = "attendance", label = "Attendance", w = 160, lines = function()
         local got, counted = L():Attendance(me())
         if counted == 0 then return { "|cff808080No nights yet|r" } end
-        return { math.floor(got / counted * 100 + 0.5) .. "% · " .. got .. " of " .. counted }
+        return { math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted }
     end },
     { key = "feed", label = "Guild feed", w = 240, lines = function()
         local Ledger = L()
@@ -114,7 +114,7 @@ local WIDGETS = {
             if item.at < since then break end
             local _, quality = itemInfo(item.item)
             if (quality or 4) >= 4 then
-                items[#items + 1] = { at = item.at, text = colored(item.to) .. " · " .. itemName(item.item) }
+                items[#items + 1] = { at = item.at, text = colored(item.to) .. ", " .. itemName(item.item) }
             end
         end
         table.sort(items, function(a, b) return a.at > b.at end)
@@ -131,7 +131,7 @@ local WIDGETS = {
             local name = GetItemInfo and GetItemInfo(id)
             if name and name:find("Flask", 1, true) then flasks = flasks + n end
         end
-        return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks · " .. flasks }
+        return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks, " .. flasks }
     end },
     { key = "toroll", label = "Loot to roll", w = 240, lines = function()
         local out = {}

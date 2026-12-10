@@ -80,7 +80,7 @@ end
 
 local function reasonText(item)
     if item.how == "won" then
-        local spec = item.spec == "os" and " · OS" or (item.spec == "sr" and " · SR" or "")
+        local spec = item.spec == "os" and ", OS" or (item.spec == "sr" and ", SR" or "")
         return item.roll and ("Won with " .. item.roll .. spec) or ("Won" .. spec)
     end
     if item.how == "de" then return "Disenchanted" end
@@ -250,7 +250,7 @@ local function editAwardDialog(item)
         save()
     end)
     pick:SetValue(to)
-    form:AddRow("Give to", pick, "Raid first · then the guild")
+    form:AddRow("Give to", pick, "Raid first, then the guild")
     local why = UI:EditBox(nil, nil, 180)
     why:SetMaxLetters(120)
     form:AddRow("Reason", why, "Needed to save")
@@ -341,21 +341,21 @@ end
 function UI.RollLines(item)
     local out = {}
     for i, r in ipairs(Ledger()._rollsOf(item.rolls)) do
-        out[#out + 1] = string.format("%d. %s%s · %s · %d%s", i, UI.MemberName(r.key),
+        out[#out + 1] = string.format("%d. %s%s, %s, %d%s", i, UI.MemberName(r.key),
             r.key == item.to and " |cff40d040+|r" or "", r.spec == "os" and "Off spec" or "Main spec", r.roll,
-            r.count > 0 and (" · +" .. r.count) or "")
+            r.count > 0 and (", +" .. r.count) or "")
     end
     return out
 end
 
 -- LootText is an item's history as plain text for officers to copy out.
 function UI.LootText(item)
-    local lines = { (itemInfo(item.item)), dateText(item.at) .. " · " .. (eventName(item) or "No night") ..
-        " · " .. (item.boss or "") .. " · " .. (item.zone or ""), "Winner · " .. UI.MemberName(item.to) .. " · " ..
-        reasonText(item), "Loot master · " .. UI.MemberName(item.by) }
+    local lines = { (itemInfo(item.item)), dateText(item.at) .. ", " .. (eventName(item) or "No night") ..
+        ", " .. (item.boss or "") .. ", " .. (item.zone or ""), "Winner, " .. UI.MemberName(item.to) .. ", " ..
+        reasonText(item), "Loot master, " .. UI.MemberName(item.by) }
     for _, l in ipairs(UI.RollLines(item)) do lines[#lines + 1] = (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
     for _, e in ipairs(item.edits or {}) do
-        lines[#lines + 1] = "Edit · " .. UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) .. " · " .. e.why
+        lines[#lines + 1] = "Edit, " .. UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) .. ", " .. e.why
     end
     return table.concat(lines, "\n")
 end
@@ -365,11 +365,11 @@ function UI.FillLootDrawer(item)
     drawer.icon:SetTexture(icon)
     drawer.name:SetText(name)
     drawer.name:SetTextColor(r, g, b)
-    drawer.sub:SetText(dateText(item.at) .. (item.zone and (" · " .. item.zone) or ""))
+    drawer.sub:SetText(dateText(item.at) .. (item.zone and (", " .. item.zone) or ""))
     local rows = drawer.rows
     rows.Winner:SetText(UI.MemberName(item.to))
     rows.Winner:SetTextColor(UI.ClassColor(item.to))
-    rows.Reason:SetText(reasonText(item) .. (item.n and item.n > 0 and (" · " .. item.n .. " rolled") or ""))
+    rows.Reason:SetText(reasonText(item) .. (item.n and item.n > 0 and (", " .. item.n .. " rolled") or ""))
     rows.Boss:SetText(item.boss or "–")
     rows.Raid:SetText(item.zone or "–")
     rows.Night:SetText(eventName(item) or "None recorded")
@@ -377,8 +377,8 @@ function UI.FillLootDrawer(item)
     rows.Rule:SetText(ruleText(item.team))
     local lines = {}
     for _, e in ipairs(item.edits or {}) do
-        lines[#lines + 1] = dateText(e.at) .. " · " .. UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) ..
-            " · " .. e.why .. " · " .. UI.MemberName(e.by)
+        lines[#lines + 1] = dateText(e.at) .. ", " .. UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) ..
+            ", " .. e.why .. ", " .. UI.MemberName(e.by)
     end
     drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or "None")
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
@@ -388,9 +388,9 @@ function UI.FillLootDrawer(item)
     for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
     if #rolls == 0 then
         drawer.rollsBar.title:SetText("In the run")
-        drawer.rolls:SetText("Loot master · " .. UI.MemberName(item.by))
+        drawer.rolls:SetText("Loot master, " .. UI.MemberName(item.by))
     else
-        drawer.rollsBar.title:SetText("Rolls · " .. #rolls)
+        drawer.rollsBar.title:SetText("Rolls, " .. #rolls)
         drawer.rolls:SetText(table.concat(rolls, "\n"))
     end
 end
@@ -404,9 +404,9 @@ local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "
 
 -- What each rule means, shown under the choices so nobody has to guess from a name.
 local RULE_TEXT = {
-    msos = "Main spec rolls first · off spec rolls after",
-    sr = "Reservers roll on their item · nobody reserved it, main spec over off spec",
-    dkp = "Highest bid wins · each new bid puts the clock back to 15 seconds · the price comes off the winner's points",
+    msos = "Main spec rolls first, off spec rolls after",
+    sr = "Reservers roll on their item, nobody reserved it, main spec over off spec",
+    dkp = "Highest bid wins, each new bid puts the clock back to 15 seconds, the price comes off the winner's points",
 }
 local RULE_SHORT = { msos = "MS > OS", dkp = "DKP" }
 
@@ -414,14 +414,14 @@ local RULE_SHORT = { msos = "MS > OS", dkp = "DKP" }
 -- its own row, then a box that says in plain words how the picked rule hands out loot, and what is in use now.
 local function ruleDialog()
     local WIDTH = 400
-    local dlg = UI:Dialog("Loot rules · Guild", WIDTH, 260)
+    local dlg = UI:Dialog("Loot rules, Guild", WIDTH, 260)
     local form = UI:Panel(dlg.body, "Guild rule", WIDTH - 28)
     form:SetPoint("TOPLEFT")
     local st = Ledger():State().lootRule
     local rule, plusOne, quality = st.rule, st.plusOne == "on", st.quality
     local explain
     local rulePick = UI:Dropdown(nil, 190, function()
-        return { { "msos", "Main spec over off spec" }, { "sr", "Soft reserve" }, { "dkp", "DKP · bids spend points" } }
+        return { { "msos", "Main spec over off spec" }, { "sr", "Soft reserve" }, { "dkp", "DKP, bids spend points" } }
     end,
         function(v)
             rule = v
@@ -436,7 +436,7 @@ local function ruleDialog()
         plusOne = self:GetChecked() and true or false
         explain()
     end)
-    form:AddRow("+1 per win", plus, "Each main spec win adds 1 · fewest wins roll first · off spec never counts")
+    form:AddRow("+1 per win", plus, "Each main spec win adds 1, fewest wins roll first, off spec never counts")
     local qPick = UI:Dropdown(nil, 190, function() return QUALITY_CHOICES end, function(v) quality = v end)
     qPick:SetValue(quality)
     form:AddRow("Record loot", qPick, "Lowest quality kept in loot history")
@@ -452,13 +452,13 @@ local function ruleDialog()
     text:SetPoint("TOPLEFT", 10, -8)
     text:SetPoint("RIGHT", -10, 0)
     text:SetSpacing(4)
-    local inUse = UI:Text(dlg.body, "GameFontDisableSmall", "In use · " .. (RULE_SHORT[st.rule] or "MS > OS") ..
-        (st.plusOne == "on" and " · +1" or "") .. " · teams may set their own")
+    local inUse = UI:Text(dlg.body, "GameFontDisableSmall", "In use, " .. (RULE_SHORT[st.rule] or "MS > OS") ..
+        (st.plusOne == "on" and ", +1" or "") .. ", teams may set their own")
     inUse:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -8)
     explain = function()
         local lines = { RULE_TEXT[rule] or RULE_TEXT.msos }
-        lines[#lines + 1] = plusOne and "+1 on · each main spec win counts against the next roll"
-            or "+1 off · every roll counts the same"
+        lines[#lines + 1] = plusOne and "+1 on, each main spec win counts against the next roll"
+            or "+1 off, every roll counts the same"
         text:SetText(table.concat(lines, "\n"))
         box:SetHeight(16 + 2 * 18)
         dlg:SetHeight(34 + form:GetHeight() + 8 + box:GetHeight() + 26 + 46)
@@ -592,19 +592,19 @@ local function fillSession()
     session.bank:SetShown(mine or false)
     session.cancel:SetShown(mine or false)
     session.empty:SetShown(not s)
-    session.rollBar.title:SetText(s and ("Rolling · " .. (s.link or "")) or "Rolling")
+    session.rollBar.title:SetText(s and ("Rolling, " .. (s.link or "")) or "Rolling")
     local ranked = s and Roll:Ranked() or {}
     session.rollBar.right:SetText(s and (s.award and ("Won by " .. UI.MemberName(s.award.to))
-        or (#ranked .. " rolled · " .. math.ceil(Roll:TimeLeft()) .. "s")) or "")
+        or (#ranked .. " rolled, " .. math.ceil(Roll:TimeLeft()) .. "s")) or "")
     for i, row in ipairs(session.rolls) do
         local r = ranked[i]
         row:SetShown(r ~= nil)
         if r then
             local owned = s.item and owns(r.key, s.item)
-            row.text:SetText(i .. ". " .. UI.MemberName(r.key) .. (owned and " · owned" or ""))
+            row.text:SetText(i .. ". " .. UI.MemberName(r.key) .. (owned and ", owned" or ""))
             row.text:SetTextColor(UI.ClassColor(r.key))
-            row.right:SetText((r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS")) .. " · " .. r.roll ..
-                ((r.count or 0) > 0 and (" · +" .. r.count) or ""))
+            row.right:SetText((r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS")) .. ", " .. r.roll ..
+                ((r.count or 0) > 0 and (", +" .. r.count) or ""))
             row.right:SetPoint("RIGHT", mine and -70 or -4, 0)
             row.button:SetShown(mine or false)
             row.button:SetText(i == 1 and "Award" or "Give")
@@ -632,7 +632,7 @@ refresh = function()
     page.header:SetPoint("TOPLEFT", 0, -fillSession())
     page.header:SetPoint("TOPRIGHT", -16, -(session:IsShown() and SESSION_HEIGHT + 6 or 0))
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
-    countText:SetText(#all .. " items · " .. ruleText(nil))
+    countText:SetText(#all .. " items, " .. ruleText(nil))
     emptyText:SetShown(#list == 0)
     emptyText:SetText(#all == 0 and "No loot recorded" or "No matches")
     filterButton:SetValue(filter)

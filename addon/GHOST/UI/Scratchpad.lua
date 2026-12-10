@@ -221,7 +221,7 @@ local function noteMenu(row, note)
     end
     if Pad():IsMine(note) or (ns.Ledger:IsOfficerKey(me()) and (note.share or note.team)) then
         items[#items + 1] = { "Delete", function()
-            UI:Confirm("Delete note", note.title .. " · gone for everyone", "Delete", function() Pad():Delete(note) end)
+            UI:Confirm("Delete note", note.title .. ", gone for everyone", "Delete", function() Pad():Delete(note) end)
         end }
     end
     UI:Menu(row, items)
@@ -281,7 +281,7 @@ local function fillList()
                     row:SetPoint("TOPLEFT", 0, -y)
                     y = y + ROW_HEIGHT
                     row.text:SetText((pins()[note.id] and "|cffffd100•|r " or "") .. note.title ..
-                        (note.owner ~= me() and (" |cff808080· " .. UI.MemberName(note.owner) .. "|r") or ""))
+                        (note.owner ~= me() and (" |cff808080" .. UI.MemberName(note.owner) .. "|r") or ""))
                     row.sel:SetShown(pick == note.id)
                     row:Show()
                 end
@@ -300,7 +300,7 @@ local function fillHeader()
     header.titleText:SetShown(n ~= nil and not own)
     if n then
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
-        header.titleText:SetText(n.title .. " · " .. UI.MemberName(n.owner))
+        header.titleText:SetText(n.title .. ", " .. UI.MemberName(n.owner))
     end
     local mayShare = own and ns.Ledger:Allowed("sharenotes")
     header.share:SetShown(mayShare)
@@ -646,7 +646,7 @@ local function build(container)
     tray.wipe = UI:Button(tray, "Erase all", 70, function()
         local n = current()
         if not n then return end
-        UI:Confirm("Erase all", n.title .. " · every stroke, label and marker", "Erase",
+        UI:Confirm("Erase all", n.title .. ", every stroke, label and marker", "Erase",
             function() Pad():EraseAll(n) end)
     end)
     tray.wipe:SetHeight(22)
@@ -664,7 +664,7 @@ local function build(container)
     local boardBg = board:CreateTexture(nil, "BACKGROUND")
     boardBg:SetAllPoints()
     boardBg:SetColorTexture(0.03, 0.03, 0.03, 0.9)
-    board.none = UI:Text(board, "GameFontDisable", "No note · New note to start")
+    board.none = UI:Text(board, "GameFontDisable", "No note, New note to start")
     board.none:SetPoint("CENTER")
     board:RegisterForClicks("LeftButtonUp")
     board:SetScript("OnMouseDown", onBoardDown)

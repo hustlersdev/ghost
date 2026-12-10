@@ -67,7 +67,7 @@ describe("SoftRes", function()
             lea.lockdown = false
             world:Advance(10)
             assert.is_true(said(lea, "still to pick: Ann, Pug"))
-            assert.is_true(said(lea, "locked · first pull"))
+            assert.is_true(said(lea, "locked, first pull"))
             assert.is_false(lea.ns.SoftRes:Pick({ 18814 }))
         end)
 
@@ -89,7 +89,7 @@ describe("SoftRes", function()
             assert.is_true(lea.ns.SoftRes:_check())
             assert.is_number(lea.ns.SoftRes.session.forfeit["Pug-Realm"])
             assert.are.same({}, lea.ns.SoftRes:Reservers(17076))
-            assert.is_true(said(lea, "Pug left the group · reserve forfeit"))
+            assert.is_true(said(lea, "Pug left the group, reserve forfeit"))
             members["Pug-Realm"] = {}
             assert.is_true(lea.ns.SoftRes:_check())
             assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(17076))

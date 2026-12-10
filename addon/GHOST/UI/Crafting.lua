@@ -150,7 +150,7 @@ local function requestDialog(preset)
             pick.text:SetTextColor(r, g, b)
             local names = {}
             for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = UI.MemberName(k) end
-            who:SetText(entry.prof .. " · " .. table.concat(names, ", "))
+            who:SetText(entry.prof .. ", " .. table.concat(names, ", "))
         end
         postButton:SetEnabled(entry ~= nil and mats ~= nil)
     end
@@ -343,7 +343,7 @@ local function fillRequests(byId)
         local col = STATUS_COLOR[c.status] or { 1, 1, 1 }
         f.lines.Status:SetText(STATUS[c.status] or c.status)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
-        f.lines["Asked by"]:SetText(UI.MemberName(c.by) .. " · " .. dateText(c.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(c.by) .. ", " .. dateText(c.at))
         if c.crafter then
             f.lines.Crafter:SetText(UI.MemberName(c.crafter))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
@@ -377,7 +377,7 @@ local function fillRequests(byId)
         return x[1] < y2[1]
     end)
     local lines = {}
-    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.MemberName(top[i][1]) .. " · " .. top[i][2] end
+    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.MemberName(top[i][1]) .. ", " .. top[i][2] end
     topText:SetText(#lines > 0 and table.concat(lines, "\n") or "No crafts confirmed yet")
 end
 
@@ -461,7 +461,7 @@ refresh = function()
     scroll:Fit(#shown * ROW_HEIGHT)
     scroll.none:SetShown(#shown == 0)
     scroll.none:SetText(#index == 0
-        and "No recipes shared yet · a crafter's recipes arrive once they open the profession" or "No matches")
+        and "No recipes shared yet, a crafter's recipes arrive once they open the profession" or "No matches")
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
     withoutText:SetText(#without > 0 and (#without .. " without GHOST") or "")
     withoutText.names = without

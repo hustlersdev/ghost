@@ -201,10 +201,10 @@ local function activityRows()
     if ns.Roster then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
-                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. " · left",
+                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. ", left",
                     key = m.key }
             elseif m.joinedAt and m.joinedAt >= since then
-                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. " · joined",
+                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. ", joined",
                     key = m.key }
             end
         end
@@ -222,11 +222,11 @@ local function activityRows()
             local killed = 0
             for _ in pairs(run.kills or {}) do killed = killed + 1 end
             local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
-            local bosses = killed == 0 and "" or raid and (" · " .. killed .. " of " .. #raid.bosses .. " bosses")
-                or (" · " .. killed .. (killed == 1 and " boss" or " bosses"))
+            local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
+                or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
             items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
                 what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
-                    (count > 0 and (" · " .. count .. " present") or " · held") .. bosses }
+                    (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
         end
     end
@@ -269,7 +269,7 @@ local function inviteDialog(url)
     box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     box:SetFocus()
     box:HighlightText()
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies · paste in a browser or Discord")
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies, paste in a browser or Discord")
     hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
     UI:ApplyFonts(dlg.body)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
@@ -484,7 +484,7 @@ local function build(container)
     page.coming = section(page.right, "Upcoming")
     scrollSection(page.coming, UPCOMING)
     page.activity = section(page.right, "Recent activity")
-    page.activity.bar.right:SetText("|cff999999Joins · loot · raids|r")
+    page.activity.bar.right:SetText("|cff999999Joins, loot, raids|r")
     page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
         if v ~= UI.Size("overview.coming") then
             UI.Size("overview.coming", v)
@@ -544,20 +544,20 @@ local function build(container)
 
     local ghost = box("GHOST", nil, "left")
     ghost.status:SetText("|cff9d9d9dGuild tools|r")
-    line(ghost, "No guild · guild pages wait", "GameFontHighlight")
-    for _, f in ipairs({ { "Calendar", "Raid nights · answers" }, { "Teams", "Rosters · roles · buffs" },
-        { "Loot", "Roll window · history · rules" }, { "Crafting", "Recipes · requests" },
-        { "Bank", "Guild bank · requests · log" }, { "Scratchpad", "Raid drawings · pinned notes" },
-        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll · party lobbies" } }) do
+    line(ghost, "No guild, guild pages wait", "GameFontHighlight")
+    for _, f in ipairs({ { "Calendar", "Raid nights, answers" }, { "Teams", "Rosters, roles, buffs" },
+        { "Loot", "Roll window, history, rules" }, { "Crafting", "Recipes, requests" },
+        { "Bank", "Guild bank, requests, log" }, { "Scratchpad", "Raid drawings, pinned notes" },
+        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll, party lobbies" } }) do
         ghost:AddRow(f[1], value(ghost, f[2]))
     end
-    line(ghost, "Once a guild runs GHOST · its members sync in game", "GameFontDisableSmall")
+    line(ghost, "Once a guild runs GHOST, its members sync in game", "GameFontDisableSmall")
 
     page.lfgBox = box("Looking for guild", ghost)
     page.guildsBox = box("Recruiting guilds", page.lfgBox)
     page.runBox = box("Guild run", nil, "right")
     page.gamesBox = box("Games", page.runBox)
-    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies · bets"))
+    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies, bets"))
     buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
         { "/dr", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 60 } })
 
@@ -604,7 +604,7 @@ local function build(container)
             run:AddRow("Rule", value(run, (UI.RULE_NAMES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")))
             run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
             run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))
-            line(run, "Rolls only · dropped on leaving the group", "GameFontDisableSmall")
+            line(run, "Rolls only, dropped on leaving the group", "GameFontDisableSmall")
         else
             line(run, "A guild's loot rolls show here in its runs")
         end

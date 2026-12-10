@@ -314,7 +314,7 @@ local function sharedMedia(kind, list)
     for i, v in ipairs(list) do out[i] = v end
     for _, name in ipairs(lsm:List(kind) or {}) do
         local path = lsm:Fetch(kind, name, true)
-        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. " · SharedMedia", path } end
+        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. ", SharedMedia", path } end
     end
     return out
 end
@@ -740,13 +740,20 @@ local function createFooter()
             light, status = "Green", "|cff40ff40Synced|r"
         end
         bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light)
-        footer.tip = newer and ("A guildmate runs " .. newer .. " · this copy " .. tostring(ns.version))
-            or (held and "Held during boss fights and chat lockdown · sent after")
+        footer.tip = newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version))
+            or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
             or "Up to date with the guild"
-        local L = ns.Ledger
-        version:SetText(status .. " · " .. (L and L._zoneName(L:State().tz) or "Server time") .. " · GHOST "
-            .. tostring(ns.version))
+        -- After the status: when GHOST last synced with the guild, in the guild's time, then whether this copy is
+        -- current. The footer is the one place short labels are joined with a dot.
+        local L, last = ns.Ledger, comm and comm.lastSync
+        local when = "Not synced yet"
+        if L and last then
+            local at = L:GuildTime(last + (L:Now() - GetServerTime()))
+            when = "Last sync " .. UI.Clock((at % L.DAY) / 60)
+        end
+        local upToDate = (newer or (comm and comm.updateNeeded)) and UI.Bad() .. "Outdated version|r" or "Up-to-date"
+        version:SetText(status .. " · " .. when .. " · " .. upToDate) -- guardrails-allow: spacer-dot by Parker: footer
     end
     local since = 0
     footer:EnableMouse(true)

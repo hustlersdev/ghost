@@ -256,11 +256,11 @@ function Roll:Start(link)
     self:_begin(d, ns:PlayerKey())
     ns.Comm:Send("ROLL_START", d, ch, nil, "ALERT")
     if rule == "dkp" then
-        say("GHOST bids · " .. link .. " · /ghost bid and an amount")
+        say("GHOST bids, " .. link .. ", /ghost bid and an amount")
     elseif d.res then
-        say("GHOST roll · " .. link .. " · reserved by " .. #d.res .. " · reservers /roll 100")
+        say("GHOST roll, " .. link .. ", reserved by " .. #d.res .. ", reservers /roll 100")
     else
-        say("GHOST roll · " .. link .. " · /roll 100 main spec · /roll 99 off spec")
+        say("GHOST roll, " .. link .. ", /roll 100 main spec, /roll 99 off spec")
     end
     return true
 end
@@ -287,7 +287,7 @@ function Roll:Award(key)
     ns.Comm:Send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
         cost = award.cost }, channel() or "RAID", nil, "ALERT")
     local name = ns.UI and ns.UI.MemberName and ns.UI.MemberName(award.to) or award.to
-    say(s.link .. " · won by " .. name .. (award.roll and (" · " .. award.roll) or ""))
+    say(s.link .. ", won by " .. name .. (award.roll and (", " .. award.roll) or ""))
     return true
 end
 
@@ -298,7 +298,7 @@ function Roll:Settle(how)
     if how ~= "de" and how ~= "bank" then return false end
     self:_settle({ how = how, n = #self:Ranked(), rolls = Roll._rollsText(self:Ranked()) })
     ns.Comm:Send("ROLL_AWARD", { id = s.id, how = how }, channel() or "RAID", nil, "ALERT")
-    say(s.link .. " · " .. (how == "de" and "disenchanted" or "to the guild bank"))
+    say(s.link .. ", " .. (how == "de" and "disenchanted" or "to the guild bank"))
     return true
 end
 
@@ -307,7 +307,7 @@ function Roll:Cancel()
     if not s then return false end
     if s.lm == ns:PlayerKey() and not s.award then
         ns.Comm:Send("ROLL_END", { id = s.id }, channel() or "RAID", nil, "ALERT")
-        say(s.link .. " · roll cancelled")
+        say(s.link .. ", roll cancelled")
     end
     self.session = nil
     ns:Fire("ROLL_CHANGED", nil)
@@ -339,7 +339,7 @@ function Roll:Bid(amount)
     if not s or s.award or s.rule ~= "dkp" then return false end
     local me = ns:PlayerKey()
     if not self:_onBid(me, amount) then
-        ns:Print("Bid not taken · higher than the last, within " .. tostring(ns.Ledger:DKP()[me] or 0) .. " points")
+        ns:Print("Bid not taken, higher than the last, within " .. tostring(ns.Ledger:DKP()[me] or 0) .. " points")
         return false
     end
     ns.Comm:Send("ROLL_BID", { id = s.id, bid = tonumber(amount) }, channel() or "RAID", nil, "ALERT")

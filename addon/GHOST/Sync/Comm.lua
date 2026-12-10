@@ -176,6 +176,7 @@ local function transmit(item)
             return
         end
         if ns.debug and refused then ns:Print("Refused by the game", item.envelope.t, item.channel) end
+        if not refused and item.channel == "GUILD" then Comm.lastSync = GetServerTime() end
         if item.onSent then item.onSent(not refused) end
     end
     Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
@@ -310,7 +311,7 @@ function Comm:Receive(text, channel, sender)
     if Comm.CompareVersions(ns.version, envelope.av) < 0
         and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0 then
         Comm.newestVersion = envelope.av
-        ns:Print("GHOST " .. envelope.av .. " is out · this copy is " .. tostring(ns.version) .. " · update")
+        ns:Print("GHOST " .. envelope.av .. " is out, this copy is " .. tostring(ns.version) .. ", update")
         ns:Fire("NEWER_VERSION", envelope.av, sender)
     end
 
@@ -330,7 +331,11 @@ function Comm:Receive(text, channel, sender)
 
     -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there,
     -- and from a group or a whisper only what a player outside the guild may send.
-    if channel == "GUILD" then Comm.heardInGuild[sender] = true end
+    if channel == "GUILD" then
+        Comm.heardInGuild[sender] = true
+        -- The footer shows when the guild was last heard from or written to.
+        Comm.lastSync = GetServerTime()
+    end
     if not self:Allowed(envelope.t, channel, sender) then return end
 
     if ns.debug then ns:Print("In", envelope.t, channel, sender) end

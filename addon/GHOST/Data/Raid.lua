@@ -119,9 +119,9 @@ function Raid:InviteGoing(ev)
     end
     if #offline > 0 then
         table.sort(offline)
-        ns:Print("Going but offline · " .. table.concat(offline, ", "))
+        ns:Print("Going but offline, " .. table.concat(offline, ", "))
     end
-    ns:Print("Invited " .. math.min(#online, room) .. (#pendingInvites > 0 and (" · " .. #pendingInvites ..
+    ns:Print("Invited " .. math.min(#online, room) .. (#pendingInvites > 0 and (", " .. #pendingInvites ..
         " more once the raid forms") or ""))
     self.leader = team and team.leader or (ev.by ~= ns:PlayerKey() and ev.by or nil)
 end
@@ -175,7 +175,7 @@ local function checkCombatLog()
     if wanted and not LoggingCombat() then
         LoggingCombat(true)
         loggingByUs = true
-        ns:Print("Combat log on · Warcraft Logs")
+        ns:Print("Combat log on, Warcraft Logs")
     elseif not (inside and kind == "raid") and loggingByUs then
         LoggingCombat(false)
         loggingByUs = false

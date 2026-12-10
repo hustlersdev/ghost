@@ -298,7 +298,7 @@ describe("UI", function()
         local solo = helpers.client({ name = "Solo", noGuild = true, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         solo.ns.db.guildsSeen = { Hostiles = { at = solo.ns.Ledger:Now(), from = "Off-Realm",
-            d = { open = true, nights = "Tue · Thu 8pm" } } }
+            d = { open = true, nights = "Tue, Thu 8pm" } } }
         solo.ns.UI:Toggle("overview")
         world:Advance(1)
         solo.ns.UI:ListingDialog()

@@ -141,7 +141,7 @@ function SoftRes:Open(max)
     self.session = { id = id, host = me(), max = max, locked = false, picks = {}, forfeit = {}, log = {} }
     broadcast()
     if ns.Comm then
-        ns.Comm:Say("GHOST soft reserve open · " .. max .. " each · /ghost sr and shift-click items", channel())
+        ns.Comm:Say("GHOST soft reserve open, " .. max .. " each, /ghost sr and shift-click items", channel())
     end
     return true
 end
@@ -172,11 +172,11 @@ function SoftRes:Remind()
     if not s or s.host ~= me() or s.locked then return false end
     local missing = self:Missing()
     if #missing == 0 then
-        say("GHOST soft reserve · every player has picked")
+        say("GHOST soft reserve, every player has picked")
     else
         local names = {}
         for i, key in ipairs(missing) do names[i] = short(key) end
-        say("GHOST soft reserve · still to pick: " .. table.concat(names, ", ") .. " · /ghost sr")
+        say("GHOST soft reserve, still to pick: " .. table.concat(names, ", ") .. ", /ghost sr")
     end
     return true
 end
@@ -192,7 +192,7 @@ function SoftRes:Lock(on, why)
         for key in pairs(s.picks) do
             if not s.forfeit[key] then count = count + 1 end
         end
-        say("GHOST soft reserve locked" .. (why and (" · " .. why) or "") .. " · " .. count .. " reserving · "
+        say("GHOST soft reserve locked" .. (why and (", " .. why) or "") .. ", " .. count .. " reserving, "
             .. #self:Missing() .. " without")
         self:_note("locked")
     else
@@ -215,7 +215,7 @@ function SoftRes:Set(key, ids)
     local what = #ids > 0 and table.concat(names, ", ") or "nothing"
     s.picks[key] = #ids > 0 and ids or nil
     s.forfeit[key] = nil
-    say("GHOST soft reserve · " .. short(me()) .. " changed " .. short(key) .. " to " .. what)
+    say("GHOST soft reserve, " .. short(me()) .. " changed " .. short(key) .. " to " .. what)
     self:_note(short(key) .. " set to " .. SoftRes._join(ids))
     broadcast()
     return true
@@ -230,13 +230,13 @@ function SoftRes:_check()
     for key in pairs(s.picks) do
         if not group[key] and not s.forfeit[key] then
             s.forfeit[key] = now()
-            say("GHOST soft reserve · " .. short(key) .. " left the group · reserve forfeit")
-            self:_note(short(key) .. " left · forfeit")
+            say("GHOST soft reserve, " .. short(key) .. " left the group, reserve forfeit")
+            self:_note(short(key) .. " left, forfeit")
             changed = true
         elseif group[key] and s.forfeit[key] then
             s.forfeit[key] = nil
-            say("GHOST soft reserve · " .. short(key) .. " is back · forfeit cleared")
-            self:_note(short(key) .. " back · forfeit cleared")
+            say("GHOST soft reserve, " .. short(key) .. " is back, forfeit cleared")
+            self:_note(short(key) .. " back, forfeit cleared")
             changed = true
         end
     end
@@ -275,7 +275,7 @@ function SoftRes:Pick(ids)
         return false
     end
     if #ids > s.max then
-        ns:Print("Soft reserve · " .. s.max .. " each")
+        ns:Print("Soft reserve, " .. s.max .. " each")
         return false
     end
     if s.host == me() then return self:_take(me(), ids) end
@@ -338,20 +338,20 @@ function SoftRes:List()
         ns:Print("No soft reserve open in this group")
         return false
     end
-    ns:Print("Soft reserve · " .. s.max .. " each" .. (s.locked and " · locked" or " · open"))
+    ns:Print("Soft reserve, " .. s.max .. " each" .. (s.locked and ", locked" or ", open"))
     local keys = {}
     for key in pairs(s.picks) do keys[#keys + 1] = key end
     table.sort(keys)
     for _, key in ipairs(keys) do
         local names = {}
         for i, id in ipairs(s.picks[key]) do names[i] = itemText(id) end
-        local line = short(key) .. " · " .. table.concat(names, ", ")
-        if s.forfeit[key] then line = line .. " · forfeit " .. date("%H:%M", s.forfeit[key]) end
+        local line = short(key) .. ", " .. table.concat(names, ", ")
+        if s.forfeit[key] then line = line .. ", forfeit " .. date("%H:%M", s.forfeit[key]) end
         ns:Print(line)
     end
     for _, entry in ipairs(s.log or {}) do
         local at, who, what = entry:match("^(%d+)|([^|]*)|(.*)$")
-        if at then ns:Print(date("%H:%M", tonumber(at)) .. " · " .. who .. " · " .. what) end
+        if at then ns:Print(date("%H:%M", tonumber(at)) .. ", " .. who .. ", " .. what) end
     end
     return true
 end
@@ -371,12 +371,12 @@ function SoftRes:Slash(rest)
         local who = arg:match("^(%S+)")
         local s = self.session
         if not who or not s or s.host ~= me() then
-            ns:Print("/ghost sr set Name · for the leader or loot master")
+            ns:Print("/ghost sr set Name, for the leader or loot master")
             return false
         end
         local key = ns:NameKey(who)
         if ns.UI and ns.UI.ReserveDialog then
-            ns.UI.ReserveDialog("Soft reserve · " .. short(key), s.max, s.picks[key] or {},
+            ns.UI.ReserveDialog("Soft reserve, " .. short(key), s.max, s.picks[key] or {},
                 function(list) return self:Set(key, list) end, SoftRes.CurrentRaid())
         end
         return true
@@ -386,7 +386,7 @@ function SoftRes:Slash(rest)
     if #ids > 0 then return self:Pick(ids) end
     local s = self.session
     if not s then
-        ns:Print("No soft reserve open · the leader starts one with /ghost sr open")
+        ns:Print("No soft reserve open, the leader starts one with /ghost sr open")
         return false
     end
     if ns.UI and ns.UI.ReserveDialog then

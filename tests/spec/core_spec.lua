@@ -251,10 +251,10 @@ describe("Core", function()
     end)
 
     describe("printing and the slash command", function()
-        it("prints in gold with parts joined by a middle dot", function()
+        it("prints in gold with parts joined by commas", function()
             local c = helpers.coreClient()
             c.ns:Print("a", 2)
-            assert.are.equal("|cffd4a017GHOST|r a · 2", c.printed[#c.printed])
+            assert.are.equal("|cffd4a017GHOST|r a, 2", c.printed[#c.printed])
         end)
 
         it("answers /ghost version", function()

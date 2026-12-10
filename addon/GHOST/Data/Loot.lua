@@ -173,7 +173,7 @@ function Loot:Settle(index, to, award)
     if not it then return false end
     -- The item leaves the list only once the ledger took it, so a refused write never loses it.
     if not self:_write(it, to or ns:PlayerKey(), award or {}) then
-        ns:Print("Not recorded · " .. (it.link or ("item " .. it.item)))
+        ns:Print("Not recorded, " .. (it.link or ("item " .. it.item)))
         return false
     end
     table.remove(list, index)
@@ -225,7 +225,7 @@ function Loot:Recent(since)
             or (item.how == "de" and "disenchanted") or nil
         local team = item.team and ns.Ledger:State().teams[item.team]
         out[#out + 1] = { at = item.at, kind = "Loot", team = team and team.name,
-            what = itemText .. " · " .. who .. (how and (" · " .. how) or "") }
+            what = itemText .. ", " .. who .. (how and (", " .. how) or "") }
     end
     return out
 end

@@ -85,7 +85,7 @@ local function requestDialog(firstId)
     local function bankChoices()
         local out = {}
         for id, n in pairs(ns.Bank:Contents().items or {}) do
-            out[#out + 1] = { id, (itemInfo(id)) .. " · " .. n }
+            out[#out + 1] = { id, (itemInfo(id)) .. ", " .. n }
         end
         table.sort(out, function(x, y) return x[2] < y[2] end)
         return out
@@ -242,7 +242,7 @@ local function fillContents(bank)
         r:Show()
     end
     return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or bank.at and "The guild bank is empty"
-        or "Nothing shared yet · open the guild bank") or nil
+        or "Nothing shared yet, open the guild bank") or nil
 end
 
 local function fillLog(bank)
@@ -261,7 +261,7 @@ local function fillLog(bank)
         r.itemId = l.id
         r.request:Hide()
         r.c:SetTextColor(1, 1, 1)
-        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (" · " .. l.who) or "") .. "|r")
+        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (", " .. l.who) or "") .. "|r")
         if l.id then
             local name, cr, cg, cb, icon = itemInfo(l.id)
             r.icon:SetTexture(icon)
@@ -365,7 +365,7 @@ local function fillRequests()
         local col = STATUS_COLOR[r.status] or { 1, 1, 1 }
         f.lines.Status:SetText(STATUS[r.status] or r.status)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
-        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. " · " .. dateText(r.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
@@ -429,12 +429,12 @@ refresh = function()
     goldText:SetText(bank.gold and money(bank.gold) or "")
     local st = Ledger():State()
     if bank.at then
-        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank · " .. UI.MemberName(bank.by))) ..
-            " · updated " .. dateText(bank.at))
+        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank, " .. UI.MemberName(bank.by))) ..
+            ", updated " .. dateText(bank.at))
     elseif ns.Bank.HasVault() then
         source:SetText("Open the guild bank to share it")
     elseif st.bankChar then
-        source:SetText("Bank · " .. UI.MemberName(st.bankChar) .. " · not shared yet")
+        source:SetText("Bank, " .. UI.MemberName(st.bankChar) .. ", not shared yet")
     else
         source:SetText("No bank character named")
     end
@@ -516,7 +516,7 @@ UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
 -- On a client without the game's guild bank, officers name a bank character in the Guild settings.
 if ns.Bank.HasVault() then return end
 UI:AddSetting("guild", "Bank", { kind = "choice", label = "Bank character",
-    tip = "Its bags · bank and gold fill the Bank page",
+    tip = "Its bags, bank and gold fill the Bank page",
     choices = function()
         local out = { { false, "None" } }
         local members = ns.Roster and ns.Roster:GetMembers() or {}
