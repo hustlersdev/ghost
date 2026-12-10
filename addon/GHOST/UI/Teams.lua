@@ -185,10 +185,11 @@ local EFFECTS = {
     { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Fire and frost damage taken",
         class = "WARLOCK" },
     { kind = "debuff", spell = 17862, name = "Curse of Shadow", what = "Shadow damage taken", class = "WARLOCK" },
+    -- The client draws no icon for these two judgement debuffs by their spell ids, so they name their icons.
     { kind = "debuff", spell = 20186, name = "Judgement of Wisdom", what = "Mana back to attackers",
-        class = "PALADIN" },
+        class = "PALADIN", icon = "Spell_Holy_RighteousnessAura" },
     { kind = "debuff", spell = 21183, name = "Judgement of the Crusader", what = "Holy damage taken",
-        class = "PALADIN" },
+        class = "PALADIN", icon = "Spell_Holy_HolySmite" },
 }
 UI.RAID_EFFECTS = EFFECTS
 
@@ -1038,7 +1039,8 @@ local function fillClasses(team)
         local b = item.buff
         local tip = b.what .. (item.key and ("|n" .. UI.MemberName(item.key)) or "|nNobody on the team")
         if b.talent then tip = tip .. "|n|cff999999Needs a talent|r" end
-        table.insert(groups[b.kind], { icon = spellIcon(b.spell), grey = not item.key, title = b.name, tip = tip })
+        local icon = b.icon and ("Interface\\Icons\\" .. b.icon) or spellIcon(b.spell)
+        table.insert(groups[b.kind], { icon = icon, grey = not item.key, title = b.name, tip = tip })
     end
     local counts = {}
     local n = 0
@@ -1316,6 +1318,7 @@ local function fillDetail(state)
     detail.lower:SetPoint("RIGHT", detail.main, "RIGHT")
     -- Folded, the strip is as tall as its bars, with requests and the log stacked one under the other.
     local stackedBars = (leads and readsLog) and 2 or 1
+    detail.classes:SetShown(not detail.classesBar:IsFolded())
     detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -8)
     if not lowerOpen then
         detail.lower:SetHeight(stackedBars * 22 + (stackedBars - 1) * 4)
@@ -1647,7 +1650,8 @@ local function build(container)
     detail.noNights:SetPoint("TOPLEFT", 8, -3)
 
     -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
-    detail.classesBar = UI:SectionBar(detail, "Classes")
+    -- The raid buffs and debuffs fold like the page's other sections. Parker, 2026-12-10.
+    detail.classesBar = UI:SectionBar(detail, "Classes", "teams.classes", relayout)
     detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
     detail.classesBar:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.classesLabel = detail.classesBar.title
