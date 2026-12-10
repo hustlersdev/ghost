@@ -634,6 +634,11 @@ local function build(container)
     UI.Accent(title)
     local seg = addTabs(P, container.toolbar)
     seg:SetPoint("LEFT", title, "RIGHT", 14, 0)
+    -- A pair of the game's own loot-roll dice sits at the top right, for flair.
+    local dice = container.toolbar:CreateTexture(nil, "ARTWORK")
+    dice:SetSize(28, 28)
+    dice:SetPoint("RIGHT", -10, 0)
+    dice:SetTexture("Interface\\Buttons\\UI-GroupLoot-Dice-Up")
     container:HookScript("OnShow", function() P:Refresh() end)
     P:Refresh()
 end
