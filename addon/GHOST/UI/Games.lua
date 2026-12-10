@@ -656,6 +656,23 @@ local function build(container)
     dice:SetSize(28, 28)
     dice:SetPoint("RIGHT", -10, 0)
     dice:SetTexture("Interface\\Buttons\\UI-GroupLoot-Dice-Up")
+    -- Pop out moves the game to its own small window and closes the Guild Hub, so a game can be played with the
+    -- big window shut. Parker, 2026-12-10.
+    local pop = UI:FlatButton(container.toolbar, "Pop out", 80, function()
+        local hub = _G.GHOSTMainFrame
+        if hub then hub:Hide() end
+        UI:ToggleDeathroll(true)
+    end)
+    UI.FitButton(pop)
+    pop:SetPoint("RIGHT", dice, "LEFT", -8, 0)
+    pop:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Pop out", 1, 1, 1)
+        GameTooltip:AddLine("Deathroll in a small window of its own, also /dr or a key binding", 0.85, 0.85, 0.85,
+            true)
+        GameTooltip:Show()
+    end)
+    pop:SetScript("OnLeave", GameTooltip_Hide)
     container:HookScript("OnShow", function() P:Refresh() end)
     P:Refresh()
 end
@@ -663,7 +680,8 @@ end
 UI:RegisterPage({ key = "games", label = "Games", order = 100, outsideGuild = true, build = build })
 
 local window
-function UI:ToggleDeathroll()
+-- show true opens the window whatever its state; nil toggles it.
+function UI:ToggleDeathroll(show)
     if not window then
         window = CreateFrame("Frame", "GHOSTDeathrollFrame", UIParent, "BasicFrameTemplateWithInset")
         window:SetSize(640, 420)
@@ -675,8 +693,19 @@ function UI:ToggleDeathroll()
         if window.SetResizeBounds then window:SetResizeBounds(560, 360, 1000, 800) end
         window:RegisterForDrag("LeftButton")
         window:SetScript("OnDragStart", window.StartMoving)
-        window:SetScript("OnDragStop", window.StopMovingOrSizing)
-        window:SetPoint("CENTER", 0, 80)
+        window:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            -- The window opens where it was left.
+            local point, _, rel, x, y = self:GetPoint()
+            ns.char = ns.char or {}
+            ns.char.drPlace = { point, rel, x, y }
+        end)
+        local place = ns.char and ns.char.drPlace
+        if place then
+            window:SetPoint(place[1], UIParent, place[2], place[3], place[4])
+        else
+            window:SetPoint("CENTER", 0, 80)
+        end
         local title = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         title:SetPoint("TOP", 0, -5)
         title:SetText("Deathroll")
@@ -707,8 +736,17 @@ function UI:ToggleDeathroll()
         end)
         grip:SetScript("OnDoubleClick", function()
             window:SetSize(640, 420)
-            if ns.char then ns.char.drSize = nil end
+            window:ClearAllPoints()
+            window:SetPoint("CENTER", 0, 80)
+            if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
+        -- Back to the Guild Hub's Games page, closing the small window.
+        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+            window:Hide()
+            UI:ShowPage("games")
+        end)
+        UI.FitButton(hub)
+        hub:SetPoint("RIGHT", 0, 0)
         local size = ns.char and ns.char.drSize
         if size then window:SetSize(size[1], size[2]) end
         window:SetScript("OnShow", function() P:Refresh() end)
@@ -716,8 +754,10 @@ function UI:ToggleDeathroll()
         tinsert(UISpecialFrames, "GHOSTDeathrollFrame")
         window:Hide()
     end
-    window:SetShown(not window:IsShown())
+    window:SetShown(show or not window:IsShown())
 end
+
+function GHOST_ToggleDeathroll() UI:ToggleDeathroll() end
 
 local owner = {}
 ns.RegisterCallback(owner, "DEATHROLL_CHANGED", refreshAll)

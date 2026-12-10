@@ -378,8 +378,14 @@ local function onBoardDown(_, button)
         Pad():Mark(note, sticker, x, y)
         sticker = nil
     elseif tool == "text" then
-        Pad():AddLabel(note, x, y, tray.text:GetText(), size, color)
+        local text = strtrim(tray.text:GetText() or "")
+        if text == "" then
+            tray.text:SetFocus()
+            return
+        end
+        Pad():AddLabel(note, x, y, text, size, color)
         tray.text:SetText("")
+        tray.text:ClearFocus()
     elseif tool == "erase" then
         drawing = { erase = true }
         Pad():Erase(note, x, y, 25)
@@ -581,6 +587,8 @@ local function build(container)
         local b = trayButton(tray, t[2], 54, function()
             tool, sticker = t[1], nil
             refresh()
+            -- Picking Text puts the cursor straight in its box.
+            if tool == "text" and tray.text:IsShown() then tray.text:SetFocus() end
         end)
         b.value = t[1]
         if last then b:SetPoint("LEFT", last, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", 4, -3) end
@@ -607,9 +615,13 @@ local function build(container)
         last = b
         tray.colors[i] = b
     end
-    tray.text = UI:EditBox(tray, nil, 110)
+    -- The text box is wide enough to read what is typed, says what it is for while empty, and Enter keeps the
+    -- text ready to place. Parker, 2026-12-10.
+    tray.text = UI:EditBox(tray, nil, 200)
     tray.text:SetMaxLetters(80)
-    tray.text:SetPoint("LEFT", last, "RIGHT", 10, 0)
+    tray.text:SetPoint("LEFT", last, "RIGHT", 12, 0)
+    tray.text:SetTextInsets(4, 4, 0, 0)
+    UI.Hint(tray.text, "Type, then click the board")
     tray.size = UI:Dropdown(tray, 80, function()
         local out = {}
         for i, name in ipairs(SIZE_NAMES) do out[i] = { i, name } end
@@ -709,5 +721,6 @@ end)
 BINDING_HEADER_GHOST = "GHOST"
 BINDING_NAME_GHOST_SCRATCHPAD = "Open Scratchpad"
 BINDING_NAME_GHOST_PINNED = "Pinned notes and widgets"
+BINDING_NAME_GHOST_DEATHROLL = "Deathroll window"
 function GHOST_ToggleScratchpad() UI:Toggle("scratchpad") end
 function GHOST_TogglePinned() UI:ToggleFloaters() end

@@ -63,7 +63,8 @@ local wow_read_globals = {
 files["addon/GHOST/"] = {
     -- The addon defines its saved variables, its slash command and the GHOST global that /run and the tests use.
     globals = { "GHOSTDB", "GHOSTCharDB", "GHOST_INBOX", "GHOST", "SLASH_GHOST1", "SLASH_GHOSTDR1", "SLASH_GHOSTDR2", "SlashCmdList", "BINDING_HEADER_GHOST",
-        "BINDING_NAME_GHOST_SCRATCHPAD", "BINDING_NAME_GHOST_PINNED", "GHOST_ToggleScratchpad", "GHOST_TogglePinned" },
+        "BINDING_NAME_GHOST_SCRATCHPAD", "BINDING_NAME_GHOST_PINNED", "GHOST_ToggleScratchpad", "GHOST_TogglePinned",
+        "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll" },
     read_globals = wow_read_globals,
 }
 

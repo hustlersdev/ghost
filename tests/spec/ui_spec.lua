@@ -405,6 +405,28 @@ describe("UI", function()
         assert.are.same({}, ann.errors)
     end)
 
+    it("pops the deathroll out to its own window and closes the Guild Hub", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        ann.ns.char.setup = "done"
+        ann.ns.UI:Toggle("games")
+        world:Advance(1)
+        local pop
+        for _, f in ipairs(ann.frames) do
+            if f.GetText and f:GetText() == "Pop out" and f.scripts and f.scripts.OnClick then pop = f end
+        end
+        pop.scripts.OnClick(pop, "LeftButton")
+        local hub, dr
+        for _, f in ipairs(ann.frames) do
+            if f.name == "GHOSTMainFrame" then hub = f end
+            if f.name == "GHOSTDeathrollFrame" then dr = f end
+        end
+        assert.is_false(hub:IsShown())
+        assert.is_true(dr:IsShown())
+        assert.are.same({}, ann.errors)
+    end)
+
     it("applies the look choices and sends the Discord name with the report", function()
         local world = helpers.world()
         local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)

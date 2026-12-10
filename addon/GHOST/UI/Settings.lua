@@ -425,7 +425,19 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
 -- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post.
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id",
     tip = "For mentions in posts, Discord Developer Mode, Copy User ID", make = function()
-        local box = UI:EditBox(nil, nil, 150)
+        -- The box carries an info icon with the steps to find the id. Parker, 2026-12-10.
+        local holder = CreateFrame("Frame")
+        holder:SetSize(176, 22)
+        local box = UI:EditBox(holder, nil, 150)
+        box:SetPoint("RIGHT")
+        local info = UI:InfoIcon(holder, "Finding the Discord user id", {
+            "1. In Discord, open User Settings, then Advanced.",
+            "2. Turn on Developer Mode.",
+            "3. Right-click the account's own name and pick Copy User ID.",
+            "4. Paste the number here: 17 to 20 digits.",
+            "|cff999999Lets the guild's Discord posts mention this player.|r",
+        })
+        info:SetPoint("RIGHT", box, "LEFT", -6, 0)
         box:SetMaxLetters(20)
         box:SetNumeric(true)
         box:SetText(ns.db and ns.db.discordId or "")
@@ -445,7 +457,7 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id
             self:ClearFocus()
         end)
         box:SetScript("OnEditFocusLost", save)
-        return box
+        return holder
     end })
 UI:AddSetting("profile", "Discord", { kind = "text", label = "Link", tip = "/link in Discord gives a code",
     value = "/ghost link CODE" })

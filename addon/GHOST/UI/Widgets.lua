@@ -115,6 +115,25 @@ function UI:EditBox(parent, label, width, numeric)
     return box
 end
 
+-- Hint writes greyed text inside an empty box, gone while the box has focus or text, so a box says what it is for.
+function UI.Hint(box, text)
+    local hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    hint:SetPoint("LEFT", 2, 0)
+    hint:SetPoint("RIGHT", -2, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetWordWrap(false)
+    hint:SetText(text)
+    local function update()
+        hint:SetShown((box:GetText() or "") == "" and not box:HasFocus())
+    end
+    box:HookScript("OnTextChanged", update)
+    box:HookScript("OnEditFocusGained", update)
+    box:HookScript("OnEditFocusLost", update)
+    update()
+    box.hint = hint
+    return hint
+end
+
 function UI:Text(parent, template, text)
     local fs = parent:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
     fs:SetJustifyH("LEFT")
@@ -356,6 +375,24 @@ end
 UI.ICON_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
 UI.ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 UI.ICON_WAIT = "Interface\\RaidFrame\\ReadyCheck-Waiting"
+
+-- InfoIcon is a small "i" beside a field that explains it on mouseover: a title, then the steps, one per line.
+-- Parker, 2026-12-10.
+UI.ICON_INFO = "Interface\\FriendsFrame\\InformationIcon"
+function UI:InfoIcon(parent, title, lines)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(16, 16)
+    b:SetNormalTexture(UI.ICON_INFO)
+    b:SetHighlightTexture(UI.ICON_INFO, "ADD")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(title, 1, 1, 1)
+        for _, line in ipairs(lines) do GameTooltip:AddLine(line, 0.85, 0.85, 0.85, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
 
 function UI:IconButton(parent, texture, size, tip, onClick)
     local b = CreateFrame("Button", nil, parent)
