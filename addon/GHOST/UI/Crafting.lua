@@ -4,6 +4,7 @@
 -- table, the Craft requests column holds the guild's requests as cards, with the top crafters under them.
 
 local ADDON, ns = ...
+local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local GetItemInfo = ns.GetItemInfo
 local GetItemIcon = ns.GetItemIcon
 local GetItemQualityColor = ns.GetItemQualityColor

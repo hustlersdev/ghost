@@ -3,6 +3,8 @@
 -- player tooltip, and clicking one opens the member in a drawer.
 
 local ADDON, ns = ...
+local GuildUninvite = ns.GuildUninvite
+local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
 
@@ -566,7 +568,7 @@ openGameMenu = function(row)
     end
     UI:Menu(row, {
         { name, nil, title = true },
-        { "Whisper", function() ChatFrame_SendTell(name) end },
+        { "Whisper", function() if ChatFrame_SendTell then ChatFrame_SendTell(name) end end },
         { "Invite", function()
             if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
         end },

@@ -7,6 +7,9 @@
 -- first, so its box is kept and does nothing beyond saving the choice.
 
 local ADDON, ns = ...
+local SendChatMessage = ns.SendChatMessage
+local GuildInvite = ns.GuildInvite
+local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
 
 local function Ledger() return ns.Ledger end

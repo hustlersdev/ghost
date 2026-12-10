@@ -140,6 +140,7 @@ function UI:Menu(owner, items)
         end)
         return
     end
+    if not UIDropDownMenu_Initialize then return end
     if not legacyMenu then
         legacyMenu = CreateFrame("Frame", "GHOSTMenu", UIParent, "UIDropDownMenuTemplate")
     end

@@ -8,6 +8,7 @@
 -- item, the rule, the +1 counts, a pass and the award. A roll is held in memory only and never saved.
 
 local ADDON, ns = ...
+local SendChatMessage = ns.SendChatMessage
 
 local Roll = ns:NewModule("Roll")
 

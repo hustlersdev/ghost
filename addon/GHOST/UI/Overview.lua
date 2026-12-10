@@ -3,6 +3,9 @@
 -- the guild's recent activity. Each section scrolls on its own, so the page itself never does.
 
 local ADDON, ns = ...
+local GuildSetMOTD = ns.GuildSetMOTD
+local CanEditMOTD = ns.CanEditMOTD
+local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
 
 local LINE_HEIGHT = 28

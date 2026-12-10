@@ -5,6 +5,7 @@
 -- toolbar.
 
 local ADDON, ns = ...
+local SetLootMethod = ns.SetLootMethod
 local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
 local Ledger

@@ -3,6 +3,7 @@
 -- first time they are shown, and the window itself is built the first time it opens.
 
 local ADDON, ns = ...
+local SetPortraitToTexture = ns.SetPortraitToTexture
 
 local UI = ns:NewModule("UI")
 
@@ -822,8 +823,10 @@ function UI:Build()
 
     if frame.SetPortraitToAsset then
         frame:SetPortraitToAsset(ICON)
-    elseif frame.portrait then
+    elseif frame.portrait and SetPortraitToTexture then
         SetPortraitToTexture(frame.portrait, ICON)
+    elseif frame.portrait then
+        frame.portrait:SetTexture(ICON)
     end
 
     showEmblem()

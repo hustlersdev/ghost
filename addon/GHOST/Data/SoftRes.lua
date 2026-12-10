@@ -17,6 +17,7 @@
 -- clears.
 
 local ADDON, ns = ...
+local SendChatMessage = ns.SendChatMessage
 local GetItemInfo = ns.GetItemInfo
 
 local SoftRes = ns:NewModule("SoftRes")

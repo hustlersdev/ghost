@@ -12,6 +12,7 @@
 -- one level of the buy-in.
 
 local ADDON, ns = ...
+local SendChatMessage = ns.SendChatMessage
 
 local DR = ns:NewModule("Deathroll")
 

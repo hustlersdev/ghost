@@ -20,6 +20,20 @@ ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
 ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
 ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
 
+-- The same for chat, party and guild calls a newer client keeps only under C_ChatInfo, C_PartyInfo, C_GuildInfo
+-- or ChatFrameUtil. Each is nil only when the client has neither, and every caller checks for that.
+local C_ChatInfo, C_PartyInfo, C_GuildInfo = _G.C_ChatInfo or {}, _G.C_PartyInfo or {}, _G.C_GuildInfo or {}
+local ChatFrameUtil = _G.ChatFrameUtil or {}
+ns.SendChatMessage = _G.SendChatMessage or C_ChatInfo.SendChatMessage
+ns.SetLootMethod = _G.SetLootMethod or C_PartyInfo.SetLootMethod
+ns.PromoteToLeader = _G.PromoteToLeader or C_PartyInfo.PromoteToLeader
+ns.GuildInvite = _G.GuildInvite or C_GuildInfo.Invite
+ns.GuildUninvite = _G.GuildUninvite or C_GuildInfo.Uninvite
+ns.GuildSetMOTD = _G.GuildSetMOTD or C_GuildInfo.SetMOTD
+ns.CanEditMOTD = _G.CanEditMOTD or C_GuildInfo.CanEditMOTD
+ns.ChatFrame_SendTell = _G.ChatFrame_SendTell or ChatFrameUtil.SendTell
+ns.SetPortraitToTexture = _G.SetPortraitToTexture
+
 local GOLD = "|cffd4a017"
 
 function ns:Print(...)
