@@ -8,7 +8,6 @@
 -- item, the rule, the +1 counts, a pass and the award. A roll is held in memory only and never saved.
 
 local ADDON, ns = ...
-local SendChatMessage = ns.SendChatMessage
 
 local Roll = ns:NewModule("Roll")
 
@@ -214,8 +213,8 @@ end
 
 local function say(text)
     local ch = channel()
-    if not ch or not SendChatMessage then return end
-    SendChatMessage(text, ch)
+    if not ch then return end
+    ns.Comm:Say(text, ch)
 end
 
 -- Start opens a roll for an item and tells the group. The rule and the +1 counts come from the night being run.

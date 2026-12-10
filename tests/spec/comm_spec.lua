@@ -76,6 +76,18 @@ describe("Comm", function()
             assert.is_false(Comm:Send("PING", {}, Secret.new()))
         end)
 
+        it("holds a chat line through a fight and says it once the lock lifts", function()
+            local c, world = helpers.client({ name = "Ann", group = 1 })
+            world:Advance(40)
+            c:StartEncounter()
+            assert.is_true(c.ns.Comm:Say("GHOST roll", "RAID"))
+            assert.are.equal(0, #c.chat)
+            c:EndEncounter(true)
+            c.lockdown = false
+            world:Advance(10)
+            assert.are.equal("GHOST roll", c.chat[#c.chat].text)
+        end)
+
         it("keeps guild data off group channels and out of whispers to players outside the guild", function()
             local c, world = helpers.client({ name = "Ann" })
             world:Advance(40)

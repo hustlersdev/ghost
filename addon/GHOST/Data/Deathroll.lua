@@ -12,7 +12,6 @@
 -- one level of the buy-in.
 
 local ADDON, ns = ...
-local SendChatMessage = ns.SendChatMessage
 
 local DR = ns:NewModule("Deathroll")
 
@@ -33,7 +32,7 @@ end
 
 local function say(text, channel)
     channel = channel or groupChannel()
-    if channel and SendChatMessage then SendChatMessage(text, channel) end
+    if channel then ns.Comm:Say(text, channel) end
 end
 
 local function gold(copper)

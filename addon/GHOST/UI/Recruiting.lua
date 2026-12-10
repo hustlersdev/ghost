@@ -7,7 +7,6 @@
 -- first, so its box is kept and does nothing beyond saving the choice.
 
 local ADDON, ns = ...
-local SendChatMessage = ns.SendChatMessage
 local GuildInvite = ns.GuildInvite
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
@@ -542,8 +541,8 @@ local function reasonDialog(key, t, op)
         if not Ledger():Add("trial", { m = key, op = op, days = op == "extend" and days or nil, why = text }) then
             return UI:DialogError(dlg, "Not saved")
         end
-        if whisper and whisper:GetChecked() and SendChatMessage then
-            SendChatMessage(text, "WHISPER", nil, (key:gsub("%-.*$", "")))
+        if whisper and whisper:GetChecked() then
+            ns.Comm:Say(text, "WHISPER", (key:gsub("%-.*$", "")))
         end
         UI:CloseDialog()
     end)

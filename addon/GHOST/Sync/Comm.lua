@@ -147,6 +147,11 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 local function transmit(item)
+    if item.chat then
+        local send = ns.SendChatMessage
+        if send then pcall(send, item.chat[1], item.chat[2], nil, item.chat[3]) end
+        return true
+    end
     local text, err = ns.Codec.Encode(item.envelope)
     if not text then
         if ns.debug then ns:Print("Send failed", item.envelope.t, err) end
@@ -214,6 +219,21 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
         onSent = onSent,
     }
 
+    if self:IsHeld() then
+        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
+        queue[#queue + 1] = item
+        startTicker()
+        return true
+    end
+    return transmit(item)
+end
+
+-- Say puts a line in group, guild or whisper chat. In a fight the game may refuse chat as it refuses addon
+-- messages, and the in-game boss test saw the lock still on as a fight ends, which is when loot is rolled, so a
+-- line waits in the same queue and goes out once the lock lifts.
+function Comm:Say(text, chatType, target)
+    if type(text) ~= "string" or type(chatType) ~= "string" or not ns.SendChatMessage then return false end
+    local item = { chat = { text, chatType, target } }
     if self:IsHeld() then
         if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
         queue[#queue + 1] = item

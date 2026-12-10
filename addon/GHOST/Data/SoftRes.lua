@@ -17,7 +17,6 @@
 -- clears.
 
 local ADDON, ns = ...
-local SendChatMessage = ns.SendChatMessage
 local GetItemInfo = ns.GetItemInfo
 
 local SoftRes = ns:NewModule("SoftRes")
@@ -41,7 +40,7 @@ end
 
 local function say(text)
     local ch = IsInRaid and IsInRaid() and "RAID" or (IsInGroup and IsInGroup() and "PARTY") or nil
-    if ch and SendChatMessage then SendChatMessage(text, ch) end
+    if ch then ns.Comm:Say(text, ch) end
 end
 
 local function channel()
@@ -131,8 +130,8 @@ function SoftRes:Open(max)
     local id = ns.Ledger and ns.Ledger.NewId and ns.Ledger:NewId("s") or tostring(GetTime and GetTime() or 0)
     self.session = { id = id, host = me(), max = max, locked = false, picks = {}, forfeit = {}, log = {} }
     broadcast()
-    if SendChatMessage then
-        SendChatMessage("GHOST soft reserve open · " .. max .. " each · /ghost sr and shift-click items", channel())
+    if ns.Comm then
+        ns.Comm:Say("GHOST soft reserve open · " .. max .. " each · /ghost sr and shift-click items", channel())
     end
     return true
 end

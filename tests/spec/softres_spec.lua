@@ -62,6 +62,10 @@ describe("SoftRes", function()
             assert.are.same({ "Ann-Realm", "Pug-Realm" }, lea.ns.SoftRes:Missing())
             lea:StartEncounter()
             assert.is_true(lea.ns.SoftRes.session.locked)
+            -- Raid chat hears it once the fight's chat lock lifts.
+            lea:EndEncounter(true)
+            lea.lockdown = false
+            world:Advance(10)
             assert.is_true(said(lea, "still to pick: Ann, Pug"))
             assert.is_true(said(lea, "locked · first pull"))
             assert.is_false(lea.ns.SoftRes:Pick({ 18814 }))
