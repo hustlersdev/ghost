@@ -12,9 +12,14 @@ keeps the guild's Discord channel up to date through a webhook, and leaves GHOST
 ## Set up
 
 1. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.
-2. Run `ghost-companion setup` and give it the game folder (the one holding `WTF` and `Interface`) and the
-   webhook address.
-3. Run `ghost-companion`, then `/reload` in game and press **Publish from this PC** on the Officers page.
+2. Run `ghost-companion.exe`. The first time, a small window asks for the game folder (the one holding `WTF` and
+   `Interface`) and the webhook address. After that it sits in the notification area; right-click the ghost for
+   its status, Set up…, Open GHOST folder, Start with Windows and Quit.
+3. In game, `/reload`, open the Officers page and press **Publish from this PC**.
+
+`ghost-companion run` does the same work in a console window, `ghost-companion once` does one pass.
+
+Its files live in `%LOCALAPPDATA%\GHOST`: settings, what it posted, every change it carried, and a log.
 
 ## Build and test
 
@@ -22,7 +27,10 @@ Go 1.27.5 or newer, no other modules.
 
 ```
 go test ./...
-go build -trimpath -ldflags "-s -w" -o ghost-companion.exe ./cmd/ghost-companion
+go build -trimpath -ldflags "-s -w -H windowsgui" -o ghost-companion.exe ./cmd/ghost-companion
 ```
 
 `go test` also loads the inbox it writes in LuaJIT when `luajit` or `lua` is on `PATH` (or named by `GHOST_LUA`).
+
+Release builds come from the **Companion build** workflow (Actions, run by hand), which attaches a SHA-256
+checksum and a build-provenance attestation: `gh attestation verify ghost-companion.exe --repo hustlersdev/ghost`.
