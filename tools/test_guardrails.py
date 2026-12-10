@@ -61,6 +61,22 @@ class LineEndings(unittest.TestCase):
         self.assertTrue(g.check_line_endings(r))
 
 
+class Encoding(unittest.TestCase):
+    def test_text_encoded_twice_fails(self):
+        dash = "\u2013".encode("utf-8").decode("cp1252")
+        self.assertTrue(g.check_encoding(repo({"addon/GHOST/UI/Roster.lua": f'local DASH = "{dash}"\n'})))
+        twice = dash.encode("utf-8").decode("cp1252", errors="replace")
+        self.assertTrue(g.check_encoding(repo({"addon/GHOST/UI/Roster.lua": f'local DASH = "{twice}"\n'})))
+        self.assertTrue(g.check_encoding(repo({"README.md": "caf\u00c3\u00a9\n"})))
+
+    def test_bytes_that_are_not_utf8_fail(self):
+        self.assertTrue(g.check_encoding(repo({"README.md": "bad \ufffd byte\n"})))
+
+    def test_real_utf8_passes(self):
+        text = 'local DASH = "\u2013"\n-- Set as alt of\u2026, caf\u00e9, \u00c9clair, \u00a9 2026\n'
+        self.assertEqual([], g.check_encoding(repo({"addon/GHOST/UI/Roster.lua": text})))
+
+
 class Fonts(unittest.TestCase):
     FONT = "addon/GHOST/Media/Fonts/Highway.ttf"
 

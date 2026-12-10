@@ -11,7 +11,7 @@ local UI = ns.UI
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 22
 local DRAWER_WIDTH = 300
-local DASH = "Ã¢â‚¬â€œ"
+local DASH = "–"
 
 -- The columns follow the game's own guild roster, Level, Class, Name, Zone, Rank and Note, with GHOST's own columns
 -- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
@@ -672,7 +672,7 @@ local function memberMenu(row)
     if ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
         local main = ns.Ledger:MainOf(m.key)
         local items = { { m.name or m.key, nil, title = true },
-            { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt ofÃ¢â‚¬Â¦",
+            { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
                 function() UI:PickMain(m.key) end } }
         if main then
             items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }

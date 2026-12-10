@@ -219,6 +219,28 @@ def check_line_endings(repo):
             if repo.eol.get(p) in ("i/crlf", "i/mixed")]
 
 
+# UTF-8 text read as Windows-1252 and saved again as UTF-8: each character's lead byte turns into one of A-circumflex
+# to o-circumflex and its continuation bytes into Latin-1 or Windows-1252 punctuation, so an en dash becomes
+# A-circumflex, euro sign, en dash. A second pass makes longer runs that start the same way.
+MOJIBAKE = re.compile("[\u00c2-\u00f4][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192"
+                      "\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]")
+
+
+def check_encoding(repo):
+    """Text is UTF-8 once: no bytes that fail to decode, and no characters that were encoded twice."""
+    out = []
+    for p in repo.paths:
+        text = repo.text(p)
+        if not text:
+            continue
+        for n, line in enumerate(text.split("\n"), 1):
+            if "\ufffd" in line:
+                out.append(f"{p}:{n}: not valid UTF-8")
+            elif MOJIBAKE.search(line) and not allowed(line, "encoding"):
+                out.append(f"{p}:{n}: text encoded twice ({MOJIBAKE.search(line).group(0)!r}), re-save as UTF-8")
+    return out
+
+
 def check_fonts(repo):
     """Every font GHOST ships has its licence beside it and a credit in About; a commercial font never ships."""
     out = []
@@ -466,7 +488,8 @@ def check_handoffs(repo):
     return out
 
 
-CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
+CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
+          check_fonts, check_version,
           check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
 
 
