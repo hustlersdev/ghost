@@ -23,12 +23,44 @@ end
 
 local function now() return GetTime and GetTime() or 0 end
 
--- LayerOf reads the zone part of a creature's GUID, "Creature-0-server-instance-zone-npc-spawn".
+-- LayerOf reads the zone part of a creature's GUID, "Creature-0-server-instance-zone-npc-spawn", and its NPC id.
 function Layers._layerOf(guid)
     if type(guid) ~= "string" or isSecret(guid) then return nil end
-    local kind, _, _, _, zone = strsplit("-", guid)
+    local kind, _, _, _, zone, npc = strsplit("-", guid)
     if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
-    return tonumber(zone)
+    return tonumber(zone), tonumber(npc)
+end
+
+-- A single creature can carry another zone part than the layer the player stands on: one that wandered in from
+-- the next zone, or one spawned on the other side of a layer change. In game two creatures a moment apart in
+-- Orgrimmar read as two layers (Parker, 2026-12-10). So the first reading in a zone is taken, and a change to
+-- another layer only once CONFIRM different creatures agree on it within CONFIRM_WINDOW seconds.
+Layers.CONFIRM = 2
+Layers.CONFIRM_WINDOW = 120
+Layers.readings = {}
+
+function Layers._read(layer, npc, t)
+    if not layer then return false end
+    if not Layers.mine then return true end
+    if layer == Layers.mine then
+        Layers.readings = {}
+        return false
+    end
+    local r = Layers.readings[layer]
+    if not r or t - r.at > Layers.CONFIRM_WINDOW then
+        r = { at = t, npcs = {}, n = 0 }
+        Layers.readings[layer] = r
+    end
+    local id = npc or 0
+    if not r.npcs[id] then
+        r.npcs[id] = true
+        r.n = r.n + 1
+    end
+    if r.n >= Layers.CONFIRM then
+        Layers.readings = {}
+        return true
+    end
+    return false
 end
 
 local function zoneName()
@@ -71,8 +103,10 @@ end
 
 local function saw(unit)
     if not UnitGUID or (IsInInstance and IsInInstance()) then return end
-    local layer = Layers._layerOf(UnitGUID(unit))
-    if not layer or layer == Layers.mine then return end
+    -- Pets, totems and guardians follow their owner between layers, so only the world's own creatures count.
+    if UnitPlayerControlled and UnitPlayerControlled(unit) then return end
+    local layer, npc = Layers._layerOf(UnitGUID(unit))
+    if not Layers._read(layer, npc, now()) then return end
     local was = Layers.mine
     Layers.mine = layer
     Layers.members[ns:PlayerKey()] = { l = layer, z = zoneName(), at = now() }
@@ -212,6 +246,7 @@ function Layers:OnInit()
     -- A new zone has its own layer, unknown until a creature there is seen.
     ns:On("ZONE_CHANGED_NEW_AREA", function()
         Layers.mine = nil
+        Layers.readings = {}
         Layers.members[ns:PlayerKey()] = nil
         ns:Fire("LAYERS_CHANGED")
     end)
