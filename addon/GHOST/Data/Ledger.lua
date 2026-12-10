@@ -492,18 +492,22 @@ APPLY["team.member"] = function(state, e)
         if m ~= e.a then return false end
         team.applied[m] = nil
     elseif op == "add" then
-        if team.leader ~= e.a or team.members[m] then return false end
+        -- The leader and team officers take members on, approve requests and remove members (Parker, 2026-12-10);
+        -- only the leader removes a team officer.
+        if not runsTeam(state, d.id, e.a) or team.members[m] then return false end
         team.members[m] = STANDINGS[d.status] and d.status or "active"
         team.applied[m] = nil
         logLine(state, e, d.id, "Member added")
     elseif op == "decline" then
-        if team.leader ~= e.a or not team.applied[m] then return false end
+        if not runsTeam(state, d.id, e.a) or not team.applied[m] then return false end
         team.applied[m] = nil
         logLine(state, e, d.id, "Application declined")
     elseif op == "remove" then
         -- The leader removes members, and any member may leave, but the leader must pass the lead first.
         if not team.members[m] or m == team.leader then return false end
-        if team.leader ~= e.a and m ~= e.a then return false end
+        if m ~= e.a and not (team.leader == e.a or (team.officers[e.a] and not team.officers[m])) then
+            return false
+        end
         team.members[m], team.officers[m] = nil, nil
         logLine(state, e, d.id, m == e.a and "Left the team" or "Member removed")
     elseif op == "status" then

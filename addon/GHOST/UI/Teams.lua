@@ -430,6 +430,45 @@ local function settingsDialog(team)
             teamPanel:AddRow("Pass lead", UI:Text(teamPanel, "GameFontDisable", "Make a team officer first"))
         end
     end
+    -- Team officers help the leader run the team: they approve requests, add and remove members, set standings and
+    -- the night's loot master, and can be loot master. The leader names them here. Parker, 2026-12-10.
+    local officerNames = {}
+    for key in pairs(team.officers or {}) do officerNames[#officerNames + 1] = UI.ColoredName(key) end
+    table.sort(officerNames)
+    teamPanel:AddRow("Officers", UI:Text(teamPanel, #officerNames > 0 and "GameFontHighlight" or "GameFontDisable",
+        #officerNames > 0 and table.concat(officerNames, ", ") or "None yet"),
+        "Team officers approve requests, add and remove members and can run loot")
+    if isLeader then
+        local function reopen()
+            UI:CloseDialog()
+            refresh()
+            settingsDialog(Ledger:State().teams[team.id])
+        end
+        local addOfficer = UI:Dropdown(nil, 200, function()
+            local out = {}
+            for key in pairs(team.members) do
+                if key ~= team.leader and not team.officers[key] then out[#out + 1] = { key, UI.MemberName(key) } end
+            end
+            table.sort(out, function(a, b) return a[2] < b[2] end)
+            return out
+        end, function(key)
+            if add("team.officer", { id = team.id, m = key, on = true }) then reopen() end
+        end)
+        addOfficer.text:SetText("Pick a member")
+        teamPanel:AddRow("Add officer", addOfficer, "Make a member of the team a team officer")
+        if #officerNames > 0 then
+            local removeOfficer = UI:Dropdown(nil, 200, function()
+                local out = {}
+                for key in pairs(team.officers) do out[#out + 1] = { key, UI.MemberName(key) } end
+                table.sort(out, function(a, b) return a[2] < b[2] end)
+                return out
+            end, function(key)
+                if add("team.officer", { id = team.id, m = key }) then reopen() end
+            end)
+            removeOfficer.text:SetText("Pick an officer")
+            teamPanel:AddRow("Remove officer", removeOfficer, "They stay on the team as a member")
+        end
+    end
 
     local nightsPanel = UI:Panel(body, "Raid nights", inner)
     nightsPanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -8)
@@ -771,7 +810,7 @@ local function fillList(state)
         elseif team.applied[me()] then
             sub = sub .. ", |cffffd100Applied|r"
         end
-        if team.leader == me() then
+        if Ledger:RunsTeam(team.id) then
             local waiting = count(team.applied)
             if waiting > 0 then
                 sub = sub .. ", |cffffd100" .. waiting .. (waiting == 1 and " request" or " requests") .. "|r"
@@ -872,6 +911,9 @@ local function memberRow(i)
             items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()
                 add("team.officer", { id = team.id, m = key, on = not promoted })
             end }
+        end
+        -- Team officers remove members too, though not the leader or another officer.
+        if key ~= me() and key ~= team.leader and (team.leader == me() or not team.officers[key]) then
             items[#items + 1] = { "Remove from team", function()
                 local ask = "Remove " .. UI.MemberName(key) .. " from " .. team.name .. "?"
                 UI:Confirm("Remove from team", ask, "Remove", function()
@@ -1207,8 +1249,8 @@ local function fillDetail(state)
         return UI.MemberName(a) < UI.MemberName(b)
     end)
     detail.membersBar.right:SetText(#keys .. "/" .. team.size)
-    detail.addMember:SetShown(team.leader == me())
-    detail.membersBar.right:SetPoint("RIGHT", team.leader == me() and -112 or -8, 0)
+    detail.addMember:SetShown(Ledger:RunsTeam(team.id))
+    detail.membersBar.right:SetPoint("RIGHT", Ledger:RunsTeam(team.id) and -112 or -8, 0)
     for i, key in ipairs(keys) do
         local row = memberRow(i)
         row.key = key
@@ -1256,7 +1298,7 @@ local function fillDetail(state)
     -- Applications and the log sit under the members for the team's leadership only. The members table is as tall
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
     -- section shrinks to its bar.
-    local leads = team.leader == me()
+    local leads = Ledger:RunsTeam(team.id)
     local readsLog = runs or (mine and ns.Ledger:TeamLogOpen(team) == "team")
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
