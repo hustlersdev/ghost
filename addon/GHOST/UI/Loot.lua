@@ -130,12 +130,14 @@ local function matches(item)
     return hay:find(query, 1, true) ~= nil
 end
 
-local function filterLabel()
-    if filter == "all" then return "All loot" end
-    if filter == "mine" then return "Mine" end
-    if filter == "events" then return "Guild events" end
-    local team = Ledger():State().teams[filter]
-    return team and team.name or "All loot"
+-- The filter is a view choice, so it is a dropdown as the design has it, not a red action button.
+local function filterChoices()
+    local out = { { "all", "All loot" }, { "mine", "Mine" }, { "events", "Guild events" } }
+    local teams = {}
+    for id, team in pairs(Ledger():State().teams) do teams[#teams + 1] = { id, team.name } end
+    table.sort(teams, function(a, b) return a[2] < b[2] end)
+    for _, t in ipairs(teams) do out[#out + 1] = t end
+    return out
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -633,7 +635,7 @@ refresh = function()
     countText:SetText(#all .. " items · " .. ruleText(nil))
     emptyText:SetShown(#list == 0)
     emptyText:SetText(#all == 0 and "No loot recorded" or "No matches")
-    filterButton:SetText(filterLabel())
+    filterButton:SetValue(filter)
     page.rule:SetShown(Ledger():IsOfficerKey(me()))
     if selected then
         local item = Ledger():State().loot[selected]
@@ -647,16 +649,9 @@ local function build(container, toolbar)
         query = text
         refresh()
     end)
-    filterButton = UI:Button(toolbar, "All loot", 130, function(self)
-        local items = {
-            { "All loot", function() filter = "all"; refresh() end, checked = filter == "all" },
-            { "Mine", function() filter = "mine"; refresh() end, checked = filter == "mine" },
-            { "Guild events", function() filter = "events"; refresh() end, checked = filter == "events" },
-        }
-        for id, team in pairs(Ledger():State().teams) do
-            items[#items + 1] = { team.name, function() filter = id; refresh() end, checked = filter == id }
-        end
-        UI:Menu(self, items)
+    filterButton = UI:Dropdown(toolbar, 150, filterChoices, function(v)
+        filter = v
+        refresh()
     end)
     filterButton:SetPoint("LEFT", 250, 0)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)

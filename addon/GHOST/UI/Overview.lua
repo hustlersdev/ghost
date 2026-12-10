@@ -465,7 +465,7 @@ local function build(container)
     -- The recruiting status every member reads, with Edit for officers.
     page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
-    page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
+    page.recruit.edit = UI:FlatButton(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 

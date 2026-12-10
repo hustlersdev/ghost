@@ -113,6 +113,10 @@ UI:AddSetting("general", "Window", { kind = "choice", label = "Start page", tip 
 UI:AddSetting("general", "Window", { kind = "choice", label = "Clock", tip = "Times across GHOST",
     choices = function() return { { false, "12-hour" }, { true, "24-hour" } } end,
     get = function() return char().clock24 == true end, set = function(v) char().clock24 = v or nil end })
+UI:AddSetting("general", "Window", { kind = "check", label = "Vault window",
+    tip = "Bank page opens with the guild vault",
+    get = function() return char().vaultWindow ~= false end,
+    set = function(v) char().vaultWindow = v and nil or false end })
 UI:AddSetting("general", "Window", { kind = "check", label = "Game guild window first",
     tip = "Guild key opens the game window · GHOST from its tab",
     get = function() return char().gameGuildFirst == true end,

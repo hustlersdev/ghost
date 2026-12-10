@@ -111,6 +111,8 @@ local function waiting()
         { text = "Bank requests", n = bankWaiting, click = go("bank") },
         { text = "Bank withdrawals", n = bankApproved, click = go("bank") },
         { text = "Craft requests", n = crafts, click = go("crafting") },
+        -- Entries made since the companion last read the save, which go out at an officer's next reload.
+        { text = "Changes for Discord", n = ns.Bridge and ns.Bridge:LastSeen() and ns.Bridge:PendingCount() or 0 },
     }
 end
 
@@ -455,9 +457,12 @@ refresh = function()
             steps[#steps + 1] = { text = "Changes for Discord", value = tostring(Bridge:PendingCount()) }
             steps[#steps + 1] = { text = UI.Hex("muted") .. "Sent at this officer's next reload or logout|r" }
         else
-            steps[#steps + 1] = { text = "1 · Companion from the GHOST releases page" }
-            steps[#steps + 1] = { text = "2 · Pairing code from the guild's Discord" }
-            steps[#steps + 1] = { text = "3 · Reload here · the companion reads the save" }
+            -- The companion's own first-time setup asks for the webhook and finds the WoW folder itself.
+            steps[#steps + 1] = { text = "1 · Download", value = "github.com/hustlersdev/ghost/releases" }
+            steps[#steps + 1] = { text = "2 · Run", value = "GHOST Companion · tray icon" }
+            steps[#steps + 1] = { text = "3 · Webhook", value = "Discord channel · Integrations" }
+            steps[#steps + 1] = { text = "4 · WoW folder", value = "Found on first run" }
+            steps[#steps + 1] = { text = "5 · Reload here", value = "The companion reads the save" }
         end
         local me = ns:PlayerKey()
         d.companion.button:SetShown(mine ~= nil and mine.hook ~= nil and Ledger():IsOfficerKey(me)
