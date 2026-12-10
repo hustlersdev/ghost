@@ -1125,8 +1125,10 @@ APPLY["rec"] = function(state, e, isOfficer)
 end
 
 -- Whoever runs a night benches a member for that night or takes the bench back, pulls a reserve in or out, and
--- names the night's loot master from the team's leader and officers.
-local NIGHT_OPS = { bench = true, unbench = true, pull = true, unpull = true, lm = true }
+-- names the night's loot master and raid leader from the team's leader and officers, and its disenchanter from the
+-- team's members (Parker, 2026-12-10).
+local NIGHT_OPS = { bench = true, unbench = true, pull = true, unpull = true, lm = true, rl = true, de = true,
+    unde = true }
 APPLY["night.set"] = function(state, e, isOfficer)
     local d = e.d
     local teamId, at = eventInfo(state, d.ev)
@@ -1141,10 +1143,18 @@ APPLY["night.set"] = function(state, e, isOfficer)
         if d.op == "pull" and not (team and team.members[d.m] == "reserve") then return false end
         n.pull[d.m] = d.op == "pull" or nil
         logLine(state, e, teamId, d.op == "pull" and "Reserve pulled in" or "Reserve sent back")
+    elseif d.op == "de" then
+        local team = teamId and state.teams[teamId]
+        if team and not team.members[d.m] then return false end
+        n.de = d.m
+        logLine(state, e, teamId, "Disenchanter set")
+    elseif d.op == "unde" then
+        n.de = nil
+        logLine(state, e, teamId, "Disenchanter cleared")
     else
         if teamId and not runsTeam(state, teamId, d.m) then return false end
-        n.lm = d.m
-        logLine(state, e, teamId, "Loot master set")
+        n[d.op] = d.m
+        logLine(state, e, teamId, d.op == "rl" and "Raid leader set" or "Loot master set")
     end
     return true
 end

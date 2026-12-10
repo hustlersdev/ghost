@@ -906,16 +906,36 @@ local function fillEvent(ev)
         showLines(lines)
         return
     end
-    -- The loot master for the night, picked by whoever runs it from the team's leader and officers.
+    -- A raid night names its raid leader and loot master, picked by whoever runs it from the team's leader and
+    -- officers, and its disenchanter from the team's members. Each reads "Role: Name", the name in class colour.
+    -- Parker, 2026-12-10.
     local nightSet = Ledger:NightSet(ev.id)
+    local function roleLine(label, who)
+        return label .. ": " .. (who and UI.ColoredName(who) or "–")
+    end
+    local function leadership()
+        local pool = { team.leader }
+        for k in pairs(team.officers) do pool[#pool + 1] = k end
+        table.sort(pool, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+        return pool
+    end
     if team then
+        local rl = nightSet.rl or team.leader
+        lines[#lines + 1] = { roleLine("Raid leader", rl), runs and "Change" or nil,
+            heading = true, onClick = runs and function(line)
+                local items = { { "Raid leader", nil, title = true } }
+                for _, k in ipairs(leadership()) do
+                    items[#items + 1] = { UI.MemberName(k), function()
+                        add("night.set", { ev = ev.id, op = "rl", m = k })
+                    end, checked = k == rl }
+                end
+                UI:Menu(line, items)
+            end or nil }
         local lm = nightSet.lm or team.leader
-        lines[#lines + 1] = { "Loot master, " .. (lm and UI.MemberName(lm) or "–"), runs and "Change" or nil,
+        lines[#lines + 1] = { roleLine("Loot master", lm), runs and "Change" or nil,
             heading = true, onClick = runs and function(line)
                 local items = { { "Loot master", nil, title = true } }
-                local pool = { team.leader }
-                for k in pairs(team.officers) do pool[#pool + 1] = k end
-                for _, k in ipairs(pool) do
+                for _, k in ipairs(leadership()) do
                     items[#items + 1] = { UI.MemberName(k), function()
                         add("night.set", { ev = ev.id, op = "lm", m = k })
                     end, checked = k == lm }
@@ -923,6 +943,27 @@ local function fillEvent(ev)
                 if IsInRaid and IsInRaid() and UnitIsGroupLeader and UnitIsGroupLeader("player") and SetLootMethod then
                     items[#items + 1] = { "Set master loot", function()
                         SetLootMethod("master", (lm or ""):gsub("%-.*$", ""))
+                    end }
+                end
+                UI:Menu(line, items)
+            end or nil }
+        local de = nightSet.de
+        lines[#lines + 1] = { roleLine("Disenchanter", de), runs and "Change" or nil,
+            heading = true, onClick = runs and function(line)
+                local items = { { "Disenchanter", nil, title = true } }
+                local pool = {}
+                for k, standing in pairs(team.members) do
+                    if standing == "active" or k == de then pool[#pool + 1] = k end
+                end
+                table.sort(pool, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+                for _, k in ipairs(pool) do
+                    items[#items + 1] = { UI.MemberName(k), function()
+                        add("night.set", { ev = ev.id, op = "de", m = k })
+                    end, checked = k == de }
+                end
+                if de then
+                    items[#items + 1] = { "Nobody", function()
+                        add("night.set", { ev = ev.id, op = "unde", m = de })
                     end }
                 end
                 UI:Menu(line, items)

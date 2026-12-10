@@ -356,6 +356,21 @@ describe("Ledger", function()
             assert.are.equal("Lea-Realm", s.nightSet[ev].lm)
         end)
 
+        it("names a night's raid leader from its leadership and its disenchanter from its members", function()
+            local list = setup()
+            local ev = "t1@2026-12-08@1200"
+            list[#list + 1] = entry("Lea-Realm", 20, "night.set", { ev = ev, op = "rl", m = "Lea-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 21, "night.set", { ev = ev, op = "rl", m = "Ann-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 22, "night.set", { ev = ev, op = "de", m = "Ann-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 23, "night.set", { ev = ev, op = "de", m = "Zed-Realm" })
+            list[#list + 1] = entry("Ann-Realm", 24, "night.set", { ev = ev, op = "unde", m = "Ann-Realm" })
+            local s = L._replay(list, isOfficer)
+            assert.are.equal("Lea-Realm", s.nightSet[ev].rl)
+            assert.are.equal("Ann-Realm", s.nightSet[ev].de)
+            list[#list + 1] = entry("Lea-Realm", 25, "night.set", { ev = ev, op = "unde", m = "Ann-Realm" })
+            assert.is_nil(L._replay(list, isOfficer).nightSet[ev].de)
+        end)
+
         it("locks a member's own answer at the start, but not the leader's change", function()
             local list = setup()
             local start = tuesday * day + 20 * 3600

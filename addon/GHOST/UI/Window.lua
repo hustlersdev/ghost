@@ -191,8 +191,8 @@ end
 
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    -- The design's title: the guild's name followed by Ghost Tools.
-    local title = guild and (guild .. ": Ghost Tools") or "Ghost Tools"
+    -- The window's title reads "Guild Hub: <guild name>". Parker, 2026-12-10.
+    local title = guild and ("Guild Hub: " .. guild) or "Guild Hub"
     if frame.SetTitle then
         frame:SetTitle(title)
     elseif frame.TitleText then
