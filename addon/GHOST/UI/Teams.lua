@@ -792,11 +792,12 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- The members list sits in its own column on the right, below the banner, running down the page (Parker,
--- 2026-12-10). It shows Name, Status and Gear; class, other teams and attendance are in each row's tooltip. right
+-- 2026-12-10). It shows Name, Role, Status and Gear; class, other teams and attendance are in each row's tooltip. right
 -- is a column's distance from the row's right edge; Name takes what is left.
 local MEMBERS_WIDTH = 300
 local MEMBER_COLUMNS = {
-    { key = "name",   label = "Name",   left = 6, right = 128 },
+    { key = "name",   label = "Name",   left = 6, right = 160 },
+    { key = "role",   label = "Role",   right = 128, width = 28, justify = "CENTER" },
     { key = "status", label = "Status", right = 44, width = 70 },
     { key = "gear",   label = "Gear",   right = 6, width = 34, justify = "RIGHT" },
     { key = "class", hidden = true }, { key = "others", hidden = true }, { key = "att", hidden = true },
@@ -849,6 +850,7 @@ local function memberRow(i)
     row:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(UI.ColoredName(self.key))
+        GameTooltip:AddDoubleLine("Role", self.role and UI.ROLE_TEXT[self.role] or DASH, 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Class", self.cells.class:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Other teams", self.cells.others:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Attendance", self.cells.att:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
@@ -1218,6 +1220,10 @@ local function fillDetail(state)
         local cr, cg, cb = UI.ClassColor(key)
         row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,
             UI.MemberName(key), tag))
+        -- The member's main role as its icon: tank, healer, melee or ranged.
+        local role = UI.MainRole(key)
+        row.cells.role:SetText(role and UI.RoleIcon(role, 14) or DASH)
+        row.role = role
         local standing = team.members[key]
         local out = benchedOn[key]
         row.cells.status:SetText(STANDING[standing] .. (out and (" |cffffd100Benched " .. out .. "|r") or ""))
