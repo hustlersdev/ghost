@@ -54,6 +54,28 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("counts a team's Active members only, with Standby and Bench under subheaders", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 10, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Bob-Realm", op = "add", status = "reserve" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Cat-Realm", op = "add", status = "bench" }))
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local seen = {}
+        for _, f in ipairs(gm.frames) do
+            local text = f.GetText and f:GetText()
+            if type(text) == "string" and f:IsVisible() then seen[text] = true end
+        end
+        assert.is_true(seen["2/10"])
+        assert.is_true(seen["Standby (1)"])
+        assert.is_true(seen["Bench (1)"])
+        assert.are.same({}, gm.errors)
+    end)
+
     it("keeps a team's requests in an inbox beside Team settings, counted on its button", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

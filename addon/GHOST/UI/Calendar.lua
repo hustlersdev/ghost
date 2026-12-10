@@ -16,7 +16,7 @@ local LINE_HEIGHT = 13
 local MAX_LINES = 3
 local DOT = "Interface\\COMMON\\Indicator-Gray"
 local ANSWER_TEXT = { going = "Going", late = "Late", absent = "Absent", notgoing = "Not going",
-    reserve = "Reserve", bench = "Bench" }
+    reserve = "Standby", bench = "Bench" }
 local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent = { 0.9, 0.2, 0.2 },
     notgoing = { 0.9, 0.2, 0.2 }, reserve = { 0.6, 0.6, 0.6 }, bench = { 0.6, 0.6, 0.6 } }
 

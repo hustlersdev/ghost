@@ -11,7 +11,8 @@ local Ledger
 
 local LIST_WIDTH = 200
 local ROW_HEIGHT = 18
-local STANDING = { active = "Active", reserve = "Reserve", bench = "Bench" }
+-- The reserve standing reads Standby on screen. Parker, 2026-12-10.
+local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
 local DASH = "–"
 
 local page, list, detail
@@ -1153,7 +1154,11 @@ local function fillDetail(state)
     if art and detail.bannerArt:SetTexture(art) == false then detail.bannerArt:Hide() end
 
     local keys = {}
-    for key in pairs(team.members) do keys[#keys + 1] = key end
+    local active = 0
+    for key, standing in pairs(team.members) do
+        keys[#keys + 1] = key
+        if standing == "active" then active = active + 1 end
+    end
     local total, scored = 0, 0
     for _, key in ipairs(keys) do
         local attended, counted = Ledger:Attendance(key, team.id)
@@ -1165,7 +1170,7 @@ local function fillDetail(state)
 
     detail.title:SetText(team.name)
     local facts = { team.size .. "-player", "Leader " .. UI.MemberName(team.leader),
-        #keys .. "/" .. team.size .. " filled" }
+        active .. "/" .. team.size .. " filled" }
     if scored > 0 then facts[#facts + 1] = math.floor(total * 100 / scored + 0.5) .. "% attendance" end
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
@@ -1267,11 +1272,50 @@ local function fillDetail(state)
         if x ~= y then return x < y end
         return UI.MemberName(a) < UI.MemberName(b)
     end)
-    detail.membersBar.right:SetText(#keys .. "/" .. team.size)
+    -- The count is of Active members against the team's size; Standby and Bench sit under their own subheaders.
+    -- Parker, 2026-12-10.
+    detail.membersBar.right:SetText(active .. "/" .. team.size)
+    local y, group, inGroup = 0, nil, 0
+    local heads = detail.memberHeads
+    for _, h in pairs(heads) do h:Hide() end
+    local counts = {}
+    for _, key in ipairs(keys) do counts[team.members[key]] = (counts[team.members[key]] or 0) + 1 end
     detail.addMember:SetShown(Ledger:RunsTeam(team.id))
     detail.membersBar.right:SetPoint("RIGHT", Ledger:RunsTeam(team.id) and -112 or -8, 0)
     for i, key in ipairs(keys) do
         local row = memberRow(i)
+        local standing = team.members[key]
+        if standing ~= group then
+            group, inGroup = standing, 0
+            if standing ~= "active" then
+                local h = heads[standing]
+                if not h then
+                    h = CreateFrame("Frame", nil, detail.members)
+                    h:SetHeight(22)
+                    local under = h:CreateTexture(nil, "BACKGROUND")
+                    under:SetPoint("BOTTOMLEFT")
+                    under:SetPoint("BOTTOMRIGHT")
+                    under:SetHeight(1)
+                    UI.Shade(under, "rule")
+                    h.text = UI:Text(h, "GameFontNormalSmall")
+                    UI.Accent(h.text)
+                    h.text:SetPoint("BOTTOMLEFT", 6, 4)
+                    heads[standing] = h
+                end
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", 0, -(y + 4))
+                h:SetPoint("RIGHT")
+                h.text:SetText(STANDING[standing] .. " (" .. (counts[standing] or 0) .. ")")
+                h:Show()
+                y = y + 26
+            end
+        end
+        inGroup = inGroup + 1
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetPoint("RIGHT")
+        row.stripe:SetShown(inGroup % 2 == 0)
+        y = y + ROW_HEIGHT
         row.key = key
         local r, g, b, seen = light(key)
         row.light:SetVertexColor(r, g, b)
@@ -1285,7 +1329,6 @@ local function fillDetail(state)
         local role = UI.MainRole(key)
         row.cells.role:SetText(role and UI.RoleIcon(role, 14) or DASH)
         row.role = role
-        local standing = team.members[key]
         local out = benchedOn[key]
         row.cells.status:SetText(STANDING[standing] .. (out and (" |cffffd100Benched " .. out .. "|r") or ""))
         if standing == "active" then
@@ -1309,7 +1352,7 @@ local function fillDetail(state)
         row:Show()
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
-    detail.members:SetHeight(math.max(1, #keys * ROW_HEIGHT))
+    detail.members:SetHeight(math.max(1, y))
     -- The rows are as wide as the column shows, so Role, Status and Gear are never pushed out of sight.
     local seen = detail.membersScroll:GetWidth() or 0
     if seen > 0 then detail.members:SetWidth(seen) end
@@ -1724,6 +1767,7 @@ local function build(container)
     scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
+    detail.memberHeads = {}
     detail.members:SetSize(MEMBERS_WIDTH - 22, 1)
     scroll:SetScrollChild(detail.members)
     -- Hooked, not set, so the scroll bar's own size hook stays; the rows take the scroll's width.
