@@ -194,7 +194,7 @@ local function row(i)
         fs:SetWordWrap(false)
         fs:SetJustifyH("LEFT")
         fs:SetPoint("LEFT", col.left + (col.key == "item" and 20 or 0), 0)
-        if col.width then fs:SetWidth(col.width - (col.key == "item" and 22 or 4)) else fs:SetPoint("RIGHT", -6, 0) end
+        if col.width then fs:SetWidth(col.width - (col.key == "item" and 22 or 4)) else fs:SetPoint("RIGHT", -82, 0) end
         r.cells[col.key] = fs
     end
     r:SetScript("OnEnter", function(self)
@@ -205,6 +205,13 @@ local function row(i)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
+    -- Each recipe has its own Request button, as the design has it; a click on the row still offers whispers.
+    r.request = UI:Button(r, "Request", 70, function(self)
+        local entry = self:GetParent().entry
+        if entry then requestDialog(entry.id) end
+    end)
+    r.request:SetHeight(18)
+    r.request:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnClick", function(self)
         local entry = self.entry
         if not entry then return end
