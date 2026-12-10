@@ -156,6 +156,43 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("ties an alt to its main from the drawer's Alt character tick and name box", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        helpers.client({ name = "Bob", rankIndex = 2 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        gm.ns.UI:ShowMember("Bob-Realm")
+        world:Advance(1)
+        local function find(pred)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if pred(f) then return f end
+            end
+        end
+        local label = find(function(f) return f.frameType == "FontString" and f.text == "Alt character" end)
+        assert.is_not_nil(label)
+        local check = find(function(f) return f.frameType == "CheckButton" and f.parent == label.parent end)
+        assert.is_not_nil(check)
+        assert.is_false(check:GetChecked())
+        check:SetChecked(true)
+        check.scripts.OnClick(check, "LeftButton")
+        local box = find(function(f) return f.frameType == "EditBox" and f.scripts.OnTextChanged
+            and f.parent == check.parent end)
+        assert.is_not_nil(box)
+        box:SetText("gm")
+        box.scripts.OnTextChanged(box, true)
+        local pick = find(function(f) return f.parent == check.parent and f:GetText():match("^Gm,")
+            and f.scripts.OnClick and f:IsShown() end)
+        assert.is_not_nil(pick)
+        pick.scripts.OnClick(pick, "LeftButton")
+        assert.are.equal("Gm-Realm", L:MainOf("Bob-Realm"))
+        check:SetChecked(false)
+        check.scripts.OnClick(check, "LeftButton")
+        assert.is_nil(L:MainOf("Bob-Realm"))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("walks the Guild Master through the guild setup, then their own", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

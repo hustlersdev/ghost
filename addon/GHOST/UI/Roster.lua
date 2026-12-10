@@ -11,7 +11,7 @@ local UI = ns.UI
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 22
 local DRAWER_WIDTH = 300
-local DASH = "–"
+local DASH = "Ã¢â‚¬â€œ"
 
 -- The columns follow the game's own guild roster, Level, Class, Name, Zone, Rank and Note, with GHOST's own columns
 -- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
@@ -275,17 +275,18 @@ local function updateSelection()
     end
 end
 
--- The drawer holds the member in folding sections: General with the facts and links, Gear slot by slot with
--- missing enchants, Raids with attendance and the latest nights, Loot won, Crafting, and Officer for officers. Each
--- section is a bar and one block of text, so the drawer scrolls as one list.
+-- The drawer holds the member's facts at the top, then folding sections: Gear slot by slot with missing enchants,
+-- Raids with attendance and the latest nights, Loot won, and Officer for officers. Each section is a bar and one
+-- block of text, so the drawer scrolls as one list. A fact the guild has no record of is left out, not dashed.
 local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs",
     [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Finger", [12] = "Finger", [13] = "Trinket", [14] = "Trinket",
     [15] = "Back", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
-local SECTIONS = { { "general", "General" }, { "gear", "Gear" }, { "raids", "Raids" }, { "loot", "Loot won" },
-    { "crafting", "Crafting" }, { "officer", "Officer" } }
+local SECTIONS = { { "general" }, { "gear", "Gear" }, { "raids", "Raids" }, { "loot", "Loot won" },
+    { "officer", "Officer" } }
+local PICKS = 5
 
 -- The drawer covers the right-hand columns, and a header whose left edge sits under it or just outside it would
 -- peek out as a stray letter beside the drawer's edge, so those headers hide while it is open. The header bar ends
@@ -299,7 +300,7 @@ function showCoveredHeaders(show)
     end
 end
 
-local layoutDrawer
+local layoutDrawer, fillDrawer
 
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
@@ -327,8 +328,11 @@ local function buildDrawer()
     local body = drawer.scroll.content
     drawer.sections = {}
     for _, sec in ipairs(SECTIONS) do
-        local bar = UI:SectionBar(body, sec[2], "roster.drawer." .. sec[1], function() layoutDrawer() end)
-        bar:SetWidth(DRAWER_WIDTH - 52)
+        local bar
+        if sec[2] then
+            bar = UI:SectionBar(body, sec[2], "roster.drawer." .. sec[1], function() layoutDrawer() end)
+            bar:SetWidth(DRAWER_WIDTH - 52)
+        end
         local text = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         text:SetWidth(DRAWER_WIDTH - 60)
         text:SetJustifyH("LEFT")
@@ -336,19 +340,40 @@ local function buildDrawer()
         text:SetSpacing(3)
         drawer.sections[sec[1]] = { bar = bar, text = text }
     end
-    -- The officer section's buttons sit under its text.
+
+    -- The officer section's controls sit under its text: the Alt character tick, which opens a name box for
+    -- picking the main with up to five matching members under it, a short note, and Remove from guild.
     local off = drawer.sections.officer
-    off.buttons = CreateFrame("Frame", nil, body)
-    off.buttons:SetSize(DRAWER_WIDTH - 52, 52)
-    off.alt = UI:Button(off.buttons, "Set main", 110, function()
-        if drawer.member then UI:PickMain(drawer.member.key) end
-    end)
-    off.alt:SetPoint("TOPLEFT", 0, 0)
-    off.clear = UI:Button(off.buttons, "Clear main", 110, function()
-        if drawer.member then ns.Ledger:Add("alt.set", { m = drawer.member.key }) end
-    end)
-    off.clear:SetPoint("LEFT", off.alt, "RIGHT", 6, 0)
-    off.remove = UI:Button(off.buttons, "Remove from guild", 150, function()
+    off.controls = CreateFrame("Frame", nil, body)
+    off.controls:SetWidth(DRAWER_WIDTH - 52)
+    local ctl = off.controls
+
+    off.altCheck = CreateFrame("CheckButton", nil, ctl, "UICheckButtonTemplate")
+    off.altCheck:SetSize(24, 24)
+    off.altCheck:SetPoint("TOPLEFT", -4, 0)
+    off.altLabel = UI:Text(ctl, "GameFontHighlight", "Alt character")
+    off.altLabel:SetPoint("LEFT", off.altCheck, "RIGHT", 2, 0)
+
+    off.mainLabel = UI:Text(ctl, "GameFontNormalSmall", "Main")
+    off.mainBox = UI:EditBox(ctl, nil, 170)
+    off.mainBox:SetPoint("LEFT", off.mainLabel, "RIGHT", 12, 0)
+    off.hint = UI:Text(off.mainBox, "GameFontDisableSmall", "Type a name")
+    off.hint:SetPoint("LEFT", 2, 0)
+    off.picks = {}
+    for i = 1, PICKS do
+        local b = UI:FlatButton(ctl, "", 170)
+        b:SetHeight(20)
+        b:SetPoint("TOPLEFT", off.mainBox, "BOTTOMLEFT", -4, -4 - (i - 1) * 21)
+        b:Hide()
+        off.picks[i] = b
+    end
+
+    off.note = ctl:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    off.note:SetWidth(DRAWER_WIDTH - 60)
+    off.note:SetJustifyH("LEFT")
+    off.note:SetSpacing(2)
+
+    off.remove = UI:Button(ctl, "Remove from guild", 150, function()
         local m = drawer.member
         if not m then return end
         UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?", "Remove", function()
@@ -360,7 +385,90 @@ local function buildDrawer()
             end
         end)
     end)
-    off.remove:SetPoint("TOPLEFT", off.alt, "BOTTOMLEFT", 0, -4)
+
+    -- Candidates are members who are not alts themselves, matching the typed name.
+    local function candidates(q)
+        local key = drawer.member and drawer.member.key
+        local found = {}
+        for _, m in ipairs(ns.Roster:GetMembers()) do
+            local name = m.name or m.key
+            if m.key ~= key and not ns.Ledger:MainOf(m.key) and name:lower():find(q, 1, true) then
+                found[#found + 1] = m
+            end
+        end
+        table.sort(found, function(a, b) return (a.name or a.key) < (b.name or b.key) end)
+        return found
+    end
+
+    function off:Place()
+        local m = drawer.member
+        local main = m and ns.Ledger:MainOf(m.key)
+        local y = 26
+        local open = self.altCheck:GetChecked() and true or false
+        self.mainLabel:SetShown(open)
+        self.mainBox:SetShown(open)
+        local q = open and strtrim(self.mainBox:GetText() or ""):lower() or ""
+        self.hint:SetShown(open and q == "")
+        local found = {}
+        if open and q ~= "" and not (main and q == UI.MemberName(main):lower()) then found = candidates(q) end
+        if open then
+            self.mainLabel:ClearAllPoints()
+            self.mainLabel:SetPoint("TOPLEFT", 2, -(y + 4))
+            y = y + 24
+        end
+        for i, b in ipairs(self.picks) do
+            local p = found[i]
+            b:SetShown(p ~= nil)
+            if p then
+                b:SetText((p.name or p.key) .. (p.rank and (", " .. p.rank) or ""))
+                b:SetScript("OnClick", function()
+                    if ns.Ledger:Add("alt.set", { m = m.key, main = p.key }) then
+                        self.error = nil
+                        self.mainBox:SetText(p.name or p.key)
+                        self.mainBox:ClearFocus()
+                    else
+                        self.error = "Not saved, " .. (p.name or p.key) .. " can't be a main here"
+                    end
+                    fillDrawer(drawer.member)
+                end)
+                y = y + 21
+            end
+        end
+        if #found > 0 then y = y + 4 end
+        self.note:SetText(self.noteText or "")
+        if self.error then self.note:SetText(UI.Bad() .. self.error .. "|r") end
+        local hasNote = (self.note:GetText() or "") ~= ""
+        self.note:SetShown(hasNote)
+        if hasNote then
+            self.note:ClearAllPoints()
+            self.note:SetPoint("TOPLEFT", 2, -(y + 2))
+            y = y + (self.note:GetStringHeight() or 0) + 8
+        end
+        self.remove:ClearAllPoints()
+        self.remove:SetPoint("TOPLEFT", 0, -(y + 2))
+        y = y + 26
+        self.controls:SetHeight(y)
+        return y
+    end
+
+    off.altCheck:SetScript("OnClick", function(self)
+        local m = drawer.member
+        if not m then return end
+        off.error = nil
+        if self:GetChecked() then
+            off.mainBox:SetText("")
+            off.mainBox:SetFocus()
+        else
+            off.mainBox:SetText("")
+            off.mainBox:ClearFocus()
+            if ns.Ledger:MainOf(m.key) then ns.Ledger:Add("alt.set", { m = m.key }) end
+        end
+        layoutDrawer()
+    end)
+    off.mainBox:SetScript("OnTextChanged", function(_, user)
+        if user then off.error = nil end
+        layoutDrawer()
+    end)
 
     drawer.onClose = function()
         selected = nil
@@ -374,22 +482,26 @@ layoutDrawer = function()
     for _, sec in ipairs(SECTIONS) do
         local s = drawer.sections[sec[1]]
         local shown = s.shown ~= false
-        s.bar:SetShown(shown)
-        local open = shown and not s.bar:IsFolded()
-        s.text:SetShown(open)
-        if s.buttons then s.buttons:SetShown(open and s.officer) end
+        if s.bar then s.bar:SetShown(shown) end
+        local open = shown and not (s.bar and s.bar:IsFolded())
+        s.text:SetShown(open and (s.text:GetText() or "") ~= "")
+        if s.controls then s.controls:SetShown(open) end
         if shown then
-            s.bar:ClearAllPoints()
-            s.bar:SetPoint("TOPLEFT", 0, -y)
-            y = y + 24
+            if s.bar then
+                s.bar:ClearAllPoints()
+                s.bar:SetPoint("TOPLEFT", 0, -y)
+                y = y + 24
+            end
             if open then
-                s.text:ClearAllPoints()
-                s.text:SetPoint("TOPLEFT", 6, -y)
-                y = y + (s.text:GetStringHeight() or 0) + 8
-                if s.buttons and s.officer then
-                    s.buttons:ClearAllPoints()
-                    s.buttons:SetPoint("TOPLEFT", 4, -y)
-                    y = y + 56
+                if s.text:IsShown() then
+                    s.text:ClearAllPoints()
+                    s.text:SetPoint("TOPLEFT", 6, -y)
+                    y = y + (s.text:GetStringHeight() or 0) + 8
+                end
+                if s.controls then
+                    s.controls:ClearAllPoints()
+                    s.controls:SetPoint("TOPLEFT", 6, -y)
+                    y = y + s:Place() + 6
                 end
             end
         end
@@ -403,36 +515,44 @@ local function dateText(at)
     return UI.MONTHS[mo]:sub(1, 3) .. " " .. d
 end
 
+-- A fact line is a dim label and the value, the way the Gear section names its slots.
+local function fact(label, value)
+    return UI.Hex("dim") .. label .. "|r  " .. value
+end
+
 local function generalLines(m)
     local L = ns.Ledger
     local lines = {}
     local teams = teamText(m.key)
-    lines[#lines + 1] = "Teams, " .. (teams ~= "" and teams or DASH)
-    lines[#lines + 1] = "Item level, " .. (m.ilvl and string.format("%.1f", m.ilvl) or DASH)
-    lines[#lines + 1] = "GHOST, " .. (m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
-    lines[#lines + 1] = "Joined, " .. (m.joinedAt and dateText(m.joinedAt) or DASH)
+    if teams ~= "" then lines[#lines + 1] = fact("Teams", teams) end
+    if m.ilvl then lines[#lines + 1] = fact("Item level", string.format("%.1f", m.ilvl)) end
     local main = L:MainOf(m.key)
     if main then
-        lines[#lines + 1] = "Alt of, " .. UI.MemberName(main)
+        lines[#lines + 1] = fact("Alt of", UI.MemberName(main))
     else
-        local alts = L:AltsOf(m.key)
         local names = {}
-        for i, k in ipairs(alts) do names[i] = UI.MemberName(k) end
-        lines[#lines + 1] = "Alts, " .. (#names > 0 and table.concat(names, ", ") or DASH)
+        for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.MemberName(k) end
+        if #names > 0 then lines[#lines + 1] = fact("Alts", table.concat(names, ", ")) end
     end
     local profs = {}
     for _, p in ipairs(m.professions or {}) do
         profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
     end
-    lines[#lines + 1] = "Professions, " .. (#profs > 0 and table.concat(profs, ", ") or DASH)
+    if #profs > 0 then lines[#lines + 1] = fact("Professions", table.concat(profs, ", ")) end
+    local crafts = L:CraftPoints()[m.key] or 0
+    if crafts > 0 then lines[#lines + 1] = fact("Crafts received", tostring(crafts)) end
+    if m.joinedAt then lines[#lines + 1] = fact("Joined", dateText(m.joinedAt)) end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
-    lines[#lines + 1] = linked and ("Discord, " .. linked) or "|cff808080Discord, not linked|r"
+    if linked then lines[#lines + 1] = fact("Discord", linked) end
+    lines[#lines + 1] = fact("GHOST", m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
     return lines
 end
 
 local function gearLines(m)
     local gear = m.gear
-    if not gear or not next(gear) then return { "|cff808080No report yet, needs GHOST on that character|r" } end
+    if not gear or not next(gear) then
+        return { UI.Hex("dim") .. "No report yet, needs GHOST on that character|r" }
+    end
     local lines = {}
     for _, slot in ipairs(SLOT_ORDER) do
         local link = gear[slot]
@@ -448,8 +568,8 @@ end
 local function raidLines(m)
     local L = ns.Ledger
     local got, counted = L:Attendance(m.key)
-    local lines = { "Attendance, " .. (counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%, " .. got ..
-        " of " .. counted) or DASH) }
+    if counted == 0 then return { UI.Hex("dim") .. "No raid nights yet|r" } end
+    local lines = { fact("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted) }
     local runs = {}
     for evId, run in pairs(L:State().runs) do runs[#runs + 1] = { id = evId, at = run.start } end
     table.sort(runs, function(a, b) return a.at > b.at end)
@@ -460,7 +580,7 @@ local function raidLines(m)
             shown = shown + 1
             local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
                 or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
-            lines[#lines + 1] = dateText(r.at) .. ", " .. text
+            lines[#lines + 1] = fact(dateText(r.at), text)
             if shown >= 6 then break end
         end
     end
@@ -472,16 +592,17 @@ local function lootLines(m)
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.to == m.key then
             local name = GetItemInfo and GetItemInfo(item.item)
-            lines[#lines + 1] = dateText(item.at) .. ", " .. (name or ("Item " .. item.item)) ..
-                (item.how == "won" and item.roll and (", " .. item.roll) or "")
+            lines[#lines + 1] = fact(dateText(item.at), (name or ("Item " .. item.item)) ..
+                (item.how == "won" and item.roll and (", " .. item.roll) or ""))
             if #lines >= 8 then break end
         end
     end
-    if #lines == 0 then lines[1] = DASH end
+    if #lines == 0 then lines[1] = UI.Hex("dim") .. "Nothing won yet|r" end
     return lines
 end
 
-local function fillDrawer(m)
+fillDrawer = function(m)
+    local changed = drawer.member == nil or drawer.member.key ~= m.key
     drawer.member = m
     drawer.name:SetText(m.name or m.key)
     drawer.name:SetTextColor(classColor(m.class))
@@ -496,15 +617,31 @@ local function fillDrawer(m)
     S.gear.text:SetText(table.concat(gearLines(m), "\n"))
     S.raids.text:SetText(table.concat(raidLines(m), "\n"))
     S.loot.text:SetText(table.concat(lootLines(m), "\n"))
-    S.crafting.text:SetText("Crafts received, " .. tostring(ns.Ledger:CraftPoints()[m.key] or 0))
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
-    S.officer.shown = officer
-    S.officer.officer = officer
+    local off = S.officer
+    off.shown = officer
+    off.text:SetText("")
     if officer then
-        S.officer.text:SetText("|cff808080Discord link, /link in Discord, then /ghost link CODE|r")
         local main = ns.Ledger:MainOf(m.key)
-        S.officer.alt:SetText(main and "Change main" or "Set main")
-        S.officer.clear:SetEnabled(main ~= nil)
+        local alts = ns.Ledger:AltsOf(m.key)
+        if changed then
+            off.error = nil
+            off.altCheck:SetChecked(main ~= nil)
+        elseif main then
+            off.altCheck:SetChecked(true)
+        end
+        -- A character with alts of its own is a main, so it can't be ticked as an alt until they are untied.
+        off.altCheck:SetEnabled(#alts == 0)
+        if changed or not off.mainBox:HasFocus() then
+            off.mainBox:SetText(main and UI.MemberName(main) or "")
+        end
+        local notes = {}
+        if #alts > 0 then notes[#notes + 1] = "Main of " .. #alts .. (#alts == 1 and " alt" or " alts") end
+        if not (ns.Bridge and ns.Bridge:DiscordName(m.key)) then
+            notes[#notes + 1] = "Discord not linked yet. The member types /link in the guild's Discord, then "
+                .. "enters the code it gives with /ghost link in game."
+        end
+        off.noteText = table.concat(notes, "\n")
     end
     layoutDrawer()
 end
@@ -535,7 +672,7 @@ local function memberMenu(row)
     if ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
         local main = ns.Ledger:MainOf(m.key)
         local items = { { m.name or m.key, nil, title = true },
-            { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
+            { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt ofÃ¢â‚¬Â¦",
                 function() UI:PickMain(m.key) end } }
         if main then
             items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
