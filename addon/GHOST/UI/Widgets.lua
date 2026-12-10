@@ -377,6 +377,11 @@ end
 -- A dropdown is a dark box with the current choice and a small arrow, and a click opens the choices as a menu.
 -- choices() returns the list as { value, label } pairs, and onPick(value) runs when one is picked.
 function UI:Dropdown(parent, width, choices, onPick)
+    -- A fixed list may be passed as it is; it is read through a function all the same.
+    if type(choices) == "table" then
+        local list = choices
+        choices = function() return list end
+    end
     local d = CreateFrame("Button", nil, parent)
     d:SetSize(width or 160, 22)
     local bg = d:CreateTexture(nil, "BACKGROUND")

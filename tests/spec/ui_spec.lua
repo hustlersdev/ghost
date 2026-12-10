@@ -71,6 +71,7 @@ describe("UI", function()
             if type(text) == "string" and f:IsVisible() then seen[text] = true end
         end
         assert.is_true(seen["2/10"])
+        assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
         assert.is_true(seen["Bench (1)"])
         assert.are.same({}, gm.errors)
@@ -260,6 +261,13 @@ describe("UI", function()
         assert.is_true(newTeam:IsShown())
         strip.scripts.OnClick(strip)
         assert.are.same({}, gm.errors)
+    end)
+
+    it("takes a dropdown's fixed list as a table or a function", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local d = c.ns.UI:Dropdown(nil, 100, { { "a", "Apple" } })
+        d:SetValue("a")
+        assert.are.equal("Apple", d.text:GetText())
     end)
 
     it("opens a side menu for a line that carries one", function()
