@@ -221,7 +221,8 @@ local function noteMenu(row, note)
     end
     if Pad():IsMine(note) or (ns.Ledger:IsOfficerKey(me()) and (note.share or note.team)) then
         items[#items + 1] = { "Delete", function()
-            UI:Confirm("Delete note", note.title .. ", gone for everyone", "Delete", function() Pad():Delete(note) end)
+            UI:Confirm("Delete note", "Delete " .. note.title .. "?|nIt is gone for everyone it was shared with.",
+                "Delete note", function() Pad():Delete(note) end)
         end }
     end
     UI:Menu(row, items)
@@ -656,7 +657,8 @@ local function build(container)
     tray.wipe = UI:Button(tray, "Erase all", 70, function()
         local n = current()
         if not n then return end
-        UI:Confirm("Erase all", n.title .. ", every stroke, label and marker", "Erase",
+        UI:Confirm("Erase all", "Erase everything on " .. n.title .. "?|nEvery stroke, label and marker goes.",
+            "Erase all",
             function() Pad():EraseAll(n) end)
     end)
     tray.wipe:SetHeight(22)

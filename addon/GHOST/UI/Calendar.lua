@@ -1390,7 +1390,8 @@ local function build(container, toolbar)
     panel.cancelEvent = UI:Button(c, "Cancel event", 110, function()
         local ev = view.event
         if not ev then return end
-        UI:Confirm("Cancel event", "Answers kept, event marked cancelled for everyone", "Cancel event", function()
+        UI:Confirm("Cancel event", "Cancel this event?|nIt stays on the calendar marked cancelled, answers kept.",
+            "Cancel event", function()
             if ev:find("@", 1, true) then
                 add("night.change", { id = ev, cancel = true })
             else
@@ -1410,7 +1411,8 @@ local function build(container, toolbar)
         end
         local teamId = evId:match("^(.-)@")
         if not teamId then
-            UI:Confirm("Delete event", "Off the calendar for everyone, answers and all", "Delete", function()
+            UI:Confirm("Delete event", "Delete this event?|nIt leaves the calendar for everyone, answers too.",
+                "Delete event", function()
                 if add("event.delete", { id = evId }) then gone() end
             end)
             return

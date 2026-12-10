@@ -244,17 +244,21 @@ end
 
 -- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
 -- Cancel.
-function UI:Confirm(title, text, action, onYes)
+-- Confirm asks a plain question, with what happens after it, and two buttons that say what each does: the action
+-- and keep, "Keep" unless the caller names it. The dialog is as tall as its text.
+function UI:Confirm(title, text, action, onYes, keep)
     local dlg = self:Dialog(title, 340, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
-    line:SetPoint("TOPLEFT", 4, -4)
-    line:SetPoint("RIGHT", -4, 0)
-    line:SetJustifyH("LEFT")
-    self:DialogButton(dlg, "Cancel", function() self:CloseDialog() end)
+    line:SetPoint("TOP", 0, -4)
+    line:SetWidth(300)
+    line:SetJustifyH("CENTER")
+    line:SetSpacing(3)
+    self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end)
     self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
     end)
+    dlg:SetHeight(34 + (line:GetStringHeight() or 14) + 8 + 52)
     return dlg
 end
 

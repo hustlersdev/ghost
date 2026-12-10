@@ -351,7 +351,7 @@ local function buildDrawer()
     off.remove = UI:Button(off.buttons, "Remove from guild", 150, function()
         local m = drawer.member
         if not m then return end
-        UI:Confirm("Remove from guild", (m.name or m.key) .. ", out of the guild", "Remove", function()
+        UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?", "Remove", function()
             local name = m.name or m.key
             if C_GuildInfo and C_GuildInfo.RemoveFromGuild then
                 C_GuildInfo.RemoveFromGuild(name)

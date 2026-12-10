@@ -600,7 +600,8 @@ local function settingsDialog(team)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
     if Ledger:IsOfficerKey(me()) then
         local del = UI:Button(body, "Delete team", 110, function()
-            UI:Confirm("Delete team", team.name .. ", members, nights and log removed", "Delete", function()
+            UI:Confirm("Delete team", "Delete " .. team.name .. "?|nIts members, raid nights and log go with it.",
+                "Delete team", function()
                 if add("team.delete", { id = team.id }) then selectedTeam = nil end
                 refresh()
             end)
@@ -877,7 +878,8 @@ local function memberRow(i)
                 add("team.officer", { id = team.id, m = key, on = not promoted })
             end }
             items[#items + 1] = { "Remove from team", function()
-                UI:Confirm("Remove from team", UI.MemberName(key) .. ", off " .. team.name, "Remove", function()
+                local ask = "Remove " .. UI.MemberName(key) .. " from " .. team.name .. "?"
+                UI:Confirm("Remove from team", ask, "Remove", function()
                     add("team.member", { id = team.id, m = key, op = "remove" })
                 end)
             end }

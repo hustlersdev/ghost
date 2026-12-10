@@ -206,7 +206,13 @@ local function newPanel(parent)
         if self.tab == "board" then return self:FillBoard() end
         self.board:Hide()
         self.newButton:Show()
-        local lobbies = DR():List()
+        -- A closed lobby leaves the list; its results stay on the leaderboard.
+        local lobbies = {}
+        for _, lobby in ipairs(DR():List()) do
+            if lobby.state ~= "closed" then lobbies[#lobbies + 1] = lobby end
+        end
+        local picked = DR().lobbies[self.pick or ""]
+        if picked and picked.state == "closed" then self.pick = "new" end
         if self.pick ~= "new" and not DR().lobbies[self.pick or ""] then
             local mine = DR():Mine()
             self.pick = mine and mine.id or (lobbies[1] and lobbies[1].id) or "new"
@@ -283,13 +289,16 @@ local function newPanel(parent)
             local col = STATE_COLOR[lobby.state] or { 1, 1, 1 }
             c.l1:SetText(DR().KindText(lobby) .. string.format(", |cff%02x%02x%02x%s|r", col[1] * 255, col[2] * 255,
                 col[3] * 255, STATE[lobby.state] or lobby.state))
-            c.l2:SetText(colorName(lobby.host) .. ", " .. stakeText(lobby))
+            -- The stake, who hosts, who else is seated, then the counts and the player's own place.
+            c.l2:SetText(stakeText(lobby) .. ", host " .. colorName(lobby.host))
             local names = {}
-            for _, k in ipairs(lobby.seats) do names[#names + 1] = nameOf(k) end
-            c.l3:SetText(table.concat(names, ", "))
-            local tag = ns.Deathroll._seated(lobby, me()) and ", |cffffd100In|r" or
-                ((lobby.watchers or {})[me()] and ", Watching" or "")
-            c.l4:SetText(#lobby.seats .. " in, " .. count(lobby.watchers) .. " watching" .. tag)
+            for _, k in ipairs(lobby.seats) do
+                if k ~= lobby.host then names[#names + 1] = nameOf(k) end
+            end
+            c.l3:SetText(#names > 0 and ("With " .. table.concat(names, ", ")) or "Waiting for players")
+            local tag = ns.Deathroll._seated(lobby, me()) and ", |cffffd100seated|r" or
+                ((lobby.watchers or {})[me()] and ", watching" or "")
+            c.l4:SetText(#lobby.seats .. " seated, " .. count(lobby.watchers) .. " watching" .. tag)
             c.sel:SetShown(self.pick == lobby.id)
             c:Show()
         end
@@ -344,7 +353,8 @@ local function newPanel(parent)
                     items[#items + 1] = { "Mark in", function() D:MarkPaid(lobby.id, key) end }
                 end
                 items[#items + 1] = { "Remove", function()
-                    UI:Confirm("Remove player", nameOf(key) .. (lobby.paid[key] and ", buy-in owed back" or ""),
+                    UI:Confirm("Remove player", "Remove " .. nameOf(key) .. " from the lobby?" ..
+                        (lobby.paid[key] and "|nTheir buy-in is owed back." or ""),
                         "Remove", function() D:Remove(lobby.id, key) end)
                 end }
                 UI:Menu(btn, items)
@@ -384,7 +394,8 @@ local function newPanel(parent)
             end
             if lobby.state ~= "closed" then
                 acts[#acts + 1] = { "Close", function()
-                    UI:Confirm("Close lobby", "Deathroll #" .. lobby.n .. ", buy-ins owed back", "Close",
+                    UI:Confirm("Close lobby", "Close Deathroll #" .. lobby.n ..
+                        "?|nPlayers who bought in are owed their gold back.", "Close lobby",
                         function() D:Close(lobby.id) end)
                 end }
             end
