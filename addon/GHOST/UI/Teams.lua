@@ -791,30 +791,30 @@ end
 -- The team's detail
 ------------------------------------------------------------------------------------------------------------
 
--- The members table's columns, as left edge and width. Other teams takes whatever is left before Attendance.
+-- The members list sits in its own column on the right, below the banner, running down the page (Parker,
+-- 2026-12-10). It shows Name, Status and Gear; class, other teams and attendance are in each row's tooltip. right
+-- is a column's distance from the row's right edge; Name takes what is left.
+local MEMBERS_WIDTH = 300
 local MEMBER_COLUMNS = {
-    { key = "name",   label = "Name",        left = 6,   width = 200 },
-    { key = "status", label = "Status",      left = 210, width = 150 },
-    { key = "class",  label = "Class",       left = 364, width = 86 },
-    { key = "gear",   label = "Gear",        left = 454, width = 44, center = true },
-    { key = "others", label = "Other teams", left = 506 },
-    { key = "att",    label = "Attendance",  width = 76, right = true },
+    { key = "name",   label = "Name",   left = 6, right = 128 },
+    { key = "status", label = "Status", right = 44, width = 70 },
+    { key = "gear",   label = "Gear",   right = 6, width = 34, justify = "RIGHT" },
+    { key = "class", hidden = true }, { key = "others", hidden = true }, { key = "att", hidden = true },
 }
 
 local function placeMemberColumn(region, parent, col)
-    if col.right then
-        region:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
-        region:SetWidth(col.width)
-        region:SetJustifyH("RIGHT")
+    if col.hidden then
+        region:Hide()
         return
     end
-    region:SetPoint("LEFT", parent, "LEFT", col.left, 0)
-    if col.width then
-        region:SetWidth(col.width)
+    if col.left then
+        region:SetPoint("LEFT", parent, "LEFT", col.left, 0)
+        region:SetPoint("RIGHT", parent, "RIGHT", -col.right, 0)
     else
-        region:SetPoint("RIGHT", parent, "RIGHT", -90, 0)
+        region:SetPoint("RIGHT", parent, "RIGHT", -col.right, 0)
+        region:SetWidth(col.width)
     end
-    region:SetJustifyH(col.center and "CENTER" or "LEFT")
+    region:SetJustifyH(col.justify or "LEFT")
 end
 
 local function memberRow(i)
@@ -834,19 +834,24 @@ local function memberRow(i)
     -- The status light leads the status cell: green when seen in the last three days, gold within two weeks, red after.
     row.light = row:CreateTexture(nil, "ARTWORK")
     row.light:SetSize(10, 10)
-    row.light:SetPoint("LEFT", MEMBER_COLUMNS[2].left, 0)
+    row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -4, 0)
     row.light:SetTexture("Interface\\COMMON\\Indicator-Gray")
-    row.cells.status:ClearAllPoints()
-    row.cells.status:SetPoint("LEFT", row.light, "RIGHT", 5, 0)
-    row.cells.status:SetWidth(MEMBER_COLUMNS[2].width - 15)
+    -- Every other row is shaded, as in the Roster.
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    UI.Shade(row.stripe, "stripe")
+    row.stripe:SetShown(i % 2 == 0)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(UI.MemberName(self.key))
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(UI.ColoredName(self.key))
+        GameTooltip:AddDoubleLine("Class", self.cells.class:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Other teams", self.cells.others:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Attendance", self.cells.att:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddLine(self.seen, 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -1032,10 +1037,14 @@ local function fillLines(holder, items)
             line:SetPoint("RIGHT")
             line.label = UI:Text(line, "GameFontHighlight")
             line.label:SetPoint("LEFT", 8, 0)
-            line.mid = UI:Text(line, "GameFontHighlight")
-            line.mid:SetPoint("LEFT", 120, 0)
             line.value = UI:Text(line, "GameFontHighlight")
             line.value:SetPoint("RIGHT", -8, 0)
+            -- The middle cell stops short of the value, so a long raid name is cut rather than run into it.
+            line.mid = UI:Text(line, "GameFontHighlight")
+            line.mid:SetPoint("LEFT", 88, 0)
+            line.mid:SetPoint("RIGHT", line.value, "LEFT", -8, 0)
+            line.mid:SetJustifyH("LEFT")
+            line.mid:SetWordWrap(false)
             line.hl = line:CreateTexture(nil, "HIGHLIGHT")
             line.hl:SetAllPoints()
             line.hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
@@ -1204,7 +1213,7 @@ local function fillDetail(state)
         local r, g, b, seen = light(key)
         row.light:SetVertexColor(r, g, b)
         row.seen = seen
-        local tag = key == team.leader and "  |cffffd100Leader|r"
+        local tag = key == team.leader and "  |cffffd100Lead|r"
             or (team.officers[key] and "  |cffffd100Officer|r" or "")
         local cr, cg, cb = UI.ClassColor(key)
         row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,
@@ -1249,31 +1258,20 @@ local function fillDetail(state)
     detail.lower:SetShown(true)
     local lowerOpen = not detail.lootBar:IsFolded() or (leads and not detail.requestsBar:IsFolded())
         or (readsLog and not detail.logBar:IsFolded())
-    local top, bottom = detail.membersBar:GetBottom(), detail:GetBottom()
-    local room = (top and bottom) and (top - bottom - 26) or 300
-    local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
-    -- A height the player dragged the grip to holds, within the same limits.
-    detail.membersMax = room - 8 - (lowerOpen and 120 or ((leads and readsLog) and 48 or 22))
-    local membersHeight = math.max(ROW_HEIGHT, math.min(UI.Size("teams.members") or rowsHeight, detail.membersMax))
+    -- The members run down their own column to the page's foot.
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
-    detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
-    detail.membersScroll:SetHeight(membersHeight)
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > membersHeight) end
-    detail.membersGrip:ClearAllPoints()
-    detail.membersGrip:SetPoint("TOPLEFT", detail.membersScroll, "BOTTOMLEFT", 0, -1)
-    detail.membersGrip:SetPoint("RIGHT", detail, "RIGHT")
-    detail.membersGrip:SetShown(membersOpen and lowerOpen)
+    detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
+    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
     detail.lower:ClearAllPoints()
-    detail.lower:SetPoint("LEFT")
-    detail.lower:SetPoint("RIGHT")
+    detail.lower:SetPoint("LEFT", detail.main, "LEFT")
+    detail.lower:SetPoint("RIGHT", detail.main, "RIGHT")
     -- Folded, the strip is as tall as its bars, with requests and the log stacked one under the other.
     local stackedBars = (leads and readsLog) and 2 or 1
+    detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -8)
     if not lowerOpen then
-        detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
         detail.lower:SetHeight(stackedBars * 22 + (stackedBars - 1) * 4)
     else
-        detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
         detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
     end
     -- Loot history takes the strip's left side, and requests and the audit log, for those who see them, stack on
@@ -1556,16 +1554,26 @@ local function build(container)
     detail.settings:HookScript("OnHide", function() detail.join:SetPoint("RIGHT", detail.settings, "RIGHT") end)
     detail.settings:HookScript("OnShow", function() detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0) end)
 
+    -- Under the banner the page splits in two: the members in a column of their own on the right, everything else
+    -- in the main column beside them.
+    detail.side = CreateFrame("Frame", nil, detail)
+    detail.side:SetPoint("TOPRIGHT", banner, "BOTTOMRIGHT", 0, -8)
+    detail.side:SetPoint("BOTTOMRIGHT")
+    detail.side:SetWidth(MEMBERS_WIDTH)
+    detail.main = CreateFrame("Frame", nil, detail)
+    detail.main:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
+    detail.main:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMLEFT", -8, 0)
+
     -- Requirements and Schedule sit side by side under the banner in a grid as tall as the taller of the two.
     local function relayout() refresh() end
     detail.grid = CreateFrame("Frame", nil, detail)
     detail.grid:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
-    detail.grid:SetPoint("RIGHT", detail, "RIGHT")
+    detail.grid:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.grid:SetHeight(80)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    reqBar:SetPoint("RIGHT", detail, "CENTER", -6, 0)
+    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -6, 0)
     reqBar.right:SetText("Active members")
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
@@ -1574,7 +1582,7 @@ local function build(container)
 
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
     detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 6, 0)
-    detail.scheduleBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.scheduleBar:SetPoint("RIGHT", detail.main, "RIGHT")
     -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
     -- night changes from the Calendar.
     detail.editSchedule = UI:Button(detail.scheduleBar, "Edit", 50, function()
@@ -1593,7 +1601,7 @@ local function build(container)
     -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
     detail.classesBar = UI:SectionBar(detail, "Classes")
     detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
-    detail.classesBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.classesBar:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.classesLabel = detail.classesBar.title
     detail.classes = CreateFrame("Frame", nil, detail)
     detail.classes:SetHeight(2 * (EFFECT_SIZE + 4) + 2)
@@ -1604,12 +1612,12 @@ local function build(container)
         detail.effectLabels[row] = label
     end
     detail.classes:SetPoint("TOPLEFT", detail.classesBar, "BOTTOMLEFT", 0, -2)
-    detail.classes:SetPoint("RIGHT", detail, "RIGHT")
+    detail.classes:SetPoint("RIGHT", detail.main, "RIGHT")
     if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
 
     detail.membersBar = UI:SectionBar(detail, "Members", "teams.members", relayout)
-    detail.membersBar:SetPoint("TOPLEFT", detail.classes, "BOTTOMLEFT", 0, -6)
-    detail.membersBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.membersBar:SetPoint("TOPLEFT", detail.side, "TOPLEFT")
+    detail.membersBar:SetPoint("RIGHT", detail.side, "RIGHT")
     detail.addMember = UI:Button(detail.membersBar, "Add member", 100, function()
         local team = Ledger:State().teams[selectedTeam]
         if team then addMemberDialog(team) end
@@ -1621,9 +1629,9 @@ local function build(container)
     detail.membersHead = head
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT", 0, -2)
-    head:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
+    head:SetPoint("RIGHT", detail.side, "RIGHT", -22, 0)
     for _, col in ipairs(MEMBER_COLUMNS) do
-        local fs = UI:Text(head, "GameFontNormalSmall", col.label)
+        local fs = UI:Text(head, "GameFontNormalSmall", col.label or "")
         placeMemberColumn(fs, head, col)
         if col.key == "status" then
             -- Hovering Status explains the light's colours and the three standings.
@@ -1650,8 +1658,7 @@ local function build(container)
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
-    scroll:SetHeight(200)
+    scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
     detail.members:SetSize(600, 1)
@@ -1659,16 +1666,6 @@ local function build(container)
     scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
-    detail.membersGrip = UI:Grip(detail, "y", function() return detail.membersScroll:GetHeight() end, function(v)
-        v = math.max(ROW_HEIGHT * 3, math.min(v, detail.membersMax or v))
-        if v ~= UI.Size("teams.members") then
-            UI.Size("teams.members", v)
-            refresh()
-        end
-    end, function()
-        UI.ClearSize("teams.members")
-        refresh()
-    end)
     detail.lower = CreateFrame("Frame", nil, detail)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
