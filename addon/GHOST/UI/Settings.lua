@@ -459,7 +459,13 @@ local function officerChoices()
     table.sort(out, function(x, y) return x[2] < y[2] end)
     return out
 end
-UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent)
+UI:AddSetting("guild", "Officer roles", { kind = "frame", sig = function()
+    local parts = { isGuildMaster() and "gm" or "" }
+    for _, r in ipairs(ns.Ledger and ns.Ledger:OfficerRoles() or {}) do
+        parts[#parts + 1] = r.id .. "=" .. r.name .. "=" .. tostring(r.holder)
+    end
+    return table.concat(parts, ";")
+end, make = function(parent)
     local holder = CreateFrame("Frame", nil, parent)
     local Ledger = ns.Ledger
     local roles = Ledger and Ledger:OfficerRoles() or {}
@@ -503,15 +509,6 @@ UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent
         none:SetPoint("TOPLEFT", 10, -y - 3)
         y = y + 22
     end
-    -- What a role is for, said once under the list.
-    local about = UI:Text(holder, "GameFontDisableSmall", "A named job held by one officer. Each role gets its own "
-        .. "column under Settings > Permissions, to choose what its holder may do. Officers with no role keep "
-        .. "every officer right.")
-    about:SetPoint("TOPLEFT", 10, -y - 2)
-    about:SetPoint("RIGHT", -10, 0)
-    about:SetJustifyH("LEFT")
-    about:SetWordWrap(true)
-    y = y + (about:GetStringHeight() or 24) + 8
     if gm then
         local add = UI:Button(holder, "+ Role", 70, function()
             Ledger:Add("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
@@ -523,6 +520,14 @@ UI:AddSetting("guild", "Officer roles", { kind = "frame", make = function(parent
         note:SetPoint("TOPLEFT", 10, -y - 3)
         y = y + 22
     end
+    -- What roles are for, under the list, wrapped to the panel's width.
+    local about = UI:Text(holder, "GameFontDisableSmall",
+        "Give officers jobs like Raid lead or Banker, then pick what each job can do in Permissions.")
+    about:SetPoint("TOPLEFT", 10, -y)
+    about:SetWidth(PANEL_WIDTH - 20)
+    about:SetJustifyH("LEFT")
+    about:SetWordWrap(true)
+    y = y + (about:GetStringHeight() or 24) + 6
     holder:SetHeight(y + 4)
     return holder
 end })
@@ -890,11 +895,42 @@ local function control(row, panel)
     return UI:Text(panel, "GameFontHighlight", value or "")
 end
 
+-- A category's shape is which rows show, which are enabled, and what its frame rows draw from (their sig). While
+-- the shape holds, a change in the ledger only sets the controls' values again, so nothing on the page redraws.
+local function shapeOf(cat)
+    local parts = {}
+    for _, p in ipairs(cat.panels) do
+        for _, row in ipairs(p.rows) do
+            parts[#parts + 1] = (not row.show or row.show()) and "1" or "0"
+            if row.enabled then parts[#parts + 1] = row.enabled() and "e" or "d" end
+            if row.kind == "frame" then parts[#parts + 1] = row.sig and row.sig() or "" end
+        end
+    end
+    return table.concat(parts, "|")
+end
+
+local function refreshValues(holder)
+    for _, item in ipairs(holder.live or {}) do
+        local row, ctrl = item[1], item[2]
+        if row.kind == "choice" then
+            ctrl:SetValue(row.get())
+        elseif row.kind == "check" then
+            ctrl:SetChecked(row.get())
+        elseif row.kind == "slider" and ctrl.slider then
+            ctrl.slider:SetValue(row.get())
+        elseif not row.kind and type(row.value) == "function" and ctrl.SetText then
+            ctrl:SetText(row.value() or "")
+        end
+    end
+end
+
 local function buildCategory(cat)
     local holder = CreateFrame("Frame", nil, scroll.content)
     holder:SetPoint("TOPLEFT")
     holder:SetPoint("RIGHT")
     holder.panels = {}
+    holder.live = {}
+    holder.shape = shapeOf(cat)
     holder.wide = cat.wide
     for _, p in ipairs(cat.panels) do
         local rows = {}
@@ -908,7 +944,9 @@ local function buildCategory(cat)
                     local f = row.make(panel)
                     panel:AddFrame(f, f:GetHeight())
                 else
-                    panel:AddRow(row.label, control(row, panel), tipOf(row))
+                    local ctrl = control(row, panel)
+                    holder.live[#holder.live + 1] = { row, ctrl }
+                    panel:AddRow(row.label, ctrl, tipOf(row))
                 end
             end
             holder.panels[#holder.panels + 1] = panel
@@ -1063,7 +1101,11 @@ function UI.BuildSettings(container, toolbar)
 
     page:HookScript("OnShow", function() UI:ShowSettings(selected) end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", function()
-        if page:IsVisible() and (selected == "profile" or selected == "guild" or selected == "permissions") then
+        if not page:IsVisible() then return end
+        local holder, cat = built[selected], category(selected)
+        if selected == "guild" and holder and cat and holder.shape == shapeOf(cat) then
+            refreshValues(holder)
+        elseif selected == "profile" or selected == "guild" or selected == "permissions" then
             UI:ShowSettings(selected)
         end
     end)
