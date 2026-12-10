@@ -13,6 +13,8 @@ local TABS = { { "dash", "Dashboard" }, { "log", "Guild log" }, { "members", "Me
 
 local page, tabSeg, views = nil, nil, {}
 local tab, query, logTeam, memberKind = "dash", "", "all", "all"
+-- The whole log's other filters: who did it, what kind of action, and how far back.
+local logWho, logKind, logSince = "all", "all", "all"
 local refresh
 
 local function Ledger() return ns.Ledger end
@@ -138,12 +140,40 @@ local function membership()
     return out
 end
 
+-- Each log line's action, by the ledger entry behind it, for the whole log's Action filter.
+local LOG_KINDS = {
+    { "teams", "Teams", { "^team%." } },
+    { "raids", "Raids and events", { "^night", "^event%.", "^answer$", "^review$", "^run%.", "^fill$" } },
+    { "loot", "Loot", { "^loot%.", "^reserve$" } },
+    { "members", "Members", { "^alt%.", "^role", "^away%.", "^rank$" } },
+    { "recruiting", "Recruiting", { "^trial", "^rec", "^recruit" } },
+    { "guild", "Guild settings", { "^orole$", "^page%.", "^perm%.", "^guild", "^invite", "^pub%." } },
+    { "bank", "Bank", { "^bank" } },
+    { "crafting", "Crafting", { "^craft" } },
+    { "notes", "Notes", { "^note" } },
+}
+local function logKindOf(k)
+    for _, kind in ipairs(LOG_KINDS) do
+        for _, pattern in ipairs(kind[3]) do
+            if tostring(k or ""):find(pattern) then return kind[1] end
+        end
+    end
+    return "other"
+end
+UI.LogKindOf = logKindOf
+
+local LOG_SINCE = { { "all", "Any time" }, { "1", "Today" }, { "7", "Last 7 days" }, { "30", "Last 30 days" },
+    { "90", "Last 90 days" } }
+
 local function logLines()
     local st = Ledger():State()
     local out = {}
+    local since = logSince ~= "all" and (Ledger():Now() - tonumber(logSince) * Ledger().DAY) or nil
     for i = #st.log, 1, -1 do
         local line = st.log[i]
-        if line.text and (logTeam == "all" or (logTeam == "guild" and not line.team) or line.team == logTeam) then
+        if line.text and (logTeam == "all" or (logTeam == "guild" and not line.team) or line.team == logTeam)
+            and (logWho == "all" or line.a == logWho) and (logKind == "all" or logKindOf(line.k) == logKind)
+            and (not since or line.t >= since) then
             local plain = UI.LogSentence(line, true)
             if query == "" or plain:lower():find(query, 1, true) then
                 local when = UI.LogTime(line.t)
@@ -281,9 +311,15 @@ local function build(container)
     dash.members = panel(left, "Membership", "Full record", function() UI:ShowOfficersTab("members") end)
     dash.members:SetPoint("TOPLEFT", dash.waiting, "BOTTOMLEFT", 0, -10)
     dash.members:SetPoint("RIGHT")
-    dash.log = panel(left, "Guild log", "Whole log", function() UI:ShowOfficersTab("log") end)
+    dash.log = panel(left, "Guild log")
     dash.log:SetPoint("TOPLEFT", dash.members, "BOTTOMLEFT", 0, -10)
     dash.log:SetPoint("RIGHT")
+    -- The header's expand control opens the whole log over the page, with its filters.
+    dash.log.expand = UI:IconButton(dash.log.bar, "Interface\\ChatFrame\\UI-ChatIcon-Maximize-Up", 16,
+        "Open the whole log", function() UI:ShowOfficersTab("log") end)
+    dash.log.expand:SetPoint("RIGHT", -6, 0)
+    dash.log.bar.right:ClearAllPoints()
+    dash.log.bar.right:SetPoint("RIGHT", dash.log.expand, "LEFT", -6, 0)
     dash.recruit = panel(right, "Recruiting", "Edit", function() UI:ShowOfficersTab("recruit") end)
     dash.recruit:SetPoint("TOPLEFT")
     dash.recruit:SetPoint("RIGHT")
@@ -315,8 +351,44 @@ local function build(container)
     end)
     log.team:SetPoint("TOPLEFT", 6, -2)
     log.team:SetValue("all")
+    -- Who did it: everyone with a line in the log, by name.
+    log.who = UI:Dropdown(log, 160, function()
+        local out, seen = { { "all", "Anyone" } }, {}
+        for _, line in ipairs(Ledger():State().log) do
+            if line.a and not seen[line.a] then
+                seen[line.a] = true
+                out[#out + 1] = { line.a, UI.MemberName(line.a) }
+            end
+        end
+        table.sort(out, function(a, b) return a[1] == "all" or (b[1] ~= "all" and a[2] < b[2]) end)
+        return out
+    end, function(v)
+        logWho = v
+        refresh()
+    end)
+    log.who:SetPoint("LEFT", log.team, "RIGHT", 8, 0)
+    log.who:SetValue("all")
+    log.kind = UI:Dropdown(log, 150, function()
+        local out = { { "all", "Every action" } }
+        for _, kind in ipairs(LOG_KINDS) do out[#out + 1] = { kind[1], kind[2] } end
+        return out
+    end, function(v)
+        logKind = v
+        refresh()
+    end)
+    log.kind:SetPoint("LEFT", log.who, "RIGHT", 8, 0)
+    log.kind:SetValue("all")
+    log.since = UI:Dropdown(log, 120, LOG_SINCE, function(v)
+        logSince = v
+        refresh()
+    end)
+    log.since:SetPoint("LEFT", log.kind, "RIGHT", 8, 0)
+    log.since:SetValue("all")
     log.copy = UI:Button(log, "Copy as text", 110, function() copyDialog(logLines()) end)
     log.copy:SetPoint("TOPRIGHT", -6, -1)
+    log.back = UI:FlatButton(log, "Dashboard", 90, function() UI:ShowOfficersTab("dash") end)
+    UI.FitButton(log.back)
+    log.back:SetPoint("RIGHT", log.copy, "LEFT", -8, 0)
     log.list = lineList(log)
     log.list:SetPoint("TOPLEFT", 0, -28)
     log.list:SetPoint("BOTTOMRIGHT", -24, 0)
