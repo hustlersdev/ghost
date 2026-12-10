@@ -225,40 +225,13 @@ function UI:RunGuildSetup()
     end)
 end
 
-local function waitNotice()
-    local dlg = UI:Dialog("Guild setup", 420, 170)
-    local gm
-    for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
-        if m.rankIndex == 0 then gm = m end
-    end
-    local seen = "Not seen yet"
-    if gm and gm.online then
-        seen = "Online now"
-    elseif gm and gm.lastOnlineAt then
-        local days = math.floor((ns.Ledger:Now() - gm.lastOnlineAt) / 86400)
-        seen = days < 1 and "Online today" or ("Last online " .. days .. " days ago")
-    end
-    local t = UI:Text(dlg.body, "GameFontHighlight", "The Guild Master sets the guild up first, " ..
-        (gm and UI.MemberName(gm.key) or "Guild Master") .. ", " .. seen ..
-        "\nGuild settings use the defaults until then")
-    t:SetPoint("TOPLEFT", 4, -4)
-    t:SetPoint("RIGHT", -4, 0)
-    t:SetJustifyH("LEFT")
-    t:SetSpacing(4)
-    UI:DialogButton(dlg, "Own setup", function() UI:RunSetup() end)
-    UI:DialogButton(dlg, "Later", function() UI:CloseDialog() end)
-end
-
--- Run picks what to show the first time the window opens in a session.
+-- Run picks what to show the first time the window opens in a session. The Guild Master is offered the guild's
+-- setup; everyone else only ever sees their own. A member was once told the Guild Master had still to set the
+-- guild up, which read oddly, and on a fresh install it also showed before the guild's settings had synced.
+-- Parker, 2026-12-10.
 run = function()
     local inGuild = IsInGuild and IsInGuild()
-    if inGuild and ns.Ledger and not guildDone() then
-        if isGuildMaster() then return UI:RunGuildSetup() end
-        if not UI.setupNoticeShown then
-            UI.setupNoticeShown = true
-            if not char().setup then return waitNotice() end
-        end
-    end
+    if inGuild and ns.Ledger and not guildDone() and isGuildMaster() then return UI:RunGuildSetup() end
     if not char().setup then UI:RunSetup() end
 end
 

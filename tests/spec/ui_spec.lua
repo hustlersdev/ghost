@@ -386,6 +386,25 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("shows a member their own setup only, never a note about the Guild Master's", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        ann.ns.UI:Toggle("overview")
+        world:Advance(1)
+        local guildNote, next = false, false
+        for _, f in ipairs(ann.frames) do
+            local text = f.GetText and f:GetText()
+            if type(text) == "string" and f:IsVisible() then
+                if text:find("Guild Master sets", 1, true) then guildNote = true end
+                if text == "Next" then next = true end
+            end
+        end
+        assert.is_false(guildNote)
+        assert.is_true(next)
+        assert.are.same({}, ann.errors)
+    end)
+
     it("applies the look choices and sends the Discord name with the report", function()
         local world = helpers.world()
         local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
