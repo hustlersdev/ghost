@@ -743,7 +743,7 @@ local function createFooter()
         footer.tip = newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version))
             or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
-            or "Up to date with the guild"
+            or nil
         -- After the status: when GHOST last synced with the guild, in the guild's time, then whether this copy is
         -- current. The footer is the one place short labels are joined with a dot.
         local L, last = ns.Ledger, comm and comm.lastSync
@@ -754,13 +754,23 @@ local function createFooter()
         end
         local upToDate = (newer or (comm and comm.updateNeeded)) and UI.Bad() .. "Outdated version|r" or "Up-to-date"
         version:SetText(status .. " · " .. when .. " · " .. upToDate) -- guardrails-allow: spacer-dot by Parker: footer
+        footer.when = when
+        footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
     local since = 0
     footer:EnableMouse(true)
     footer:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Sync")
-        GameTooltip:AddLine(self.tip or "", 1, 1, 1)
+        -- Parker's layout: the heading, when sync last ran, then the version and whether it is current.
+        GameTooltip:AddLine("Sync Status")
+        GameTooltip:AddLine(self.when or "Not synced yet", 1, 1, 1)
+        if self.tip then GameTooltip:AddLine(self.tip, 0.7, 0.7, 0.7, true) end
+        GameTooltip:AddDoubleLine("Addon Version:", tostring(ns.version), nil, nil, nil, 1, 1, 1)
+        if self.outdated then
+            GameTooltip:AddDoubleLine("Addon Status:", "Outdated", nil, nil, nil, 1, 0.3, 0.3)
+        else
+            GameTooltip:AddDoubleLine("Addon Status:", "Up-to-date", nil, nil, nil, 0.25, 1, 0.25)
+        end
         GameTooltip:Show()
     end)
     footer:SetScript("OnLeave", GameTooltip_Hide)
