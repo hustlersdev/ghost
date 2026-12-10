@@ -842,8 +842,11 @@ function UI:FoldColumn(column, o)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.07)
-    local arrow = UI:Text(strip, "GameFontNormal", "<")
-    arrow:SetPoint("CENTER", 1, 0)
+    -- The arrow is the game's own page-turn button art, which stays crisp where a "<" in the font looked small
+    -- and blurred.
+    local arrow = strip:CreateTexture(nil, "ARTWORK")
+    arrow:SetSize(22, 22)
+    arrow:SetPoint("CENTER", 0, 0)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
@@ -852,11 +855,37 @@ function UI:FoldColumn(column, o)
     function c:Apply()
         local folded = store("folds")[o.key] == true
         local width = folded and 16 or self:Width()
+        self.folded = folded
         column:SetWidth(width)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
+        -- Everything else in the column hides with it too, so a button the page put there never shows past the
+        -- strip; what the fold hid comes back when it opens, and nothing else.
+        self.foldHidden = self.foldHidden or {}
+        for _, child in ipairs({ column:GetChildren() }) do
+            if child ~= strip and child ~= self.grip then
+                -- A page that shows one of these again while the column is folded, on a refresh, is overruled.
+                if not child.ghostFoldHook then
+                    child.ghostFoldHook = true
+                    child:HookScript("OnShow", function(f)
+                        if c.folded then
+                            c.foldHidden[f] = true
+                            f:Hide()
+                        end
+                    end)
+                end
+                if folded and child:IsShown() then
+                    self.foldHidden[child] = true
+                    child:Hide()
+                elseif not folded and self.foldHidden[child] then
+                    child:Show()
+                end
+            end
+        end
+        if not folded then self.foldHidden = {} end
         -- The arrow points the way the column will move.
         local outward = (inner == "RIGHT") == folded
-        arrow:SetText(outward and ">" or "<")
+        arrow:SetTexture(outward and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
+            or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
         if self.grip then self.grip:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end

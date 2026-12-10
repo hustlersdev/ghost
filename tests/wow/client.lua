@@ -292,7 +292,18 @@ function Frame:GetHeight() return self.height or 0 end
 function Frame:GetSize() return self.width or 0, self.height or 0 end
 function Frame:SetText(text) self.text = text end
 function Frame:GetText() return self.text or "" end
-function Frame:GetChildren() return end
+-- Children are the frames made with this one as parent, in the order they were made; font strings and textures
+-- are regions, not children.
+function Frame:GetChildren()
+    local out = {}
+    for _, f in ipairs(self.client.frames) do
+        if f.parent == self and f.frameType ~= "FontString" and f.frameType ~= "Texture"
+            and f.frameType ~= "AnimationGroup" then
+            out[#out + 1] = f
+        end
+    end
+    return unpack(out)
+end
 
 function Client:RunOnUpdate(dt)
     for _, frame in ipairs(self.frames) do

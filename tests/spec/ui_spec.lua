@@ -156,6 +156,35 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("keeps everything in a folded column hidden, even a button the page shows again", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local function find(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.frameType == "Button" then return f end
+            end
+        end
+        local newTeam = find("New team")
+        assert.is_true(newTeam:IsShown())
+        local strip
+        for _, f in ipairs({ newTeam.parent:GetChildren() }) do
+            if f.scripts.OnClick and f.frameType == "Button" and f ~= newTeam then strip = f end
+        end
+        strip.scripts.OnClick(strip)
+        assert.is_false(newTeam:IsShown())
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(2)
+        assert.is_false(newTeam:IsShown())
+        strip.scripts.OnClick(strip)
+        assert.is_true(newTeam:IsShown())
+        strip.scripts.OnClick(strip)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("ties an alt to its main from the drawer's Alt character tick and name box", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
