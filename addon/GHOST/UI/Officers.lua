@@ -111,6 +111,8 @@ local function waiting()
         { text = "Bank requests", n = bankWaiting, click = go("bank") },
         { text = "Bank withdrawals", n = bankApproved, click = go("bank") },
         { text = "Craft requests", n = crafts, click = go("crafting") },
+        -- Entries made since the companion last read the save, which go out at an officer's next reload.
+        { text = "Changes for Discord", n = ns.Bridge and ns.Bridge:LastSeen() and ns.Bridge:PendingCount() or 0 },
     }
 end
 
@@ -137,9 +139,9 @@ local function logLines()
         local line = st.log[i]
         if line.text and (logTeam == "all" or (logTeam == "guild" and not line.team) or line.team == logTeam) then
             local team = line.team and st.teams[line.team]
-            local who = line.d and line.d.m and (" · " .. UI.MemberName(line.d.m)) or ""
-            local text = dateText(line.t) .. "  " .. (team and ("|cffffd100" .. team.name .. "|r · ") or "") ..
-                line.text .. who .. " · " .. UI.MemberName(line.a)
+            local who = line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""
+            local text = dateText(line.t) .. "  " .. (team and ("|cffffd100" .. team.name .. "|r, ") or "") ..
+                line.text .. who .. ", " .. UI.MemberName(line.a)
             if query == "" or text:lower():find(query, 1, true) then
                 local n = #dateText(line.t)
                 out[#out + 1] = { text = "|cffaaaaaa" .. text:sub(1, n) .. "|r" .. text:sub(n + 1), plain = text }
@@ -228,7 +230,7 @@ local function panel(parent, title, buttonText, onButton)
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
         local h = 22 + #lines * PANEL_ROW + 4
-        if self.button then
+        if self.button and self.button:IsShown() then
             self.button:ClearAllPoints()
             self.button:SetPoint("TOPLEFT", self.bar, "BOTTOMLEFT", 8, -(#lines * PANEL_ROW) - 4)
             h = h + 26
@@ -284,6 +286,12 @@ local function build(container)
     dash.sync:SetPoint("TOPLEFT", dash.recruit, "BOTTOMLEFT", 0, -10)
     dash.sync:SetPoint("RIGHT")
     dash.companion = panel(right, "Companion setup")
+    -- Only one companion posts for the guild. Choosing this PC's is an action, so it is a red button.
+    dash.companion.button = UI:Button(dash.companion, "Publish from this PC", 150, function()
+        if ns.Bridge and ns.Bridge:Publish() then refresh() end
+    end)
+    UI.FitButton(dash.companion.button)
+    dash.companion.button:Hide()
     dash.companion:SetPoint("TOPLEFT", dash.sync, "BOTTOMLEFT", 0, -10)
     dash.companion:SetPoint("RIGHT")
 
@@ -339,7 +347,7 @@ local function build(container)
     local lfgBar = UI:SectionBar(lfg, "Looking for guild")
     lfgBar:SetPoint("TOPLEFT")
     lfgBar:SetPoint("TOPRIGHT")
-    lfgBar.right:SetText("Players on this realm · last week")
+    lfgBar.right:SetText("Players on this realm, last week")
     lfg.list = lineList(lfg)
     lfg.list:SetPoint("TOPLEFT", lfgBar, "BOTTOMLEFT", 0, -2)
     lfg.list:SetPoint("BOTTOMRIGHT", -24, 0)
@@ -357,10 +365,10 @@ local function memberLines(kind, limit)
     for _, m in ipairs(membership()) do
         if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)) then
             local cr, cg, cb = UI.ClassColor(m.key)
-            out[#out + 1] = { text = string.format("|cffaaaaaa%s|r  |cff%02x%02x%02x%s|r%s · %s%s", dateText(m.at),
-                cr * 255, cg * 255, cb * 255, m.name, m.cls ~= "" and (" · " .. m.cls) or "",
+            out[#out + 1] = { text = string.format("|cffaaaaaa%s|r  |cff%02x%02x%02x%s|r%s, %s%s", dateText(m.at),
+                cr * 255, cg * 255, cb * 255, m.name, m.cls ~= "" and (", " .. m.cls) or "",
                 m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
-                m.gone and " · |cff808080Gone|r" or "") }
+                m.gone and ", |cff808080Gone|r" or "") }
             if limit and #out >= limit then break end
         end
     end
@@ -392,7 +400,7 @@ refresh = function()
         for _, m in ipairs(membership()) do
             if #mem >= 4 then break end
             local cr, cg, cb = UI.ClassColor(m.key)
-            mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r |cff999999· %s|r", cr * 255, cg * 255,
+            mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r |cff999999%s|r", cr * 255, cg * 255,
                 cb * 255, m.name, m.kind), value = "|cff999999" .. dateText(m.at) .. "|r" }
         end
         d.members:Fill(mem, tostring(#membership()), "Nothing yet")
@@ -402,8 +410,8 @@ refresh = function()
             local line = st.log[i]
             if line.text then
                 local team = line.team and st.teams[line.team]
-                logs[#logs + 1] = { text = (team and (team.name .. " · ") or "") .. line.text ..
-                    (line.d and line.d.m and (" · " .. UI.MemberName(line.d.m)) or ""),
+                logs[#logs + 1] = { text = (team and (team.name .. ", ") or "") .. line.text ..
+                    (line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""),
                     value = "|cff999999" .. dateText(line.t) .. "|r" }
                 if #logs >= 6 then break end
             end
@@ -411,7 +419,7 @@ refresh = function()
         d.log:Fill(logs, "|cff999999Latest|r", "Nothing yet")
         local rec = {}
         for i, l in ipairs(UI.RecruitingLines()) do rec[i] = { text = l[1], value = l[2] } end
-        rec[#rec + 1] = { text = "|cff808080Shown on Overview · all members|r" }
+        rec[#rec + 1] = { text = "|cff808080Shown on Overview, all members|r" }
         d.recruit:Fill(rec, UI.RecruitingStatus())
         local sync = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
@@ -421,10 +429,45 @@ refresh = function()
                     UI.MemberName(m.key)), value = "|cff808080Not set up|r" }
             end
         end
-        sync[#sync + 1] = { text = "|cffa0a0a0Bot|r", value = "|cff808080No companion|r" }
-        d.sync:Fill(sync, UI.Bad() .. "Not running|r")
-        d.companion:Fill({ { text = "|cff808080The companion app arrives in a later release|r" } },
-            "|cff808080Later|r")
+        -- The companion's last inbox is the only word the game gets from Discord, so its time is the health line.
+        local Bridge = ns.Bridge
+        local seen = Bridge and Bridge:LastSeen()
+        local stale = seen and (GetServerTime() - seen) > 86400
+        sync[#sync + 1] = { text = "|cffa0a0a0Companion|r",
+            value = seen and ((stale and UI.Bad() or UI.Good()) .. "Last inbox, " .. dateText(seen) .. "|r")
+                or UI.Hex("muted") .. "No companion|r" }
+        d.sync:Fill(sync, seen and (stale and UI.Bad() .. "Silent a day|r" or UI.Good() .. "Running|r")
+            or UI.Bad() .. "Not running|r")
+        local steps = {}
+        if Bridge and Bridge:Problem() == "version" then
+            steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer, update GHOST|r" }
+        end
+        local mine = Bridge and Bridge:Companion()
+        local pub = Ledger():Publisher()
+        if seen then
+            steps[#steps + 1] = { text = "This PC's companion",
+                value = mine and mine.cid or UI.Hex("muted") .. "Unnamed|r" }
+            if pub then
+                local here = (mine and mine.cid == pub.cid) and ", this PC" or ""
+                steps[#steps + 1] = { text = "Posting, " .. pub.cid .. here,
+                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. ", " .. dateText(pub.at) .. "|r" }
+            else
+                steps[#steps + 1] = { text = "Posting", value = UI.Bad() .. "No companion chosen|r" }
+            end
+            steps[#steps + 1] = { text = "Changes for Discord", value = tostring(Bridge:PendingCount()) }
+            steps[#steps + 1] = { text = UI.Hex("muted") .. "Sent at this officer's next reload or logout|r" }
+        else
+            -- The companion's own first-time setup asks for the webhook and finds the WoW folder itself.
+            steps[#steps + 1] = { text = "1, Download", value = "github.com/hustlersdev/ghost/releases" }
+            steps[#steps + 1] = { text = "2, Run", value = "GHOST Companion, tray icon" }
+            steps[#steps + 1] = { text = "3, Webhook", value = "Discord channel, Integrations" }
+            steps[#steps + 1] = { text = "4, WoW folder", value = "Found on first run" }
+            steps[#steps + 1] = { text = "5, Reload here", value = "The companion reads the save" }
+        end
+        local me = ns:PlayerKey()
+        d.companion.button:SetShown(mine ~= nil and mine.hook ~= nil and Ledger():IsOfficerKey(me)
+            and not (pub and pub.cid == mine.cid and pub.hook == mine.hook))
+        d.companion:Fill(steps, seen and (UI.Good() .. "Paired|r") or UI.Hex("muted") .. "Not set up|r")
     elseif tab == "log" then
         views.log.list:Fill(logLines(), "Nothing yet")
     elseif tab == "members" then

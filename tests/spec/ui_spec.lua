@@ -11,6 +11,7 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
         assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1", note = "Bring potions",
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
+        assert.is_true(gm.ns.Ledger:Add("invite.set", { url = "https://discord.gg/abc123" }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
             "layers", "officers", "scratchpad", "settings" }) do
             gm.ns.UI:Toggle(key)
@@ -22,6 +23,56 @@ describe("UI", function()
         gm.ns.UI:Toggle("calendar")
         world:Advance(1)
         assert.are.same({}, gm.errors)
+    end)
+
+    it("saves team settings with +1 as a loot system of its own and no class picks", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.set", { id = "t1", classes = "WARRIOR" }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "msos", plusOne = "on" }))
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local function press(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.scripts and f.scripts.OnClick and f:IsShown() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+            return false
+        end
+        assert.is_true(press("Team settings"))
+        assert.is_true(press("Save"))
+        local team = L:State().teams.t1
+        assert.is_nil(team.classes)
+        assert.are.equal("msos", team.lootRule.rule)
+        assert.are.equal("on", team.lootRule.plusOne)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("lists Forever's raids first, then raids the guild uses, and shortens them for the calendar", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(gm.ns.Ledger:Add("team.set", { id = "t1",
+            nights = { { wd = 3, start = 1200, len = 180, raid = "Some Later Raid" } } }))
+        assert.are.same({ "Barrow Deeps", "Hyjal Summit", "Onyxia's Lair", "Some Later Raid" }, UI.KnownRaids())
+        assert.are.equal("Ony", UI.RaidShort("Onyxia's Lair"))
+        assert.are.equal("SLR", UI.RaidShort("Some Later Raid"))
+        assert.are.equal("Short Raid", UI.RaidShort("Short Raid"))
+        assert.are.equal("Raid", UI.RaidShort(nil))
+        local raid, count = gm.ns.RaidOf({ ["Amethrax"] = 1, ["Chillhowl"] = 2 })
+        assert.are.equal("Barrow Deeps", raid.name)
+        assert.are.equal(2, count)
+        raid, count = gm.ns.RaidOf({ ["Elder Minderei"] = 1, ["Bandalar"] = 1 })
+        assert.are.same({ "Hyjal Summit", 2, 13 }, { raid.name, count, #raid.bosses })
+        assert.is_nil((gm.ns.RaidOf({ ["Someone Else"] = 1 })))
     end)
 
     it("draws the Guild and Permissions settings with officer roles and page access", function()
@@ -200,6 +251,39 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("lets a member off the team request a signup for its night", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local c = helpers.client({ name = "Tester", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local G = gm.ns.Ledger
+        local today = math.floor(G:Now() / G.DAY)
+        assert.is_true(G:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(G:Add("team.set", { id = "t1", nights = { { wd = G._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        assert.is_not_nil(night)
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local pressed
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.GetText and f:GetText() == "Request signup" and f.scripts and f.scripts.OnClick and f:IsShown() then
+                f.scripts.OnClick(f, "LeftButton")
+                pressed = true
+                break
+            end
+        end
+        assert.is_true(pressed)
+        assert.are.equal("asked", L:Fills(night.id)[c.ns:PlayerKey()].st)
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -276,7 +360,7 @@ describe("UI", function()
         local solo = helpers.client({ name = "Solo", noGuild = true, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         solo.ns.db.guildsSeen = { Hostiles = { at = solo.ns.Ledger:Now(), from = "Off-Realm",
-            d = { open = true, nights = "Tue · Thu 8pm" } } }
+            d = { open = true, nights = "Tue, Thu 8pm" } } }
         solo.ns.UI:Toggle("overview")
         world:Advance(1)
         solo.ns.UI:ListingDialog()
@@ -370,7 +454,7 @@ describe("UI", function()
         local today = math.floor(L:Now() / L.DAY)
         L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" })
         L:Add("team.set", { id = "t1",
-            nights = { { wd = L._weekday(today + 1), start = 1200, len = 180, raid = "Molten Core" } } })
+            nights = { { wd = L._weekday(today + 1), start = 1200, len = 180, raid = "Hyjal Summit" } } })
         local failures = {}
         local function clickNew(from)
             local list = {}

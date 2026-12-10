@@ -12,12 +12,34 @@ ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON,
 -- when the major version goes up. A copy that hears a higher number shows "Update needed".
 ns.protocol = 1
 
+-- Forever moved the item functions into C_Item, and GetItemInfo is gone from the globals there. GHOST reads them
+-- through these, which take the global where a client still has it.
+local C_Item = _G.C_Item or {}
+ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
+ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
+ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
+ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
+
+-- The same for chat, party and guild calls a newer client keeps only under C_ChatInfo, C_PartyInfo, C_GuildInfo
+-- or ChatFrameUtil. Each is nil only when the client has neither, and every caller checks for that.
+local C_ChatInfo, C_PartyInfo, C_GuildInfo = _G.C_ChatInfo or {}, _G.C_PartyInfo or {}, _G.C_GuildInfo or {}
+local ChatFrameUtil = _G.ChatFrameUtil or {}
+ns.SendChatMessage = _G.SendChatMessage or C_ChatInfo.SendChatMessage
+ns.SetLootMethod = _G.SetLootMethod or C_PartyInfo.SetLootMethod
+ns.PromoteToLeader = _G.PromoteToLeader or C_PartyInfo.PromoteToLeader
+ns.GuildInvite = _G.GuildInvite or C_GuildInfo.Invite
+ns.GuildUninvite = _G.GuildUninvite or C_GuildInfo.Uninvite
+ns.GuildSetMOTD = _G.GuildSetMOTD or C_GuildInfo.SetMOTD
+ns.CanEditMOTD = _G.CanEditMOTD or C_GuildInfo.CanEditMOTD
+ns.ChatFrame_SendTell = _G.ChatFrame_SendTell or ChatFrameUtil.SendTell
+ns.SetPortraitToTexture = _G.SetPortraitToTexture
+
 local GOLD = "|cffd4a017"
 
 function ns:Print(...)
     local parts = { ... }
     for i = 1, #parts do parts[i] = tostring(parts[i]) end
-    DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, " · "))
+    DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, ", "))
 end
 
 -- Internal messages such as ROSTER_UPDATED go through CallbackHandler, so a page can listen with
@@ -211,7 +233,18 @@ ns:On("ADDON_LOADED", function(_, name)
     callAll("OnInit")
 end)
 
+-- MissingApi lists the game globals GHOST reads that this client does not have, from ApiNames.lua.
+function ns:MissingApi()
+    local out = {}
+    for _, name in ipairs(ns.API_NAMES or {}) do
+        if _G[name] == nil then out[#out + 1] = name end
+    end
+    return out
+end
+
 ns:On("PLAYER_LOGIN", function()
+    -- Kept in the saved file, so the list can be read after a /reload without anyone copying it from chat.
+    if ns.db then ns.db.apiCheck = { at = GetServerTime and GetServerTime() or 0, missing = ns:MissingApi() } end
     callAll("OnLogin")
 end)
 
@@ -227,7 +260,7 @@ SlashCmdList.GHOST = function(text)
         elseif ns.Roll and ns.Roll.session then
             ns:Fire("ROLL_CHANGED", ns.Roll.session)
         else
-            ns:Print("/ghost roll · item link")
+            ns:Print("/ghost roll, item link")
         end
     elseif cmd == "version" then
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
@@ -235,6 +268,16 @@ SlashCmdList.GHOST = function(text)
         -- The sync log lasts until the next reload, so it never stays on by accident.
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
+    elseif cmd == "api" then
+        local missing = ns:MissingApi()
+        ns:Print(#missing == 0 and "Every game function GHOST uses is here"
+            or ("Missing on this client, " .. table.concat(missing, ", ")))
+    elseif cmd == "sr" or cmd:match("^sr%s") then
+        if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
+    elseif cmd:match("^bid%s") then
+        if ns.Roll then ns.Roll:Bid(tonumber(cmd:match("^bid%s+(%d+)"))) end
+    elseif cmd:match("^link%s") or cmd == "link" then
+        ns.Bridge:Link(text:match("^%s*%S+%s*(.-)%s*$"))
     elseif ns.UI and ns.UI.Toggle then
         ns.UI:Toggle(cmd ~= "" and cmd or nil)
     end

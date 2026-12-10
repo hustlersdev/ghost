@@ -35,8 +35,8 @@ end
 local function showTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("GHOST")
-    GameTooltip:AddLine("Click · open or close", 1, 1, 1)
-    GameTooltip:AddLine("Drag · move", 1, 1, 1)
+    GameTooltip:AddLine("Click, open or close", 1, 1, 1)
+    GameTooltip:AddLine("Drag, move", 1, 1, 1)
     GameTooltip:Show()
 end
 

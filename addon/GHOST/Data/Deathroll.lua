@@ -32,7 +32,7 @@ end
 
 local function say(text, channel)
     channel = channel or groupChannel()
-    if channel and SendChatMessage then SendChatMessage(text, channel) end
+    if channel then ns.Comm:Say(text, channel) end
 end
 
 local function gold(copper)
@@ -230,8 +230,8 @@ function DR:Open(kind, opts)
         local where = groupChannel()
         local stake = lobby.norisk and "no gold" or (lobby.kind == "duel" and ("bet " .. gold(lobby.bet))
             or ("buy-in " .. gold(lobby.bet)))
-        say("GHOST deathroll #" .. lobby.n .. " · " .. kindText(lobby) .. " · " .. stake .. " · 1-" .. lobby.open ..
-            " · !drjoin " .. lobby.n, where)
+        say("GHOST deathroll #" .. lobby.n .. ", " .. kindText(lobby) .. ", " .. stake .. ", 1-" .. lobby.open ..
+            ", !drjoin " .. lobby.n, where)
     end
     if lobby.kind == "pot" and not lobby.norisk then lobby.paid[me()] = lobby.bet end
     self:Broadcast(lobby)
@@ -257,7 +257,7 @@ function DR:MarkPaid(id, key, amount)
     if not lobby or lobby.state ~= "open" or not DR._seated(lobby, key) then return false end
     lobby.paid[key] = amount or lobby.bet
     if lobby.trading then lobby.trading[key] = nil end
-    say(name(key) .. " in · " .. gold(lobby.paid[key]) .. (lobby.tradeCheck and "" or " · no trade check"))
+    say(name(key) .. " in, " .. gold(lobby.paid[key]) .. (lobby.tradeCheck and "" or ", no trade check"))
     self:Broadcast(lobby)
     return true
 end
@@ -266,9 +266,9 @@ function DR:Start(id)
     local lobby = hosting(id)
     if not lobby or not DR._start(lobby) then return false end
     if not lobby.tradeCheck and lobby.kind == "pot" and not lobby.norisk then
-        say("Deathroll #" .. lobby.n .. " · trade check off · buy-ins not verified")
+        say("Deathroll #" .. lobby.n .. ", trade check off, buy-ins not verified")
     end
-    say("Deathroll #" .. lobby.n .. " starts · " .. name(DR._current(lobby)) .. " rolls 1-" .. lobby.max)
+    say("Deathroll #" .. lobby.n .. " starts, " .. name(DR._current(lobby)) .. " rolls 1-" .. lobby.max)
     self:Broadcast(lobby)
     return true
 end
@@ -299,7 +299,7 @@ function DR:Remove(id, key)
     if paid and paid > 0 then
         lobby.refunds = lobby.refunds or {}
         lobby.refunds[key] = paid
-        say(name(key) .. " removed · host owes " .. gold(paid))
+        say(name(key) .. " removed, host owes " .. gold(paid))
     else
         say(name(key) .. " removed from deathroll #" .. lobby.n)
     end
@@ -317,9 +317,9 @@ function DR:Close(id)
         for k, amount in pairs(lobby.paid) do
             if k ~= me() then owed[#owed + 1] = name(k) .. " " .. gold(amount) end
         end
-        say("Deathroll #" .. lobby.n .. " closed early · owed back · " .. table.concat(owed, ", "))
+        say("Deathroll #" .. lobby.n .. " closed early, owed back, " .. table.concat(owed, ", "))
     else
-        say("Deathroll #" .. lobby.n .. " over · lobby closed")
+        say("Deathroll #" .. lobby.n .. " over, lobby closed")
     end
     lobby.state = "closed"
     self:Broadcast(lobby)
@@ -343,8 +343,8 @@ function DR:Finish(lobby)
     local debts = DR._debts(lobby)
     local parts = {}
     for _, d in ipairs(debts) do parts[#parts + 1] = name(d.from) .. " owes " .. name(d.to) .. " " .. gold(d.amount) end
-    say("Deathroll #" .. lobby.n .. " · " .. name(lobby.winner) .. " wins" ..
-        (#parts > 0 and (" · " .. table.concat(parts, " · ")) or ""))
+    say("Deathroll #" .. lobby.n .. ", " .. name(lobby.winner) .. " wins" ..
+        (#parts > 0 and (", " .. table.concat(parts, ", ")) or ""))
     local owe = {}
     for _, d in ipairs(debts) do owe[#owe + 1] = d.from .. ">" .. d.to .. ":" .. d.amount end
     local data = { id = (ns.Ledger and ns.Ledger:NewId("d")) or lobby.id, n = lobby.n, kind = lobby.kind,
@@ -463,7 +463,7 @@ local function onSystem(_, text)
             if result == "won" then
                 DR:Finish(lobby)
             elseif result == "out" then
-                say(name(key) .. " rolls 1 · out · " .. name(DR._current(lobby)) .. " rolls 1-" .. lobby.max)
+                say(name(key) .. " rolls 1, out, " .. name(DR._current(lobby)) .. " rolls 1-" .. lobby.max)
             end
             if result then DR:Broadcast(lobby) end
         end
@@ -518,13 +518,13 @@ local function onTradeDone()
     for _, lobby in pairs(DR.lobbies) do
         if lobby.host == me() and DR._seated(lobby, partner) then
             if trade.theirs > 0 then
-                say("Trade · " .. name(partner) .. " to " .. name(me()) .. " · " .. gold(trade.theirs))
+                say("Trade, " .. name(partner) .. " to " .. name(me()) .. ", " .. gold(trade.theirs))
                 if lobby.state == "open" and lobby.tradeCheck and trade.theirs >= lobby.bet then
                     DR:MarkPaid(lobby.id, partner, trade.theirs)
                 end
             end
             if trade.mine > 0 then
-                say("Trade · " .. name(me()) .. " to " .. name(partner) .. " · " .. gold(trade.mine))
+                say("Trade, " .. name(me()) .. " to " .. name(partner) .. ", " .. gold(trade.mine))
             end
             if lobby.trading then lobby.trading[partner] = nil end
         end

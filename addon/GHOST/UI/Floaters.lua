@@ -31,6 +31,10 @@ end
 local function applyLock(f)
     local locked = f.saved.locked and true or false
     f.outline:SetShown(not locked)
+    if f.grip then
+        f.grip:SetShown(not locked)
+        f.reset:SetShown(not locked)
+    end
     f.lock:SetText(locked and "Unlock" or "Lock")
     f:SetMovable(not locked)
     local alpha = locked and (f:IsMouseOver() and 1 or 0) or 1
@@ -115,10 +119,91 @@ function UI:Floater(id, title, width, height, onClose)
         if not f.saved.locked then return end
         f.lock:SetAlpha(on and 1 or 0)
         f.close:SetAlpha(on and 1 or 0)
+        if f.reset then f.reset:SetAlpha(on and 1 or 0) end
     end
     for _, w in ipairs({ f, f.lock, f.close }) do
         w:HookScript("OnEnter", function() hover(true) end)
         w:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+    end
+    -- Grip makes the corner grip and the Reset button beside Lock, both shown while the floater is unlocked.
+    local function grip(onDown, onUp, onReset)
+        local g = CreateFrame("Button", nil, f)
+        g:SetSize(16, 16)
+        g:SetPoint("BOTTOMRIGHT", -1, 1)
+        g:SetFrameLevel(f:GetFrameLevel() + 10)
+        g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+        g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+        g:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+        g:SetScript("OnMouseDown", function()
+            if not f.saved.locked then onDown() end
+        end)
+        g:SetScript("OnMouseUp", function()
+            onUp()
+            local point, _, rel, x, y = f:GetPoint(1)
+            f.saved.point, f.saved.rel, f.saved.x, f.saved.y = point, rel, x, y
+        end)
+        f.grip = g
+        f.reset = UI:Button(f, "Reset", 50, onReset)
+        f.reset:SetHeight(16)
+        f.reset:SetPoint("RIGHT", f.lock, "LEFT", -2, 0)
+        f.reset:HookScript("OnEnter", function() hover(true) end)
+        f.reset:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+        applyLock(f)
+    end
+
+    -- EnableResize lets the grip drag the floater bigger or smaller, for one whose content fills whatever room it
+    -- has, and Reset puts back the size it started at. The size is kept with its place.
+    function f:EnableResize(minW, minH, maxW, maxH)
+        if self.grip then return end
+        self:SetResizable(true)
+        if self.SetResizeBounds then
+            self:SetResizeBounds(minW, minH, maxW, maxH)
+        elseif self.SetMinResize then
+            self:SetMinResize(minW, minH)
+            if self.SetMaxResize then self:SetMaxResize(maxW, maxH) end
+        end
+        grip(function() self:StartSizing("BOTTOMRIGHT") end, function()
+            self:StopMovingOrSizing()
+            self.saved.w, self.saved.h = math.floor(self:GetWidth() + 0.5), math.floor(self:GetHeight() + 0.5)
+        end, function()
+            self.saved.w, self.saved.h = nil, nil
+            self:SetSize(width, height)
+        end)
+    end
+
+    -- EnableScale lets the grip scale the floater, text and all, for one whose size follows its content, and
+    -- Reset puts it back to its own size. The top left corner stays where it is while it scales.
+    function f:EnableScale(minScale, maxScale)
+        if self.grip then return end
+        local startX, startScale, startW
+        local function pinTopLeft(scale)
+            local left, top = self:GetLeft(), self:GetTop()
+            local old = self:GetScale()
+            self:SetScale(scale)
+            if left and top then
+                self:ClearAllPoints()
+                self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / scale, top * old / scale)
+            end
+        end
+        grip(function()
+            startX = GetCursorPosition()
+            startScale, startW = self:GetScale(), self:GetWidth()
+            self:SetScript("OnUpdate", function()
+                local x = GetCursorPosition()
+                local ui = UIParent:GetEffectiveScale()
+                local grown = (startW * startScale + (x - startX) / ui) / (startW * startScale)
+                pinTopLeft(math.max(minScale, math.min(maxScale, startScale * grown)))
+            end)
+        end, function()
+            self:SetScript("OnUpdate", nil)
+            self.saved.scale = self:GetScale()
+        end, function()
+            self.saved.scale = nil
+            pinTopLeft(1)
+            local point, _, rel, x, y = self:GetPoint(1)
+            self.saved.point, self.saved.rel, self.saved.x, self.saved.y = point, rel, x, y
+        end)
+        if self.saved.scale then self:SetScale(self.saved.scale) end
     end
     function f:Want(on)
         self.wanted = on and true or false

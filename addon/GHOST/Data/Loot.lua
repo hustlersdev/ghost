@@ -4,6 +4,7 @@
 -- boss killed within a few minutes and the instance it dropped in.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
 
 local Loot = ns:NewModule("Loot")
 
@@ -124,8 +125,8 @@ function Loot:Record(key, link)
         how = "looted" }
     -- An item awarded through GHOST's roll a moment ago records its roll with it.
     if award and (award.to == key or award.any) then
-        data.how, data.roll, data.spec, data.n, data.rolls = award.how, award.roll, award.spec, award.n,
-            award.rolls
+        data.how, data.roll, data.spec, data.n, data.rolls, data.cost = award.how, award.roll, award.spec, award.n,
+            award.rolls, award.cost
         self.pending[id] = nil
     end
     return Ledger:Add("loot.add", data)
@@ -161,7 +162,7 @@ function Loot:_write(it, to, award)
     local Ledger = ns.Ledger
     return Ledger:Add("loot.add", { id = Ledger:NewId("l"), item = it.item, to = to, ev = it.ev, zone = it.zone,
         boss = it.boss, how = award.how or "won", roll = award.roll, spec = award.spec, n = award.n,
-        rolls = award.rolls })
+        rolls = award.rolls, cost = award.cost })
 end
 
 -- Settle hands out the item at a place in the list: to a player with the roll that won it, or to the loot master
@@ -172,7 +173,7 @@ function Loot:Settle(index, to, award)
     if not it then return false end
     -- The item leaves the list only once the ledger took it, so a refused write never loses it.
     if not self:_write(it, to or ns:PlayerKey(), award or {}) then
-        ns:Print("Not recorded · " .. (it.link or ("item " .. it.item)))
+        ns:Print("Not recorded, " .. (it.link or ("item " .. it.item)))
         return false
     end
     table.remove(list, index)
@@ -224,7 +225,7 @@ function Loot:Recent(since)
             or (item.how == "de" and "disenchanted") or nil
         local team = item.team and ns.Ledger:State().teams[item.team]
         out[#out + 1] = { at = item.at, kind = "Loot", team = team and team.name,
-            what = itemText .. " · " .. who .. (how and (" · " .. how) or "") }
+            what = itemText .. ", " .. who .. (how and (", " .. how) or "") }
     end
     return out
 end
@@ -234,6 +235,10 @@ function Loot:OnInit()
     ns:On("ENCOUNTER_END", function(_, _, name, _, _, success)
         if success == 1 and type(name) == "string" and not isSecret(name) then
             lastBoss, lastBossAt = name, ns.Ledger:Now()
+            -- A kill on a night this copy runs is written down, which is what DKP pays out for.
+            for _, a in ipairs(ns.Raid and ns.Raid:Active() or {}) do
+                ns.Ledger:Add("run.kill", { ev = a.ev.id, boss = name:sub(1, 40) })
+            end
         end
     end)
 end

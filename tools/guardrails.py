@@ -282,6 +282,94 @@ def check_wording(repo):
     return out
 
 
+def check_spacer_dot(repo):
+    """Player-facing text has no middle-dot spacer; the window's footer is the one place that keeps it."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, strings, whole in lua_lines(repo.text(p) or ""):
+            for s in strings:
+                if "·" in s and not allowed(whole, "spacer-dot"):
+                    out.append(f"{p}:{ln}: no middle-dot spacer in player-facing text: {s[:60]!r}")
+    return out
+
+
+COMM = ADDON + "Sync/Comm.lua"
+SEND = re.compile(r"Comm:Send\(\s*\"([A-Z_]+)\"")
+GUILD_ONLY = re.compile(r"\"(GUILD|OFFICER|WHISPER)\"")
+
+
+def comm_types(source, name):
+    """Reads the message types Comm clears for a channel, from its Comm.NAME = { TYPE = true, ... } table."""
+    m = re.search(r"Comm\." + name + r"\s*=\s*\{(.*?)\}", source, re.S)
+    return set(re.findall(r"([A-Z_]+)\s*=\s*true", m.group(1))) if m else set()
+
+
+def check_channels(repo):
+    """Guild data stays on the guild channel: anything sent on a group or public channel is a type Comm clears for
+    players outside the guild, and Comm checks every message going out and coming in."""
+    out = []
+    comm = repo.text(COMM) or ""
+    if comm and ("self:Allowed(msgType" not in comm or "self:Allowed(envelope.t" not in comm):
+        out.append(f"{COMM}: Comm must check Allowed on every send and every receive")
+    cleared = comm_types(comm, "GROUP") | comm_types(comm, "PUBLIC")
+    for p in addon_lua(repo):
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            m = SEND.search(whole)
+            if not m or GUILD_ONLY.search(whole) or m.group(1) in cleared or allowed(whole, "channels"):
+                continue
+            out.append(f"{p}:{ln}: {m.group(1)} may go out on a group or public channel; add it to Comm.GROUP only if "
+                       "it carries nothing of the guild's, or send it on GUILD")
+    return out
+
+
+SUBLEVEL = re.compile(r"(?:CreateTexture|CreateMaskTexture|CreateLine)\([^)]*,[^)]*,[^)]*,\s*(-?\d+)\s*\)"
+                      r"|SetDrawLayer\([^,)]*,\s*(-?\d+)\s*\)")
+
+
+def check_sublevels(repo):
+    """Texture draw sublevels stay between -8 and 7; the game refuses anything else and the window fails to open."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            for m in SUBLEVEL.finditer(code):
+                n = int(m.group(1) or m.group(2))
+                if not -8 <= n <= 7 and not allowed(whole, "sublevels"):
+                    out.append(f"{p}:{ln}: draw sublevel {n} is outside -8 to 7, which the game refuses")
+    return out
+
+
+# Forever follows its own raid path, so the addon names only Forever's raids (UI.RAIDS in UI/Teams.lua), never
+# Classic-only ones. Parker, 2026-12-10.
+CLASSIC_RAIDS = re.compile(r"Molten Core|Blackwing Lair|Zul'?Gurub|Ahn'?Qiraj|Naxxramas|MoltenCore|BlackwingLair",
+                           re.IGNORECASE)
+
+
+def check_raids(repo):
+    """The addon names Forever's raids only, never Classic-only ones such as Molten Core."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, _, whole in lua_lines(repo.text(p) or ""):
+            m = CLASSIC_RAIDS.search(whole)
+            if m and not allowed(whole, "raids"):
+                out.append(f"{p}:{ln}: {m.group(0)} is not a Forever raid; use UI.RAIDS")
+    return out
+
+
+# The game refuses an addon that sets the message of the day or the guild information, so GHOST shows them read
+# only and never calls the setters. Parker, 2026-12-10.
+GUILD_TEXT_SET = re.compile(r"\b(?:GuildSetMOTD|SetGuildInfoText|C_GuildInfo\.SetMOTD)\s*\(")
+
+
+def check_guild_text(repo):
+    """GHOST never calls the message of the day or guild information setters, which the game blocks."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            if GUILD_TEXT_SET.search(code) and not allowed(whole, "guild_text"):
+                out.append(f"{p}:{ln}: the game blocks addons from setting the MOTD or guild information")
+    return out
+
+
 def check_actions_pinned(repo):
     """Third-party GitHub Actions are pinned to a full commit SHA."""
     out = []
@@ -381,7 +469,7 @@ def check_handoffs(repo):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
 
 
 def run(repo):

@@ -77,6 +77,8 @@ function Self._assemble(raw)
     if raw.alts and #raw.alts > 0 then report.alts = raw.alts end
     -- The player's Discord name travels with the report, so the guild's bot can match it once it runs.
     if type(raw.discord) == "string" and raw.discord ~= "" then report.dc = raw.discord end
+    -- The Discord user id lets the companion ping the player; only a real id (17 to 20 digits) travels.
+    if ns.Ledger._snowflake(raw.discordId) then report.did = raw.discordId end
     return report
 end
 
@@ -210,6 +212,7 @@ function Self:Build()
         alts = alts,
         recipes = ns.char and ns.char.recipes,
         discord = ns.db and ns.db.discord,
+        discordId = ns.db and ns.db.discordId,
         time = now(),
     })
 end

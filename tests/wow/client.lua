@@ -264,7 +264,20 @@ end
 function Frame:CreateFontString(name, layer, template)
     return newFrame(self.client, "FontString", name, self, template, layer)
 end
-function Frame:CreateTexture(name, layer) return newFrame(self.client, "Texture", name, self, nil, layer) end
+-- The game refuses a draw sublevel outside -8 to 7, with the same message as here.
+local function checkSublevel(owner, fn, sublevel)
+    if sublevel ~= nil and (type(sublevel) ~= "number" or sublevel < -8 or sublevel > 7) then
+        error((owner.name or "Frame") .. ":" .. fn .. "(): Sublevel must be between -8 and 7", 3)
+    end
+end
+function Frame:CreateTexture(name, layer, _, sublevel)
+    checkSublevel(self, "CreateTexture", sublevel)
+    return newFrame(self.client, "Texture", name, self, nil, layer)
+end
+function Frame:SetDrawLayer(layer, sublevel)
+    checkSublevel(self, "SetDrawLayer", sublevel)
+    self.layer = layer
+end
 function Frame:CreateAnimationGroup(name) return newFrame(self.client, "AnimationGroup", name, self) end
 -- Frame levels, sizes and text are kept so layout code that reads them back gets numbers and strings.
 function Frame:GetFrameLevel() return self.level or 1 end
@@ -510,8 +523,14 @@ function Client:MakeEnv()
     env.CLOSE = "Close"
     env.LOOT_ITEM = "%s receives loot: %s."
     env.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
-    -- The game has loaded no items in the harness, which is what it answers for one it has not seen yet.
-    env.GetItemInfo = env.GetItemInfo or function() return nil end
+    -- The game has loaded no items in the harness, which is what it answers for one it has not seen yet. Forever
+    -- keeps the item functions only in C_Item, with no GetItemInfo global, so the harness does the same.
+    env.GetItemInfo = nil
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetItemInfo = env.C_Item.GetItemInfo or function() return nil end
+    env.C_Item.GetItemIconByID = env.C_Item.GetItemIconByID or function() return nil end
+    env.C_Item.GetItemQualityColor = env.C_Item.GetItemQualityColor or function() return 1, 1, 1 end
+    env.C_Item.GetItemCount = env.C_Item.GetItemCount or function() return 0 end
     env.LOOT_ITEM_MULTIPLE = "%s receives loot: %sx%d."
     env.LOOT_ITEM_SELF = "You receive loot: %s."
     env.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
@@ -601,8 +620,11 @@ function Client:MakeEnv()
         return p.name, 0, p.skill, p.max
     end
 
+    -- A reload in the stub only counts, since the specs log in again by hand when they need to.
+    env.ReloadUI = function() client.reloads = (client.reloads or 0) + 1 end
+
     -- The guild
-    env.IsInGuild = function() return client.guild ~= nil end
+    env.IsInGuild = function() return client.guild ~= nil and client.guild ~= false end
     env.GetGuildInfo = function(unit)
         if unit ~= "player" or not client.guild then return nil end
         local row = client:GuildRow()
@@ -759,6 +781,8 @@ function Client:Load()
             self.missing[#self.missing + 1] = file
         elseif not skipped then
             self:LoadFile(file)
+            -- client.inbox stands in for the Inbox.lua a companion wrote over the shipped empty one.
+            if file == "Inbox.lua" and self.inbox then self.env.GHOST_INBOX = self.inbox end
         end
     end
     -- A spec can add its own code after the addon's files, for example a module that records when Core calls
