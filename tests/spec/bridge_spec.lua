@@ -47,10 +47,12 @@ describe("Bridge", function()
 
     it("reads the companion's name, webhook and post ids, and only digits as ids", function()
         local inbox = B._read({ v = 1, guild = "G", cid = "parker-pc", hook = "223456789012345678",
-            posts = { e1 = "323456789012345678", e2 = "abc", e3 = "12" } }, "G")
+            posts = { e1 = "323456789012345678", e2 = "abc", e3 = "12", _schedule = "423456789012345678",
+                ["_n:t1@20800"] = "523456789012345678" } }, "G")
         assert.are.equal("parker-pc", inbox.cid)
         assert.are.equal("223456789012345678", inbox.hook)
-        assert.are.same({ e1 = "323456789012345678" }, inbox.posts)
+        assert.are.same({ e1 = "323456789012345678", _schedule = "423456789012345678",
+            ["_n:t1@20800"] = "523456789012345678" }, inbox.posts)
         local bad = B._read({ v = 1, guild = "G", cid = "<b>", hook = "x" }, "G")
         assert.is_nil(bad.cid)
         assert.is_nil(bad.hook)
