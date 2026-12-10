@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,6 +75,70 @@ func fail(err error) {
 	os.Exit(1)
 }
 
+// chooseFolder asks for the game folder the way an installer does: the folder already set, or the ones found,
+// are offered by number; B opens Windows' folder picker; a path can also be typed or pasted. Whatever is chosen
+// must be a game folder with GHOST installed, and the question repeats until it is.
+func chooseFolder(current string, ask func(string) string) (string, error) {
+	options := app.Detect()
+	if current != "" {
+		options = append([]string{current}, without(options, current)...)
+	}
+	for tries := 0; tries < 10; tries++ {
+		fmt.Println()
+		switch len(options) {
+		case 0:
+			fmt.Println("WoW: Forever with GHOST was not found in the usual places.")
+		case 1:
+			fmt.Println("Game folder found:", options[0])
+		default:
+			fmt.Println("Game folders found:")
+			for i, o := range options {
+				fmt.Printf("  %d  %s\n", i+1, o)
+			}
+		}
+		prompt := "Enter B to browse for the game folder, or type its path: "
+		if len(options) == 1 {
+			prompt = "Press Enter to use it, B to browse for another, or type a path: "
+		} else if len(options) > 1 {
+			prompt = "Enter its number, B to browse for another, or type a path: "
+		}
+		answer := ask(prompt)
+		picked := ""
+		switch {
+		case answer == "" && len(options) == 1:
+			picked = options[0]
+		case strings.EqualFold(answer, "b"):
+			picked = browse("Choose the WoW: Forever folder (the one holding WTF and Interface)")
+		case len(answer) <= 2 && answer != "":
+			if n, err := strconv.Atoi(answer); err == nil && n >= 1 && n <= len(options) {
+				picked = options[n-1]
+			}
+		default:
+			picked = answer
+		}
+		if picked == "" {
+			continue
+		}
+		wow, err := app.Resolve(picked)
+		if err != nil {
+			fmt.Println("  ", picked, "·", err)
+			continue
+		}
+		return wow, nil
+	}
+	return "", errors.New("no game folder chosen")
+}
+
+func without(list []string, drop string) []string {
+	var out []string
+	for _, s := range list {
+		if !strings.EqualFold(filepath.Clean(s), filepath.Clean(drop)) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func setup(dir *store.Dir) error {
 	cfg, err := dir.LoadConfig()
 	if err != nil {
@@ -86,15 +151,9 @@ func setup(dir *store.Dir) error {
 		return strings.Trim(strings.TrimSpace(strings.TrimPrefix(s, "\uFEFF")), `"`)
 	}
 	fmt.Println("GHOST Companion setup")
-	if cfg.WoW == "" {
-		cfg.WoW = app.Detect()
-	}
-	wow := ask(fmt.Sprintf("Game folder, the one holding WTF and Interface [%s]: ", cfg.WoW))
-	if wow == "" {
-		wow = cfg.WoW
-	}
-	if !app.Installed(wow) {
-		return fmt.Errorf("GHOST is not installed under %s", filepath.Join(wow, "Interface", "AddOns"))
+	wow, err := chooseFolder(cfg.WoW, ask)
+	if err != nil {
+		return err
 	}
 	cfg.WoW = wow
 	if err := dir.SaveConfig(cfg); err != nil {
@@ -213,8 +272,9 @@ func runTray(dir *store.Dir) error {
 	}
 	// The game folder is found by itself where it can be; setup opens only for what is still missing.
 	if cfg.WoW == "" {
-		if wow := app.Detect(); wow != "" {
-			cfg.WoW = wow
+		// One install found is taken as it is; none or several, and setup asks.
+		if found := app.Detect(); len(found) == 1 {
+			cfg.WoW = found[0]
 			if err := dir.SaveConfig(cfg); err != nil {
 				return err
 			}
