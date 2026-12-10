@@ -4,6 +4,10 @@
 -- table, the Craft requests column holds the guild's requests as cards, with the top crafters under them.
 
 local ADDON, ns = ...
+local ChatFrame_SendTell = ns.ChatFrame_SendTell
+local GetItemInfo = ns.GetItemInfo
+local GetItemIcon = ns.GetItemIcon
+local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 
 local ROW_HEIGHT = 20
@@ -125,7 +129,7 @@ local function requestDialog(preset)
     local note = UI:EditBox(nil, nil, 240)
     note:SetMaxLetters(120)
     form:AddRow("Note", note, "A tip or how many")
-    dlg:SetHeight(34 + form:GetHeight() + 56)
+    dlg:SetHeight(34 + form:GetHeight() + 52)
 
     local postButton = UI:DialogButton(dlg, "Post", function()
         local entry = picked and byId[picked]
@@ -146,7 +150,7 @@ local function requestDialog(preset)
             pick.text:SetTextColor(r, g, b)
             local names = {}
             for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = UI.MemberName(k) end
-            who:SetText(entry.prof .. " · " .. table.concat(names, ", "))
+            who:SetText(entry.prof .. ", " .. table.concat(names, ", "))
         end
         postButton:SetEnabled(entry ~= nil and mats ~= nil)
     end
@@ -158,6 +162,7 @@ if hooksecurefunc and ChatEdit_InsertLink then
     hooksecurefunc("ChatEdit_InsertLink", function(link)
         local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
         if not focus or not focus.ghostTarget or type(link) ~= "string" then return end
+        focus.ghostLink = link
         local name = link:match("%[(.-)%]")
         if name then focus:SetText(name) end
     end)
@@ -189,7 +194,7 @@ local function row(i)
         fs:SetWordWrap(false)
         fs:SetJustifyH("LEFT")
         fs:SetPoint("LEFT", col.left + (col.key == "item" and 20 or 0), 0)
-        if col.width then fs:SetWidth(col.width - (col.key == "item" and 22 or 4)) else fs:SetPoint("RIGHT", -6, 0) end
+        if col.width then fs:SetWidth(col.width - (col.key == "item" and 22 or 4)) else fs:SetPoint("RIGHT", -82, 0) end
         r.cells[col.key] = fs
     end
     r:SetScript("OnEnter", function(self)
@@ -200,6 +205,13 @@ local function row(i)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
+    -- Each recipe has its own Request button, as the design has it; a click on the row still offers whispers.
+    r.request = UI:Button(r, "Request", 70, function(self)
+        local entry = self:GetParent().entry
+        if entry then requestDialog(entry.id) end
+    end)
+    r.request:SetHeight(18)
+    r.request:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnClick", function(self)
         local entry = self.entry
         if not entry then return end
@@ -331,7 +343,7 @@ local function fillRequests(byId)
         local col = STATUS_COLOR[c.status] or { 1, 1, 1 }
         f.lines.Status:SetText(STATUS[c.status] or c.status)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
-        f.lines["Asked by"]:SetText(UI.MemberName(c.by) .. " · " .. dateText(c.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(c.by) .. ", " .. dateText(c.at))
         if c.crafter then
             f.lines.Crafter:SetText(UI.MemberName(c.crafter))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
@@ -365,7 +377,7 @@ local function fillRequests(byId)
         return x[1] < y2[1]
     end)
     local lines = {}
-    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.MemberName(top[i][1]) .. " · " .. top[i][2] end
+    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.MemberName(top[i][1]) .. ", " .. top[i][2] end
     topText:SetText(#lines > 0 and table.concat(lines, "\n") or "No crafts confirmed yet")
 end
 
@@ -449,7 +461,7 @@ refresh = function()
     scroll:Fit(#shown * ROW_HEIGHT)
     scroll.none:SetShown(#shown == 0)
     scroll.none:SetText(#index == 0
-        and "No recipes shared yet · a crafter's recipes arrive once they open the profession" or "No matches")
+        and "No recipes shared yet, a crafter's recipes arrive once they open the profession" or "No matches")
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
     withoutText:SetText(#without > 0 and (#without .. " without GHOST") or "")
     withoutText.names = without

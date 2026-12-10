@@ -13,6 +13,9 @@ local Roll = ns:NewModule("Roll")
 
 Roll.DURATION = 30
 Roll.MS, Roll.OS = 100, 99
+-- Under DKP the roll takes bids instead, and every new bid puts the clock back to this many seconds, so nobody
+-- takes an item in the last moment.
+Roll.BID_RESET = 15
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -116,8 +119,12 @@ function Roll:_begin(d, lm)
         id = d.id, link = d.link, item = itemId(d.link), rule = d.rule or "msos", plusOne = d.plus and true or false,
         counts = type(d.pc) == "table" and d.pc or {}, boss = d.boss, lm = lm,
         started = GetTime and GetTime() or 0, duration = tonumber(d.dur) or Roll.DURATION,
-        rolls = {}, passed = {}, ignored = {}, award = nil,
+        rolls = {}, passed = {}, ignored = {}, bids = {}, award = nil, res = {},
     }
+    -- Under soft reserve only the item's reservers roll on it; with none it falls back to main spec over off spec.
+    for _, key in ipairs(type(d.res) == "table" and d.res or {}) do
+        if type(key) == "string" then self.session.res[key] = true end
+    end
     ns:Fire("ROLL_CHANGED", self.session)
 end
 
@@ -127,6 +134,8 @@ function Roll:_onRoll(key, roll, low, high)
     local s = self.session
     if not s or s.award or not key then return false end
     local spec = Roll._specOf(low, high)
+    local reserved = s.rule == "sr" and next(s.res) ~= nil
+    if reserved then spec = s.res[key] and spec == "ms" and "sr" or nil end
     if not spec or s.rolls[key] then
         s.ignored[#s.ignored + 1] = { key = key, roll = roll, low = low, high = high }
         ns:Fire("ROLL_CHANGED", s)
@@ -150,10 +159,46 @@ function Roll._rollsText(ranked)
     return #parts > 0 and table.concat(parts, ";") or nil
 end
 
+-- RankBids orders DKP bids from the highest; an equal bid keeps the one made first.
+function Roll._rankBids(bids)
+    local out = {}
+    for key, b in pairs(bids) do out[#out + 1] = { key = key, roll = b.bid, bid = b.bid, at = b.at, spec = "ms",
+        count = 0 } end
+    table.sort(out, function(x, y)
+        if x.bid ~= y.bid then return x.bid > y.bid end
+        if x.at ~= y.at then return x.at < y.at end
+        return x.key < y.key
+    end)
+    return out
+end
+
 function Roll:Ranked()
     local s = self.session
     if not s then return {} end
+    if s.rule == "dkp" then return Roll._rankBids(s.bids) end
     return Roll._rank(s.rolls, s.plusOne, s.counts)
+end
+
+-- OnBid takes a DKP bid. A bid must beat the bidder's last one and stay within their points, which every copy
+-- reads from its own ledger.
+function Roll:_onBid(key, bid)
+    local s = self.session
+    if not s or s.award or s.rule ~= "dkp" or not key then return false end
+    bid = tonumber(bid)
+    if not bid or bid < 1 or bid ~= math.floor(bid) then return false end
+    local held = s.bids[key]
+    local balance = ns.Ledger and ns.Ledger:DKP()[key] or 0
+    if (held and bid <= held.bid) or bid > balance then
+        s.ignored[#s.ignored + 1] = { key = key, roll = bid, low = 0, high = balance }
+        ns:Fire("ROLL_CHANGED", s)
+        return false
+    end
+    local now = GetTime and GetTime() or 0
+    s.bids[key] = { bid = bid, at = now }
+    s.passed[key] = nil
+    if s.started + s.duration - now < Roll.BID_RESET then s.started = now - (s.duration - Roll.BID_RESET) end
+    ns:Fire("ROLL_CHANGED", s)
+    return true
 end
 
 function Roll:TimeLeft()
@@ -168,8 +213,8 @@ end
 
 local function say(text)
     local ch = channel()
-    if not ch or not SendChatMessage then return end
-    SendChatMessage(text, ch)
+    if not ch then return end
+    ns.Comm:Say(text, ch)
 end
 
 -- Start opens a roll for an item and tells the group. The rule and the +1 counts come from the night being run.
@@ -194,11 +239,29 @@ function Roll:Start(link)
     if Ledger and Ledger.RuleFor then rule, plusOne = Ledger:RuleFor(team) end
     local counts = (plusOne and ev and Ledger:PlusCounts(ev.id)) or {}
     local boss = ns.Loot and ns.Loot.LastBoss and ns.Loot:LastBoss()
+    -- A group's own soft reserve, for a run with players from outside the guild, counts like the night's rule.
+    local group = ns.SoftRes and ns.SoftRes.session
+    if group and rule ~= "dkp" then rule = "sr" end
+    local res = rule == "sr" and ev and Ledger:Reservers(ev.id, itemId(link)) or {}
+    if group then
+        local seen = {}
+        for _, key in ipairs(res) do seen[key] = true end
+        for _, key in ipairs(ns.SoftRes:Reservers(itemId(link))) do
+            if not seen[key] then res[#res + 1] = key end
+        end
+    end
     local d = { id = (Ledger and Ledger.NewId and Ledger:NewId("r")) or tostring(GetTime and GetTime() or 0),
-        link = link, rule = rule, plus = plusOne or nil, pc = counts, boss = boss, dur = Roll.DURATION }
+        link = link, rule = rule, plus = plusOne or nil, pc = counts, boss = boss, dur = Roll.DURATION,
+        res = res and #res > 0 and res or nil }
     self:_begin(d, ns:PlayerKey())
     ns.Comm:Send("ROLL_START", d, ch, nil, "ALERT")
-    say("GHOST roll · " .. link .. " · /roll 100 main spec · /roll 99 off spec")
+    if rule == "dkp" then
+        say("GHOST bids, " .. link .. ", /ghost bid and an amount")
+    elseif d.res then
+        say("GHOST roll, " .. link .. ", reserved by " .. #d.res .. ", reservers /roll 100")
+    else
+        say("GHOST roll, " .. link .. ", /roll 100 main spec, /roll 99 off spec")
+    end
     return true
 end
 
@@ -219,12 +282,12 @@ function Roll:Award(key)
     end
     if not pick then return false end
     local award = { to = pick.key, roll = pick.roll, spec = pick.spec, how = pick.roll and "won" or "lm",
-        n = #ranked, rolls = Roll._rollsText(ranked) }
+        n = #ranked, rolls = Roll._rollsText(ranked), cost = pick.bid }
     self:_settle(award)
-    ns.Comm:Send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how },
-        channel() or "RAID", nil, "ALERT")
+    ns.Comm:Send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
+        cost = award.cost }, channel() or "RAID", nil, "ALERT")
     local name = ns.UI and ns.UI.MemberName and ns.UI.MemberName(award.to) or award.to
-    say(s.link .. " · won by " .. name .. (award.roll and (" · " .. award.roll) or ""))
+    say(s.link .. ", won by " .. name .. (award.roll and (", " .. award.roll) or ""))
     return true
 end
 
@@ -235,7 +298,7 @@ function Roll:Settle(how)
     if how ~= "de" and how ~= "bank" then return false end
     self:_settle({ how = how, n = #self:Ranked(), rolls = Roll._rollsText(self:Ranked()) })
     ns.Comm:Send("ROLL_AWARD", { id = s.id, how = how }, channel() or "RAID", nil, "ALERT")
-    say(s.link .. " · " .. (how == "de" and "disenchanted" or "to the guild bank"))
+    say(s.link .. ", " .. (how == "de" and "disenchanted" or "to the guild bank"))
     return true
 end
 
@@ -244,7 +307,7 @@ function Roll:Cancel()
     if not s then return false end
     if s.lm == ns:PlayerKey() and not s.award then
         ns.Comm:Send("ROLL_END", { id = s.id }, channel() or "RAID", nil, "ALERT")
-        say(s.link .. " · roll cancelled")
+        say(s.link .. ", roll cancelled")
     end
     self.session = nil
     ns:Fire("ROLL_CHANGED", nil)
@@ -261,7 +324,7 @@ function Roll:_settle(award)
     elseif s.lm == ns:PlayerKey() and ns.Loot and s.item then
         ns.Loot.pending = ns.Loot.pending or {}
         ns.Loot.pending[s.item] = { to = award.to, any = award.to == nil, how = award.how, roll = award.roll,
-            spec = award.spec, n = award.n, rolls = award.rolls }
+            spec = award.spec, n = award.n, rolls = award.rolls, cost = award.cost }
     end
     ns:Fire("ROLL_CHANGED", s)
 end
@@ -269,6 +332,19 @@ end
 ------------------------------------------------------------------------------------------------------------
 -- The raider's side
 ------------------------------------------------------------------------------------------------------------
+
+-- Bid sends the player's DKP bid to the group, and counts it here at once.
+function Roll:Bid(amount)
+    local s = self.session
+    if not s or s.award or s.rule ~= "dkp" then return false end
+    local me = ns:PlayerKey()
+    if not self:_onBid(me, amount) then
+        ns:Print("Bid not taken, higher than the last, within " .. tostring(ns.Ledger:DKP()[me] or 0) .. " points")
+        return false
+    end
+    ns.Comm:Send("ROLL_BID", { id = s.id, bid = tonumber(amount) }, channel() or "RAID", nil, "ALERT")
+    return true
+end
 
 -- Answer rolls for the player: main spec and off spec through the game's /roll, and Pass through the group.
 function Roll:Answer(choice)
@@ -315,12 +391,19 @@ local function onPass(d, sender, ch)
     ns:Fire("ROLL_CHANGED", s)
 end
 
+local function onBid(d, sender, ch)
+    local s = Roll.session
+    if not fromGroup(ch) or not s or s.id ~= d.id or sender == ns:PlayerKey() then return end
+    Roll:_onBid(sender, d.bid)
+end
+
 local function onAward(d, sender, ch)
     local s = Roll.session
     if not fromGroup(ch) or not s or s.id ~= d.id or s.lm ~= sender or s.award then return end
     local how = d.how
     if how ~= "won" and how ~= "lm" and how ~= "de" and how ~= "bank" then return end
-    s.award = { to = type(d.to) == "string" and d.to or nil, roll = tonumber(d.roll), spec = d.spec, how = how }
+    s.award = { to = type(d.to) == "string" and d.to or nil, roll = tonumber(d.roll), spec = d.spec, how = how,
+        cost = tonumber(d.cost) }
     ns:Fire("ROLL_CHANGED", s)
 end
 
@@ -353,6 +436,7 @@ function Roll:OnInit()
     if hooksecurefunc and HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", onModifiedClick) end
     ns.Comm:Register("ROLL_START", onStart)
     ns.Comm:Register("ROLL_PASS", onPass)
+    ns.Comm:Register("ROLL_BID", onBid)
     ns.Comm:Register("ROLL_AWARD", onAward)
     ns.Comm:Register("ROLL_END", onEnd)
     ns:On("CHAT_MSG_SYSTEM", onSystem)

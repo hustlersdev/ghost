@@ -3,6 +3,7 @@
 -- the guild's recent activity. Each section scrolls on its own, so the page itself never does.
 
 local ADDON, ns = ...
+local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
 
 local LINE_HEIGHT = 28
@@ -22,8 +23,6 @@ local refresh
 local function Ledger() return ns.Ledger end
 local function todayDays() return math.floor(Ledger():Now() / Ledger().DAY) end
 
-local function canEditMotd() return CanEditMOTD and CanEditMOTD() end
-local function canEditInfo() return CanEditGuildInfo and CanEditGuildInfo() end
 
 local function dayText(days)
     local _, m, d = Ledger()._civil(days)
@@ -202,10 +201,10 @@ local function activityRows()
     if ns.Roster then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
-                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. " · left",
+                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. ", left",
                     key = m.key }
             elseif m.joinedAt and m.joinedAt >= since then
-                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. " · joined",
+                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. ", joined",
                     key = m.key }
             end
         end
@@ -219,9 +218,15 @@ local function activityRows()
             local name = (ev and ev.name) or (team and (team.name .. " raid night")) or "Raid night"
             local count = 0
             for _ in pairs(run.seen or {}) do count = count + 1 end
+            -- Kills read against the raid's boss list when GHOST knows the raid, and as a bare count otherwise.
+            local killed = 0
+            for _ in pairs(run.kills or {}) do killed = killed + 1 end
+            local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
+            local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
+                or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
             items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
                 what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
-                    (count > 0 and (" · " .. count .. " present") or " · held") }
+                    (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
         end
     end
@@ -240,52 +245,55 @@ end
 -- The message of the day and the guild information
 ------------------------------------------------------------------------------------------------------------
 
--- Each text shows as plain text, and for an officer the text is a box to type into: Enter saves, Escape puts the
--- guild's text back, and Shift+Enter starts a new line in the information. The message of the day is one line in
--- the game, but its box wraps so the whole message shows, and Enter there always saves.
-local function textBox(parent, multi, onSave)
+-- Each text shows read only. The game refuses an addon that sets the message of the day or the guild information,
+-- so they are edited in the game's own guild window. A multi-line box that takes no clicks shows the wrapped text.
+local function textBox(parent, multi)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetFontObject("GameFontHighlight")
     box:SetAutoFocus(false)
     box:SetMultiLine(true)
     box:SetTextInsets(8, 8, 6, 6)
     box:SetMaxLetters(multi and 500 or 128)
-    local bg = box:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0)
-    box.bg = bg
-    box:SetScript("OnEditFocusGained", function(self) self.bg:SetColorTexture(0, 0, 0, 0.4) end)
-    box:SetScript("OnEditFocusLost", function(self)
-        self.bg:SetColorTexture(1, 1, 1, 0)
-        refresh()
-    end)
-    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    box:SetScript("OnEnterPressed", function(self)
-        if multi and IsShiftKeyDown() then
-            self:Insert("\n")
-            return
-        end
-        local text = self:GetText() or ""
-        if not multi then text = text:gsub("\n", " ") end
-        onSave(text)
-        self:ClearFocus()
-    end)
+    box:EnableMouse(false)
+    box:EnableKeyboard(false)
     return box
+end
+
+-- The invite opens in a small box with the link selected, ready for Ctrl+C: the game cannot open a browser.
+local function inviteDialog(url)
+    local dlg = UI:Dialog("Discord invite", 380, 120)
+    local box = UI:EditBox(dlg.body, nil, 340)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText(url)
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
+    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    box:SetFocus()
+    box:HighlightText()
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies, paste in a browser or Discord")
+    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
 end
 
 local function fillTexts()
     local motd = (GetGuildRosterMOTD and GetGuildRosterMOTD()) or ""
     local info = (GetGuildInfoText and GetGuildInfoText()) or ""
     local m = page.motd
-    if not m.box:HasFocus() then m.box:SetText(motd) end
-    m.box:EnableMouse(canEditMotd() and true or false)
-    m.empty:SetShown(motd == "" and not m.box:HasFocus())
-    m.empty:SetText(canEditMotd() and "Click to write" or "None")
+    m.box:SetText(motd)
+    m.empty:SetShown(motd == "")
+    m.empty:SetText("None")
     local i = page.info
-    if not i.box:HasFocus() then i.box:SetText(info) end
-    i.box:EnableMouse(canEditInfo() and true or false)
-    i.empty:SetShown(info == "" and not i.box:HasFocus())
-    i.empty:SetText(canEditInfo() and "Click to write" or "None")
+    i.box:SetText(info)
+    i.empty:SetShown(info == "")
+    i.empty:SetText("None")
+    local invite = ns.Ledger:State().discordInvite
+    -- With no link set, officers still see the row, with a button to set one; members see nothing.
+    local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
+    page.discord.url = invite and invite.url
+    page.discord.link:SetText(invite and invite.url or "No invite link yet")
+    page.discord.link:SetFontObject(invite and "GameFontHighlight" or "GameFontDisable")
+    page.discord.copy:SetText(setter and "Set link" or "Copy link")
+    page.discord:SetShown(invite ~= nil or setter)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -348,8 +356,9 @@ refresh = function()
     page.recruit.edit:SetShown(officer)
     page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
     local recruitHeight = #recLines * 24 + 4
-    stack(page.left, { page.motd, page.info, page.recruit },
-        { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
+    local left = { page.motd, page.info, page.recruit }
+    if page.discord:IsShown() then table.insert(left, 2, page.discord) end
+    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = 26, [page.recruit] = recruitHeight })
     -- Coming up keeps a height the player dragged its grip to, and Recent activity takes the rest.
     local comingFixed = {}
     local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
@@ -429,9 +438,7 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
-    page.motd.box = textBox(page.motd.body, false, function(text)
-        if canEditMotd() and GuildSetMOTD then GuildSetMOTD(text) end
-    end)
+    page.motd.box = textBox(page.motd.body, false)
     -- The message reads a size up and in light gold, as the design sets it apart from the information below.
     page.motd.box:SetFontObject("GameFontHighlightMedium")
     page.motd.box:SetTextColor(1, 0.91, 0.66)
@@ -444,11 +451,28 @@ local function build(container)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
+    -- The guild's Discord invite sits between the message and the information, when officers have set one in
+    -- Settings > Guild > Discord.
+    page.discord = section(page.left, "Discord")
+    page.discord.link = UI:Text(page.discord.body, "GameFontHighlight")
+    page.discord.link:SetPoint("LEFT", 8, 0)
+    page.discord.link:SetPoint("RIGHT", -96, 0)
+    page.discord.link:SetWordWrap(false)
+    page.discord.copy = UI:FlatButton(page.discord.body, "Copy link", 80, function()
+        if page.discord.url then
+            inviteDialog(page.discord.url)
+        else
+            UI:ShowPage("settings")
+            UI:ShowSettings("guild")
+        end
+    end)
+    page.discord.copy:SetHeight(20)
+    page.discord.copy:SetPoint("RIGHT", -4, 0)
+    page.discord:Hide()
+
     page.info = section(page.left, "Guild information")
     scrollSection(page.info)
-    page.info.box = textBox(page.info.scroll.content, true, function(text)
-        if canEditInfo() and SetGuildInfoText then SetGuildInfoText(text) end
-    end)
+    page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")
     page.info.box:SetHeight(400)
     page.info.box:SetScript("OnTextChanged", function(self)
@@ -462,14 +486,14 @@ local function build(container)
     -- The recruiting status every member reads, with Edit for officers.
     page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
-    page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
+    page.recruit.edit = UI:FlatButton(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
     page.coming = section(page.right, "Upcoming")
     scrollSection(page.coming, UPCOMING)
     page.activity = section(page.right, "Recent activity")
-    page.activity.bar.right:SetText("|cff999999Joins · loot · raids|r")
+    page.activity.bar.right:SetText("|cff999999Joins, loot, raids|r")
     page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
         if v ~= UI.Size("overview.coming") then
             UI.Size("overview.coming", v)
@@ -529,20 +553,20 @@ local function build(container)
 
     local ghost = box("GHOST", nil, "left")
     ghost.status:SetText("|cff9d9d9dGuild tools|r")
-    line(ghost, "No guild · guild pages wait", "GameFontHighlight")
-    for _, f in ipairs({ { "Calendar", "Raid nights · answers" }, { "Teams", "Rosters · roles · buffs" },
-        { "Loot", "Roll window · history · rules" }, { "Crafting", "Recipes · requests" },
-        { "Bank", "Guild bank · requests · log" }, { "Scratchpad", "Raid drawings · pinned notes" },
-        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll · party lobbies" } }) do
+    line(ghost, "No guild, guild pages wait", "GameFontHighlight")
+    for _, f in ipairs({ { "Calendar", "Raid nights, answers" }, { "Teams", "Rosters, roles, buffs" },
+        { "Loot", "Roll window, history, rules" }, { "Crafting", "Recipes, requests" },
+        { "Bank", "Guild bank, requests, log" }, { "Scratchpad", "Raid drawings, pinned notes" },
+        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll, party lobbies" } }) do
         ghost:AddRow(f[1], value(ghost, f[2]))
     end
-    line(ghost, "Once a guild runs GHOST · its members sync in game", "GameFontDisableSmall")
+    line(ghost, "Once a guild runs GHOST, its members sync in game", "GameFontDisableSmall")
 
     page.lfgBox = box("Looking for guild", ghost)
     page.guildsBox = box("Recruiting guilds", page.lfgBox)
     page.runBox = box("Guild run", nil, "right")
     page.gamesBox = box("Games", page.runBox)
-    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies · bets"))
+    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies, bets"))
     buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
         { "/dr", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 60 } })
 
@@ -586,10 +610,10 @@ local function build(container)
         run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")
         if s then
             run:AddRow("Loot master", value(run, UI.MemberName(s.lm)))
-            run:AddRow("Rule", value(run, (s.rule == "msos" and "MS > OS" or s.rule) .. (s.plusOne and " +1" or "")))
+            run:AddRow("Rule", value(run, (UI.RULE_NAMES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")))
             run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
             run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))
-            line(run, "Rolls only · dropped on leaving the group", "GameFontDisableSmall")
+            line(run, "Rolls only, dropped on leaving the group", "GameFontDisableSmall")
         else
             line(run, "A guild's loot rolls show here in its runs")
         end

@@ -5,6 +5,10 @@
 -- master also sees Award, Disenchant, Bank and Cancel, and can right-click a row to give the item to that player.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
+local GetItemIcon = ns.GetItemIcon
+local GetItemQualityColor = ns.GetItemQualityColor
+local GetItemCount = ns.GetItemCount
 local UI = ns.UI
 
 local WIDTH = 320
@@ -12,7 +16,7 @@ local ROW_HEIGHT = 16
 local VISIBLE_ROWS = 8
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local RULES = { msos = "MS > OS" }
+local RULES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 local SPEC = { ms = "MS", os = "OS", sr = "SR" }
 
 local frame, rows = nil, {}
@@ -141,7 +145,20 @@ local function build()
     local os = UI:Button(frame.buttons, "Off spec", bw, function() Roll():Answer("os") end)
     os:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     local pass = UI:Button(frame.buttons, "Pass", bw, function() Roll():Answer("pass") end)
+    frame.passButton = pass
     pass:SetPoint("LEFT", os, "RIGHT", 6, 0)
+    -- Under DKP the first two buttons give way to a bid box, and the player can raise a bid until the clock runs out.
+    frame.rollButtons = { ms, os }
+    frame.bidBox = UI:EditBox(frame.buttons, nil, bw, true)
+    frame.bidBox:SetPoint("LEFT", 4, 0)
+    frame.bidBox:SetMaxLetters(6)
+    local function bid()
+        if Roll():Bid(tonumber(frame.bidBox:GetText())) then frame.bidBox:SetText("") end
+        frame.bidBox:ClearFocus()
+    end
+    frame.bidBox:SetScript("OnEnterPressed", bid)
+    frame.bidButton = UI:Button(frame.buttons, "Bid", bw, bid)
+    frame.bidButton:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     frame.status = UI:Text(frame, "GameFontNormal")
     frame.status:SetPoint("LEFT", frame.buttons, "LEFT", 2, 0)
     frame.status:SetPoint("RIGHT", frame.buttons, "RIGHT")
@@ -177,7 +194,7 @@ local function build()
     local timerBg = frame.timer:CreateTexture(nil, "BACKGROUND")
     timerBg:SetAllPoints()
     timerBg:SetColorTexture(0, 0, 0, 0.5)
-    frame.hint = UI:Text(frame, "GameFontDisableSmall", "/roll 100 main spec · /roll 99 off spec")
+    frame.hint = UI:Text(frame, "GameFontDisableSmall", "/roll 100 main spec, /roll 99 off spec")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
     -- The loot master's own row of buttons.
@@ -216,9 +233,17 @@ local function subLine(s)
     local slot = equipLoc and equipLoc ~= "" and _G[equipLoc]
     if type(slot) == "string" then parts[#parts + 1] = slot end
     if s.boss then parts[#parts + 1] = s.boss end
-    parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
+    local reservers = 0
+    for _ in pairs(s.res or {}) do reservers = reservers + 1 end
+    if s.rule == "sr" and reservers > 0 then
+        parts[#parts + 1] = "Reserved, " .. reservers
+    elseif s.rule == "sr" then
+        parts[#parts + 1] = "Not reserved, MS > OS" .. (s.plusOne and " +1" or "")
+    else
+        parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
+    end
     if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = UI.Good() .. "Owned|r" end
-    return table.concat(parts, " · ")
+    return table.concat(parts, ", ")
 end
 
 refresh = function()
@@ -253,16 +278,29 @@ refresh = function()
         elseif a.how == "bank" then
             text = "To the guild bank"
         else
-            text = "Won by " .. UI.MemberName(a.to) .. (a.roll and (" · " .. a.roll) or "")
+            text = "Won by " .. UI.MemberName(a.to) .. (a.roll and (", " .. a.roll) or "")
         end
         frame.status:SetText(text)
     elseif mine then
-        frame.status:SetText((mine.spec == "ms" and "Main spec" or "Off spec") .. " · " .. mine.roll .. " · Rank " ..
+        frame.status:SetText((mine.spec == "ms" and "Main spec" or "Off spec") .. ", " .. mine.roll .. ", Rank " ..
             myRank .. " of " .. #ranked)
     elseif passedMe then
         frame.status:SetText("Passed")
     end
-    local answered = s.award or mine or passedMe
+    local dkp = s.rule == "dkp"
+    -- A reserved item is rolled by its reservers only: they get Reserve roll and Pass, everyone else just watches.
+    local reserved = s.rule == "sr" and next(s.res or {}) ~= nil
+    local reserver = reserved and s.res[me()]
+    for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp and (not reserved or reserver)) end
+    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "Main spec")
+    frame.rollButtons[2]:SetShown(not dkp and not reserved)
+    frame.passButton:SetShown(not reserved or reserver)
+    frame.bidBox:SetShown(dkp)
+    frame.bidButton:SetShown(dkp)
+    if dkp and mine and not s.award then
+        frame.status:SetText("Bid " .. mine.bid .. ", Rank " .. myRank .. " of " .. #ranked)
+    end
+    local answered = s.award or passedMe or (mine and not dkp)
     frame.buttons:SetShown(not answered)
     frame.status:SetShown(answered and true or false)
 
@@ -273,8 +311,8 @@ refresh = function()
     local size = 0
     for _ in pairs(group) do size = size + 1 end
     local waiting = math.max(0, size - #ranked - #passedNames)
-    frame.count:SetText(#ranked .. (#ranked == 1 and " roll" or " rolls") .. " · " .. waiting .. " to answer")
-    frame.passed:SetText(#passedNames > 0 and ("Passed · " .. table.concat(passedNames, ", ")) or "")
+    frame.count:SetText(#ranked .. (#ranked == 1 and " roll" or " rolls") .. ", " .. waiting .. " to answer")
+    frame.passed:SetText(#passedNames > 0 and ("Passed, " .. table.concat(passedNames, ", ")) or "")
 
     for i, entry in ipairs(ranked) do
         local rw = row(i)
@@ -301,10 +339,10 @@ refresh = function()
     -- Rolls outside the two ranges and second rolls are shown to the loot master only.
     if runs and #s.ignored > 0 then
         local last = s.ignored[#s.ignored]
-        frame.hint:SetText("|cffff8040Ignored · " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" .. last.low ..
+        frame.hint:SetText("|cffff8040Ignored, " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" .. last.low ..
             "-" .. last.high .. ")|r")
     else
-        frame.hint:SetText("/roll 100 main spec · /roll 99 off spec")
+        frame.hint:SetText("/roll 100 main spec, /roll 99 off spec")
     end
     frame:SetHeight(runs and 330 or 300)
     frame:Show()

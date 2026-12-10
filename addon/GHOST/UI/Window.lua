@@ -3,6 +3,7 @@
 -- first time they are shown, and the window itself is built the first time it opens.
 
 local ADDON, ns = ...
+local SetPortraitToTexture = ns.SetPortraitToTexture
 
 local UI = ns:NewModule("UI")
 
@@ -186,7 +187,8 @@ end
 
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    local title = guild and ("GuildHub: " .. guild) or "GuildHub"
+    -- The design's title: the guild's name followed by Ghost Tools.
+    local title = guild and (guild .. ": Ghost Tools") or "Ghost Tools"
     if frame.SetTitle then
         frame:SetTitle(title)
     elseif frame.TitleText then
@@ -312,7 +314,7 @@ local function sharedMedia(kind, list)
     for i, v in ipairs(list) do out[i] = v end
     for _, name in ipairs(lsm:List(kind) or {}) do
         local path = lsm:Fetch(kind, name, true)
-        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. " · SharedMedia", path } end
+        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. ", SharedMedia", path } end
     end
     return out
 end
@@ -464,10 +466,39 @@ local function fontPlan()
     local head = look.fontHead and fontPath(look.fontHead) or global
     local body = look.fontBody and fontPath(look.fontBody) or global
     local fx = pick(UI.EFFECTS, look.fx or "shadow")
-    local plan = { head = head, body = body, size = (look.size or 100) / 100, flags = fx[3] or "",
+    -- Sizes are the pixel size of plain text, 12 by default, and every text keeps its place above or below it.
+    -- An older percentage reads as the pixels it gave.
+    local old = look.size and math.floor(12 * look.size / 100 + 0.5) or nil
+    local plan = { head = head, body = body, headSize = (look.headPx or old or 12) / 12,
+        bodySize = (look.bodyPx or old or 12) / 12, headTint = look.headCol and hex(look.headCol),
+        bodyTint = look.bodyCol and hex(look.bodyCol), flags = fx[3] or "",
         shadow = fx[1] == "shadow" or fx[1] == "both" }
-    plan.key = table.concat({ tostring(head), tostring(body), plan.size, plan.flags, tostring(plan.shadow) }, "|")
+    plan.key = table.concat({ tostring(head), tostring(body), plan.headSize, plan.bodySize, look.headCol or "",
+        look.bodyCol or "", plan.flags, tostring(plan.shadow) }, "|")
     return plan
+end
+
+-- Font colours tint only text still in its template's own colour (gold headings, white text), so names in class
+-- colour, statuses and greyed text keep theirs. A tint is undone by putting the template's colour back.
+local TEMPLATE_COLOUR = { head = { 1, 0.82, 0 }, body = { 1, 1, 1 } }
+local function near(r, g, b, c)
+    return r and math.abs(r - c[1]) < 0.02 and math.abs(g - c[2]) < 0.02 and math.abs(b - c[3]) < 0.02
+end
+local function tint(region, heading, plan)
+    if not region.GetTextColor or not region.SetTextColor then return end
+    local want = heading and plan.headTint or (not heading and plan.bodyTint) or nil
+    local own = TEMPLATE_COLOUR[heading and "head" or "body"]
+    local r, g, b = region:GetTextColor()
+    if not r then return end
+    local prev = region.ghostTint
+    if prev and not near(r, g, b, prev) then
+        region.ghostTint = nil
+        prev = nil
+    end
+    if not prev and not near(r, g, b, own) then return end
+    local c = want or own
+    region:SetTextColor(c[1], c[2], c[3])
+    region.ghostTint = want
 end
 
 local function isHeading(region)
@@ -489,7 +520,9 @@ local function setFont(region, plan)
     local path = (base[4] and plan.head or plan.body) or base[1]
     -- Text is never drawn under 12, as the design asks, and a narrow face reads a size larger than the game's.
     local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
-    region:SetFont(path, math.floor(size * plan.size + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    local scale = base[4] and plan.headSize or plan.bodySize
+    region:SetFont(path, math.floor(size * scale + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    tint(region, base[4], plan)
     if region.SetShadowOffset then
         if plan.shadow then region:SetShadowOffset(1, -1) else region:SetShadowOffset(0, 0) end
     end
@@ -557,7 +590,7 @@ local function applyFill(look)
         if type(region) == "table" and type(region.SetAlpha) == "function" then region:SetAlpha(a) end
     end
     if frame.calm and not frame.grain then
-        frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 8)
+        frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
         frame.grain:SetAllPoints(frame.calm)
     end
     -- The texture runs across the whole window under the title, toolbar strip included, as the design has it.
@@ -738,18 +771,37 @@ local function createFooter()
             light, status = "Green", "|cff40ff40Synced|r"
         end
         bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light)
-        footer.tip = newer and ("A guildmate runs " .. newer .. " · this copy " .. tostring(ns.version))
-            or (held and "Held during boss fights and chat lockdown · sent after")
+        footer.tip = newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version))
+            or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
-            or "Up to date with the guild"
-        version:SetText(status .. " · Server time · GHOST " .. tostring(ns.version))
+            or nil
+        -- After the status: when GHOST last synced with the guild, in the guild's time, then whether this copy is
+        -- current. The footer is the one place short labels are joined with a dot.
+        local L, last = ns.Ledger, comm and comm.lastSync
+        local when = "Not synced yet"
+        if L and last then
+            local at = L:GuildTime(last + (L:Now() - GetServerTime()))
+            when = "Last sync " .. UI.Clock((at % L.DAY) / 60)
+        end
+        local upToDate = (newer or (comm and comm.updateNeeded)) and UI.Bad() .. "Outdated version|r" or "Up-to-date"
+        version:SetText(status .. " · " .. when .. " · " .. upToDate) -- guardrails-allow: spacer-dot by Parker: footer
+        footer.when = when
+        footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
     local since = 0
     footer:EnableMouse(true)
     footer:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Sync")
-        GameTooltip:AddLine(self.tip or "", 1, 1, 1)
+        -- Parker's layout: the heading, when sync last ran, then the version and whether it is current.
+        GameTooltip:AddLine("Sync Status")
+        -- Each value sits right after its gold label, so the tooltip is only as wide as its longest line.
+        local gold = UI.Hex("gold")
+        local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
+        GameTooltip:AddLine(gold .. "Last sync:|r " .. when, 1, 1, 1)
+        if self.tip then GameTooltip:AddLine(self.tip, 0.7, 0.7, 0.7, true) end
+        GameTooltip:AddLine(gold .. "Addon Version:|r " .. tostring(ns.version), 1, 1, 1)
+        GameTooltip:AddLine(gold .. "Addon Status:|r " .. (self.outdated and (UI.Bad() .. "Outdated|r")
+            or (UI.Good() .. "Up-to-date|r")), 1, 1, 1)
         GameTooltip:Show()
     end)
     footer:SetScript("OnLeave", GameTooltip_Hide)
@@ -822,8 +874,10 @@ function UI:Build()
 
     if frame.SetPortraitToAsset then
         frame:SetPortraitToAsset(ICON)
-    elseif frame.portrait then
+    elseif frame.portrait and SetPortraitToTexture then
         SetPortraitToTexture(frame.portrait, ICON)
+    elseif frame.portrait then
+        frame.portrait:SetTexture(ICON)
     end
 
     showEmblem()
@@ -832,7 +886,7 @@ function UI:Build()
     -- The inset's rock texture fights small text, so a near-solid dark fill calms it and leaves the frame itself
     -- as the game draws it.
     if type(frame.body) == "table" and frame.body.CreateTexture then
-        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
+        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 6)
         frame.calm:SetPoint("TOPLEFT", 2, -2)
         frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
     end
@@ -1000,6 +1054,7 @@ function UI:CreateDrawer(page, width)
     local close = CreateFrame("Button", nil, drawer, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
     close:SetScript("OnClick", function() drawer:Close() end)
+    drawer.close = close
 
     drawer.content = CreateFrame("Frame", nil, drawer)
     drawer.content:SetPoint("TOPLEFT", 12, -12)

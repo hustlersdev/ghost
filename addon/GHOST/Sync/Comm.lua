@@ -147,6 +147,11 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 local function transmit(item)
+    if item.chat then
+        local send = ns.SendChatMessage
+        if send then pcall(send, item.chat[1], item.chat[2], nil, item.chat[3]) end
+        return true
+    end
     local text, err = ns.Codec.Encode(item.envelope)
     if not text then
         if ns.debug then ns:Print("Send failed", item.envelope.t, err) end
@@ -171,6 +176,7 @@ local function transmit(item)
             return
         end
         if ns.debug and refused then ns:Print("Refused by the game", item.envelope.t, item.channel) end
+        if not refused and item.channel == "GUILD" then Comm.lastSync = GetServerTime() end
         if item.onSent then item.onSent(not refused) end
     end
     Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
@@ -196,6 +202,10 @@ end
 function Comm:Send(msgType, payload, channel, target, prio, onSent)
     if type(msgType) ~= "string" or type(channel) ~= "string" then return false end
     if channel == "WHISPER" and type(target) ~= "string" then return false end
+    if not self:Allowed(msgType, channel, target and ns:NameKey(target)) then
+        if ns.debug then ns:Print("Kept off", channel, msgType) end
+        return false
+    end
     payload = payload or {}
     if containsSecret(payload) or isSecret(target) or isSecret(channel) then
         if ns.debug then ns:Print("Secret value kept out of", msgType) end
@@ -219,6 +229,21 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
     return transmit(item)
 end
 
+-- Say puts a line in group, guild or whisper chat. In a fight the game may refuse chat as it refuses addon
+-- messages, and the in-game boss test saw the lock still on as a fight ends, which is when loot is rolled, so a
+-- line waits in the same queue and goes out once the lock lifts.
+function Comm:Say(text, chatType, target)
+    if type(text) ~= "string" or type(chatType) ~= "string" or not ns.SendChatMessage then return false end
+    local item = { chat = { text, chatType, target } }
+    if self:IsHeld() then
+        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
+        queue[#queue + 1] = item
+        startTicker()
+        return true
+    end
+    return transmit(item)
+end
+
 ------------------------------------------------------------------------------------------------------------
 -- Receiving
 ------------------------------------------------------------------------------------------------------------
@@ -226,6 +251,40 @@ end
 -- Register(type, handler) adds a handler that is called as handler(payload, sender, channel), with sender
 -- given as the full "Name-Realm". A type may have several handlers.
 Comm.PUBLIC = { LFG = true, LFG_ASK = true, RECRUIT_PUB = true }
+
+-- Group channels and whispers reach players outside the guild, so only these message types may use them: a loot
+-- roll, a deathroll, a group's soft reserve and a layer swap. Everything else is guild data, which goes on the
+-- guild channel or in a whisper to a current guild member only, and is refused anywhere else on the way out and
+-- dropped on the way in. tools/guardrails.py checks every send against this list.
+Comm.GROUP = {
+    ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true,
+    DR_STATE = true, DR_ACT = true, DR_WATCH = true,
+    SR_STATE = true, SR_PICK = true, SR_END = true,
+    SWAP_REQ = true,
+}
+
+-- A guild member is one heard on the guild channel this session, which only guildmates can use, or one in the
+-- saved roster who has not left. Before the first roster scan nobody is known, and a whisper is then allowed.
+Comm.heardInGuild = {}
+function Comm:IsGuildMember(key)
+    if key and Comm.heardInGuild[key] then return true end
+    local g = ns.GuildData and ns:GuildData()
+    local members = g and g.members
+    if not members or next(members) == nil then return g ~= nil end
+    local m = members[key]
+    return m ~= nil and not m.left
+end
+
+-- Allowed says whether a message type may go out, or be taken in, on a channel with a player.
+function Comm:Allowed(msgType, channel, who)
+    -- A player outside any guild, such as one in a pickup run, sends nothing there: the game would refuse it and
+    -- hold every other message back for a while.
+    if channel == "GUILD" or channel == "OFFICER" then return not IsInGuild or IsInGuild() end
+    if channel == "CHANNEL" then return Comm.PUBLIC[msgType] == true end
+    if Comm.GROUP[msgType] then return true end
+    if channel == "WHISPER" then return self:IsGuildMember(who) end
+    return false
+end
 
 function Comm:Register(msgType, handler)
     handlers[msgType] = handlers[msgType] or {}
@@ -252,7 +311,7 @@ function Comm:Receive(text, channel, sender)
     if Comm.CompareVersions(ns.version, envelope.av) < 0
         and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0 then
         Comm.newestVersion = envelope.av
-        ns:Print("GHOST " .. envelope.av .. " is out · this copy is " .. tostring(ns.version) .. " · update")
+        ns:Print("GHOST " .. envelope.av .. " is out, this copy is " .. tostring(ns.version) .. ", update")
         ns:Fire("NEWER_VERSION", envelope.av, sender)
     end
 
@@ -270,8 +329,14 @@ function Comm:Receive(text, channel, sender)
         return
     end
 
-    -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there.
-    if channel == "CHANNEL" and not Comm.PUBLIC[envelope.t] then return end
+    -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there,
+    -- and from a group or a whisper only what a player outside the guild may send.
+    if channel == "GUILD" then
+        Comm.heardInGuild[sender] = true
+        -- The footer shows when the guild was last heard from or written to.
+        Comm.lastSync = GetServerTime()
+    end
+    if not self:Allowed(envelope.t, channel, sender) then return end
 
     if ns.debug then ns:Print("In", envelope.t, channel, sender) end
     local list = handlers[envelope.t]

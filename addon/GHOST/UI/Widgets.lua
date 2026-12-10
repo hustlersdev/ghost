@@ -33,6 +33,9 @@ local function fitButton(b)
 end
 UI.FitButton = fitButton
 
+-- The short names of the loot rules, as banners, the roll window and the Overview show them.
+UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
+
 function UI:Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 100, 22)
@@ -126,17 +129,26 @@ function UI:Menu(owner, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
         MenuUtil.CreateContextMenu(owner, function(_, root)
             for _, item in ipairs(items) do
+                local desc
                 if item.title then
-                    root:CreateTitle(item[1])
+                    desc = root:CreateTitle(item[1])
+                elseif item.toggle ~= nil then
+                    -- A toggle is a tick box that stays open, for switching several things in one visit.
+                    desc = root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
                 elseif item.checked ~= nil then
-                    root:CreateRadio(item[1], function() return item.checked end, item[2])
+                    desc = root:CreateRadio(item[1], function() return item.checked end, item[2])
                 else
-                    root:CreateButton(item[1], item[2])
+                    desc = root:CreateButton(item[1], item[2])
+                end
+                -- The game draws the menu; each line takes GHOST's fonts so it matches the window.
+                if desc and desc.AddInitializer then
+                    desc:AddInitializer(function(button) UI:ApplyFonts(button) end)
                 end
             end
         end)
         return
     end
+    if not UIDropDownMenu_Initialize then return end
     if not legacyMenu then
         legacyMenu = CreateFrame("Frame", "GHOSTMenu", UIParent, "UIDropDownMenuTemplate")
     end
@@ -145,8 +157,13 @@ function UI:Menu(owner, items)
             local info = UIDropDownMenu_CreateInfo()
             info.text = item[1]
             info.isTitle = item.title
-            info.notCheckable = item.checked == nil
+            info.notCheckable = item.checked == nil and item.toggle == nil
             info.checked = item.checked
+            if item.toggle ~= nil then
+                info.checked = item.toggle()
+                info.isNotRadio = true
+                info.keepShownOnClick = true
+            end
             info.func = item[2]
             UIDropDownMenu_AddButton(info)
         end
@@ -205,33 +222,43 @@ function UI:ApplyDialogLook()
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
--- AddButton puts a button on the dialog's bottom row, filling from the right.
+-- DialogButton puts a button on the dialog's bottom row. The row is centred, the first button added on the right,
+-- so Cancel sits beside the action whichever order a caller adds them in.
 function UI:DialogButton(dlg, text, onClick)
     local b = self:Button(dlg.body, text, 90, onClick)
-    b:ClearAllPoints()
-    local last = dlg.buttons[#dlg.buttons]
-    if last then
-        b:SetPoint("RIGHT", last, "LEFT", -6, 0)
-    else
-        b:SetPoint("BOTTOMRIGHT", dlg, "BOTTOMRIGHT", -12, 10)
-    end
     dlg.buttons[#dlg.buttons + 1] = b
+    local gap, total = 6, 0
+    for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
+    -- The first is placed from the centre and the rest chained to it, so a button that refits its text stays
+    -- beside its neighbour.
+    for i, btn in ipairs(dlg.buttons) do
+        btn:ClearAllPoints()
+        if i == 1 then
+            btn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", (total - gap) / 2, 10)
+        else
+            btn:SetPoint("RIGHT", dlg.buttons[i - 1], "LEFT", -gap, 0)
+        end
+    end
     return b
 end
 
 -- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
 -- Cancel.
-function UI:Confirm(title, text, action, onYes)
+-- Confirm asks a plain question, with what happens after it, and two buttons that say what each does: the action
+-- and keep, "Keep" unless the caller names it. The dialog is as tall as its text.
+function UI:Confirm(title, text, action, onYes, keep)
     local dlg = self:Dialog(title, 340, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
-    line:SetPoint("TOPLEFT", 4, -4)
-    line:SetPoint("RIGHT", -4, 0)
-    line:SetJustifyH("LEFT")
-    self:DialogButton(dlg, "Cancel", function() self:CloseDialog() end)
+    line:SetPoint("TOP", 0, -4)
+    line:SetWidth(300)
+    line:SetJustifyH("CENTER")
+    line:SetSpacing(3)
+    self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end)
     self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
     end)
+    dlg:SetHeight(34 + (line:GetStringHeight() or 14) + 8 + 52)
     return dlg
 end
 
@@ -243,7 +270,7 @@ end
 function UI:DialogError(dlg, text)
     if not dlg.error then
         dlg.error = dlg:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
-        dlg.error:SetPoint("BOTTOMLEFT", 16, 16)
+        dlg.error:SetPoint("BOTTOM", 0, 36)
     end
     dlg.error:SetText(text or "")
 end
@@ -358,6 +385,150 @@ function UI:Dropdown(parent, width, choices, onPick)
             end, checked = self.value == c[1] }
         end
         UI:Menu(self, items)
+    end)
+    return d
+end
+
+-- A date picker looks like a dropdown and opens a small month to pick a day from, with arrows between months.
+-- Days are counted as the Ledger counts them. Days outside the range show greyed and cannot be picked. A click
+-- anywhere outside the month closes it.
+local datePop
+local function datePopup()
+    if datePop then return datePop end
+    local catcher = CreateFrame("Button", nil, UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    catcher:Hide()
+    local p = CreateFrame("Frame", "GHOSTDatePicker", UIParent)
+    p:SetFrameStrata("FULLSCREEN_DIALOG")
+    p:SetFrameLevel(catcher:GetFrameLevel() + 5)
+    p:SetSize(7 * 26 + 12, 6 * 22 + 56)
+    p:EnableMouse(true)
+    local bg = p:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.06, 0.05, 0.04, 0.97)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = p:CreateTexture(nil, "BORDER")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[1] == "TOPLEFT" and e[2] == "BOTTOMLEFT" or e[1] == "TOPRIGHT" then t:SetWidth(1) else t:SetHeight(1) end
+        t:SetColorTexture(0.45, 0.36, 0.16, 1)
+    end
+    p.catcher = catcher
+    catcher:SetScript("OnClick", function() p:Hide() end)
+    p:SetScript("OnHide", function() catcher:Hide() end)
+    p:Hide()
+    p.title = UI:Text(p, "GameFontNormal")
+    p.title:SetPoint("TOP", 0, -8)
+    local function arrow(dir)
+        local b = CreateFrame("Button", nil, p)
+        b:SetSize(20, 20)
+        b:SetPoint(dir < 0 and "TOPLEFT" or "TOPRIGHT", dir < 0 and 6 or -6, -5)
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetAllPoints()
+        t:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        if dir < 0 then t:SetRotation(math.pi) end
+        b:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+        b:SetScript("OnClick", function()
+            p.month = p.month + dir
+            if p.month < 1 then p.month, p.year = 12, p.year - 1 end
+            if p.month > 12 then p.month, p.year = 1, p.year + 1 end
+            p:Fill()
+        end)
+        return b
+    end
+    p.prev, p.next = arrow(-1), arrow(1)
+    p.heads, p.cells = {}, {}
+    for i = 1, 7 do
+        local h = UI:Text(p, "GameFontDisableSmall")
+        h:SetPoint("TOPLEFT", 6 + (i - 1) * 26, -30)
+        h:SetWidth(26)
+        h:SetJustifyH("CENTER")
+        p.heads[i] = h
+    end
+    for i = 1, 42 do
+        local c = CreateFrame("Button", nil, p)
+        c:SetSize(24, 20)
+        c:SetPoint("TOPLEFT", 7 + ((i - 1) % 7) * 26, -44 - math.floor((i - 1) / 7) * 22)
+        c.mark = c:CreateTexture(nil, "BACKGROUND")
+        c.mark:SetAllPoints()
+        c.mark:SetColorTexture(1, 0.82, 0.3, 0.3)
+        c.text = UI:Text(c, "GameFontHighlightSmall")
+        c.text:SetPoint("CENTER")
+        c:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+        c:SetScript("OnClick", function(self)
+            local owner = p.owner
+            p:Hide()
+            if owner and self.day then
+                owner:SetValue(self.day)
+                if owner.onPick then owner.onPick(self.day) end
+            end
+        end)
+        p.cells[i] = c
+    end
+    function p:Fill()
+        local L = ns.Ledger
+        local owner = self.owner
+        local monFirst = owner.mondayFirst and owner.mondayFirst() or false
+        self.title:SetText(UI.MONTHS[self.month] .. " " .. self.year)
+        for i = 1, 7 do self.heads[i]:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (monFirst and 1 or 0)) % 7 + 1]:sub(1, 2)) end
+        local first = L._days(self.year, self.month, 1)
+        local back = L._weekday(first) - 1
+        if monFirst then back = (back + 6) % 7 end
+        local lo, hi = owner.minDay, owner.maxDay
+        self.prev:SetShown(not lo or first > lo)
+        local ny, nm = self.year, self.month + 1
+        if nm > 12 then ny, nm = ny + 1, 1 end
+        self.next:SetShown(not hi or L._days(ny, nm, 1) <= hi)
+        for i, c in ipairs(self.cells) do
+            local d = first - back + i - 1
+            local _, m, dd = L._civil(d)
+            local inMonth = m == self.month
+            local ok = inMonth and (not lo or d >= lo) and (not hi or d <= hi) and (not owner.allow or owner.allow(d))
+            c.day = ok and d or nil
+            c:SetShown(inMonth)
+            c:SetEnabled(ok)
+            c.text:SetText(dd)
+            if ok then c.text:SetTextColor(1, 1, 1) else c.text:SetTextColor(0.4, 0.4, 0.4) end
+            c.mark:SetShown(d == owner.value)
+        end
+    end
+    datePop = p
+    return p
+end
+
+function UI:DatePicker(parent, width, label, onPick)
+    local d = UI:Dropdown(parent, width or 150, function() return {} end)
+    d.onPick = onPick
+    d.label = label
+    function d:SetValue(day)
+        self.value = day
+        self.text:SetText(day and self.label(day) or "")
+    end
+    function d:SetRange(lo, hi)
+        self.minDay, self.maxDay = lo, hi
+    end
+    -- SetAllowed limits the days that can be picked inside the range, such as a team's raid nights.
+    function d:SetAllowed(fn)
+        self.allow = fn
+    end
+    d:SetScript("OnClick", function(self)
+        local p = datePopup()
+        if p:IsShown() and p.owner == self then
+            p:Hide()
+            return
+        end
+        p.owner = self
+        p.year, p.month = ns.Ledger._civil(self.value or self.minDay or 0)
+        p:ClearAllPoints()
+        p:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
+        p:Fill()
+        p.catcher:Show()
+        p:Show()
+    end)
+    d:HookScript("OnHide", function(self)
+        if datePop and datePop.owner == self then datePop:Hide() end
     end)
     return d
 end
@@ -580,19 +751,37 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- The roles each class can fill, main role first among them as the usual pick.
+-- Damage is split into melee and ranged everywhere; "damage" is only an old role a member has yet to re-pick.
 UI.CLASS_ROLES = {
-    WARRIOR = { "tank", "damage" }, PALADIN = { "healer", "tank", "damage" }, DRUID = { "healer", "tank", "damage" },
-    PRIEST = { "healer", "damage" }, SHAMAN = { "healer", "damage" }, HUNTER = { "damage" }, ROGUE = { "damage" },
-    MAGE = { "damage" }, WARLOCK = { "damage" },
+    WARRIOR = { "tank", "melee" }, PALADIN = { "healer", "tank", "melee" },
+    DRUID = { "healer", "tank", "melee", "ranged" }, PRIEST = { "healer", "ranged" },
+    SHAMAN = { "healer", "melee", "ranged" }, HUNTER = { "ranged" }, ROGUE = { "melee" }, MAGE = { "ranged" },
+    WARLOCK = { "ranged" },
 }
-UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "Damage" }
+UI.ALL_ROLES = { "tank", "healer", "melee", "ranged" }
+UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", melee = "Melee", ranged = "Ranged", damage = "DPS" }
+UI.ROLE_PLURAL = { tank = "Tanks", healer = "Healers", melee = "Melee", ranged = "Ranged", damage = "DPS" }
+-- The team field each role's target is kept in.
+UI.ROLE_FIELD = { tank = "tanks", healer = "healers", melee = "melee", ranged = "ranged", damage = "damage" }
 local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
+-- Melee and ranged take a weapon icon, since the group finder has one damage mark for both.
+local ROLE_ICON = { melee = "Interface\\Icons\\INV_Sword_04", ranged = "Interface\\Icons\\INV_Weapon_Bow_07" }
+
+-- MainRole gives a member's main role as tank, healer, melee or ranged, an old "damage" read by class.
+function UI.MainRole(key)
+    local roles = UI.RoleOf(key)
+    local m = ns.Roster and ns.Roster:Get(key)
+    return roles and roles.main and ns.Ledger._role(roles.main, m and m.class) or nil
+end
 
 -- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.
 function UI.RoleIcon(role, size)
     if not role then return "" end
     size = size or 14
-    if GetTexCoordsForRole then
+    if ROLE_ICON[role] then
+        return string.format("|T%s:%d:%d:0:0:64:64:5:59:5:59|t", ROLE_ICON[role], size, size)
+    end
+    if GetTexCoordsForRole and ROLE_ATLAS[role] then
         local l, r, t, b = GetTexCoordsForRole(ROLE_ATLAS[role])
         if l then
             return string.format("|TInterface\\LFGFrame\\UI-LFG-ICON-ROLES:%d:%d:0:0:256:256:%d:%d:%d:%d|t", size, size,
