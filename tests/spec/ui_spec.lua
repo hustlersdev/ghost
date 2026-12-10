@@ -25,6 +25,38 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    -- The game's scroll template shows its bar again on every scroll range change, which left a bar beside a Layers
+    -- card holding one member. Every scroll frame, on every page and in the roll window, keeps its bar hidden once
+    -- it has room for its content, and shows it again when the content outgrows it.
+    it("shows a scroll bar only while the content overflows, on every scroll frame", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            gm.ns.UI:ShowPage(key)
+            world:Advance(1)
+        end
+        gm.ns.UI:CopyText("Copy", "text")
+        local scrolls = {}
+        for _, f in ipairs(gm.frames) do
+            if f.template == "UIPanelScrollFrameTemplate" then scrolls[#scrolls + 1] = f end
+        end
+        assert.is_true(#scrolls >= 10)
+        for _, f in ipairs(scrolls) do
+            local child = f:GetScrollChild()
+            f:SetHeight((child and child:GetHeight() or 0) + 50)
+            assert.is_false(f.ScrollBar:IsShown(), "bar shown with room to spare")
+            if child then
+                child:SetHeight(f:GetHeight() + 100)
+                assert.is_true(f.ScrollBar:IsShown(), "bar hidden over overflow")
+                child:SetHeight(1)
+                assert.is_false(f.ScrollBar:IsShown(), "bar back after the content shrank")
+            end
+        end
+        assert.are.same({}, gm.errors)
+    end)
+
     it("saves team settings with +1 as a loot system of its own and no class picks", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

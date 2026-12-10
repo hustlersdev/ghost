@@ -481,8 +481,26 @@ def check_kind_label(repo):
     return out
 
 
+# The game's scroll template and list code keep their bar shown, so every scroll frame goes through UI.AutoBar and
+# every scroll box list through UI.ListBar, which show the bar only while the content overflows. STYLE.md L13.
+def check_scroll_bars(repo):
+    """Every scroll frame and scroll box list hides its bar while the content fits."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        code = "\n".join(c for _, c, _, _ in lines)
+        frames = sum(1 for _, _, strings, _ in lines for x in strings if "UIPanelScrollFrameTemplate" in x)
+        if p.endswith("UI/Widgets.lua"):
+            frames -= 1
+        if frames > code.count("UI.AutoBar("):
+            out.append(f"{p}: a scroll frame without UI.AutoBar shows its bar when nothing scrolls (STYLE.md L13)")
+        if code.count("InitScrollBoxListWithScrollBar(") > code.count("UI.ListBar("):
+            out.append(f"{p}: a scroll box list without UI.ListBar shows its bar when nothing scrolls (STYLE.md L13)")
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_kind_label]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_kind_label, check_scroll_bars]
 
 
 def run(repo):

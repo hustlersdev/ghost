@@ -148,6 +148,21 @@ class KindLabel(unittest.TestCase):
         self.assertEqual([], self.lua('local kind = "pot"\nform:AddRow("Game", seg)\n'))
 
 
+class ScrollBars(unittest.TestCase):
+    def lua(self, code):
+        return g.check_scroll_bars(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_bare_scroll_frame_fails(self):
+        self.assertTrue(self.lua('local s = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")\n'))
+        self.assertTrue(self.lua('ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)\n'))
+
+    def test_scroll_frames_through_autobar_pass(self):
+        self.assertEqual([], self.lua('local s = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")\n'
+                                      'UI.AutoBar(s)\n'))
+        self.assertEqual([], self.lua('ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)\n'
+                                      'UI.ListBar(box, bar, 20)\n'))
+
+
 class Raids(unittest.TestCase):
     def lua(self, code):
         return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))

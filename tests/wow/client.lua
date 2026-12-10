@@ -191,9 +191,26 @@ local function newFrame(client, frameType, name, parent, template, layer)
     frame.template, frame.layer = template, layer
     client.frames[#client.frames + 1] = frame
     if name and client.env then client.env[name] = frame end
+    -- The game's scroll template brings its bar, which it shows again whenever the scroll range changes.
+    if template == "UIPanelScrollFrameTemplate" then
+        frame.ScrollBar = newFrame(client, "Slider", nil, frame)
+    end
     -- A tool that draws the UI from the stub sets OnNewFrame to fill in what a template would have made.
     if Client.OnNewFrame then Client.OnNewFrame(frame) end
     return frame
+end
+
+-- A scroll frame's range changes with its child's height or its own; the template then shows its bar unless the
+-- frame is marked hideable and has nothing to scroll, as the game's ScrollFrame_OnScrollRangeChanged does.
+local function rangeChanged(scroll)
+    local child = scroll.scrollChild
+    if not child then return end
+    local range = math.max(0, (child.height or 0) - (scroll.height or 0))
+    local bar = rawget(scroll, "ScrollBar")
+    if bar then
+        if range == 0 and scroll.scrollBarHideable then bar:Hide() else bar:Show() end
+    end
+    scroll:RunScript("OnScrollRangeChanged", 0, range)
 end
 
 function Frame:GetName() return self.name end
@@ -282,11 +299,30 @@ function Frame:CreateAnimationGroup(name) return newFrame(self.client, "Animatio
 -- Frame levels, sizes and text are kept so layout code that reads them back gets numbers and strings.
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetFrameLevel(level) self.level = level end
-function Frame:SetSize(w, h) self.width, self.height = w, h end
+function Frame:SetSize(w, h)
+    self.width = w
+    self:SetHeight(h)
+end
 function Frame:SetWidth(w) self.width = w end
 function Frame:SetChecked(v) self.checked = v and true or false end
 function Frame:GetChecked() return self.checked == true end
-function Frame:SetHeight(h) self.height = h end
+function Frame:SetHeight(h)
+    self.height = h
+    if self.scrollParent then rangeChanged(self.scrollParent) end
+    if self.scrollChild then
+        rangeChanged(self)
+        self:RunScript("OnSizeChanged", self.width or 0, h)
+    end
+end
+function Frame:SetScrollChild(child)
+    self.scrollChild = child
+    child.scrollParent = self
+    rangeChanged(self)
+end
+function Frame:GetScrollChild() return self.scrollChild end
+function Frame:GetVerticalScrollRange()
+    return self.scrollChild and math.max(0, (self.scrollChild.height or 0) - (self.height or 0)) or 0
+end
 function Frame:GetWidth() return self.width or 0 end
 function Frame:GetHeight() return self.height or 0 end
 function Frame:GetSize() return self.width or 0, self.height or 0 end

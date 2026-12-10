@@ -1247,8 +1247,7 @@ local function fillDetail(state)
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
     detail.members:SetHeight(math.max(1, #keys * ROW_HEIGHT))
     -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
-    local bar = detail.membersScroll.ScrollBar
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
+    detail.membersScroll:UpdateBar()
 
     -- Applications and the log sit under the members for the team's leadership only. The members table is as tall
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
@@ -1271,7 +1270,7 @@ local function fillDetail(state)
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
     detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
     detail.membersScroll:SetHeight(membersHeight)
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > membersHeight) end
+    detail.membersScroll:UpdateBar()
     detail.membersGrip:ClearAllPoints()
     detail.membersGrip:SetPoint("TOPLEFT", detail.membersScroll, "BOTTOMLEFT", 0, -1)
     detail.membersGrip:SetPoint("RIGHT", detail, "RIGHT")
@@ -1668,6 +1667,7 @@ local function build(container)
     detail.members = CreateFrame("Frame", nil, scroll)
     detail.members:SetSize(600, 1)
     scroll:SetScrollChild(detail.members)
+    UI.AutoBar(scroll)
     scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.

@@ -738,6 +738,44 @@ end
 
 -- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
 -- template's arrows otherwise sit beside short lists as two empty boxes.
+-- AutoBar makes a scroll frame show its bar only while its content overflows (STYLE.md L13). The game's scroll
+-- template shows the bar again whenever the scroll range changes, so a bar hidden once does not stay hidden; AutoBar
+-- checks again on every range and size change. Every scroll frame in GHOST goes through it (guardrails
+-- scroll_bars).
+function UI.AutoBar(scroll)
+    scroll.scrollBarHideable = true
+    local function update(self)
+        local bar = self.ScrollBar
+        if type(bar) ~= "table" then return end
+        local child = self:GetScrollChild()
+        local over = child ~= nil and (child:GetHeight() or 0) > (self:GetHeight() or 0) + 0.5
+        bar:SetShown(over)
+        if not over then self:SetVerticalScroll(0) end
+        -- A list given bar room runs to its parent's right edge and steps in for the bar only while it shows.
+        if self.barRoom then self:SetPoint("BOTTOMRIGHT", over and -self.barRoom or 0, self.barRoomY or 0) end
+    end
+    scroll:HookScript("OnScrollRangeChanged", update)
+    scroll:HookScript("OnSizeChanged", update)
+    scroll.UpdateBar = update
+    update(scroll)
+    return scroll
+end
+
+-- ListBar does the same for a scroll box list and its bar, which the game's list code keeps shown by default.
+function UI.ListBar(box, bar, extent)
+    local function update()
+        local over
+        if box.HasScrollableExtent then over = box:HasScrollableExtent() end
+        if over == nil then over = (box.ghostCount or 0) * extent > (box:GetHeight() or 0) + 0.5 end
+        bar:SetShown(over and true or false)
+    end
+    box:HookScript("OnSizeChanged", update)
+    -- The list lays its rows out after a new data provider; its OnLayout callback says when.
+    if box.RegisterCallback then pcall(box.RegisterCallback, box, "OnLayout", update, bar) end
+    box.UpdateBar = update
+    return update
+end
+
 function UI:Scroll(parent, width)
     local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
     local content = CreateFrame("Frame", nil, scroll)
@@ -752,16 +790,9 @@ function UI:Scroll(parent, width)
     end
     function scroll:Fit(height)
         content:SetHeight(math.max(1, height))
-        local bar = self.ScrollBar
-        if type(bar) == "table" then
-            local over = height > (self:GetHeight() or 0)
-            bar:SetShown(over)
-            if not over then self:SetVerticalScroll(0) end
-            -- A list given bar room runs to its parent's right edge and steps in for the bar only while it shows.
-            if self.barRoom then self:SetPoint("BOTTOMRIGHT", over and -self.barRoom or 0, self.barRoomY or 0) end
-        end
+        self:UpdateBar()
     end
-    return scroll
+    return UI.AutoBar(scroll)
 end
 
 ------------------------------------------------------------------------------------------------------------

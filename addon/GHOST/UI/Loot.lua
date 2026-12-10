@@ -626,7 +626,9 @@ refresh = function()
     end
     page.header:SetPoint("TOPLEFT", 0, -fillSession())
     page.header:SetPoint("TOPRIGHT", -16, -(session:IsShown() and SESSION_HEIGHT + 6 or 0))
+    scrollBox.ghostCount = #list
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+    scrollBox.UpdateBar()
     countText:SetText(#all .. " items, " .. ruleText(nil))
     emptyText:SetShown(#list == 0)
     emptyText:SetText(#all == 0 and "No loot recorded" or "No matches")
@@ -681,6 +683,7 @@ local function build(container, toolbar)
         fillRow(row, item)
     end)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
+    UI.ListBar(scrollBox, bar, ROW_HEIGHT)
 
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
