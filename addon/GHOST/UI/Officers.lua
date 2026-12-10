@@ -26,6 +26,7 @@ end
 local function lineList(parent)
     local scroll = UI:Scroll(parent, 400)
     scroll.rows = {}
+    scroll.barRoom = 24
     scroll:SetScript("OnSizeChanged", function(self, w) self.content:SetWidth(w) end)
     function scroll:Fill(lines, empty)
         for i, line in ipairs(lines) do

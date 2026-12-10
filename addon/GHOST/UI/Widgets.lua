@@ -751,6 +751,8 @@ function UI:Scroll(parent, width)
             local over = height > (self:GetHeight() or 0)
             bar:SetShown(over)
             if not over then self:SetVerticalScroll(0) end
+            -- A list given bar room runs to its parent's right edge and steps in for the bar only while it shows.
+            if self.barRoom then self:SetPoint("BOTTOMRIGHT", over and -self.barRoom or 0, self.barRoomY or 0) end
         end
     end
     return scroll

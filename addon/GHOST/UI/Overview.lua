@@ -81,12 +81,15 @@ end
 -- Lines in the right column
 ------------------------------------------------------------------------------------------------------------
 
+-- A scroll bar takes this much room at a table's right edge, and only while it shows.
+local SCROLL_ROOM = 24
+
 local function widths(cols, total)
     local fixed = 0
     for _, c in ipairs(cols) do fixed = fixed + c[2] end
     local out, x = {}, 6
     for i, c in ipairs(cols) do
-        local w = c[2] > 0 and c[2] or math.max(60, total - fixed - 12)
+        local w = c[2] > 0 and c[2] or math.max(60, total - fixed - 6)
         out[i] = { x, w }
         x = x + w
     end
@@ -140,7 +143,13 @@ end
 local function showList(s, rows, empty)
     local scroll, cols = s.scroll, s.cols
     local list = scroll.content
-    local width = math.max(1, scroll:GetWidth() - 4)
+    -- The table runs to the section's right edge, header and rows alike, and steps in for a scroll bar only when
+    -- the rows overflow.
+    local over = #rows * LINE_HEIGHT > (scroll:GetHeight() or 0) + 1
+    local pad = over and -SCROLL_ROOM or 0
+    scroll:SetPoint("BOTTOMRIGHT", pad, 0)
+    if s.head then s.head:SetPoint("RIGHT", pad, 0) end
+    local width = math.max(1, (s.body:GetWidth() or 300) + pad)
     list:SetWidth(width)
     local w = widths(cols, width)
     placeCells(s.heads, w)
@@ -391,12 +400,12 @@ end
 local function scrollSection(s, cols)
     s.scroll = UI:Scroll(s.body, 300)
     s.scroll:SetPoint("TOPLEFT", 0, cols and -28 or 0)
-    s.scroll:SetPoint("BOTTOMRIGHT", -24, 0)
+    s.scroll:SetPoint("BOTTOMRIGHT", -SCROLL_ROOM, 0)
     if cols then
         s.cols = cols
         s.head = CreateFrame("Frame", nil, s.body)
         s.head:SetPoint("TOPLEFT")
-        s.head:SetPoint("RIGHT", -24, 0)
+        s.head:SetPoint("RIGHT", -SCROLL_ROOM, 0)
         s.head:SetHeight(26)
         local bg = s.head:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
