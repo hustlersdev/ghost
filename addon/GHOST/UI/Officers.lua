@@ -39,19 +39,24 @@ local function lineList(parent)
                 local hl = r:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 1, 1, 0.05)
-                r.text = UI:Text(r, "GameFontHighlightSmall")
-                r.text:SetPoint("LEFT", 6, 0)
-                r.text:SetPoint("RIGHT", -60, 0)
-                r.text:SetJustifyH("LEFT")
-                r.text:SetWordWrap(false)
+                r.stripe = r:CreateTexture(nil, "BACKGROUND")
+                r.stripe:SetAllPoints()
+                UI.Shade(r.stripe, "stripe")
+                r.stripe:SetShown(i % 2 == 0)
                 r.value = UI:Text(r, "GameFontNormal")
                 r.value:SetPoint("RIGHT", -8, 0)
+                r.text = UI:Text(r, "GameFontHighlightSmall")
+                r.text:SetPoint("LEFT", 6, 0)
+                r.text:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+                r.text:SetJustifyH("LEFT")
+                r.text:SetWordWrap(false)
                 self.rows[i] = r
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
             r:SetScript("OnClick", line.click)
-            r:EnableMouse(line.click ~= nil)
+            UI.LineTip(r, line.tip)
+            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -139,13 +144,11 @@ local function logLines()
     for i = #st.log, 1, -1 do
         local line = st.log[i]
         if line.text and (logTeam == "all" or (logTeam == "guild" and not line.team) or line.team == logTeam) then
-            local team = line.team and st.teams[line.team]
-            local who = line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""
-            local text = dateText(line.t) .. "  " .. (team and ("|cffffd100" .. team.name .. "|r, ") or "") ..
-                line.text .. who .. ", " .. UI.MemberName(line.a)
-            if query == "" or text:lower():find(query, 1, true) then
-                local n = #dateText(line.t)
-                out[#out + 1] = { text = "|cffaaaaaa" .. text:sub(1, n) .. "|r" .. text:sub(n + 1), plain = text }
+            local plain = UI.LogSentence(line, true)
+            if query == "" or plain:lower():find(query, 1, true) then
+                local when = UI.LogTime(line.t)
+                out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
+                    plain = when .. "  " .. plain, tip = plain }
             end
         end
     end
@@ -214,20 +217,21 @@ local function panel(parent, title, buttonText, onButton)
                 local hl = r:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 1, 1, 0.05)
-                r.text = UI:Text(r, "GameFontHighlight")
-                r.text:SetPoint("LEFT", 10, 0)
-                r.text:SetPoint("RIGHT", -110, 0)
-                r.text:SetJustifyH("LEFT")
-                r.text:SetWordWrap(false)
                 r.value = UI:Text(r, "GameFontHighlight")
                 r.value:SetPoint("RIGHT", -10, 0)
                 r.value:SetJustifyH("RIGHT")
+                r.text = UI:Text(r, "GameFontHighlight")
+                r.text:SetPoint("LEFT", 10, 0)
+                r.text:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+                r.text:SetJustifyH("LEFT")
+                r.text:SetWordWrap(false)
                 self.rows[i] = r
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
             r:SetScript("OnClick", line.click)
-            r:EnableMouse(line.click ~= nil)
+            UI.LineTip(r, line.tip)
+            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -411,10 +415,8 @@ refresh = function()
         for i = #st.log, 1, -1 do
             local line = st.log[i]
             if line.text then
-                local team = line.team and st.teams[line.team]
-                logs[#logs + 1] = { text = (team and (team.name .. ", ") or "") .. line.text ..
-                    (line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""),
-                    value = "|cff999999" .. dateText(line.t) .. "|r" }
+                logs[#logs + 1] = { text = UI.LogSentence(line), tip = UI.LogSentence(line, true),
+                    value = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r" }
                 if #logs >= 6 then break end
             end
         end

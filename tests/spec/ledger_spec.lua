@@ -182,7 +182,7 @@ describe("Ledger", function()
             assert.are.equal("active", s.teams.t1.members["Lea-Realm"])
             local count = 0
             for _, line in ipairs(s.log) do
-                if line.text == "Left the team" then count = count + 1 end
+                if line.text == "left {team}" then count = count + 1 end
             end
             assert.are.equal(1, count)
         end)
@@ -280,8 +280,8 @@ describe("Ledger", function()
             for _, line in ipairs(s.log) do
                 if line.a == "Gm-Realm" and line.text then seen[line.text] = true end
             end
-            assert.is_true(seen["Answer removed"])
-            assert.is_true(seen["Time off removed"])
+            assert.is_true(seen["removed the answer of {m}"])
+            assert.is_true(seen["removed time off for {m}"])
         end)
 
         it("deletes a single night off the calendar, and one-off events only for those who may", function()

@@ -323,6 +323,48 @@ function UI.ColoredName(key)
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
 
+-- LogSentence writes one log line as a sentence: its author in class colour, then what they did, with each
+-- {field} filled from the entry ("Vegas linked Stabby as an alt of Ebonguard"). plain leaves the colours out.
+function UI.LogSentence(line, plain)
+    local name = plain and UI.MemberName or UI.ColoredName
+    local d = line.d or {}
+    local st = ns.Ledger and ns.Ledger:State()
+    local text = (line.text or ""):gsub("{(%w+)}", function(field)
+        if field == "team" then
+            local team = line.team and st and st.teams[line.team]
+            return team and team.name or "the team"
+        elseif field == "rule" then
+            return (UI.RULE_NAMES[d.rule] or (d.rule == "msos1" and "MS > OS +1") or "the guild's")
+                .. (d.plusOne == "on" and " +1" or "")
+        end
+        local v = d[field]
+        return v and name(v) or "?"
+    end)
+    return name(line.a) .. " " .. text
+end
+
+-- LineTip shows a row's whole text in a tooltip, for lines cut short by their column.
+function UI.LineTip(row, tip)
+    row.ghostTip = tip
+    if row.ghostTipHooked then return end
+    row.ghostTipHooked = true
+    row:HookScript("OnEnter", function(self)
+        if not self.ghostTip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText(self.ghostTip, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    row:HookScript("OnLeave", GameTooltip_Hide)
+end
+
+-- LogTime gives a log line's date and time in the guild's time zone, as "Dec 10, 8:47 PM".
+function UI.LogTime(at)
+    local L = ns.Ledger
+    local t = L.GuildTime and L:GuildTime(at) or at
+    local _, m, d = L._civil(math.floor(t / L.DAY))
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. ", " .. UI.Clock((t % L.DAY) / 60)
+end
+
 function UI.ClassColor(key)
     local m = key and ns.Roster and ns.Roster:Get(key)
     local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]

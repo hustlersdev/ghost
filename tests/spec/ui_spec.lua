@@ -57,6 +57,21 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("writes guild log lines as sentences naming who did them, with the time", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = gm.ns.Ledger, gm.ns.UI
+        assert.is_true(L:Add("alt.set", { m = "Stabby-Realm", main = "Ebonguard-Realm" }))
+        assert.is_true(L:Add("loot.rule", { rule = "msos" }))
+        local said = {}
+        for _, line in ipairs(L:State().log) do said[#said + 1] = UI.LogSentence(line, true) end
+        assert.is_truthy(table.concat(said, "|"):find("Gm linked Stabby as an alt of Ebonguard", 1, true))
+        assert.is_truthy(table.concat(said, "|"):find("Gm changed the guild loot rule to MS > OS", 1, true))
+        assert.is_truthy(UI.LogTime(L:Now()):find("%d:%d%d"))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("saves team settings with +1 as a loot system of its own and no class picks", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

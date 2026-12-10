@@ -1389,10 +1389,7 @@ local function fillDetail(state)
         for i = #state.log, 1, -1 do
             local line = state.log[i]
             if line.team == team.id and line.text then
-                local who = line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""
-                local _, m, d = Ledger._civil(math.floor(line.t / Ledger.DAY))
-                lines[#lines + 1] = "|cffaaaaaa" .. UI.MONTHS[m]:sub(1, 3) .. " " .. d .. "|r  " .. line.text .. who ..
-                    ", " .. UI.MemberName(line.a)
+                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. UI.LogSentence(line)
                 if #lines >= 12 then break end
             end
         end
