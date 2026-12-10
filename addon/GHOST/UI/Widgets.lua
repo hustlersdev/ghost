@@ -1047,8 +1047,29 @@ function UI:FoldColumn(column, o)
         c.grip = grip
     end
     columns[#columns + 1] = c
+    UI.Flush(column, o.side == "right" and "RIGHT" or "LEFT")
     c:Apply()
     return c
+end
+
+-- Flush moves a side column to its page's edges on its outer side, top and bottom, which meet the window's inner
+-- frame, so the column and its fold strip sit with no gap above, below or beside them (STYLE.md L14). Anchors to
+-- anything but the page are kept.
+function UI.Flush(frame, outer)
+    local parent = frame:GetParent()
+    if not parent or not frame.GetNumPoints then return end
+    local points = {}
+    for i = 1, frame:GetNumPoints() or 0 do points[i] = { frame:GetPoint(i) } end
+    if #points == 0 then return end
+    frame:ClearAllPoints()
+    for _, p in ipairs(points) do
+        local point, rel, relPoint, x, y = p[1], p[2], p[3], p[4] or 0, p[5] or 0
+        if rel == parent or rel == nil then
+            if point:find("TOP") or point:find("BOTTOM") then y = 0 end
+            if point:find(outer) then x = 0 end
+        end
+        frame:SetPoint(point, rel or parent, relPoint or point, x, y)
+    end
 end
 
 -- Grip is a thin line between two sections that the player drags to resize them. axis "y" sits under a section and

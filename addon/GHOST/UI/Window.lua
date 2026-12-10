@@ -66,10 +66,14 @@ end
 
 -- Each page gets an area inside the window's inset and a strip in the toolbar above it. The area clips its
 -- children, which is what keeps a sliding drawer inside the window's edges.
+-- Pages sit inside the window's inset by the width of its border art (the calm fill starts there too), so a
+-- column or drawer at a page's edge meets the frame with no gap.
+UI.PAGE_INSET = 2
+
 local function buildPage(def)
     local page = CreateFrame("Frame", nil, frame.body)
-    page:SetPoint("TOPLEFT", 3, -3)
-    page:SetPoint("BOTTOMRIGHT", -3, 3)
+    page:SetPoint("TOPLEFT", UI.PAGE_INSET, -UI.PAGE_INSET)
+    page:SetPoint("BOTTOMRIGHT", -UI.PAGE_INSET, UI.PAGE_INSET)
     page:SetClipsChildren(true)
     page.key = def.key
     page.toolbar = CreateFrame("Frame", nil, frame.toolbar)
@@ -969,6 +973,7 @@ end
 
 -- A drawer lies over the right side of a page and slides in from the page's edge. Because the page clips its
 -- children, the part still outside is never drawn, and nothing under the drawer changes width.
+-- A drawer meets its page's top, right and bottom edges, which meet the window's inner frame (STYLE.md L14).
 local function placeDrawer(drawer)
     local x = (1 - drawer.progress) * drawer:GetWidth()
     drawer:ClearAllPoints()
