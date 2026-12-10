@@ -105,4 +105,29 @@ describe("SoftRes", function()
             end
         end)
     end)
+    it("lists a raid's known drops by boss, merges the guild's own, and marks unconfirmed ids", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        local ns = gm.ns
+        local loot = ns.RaidLoot("Onyxia's Lair")
+        assert.are.equal("Onyxia", loot[1][1])
+        local unsure = {}
+        for _, it in ipairs(loot[1][2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
+        assert.are.same({ 17075, 228166 }, unsure)
+        local hyjal = ns.RaidLoot("Hyjal Summit")
+        assert.are.equal("Bandalar", hyjal[1][1])
+        assert.are.equal("Sash of the Broodmother", ns.RaidItemName(278548))
+        assert.is_true(ns.Ledger:Add("loot.add", { id = "x1", item = 299999, to = "Gm-Realm",
+            boss = "Onyxia", zone = "Onyxia's Lair", how = "won" }))
+        local last = ns.RaidLoot("Onyxia's Lair")[1][2]
+        assert.are.equal(299999, last[#last].id)
+        for raid, bosses in pairs(ns.RAID_LOOT) do
+            for boss, items in pairs(bosses) do
+                for _, it in ipairs(items) do
+                    assert.is_true(type(it[1]) == "number" and type(it[2]) == "string", raid .. " " .. boss)
+                end
+            end
+        end
+    end)
 end)

@@ -301,7 +301,7 @@ end
 local function reserveDialog(ev)
     local team = ev.team and Ledger:State().teams[ev.team]
     UI.ReserveDialog("Reserve · " .. eventTitle(ev), team and team.srMax or 1, Ledger:Reserves(ev.id)[me()] or {},
-        function(ids) return add("reserve", { ev = ev.id, items = table.concat(ids, ",") }) end)
+        function(ids) return add("reserve", { ev = ev.id, items = table.concat(ids, ",") }) end, ev.raid)
 end
 
 local function reasonDialog(ev, ans, member)

@@ -52,6 +52,16 @@ end
 local function me() return ns:PlayerKey() end
 
 -- Picks travel as "id,id" strings, which keeps each player's line small and easy to check.
+-- CurrentRaid names the Forever raid this character stands in, so the reserve list opens on its bosses.
+function SoftRes.CurrentRaid()
+    if not GetInstanceInfo then return nil end
+    local name = GetInstanceInfo()
+    for _, raid in ipairs(ns.RAIDS or {}) do
+        if raid.name == name then return name end
+    end
+    return nil
+end
+
 function SoftRes._parse(text, max)
     if type(text) ~= "string" or #text > 40 then return nil end
     local ids = {}
@@ -367,7 +377,7 @@ function SoftRes:Slash(rest)
         local key = ns:NameKey(who)
         if ns.UI and ns.UI.ReserveDialog then
             ns.UI.ReserveDialog("Soft reserve · " .. short(key), s.max, s.picks[key] or {},
-                function(list) return self:Set(key, list) end)
+                function(list) return self:Set(key, list) end, SoftRes.CurrentRaid())
         end
         return true
     end
@@ -380,7 +390,8 @@ function SoftRes:Slash(rest)
         return false
     end
     if ns.UI and ns.UI.ReserveDialog then
-        ns.UI.ReserveDialog("Soft reserve", s.max, self:Mine(), function(list) return self:Pick(list) end)
+        ns.UI.ReserveDialog("Soft reserve", s.max, self:Mine(), function(list) return self:Pick(list) end,
+            SoftRes.CurrentRaid())
     end
     return true
 end
