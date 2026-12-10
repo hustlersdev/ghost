@@ -827,6 +827,21 @@ end
 -- Roles
 ------------------------------------------------------------------------------------------------------------
 
+-- Each profession's own icon, by its English name, for lists that show a player's professions.
+UI.PROFESSION_ICONS = {
+    Alchemy = "Trade_Alchemy", Blacksmithing = "Trade_BlackSmithing", Enchanting = "Trade_Engraving",
+    Engineering = "Trade_Engineering", Herbalism = "Spell_Nature_NatureTouchGrow",
+    Leatherworking = "INV_Misc_ArmorKit_17", Mining = "Trade_Mining", Skinning = "INV_Misc_Pelt_Wolf_01",
+    Tailoring = "Trade_Tailoring", Cooking = "INV_Misc_Food_15", ["First Aid"] = "Spell_Holy_SealOfSacrifice",
+    Fishing = "Trade_Fishing",
+}
+
+-- ProfessionText puts a profession's icon before its name and skill, as one line of text.
+function UI.ProfessionText(name, skill)
+    local icon = UI.PROFESSION_ICONS[name] or "INV_Misc_QuestionMark"
+    return "|TInterface\\Icons\\" .. icon .. ":14:14:0:0|t " .. tostring(name) .. (skill and (" " .. skill) or "")
+end
+
 -- The roles each class can fill, main role first among them as the usual pick.
 -- Damage is split into melee and ranged everywhere; "damage" is only an old role a member has yet to re-pick.
 UI.CLASS_ROLES = {

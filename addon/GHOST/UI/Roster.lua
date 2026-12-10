@@ -355,7 +355,8 @@ local function buildDrawer()
         local box = CreateFrame("Frame", nil, body)
         box:SetWidth(BOX_WIDTH)
         UI.Card(box)
-        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {} }
+        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = sec[1] ~= "general"
+            and sec[1] ~= "officer" }
     end
 
     -- The officer section's controls sit in its card: the Alt character tick, which opens a name box for picking
@@ -506,44 +507,86 @@ local function buildDrawer()
     end
 end
 
--- A section's rows are { label, value } pairs, or { nil, text } for a line across the card.
+-- A section's rows are { label, value } pairs, or { nil, text } for a line across the card. A row may carry note,
+-- a short marker at its right end such as "No enchant", and link, an item shown in the game's tooltip on hover.
+-- Sections marked striped light every other row, so a long list reads line by line.
+local function rowTip(self)
+    if not self.link then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetHyperlink(self.link)
+    GameTooltip:Show()
+end
+
 local function placeRows(s)
-    local box, y = s.box, 8
+    local box, y = s.box, s.striped and 4 or 8
     for i, row in ipairs(s.data) do
         local r = s.rows[i]
         if not r then
             r = { label = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
-                value = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") }
+                value = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
+                note = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
+                hit = CreateFrame("Button", nil, box) }
+            r.stripe = r.hit:CreateTexture(nil, "BACKGROUND")
+            r.stripe:SetAllPoints()
+            r.stripe:SetColorTexture(1, 1, 1, 0.04)
+            local hover = r.hit:CreateTexture(nil, "HIGHLIGHT")
+            hover:SetAllPoints()
+            hover:SetColorTexture(1, 1, 1, 0.06)
+            r.hit:SetScript("OnEnter", rowTip)
+            r.hit:SetScript("OnLeave", GameTooltip_Hide)
             r.label:SetJustifyH("LEFT")
             r.label:SetJustifyV("TOP")
             r.label:SetWidth(LABEL_WIDTH)
             r.value:SetJustifyH("LEFT")
             r.value:SetJustifyV("TOP")
+            r.note:SetJustifyH("RIGHT")
             UI:ApplyFonts(box)
             s.rows[i] = r
         end
         r.label:SetShown(row[1] ~= nil)
         r.value:Show()
         r.value:ClearAllPoints()
+        local noteWidth = 0
+        r.note:SetText(row.note or "")
+        r.note:SetShown(row.note ~= nil)
+        if row.note then
+            r.note:ClearAllPoints()
+            r.note:SetPoint("TOPRIGHT", -INSET, -y)
+            noteWidth = (r.note:GetStringWidth() or 0) + 6
+        end
+        -- A row with a marker stays on one line, the item name cut short before it.
+        r.value:SetWordWrap(row.note == nil)
         if row[1] then
             r.label:SetText(UI.Hex("dim") .. row[1] .. "|r")
             r.label:ClearAllPoints()
             r.label:SetPoint("TOPLEFT", INSET, -y)
             r.value:SetPoint("TOPLEFT", INSET + LABEL_WIDTH + 6, -y)
-            r.value:SetWidth(BOX_WIDTH - 2 * INSET - LABEL_WIDTH - 6)
+            r.value:SetWidth(BOX_WIDTH - 2 * INSET - LABEL_WIDTH - 6 - noteWidth)
         else
             r.value:SetPoint("TOPLEFT", INSET, -y)
-            r.value:SetWidth(BOX_WIDTH - 2 * INSET)
+            r.value:SetWidth(BOX_WIDTH - 2 * INSET - noteWidth)
         end
         r.value:SetText(row[2])
         local h = math.max(row[1] and (r.label:GetStringHeight() or 0) or 0, r.value:GetStringHeight() or 0)
-        y = y + math.max(h, 12) + 5
+        h = math.max(h, 12)
+        local pad = s.striped and 4 or 0
+        r.hit:ClearAllPoints()
+        r.hit:SetPoint("TOPLEFT", 2, -(y - pad))
+        r.hit:SetPoint("RIGHT", -2, 0)
+        r.hit:SetHeight(h + 2 * pad)
+        r.hit.link = row.link
+        r.hit:EnableMouse(row.link ~= nil)
+        r.stripe:SetShown(s.striped and i % 2 == 1 or false)
+        r.hit:Show()
+        y = y + h + (s.striped and 10 or 5)
     end
     for i = #s.data + 1, #s.rows do
         s.rows[i].label:Hide()
         s.rows[i].value:Hide()
+        s.rows[i].note:Hide()
+        s.rows[i].hit:Hide()
     end
-    return y + 3
+    return y + (s.striped and 0 or 3)
 end
 
 layoutDrawer = function()
@@ -600,17 +643,15 @@ local function generalRows(m)
         for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.MemberName(k) end
         if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, ", ") } end
     end
-    local profs = {}
-    for _, p in ipairs(m.professions or {}) do
-        profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
+    -- One profession a line, each with its icon, under one Professions label.
+    for i, p in ipairs(m.professions or {}) do
+        rows[#rows + 1] = { i == 1 and "Professions" or "", UI.ProfessionText(p.name, p.skill) }
     end
-    if #profs > 0 then rows[#rows + 1] = { "Professions", table.concat(profs, ", ") } end
     local crafts = L:CraftPoints()[m.key] or 0
     if crafts > 0 then rows[#rows + 1] = { "Crafts received", tostring(crafts) } end
     if m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
     if linked then rows[#rows + 1] = { "Discord", linked } end
-    rows[#rows + 1] = { "GHOST", m.hasGhost and (m.ghostVersion or "Installed") or "Not installed" }
     return rows
 end
 
@@ -622,8 +663,8 @@ local function gearRows(m)
         local link = gear[slot]
         if link then
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
-            local warn = ENCHANTABLE[slot] and enchant == 0 and (" " .. UI.Bad() .. "No enchant|r") or ""
-            rows[#rows + 1] = { SLOT_NAMES[slot], link .. warn }
+            local warn = ENCHANTABLE[slot] and enchant == 0 and (UI.Bad() .. "No enchant|r") or nil
+            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = warn, link = link }
         end
     end
     return rows
@@ -655,9 +696,9 @@ local function lootRows(m)
     local rows = {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.to == m.key then
-            local name = GetItemInfo and GetItemInfo(item.item)
-            rows[#rows + 1] = { dateText(item.at), (name or ("Item " .. item.item)) ..
-                (item.how == "won" and item.roll and (", " .. item.roll) or "") }
+            local name, link = GetItemInfo(item.item)
+            rows[#rows + 1] = { dateText(item.at), (link or name or ("Item " .. item.item)) ..
+                (item.how == "won" and item.roll and (", " .. item.roll) or ""), link = "item:" .. item.item }
             if #rows >= 8 then break end
         end
     end

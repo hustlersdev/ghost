@@ -185,6 +185,43 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("lists gear with item tooltips and an enchant marker, and professions with their icons", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        helpers.client({ name = "Bob", rankIndex = 2 }, world)
+        world:Advance(30)
+        -- Bob's report, as his copy of GHOST would have sent it.
+        local get = gm.ns.Roster.Get
+        gm.ns.Roster.Get = function(self, key)
+            local m = get(self, key)
+            if m and key == "Bob-Realm" then
+                m.gear = { [1] = "|cffa335ee|Hitem:12640::::::::60:::::|h[Lionheart Helm]|h|r",
+                    [5] = "|cff0070dd|Hitem:12345::::::::60:::::|h[Chest]|h|r" }
+                m.professions = { { name = "Mining", skill = 281 }, { name = "Cooking", skill = 5 } }
+            end
+            return m
+        end
+        gm.ns.UI:ShowMember("Bob-Realm")
+        local tipped, marker, icons, version = false, false, 0, false
+        for _, f in ipairs(gm.frames) do
+            local text = f.frameType == "FontString" and f.text
+            if type(text) == "string" then
+                if text:find("No enchant", 1, true) and f:IsShown() then marker = true end
+                if text:find("|TInterface\\Icons\\", 1, true) then icons = icons + 1 end
+                if text:find("GHOST", 1, true) and text:find("dim", 1, true) then version = true end
+            end
+            if f.frameType == "Button" and f.link and f.scripts.OnEnter then
+                f.scripts.OnEnter(f)
+                tipped = true
+            end
+        end
+        assert.is_true(marker)
+        assert.is_true(tipped)
+        assert.are.equal(2, icons)
+        assert.is_false(version)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("ties an alt to its main from the drawer's Alt character tick and name box", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

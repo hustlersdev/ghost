@@ -482,6 +482,10 @@ function Client:MakeEnv()
         client.printed[#client.printed + 1] = table.concat(parts, " ")
     end
     env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) client.printed[#client.printed + 1] = text end }
+    -- The game's tooltip: it records what it was last asked to show.
+    env.GameTooltip = newFrame(client, "GameTooltip", "GameTooltip")
+    env.GameTooltip.SetHyperlink = function(self, link) self.link = link end
+    env.GameTooltip_Hide = function() env.GameTooltip:Hide() end
 
     -- Errors inside handlers go to the error handler instead of stopping the game, and the stub records them
     -- so a test can assert that none happened.
