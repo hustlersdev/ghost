@@ -206,7 +206,8 @@ describe("UI", function()
         for _, f in ipairs(gm.frames) do
             local text = f.frameType == "FontString" and f.text
             if type(text) == "string" then
-                if text:find("No enchant", 1, true) and f:IsShown() then marker = true end
+                -- Neither item is enchanted, so the marker is the red cross.
+                if text:find("ReadyCheck-NotReady", 1, true) and f:IsShown() then marker = true end
                 if text:find("|TInterface\\Icons\\", 1, true) then icons = icons + 1 end
                 if text:find("GHOST", 1, true) and text:find("dim", 1, true) then version = true end
             end

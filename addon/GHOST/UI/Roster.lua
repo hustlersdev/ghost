@@ -508,7 +508,7 @@ local function buildDrawer()
 end
 
 -- A section's rows are { label, value } pairs, or { nil, text } for a line across the card. A row may carry note,
--- a short marker at its right end such as "No enchant", and link, an item shown in the game's tooltip on hover.
+-- a short marker at its right end such as the enchant tick, and link, an item shown in the game's tooltip on hover.
 -- Sections marked striped light every other row, so a long list reads line by line.
 local function rowTip(self)
     if not self.link then return end
@@ -663,8 +663,11 @@ local function gearRows(m)
         local link = gear[slot]
         if link then
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
-            local warn = ENCHANTABLE[slot] and enchant == 0 and (UI.Bad() .. "No enchant|r") or nil
-            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = warn, link = link }
+            -- An enchantable slot ends in a green tick when enchanted and a red cross when not, which leaves the
+            -- item name room. Parker, 2026-12-10.
+            local mark = ENCHANTABLE[slot] and ("|T" .. (enchant > 0 and UI.ICON_YES or UI.ICON_NO) .. ":14:14|t")
+                or nil
+            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = mark, link = link }
         end
     end
     return rows
