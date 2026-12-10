@@ -251,6 +251,39 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("lets a member off the team request a signup for its night", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local c = helpers.client({ name = "Tester", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local G = gm.ns.Ledger
+        local today = math.floor(G:Now() / G.DAY)
+        assert.is_true(G:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(G:Add("team.set", { id = "t1", nights = { { wd = G._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        assert.is_not_nil(night)
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local pressed
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.GetText and f:GetText() == "Request signup" and f.scripts and f.scripts.OnClick and f:IsShown() then
+                f.scripts.OnClick(f, "LeftButton")
+                pressed = true
+                break
+            end
+        end
+        assert.is_true(pressed)
+        assert.are.equal("asked", L:Fills(night.id)[c.ns:PlayerKey()].st)
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)

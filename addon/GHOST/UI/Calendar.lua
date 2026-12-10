@@ -716,9 +716,28 @@ local function fillEvent(ev)
     local mine, own = Ledger:AnswerFor(ev)
     -- A team's night or event takes Going, Late and Absent, and an event for the whole guild Going and Not going.
     local choices = ev.team and { "going", "late", "absent" } or { "going", "notgoing" }
+    -- A member off the event's team requests a signup first; once given a spot they answer like the team.
+    local evTeam = ev.team and Ledger:State().teams[ev.team]
+    local fill = evTeam and Ledger:Fills(ev.id)[me()]
+    local outsider = evTeam and not evTeam.members[me()] and not (fill and fill.st == "given")
     for i, b in ipairs(panel.answerButtons) do
         local ans = choices[i]
-        if ans and not ev.cancelled then
+        if outsider then
+            local st = fill and fill.st
+            b:SetShown(i == 1 and not ev.cancelled)
+            if i == 1 then
+                b:UnlockHighlight()
+                local fs = b:GetFontString()
+                if fs then UI.Tint(fs, "gold") end
+                b:SetText(st == "asked" and "Take back request" or (st == "declined" and "Request declined")
+                    or "Request signup")
+                UI.FitButton(b)
+                b:SetEnabled(not locked and st ~= "declined")
+                b:SetScript("OnClick", function()
+                    add("fill", { ev = ev.id, op = st == "asked" and "cancel" or "ask", m = me() })
+                end)
+            end
+        elseif ans and not ev.cancelled then
             -- The answer in force is lit gold and the others are dimmed, so it is clear which one holds.
             b:SetText(ANSWER_TEXT[ans])
             local fs = b:GetFontString()
@@ -739,6 +758,7 @@ local function fillEvent(ev)
                     add("answer", { ev = ev.id, m = me(), ans = ans })
                 end
             end)
+            b:SetWidth(90)
             b:Show()
         else
             b:Hide()
@@ -889,29 +909,14 @@ local function fillEvent(ev)
         end
         table.sort(asked)
         if runs and #asked > 0 then
-            lines[#lines + 1] = { "Fill-in requests, " .. #asked, heading = true }
+            lines[#lines + 1] = { "Signup requests, " .. #asked, heading = true }
             for _, key in ipairs(asked) do
                 lines[#lines + 1] = { UI.MemberName(key) .. (fills[key].note and (", " .. fills[key].note) or ""),
-                    "Give or decline", color = { UI.ClassColor(key) }, onClick = function(line)
+                    "Approve or decline", color = { UI.ClassColor(key) }, onClick = function(line)
                         UI:Menu(line, { { UI.MemberName(key), nil, title = true },
-                            { "Give a spot", function() add("fill", { ev = ev.id, op = "give", m = key }) end },
+                            { "Approve", function() add("fill", { ev = ev.id, op = "give", m = key }) end },
                             { "Decline", function() add("fill", { ev = ev.id, op = "decline", m = key }) end } })
                     end }
-            end
-        end
-        if not team.members[me()] and not locked and not ev.cancelled then
-            local f = fills[me()]
-            local state = f and f.st
-            if not state or state == "cancel" then
-                lines[#lines + 1] = { "Ask to fill in", nil, heading = true, onClick = function()
-                    add("fill", { ev = ev.id, op = "ask", m = me() })
-                end }
-            elseif state == "asked" then
-                lines[#lines + 1] = { "Fill-in asked, waiting", "Take back", heading = true, onClick = function()
-                    add("fill", { ev = ev.id, op = "cancel", m = me() })
-                end }
-            else
-                lines[#lines + 1] = { state == "given" and "Fill-in spot given" or "Fill-in declined", heading = true }
             end
         end
     end
@@ -1478,6 +1483,7 @@ function UI:OpenEvent(ev)
     local days = math.floor(ev.at / Ledger.DAY)
     view.year, view.month = Ledger._civil(days)
     view.picked, view.event = days, ev.id
+    if panel and not panel:IsOpen() then panel:Open() end
     if refresh and grid then refresh() end
 end
 
