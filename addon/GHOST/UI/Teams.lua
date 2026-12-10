@@ -16,6 +16,8 @@ local DASH = "–"
 
 local page, list, detail
 local listRows, memberRows, requestRows, logRows, lootRows, classChips = {}, {}, {}, {}, {}, {}
+-- Which of Loot history and Audit log the lower section shows.
+local lowerView = "loot"
 local selectedTeam, confirmLeave
 local refresh
 
@@ -1321,8 +1323,6 @@ local function fillDetail(state)
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)
     detail.lower:SetShown(true)
-    local lowerOpen = not detail.lootBar:IsFolded() or (leads and not detail.requestsBar:IsFolded())
-        or (readsLog and not detail.logBar:IsFolded())
     -- The members run down their own column to the page's foot.
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
@@ -1331,27 +1331,23 @@ local function fillDetail(state)
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT", detail.main, "LEFT")
     detail.lower:SetPoint("RIGHT", detail.main, "RIGHT")
-    -- Folded, the strip is as tall as its bars, with requests and the log stacked one under the other.
-    local stackedBars = (leads and readsLog) and 2 or 1
     detail.classes:SetShown(not detail.classesBar:IsFolded())
     detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -8)
-    if not lowerOpen then
-        detail.lower:SetHeight(stackedBars * 22 + (stackedBars - 1) * 4)
-    else
-        detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
-    end
-    -- Loot history takes the strip's left side, and requests and the audit log, for those who see them, stack on
-    -- the right as the design lays them out.
-    local columns = { { detail.lootBar, detail.loot } }
-    local stacked = {}
-    if leads then stacked[#stacked + 1] = { detail.requestsBar, detail.requests } end
-    if readsLog then stacked[#stacked + 1] = { detail.logBar, detail.log } end
-    if #stacked > 0 then columns[2] = stacked[1] end
+    detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
+    -- Loot history and the audit log share one section, with a switch at its top for those who may read the log
+    -- (Parker, 2026-12-10); requests, for the team's leadership, take the strip's right side.
+    if not readsLog then lowerView = "loot" end
+    local onLog = lowerView == "log"
+    detail.lowerSeg:SetShown(readsLog)
+    detail.lowerSeg:SetSelected(lowerView)
+    detail.lootBar.title:SetShown(not readsLog)
+    local body = onLog and detail.log or detail.loot
+    local columns = { { detail.lootBar, body } }
+    if leads then columns[2] = { detail.requestsBar, detail.requests } end
     detail.requestsBar:SetShown(leads)
     detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
-    detail.logBar:SetShown(readsLog)
-    detail.log:SetShown(readsLog and not detail.logBar:IsFolded())
-    detail.loot:SetShown(not detail.lootBar:IsFolded())
+    detail.log:SetShown(onLog)
+    detail.loot:SetShown(not onLog)
     local stripWidth = detail.lower:GetWidth() or 600
     local share = #columns > 1 and (stripWidth - 8) * 0.4 or stripWidth
     -- The first column keeps a width the player dragged it to, and the others share the rest.
@@ -1373,32 +1369,18 @@ local function fillDetail(state)
         col[2]:SetPoint("TOPRIGHT", col[1], "BOTTOMRIGHT", 0, -4)
         col[2]:SetPoint("BOTTOM", detail.lower, "BOTTOM")
     end
-    if #stacked > 1 then
-        -- Folded requests give the log the room right under their bar; open, the two share the height.
-        local half = detail.requestsBar:IsFolded() and 26 or math.max(26, (detail.lower:GetHeight() or 160) / 2)
-        detail.requests:ClearAllPoints()
-        detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -4)
-        detail.requests:SetPoint("TOPRIGHT", detail.requestsBar, "BOTTOMRIGHT", 0, -4)
-        detail.requests:SetHeight(math.max(1, half - 34))
-        detail.logBar:ClearAllPoints()
-        detail.logBar:SetPoint("TOPLEFT", detail.requestsBar, "TOPLEFT", 0, -half)
-        detail.logBar:SetPoint("TOPRIGHT", detail.requestsBar, "TOPRIGHT", 0, -half)
-        detail.log:ClearAllPoints()
-        detail.log:SetPoint("TOPLEFT", detail.logBar, "BOTTOMLEFT", 0, -4)
-        detail.log:SetPoint("TOPRIGHT", detail.logBar, "BOTTOMRIGHT", 0, -4)
-        detail.log:SetPoint("BOTTOM", detail.lower, "BOTTOM")
-    end
     detail.lowerGrip:ClearAllPoints()
     detail.lowerGrip:SetPoint("TOPLEFT", columns[1][1], "TOPRIGHT", 1, 0)
     detail.lowerGrip:SetPoint("BOTTOM", detail.lower, "BOTTOM")
-    detail.lowerGrip:SetShown(lowerOpen and #columns > 1)
+    detail.lowerGrip:SetShown(#columns > 1)
 
     local items = {}
     for _, item in ipairs(Ledger:Loot()) do
         if item.team == team.id then items[#items + 1] = item end
         if #items >= 20 then break end
     end
-    detail.lootBar.right:SetText(#items > 0 and (#items .. (#items == 1 and " item" or " items")) or "")
+    detail.lootBar.right:SetText((not onLog and #items > 0) and (#items .. (#items == 1 and " item" or " items"))
+        or "")
     for i, item in ipairs(items) do
         local row = lootRow(i)
         local name, _, quality = GetItemInfo(item.item)
@@ -1682,7 +1664,8 @@ local function build(container)
     detail.classes:SetPoint("RIGHT", detail.main, "RIGHT")
     if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
 
-    detail.membersBar = UI:SectionBar(detail, "Members", "teams.members", relayout)
+    -- The members list has no fold: it is the column's whole purpose. Parker, 2026-12-10.
+    detail.membersBar = UI:SectionBar(detail, "Members")
     detail.membersBar:SetPoint("TOPLEFT", detail.side, "TOPLEFT")
     detail.membersBar:SetPoint("RIGHT", detail.side, "RIGHT")
     detail.addMember = UI:Button(detail.membersBar, "Add member", 100, function()
@@ -1748,8 +1731,15 @@ local function build(container)
         UI.ClearSize("teams.lower")
         refresh()
     end)
-    detail.lootBar = UI:SectionBar(detail.lower, "Loot history", "teams.loot", relayout)
+    detail.lootBar = UI:SectionBar(detail.lower, "Loot history")
     detail.lootBar:SetPoint("TOPLEFT")
+    detail.lowerSeg = UI:Segment(detail.lootBar, 200, { { "loot", "Loot history" }, { "log", "Audit log" } },
+        function(v)
+            lowerView = v
+            refresh()
+        end)
+    detail.lowerSeg:SetHeight(18)
+    detail.lowerSeg:SetPoint("LEFT", 4, 0)
     detail.loot = CreateFrame("Frame", nil, detail.lower)
     detail.loot:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
     detail.loot:SetPoint("BOTTOMRIGHT")
@@ -1765,11 +1755,8 @@ local function build(container)
     detail.noRequests = UI:Text(detail.requests, "GameFontDisable", "None waiting")
     detail.noRequests:SetPoint("TOPLEFT", 8, -4)
 
-    detail.logBar = UI:SectionBar(detail.lower, "Audit log", "teams.log", relayout)
-    detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
-    detail.logBar:SetPoint("TOPRIGHT")
     detail.log = CreateFrame("Frame", nil, detail.lower)
-    detail.log:SetPoint("TOPLEFT", detail.logBar, "BOTTOMLEFT", 0, -4)
+    detail.log:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
     detail.log:SetPoint("BOTTOMRIGHT")
     if detail.log.SetClipsChildren then detail.log:SetClipsChildren(true) end
     detail.noLog = UI:Text(detail.log, "GameFontDisable", "Nothing yet")

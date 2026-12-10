@@ -54,6 +54,37 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("switches a team's lower section between Loot history and the Audit log", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "msos" }))
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local function shown(text)
+            for _, f in ipairs(gm.frames) do
+                if f.GetText and f:GetText() == text and f:IsVisible() then return f end
+            end
+        end
+        local function press(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.scripts and f.scripts.OnClick and f:IsShown() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+        end
+        assert.is_truthy(shown("No loot yet"))
+        assert.is_true(press("Audit log"))
+        assert.is_nil(shown("No loot yet"))
+        assert.is_true(press("Loot history"))
+        assert.is_truthy(shown("No loot yet"))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("lists Forever's raids first, then raids the guild uses, and shortens them for the calendar", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
