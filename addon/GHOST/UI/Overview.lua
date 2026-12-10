@@ -377,10 +377,15 @@ refresh = function()
     showList(page.coming, coming, "Nothing planned")
     showList(page.activity, activityRows(), "Nothing recent")
     -- The information runs as wide as the message above it, and gives room to a scroll bar only when it needs one.
-    local over = (page.info.box:GetHeight() or 0) > (page.info.scroll:GetHeight() or 0) + 1
-    page.info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
-    page.info.box:SetWidth(math.max(1, (page.info.body:GetWidth() or 300) - (over and 24 or 0)))
-    page.info.scroll:Fit(math.max(page.info.scroll:GetHeight() or 0, (page.info.box:GetHeight() or 0)))
+    -- The need is read from the text's own lines, not the box, which is stretched to fill the section and so would
+    -- keep the height of a taller section from before the layout and show a bar beside text that fits.
+    local info = page.info
+    local room = info.scroll:GetHeight() or 0
+    local over = (info.needed or 0) > room + 1
+    info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
+    info.box:SetWidth(math.max(1, (info.body:GetWidth() or 300) - (over and 24 or 0)))
+    info.box:SetHeight(math.max(room, info.needed or 0))
+    info.scroll:Fit(math.max(room, info.needed or 0))
 end
 
 local function scrollSection(s, cols)
@@ -476,8 +481,8 @@ local function build(container)
     page.info.box:SetPoint("TOPLEFT")
     page.info.box:SetHeight(400)
     page.info.box:SetScript("OnTextChanged", function(self)
-        local lines = self:GetNumLines() or 1
-        self:SetHeight(math.max(page.info.scroll:GetHeight() or 0, lines * 14 + 12))
+        page.info.needed = (self:GetNumLines() or 1) * 14 + 12
+        self:SetHeight(math.max(page.info.scroll:GetHeight() or 0, page.info.needed))
     end)
     page.info.scroll.empty:Hide()
     page.info.empty = UI:Text(page.info.body, "GameFontDisable")
