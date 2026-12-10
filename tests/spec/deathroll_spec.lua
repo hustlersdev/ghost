@@ -72,4 +72,15 @@ describe("Layers", function()
         assert.is_nil(Layers._layerOf("Player-5250-00000001"))
         assert.is_nil(Layers._layerOf(nil))
     end)
+
+    it("pauses hosting while the player is in a group", function()
+        local c = helpers.client({ login = false }):Load()
+        local Layers = c.ns.Layers
+        Layers.Settings().host = true
+        assert.is_true(Layers.Hosting())
+        c.group = {}
+        assert.is_false(Layers.Hosting())
+        c.group = nil
+        assert.is_true(Layers.Hosting())
+    end)
 end)

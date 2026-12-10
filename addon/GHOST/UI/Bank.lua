@@ -3,6 +3,9 @@
 -- both, the Requests column holds the members' requests as cards that officers approve, decline and fill.
 
 local ADDON, ns = ...
+local GetItemInfo = ns.GetItemInfo
+local GetItemIcon = ns.GetItemIcon
+local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 
 local ROW_HEIGHT = 20
@@ -30,11 +33,6 @@ local function itemInfo(id)
     return name or ("Item " .. id), r, g, b, icon or (GetItemIcon and GetItemIcon(id)) or QUESTION
 end
 
--- Kind is the item's type as the game names it, such as Consumable or Trade Goods.
-local function kindOf(id)
-    local _, _, _, _, _, kind = GetItemInfo(id)
-    return kind or ""
-end
 
 -- TabOf names the first vault tab holding an item, by the tab's own name when the game gives it.
 local function tabOf(bank, id)
@@ -82,7 +80,7 @@ local function requestDialog(firstId)
     local function bankChoices()
         local out = {}
         for id, n in pairs(ns.Bank:Contents().items or {}) do
-            out[#out + 1] = { id, (itemInfo(id)) .. " · " .. n }
+            out[#out + 1] = { id, (itemInfo(id)) .. ", " .. n }
         end
         table.sort(out, function(x, y) return x[2] < y[2] end)
         return out
@@ -116,12 +114,12 @@ local function requestDialog(firstId)
     addPick(firstId)
     local more = UI:Button(nil, "Add item", 90, function()
         addPick(nil)
-        dlg:SetHeight(34 + form:GetHeight() + 56)
+        dlg:SetHeight(34 + form:GetHeight() + 52)
         check()
     end)
     form:AddRow("Note", note, "What it is for")
     form:AddRow("", more)
-    dlg:SetHeight(34 + form:GetHeight() + 56)
+    dlg:SetHeight(34 + form:GetHeight() + 52)
     postButton = UI:DialogButton(dlg, "Post", function()
         local parts = {}
         for _, p in ipairs(picks) do
@@ -191,11 +189,12 @@ local function layout(r)
         r.b:SetPoint("LEFT", 330, 0)
         r.b:SetWidth(60)
         r.b:SetJustifyH("RIGHT")
+        -- Contents is item, count and the bank tab it sits in; the third column stays empty.
         r.c:SetPoint("LEFT", 404, 0)
-        r.c:SetWidth(120)
+        r.c:SetWidth(1)
         r.d:ClearAllPoints()
-        r.d:SetPoint("LEFT", 530, 0)
-        r.d:SetPoint("RIGHT", -80, 0)
+        r.d:SetPoint("LEFT", 404, 0)
+        r.d:SetWidth(160)
         r.d:Show()
     else
         r.c:SetPoint("LEFT", 6, 0)
@@ -231,15 +230,14 @@ local function fillContents(bank)
         r.a:SetTextColor(cr, cg, cb)
         r.b:SetText(tostring(it.n))
         r.b:SetTextColor(1, 1, 1)
-        r.c:SetText(kindOf(it.id))
-        r.c:SetTextColor(0.75, 0.75, 0.75)
+        r.c:SetText("")
         r.d:SetText(tabOf(bank, it.id))
         r.request:Show()
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
     return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or bank.at and "The guild bank is empty"
-        or "Nothing shared yet · open the guild bank") or nil
+        or "Nothing shared yet, open the guild bank") or nil
 end
 
 local function fillLog(bank)
@@ -258,7 +256,7 @@ local function fillLog(bank)
         r.itemId = l.id
         r.request:Hide()
         r.c:SetTextColor(1, 1, 1)
-        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (" · " .. l.who) or "") .. "|r")
+        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (", " .. l.who) or "") .. "|r")
         if l.id then
             local name, cr, cg, cb, icon = itemInfo(l.id)
             r.icon:SetTexture(icon)
@@ -362,7 +360,7 @@ local function fillRequests()
         local col = STATUS_COLOR[r.status] or { 1, 1, 1 }
         f.lines.Status:SetText(STATUS[r.status] or r.status)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
-        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. " · " .. dateText(r.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
@@ -394,7 +392,7 @@ refresh = function()
         count, empty = fillContents(bank)
         cols[1]:SetText("Item")
         cols[2]:SetText("Count")
-        cols[3]:SetText("Kind")
+        cols[3]:SetText("")
         cols[4]:SetText("Bank tab")
     else
         cols[4]:SetText("")
@@ -411,7 +409,7 @@ refresh = function()
         cols[1]:SetPoint("LEFT", 26, 0)
         cols[2]:SetPoint("LEFT", 346, 0)
         cols[3]:SetPoint("LEFT", 404, 0)
-        cols[4]:SetPoint("LEFT", 530, 0)
+        cols[4]:SetPoint("LEFT", 404, 0)
     else
         cols[1]:SetPoint("LEFT", 6, 0)
         cols[2]:SetPoint("LEFT", 90, 0)
@@ -426,12 +424,12 @@ refresh = function()
     goldText:SetText(bank.gold and money(bank.gold) or "")
     local st = Ledger():State()
     if bank.at then
-        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank · " .. UI.MemberName(bank.by))) ..
-            " · updated " .. dateText(bank.at))
+        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank, " .. UI.MemberName(bank.by))) ..
+            ", updated " .. dateText(bank.at))
     elseif ns.Bank.HasVault() then
         source:SetText("Open the guild bank to share it")
     elseif st.bankChar then
-        source:SetText("Bank · " .. UI.MemberName(st.bankChar) .. " · not shared yet")
+        source:SetText("Bank, " .. UI.MemberName(st.bankChar) .. ", not shared yet")
     else
         source:SetText("No bank character named")
     end
@@ -513,7 +511,7 @@ UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
 -- On a client without the game's guild bank, officers name a bank character in the Guild settings.
 if ns.Bank.HasVault() then return end
 UI:AddSetting("guild", "Bank", { kind = "choice", label = "Bank character",
-    tip = "Its bags · bank and gold fill the Bank page",
+    tip = "Its bags, bank and gold fill the Bank page",
     choices = function()
         local out = { { false, "None" } }
         local members = ns.Roster and ns.Roster:GetMembers() or {}

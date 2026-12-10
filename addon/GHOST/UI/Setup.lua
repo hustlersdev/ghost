@@ -59,10 +59,10 @@ local function playerSummary()
     local main = ns.db and ns.db.main and ns.db.characters and ns.db.characters[ns.db.main]
     local role = UI.RoleOf and UI.RoleOf(me()) or nil
     local mainText = main and (main.name or ns.db.main) or dim("Not picked")
-    if role and role.main then mainText = mainText .. " · " .. role.main:gsub("^%l", string.upper) end
+    if role and role.main then mainText = mainText .. ", " .. role.main:gsub("^%l", string.upper) end
     rows[#rows + 1] = { "Main", mainText }
     rows[#rows + 1] = { "Discord name", ns.db and ns.db.discord or dim("Not set") }
-    rows[#rows + 1] = { "Shared", "Gear · professions · alts" }
+    rows[#rows + 1] = { "Shared", "Gear, professions, alts" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
     rows[#rows + 1] = { "Theme", choiceName(UI.THEMES or {}, look.theme, "classic") }
     local lead = c.remind or 0
@@ -99,9 +99,9 @@ local function foundRows()
     for _ in pairs(rankNames()) do ranks = ranks + 1 end
     return {
         { "Guild Master", gm and UI.MemberName(gm.key) or dim("Not seen") },
-        { "Members", members .. " · " .. running .. " with GHOST" },
-        { "Ranks", ranks > 0 and (ranks .. " · from the game") or "From the game" },
-        { "Teams", teams > 0 and tostring(teams) or dim("None yet · Teams page") },
+        { "Members", members .. ", " .. running .. " with GHOST" },
+        { "Ranks", ranks > 0 and (ranks .. ", from the game") or "From the game" },
+        { "Teams", teams > 0 and tostring(teams) or dim("None yet, Teams page") },
     }
 end
 
@@ -127,10 +127,10 @@ end
 local PLAYER_STEPS = {
     { title = "Welcome to GHOST", intro = function()
         return (GetGuildInfo and GetGuildInfo("player") or "Guild") ..
-            " · roster · calendar · loot · crafting · bank · scratchpad"
+            ", roster, calendar, loot, crafting, bank, scratchpad"
     end, panels = { { "profile", "Discord" } }, note = "Raid answers and reminders in Discord once the bot runs" },
     { title = "Characters", panels = { { "profile", "Characters" } },
-        note = "Gear · professions · alts · map dot · shared with the guild" },
+        note = "Gear, professions, alts, map dot, shared with the guild" },
     { title = "Look", panels = { { "appearance", "Theme" }, { "appearance", "Window" }, { "appearance", "Font" } } },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
     { title = "Ready", panels = { { title = "Summary", rows = playerSummary } }, note = "All changeable in Settings" },
@@ -138,8 +138,8 @@ local PLAYER_STEPS = {
 
 local GUILD_STEPS = {
     { title = "Guild setup", intro = function()
-        return (GetGuildInfo and GetGuildInfo("player") or "Guild") .. " · first GHOST install"
-    end, panels = { { title = "Guild", rows = foundRows } }, note = "Guild Master only · all changeable in Settings" },
+        return (GetGuildInfo and GetGuildInfo("player") or "Guild") .. ", first GHOST install"
+    end, panels = { { title = "Guild", rows = foundRows } }, note = "Guild Master only, all changeable in Settings" },
     { title = "Officers", panels = { { "guild", "Officer ranks" }, { "guild", "Time" } } },
     { title = "Guild rules", panels = { { "guild", "Loot" }, { "guild", "Members" } } },
     { title = "Ready", panels = { { title = "Summary", rows = guildSummary } } },
@@ -148,7 +148,7 @@ local GUILD_STEPS = {
 local function factsPanel(parent, def)
     local panel = UI:Panel(parent, def.title, PANEL_WIDTH)
     for _, r in ipairs(def.rows()) do
-        local value = UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. " · " .. r[3]) or r[2])
+        local value = UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. ", " .. r[3]) or r[2])
         value:SetWordWrap(false)
         value:SetWidth(PANEL_WIDTH - 120)
         value:SetJustifyH("RIGHT")
@@ -238,8 +238,8 @@ local function waitNotice()
         local days = math.floor((ns.Ledger:Now() - gm.lastOnlineAt) / 86400)
         seen = days < 1 and "Online today" or ("Last online " .. days .. " days ago")
     end
-    local t = UI:Text(dlg.body, "GameFontHighlight", "The Guild Master sets the guild up first · " ..
-        (gm and UI.MemberName(gm.key) or "Guild Master") .. " · " .. seen ..
+    local t = UI:Text(dlg.body, "GameFontHighlight", "The Guild Master sets the guild up first, " ..
+        (gm and UI.MemberName(gm.key) or "Guild Master") .. ", " .. seen ..
         "\nGuild settings use the defaults until then")
     t:SetPoint("TOPLEFT", 4, -4)
     t:SetPoint("RIGHT", -4, 0)
@@ -271,4 +271,4 @@ hooksecurefunc(UI, "ShowPage", function()
 end)
 
 UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again",
-    tip = "Guild Master · officer ranks · rules · Discord", run = function() UI:RunGuildSetup() end })
+    tip = "Guild Master, officer ranks, rules, Discord", run = function() UI:RunGuildSetup() end })

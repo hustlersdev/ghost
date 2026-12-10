@@ -247,6 +247,11 @@ end
 -- The guild hears it once the reading settles.
 function Bank:OpenVault()
     Bank.vaultOpen = true
+    -- The design opens GHOST's Bank page with the vault; Settings > General > Vault window turns that off. The
+    -- game's own window stays open beside it, since the vault closes with it.
+    if ns.char and ns.char.vaultWindow ~= false and ns.UI and ns.UI.ShowPage and not InCombatLockdown() then
+        ns.UI:ShowPage("bank")
+    end
     local tabs = GetNumGuildBankTabs and GetNumGuildBankTabs() or 0
     for tab = 1, tabs do
         if QueryGuildBankTab then QueryGuildBankTab(tab) end

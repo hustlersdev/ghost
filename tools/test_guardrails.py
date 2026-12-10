@@ -90,7 +90,7 @@ class Version(unittest.TestCase):
         self.assertEqual([], g.check_version(self.toc("1.0.0")))
         self.assertEqual([], g.check_version(self.toc("0.9.0-beta.2")))
         self.assertTrue(g.check_version(self.toc("0.9.0-rc.1")))
-        self.assertTrue(g.check_version(self.toc("0.1.0")))
+        self.assertEqual([], g.check_version(self.toc("0.9.0")))
         self.assertTrue(g.check_version(self.toc("v0.1.0-alpha.6")))
         self.assertTrue(g.check_version(self.toc("0.1-alpha.6")))
 
@@ -101,6 +101,65 @@ class Version(unittest.TestCase):
     def test_tags_have_no_leading_v(self):
         self.assertEqual([], g.check_version(repo(tags=["0.1.0-alpha.6"])))
         self.assertTrue(g.check_version(repo(tags=["v0.1.0-alpha.6"])))
+
+
+class Channels(unittest.TestCase):
+    COMM = ('Comm.PUBLIC = { LFG = true }\nComm.GROUP = {\n    ROLL_START = true, SR_PICK = true,\n}\n'
+            'if not self:Allowed(msgType, channel) then end\nif not self:Allowed(envelope.t, channel) then end\n')
+
+    def lua(self, code, comm=None):
+        return g.check_channels(repo({"addon/GHOST/Sync/Comm.lua": comm or self.COMM,
+                                      "addon/GHOST/Data/Thing.lua": code}))
+
+    def test_guild_data_on_a_group_channel_fails(self):
+        self.assertTrue(self.lua('ns.Comm:Send("LEDGER", d, ch, nil, "ALERT")\n'))
+        self.assertTrue(self.lua('ns.Comm:Send("REPORT", d, "RAID")\n'))
+
+    def test_cleared_types_and_guild_sends_pass(self):
+        self.assertEqual([], self.lua('ns.Comm:Send("SR_PICK", d, ch)\nns.Comm:Send("LFG", d, "CHANNEL", id)\n'
+                                      'ns.Comm:Send("LEDGER", d, "GUILD")\nns.Comm:Send("SYNC", d, "WHISPER", who)\n'))
+
+    def test_a_comm_that_skips_the_check_fails(self):
+        self.assertTrue(self.lua("", comm="Comm.GROUP = {}\n"))
+
+
+class Sublevels(unittest.TestCase):
+    def lua(self, code):
+        return g.check_sublevels(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_sublevel_outside_the_range_fails(self):
+        self.assertTrue(self.lua('local t = f:CreateTexture(nil, "BACKGROUND", nil, 8)\n'))
+        self.assertTrue(self.lua('t:SetDrawLayer("ARTWORK", -9)\n'))
+
+    def test_sublevels_in_range_pass(self):
+        self.assertEqual([], self.lua('f:CreateTexture(nil, "BACKGROUND", nil, -8)\nf:CreateTexture(nil, "BORDER", nil, 7)\n'
+                                      't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
+
+
+class Raids(unittest.TestCase):
+    def lua(self, code):
+        return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_classic_raid_fails(self):
+        self.assertTrue(self.lua('local r = "Molten Core"\n'))
+        self.assertTrue(self.lua('-- the Blackwing Lair banner\n'))
+
+    def test_forever_raids_pass(self):
+        self.assertEqual([], self.lua('local R = { "Barrow Deeps", "Hyjal Summit", "Onyxia\'s Lair" }\n'))
+
+
+class GuildText(unittest.TestCase):
+    def lua(self, code):
+        return g.check_guild_text(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_setter_call_fails(self):
+        self.assertTrue(self.lua('GuildSetMOTD(text)\n'))
+        self.assertTrue(self.lua('C_GuildInfo.SetMOTD(text)\n'))
+        self.assertTrue(self.lua('SetGuildInfoText(text)\n'))
+
+    def test_reading_and_a_shim_pass(self):
+        self.assertEqual([], self.lua('ns.GuildSetMOTD = _G.GuildSetMOTD\nlocal m = GetGuildRosterMOTD()\n'
+                                      '-- GuildSetMOTD(x) is blocked\n'))
 
 
 class Events(unittest.TestCase):
@@ -135,6 +194,19 @@ class Wording(unittest.TestCase):
         self.assertEqual([], self.lua('-- the player says "you" here\nlocal t = "Youth · Young"\n'))
         self.assertEqual([], self.lua('--[[ long "you" comment ]]\nlocal t = "Away · 2 days"\n'))
         self.assertEqual([], self.lua('local t = "a \\" you" -- guardrails-allow: wording by Owner: game text\n'))
+
+
+class SpacerDot(unittest.TestCase):
+    def lua(self, code):
+        return g.check_spacer_dot(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_middle_dot_in_a_string_fails(self):
+        self.assertTrue(self.lua('local t = "Away \u00b7 2 days"\n'))
+
+    def test_comments_and_the_tagged_footer_pass(self):
+        self.assertEqual([], self.lua('-- a \u00b7 b\nlocal t = "Away, 2 days"\n'))
+        tagged = 't:SetText(a .. " \u00b7 " .. b) -- guardrails-allow: spacer-dot by Owner: footer\n'
+        self.assertEqual([], self.lua(tagged))
 
 
 class Style(unittest.TestCase):

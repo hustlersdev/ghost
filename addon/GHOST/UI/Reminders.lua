@@ -25,7 +25,7 @@ function UI.NextRaid()
     return nil
 end
 
--- RaidText names a night with its team, day and start: "Molten Core · Raiders · Fri Dec 12 · 8:00 PM".
+-- RaidText names a night with its team, day and start: "<raid> · Raiders · Fri Dec 12 · 8:00 PM".
 function UI.RaidText(ev)
     local Ledger = ns.Ledger
     local team = Ledger:State().teams[ev.team]
@@ -33,7 +33,7 @@ function UI.RaidText(ev)
     local _, m, d = Ledger._civil(days)
     return table.concat({ ev.raid or ev.name or "Raid night", team and team.name or nil,
         UI.WEEKDAYS[Ledger._weekday(days)]:sub(1, 3) .. " " .. UI.MONTHS[m]:sub(1, 3) .. " " .. d,
-        UI.Clock((ev.at % Ledger.DAY) / 60) }, " · ")
+        UI.Clock((ev.at % Ledger.DAY) / 60) }, ", ")
 end
 
 -- Check reminds once for each night inside the lead time the player picked.
@@ -47,10 +47,10 @@ function UI:CheckReminders()
         if (ans == "going" or ans == "late") and not reminded[ev.id] and ev.at > now and ev.at - now <= lead * 60 then
             reminded[ev.id] = true
             local mins = math.max(1, math.floor((ev.at - now) / 60 + 0.5))
-            local text = UI.RaidText(ev) .. " · starts in " .. mins .. " min"
+            local text = UI.RaidText(ev) .. ", starts in " .. mins .. " min"
             ns:Print(text)
             if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then
-                RaidNotice_AddMessage(RaidWarningFrame, "GHOST · " .. text, ChatTypeInfo.RAID_WARNING)
+                RaidNotice_AddMessage(RaidWarningFrame, "GHOST, " .. text, ChatTypeInfo.RAID_WARNING)
             end
             if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
         end
@@ -74,7 +74,7 @@ function UI:CheckMasterLoot()
             local g = lm and Roll:Group()[lm]
             if g and not g.ml then
                 lastLootNag = now
-                ns:Print("Master loot not set · loot master " .. UI.MemberName(lm) .. " · night panel, Set master loot")
+                ns:Print("Master loot not set, loot master " .. UI.MemberName(lm) .. ", night panel, Set master loot")
             end
             return
         end
@@ -93,7 +93,7 @@ function UI:LoginSummary()
     local ev = UI.NextRaid()
     if ev then
         local ans = Ledger:AnswerFor(ev)
-        lines[#lines + 1] = "Next raid · " .. UI.RaidText(ev) .. " · " ..
+        lines[#lines + 1] = "Next raid, " .. UI.RaidText(ev) .. ", " ..
             (ans and (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans) or "No answer yet")
     end
     local now = Ledger:Now()
@@ -104,13 +104,13 @@ function UI:LoginSummary()
             if not own then open = open + 1 end
         end
     end
-    if open > 0 then lines[#lines + 1] = "Nights this week with no answer · " .. open end
+    if open > 0 then lines[#lines + 1] = "Nights this week with no answer, " .. open end
     if last then
         local loot = 0
         for _, item in ipairs(Ledger:Loot()) do
             if item.at and item.at > last then loot = loot + 1 end
         end
-        if loot > 0 then lines[#lines + 1] = "Loot since last login · " .. loot .. " items" end
+        if loot > 0 then lines[#lines + 1] = "Loot since last login, " .. loot .. " items" end
     end
     for _, line in ipairs(lines) do ns:Print(line) end
 end
