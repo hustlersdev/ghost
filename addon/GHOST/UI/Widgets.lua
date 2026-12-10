@@ -366,6 +366,146 @@ function UI:Dropdown(parent, width, choices, onPick)
     return d
 end
 
+-- A date picker looks like a dropdown and opens a small month to pick a day from, with arrows between months.
+-- Days are counted as the Ledger counts them. Days outside the range show greyed and cannot be picked. A click
+-- anywhere outside the month closes it.
+local datePop
+local function datePopup()
+    if datePop then return datePop end
+    local catcher = CreateFrame("Button", nil, UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    catcher:Hide()
+    local p = CreateFrame("Frame", "GHOSTDatePicker", UIParent)
+    p:SetFrameStrata("FULLSCREEN_DIALOG")
+    p:SetFrameLevel(catcher:GetFrameLevel() + 5)
+    p:SetSize(7 * 26 + 12, 6 * 22 + 56)
+    p:EnableMouse(true)
+    local bg = p:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.06, 0.05, 0.04, 0.97)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = p:CreateTexture(nil, "BORDER")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[1] == "TOPLEFT" and e[2] == "BOTTOMLEFT" or e[1] == "TOPRIGHT" then t:SetWidth(1) else t:SetHeight(1) end
+        t:SetColorTexture(0.45, 0.36, 0.16, 1)
+    end
+    p.catcher = catcher
+    catcher:SetScript("OnClick", function() p:Hide() end)
+    p:SetScript("OnHide", function() catcher:Hide() end)
+    p:Hide()
+    p.title = UI:Text(p, "GameFontNormal")
+    p.title:SetPoint("TOP", 0, -8)
+    local function arrow(dir)
+        local b = CreateFrame("Button", nil, p)
+        b:SetSize(20, 20)
+        b:SetPoint(dir < 0 and "TOPLEFT" or "TOPRIGHT", dir < 0 and 6 or -6, -5)
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetAllPoints()
+        t:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        if dir < 0 then t:SetRotation(math.pi) end
+        b:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+        b:SetScript("OnClick", function()
+            p.month = p.month + dir
+            if p.month < 1 then p.month, p.year = 12, p.year - 1 end
+            if p.month > 12 then p.month, p.year = 1, p.year + 1 end
+            p:Fill()
+        end)
+        return b
+    end
+    p.prev, p.next = arrow(-1), arrow(1)
+    p.heads, p.cells = {}, {}
+    for i = 1, 7 do
+        local h = UI:Text(p, "GameFontDisableSmall")
+        h:SetPoint("TOPLEFT", 6 + (i - 1) * 26, -30)
+        h:SetWidth(26)
+        h:SetJustifyH("CENTER")
+        p.heads[i] = h
+    end
+    for i = 1, 42 do
+        local c = CreateFrame("Button", nil, p)
+        c:SetSize(24, 20)
+        c:SetPoint("TOPLEFT", 7 + ((i - 1) % 7) * 26, -44 - math.floor((i - 1) / 7) * 22)
+        c.mark = c:CreateTexture(nil, "BACKGROUND")
+        c.mark:SetAllPoints()
+        c.mark:SetColorTexture(1, 0.82, 0.3, 0.3)
+        c.text = UI:Text(c, "GameFontHighlightSmall")
+        c.text:SetPoint("CENTER")
+        c:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+        c:SetScript("OnClick", function(self)
+            local owner = p.owner
+            p:Hide()
+            if owner and self.day then
+                owner:SetValue(self.day)
+                if owner.onPick then owner.onPick(self.day) end
+            end
+        end)
+        p.cells[i] = c
+    end
+    function p:Fill()
+        local L = ns.Ledger
+        local owner = self.owner
+        local monFirst = owner.mondayFirst and owner.mondayFirst() or false
+        self.title:SetText(UI.MONTHS[self.month] .. " " .. self.year)
+        for i = 1, 7 do self.heads[i]:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (monFirst and 1 or 0)) % 7 + 1]:sub(1, 2)) end
+        local first = L._days(self.year, self.month, 1)
+        local back = L._weekday(first) - 1
+        if monFirst then back = (back + 6) % 7 end
+        local lo, hi = owner.minDay, owner.maxDay
+        self.prev:SetShown(not lo or first > lo)
+        local ny, nm = self.year, self.month + 1
+        if nm > 12 then ny, nm = ny + 1, 1 end
+        self.next:SetShown(not hi or L._days(ny, nm, 1) <= hi)
+        for i, c in ipairs(self.cells) do
+            local d = first - back + i - 1
+            local _, m, dd = L._civil(d)
+            local inMonth = m == self.month
+            local ok = inMonth and (not lo or d >= lo) and (not hi or d <= hi)
+            c.day = ok and d or nil
+            c:SetShown(inMonth)
+            c:SetEnabled(ok)
+            c.text:SetText(dd)
+            if ok then c.text:SetTextColor(1, 1, 1) else c.text:SetTextColor(0.4, 0.4, 0.4) end
+            c.mark:SetShown(d == owner.value)
+        end
+    end
+    datePop = p
+    return p
+end
+
+function UI:DatePicker(parent, width, label, onPick)
+    local d = UI:Dropdown(parent, width or 150, function() return {} end)
+    d.onPick = onPick
+    d.label = label
+    function d:SetValue(day)
+        self.value = day
+        self.text:SetText(day and self.label(day) or "")
+    end
+    function d:SetRange(lo, hi)
+        self.minDay, self.maxDay = lo, hi
+    end
+    d:SetScript("OnClick", function(self)
+        local p = datePopup()
+        if p:IsShown() and p.owner == self then
+            p:Hide()
+            return
+        end
+        p.owner = self
+        p.year, p.month = ns.Ledger._civil(self.value or self.minDay or 0)
+        p:ClearAllPoints()
+        p:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
+        p:Fill()
+        p.catcher:Show()
+        p:Show()
+    end)
+    d:HookScript("OnHide", function(self)
+        if datePop and datePop.owner == self then datePop:Hide() end
+    end)
+    return d
+end
+
 -- A panel is a titled box of rows, each a label on the left and its control on the right, the way the
 -- mockup's settings and team settings are laid out. AddRow returns the row so a caller can hide it later.
 local Panel = {}

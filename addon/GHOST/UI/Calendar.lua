@@ -118,6 +118,14 @@ local function noteVisible(key, entry)
     return not entry.officers or key == me() or Ledger:IsOfficerKey(me())
 end
 
+local function mondayFirst() return ns.char and ns.char.weekMon == true end
+
+-- DayLabel is the short form a date picker shows, such as "Sat 12 Dec".
+local function dayLabel(d)
+    local _, m, day = Ledger._civil(d)
+    return UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. day .. " " .. UI.MONTHS[m]:sub(1, 3)
+end
+
 local function dayTitle(days)
     local y, m, d = Ledger._civil(days)
     local year = y ~= view.year and (" " .. y) or ""
@@ -166,16 +174,9 @@ local function eventDialog(days, ev)
         form:AddRow("Day", UI:Text(form, "GameFontHighlight", dayTitle(day)),
             "Same day · weekly nights in Team settings")
     else
-        local first = math.min(day, todayDays())
-        local dayPick = UI:Dropdown(nil, 160, function()
-            local out = {}
-            for d = first, todayDays() + 90 do
-                local _, m, dd = Ledger._civil(d)
-                out[#out + 1] = { d, UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. dd .. " " ..
-                    UI.MONTHS[m]:sub(1, 3) }
-            end
-            return out
-        end, function(v) day = v end)
+        local dayPick = UI:DatePicker(nil, 160, dayLabel, function(v) day = v end)
+        dayPick.mondayFirst = mondayFirst
+        dayPick:SetRange(math.min(day, todayDays()), todayDays() + 90)
         dayPick:SetValue(day)
         form:AddRow("Day", dayPick)
     end
@@ -375,11 +376,6 @@ end
 -- Mark away is a form of labelled rows like the Absent form: the stretch as two date pickers, a note, who reads
 -- the note, and a Repeating tick that opens the weekday and interval rows only when it is wanted. Marking away
 -- always posts Absent for the player's own raid nights it covers, since that is what being away means.
-local function dayLabel(d)
-    local _, m, day = Ledger._civil(d)
-    return UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. day .. " " .. UI.MONTHS[m]:sub(1, 3)
-end
-
 local function checkBox(checked, onClick)
     local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     cb:SetSize(24, 24)
@@ -389,48 +385,42 @@ local function checkBox(checked, onClick)
 end
 
 local function awayDialog(days)
-    local WIDTH = 420
+    local WIDTH = 330
     local dlg = UI:Dialog("Mark away", WIDTH, 260)
     local first = math.max(days, todayDays())
     local fromValue, toValue = first, first
     local form = UI:Panel(dlg.body, "Away", WIDTH - 28)
     form:SetPoint("TOPLEFT")
 
-    local toPick
-    local fromPick = UI:Dropdown(nil, 150, function()
-        local out = {}
-        for d = todayDays(), todayDays() + 90 do out[#out + 1] = { d, dayLabel(d) } end
-        return out
-    end, function(v)
-        fromValue = v
-        if toValue < v then
-            toValue = v
-            toPick:SetValue(v)
-        end
-    end)
-    fromPick:SetValue(fromValue)
-    toPick = UI:Dropdown(nil, 150, function()
-        local out = {}
-        for d = fromValue, fromValue + Ledger.MAX_AWAY_DAYS do
-            local label = d == fromValue and "Same day" or (dayLabel(d) .. " · " .. (d - fromValue + 1) .. " days")
-            out[#out + 1] = { d, label }
-        end
-        return out
+    -- Both ends are picked from a small month. The end reads "Same day" or the day with the stretch's length.
+    local toPick = UI:DatePicker(nil, 170, function(d)
+        return d == fromValue and "Same day" or (dayLabel(d) .. " · " .. (d - fromValue + 1) .. " days")
     end, function(v) toValue = v end)
+    toPick.mondayFirst = mondayFirst
+    local fromPick = UI:DatePicker(nil, 170, dayLabel, function(v)
+        fromValue = v
+        if toValue < v or toValue > v + Ledger.MAX_AWAY_DAYS then toValue = v end
+        toPick:SetRange(v, v + Ledger.MAX_AWAY_DAYS)
+        toPick:SetValue(toValue)
+    end)
+    fromPick.mondayFirst = mondayFirst
+    fromPick:SetRange(todayDays(), todayDays() + 90)
+    fromPick:SetValue(fromValue)
+    toPick:SetRange(fromValue, fromValue + Ledger.MAX_AWAY_DAYS)
     toPick:SetValue(toValue)
 
-    local note = UI:EditBox(nil, nil, 250)
+    local note = UI:EditBox(nil, nil, 170)
     note:SetMaxLetters(120)
     local officersOnly = checkBox(false)
 
     -- The weekday buttons light gold when picked, like the answer row.
     local picked = {}
     local week = CreateFrame("Frame")
-    week:SetSize(7 * 34, 22)
+    week:SetSize(7 * 26, 22)
     for i, label in ipairs(UI.WEEKDAYS_SHORT) do
-        local b = UI:Button(week, label:sub(1, 2), 32)
+        local b = UI:Button(week, label:sub(1, 2), 25)
         b:SetHeight(20)
-        b:SetPoint("LEFT", (i - 1) * 34, 0)
+        b:SetPoint("LEFT", (i - 1) * 26, 0)
         local function show()
             local fs = b:GetFontString()
             if picked[i] then b:LockHighlight() else b:UnlockHighlight() end
@@ -1010,7 +1000,6 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- Weeks start on Sunday, as the game's calendar starts them, or on Monday when the player picked it.
-local function mondayFirst() return ns.char and ns.char.weekMon == true end
 
 local function firstShownDay()
     local first = Ledger._days(view.year, view.month, 1)
@@ -1302,17 +1291,22 @@ local function build(container, toolbar)
         refresh()
     end)
     page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
-    local legendAnchor, legendGap = page.teamButton, 14
+    -- The answer legend is a quiet key along the foot of the month, out of the toolbar's way.
+    local legendAnchor, legendGap
     local legend = { { "going", "Going" }, { "late", "Late" }, { "absent", "Absent" }, { nil, "Not signed up" } }
     for _, item in ipairs(legend) do
-        local dot = toolbar:CreateTexture(nil, "ARTWORK")
+        local dot = page:CreateTexture(nil, "ARTWORK")
         dot:SetSize(8, 8)
         dot:SetTexture(DOT)
         setDot(dot, item[1])
-        dot:SetPoint("LEFT", legendAnchor, "RIGHT", legendGap, 0)
-        local label = UI:Text(toolbar, "GameFontHighlight", item[2])
+        if legendAnchor then
+            dot:SetPoint("LEFT", legendAnchor, "RIGHT", legendGap, 0)
+        else
+            dot:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 10, 8)
+        end
+        local label = UI:Text(page, "GameFontDisableSmall", item[2])
         label:SetPoint("LEFT", dot, "RIGHT", 4, 0)
-        legendAnchor, legendGap = label, 10
+        legendAnchor, legendGap = label, 12
     end
     local newEvent = UI:Button(toolbar, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
     newEvent:SetPoint("RIGHT", -8, 0)
@@ -1326,10 +1320,10 @@ local function build(container, toolbar)
 
     grid = CreateFrame("Frame", nil, page)
     grid:SetPoint("TOPLEFT", 4, -4)
-    grid:SetPoint("BOTTOMRIGHT", -4, 4)
+    grid:SetPoint("BOTTOMRIGHT", -4, 22)
     -- The month narrows while the side panel is open, so no column hides under it.
     page.fitGrid = function(open)
-        grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 4)
+        grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 22)
     end
     for i, label in ipairs(UI.WEEKDAYS_SHORT) do
         local head = UI:Text(grid, "GameFontNormalSmall", label)
