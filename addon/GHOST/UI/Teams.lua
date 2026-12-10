@@ -948,6 +948,9 @@ local function requestRow(i)
     row = CreateFrame("Frame", nil, detail.requests)
     row:SetHeight(24)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
+    local stripe = row:CreateTexture(nil, "BACKGROUND")
+    stripe:SetAllPoints()
+    UI.Shade(stripe, i % 2 == 0 and "stripe" or "well")
     row:SetPoint("RIGHT")
     row.name = UI:Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", 6, 0)
@@ -1232,7 +1235,7 @@ local function fillDetail(state)
         nights[#nights + 1] = { UI.WEEKDAYS[n.wd], "|cffaaaaaa" .. UI.Clock(n.start) .. ", " ..
             math.floor(n.len / 60) .. "h|r", n.raid or "Any raid" }
     end
-    detail.scheduleBar.right:SetText(#nights .. (#nights == 1 and " night" or " nights"))
+
     local nightLines = fillLines(detail.schedule, nights)
     detail.noNights:SetShown(#nights == 0)
     local reqOpen, nightsOpen = not detail.reqBar:IsFolded(), not detail.scheduleBar:IsFolded()
@@ -1332,7 +1335,7 @@ local function fillDetail(state)
     detail.lower:SetPoint("LEFT", detail.main, "LEFT")
     detail.lower:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.classes:SetShown(not detail.classesBar:IsFolded())
-    detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -8)
+    detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -12)
     detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
     -- Loot history and the audit log share one section, with a switch at its top for those who may read the log
     -- (Parker, 2026-12-10); requests, for the team's leadership, take the strip's right side.
@@ -1343,9 +1346,6 @@ local function fillDetail(state)
     detail.lootBar.title:SetShown(not readsLog)
     local body = onLog and detail.log or detail.loot
     local columns = { { detail.lootBar, body } }
-    if leads then columns[2] = { detail.requestsBar, detail.requests } end
-    detail.requestsBar:SetShown(leads)
-    detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
     detail.log:SetShown(onLog)
     detail.loot:SetShown(not onLog)
     local stripWidth = detail.lower:GetWidth() or 600
@@ -1407,7 +1407,20 @@ local function fillDetail(state)
         for key in pairs(team.applied) do applied[#applied + 1] = key end
         table.sort(applied)
     end
-    detail.requestsBar.right:SetText(#applied > 0 and tostring(#applied) or "")
+    -- Requests wait in an inbox beside Team settings, its count lit while any wait. Parker, 2026-12-10.
+    detail.inboxButton:SetShown(leads)
+    detail.inboxButton:SetText(#applied > 0 and ("|cffffd100Requests (" .. #applied .. ")|r") or "Requests")
+    UI.FitButton(detail.inboxButton)
+    if not leads then detail.inbox:Hide() end
+    detail.inbox:SetHeight(28 + math.max(1, #applied) * 24 + 6)
+    detail.join:ClearAllPoints()
+    if leads then
+        detail.join:SetPoint("RIGHT", detail.inboxButton, "LEFT", -6, 0)
+    elseif detail.settings:IsShown() then
+        detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0)
+    else
+        detail.join:SetPoint("RIGHT", detail.settings, "RIGHT")
+    end
     for i, key in ipairs(applied) do
         local row = requestRow(i)
         row.name:SetText(UI.MemberName(key))
@@ -1621,15 +1634,15 @@ local function build(container)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -6, 0)
-    reqBar.right:SetText("Active members")
+    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -8, 0)
+    -- The title has the bar to itself: the counts below are of Active members, as the rows' tooltips say.
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
     detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
     detail.req:SetHeight(60)
 
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
-    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 6, 0)
+    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 8, 0)
     detail.scheduleBar:SetPoint("RIGHT", detail.main, "RIGHT")
     -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
     -- night changes from the Calendar.
@@ -1638,7 +1651,7 @@ local function build(container)
         if team then settingsDialog(team) end
     end)
     detail.editSchedule:SetHeight(18)
-    detail.editSchedule:SetPoint("RIGHT", detail.scheduleBar.right, "LEFT", -8, 0)
+    detail.editSchedule:SetPoint("RIGHT", -4, 0)
     detail.schedule = CreateFrame("Frame", nil, detail)
     detail.schedule:SetPoint("TOPLEFT", detail.scheduleBar, "BOTTOMLEFT", 0, -2)
     detail.schedule:SetPoint("RIGHT", detail.scheduleBar, "RIGHT")
@@ -1649,7 +1662,7 @@ local function build(container)
     -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
     -- The raid buffs and debuffs fold like the page's other sections. Parker, 2026-12-10.
     detail.classesBar = UI:SectionBar(detail, "Classes", "teams.classes", relayout)
-    detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
+    detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -12)
     detail.classesBar:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.classesLabel = detail.classesBar.title
     detail.classes = CreateFrame("Frame", nil, detail)
@@ -1746,14 +1759,36 @@ local function build(container)
     if detail.loot.SetClipsChildren then detail.loot:SetClipsChildren(true) end
     detail.noLoot = UI:Text(detail.loot, "GameFontDisable", "No loot yet")
     detail.noLoot:SetPoint("TOPLEFT", 6, -2)
-    detail.requestsBar = UI:SectionBar(detail.lower, "Requests", "teams.requests", relayout)
-    detail.requestsBar:SetPoint("TOPLEFT")
-    detail.requestsBar:SetPoint("RIGHT", detail.lower, "CENTER", -4, 0)
-    detail.requests = CreateFrame("Frame", nil, detail.lower)
-    detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -2)
-    detail.requests:SetPoint("BOTTOMRIGHT", detail.lower, "BOTTOM", -4, 0)
+    -- Requests open from a button beside Team settings, as a small inbox that drops down under it.
+    detail.inboxButton = UI:FlatButton(banner, "Requests", 90, function()
+        detail.inbox:SetShown(not detail.inbox:IsShown())
+    end)
+    detail.inboxButton:SetHeight(22)
+    detail.inboxButton:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0)
+    detail.inbox = CreateFrame("Frame", nil, detail)
+    detail.inbox:SetFrameStrata("DIALOG")
+    detail.inbox:SetWidth(240)
+    detail.inbox:SetPoint("TOPRIGHT", detail.inboxButton, "BOTTOMRIGHT", 0, -4)
+    detail.inbox:EnableMouse(true)
+    detail.inbox:Hide()
+    local inboxBg = detail.inbox:CreateTexture(nil, "BACKGROUND", nil, -8)
+    inboxBg:SetAllPoints()
+    UI.Paint(inboxBg, "bar")
+    for _, point in ipairs({ "TOP", "BOTTOM" }) do
+        local line = detail.inbox:CreateTexture(nil, "BORDER")
+        line:SetPoint(point .. "LEFT")
+        line:SetPoint(point .. "RIGHT")
+        line:SetHeight(1)
+        UI.Shade(line, "rule")
+    end
+    local inboxTitle = UI:Text(detail.inbox, "GameFontNormal", "Requests to join")
+    UI.Accent(inboxTitle)
+    inboxTitle:SetPoint("TOPLEFT", 8, -8)
+    detail.requests = CreateFrame("Frame", nil, detail.inbox)
+    detail.requests:SetPoint("TOPLEFT", 4, -28)
+    detail.requests:SetPoint("BOTTOMRIGHT", -4, 6)
     detail.noRequests = UI:Text(detail.requests, "GameFontDisable", "None waiting")
-    detail.noRequests:SetPoint("TOPLEFT", 8, -4)
+    detail.noRequests:SetPoint("TOPLEFT", 6, -4)
 
     detail.log = CreateFrame("Frame", nil, detail.lower)
     detail.log:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
@@ -1761,6 +1796,17 @@ local function build(container)
     if detail.log.SetClipsChildren then detail.log:SetClipsChildren(true) end
     detail.noLog = UI:Text(detail.log, "GameFontDisable", "Nothing yet")
     detail.noLog:SetPoint("TOPLEFT", 6, 0)
+
+    -- Each section's body sits in a sunken well under its bar, so the sections read apart. Parker, 2026-12-10.
+    for _, body in ipairs({ detail.req, detail.schedule, detail.classes, detail.loot, detail.log }) do
+        local well = body:CreateTexture(nil, "BACKGROUND", nil, -8)
+        well:SetAllPoints()
+        UI.Shade(well, "well")
+    end
+    local membersWell = detail.side:CreateTexture(nil, "BACKGROUND", nil, -8)
+    membersWell:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT")
+    membersWell:SetPoint("BOTTOMRIGHT")
+    UI.Shade(membersWell, "well")
 
     page:HookScript("OnShow", refresh)
     detail:SetScript("OnSizeChanged", function() refresh() end)

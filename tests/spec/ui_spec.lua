@@ -54,6 +54,30 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("keeps a team's requests in an inbox beside Team settings, counted on its button", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 2 }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(2)
+        assert.is_true(bob.ns.Ledger:Add("team.member", { id = "t1", m = "Bob-Realm", op = "apply" }))
+        world:Advance(5)
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local button, waiting
+        for _, f in ipairs(gm.frames) do
+            local text = f.GetText and f:GetText()
+            if type(text) == "string" and text:find("Requests (1)", 1, true) and f.scripts.OnClick then button = f end
+            if text == "Requests to join" then waiting = f end
+        end
+        assert.is_not_nil(button)
+        assert.is_false(waiting:IsVisible())
+        button.scripts.OnClick(button, "LeftButton")
+        assert.is_true(waiting:IsVisible())
+        assert.are.same({}, gm.errors)
+    end)
+
     it("switches a team's lower section between Loot history and the Audit log", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
