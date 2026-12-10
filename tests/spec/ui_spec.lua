@@ -350,6 +350,25 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("gives drawers a parchment background by default and follows the Drawers setting", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("calendar")
+        local grains = {}
+        for _, f in ipairs(c.frames) do
+            if f.parent and f.parent.grain == f and f.parent.bg then grains[#grains + 1] = f end
+        end
+        assert.is_true(#grains > 0)
+        for _, g in ipairs(grains) do
+            assert.is_truthy(tostring(g.texture or (g.GetTexture and g:GetTexture())):find("Parchment", 1, true))
+            assert.is_true(g:IsShown())
+        end
+        c.ns.char.look = c.ns.char.look or {}
+        c.ns.char.look.drawer = "flat"
+        c.ns.UI:ApplyLook()
+        for _, g in ipairs(grains) do assert.is_false(g:IsShown()) end
+        assert.are.same({}, c.errors)
+    end)
+
     it("hides every event control when the side panel goes back to the day", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)

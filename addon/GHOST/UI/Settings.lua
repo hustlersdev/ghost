@@ -214,6 +214,7 @@ lookChoice("Theme", "Theme", "theme", function()
     if UI.Synced() then return { { "ellesmere", "EllesmereUI" } } end
     return UI.THEMES
 end, nil, "classic", true)
+lookChoice("Theme", "Drawers", "drawer", UI.DRAWER_STYLES, "Background of the side drawers", "parchment")
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
     get = function() return look().stripes ~= false end,
     set = function(v) look().stripes = v and nil or false; applyLook() end })

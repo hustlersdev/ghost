@@ -609,6 +609,9 @@ local function applyFill(look)
     if frame.header then frame.header:SetAlpha(a) end
 end
 
+-- Every drawer made, so a change of drawer background reaches them all.
+local drawers = {}
+
 -- ApplyLook puts the Appearance choices on the window: the theme's colours on every painted surface, the fill's
 -- opacity and texture, the border, the scale, the colours for yes and no, the accent and the fonts.
 function UI:ApplyLook()
@@ -623,6 +626,7 @@ function UI:ApplyLook()
     applyBorder(look)
     frame:SetScale((look.scale or 100) / 100)
     if UI.ApplyDialogLook then UI:ApplyDialogLook() end
+    for drawer in pairs(drawers) do UI.ApplyDrawerLook(drawer) end
     UI:ApplyFonts(frame)
 end
 
@@ -1033,6 +1037,39 @@ end
 
 -- The drawer's content goes in drawer.content, and drawer.onClose runs whenever it starts to close, from its
 -- close button or from the page.
+-- Drawers' backgrounds: a texture from GHOST's own media over a dark fill, or a plain fill. Parchment is the
+-- default. Parker, 2026-12-10.
+UI.DRAWER_STYLES = {
+    { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment", 0.45 },
+    { "stone", "Stone", "Interface\\AddOns\\GHOST\\Media\\Rock", 0.4 },
+    { "marble", "Marble", "Interface\\AddOns\\GHOST\\Media\\Marble", 0.35 },
+    { "flat", "Flat" },
+    { "dark", "Dark" },
+}
+
+function UI.ApplyDrawerLook(drawer)
+    local key = UI.Look().drawer or "parchment"
+    local style = UI.DRAWER_STYLES[1]
+    for _, s in ipairs(UI.DRAWER_STYLES) do
+        if s[1] == key then style = s end
+    end
+    if style[1] == "dark" then
+        drawer.bg:SetColorTexture(0.02, 0.02, 0.02, 1)
+    else
+        drawer.bg:SetColorTexture(0.06, 0.06, 0.07, 1)
+    end
+    local tex = style[3]
+    if tex then
+        drawer.grain:SetTexture(tex, "REPEAT", "REPEAT")
+        if drawer.grain.SetHorizTile then
+            drawer.grain:SetHorizTile(true)
+            drawer.grain:SetVertTile(true)
+        end
+        drawer.grain:SetAlpha(style[4])
+    end
+    drawer.grain:SetShown(tex ~= nil)
+end
+
 function UI:CreateDrawer(page, width)
     local drawer = CreateFrame("Frame", nil, page)
     for name, fn in pairs(Drawer) do drawer[name] = fn end
@@ -1044,7 +1081,13 @@ function UI:CreateDrawer(page, width)
     -- template that could draw over or hide them.
     local bg = drawer:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0.06, 0.06, 0.07, 1)
+    drawer.bg = bg
+    -- Over the solid fill lies the drawer's grain, the texture picked in Settings > Appearance > Drawers, faint
+    -- enough that text stays as readable as on the plain fill.
+    drawer.grain = drawer:CreateTexture(nil, "BACKGROUND", nil, 1)
+    drawer.grain:SetAllPoints()
+    drawers[drawer] = true
+    UI.ApplyDrawerLook(drawer)
     local edge = drawer:CreateTexture(nil, "BORDER")
     edge:SetPoint("TOPLEFT")
     edge:SetPoint("BOTTOMLEFT")

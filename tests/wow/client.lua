@@ -274,6 +274,8 @@ function Frame:CreateTexture(name, layer, _, sublevel)
     checkSublevel(self, "CreateTexture", sublevel)
     return newFrame(self.client, "Texture", name, self, nil, layer)
 end
+function Frame:SetTexture(path) self.texture = path; return true end
+function Frame:GetTexture() return self.texture end
 function Frame:SetDrawLayer(layer, sublevel)
     checkSublevel(self, "SetDrawLayer", sublevel)
     self.layer = layer
