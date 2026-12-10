@@ -699,11 +699,12 @@ end
 local function fillEvent(ev)
     local days = math.floor(ev.at / Ledger.DAY)
     panel.title:SetText(eventTitle(ev))
-    local facts = { dayTitle(days), clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60) }
-    if ev.cancelled then facts[#facts + 1] = "Cancelled" end
-    if ev.cap then facts[#facts + 1] = ev.cap .. " spots" end
+    -- The day, then the hours, then anything that changes what can be done, each on a line of its own.
+    local facts = { dayTitle(days), clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60)
+        .. (ev.cap and ("   " .. ev.cap .. " spots") or "") }
+    if ev.cancelled then facts[#facts + 1] = UI.Bad() .. "Cancelled|r" end
     local locked = Ledger:Now() >= ev.at
-    if locked then facts[#facts + 1] = "Locked, " .. clockOf(ev.at) end
+    if locked and not ev.cancelled then facts[#facts + 1] = "Signups locked" end
     -- Once a companion carries the guild to Discord, the player's own answer says whether it has got there.
     local held = (Ledger:State().answers[ev.id] or {})[me()]
     local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
@@ -712,7 +713,7 @@ local function fillEvent(ev)
     elseif where == "waiting" then
         facts[#facts + 1] = UI.Mid() .. "Waiting for Discord|r"
     end
-    panel.sub:SetText(table.concat(facts, ", "))
+    panel.sub:SetText(table.concat(facts, "|n"))
 
     local runs = Ledger:IsOfficerKey(me()) or (ev.team and Ledger:RunsTeam(ev.team)) or ev.by == me()
     local mine, own = Ledger:AnswerFor(ev)
@@ -748,6 +749,9 @@ local function fillEvent(ev)
     end
     panel.cancelEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
     panel.editEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
+    panel.deleteEvent:SetShown(runs and not Ledger:Run(ev.id))
+    -- The list starts under the answer buttons, or right under the facts when there are none.
+    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, ev.cancelled and -10 or -40)
 
     -- Whoever runs the night starts it from an hour before, then invites those going. Once it is over they can
     -- correct the marks.
@@ -1365,12 +1369,55 @@ local function build(container, toolbar)
         end)
     end)
     panel.cancelEvent:SetPoint("BOTTOMRIGHT", 0, 0)
+    -- Delete takes the event off the calendar. A team night asks whether it is this night or every week; every
+    -- week takes the night out of the team's schedule.
+    panel.deleteEvent = UI:Button(c, "Delete", 70, function()
+        local evId = view.event
+        if not evId then return end
+        local function gone()
+            view.event = nil
+            refresh()
+        end
+        local teamId = evId:match("^(.-)@")
+        if not teamId then
+            UI:Confirm("Delete event", "Off the calendar for everyone, answers and all", "Delete", function()
+                if add("event.delete", { id = evId }) then gone() end
+            end)
+            return
+        end
+        local team = Ledger:State().teams[teamId]
+        local start = tonumber(evId:match("@(%d+)$"))
+        local _, dayKey = evId:match("^(.-)@(.-)@")
+        local yy, mm, dd = tostring(dayKey):match("(%d+)-(%d+)-(%d+)")
+        local wd = yy and Ledger._weekday(Ledger._days(tonumber(yy), tonumber(mm), tonumber(dd)))
+        local dlg = UI:Dialog("Delete raid night", 340, 120)
+        local line = UI:Text(dlg.body, "GameFontHighlight", "Only this night, or this night every week?")
+        line:SetPoint("TOPLEFT", 4, -4)
+        line:SetPoint("RIGHT", -4, 0)
+        line:SetJustifyH("LEFT")
+        UI:DialogButton(dlg, "Keep", function() UI:CloseDialog() end)
+        if team and wd and Ledger:RunsTeam(teamId) then
+            UI:DialogButton(dlg, "Every week", function()
+                UI:CloseDialog()
+                local keep = {}
+                for _, n in ipairs(team.nights or {}) do
+                    if not (n.wd == wd and n.start == start) then keep[#keep + 1] = n end
+                end
+                if add("team.set", { id = teamId, nights = keep }) then gone() end
+            end)
+        end
+        UI:DialogButton(dlg, "This night", function()
+            UI:CloseDialog()
+            if add("night.change", { id = evId, del = true }) then gone() end
+        end)
+    end)
+    panel.deleteEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
     panel.editEvent = UI:Button(c, "Edit", 70, function()
         for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
             if ev.id == view.event then return eventDialog(math.floor(ev.at / Ledger.DAY), ev) end
         end
     end)
-    panel.editEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
+    panel.editEvent:SetPoint("RIGHT", panel.deleteEvent, "LEFT", -6, 0)
     local function current()
         for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
             if ev.id == view.event then return ev end

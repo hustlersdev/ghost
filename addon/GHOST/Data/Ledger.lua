@@ -238,13 +238,15 @@ local FIELDS = {
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
     ["team.member"] = { id = { str, 24, req = true }, m = { "key", req = true }, op = { str, 8, req = true },
         status = { str, 8 } },
-    ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, to = { int, 0 }, len = { int, 15, 720 },
+    ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, del = { "bool" },
+        to = { int, 0 }, len = { int, 15, 720 },
         raid = { str, 32 } },
     ["event.create"] = { id = { str, 24, req = true }, name = { str, 48, req = true }, short = { str, 8 },
         at = { int, 0, req = true }, len = { int, 15, 720 }, team = { str, 24 }, cap = { int, 1, 80 } },
     ["event.set"] = { id = { str, 24, req = true }, name = { str, 48 }, short = { str, 8 }, at = { int, 0 },
         len = { int, 15, 720 }, cap = { int, 1, 80 } },
     ["event.cancel"] = { id = { str, 24, req = true } },
+    ["event.delete"] = { id = { str, 24, req = true } },
     ["answer"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ans = { str, 8, req = true },
         why = { str, 120 }, eta = { int, 0, 1439 }, thru = { int, 0 } },
     ["review"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ok = { "bool" } },
@@ -522,11 +524,11 @@ APPLY["night.change"] = function(state, e)
     -- A change keeps what an earlier change set and the entry leaves out, so a night moved and then given a new
     -- length keeps both.
     local change = state.nights[e.d.id] or {}
-    for _, field in ipairs({ "cancel", "to", "len", "raid" }) do
+    for _, field in ipairs({ "cancel", "del", "to", "len", "raid" }) do
         if e.d[field] ~= nil then change[field] = e.d[field] end
     end
     state.nights[e.d.id] = change
-    logLine(state, e, teamId, e.d.cancel and "Night cancelled" or "Night changed")
+    logLine(state, e, teamId, e.d.del and "Night deleted" or (e.d.cancel and "Night cancelled" or "Night changed"))
     return true
 end
 
@@ -564,6 +566,15 @@ APPLY["event.cancel"] = function(state, e, isOfficer)
     if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
     ev.cancelled = true
     logLine(state, e, ev.team, "Event cancelled")
+    return true
+end
+
+-- Deleting takes the event off the calendar for everyone, where cancelling leaves it there marked cancelled.
+APPLY["event.delete"] = function(state, e, isOfficer)
+    local ev = state.events[e.d.id]
+    if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
+    state.events[e.d.id] = nil
+    logLine(state, e, ev.team, "Event deleted, " .. (ev.name or ""))
     return true
 end
 
@@ -1349,9 +1360,9 @@ function Ledger._nights(state, teamId, fromDays, count)
     for days = fromDays, fromDays + count - 1 do
         local wd = Ledger._weekday(days)
         for _, n in ipairs(team.nights) do
-            if n.wd == wd then
-                local id = Ledger._nightId(teamId, days, n.start)
-                local change = state.nights[id]
+            local id = n.wd == wd and Ledger._nightId(teamId, days, n.start)
+            local change = id and state.nights[id]
+            if id and not (change and change.del) then
                 -- A blank raid on a changed night means any raid.
                 local raid = n.raid
                 if change and change.raid then raid = change.raid ~= "" and change.raid or nil end
