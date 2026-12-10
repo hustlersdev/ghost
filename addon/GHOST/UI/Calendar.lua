@@ -1,6 +1,6 @@
 -- The Calendar shows one month of the guild's events and raid nights, read from the ledger. Clicking a day opens
 -- a side panel with that day's events and who is away, and for a day still to come an Add section with New event
--- and Mark away. Clicking an event opens it in the same panel, with the player's answer buttons and the lists of
+-- and Set time off. Clicking an event opens it in the same panel, with the player's answer buttons and the lists of
 -- who is going, late and absent. A team's leadership reviews absences there or from the Absences queue on the
 -- toolbar.
 
@@ -373,7 +373,7 @@ local function myNightsBetween(fromDays, toDays)
     return out
 end
 
--- Mark away is a form of labelled rows like the Absent form: the stretch as two date pickers, a note, who reads
+-- Set time off is a form of labelled rows like the Absent form: the stretch as two date pickers, a note, who reads
 -- the note, and a Repeating tick that opens the weekday and interval rows only when it is wanted. Marking away
 -- always posts Absent for the player's own raid nights it covers, since that is what being away means.
 local function checkBox(checked, onClick)
@@ -386,10 +386,10 @@ end
 
 local function awayDialog(days)
     local WIDTH = 330
-    local dlg = UI:Dialog("Mark away", WIDTH, 260)
+    local dlg = UI:Dialog("Set time off", WIDTH, 260)
     local first = math.max(days, todayDays())
     local fromValue, toValue = first, first
-    local form = UI:Panel(dlg.body, "Away", WIDTH - 28)
+    local form = UI:Panel(dlg.body, "Time off", WIDTH - 28)
     form:SetPoint("TOPLEFT")
 
     -- Both ends are picked from a small month. The end reads "Same day" or the day with the stretch's length.
@@ -452,7 +452,7 @@ local function awayDialog(days)
         form:AddRow("From", fromPick)
         form:AddRow("To", toPick, "Three months at most")
         form:AddRow("Note", note, "Also the reason on the Absent posts")
-        form:AddRow("Officers only", officersOnly, "Only officers read the note")
+        form:AddRow("Private note (officers eyes only)", officersOnly, "Hidden from everyone but officers")
         form:AddRow("Repeating", repeatBox, "Only some weekdays in the stretch")
         if repeating then
             form:AddRow("On", week)
@@ -1312,7 +1312,7 @@ local function build(container, toolbar)
     newEvent:SetPoint("RIGHT", -8, 0)
     page.queue = UI:Button(toolbar, "Absences", 110, queueDialog)
     page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
-    local away = UI:Button(toolbar, "Away", 70, function() awayDialog(view.picked or todayDays()) end)
+    local away = UI:Button(toolbar, "Set time off", 100, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
     page.reload = UI:Button(toolbar, "Reload", 70, function() ReloadUI() end)
     page.reload:SetPoint("RIGHT", away, "LEFT", -12, 0)
@@ -1420,7 +1420,7 @@ local function build(container, toolbar)
     panel.addTitle:SetPoint("BOTTOMLEFT", 0, 30)
     panel.newEvent = UI:Button(c, "New event", 110, function() eventDialog(view.picked or todayDays()) end)
     panel.newEvent:SetPoint("BOTTOMLEFT", 0, 0)
-    panel.markAway = UI:Button(c, "Mark away", 110, function() awayDialog(view.picked or todayDays()) end)
+    panel.markAway = UI:Button(c, "Set time off", 110, function() awayDialog(view.picked or todayDays()) end)
     panel.markAway:SetPoint("LEFT", panel.newEvent, "RIGHT", 6, 0)
     local open = panel.Open
     panel.Open = function(self)
