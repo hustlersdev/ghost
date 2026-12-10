@@ -302,28 +302,47 @@ end
 
 local layoutDrawer, fillDrawer
 
+local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+-- Section content sits on a card, with each row's label in a column of its own so the values line up.
+local BOX_WIDTH = DRAWER_WIDTH - 52
+local LABEL_WIDTH = 84
+local INSET = 10
+
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
     local c = drawer.content
 
+    -- The header: the class icon beside the name in its class colour, then level, class and rank, then when the
+    -- member was last seen, over a faint rule.
+    drawer.icon = c:CreateTexture(nil, "ARTWORK")
+    drawer.icon:SetSize(36, 36)
+    drawer.icon:SetPoint("TOPLEFT", 0, -2)
+    drawer.icon:SetTexture(CLASS_ICONS)
+
     drawer.name = c:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    drawer.name:SetPoint("TOPLEFT", 0, -2)
+    drawer.name:SetPoint("TOPLEFT", drawer.icon, "TOPRIGHT", 8, 0)
     drawer.name:SetPoint("RIGHT", -24, 0)
     drawer.name:SetJustifyH("LEFT")
     drawer.name:SetWordWrap(false)
 
     drawer.sub = c:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    drawer.sub:SetPoint("TOPLEFT", drawer.name, "BOTTOMLEFT", 0, -6)
+    drawer.sub:SetPoint("TOPLEFT", drawer.name, "BOTTOMLEFT", 0, -4)
     drawer.sub:SetPoint("RIGHT")
     drawer.sub:SetJustifyH("LEFT")
 
-    drawer.status = c:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    drawer.status:SetPoint("TOPLEFT", drawer.sub, "BOTTOMLEFT", 0, -4)
+    drawer.status = c:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    drawer.status:SetPoint("TOPLEFT", drawer.sub, "BOTTOMLEFT", 0, -3)
     drawer.status:SetPoint("RIGHT")
     drawer.status:SetJustifyH("LEFT")
 
+    drawer.rule = c:CreateTexture(nil, "ARTWORK")
+    drawer.rule:SetHeight(1)
+    drawer.rule:SetPoint("TOPLEFT", drawer.icon, "BOTTOMLEFT", 0, -14)
+    drawer.rule:SetPoint("RIGHT", -20, 0)
+    drawer.rule:SetColorTexture(1, 1, 1, 0.08)
+
     drawer.scroll = UI:Scroll(c, DRAWER_WIDTH - 50)
-    drawer.scroll:SetPoint("TOPLEFT", drawer.status, "BOTTOMLEFT", 0, -10)
+    drawer.scroll:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
     drawer.scroll:SetPoint("BOTTOMRIGHT", -20, 0)
     local body = drawer.scroll.content
     drawer.sections = {}
@@ -331,21 +350,20 @@ local function buildDrawer()
         local bar
         if sec[2] then
             bar = UI:SectionBar(body, sec[2], "roster.drawer." .. sec[1], function() layoutDrawer() end)
-            bar:SetWidth(DRAWER_WIDTH - 52)
+            bar:SetWidth(BOX_WIDTH)
         end
-        local text = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        text:SetWidth(DRAWER_WIDTH - 60)
-        text:SetJustifyH("LEFT")
-        text:SetJustifyV("TOP")
-        text:SetSpacing(3)
-        drawer.sections[sec[1]] = { bar = bar, text = text }
+        local box = CreateFrame("Frame", nil, body)
+        box:SetWidth(BOX_WIDTH)
+        UI.Card(box)
+        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {} }
     end
 
-    -- The officer section's controls sit under its text: the Alt character tick, which opens a name box for
-    -- picking the main with up to five matching members under it, a short note, and Remove from guild.
+    -- The officer section's controls sit in its card: the Alt character tick, which opens a name box for picking
+    -- the main with up to five matching members under it, a one-line note, and Remove from guild. A character
+    -- with alts of its own shows a ticked, greyed Main line instead, since a main can't be an alt.
     local off = drawer.sections.officer
-    off.controls = CreateFrame("Frame", nil, body)
-    off.controls:SetWidth(DRAWER_WIDTH - 52)
+    off.controls = CreateFrame("Frame", nil, off.box)
+    off.controls:SetWidth(BOX_WIDTH - 2 * INSET)
     local ctl = off.controls
 
     off.altCheck = CreateFrame("CheckButton", nil, ctl, "UICheckButtonTemplate")
@@ -355,23 +373,34 @@ local function buildDrawer()
     off.altLabel:SetPoint("LEFT", off.altCheck, "RIGHT", 2, 0)
 
     off.mainLabel = UI:Text(ctl, "GameFontNormalSmall", "Main")
-    off.mainBox = UI:EditBox(ctl, nil, 170)
+    off.mainBox = UI:EditBox(ctl, nil, 160)
     off.mainBox:SetPoint("LEFT", off.mainLabel, "RIGHT", 12, 0)
     off.hint = UI:Text(off.mainBox, "GameFontDisableSmall", "Type a name")
     off.hint:SetPoint("LEFT", 2, 0)
     off.picks = {}
     for i = 1, PICKS do
-        local b = UI:FlatButton(ctl, "", 170)
+        local b = UI:FlatButton(ctl, "", 160)
         b:SetHeight(20)
         b:SetPoint("TOPLEFT", off.mainBox, "BOTTOMLEFT", -4, -4 - (i - 1) * 21)
         b:Hide()
         off.picks[i] = b
     end
 
-    off.note = ctl:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    off.note:SetWidth(DRAWER_WIDTH - 60)
+    -- The note is one line; the steps for linking Discord are in its tooltip.
+    off.noteFrame = CreateFrame("Frame", nil, ctl)
+    off.noteFrame:SetSize(BOX_WIDTH - 2 * INSET, 14)
+    off.note = off.noteFrame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    off.note:SetPoint("TOPLEFT")
+    off.note:SetPoint("RIGHT")
     off.note:SetJustifyH("LEFT")
-    off.note:SetSpacing(2)
+    off.noteFrame:EnableMouse(true)
+    off.noteFrame:SetScript("OnEnter", function(self)
+        if not off.noteTip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(off.noteTip, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    off.noteFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     off.remove = UI:Button(ctl, "Remove from guild", 150, function()
         local m = drawer.member
@@ -403,8 +432,9 @@ local function buildDrawer()
     function off:Place()
         local m = drawer.member
         local main = m and ns.Ledger:MainOf(m.key)
-        local y = 26
+        local y = 28
         local open = self.altCheck:GetChecked() and true or false
+        if self.isMain then open = false end
         self.mainLabel:SetShown(open)
         self.mainBox:SetShown(open)
         local q = open and strtrim(self.mainBox:GetText() or ""):lower() or ""
@@ -414,7 +444,7 @@ local function buildDrawer()
         if open then
             self.mainLabel:ClearAllPoints()
             self.mainLabel:SetPoint("TOPLEFT", 2, -(y + 4))
-            y = y + 24
+            y = y + 26
         end
         for i, b in ipairs(self.picks) do
             local p = found[i]
@@ -434,15 +464,14 @@ local function buildDrawer()
                 y = y + 21
             end
         end
-        if #found > 0 then y = y + 4 end
-        self.note:SetText(self.noteText or "")
-        if self.error then self.note:SetText(UI.Bad() .. self.error .. "|r") end
+        if #found > 0 then y = y + 6 end
+        self.note:SetText(self.error and (UI.Bad() .. self.error .. "|r") or (self.noteText or ""))
         local hasNote = (self.note:GetText() or "") ~= ""
-        self.note:SetShown(hasNote)
+        self.noteFrame:SetShown(hasNote)
         if hasNote then
-            self.note:ClearAllPoints()
-            self.note:SetPoint("TOPLEFT", 2, -(y + 2))
-            y = y + (self.note:GetStringHeight() or 0) + 8
+            self.noteFrame:ClearAllPoints()
+            self.noteFrame:SetPoint("TOPLEFT", 2, -(y + 2))
+            y = y + 22
         end
         self.remove:ClearAllPoints()
         self.remove:SetPoint("TOPLEFT", 0, -(y + 2))
@@ -477,6 +506,46 @@ local function buildDrawer()
     end
 end
 
+-- A section's rows are { label, value } pairs, or { nil, text } for a line across the card.
+local function placeRows(s)
+    local box, y = s.box, 8
+    for i, row in ipairs(s.data) do
+        local r = s.rows[i]
+        if not r then
+            r = { label = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
+                value = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") }
+            r.label:SetJustifyH("LEFT")
+            r.label:SetJustifyV("TOP")
+            r.label:SetWidth(LABEL_WIDTH)
+            r.value:SetJustifyH("LEFT")
+            r.value:SetJustifyV("TOP")
+            UI:ApplyFonts(box)
+            s.rows[i] = r
+        end
+        r.label:SetShown(row[1] ~= nil)
+        r.value:Show()
+        r.value:ClearAllPoints()
+        if row[1] then
+            r.label:SetText(UI.Hex("dim") .. row[1] .. "|r")
+            r.label:ClearAllPoints()
+            r.label:SetPoint("TOPLEFT", INSET, -y)
+            r.value:SetPoint("TOPLEFT", INSET + LABEL_WIDTH + 6, -y)
+            r.value:SetWidth(BOX_WIDTH - 2 * INSET - LABEL_WIDTH - 6)
+        else
+            r.value:SetPoint("TOPLEFT", INSET, -y)
+            r.value:SetWidth(BOX_WIDTH - 2 * INSET)
+        end
+        r.value:SetText(row[2])
+        local h = math.max(row[1] and (r.label:GetStringHeight() or 0) or 0, r.value:GetStringHeight() or 0)
+        y = y + math.max(h, 12) + 5
+    end
+    for i = #s.data + 1, #s.rows do
+        s.rows[i].label:Hide()
+        s.rows[i].value:Hide()
+    end
+    return y + 3
+end
+
 layoutDrawer = function()
     local y = 0
     for _, sec in ipairs(SECTIONS) do
@@ -484,26 +553,26 @@ layoutDrawer = function()
         local shown = s.shown ~= false
         if s.bar then s.bar:SetShown(shown) end
         local open = shown and not (s.bar and s.bar:IsFolded())
-        s.text:SetShown(open and (s.text:GetText() or "") ~= "")
-        if s.controls then s.controls:SetShown(open) end
+        s.box:SetShown(open)
         if shown then
             if s.bar then
                 s.bar:ClearAllPoints()
                 s.bar:SetPoint("TOPLEFT", 0, -y)
-                y = y + 24
+                y = y + 22
             end
             if open then
-                if s.text:IsShown() then
-                    s.text:ClearAllPoints()
-                    s.text:SetPoint("TOPLEFT", 6, -y)
-                    y = y + (s.text:GetStringHeight() or 0) + 8
-                end
+                s.box:ClearAllPoints()
+                s.box:SetPoint("TOPLEFT", 0, -y)
+                local h = placeRows(s)
                 if s.controls then
                     s.controls:ClearAllPoints()
-                    s.controls:SetPoint("TOPLEFT", 6, -y)
-                    y = y + s:Place() + 6
+                    s.controls:SetPoint("TOPLEFT", INSET, -(#s.data > 0 and h or 8))
+                    h = (#s.data > 0 and h or 8) + s:Place() + 6
                 end
+                s.box:SetHeight(h)
+                y = y + h
             end
+            y = y + 8
         end
     end
     drawer.scroll:Fit(y)
@@ -515,61 +584,56 @@ local function dateText(at)
     return UI.MONTHS[mo]:sub(1, 3) .. " " .. d
 end
 
--- A fact line is a dim label and the value, the way the Gear section names its slots.
-local function fact(label, value)
-    return UI.Hex("dim") .. label .. "|r  " .. value
-end
+local function dim(text) return { nil, UI.Hex("dim") .. text .. "|r" } end
 
-local function generalLines(m)
+local function generalRows(m)
     local L = ns.Ledger
-    local lines = {}
+    local rows = {}
     local teams = teamText(m.key)
-    if teams ~= "" then lines[#lines + 1] = fact("Teams", teams) end
-    if m.ilvl then lines[#lines + 1] = fact("Item level", string.format("%.1f", m.ilvl)) end
+    if teams ~= "" then rows[#rows + 1] = { "Teams", teams } end
+    if m.ilvl then rows[#rows + 1] = { "Item level", string.format("%.1f", m.ilvl) } end
     local main = L:MainOf(m.key)
     if main then
-        lines[#lines + 1] = fact("Alt of", UI.MemberName(main))
+        rows[#rows + 1] = { "Alt of", UI.MemberName(main) }
     else
         local names = {}
         for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.MemberName(k) end
-        if #names > 0 then lines[#lines + 1] = fact("Alts", table.concat(names, ", ")) end
+        if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, ", ") } end
     end
     local profs = {}
     for _, p in ipairs(m.professions or {}) do
         profs[#profs + 1] = tostring(p.name) .. (p.skill and (" " .. p.skill) or "")
     end
-    if #profs > 0 then lines[#lines + 1] = fact("Professions", table.concat(profs, ", ")) end
+    if #profs > 0 then rows[#rows + 1] = { "Professions", table.concat(profs, ", ") } end
     local crafts = L:CraftPoints()[m.key] or 0
-    if crafts > 0 then lines[#lines + 1] = fact("Crafts received", tostring(crafts)) end
-    if m.joinedAt then lines[#lines + 1] = fact("Joined", dateText(m.joinedAt)) end
+    if crafts > 0 then rows[#rows + 1] = { "Crafts received", tostring(crafts) } end
+    if m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
-    if linked then lines[#lines + 1] = fact("Discord", linked) end
-    lines[#lines + 1] = fact("GHOST", m.hasGhost and (m.ghostVersion or "Installed") or "Not installed")
-    return lines
+    if linked then rows[#rows + 1] = { "Discord", linked } end
+    rows[#rows + 1] = { "GHOST", m.hasGhost and (m.ghostVersion or "Installed") or "Not installed" }
+    return rows
 end
 
-local function gearLines(m)
+local function gearRows(m)
     local gear = m.gear
-    if not gear or not next(gear) then
-        return { UI.Hex("dim") .. "No report yet, needs GHOST on that character|r" }
-    end
-    local lines = {}
+    if not gear or not next(gear) then return { dim("No report yet, needs GHOST on that character") } end
+    local rows = {}
     for _, slot in ipairs(SLOT_ORDER) do
         local link = gear[slot]
         if link then
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
-            local warn = ENCHANTABLE[slot] and enchant == 0 and " |cffff6060No enchant|r" or ""
-            lines[#lines + 1] = "|cffaaaaaa" .. SLOT_NAMES[slot] .. "|r  " .. link .. warn
+            local warn = ENCHANTABLE[slot] and enchant == 0 and (" " .. UI.Bad() .. "No enchant|r") or ""
+            rows[#rows + 1] = { SLOT_NAMES[slot], link .. warn }
         end
     end
-    return lines
+    return rows
 end
 
-local function raidLines(m)
+local function raidRows(m)
     local L = ns.Ledger
     local got, counted = L:Attendance(m.key)
-    if counted == 0 then return { UI.Hex("dim") .. "No raid nights yet|r" } end
-    local lines = { fact("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted) }
+    if counted == 0 then return { dim("No raid nights yet") } end
+    local rows = { { "Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted } }
     local runs = {}
     for evId, run in pairs(L:State().runs) do runs[#runs + 1] = { id = evId, at = run.start } end
     table.sort(runs, function(a, b) return a.at > b.at end)
@@ -580,25 +644,25 @@ local function raidLines(m)
             shown = shown + 1
             local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
                 or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
-            lines[#lines + 1] = fact(dateText(r.at), text)
+            rows[#rows + 1] = { dateText(r.at), text }
             if shown >= 6 then break end
         end
     end
-    return lines
+    return rows
 end
 
-local function lootLines(m)
-    local lines = {}
+local function lootRows(m)
+    local rows = {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.to == m.key then
             local name = GetItemInfo and GetItemInfo(item.item)
-            lines[#lines + 1] = fact(dateText(item.at), (name or ("Item " .. item.item)) ..
-                (item.how == "won" and item.roll and (", " .. item.roll) or ""))
-            if #lines >= 8 then break end
+            rows[#rows + 1] = { dateText(item.at), (name or ("Item " .. item.item)) ..
+                (item.how == "won" and item.roll and (", " .. item.roll) or "") }
+            if #rows >= 8 then break end
         end
     end
-    if #lines == 0 then lines[1] = UI.Hex("dim") .. "Nothing won yet|r" end
-    return lines
+    if #rows == 0 then rows[1] = dim("Nothing won yet") end
+    return rows
 end
 
 fillDrawer = function(m)
@@ -606,6 +670,9 @@ fillDrawer = function(m)
     drawer.member = m
     drawer.name:SetText(m.name or m.key)
     drawer.name:SetTextColor(classColor(m.class))
+    local coords = CLASS_ICON_TCOORDS and m.class and CLASS_ICON_TCOORDS[m.class]
+    drawer.icon:SetShown(coords ~= nil)
+    if coords then drawer.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
     drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. ", " .. (m.rank or DASH))
     if m.online then
         drawer.status:SetText(m.zone and ("Online, " .. m.zone) or "Online")
@@ -613,35 +680,38 @@ fillDrawer = function(m)
         drawer.status:SetText("Last online, " .. lastText(m))
     end
     local S = drawer.sections
-    S.general.text:SetText(table.concat(generalLines(m), "\n"))
-    S.gear.text:SetText(table.concat(gearLines(m), "\n"))
-    S.raids.text:SetText(table.concat(raidLines(m), "\n"))
-    S.loot.text:SetText(table.concat(lootLines(m), "\n"))
+    S.general.data = generalRows(m)
+    S.gear.data = gearRows(m)
+    S.raids.data = raidRows(m)
+    S.loot.data = lootRows(m)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
-    off.text:SetText("")
+    off.data = {}
     if officer then
         local main = ns.Ledger:MainOf(m.key)
-        local alts = ns.Ledger:AltsOf(m.key)
-        if changed then
-            off.error = nil
-            off.altCheck:SetChecked(main ~= nil)
-        elseif main then
+        off.isMain = #ns.Ledger:AltsOf(m.key) > 0
+        if off.isMain then
             off.altCheck:SetChecked(true)
+            off.altCheck:Disable()
+            off.altLabel:SetText(UI.Hex("dim") .. "Main|r")
+        else
+            off.altCheck:Enable()
+            off.altLabel:SetText("Alt character")
+            if changed then
+                off.error = nil
+                off.altCheck:SetChecked(main ~= nil)
+            elseif main then
+                off.altCheck:SetChecked(true)
+            end
         end
-        -- A character with alts of its own is a main, so it can't be ticked as an alt until they are untied.
-        off.altCheck:SetEnabled(#alts == 0)
         if changed or not off.mainBox:HasFocus() then
             off.mainBox:SetText(main and UI.MemberName(main) or "")
         end
-        local notes = {}
-        if #alts > 0 then notes[#notes + 1] = "Main of " .. #alts .. (#alts == 1 and " alt" or " alts") end
-        if not (ns.Bridge and ns.Bridge:DiscordName(m.key)) then
-            notes[#notes + 1] = "Discord not linked yet. The member types /link in the guild's Discord, then "
-                .. "enters the code it gives with /ghost link in game."
-        end
-        off.noteText = table.concat(notes, "\n")
+        local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
+        off.noteText = not linked and "Discord not linked yet" or nil
+        off.noteTip = not linked and "To link, the member types /link in the guild's Discord, then enters the "
+            .. "code it gives with /ghost link in game." or nil
     end
     layoutDrawer()
 end
