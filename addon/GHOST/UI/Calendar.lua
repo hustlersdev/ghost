@@ -698,14 +698,8 @@ local function fillDay(days)
         end
     end
     showLines(lines)
-    panel.startEvent:Hide()
-    panel.invite:Hide()
-    panel.editMarks:Hide()
-    for _, b in ipairs(panel.answerButtons) do b:Hide() end
-    panel.cancelEvent:Hide()
-    panel.editEvent:Hide()
-    panel.deleteEvent:Hide()
-    panel.back:Hide()
+    -- Every control made for the event view is listed as it is made, so the day view hides them all, new ones too.
+    for _, b in ipairs(panel.eventOnly) do b:Hide() end
 end
 
 local function fillEvent(ev)
@@ -1480,6 +1474,10 @@ local function build(container, toolbar)
         if ev then reserveDialog(ev) end
     end)
     panel.reserve:SetPoint("BOTTOMRIGHT", -24, 0)
+    -- The event view's own controls, which the day view hides: a control added to the event view goes here too.
+    panel.eventOnly = { panel.back, panel.cancelEvent, panel.deleteEvent, panel.editEvent, panel.startEvent,
+        panel.invite, panel.editMarks, panel.confirmMarks, panel.reserve }
+    for _, b in ipairs(panel.answerButtons) do panel.eventOnly[#panel.eventOnly + 1] = b end
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)

@@ -350,6 +350,38 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("hides every event control when the side panel goes back to the day", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "sr" }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local function shown(prefix)
+            for _, f in ipairs(c.frames) do
+                local text = f.frameType == "Button" and f.GetText and f:GetText()
+                if type(text) == "string" and text:sub(1, #prefix) == prefix and f:IsShown() then return f end
+            end
+        end
+        assert.is_not_nil(shown("Reserve, "))
+        local back = shown("Back")
+        back.scripts.OnClick(back, "LeftButton")
+        for _, label in ipairs({ "Reserve", "Confirm attendance", "Edit attendance", "Start event", "Invite Going",
+            "Cancel event", "Delete", "Edit", "Going", "Late", "Absent", "Back" }) do
+            assert.is_nil(shown(label), label .. " still shown on the day")
+        end
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
