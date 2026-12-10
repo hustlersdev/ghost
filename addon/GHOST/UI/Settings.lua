@@ -267,8 +267,41 @@ local function fontOr(label)
 end
 lookChoice("Font", "Headers", "fontHead", fontOr("Global font"), nil, "global", true)
 lookChoice("Font", "Normal text", "fontBody", fontOr("Global font"), nil, "global", true)
-lookChoice("Font", "Font size", "size", { { 100, "100%" }, { 115, "115%" }, { 130, "130%" } }, "Every text larger",
-    100)
+local function pixels()
+    local out = {}
+    for px = 10, 18 do out[#out + 1] = { px, px .. " px" .. (px == 12 and ", default" or "") } end
+    return out
+end
+-- An older percentage setting gives way to the two pixel sizes.
+local function sizeChoice(label, field, tip)
+    UI:AddSetting("appearance", "Font", { kind = "choice", label = label, tip = tip,
+        choices = pixels,
+        get = function()
+            local l = UI.Look()
+            return l[field] or (l.size and math.floor(12 * l.size / 100 + 0.5)) or 12
+        end,
+        set = function(v)
+            local l = look()
+            if l.size then
+                local px = math.floor(12 * l.size / 100 + 0.5)
+                l.headPx, l.bodyPx, l.size = l.headPx or px, l.bodyPx or px, nil
+            end
+            l[field] = v ~= 12 and v or nil
+            applyLook()
+        end })
+end
+sizeChoice("Header size", "headPx", "Gold headings and titles, larger ones keep their place")
+sizeChoice("Text size", "bodyPx", "Everything else, smaller text keeps its place")
+-- Each colour's name is drawn in that colour.
+local FONT_COLOURS = { { "theme", "Theme" } }
+for _, c in ipairs({ { "ffd100", "Gold" }, { "ffffff", "White" }, { "e6d5ac", "Parchment" }, { "8fd3ff", "Ice" },
+    { "9be37a", "Green" }, { "ff9f40", "Orange" }, { "e88cff", "Violet" } }) do
+    FONT_COLOURS[#FONT_COLOURS + 1] = { c[1], "|cff" .. c[1] .. c[2] .. "|r" }
+end
+lookChoice("Font", "Header colour", "headCol", FONT_COLOURS, "Theme keeps the gold, class and status colours stay",
+    "theme")
+lookChoice("Font", "Text colour", "bodyCol", FONT_COLOURS, "Theme keeps the white, class and status colours stay",
+    "theme")
 lookChoice("Font", "Effect", "fx", UI.EFFECTS, "Shadow or border", "shadow", true)
 
 lookChoice("Size", "Window scale", "scale", { { 70, "70%" }, { 80, "80%" }, { 90, "90%" }, { 100, "100%" },

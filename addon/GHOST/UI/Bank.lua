@@ -33,11 +33,6 @@ local function itemInfo(id)
     return name or ("Item " .. id), r, g, b, icon or (GetItemIcon and GetItemIcon(id)) or QUESTION
 end
 
--- Kind is the item's type as the game names it, such as Consumable or Trade Goods.
-local function kindOf(id)
-    local _, _, _, _, _, kind = GetItemInfo(id)
-    return kind or ""
-end
 
 -- TabOf names the first vault tab holding an item, by the tab's own name when the game gives it.
 local function tabOf(bank, id)
@@ -194,11 +189,12 @@ local function layout(r)
         r.b:SetPoint("LEFT", 330, 0)
         r.b:SetWidth(60)
         r.b:SetJustifyH("RIGHT")
+        -- Contents is item, count and the bank tab it sits in; the third column stays empty.
         r.c:SetPoint("LEFT", 404, 0)
-        r.c:SetWidth(120)
+        r.c:SetWidth(1)
         r.d:ClearAllPoints()
-        r.d:SetPoint("LEFT", 530, 0)
-        r.d:SetPoint("RIGHT", -80, 0)
+        r.d:SetPoint("LEFT", 404, 0)
+        r.d:SetWidth(160)
         r.d:Show()
     else
         r.c:SetPoint("LEFT", 6, 0)
@@ -234,8 +230,7 @@ local function fillContents(bank)
         r.a:SetTextColor(cr, cg, cb)
         r.b:SetText(tostring(it.n))
         r.b:SetTextColor(1, 1, 1)
-        r.c:SetText(kindOf(it.id))
-        r.c:SetTextColor(0.75, 0.75, 0.75)
+        r.c:SetText("")
         r.d:SetText(tabOf(bank, it.id))
         r.request:Show()
         r.stripe:SetShown(i % 2 == 0)
@@ -397,7 +392,7 @@ refresh = function()
         count, empty = fillContents(bank)
         cols[1]:SetText("Item")
         cols[2]:SetText("Count")
-        cols[3]:SetText("Kind")
+        cols[3]:SetText("")
         cols[4]:SetText("Bank tab")
     else
         cols[4]:SetText("")
@@ -414,7 +409,7 @@ refresh = function()
         cols[1]:SetPoint("LEFT", 26, 0)
         cols[2]:SetPoint("LEFT", 346, 0)
         cols[3]:SetPoint("LEFT", 404, 0)
-        cols[4]:SetPoint("LEFT", 530, 0)
+        cols[4]:SetPoint("LEFT", 404, 0)
     else
         cols[1]:SetPoint("LEFT", 6, 0)
         cols[2]:SetPoint("LEFT", 90, 0)

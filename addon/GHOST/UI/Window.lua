@@ -466,10 +466,39 @@ local function fontPlan()
     local head = look.fontHead and fontPath(look.fontHead) or global
     local body = look.fontBody and fontPath(look.fontBody) or global
     local fx = pick(UI.EFFECTS, look.fx or "shadow")
-    local plan = { head = head, body = body, size = (look.size or 100) / 100, flags = fx[3] or "",
+    -- Sizes are the pixel size of plain text, 12 by default, and every text keeps its place above or below it.
+    -- An older percentage reads as the pixels it gave.
+    local old = look.size and math.floor(12 * look.size / 100 + 0.5) or nil
+    local plan = { head = head, body = body, headSize = (look.headPx or old or 12) / 12,
+        bodySize = (look.bodyPx or old or 12) / 12, headTint = look.headCol and hex(look.headCol),
+        bodyTint = look.bodyCol and hex(look.bodyCol), flags = fx[3] or "",
         shadow = fx[1] == "shadow" or fx[1] == "both" }
-    plan.key = table.concat({ tostring(head), tostring(body), plan.size, plan.flags, tostring(plan.shadow) }, "|")
+    plan.key = table.concat({ tostring(head), tostring(body), plan.headSize, plan.bodySize, look.headCol or "",
+        look.bodyCol or "", plan.flags, tostring(plan.shadow) }, "|")
     return plan
+end
+
+-- Font colours tint only text still in its template's own colour (gold headings, white text), so names in class
+-- colour, statuses and greyed text keep theirs. A tint is undone by putting the template's colour back.
+local TEMPLATE_COLOUR = { head = { 1, 0.82, 0 }, body = { 1, 1, 1 } }
+local function near(r, g, b, c)
+    return r and math.abs(r - c[1]) < 0.02 and math.abs(g - c[2]) < 0.02 and math.abs(b - c[3]) < 0.02
+end
+local function tint(region, heading, plan)
+    if not region.GetTextColor or not region.SetTextColor then return end
+    local want = heading and plan.headTint or (not heading and plan.bodyTint) or nil
+    local own = TEMPLATE_COLOUR[heading and "head" or "body"]
+    local r, g, b = region:GetTextColor()
+    if not r then return end
+    local prev = region.ghostTint
+    if prev and not near(r, g, b, prev) then
+        region.ghostTint = nil
+        prev = nil
+    end
+    if not prev and not near(r, g, b, own) then return end
+    local c = want or own
+    region:SetTextColor(c[1], c[2], c[3])
+    region.ghostTint = want
 end
 
 local function isHeading(region)
@@ -491,7 +520,9 @@ local function setFont(region, plan)
     local path = (base[4] and plan.head or plan.body) or base[1]
     -- Text is never drawn under 12, as the design asks, and a narrow face reads a size larger than the game's.
     local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
-    region:SetFont(path, math.floor(size * plan.size + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    local scale = base[4] and plan.headSize or plan.bodySize
+    region:SetFont(path, math.floor(size * scale + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    tint(region, base[4], plan)
     if region.SetShadowOffset then
         if plan.shadow then region:SetShadowOffset(1, -1) else region:SetShadowOffset(0, 0) end
     end

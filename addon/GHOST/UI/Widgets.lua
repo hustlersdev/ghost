@@ -129,15 +129,20 @@ function UI:Menu(owner, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
         MenuUtil.CreateContextMenu(owner, function(_, root)
             for _, item in ipairs(items) do
+                local desc
                 if item.title then
-                    root:CreateTitle(item[1])
+                    desc = root:CreateTitle(item[1])
                 elseif item.toggle ~= nil then
                     -- A toggle is a tick box that stays open, for switching several things in one visit.
-                    root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
+                    desc = root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
                 elseif item.checked ~= nil then
-                    root:CreateRadio(item[1], function() return item.checked end, item[2])
+                    desc = root:CreateRadio(item[1], function() return item.checked end, item[2])
                 else
-                    root:CreateButton(item[1], item[2])
+                    desc = root:CreateButton(item[1], item[2])
+                end
+                -- The game draws the menu; each line takes GHOST's fonts so it matches the window.
+                if desc and desc.AddInitializer then
+                    desc:AddInitializer(function(button) UI:ApplyFonts(button) end)
                 end
             end
         end)
