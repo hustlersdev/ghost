@@ -25,6 +25,35 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("saves team settings with +1 as a loot system of its own and no class picks", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.set", { id = "t1", classes = "WARRIOR" }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "msos", plusOne = "on" }))
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local function press(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.scripts and f.scripts.OnClick and f:IsShown() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+            return false
+        end
+        assert.is_true(press("Team settings"))
+        assert.is_true(press("Save"))
+        local team = L:State().teams.t1
+        assert.is_nil(team.classes)
+        assert.are.equal("msos", team.lootRule.rule)
+        assert.are.equal("on", team.lootRule.plusOne)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("lists Forever's raids first, then raids the guild uses, and shortens them for the calendar", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

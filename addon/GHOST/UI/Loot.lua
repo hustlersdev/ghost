@@ -405,10 +405,11 @@ local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "
 -- What each rule means, shown under the choices so nobody has to guess from a name.
 local RULE_TEXT = {
     msos = "Main spec rolls first, off spec rolls after",
+    msos1 = "Main spec rolls first, each main spec win adds 1 and the fewest wins go first, off spec never counts",
     sr = "Reservers roll on their item, nobody reserved it, main spec over off spec",
     dkp = "Highest bid wins, each new bid puts the clock back to 15 seconds, the price comes off the winner's points",
 }
-local RULE_SHORT = { msos = "MS > OS", dkp = "DKP" }
+local RULE_SHORT = { msos = "MS > OS", msos1 = "MS > OS +1", sr = "Soft reserve", dkp = "DKP" }
 
 -- The loot rule window follows the design's Loot rules panel: the rule, +1 per win and what is recorded, each on
 -- its own row, then a box that says in plain words how the picked rule hands out loot, and what is in use now.
@@ -418,25 +419,21 @@ local function ruleDialog()
     local form = UI:Panel(dlg.body, "Guild rule", WIDTH - 28)
     form:SetPoint("TOPLEFT")
     local st = Ledger():State().lootRule
-    local rule, plusOne, quality = st.rule, st.plusOne == "on", st.quality
+    -- +1 is a loot system of its own, MS > OS +1, kept in the ledger as MS > OS with +1 on.
+    local rule, quality = st.rule, st.quality
+    if rule == "msos" and st.plusOne == "on" then rule = "msos1" end
+    local inUseName = RULE_SHORT[rule] or "MS > OS"
     local explain
     local rulePick = UI:Dropdown(nil, 190, function()
-        return { { "msos", "Main spec over off spec" }, { "sr", "Soft reserve" }, { "dkp", "DKP, bids spend points" } }
+        return { { "msos", "MS > OS" }, { "msos1", "MS > OS +1" }, { "sr", "Soft reserve" },
+            { "dkp", "DKP, bids spend points" } }
     end,
         function(v)
             rule = v
             explain()
         end)
     rulePick:SetValue(rule)
-    form:AddRow("Rule", rulePick, "Teams may choose their own")
-    local plus = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
-    plus:SetSize(24, 24)
-    plus:SetChecked(plusOne)
-    plus:SetScript("OnClick", function(self)
-        plusOne = self:GetChecked() and true or false
-        explain()
-    end)
-    form:AddRow("+1 per win", plus, "Each main spec win adds 1, fewest wins roll first, off spec never counts")
+    form:AddRow("Loot system", rulePick, "Teams may choose their own")
     local qPick = UI:Dropdown(nil, 190, function() return QUALITY_CHOICES end, function(v) quality = v end)
     qPick:SetValue(quality)
     form:AddRow("Record loot", qPick, "Lowest quality kept in loot history")
@@ -452,21 +449,19 @@ local function ruleDialog()
     text:SetPoint("TOPLEFT", 10, -8)
     text:SetPoint("RIGHT", -10, 0)
     text:SetSpacing(4)
-    local inUse = UI:Text(dlg.body, "GameFontDisableSmall", "In use, " .. (RULE_SHORT[st.rule] or "MS > OS") ..
-        (st.plusOne == "on" and ", +1" or "") .. ", teams may set their own")
+    local inUse = UI:Text(dlg.body, "GameFontDisableSmall", "In use, " .. inUseName .. ", teams may set their own")
     inUse:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -8)
     explain = function()
-        local lines = { RULE_TEXT[rule] or RULE_TEXT.msos }
-        lines[#lines + 1] = plusOne and "+1 on, each main spec win counts against the next roll"
-            or "+1 off, every roll counts the same"
-        text:SetText(table.concat(lines, "\n"))
-        box:SetHeight(16 + 2 * 18)
+        text:SetText(RULE_TEXT[rule] or RULE_TEXT.msos)
+        box:SetHeight(16 + math.max(1, math.ceil((text:GetStringHeight() or 14) / 18)) * 18)
         dlg:SetHeight(34 + form:GetHeight() + 8 + box:GetHeight() + 26 + 46)
     end
     explain()
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
-        if Ledger():Add("loot.rule", { rule = rule, plusOne = plusOne and "on" or "off", quality = quality }) then
+        local plus = rule == "msos1" and "on" or "off"
+        if Ledger():Add("loot.rule", { rule = rule == "msos1" and "msos" or rule, plusOne = plus, quality = quality })
+        then
             UI:CloseDialog()
         else
             UI:DialogError(dlg, "Officers only")

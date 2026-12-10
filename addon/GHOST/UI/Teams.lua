@@ -142,29 +142,6 @@ local function factionClasses()
     return out
 end
 
-local function className(token)
-    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]) or token
-end
-
-local function classIcon(token, size)
-    local c = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[token]
-    if not c then return "" end
-    local file = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
-    return string.format("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t", file, size or 14, size or 14, c[1] * 256, c[2] * 256,
-        c[3] * 256, c[4] * 256)
-end
-
--- Approved gives a team's approved classes as a set. A team that never chose approves every class.
-local function approved(team)
-    local out = {}
-    if not team.classes then
-        for _, token in ipairs(factionClasses()) do out[token] = true end
-        return out
-    end
-    for token in team.classes:gmatch("[A-Z]+") do out[token] = true end
-    return out
-end
-
 -- The raid buffs and debuffs each class brings, after the buff and debuff groups of Wowhead's Forever raid
 -- composition tool, raid-wide utility only: talents that only add to a player's own damage stay out. "talent"
 -- marks one that needs a talent, so a member of the class may not have it. One paladin
@@ -471,33 +448,42 @@ local function settingsDialog(team)
     local rows = {}
     local addButton = UI:Button(body, "Add night", 100)
 
-    -- The loot rule and +1 start as the guild's, and a choice here gives the team its own.
+    -- The loot system starts as the guild's, and a choice here gives the team its own. +1 is a system of its own,
+    -- MS > OS +1, and Reserves each shows only while the team runs soft reserve.
     local lootPanel = UI:Panel(body, "Loot", RIGHT)
     lootPanel:SetPoint("TOPLEFT", teamPanel, "TOPRIGHT", GAP, 0)
     local own = team.lootRule or {}
     local guildRule = Ledger:State().lootRule
-    local ruleValue, plusValue = own.rule or "guild", own.plusOne or "guild"
+    local function systemName(rule, plus)
+        if rule == "msos" and plus then return "MS > OS +1" end
+        return UI.RULE_NAMES[rule] or "MS > OS"
+    end
+    local ruleValue = "guild"
+    if own.rule then ruleValue = (own.rule == "msos" and own.plusOne == "on") and "msos1" or own.rule end
+    local layout
     local rulePick = UI:Dropdown(nil, 170, function()
-        return { { "guild", "Guild's, " .. (UI.RULE_NAMES[guildRule.rule] or "MS > OS") }, { "msos", "MS > OS" },
-            { "sr", "Soft reserve" }, { "dkp", "DKP" } }
-    end, function(v) ruleValue = v end)
+        return { { "guild", "Guild's, " .. systemName(guildRule.rule, guildRule.plusOne == "on") },
+            { "msos", "MS > OS" }, { "msos1", "MS > OS +1" }, { "sr", "Soft reserve" }, { "dkp", "DKP" } }
+    end, function(v)
+        ruleValue = v
+        layout()
+    end)
     rulePick:SetValue(ruleValue)
-    lootPanel:AddRow("Rule", rulePick, "The night's rule applies")
-    local plusPick = UI:Dropdown(nil, 170, function()
-        return { { "guild", "Guild's, " .. (guildRule.plusOne == "on" and "On" or "Off") }, { "on", "On" },
-            { "off", "Off" } }
-    end, function(v) plusValue = v end)
-    plusPick:SetValue(plusValue)
-    lootPanel:AddRow("+1", plusPick, "Each main spec win counts against the next roll")
     local srValue = team.srMax or 1
     local srPick = UI:Dropdown(nil, 170, function() return { { 1, "1 item" }, { 2, "2 items" }, { 3, "3 items" } } end,
         function(v) srValue = v end)
     srPick:SetValue(srValue)
-    lootPanel:AddRow("Reserves each", srPick, "Soft reserve, locks at the start")
     local droleBox = UI:EditBox(nil, nil, 170, true)
     droleBox:SetMaxLetters(20)
     droleBox:SetText(team.drole ~= "none" and team.drole or "")
-    lootPanel:AddRow("Discord role", droleBox, "Role id pinged for reminders, Discord developer mode")
+    local function fillLoot()
+        lootPanel:Reset()
+        lootPanel:AddRow("Loot system", rulePick, "MS > OS +1 counts each main spec win against the next roll")
+        local rule = ruleValue == "guild" and guildRule.rule or ruleValue
+        srPick:SetShown(rule == "sr")
+        if rule == "sr" then lootPanel:AddRow("Reserves each", srPick, "Soft reserve, locks at the first pull") end
+        lootPanel:AddRow("Discord role", droleBox, "Role id pinged for reminders, Discord developer mode")
+    end
 
     local reqPanel = UI:Panel(body, "Requirements", RIGHT)
     reqPanel:SetPoint("TOPLEFT", lootPanel, "BOTTOMLEFT", 0, -8)
@@ -507,34 +493,12 @@ local function settingsDialog(team)
     reqPanel:AddRow("Healers wanted", healers)
     reqPanel:AddRow("Melee wanted", melee)
     reqPanel:AddRow("Ranged wanted", ranged)
-    local gear = UI:EditBox(nil, nil, 50, true)
+    local gear = numberBox(team.minGear)
     gear:SetMaxLetters(3)
-    gear:SetText(tostring(team.minGear or 0))
-    reqPanel:AddRow("Lowest gear", gear, "Lowest gear score, 0 for none")
-
-    -- Approved classes are a grid of ticks; a member of another class shows in red on the team.
-    local classPanel = UI:Panel(body, "Classes", RIGHT)
-    classPanel:SetPoint("TOPLEFT", reqPanel, "BOTTOMLEFT", 0, -8)
-    local picked = approved(team)
-    local grid = CreateFrame("Frame")
-    local tokens = factionClasses()
-    for i, token in ipairs(tokens) do
-        local cb = CreateFrame("CheckButton", nil, grid, "UICheckButtonTemplate")
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", 8 + ((i - 1) % 2) * 160, -2 - math.floor((i - 1) / 2) * 24)
-        cb:SetChecked(picked[token] or false)
-        cb:SetScript("OnClick", function(self) picked[token] = self:GetChecked() and true or nil end)
-        local label = UI:Text(grid, "GameFontHighlight", classIcon(token, 14) .. " " .. className(token))
-        label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-        local r, g, b = 1, 1, 1
-        local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-        if cc then r, g, b = cc.r, cc.g, cc.b end
-        label:SetTextColor(r, g, b)
-    end
-    classPanel:AddFrame(grid, math.ceil(#tokens / 2) * 24 + 6)
+    reqPanel:AddRow("Minimum item level", gear, "Average item level a member needs, 0 for none")
 
     local pagePanel = UI:Panel(body, "Page", RIGHT)
-    pagePanel:SetPoint("TOPLEFT", classPanel, "BOTTOMLEFT", 0, -8)
+    pagePanel:SetPoint("TOPLEFT", reqPanel, "BOTTOMLEFT", 0, -8)
     local bannerValue = team.banner or "auto"
     local bannerPick = UI:Dropdown(nil, 170, function() return BANNER_PRESETS end, function(v) bannerValue = v end)
     bannerPick:SetValue(bannerValue)
@@ -551,7 +515,8 @@ local function settingsDialog(team)
     logPick:SetValue(logValue)
     pagePanel:AddRow("Log readers", logPick, "Who reads the team's log")
 
-    local function layout()
+    layout = function()
+        fillLoot()
         nightsPanel:Reset()
         if #rows > 0 then nightsPanel:AddFrame(nightHeader(), 16) end
         for _, r in ipairs(rows) do
@@ -569,8 +534,7 @@ local function settingsDialog(team)
             none:SetPoint("LEFT", addButton, "RIGHT", 12, 0)
         end
         local leftHeight = teamPanel:GetHeight() + 8 + nightsPanel:GetHeight()
-        local rightHeight = lootPanel:GetHeight() + reqPanel:GetHeight() + classPanel:GetHeight()
-            + pagePanel:GetHeight() + 24
+        local rightHeight = lootPanel:GetHeight() + reqPanel:GetHeight() + pagePanel:GetHeight() + 16
         dlg:SetHeight(34 + math.max(leftHeight, rightHeight) + 16 + 46)
     end
     local function addRow(night)
@@ -598,16 +562,13 @@ local function settingsDialog(team)
             local n = r.night
             nights[#nights + 1] = { wd = n.wd, start = n.start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
         end
-        local chosen = {}
-        for _, token in ipairs(tokens) do
-            if picked[token] then chosen[#chosen + 1] = token end
-        end
         local data = {
             id = team.id, nights = nights, note = clearable(note:GetText()), banner = bannerValue,
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             melee = tonumber(melee:GetText()) or 0, ranged = tonumber(ranged:GetText()) or 0, damage = 0,
             minGear = tonumber(gear:GetText()) or 0,
-            classes = #chosen == #tokens and "all" or table.concat(chosen, ","),
+            -- Teams no longer pick classes; an old pick is cleared.
+            classes = team.classes and "all" or nil,
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
             srMax = srValue,
         }
@@ -619,8 +580,10 @@ local function settingsDialog(team)
         else
             data.drole = drole
         end
-        if (own.rule or "guild") ~= ruleValue or (own.plusOne or "guild") ~= plusValue then
-            Ledger:Add("loot.rule", { team = team.id, rule = ruleValue, plusOne = plusValue })
+        local rule = ruleValue == "msos1" and "msos" or ruleValue
+        local plus = ruleValue == "guild" and "guild" or (ruleValue == "msos1" and "on" or "off")
+        if (own.rule or "guild") ~= rule or (own.plusOne or "guild") ~= plus then
+            Ledger:Add("loot.rule", { team = team.id, rule = rule, plusOne = plus })
         end
         if isLeader then
             local n = strtrim(name:GetText() or "")
@@ -1267,12 +1230,7 @@ local function fillDetail(state)
         local m = ns.Roster:Get(key)
         local cls = m and m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]
         row.cells.class:SetText(cls or DASH)
-        -- A member whose class the team has not approved shows it in red.
-        if m and m.class and not approved(team)[m.class] then
-            row.cells.class:SetTextColor(1, 0.3, 0.3)
-        else
-            row.cells.class:SetTextColor(1, 1, 1)
-        end
+        row.cells.class:SetTextColor(1, 1, 1)
         local ilvl = m and m.ilvl
         row.cells.gear:SetText(ilvl and tostring(math.floor(ilvl)) or DASH)
         local low = ilvl and team.minGear and team.minGear > 0 and ilvl < team.minGear
