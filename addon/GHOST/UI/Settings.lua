@@ -716,6 +716,9 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions · Actions", "DKP · points and bids",
+        "Confirm attendance", "Soft reserve for nights and pickup runs", "Discord user id on the Profile" },
+        fixed = { "Window failing to open", "Bank page on Forever", "Chat and invite calls on Forever" } },
     { v = "0.1.0-alpha.6", added = { "Version check with guildmates", "Mark away and New event forms",
         "Settings categories", "Overview page", "Loot history and the Loot page", "Roll window",
         "Team loot, classes and buffs", "Crafting page and craft requests", "Bank page and bank requests" },
