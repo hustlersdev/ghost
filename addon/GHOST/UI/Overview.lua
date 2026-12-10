@@ -222,9 +222,15 @@ local function activityRows()
             local name = (ev and ev.name) or (team and (team.name .. " raid night")) or "Raid night"
             local count = 0
             for _ in pairs(run.seen or {}) do count = count + 1 end
+            -- Kills read against the raid's boss list when GHOST knows the raid, and as a bare count otherwise.
+            local killed = 0
+            for _ in pairs(run.kills or {}) do killed = killed + 1 end
+            local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
+            local bosses = killed == 0 and "" or raid and (" · " .. killed .. " of " .. #raid.bosses .. " bosses")
+                or (" · " .. killed .. (killed == 1 and " boss" or " bosses"))
             items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
                 what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
-                    (count > 0 and (" · " .. count .. " present") or " · held") }
+                    (count > 0 and (" · " .. count .. " present") or " · held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
         end
     end

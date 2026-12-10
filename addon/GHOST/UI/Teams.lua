@@ -257,15 +257,10 @@ local function newTeamDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- Forever's raids, which follow their own path rather than Classic's (live 9 December 2026, all weekly resets):
--- name, players and the short name the calendar's cells use. A night's raid is typed, and the arrow beside it
--- offers these, then any other raid the guild's teams use or this character has entered, so a raid Blizzard adds
--- later works before GHOST lists it.
-UI.RAIDS = {
-    { name = "Barrow Deeps", size = 10, short = "Barrow" },
-    { name = "Hyjal Summit", size = 20, short = "Hyjal" },
-    { name = "Onyxia's Lair", size = 40, short = "Ony" },
-}
+-- Forever's raids come from Data/Raids.lua. A night's raid is typed, and the arrow beside it offers these, then
+-- any other raid the guild's teams use or this character has entered, so a raid Blizzard adds later works before
+-- GHOST lists it.
+UI.RAIDS = ns.RAIDS
 
 function UI.KnownRaids()
     local seen, out = {}, {}

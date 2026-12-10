@@ -23,6 +23,7 @@ Data\Self.lua
 Data\Roster.lua
 Data\Ledger.lua
 Data\Bridge.lua
+Data\Raids.lua
 Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua
