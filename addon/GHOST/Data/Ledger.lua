@@ -923,9 +923,17 @@ end
 
 -- A member picks their own main and off spec roles, and an officer can set anyone's. Off spec "none" clears it.
 -- Who set a role is kept, so the tooltip can say when an officer chose it.
+-- A team's leader and officers set the roles of the team's members from the team's page. Parker, 2026-12-10.
+local function leadsTeamOf(state, a, m)
+    for id, team in pairs(state.teams) do
+        if team.members[m] and runsTeam(state, id, a) then return true end
+    end
+    return false
+end
+
 APPLY["role.set"] = function(state, e, isOfficer)
     local d = e.d
-    if d.m ~= e.a and not isOfficer(e.a) then return false end
+    if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     local main = d.main and ROLES[d.main] and d.main or nil
     local off = d.off and (ROLES[d.off] or d.off == "none") and d.off or nil
     if not main and not off then return false end

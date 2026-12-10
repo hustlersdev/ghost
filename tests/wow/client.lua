@@ -568,11 +568,22 @@ function Client:MakeEnv()
     -- A context menu records what it would list, so a spec can check a menu was built without drawing it.
     env.MenuUtil = {
         CreateContextMenu = function(owner, generator)
-            local root = { items = {} }
+            local new
             local function item(kind)
-                return function(self, text) self.items[#self.items + 1] = { kind = kind, text = text } end
+                return function(self, text)
+                    local entry = new(kind, text)
+                    self.items[#self.items + 1] = entry
+                    return entry
+                end
             end
-            root.CreateTitle, root.CreateButton, root.CreateRadio = item("title"), item("button"), item("radio")
+            -- Every line can hold lines of its own, as the game's side menus do.
+            new = function(kind, text)
+                local e = { kind = kind, text = text, items = {} }
+                e.CreateTitle, e.CreateButton, e.CreateRadio = item("title"), item("button"), item("radio")
+                e.CreateCheckbox = item("checkbox")
+                return e
+            end
+            local root = new("root")
             generator(owner, root)
             client.lastMenu = root.items
         end,

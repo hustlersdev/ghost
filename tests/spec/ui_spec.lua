@@ -185,6 +185,16 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens a side menu for a line that carries one", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        c.ns.UI:Menu(nil, { { "Bob", nil, title = true },
+            { "Status", sub = { { "Active", function() end, checked = true }, { "Reserve", function() end } } } })
+        local status = c.lastMenu[2]
+        assert.are.equal("Status", status.text)
+        assert.are.equal(2, #status.items)
+        assert.are.equal("radio", status.items[1].kind)
+    end)
+
     it("lists gear with item tooltips and an enchant marker, and professions with their icons", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

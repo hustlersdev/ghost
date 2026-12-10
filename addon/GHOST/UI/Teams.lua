@@ -901,12 +901,24 @@ local function memberRow(i)
     row:SetScript("OnClick", function(self)
         local team = Ledger:State().teams[selectedTeam]
         if not team or not Ledger:RunsTeam(team.id) then return end
+        -- Status and Role open side menus of their own, so the menu stays short. Parker, 2026-12-10.
         local key, items = self.key, { { UI.MemberName(self.key), nil, title = true } }
+        local status = {}
         for _, s in ipairs({ "active", "reserve", "bench" }) do
-            items[#items + 1] = { STANDING[s], function()
+            status[#status + 1] = { STANDING[s], function()
                 add("team.member", { id = team.id, m = key, op = "status", status = s })
             end, checked = team.members[key] == s }
         end
+        items[#items + 1] = { "Status", sub = status }
+        local m = ns.Roster and ns.Roster:Get(key)
+        local main = UI.MainRole(key)
+        local roles = {}
+        for _, role in ipairs(UI.CLASS_ROLES[m and m.class or ""] or UI.ALL_ROLES) do
+            roles[#roles + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
+                add("role.set", { m = key, main = role })
+            end, checked = main == role }
+        end
+        items[#items + 1] = { "Role", sub = roles }
         if team.leader == me() and key ~= me() then
             local promoted = team.officers[key]
             items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()

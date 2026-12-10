@@ -122,16 +122,19 @@ function UI:Text(parent, template, text)
     return fs
 end
 
--- Menu opens a list of choices beside owner. Each item is { text, fn } or { text, fn, checked = true }. The
--- retail menu system is used when the client has it, and the older drop-down menu otherwise.
+-- Menu opens a list of choices beside owner. Each item is { text, fn } or { text, fn, checked = true }, or
+-- { text, sub = { items } } for a line that opens a side menu of its own. The retail menu system is used when the
+-- client has it, and the older drop-down menu otherwise.
 local legacyMenu
 function UI:Menu(owner, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
-        MenuUtil.CreateContextMenu(owner, function(_, root)
-            for _, item in ipairs(items) do
+        local function build(root, list)
+            for _, item in ipairs(list) do
                 local desc
                 if item.title then
                     desc = root:CreateTitle(item[1])
+                elseif item.sub then
+                    build(root:CreateButton(item[1]), item.sub)
                 elseif item.toggle ~= nil then
                     -- A toggle is a tick box that stays open, for switching several things in one visit.
                     desc = root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
@@ -145,19 +148,24 @@ function UI:Menu(owner, items)
                     desc:AddInitializer(function(button) UI:ApplyFonts(button) end)
                 end
             end
-        end)
+        end
+        MenuUtil.CreateContextMenu(owner, function(_, root) build(root, items) end)
         return
     end
     if not UIDropDownMenu_Initialize then return end
     if not legacyMenu then
         legacyMenu = CreateFrame("Frame", "GHOSTMenu", UIParent, "UIDropDownMenuTemplate")
     end
-    UIDropDownMenu_Initialize(legacyMenu, function()
-        for _, item in ipairs(items) do
+    UIDropDownMenu_Initialize(legacyMenu, function(_, level, menuList)
+        for _, item in ipairs(level and level > 1 and menuList or items) do
             local info = UIDropDownMenu_CreateInfo()
             info.text = item[1]
             info.isTitle = item.title
             info.notCheckable = item.checked == nil and item.toggle == nil
+            if item.sub then
+                info.hasArrow = true
+                info.menuList = item.sub
+            end
             info.checked = item.checked
             if item.toggle ~= nil then
                 info.checked = item.toggle()
