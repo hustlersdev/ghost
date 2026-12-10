@@ -41,7 +41,7 @@ end
 local COLUMNS = {
     { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
     { key = "class", label = "Class",       tip = "Character class",        width = 62 },
-    { key = "role",  label = "Main role",   tip = "Tank, healer or damage", width = 78 },
+    { key = "role",  label = "Main role",   tip = "Tank, healer, melee or ranged", width = 78 },
     { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 70 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
     { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
@@ -182,7 +182,7 @@ end
 local function rolePicker(owner, m, field)
     local roles = UI.RoleOf(m.key) or {}
     local items = { { field == "main" and "Main role" or "Off spec", nil, title = true } }
-    for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or { "tank", "healer", "damage" }) do
+    for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or UI.ALL_ROLES) do
         if field == "main" or role ~= roles.main then
             items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
                 ns.Ledger:Add("role.set", { m = m.key, [field] = role })

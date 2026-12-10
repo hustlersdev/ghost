@@ -37,7 +37,18 @@ Ledger.MAX_AWAY_DAYS = 92
 
 local ANSWERS = { going = true, late = true, absent = true, notgoing = true, clear = true }
 local STANDINGS = { active = true, reserve = true, bench = true }
-local ROLES = { tank = true, healer = true, damage = true }
+-- Damage is split into melee and ranged. "damage" is kept for roles set before the split, and reads as melee or
+-- ranged by class where the class has only one way to deal damage (Ledger._role).
+local ROLES = { tank = true, healer = true, melee = true, ranged = true, damage = true }
+local DPS_KIND = { WARRIOR = "melee", ROGUE = "melee", PALADIN = "melee", HUNTER = "ranged", MAGE = "ranged",
+    WARLOCK = "ranged", PRIEST = "ranged" }
+
+-- Role gives a role as tank, healer, melee or ranged, with an old "damage" read by class; a druid's or shaman's
+-- old "damage" stays "damage" until they pick.
+function Ledger._role(role, class)
+    if role == "damage" then return DPS_KIND[class or ""] or "damage" end
+    return role
+end
 local MARKS = { present = true, late = true, absent = true, bench = true }
 
 local function isSecret(value)
@@ -164,7 +175,8 @@ local FIELDS = {
         leader = { "key", req = true } },
     ["team.set"] = { id = { str, 24, req = true }, name = { str, 32 }, size = { int, 5, 40 }, nights = { "nights" },
         note = { str, 200 }, banner = { str, 16 }, tanks = { int, 0, 10 }, healers = { int, 0, 15 },
-        damage = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
+        damage = { int, 0, 40 }, melee = { int, 0, 40 },
+        ranged = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
         logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 } },
     ["reserve"] = { ev = { str, 64, req = true }, items = { str, 40 } },
     ["team.delete"] = { id = { str, 24, req = true } },
@@ -372,8 +384,8 @@ APPLY["team.set"] = function(state, e)
     if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
     -- The name and the size belong to the leader alone.
     if (d.name or d.size) and team.leader ~= e.a then return false end
-    for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "minGear",
-        "classes", "buffs", "logOpen", "srMax", "drole" }) do
+    for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "melee",
+        "ranged", "minGear", "classes", "buffs", "logOpen", "srMax", "drole" }) do
         if d[field] ~= nil then team[field] = d[field] end
     end
     -- "all" approves every class, which is also where a team starts.

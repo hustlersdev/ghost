@@ -167,8 +167,10 @@ function Bridge._view(state, now, itemName)
                 for key in pairs(team.members) do keys[key] = true end
             end
             for key in pairs(state.answers[ev.id] or {}) do keys[key] = true end
+            -- Damage is melee and ranged; "damage" stays in the export as their sum for the companion.
             local roles = { tank = { 0, team and team.tanks or 0 }, healer = { 0, team and team.healers or 0 },
-                damage = { 0, team and team.damage or 0 } }
+                melee = { 0, team and team.melee or 0 }, ranged = { 0, team and team.ranged or 0 },
+                damage = { 0, team and ((team.damage or 0) + (team.melee or 0) + (team.ranged or 0)) or 0 } }
             for key in pairs(keys) do
                 local ans, own = L._answerFor(state, ev, key)
                 if ans == "late" then
@@ -180,8 +182,14 @@ function Bridge._view(state, now, itemName)
                 elseif not ans then
                     by.unanswered[#by.unanswered + 1] = key
                 end
-                local role = state.roles[key] and state.roles[key].main
-                if (ans == "going" or ans == "late") and roles[role] then roles[role][1] = roles[role][1] + 1 end
+                local m = ns.Roster and ns.Roster:Get(key)
+                local role = state.roles[key] and L._role(state.roles[key].main, m and m.class)
+                if (ans == "going" or ans == "late") and roles[role] then
+                    roles[role][1] = roles[role][1] + 1
+                    if role ~= "tank" and role ~= "healer" and role ~= "damage" then
+                        roles.damage[1] = roles.damage[1] + 1
+                    end
+                end
             end
             for _, k in ipairs({ "going", "absent", "reserve", "bench", "unanswered" }) do table.sort(by[k]) end
             table.sort(by.late, function(x, y) return x[1] < y[1] end)
@@ -196,7 +204,8 @@ function Bridge._view(state, now, itemName)
                 start = ev.at, minutes = minutes, size = team and team.size or ev.cap, locked = now >= ev.at,
                 going = by.going, late = by.late, absent = by.absent, reserve = by.reserve, bench = by.bench,
                 fill = sorted(fill), unanswered = by.unanswered,
-                roles = { tank = roles.tank, healer = roles.healer, damage = roles.damage },
+                roles = { tank = roles.tank, healer = roles.healer, melee = roles.melee, ranged = roles.ranged,
+                    damage = roles.damage },
             }
         end
         if over and run and run.done and ev.at >= (today - Bridge.VIEW_DONE) * L.DAY then

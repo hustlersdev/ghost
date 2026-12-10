@@ -808,17 +808,19 @@ local function fillEvent(ev)
     -- targets, with a role short of its target in red, then how many are late or unseen.
     local team = ev.team and Ledger:State().teams[ev.team]
     if runs and team then
-        local count = { tank = 0, healer = 0, damage = 0 }
+        local count = { tank = 0, healer = 0, melee = 0, ranged = 0, damage = 0 }
         local unknown = 0
         for _, ans in ipairs({ "going", "late" }) do
             for _, item in ipairs(groups[ans]) do
-                local role = (UI.RoleOf(item.key) or {}).main
+                local role = UI.MainRole(item.key)
                 if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
             end
         end
         local parts = {}
-        for _, x in ipairs({ { "tank", "tanks", "Tanks" }, { "healer", "healers", "Healers" },
-            { "damage", "damage", "DPS" } }) do
+        local shown = { "tank", "healer", "melee", "ranged" }
+        if count.damage > 0 then shown[#shown + 1] = "damage" end
+        for _, role in ipairs(shown) do
+            local x = { role, UI.ROLE_FIELD[role] }
             local want = team[x[2]] or 0
             local text = UI.RoleIcon(x[1], 12) .. " " .. count[x[1]] .. (want > 0 and ("/" .. want) or "")
             if want > 0 and count[x[1]] < want then text = UI.Bad() .. text .. "|r" end
@@ -1032,14 +1034,24 @@ local function cellLine(cell, i)
     line.text:SetPoint("LEFT", 11, 0)
     line.text:SetPoint("RIGHT")
     line.text:SetWordWrap(false)
+    -- Over an event the event lights up instead of the day; off it, over the rest of the cell, the day does.
+    local lit = line:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetPoint("TOPLEFT", -2, 0)
+    lit:SetPoint("BOTTOMRIGHT")
+    lit:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    lit:SetBlendMode("ADD")
     line:SetScript("OnEnter", function(self)
+        cell.hover:Hide()
         if not self.ev then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(eventTitle(self.ev))
         GameTooltip:AddLine(dayTitle(math.floor(self.ev.at / Ledger.DAY)) .. " · " .. clockOf(self.ev.at), 1, 1, 1)
         GameTooltip:Show()
     end)
-    line:SetScript("OnLeave", GameTooltip_Hide)
+    line:SetScript("OnLeave", function()
+        GameTooltip_Hide()
+        cell.hover:SetShown(cell:IsMouseOver())
+    end)
     line:SetScript("OnClick", function(self)
         view.picked = cell.days
         view.event = self.ev and self.ev.id or nil
@@ -1085,9 +1097,15 @@ local function buildCell(i)
         end
         t:SetColorTexture(e[3], e[3], e[3], e[5])
     end
-    local hover = cell:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(1, 1, 1, 0.05)
+    cell.hover = cell:CreateTexture(nil, "ARTWORK", nil, -1)
+    cell.hover:SetAllPoints()
+    cell.hover:SetColorTexture(1, 1, 1, 0.05)
+    cell.hover:Hide()
+    cell:SetScript("OnEnter", function(self) self.hover:Show() end)
+    cell:SetScript("OnLeave", function(self)
+        -- Moving onto one of its events also leaves the cell; the event's own handler decides then.
+        self.hover:Hide()
+    end)
     cell.mark = cell:CreateTexture(nil, "BORDER")
     cell.mark:SetAllPoints()
     cell.mark:SetColorTexture(1, 1, 1, 0.12)

@@ -506,10 +506,12 @@ local function settingsDialog(team)
 
     local reqPanel = UI:Panel(body, "Requirements", RIGHT)
     reqPanel:SetPoint("TOPLEFT", lootPanel, "BOTTOMLEFT", 0, -8)
-    local tanks, healers, damage = numberBox(team.tanks), numberBox(team.healers), numberBox(team.damage)
+    local tanks, healers = numberBox(team.tanks), numberBox(team.healers)
+    local melee, ranged = numberBox(team.melee), numberBox(team.ranged)
     reqPanel:AddRow("Tanks wanted", tanks)
     reqPanel:AddRow("Healers wanted", healers)
-    reqPanel:AddRow("DPS wanted", damage)
+    reqPanel:AddRow("Melee wanted", melee)
+    reqPanel:AddRow("Ranged wanted", ranged)
     local gear = UI:EditBox(nil, nil, 50, true)
     gear:SetMaxLetters(3)
     gear:SetText(tostring(team.minGear or 0))
@@ -608,7 +610,8 @@ local function settingsDialog(team)
         local data = {
             id = team.id, nights = nights, note = clearable(note:GetText()), banner = bannerValue,
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
-            damage = tonumber(damage:GetText()) or 0, minGear = tonumber(gear:GetText()) or 0,
+            melee = tonumber(melee:GetText()) or 0, ranged = tonumber(ranged:GetText()) or 0, damage = 0,
+            minGear = tonumber(gear:GetText()) or 0,
             classes = #chosen == #tokens and "all" or table.concat(chosen, ","),
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
             srMax = srValue,
@@ -1174,17 +1177,20 @@ local function fillDetail(state)
     end
 
     -- Requirements read the Active members by main role against the team's targets, red where short.
-    local have = { tank = 0, healer = 0, damage = 0 }
+    -- Damage is melee and ranged. A member whose old role still reads plain DPS shows on a DPS line of its own.
+    local have = { tank = 0, healer = 0, melee = 0, ranged = 0, damage = 0 }
     for _, key in ipairs(keys) do
-        local role = team.members[key] == "active" and UI.RoleOf(key)
-        if role and role.main and have[role.main] then have[role.main] = have[role.main] + 1 end
+        local role = team.members[key] == "active" and UI.MainRole(key)
+        if role and have[role] then have[role] = have[role] + 1 end
     end
     local req = {}
-    for _, r in ipairs({ { "tank", "Tanks", team.tanks }, { "healer", "Healers", team.healers },
-        { "damage", "DPS", team.damage } }) do
+    local shown = { "tank", "healer", "melee", "ranged" }
+    if have.damage > 0 or (team.damage or 0) > 0 then shown[#shown + 1] = "damage" end
+    for _, role in ipairs(shown) do
+        local r = { role, UI.ROLE_PLURAL[role], team[UI.ROLE_FIELD[role]] }
         local want = r[3] or 0
         local short = want > 0 and have[r[1]] < want
-        local field = r[1] == "tank" and "tanks" or (r[1] == "healer" and "healers" or "damage")
+        local field = UI.ROLE_FIELD[role]
         local item = { UI.RoleIcon(r[1], 14) .. " " .. r[2], have[r[1]] .. (want > 0 and (" of " .. want) or ""),
             color = short and { 1, 0.3, 0.3 } or nil }
         -- The team's leadership sets each target by clicking its line.

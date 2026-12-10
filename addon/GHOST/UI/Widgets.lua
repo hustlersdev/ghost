@@ -584,19 +584,37 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- The roles each class can fill, main role first among them as the usual pick.
+-- Damage is split into melee and ranged everywhere; "damage" is only an old role a member has yet to re-pick.
 UI.CLASS_ROLES = {
-    WARRIOR = { "tank", "damage" }, PALADIN = { "healer", "tank", "damage" }, DRUID = { "healer", "tank", "damage" },
-    PRIEST = { "healer", "damage" }, SHAMAN = { "healer", "damage" }, HUNTER = { "damage" }, ROGUE = { "damage" },
-    MAGE = { "damage" }, WARLOCK = { "damage" },
+    WARRIOR = { "tank", "melee" }, PALADIN = { "healer", "tank", "melee" },
+    DRUID = { "healer", "tank", "melee", "ranged" }, PRIEST = { "healer", "ranged" },
+    SHAMAN = { "healer", "melee", "ranged" }, HUNTER = { "ranged" }, ROGUE = { "melee" }, MAGE = { "ranged" },
+    WARLOCK = { "ranged" },
 }
-UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", damage = "Damage" }
+UI.ALL_ROLES = { "tank", "healer", "melee", "ranged" }
+UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", melee = "Melee", ranged = "Ranged", damage = "DPS" }
+UI.ROLE_PLURAL = { tank = "Tanks", healer = "Healers", melee = "Melee", ranged = "Ranged", damage = "DPS" }
+-- The team field each role's target is kept in.
+UI.ROLE_FIELD = { tank = "tanks", healer = "healers", melee = "melee", ranged = "ranged", damage = "damage" }
 local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
+-- Melee and ranged take a weapon icon, since the group finder has one damage mark for both.
+local ROLE_ICON = { melee = "Interface\\Icons\\INV_Sword_04", ranged = "Interface\\Icons\\INV_Weapon_Bow_07" }
+
+-- MainRole gives a member's main role as tank, healer, melee or ranged, an old "damage" read by class.
+function UI.MainRole(key)
+    local roles = UI.RoleOf(key)
+    local m = ns.Roster and ns.Roster:Get(key)
+    return roles and roles.main and ns.Ledger._role(roles.main, m and m.class) or nil
+end
 
 -- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.
 function UI.RoleIcon(role, size)
     if not role then return "" end
     size = size or 14
-    if GetTexCoordsForRole then
+    if ROLE_ICON[role] then
+        return string.format("|T%s:%d:%d:0:0:64:64:5:59:5:59|t", ROLE_ICON[role], size, size)
+    end
+    if GetTexCoordsForRole and ROLE_ATLAS[role] then
         local l, r, t, b = GetTexCoordsForRole(ROLE_ATLAS[role])
         if l then
             return string.format("|TInterface\\LFGFrame\\UI-LFG-ICON-ROLES:%d:%d:0:0:256:256:%d:%d:%d:%d|t", size, size,

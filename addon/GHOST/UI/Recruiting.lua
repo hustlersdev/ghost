@@ -129,7 +129,7 @@ function UI.BuildRecruitEditor(parent)
             if n then n.count = math.max(1, math.min(40, tonumber(self:GetText()) or 1)) end
         end)
         r.role = UI:Dropdown(r, 100, function()
-            return { { "tank", "Tank" }, { "healer", "Healer" }, { "damage", "DPS" } }
+            return { { "tank", "Tank" }, { "healer", "Healer" }, { "melee", "Melee" }, { "ranged", "Ranged" } }
         end, function(v)
             local n = draft.needs[r.index]
             n.role = v
@@ -174,7 +174,7 @@ function UI.BuildRecruitEditor(parent)
     end
     local add = UI:Button(f, "Add need", 90, function()
         if #draft.needs < 8 then
-            draft.needs[#draft.needs + 1] = { count = 1, role = "damage", class = "any", spec = "any" }
+            draft.needs[#draft.needs + 1] = { count = 1, role = "melee", class = "any", spec = "any" }
             f:Fill()
         end
     end)

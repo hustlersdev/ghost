@@ -36,6 +36,14 @@ describe("Ledger", function()
         assert.are.same({ ["Ann-Realm"] = id }, s.discIds)
     end)
 
+    it("splits damage into melee and ranged, reading an old damage role by class", function()
+        assert.equal("melee", L._role("damage", "WARRIOR"))
+        assert.equal("ranged", L._role("damage", "MAGE"))
+        assert.equal("damage", L._role("damage", "DRUID"))
+        assert.equal("ranged", L._role("ranged", "SHAMAN"))
+        assert.equal("tank", L._role("tank", "WARRIOR"))
+    end)
+
     it("keeps a Discord invite link from officers only, and only a Discord one", function()
         local s = L._replay({
             entry("Off-Realm", 1, "invite.set", { url = "https://discord.gg/AbC-12" }),
