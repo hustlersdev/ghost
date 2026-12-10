@@ -198,7 +198,14 @@ local function activityRows()
     local L = Ledger()
     local since = L:Now() - ACTIVITY_DAYS * L.DAY
     local items = {}
-    if ns.Roster then
+    -- Joins and leaves come from the game's guild event log, which has them even when nobody with GHOST was
+    -- online, and from what roster scans noticed while that log has never been read.
+    local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
+    for _, e in ipairs(logged or {}) do
+        items[#items + 1] = { at = e.at, kind = "Members", key = e.key, what = UI.MemberName(e.key) .. ", "
+            .. e.kind .. (e.by and (" by " .. UI.MemberName(e.by)) or "") }
+    end
+    if ns.Roster and not logged then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
                 items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. ", left",

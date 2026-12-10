@@ -658,6 +658,26 @@ function Client:MakeEnv()
         local days = math.floor(s / 86400); s = s - days * 86400
         return years, months, days, math.floor(s / 3600)
     end
+    -- The guild event log: a test puts { type, player1, player2, rank, years, months, days, hours } entries in the
+    -- world's guild.events, newest first, and a query answers with GUILD_EVENT_LOG_UPDATE.
+    local function guildEvents()
+        if not client.guild then return {} end
+        local g = world:Guild(client.guild)
+        g.events = g.events or {}
+        return g.events
+    end
+    env.QueryGuildEventLog = function()
+        if client.guild then
+            client.eventLogQueries = (client.eventLogQueries or 0) + 1
+            newTimer(client, 0.2, function() client:Fire("GUILD_EVENT_LOG_UPDATE") end)
+        end
+    end
+    env.GetNumGuildEvents = function() return #guildEvents() end
+    env.GetGuildEventInfo = function(index)
+        local e = guildEvents()[index]
+        if not e then return nil end
+        return e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]
+    end
     local function requestRoster()
         if client.guild then
             client.rosterRequests = (client.rosterRequests or 0) + 1
