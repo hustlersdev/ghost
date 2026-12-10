@@ -1718,13 +1718,8 @@ local function build(container)
     detail.members = CreateFrame("Frame", nil, scroll)
     detail.members:SetSize(MEMBERS_WIDTH - 22, 1)
     scroll:SetScrollChild(detail.members)
-<<<<<<< ours
-    scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
-=======
-    UI.AutoBar(scroll)
     -- Hooked, not set, so the scroll bar's own size hook stays; the rows take the scroll's width.
     scroll:HookScript("OnSizeChanged", function(_, w) if w and w > 0 then detail.members:SetWidth(w) end end)
->>>>>>> theirs
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
     detail.lower = CreateFrame("Frame", nil, detail)
