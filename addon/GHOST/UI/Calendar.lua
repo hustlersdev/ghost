@@ -331,23 +331,23 @@ local function reasonDialog(ev, ans, member)
         arrive:SetValue(pick)
         form:AddRow("Arriving", arrive)
     else
-        local nights = teamNightsFrom(ev, 8)
+        -- Out through is picked from a small month where only the team's nights can be chosen.
+        local nights = teamNightsFrom(ev, 26)
+        local index, first = {}, math.floor(ev.at / Ledger.DAY)
+        for i, x in ipairs(nights) do index[math.floor(x.at / Ledger.DAY)] = { i, x.at } end
         pick = ev.at
-        local through = UI:Dropdown(nil, 220, function()
-            local out = {}
-            for i, x in ipairs(nights) do
-                local d = math.floor(x.at / Ledger.DAY)
-                local _, m, day = Ledger._civil(d)
-                local label = UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. day .. " " .. UI.MONTHS[m]:sub(1, 3)
-                out[#out + 1] = { x.at, i == 1 and "This night only" or (label .. ", " .. i .. " nights") }
-            end
-            return out
-        end, function(v) pick = v end)
-        through:SetValue(pick)
-        form:AddRow("Out through", through, "Covers every night of the team up to the one picked")
+        local through = UI:DatePicker(nil, 220, function(d)
+            local n = index[d] and index[d][1] or 1
+            return n == 1 and "This night only" or (dayTitle(d) .. ", " .. n .. " nights")
+        end, function(d) pick = index[d] and index[d][2] or ev.at end)
+        through:SetRange(first, nights[#nights] and math.floor(nights[#nights].at / Ledger.DAY) or first)
+        through:SetAllowed(function(d) return index[d] ~= nil end)
+        through.mondayFirst = mondayFirst
+        through:SetValue(first)
+        form:AddRow("Out through", through, "Every night of the team up to the one picked")
     end
 
-    dlg:SetHeight(34 + form:GetHeight() + 56)
+    dlg:SetHeight(34 + form:GetHeight() + 70)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")

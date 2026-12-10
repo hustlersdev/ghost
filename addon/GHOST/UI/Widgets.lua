@@ -475,7 +475,7 @@ local function datePopup()
             local d = first - back + i - 1
             local _, m, dd = L._civil(d)
             local inMonth = m == self.month
-            local ok = inMonth and (not lo or d >= lo) and (not hi or d <= hi)
+            local ok = inMonth and (not lo or d >= lo) and (not hi or d <= hi) and (not owner.allow or owner.allow(d))
             c.day = ok and d or nil
             c:SetShown(inMonth)
             c:SetEnabled(ok)
@@ -498,6 +498,10 @@ function UI:DatePicker(parent, width, label, onPick)
     end
     function d:SetRange(lo, hi)
         self.minDay, self.maxDay = lo, hi
+    end
+    -- SetAllowed limits the days that can be picked inside the range, such as a team's raid nights.
+    function d:SetAllowed(fn)
+        self.allow = fn
     end
     d:SetScript("OnClick", function(self)
         local p = datePopup()
