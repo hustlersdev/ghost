@@ -10,21 +10,42 @@ ns.RAID_LOOT = {
     ["Barrow Deeps"] = {
         ["Chillhowl"] = {
             { 279493, "Chillhowl's Dominion" }, { 278555, "Deepscar Knucklebreaker" },
+            { 278666, "Crystalstring Hornbow" }, { 18204, "Eskhandar's Pelt" }, { 278607, "Auroral Epaulets" },
             { 278611, "Legguards of Bitter Cold" },
+            { 278615, "Crown of the Hollow Queen" }, { 278616, "Winterhide Cinch" }, { 278656, "Snowrunners" },
             { 278657, "Deepwell Armguards" } },
         ["Khalith the Dreadspinner"] = {
-            { 278664, "Gallowsbough" }, { 278934, "Dreadspun Legwraps" }, { 278936, "Mask of the Dreadmother" },
-            { 278938, "Venomclasp Gauntlets" }, { 278939, "The Hanging Thread" }, { 278942, "Gravesilk Mantle" },
+            { 278664, "Gallowsbough" }, { 278939, "The Hanging Thread" }, { 278659, "Webwoven Sash" },
+            { 278660, "Twin Fang Mantle" }, { 278934, "Dreadspun Legwraps" }, { 278935, "Scarletfang Vest" },
+            { 278936, "Mask of the Dreadmother" }, { 278938, "Venomclasp Gauntlets" }, { 278942, "Gravesilk Mantle" },
             { 279496, "Broodweaver's Sabatons" } },
         ["Amethrax"] = {
-            { 278914, "Crystalheart Skullcap" }, { 278918, "Gemcutter's Grips" }, { 278920, "Talusguard Legplates" },
-            { 278921, "Ring of Violet Diamonds" } },
+            { 278614, "Strataspike" }, { 278658, "Crystalline Rampart" }, { 278662, "Garb of Endless Gleam" },
+            { 278663, "Cabochon-Stitched Leggings" }, { 278914, "Crystalheart Skullcap" },
+            { 278918, "Gemcutter's Grips" }, { 278919, "Pulsewalker Boots" }, { 278920, "Talusguard Legplates" },
+            { 278921, "Ring of Violet Diamonds" }, { 279494, "Vambraces of Echoing Stone" } },
         ["Elder Tangleclaw"] = {
-            { 278668, "The Tangleclaw" }, { 279497, "Warbelt of the Wildlord" }, { 278669, "Blackmaw Chopper" },
-            { 278958, "Greatbear Legguards" }, { 278960, "Crown of the Blackmaw" },
-            { 278962, "Omenfur Pelt" }, { 278963, "Totem of Elders" } },
-        ["Well of Sorrow"] = { { 278932, "Undertow Legplates" } },
-        ["Trash"] = { { 278992, "Barrow Bastion" } },
+            { 278668, "The Tangleclaw" }, { 278669, "Blackmaw Chopper" }, { 278963, "Totem of Elders" },
+            { 278962, "Omenfur Pelt" }, { 278947, "Hands of the Ancestors" }, { 278958, "Greatbear Legguards" },
+            { 278959, "Skyhowl Spaulder" }, { 278960, "Crown of the Blackmaw" }, { 278961, "Earthshaker Sabatons" },
+            { 279497, "Warbelt of the Wildlord" } },
+        ["Well of Sorrow"] = {
+            { 278661, "Hexcalibur" }, { 278927, "Purified Loop" }, { 278928, "Manaflow Bracers" },
+            { 278929, "Moonmist Mask" }, { 278930, "Stillwater Striders" },
+            { 278931, "Breastplate of the Drowned Moon" }, { 278932, "Undertow Legplates" },
+            { 278933, "Riptide Pendant" } },
+        -- Ravus and Darlissa, Del'lynar Songwood and Sonya Darkhallow have no drops found yet.
+        ["Trash"] = {
+            { 278992, "Barrow Bastion" }, { 279511, "Rootsilk Cuffs" }, { 279512, "Ring of Feral Hunger" },
+            { 278991, "Ancient Verdict" }, -- from the Enslaved Felhunter
+            { 279295, "Formula: Torch of Light" }, { 279298, "Formula: Totem of Urgency" },
+            { 279301, "Pattern: Elderwild Waistcord" }, { 279303, "Pattern: Elderwild Pants" },
+            { 279304, "Pattern: Eternity Pauldrons" }, { 279305, "Pattern: Tranquil Wristguards" },
+            { 279316, "Pattern: Mana-infused Cord" }, { 279319, "Pattern: Cloak of Earth and Sky" },
+            { 279309, "Plans: Forest Defender's Axe" }, { 279310, "Plans: Greenhammer" },
+            { 279311, "Plans: Evergreen Shield" }, { 279313, "Plans: Heavy Thorium Gauntlets" },
+            { 279314, "Plans: Azerothium Legplates" }, { 279321, "Schematic: SAF-T Ultra Precision Scope" },
+            { 279322, "Schematic: Hyper Deluxe Sniper Rifle Mk XVII" } },
     },
     ["Hyjal Summit"] = {
         ["Bandalar"] = {
@@ -36,17 +57,30 @@ ns.RAID_LOOT = {
             { 278519, "Votive Ring" }, { 278215, "Drape of the Black Thorn" }, { 278513, "Belt of Fallen Kingdoms" },
             { 278214, "Rootbreaker Boots" }, { 278213, "Stormroot Bindings" } },
         ["Ancient of Decay"] = {
-            { 278251, "Blightbark Hauberk" }, { 279485, "Gloves of Unbound Thought" },
-            { 278217, "Wyr'raendor, the Rotcleaver" },
-            -- Wowhead lists this one as sold by a vendor in Stranglethorn, so it may not be a boss drop.
+            { 278217, "Wyr'raendor, the Rotcleaver" }, { 278216, "Bulwark of Lost Seasons" },
+            { 278271, "Seed of Unreason" }, { 278236, "Robe of Withered Boughs" },
+            { 278237, "Mask of Festering Madness" }, { 278238, "Thornrot Treads" }, { 278239, "Grips of Fading Life" },
+            { 278240, "Rootbound Girdle" }, { 278247, "Hood of Twisted Renewal" },
+            { 278248, "Leggings of Forgotten Duty" }, { 278250, "Sporebloom Bracers" },
+            { 278251, "Blightbark Hauberk" }, { 278253, "Fallen Grove Sabatons" }, { 278270, "Decayer's Drape" },
+            { 278511, "Kaldorei Resistance Leggings" }, { 279484, "Shawl of the Seventh Vision" },
+            { 279485, "Gloves of Unbound Thought" }, { 279486, "Dynastic Breastplate" },
+            -- Wowhead also lists this one as sold by a vendor in Stranglethorn, so it may not be a boss drop.
             { 272403, "Valiant's Waistguard", "?" } },
-        ["Time-Lost Battalion"] = {
-            { 278264, "Vaelorian's Clutches" }, { 278266, "Legionstriders" }, { 278267, "Legguards of the Last Stand" },
-            { 278269, "Basaltus' Seal" }, { 278526, "Pauldrons of Zin-Azshari" },
-            { 278520, "Moonscribe Trousers" } },
+        ["Time-Lost Battalion"] = { -- the drops come from Vaelorian
+            { 278218, "Rumination" }, { 278260, "Wraithfang Knives" }, { 278269, "Basaltus' Seal" },
+            { 278264, "Vaelorian's Clutches" }, { 278256, "Belt of Endless Marches" },
+            { 278257, "Spiritbound Wristguards" }, { 278259, "Phantom Commander Cloak" },
+            { 278266, "Legionstriders" }, { 278267, "Legguards of the Last Stand" },
+            { 278526, "Pauldrons of Zin-Azshari" }, { 278520, "Moonscribe Trousers" }, { 278539, "Astral Veil" },
+            { 279489, "Starcaller Cord" } },
         ["Sylvestris Dusksong"] = {
+            { 278219, "Featherstorm Longbow" }, { 278220, "Stormwraith's Talon" },
             { 278278, "Libram of the Wild Sky" }, { 278272, "Belt of Restorative Gales" },
-            { 278294, "Dusksong Dungarees" } },
+            { 278273, "Roostkeeper's Visage" }, { 278275, "Cuirass of the Broken Oath" },
+            { 278277, "Huntmaster's Gauntlets" }, { 278280, "Tempestwing Circlet" },
+            { 278294, "Dusksong Dungarees" }, { 278295, "Girdle of Soothing Winds" },
+            { 278296, "Aerieguard Breastplate" }, { 278546, "Shockseed Amulet" }, { 278547, "Nighthunt Signet" } },
         ["Old Gloomlurker"] = {
             { 278226, "Wand of Forgotten Wails" }, { 278227, "Dreadmire Hatchet" }, { 278413, "Mirewoven Mitts" },
             { 278414, "Miststalker Leggings" }, { 278416, "Belt of Faded Steps" }, { 278417, "Helm of the Murkwatch" },
@@ -66,30 +100,47 @@ ns.RAID_LOOT = {
             { 279491, "Stagspeaker Sash" }, { 280206, "Abysswalker Greathammer" }, { 279492, "Boots of Gentle Rain" },
             { 278545, "Dawnbloom Bracers" } },
         ["Kathris the Haunted"] = {
-            { 278449, "Tunic of the Restless" }, { 278450, "Phantomspeaker Mask" },
-            { 278463, "Shriekstep Slippers" }, { 279028, "Corrupted Pauldrons of the Warden" },
-            { 279029, "Corrupted Pauldrons of the Sentinel" }, { 279030, "Corrupted Pauldrons of the Harbinger" },
-            { 278445, "Vambraces of Bound Spirit" }, { 278453, "Whisperchain Amulet" } },
+            { 278229, "Soulrip Staff" }, { 278449, "Tunic of the Restless" }, { 278450, "Phantomspeaker Mask" },
+            { 278463, "Shriekstep Slippers" }, { 278474, "Legplates of Mourning" },
+            { 279028, "Corrupted Pauldrons of the Warden" }, { 279029, "Corrupted Pauldrons of the Sentinel" },
+            { 279030, "Corrupted Pauldrons of the Harbinger" }, { 278445, "Vambraces of Bound Spirit" },
+            { 278453, "Whisperchain Amulet" } },
         ["Elder Minderel"] = {
-            { 278312, "Frozen Shoulderpads" }, { 278480, "Foreststalker Treads" }, { 278542, "Dreamsap Wristguards" },
-            { 278313, "Cowl of Winter's Grace" }, { 278541, "Vest of Unshackled Beasts" },
-            { 278320, "Waistband of Ala'ro" } },
-        ["Anara Chillwind"] = { -- also Prism of Duality, trinket, id not yet known
-            { 278299, "Robe of Veiled Stars" }, { 278301, "Phasewalkers" }, { 278302, "Crown of the Crescent Hunt" },
+            { 278312, "Frozen Shoulderpads" }, { 278313, "Cowl of Winter's Grace" }, { 278317, "Shroud of Vitality" },
+            { 278318, "Headdress of Enduring Faith" }, { 278319, "Leggings of the White Summit" },
+            { 278320, "Waistband of Ala'ro" }, { 278480, "Foreststalker Treads" },
+            { 278541, "Vest of Unshackled Beasts" }, { 278542, "Dreamsap Wristguards" } },
+        ["Anara Chillwind"] = {
+            { 278221, "Eventide Blade" }, { 278304, "Prism of Duality" }, { 278299, "Robe of Veiled Stars" },
+            { 278300, "Astral Bindings" }, { 278301, "Phasewalkers" }, { 278302, "Crown of the Crescent Hunt" },
             { 278303, "Shattering Star Girdle" }, { 278305, "Wand of Pale Light" }, { 278306, "Moonstep Slippers" },
-            { 278309, "Starfall Leggings" }, { 278500, "Convergence Plate" }, { 278221, "Eventide Blade" } },
-        ["Tracker Stillwind"] = { -- also Yjn'raathma, Sword of the Still Wind, id not yet known
-            { 279040, "Corrupted Boots of the Warden" }, { 279041, "Corrupted Boots of the Sentinel" },
-            { 279042, "Corrupted Boots of the Harbinger" }, { 278451, "Crown of Vigilance" },
-            { 278389, "Wildweave Pants" } },
-        ["Council of Thorns"] = { { 278443, "Leggings of Ancient Council" }, { 278456, "Rootbinder's Boots" } },
-        ["Nythus the Dreadbound"] = { { 278464, "Gloves of Bitter Service" } },
+            { 278307, "Starshaper Vestments" }, { 278309, "Starfall Leggings" },
+            { 278310, "Gauntlets of Lunar Resolve" }, { 278311, "Ring of Last Light" },
+            { 278500, "Convergence Plate" }, { 278524, "Moon Guard Warhelm" } },
+        ["Tracker Stillwind"] = {
+            { 278224, "Yjn'raathma, Sword of the Still Wind" }, { 278390, "Godhunter Grips" },
+            { 278412, "Cloak of the Unerring" }, { 279040, "Corrupted Boots of the Warden" },
+            { 279041, "Corrupted Boots of the Sentinel" }, { 279042, "Corrupted Boots of the Harbinger" },
+            { 278451, "Crown of Vigilance" }, { 278389, "Wildweave Pants" } },
+        ["Council of Thorns"] = { -- Elder Sendariel and Lady Starsong
+            { 278443, "Leggings of Ancient Council" }, { 278456, "Rootbinder's Boots" },
+            { 279488, "Nightsaber Leggings" } },
+        ["Nythus the Dreambound"] = {
+            { 278405, "Despair's End" }, { 278475, "Gorget of Remorse" }, { 278394, "Drake Root Pauldrons" },
+            { 278429, "Dreambound Husk" }, { 278464, "Gloves of Bitter Service" }, { 278473, "Sky-Shorn Bracers" } },
         ["The Wild King"] = {
-            { 280213, "Darkened Apotheosis Signet" }, { 278477, "Sorlandris, Branch of a Thousand Shapes" } },
+            { 278477, "Sorlandris, Branch of a Thousand Shapes" }, { 280213, "Darkened Apotheosis Signet" },
+            { 279024, "Corrupted Chestguard of the Warden" }, { 279025, "Corrupted Chestguard of the Sentinel" },
+            { 279026, "Corrupted Chestguard of the Harbinger" } },
+        ["Trash"] = {
+            { 279513, "Dream's Divide" }, { 279514, "Springtide Sash" }, { 279515, "Howling Peak Helm" },
+            { 279516, "Overgrowth Leggings" }, { 279517, "Frost Giant Belt" }, { 279518, "Nordrassil's Ward" },
+            { 279519, "Gift of Cenarius" }, { 278254, "Footwraps of the Fallen Watch" },
+            { 279300, "Formula: Idol of the Ursine Twins" }, { 279302, "Pattern: Outlaw's Collar" },
+            { 279315, "Pattern: Robes of Fiery Devastation" }, { 279317, "Pattern: Rime-encrusted Boots" } },
     },
     ["Onyxia's Lair"] = {
-        -- Onyxia keeps some of her older drops under their old ids. Those marked "?" are ids found for Forever that
-        -- Wowhead's Forever database does not have yet.
+        -- Onyxia keeps some of her older drops under their old ids.
         ["Onyxia"] = {
             { 278548, "Sash of the Broodmother" }, { 278549, "Bracers of Royal Authority" },
             { 278550, "Regent's Veil" }, { 278551, "Matron's Call" }, { 278552, "Grips of Influence" },
@@ -97,9 +148,9 @@ ns.RAID_LOOT = {
             { 279032, "Corrupted Helm of the Sentinel" }, { 279033, "Corrupted Helm of the Harbinger" },
             { 228166, "Key to the Kingdom" }, { 228162, "Deceit" }, { 228165, "Dragonslayer's Javelin" },
             { 17067, "Ancient Cornerstone Grimoire" }, { 17078, "Sapphiron Drape" }, { 279047, "Black Court Bindings" },
-            { 17064, "Shard of the Scale", "?" }, { 17068, "Deathbringer", "?" },
-            { 17075, "Vis'kag the Bloodletter", "?" },
-            { 18205, "Eskhandar's Collar", "?" }, { 18813, "Ring of Binding", "?" } },
+            { 17064, "Shard of the Scale" }, { 17068, "Deathbringer" }, { 17075, "Vis'kag the Bloodletter" },
+            { 18205, "Eskhandar's Collar" }, { 18813, "Ring of Binding" }, { 18705, "Mature Black Dragon Sinew" },
+            { 18422, "Head of Onyxia" }, { 18423, "Head of Onyxia" } },
     },
 }
 
