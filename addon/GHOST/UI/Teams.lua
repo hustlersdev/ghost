@@ -1390,8 +1390,7 @@ local function fillDetail(state)
     local seen = detail.membersScroll:GetWidth() or 0
     if seen > 0 then detail.members:SetWidth(seen) end
     -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
-    local bar = detail.membersScroll.ScrollBar
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
+    detail.membersScroll:UpdateBar()
 
     -- Applications and the log sit under the members for the team's leadership only. The members table is as tall
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
@@ -1513,10 +1512,7 @@ local function fillDetail(state)
         for i = #state.log, 1, -1 do
             local line = state.log[i]
             if line.team == team.id and line.text then
-                local who = line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""
-                local _, m, d = Ledger._civil(math.floor(line.t / Ledger.DAY))
-                lines[#lines + 1] = "|cffaaaaaa" .. UI.MONTHS[m]:sub(1, 3) .. " " .. d .. "|r  " .. line.text .. who ..
-                    ", " .. UI.MemberName(line.a)
+                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. UI.LogSentence(line)
                 if #lines >= 12 then break end
             end
         end

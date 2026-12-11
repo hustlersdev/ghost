@@ -1109,7 +1109,9 @@ refresh = function()
     table.sort(list, compare)
     for i, m in ipairs(list) do m.rowIndex = i end
 
+    scrollBox.ghostCount = #list
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+    scrollBox.UpdateBar()
     page.online:SetText(online .. " online")
     emptyText:SetShown(#list == 0)
     emptyText:SetText(inactiveOnly and "No inactive members" or query ~= "" and "No matches" or "No members")
@@ -1210,6 +1212,7 @@ local function build(container, toolbar)
         fillRow(row, member)
     end)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
+    UI.ListBar(scrollBox, bar, ROW_HEIGHT)
 
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")

@@ -1142,6 +1142,7 @@ function UI.BuildSettings(container, toolbar)
     scroll = UI:Scroll(page, 2 * PANEL_WIDTH + GAP)
     scroll:SetPoint("TOPLEFT", left, "TOPRIGHT", 10, 0)
     scroll:SetPoint("BOTTOMRIGHT", -26, 4)
+    scroll:EdgeToEdge(26, 4, true)
     scroll:SetScript("OnSizeChanged", function()
         if built[selected] and built[selected]:IsShown() then layout(built[selected]) end
     end)

@@ -352,6 +352,58 @@ function UI.MemberName(key)
     return (m and m.name) or (key and key:gsub("%-.*$", "")) or "?"
 end
 
+-- ColoredName is a member's name in their class colour, or plain when GHOST does not know the class, as for
+-- someone who left before their copy was ever seen.
+function UI.ColoredName(key)
+    local name = UI.MemberName(key)
+    local m = key and ns.Roster and ns.Roster:Get(key)
+    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    if not c then return name end
+    return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
+end
+
+-- LogSentence writes one log line as a sentence: its author in class colour, then what they did, with each
+-- {field} filled from the entry ("Vegas linked Stabby as an alt of Ebonguard"). plain leaves the colours out.
+function UI.LogSentence(line, plain)
+    local name = plain and UI.MemberName or UI.ColoredName
+    local d = line.d or {}
+    local st = ns.Ledger and ns.Ledger:State()
+    local text = (line.text or ""):gsub("{(%w+)}", function(field)
+        if field == "team" then
+            local team = line.team and st and st.teams[line.team]
+            return team and team.name or "the team"
+        elseif field == "rule" then
+            return (UI.RULE_NAMES[d.rule] or (d.rule == "msos1" and "MS > OS +1") or "the guild's")
+                .. (d.plusOne == "on" and " +1" or "")
+        end
+        local v = d[field]
+        return v and name(v) or "?"
+    end)
+    return name(line.a) .. " " .. text
+end
+
+-- LineTip shows a row's whole text in a tooltip, for lines cut short by their column.
+function UI.LineTip(row, tip)
+    row.ghostTip = tip
+    if row.ghostTipHooked then return end
+    row.ghostTipHooked = true
+    row:HookScript("OnEnter", function(self)
+        if not self.ghostTip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText(self.ghostTip, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    row:HookScript("OnLeave", GameTooltip_Hide)
+end
+
+-- LogTime gives a log line's date and time in the guild's time zone, as "Dec 10, 8:47 PM".
+function UI.LogTime(at)
+    local L = ns.Ledger
+    local t = L.GuildTime and L:GuildTime(at) or at
+    local _, m, d = L._civil(math.floor(t / L.DAY))
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. ", " .. UI.Clock((t % L.DAY) / 60)
+end
+
 function UI.ClassColor(key)
     local m = key and ns.Roster and ns.Roster:Get(key)
     local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
@@ -877,22 +929,61 @@ end
 
 -- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
 -- template's arrows otherwise sit beside short lists as two empty boxes.
+-- AutoBar makes a scroll frame show its bar only while its content overflows (STYLE.md L13). The game's scroll
+-- template shows the bar again whenever the scroll range changes, so a bar hidden once does not stay hidden; AutoBar
+-- checks again on every range and size change. Every scroll frame in GHOST goes through it (guardrails
+-- scroll_bars).
+function UI.AutoBar(scroll)
+    scroll.scrollBarHideable = true
+    local function update(self)
+        local bar = self.ScrollBar
+        if type(bar) ~= "table" then return end
+        local child = self:GetScrollChild()
+        local over = child ~= nil and (child:GetHeight() or 0) > (self:GetHeight() or 0) + 0.5
+        bar:SetShown(over)
+        if not over then self:SetVerticalScroll(0) end
+        -- A list given bar room runs to its parent's right edge and steps in for the bar only while it shows.
+        if self.barRoom then self:SetPoint("BOTTOMRIGHT", over and -self.barRoom or 0, self.barRoomY or 0) end
+    end
+    scroll:HookScript("OnScrollRangeChanged", update)
+    scroll:HookScript("OnSizeChanged", update)
+    scroll.UpdateBar = update
+    update(scroll)
+    return scroll
+end
+
+-- ListBar does the same for a scroll box list and its bar, which the game's list code keeps shown by default.
+function UI.ListBar(box, bar, extent)
+    local function update()
+        local over
+        if box.HasScrollableExtent then over = box:HasScrollableExtent() end
+        if over == nil then over = (box.ghostCount or 0) * extent > (box:GetHeight() or 0) + 0.5 end
+        bar:SetShown(over and true or false)
+    end
+    box:HookScript("OnSizeChanged", update)
+    -- The list lays its rows out after a new data provider; its OnLayout callback says when.
+    if box.RegisterCallback then pcall(box.RegisterCallback, box, "OnLayout", update, bar) end
+    box.UpdateBar = update
+    return update
+end
+
 function UI:Scroll(parent, width)
     local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(width or 300, 1)
     scroll:SetScrollChild(content)
     scroll.content = content
+    -- EdgeToEdge makes a list run to its parent's right edge: the content follows the frame's width, and room for
+    -- the bar is kept only while it shows (STYLE.md L12). y is the bottom offset the caller anchored with.
+    function scroll:EdgeToEdge(room, y, keepWidth)
+        self.barRoom, self.barRoomY = room or 24, y or 0
+        if not keepWidth then self:HookScript("OnSizeChanged", function(f, w) f.content:SetWidth(w) end) end
+    end
     function scroll:Fit(height)
         content:SetHeight(math.max(1, height))
-        local bar = self.ScrollBar
-        if type(bar) == "table" then
-            local over = height > (self:GetHeight() or 0)
-            bar:SetShown(over)
-            if not over then self:SetVerticalScroll(0) end
-        end
+        self:UpdateBar()
     end
-    return scroll
+    return UI.AutoBar(scroll)
 end
 
 ------------------------------------------------------------------------------------------------------------

@@ -1551,6 +1551,7 @@ local function build(container, toolbar)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
     panel.scroll:SetPoint("BOTTOMRIGHT", -24, 34)
+    panel.scroll:EdgeToEdge(24, 34, true)
     panel.list = panel.scroll.content
 
     local open = panel.Open

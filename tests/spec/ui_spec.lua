@@ -184,6 +184,22 @@ describe("UI", function()
         assert.is_nil((gm.ns.RaidOf({ ["Someone Else"] = 1 })))
     end)
 
+    it("names players in their class colour, plain when the class is unknown, and has no Kind column", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local me = c.ns:PlayerKey()
+        local m = c.ns.Roster:Get(me)
+        if m then
+            m.class = "MAGE"
+            assert.is_truthy(c.ns.UI.ColoredName(me):find("^|cff%x%x%x%x%x%x"))
+        end
+        assert.are.equal("Nobody", c.ns.UI.ColoredName("Nobody-Elsewhere"))
+        c.ns.UI:Toggle("overview")
+        for _, f in ipairs(c.frames) do
+            assert.are_not.equal("Kind", f.GetText and f:GetText())
+        end
+        assert.are.same({}, c.errors)
+    end)
+
     it("draws the Guild and Permissions settings with officer roles and page access", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
