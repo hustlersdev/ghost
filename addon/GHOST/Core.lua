@@ -31,12 +31,6 @@ ns.GuildInvite = _G.GuildInvite or C_GuildInfo.Invite
 ns.GuildUninvite = _G.GuildUninvite or C_GuildInfo.Uninvite
 ns.GuildSetMOTD = _G.GuildSetMOTD or C_GuildInfo.SetMOTD
 ns.CanEditMOTD = _G.CanEditMOTD or C_GuildInfo.CanEditMOTD
-ns.GuildPromote = _G.GuildPromote or C_GuildInfo.Promote
-ns.GuildDemote = _G.GuildDemote or C_GuildInfo.Demote
-ns.CanGuildPromote = _G.CanGuildPromote or C_GuildInfo.CanGuildPromote
-ns.CanGuildDemote = _G.CanGuildDemote or C_GuildInfo.CanGuildDemote
-ns.GuildControlGetNumRanks = _G.GuildControlGetNumRanks
-ns.GuildControlGetRankName = _G.GuildControlGetRankName
 ns.ChatFrame_SendTell = _G.ChatFrame_SendTell or ChatFrameUtil.SendTell
 ns.SetPortraitToTexture = _G.SetPortraitToTexture
 

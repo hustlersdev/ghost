@@ -779,49 +779,6 @@ local function clubMember(m)
     end
 end
 
--- Rank changes go through the game's own promote and demote, one step at a time, so the game's permissions hold:
--- only ranks below the player's own are offered, and only the directions the player's rank allows. The game's
--- guild event log records each change, which the Officers page shows. Parker, 2026-12-10.
-local function rankName(index)
-    local name = ns.GuildControlGetRankName and ns.GuildControlGetRankName(index + 1)
-    if name and name ~= "" then return name end
-    for _, other in ipairs(ns.Roster:GetMembers() or {}) do
-        if other.rankIndex == index and other.rank then return other.rank end
-    end
-    return "Rank " .. (index + 1)
-end
-
-local function setRank(m, to)
-    local step = to < m.rankIndex and ns.GuildPromote or ns.GuildDemote
-    if not step then return end
-    for _ = 1, math.abs(to - m.rankIndex) do step(m.name or m.key) end
-    ns:Print((to < m.rankIndex and "Promoted " or "Demoted ") .. (m.name or m.key) .. " to " .. rankName(to))
-    if ns.Roster.RequestRoster then ns.Roster:RequestRoster() end
-end
-
-function UI._rankItems(m)
-    local canUp = ns.CanGuildPromote and ns.CanGuildPromote() and ns.GuildPromote and true
-    local canDown = ns.CanGuildDemote and ns.CanGuildDemote() and ns.GuildDemote and true
-    if not (canUp or canDown) or not m or not m.rankIndex then return nil end
-    local me = ns.Roster:Get(ns:PlayerKey())
-    local mine = me and me.rankIndex
-    if not mine or m.rankIndex <= mine then return nil end
-    local last = ns.GuildControlGetNumRanks and (ns.GuildControlGetNumRanks() - 1) or 0
-    for _, other in ipairs(ns.Roster:GetMembers() or {}) do
-        if other.rankIndex and other.rankIndex > last then last = other.rankIndex end
-    end
-    local items = {}
-    for index = mine + 1, last do
-        local up = index < m.rankIndex
-        if index == m.rankIndex or (up and canUp) or (not up and canDown) then
-            items[#items + 1] = { rankName(index), function()
-                if index ~= m.rankIndex then setRank(m, index) end
-            end, checked = index == m.rankIndex }
-        end
-    end
-    return #items > 1 and items or nil
-end
-
 -- One right-click shows everything: the game's own player menu (whisper, invite, target and the rest), with an
 -- officer's GHOST choices added at its foot through the menu system's ModifyMenu. A client without that gets
 -- GHOST's choices with Whisper and Invite, and the game's menu one click away. Parker, 2026-12-10.
@@ -859,8 +816,6 @@ local function officerItems(m)
             ns.Ledger:Add("trial", { m = m.key, op = "start" })
         end }
     end
-    local ranks = UI._rankItems(m)
-    if ranks then items[#items + 1] = { "Rank", sub = ranks } end
     return items
 end
 
