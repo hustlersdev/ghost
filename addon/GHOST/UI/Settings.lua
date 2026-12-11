@@ -820,6 +820,7 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.10.1", added = { "Full raid loot tables for Forever's raids" } },
     { v = "0.10.0", added = { "Team officers, loot master and disenchanter per team",
         "Team inbox and combined team log", "Member status and role menus",
         "Roster drawer with alts and a Main line", "Drawer backgrounds", "Enchant marks on gear",

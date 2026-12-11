@@ -2,7 +2,7 @@
 ## Title: GHOST
 ## Notes: Guild Hub: Organize, Schedule, Track
 ## Author: hustlersdev
-## Version: 0.10.0
+## Version: 0.10.1
 ## IconTexture: Interface\AddOns\GHOST\Media\GHOST
 ## SavedVariables: GHOSTDB
 ## SavedVariablesPerCharacter: GHOSTCharDB
