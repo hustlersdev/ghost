@@ -451,6 +451,48 @@ describe("UI", function()
         assert.are.same({}, off.errors)
     end)
 
+    it("adds an officer's GHOST choices to the game's own player menu on one right-click", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:Toggle("roster")
+        world:Advance(1)
+        local row = off.env.CreateFrame("Button")
+        row.member = off.ns.Roster:Get(ann:FullName())
+        row.scripts = { OnClick = function(self) off.ns.UI._memberMenu(self) end }
+        -- Without the game's menu, GHOST's choices come with Whisper and Invite.
+        row.scripts.OnClick(row, "RightButton")
+        local function texts(list)
+            local out = {}
+            for _, item in ipairs(list) do out[#out + 1] = item.text end
+            return table.concat(out, ",")
+        end
+        assert.is_truthy(texts(off.lastMenu):find("Rank", 1, true))
+        assert.is_truthy(texts(off.lastMenu):find("Whisper", 1, true))
+        -- With it, the game's menu opens once with GHOST's choices at its foot.
+        local modifiers, opened = {}, 0
+        off.env.Menu = { ModifyMenu = function(tag, fn) modifiers[tag] = fn end }
+        local seen = {}
+        local root = {
+            CreateDivider = function() end,
+            CreateTitle = function(_, t) seen[#seen + 1] = t end,
+            CreateButton = function(_, t) seen[#seen + 1] = t return { CreateRadio = function() end } end,
+        }
+        off.env.UnitPopup_OpenMenu = function(which)
+            opened = opened + 1
+            modifiers["MENU_UNIT_" .. which](nil, root)
+        end
+        off.lastMenu = nil
+        row.scripts.OnClick(row, "RightButton")
+        assert.are.equal(1, opened)
+        assert.is_nil(off.lastMenu)
+        assert.is_truthy(table.concat(seen, ","):find("GHOST,Set as alt of", 1, true))
+        assert.are.same({}, off.errors)
+    end)
+
     it("applies the look choices and sends the Discord name with the report", function()
         local world = helpers.world()
         local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)

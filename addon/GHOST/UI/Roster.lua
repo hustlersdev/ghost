@@ -822,54 +822,86 @@ function UI._rankItems(m)
     return #items > 1 and items or nil
 end
 
-local openGameMenu
-local function memberMenu(row)
-    local m = row.member
-    -- Officers get GHOST's own choices first, with the game's guild menu one click away.
-    if ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
-        local main = ns.Ledger:MainOf(m.key)
-        local items = { { m.name or m.key, nil, title = true },
-            { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
-                function() UI:PickMain(m.key) end } }
-        if main then
-            items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
-        end
-        local trial = ns.Ledger:State().trials[m.key]
-        if not trial or trial.st == "approved" or trial.st == "kept" then
-            items[#items + 1] = { "Start trial", function()
-                ns.Ledger:Add("trial", { m = m.key, op = "start" })
-            end }
-        end
-        local ranks = UI._rankItems(m)
-        if ranks then items[#items + 1] = { "Rank", sub = ranks } end
-        items[#items + 1] = { "Guild menu", function() openGameMenu(row) end }
-        return UI:Menu(row, items)
+-- One right-click shows everything: the game's own player menu (whisper, invite, target and the rest), with an
+-- officer's GHOST choices added at its foot through the menu system's ModifyMenu. A client without that gets
+-- GHOST's choices with Whisper and Invite, and the game's menu one click away. Parker, 2026-12-10.
+local GAME_MENUS = { "MENU_UNIT_COMMUNITIES_GUILD_MEMBER", "MENU_UNIT_GUILD" }
+local extra, hooked
+
+local function hookGameMenu()
+    if hooked then return true end
+    if not (Menu and Menu.ModifyMenu) then return false end
+    hooked = true
+    for _, tag in ipairs(GAME_MENUS) do
+        Menu.ModifyMenu(tag, function(_, root)
+            local items = extra
+            extra = nil
+            if not items then return end
+            if root.CreateDivider then root:CreateDivider() end
+            UI.BuildMenu(root, items)
+        end)
     end
-    openGameMenu(row)
+    return true
 end
 
-openGameMenu = function(row)
+local function officerItems(m)
+    if not ns.Ledger:IsOfficerKey(ns:PlayerKey()) then return nil end
+    local main = ns.Ledger:MainOf(m.key)
+    local items = { { "GHOST", nil, title = true },
+        { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
+            function() UI:PickMain(m.key) end } }
+    if main then
+        items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
+    end
+    local trial = ns.Ledger:State().trials[m.key]
+    if not trial or trial.st == "approved" or trial.st == "kept" then
+        items[#items + 1] = { "Start trial", function()
+            ns.Ledger:Add("trial", { m = m.key, op = "start" })
+        end }
+    end
+    local ranks = UI._rankItems(m)
+    if ranks then items[#items + 1] = { "Rank", sub = ranks } end
+    return items
+end
+
+-- The game's player menu for a member, true when it opened.
+local function gameMenu(row)
+    if not UnitPopup_OpenMenu then return false end
+    local m = row.member
+    local info, clubId = clubMember(m)
+    if info then
+        local ok = pcall(UnitPopup_OpenMenu, "COMMUNITIES_GUILD_MEMBER", {
+            clubMemberInfo = info, clubInfo = C_Club.GetClubInfo(clubId), clubId = clubId,
+            guid = info.guid, name = info.name, isMobile = info.isRemoteChat, owner = row,
+        })
+        if ok then return true end
+    end
+    return pcall(UnitPopup_OpenMenu, "GUILD", { name = m.name or m.key, owner = row }) and true or false
+end
+
+local function memberMenu(row)
     local m = row.member
     local name = m.name or m.key
-    if UnitPopup_OpenMenu then
-        local info, clubId = clubMember(m)
-        if info then
-            local ok = pcall(UnitPopup_OpenMenu, "COMMUNITIES_GUILD_MEMBER", {
-                clubMemberInfo = info, clubInfo = C_Club.GetClubInfo(clubId), clubId = clubId,
-                guid = info.guid, name = info.name, isMobile = info.isRemoteChat, owner = row,
-            })
-            if ok then return end
-        end
-        if pcall(UnitPopup_OpenMenu, "GUILD", { name = name, owner = row }) then return end
+    local items = officerItems(m)
+    if hookGameMenu() then
+        extra = items
+        local opened = gameMenu(row)
+        extra = nil
+        if opened then return end
+    elseif not items and gameMenu(row) then
+        return
     end
-    UI:Menu(row, {
-        { name, nil, title = true },
-        { "Whisper", function() if ChatFrame_SendTell then ChatFrame_SendTell(name) end end },
-        { "Invite", function()
-            if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
-        end },
-    })
+    items = items or { { name, nil, title = true } }
+    items[#items + 1] = { "Whisper", function() if ChatFrame_SendTell then ChatFrame_SendTell(name) end end }
+    items[#items + 1] = { "Invite", function()
+        if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
+    end }
+    if UnitPopup_OpenMenu and not hookGameMenu() then
+        items[#items + 1] = { "Guild menu", function() gameMenu(row) end }
+    end
+    UI:Menu(row, items)
 end
+UI._memberMenu = memberMenu
 
 local function onRowClick(row, button)
     local m = row.member

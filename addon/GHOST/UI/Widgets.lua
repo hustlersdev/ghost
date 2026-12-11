@@ -145,30 +145,33 @@ end
 -- { text, sub = { items } } for a line that opens a side menu of its own. The retail menu system is used when the
 -- client has it, and the older drop-down menu otherwise.
 local legacyMenu
-function UI:Menu(owner, items)
-    if MenuUtil and MenuUtil.CreateContextMenu then
-        local function build(root, list)
-            for _, item in ipairs(list) do
-                local desc
-                if item.title then
-                    desc = root:CreateTitle(item[1])
-                elseif item.sub then
-                    build(root:CreateButton(item[1]), item.sub)
-                elseif item.toggle ~= nil then
-                    -- A toggle is a tick box that stays open, for switching several things in one visit.
-                    desc = root:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
-                elseif item.checked ~= nil then
-                    desc = root:CreateRadio(item[1], function() return item.checked end, item[2])
-                else
-                    desc = root:CreateButton(item[1], item[2])
-                end
-                -- The game draws the menu; each line takes GHOST's fonts so it matches the window.
-                if desc and desc.AddInitializer then
-                    desc:AddInitializer(function(button) UI:ApplyFonts(button) end)
-                end
+-- BuildMenu adds GHOST's items to a menu description of the retail menu system, GHOST's own menus or the game's.
+-- The game draws the menu in its own font. Its lines are built by the menu compositor, which refuses SetFont
+-- from addons (an error each time a menu opened), so GHOST never restyles them.
+function UI.BuildMenu(root, list)
+    local build
+    build = function(parent, items)
+        for _, item in ipairs(items) do
+            if item.title then
+                parent:CreateTitle(item[1])
+            elseif item.sub then
+                build(parent:CreateButton(item[1]), item.sub)
+            elseif item.toggle ~= nil then
+                -- A toggle is a tick box that stays open, for switching several things in one visit.
+                parent:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
+            elseif item.checked ~= nil then
+                parent:CreateRadio(item[1], function() return item.checked end, item[2])
+            else
+                parent:CreateButton(item[1], item[2])
             end
         end
-        MenuUtil.CreateContextMenu(owner, function(_, root) build(root, items) end)
+    end
+    build(root, list)
+end
+
+function UI:Menu(owner, items)
+    if MenuUtil and MenuUtil.CreateContextMenu then
+        MenuUtil.CreateContextMenu(owner, function(_, root) UI.BuildMenu(root, items) end)
         return
     end
     if not UIDropDownMenu_Initialize then return end
