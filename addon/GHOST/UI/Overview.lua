@@ -1,6 +1,7 @@
 -- The Overview answers what is going on in the guild at a glance. The left half holds the guild's message of the
--- day and its information text, which officers edit in place, and the right half the player's coming events and
--- the guild's recent activity. Each section scrolls on its own, so the page itself never does.
+-- day and its information text, read into labelled lines with their links and raid times picked out, and the right
+-- half the player's coming events and the guild's recent activity. Each section scrolls on its own, so the page
+-- itself never does.
 
 local ADDON, ns = ...
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
@@ -21,6 +22,7 @@ local page
 local refresh
 
 local function Ledger() return ns.Ledger end
+local function GuildText() return ns.GuildText end
 local function todayDays() return math.floor(Ledger():Now() / Ledger().DAY) end
 
 
@@ -260,22 +262,26 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- Each text shows read only. The game refuses an addon that sets the message of the day or the guild information,
--- so they are edited in the game's own guild window. A multi-line box that takes no clicks shows the wrapped text.
+-- so they are edited in the game's own guild window. GHOST shows them read into lines, and Original shows the text
+-- as the game holds it, in a box whose text can be selected and copied but not changed.
 local function textBox(parent, multi)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetFontObject("GameFontHighlight")
     box:SetAutoFocus(false)
     box:SetMultiLine(true)
     box:SetTextInsets(8, 8, 6, 6)
-    box:SetMaxLetters(multi and 500 or 128)
-    box:EnableMouse(false)
-    box:EnableKeyboard(false)
+    box:SetMaxLetters(multi and 500 or 255)
+    box:SetScript("OnTextChanged", function(self, user)
+        if user then self:SetText(self.orig or "") end
+        if self.onText then self:onText() end
+    end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     return box
 end
 
--- The invite opens in a small box with the link selected, ready for Ctrl+C: the game cannot open a browser.
-local function inviteDialog(url)
-    local dlg = UI:Dialog("Discord invite", 380, 120)
+-- A link opens in a small box with it selected, ready for Ctrl+C: the game cannot open a browser.
+local function linkDialog(url, title)
+    local dlg = UI:Dialog(title or "Copy link", 380, 120)
     local box = UI:EditBox(dlg.body, nil, 340)
     box:SetPoint("TOP", 0, -14)
     box:SetText(url)
@@ -283,20 +289,128 @@ local function inviteDialog(url)
     box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     box:SetFocus()
     box:HighlightText()
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies, paste in a browser or Discord")
+    local where = url:lower():find("discord") and "paste in a browser or Discord" or "paste in a browser"
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies, " .. where)
     hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
     UI:ApplyFonts(dlg.body)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+end
+
+local EN_DASH = "\226\128\147"
+
+local function rawShown(key)
+    ns.char = ns.char or {}
+    return type(ns.char.guildTextRaw) == "table" and ns.char.guildTextRaw[key] == true
+end
+
+-- A line of read text: a label on the left in a column of its own, the words beside it with days and times
+-- picked out, and Copy at the right for a link. Headings take the section title's gold.
+local function textRow(holder, i, medium)
+    holder.rows = holder.rows or {}
+    local r = holder.rows[i]
+    if r then return r end
+    r = CreateFrame("Frame", nil, holder)
+    r.label = UI:Text(r, "GameFontHighlight")
+    r.label:SetWordWrap(false)
+    UI.Tint(r.label, "dim")
+    r.value = UI:Text(r, medium and "GameFontHighlightMedium" or "GameFontHighlight")
+    r.value:SetJustifyV("TOP")
+    r.value:SetWordWrap(true)
+    -- The message reads in the light gold of its original box, as the design sets it apart from the information.
+    if medium then r.value:SetTextColor(page.motd.box:GetTextColor()) else UI.Tint(r.value, "body") end
+    r.head = UI:Text(r, "GameFontNormal")
+    UI.Accent(r.head)
+    r.copy = UI:FlatButton(r, "Copy", 50, function() if r.url then linkDialog(r.url) end end)
+    r.copy:SetHeight(18)
+    r.copy:SetPoint("TOPRIGHT", -4, -1)
+    UI:ApplyFonts(r)
+    holder.rows[i] = r
+    return r
+end
+
+-- LayoutRows lays the read rows down holder at the given width and gives the height they take. Labels share one
+-- column as wide as the longest, so the words beside them line up, a carried-on line included.
+local function layoutRows(holder, rows, width, medium)
+    local labelW = 0
+    for i, row in ipairs(rows) do
+        local r = textRow(holder, i, medium)
+        r.label:SetText(row.label and row.label:gsub("|", "||") or "")
+        if row.label then labelW = math.max(labelW, r.label:GetStringWidth() or 0) end
+    end
+    labelW = math.min(math.ceil(labelW), math.floor(width * 0.35))
+    local mark = medium and UI.Hex("white") or UI.Hex("gold")
+    local y = 0
+    for i, row in ipairs(rows) do
+        local r = holder.rows[i]
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:SetWidth(width)
+        r.url = row.link
+        r.copy:SetShown(row.link ~= nil)
+        r.head:SetShown(row.heading ~= nil)
+        r.label:SetShown(row.label ~= nil)
+        r.value:SetShown(row.text ~= nil)
+        local h = 8
+        if row.heading then
+            r.head:ClearAllPoints()
+            r.head:SetPoint("TOPLEFT", 8, i > 1 and -6 or -3)
+            r.head:SetWidth(width - 16)
+            r.head:SetText((row.heading:gsub("|", "||")))
+            h = (r.head:GetStringHeight() or 14) + (i > 1 and 9 or 6)
+        elseif row.text then
+            local x = 8
+            if (row.label or row.cont) and labelW > 0 then x = 18 + labelW end
+            local text = GuildText().Mark(row.text, mark, "|r")
+            if row.bullet then text = EN_DASH .. " " .. text end
+            r.label:ClearAllPoints()
+            r.label:SetPoint("TOPLEFT", 8, medium and -4 or -3)
+            r.label:SetWidth(labelW)
+            r.value:ClearAllPoints()
+            r.value:SetPoint("TOPLEFT", x, -3)
+            r.value:SetWidth(math.max(40, width - x - (row.link and 62 or 8)))
+            r.value:SetText(text)
+            h = math.max(row.link and 20 or 0, (r.value:GetStringHeight() or 14) + 6)
+        end
+        r:SetHeight(h)
+        r:Show()
+        y = y + h
+    end
+    for i = #rows + 1, #(holder.rows or {}) do holder.rows[i]:Hide() end
+    return y
+end
+
+-- Original sits on each section's bar: lit while the text shows as the game holds it.
+local function rawToggle(s, key)
+    local b = UI:FlatButton(s.bar, "Original", 60, function()
+        local raw = rawShown(key)
+        ns.char.guildTextRaw = type(ns.char.guildTextRaw) == "table" and ns.char.guildTextRaw or {}
+        ns.char.guildTextRaw[key] = not raw or nil
+        refresh()
+    end)
+    b:SetHeight(18)
+    b:SetPoint("RIGHT", -3, 0)
+    b:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Original text")
+        GameTooltip:AddLine("The text as the game holds it, to select and copy", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", GameTooltip_Hide)
+    return b
 end
 
 local function fillTexts()
     local motd = (GetGuildRosterMOTD and GetGuildRosterMOTD()) or ""
     local info = (GetGuildInfoText and GetGuildInfoText()) or ""
     local m = page.motd
+    m.text, m.parsed = motd, GuildText().Parse(motd)
+    m.box.orig = motd
     m.box:SetText(motd)
     m.empty:SetShown(motd == "")
     m.empty:SetText("None")
     local i = page.info
+    i.text, i.parsed = info, GuildText().Parse(info)
+    i.box.orig = info
     i.box:SetText(info)
     i.empty:SetShown(info == "")
     i.empty:SetText("None")
@@ -332,16 +446,30 @@ refresh = function()
     end
     -- The title bar already names the guild, so the toolbar gives only who is on.
     page.subtitle:SetText(online .. " online")
-    -- The message section is as tall as its wrapped text, and the information takes the rest of the column. A
-    -- hidden line in the same font and width measures the text.
-    local measure = page.motd.measure
-    local font, size, flags = page.motd.box:GetFont()
-    if font then measure:SetFont(font, size, flags) end
-    measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 16))
-    measure:SetText(page.motd.box:GetText() or "")
-    -- The whole message always shows: the box grows with it, up to the game's 128 letters at any width.
-    local motdHeight = math.max(28, math.min(220, (measure:GetStringHeight() or 16) + 16))
-    page.motd.box:SetHeight(motdHeight)
+    -- The message section is as tall as its lines, and the information takes the rest of the column. The whole
+    -- message always shows (STYLE.md T4).
+    local m = page.motd
+    local motdRaw = rawShown("motd")
+    m.box:SetShown(motdRaw)
+    m.rows:SetShown(not motdRaw)
+    m.toggle:SetShown(m.text ~= "")
+    m.toggle:SetOn(motdRaw)
+    local motdHeight
+    if motdRaw then
+        -- A hidden line in the box's font and width measures the text as the game holds it.
+        local measure = m.measure
+        local font, size, flags = m.box:GetFont()
+        if font then measure:SetFont(font, size, flags) end
+        measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 16))
+        measure:SetText(m.box:GetText() or "")
+        motdHeight = math.max(28, math.min(260, (measure:GetStringHeight() or 16) + 16))
+        m.box:SetHeight(motdHeight)
+    else
+        local width = math.max(60, page.left:GetWidth() or 300)
+        m.rows:SetWidth(width)
+        motdHeight = math.max(28, math.min(260, layoutRows(m.rows, m.parsed, width, true) + 4))
+        m.rows:SetHeight(motdHeight)
+    end
     local recLines = UI.RecruitingLines()
     for i, l in ipairs(recLines) do
         local row = page.recruit.rows[i]
@@ -391,15 +519,32 @@ refresh = function()
     showList(page.coming, coming, "Nothing planned")
     showList(page.activity, activityRows(), "Nothing recent")
     -- The information runs as wide as the message above it, and gives room to a scroll bar only when it needs one.
-    -- The need is read from the text's own lines, not the box, which is stretched to fill the section and so would
-    -- keep the height of a taller section from before the layout and show a bar beside text that fits.
+    -- In the original text the need is read from the text's own lines, not the box, which is stretched to fill the
+    -- section and so would keep the height of a taller section from before the layout and show a bar beside text
+    -- that fits.
     local info = page.info
+    local infoRaw = rawShown("info")
+    info.box:SetShown(infoRaw)
+    info.rows:SetShown(not infoRaw)
+    info.toggle:SetShown(info.text ~= "")
+    info.toggle:SetOn(infoRaw)
     local room = info.scroll:GetHeight() or 0
-    local over = (info.needed or 0) > room + 1
+    local full = info.body:GetWidth() or 300
+    local needed, over
+    if infoRaw then
+        needed = info.needed or 0
+        over = needed > room + 1
+        info.box:SetWidth(math.max(1, full - (over and 24 or 0)))
+        info.box:SetHeight(math.max(room, needed))
+    else
+        needed = layoutRows(info.rows, info.parsed, full, false)
+        over = needed > room + 1
+        if over then needed = layoutRows(info.rows, info.parsed, full - 24, false) end
+        info.rows:SetWidth(math.max(1, full - (over and 24 or 0)))
+        info.rows:SetHeight(math.max(room, needed))
+    end
     info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
-    info.box:SetWidth(math.max(1, (info.body:GetWidth() or 300) - (over and 24 or 0)))
-    info.box:SetHeight(math.max(room, info.needed or 0))
-    info.scroll:Fit(math.max(room, info.needed or 0))
+    info.scroll:Fit(math.max(room, needed))
 end
 
 local function scrollSection(s, cols)
@@ -463,6 +608,9 @@ local function build(container)
     page.motd.box:SetTextColor(1, 0.91, 0.66)
     page.motd.box:SetPoint("TOPLEFT")
     page.motd.box:SetPoint("RIGHT")
+    page.motd.rows = CreateFrame("Frame", nil, page.motd.body)
+    page.motd.rows:SetPoint("TOPLEFT")
+    page.motd.toggle = rawToggle(page.motd, "motd")
     page.motd.measure = UI:Text(page.motd.body, "GameFontHighlightMedium")
     page.motd.measure:SetJustifyH("LEFT")
     page.motd.measure:SetWordWrap(true)
@@ -479,7 +627,7 @@ local function build(container)
     page.discord.link:SetWordWrap(false)
     page.discord.copy = UI:FlatButton(page.discord.body, "Copy link", 80, function()
         if page.discord.url then
-            inviteDialog(page.discord.url)
+            linkDialog(page.discord.url, "Discord invite")
         else
             UI:ShowPage("settings")
             UI:ShowSettings("guild")
@@ -494,10 +642,13 @@ local function build(container)
     page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")
     page.info.box:SetHeight(400)
-    page.info.box:SetScript("OnTextChanged", function(self)
+    page.info.box.onText = function(self)
         page.info.needed = (self:GetNumLines() or 1) * 14 + 12
         self:SetHeight(math.max(page.info.scroll:GetHeight() or 0, page.info.needed))
-    end)
+    end
+    page.info.rows = CreateFrame("Frame", nil, page.info.scroll.content)
+    page.info.rows:SetPoint("TOPLEFT")
+    page.info.toggle = rawToggle(page.info, "info")
     page.info.scroll.empty:Hide()
     page.info.empty = UI:Text(page.info.body, "GameFontDisable")
     page.info.empty:SetPoint("TOPLEFT", 6, -4)
