@@ -427,6 +427,30 @@ describe("UI", function()
         assert.are.same({}, ann.errors)
     end)
 
+    it("lets an officer set a member's guild rank from the roster, below their own", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        local member = off.ns.Roster:Get(ann:FullName())
+        local items = off.ns.UI._rankItems(member)
+        local names = {}
+        for _, item in ipairs(items) do names[#names + 1] = item[1] end
+        -- Ranks below the officer's own only, the current one ticked.
+        assert.are.same({ "Veteran", "Member", "Initiate" }, names)
+        assert.is_true(items[3].checked)
+        items[1][2]()
+        world:Advance(1)
+        assert.are.equal(2, off.ns.Roster:Get(ann:FullName()).rankIndex)
+        -- Nobody gets a rank menu for someone at or above their own rank.
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        assert.is_not_nil(off.ns.Roster:Get(gm:FullName()))
+        assert.is_nil(off.ns.UI._rankItems(off.ns.Roster:Get(gm:FullName())))
+        assert.are.same({}, off.errors)
+    end)
+
     it("applies the look choices and sends the Discord name with the report", function()
         local world = helpers.world()
         local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)

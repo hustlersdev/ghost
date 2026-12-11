@@ -704,6 +704,27 @@ function Client:MakeEnv()
     end
     env.GuildRoster = requestRoster
     env.CanViewOfficerNote = function() return client.officer end
+    -- Rank changes: officers may promote and demote, one rank a step, never to or above their own rank.
+    local function rosterRow(name)
+        for _, m in ipairs(rosterRows()) do
+            if m.name == name or m.name:gsub("%-.*$", "") == name then return m end
+        end
+    end
+    local function step(name, by)
+        local m, me = rosterRow(name), rosterRow(client:FullName())
+        if not m or not me or not client.officer then return end
+        local to = m.rankIndex + by
+        if to <= me.rankIndex or m.rankIndex <= me.rankIndex then return end
+        m.rankIndex = to
+        m.rank = env.GuildControlGetRankName(to + 1)
+    end
+    local RANK_NAMES = { "Guild Master", "Officer", "Veteran", "Member", "Initiate" }
+    env.GuildControlGetNumRanks = function() return #RANK_NAMES end
+    env.GuildControlGetRankName = function(i) return RANK_NAMES[i] end
+    env.CanGuildPromote = function() return client.officer and true or false end
+    env.CanGuildDemote = function() return client.officer and true or false end
+    env.GuildPromote = function(name) step(name, -1) end
+    env.GuildDemote = function(name) step(name, 1) end
     env.C_GuildInfo = {
         GuildRoster = requestRoster,
         CanViewOfficerNote = function() return client.officer end,
