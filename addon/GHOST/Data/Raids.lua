@@ -2,10 +2,9 @@
 -- 9 December 2026 and reset weekly. Each has its players, the short name the calendar's cells use, and its bosses
 -- by the names the game reports when a fight ends, so a night can say how many it killed.
 --
--- Loot tables are left out on purpose: Forever hides a raid's drops until someone loots them, so GHOST learns
--- them from the Loot history as they drop rather than shipping a guessed list. Boss order past the first is not
--- known; the lists keep the order the game's raid achievements use. Names marked "spelling unconfirmed" appear
--- spelt two ways in early guides, and both spellings count.
+-- Loot tables live in RaidLoot.lua. Boss order past the first is not known; the lists keep the order the game's
+-- raid achievements use. A boss given two names was spelt another way in early guides; the first name is the
+-- game's, and both count.
 
 local ADDON, ns = ...
 
@@ -18,9 +17,9 @@ ns.RAIDS = {
     { name = "Hyjal Summit", size = 20, short = "Hyjal", bosses = {
         "Bandalar", "Ancient of Decay", "Time-Lost Battalion", "Sylvestris Dusksong", "Old Gloomlurker",
         "Gharalis the Abyssal", "Kathris the Haunted", "Anara Chillwind",
-        { "Elder Minderel", "Elder Minderei" }, -- spelling unconfirmed
+        { "Elder Minderel", "Elder Minderei" }, -- early guides spelt it "Minderei"
         "Tracker Stillwind", "Council of Thorns",
-        { "Nythus the Dreadbound", "Nythus the Dreambound" }, -- spelling unconfirmed
+        { "Nythus the Dreambound", "Nythus the Dreadbound" }, -- early guides spelt it "Dreadbound"
         "The Wild King",
     } },
     { name = "Onyxia's Lair", size = 40, short = "Ony", bosses = { "Onyxia" } },

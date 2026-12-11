@@ -114,9 +114,14 @@ describe("SoftRes", function()
         assert.are.equal("Onyxia", loot[1][1])
         local unsure = {}
         for _, it in ipairs(loot[1][2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
-        assert.are.same({ 17064, 17068, 17075, 18205, 18813 }, unsure)
+        assert.are.same({}, unsure)
         local hyjal = ns.RaidLoot("Hyjal Summit")
         assert.are.equal("Bandalar", hyjal[1][1])
+        unsure = {}
+        for _, boss in ipairs(hyjal) do
+            for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
+        end
+        assert.are.same({ 272403 }, unsure)
         assert.are.equal("Sash of the Broodmother", ns.RaidItemName(278548))
         assert.is_true(ns.Ledger:Add("loot.add", { id = "x1", item = 299999, to = "Gm-Realm",
             boss = "Onyxia", zone = "Onyxia's Lair", how = "won" }))
