@@ -616,6 +616,12 @@ end
 
 refresh = function()
     if not page or not page:IsVisible() then return end
+    -- The Soft reserves tab glows while a soft reserve night the player is on still has no picks.
+    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[2], UI.NeedsReserves()) end
+    if page.tab == "reserves" then
+        if page.reserves then page.reserves:Refresh() end
+        return
+    end
     local all = Ledger():Loot()
     local list = {}
     for _, item in ipairs(all) do
@@ -642,7 +648,7 @@ end
 
 local function build(container, toolbar)
     page = container
-    UI:CreateSearchBox(page, "Search items and players", function(text)
+    page.searchBox = UI:CreateSearchBox(page, "Search items and players", function(text)
         query = text
         refresh()
     end)
@@ -651,6 +657,21 @@ local function build(container, toolbar)
         refresh()
     end)
     filterButton:SetPoint("LEFT", 250, 0)
+    -- Loot history and Soft reserves are two tabs of the page, like the Games page's Lobbies and Leaderboard.
+    page.tab = "history"
+    local history = {}
+    page.tabs = UI:Segment(toolbar, 220, { { "history", "Loot history" }, { "reserves", "Soft reserves" } },
+        function(v)
+            page.tab = v
+            page.tabs:SetSelected(v)
+            if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
+            for _, f in ipairs(history) do f:SetShown(v == "history") end
+            if page.reserves then page.reserves:SetShown(v == "reserves") end
+            if v == "reserves" and session then session:Hide() end
+            refresh()
+        end)
+    page.tabs:SetPoint("LEFT", filterButton, "RIGHT", 12, 0)
+    page.tabs:SetSelected("history")
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
@@ -687,6 +708,9 @@ local function build(container, toolbar)
 
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
+    for _, f in ipairs({ header, scrollBox, bar, emptyText, page.searchBox, filterButton, countText }) do
+        history[#history + 1] = f
+    end
     buildDrawer()
     buildSession()
     ns.RegisterCallback(owner, "LOOT_UPDATED", refresh)
