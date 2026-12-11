@@ -459,8 +459,10 @@ describe("Ledger", function()
                 entry("Ann-Realm", 13, "role.set", { m = "Ann-Realm", off = "healer" }),
             }
             local s = L._replay(list, isOfficer)
+            -- Off spec is gone: an older entry's off is ignored, and one with only an off spec changes nothing.
             assert.are.equal("healer", s.roles["Ann-Realm"].main)
             assert.is_nil(s.roles["Ann-Realm"].off)
+            assert.are.equal("Ann-Realm", s.roles["Ann-Realm"].by)
             assert.are.equal("tank", s.roles["Bob-Realm"].main)
             assert.are.equal("Off-Realm", s.roles["Bob-Realm"].by)
         end)

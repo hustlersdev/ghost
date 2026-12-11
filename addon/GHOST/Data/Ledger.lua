@@ -958,7 +958,8 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     return true
 end
 
--- A member picks their own main and off spec roles, and an officer can set anyone's. Off spec "none" clears it.
+-- A member picks their own main role, and an officer can set anyone's. Off spec is gone (Parker, 2026-12-11): an
+-- older entry's off field is ignored, and one that set only an off spec changes nothing.
 -- Who set a role is kept, so the tooltip can say when an officer chose it.
 -- A team's leader and officers set the roles of the team's members from the team's page. Parker, 2026-12-10.
 local function leadsTeamOf(state, a, m)
@@ -972,13 +973,10 @@ APPLY["role.set"] = function(state, e, isOfficer)
     local d = e.d
     if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     local main = d.main and ROLES[d.main] and d.main or nil
-    local off = d.off and (ROLES[d.off] or d.off == "none") and d.off or nil
-    if not main and not off then return false end
+    if not main then return false end
     local held = state.roles[d.m] or {}
     state.roles[d.m] = held
-    if main then held.main = main end
-    if off then held.off = off ~= "none" and off or nil end
-    if held.off == held.main then held.off = nil end
+    held.main = main
     held.by = e.a
     -- An officer setting someone else's role is kept in the audit log.
     if d.m ~= e.a then logLine(state, e, nil, "set the role of {m}") end
@@ -2118,15 +2116,8 @@ function Ledger:Reservers(evId, itemId)
     return out
 end
 function Ledger:DKPConfig() return setmetatable(self:State().dkp or {}, { __index = Ledger.DKP_DEFAULTS }) end
--- UsesDKP is true when the guild or any team plays under DKP, which is when points are shown at all.
-function Ledger:UsesDKP()
-    local st = self:State()
-    if st.lootRule.rule == "dkp" then return true end
-    for _, team in pairs(st.teams) do
-        if team.lootRule and team.lootRule.rule == "dkp" then return true end
-    end
-    return false
-end
+-- GuildUsesDKP is true when the guild's own loot system is DKP, which is when the Roster shows points.
+function Ledger:GuildUsesDKP() return self:State().lootRule.rule == "dkp" end
 function Ledger:ActAllowed(act, col) return Ledger._actAllowed(self:State(), act, col) end
 function Ledger:Allowed(act, key, teamId) return Ledger._allowed(self:State(), act, key or ns:PlayerKey(), teamId) end
 function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end
