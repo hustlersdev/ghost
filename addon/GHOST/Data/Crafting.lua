@@ -4,8 +4,8 @@
 --
 -- The game has had two ways to read a profession window. The classic one lists the window's lines with
 -- GetTradeSkillInfo, and enchanting in the original game opens a craft window read with GetCraftInfo instead.
--- The retail one lists recipe ids through C_TradeSkillUI. Which of them Forever answers still needs checking in
--- game, so each is tried in turn.
+-- The retail one lists recipe ids through C_TradeSkillUI. Forever has only the retail one (its login check
+-- finds every classic function missing), so it comes first and the others stay for clients that have them.
 
 local ADDON, ns = ...
 
@@ -56,19 +56,57 @@ local function readCraft()
     return prof, ids
 end
 
+-- A profession window can show someone else's recipes: a linked profession from chat, the guild's crafters list
+-- or a crafting order's crafter. Those are not the player's own and are never kept.
+local function notOwn(T)
+    for _, name in ipairs({ "IsTradeSkillLinked", "IsTradeSkillGuild", "IsNPCCrafting", "IsTradeSkillGuildMember" }) do
+        local fn = T[name]
+        if fn then
+            local ok, yes = pcall(fn)
+            if ok and yes and not isSecret(yes) then return true end
+        end
+    end
+    return false
+end
+
+-- ProfessionName reads the open window's profession, from the base profession first and the child (the
+-- expansion's tier) after, since one of them is missing on some clients.
+local function professionName(T)
+    for _, name in ipairs({ "GetBaseProfessionInfo", "GetChildProfessionInfo" }) do
+        local fn = T[name]
+        if fn then
+            local ok, info = pcall(fn)
+            if ok and type(info) == "table" then
+                local prof = info.parentProfessionName or info.professionName
+                if type(prof) == "string" and prof ~= "" and not isSecret(prof) then return prof end
+            end
+        end
+    end
+    return nil
+end
+
 local function readRetail()
     local T = C_TradeSkillUI
-    if not (T and T.GetAllRecipeIDs and T.GetRecipeInfo and T.GetBaseProfessionInfo) then return nil end
-    local okInfo, info = pcall(T.GetBaseProfessionInfo)
-    local prof = okInfo and type(info) == "table" and info.professionName
-    if type(prof) ~= "string" or prof == "" or isSecret(prof) then return nil end
-    local ids = {}
-    for _, recipeID in ipairs(T.GetAllRecipeIDs() or {}) do
-        local recipe = T.GetRecipeInfo(recipeID)
-        if recipe and recipe.learned then
-            local link = T.GetRecipeItemLink and T.GetRecipeItemLink(recipeID)
+    if not (T and T.GetAllRecipeIDs and T.GetRecipeInfo) then return nil, nil, "no C_TradeSkillUI" end
+    if T.IsTradeSkillReady then
+        local ok, ready = pcall(T.IsTradeSkillReady)
+        if ok and ready == false then return nil, nil, "not ready" end
+    end
+    if notOwn(T) then return nil, nil, "not own" end
+    local prof = professionName(T)
+    if not prof then return nil, nil, "no profession name" end
+    local ids, seen = {}, {}
+    local okAll, all = pcall(T.GetAllRecipeIDs)
+    for _, recipeID in ipairs(okAll and type(all) == "table" and all or {}) do
+        local okRecipe, recipe = pcall(T.GetRecipeInfo, recipeID)
+        -- A client that leaves out learned lists only what the player knows.
+        if okRecipe and type(recipe) == "table" and recipe.learned ~= false and not recipe.isDummyRecipe then
+            local link = T.GetRecipeItemLink and select(2, pcall(T.GetRecipeItemLink, recipeID))
             local id = Crafting._idOf(link) or -recipeID
-            ids[#ids + 1] = id
+            if not seen[id] then
+                seen[id] = true
+                ids[#ids + 1] = id
+            end
         end
     end
     return prof, ids
@@ -76,9 +114,11 @@ end
 
 -- Scan reads the open profession window and keeps its recipes when they differ from the ones already kept, in
 -- which case the player's report goes out again.
-function Crafting:Scan(reader)
-    local ok, prof, ids = pcall(reader)
-    if not ok or not prof or not ids or #ids == 0 then return false end
+function Crafting:Scan(reader, event)
+    local ok, prof, ids, why = pcall(reader)
+    if not ok then prof, ids, why = nil, nil, tostring(prof) end
+    Crafting._note(event, prof, ids, why)
+    if not prof or not ids or #ids == 0 then return false end
     table.sort(ids)
     ns.char = ns.char or {}
     ns.char.recipes = ns.char.recipes or {}
@@ -94,6 +134,19 @@ function Crafting:Scan(reader)
     if ns.Self and ns.Self.Schedule then ns.Self:Schedule(3) end
     ns:Fire("RECIPES_CHANGED")
     return true
+end
+
+-- Note keeps the last scan's outcome in the saved data (GHOSTDB.craftCheck), so a profession window that yields
+-- nothing on a client can be told apart from one that was never opened.
+function Crafting._note(event, prof, ids, why)
+    if not ns.db then return end
+    ns.db.craftCheck = {
+        at = GetServerTime and GetServerTime() or time(),
+        event = event,
+        prof = prof,
+        count = ids and #ids or 0,
+        why = why or (not prof and "no profession") or (ids and #ids == 0 and "no recipes") or nil,
+    }
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -136,17 +189,31 @@ function Crafting:CanCraft(key, id)
     return false
 end
 
+-- The retail window fills after it opens and fills again as it changes, so every change waits a moment and
+-- the scans that pile up in that moment run once.
+Crafting.SCAN_DELAY = 1
+Crafting.EVENTS = { "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }
+
+local function readTradeSkill()
+    local prof, ids, why = readRetail()
+    if prof then return prof, ids end
+    local classicProf, classicIds = readClassic()
+    if classicProf then return classicProf, classicIds end
+    return nil, nil, why
+end
+
 function Crafting:OnInit()
-    -- The window fills a moment after it opens, so the scan waits for the list.
-    local function later(reader)
-        C_Timer.After(1, function() Crafting:Scan(reader) end)
-    end
-    ns:On("TRADE_SKILL_SHOW", function()
-        later(function()
-            local prof, ids = readRetail()
-            if prof then return prof, ids end
-            return readClassic()
+    local pending = {}
+    local function later(event, reader)
+        if pending[reader] then return end
+        pending[reader] = true
+        C_Timer.After(Crafting.SCAN_DELAY, function()
+            pending[reader] = nil
+            Crafting:Scan(reader, event)
         end)
-    end)
-    ns:On("CRAFT_SHOW", function() later(readCraft) end)
+    end
+    for _, event in ipairs(Crafting.EVENTS) do
+        ns:On(event, function() later(event, readTradeSkill) end)
+    end
+    ns:On("CRAFT_SHOW", function() later("CRAFT_SHOW", readCraft) end)
 end
