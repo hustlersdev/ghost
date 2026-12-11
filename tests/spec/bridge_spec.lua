@@ -130,7 +130,7 @@ describe("Bridge in game", function()
         officer.saved = gm.saved
         officer.inbox = {
             v = 1, guild = helpers.GUILD, at = L:Now(),
-            sum = { ["Gm-Realm"] = 1 }, links = { ["Ann-Realm"] = "ann" },
+            sum = { ["Gm-Realm"] = gm.ns:GuildData().ledger.seq }, links = { ["Ann-Realm"] = "ann" },
             entries = { { a = "Ann-Realm", s = L.BOT_SEQ + 1, t = L:Now(), k = "answer",
                 d = { ev = "e1", m = "Ann-Realm", ans = "going" } } },
         }
