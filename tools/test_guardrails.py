@@ -170,6 +170,46 @@ class Dropdowns(unittest.TestCase):
         self.assertEqual([], self.lua('local d = UI:Dropdown(nil, 1, function()\n    for i = 1, #list do end\n'))
 
 
+class MenuFonts(unittest.TestCase):
+    def lua(self, code):
+        return g.check_menu_fonts(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_fonts_in_a_menu_initializer_fail(self):
+        self.assertTrue(self.lua('b:AddInitializer(function(button)\n    UI:ApplyFonts(button)\nend)\n'))
+        self.assertTrue(self.lua('b:AddInitializer(function(button)\n    button.fontString:SetFont(f, 12)\nend)\n'))
+
+    def test_other_initializers_and_fonts_pass(self):
+        self.assertEqual([], self.lua('b:AddInitializer(function(button)\n    button:SetWidth(90)\nend)\n'))
+        self.assertEqual([], self.lua('UI:ApplyFonts(frame)\n'))
+
+
+class KindLabel(unittest.TestCase):
+    def lua(self, code):
+        return g.check_kind_label(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_kind_column_fails(self):
+        self.assertTrue(self.lua('local COLS = { { "Date", 58 }, { "Kind", 76 } }\n'))
+        self.assertTrue(self.lua("form:AddRow('Kind', seg)\n"))
+
+    def test_other_uses_pass(self):
+        self.assertEqual([], self.lua('local kind = "pot"\nform:AddRow("Game", seg)\n'))
+
+
+class ScrollBars(unittest.TestCase):
+    def lua(self, code):
+        return g.check_scroll_bars(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_bare_scroll_frame_fails(self):
+        self.assertTrue(self.lua('local s = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")\n'))
+        self.assertTrue(self.lua('ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)\n'))
+
+    def test_scroll_frames_through_autobar_pass(self):
+        self.assertEqual([], self.lua('local s = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")\n'
+                                      'UI.AutoBar(s)\n'))
+        self.assertEqual([], self.lua('ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)\n'
+                                      'UI.ListBar(box, bar, 20)\n'))
+
+
 class Raids(unittest.TestCase):
     def lua(self, code):
         return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))

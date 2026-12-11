@@ -56,7 +56,7 @@ func TestReminderPingsRoleAndLinked(t *testing.T) {
 
 func TestClipKeepsUTF8(t *testing.T) {
 	s := clipN(strings.Repeat("è", 600), 1000)
-	if !strings.HasSuffix(s, " …") || strings.ContainsRune(s, '�') || len(s) > 1001 {
+	if !strings.HasSuffix(s, " …") || strings.ContainsRune(s, '\uFFFD') || len(s) > 1001 {
 		t.Fatalf("bad clip %q", s[len(s)-10:])
 	}
 }

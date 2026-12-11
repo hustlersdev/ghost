@@ -1179,22 +1179,23 @@ APPLY["night.set"] = function(state, e, isOfficer)
         local team = teamId and state.teams[teamId]
         if d.op == "pull" and not (team and team.members[d.m] == "reserve") then return false end
         n.pull[d.m] = d.op == "pull" or nil
-        logLine(state, e, teamId, d.op == "pull" and "Reserve pulled in" or "Reserve sent back")
+        logLine(state, e, teamId, d.op == "pull" and "pulled {m} in from the reserves"
+            or "sent {m} back to the reserves")
     elseif d.op == "de" then
         local team = teamId and state.teams[teamId]
         if team and not team.members[d.m] then return false end
         n.de = d.m
-        logLine(state, e, teamId, "Disenchanter set")
+        logLine(state, e, teamId, "made {m} disenchanter")
     elseif d.op == "unde" then
         -- False, not nil, so a night with nobody disenchanting does not fall back to the team's disenchanter.
         n.de = false
-        logLine(state, e, teamId, "Disenchanter cleared")
+        logLine(state, e, teamId, "cleared the disenchanter")
     else
         local team = teamId and state.teams[teamId]
         local seated = d.op == "lm" and team and team.members[d.m] == "active"
         if teamId and not seated and not runsTeam(state, teamId, d.m) then return false end
         n[d.op] = d.m
-        logLine(state, e, teamId, d.op == "rl" and "Raid leader set" or "Loot master set")
+        logLine(state, e, teamId, d.op == "rl" and "made {m} raid leader" or "made {m} loot master")
     end
     return true
 end

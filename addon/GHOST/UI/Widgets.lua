@@ -927,6 +927,21 @@ function UI.Shade(tex, kind)
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
 end
 
+-- Glow lights a tab or list entry that wants attention with a soft gold wash over it.
+function UI.Glow(frame, on)
+    if not frame.ghostGlow then
+        local g = frame:CreateTexture(nil, "OVERLAY")
+        g:SetPoint("TOPLEFT", -2, 2)
+        g:SetPoint("BOTTOMRIGHT", 2, -2)
+        g:SetTexture("Interface\\Buttons\\UI-Panel-Button-Glow")
+        g:SetTexCoord(0, 0.75, 0, 0.609375)
+        g:SetBlendMode("ADD")
+        g:SetVertexColor(1, 0.82, 0)
+        frame.ghostGlow = g
+    end
+    frame.ghostGlow:SetShown(on and true or false)
+end
+
 -- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
 -- template's arrows otherwise sit beside short lists as two empty boxes.
 -- AutoBar makes a scroll frame show its bar only while its content overflows (STYLE.md L13). The game's scroll

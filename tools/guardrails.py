@@ -29,7 +29,7 @@ SETTINGS = ADDON + "UI/Settings.lua"
 # What may sit at the top of the repository. A new top-level folder, such as a companion app or a bot, is a decision
 # for the owner, so it is added here in the same change.
 TOP_LEVEL = {".github", ".gitattributes", ".gitignore", ".luacheckrc", ".pkgmeta", "LICENSE", "README.md", "addon",
-             "docs", "tests", "tools"}
+             "companion", "docs", "tests", "tools"}
 ADDON_LEVEL = {"addon/GHOST", "addon/GHOST.zip"}
 ARCHIVES_ALLOWED = {"addon/GHOST.zip"}
 
@@ -526,9 +526,63 @@ def check_handoffs(repo):
     return out
 
 
+# The game's menu compositor refuses SetFont from an addon and errors each time a menu opens, so nothing GHOST hands
+# a Blizzard menu (an AddInitializer callback) may restyle its fonts. 0.9.0 shipped that error. Rule 52.
+MENU_HOOK = re.compile(r"AddInitializer|CreateContextMenu|MenuUtil\.")
+MENU_FONT = re.compile(r"ApplyFonts|SetFont\b|SetFontObject")
+
+
+def check_menu_fonts(repo):
+    """Nothing passed to a Blizzard menu sets fonts; the menu compositor refuses SetFont from addons."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        for i, (ln, code, _, whole) in enumerate(lines):
+            if "AddInitializer" not in code:
+                continue
+            for ln2, code2, _, whole2 in lines[i:i + 10]:
+                problem = f"{p}:{ln2}: fonts set inside a menu initializer; the game refuses it (rule 52)"
+                if MENU_FONT.search(code2) and not allowed(whole2, "menu_fonts") and problem not in out:
+                    out.append(problem)
+    return out
+
+
+# "Kind" as a column or row label reads poorly; rows say what happened in words, or the label names the thing
+# (Game, Type). Parker, 2026-12-10.
+KIND_LABEL = re.compile(r"""["']Kind["']""")
+
+
+def check_kind_label(repo):
+    """No column or row is labelled "Kind"."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, _, whole in lua_lines(repo.text(p) or ""):
+            if KIND_LABEL.search(whole) and not allowed(whole, "kind_label"):
+                out.append(f'{p}:{ln}: a "Kind" label; say what happened in the row, or name the thing')
+    return out
+
+
+# The game's scroll template and list code keep their bar shown, so every scroll frame goes through UI.AutoBar and
+# every scroll box list through UI.ListBar, which show the bar only while the content overflows. STYLE.md L13.
+def check_scroll_bars(repo):
+    """Every scroll frame and scroll box list hides its bar while the content fits."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        code = "\n".join(c for _, c, _, _ in lines)
+        frames = sum(1 for _, _, strings, _ in lines for x in strings if "UIPanelScrollFrameTemplate" in x)
+        if p.endswith("UI/Widgets.lua"):
+            frames -= 1
+        if frames > code.count("UI.AutoBar("):
+            out.append(f"{p}: a scroll frame without UI.AutoBar shows its bar when nothing scrolls (STYLE.md L13)")
+        if code.count("InitScrollBoxListWithScrollBar(") > code.count("UI.ListBar("):
+            out.append(f"{p}: a scroll box list without UI.ListBar shows its bar when nothing scrolls (STYLE.md L13)")
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars]
 
 
 def run(repo):

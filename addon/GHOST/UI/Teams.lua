@@ -1405,7 +1405,7 @@ local function fillDetail(state)
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
     detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
+    detail.membersScroll:UpdateBar()
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT", detail.main, "LEFT")
     detail.lower:SetPoint("RIGHT", detail.main, "RIGHT")
@@ -1813,6 +1813,7 @@ local function build(container)
     detail.memberHeads = {}
     detail.members:SetSize(MEMBERS_WIDTH - 22, 1)
     scroll:SetScrollChild(detail.members)
+    UI.AutoBar(scroll)
     -- Hooked, not set, so the scroll bar's own size hook stays; the rows take the scroll's width.
     scroll:HookScript("OnSizeChanged", function(_, w) if w and w > 0 then detail.members:SetWidth(w) end end)
 

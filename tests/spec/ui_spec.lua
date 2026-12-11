@@ -50,6 +50,58 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    -- The game's scroll template shows its bar again on every scroll range change, which left a bar beside a Layers
+    -- card holding one member. Every scroll frame, on every page and in the roll window, keeps its bar hidden once
+    -- it has room for its content, and shows it again when the content outgrows it.
+    it("shows a scroll bar only while the content overflows, on every scroll frame", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            gm.ns.UI:ShowPage(key)
+            world:Advance(1)
+        end
+        gm.ns.UI:CopyText("Copy", "text")
+        local scrolls = {}
+        for _, f in ipairs(gm.frames) do
+            if f.template == "UIPanelScrollFrameTemplate" then scrolls[#scrolls + 1] = f end
+        end
+        assert.is_true(#scrolls >= 10)
+        for _, f in ipairs(scrolls) do
+            local child = f:GetScrollChild()
+            f:SetHeight((child and child:GetHeight() or 0) + 50)
+            assert.is_false(f.ScrollBar:IsShown(), "bar shown with room to spare")
+            if child then
+                child:SetHeight(f:GetHeight() + 100)
+                assert.is_true(f.ScrollBar:IsShown(), "bar hidden over overflow")
+                child:SetHeight(1)
+                assert.is_false(f.ScrollBar:IsShown(), "bar back after the content shrank")
+            end
+        end
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("writes guild log lines as sentences naming who did them, with the time", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = gm.ns.Ledger, gm.ns.UI
+        assert.is_true(L:Add("alt.set", { m = "Stabby-Realm", main = "Ebonguard-Realm" }))
+        assert.is_true(L:Add("loot.rule", { rule = "msos" }))
+        local said = {}
+        for _, line in ipairs(L:State().log) do said[#said + 1] = UI.LogSentence(line, true) end
+        assert.is_truthy(table.concat(said, "|"):find("Gm linked Stabby as an alt of Ebonguard", 1, true))
+        assert.is_truthy(table.concat(said, "|"):find("Gm changed the guild loot rule to MS > OS", 1, true))
+        assert.is_truthy(UI.LogTime(L:Now()):find("%d:%d%d"))
+        assert.are.equal("members", UI.LogKindOf("alt.set"))
+        assert.are.equal("loot", UI.LogKindOf("loot.rule"))
+        UI:ShowPage("officers")
+        UI:ShowOfficersTab("log")
+        world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("saves team settings with +1 as a loot system of its own and no class picks", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -197,6 +249,39 @@ describe("UI", function()
         for _, f in ipairs(c.frames) do
             assert.are_not.equal("Kind", f.GetText and f:GetText())
         end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("picks soft reserves and a wishlist from a raid's loot on the Loot page, glowing until picked", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 10, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", srMax = 2, nights = { { wd = L._weekday(today + 2),
+            start = 1200, len = 180, raid = "Barrow Deeps" } } }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "sr" }))
+        local UI = c.ns.UI
+        assert.is_true(UI.NeedsReserves())
+        UI:Toggle("loot")
+        local function button(text)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
+            end
+        end
+        local tab = button("Soft reserves")
+        assert.is_true(tab.ghostGlow:IsShown())
+        tab.scripts.OnClick(tab, "LeftButton")
+        local reserve = button("Reserve")
+        reserve.scripts.OnClick(reserve, "LeftButton")
+        local night = UI.ReserveNights("Barrow Deeps")[1]
+        assert.are.equal(1, #L:Reserves(night.id)[c.ns:PlayerKey()])
+        assert.is_false(UI.NeedsReserves())
+        local want = button("Wishlist")
+        want.scripts.OnClick(want, "LeftButton")
+        assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
         assert.are.same({}, c.errors)
     end)
 

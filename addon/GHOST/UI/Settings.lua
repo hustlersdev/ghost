@@ -820,6 +820,17 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.10.0", added = { "Team officers, loot master and disenchanter per team",
+        "Team inbox and combined team log", "Member status and role menus",
+        "Roster drawer with alts and a Main line", "Drawer backgrounds", "Enchant marks on gear",
+        "Deathroll pop-out", "Game player menu and GHOST choices on one right-click", "Logs button (coming soon)",
+        "Soft reserves tab with a wishlist", "Guild joins and leaves in Recent activity",
+        "Full guild log with filters", "Hide a pinned note's title" },
+        fixed = { "Menu font error", "Scroll bars shown with nothing to scroll", "Folded columns",
+        "Calendar side panel leftovers", "Dialog sizes", "Setup shown to members", "Layer reading",
+        "Relayed officer entries judged by the author's rank",
+        "Login summary and raid reminders kept out of chat until turned on" },
+        removed = { "Rank menu on the Roster, which the game blocks" } },
     { v = "0.9.0", added = { "First release on CurseForge, with updates through the CurseForge app" } },
     { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions, Actions", "DKP, points and bids",
         "Confirm attendance", "Soft reserve for nights and pickup runs", "Discord user id on the Profile",
