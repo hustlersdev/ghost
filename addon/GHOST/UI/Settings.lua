@@ -133,12 +133,12 @@ UI:AddSetting("general", "Window", { kind = "check", label = "Minimap button",
     end })
 UI:AddSetting("general", "Window", { kind = "check", label = "Login summary",
     tip = "Next raid and what changed since last login, in chat",
-    get = function() return char().loginSummary ~= false end,
-    set = function(v) char().loginSummary = v and nil or false end })
+    get = function() return char().loginSummary == true end,
+    set = function(v) char().loginSummary = v or nil end })
 UI:AddSetting("general", "Reminders", { kind = "choice", label = "Before raids",
     tip = "Chat and screen reminder before a night marked Going or Late",
     choices = function() return { { 0, "Off" }, { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } end,
-    get = function() return char().remind or 30 end, set = function(v) char().remind = v end })
+    get = function() return char().remind or 0 end, set = function(v) char().remind = v end })
 later("general", "Reminders", "Discord message", "Reminder as a Discord DM")
 -- A check saved on the character, on unless the player turned it off, or off unless turned on.
 local function charCheck(cat, panel, label, field, tip, onByDefault)
@@ -157,7 +157,7 @@ UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on"
     get = function() return char().weekMon and "mon" or "sun" end,
     set = function(v) char().weekMon = v == "mon" or nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
-charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team", true)
+charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
 
 -- Appearance, in the design's panels. With EllesmereUI synced, the choices it sets are locked and show its values,
 -- and the player's own stay saved underneath.
@@ -214,6 +214,7 @@ lookChoice("Theme", "Theme", "theme", function()
     if UI.Synced() then return { { "ellesmere", "EllesmereUI" } } end
     return UI.THEMES
 end, nil, "classic", true)
+lookChoice("Theme", "Drawers", "drawer", UI.DRAWER_STYLES, "Background of the side drawers", "parchment")
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
     get = function() return look().stripes ~= false end,
     set = function(v) look().stripes = v and nil or false; applyLook() end })
@@ -424,7 +425,19 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
 -- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post.
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id",
     tip = "For mentions in posts, Discord Developer Mode, Copy User ID", make = function()
-        local box = UI:EditBox(nil, nil, 150)
+        -- The box carries an info icon with the steps to find the id. Parker, 2026-12-10.
+        local holder = CreateFrame("Frame")
+        holder:SetSize(176, 22)
+        local box = UI:EditBox(holder, nil, 150)
+        box:SetPoint("RIGHT")
+        local info = UI:InfoIcon(holder, "Finding the Discord user id", {
+            "1. In Discord, open User Settings, then Advanced.",
+            "2. Turn on Developer Mode.",
+            "3. Right-click the account's own name and pick Copy User ID.",
+            "4. Paste the number here: 17 to 20 digits.",
+            "|cff999999Lets the guild's Discord posts mention this player.|r",
+        })
+        info:SetPoint("RIGHT", box, "LEFT", -6, 0)
         box:SetMaxLetters(20)
         box:SetNumeric(true)
         box:SetText(ns.db and ns.db.discordId or "")
@@ -444,7 +457,7 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id
             self:ClearFocus()
         end)
         box:SetScript("OnEditFocusLost", save)
-        return box
+        return holder
     end })
 UI:AddSetting("profile", "Discord", { kind = "text", label = "Link", tip = "/link in Discord gives a code",
     value = "/ghost link CODE" })
@@ -807,6 +820,17 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.10.0", added = { "Team officers, loot master and disenchanter per team",
+        "Team inbox and combined team log", "Member status and role menus",
+        "Roster drawer with alts and a Main line", "Drawer backgrounds", "Enchant marks on gear",
+        "Deathroll pop-out", "Game player menu and GHOST choices on one right-click", "Logs button (coming soon)",
+        "Soft reserves tab with a wishlist", "Guild joins and leaves in Recent activity",
+        "Full guild log with filters", "Hide a pinned note's title" },
+        fixed = { "Menu font error", "Scroll bars shown with nothing to scroll", "Folded columns",
+        "Calendar side panel leftovers", "Dialog sizes", "Setup shown to members", "Layer reading",
+        "Relayed officer entries judged by the author's rank",
+        "Login summary and raid reminders kept out of chat until turned on" },
+        removed = { "Rank menu on the Roster, which the game blocks" } },
     { v = "0.9.0", added = { "First release on CurseForge, with updates through the CurseForge app" } },
     { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions, Actions", "DKP, points and bids",
         "Confirm attendance", "Soft reserve for nights and pickup runs", "Discord user id on the Profile",
@@ -1129,6 +1153,7 @@ function UI.BuildSettings(container, toolbar)
     scroll = UI:Scroll(page, 2 * PANEL_WIDTH + GAP)
     scroll:SetPoint("TOPLEFT", left, "TOPRIGHT", 10, 0)
     scroll:SetPoint("BOTTOMRIGHT", -26, 4)
+    scroll:EdgeToEdge(26, 4, true)
     scroll:SetScript("OnSizeChanged", function()
         if built[selected] and built[selected]:IsShown() then layout(built[selected]) end
     end)

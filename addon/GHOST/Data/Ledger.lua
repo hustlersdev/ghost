@@ -34,6 +34,8 @@ Ledger.ANSWER_DELAY_MAX = 10
 Ledger.SUMMARY_DELAY_MIN = 6
 Ledger.SUMMARY_DELAY_MAX = 18
 Ledger.MAX_AWAY_DAYS = 92
+Ledger.RANKS_PER_ENTRY = 25
+Ledger.MAX_BLOCKED = 60
 
 local ANSWERS = { going = true, late = true, absent = true, notgoing = true, clear = true }
 local STANDINGS = { active = true, reserve = true, bench = true }
@@ -231,7 +233,7 @@ local FIELDS = {
         note = { str, 200 }, banner = { str, 16 }, tanks = { int, 0, 10 }, healers = { int, 0, 15 },
         damage = { int, 0, 40 }, melee = { int, 0, 40 },
         ranged = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
-        logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 } },
+        logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 }, lm = { str, 64 }, de = { str, 64 } },
     ["reserve"] = { ev = { str, 64, req = true }, items = { str, 40 } },
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
@@ -298,6 +300,7 @@ local FIELDS = {
     ["post.set"] = { ev = { str, 64, req = true }, msg = { str, 20, req = true }, hook = { str, 20, req = true } },
     ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
     ["invite.set"] = { url = { str, 120, req = true } },
+    ["rank"] = { r = { "ranks", req = true } },
 }
 
 -- A Discord invite is a discord.gg or discord.com/invite link and nothing else, so the Overview's copy box never
@@ -330,6 +333,19 @@ local function cleanField(spec, value)
             local m = int(minute, 0, Ledger.MAX_RUN_MINUTES)
             if isKey(key) and m and n < Ledger.MAX_RUN_SIZE then
                 out[key] = m
+                n = n + 1
+            end
+        end
+        return n > 0 and out or nil
+    end
+    -- A rank list maps members to their guild rank index, 0 for the Guild Master.
+    if kind == "ranks" then
+        if type(value) ~= "table" then return nil end
+        local out, n = {}, 0
+        for key, rank in pairs(value) do
+            local r = int(rank, 0, 9)
+            if isKey(key) and r and n < Ledger.RANKS_PER_ENTRY then
+                out[key] = r
                 n = n + 1
             end
         end
@@ -374,7 +390,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {} }
+        posts = {}, discIds = {}, ranks = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -413,6 +429,9 @@ local function eventInfo(state, evId)
     return teamId, at, nil
 end
 
+-- Each log line is what its author did, written to follow their name: "added {m} to {team}". The pages put the
+-- author's name before it in class colour and fill each {field} from the entry: a member's name, the team's name or
+-- the loot rule (UI.LogSentence).
 local function logLine(state, entry, teamId, text)
     state.log[#state.log + 1] = { t = entry.t, a = entry.a, k = entry.k, team = teamId, text = text, d = entry.d }
 end
@@ -422,6 +441,14 @@ end
 -- index, 0 for the Guild Master.
 local APPLY = {}
 
+-- The Guild Master records members' ranks as they change, so later replays judge each entry by the rank its
+-- author held when writing it.
+APPLY["rank"] = function(state, e, _, rankOf)
+    if rankOf(e.a) ~= 0 then return false end
+    for key, r in pairs(e.d.r) do state.ranks[key] = r end
+    return true
+end
+
 APPLY["team.create"] = function(state, e, isOfficer)
     local d = e.d
     if not isOfficer(e.a) or state.teams[d.id] then return false end
@@ -429,7 +456,7 @@ APPLY["team.create"] = function(state, e, isOfficer)
         id = d.id, name = d.name, size = d.size, leader = d.leader, officers = {},
         members = { [d.leader] = "active" }, applied = {}, nights = {}, created = e.t, by = e.a,
     }
-    logLine(state, e, d.id, "Team created")
+    logLine(state, e, d.id, "created the team {team}")
     return true
 end
 
@@ -440,16 +467,23 @@ APPLY["team.set"] = function(state, e)
     if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
     -- The name and the size belong to the leader alone.
     if (d.name or d.size) and team.leader ~= e.a then return false end
+    -- The team's own loot master and disenchanter come from its seated (Active) members, or "none" to clear them.
+    -- Parker, 2026-12-10.
+    for _, field in ipairs({ "lm", "de" }) do
+        if d[field] and d[field] ~= "none" and team.members[d[field]] ~= "active" then return false end
+    end
     for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "melee",
-        "ranged", "minGear", "classes", "buffs", "logOpen", "srMax", "drole" }) do
+        "ranged", "minGear", "classes", "buffs", "logOpen", "srMax", "drole", "lm", "de" }) do
         if d[field] ~= nil then team[field] = d[field] end
     end
+    if team.lm == "none" then team.lm = nil end
+    if team.de == "none" then team.de = nil end
     -- "all" approves every class, which is also where a team starts.
     if team.classes == "all" then team.classes = nil end
     -- A blank note clears the note, and the automatic banner clears the leader's pick.
     if team.note and not team.note:find("%S") then team.note = nil end
     if team.banner == "auto" then team.banner = nil end
-    logLine(state, e, d.id, "Settings changed")
+    logLine(state, e, d.id, "changed the settings of {team}")
     return true
 end
 
@@ -457,7 +491,7 @@ APPLY["team.delete"] = function(state, e, isOfficer)
     local team = state.teams[e.d.id]
     if not isOfficer(e.a) or not team then return false end
     state.teams[e.d.id] = nil
-    logLine(state, e, nil, "Team deleted, " .. (team.name or e.d.id))
+    logLine(state, e, nil, "deleted the team " .. (team.name or e.d.id))
     return true
 end
 
@@ -468,7 +502,7 @@ APPLY["team.lead"] = function(state, e)
     team.officers[e.d.to] = nil
     team.officers[e.a] = true
     team.leader = e.d.to
-    logLine(state, e, e.d.id, "Lead passed")
+    logLine(state, e, e.d.id, "passed the lead of {team} to {to}")
     return true
 end
 
@@ -476,7 +510,7 @@ APPLY["team.officer"] = function(state, e)
     local team, m = state.teams[e.d.id], e.d.m
     if not team or team.leader ~= e.a or not team.members[m] or m == team.leader then return false end
     team.officers[m] = e.d.on or nil
-    logLine(state, e, e.d.id, e.d.on and "Officer promoted" or "Officer removed")
+    logLine(state, e, e.d.id, e.d.on and "made {m} an officer of {team}" or "removed {m} as an officer of {team}")
     return true
 end
 
@@ -487,29 +521,33 @@ APPLY["team.member"] = function(state, e)
     if op == "apply" then
         if m ~= e.a or team.members[m] then return false end
         team.applied[m] = e.t
-        logLine(state, e, d.id, "Applied")
+        logLine(state, e, d.id, "applied to join {team}")
     elseif op == "withdraw" then
         if m ~= e.a then return false end
         team.applied[m] = nil
     elseif op == "add" then
-        if team.leader ~= e.a or team.members[m] then return false end
+        -- The leader and team officers take members on, approve requests and remove members (Parker, 2026-12-10);
+        -- only the leader removes a team officer.
+        if not runsTeam(state, d.id, e.a) or team.members[m] then return false end
         team.members[m] = STANDINGS[d.status] and d.status or "active"
         team.applied[m] = nil
-        logLine(state, e, d.id, "Member added")
+        logLine(state, e, d.id, "added {m} to {team}")
     elseif op == "decline" then
-        if team.leader ~= e.a or not team.applied[m] then return false end
+        if not runsTeam(state, d.id, e.a) or not team.applied[m] then return false end
         team.applied[m] = nil
-        logLine(state, e, d.id, "Application declined")
+        logLine(state, e, d.id, "declined the application of {m} to {team}")
     elseif op == "remove" then
         -- The leader removes members, and any member may leave, but the leader must pass the lead first.
         if not team.members[m] or m == team.leader then return false end
-        if team.leader ~= e.a and m ~= e.a then return false end
+        if m ~= e.a and not (team.leader == e.a or (team.officers[e.a] and not team.officers[m])) then
+            return false
+        end
         team.members[m], team.officers[m] = nil, nil
-        logLine(state, e, d.id, m == e.a and "Left the team" or "Member removed")
+        logLine(state, e, d.id, m == e.a and "left {team}" or "removed {m} from {team}")
     elseif op == "status" then
         if not runsTeam(state, d.id, e.a) or not team.members[m] or not STANDINGS[d.status] then return false end
         team.members[m] = d.status
-        logLine(state, e, d.id, "Standing set")
+        logLine(state, e, d.id, "set {m} to " .. d.status .. " on {team}")
     else
         return false
     end
@@ -530,7 +568,8 @@ APPLY["night.change"] = function(state, e)
         if e.d[field] ~= nil then change[field] = e.d[field] end
     end
     state.nights[e.d.id] = change
-    logLine(state, e, teamId, e.d.del and "Night deleted" or (e.d.cancel and "Night cancelled" or "Night changed"))
+    logLine(state, e, teamId, e.d.del and "deleted a night of {team}" or (e.d.cancel and "cancelled a night of {team}"
+        or "changed a night of {team}"))
     return true
 end
 
@@ -545,7 +584,7 @@ APPLY["event.create"] = function(state, e, isOfficer)
     if d.team and not state.teams[d.team] then return false end
     state.events[d.id] = { id = d.id, name = d.name, short = d.short, at = d.at, len = d.len or 180, team = d.team,
         cap = d.cap, by = e.a }
-    logLine(state, e, d.team, "Event created")
+    logLine(state, e, d.team, "created the event " .. (d.name or ""))
     return true
 end
 
@@ -559,7 +598,7 @@ APPLY["event.set"] = function(state, e, isOfficer)
     for _, field in ipairs({ "name", "short", "at", "len", "cap" }) do
         if e.d[field] ~= nil then ev[field] = e.d[field] end
     end
-    logLine(state, e, ev.team, "Event changed")
+    logLine(state, e, ev.team, "changed the event " .. (ev.name or ""))
     return true
 end
 
@@ -567,7 +606,7 @@ APPLY["event.cancel"] = function(state, e, isOfficer)
     local ev = state.events[e.d.id]
     if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
     ev.cancelled = true
-    logLine(state, e, ev.team, "Event cancelled")
+    logLine(state, e, ev.team, "cancelled the event " .. (ev.name or ""))
     return true
 end
 
@@ -576,7 +615,7 @@ APPLY["event.delete"] = function(state, e, isOfficer)
     local ev = state.events[e.d.id]
     if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
     state.events[e.d.id] = nil
-    logLine(state, e, ev.team, "Event deleted, " .. (ev.name or ""))
+    logLine(state, e, ev.team, "deleted the event " .. (ev.name or ""))
     return true
 end
 
@@ -600,8 +639,8 @@ APPLY["answer"] = function(state, e, isOfficer)
     -- A posted or changed absence waits for review again.
     if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
     -- Staff changing another member's answer is always kept in the audit log.
-    local text = d.ans == "absent" and "Absent posted" or (d.ans == "late" and "Late posted" or nil)
-    if d.m ~= e.a then text = d.ans == "clear" and "Answer removed" or "Answer set" end
+    local text = d.ans == "absent" and "posted an absence" or (d.ans == "late" and "posted a late arrival" or nil)
+    if d.m ~= e.a then text = d.ans == "clear" and "removed the answer of {m}" or ("set {m} to " .. d.ans) end
     logLine(state, e, teamId, text)
     return true
 end
@@ -614,7 +653,7 @@ APPLY["review"] = function(state, e, isOfficer)
     if not answer or (answer.ans ~= "absent" and answer.ans ~= "late") then return false end
     state.reviews[d.ev] = state.reviews[d.ev] or {}
     state.reviews[d.ev][d.m] = { ok = d.ok or false, by = e.a, at = e.t }
-    logLine(state, e, teamId, d.ok and "Excuse approved" or "Excuse declined")
+    logLine(state, e, teamId, d.ok and "approved the excuse of {m}" or "declined the excuse of {m}")
     return true
 end
 
@@ -647,7 +686,7 @@ end
 APPLY["pub.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or not Ledger._companionId(e.d.cid) or not Ledger._snowflake(e.d.hook) then return false end
     state.publisher = { cid = e.d.cid, hook = e.d.hook, by = e.a, at = e.t }
-    logLine(state, e, nil, "Discord posts now from companion " .. e.d.cid)
+    logLine(state, e, nil, "moved Discord posting to companion " .. e.d.cid)
     return true
 end
 
@@ -668,7 +707,7 @@ APPLY["invite.set"] = function(state, e, isOfficer)
     else
         return false
     end
-    logLine(state, e, nil, state.discordInvite and "Discord invite set" or "Discord invite cleared")
+    logLine(state, e, nil, state.discordInvite and "set the Discord invite" or "cleared the Discord invite")
     return true
 end
 
@@ -686,7 +725,7 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if e.d.tz and ZONE[e.d.tz] then state.tz = e.d.tz ~= "server" and e.d.tz or nil end
     -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
-    logLine(state, e, nil, "Guild settings changed")
+    logLine(state, e, nil, "changed the guild settings")
     if e.d.combatLog then state.combatLog = e.d.combatLog end
     if e.d.trialDays then state.trialDays = e.d.trialDays end
     if e.d.trialJoin then state.trialJoin = e.d.trialJoin end
@@ -712,22 +751,22 @@ APPLY["orole"] = function(state, e, _, rankOf)
         if role or not d.name then return false end
         state.oroleCount = (state.oroleCount or 0) + 1
         state.oroles[d.id] = { id = d.id, name = d.name, holder = d.m, n = state.oroleCount }
-        logLine(state, e, nil, "Officer role added, " .. d.name)
+        logLine(state, e, nil, "added the officer role " .. d.name)
     elseif d.op == "set" then
         if not role then return false end
         local was = role.name
         if d.name and d.name ~= role.name then
             role.name = d.name
-            logLine(state, e, nil, "Officer role, " .. was .. " renamed " .. d.name)
+            logLine(state, e, nil, "renamed the officer role " .. was .. " to " .. d.name)
         end
         if d.m and d.m ~= role.holder then
             role.holder = d.m
-            logLine(state, e, nil, "Officer role, " .. role.name .. ", " .. (d.m:gsub("%-.*$", "")))
+            logLine(state, e, nil, "gave the officer role " .. role.name .. " to {m}")
         end
     elseif d.op == "del" then
         if not role then return false end
         state.oroles[d.id] = nil
-        logLine(state, e, nil, "Officer role removed, " .. role.name)
+        logLine(state, e, nil, "removed the officer role " .. role.name)
     else
         return false
     end
@@ -751,8 +790,9 @@ APPLY["page.set"] = function(state, e, _, rankOf)
     state.pageAccess[d.page] = state.pageAccess[d.page] or {}
     state.pageAccess[d.page][d.col] = d.on
     local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
-    logLine(state, e, nil, "Page access, " .. d.page:sub(1, 1):upper() .. d.page:sub(2) .. ", " .. who .. ", " ..
-        (d.on == 1 and "shown" or "hidden"))
+    local pageName = d.page:sub(1, 1):upper() .. d.page:sub(2)
+    logLine(state, e, nil, d.on == 1 and ("showed the " .. pageName .. " page to " .. who)
+        or ("hid the " .. pageName .. " page from " .. who))
     return true
 end
 
@@ -791,7 +831,8 @@ APPLY["perm.set"] = function(state, e, _, rankOf)
         if a[1] == d.act then label = a[2] end
     end
     local who = role and role.name or (d.col:sub(1, 1):upper() .. d.col:sub(2))
-    logLine(state, e, nil, "Permission, " .. label .. ", " .. who .. ", " .. (d.on == 1 and "allowed" or "removed"))
+    logLine(state, e, nil, d.on == 1 and ("allowed " .. label .. " for " .. who)
+        or ("took " .. label .. " away from " .. who))
     return true
 end
 
@@ -849,7 +890,7 @@ APPLY["run.start"] = function(state, e, isOfficer)
     local change = state.nights[d.ev]
     if (ev and ev.cancelled) or (change and change.cancel) then return false end
     state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {} }
-    logLine(state, e, teamId, "Night started")
+    logLine(state, e, teamId, "started the night for {team}")
     return true
 end
 
@@ -878,7 +919,7 @@ APPLY["run.done"] = function(state, e, isOfficer)
     local run = state.runs[e.d.ev]
     if not run or run.done or not mayRun(state, e.d.ev, e.a, isOfficer) then return false end
     run.done = e.t
-    logLine(state, e, (eventInfo(state, e.d.ev)), "Attendance confirmed")
+    logLine(state, e, (eventInfo(state, e.d.ev)), "confirmed attendance for {team}")
     return true
 end
 
@@ -890,7 +931,7 @@ APPLY["run.kill"] = function(state, e, isOfficer)
     run.kills = run.kills or {}
     if run.kills[d.boss] then return false end
     run.kills[d.boss] = e.t
-    logLine(state, e, (eventInfo(state, d.ev)), "Boss killed, " .. d.boss)
+    logLine(state, e, (eventInfo(state, d.ev)), "recorded a kill of " .. d.boss)
     return true
 end
 
@@ -913,15 +954,23 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     end
     state.marks[d.ev] = state.marks[d.ev] or {}
     state.marks[d.ev][d.m] = d.mark
-    logLine(state, e, (eventInfo(state, d.ev)), "Attendance, " .. d.m:gsub("%-.*$", "") .. " " .. d.mark)
+    logLine(state, e, (eventInfo(state, d.ev)), "marked {m} " .. d.mark)
     return true
 end
 
 -- A member picks their own main and off spec roles, and an officer can set anyone's. Off spec "none" clears it.
 -- Who set a role is kept, so the tooltip can say when an officer chose it.
+-- A team's leader and officers set the roles of the team's members from the team's page. Parker, 2026-12-10.
+local function leadsTeamOf(state, a, m)
+    for id, team in pairs(state.teams) do
+        if team.members[m] and runsTeam(state, id, a) then return true end
+    end
+    return false
+end
+
 APPLY["role.set"] = function(state, e, isOfficer)
     local d = e.d
-    if d.m ~= e.a and not isOfficer(e.a) then return false end
+    if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     local main = d.main and ROLES[d.main] and d.main or nil
     local off = d.off and (ROLES[d.off] or d.off == "none") and d.off or nil
     if not main and not off then return false end
@@ -932,7 +981,7 @@ APPLY["role.set"] = function(state, e, isOfficer)
     if held.off == held.main then held.off = nil end
     held.by = e.a
     -- An officer setting someone else's role is kept in the audit log.
-    if d.m ~= e.a then logLine(state, e, nil, "Role set") end
+    if d.m ~= e.a then logLine(state, e, nil, "set the role of {m}") end
     return true
 end
 
@@ -942,7 +991,7 @@ APPLY["away.remove"] = function(state, e, isOfficer)
     if m ~= e.a and not isOfficer(e.a) then return false end
     if not (state.away[m] and state.away[m][e.d.id]) then return false end
     state.away[m][e.d.id] = nil
-    if m ~= e.a then logLine(state, e, nil, "Time off removed") end
+    if m ~= e.a then logLine(state, e, nil, "removed time off for {m}") end
     return true
 end
 
@@ -971,7 +1020,7 @@ APPLY["loot.add"] = function(state, e, isOfficer)
     state.loot[d.id] = { id = d.id, item = d.item, to = d.to, ev = d.ev, team = teamId, zone = d.zone, boss = d.boss,
         how = Ledger.LOOT_HOW[d.how] and d.how or "looted", roll = d.roll, spec = Ledger.LOOT_SPEC[d.spec] and d.spec,
         n = d.n, rolls = d.rolls, cost = d.cost, at = e.t, by = e.a, edits = {} }
-    logLine(state, e, teamId, "Loot recorded")
+    logLine(state, e, teamId, "recorded loot for {to}")
     return true
 end
 
@@ -981,7 +1030,7 @@ APPLY["loot.edit"] = function(state, e, isOfficer)
     if not item or item.to == e.d.to or not mayRecordLoot(state, item.ev, e.a, isOfficer) then return false end
     item.edits[#item.edits + 1] = { from = item.to, to = e.d.to, why = e.d.why, by = e.a, at = e.t }
     item.to = e.d.to
-    logLine(state, e, item.team, "Award changed")
+    logLine(state, e, item.team, "moved an award to {to}")
     return true
 end
 
@@ -996,16 +1045,16 @@ APPLY["craft.add"] = function(state, e)
     state.craftCount = state.craftCount + 1
     state.crafts[d.id] = { id = d.id, n = 100 + state.craftCount, item = d.item, name = d.name, prof = d.prof,
         mats = d.mats, note = d.note, by = e.a, at = e.t, status = "open" }
-    logLine(state, e, nil, "Craft requested")
+    logLine(state, e, nil, "asked for a craft of " .. (d.name or "an item"))
     return true
 end
 
 local CRAFT_STEPS = {
-    claim = { from = "open", to = "claimed", text = "Craft claimed" },
-    drop = { from = "claimed", to = "open", text = "Craft dropped", crafter = true },
-    done = { from = "claimed", to = "crafted", text = "Crafted", crafter = true },
-    got = { from = "crafted", to = "received", text = "Craft received", requester = true },
-    cancel = { text = "Craft cancelled", requester = true },
+    claim = { from = "open", to = "claimed", text = "claimed a craft" },
+    drop = { from = "claimed", to = "open", text = "dropped a craft", crafter = true },
+    done = { from = "claimed", to = "crafted", text = "finished a craft", crafter = true },
+    got = { from = "crafted", to = "received", text = "received a craft", requester = true },
+    cancel = { text = "cancelled a craft", requester = true },
 }
 
 APPLY["craft.step"] = function(state, e)
@@ -1058,24 +1107,24 @@ APPLY["trial"] = function(state, e, isOfficer)
         local days = state.trialDays or 14
         state.trials[d.m] = { start = e.t, review = e.t + days * Ledger.DAY, sponsor = d.sponsor, st = "running",
             ext = {}, by = e.a }
-        logLine(state, e, nil, "Trial started")
+        logLine(state, e, nil, "started a trial for {m}")
     elseif d.op == "extend" then
         if not t or t.st ~= "running" or not d.days or not d.why then return false end
         t.review = t.review + d.days * Ledger.DAY
         t.ext[#t.ext + 1] = { days = d.days, why = d.why, by = e.a, at = e.t }
-        logLine(state, e, nil, "Trial extended, " .. d.why)
+        logLine(state, e, nil, "extended the trial of {m}: " .. d.why)
     elseif d.op == "approve" then
         if not t or t.st ~= "running" then return false end
         t.st, t.endBy, t.endAt = "approved", e.a, e.t
-        logLine(state, e, nil, "Trial approved")
+        logLine(state, e, nil, "approved the trial of {m}")
     elseif d.op == "decline" then
         if not t or t.st ~= "running" or not d.why then return false end
         t.st, t.why, t.endBy, t.endAt = "declined", d.why, e.a, e.t
-        logLine(state, e, nil, "Trial declined, " .. d.why)
+        logLine(state, e, nil, "declined the trial of {m}: " .. d.why)
     elseif d.op == "keep" then
         if not t or t.st ~= "declined" then return false end
         t.st = "kept"
-        logLine(state, e, nil, "Kept on as Member")
+        logLine(state, e, nil, "kept {m} on as a member")
     else
         return false
     end
@@ -1088,7 +1137,7 @@ APPLY["recruit.set"] = function(state, e)
     local d = e.d
     state.recruiting = { on = d.on or false, open = d.open or false, needs = d.needs, nights = d.nights,
         pub = d.pub or false, at = e.t, by = e.a }
-    logLine(state, e, nil, d.on and "Recruiting updated" or "Recruiting off")
+    logLine(state, e, nil, d.on and "updated recruiting" or "turned recruiting off")
     return true
 end
 
@@ -1100,12 +1149,12 @@ APPLY["rec"] = function(state, e, isOfficer)
         if r or not d.name or not d.name:find("%S+%s+%S+") then return false end
         state.recs[d.id] = { name = d.name, class = d.class, spec = d.spec, lvl = d.lvl, raid = d.raid, pvp = d.pvp,
             craft = d.craft, p1 = d.p1, p2 = d.p2, by = e.a, at = e.t, st = "waiting" }
-        logLine(state, e, nil, "Recommended " .. d.name)
+        logLine(state, e, nil, "recommended " .. d.name)
     elseif d.op == "invite" or d.op == "decline" then
         if not r or r.st ~= "waiting" or not isOfficer(e.a) then return false end
         r.st = d.op == "invite" and "invited" or "declined"
         r.officer = e.a
-        logLine(state, e, nil, (d.op == "invite" and "Invited " or "Declined ") .. r.name)
+        logLine(state, e, nil, (d.op == "invite" and "invited " or "declined ") .. r.name)
     else
         return false
     end
@@ -1113,8 +1162,10 @@ APPLY["rec"] = function(state, e, isOfficer)
 end
 
 -- Whoever runs a night benches a member for that night or takes the bench back, pulls a reserve in or out, and
--- names the night's loot master from the team's leader and officers.
-local NIGHT_OPS = { bench = true, unbench = true, pull = true, unpull = true, lm = true }
+-- names the night's loot master and raid leader from the team's leader and officers, and its disenchanter from the
+-- team's members (Parker, 2026-12-10).
+local NIGHT_OPS = { bench = true, unbench = true, pull = true, unpull = true, lm = true, rl = true, de = true,
+    unde = true }
 APPLY["night.set"] = function(state, e, isOfficer)
     local d = e.d
     local teamId, at = eventInfo(state, d.ev)
@@ -1123,16 +1174,28 @@ APPLY["night.set"] = function(state, e, isOfficer)
     state.nightSet[d.ev] = n
     if d.op == "bench" or d.op == "unbench" then
         n.bench[d.m] = d.op == "bench" or nil
-        logLine(state, e, teamId, d.op == "bench" and "Benched for the night" or "Bench taken back")
+        logLine(state, e, teamId, d.op == "bench" and "benched {m} for the night" or "took {m} off the bench")
     elseif d.op == "pull" or d.op == "unpull" then
         local team = teamId and state.teams[teamId]
         if d.op == "pull" and not (team and team.members[d.m] == "reserve") then return false end
         n.pull[d.m] = d.op == "pull" or nil
-        logLine(state, e, teamId, d.op == "pull" and "Reserve pulled in" or "Reserve sent back")
+        logLine(state, e, teamId, d.op == "pull" and "pulled {m} in from the reserves"
+            or "sent {m} back to the reserves")
+    elseif d.op == "de" then
+        local team = teamId and state.teams[teamId]
+        if team and not team.members[d.m] then return false end
+        n.de = d.m
+        logLine(state, e, teamId, "made {m} disenchanter")
+    elseif d.op == "unde" then
+        -- False, not nil, so a night with nobody disenchanting does not fall back to the team's disenchanter.
+        n.de = false
+        logLine(state, e, teamId, "cleared the disenchanter")
     else
-        if teamId and not runsTeam(state, teamId, d.m) then return false end
-        n.lm = d.m
-        logLine(state, e, teamId, "Loot master set")
+        local team = teamId and state.teams[teamId]
+        local seated = d.op == "lm" and team and team.members[d.m] == "active"
+        if teamId and not seated and not runsTeam(state, teamId, d.m) then return false end
+        n[d.op] = d.m
+        logLine(state, e, teamId, d.op == "rl" and "made {m} raid leader" or "made {m} loot master")
     end
     return true
 end
@@ -1149,7 +1212,7 @@ APPLY["fill"] = function(state, e, isOfficer)
     if d.op == "ask" then
         if d.m ~= e.a or (team and team.members[d.m]) or (f and f.st ~= "cancel") then return false end
         state.fills[d.ev][d.m] = { st = "asked", note = d.note, at = e.t }
-        logLine(state, e, teamId, "Fill-in asked")
+        logLine(state, e, teamId, "asked to fill in on {team}")
     elseif d.op == "cancel" then
         if d.m ~= e.a or not f or f.st ~= "asked" then return false end
         f.st = "cancel"
@@ -1159,7 +1222,7 @@ APPLY["fill"] = function(state, e, isOfficer)
         if not may then return false end
         f.st = d.op == "give" and "given" or "declined"
         f.by = e.a
-        logLine(state, e, teamId, d.op == "give" and "Fill-in spot given" or "Fill-in declined")
+        logLine(state, e, teamId, d.op == "give" and "gave {m} a fill-in spot" or "declined the fill-in request of {m}")
     else
         return false
     end
@@ -1177,11 +1240,11 @@ APPLY["alt.set"] = function(state, e, isOfficer)
             if main == d.m then return false end
         end
         state.alts[d.m] = d.main
-        logLine(state, e, nil, "Alt set, " .. d.m .. ", main " .. d.main)
+        logLine(state, e, nil, "linked {m} as an alt of {main}")
     else
         if not state.alts[d.m] then return false end
         state.alts[d.m] = nil
-        logLine(state, e, nil, "Alt cleared, " .. d.m)
+        logLine(state, e, nil, "unlinked the alt {m}")
     end
     return true
 end
@@ -1190,7 +1253,7 @@ end
 APPLY["note.del"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or state.notesDeleted[e.d.id] then return false end
     state.notesDeleted[e.d.id] = true
-    logLine(state, e, nil, "Note deleted, " .. (e.d.title or "Note") .. ", " .. (e.d.owner or "?"))
+    logLine(state, e, nil, "deleted the note " .. (e.d.title or "Note") .. " by {owner}")
     return true
 end
 
@@ -1213,7 +1276,7 @@ end
 APPLY["bank.char"] = function(state, e, isOfficer)
     if not isOfficer(e.a) then return false end
     state.bankChar = e.d.m
-    logLine(state, e, nil, e.d.m and "Bank character named" or "Bank character cleared")
+    logLine(state, e, nil, e.d.m and "named {m} the bank character" or "cleared the bank character")
     return true
 end
 
@@ -1236,15 +1299,15 @@ APPLY["bank.req"] = function(state, e)
     state.bankCount = state.bankCount + 1
     state.bankReqs[d.id] = { id = d.id, n = 200 + state.bankCount, items = items, note = d.note, by = e.a, at = e.t,
         status = "waiting" }
-    logLine(state, e, nil, "Bank request")
+    logLine(state, e, nil, "asked the guild bank for items")
     return true
 end
 
 local BANK_STEPS = {
-    approve = { from = "waiting", to = "approved", officer = true, text = "Bank request approved" },
-    decline = { from = "waiting", to = "declined", officer = true, text = "Bank request declined" },
-    cancel = { from = "waiting", to = "cancelled", requester = true, text = "Bank request cancelled" },
-    fill = { from = "approved", to = "filled", officer = true, text = "Bank request filled" },
+    approve = { from = "waiting", to = "approved", officer = true, text = "approved a bank request" },
+    decline = { from = "waiting", to = "declined", officer = true, text = "declined a bank request" },
+    cancel = { from = "waiting", to = "cancelled", requester = true, text = "cancelled a bank request" },
+    fill = { from = "approved", to = "filled", officer = true, text = "filled a bank request" },
 }
 
 APPLY["bank.step"] = function(state, e, isOfficer)
@@ -1286,7 +1349,8 @@ APPLY["loot.rule"] = function(state, e)
     elseif d.plusOne == "on" or d.plusOne == "off" then
         target.plusOne = d.plusOne
     end
-    logLine(state, e, d.team, "Loot rule changed")
+    logLine(state, e, d.team, d.team and "changed the loot rule of {team} to {rule}"
+        or "changed the guild loot rule to {rule}")
     return true
 end
 
@@ -1344,20 +1408,92 @@ Ledger.DEFAULT_OFFICER_RANK = 1
 function Ledger._replay(entries, rankOf)
     table.sort(entries, Ledger._before)
     local state, took = newState(), {}
+    -- Ranks are judged as they stood when each entry was written (decision D2). The Guild Master's copy writes
+    -- rank entries as it sees ranks change, and replay keeps that history in state.ranks. An entry is judged by
+    -- the rank its author held then. The roster's rank today stands in only where the history has nothing newer
+    -- to say: for a member it never recorded, and for a change made since its last record, such as a promotion
+    -- the Guild Master has yet to see. A member who has left keeps the rank the history last gave them.
+    local lastRecord, firstRank = {}, {}
+    for _, e in ipairs(entries) do
+        if e.k == "rank" and not e.prov and type(e.d.r) == "table" then
+            for key, r in pairs(e.d.r) do
+                lastRecord[key] = e
+                if firstRank[key] == nil then firstRank[key] = r end
+            end
+        end
+    end
+    local current
+    local function rankAt(key)
+        local held, live = state.ranks[key], rankOf(key)
+        if held == nil then
+            if live ~= nil then return live end
+            return firstRank[key]
+        end
+        local later = current and lastRecord[key] and Ledger._before(current, lastRecord[key])
+        if later or live == nil then return held end
+        return math.min(held, live)
+    end
     local function isOfficer(key)
-        local rank = rankOf(key)
+        local rank = rankAt(key)
         return rank ~= nil and rank <= (state.officerRank or Ledger.DEFAULT_OFFICER_RANK)
     end
     -- The Permissions table needs both to answer who may act, so the state keeps them for the replay's length.
-    state.isOfficer, state.rankOf = isOfficer, rankOf
+    state.isOfficer, state.rankOf = isOfficer, rankAt
     for _, e in ipairs(entries) do
+        current = e
         local fn = APPLY[e.k]
-        if fn then
-            local ok, applied = pcall(fn, state, e, isOfficer, rankOf)
+        -- A relayed copy that has not yet come from its author counts only for what members do for themselves
+        -- (decision D1), so a client that makes up an officer's entry changes nothing with it.
+        if fn and not (e.prov and not Ledger._relayable(e)) then
+            local ok, applied = pcall(fn, state, e, isOfficer, rankAt)
             if ok and applied then took[e] = true end
         end
     end
+    current = nil
     return state, took
+end
+
+-- The kinds a member writes for themselves. A relayed copy of one of these is trusted before its author confirms
+-- it, as long as it is about its own author; every other kind needs the author's own copy.
+local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
+    reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
+    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true }
+
+function Ledger._relayable(e)
+    return RELAYABLE[e.k] == true and (e.d.m == nil or e.d.m == e.a)
+end
+
+-- Blocked lists the ids of relayed entries that wait for their author's own copy, newest first and at most
+-- MAX_BLOCKED, so a summary can ask the authors to send them.
+function Ledger._blocked(entries)
+    local list = {}
+    for _, e in pairs(entries) do
+        if e.prov and not Ledger._relayable(e) then list[#list + 1] = e end
+    end
+    table.sort(list, function(x, y) return Ledger._before(y, x) end)
+    local ids = {}
+    for i = 1, math.min(#list, Ledger.MAX_BLOCKED) do ids[i] = Ledger._id(list[i]) end
+    return ids
+end
+
+-- RankChanges gives the roster's ranks that differ from what the ledger last recorded, in lists of at most
+-- RANKS_PER_ENTRY, for the Guild Master's copy to write. members maps keys to rank indexes.
+function Ledger._rankChanges(recorded, members)
+    local keys = {}
+    for key, rank in pairs(members) do
+        if recorded[key] ~= rank then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    local out, chunk, n = {}, nil, 0
+    for _, key in ipairs(keys) do
+        if not chunk or n >= Ledger.RANKS_PER_ENTRY then
+            chunk, n = {}, 0
+            out[#out + 1] = chunk
+        end
+        chunk[key] = members[key]
+        n = n + 1
+    end
+    return out
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -1612,7 +1748,12 @@ function Ledger:Store(entry, direct)
         end
         return false
     end
-    if not direct then clean.prov = true end
+    if not direct then
+        clean.prov = true
+        -- A relayed entry that has to wait for its author makes this copy ask for it in a moment, in case the
+        -- author is online.
+        if not Ledger._relayable(clean) then self:AskAuthors() end
+    end
     -- An entry of the player's own coming back, after a lost saved file or from another computer, moves the
     -- sequence past it so new entries never reuse its id.
     if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
@@ -1702,9 +1843,42 @@ local function sendAnswer()
     flush()
 end
 
-local function onSummary(payload)
+-- A summary also names relayed entries its copy holds that wait for their author. The author's copy sends its own
+-- of those at once, which confirms them everywhere; nobody else can.
+local function sendOwn(blocked)
+    local led = store()
+    local me = ns:PlayerKey()
+    if not led or not me or type(blocked) ~= "table" then return end
+    local batch = {}
+    for i = 1, math.min(#blocked, Ledger.MAX_BLOCKED) do
+        local id = blocked[i]
+        local e = type(id) == "string" and led.entries[id]
+        if e and e.a == me and not e.prov then
+            heardIds[id] = true
+            batch[#batch + 1] = wire(e)
+            if #batch >= Ledger.MAX_BATCH then
+                ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK")
+                batch = {}
+            end
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
+end
+
+local function onSummary(payload, sender)
     local led = store()
     if not led then return end
+    sendOwn(payload.pv)
+    -- An author who logs in while this copy holds relayed entries of theirs gets this copy's summary, so they can
+    -- send their own copies of those entries.
+    if type(sender) == "string" then
+        for _, id in ipairs(Ledger._blocked(led.entries)) do
+            if led.entries[id].a == sender then
+                Ledger:AskAuthors()
+                break
+            end
+        end
+    end
     local sum = Ledger._cleanSummary(payload.sum)
     if #Ledger._missing(led.entries, sum) == 0 then return end
     -- Summaries that arrive while an answer waits are merged, keeping the lower count for each author, so one
@@ -1730,10 +1904,24 @@ local function onSummary(payload)
     end
 end
 
+-- AskAuthors sends this copy's summary, which names the relayed entries waiting for their authors, a few seconds
+-- from now, once for any number of calls in between.
+local askTimer
+function Ledger:AskAuthors()
+    if askTimer then return end
+    askTimer = true
+    C_Timer.After(Ledger.SUMMARY_DELAY_MIN + math.random() * Ledger.SUMMARY_DELAY_MIN, function()
+        askTimer = nil
+        Ledger:SendSummary()
+    end)
+end
+
 function Ledger:SendSummary()
     local led = store()
     if not led then return end
-    ns.Comm:Send("LEDGER_SUM", { sum = Ledger._summary(led.entries) }, "GUILD", nil, "NORMAL")
+    local blocked = Ledger._blocked(led.entries)
+    local payload = { sum = Ledger._summary(led.entries), pv = #blocked > 0 and blocked or nil }
+    ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -2045,7 +2233,31 @@ function Ledger:OnInit()
                 changed = true
             end
         end
-        if changed then self:Changed() end
+        if changed then
+            self:Changed()
+            self:RecordRanks()
+        end
+    end)
+end
+
+-- RecordRanks has the Guild Master's copy write the ranks that changed since the ledger last recorded them, a
+-- few seconds after the roster settles, so every copy can judge old entries by the ranks of their day.
+local rankTimer
+function Ledger:RecordRanks()
+    if rankTimer then return end
+    rankTimer = true
+    C_Timer.After(5, function()
+        rankTimer = nil
+        local me = ns:PlayerKey()
+        if not me or rankOf(me) ~= 0 then return end
+        local g = ns:GuildData()
+        local members = {}
+        for key, m in pairs(g and g.members or {}) do
+            if not m.left and type(m.rankIndex) == "number" then members[key] = m.rankIndex end
+        end
+        for _, chunk in ipairs(Ledger._rankChanges(self:State().ranks, members)) do
+            self:Add("rank", { r = chunk })
+        end
     end)
 end
 

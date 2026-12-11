@@ -69,6 +69,20 @@ describe("Layers", function()
     it("reads the layer from a creature's GUID", function()
         local Layers = helpers.client({ login = false }):Load().ns.Layers
         assert.are.equal(4321, Layers._layerOf("Creature-0-5250-0-4321-3100-0000123456"))
+        local _, npc = Layers._layerOf("Creature-0-5250-0-4321-3100-0000123456")
+        assert.are.equal(3100, npc)
+        -- The first reading counts; a different layer needs two different creatures to agree within the window.
+        Layers.mine, Layers.readings = nil, {}
+        assert.is_true(Layers._read(4321, 3100, 0))
+        Layers.mine = 4321
+        assert.is_false(Layers._read(9364, 4949, 1))
+        assert.is_false(Layers._read(9364, 4949, 2))
+        assert.is_false(Layers._read(4321, 3100, 3))
+        assert.is_false(Layers._read(9364, 4949, 4))
+        assert.is_true(Layers._read(9364, 3296, 5))
+        Layers.mine = 9364
+        assert.is_false(Layers._read(2183, 3100, 10))
+        assert.is_false(Layers._read(2183, 3296, 10 + Layers.CONFIRM_WINDOW + 1))
         assert.is_nil(Layers._layerOf("Player-5250-00000001"))
         assert.is_nil(Layers._layerOf(nil))
     end)

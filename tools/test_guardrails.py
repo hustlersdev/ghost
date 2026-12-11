@@ -38,8 +38,11 @@ class DesignNotes(unittest.TestCase):
 
 class Layout(unittest.TestCase):
     def test_a_new_top_level_folder_fails(self):
-        self.assertTrue(g.check_layout(repo({"companion/app.py": "x"})))
         self.assertTrue(g.check_layout(repo({"bot/index.js": "x"})))
+        self.assertTrue(g.check_layout(repo({"server/main.go": "x"})))
+
+    def test_the_companion_folder_is_agreed(self):
+        self.assertEqual([], g.check_layout(repo({"companion/go.mod": "x"})))
 
     def test_only_the_addon_and_its_zip_sit_under_addon(self):
         self.assertTrue(g.check_layout(repo({"addon/GHOSTProbe/x.lua": "x"})))
@@ -59,6 +62,22 @@ class LineEndings(unittest.TestCase):
         self.assertTrue(g.check_line_endings(r))
         r.eol["README.md"] = "i/mixed"
         self.assertTrue(g.check_line_endings(r))
+
+
+class Encoding(unittest.TestCase):
+    def test_text_encoded_twice_fails(self):
+        dash = "\u2013".encode("utf-8").decode("cp1252")
+        self.assertTrue(g.check_encoding(repo({"addon/GHOST/UI/Roster.lua": f'local DASH = "{dash}"\n'})))
+        twice = dash.encode("utf-8").decode("cp1252", errors="replace")
+        self.assertTrue(g.check_encoding(repo({"addon/GHOST/UI/Roster.lua": f'local DASH = "{twice}"\n'})))
+        self.assertTrue(g.check_encoding(repo({"README.md": "caf\u00c3\u00a9\n"})))
+
+    def test_bytes_that_are_not_utf8_fail(self):
+        self.assertTrue(g.check_encoding(repo({"README.md": "bad \ufffd byte\n"})))
+
+    def test_real_utf8_passes(self):
+        text = 'local DASH = "\u2013"\n-- Set as alt of\u2026, caf\u00e9, \u00c9clair, \u00a9 2026\n'
+        self.assertEqual([], g.check_encoding(repo({"addon/GHOST/UI/Roster.lua": text})))
 
 
 class Fonts(unittest.TestCase):
@@ -134,6 +153,61 @@ class Sublevels(unittest.TestCase):
     def test_sublevels_in_range_pass(self):
         self.assertEqual([], self.lua('f:CreateTexture(nil, "BACKGROUND", nil, -8)\nf:CreateTexture(nil, "BORDER", nil, 7)\n'
                                       't:SetDrawLayer("ARTWORK", 3)\nf:CreateTexture(nil, "ARTWORK")\n'))
+
+
+class Dropdowns(unittest.TestCase):
+    def lua(self, code):
+        return g.check_dropdowns(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_long_fixed_dropdown_fails(self):
+        self.assertTrue(self.lua('local d = UI:Dropdown(nil, 120, function()\n    local out = {}\n'
+                                 '    for m = 0, 23 * 60 + 45, 15 do out[#out + 1] = { m, m } end\n'))
+        self.assertTrue(self.lua('local function startChoices()\n    for m = 12 * 60, 23 * 60 + 45, 15 do end\n'))
+
+    def test_short_lists_and_other_loops_pass(self):
+        self.assertEqual([], self.lua('local d = UI:Dropdown(nil, 120, function()\n    for h = 1, 12 do end\n'))
+        self.assertEqual([], self.lua('local function build()\n    for i = 1, 200 do end\n'))
+        self.assertEqual([], self.lua('local d = UI:Dropdown(nil, 1, function()\n    for i = 1, #list do end\n'))
+
+
+class MenuFonts(unittest.TestCase):
+    def lua(self, code):
+        return g.check_menu_fonts(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_fonts_in_a_menu_initializer_fail(self):
+        self.assertTrue(self.lua('b:AddInitializer(function(button)\n    UI:ApplyFonts(button)\nend)\n'))
+        self.assertTrue(self.lua('b:AddInitializer(function(button)\n    button.fontString:SetFont(f, 12)\nend)\n'))
+
+    def test_other_initializers_and_fonts_pass(self):
+        self.assertEqual([], self.lua('b:AddInitializer(function(button)\n    button:SetWidth(90)\nend)\n'))
+        self.assertEqual([], self.lua('UI:ApplyFonts(frame)\n'))
+
+
+class KindLabel(unittest.TestCase):
+    def lua(self, code):
+        return g.check_kind_label(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_kind_column_fails(self):
+        self.assertTrue(self.lua('local COLS = { { "Date", 58 }, { "Kind", 76 } }\n'))
+        self.assertTrue(self.lua("form:AddRow('Kind', seg)\n"))
+
+    def test_other_uses_pass(self):
+        self.assertEqual([], self.lua('local kind = "pot"\nform:AddRow("Game", seg)\n'))
+
+
+class ScrollBars(unittest.TestCase):
+    def lua(self, code):
+        return g.check_scroll_bars(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_a_bare_scroll_frame_fails(self):
+        self.assertTrue(self.lua('local s = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")\n'))
+        self.assertTrue(self.lua('ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)\n'))
+
+    def test_scroll_frames_through_autobar_pass(self):
+        self.assertEqual([], self.lua('local s = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")\n'
+                                      'UI.AutoBar(s)\n'))
+        self.assertEqual([], self.lua('ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)\n'
+                                      'UI.ListBar(box, bar, 20)\n'))
 
 
 class Raids(unittest.TestCase):

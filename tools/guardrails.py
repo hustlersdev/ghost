@@ -29,7 +29,7 @@ SETTINGS = ADDON + "UI/Settings.lua"
 # What may sit at the top of the repository. A new top-level folder, such as a companion app or a bot, is a decision
 # for the owner, so it is added here in the same change.
 TOP_LEVEL = {".github", ".gitattributes", ".gitignore", ".luacheckrc", ".pkgmeta", "LICENSE", "README.md", "addon",
-             "docs", "tests", "tools"}
+             "companion", "docs", "tests", "tools"}
 ADDON_LEVEL = {"addon/GHOST", "addon/GHOST.zip"}
 ARCHIVES_ALLOWED = {"addon/GHOST.zip"}
 
@@ -219,6 +219,28 @@ def check_line_endings(repo):
             if repo.eol.get(p) in ("i/crlf", "i/mixed")]
 
 
+# UTF-8 text read as Windows-1252 and saved again as UTF-8: each character's lead byte turns into one of A-circumflex
+# to o-circumflex and its continuation bytes into Latin-1 or Windows-1252 punctuation, so an en dash becomes
+# A-circumflex, euro sign, en dash. A second pass makes longer runs that start the same way.
+MOJIBAKE = re.compile("[\u00c2-\u00f4][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192"
+                      "\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]")
+
+
+def check_encoding(repo):
+    """Text is UTF-8 once: no bytes that fail to decode, and no characters that were encoded twice."""
+    out = []
+    for p in repo.paths:
+        text = repo.text(p)
+        if not text:
+            continue
+        for n, line in enumerate(text.split("\n"), 1):
+            if "\ufffd" in line:
+                out.append(f"{p}:{n}: not valid UTF-8")
+            elif MOJIBAKE.search(line) and not allowed(line, "encoding"):
+                out.append(f"{p}:{n}: text encoded twice ({MOJIBAKE.search(line).group(0)!r}), re-save as UTF-8")
+    return out
+
+
 def check_fonts(repo):
     """Every font GHOST ships has its licence beside it and a credit in About; a commercial font never ships."""
     out = []
@@ -333,6 +355,44 @@ def check_sublevels(repo):
                 n = int(m.group(1) or m.group(2))
                 if not -8 <= n <= 7 and not allowed(whole, "sublevels"):
                     out.append(f"{p}:{ln}: draw sublevel {n} is outside -8 to 7, which the game refuses")
+    return out
+
+
+# A dropdown is a short menu: a fixed list of more than MAX_CHOICES (a for loop over constants inside a dropdown's
+# choices) is a picker of its own, such as UI:TimePicker. Lists that grow with the guild are not counted. Parker,
+# 2026-12-10, after a 96-entry start time list.
+MAX_CHOICES = 24
+NUMERIC_FOR = re.compile(r"\bfor\s+\w+\s*=\s*([-\d\s*+/()]+),\s*([-\d\s*+/()]+?)\s*(?:,\s*([-\d\s*+/()]+?)\s*)?do\b")
+CHOICE_START = re.compile(r"Dropdown\(|function\s+[\w.:]*[Cc]hoices\s*\(")
+
+
+def _number(text):
+    if not re.fullmatch(r"[-\d\s*+/()]+", text):
+        return None
+    try:
+        return eval(text, {"__builtins__": {}}, {})
+    except Exception:
+        return None
+
+
+def check_dropdowns(repo):
+    """A dropdown's fixed list of choices has at most MAX_CHOICES entries."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        for i, (ln, code, _, whole) in enumerate(lines):
+            m = NUMERIC_FOR.search(code)
+            if not m:
+                continue
+            near = any(CHOICE_START.search(c) for _, c, _, _ in lines[max(0, i - 6):i + 1])
+            a, b = _number(m.group(1)), _number(m.group(2))
+            step = _number(m.group(3)) if m.group(3) else 1
+            if not near or a is None or b is None or not step:
+                continue
+            count = int((b - a) // step) + 1
+            if count > MAX_CHOICES and not allowed(whole, "dropdowns"):
+                out.append(f"{p}:{ln}: a dropdown with {count} choices; at most {MAX_CHOICES}, use a picker such as "
+                           "UI:TimePicker")
     return out
 
 
@@ -466,8 +526,63 @@ def check_handoffs(repo):
     return out
 
 
-CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs]
+# The game's menu compositor refuses SetFont from an addon and errors each time a menu opens, so nothing GHOST hands
+# a Blizzard menu (an AddInitializer callback) may restyle its fonts. 0.9.0 shipped that error. Rule 52.
+MENU_HOOK = re.compile(r"AddInitializer|CreateContextMenu|MenuUtil\.")
+MENU_FONT = re.compile(r"ApplyFonts|SetFont\b|SetFontObject")
+
+
+def check_menu_fonts(repo):
+    """Nothing passed to a Blizzard menu sets fonts; the menu compositor refuses SetFont from addons."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        for i, (ln, code, _, whole) in enumerate(lines):
+            if "AddInitializer" not in code:
+                continue
+            for ln2, code2, _, whole2 in lines[i:i + 10]:
+                problem = f"{p}:{ln2}: fonts set inside a menu initializer; the game refuses it (rule 52)"
+                if MENU_FONT.search(code2) and not allowed(whole2, "menu_fonts") and problem not in out:
+                    out.append(problem)
+    return out
+
+
+# "Kind" as a column or row label reads poorly; rows say what happened in words, or the label names the thing
+# (Game, Type). Parker, 2026-12-10.
+KIND_LABEL = re.compile(r"""["']Kind["']""")
+
+
+def check_kind_label(repo):
+    """No column or row is labelled "Kind"."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, _, _, whole in lua_lines(repo.text(p) or ""):
+            if KIND_LABEL.search(whole) and not allowed(whole, "kind_label"):
+                out.append(f'{p}:{ln}: a "Kind" label; say what happened in the row, or name the thing')
+    return out
+
+
+# The game's scroll template and list code keep their bar shown, so every scroll frame goes through UI.AutoBar and
+# every scroll box list through UI.ListBar, which show the bar only while the content overflows. STYLE.md L13.
+def check_scroll_bars(repo):
+    """Every scroll frame and scroll box list hides its bar while the content fits."""
+    out = []
+    for p in addon_lua(repo):
+        lines = list(lua_lines(repo.text(p) or ""))
+        code = "\n".join(c for _, c, _, _ in lines)
+        frames = sum(1 for _, _, strings, _ in lines for x in strings if "UIPanelScrollFrameTemplate" in x)
+        if p.endswith("UI/Widgets.lua"):
+            frames -= 1
+        if frames > code.count("UI.AutoBar("):
+            out.append(f"{p}: a scroll frame without UI.AutoBar shows its bar when nothing scrolls (STYLE.md L13)")
+        if code.count("InitScrollBoxListWithScrollBar(") > code.count("UI.ListBar("):
+            out.append(f"{p}: a scroll box list without UI.ListBar shows its bar when nothing scrolls (STYLE.md L13)")
+    return out
+
+
+CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
+          check_fonts, check_version,
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars]
 
 
 def run(repo):

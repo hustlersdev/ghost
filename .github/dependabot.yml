@@ -1,9 +1,14 @@
 # Keeps the Actions that CI pins to full commit SHAs current: once a month, at most three pull requests, each
-# updating a SHA and the tag in its comment. The addon has no package manager, so Actions are all there is.
+# updating a SHA and the tag in its comment, and the companion's Go modules (none yet), checked the same way.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+  - package-ecosystem: gomod
+    directory: "/companion"
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

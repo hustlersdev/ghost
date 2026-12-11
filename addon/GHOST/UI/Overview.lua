@@ -11,7 +11,7 @@ local LEFT_WIDTH = 400
 -- The two lists are tables, as the design draws them: each column a label and a width, and 0 for the one that
 -- takes what is left.
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
-local ACTIVITY = { { "Date", 58 }, { "Kind", 76 }, { "What", 0 }, { "Team", 120 } }
+local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
 local ACTIVITY_DAYS = 30
 local ACTIVITY_MAX = 60
@@ -81,12 +81,15 @@ end
 -- Lines in the right column
 ------------------------------------------------------------------------------------------------------------
 
+-- A scroll bar takes this much room at a table's right edge, and only while it shows.
+local SCROLL_ROOM = 24
+
 local function widths(cols, total)
     local fixed = 0
     for _, c in ipairs(cols) do fixed = fixed + c[2] end
     local out, x = {}, 6
     for i, c in ipairs(cols) do
-        local w = c[2] > 0 and c[2] or math.max(60, total - fixed - 12)
+        local w = c[2] > 0 and c[2] or math.max(60, total - fixed - 6)
         out[i] = { x, w }
         x = x + w
     end
@@ -140,7 +143,13 @@ end
 local function showList(s, rows, empty)
     local scroll, cols = s.scroll, s.cols
     local list = scroll.content
-    local width = math.max(1, scroll:GetWidth() - 4)
+    -- The table runs to the section's right edge, header and rows alike, and steps in for a scroll bar only when
+    -- the rows overflow.
+    local over = #rows * LINE_HEIGHT > (scroll:GetHeight() or 0) + 1
+    local pad = over and -SCROLL_ROOM or 0
+    scroll:SetPoint("BOTTOMRIGHT", pad, 0)
+    if s.head then s.head:SetPoint("RIGHT", pad, 0) end
+    local width = math.max(1, (s.body:GetWidth() or 300) + pad)
     list:SetWidth(width)
     local w = widths(cols, width)
     placeCells(s.heads, w)
@@ -198,14 +207,19 @@ local function activityRows()
     local L = Ledger()
     local since = L:Now() - ACTIVITY_DAYS * L.DAY
     local items = {}
-    if ns.Roster then
+    -- Joins and leaves come from the game's guild event log, which has them even when nobody with GHOST was
+    -- online, and from what roster scans noticed while that log has never been read.
+    local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
+    for _, e in ipairs(logged or {}) do
+        items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind
+            .. (e.by and (" by " .. UI.ColoredName(e.by)) or "") }
+    end
+    if ns.Roster and not logged then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
             if m.left and m.leftAt and m.leftAt >= since then
-                items[#items + 1] = { at = m.leftAt, kind = "Members", what = (m.name or m.key) .. ", left",
-                    key = m.key }
+                items[#items + 1] = { at = m.leftAt, what = UI.ColoredName(m.key) .. " left", key = m.key }
             elseif m.joinedAt and m.joinedAt >= since then
-                items[#items + 1] = { at = m.joinedAt, kind = "Members", what = (m.name or m.key) .. ", joined",
-                    key = m.key }
+                items[#items + 1] = { at = m.joinedAt, what = UI.ColoredName(m.key) .. " joined", key = m.key }
             end
         end
     end
@@ -224,8 +238,8 @@ local function activityRows()
             local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
             local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
                 or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
-            items[#items + 1] = { at = run.start, kind = "Raid", team = team and team.name,
-                what = (ev and ev.name or dayText(math.floor(run.start / L.DAY))) ..
+            items[#items + 1] = { at = run.start, team = team and team.name,
+                what = (ev and ev.name or "Raid night") ..
                     (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
         end
@@ -235,8 +249,8 @@ local function activityRows()
     local rows = {}
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
-        rows[i] = { cells = { shortDate(item.at), item.kind or "Loot", item.what, item.team or "" },
-            colors = { [2] = { 0.6, 0.6, 0.6 }, [4] = { 0.85, 0.85, 0.85 } }, click = item.click }
+        rows[i] = { cells = { shortDate(item.at), item.what, item.team or "" },
+            colors = { [3] = { 0.85, 0.85, 0.85 } }, click = item.click }
     end
     return rows
 end
@@ -377,21 +391,26 @@ refresh = function()
     showList(page.coming, coming, "Nothing planned")
     showList(page.activity, activityRows(), "Nothing recent")
     -- The information runs as wide as the message above it, and gives room to a scroll bar only when it needs one.
-    local over = (page.info.box:GetHeight() or 0) > (page.info.scroll:GetHeight() or 0) + 1
-    page.info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
-    page.info.box:SetWidth(math.max(1, (page.info.body:GetWidth() or 300) - (over and 24 or 0)))
-    page.info.scroll:Fit(math.max(page.info.scroll:GetHeight() or 0, (page.info.box:GetHeight() or 0)))
+    -- The need is read from the text's own lines, not the box, which is stretched to fill the section and so would
+    -- keep the height of a taller section from before the layout and show a bar beside text that fits.
+    local info = page.info
+    local room = info.scroll:GetHeight() or 0
+    local over = (info.needed or 0) > room + 1
+    info.scroll:SetPoint("BOTTOMRIGHT", over and -24 or 0, 0)
+    info.box:SetWidth(math.max(1, (info.body:GetWidth() or 300) - (over and 24 or 0)))
+    info.box:SetHeight(math.max(room, info.needed or 0))
+    info.scroll:Fit(math.max(room, info.needed or 0))
 end
 
 local function scrollSection(s, cols)
     s.scroll = UI:Scroll(s.body, 300)
     s.scroll:SetPoint("TOPLEFT", 0, cols and -28 or 0)
-    s.scroll:SetPoint("BOTTOMRIGHT", -24, 0)
+    s.scroll:SetPoint("BOTTOMRIGHT", -SCROLL_ROOM, 0)
     if cols then
         s.cols = cols
         s.head = CreateFrame("Frame", nil, s.body)
         s.head:SetPoint("TOPLEFT")
-        s.head:SetPoint("RIGHT", -24, 0)
+        s.head:SetPoint("RIGHT", -SCROLL_ROOM, 0)
         s.head:SetHeight(26)
         local bg = s.head:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
@@ -476,8 +495,8 @@ local function build(container)
     page.info.box:SetPoint("TOPLEFT")
     page.info.box:SetHeight(400)
     page.info.box:SetScript("OnTextChanged", function(self)
-        local lines = self:GetNumLines() or 1
-        self:SetHeight(math.max(page.info.scroll:GetHeight() or 0, lines * 14 + 12))
+        page.info.needed = (self:GetNumLines() or 1) * 14 + 12
+        self:SetHeight(math.max(page.info.scroll:GetHeight() or 0, page.info.needed))
     end)
     page.info.scroll.empty:Hide()
     page.info.empty = UI:Text(page.info.body, "GameFontDisable")

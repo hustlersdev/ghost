@@ -66,10 +66,14 @@ end
 
 -- Each page gets an area inside the window's inset and a strip in the toolbar above it. The area clips its
 -- children, which is what keeps a sliding drawer inside the window's edges.
+-- Pages sit inside the window's inset by the width of its border art (the calm fill starts there too), so a
+-- column or drawer at a page's edge meets the frame with no gap.
+UI.PAGE_INSET = 2
+
 local function buildPage(def)
     local page = CreateFrame("Frame", nil, frame.body)
-    page:SetPoint("TOPLEFT", 3, -3)
-    page:SetPoint("BOTTOMRIGHT", -3, 3)
+    page:SetPoint("TOPLEFT", UI.PAGE_INSET, -UI.PAGE_INSET)
+    page:SetPoint("BOTTOMRIGHT", -UI.PAGE_INSET, UI.PAGE_INSET)
     page:SetClipsChildren(true)
     page.key = def.key
     page.toolbar = CreateFrame("Frame", nil, frame.toolbar)
@@ -187,8 +191,8 @@ end
 
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    -- The design's title: the guild's name followed by Ghost Tools.
-    local title = guild and (guild .. ": Ghost Tools") or "Ghost Tools"
+    -- The window's title reads "Guild Hub: <guild name>". Parker, 2026-12-10.
+    local title = guild and ("Guild Hub: " .. guild) or "Guild Hub"
     if frame.SetTitle then
         frame:SetTitle(title)
     elseif frame.TitleText then
@@ -609,6 +613,9 @@ local function applyFill(look)
     if frame.header then frame.header:SetAlpha(a) end
 end
 
+-- Every drawer made, so a change of drawer background reaches them all.
+local drawers = {}
+
 -- ApplyLook puts the Appearance choices on the window: the theme's colours on every painted surface, the fill's
 -- opacity and texture, the border, the scale, the colours for yes and no, the accent and the fonts.
 function UI:ApplyLook()
@@ -623,6 +630,7 @@ function UI:ApplyLook()
     applyBorder(look)
     frame:SetScale((look.scale or 100) / 100)
     if UI.ApplyDialogLook then UI:ApplyDialogLook() end
+    for drawer in pairs(drawers) do UI.ApplyDrawerLook(drawer) end
     UI:ApplyFonts(frame)
 end
 
@@ -965,6 +973,7 @@ end
 
 -- A drawer lies over the right side of a page and slides in from the page's edge. Because the page clips its
 -- children, the part still outside is never drawn, and nothing under the drawer changes width.
+-- A drawer meets its page's top, right and bottom edges, which meet the window's inner frame (STYLE.md L14).
 local function placeDrawer(drawer)
     local x = (1 - drawer.progress) * drawer:GetWidth()
     drawer:ClearAllPoints()
@@ -1033,6 +1042,38 @@ end
 
 -- The drawer's content goes in drawer.content, and drawer.onClose runs whenever it starts to close, from its
 -- close button or from the page.
+-- Drawers' backgrounds: a texture from GHOST's own media over a dark fill, or a plain fill. Parchment is the
+-- default. Parker, 2026-12-10.
+UI.DRAWER_STYLES = {
+    { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment", 1, { 0.19, 0.15, 0.10 } },
+    { "stone", "Stone", "Interface\\AddOns\\GHOST\\Media\\Rock", 1, { 0.11, 0.11, 0.11 } },
+    { "marble", "Marble", "Interface\\AddOns\\GHOST\\Media\\Marble", 1, { 0.13, 0.13, 0.14 } },
+    { "flat", "Flat", nil, nil, { 0.06, 0.06, 0.07 } },
+    { "dark", "Dark", nil, nil, { 0.02, 0.02, 0.02 } },
+}
+
+function UI.ApplyDrawerLook(drawer)
+    local key = UI.Look().drawer or "parchment"
+    local style = UI.DRAWER_STYLES[1]
+    for _, s in ipairs(UI.DRAWER_STYLES) do
+        if s[1] == key then style = s end
+    end
+    -- The media are faint grain, mostly see-through, so each style's fill gives the colour (parchment a warm dark
+    -- tan) and the grain lies over it at full strength. At 45% the grain had vanished on the dark fill in game.
+    local fill = style[5]
+    drawer.bg:SetColorTexture(fill[1], fill[2], fill[3], 1)
+    local tex = style[3]
+    if tex then
+        drawer.grain:SetTexture(tex, "REPEAT", "REPEAT")
+        if drawer.grain.SetHorizTile then
+            drawer.grain:SetHorizTile(true)
+            drawer.grain:SetVertTile(true)
+        end
+        drawer.grain:SetAlpha(style[4])
+    end
+    drawer.grain:SetShown(tex ~= nil)
+end
+
 function UI:CreateDrawer(page, width)
     local drawer = CreateFrame("Frame", nil, page)
     for name, fn in pairs(Drawer) do drawer[name] = fn end
@@ -1044,7 +1085,13 @@ function UI:CreateDrawer(page, width)
     -- template that could draw over or hide them.
     local bg = drawer:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0.06, 0.06, 0.07, 1)
+    drawer.bg = bg
+    -- Over the solid fill lies the drawer's grain, the texture picked in Settings > Appearance > Drawers, faint
+    -- enough that text stays as readable as on the plain fill.
+    drawer.grain = drawer:CreateTexture(nil, "BACKGROUND", nil, 1)
+    drawer.grain:SetAllPoints()
+    drawers[drawer] = true
+    UI.ApplyDrawerLook(drawer)
     local edge = drawer:CreateTexture(nil, "BORDER")
     edge:SetPoint("TOPLEFT")
     edge:SetPoint("BOTTOMLEFT")

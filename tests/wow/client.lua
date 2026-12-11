@@ -191,9 +191,26 @@ local function newFrame(client, frameType, name, parent, template, layer)
     frame.template, frame.layer = template, layer
     client.frames[#client.frames + 1] = frame
     if name and client.env then client.env[name] = frame end
+    -- The game's scroll template brings its bar, which it shows again whenever the scroll range changes.
+    if template == "UIPanelScrollFrameTemplate" then
+        frame.ScrollBar = newFrame(client, "Slider", nil, frame)
+    end
     -- A tool that draws the UI from the stub sets OnNewFrame to fill in what a template would have made.
     if Client.OnNewFrame then Client.OnNewFrame(frame) end
     return frame
+end
+
+-- A scroll frame's range changes with its child's height or its own; the template then shows its bar unless the
+-- frame is marked hideable and has nothing to scroll, as the game's ScrollFrame_OnScrollRangeChanged does.
+local function rangeChanged(scroll)
+    local child = scroll.scrollChild
+    if not child then return end
+    local range = math.max(0, (child.height or 0) - (scroll.height or 0))
+    local bar = rawget(scroll, "ScrollBar")
+    if bar then
+        if range == 0 and scroll.scrollBarHideable then bar:Hide() else bar:Show() end
+    end
+    scroll:RunScript("OnScrollRangeChanged", 0, range)
 end
 
 function Frame:GetName() return self.name end
@@ -256,6 +273,11 @@ function Frame:SetShown(shown)
     if shown then self:Show() else self:Hide() end
 end
 function Frame:IsShown() return self.shown end
+-- Buttons and boxes start enabled, as in the game.
+function Frame:Enable() self.disabled = nil end
+function Frame:Disable() self.disabled = true end
+function Frame:SetEnabled(on) self.disabled = not on or nil end
+function Frame:IsEnabled() return not self.disabled end
 function Frame:IsVisible()
     if not self.shown then return false end
     if self.parent and self.parent.IsVisible then return self.parent:IsVisible() end
@@ -274,6 +296,8 @@ function Frame:CreateTexture(name, layer, _, sublevel)
     checkSublevel(self, "CreateTexture", sublevel)
     return newFrame(self.client, "Texture", name, self, nil, layer)
 end
+function Frame:SetTexture(path) self.texture = path; return true end
+function Frame:GetTexture() return self.texture end
 function Frame:SetDrawLayer(layer, sublevel)
     checkSublevel(self, "SetDrawLayer", sublevel)
     self.layer = layer
@@ -282,17 +306,52 @@ function Frame:CreateAnimationGroup(name) return newFrame(self.client, "Animatio
 -- Frame levels, sizes and text are kept so layout code that reads them back gets numbers and strings.
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetFrameLevel(level) self.level = level end
-function Frame:SetSize(w, h) self.width, self.height = w, h end
+function Frame:SetSize(w, h)
+    self.width = w
+    self:SetHeight(h)
+end
 function Frame:SetWidth(w) self.width = w end
 function Frame:SetChecked(v) self.checked = v and true or false end
 function Frame:GetChecked() return self.checked == true end
-function Frame:SetHeight(h) self.height = h end
+function Frame:SetHeight(h)
+    self.height = h
+    if self.scrollParent then rangeChanged(self.scrollParent) end
+    if self.scrollChild then
+        rangeChanged(self)
+        self:RunScript("OnSizeChanged", self.width or 0, h)
+    end
+end
+function Frame:SetScrollChild(child)
+    self.scrollChild = child
+    child.scrollParent = self
+    rangeChanged(self)
+end
+function Frame:GetScrollChild() return self.scrollChild end
+function Frame:GetVerticalScrollRange()
+    return self.scrollChild and math.max(0, (self.scrollChild.height or 0) - (self.height or 0)) or 0
+end
 function Frame:GetWidth() return self.width or 0 end
 function Frame:GetHeight() return self.height or 0 end
 function Frame:GetSize() return self.width or 0, self.height or 0 end
 function Frame:SetText(text) self.text = text end
 function Frame:GetText() return self.text or "" end
-function Frame:GetChildren() return end
+-- Text measures about seven pixels a letter, colour codes aside, near enough for layout checks.
+function Frame:GetStringWidth()
+    local text = tostring(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    return #text * 7
+end
+-- Children are the frames made with this one as parent, in the order they were made; font strings and textures
+-- are regions, not children.
+function Frame:GetChildren()
+    local out = {}
+    for _, f in ipairs(self.client.frames) do
+        if f.parent == self and f.frameType ~= "FontString" and f.frameType ~= "Texture"
+            and f.frameType ~= "AnimationGroup" then
+            out[#out + 1] = f
+        end
+    end
+    return unpack(out)
+end
 
 function Client:RunOnUpdate(dt)
     for _, frame in ipairs(self.frames) do
@@ -464,6 +523,10 @@ function Client:MakeEnv()
         client.printed[#client.printed + 1] = table.concat(parts, " ")
     end
     env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) client.printed[#client.printed + 1] = text end }
+    -- The game's tooltip: it records what it was last asked to show.
+    env.GameTooltip = newFrame(client, "GameTooltip", "GameTooltip")
+    env.GameTooltip.SetHyperlink = function(self, link) self.link = link end
+    env.GameTooltip_Hide = function() env.GameTooltip:Hide() end
 
     -- Errors inside handlers go to the error handler instead of stopping the game, and the stub records them
     -- so a test can assert that none happened.
@@ -546,11 +609,22 @@ function Client:MakeEnv()
     -- A context menu records what it would list, so a spec can check a menu was built without drawing it.
     env.MenuUtil = {
         CreateContextMenu = function(owner, generator)
-            local root = { items = {} }
+            local new
             local function item(kind)
-                return function(self, text) self.items[#self.items + 1] = { kind = kind, text = text } end
+                return function(self, text)
+                    local entry = new(kind, text)
+                    self.items[#self.items + 1] = entry
+                    return entry
+                end
             end
-            root.CreateTitle, root.CreateButton, root.CreateRadio = item("title"), item("button"), item("radio")
+            -- Every line can hold lines of its own, as the game's side menus do.
+            new = function(kind, text)
+                local e = { kind = kind, text = text, items = {} }
+                e.CreateTitle, e.CreateButton, e.CreateRadio = item("title"), item("button"), item("radio")
+                e.CreateCheckbox = item("checkbox")
+                return e
+            end
+            local root = new("root")
             generator(owner, root)
             client.lastMenu = root.items
         end,
@@ -657,6 +731,26 @@ function Client:MakeEnv()
         local months = math.floor(s / (30 * 86400)); s = s - months * 30 * 86400
         local days = math.floor(s / 86400); s = s - days * 86400
         return years, months, days, math.floor(s / 3600)
+    end
+    -- The guild event log: a test puts { type, player1, player2, rank, years, months, days, hours } entries in the
+    -- world's guild.events, newest first, and a query answers with GUILD_EVENT_LOG_UPDATE.
+    local function guildEvents()
+        if not client.guild then return {} end
+        local g = world:Guild(client.guild)
+        g.events = g.events or {}
+        return g.events
+    end
+    env.QueryGuildEventLog = function()
+        if client.guild then
+            client.eventLogQueries = (client.eventLogQueries or 0) + 1
+            newTimer(client, 0.2, function() client:Fire("GUILD_EVENT_LOG_UPDATE") end)
+        end
+    end
+    env.GetNumGuildEvents = function() return #guildEvents() end
+    env.GetGuildEventInfo = function(index)
+        local e = guildEvents()[index]
+        if not e then return nil end
+        return e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]
     end
     local function requestRoster()
         if client.guild then

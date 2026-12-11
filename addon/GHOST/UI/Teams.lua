@@ -11,11 +11,14 @@ local Ledger
 
 local LIST_WIDTH = 200
 local ROW_HEIGHT = 18
-local STANDING = { active = "Active", reserve = "Reserve", bench = "Bench" }
+-- The reserve standing reads Standby on screen. Parker, 2026-12-10.
+local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
 local DASH = "–"
 
 local page, list, detail
 local listRows, memberRows, requestRows, logRows, lootRows, classChips = {}, {}, {}, {}, {}, {}
+-- Which of Loot history and Audit log the lower section shows.
+local lowerView = "loot"
 local selectedTeam, confirmLeave
 local refresh
 
@@ -185,10 +188,12 @@ local EFFECTS = {
     { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Fire and frost damage taken",
         class = "WARLOCK" },
     { kind = "debuff", spell = 17862, name = "Curse of Shadow", what = "Shadow damage taken", class = "WARLOCK" },
+    -- Forever draws no icon for these two judgement debuffs by their spell ids, nor by their icon files' names, so
+    -- they borrow the icons of the seals they come from (Seal of Wisdom, Seal of the Crusader), then Judgement's.
     { kind = "debuff", spell = 20186, name = "Judgement of Wisdom", what = "Mana back to attackers",
-        class = "PALADIN" },
+        class = "PALADIN", iconSpells = { 20166, 20271 } },
     { kind = "debuff", spell = 21183, name = "Judgement of the Crusader", what = "Holy damage taken",
-        class = "PALADIN" },
+        class = "PALADIN", iconSpells = { 21082, 20271 } },
 }
 UI.RAID_EFFECTS = EFFECTS
 
@@ -248,7 +253,7 @@ local function newTeamDialog()
     size:SetValue(sizeValue)
     form:AddRow("Size", size)
     form:AddRow("Leader", UI:Text(form, "GameFontHighlight", UI.MemberName(me())), "Passed from Team settings")
-    dlg:SetHeight(34 + form:GetHeight() + 52)
+    UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Create", function()
         local n = strtrim(name:GetText() or "")
@@ -328,17 +333,6 @@ local function raidField(row, width)
     return box
 end
 
--- Start times run every half hour from noon to midnight, which covers every raid night a guild keeps.
-local function startChoices(current)
-    local out, have = {}, false
-    for m = 12 * 60, 23 * 60 + 30, 30 do
-        out[#out + 1] = { m, UI.Clock(m) }
-        if m == current then have = true end
-    end
-    if current and not have then table.insert(out, 1, { current, UI.Clock(current) }) end
-    return out
-end
-
 local function hourChoices()
     local out = {}
     for h = 1, 6 do out[#out + 1] = { h * 60, h == 1 and "1 hour" or (h .. " hours") } end
@@ -347,7 +341,7 @@ end
 
 -- Raid nights lay out as columns under their own headings: day, start, length and raid, with a remove mark at
 -- the end of each line.
-local NIGHT_COLUMNS = { { "Day", 10, 110 }, { "Starts", 128, 96 }, { "Length", 232, 80 }, { "Raid", 320, 130 } }
+local NIGHT_COLUMNS = { { "Day", 10, 96 }, { "Starts", 114, 144 }, { "Length", 266, 80 }, { "Raid", 354, 104 } }
 
 local function nightHeader()
     local head = CreateFrame("Frame")
@@ -368,8 +362,7 @@ local function nightRow(night, onRemove)
     end
     local parts = {
         UI:Dropdown(row, NIGHT_COLUMNS[1][3], weekdays, function(v) row.night.wd = v end),
-        UI:Dropdown(row, NIGHT_COLUMNS[2][3], function() return startChoices(row.night.start) end,
-            function(v) row.night.start = v end),
+        UI:TimePicker(row, function(v) row.night.start = v end),
         UI:Dropdown(row, NIGHT_COLUMNS[3][3], hourChoices, function(v) row.night.len = v end),
         raidField(row, NIGHT_COLUMNS[4][3]),
     }
@@ -383,7 +376,7 @@ local function nightRow(night, onRemove)
         parts[3].text:SetText(math.floor(row.night.len / 60 + 0.5) .. " hours")
     end
     local remove = UI:IconButton(row, UI.ICON_NO, 16, "Remove night", onRemove)
-    remove:SetPoint("LEFT", 462, 0)
+    remove:SetPoint("LEFT", 470, 0)
     return row
 end
 
@@ -442,6 +435,45 @@ local function settingsDialog(team)
             teamPanel:AddRow("Pass lead", UI:Text(teamPanel, "GameFontDisable", "Make a team officer first"))
         end
     end
+    -- Team officers help the leader run the team: they approve requests, add and remove members, set standings and
+    -- the night's loot master, and can be loot master. The leader names them here. Parker, 2026-12-10.
+    local officerNames = {}
+    for key in pairs(team.officers or {}) do officerNames[#officerNames + 1] = UI.ColoredName(key) end
+    table.sort(officerNames)
+    teamPanel:AddRow("Officers", UI:Text(teamPanel, #officerNames > 0 and "GameFontHighlight" or "GameFontDisable",
+        #officerNames > 0 and table.concat(officerNames, ", ") or "None yet"),
+        "Team officers approve requests, add and remove members and can run loot")
+    if isLeader then
+        local function reopen()
+            UI:CloseDialog()
+            refresh()
+            settingsDialog(Ledger:State().teams[team.id])
+        end
+        local addOfficer = UI:Dropdown(nil, 200, function()
+            local out = {}
+            for key in pairs(team.members) do
+                if key ~= team.leader and not team.officers[key] then out[#out + 1] = { key, UI.MemberName(key) } end
+            end
+            table.sort(out, function(a, b) return a[2] < b[2] end)
+            return out
+        end, function(key)
+            if add("team.officer", { id = team.id, m = key, on = true }) then reopen() end
+        end)
+        addOfficer.text:SetText("Pick a member")
+        teamPanel:AddRow("Add officer", addOfficer, "Make a member of the team a team officer")
+        if #officerNames > 0 then
+            local removeOfficer = UI:Dropdown(nil, 200, function()
+                local out = {}
+                for key in pairs(team.officers) do out[#out + 1] = { key, UI.MemberName(key) } end
+                table.sort(out, function(a, b) return a[2] < b[2] end)
+                return out
+            end, function(key)
+                if add("team.officer", { id = team.id, m = key }) then reopen() end
+            end)
+            removeOfficer.text:SetText("Pick an officer")
+            teamPanel:AddRow("Remove officer", removeOfficer, "They stay on the team as a member")
+        end
+    end
 
     local nightsPanel = UI:Panel(body, "Raid nights", inner)
     nightsPanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -8)
@@ -473,6 +505,25 @@ local function settingsDialog(team)
     local srPick = UI:Dropdown(nil, 170, function() return { { 1, "1 item" }, { 2, "2 items" }, { 3, "3 items" } } end,
         function(v) srValue = v end)
     srPick:SetValue(srValue)
+    -- The team's loot master and disenchanter, from its seated members; each raid night starts with them and can
+    -- change them for that night. Parker, 2026-12-10.
+    local function seated(first)
+        return function()
+            local out = { { "none", first } }
+            local keys = {}
+            for key, standing in pairs(team.members) do
+                if standing == "active" then keys[#keys + 1] = key end
+            end
+            table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+            for _, key in ipairs(keys) do out[#out + 1] = { key, UI.MemberName(key) } end
+            return out
+        end
+    end
+    local lmValue, deValue = team.lm or "none", team.de or "none"
+    local lmPick = UI:Dropdown(nil, 170, seated("Team leader"), function(v) lmValue = v end)
+    lmPick:SetValue(lmValue)
+    local dePick = UI:Dropdown(nil, 170, seated("Nobody"), function(v) deValue = v end)
+    dePick:SetValue(deValue)
     local droleBox = UI:EditBox(nil, nil, 170, true)
     droleBox:SetMaxLetters(20)
     droleBox:SetText(team.drole ~= "none" and team.drole or "")
@@ -482,6 +533,8 @@ local function settingsDialog(team)
         local rule = ruleValue == "guild" and guildRule.rule or ruleValue
         srPick:SetShown(rule == "sr")
         if rule == "sr" then lootPanel:AddRow("Reserves each", srPick, "Soft reserve, locks at the first pull") end
+        lootPanel:AddRow("Loot master", lmPick, "Each raid night starts with this loot master")
+        lootPanel:AddRow("Disenchanter", dePick, "Each raid night starts with this disenchanter")
         lootPanel:AddRow("Discord role", droleBox, "Role id pinged for reminders, Discord developer mode")
     end
 
@@ -572,6 +625,8 @@ local function settingsDialog(team)
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
             srMax = srValue,
         }
+        if lmValue ~= (team.lm or "none") then data.lm = lmValue end
+        if deValue ~= (team.de or "none") then data.de = deValue end
         local drole = strtrim(droleBox:GetText() or "")
         if drole == "" then
             if team.drole and team.drole ~= "none" then data.drole = "none" end
@@ -772,7 +827,12 @@ local function fillList(state)
         row.teamId = team.id
         row.name:SetText(team.name)
         -- The second line gives how full the team is and the player's place on it.
-        local sub = count(team.members) .. "/" .. team.size .. " filled"
+        -- Only Active members count towards the team's size, as on the team's own page.
+        local active = 0
+        for _, standing in pairs(team.members) do
+            if standing == "active" then active = active + 1 end
+        end
+        local sub = active .. "/" .. team.size .. " filled"
         local standing = team.members[me()]
         if team.leader == me() then
             sub = sub .. ", |cff40d040Leading|r"
@@ -783,7 +843,7 @@ local function fillList(state)
         elseif team.applied[me()] then
             sub = sub .. ", |cffffd100Applied|r"
         end
-        if team.leader == me() then
+        if Ledger:RunsTeam(team.id) then
             local waiting = count(team.applied)
             if waiting > 0 then
                 sub = sub .. ", |cffffd100" .. waiting .. (waiting == 1 and " request" or " requests") .. "|r"
@@ -803,30 +863,31 @@ end
 -- The team's detail
 ------------------------------------------------------------------------------------------------------------
 
--- The members table's columns, as left edge and width. Other teams takes whatever is left before Attendance.
+-- The members list sits in its own column on the right, below the banner, running down the page (Parker,
+-- 2026-12-10). It shows Name, Role, Status and Gear; class, other teams and attendance are in each row's tooltip. right
+-- is a column's distance from the row's right edge; Name takes what is left.
+local MEMBERS_WIDTH = 400
 local MEMBER_COLUMNS = {
-    { key = "name",   label = "Name",        left = 6,   width = 200 },
-    { key = "status", label = "Status",      left = 210, width = 150 },
-    { key = "class",  label = "Class",       left = 364, width = 86 },
-    { key = "gear",   label = "Gear",        left = 454, width = 44, center = true },
-    { key = "others", label = "Other teams", left = 506 },
-    { key = "att",    label = "Attendance",  width = 76, right = true },
+    { key = "name",   label = "Name",   left = 6, right = 214 },
+    { key = "role",   label = "Role",   right = 172, width = 36, justify = "CENTER" },
+    { key = "status", label = "Status", right = 54, width = 100 },
+    { key = "gear",   label = "Gear",   right = 8, width = 40, justify = "RIGHT" },
+    { key = "class", hidden = true }, { key = "others", hidden = true }, { key = "att", hidden = true },
 }
 
 local function placeMemberColumn(region, parent, col)
-    if col.right then
-        region:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
-        region:SetWidth(col.width)
-        region:SetJustifyH("RIGHT")
+    if col.hidden then
+        region:Hide()
         return
     end
-    region:SetPoint("LEFT", parent, "LEFT", col.left, 0)
-    if col.width then
-        region:SetWidth(col.width)
+    if col.left then
+        region:SetPoint("LEFT", parent, "LEFT", col.left, 0)
+        region:SetPoint("RIGHT", parent, "RIGHT", -col.right, 0)
     else
-        region:SetPoint("RIGHT", parent, "RIGHT", -90, 0)
+        region:SetPoint("RIGHT", parent, "RIGHT", -col.right, 0)
+        region:SetWidth(col.width)
     end
-    region:SetJustifyH(col.center and "CENTER" or "LEFT")
+    region:SetJustifyH(col.justify or "LEFT")
 end
 
 local function memberRow(i)
@@ -846,19 +907,25 @@ local function memberRow(i)
     -- The status light leads the status cell: green when seen in the last three days, gold within two weeks, red after.
     row.light = row:CreateTexture(nil, "ARTWORK")
     row.light:SetSize(10, 10)
-    row.light:SetPoint("LEFT", MEMBER_COLUMNS[2].left, 0)
+    row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -4, 0)
     row.light:SetTexture("Interface\\COMMON\\Indicator-Gray")
-    row.cells.status:ClearAllPoints()
-    row.cells.status:SetPoint("LEFT", row.light, "RIGHT", 5, 0)
-    row.cells.status:SetWidth(MEMBER_COLUMNS[2].width - 15)
+    -- Every other row is shaded, as in the Roster.
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    UI.Shade(row.stripe, "stripe")
+    row.stripe:SetShown(i % 2 == 0)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(UI.MemberName(self.key))
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(UI.ColoredName(self.key))
+        GameTooltip:AddDoubleLine("Role", self.role and UI.ROLE_TEXT[self.role] or DASH, 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Class", self.cells.class:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Other teams", self.cells.others:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Attendance", self.cells.att:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddLine(self.seen, 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -866,17 +933,32 @@ local function memberRow(i)
     row:SetScript("OnClick", function(self)
         local team = Ledger:State().teams[selectedTeam]
         if not team or not Ledger:RunsTeam(team.id) then return end
+        -- Status and Role open side menus of their own, so the menu stays short. Parker, 2026-12-10.
         local key, items = self.key, { { UI.MemberName(self.key), nil, title = true } }
+        local status = {}
         for _, s in ipairs({ "active", "reserve", "bench" }) do
-            items[#items + 1] = { STANDING[s], function()
+            status[#status + 1] = { STANDING[s], function()
                 add("team.member", { id = team.id, m = key, op = "status", status = s })
             end, checked = team.members[key] == s }
         end
+        items[#items + 1] = { "Status", sub = status }
+        local m = ns.Roster and ns.Roster:Get(key)
+        local main = UI.MainRole(key)
+        local roles = {}
+        for _, role in ipairs(UI.CLASS_ROLES[m and m.class or ""] or UI.ALL_ROLES) do
+            roles[#roles + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
+                add("role.set", { m = key, main = role })
+            end, checked = main == role }
+        end
+        items[#items + 1] = { "Role", sub = roles }
         if team.leader == me() and key ~= me() then
             local promoted = team.officers[key]
             items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()
                 add("team.officer", { id = team.id, m = key, on = not promoted })
             end }
+        end
+        -- Team officers remove members too, though not the leader or another officer.
+        if key ~= me() and key ~= team.leader and (team.leader == me() or not team.officers[key]) then
             items[#items + 1] = { "Remove from team", function()
                 local ask = "Remove " .. UI.MemberName(key) .. " from " .. team.name .. "?"
                 UI:Confirm("Remove from team", ask, "Remove", function()
@@ -896,6 +978,9 @@ local function requestRow(i)
     row = CreateFrame("Frame", nil, detail.requests)
     row:SetHeight(24)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
+    local stripe = row:CreateTexture(nil, "BACKGROUND")
+    stripe:SetAllPoints()
+    UI.Shade(stripe, i % 2 == 0 and "stripe" or "well")
     row:SetPoint("RIGHT")
     row.name = UI:Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", 6, 0)
@@ -1001,7 +1086,12 @@ local function fillClasses(team)
         local b = item.buff
         local tip = b.what .. (item.key and ("|n" .. UI.MemberName(item.key)) or "|nNobody on the team")
         if b.talent then tip = tip .. "|n|cff999999Needs a talent|r" end
-        table.insert(groups[b.kind], { icon = spellIcon(b.spell), grey = not item.key, title = b.name, tip = tip })
+        local icon = spellIcon(b.spell)
+        for _, id in ipairs(b.iconSpells or {}) do
+            if icon then break end
+            icon = spellIcon(id)
+        end
+        table.insert(groups[b.kind], { icon = icon, grey = not item.key, title = b.name, tip = tip })
     end
     local counts = {}
     local n = 0
@@ -1044,10 +1134,14 @@ local function fillLines(holder, items)
             line:SetPoint("RIGHT")
             line.label = UI:Text(line, "GameFontHighlight")
             line.label:SetPoint("LEFT", 8, 0)
-            line.mid = UI:Text(line, "GameFontHighlight")
-            line.mid:SetPoint("LEFT", 120, 0)
             line.value = UI:Text(line, "GameFontHighlight")
             line.value:SetPoint("RIGHT", -8, 0)
+            -- The middle cell stops short of the value, so a long raid name is cut rather than run into it.
+            line.mid = UI:Text(line, "GameFontHighlight")
+            line.mid:SetPoint("LEFT", 88, 0)
+            line.mid:SetPoint("RIGHT", line.value, "LEFT", -8, 0)
+            line.mid:SetJustifyH("LEFT")
+            line.mid:SetWordWrap(false)
             line.hl = line:CreateTexture(nil, "HIGHLIGHT")
             line.hl:SetAllPoints()
             line.hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
@@ -1093,7 +1187,11 @@ local function fillDetail(state)
     if art and detail.bannerArt:SetTexture(art) == false then detail.bannerArt:Hide() end
 
     local keys = {}
-    for key in pairs(team.members) do keys[#keys + 1] = key end
+    local active = 0
+    for key, standing in pairs(team.members) do
+        keys[#keys + 1] = key
+        if standing == "active" then active = active + 1 end
+    end
     local total, scored = 0, 0
     for _, key in ipairs(keys) do
         local attended, counted = Ledger:Attendance(key, team.id)
@@ -1105,7 +1203,7 @@ local function fillDetail(state)
 
     detail.title:SetText(team.name)
     local facts = { team.size .. "-player", "Leader " .. UI.MemberName(team.leader),
-        #keys .. "/" .. team.size .. " filled" }
+        active .. "/" .. team.size .. " filled" }
     if scored > 0 then facts[#facts + 1] = math.floor(total * 100 / scored + 0.5) .. "% attendance" end
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
@@ -1175,7 +1273,7 @@ local function fillDetail(state)
         nights[#nights + 1] = { UI.WEEKDAYS[n.wd], "|cffaaaaaa" .. UI.Clock(n.start) .. ", " ..
             math.floor(n.len / 60) .. "h|r", n.raid or "Any raid" }
     end
-    detail.scheduleBar.right:SetText(#nights .. (#nights == 1 and " night" or " nights"))
+
     local nightLines = fillLines(detail.schedule, nights)
     detail.noNights:SetShown(#nights == 0)
     local reqOpen, nightsOpen = not detail.reqBar:IsFolded(), not detail.scheduleBar:IsFolded()
@@ -1207,21 +1305,63 @@ local function fillDetail(state)
         if x ~= y then return x < y end
         return UI.MemberName(a) < UI.MemberName(b)
     end)
-    detail.membersBar.right:SetText(#keys .. "/" .. team.size)
-    detail.addMember:SetShown(team.leader == me())
-    detail.membersBar.right:SetPoint("RIGHT", team.leader == me() and -112 or -8, 0)
+    -- The count is of Active members against the team's size; Standby and Bench sit under their own subheaders.
+    -- Parker, 2026-12-10.
+    detail.membersBar.right:SetText(active .. "/" .. team.size)
+    local y, group, inGroup = 0, nil, 0
+    local heads = detail.memberHeads
+    for _, h in pairs(heads) do h:Hide() end
+    local counts = {}
+    for _, key in ipairs(keys) do counts[team.members[key]] = (counts[team.members[key]] or 0) + 1 end
+    detail.addMember:SetShown(Ledger:RunsTeam(team.id))
+    detail.membersBar.right:SetPoint("RIGHT", Ledger:RunsTeam(team.id) and -112 or -8, 0)
     for i, key in ipairs(keys) do
         local row = memberRow(i)
+        local standing = team.members[key]
+        if standing ~= group then
+            group, inGroup = standing, 0
+            if standing ~= "active" then
+                local h = heads[standing]
+                if not h then
+                    h = CreateFrame("Frame", nil, detail.members)
+                    h:SetHeight(22)
+                    local under = h:CreateTexture(nil, "BACKGROUND")
+                    under:SetPoint("BOTTOMLEFT")
+                    under:SetPoint("BOTTOMRIGHT")
+                    under:SetHeight(1)
+                    UI.Shade(under, "rule")
+                    h.text = UI:Text(h, "GameFontNormalSmall")
+                    UI.Accent(h.text)
+                    h.text:SetPoint("BOTTOMLEFT", 6, 4)
+                    heads[standing] = h
+                end
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", 0, -(y + 4))
+                h:SetPoint("RIGHT")
+                h.text:SetText(STANDING[standing] .. " (" .. (counts[standing] or 0) .. ")")
+                h:Show()
+                y = y + 26
+            end
+        end
+        inGroup = inGroup + 1
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetPoint("RIGHT")
+        row.stripe:SetShown(inGroup % 2 == 0)
+        y = y + ROW_HEIGHT
         row.key = key
         local r, g, b, seen = light(key)
         row.light:SetVertexColor(r, g, b)
         row.seen = seen
-        local tag = key == team.leader and "  |cffffd100Leader|r"
+        local tag = key == team.leader and "  |cffffd100Lead|r"
             or (team.officers[key] and "  |cffffd100Officer|r" or "")
         local cr, cg, cb = UI.ClassColor(key)
         row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,
             UI.MemberName(key), tag))
-        local standing = team.members[key]
+        -- The member's main role as its icon: tank, healer, melee or ranged.
+        local role = UI.MainRole(key)
+        row.cells.role:SetText(role and UI.RoleIcon(role, 14) or DASH)
+        row.role = role
         local out = benchedOn[key]
         row.cells.status:SetText(STANDING[standing] .. (out and (" |cffffd100Benched " .. out .. "|r") or ""))
         if standing == "active" then
@@ -1245,61 +1385,44 @@ local function fillDetail(state)
         row:Show()
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
-    detail.members:SetHeight(math.max(1, #keys * ROW_HEIGHT))
+    detail.members:SetHeight(math.max(1, y))
+    -- The rows are as wide as the column shows, so Role, Status and Gear are never pushed out of sight.
+    local seen = detail.membersScroll:GetWidth() or 0
+    if seen > 0 then detail.members:SetWidth(seen) end
     -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
-    local bar = detail.membersScroll.ScrollBar
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > (detail.membersScroll:GetHeight() or 0)) end
+    detail.membersScroll:UpdateBar()
 
     -- Applications and the log sit under the members for the team's leadership only. The members table is as tall
     -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
     -- section shrinks to its bar.
-    local leads = team.leader == me()
+    local leads = Ledger:RunsTeam(team.id)
     local readsLog = runs or (mine and ns.Ledger:TeamLogOpen(team) == "team")
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)
     detail.lower:SetShown(true)
-    local lowerOpen = not detail.lootBar:IsFolded() or (leads and not detail.requestsBar:IsFolded())
-        or (readsLog and not detail.logBar:IsFolded())
-    local top, bottom = detail.membersBar:GetBottom(), detail:GetBottom()
-    local room = (top and bottom) and (top - bottom - 26) or 300
-    local rowsHeight = math.max(3, #keys) * ROW_HEIGHT
-    -- A height the player dragged the grip to holds, within the same limits.
-    detail.membersMax = room - 8 - (lowerOpen and 120 or ((leads and readsLog) and 48 or 22))
-    local membersHeight = math.max(ROW_HEIGHT, math.min(UI.Size("teams.members") or rowsHeight, detail.membersMax))
+    -- The members run down their own column to the page's foot.
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
-    detail.membersScroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
-    detail.membersScroll:SetHeight(membersHeight)
-    if type(bar) == "table" then bar:SetShown(#keys * ROW_HEIGHT > membersHeight) end
-    detail.membersGrip:ClearAllPoints()
-    detail.membersGrip:SetPoint("TOPLEFT", detail.membersScroll, "BOTTOMLEFT", 0, -1)
-    detail.membersGrip:SetPoint("RIGHT", detail, "RIGHT")
-    detail.membersGrip:SetShown(membersOpen and lowerOpen)
+    detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
+    detail.membersScroll:UpdateBar()
     detail.lower:ClearAllPoints()
-    detail.lower:SetPoint("LEFT")
-    detail.lower:SetPoint("RIGHT")
-    -- Folded, the strip is as tall as its bars, with requests and the log stacked one under the other.
-    local stackedBars = (leads and readsLog) and 2 or 1
-    if not lowerOpen then
-        detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
-        detail.lower:SetHeight(stackedBars * 22 + (stackedBars - 1) * 4)
-    else
-        detail.lower:SetPoint("TOP", membersOpen and detail.membersScroll or detail.membersBar, "BOTTOM", 0, -8)
-        detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
-    end
-    -- Loot history takes the strip's left side, and requests and the audit log, for those who see them, stack on
-    -- the right as the design lays them out.
-    local columns = { { detail.lootBar, detail.loot } }
-    local stacked = {}
-    if leads then stacked[#stacked + 1] = { detail.requestsBar, detail.requests } end
-    if readsLog then stacked[#stacked + 1] = { detail.logBar, detail.log } end
-    if #stacked > 0 then columns[2] = stacked[1] end
-    detail.requestsBar:SetShown(leads)
-    detail.requests:SetShown(leads and not detail.requestsBar:IsFolded())
-    detail.logBar:SetShown(readsLog)
-    detail.log:SetShown(readsLog and not detail.logBar:IsFolded())
-    detail.loot:SetShown(not detail.lootBar:IsFolded())
+    detail.lower:SetPoint("LEFT", detail.main, "LEFT")
+    detail.lower:SetPoint("RIGHT", detail.main, "RIGHT")
+    detail.classes:SetShown(not detail.classesBar:IsFolded())
+    detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -12)
+    detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
+    -- Loot history and the audit log share one section, with a switch at its top for those who may read the log
+    -- (Parker, 2026-12-10); requests, for the team's leadership, take the strip's right side.
+    if not readsLog then lowerView = "loot" end
+    local onLog = lowerView == "log"
+    detail.lowerSeg:SetShown(readsLog)
+    detail.lowerSeg:SetSelected(lowerView)
+    detail.lootBar.title:SetShown(not readsLog)
+    local body = onLog and detail.log or detail.loot
+    local columns = { { detail.lootBar, body } }
+    detail.log:SetShown(onLog)
+    detail.loot:SetShown(not onLog)
     local stripWidth = detail.lower:GetWidth() or 600
     local share = #columns > 1 and (stripWidth - 8) * 0.4 or stripWidth
     -- The first column keeps a width the player dragged it to, and the others share the rest.
@@ -1321,32 +1444,18 @@ local function fillDetail(state)
         col[2]:SetPoint("TOPRIGHT", col[1], "BOTTOMRIGHT", 0, -4)
         col[2]:SetPoint("BOTTOM", detail.lower, "BOTTOM")
     end
-    if #stacked > 1 then
-        -- Folded requests give the log the room right under their bar; open, the two share the height.
-        local half = detail.requestsBar:IsFolded() and 26 or math.max(26, (detail.lower:GetHeight() or 160) / 2)
-        detail.requests:ClearAllPoints()
-        detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -4)
-        detail.requests:SetPoint("TOPRIGHT", detail.requestsBar, "BOTTOMRIGHT", 0, -4)
-        detail.requests:SetHeight(math.max(1, half - 34))
-        detail.logBar:ClearAllPoints()
-        detail.logBar:SetPoint("TOPLEFT", detail.requestsBar, "TOPLEFT", 0, -half)
-        detail.logBar:SetPoint("TOPRIGHT", detail.requestsBar, "TOPRIGHT", 0, -half)
-        detail.log:ClearAllPoints()
-        detail.log:SetPoint("TOPLEFT", detail.logBar, "BOTTOMLEFT", 0, -4)
-        detail.log:SetPoint("TOPRIGHT", detail.logBar, "BOTTOMRIGHT", 0, -4)
-        detail.log:SetPoint("BOTTOM", detail.lower, "BOTTOM")
-    end
     detail.lowerGrip:ClearAllPoints()
     detail.lowerGrip:SetPoint("TOPLEFT", columns[1][1], "TOPRIGHT", 1, 0)
     detail.lowerGrip:SetPoint("BOTTOM", detail.lower, "BOTTOM")
-    detail.lowerGrip:SetShown(lowerOpen and #columns > 1)
+    detail.lowerGrip:SetShown(#columns > 1)
 
     local items = {}
     for _, item in ipairs(Ledger:Loot()) do
         if item.team == team.id then items[#items + 1] = item end
         if #items >= 20 then break end
     end
-    detail.lootBar.right:SetText(#items > 0 and (#items .. (#items == 1 and " item" or " items")) or "")
+    detail.lootBar.right:SetText((not onLog and #items > 0) and (#items .. (#items == 1 and " item" or " items"))
+        or "")
     for i, item in ipairs(items) do
         local row = lootRow(i)
         local name, _, quality = GetItemInfo(item.item)
@@ -1373,7 +1482,20 @@ local function fillDetail(state)
         for key in pairs(team.applied) do applied[#applied + 1] = key end
         table.sort(applied)
     end
-    detail.requestsBar.right:SetText(#applied > 0 and tostring(#applied) or "")
+    -- Requests wait in an inbox beside Team settings, its count lit while any wait. Parker, 2026-12-10.
+    detail.inboxButton:SetShown(leads)
+    detail.inboxButton:SetText(#applied > 0 and ("|cffffd100Requests (" .. #applied .. ")|r") or "Requests")
+    UI.FitButton(detail.inboxButton)
+    if not leads then detail.inbox:Hide() end
+    detail.inbox:SetHeight(28 + math.max(1, #applied) * 24 + 6)
+    detail.join:ClearAllPoints()
+    if leads then
+        detail.join:SetPoint("RIGHT", detail.inboxButton, "LEFT", -6, 0)
+    elseif detail.settings:IsShown() then
+        detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0)
+    else
+        detail.join:SetPoint("RIGHT", detail.settings, "RIGHT")
+    end
     for i, key in ipairs(applied) do
         local row = requestRow(i)
         row.name:SetText(UI.MemberName(key))
@@ -1390,10 +1512,7 @@ local function fillDetail(state)
         for i = #state.log, 1, -1 do
             local line = state.log[i]
             if line.team == team.id and line.text then
-                local who = line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""
-                local _, m, d = Ledger._civil(math.floor(line.t / Ledger.DAY))
-                lines[#lines + 1] = "|cffaaaaaa" .. UI.MONTHS[m]:sub(1, 3) .. " " .. d .. "|r  " .. line.text .. who ..
-                    ", " .. UI.MemberName(line.a)
+                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. UI.LogSentence(line)
                 if #lines >= 12 then break end
             end
         end
@@ -1421,10 +1540,24 @@ end
 local function build(container)
     page = container
     Ledger = ns.Ledger
-    UI:CreateSearchBox(page, "Search teams and members", function(text)
+    local searchBox = UI:CreateSearchBox(page, "Search teams and members", function(text)
         searchText = text
         refresh()
     end)
+    -- A place for the team's raid logs, to view in game later: shown now, greyed out. Parker, 2026-12-10.
+    local logs = UI:FlatButton(page.toolbar, "Logs", 70)
+    UI.FitButton(logs)
+    logs:SetPoint("LEFT", searchBox, "RIGHT", 10, 0)
+    logs:Disable()
+    if logs.SetMotionScriptsWhileDisabled then logs:SetMotionScriptsWhileDisabled(true) end
+    logs:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Team logs", 1, 1, 1)
+        GameTooltip:AddLine("Raid logs to view in game, coming later", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    logs:SetScript("OnLeave", GameTooltip_Hide)
+    page.logsButton = logs
 
     -- The team list is a column of rows divided by dark rules, the picked team lit with a gold wash.
     local listFrame = CreateFrame("Frame", nil, page)
@@ -1512,7 +1645,7 @@ local function build(container)
         box:SetMaxLetters(200)
         box:SetText(team.note or "")
         form:AddRow("Note", box)
-        dlg:SetHeight(34 + form:GetHeight() + 52)
+        UI:FitDialog(dlg, form)
         UI:DialogButton(dlg, "Save", function()
             if add("team.set", { id = team.id, note = clearable(box:GetText()) }) then UI:CloseDialog() end
         end)
@@ -1568,25 +1701,35 @@ local function build(container)
     detail.settings:HookScript("OnHide", function() detail.join:SetPoint("RIGHT", detail.settings, "RIGHT") end)
     detail.settings:HookScript("OnShow", function() detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0) end)
 
+    -- Under the banner the page splits in two: the members in a column of their own on the right, everything else
+    -- in the main column beside them.
+    detail.side = CreateFrame("Frame", nil, detail)
+    detail.side:SetPoint("TOPRIGHT", banner, "BOTTOMRIGHT", 0, -8)
+    detail.side:SetPoint("BOTTOMRIGHT")
+    detail.side:SetWidth(MEMBERS_WIDTH)
+    detail.main = CreateFrame("Frame", nil, detail)
+    detail.main:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
+    detail.main:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMLEFT", -8, 0)
+
     -- Requirements and Schedule sit side by side under the banner in a grid as tall as the taller of the two.
     local function relayout() refresh() end
     detail.grid = CreateFrame("Frame", nil, detail)
     detail.grid:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
-    detail.grid:SetPoint("RIGHT", detail, "RIGHT")
+    detail.grid:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.grid:SetHeight(80)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    reqBar:SetPoint("RIGHT", detail, "CENTER", -6, 0)
-    reqBar.right:SetText("Active members")
+    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -8, 0)
+    -- The title has the bar to itself: the counts below are of Active members, as the rows' tooltips say.
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
     detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
     detail.req:SetHeight(60)
 
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
-    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 6, 0)
-    detail.scheduleBar:SetPoint("RIGHT", detail, "RIGHT")
+    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 8, 0)
+    detail.scheduleBar:SetPoint("RIGHT", detail.main, "RIGHT")
     -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
     -- night changes from the Calendar.
     detail.editSchedule = UI:Button(detail.scheduleBar, "Edit", 50, function()
@@ -1594,7 +1737,7 @@ local function build(container)
         if team then settingsDialog(team) end
     end)
     detail.editSchedule:SetHeight(18)
-    detail.editSchedule:SetPoint("RIGHT", detail.scheduleBar.right, "LEFT", -8, 0)
+    detail.editSchedule:SetPoint("RIGHT", -4, 0)
     detail.schedule = CreateFrame("Frame", nil, detail)
     detail.schedule:SetPoint("TOPLEFT", detail.scheduleBar, "BOTTOMLEFT", 0, -2)
     detail.schedule:SetPoint("RIGHT", detail.scheduleBar, "RIGHT")
@@ -1603,9 +1746,10 @@ local function build(container)
     detail.noNights:SetPoint("TOPLEFT", 8, -3)
 
     -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
-    detail.classesBar = UI:SectionBar(detail, "Classes")
-    detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -6)
-    detail.classesBar:SetPoint("RIGHT", detail, "RIGHT")
+    -- The raid buffs and debuffs fold like the page's other sections. Parker, 2026-12-10.
+    detail.classesBar = UI:SectionBar(detail, "Classes", "teams.classes", relayout)
+    detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -12)
+    detail.classesBar:SetPoint("RIGHT", detail.main, "RIGHT")
     detail.classesLabel = detail.classesBar.title
     detail.classes = CreateFrame("Frame", nil, detail)
     detail.classes:SetHeight(2 * (EFFECT_SIZE + 4) + 2)
@@ -1616,12 +1760,13 @@ local function build(container)
         detail.effectLabels[row] = label
     end
     detail.classes:SetPoint("TOPLEFT", detail.classesBar, "BOTTOMLEFT", 0, -2)
-    detail.classes:SetPoint("RIGHT", detail, "RIGHT")
+    detail.classes:SetPoint("RIGHT", detail.main, "RIGHT")
     if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
 
-    detail.membersBar = UI:SectionBar(detail, "Members", "teams.members", relayout)
-    detail.membersBar:SetPoint("TOPLEFT", detail.classes, "BOTTOMLEFT", 0, -6)
-    detail.membersBar:SetPoint("RIGHT", detail, "RIGHT")
+    -- The members list has no fold: it is the column's whole purpose. Parker, 2026-12-10.
+    detail.membersBar = UI:SectionBar(detail, "Members")
+    detail.membersBar:SetPoint("TOPLEFT", detail.side, "TOPLEFT")
+    detail.membersBar:SetPoint("RIGHT", detail.side, "RIGHT")
     detail.addMember = UI:Button(detail.membersBar, "Add member", 100, function()
         local team = Ledger:State().teams[selectedTeam]
         if team then addMemberDialog(team) end
@@ -1633,9 +1778,9 @@ local function build(container)
     detail.membersHead = head
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT", 0, -2)
-    head:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
+    head:SetPoint("RIGHT", detail.side, "RIGHT", -22, 0)
     for _, col in ipairs(MEMBER_COLUMNS) do
-        local fs = UI:Text(head, "GameFontNormalSmall", col.label)
+        local fs = UI:Text(head, "GameFontNormalSmall", col.label or "")
         placeMemberColumn(fs, head, col)
         if col.key == "status" then
             -- Hovering Status explains the light's colours and the three standings.
@@ -1662,25 +1807,17 @@ local function build(container)
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("RIGHT", detail, "RIGHT", -22, 0)
-    scroll:SetHeight(200)
+    scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
-    detail.members:SetSize(600, 1)
+    detail.memberHeads = {}
+    detail.members:SetSize(MEMBERS_WIDTH - 22, 1)
     scroll:SetScrollChild(detail.members)
-    scroll:SetScript("OnSizeChanged", function(_, w) detail.members:SetWidth(w) end)
+    UI.AutoBar(scroll)
+    -- Hooked, not set, so the scroll bar's own size hook stays; the rows take the scroll's width.
+    scroll:HookScript("OnSizeChanged", function(_, w) if w and w > 0 then detail.members:SetWidth(w) end end)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
-    detail.membersGrip = UI:Grip(detail, "y", function() return detail.membersScroll:GetHeight() end, function(v)
-        v = math.max(ROW_HEIGHT * 3, math.min(v, detail.membersMax or v))
-        if v ~= UI.Size("teams.members") then
-            UI.Size("teams.members", v)
-            refresh()
-        end
-    end, function()
-        UI.ClearSize("teams.members")
-        refresh()
-    end)
     detail.lower = CreateFrame("Frame", nil, detail)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
@@ -1695,32 +1832,70 @@ local function build(container)
         UI.ClearSize("teams.lower")
         refresh()
     end)
-    detail.lootBar = UI:SectionBar(detail.lower, "Loot history", "teams.loot", relayout)
+    detail.lootBar = UI:SectionBar(detail.lower, "Loot history")
     detail.lootBar:SetPoint("TOPLEFT")
+    detail.lowerSeg = UI:Segment(detail.lootBar, 200, { { "loot", "Loot history" }, { "log", "Audit log" } },
+        function(v)
+            lowerView = v
+            refresh()
+        end)
+    -- The switch fills the bar's left end, flush with its edge. Parker, 2026-12-10.
+    detail.lowerSeg:SetHeight(22)
+    detail.lowerSeg:SetPoint("LEFT", 0, 0)
     detail.loot = CreateFrame("Frame", nil, detail.lower)
     detail.loot:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
     detail.loot:SetPoint("BOTTOMRIGHT")
     if detail.loot.SetClipsChildren then detail.loot:SetClipsChildren(true) end
     detail.noLoot = UI:Text(detail.loot, "GameFontDisable", "No loot yet")
     detail.noLoot:SetPoint("TOPLEFT", 6, -2)
-    detail.requestsBar = UI:SectionBar(detail.lower, "Requests", "teams.requests", relayout)
-    detail.requestsBar:SetPoint("TOPLEFT")
-    detail.requestsBar:SetPoint("RIGHT", detail.lower, "CENTER", -4, 0)
-    detail.requests = CreateFrame("Frame", nil, detail.lower)
-    detail.requests:SetPoint("TOPLEFT", detail.requestsBar, "BOTTOMLEFT", 0, -2)
-    detail.requests:SetPoint("BOTTOMRIGHT", detail.lower, "BOTTOM", -4, 0)
+    -- Requests open from a button beside Team settings, as a small inbox that drops down under it.
+    detail.inboxButton = UI:FlatButton(banner, "Requests", 90, function()
+        detail.inbox:SetShown(not detail.inbox:IsShown())
+    end)
+    detail.inboxButton:SetHeight(22)
+    detail.inboxButton:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0)
+    detail.inbox = CreateFrame("Frame", nil, detail)
+    detail.inbox:SetFrameStrata("DIALOG")
+    detail.inbox:SetWidth(240)
+    detail.inbox:SetPoint("TOPRIGHT", detail.inboxButton, "BOTTOMRIGHT", 0, -4)
+    detail.inbox:EnableMouse(true)
+    detail.inbox:Hide()
+    local inboxBg = detail.inbox:CreateTexture(nil, "BACKGROUND", nil, -8)
+    inboxBg:SetAllPoints()
+    UI.Paint(inboxBg, "bar")
+    for _, point in ipairs({ "TOP", "BOTTOM" }) do
+        local line = detail.inbox:CreateTexture(nil, "BORDER")
+        line:SetPoint(point .. "LEFT")
+        line:SetPoint(point .. "RIGHT")
+        line:SetHeight(1)
+        UI.Shade(line, "rule")
+    end
+    local inboxTitle = UI:Text(detail.inbox, "GameFontNormal", "Requests to join")
+    UI.Accent(inboxTitle)
+    inboxTitle:SetPoint("TOPLEFT", 8, -8)
+    detail.requests = CreateFrame("Frame", nil, detail.inbox)
+    detail.requests:SetPoint("TOPLEFT", 4, -28)
+    detail.requests:SetPoint("BOTTOMRIGHT", -4, 6)
     detail.noRequests = UI:Text(detail.requests, "GameFontDisable", "None waiting")
-    detail.noRequests:SetPoint("TOPLEFT", 8, -4)
+    detail.noRequests:SetPoint("TOPLEFT", 6, -4)
 
-    detail.logBar = UI:SectionBar(detail.lower, "Audit log", "teams.log", relayout)
-    detail.logBar:SetPoint("TOPLEFT", detail.lower, "TOP", 4, 0)
-    detail.logBar:SetPoint("TOPRIGHT")
     detail.log = CreateFrame("Frame", nil, detail.lower)
-    detail.log:SetPoint("TOPLEFT", detail.logBar, "BOTTOMLEFT", 0, -4)
+    detail.log:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
     detail.log:SetPoint("BOTTOMRIGHT")
     if detail.log.SetClipsChildren then detail.log:SetClipsChildren(true) end
     detail.noLog = UI:Text(detail.log, "GameFontDisable", "Nothing yet")
     detail.noLog:SetPoint("TOPLEFT", 6, 0)
+
+    -- Each section's body sits in a sunken well under its bar, so the sections read apart. Parker, 2026-12-10.
+    for _, body in ipairs({ detail.req, detail.schedule, detail.classes, detail.loot, detail.log }) do
+        local well = body:CreateTexture(nil, "BACKGROUND", nil, -8)
+        well:SetAllPoints()
+        UI.Shade(well, "well")
+    end
+    local membersWell = detail.side:CreateTexture(nil, "BACKGROUND", nil, -8)
+    membersWell:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT")
+    membersWell:SetPoint("BOTTOMRIGHT")
+    UI.Shade(membersWell, "well")
 
     page:HookScript("OnShow", refresh)
     detail:SetScript("OnSizeChanged", function() refresh() end)

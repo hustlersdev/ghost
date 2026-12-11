@@ -76,6 +76,7 @@ local function newPanel(parent)
     P.list = UI:Scroll(P.left, 196)
     P.list:SetPoint("TOPLEFT", 4, -34)
     P.list:SetPoint("BOTTOMRIGHT", -22, 4)
+    P.list:EdgeToEdge(22, 4)
     P.list.none = UI:Text(P.list.content, "GameFontDisable", "No lobbies")
     P.list.none:SetPoint("TOPLEFT", 6, -4)
 
@@ -119,6 +120,7 @@ local function newPanel(parent)
     P.rolls = UI:Scroll(lobbyFrame, 200)
     P.rolls:SetPoint("TOPLEFT", rollsBar, "BOTTOMLEFT", 0, -2)
     P.rolls:SetPoint("BOTTOMRIGHT", -22, 0)
+    P.rolls:EdgeToEdge(22, 0)
     P.rolls.none = UI:Text(P.rolls.content, "GameFontDisable", "No rolls yet")
     P.rolls.none:SetPoint("TOPLEFT", 6, -4)
 
@@ -136,26 +138,43 @@ local function newPanel(parent)
     end)
     P.kindSeg = kindSeg
     kindSeg:SetSelected("pot")
-    fp:AddRow("Kind", kindSeg)
+    fp:AddRow("Game", kindSeg)
     local norisk = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     norisk:SetSize(24, 24)
-    norisk:SetScript("OnClick", function(self) opts.norisk = self:GetChecked() and true or false end)
     fp:AddRow("No-risk", norisk, "No gold, winner only")
     local bet = UI:EditBox(nil, nil, 60, true)
     bet:SetMaxLetters(5)
     bet:SetText("5")
     bet:SetScript("OnTextChanged", function(self) opts.bet = tonumber(self:GetText()) or 0 end)
-    fp:AddRow("Gold", bet, "Buy-in or bet")
+    local betRow = fp:AddRow("Gold", bet, "Buy-in or bet")
     local mult = UI:EditBox(nil, nil, 60, true)
     mult:SetMaxLetters(5)
     mult:SetText("1000")
     mult:SetScript("OnTextChanged", function(self) opts.mult = tonumber(self:GetText()) or 1000 end)
-    fp:AddRow("Multiplier", mult, "Gold x multiplier, opening roll")
+    local multRow = fp:AddRow("Multiplier", mult, "Gold x multiplier, opening roll")
     local open = UI:EditBox(nil, nil, 60, true)
     open:SetMaxLetters(6)
     open:SetText("1000")
     open:SetScript("OnTextChanged", function(self) opts.open = tonumber(self:GetText()) or 1000 end)
-    fp:AddRow("Opening", open, "No-risk only")
+    local openRow = fp:AddRow("Opening", open, "No-risk only")
+    -- No-risk plays for no gold, so Gold and Multiplier grey out and the opening roll is typed instead; with gold at
+    -- stake the opening roll comes from gold times multiplier and Opening greys out. Parker, 2026-12-10.
+    local function usable(row, box, on)
+        row:SetAlpha(on and 1 or 0.4)
+        box:EnableMouse(on)
+        box:EnableKeyboard(on)
+        if not on then box:ClearFocus() end
+    end
+    local function applyRisk()
+        usable(betRow, bet, not opts.norisk)
+        usable(multRow, mult, not opts.norisk)
+        usable(openRow, open, opts.norisk)
+    end
+    norisk:SetScript("OnClick", function(self)
+        opts.norisk = self:GetChecked() and true or false
+        applyRisk()
+    end)
+    applyRisk()
     local announce = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     announce:SetSize(24, 24)
     announce:SetChecked(true)
@@ -639,6 +658,23 @@ local function build(container)
     dice:SetSize(28, 28)
     dice:SetPoint("RIGHT", -10, 0)
     dice:SetTexture("Interface\\Buttons\\UI-GroupLoot-Dice-Up")
+    -- Pop out moves the game to its own small window and closes the Guild Hub, so a game can be played with the
+    -- big window shut. Parker, 2026-12-10.
+    local pop = UI:FlatButton(container.toolbar, "Pop out", 80, function()
+        local hub = _G.GHOSTMainFrame
+        if hub then hub:Hide() end
+        UI:ToggleDeathroll(true)
+    end)
+    UI.FitButton(pop)
+    pop:SetPoint("RIGHT", dice, "LEFT", -8, 0)
+    pop:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Pop out", 1, 1, 1)
+        GameTooltip:AddLine("Deathroll in a small window of its own, also /dr or a key binding", 0.85, 0.85, 0.85,
+            true)
+        GameTooltip:Show()
+    end)
+    pop:SetScript("OnLeave", GameTooltip_Hide)
     container:HookScript("OnShow", function() P:Refresh() end)
     P:Refresh()
 end
@@ -646,7 +682,8 @@ end
 UI:RegisterPage({ key = "games", label = "Games", order = 100, outsideGuild = true, build = build })
 
 local window
-function UI:ToggleDeathroll()
+-- show true opens the window whatever its state; nil toggles it.
+function UI:ToggleDeathroll(show)
     if not window then
         window = CreateFrame("Frame", "GHOSTDeathrollFrame", UIParent, "BasicFrameTemplateWithInset")
         window:SetSize(640, 420)
@@ -658,8 +695,19 @@ function UI:ToggleDeathroll()
         if window.SetResizeBounds then window:SetResizeBounds(560, 360, 1000, 800) end
         window:RegisterForDrag("LeftButton")
         window:SetScript("OnDragStart", window.StartMoving)
-        window:SetScript("OnDragStop", window.StopMovingOrSizing)
-        window:SetPoint("CENTER", 0, 80)
+        window:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            -- The window opens where it was left.
+            local point, _, rel, x, y = self:GetPoint()
+            ns.char = ns.char or {}
+            ns.char.drPlace = { point, rel, x, y }
+        end)
+        local place = ns.char and ns.char.drPlace
+        if place then
+            window:SetPoint(place[1], UIParent, place[2], place[3], place[4])
+        else
+            window:SetPoint("CENTER", 0, 80)
+        end
         local title = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         title:SetPoint("TOP", 0, -5)
         title:SetText("Deathroll")
@@ -690,8 +738,17 @@ function UI:ToggleDeathroll()
         end)
         grip:SetScript("OnDoubleClick", function()
             window:SetSize(640, 420)
-            if ns.char then ns.char.drSize = nil end
+            window:ClearAllPoints()
+            window:SetPoint("CENTER", 0, 80)
+            if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
+        -- Back to the Guild Hub's Games page, closing the small window.
+        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+            window:Hide()
+            UI:ShowPage("games")
+        end)
+        UI.FitButton(hub)
+        hub:SetPoint("RIGHT", 0, 0)
         local size = ns.char and ns.char.drSize
         if size then window:SetSize(size[1], size[2]) end
         window:SetScript("OnShow", function() P:Refresh() end)
@@ -699,8 +756,10 @@ function UI:ToggleDeathroll()
         tinsert(UISpecialFrames, "GHOSTDeathrollFrame")
         window:Hide()
     end
-    window:SetShown(not window:IsShown())
+    window:SetShown(show or not window:IsShown())
 end
+
+function GHOST_ToggleDeathroll() UI:ToggleDeathroll() end
 
 local owner = {}
 ns.RegisterCallback(owner, "DEATHROLL_CHANGED", refreshAll)

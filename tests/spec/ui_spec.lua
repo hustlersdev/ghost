@@ -25,6 +25,83 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("keeps the login summary and raid reminders out of chat until turned on", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 1), start = 1200,
+            len = 180 } } }))
+        local function said(word)
+            for _, line in ipairs(c.printed) do
+                if line:find(word, 1, true) then return true end
+            end
+            return false
+        end
+        c.printed = {}
+        c.ns.UI:LoginSummary()
+        assert.is_false(said("Next raid"))
+        c.ns.char.loginSummary = true
+        c.ns.UI:LoginSummary()
+        assert.is_true(said("Next raid"))
+        assert.are.same({}, c.errors)
+        assert.are.same({}, c.errors)
+    end)
+
+    -- The game's scroll template shows its bar again on every scroll range change, which left a bar beside a Layers
+    -- card holding one member. Every scroll frame, on every page and in the roll window, keeps its bar hidden once
+    -- it has room for its content, and shows it again when the content outgrows it.
+    it("shows a scroll bar only while the content overflows, on every scroll frame", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            gm.ns.UI:ShowPage(key)
+            world:Advance(1)
+        end
+        gm.ns.UI:CopyText("Copy", "text")
+        local scrolls = {}
+        for _, f in ipairs(gm.frames) do
+            if f.template == "UIPanelScrollFrameTemplate" then scrolls[#scrolls + 1] = f end
+        end
+        assert.is_true(#scrolls >= 10)
+        for _, f in ipairs(scrolls) do
+            local child = f:GetScrollChild()
+            f:SetHeight((child and child:GetHeight() or 0) + 50)
+            assert.is_false(f.ScrollBar:IsShown(), "bar shown with room to spare")
+            if child then
+                child:SetHeight(f:GetHeight() + 100)
+                assert.is_true(f.ScrollBar:IsShown(), "bar hidden over overflow")
+                child:SetHeight(1)
+                assert.is_false(f.ScrollBar:IsShown(), "bar back after the content shrank")
+            end
+        end
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("writes guild log lines as sentences naming who did them, with the time", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = gm.ns.Ledger, gm.ns.UI
+        assert.is_true(L:Add("alt.set", { m = "Stabby-Realm", main = "Ebonguard-Realm" }))
+        assert.is_true(L:Add("loot.rule", { rule = "msos" }))
+        local said = {}
+        for _, line in ipairs(L:State().log) do said[#said + 1] = UI.LogSentence(line, true) end
+        assert.is_truthy(table.concat(said, "|"):find("Gm linked Stabby as an alt of Ebonguard", 1, true))
+        assert.is_truthy(table.concat(said, "|"):find("Gm changed the guild loot rule to MS > OS", 1, true))
+        assert.is_truthy(UI.LogTime(L:Now()):find("%d:%d%d"))
+        assert.are.equal("members", UI.LogKindOf("alt.set"))
+        assert.are.equal("loot", UI.LogKindOf("loot.rule"))
+        UI:ShowPage("officers")
+        UI:ShowOfficersTab("log")
+        world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("saves team settings with +1 as a loot system of its own and no class picks", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -54,6 +131,90 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("counts a team's Active members only, with Standby and Bench under subheaders", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 10, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Bob-Realm", op = "add", status = "reserve" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Cat-Realm", op = "add", status = "bench" }))
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local seen = {}
+        for _, f in ipairs(gm.frames) do
+            local text = f.GetText and f:GetText()
+            if type(text) == "string" and f:IsVisible() then seen[text] = true end
+        end
+        assert.is_true(seen["2/10"])
+        assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
+        assert.is_true(seen["Standby (1)"])
+        -- The team logs button is a greyed-out place holder for now.
+        local logs
+        for _, f in ipairs(gm.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Logs" then logs = f end
+        end
+        assert.is_false(logs:IsEnabled())
+        assert.is_true(seen["Bench (1)"])
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("keeps a team's requests in an inbox beside Team settings, counted on its button", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 2 }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(2)
+        assert.is_true(bob.ns.Ledger:Add("team.member", { id = "t1", m = "Bob-Realm", op = "apply" }))
+        world:Advance(5)
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local button, waiting
+        for _, f in ipairs(gm.frames) do
+            local text = f.GetText and f:GetText()
+            if type(text) == "string" and text:find("Requests (1)", 1, true) and f.scripts.OnClick then button = f end
+            if text == "Requests to join" then waiting = f end
+        end
+        assert.is_not_nil(button)
+        assert.is_false(waiting:IsVisible())
+        button.scripts.OnClick(button, "LeftButton")
+        assert.is_true(waiting:IsVisible())
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("switches a team's lower section between Loot history and the Audit log", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "msos" }))
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local function shown(text)
+            for _, f in ipairs(gm.frames) do
+                if f.GetText and f:GetText() == text and f:IsVisible() then return f end
+            end
+        end
+        local function press(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.scripts and f.scripts.OnClick and f:IsShown() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+        end
+        assert.is_truthy(shown("No loot yet"))
+        assert.is_true(press("Audit log"))
+        assert.is_nil(shown("No loot yet"))
+        assert.is_true(press("Loot history"))
+        assert.is_truthy(shown("No loot yet"))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("lists Forever's raids first, then raids the guild uses, and shortens them for the calendar", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -73,6 +234,55 @@ describe("UI", function()
         raid, count = gm.ns.RaidOf({ ["Elder Minderei"] = 1, ["Bandalar"] = 1 })
         assert.are.same({ "Hyjal Summit", 2, 13 }, { raid.name, count, #raid.bosses })
         assert.is_nil((gm.ns.RaidOf({ ["Someone Else"] = 1 })))
+    end)
+
+    it("names players in their class colour, plain when the class is unknown, and has no Kind column", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local me = c.ns:PlayerKey()
+        local m = c.ns.Roster:Get(me)
+        if m then
+            m.class = "MAGE"
+            assert.is_truthy(c.ns.UI.ColoredName(me):find("^|cff%x%x%x%x%x%x"))
+        end
+        assert.are.equal("Nobody", c.ns.UI.ColoredName("Nobody-Elsewhere"))
+        c.ns.UI:Toggle("overview")
+        for _, f in ipairs(c.frames) do
+            assert.are_not.equal("Kind", f.GetText and f:GetText())
+        end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("picks soft reserves and a wishlist from a raid's loot on the Loot page, glowing until picked", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 10, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", srMax = 2, nights = { { wd = L._weekday(today + 2),
+            start = 1200, len = 180, raid = "Barrow Deeps" } } }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "sr" }))
+        local UI = c.ns.UI
+        assert.is_true(UI.NeedsReserves())
+        UI:Toggle("loot")
+        local function button(text)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
+            end
+        end
+        local tab = button("Soft reserves")
+        assert.is_true(tab.ghostGlow:IsShown())
+        tab.scripts.OnClick(tab, "LeftButton")
+        local reserve = button("Reserve")
+        reserve.scripts.OnClick(reserve, "LeftButton")
+        local night = UI.ReserveNights("Barrow Deeps")[1]
+        assert.are.equal(1, #L:Reserves(night.id)[c.ns:PlayerKey()])
+        assert.is_false(UI.NeedsReserves())
+        local want = button("Wishlist")
+        want.scripts.OnClick(want, "LeftButton")
+        assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
+        assert.are.same({}, c.errors)
     end)
 
     it("draws the Guild and Permissions settings with officer roles and page access", function()
@@ -136,6 +346,10 @@ describe("UI", function()
         gm.ns.UI:Toggle("scratchpad")
         world:Advance(1)
         gm.ns.UI:PinNote(note.id, true)
+        gm.ns.UI:ShowPinTitle(note.id, false)
+        assert.is_true(gm.ns.char.pins[note.id].noTitle)
+        gm.ns.UI:ShowPinTitle(note.id, true)
+        assert.is_nil(gm.ns.char.pins[note.id].noTitle)
         Pad:Undo(note)
         Pad:Erase(note, 500, 500, 30)
         Pad:EraseAll(note)
@@ -153,6 +367,127 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("alt.set", { m = "Alt-Realm", main = "Gm-Realm" }))
         gm.ns.UI:ShowMember("Gm-Realm")
         world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("keeps everything in a folded column hidden, even a button the page shows again", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:Toggle("teams")
+        world:Advance(1)
+        local function find(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text and f.frameType == "Button" then return f end
+            end
+        end
+        local newTeam = find("New team")
+        assert.is_true(newTeam:IsShown())
+        local strip
+        for _, f in ipairs({ newTeam.parent:GetChildren() }) do
+            if f.scripts.OnClick and f.frameType == "Button" and f ~= newTeam then strip = f end
+        end
+        strip.scripts.OnClick(strip)
+        assert.is_false(newTeam:IsShown())
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(2)
+        assert.is_false(newTeam:IsShown())
+        strip.scripts.OnClick(strip)
+        assert.is_true(newTeam:IsShown())
+        strip.scripts.OnClick(strip)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("takes a dropdown's fixed list as a table or a function", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local d = c.ns.UI:Dropdown(nil, 100, { { "a", "Apple" } })
+        d:SetValue("a")
+        assert.are.equal("Apple", d.text:GetText())
+    end)
+
+    it("opens a side menu for a line that carries one", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        c.ns.UI:Menu(nil, { { "Bob", nil, title = true },
+            { "Status", sub = { { "Active", function() end, checked = true }, { "Reserve", function() end } } } })
+        local status = c.lastMenu[2]
+        assert.are.equal("Status", status.text)
+        assert.are.equal(2, #status.items)
+        assert.are.equal("radio", status.items[1].kind)
+    end)
+
+    it("lists gear with item tooltips and an enchant marker, and professions with their icons", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        helpers.client({ name = "Bob", rankIndex = 2 }, world)
+        world:Advance(30)
+        -- Bob's report, as his copy of GHOST would have sent it.
+        local get = gm.ns.Roster.Get
+        gm.ns.Roster.Get = function(self, key)
+            local m = get(self, key)
+            if m and key == "Bob-Realm" then
+                m.gear = { [1] = "|cffa335ee|Hitem:12640::::::::60:::::|h[Lionheart Helm]|h|r",
+                    [5] = "|cff0070dd|Hitem:12345::::::::60:::::|h[Chest]|h|r" }
+                m.professions = { { name = "Mining", skill = 281 }, { name = "Cooking", skill = 5 } }
+            end
+            return m
+        end
+        gm.ns.UI:ShowMember("Bob-Realm")
+        local tipped, marker, icons, version = false, false, 0, false
+        for _, f in ipairs(gm.frames) do
+            local text = f.frameType == "FontString" and f.text
+            if type(text) == "string" then
+                -- Neither item is enchanted, so the marker is the red cross.
+                if text:find("ReadyCheck-NotReady", 1, true) and f:IsShown() then marker = true end
+                if text:find("|TInterface\\Icons\\", 1, true) then icons = icons + 1 end
+                if text:find("GHOST", 1, true) and text:find("dim", 1, true) then version = true end
+            end
+            if f.frameType == "Button" and f.link and f.scripts.OnEnter then
+                f.scripts.OnEnter(f)
+                tipped = true
+            end
+        end
+        assert.is_true(marker)
+        assert.is_true(tipped)
+        assert.are.equal(2, icons)
+        assert.is_false(version)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("ties an alt to its main from the drawer's Alt character tick and name box", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        helpers.client({ name = "Bob", rankIndex = 2 }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        gm.ns.UI:ShowMember("Bob-Realm")
+        world:Advance(1)
+        local function find(pred)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if pred(f) then return f end
+            end
+        end
+        local label = find(function(f) return f.frameType == "FontString" and f.text == "Alt character" end)
+        assert.is_not_nil(label)
+        local check = find(function(f) return f.frameType == "CheckButton" and f.parent == label.parent end)
+        assert.is_not_nil(check)
+        assert.is_false(check:GetChecked())
+        check:SetChecked(true)
+        check.scripts.OnClick(check, "LeftButton")
+        local box = find(function(f) return f.frameType == "EditBox" and f.scripts.OnTextChanged
+            and f.parent == check.parent end)
+        assert.is_not_nil(box)
+        box:SetText("gm")
+        box.scripts.OnTextChanged(box, true)
+        local pick = find(function(f) return f.parent == check.parent and f:GetText():match("^Gm,")
+            and f.scripts.OnClick and f:IsShown() end)
+        assert.is_not_nil(pick)
+        pick.scripts.OnClick(pick, "LeftButton")
+        assert.are.equal("Gm-Realm", L:MainOf("Bob-Realm"))
+        check:SetChecked(false)
+        check.scripts.OnClick(check, "LeftButton")
+        assert.is_nil(L:MainOf("Bob-Realm"))
         assert.are.same({}, gm.errors)
     end)
 
@@ -179,6 +514,101 @@ describe("UI", function()
         assert.is_true(press("Finish"))
         assert.are.equal("done", gm.ns.char.setup)
         assert.are.same({}, gm.errors)
+    end)
+
+    it("shows a member their own setup only, never a note about the Guild Master's", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        ann.ns.UI:Toggle("overview")
+        world:Advance(1)
+        local guildNote, next = false, false
+        for _, f in ipairs(ann.frames) do
+            local text = f.GetText and f:GetText()
+            if type(text) == "string" and f:IsVisible() then
+                if text:find("Guild Master sets", 1, true) then guildNote = true end
+                if text == "Next" then next = true end
+            end
+        end
+        assert.is_false(guildNote)
+        assert.is_true(next)
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("pops the deathroll out to its own window and closes the Guild Hub", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        ann.ns.char.setup = "done"
+        ann.ns.UI:Toggle("games")
+        world:Advance(1)
+        local pop
+        for _, f in ipairs(ann.frames) do
+            if f.GetText and f:GetText() == "Pop out" and f.scripts and f.scripts.OnClick then pop = f end
+        end
+        pop.scripts.OnClick(pop, "LeftButton")
+        local hub, dr
+        for _, f in ipairs(ann.frames) do
+            if f.name == "GHOSTMainFrame" then hub = f end
+            if f.name == "GHOSTDeathrollFrame" then dr = f end
+        end
+        assert.is_false(hub:IsShown())
+        assert.is_true(dr:IsShown())
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("offers no guild rank menu: promote and demote are the game's own, blocked to addons", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        local row = off.env.CreateFrame("Button")
+        row.member = off.ns.Roster:Get(ann:FullName())
+        off.ns.UI._memberMenu(row)
+        for _, item in ipairs(off.lastMenu) do assert.are_not.equal("Rank", item.text) end
+        assert.is_nil(off.ns.GuildPromote)
+    end)
+
+    it("adds an officer's GHOST choices to the game's own player menu on one right-click", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:Toggle("roster")
+        world:Advance(1)
+        local row = off.env.CreateFrame("Button")
+        row.member = off.ns.Roster:Get(ann:FullName())
+        row.scripts = { OnClick = function(self) off.ns.UI._memberMenu(self) end }
+        -- Without the game's menu, GHOST's choices come with Whisper and Invite.
+        row.scripts.OnClick(row, "RightButton")
+        local function texts(list)
+            local out = {}
+            for _, item in ipairs(list) do out[#out + 1] = item.text end
+            return table.concat(out, ",")
+        end
+        assert.is_truthy(texts(off.lastMenu):find("Whisper", 1, true))
+        -- With it, the game's menu opens once with GHOST's choices at its foot.
+        local modifiers, opened = {}, 0
+        off.env.Menu = { ModifyMenu = function(tag, fn) modifiers[tag] = fn end }
+        local seen = {}
+        local root = {
+            CreateDivider = function() end,
+            CreateTitle = function(_, t) seen[#seen + 1] = t end,
+            CreateButton = function(_, t) seen[#seen + 1] = t return { CreateRadio = function() end } end,
+        }
+        off.env.UnitPopup_OpenMenu = function(which)
+            opened = opened + 1
+            modifiers["MENU_UNIT_" .. which](nil, root)
+        end
+        off.lastMenu = nil
+        row.scripts.OnClick(row, "RightButton")
+        assert.are.equal(1, opened)
+        assert.is_nil(off.lastMenu)
+        assert.is_truthy(table.concat(seen, ","):find("GHOST,Set as alt of", 1, true))
+        assert.are.same({}, off.errors)
     end)
 
     it("applies the look choices and sends the Discord name with the report", function()
@@ -284,6 +714,57 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("gives drawers a parchment background by default and follows the Drawers setting", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("calendar")
+        local grains = {}
+        for _, f in ipairs(c.frames) do
+            if f.parent and f.parent.grain == f and f.parent.bg then grains[#grains + 1] = f end
+        end
+        assert.is_true(#grains > 0)
+        for _, g in ipairs(grains) do
+            assert.is_truthy(tostring(g.texture or (g.GetTexture and g:GetTexture())):find("Parchment", 1, true))
+            assert.is_true(g:IsShown())
+        end
+        c.ns.char.look = c.ns.char.look or {}
+        c.ns.char.look.drawer = "flat"
+        c.ns.UI:ApplyLook()
+        for _, g in ipairs(grains) do assert.is_false(g:IsShown()) end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("hides every event control when the side panel goes back to the day", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        assert.is_true(L:Add("loot.rule", { team = "t1", rule = "sr" }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local function shown(prefix)
+            for _, f in ipairs(c.frames) do
+                local text = f.frameType == "Button" and f.GetText and f:GetText()
+                if type(text) == "string" and text:sub(1, #prefix) == prefix and f:IsShown() then return f end
+            end
+        end
+        assert.is_not_nil(shown("Reserve, "))
+        local back = shown("Back")
+        back.scripts.OnClick(back, "LeftButton")
+        for _, label in ipairs({ "Reserve", "Confirm attendance", "Edit attendance", "Start event", "Invite Going",
+            "Cancel event", "Delete", "Edit", "Going", "Late", "Absent", "Back" }) do
+            assert.is_nil(shown(label), label .. " still shown on the day")
+        end
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -309,6 +790,17 @@ describe("UI", function()
             end
         end
         assert.is_true(pressed)
+        -- The dialog is as wide as its rows need, and the start is an hour, minute and AM/PM, not one long list.
+        local dlg = c.env.GHOSTDialog
+        assert.is_true(dlg:GetWidth() >= 280 and dlg:GetWidth() < 420, "dialog width " .. dlg:GetWidth())
+        local menus = 0
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.scripts.OnClick and f.parent and f.parent.hour == f then
+                menus = menus + 1
+                assert.are.equal("8", f.text and f.text:GetText())
+            end
+        end
+        assert.are.equal(1, menus)
         assert.is_true(L:Add("night.change", { id = night.id, to = night.at + 1800, len = 120 }))
         assert.is_true(L:Add("night.change", { id = night.id, raid = "" }))
         for _, ev in ipairs(L:Events(today, 7)) do

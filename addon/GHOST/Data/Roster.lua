@@ -193,6 +193,58 @@ function Roster._lastOnlineSeconds(years, months, days, hours)
     return ((years or 0) * 365 + (months or 0) * 30 + (days or 0)) * 86400 + (hours or 0) * 3600
 end
 
+-- The game's guild event log keeps the guild's recent joins, leaves and removals with how long ago each was, in
+-- years, months, days and hours, whether or not anyone with GHOST was online at the time. ReadEventLog turns its
+-- entries, each { type, player1, player2, rank, years, months, days, hours }, into { kind, key, by, at } with kind
+-- joined, left or removed. An invite is left out, since the join that follows it is what counts.
+function Roster._readEventLog(entries, realm, nowTime)
+    local out = {}
+    for _, e in ipairs(entries) do
+        local kind, who, by
+        if e[1] == "join" then
+            kind, who = "joined", e[2]
+        elseif e[1] == "quit" then
+            kind, who = "left", e[2]
+        elseif e[1] == "remove" then
+            kind, who, by = "removed", e[3], e[2]
+        end
+        local key = kind and type(who) == "string" and not isSecret(who) and Roster._normalizeKey(who, realm)
+        if key then
+            local ago = Roster._lastOnlineSeconds(e[5], e[6], e[7], e[8]) or 0
+            out[#out + 1] = { kind = kind, key = key, at = nowTime - ago,
+                by = type(by) == "string" and not isSecret(by) and Roster._normalizeKey(by, realm) or nil }
+        end
+    end
+    return out
+end
+
+-- The log only gives times to the hour, and reading it again an hour later shifts every entry by up to an hour,
+-- so an entry with the same kind and member as a kept one within this many seconds is the same event.
+Roster.EVENT_SLACK = 2 * 3600
+Roster.MAX_EVENTS = 300
+
+-- MergeEvents adds the entries of a fresh read that are not already kept, keeps the list newest first, and cuts
+-- it to MAX_EVENTS. The kept list outlives the game's log, which holds only its latest entries.
+function Roster._mergeEvents(kept, fresh)
+    local changed = false
+    for _, e in ipairs(fresh) do
+        local seen = false
+        for _, k in ipairs(kept) do
+            if k.kind == e.kind and k.key == e.key and math.abs(k.at - e.at) <= Roster.EVENT_SLACK then
+                seen = true
+                break
+            end
+        end
+        if not seen then
+            kept[#kept + 1] = e
+            changed = true
+        end
+    end
+    table.sort(kept, function(a, b) return a.at > b.at end)
+    for i = #kept, Roster.MAX_EVENTS + 1, -1 do kept[i] = nil end
+    return changed
+end
+
 -- RowFromRoster turns the values of retail's GetGuildRosterInfo into a row. Their order is name, rank name,
 -- rank index, level, class display name, zone, public note, officer note, online, status, class file, and more
 -- that GHOST does not read.
@@ -366,6 +418,19 @@ function Roster:GetMembers(includeLeft)
     local list = {}
     for _, record in ipairs(cache) do
         if includeLeft or not record.left then list[#list + 1] = record end
+    end
+    return list
+end
+
+-- Events gives the joins, leaves and removals read from the game's guild event log since a time, newest first,
+-- each { kind, key, by, at }. It returns nil while the log has never been read for this guild, so a caller can
+-- fall back to the joins and leaves the roster scans noticed.
+function Roster:Events(since)
+    local guild = store()
+    if not guild or not guild.eventLogAt then return nil end
+    local list = {}
+    for _, e in ipairs(guild.events or {}) do
+        if not since or e.at >= since then list[#list + 1] = e end
     end
     return list
 end
@@ -598,6 +663,25 @@ function Roster:Scan()
     end
 end
 
+function Roster:RequestEventLog()
+    if IsInGuild() and QueryGuildEventLog then QueryGuildEventLog() end
+end
+
+function Roster:ReadEventLog()
+    checkGuild()
+    local guild = store()
+    if not guild or not GetNumGuildEvents or not GetGuildEventInfo then return end
+    local total = GetNumGuildEvents()
+    if type(total) ~= "number" then return end
+    local entries = {}
+    for i = 1, total do entries[i] = { GetGuildEventInfo(i) } end
+    guild.events = guild.events or {}
+    local changed = Roster._mergeEvents(guild.events, Roster._readEventLog(entries, ns:Realm(), now()))
+    if not guild.eventLogAt then changed = true end
+    guild.eventLogAt = now()
+    if changed then self:Changed() end
+end
+
 ------------------------------------------------------------------------------------------------------------
 -- Start-up
 ------------------------------------------------------------------------------------------------------------
@@ -626,6 +710,10 @@ function Roster:OnLogin()
         Roster:RequestRoster()
         Roster:Changed()
     end)
+    -- The guild event log is asked for at login and every few minutes after, far less often than the roster.
+    ns:On("GUILD_EVENT_LOG_UPDATE", function() Roster:ReadEventLog() end)
     self:RequestRoster()
+    self:RequestEventLog()
     C_Timer.NewTicker(Roster.REFRESH, function() Roster:RequestRoster() end)
+    C_Timer.NewTicker(Roster.REFRESH * 5, function() Roster:RequestEventLog() end)
 end

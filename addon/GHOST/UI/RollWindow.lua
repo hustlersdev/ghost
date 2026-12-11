@@ -175,6 +175,7 @@ local function build()
     frame.list = CreateFrame("Frame", nil, scroll)
     frame.list:SetSize(WIDTH - 46, 1)
     scroll:SetScrollChild(frame.list)
+    UI.AutoBar(scroll)
     frame.none = UI:Text(frame.list, "GameFontDisable", "No rolls yet")
     frame.none:SetPoint("TOPLEFT", 4, -2)
 
@@ -330,8 +331,7 @@ refresh = function()
     for i = #ranked + 1, #rows do rows[i]:Hide() end
     frame.list:SetHeight(math.max(1, #ranked * ROW_HEIGHT))
     frame.none:SetShown(#ranked == 0)
-    local bar = frame.scroll.ScrollBar
-    if type(bar) == "table" then bar:SetShown(#ranked > VISIBLE_ROWS) end
+    frame.scroll:UpdateBar()
 
     local runs = s.lm == me()
     frame.lm:SetShown(runs)

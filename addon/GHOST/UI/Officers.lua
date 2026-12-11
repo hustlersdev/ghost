@@ -13,6 +13,8 @@ local TABS = { { "dash", "Dashboard" }, { "log", "Guild log" }, { "members", "Me
 
 local page, tabSeg, views = nil, nil, {}
 local tab, query, logTeam, memberKind = "dash", "", "all", "all"
+-- The whole log's other filters: who did it, what kind of action, and how far back.
+local logWho, logKind, logSince = "all", "all", "all"
 local refresh
 
 local function Ledger() return ns.Ledger end
@@ -26,6 +28,7 @@ end
 local function lineList(parent)
     local scroll = UI:Scroll(parent, 400)
     scroll.rows = {}
+    scroll:EdgeToEdge(24, 0, true)
     scroll:SetScript("OnSizeChanged", function(self, w) self.content:SetWidth(w) end)
     function scroll:Fill(lines, empty)
         for i, line in ipairs(lines) do
@@ -38,19 +41,24 @@ local function lineList(parent)
                 local hl = r:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 1, 1, 0.05)
-                r.text = UI:Text(r, "GameFontHighlightSmall")
-                r.text:SetPoint("LEFT", 6, 0)
-                r.text:SetPoint("RIGHT", -60, 0)
-                r.text:SetJustifyH("LEFT")
-                r.text:SetWordWrap(false)
+                r.stripe = r:CreateTexture(nil, "BACKGROUND")
+                r.stripe:SetAllPoints()
+                UI.Shade(r.stripe, "stripe")
+                r.stripe:SetShown(i % 2 == 0)
                 r.value = UI:Text(r, "GameFontNormal")
                 r.value:SetPoint("RIGHT", -8, 0)
+                r.text = UI:Text(r, "GameFontHighlightSmall")
+                r.text:SetPoint("LEFT", 6, 0)
+                r.text:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+                r.text:SetJustifyH("LEFT")
+                r.text:SetWordWrap(false)
                 self.rows[i] = r
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
             r:SetScript("OnClick", line.click)
-            r:EnableMouse(line.click ~= nil)
+            UI.LineTip(r, line.tip)
+            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -132,19 +140,45 @@ local function membership()
     return out
 end
 
+-- Each log line's action, by the ledger entry behind it, for the whole log's Action filter.
+local LOG_KINDS = {
+    { "teams", "Teams", { "^team%." } },
+    { "raids", "Raids and events", { "^night", "^event%.", "^answer$", "^review$", "^run%.", "^fill$" } },
+    { "loot", "Loot", { "^loot%.", "^reserve$" } },
+    { "members", "Members", { "^alt%.", "^role", "^away%.", "^rank$" } },
+    { "recruiting", "Recruiting", { "^trial", "^rec", "^recruit" } },
+    { "guild", "Guild settings", { "^orole$", "^page%.", "^perm%.", "^guild", "^invite", "^pub%." } },
+    { "bank", "Bank", { "^bank" } },
+    { "crafting", "Crafting", { "^craft" } },
+    { "notes", "Notes", { "^note" } },
+}
+local function logKindOf(k)
+    for _, kind in ipairs(LOG_KINDS) do
+        for _, pattern in ipairs(kind[3]) do
+            if tostring(k or ""):find(pattern) then return kind[1] end
+        end
+    end
+    return "other"
+end
+UI.LogKindOf = logKindOf
+
+local LOG_SINCE = { { "all", "Any time" }, { "1", "Today" }, { "7", "Last 7 days" }, { "30", "Last 30 days" },
+    { "90", "Last 90 days" } }
+
 local function logLines()
     local st = Ledger():State()
     local out = {}
+    local since = logSince ~= "all" and (Ledger():Now() - tonumber(logSince) * Ledger().DAY) or nil
     for i = #st.log, 1, -1 do
         local line = st.log[i]
-        if line.text and (logTeam == "all" or (logTeam == "guild" and not line.team) or line.team == logTeam) then
-            local team = line.team and st.teams[line.team]
-            local who = line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""
-            local text = dateText(line.t) .. "  " .. (team and ("|cffffd100" .. team.name .. "|r, ") or "") ..
-                line.text .. who .. ", " .. UI.MemberName(line.a)
-            if query == "" or text:lower():find(query, 1, true) then
-                local n = #dateText(line.t)
-                out[#out + 1] = { text = "|cffaaaaaa" .. text:sub(1, n) .. "|r" .. text:sub(n + 1), plain = text }
+        if line.text and (logTeam == "all" or (logTeam == "guild" and not line.team) or line.team == logTeam)
+            and (logWho == "all" or line.a == logWho) and (logKind == "all" or logKindOf(line.k) == logKind)
+            and (not since or line.t >= since) then
+            local plain = UI.LogSentence(line, true)
+            if query == "" or plain:lower():find(query, 1, true) then
+                local when = UI.LogTime(line.t)
+                out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
+                    plain = when .. "  " .. plain, tip = plain }
             end
         end
     end
@@ -175,6 +209,7 @@ function UI:CopyText(title, text)
     box:SetText(text)
     box:SetScript("OnEscapePressed", function() UI:CloseDialog() end)
     scroll:SetScrollChild(box)
+    UI.AutoBar(scroll)
     box:HighlightText()
     box:SetFocus()
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
@@ -212,20 +247,21 @@ local function panel(parent, title, buttonText, onButton)
                 local hl = r:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 1, 1, 0.05)
-                r.text = UI:Text(r, "GameFontHighlight")
-                r.text:SetPoint("LEFT", 10, 0)
-                r.text:SetPoint("RIGHT", -110, 0)
-                r.text:SetJustifyH("LEFT")
-                r.text:SetWordWrap(false)
                 r.value = UI:Text(r, "GameFontHighlight")
                 r.value:SetPoint("RIGHT", -10, 0)
                 r.value:SetJustifyH("RIGHT")
+                r.text = UI:Text(r, "GameFontHighlight")
+                r.text:SetPoint("LEFT", 10, 0)
+                r.text:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+                r.text:SetJustifyH("LEFT")
+                r.text:SetWordWrap(false)
                 self.rows[i] = r
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
             r:SetScript("OnClick", line.click)
-            r:EnableMouse(line.click ~= nil)
+            UI.LineTip(r, line.tip)
+            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -275,9 +311,15 @@ local function build(container)
     dash.members = panel(left, "Membership", "Full record", function() UI:ShowOfficersTab("members") end)
     dash.members:SetPoint("TOPLEFT", dash.waiting, "BOTTOMLEFT", 0, -10)
     dash.members:SetPoint("RIGHT")
-    dash.log = panel(left, "Guild log", "Whole log", function() UI:ShowOfficersTab("log") end)
+    dash.log = panel(left, "Guild log")
     dash.log:SetPoint("TOPLEFT", dash.members, "BOTTOMLEFT", 0, -10)
     dash.log:SetPoint("RIGHT")
+    -- The header's expand control opens the whole log over the page, with its filters.
+    dash.log.expand = UI:IconButton(dash.log.bar, "Interface\\ChatFrame\\UI-ChatIcon-Maximize-Up", 16,
+        "Open the whole log", function() UI:ShowOfficersTab("log") end)
+    dash.log.expand:SetPoint("RIGHT", -6, 0)
+    dash.log.bar.right:ClearAllPoints()
+    dash.log.bar.right:SetPoint("RIGHT", dash.log.expand, "LEFT", -6, 0)
     dash.recruit = panel(right, "Recruiting", "Edit", function() UI:ShowOfficersTab("recruit") end)
     dash.recruit:SetPoint("TOPLEFT")
     dash.recruit:SetPoint("RIGHT")
@@ -309,8 +351,44 @@ local function build(container)
     end)
     log.team:SetPoint("TOPLEFT", 6, -2)
     log.team:SetValue("all")
+    -- Who did it: everyone with a line in the log, by name.
+    log.who = UI:Dropdown(log, 160, function()
+        local out, seen = { { "all", "Anyone" } }, {}
+        for _, line in ipairs(Ledger():State().log) do
+            if line.a and not seen[line.a] then
+                seen[line.a] = true
+                out[#out + 1] = { line.a, UI.MemberName(line.a) }
+            end
+        end
+        table.sort(out, function(a, b) return a[1] == "all" or (b[1] ~= "all" and a[2] < b[2]) end)
+        return out
+    end, function(v)
+        logWho = v
+        refresh()
+    end)
+    log.who:SetPoint("LEFT", log.team, "RIGHT", 8, 0)
+    log.who:SetValue("all")
+    log.kind = UI:Dropdown(log, 150, function()
+        local out = { { "all", "Every action" } }
+        for _, kind in ipairs(LOG_KINDS) do out[#out + 1] = { kind[1], kind[2] } end
+        return out
+    end, function(v)
+        logKind = v
+        refresh()
+    end)
+    log.kind:SetPoint("LEFT", log.who, "RIGHT", 8, 0)
+    log.kind:SetValue("all")
+    log.since = UI:Dropdown(log, 120, function() return LOG_SINCE end, function(v)
+        logSince = v
+        refresh()
+    end)
+    log.since:SetPoint("LEFT", log.kind, "RIGHT", 8, 0)
+    log.since:SetValue("all")
     log.copy = UI:Button(log, "Copy as text", 110, function() copyDialog(logLines()) end)
     log.copy:SetPoint("TOPRIGHT", -6, -1)
+    log.back = UI:FlatButton(log, "Dashboard", 90, function() UI:ShowOfficersTab("dash") end)
+    UI.FitButton(log.back)
+    log.back:SetPoint("RIGHT", log.copy, "LEFT", -8, 0)
     log.list = lineList(log)
     log.list:SetPoint("TOPLEFT", 0, -28)
     log.list:SetPoint("BOTTOMRIGHT", -24, 0)
@@ -409,10 +487,8 @@ refresh = function()
         for i = #st.log, 1, -1 do
             local line = st.log[i]
             if line.text then
-                local team = line.team and st.teams[line.team]
-                logs[#logs + 1] = { text = (team and (team.name .. ", ") or "") .. line.text ..
-                    (line.d and line.d.m and (", " .. UI.MemberName(line.d.m)) or ""),
-                    value = "|cff999999" .. dateText(line.t) .. "|r" }
+                logs[#logs + 1] = { text = UI.LogSentence(line), tip = UI.LogSentence(line, true),
+                    value = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r" }
                 if #logs >= 6 then break end
             end
         end

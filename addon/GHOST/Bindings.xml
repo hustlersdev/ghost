@@ -1,4 +1,5 @@
 <Bindings>
 	<Binding name="GHOST_SCRATCHPAD" header="GHOST" category="ADDONS">GHOST_ToggleScratchpad()</Binding>
 	<Binding name="GHOST_PINNED" category="ADDONS">GHOST_TogglePinned()</Binding>
+	<Binding name="GHOST_DEATHROLL" category="ADDONS">GHOST_ToggleDeathroll()</Binding>
 </Bindings>

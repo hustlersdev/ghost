@@ -164,6 +164,8 @@ local function drawPinned(id)
         pin.clear = true
     end
     f.opacity = (pin.op or 0) / 100
+    -- The note's name over the drawing can be hidden, note by note, so only the drawing shows.
+    f.title:SetShown(not pin.noTitle)
     f:Want(true)
     f.canvas:Draw(note)
 end
@@ -181,6 +183,15 @@ function UI:PinNote(id, on)
     else
         pins()[id] = nil
     end
+    drawPinned(id)
+    ns:Fire("SCRATCH_CHANGED", id)
+end
+
+-- ShowPinTitle shows or hides a pinned note's title on screen, remembered with the pin.
+function UI:ShowPinTitle(id, on)
+    local pin = pins()[id]
+    if not pin then return end
+    pin.noTitle = not on or nil
     drawPinned(id)
     ns:Fire("SCRATCH_CHANGED", id)
 end
@@ -211,6 +222,10 @@ local function noteMenu(row, note)
     local items = { { note.title, nil, title = true } }
     items[#items + 1] = { pins()[note.id] and "Unpin" or "Pin to screen",
         function() UI:PinNote(note.id, not pins()[note.id]) end }
+    if pins()[note.id] then
+        items[#items + 1] = { "Title on screen", function() UI:ShowPinTitle(note.id, pins()[note.id].noTitle) end,
+            toggle = function() return pins()[note.id] ~= nil and not pins()[note.id].noTitle end }
+    end
     if not Pad():IsMine(note) then
         local hidden = charStore("hiddenNotes", {})[note.id]
         items[#items + 1] = { hidden and "Show" or "Hide", function() Pad():Hide(note, not hidden) end }
@@ -320,6 +335,9 @@ local function fillHeader()
     local pin = n and pins()[n.id]
     header.op:SetShown(pin ~= nil)
     header.opBox:SetShown(pin ~= nil)
+    header.showTitle:SetShown(pin ~= nil)
+    header.showTitleLabel:SetShown(pin ~= nil)
+    header.showTitle:SetChecked(pin ~= nil and not pin.noTitle)
     if pin then
         header.op:SetValue(pin.op or 0)
         if not header.opBox:HasFocus() then header.opBox:SetText(tostring(pin.op or 0)) end
@@ -378,8 +396,14 @@ local function onBoardDown(_, button)
         Pad():Mark(note, sticker, x, y)
         sticker = nil
     elseif tool == "text" then
-        Pad():AddLabel(note, x, y, tray.text:GetText(), size, color)
+        local text = strtrim(tray.text:GetText() or "")
+        if text == "" then
+            tray.text:SetFocus()
+            return
+        end
+        Pad():AddLabel(note, x, y, text, size, color)
         tray.text:SetText("")
+        tray.text:ClearFocus()
     elseif tool == "erase" then
         drawing = { erase = true }
         Pad():Erase(note, x, y, 25)
@@ -546,6 +570,15 @@ local function build(container)
         end
         self:ClearFocus()
     end)
+    -- Whether the pinned note shows its title over the drawing.
+    header.showTitle = CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate")
+    header.showTitle:SetSize(22, 22)
+    header.showTitle:SetPoint("LEFT", header.opBox, "RIGHT", 8, 0)
+    header.showTitle:SetScript("OnClick", function(self)
+        if current() then UI:ShowPinTitle(current().id, self:GetChecked()) end
+    end)
+    header.showTitleLabel = UI:Text(header, "GameFontHighlightSmall", "Title")
+    header.showTitleLabel:SetPoint("LEFT", header.showTitle, "RIGHT", 0, 0)
     header.grid = CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate")
     header.grid:SetSize(22, 22)
     header.grid:SetPoint("RIGHT", -60, 0)
@@ -581,6 +614,8 @@ local function build(container)
         local b = trayButton(tray, t[2], 54, function()
             tool, sticker = t[1], nil
             refresh()
+            -- Picking Text puts the cursor straight in its box.
+            if tool == "text" and tray.text:IsShown() then tray.text:SetFocus() end
         end)
         b.value = t[1]
         if last then b:SetPoint("LEFT", last, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", 4, -3) end
@@ -607,9 +642,13 @@ local function build(container)
         last = b
         tray.colors[i] = b
     end
-    tray.text = UI:EditBox(tray, nil, 110)
+    -- The text box is wide enough to read what is typed, says what it is for while empty, and Enter keeps the
+    -- text ready to place. Parker, 2026-12-10.
+    tray.text = UI:EditBox(tray, nil, 200)
     tray.text:SetMaxLetters(80)
-    tray.text:SetPoint("LEFT", last, "RIGHT", 10, 0)
+    tray.text:SetPoint("LEFT", last, "RIGHT", 12, 0)
+    tray.text:SetTextInsets(4, 4, 0, 0)
+    UI.Hint(tray.text, "Type, then click the board")
     tray.size = UI:Dropdown(tray, 80, function()
         local out = {}
         for i, name in ipairs(SIZE_NAMES) do out[i] = { i, name } end
@@ -709,5 +748,6 @@ end)
 BINDING_HEADER_GHOST = "GHOST"
 BINDING_NAME_GHOST_SCRATCHPAD = "Open Scratchpad"
 BINDING_NAME_GHOST_PINNED = "Pinned notes and widgets"
+BINDING_NAME_GHOST_DEATHROLL = "Deathroll window"
 function GHOST_ToggleScratchpad() UI:Toggle("scratchpad") end
 function GHOST_TogglePinned() UI:ToggleFloaters() end

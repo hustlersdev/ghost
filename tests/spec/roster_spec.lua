@@ -264,6 +264,51 @@ describe("Roster", function()
         end)
     end)
 
+    describe("the guild event log", function()
+        local H = 3600
+
+        it("reads joins, leaves and removals with their times, and skips invites", function()
+            local events = R._readEventLog({
+                { "invite", "Ann", "Cid", nil, 0, 0, 0, 2 },
+                { "join", "Cid", nil, nil, 0, 0, 0, 2 },
+                { "quit", "Bob", nil, nil, 0, 0, 1, 0 },
+                { "remove", "Ann", "Dee", nil, 0, 1, 0, 0 },
+                { "promote", "Ann", "Cid", "Officer", 0, 0, 0, 1 },
+            }, "Realm", 10000000)
+            assert.are.same({
+                { kind = "joined", key = "Cid-Realm", at = 10000000 - 2 * H },
+                { kind = "left", key = "Bob-Realm", at = 10000000 - 24 * H },
+                { kind = "removed", key = "Dee-Realm", by = "Ann-Realm", at = 10000000 - 30 * 24 * H },
+            }, events)
+        end)
+
+        it("keeps an event once when the log is read again an hour later", function()
+            local kept = {}
+            assert.is_true(R._mergeEvents(kept, { { kind = "joined", key = "Cid-Realm", at = 1000 * H } }))
+            assert.is_false(R._mergeEvents(kept, { { kind = "joined", key = "Cid-Realm", at = 1001 * H } }))
+            assert.are.equal(1, #kept)
+            assert.is_true(R._mergeEvents(kept, { { kind = "left", key = "Cid-Realm", at = 1005 * H },
+                { kind = "joined", key = "Cid-Realm", at = 1100 * H } }))
+            assert.are.same({ 1100 * H, 1005 * H, 1000 * H }, { kept[1].at, kept[2].at, kept[3].at })
+        end)
+
+        it("is read at login and gives the Overview its joins and leaves", function()
+            local world = helpers.world()
+            world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
+            world:Guild(helpers.GUILD).events = { { "join", "Ann", nil, nil, 0, 0, 2, 0 },
+                { "quit", "Old", nil, nil, 0, 0, 3, 0 } }
+            local c = helpers.client({ name = "Me", skipUI = false, allowMissing = true }, world)
+            world:Advance(2)
+            local events = c.ns.Roster:Events(world:ServerTime() - 7 * 86400)
+            assert.are.equal(2, #events)
+            assert.are.equal("Ann-Realm", events[1].key)
+            assert.are.equal("left", events[2].kind)
+            c.ns.UI:Toggle("overview")
+            world:Advance(1)
+            assert.are.same({}, c.errors)
+        end)
+    end)
+
     describe("in a client", function()
         local function guildWorld()
             local world = helpers.world()
