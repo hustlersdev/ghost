@@ -27,6 +27,7 @@ Data\Ledger.lua
 Data\Bridge.lua
 Data\Raids.lua
 Data\RaidLoot.lua
+Data\Journal.lua
 Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua
@@ -49,6 +50,7 @@ UI\Calendar.lua
 UI\Overview.lua
 UI\Loot.lua
 UI\Reserves.lua
+UI\Journal.lua
 UI\RollWindow.lua
 UI\Crafting.lua
 UI\Games.lua

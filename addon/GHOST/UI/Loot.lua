@@ -1,7 +1,8 @@
--- The Loot page lists every item the guild recorded, newest first, with who received it and why, the boss and the
--- raid. A filter narrows it to the player's own loot, guild events or one team, and the search box finds a player
--- or an item. Clicking a row opens the item in a drawer, where officers and the night's leadership can correct the
--- award. Officers also choose the guild's loot rule from the toolbar.
+-- The Loot page opens on the Journal (UI/Journal.lua), GHOST's own loot journal. Its Loot history tab lists every
+-- item the guild recorded, newest first, with who received it and why, the boss and the raid. A filter narrows it
+-- to the player's own loot, guild events or one team, and the search box finds a player or an item. Clicking a row
+-- opens the item in a drawer, where officers and the night's leadership can correct the award. Officers also
+-- choose the guild's loot rule from the toolbar.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -617,9 +618,13 @@ end
 refresh = function()
     if not page or not page:IsVisible() then return end
     -- The Soft reserves tab glows while a soft reserve night the player is on still has no picks.
-    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[2], UI.NeedsReserves()) end
+    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves()) end
     if page.tab == "reserves" then
         if page.reserves then page.reserves:Refresh() end
+        return
+    end
+    if page.tab == "journal" then
+        if page.journal then page.journal:SetQuery(query) end
         return
     end
     local all = Ledger():Loot()
@@ -648,7 +653,7 @@ end
 
 local function build(container, toolbar)
     page = container
-    page.searchBox = UI:CreateSearchBox(page, "Search items and players", function(text)
+    page.searchBox = UI:CreateSearchBox(page, "Search items, bosses and players", function(text)
         query = text
         refresh()
     end)
@@ -657,21 +662,27 @@ local function build(container, toolbar)
         refresh()
     end)
     filterButton:SetPoint("LEFT", 250, 0)
-    -- Loot history and Soft reserves are two tabs of the page, like the Games page's Lobbies and Leaderboard.
-    page.tab = "history"
+    -- Journal, Loot history and Soft reserves are three tabs of the page, like the Games page's Lobbies and
+    -- Leaderboard. Journal opens first (Parker, 2026-12-11); the search box serves the Journal and the history.
+    page.tab = "journal"
     local history = {}
-    page.tabs = UI:Segment(toolbar, 220, { { "history", "Loot history" }, { "reserves", "Soft reserves" } },
-        function(v)
-            page.tab = v
-            page.tabs:SetSelected(v)
-            if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
-            for _, f in ipairs(history) do f:SetShown(v == "history") end
-            if page.reserves then page.reserves:SetShown(v == "reserves") end
-            if v == "reserves" and session then session:Hide() end
-            refresh()
-        end)
-    page.tabs:SetPoint("LEFT", filterButton, "RIGHT", 12, 0)
-    page.tabs:SetSelected("history")
+    local function showTab(v)
+        page.tab = v
+        page.tabs:SetSelected(v)
+        if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
+        for _, f in ipairs(history) do f:SetShown(v == "history") end
+        page.searchBox:SetShown(v ~= "reserves")
+        if page.reserves then page.reserves:SetShown(v == "reserves") end
+        if page.journal then page.journal:SetShown(v == "journal") end
+        if v ~= "history" and session then session:Hide() end
+        -- The filter belongs to the history, so the other tabs close the gap it leaves.
+        page.tabs:ClearAllPoints()
+        page.tabs:SetPoint("LEFT", v == "history" and filterButton or page.searchBox, "RIGHT", 12, 0)
+        refresh()
+    end
+    page.showTab = showTab
+    page.tabs = UI:Segment(toolbar, 300, { { "journal", "Journal" }, { "history", "Loot history" },
+        { "reserves", "Soft reserves" } }, showTab)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
@@ -708,11 +719,13 @@ local function build(container, toolbar)
 
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
-    for _, f in ipairs({ header, scrollBox, bar, emptyText, page.searchBox, filterButton, countText }) do
+    for _, f in ipairs({ header, scrollBox, bar, emptyText, filterButton, countText }) do
         history[#history + 1] = f
     end
     buildDrawer()
     buildSession()
+    page.journal = UI.BuildJournal(page)
+    showTab("journal")
     ns.RegisterCallback(owner, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(owner, "ROLL_CHANGED", refresh)
     -- The timers tick while the session shows.
@@ -739,6 +752,7 @@ end
 -- OpenLoot shows the Loot page with one item open in the drawer, for pages that list loot elsewhere.
 function UI:OpenLoot(id)
     self:ShowPage("loot")
+    if page and page.showTab then page.showTab("history") end
     local item = drawer and Ledger():State().loot[id]
     if not item then return end
     selected = id

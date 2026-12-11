@@ -22,6 +22,26 @@ local function char()
     return ns.char
 end
 
+-- Wished says where an item stands on the player's wishlist for a raid, or nil; ToggleWish puts it on or takes it
+-- off, for the Journal tab as well as this one.
+function UI.Wished(raid, id)
+    for i, v in ipairs(char().wish[raid] or {}) do
+        if v == id then return i end
+    end
+    return nil
+end
+
+function UI.ToggleWish(raid, id)
+    local w = char().wish
+    w[raid] = w[raid] or {}
+    local at = UI.Wished(raid, id)
+    if at then
+        table.remove(w[raid], at)
+    elseif #w[raid] < WISH_MAX then
+        w[raid][#w[raid] + 1] = id
+    end
+end
+
 -- The soft reserve nights the player still picks for: on a team under soft reserve, not cancelled, not started.
 -- raid narrows them to one raid; "" is a night with no raid set.
 function UI.ReserveNights(raid)
