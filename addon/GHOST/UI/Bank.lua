@@ -62,11 +62,15 @@ local function dateText(at)
 end
 
 -- A request's items, one to a line, so a request for several never runs off its card.
-local function itemsText(items)
+-- On an open request, a count the bank cannot cover says how many it holds.
+local function itemsText(items, stock)
     local parts = {}
     for _, it in ipairs(items) do
         local name, r, g, b = itemInfo(it.id)
-        parts[#parts + 1] = string.format("|cff%02x%02x%02x%s|r x%d", r * 255, g * 255, b * 255, name, it.n)
+        local line = string.format("|cff%02x%02x%02x%s|r x%d", r * 255, g * 255, b * 255, name, it.n)
+        local held = stock and (stock[it.id] or 0)
+        if held and held < it.n then line = line .. " " .. UI.Bad() .. "(" .. held .. " in bank)|r" end
+        parts[#parts + 1] = line
     end
     return table.concat(parts, "\n")
 end
@@ -300,6 +304,7 @@ end
 -- Request cards
 ------------------------------------------------------------------------------------------------------------
 
+local CLOSED_SHOWN = 20
 local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
 
 local function card(i)
@@ -378,7 +383,15 @@ end
 
 local function fillRequests()
     local y = 0
-    local shown = Ledger():BankRequests()
+    -- Open requests always show; of the closed ones only the newest, so the column does not grow forever.
+    local shown, closed = {}, 0
+    for _, r in ipairs(Ledger():BankRequests()) do
+        local open = r.status == "waiting" or r.status == "approved"
+        if not open then closed = closed + 1 end
+        if open or closed <= CLOSED_SHOWN then shown[#shown + 1] = r end
+    end
+    local bank = ns.Bank:Contents()
+    local stock = bank.at and bank.items or nil
     for i, r in ipairs(shown) do
         local f = card(i)
         place(f, #r.items)
@@ -388,7 +401,7 @@ local function fillRequests()
         f.number:SetText("#" .. r.n)
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
         f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
-        f.lines.Items:SetText(itemsText(r.items))
+        f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
         local acts = actions(r)
@@ -534,6 +547,8 @@ local function build(container)
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "BANK_UPDATED", refresh)
+    -- Items the game had not loaded yet arrive a moment later, and the names fill in then.
+    ns:On("GET_ITEM_INFO_RECEIVED", UI.Settled(function() refresh() end, 0.5))
     refresh()
 end
 

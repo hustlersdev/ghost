@@ -541,7 +541,7 @@ function UI.RosterRecommendations(page, onHeight)
                 parts[#parts + 1] = "by " .. UI.MemberName(r.by)
                 row.text:SetText(name .. " |cffa0a0a0" .. table.concat(parts, ", ") .. "|r")
                 row.invite:SetScript("OnClick", function() invite(r) end)
-                row.decline:SetScript("OnClick", function() Ledger():Add("rec", { id = r.id, op = "decline" }) end)
+                row.decline:SetScript("OnClick", function() UI.Write("rec", { id = r.id, op = "decline" }) end)
             end
         end
         bar.right:SetText(#waiting)
@@ -550,7 +550,10 @@ function UI.RosterRecommendations(page, onHeight)
         box:SetShown(shown > 0)
         onHeight(height)
     end
-    ns.RegisterCallback(box, "LEDGER_UPDATED", function() box:Refresh() end)
+    -- The Roster page refreshes the strip when it opens, so nothing is drawn while the window is closed.
+    ns.RegisterCallback(box, "LEDGER_UPDATED", function()
+        if page:IsVisible() then box:Refresh() end
+    end)
     return box
 end
 
@@ -664,7 +667,7 @@ function UI.BuildTrials(parent, newTable)
                 end },
             }
         else
-            buttons = { { "Keep as Member", function() Ledger():Add("trial", { m = key, op = "keep" }) end } }
+            buttons = { { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
         return { tip = note ~= "" and note or nil, buttons = buttons, cells = {
             name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
@@ -732,7 +735,7 @@ function UI.BuildRecommended(parent, newTable)
         local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name) or r.name
         return {
             buttons = r.st == "waiting" and {
-                { "Decline", function() Ledger():Add("rec", { id = r.id, op = "decline" }) end },
+                { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
                 { "Invite", function() invite(r) end },
             } or nil,
             cells = {
@@ -802,7 +805,11 @@ function UI.ListingParts(d)
 end
 
 function UI:ListingDialog()
-    local l = ns.Lfg:Listing()
+    -- The form edits a copy, so Cancel or Escape leaves the saved listing as it was.
+    local saved = ns.Lfg:Listing()
+    local l = {}
+    for k, v in pairs(saved) do l[k] = v end
+    l.nights, l.wants = { unpack(saved.nights or {}) }, { unpack(saved.wants or {}) }
     local class = UnitClass and select(2, UnitClass("player")) or "WARRIOR"
     local dlg = UI:Dialog("Looking for guild", 520, 400)
     local body = dlg.body
@@ -884,14 +891,21 @@ function UI:ListingDialog()
     preview:SetJustifyH("LEFT")
     update()
     UI:DialogButton(dlg, "Save", function()
+        local was = saved.on
         l.on = on:GetChecked() and true or false
+        for k in pairs(saved) do saved[k] = nil end
+        for k, v in pairs(l) do saved[k] = v end
         if l.on then
             ns.Lfg:Join()
             C_Timer.After(2, function() ns.Lfg:Announce() end)
+        elseif was then
+            -- Taking the listing down tells recruiters now, not when it would have aged out.
+            ns.Lfg:Retract()
         end
         UI:CloseDialog()
         ns:Fire("LFG_UPDATED")
     end)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
 -- GuildListingLines lists the guilds recruiting publicly, for a player in no guild, each a click from a whisper.

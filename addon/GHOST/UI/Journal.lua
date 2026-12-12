@@ -12,6 +12,8 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
+-- A search can match most of the item list; only this many rows are drawn, with a count of the rest.
+local SEARCH_ROWS = 150
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
 local SLOT_WIDTH = 110
@@ -264,6 +266,7 @@ function UI.BuildJournal(parent)
     scroll:EdgeToEdge(20, 0)
     view.scroll = scroll
     view.rows = {}
+    ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
 
@@ -446,7 +449,12 @@ function UI.BuildJournal(parent)
         local groups, n, total = {}, 0, 0
         local searching = self.query ~= ""
         if searching then
-            groups = J().Search(self.query, UI.ItemWords)
+            -- The page refreshes on every ledger and loot change; the search itself only runs again when the
+            -- words change or the game loads more item names.
+            if not self.searched or self.searched.query ~= self.query then
+                self.searched = { query = self.query, groups = J().Search(self.query, UI.ItemWords) }
+            end
+            groups = self.searched.groups
         elseif picked then
             for _, g in ipairs(J().Drops(picked)) do groups[#groups + 1] = { boss = g[1], items = g[2] } end
         end
@@ -497,8 +505,9 @@ function UI.BuildJournal(parent)
         end
         -- Headings fold only in the full list: a search or a single boss always shows its drops.
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
+        local cut = 0
         for _, g in ipairs(groups) do
-            if searching or boss == nil or g.boss == boss then
+            if (searching and n < SEARCH_ROWS) or (not searching and (boss == nil or g.boss == boss)) then
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
@@ -510,10 +519,20 @@ function UI.BuildJournal(parent)
                     end or nil)
                 total = total + #g.items
                 for k, it in ipairs(folded and {} or g.items) do
-                    n = n + 1
-                    itemRow(n, k, it, searching and isRaid(g.instance) or raid)
+                    if searching and n >= SEARCH_ROWS then
+                        cut = cut + 1
+                    else
+                        n = n + 1
+                        itemRow(n, k, it, searching and isRaid(g.instance) or raid)
+                    end
                 end
+            elseif searching then
+                cut = cut + #g.items
             end
+        end
+        if cut > 0 then
+            n = n + 1
+            headingRow(n, "More matches, narrowed by a longer search", cut)
         end
         self.foldAll:SetShown(folding)
         self.foldAll:SetText(allFolded and "Open all" or "Fold all")

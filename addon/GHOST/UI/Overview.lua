@@ -423,7 +423,8 @@ local function fillTexts()
     local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.discord.url = invite and invite.url
     page.discord.link:SetText(invite and invite.url or "No invite link yet")
-    page.discord.link:SetFontObject(invite and "GameFontHighlight" or "GameFontDisable")
+    -- Colour, not a font object: swapping the object would drop the window's own font.
+    if invite then page.discord.link:SetTextColor(1, 1, 1) else page.discord.link:SetTextColor(0.5, 0.5, 0.5) end
     page.discord.copy:SetText(setter and "Set link" or "Copy link")
     -- A message of the day that already carries the invite shows it once, there, not again below.
     local inMotd = false
@@ -795,6 +796,18 @@ local function build(container)
     -- The panels that change are filled again on each refresh.
     page.fillOutside = function()
         local l = ns.Lfg and ns.Lfg:Listing()
+        local guilds = UI.GuildListingLines()
+        local s = ns.Roll and ns.Roll.session
+        -- Rows are made fresh on a fill, so a refresh that would draw the same thing is skipped.
+        local sig = { l and l.on and table.concat({ l.role or "", l.spec or "", table.concat(l.nights, ","),
+            l.hours or "", l.pace or "", table.concat(l.wants or {}, ",") }, "/") or "off" }
+        for i = 1, math.min(6, #guilds) do sig[#sig + 1] = guilds[i].text .. (guilds[i].from or "") end
+        sig[#sig + 1] = #guilds
+        sig[#sig + 1] = s and table.concat({ s.lm or "", s.rule or "", s.plusOne and 1 or 0, s.award and 1 or 0,
+            s.link or "" }, "/") or "none"
+        sig = table.concat(sig, "\n")
+        if sig == page.outsideSig then return end
+        page.outsideSig = sig
         local lfg = page.lfgBox
         lfg:Reset()
         local listed = l and l.on
@@ -812,7 +825,6 @@ local function build(container)
         buttons(lfg, { { listed and "Edit listing" or "Set up listing", function() UI:ListingDialog() end, 120,
             true } })
 
-        local guilds = UI.GuildListingLines()
         local gb = page.guildsBox
         gb:Reset()
         gb.status:SetText(#guilds > 0 and ("|cff9d9d9d" .. #guilds .. " listed|r") or "")
@@ -827,7 +839,6 @@ local function build(container)
         if #guilds == 0 then line(gb, "None listed") end
 
         -- A pick-up player sees the run through its roll: the loot master, the rule, and the item while open.
-        local s = ns.Roll and ns.Roll.session
         local run = page.runBox
         run:Reset()
         run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")

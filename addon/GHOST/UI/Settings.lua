@@ -161,6 +161,16 @@ local function applyLook()
     if UI.ApplyLook then UI:ApplyLook() end
     ns:Fire("LOOK_CHANGED")
 end
+-- A dragged slider steps many times a second; the window repaints once the drag settles.
+local lookQueued
+local function applyLookSoon()
+    if lookQueued then return end
+    lookQueued = true
+    C_Timer.After(0.05, function()
+        lookQueued = nil
+        applyLook()
+    end)
+end
 local function redraw()
     if built.appearance then built.appearance:Hide() end
     built.appearance = nil
@@ -237,7 +247,7 @@ UI:AddSetting("appearance", "Window", { kind = "slider", label = "Background", m
     get = function() return UI.Look().bg or 100 end,
     set = function(v)
         look().bg = v ~= 100 and v or nil
-        applyLook()
+        applyLookSoon()
     end })
 lookChoice("Window", "Border", "border", function()
     if UI.Synced() then return { { "thin", "From EllesmereUI" } } end
@@ -394,6 +404,7 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
         line:SetWordWrap(false)
         local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove", function()
             UI.Write("away.remove", { id = a.id })
+            if built.profile then built.profile:Hide() end
             built.profile = nil
             UI:ShowSettings("profile")
         end)

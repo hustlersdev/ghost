@@ -259,7 +259,7 @@ end
 
 -- Register(type, handler) adds a handler that is called as handler(payload, sender, channel), with sender
 -- given as the full "Name-Realm". A type may have several handlers.
-Comm.PUBLIC = { LFG = true, LFG_ASK = true, RECRUIT_PUB = true }
+Comm.PUBLIC = { LFG = true, LFG_ASK = true, LFG_OFF = true, RECRUIT_PUB = true }
 
 -- Group channels and whispers reach players outside the guild, so only these message types may use them: a loot
 -- roll, a deathroll, a group's soft reserve and a layer swap. Everything else is guild data, which goes on the

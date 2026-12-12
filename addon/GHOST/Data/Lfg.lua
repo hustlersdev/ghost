@@ -90,6 +90,12 @@ function Lfg:Announce()
     end
 end
 
+-- Retract takes the player's listing off recruiters' lists. Copies from before LFG_OFF ignore it and drop the
+-- listing when it ages out.
+function Lfg:Retract()
+    send("LFG_OFF", {})
+end
+
 local function prune(list)
     local cut = now() - Lfg.KEEP
     for k, v in pairs(list) do
@@ -148,6 +154,14 @@ function Lfg:OnInit()
         if not (IsInGuild and IsInGuild()) then return end
         keep(store("lfgSeen"), sender, { d = Lfg._clean(d), at = now() })
         ns:Fire("LFG_UPDATED")
+    end)
+    ns.Comm:Register("LFG_OFF", function(_, sender, channel)
+        if channel ~= "CHANNEL" then return end
+        local list = store("lfgSeen")
+        if list[sender] then
+            list[sender] = nil
+            ns:Fire("LFG_UPDATED")
+        end
     end)
     ns.Comm:Register("RECRUIT_PUB", function(d, sender, channel)
         if channel ~= "CHANNEL" or not sameSide(d) or type(d.g) ~= "string" then return end

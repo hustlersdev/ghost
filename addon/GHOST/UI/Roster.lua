@@ -853,7 +853,7 @@ local function officerItems(m)
         { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
             function() UI:PickMain(m.key) end } }
     if main then
-        items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
+        items[#items + 1] = { "Clear main", function() UI.Write("alt.set", { m = m.key }) end }
     end
     local trial = ns.Ledger:State().trials[m.key]
     if not trial or trial.st == "approved" or trial.st == "kept" then

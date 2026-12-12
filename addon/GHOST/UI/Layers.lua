@@ -459,8 +459,10 @@ local function build(container)
     page.hint:SetSpacing(3)
 
     page:HookScript("OnShow", refresh)
-    ns.RegisterCallback(page, "LAYERS_CHANGED", refresh)
-    ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
+    -- Layer messages come in bursts as guildmates move; the page is drawn once per burst.
+    local soon = UI.Settled(function() refresh() end, 0.3)
+    ns.RegisterCallback(page, "LAYERS_CHANGED", soon)
+    ns.RegisterCallback(page, "ROSTER_UPDATED", soon)
     refresh()
 end
 
