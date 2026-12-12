@@ -2,7 +2,8 @@
 -- a side panel with that day's events and who is away, and for a day still to come an Add section with New event
 -- and Set time off. Clicking an event opens it in the same panel, with the player's answer buttons and the lists of
 -- who is going, late and absent. A team's leadership reviews absences there or from the Absences queue on the
--- toolbar.
+-- toolbar. The game's own dates, the Darkmoon Faire and the weekly raid reset, show beside the guild's in their own
+-- colours, from GameEvents.
 
 local ADDON, ns = ...
 local SetLootMethod = ns.SetLootMethod
@@ -21,6 +22,10 @@ local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent 
     notgoing = { 0.9, 0.2, 0.2 }, reserve = { 0.6, 0.6, 0.6 }, bench = { 0.6, 0.6, 0.6 } }
 
 UI.ANSWER_TEXT, UI.ANSWER_COLOR = ANSWER_TEXT, ANSWER_COLOR
+
+-- The game's dates read in their own colours, so they never pass for the guild's events.
+local GAME_COLOR = { faire = { 0.78, 0.55, 1 }, reset = { 0.45, 0.75, 1 } }
+local GAME_HEX = { faire = "|cffc78cff", reset = "|cff73bfff" }
 
 local MARK_TEXT = { present = "Present", late = "Late", bench = "Bench", absent = "Absent" }
 local MARK_DOT = { present = "going", late = "late", bench = "bench", absent = "absent" }
@@ -56,6 +61,7 @@ function UI.RaidShort(name)
 end
 
 local function shortName(ev)
+    if ev.game == "faire" then return ev.short .. ", " .. ev.place end
     if ev.night then return UI.RaidShort(ev.raid) end
     return ev.short or ev.name
 end
@@ -133,6 +139,7 @@ local function dayTitle(days)
 end
 
 local function eventTitle(ev)
+    if ev.game == "faire" then return ev.name .. ", " .. ev.place end
     local team = teamName(ev.team)
     if ev.night then return (ev.raid or "Raid night") .. (team and (", " .. team) or "") end
     return ev.name .. (team and (", " .. team) or "")
@@ -142,6 +149,20 @@ end
 local function clockOf(at)
     local t = Ledger:GuildTime(at)
     return UI.Clock((t % Ledger.DAY) / 60)
+end
+
+local function gameEvents(fromDays, count)
+    return ns.GameEvents and ns.GameEvents:Between(fromDays, count) or {}
+end
+
+-- GameNote says in a line what a game date means, for its tooltip and the day panel.
+local function gameNote(ev)
+    if ev.game == "faire" then
+        local closes = ev.at + ev.len * 60
+        return "Near " .. ev.where .. ", until " .. UI.WEEKDAYS_SHORT[Ledger._weekday(math.floor(closes / Ledger.DAY))]
+            .. " " .. clockOf(closes)
+    end
+    return "Barrow Deeps, Hyjal Summit and Onyxia's Lair"
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -626,8 +647,8 @@ local function panelLine(i)
     return line
 end
 
-local function setDot(texture, ans)
-    local c = ANSWER_COLOR[ans]
+local function setDot(texture, ans, color)
+    local c = color or ANSWER_COLOR[ans]
     if c then texture:SetVertexColor(c[1], c[2], c[3]) else texture:SetVertexColor(0.5, 0.5, 0.5) end
 end
 
@@ -653,8 +674,8 @@ local function showLines(lines)
         line.right:SetText(l[2] or "")
         -- A heading's action, such as Change, reads as a link at the bar's right end.
         line.right:SetFontObject(l.heading and l.onClick and "GameFontNormalSmall" or "GameFontHighlightSmall")
-        line.dot:SetShown(l.ans ~= nil)
-        setDot(line.dot, l.ans)
+        line.dot:SetShown(l.ans ~= nil or l.dot ~= nil)
+        setDot(line.dot, l.ans, l.dot)
         line:SetScript("OnClick", l.onClick)
         line:EnableMouse(l.onClick ~= nil)
         line.yes:SetShown(l.review ~= nil)
@@ -693,6 +714,25 @@ local function fillDay(days)
         end
     end
     if not any then lines[#lines + 1] = { "Nothing planned", color = { 0.6, 0.6, 0.6 } } end
+    -- The game's dates come after the guild's: a Faire that is in town all day, and a reset at its hour.
+    local game = {}
+    local fair = ns.GameEvents and ns.GameEvents:FaireOn(days)
+    if fair then
+        local opens = math.floor(fair.at / Ledger.DAY) == days
+        game[#game + 1] = { eventTitle(fair), opens and ("Opens " .. clockOf(fair.at)) or "All day",
+            dot = GAME_COLOR.faire }
+        game[#game + 1] = { gameNote(fair), color = { 0.7, 0.7, 0.7 } }
+    end
+    for _, ev in ipairs(gameEvents(days, 1)) do
+        if ev.game == "reset" then
+            game[#game + 1] = { "Weekly raid reset", clockOf(ev.at), dot = GAME_COLOR.reset }
+            game[#game + 1] = { gameNote(ev), color = { 0.7, 0.7, 0.7 } }
+        end
+    end
+    if #game > 0 then
+        lines[#lines + 1] = { "Game", heading = true }
+        for _, l in ipairs(game) do lines[#lines + 1] = l end
+    end
     local away = awayOn(days)
     if #away > 0 then
         lines[#lines + 1] = { "Away", heading = true }
@@ -1119,6 +1159,11 @@ local function cellLine(cell, i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(eventTitle(self.ev))
         GameTooltip:AddLine(dayTitle(math.floor(self.ev.at / Ledger.DAY)) .. ", " .. clockOf(self.ev.at), 1, 1, 1)
+        if self.ev.game then
+            GameTooltip:AddLine(gameNote(self.ev), 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+            return
+        end
         -- The player's own answer, in the colour of the event's dot.
         local ans = Ledger:AnswerFor(self.ev)
         local c = ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
@@ -1131,7 +1176,7 @@ local function cellLine(cell, i)
     end)
     line:SetScript("OnClick", function(self)
         view.picked = cell.days
-        view.event = self.ev and self.ev.id or nil
+        view.event = self.ev and not self.ev.game and self.ev.id or nil
         refresh()
         panel:Open()
     end)
@@ -1188,6 +1233,10 @@ local function buildCell(i)
     cell.mark:SetColorTexture(1, 1, 1, 0.12)
     cell.num = UI:Text(cell, "GameFontNormalSmall")
     cell.num:SetPoint("TOPLEFT", 4, -3)
+    -- A day the Darkmoon Faire is in town carries its name at the top right.
+    cell.fair = UI:Text(cell, "GameFontHighlightSmall")
+    cell.fair:SetPoint("TOPRIGHT", -4, -3)
+    cell.fair:SetTextColor(GAME_COLOR.faire[1], GAME_COLOR.faire[2], GAME_COLOR.faire[3])
     -- Known absences sit in a dark band along the foot of the day.
     cell.awayBand = cell:CreateTexture(nil, "ARTWORK")
     cell.awayBand:SetPoint("BOTTOMLEFT", 2, 2)
@@ -1230,6 +1279,14 @@ local function fillGrid()
             table.insert(byDay[d], ev)
         end
     end
+    for _, ev in ipairs(gameEvents(first, 42)) do
+        if visible(ev) then
+            local d = math.floor(ev.at / Ledger.DAY)
+            byDay[d] = byDay[d] or {}
+            table.insert(byDay[d], ev)
+            table.sort(byDay[d], function(x, y) return x.at < y.at end)
+        end
+    end
     for i = 1, 42 do
         local cell = cells[i]
         local days = first + i - 1
@@ -1241,6 +1298,8 @@ local function fillGrid()
         cell.today:SetShown(days == today)
         cell.num:SetText(days == today and (d .. " Today") or d)
         if days == today then cell.num:SetTextColor(1, 0.82, 0) else cell.num:SetTextColor(1, 1, 1) end
+        local fair = ns.GameEvents and ns.GameEvents:FaireOn(days)
+        cell.fair:SetText(fair and fair.short or "")
 
         -- A day shows up to maxLines events, or one fewer and a line that says how many more there are.
         local list = byDay[days] or {}
@@ -1251,10 +1310,10 @@ local function fillGrid()
             local line = cellLine(cell, j)
             line.ev = ev
             local team = ev.team and teamName(ev.team)
-            line.text:SetText(cellClock(ev.at) .. " |cffffd100" .. shortName(ev) .. "|r" ..
+            line.text:SetText(cellClock(ev.at) .. " " .. (GAME_HEX[ev.game] or "|cffffd100") .. shortName(ev) .. "|r" ..
                 (team and (" |cffa0a0a0" .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or 1)
-            setDot(line.dot, (Ledger:AnswerFor(ev)))
+            if ev.game then setDot(line.dot, nil, GAME_COLOR[ev.game]) else setDot(line.dot, (Ledger:AnswerFor(ev))) end
             line:Show()
         end
         if shown < #list then
