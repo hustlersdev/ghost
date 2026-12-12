@@ -579,6 +579,29 @@ describe("Ledger", function()
         assert.are.same({ "received", "Bob-Realm", 101 }, { c.status, c.crafter, c.n })
     end)
 
+    it("lets only the crafter a request names decline it, which opens it to everyone", function()
+        local list = {
+            entry("Ann-Realm", 100, "craft.add", { id = "c1", item = 7076, mats = "req", to = "Bob-Realm" }),
+            entry("Cat-Realm", 101, "craft.step", { id = "c1", op = "decline" }),
+            entry("Ann-Realm", 102, "craft.step", { id = "c1", op = "decline" }),
+        }
+        local c = L._replay(list, isOfficer).crafts.c1
+        assert.are.same({ "open", "Bob-Realm" }, { c.status, c.to })
+        list[#list + 1] = entry("Bob-Realm", 103, "craft.step", { id = "c1", op = "decline" })
+        c = L._replay(list, isOfficer).crafts.c1
+        assert.are.same({ "open", "Bob-Realm" }, { c.status, c.declined })
+        assert.is_nil(c.to)
+        -- Once declined there is nothing left to decline, and anyone may still claim it.
+        list[#list + 1] = entry("Bob-Realm", 104, "craft.step", { id = "c1", op = "decline" })
+        list[#list + 1] = entry("Cat-Realm", 105, "craft.step", { id = "c1", op = "claim" })
+        c = L._replay(list, isOfficer).crafts.c1
+        assert.are.same({ "claimed", "Cat-Realm" }, { c.status, c.crafter })
+        -- A request that names nobody cannot be declined.
+        list = { entry("Ann-Realm", 100, "craft.add", { id = "c2", item = 7076, mats = "req" }),
+            entry("Bob-Realm", 101, "craft.step", { id = "c2", op = "decline" }) }
+        assert.is_nil(L._replay(list, isOfficer).crafts.c2.declined)
+    end)
+
     it("lets only the requester cancel a craft request, and only before it is crafted", function()
         local list = {
             entry("Ann-Realm", 100, "craft.add", { id = "c1", item = 7076, mats = "talk" }),

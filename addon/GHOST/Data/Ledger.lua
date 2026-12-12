@@ -1038,7 +1038,8 @@ end
 -- A craft request moves from open to claimed, crafted and received. The requester posts and cancels it until it is
 -- crafted, a crafter claims it and drops it back, the crafter who claimed it marks it crafted, and only the
 -- requester's Received completes it, so a crafter cannot score their own work.
--- A request may name the crafter it is meant for in to; that crafter's copy tells them at their next login.
+-- A request may name the crafter it is meant for in to; that crafter's copy tells them at their next login. That
+-- crafter may decline it, which leaves it open for any crafter and notes who declined.
 Ledger.CRAFT_MATS = { req = true, crafter = true, talk = true }
 
 APPLY["craft.add"] = function(state, e)
@@ -1053,6 +1054,7 @@ end
 
 local CRAFT_STEPS = {
     claim = { from = "open", to = "claimed", text = "claimed a craft" },
+    decline = { from = "open", to = "open", text = "declined a craft" },
     drop = { from = "claimed", to = "open", text = "dropped a craft", crafter = true },
     done = { from = "claimed", to = "crafted", text = "finished a craft", crafter = true },
     got = { from = "crafted", to = "received", text = "received a craft", requester = true },
@@ -1070,9 +1072,12 @@ APPLY["craft.step"] = function(state, e)
     elseif c.status ~= step.from then
         return false
     end
+    if e.d.op == "decline" and c.to ~= e.a then return false end
     if e.d.op == "claim" then
         if c.by == e.a then return false end
         c.crafter = e.a
+    elseif e.d.op == "decline" then
+        c.to, c.declined = nil, e.a
     elseif e.d.op == "drop" then
         c.crafter = nil
     end

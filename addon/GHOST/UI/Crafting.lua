@@ -569,6 +569,8 @@ local function actions(c)
     if c.status == "open" and not mine and ns.Crafting:CanCraft(me(), c.item) then
         out[#out + 1] = { "Claim", "claim" }
     end
+    -- A request that names the player can be turned down, which opens it to every crafter.
+    if c.status == "open" and c.to == me() then out[#out + 1] = { "Decline", "decline" } end
     if c.status == "claimed" and claimed then
         out[#out + 1] = { "Crafted", "done" }
         out[#out + 1] = { "Drop", "drop" }
@@ -582,7 +584,7 @@ end
 
 local function wanted(c)
     if requestFilter == "moving" then return c.status == "open" or c.status == "claimed" or c.status == "crafted" end
-    if requestFilter == "mine" then return c.by == me() or c.crafter == me() end
+    if requestFilter == "mine" then return c.by == me() or c.crafter == me() or c.to == me() end
     if requestFilter == "can" then return c.status == "open" and ns.Crafting:CanCraft(me(), c.item) end
     if requestFilter == "done" then return c.status == "received" end
     return true
@@ -611,6 +613,12 @@ local function fillRequests(byId)
         if c.crafter then
             f.lines.Crafter:SetText(UI.MemberName(c.crafter))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
+        elseif c.to then
+            f.lines.Crafter:SetText("Asked " .. UI.MemberName(c.to))
+            f.lines.Crafter:SetTextColor(UI.ClassColor(c.to))
+        elseif c.declined and c.status == "open" then
+            f.lines.Crafter:SetText(UI.MemberName(c.declined) .. " declined, open to all")
+            f.lines.Crafter:SetTextColor(0.7, 0.7, 0.7)
         else
             local entry = byId[c.item]
             local n = entry and #entry.crafters or 0
