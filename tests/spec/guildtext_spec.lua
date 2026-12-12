@@ -113,6 +113,11 @@ describe("GuildText", function()
         assert.are.equal(1, #buttons("Copy"))
         local originals = buttons("Original")
         assert.are.equal(2, #originals)
+        -- Its tooltip opens through TipOwner, like every other GHOST tooltip.
+        local owner
+        c.ns.TipOwner = function(f) owner = f end
+        originals[1]:RunScript("OnEnter")
+        assert.are.equal(originals[1], owner)
         originals[1].scripts.OnClick(originals[1], "LeftButton")
         assert.is_nil(shown("^Raid times$"))
         assert.is_truthy(shown("^Rules$"))
