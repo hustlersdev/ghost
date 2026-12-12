@@ -33,6 +33,8 @@ Ledger.ANSWER_DELAY_MIN = 2
 Ledger.ANSWER_DELAY_MAX = 10
 Ledger.SUMMARY_DELAY_MIN = 6
 Ledger.SUMMARY_DELAY_MAX = 18
+Ledger.SUMMARY_TRIES = 20
+Ledger.CATCHUP_WAIT = 60
 Ledger.MAX_AWAY_DAYS = 92
 Ledger.RANKS_PER_ENTRY = 25
 Ledger.MAX_BLOCKED = 60
@@ -1661,6 +1663,16 @@ function Ledger._cleanSummary(sum)
     return clean
 end
 
+-- Behind says whether a summary from another copy shows it holds entries this one lacks: for some author it has
+-- a later number or more entries than the summary of this copy's own entries, mine.
+function Ledger._behind(mine, theirs)
+    for k, s in pairs(theirs) do
+        local own = mine[k]
+        if not own or s[1] > own[1] or s[2] > own[2] then return true end
+    end
+    return false
+end
+
 -- Missing lists the ids of entries held here that a summary shows the other copy lacks. When the other copy
 -- has a gap for an author, every entry from that author is offered, since the summary cannot say which ones.
 function Ledger._missing(entries, sum)
@@ -1878,6 +1890,9 @@ local function onSummary(payload, sender)
         end
     end
     local sum = Ledger._cleanSummary(payload.sum)
+    -- A copy asks for what it lacks only when it logs in, so one that logged in while nobody holding the guild's
+    -- entries was online would never catch up. A summary that shows the sender holds more makes it ask again.
+    if Ledger._behind(Ledger._summary(led.entries), sum) then Ledger:CatchUp() end
     if #Ledger._missing(led.entries, sum) == 0 then return end
     -- Summaries that arrive while an answer waits are merged, keeping the lower count for each author, so one
     -- answer covers every copy that asked.
@@ -1914,12 +1929,24 @@ function Ledger:AskAuthors()
     end)
 end
 
+-- CatchUp sends this copy's summary so the copies that hold more answer it, at most once a CATCHUP_WAIT, since
+-- an entry this copy cannot take would otherwise have it ask on every summary it hears.
+local lastCatchUp
+function Ledger:CatchUp()
+    local t = GetTime()
+    if lastCatchUp and t - lastCatchUp < Ledger.CATCHUP_WAIT then return end
+    lastCatchUp = t
+    self:AskAuthors()
+end
+
+-- SendSummary returns false when the guild is not known yet, so the summary at login can try again.
 function Ledger:SendSummary()
     local led = store()
-    if not led then return end
+    if not led then return false end
     local blocked = Ledger._blocked(led.entries)
     local payload = { sum = Ledger._summary(led.entries), pv = #blocked > 0 and blocked or nil }
     ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")
+    return true
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -2252,9 +2279,17 @@ function Ledger:RecordRanks()
     end)
 end
 
+-- The guild's name can reach the client after login, and until it does there is no ledger to summarise, so the
+-- summary at login tries again a few times rather than being lost.
 function Ledger:OnLogin()
-    local delay = math.random(Ledger.SUMMARY_DELAY_MIN, Ledger.SUMMARY_DELAY_MAX)
-    C_Timer.After(delay, function() Ledger:SendSummary() end)
+    local tries = 0
+    local function send()
+        tries = tries + 1
+        if not Ledger:SendSummary() and tries < Ledger.SUMMARY_TRIES then
+            C_Timer.After(Ledger.SUMMARY_DELAY_MIN, send)
+        end
+    end
+    C_Timer.After(math.random(Ledger.SUMMARY_DELAY_MIN, Ledger.SUMMARY_DELAY_MAX), send)
 end
 
 Ledger._newState = newState

@@ -836,6 +836,16 @@ describe("Ledger", function()
     end)
 
     describe("summaries", function()
+        it("tells when another copy holds entries this one lacks", function()
+            local mine = { ["Ann-Realm"] = { 3, 3 } }
+            assert.is_false(L._behind(mine, {}))
+            assert.is_false(L._behind(mine, { ["Ann-Realm"] = { 3, 3 } }))
+            assert.is_false(L._behind(mine, { ["Ann-Realm"] = { 2, 2 } }))
+            assert.is_true(L._behind(mine, { ["Ann-Realm"] = { 4, 4 } }))
+            assert.is_true(L._behind({ ["Ann-Realm"] = { 3, 2 } }, { ["Ann-Realm"] = { 3, 3 } }))
+            assert.is_true(L._behind(mine, { ["Bob-Realm"] = { 1, 1 } }))
+        end)
+
         it("finds what the other copy lacks, including gaps", function()
             local entries = {}
             for i = 1, 3 do
@@ -1003,6 +1013,47 @@ describe("Ledger between clients", function()
         assert.is_nil(guild.ledger.entries[id].prov)
         assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
         assert.are.same({}, ann.errors)
+        assert.are.same({}, bob.errors)
+    end)
+
+    it("catches up a member who logged in while nobody holding the entries was online", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        world:Advance(30)
+        gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" })
+        world:Advance(5)
+        gm:Logout()
+        world:Advance(5)
+        local bob = login("Bob")
+        world:Advance(60)
+        assert.is_nil(bob.ns.Ledger:State().teams.t1)
+        -- The Guild Master's summary at login shows Bob's copy it holds more, so Bob's copy asks again.
+        local back = helpers.client({ name = "Gm", rankIndex = 0, seed = 7, login = false }, world)
+        back.saved = gm.saved
+        back:Login()
+        world:Advance(90)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
+        assert.are.same({}, back.errors)
+        assert.are.same({}, bob.errors)
+    end)
+
+    it("sends the summary at login once the guild's name arrives late", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        world:Advance(30)
+        gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" })
+        world:Advance(5)
+        local bob = helpers.client({ name = "Bob", seed = 303, login = false }, world)
+        bob:Load()
+        local real = bob.env.GetGuildInfo
+        local late = true
+        bob.env.GetGuildInfo = function(...)
+            if late then return nil end
+            return real(...)
+        end
+        bob:Login()
+        world:Advance(30)
+        late = false
+        world:Advance(60)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
         assert.are.same({}, bob.errors)
     end)
 
