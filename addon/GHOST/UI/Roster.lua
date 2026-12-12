@@ -91,9 +91,9 @@ local function edges(region, parent, col, leftInset, rightInset)
 end
 
 -- A header's text and a cell's text share the same box, so a centred value sits under its centred title. The
--- sort arrow follows the header's label.
+-- sort arrow follows the header's label. A row's cells go in its inner frame, clear of the scroll bar.
 local function placeInColumn(region, parent, col, rightInset)
-    edges(region, parent, col, 4, rightInset)
+    edges(region, parent.inner or parent, col, 4, rightInset)
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -884,7 +884,7 @@ local function setupRow(row)
         local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         fs:SetWordWrap(false)
         fs:SetJustifyH(col.center and "CENTER" or "LEFT")
-        placeInColumn(fs, row.inner, col, 4)
+        placeInColumn(fs, row, col, 4)
         row.cells[col.key] = fs
     end
 
