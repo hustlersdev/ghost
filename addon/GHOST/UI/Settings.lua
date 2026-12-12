@@ -820,6 +820,9 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.11.1", added = { "Craft requests whisper the chosen crafter, or every online crafter who can make it",
+        "Member picker sorts by level, name, role or rank",
+        "Active, Standby and Bench counts on a team's Members bar" } },
     { v = "0.11.0", added = { "Raids page with a loot journal by raid and boss",
         "Boss plans per team, with a drawing board in the Scratchpad",
         "Message of the day and guild information in readable lines, with links to copy",
