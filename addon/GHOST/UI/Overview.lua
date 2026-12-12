@@ -472,8 +472,8 @@ refresh = function()
     local parts = {}
     if guild and guild ~= "" then parts[#parts + 1] = UI.Hex("white") .. guild .. "|r" end
     parts[#parts + 1] = online .. " online"
-    local coming = nextRaid()
-    if coming then parts[#parts + 1] = UI.Hex("dim") .. "Next raid|r " .. coming end
+    local nextUp = nextRaid()
+    if nextUp then parts[#parts + 1] = UI.Hex("dim") .. "Next raid|r " .. nextUp end
     page.subtitle:SetText(table.concat(parts, ", "))
     -- A player who left setup for later sees one dim line with a way back to it.
     local skipped = ns.char and ns.char.setup == "skipped"

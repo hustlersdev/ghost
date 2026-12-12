@@ -12,7 +12,8 @@ describe("Officers page", function()
 
     local function gm()
         local world = helpers.world()
-        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false, allowMissing = true }, world)
+        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
+            allowMissing = true }, world)
         world:Advance(30)
         return c, world
     end
