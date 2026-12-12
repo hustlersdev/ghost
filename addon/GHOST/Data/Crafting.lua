@@ -106,6 +106,8 @@ function Crafting._cleanMats(raw)
     local n, x = whole(raw.n, 1000), whole(raw.x, 1000)
     if n and n > 1 then out.n = n end
     if x and x > (n or 1) then out.x = x end
+    -- "o" marks a list its sender read from their own profession window.
+    if raw.o == 1 or raw.o == true then out.o = 1 end
     return out
 end
 
@@ -251,7 +253,7 @@ function Crafting:ShareMats(ids)
     for _, id in ipairs(ids) do
         local mats = store[id]
         if mats then
-            local out = { n = mats.n, x = mats.x }
+            local out = { n = mats.n, x = mats.x, o = mats.own and 1 or nil }
             for i = 1, #mats do out[i] = mats[i] end
             chunk[id], n = out, n + 1
             sentAt[id] = GetTime()
@@ -314,9 +316,11 @@ local function onAsk(payload)
     end)
 end
 
+local corrected = {}
 local function onMats(payload)
     if type(payload.m) ~= "table" then return end
     local store, kept, read, changed = matStore(), 0, 0, false
+    local correct = {}
     for _ in pairs(store) do kept = kept + 1 end
     for id, raw in pairs(payload.m) do
         read = read + 1
@@ -324,14 +328,32 @@ local function onMats(payload)
         if type(id) == "number" and id ~= 0 and id == math.floor(id) and math.abs(id) <= 10000000 then
             local mats = Crafting._cleanMats(raw)
             if mats then
-                owed[id], sentAt[id] = nil, GetTime()
-                if not store[id] then
+                local own = mats.o == 1
+                mats.o = nil
+                local held = store[id]
+                if not held then
+                    owed[id], sentAt[id] = nil, GetTime()
                     store[id], kept, changed = mats, kept + 1, true
+                elseif sameMats(held, mats) then
+                    owed[id], sentAt[id] = nil, GetTime()
+                elseif held.own then
+                    -- What this player's own window showed is right, so a different list is answered with it,
+                    -- once a session for each recipe: two crafters whose windows differ do not argue.
+                    if not corrected[id] then
+                        corrected[id] = true
+                        correct[#correct + 1] = id
+                        sentAt[id] = nil
+                    end
+                elseif own then
+                    -- A crafter's own reading replaces a list that was only passed along.
+                    owed[id], sentAt[id] = nil, GetTime()
+                    store[id], changed = mats, true
                 end
             end
         end
     end
     if changed then ns:Fire("RECIPES_CHANGED") end
+    if #correct > 0 then onAsk({ i = correct }) end
 end
 
 ------------------------------------------------------------------------------------------------------------
