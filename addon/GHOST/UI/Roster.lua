@@ -1249,47 +1249,18 @@ function UI:ShowMember(key)
     updateSelection()
 end
 
--- PickMain asks an officer which member an alt belongs to: a name box, and up to eight members matching it.
--- Members already tied as alts aren't offered, since a main is never itself an alt.
+-- PickMain asks an officer which member an alt belongs to, in the shared member picker with one pick. Members
+-- already tied as alts aren't offered, since a main is never itself an alt.
 function UI:PickMain(altKey)
-    local dlg = UI:Dialog("Main for " .. UI.MemberName(altKey), 320, 280)
-    local box = UI:EditBox(dlg.body, nil, 200)
-    box:SetPoint("TOPLEFT", 4, -4)
-    box:SetFocus()
-    local rows = {}
-    local function fill()
-        local q = strtrim(box:GetText() or ""):lower()
-        local found = {}
-        for _, m in ipairs(ns.Roster:GetMembers()) do
-            local name = (m.name or m.key)
-            if m.key ~= altKey and not ns.Ledger:MainOf(m.key) and (q == "" or name:lower():find(q, 1, true)) then
-                found[#found + 1] = m
+    UI:PickMembers({
+        title = "Main for " .. UI.MemberName(altKey),
+        action = "Set main",
+        single = true,
+        exclude = function(m) return m.key == altKey or ns.Ledger:MainOf(m.key) ~= nil end,
+        onPick = function(keys)
+            if not ns.Ledger:Add("alt.set", { m = altKey, main = keys[1] }) then
+                return "Not saved, has alts of its own"
             end
-        end
-        table.sort(found, function(a, b) return (a.name or a.key) < (b.name or b.key) end)
-        for i = 1, 8 do
-            local m = found[i]
-            local r = rows[i]
-            if not r then
-                r = UI:Button(dlg.body, "", 280)
-                r:SetHeight(20)
-                r:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -6 - (i - 1) * 22)
-                rows[i] = r
-            end
-            r:SetShown(m ~= nil)
-            if m then
-                r:SetText((m.name or m.key) .. ", " .. (m.rank or ""))
-                r:SetScript("OnClick", function()
-                    if ns.Ledger:Add("alt.set", { m = altKey, main = m.key }) then
-                        UI:CloseDialog()
-                    else
-                        UI:DialogError(dlg, "Not saved, has alts of its own")
-                    end
-                end)
-            end
-        end
-    end
-    box:SetScript("OnTextChanged", fill)
-    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
-    fill()
+        end,
+    })
 end

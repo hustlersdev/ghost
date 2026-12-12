@@ -370,6 +370,59 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    -- Add members ticks several members in the shared picker, keeps the ticks through a search, and adds them all
+    -- with one click: the team's open Active places fill first and the rest join as Reserve.
+    it("adds several ticked members at once, filling Active places before Reserve", function()
+        local world = helpers.world()
+        for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay" }) do
+            world:AddMember(helpers.GUILD, { name = n .. "-Realm", class = "MAGE" })
+        end
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 5, leader = "Gm-Realm" }))
+        -- The leader, Eve and Fay hold three of the five Active places, so two are open.
+        for _, k in ipairs({ "Eve-Realm", "Fay-Realm" }) do
+            assert.is_true(L:Add("team.member", { id = "t1", m = k, op = "add" }))
+        end
+        gm.ns.UI:ShowPage("teams")
+        world:Advance(1)
+        local function find(text, from)
+            for i = #gm.frames, from or 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text then return f end
+            end
+        end
+        local mark = #gm.frames
+        local open = find("Add member")
+        open.scripts.OnClick(open, "LeftButton")
+        local function rowOf(name)
+            for i = #gm.frames, mark + 1, -1 do
+                local f = gm.frames[i]
+                if f.frameType == "Button" and f.name and f.name:GetText() == name and f:IsShown() then return f end
+            end
+        end
+        local search
+        for i = mark + 1, #gm.frames do
+            if gm.frames[i].frameType == "EditBox" then search = gm.frames[i] break end
+        end
+        for _, n in ipairs({ "Bob", "Ann" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
+        search:SetText("da")
+        if search.scripts.OnTextChanged then search.scripts.OnTextChanged(search, true) end
+        rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
+        search:SetText("")
+        if search.scripts.OnTextChanged then search.scripts.OnTextChanged(search, true) end
+        local add = find("Add 3", mark + 1)
+        assert.is_truthy(add)
+        add.scripts.OnClick(add, "LeftButton")
+        local team = L:State().teams.t1
+        assert.are.equal("active", team.members["Bob-Realm"])
+        assert.are.equal("active", team.members["Ann-Realm"])
+        assert.are.equal("reserve", team.members["Dan-Realm"])
+        assert.is_nil(team.members["Cat-Realm"])
+        assert.are.same({}, gm.errors)
+    end)
+
     it("keeps everything in a folded column hidden, even a button the page shows again", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
