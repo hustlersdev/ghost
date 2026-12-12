@@ -1,9 +1,10 @@
 -- Strategy is the part of a boss's drawer on the Raids page that holds a team's plan for the fight: how it works,
 -- who does what, and anything else worth knowing, in three boxes side by side. It replaces the spreadsheet a guild
--- would share. Each save is one ledger entry per changed box (Data/Ledger.lua, "strat.set"), so the whole guild
--- gets it and the latest save wins. Everyone reads every team's plan; the team's leader and team officers, and
--- whoever the Permissions table's Edit strategy row allows, edit it. Names in the boxes that match the roster show
--- in their class colour, and an editor in a raid can post the assignments to raid chat. Parker, 2026-12-12.
+-- would share. The plan is the team's Scratchpad note for the boss (Data/Scratchpad.lua): these boxes are its
+-- texts, and Open in Scratchpad draws on its board. Everyone reads every team's plan; the team's leader and team
+-- officers, and whoever the Permissions table's Edit strategy row allows, edit it. Names in the boxes that match
+-- the roster show in their class colour, and an editor in a raid can post the assignments to raid chat.
+-- Parker, 2026-12-12.
 
 local ADDON, ns = ...
 local UI = ns.UI
@@ -19,6 +20,20 @@ local MAX_CHAT = 250
 local MAX_LINES = 12
 
 local function Ledger() return ns.Ledger end
+local function Pad() return ns.Scratchpad end
+
+-- Strategy gives a team's texts for a boss, with who saved last and when: { strat, assign, note, by, at }.
+function UI.Strategy(teamId, key)
+    local note = Pad():Plan(teamId, key)
+    local out = {}
+    if not note then return out, nil end
+    for _, f in ipairs(FIELDS) do
+        local text, by, at = Pad():PlanText(note, f[1])
+        out[f[1]] = text
+        if by and at > (out.at or -1) then out.by, out.at = by, at end
+    end
+    return out, note
+end
 
 local function char()
     ns.char = ns.char or {}
@@ -55,8 +70,8 @@ function UI.SetStrategyTeam(id) char().stratTeam = id end
 
 -- HasStrategy says whether a team wrote anything for a boss, for the mark on the boss's row.
 function UI.HasStrategy(teamId, key)
-    local s = teamId and Ledger():Strategy(teamId, key) or {}
-    return s.strat ~= nil or s.assign ~= nil or s.note ~= nil
+    local s, note = UI.Strategy(teamId, key)
+    return s.strat ~= nil or s.assign ~= nil or s.note ~= nil or (note ~= nil and #note.strokes > 0)
 end
 
 -- Escape keeps a player's text from being read as the game's colour or link codes.
@@ -148,6 +163,7 @@ function UI.NewStrategyPanel(parent, onResize)
     p.edit = UI:FlatButton(p, "Edit", 70)
     p.edit:SetPoint("BOTTOMRIGHT", 0, 2)
     p.post = UI:FlatButton(p, "Post to raid chat", 130)
+    p.draw = UI:FlatButton(p, "Open in Scratchpad", 140)
 
     -- The three columns share the width, re-laid as the window is sized.
     local function layout()
@@ -178,7 +194,7 @@ function UI.NewStrategyPanel(parent, onResize)
     end
 
     local function show()
-        local s = Ledger():Strategy(p.team, p.key)
+        local s = UI.Strategy(p.team, p.key)
         local editing = p.editing
         for _, col in ipairs(p.cols) do
             local text = s[col.field]
@@ -196,10 +212,18 @@ function UI.NewStrategyPanel(parent, onResize)
         p.edit:SetShown(may and not editing)
         p.save:SetShown(editing)
         p.cancel:SetShown(editing)
+        -- The board opens in the Scratchpad, for anyone once it exists and for editors to start it.
+        local note = Pad():Plan(p.team, p.key)
+        p.draw:ClearAllPoints()
+        if may then
+            p.draw:SetPoint("RIGHT", editing and p.cancel or p.edit, "LEFT", -6, 0)
+        else
+            p.draw:SetPoint("BOTTOMRIGHT", 0, 2)
+        end
+        p.draw:SetShown(not editing and (may or note ~= nil))
         p.post:ClearAllPoints()
-        p.post:SetPoint("RIGHT", editing and p.cancel or p.edit, "LEFT", -6, 0)
-        if not may then p.post:SetPoint("BOTTOMRIGHT", 0, 2) end
-        p.post:SetShown(may and s.assign ~= nil and IsInRaid ~= nil and IsInRaid() or false)
+        p.post:SetPoint("RIGHT", p.draw, "LEFT", -6, 0)
+        p.post:SetShown(not editing and may and s.assign ~= nil and IsInRaid ~= nil and IsInRaid() or false)
         p.by:SetText(s.by and ("Saved by " .. UI.MemberName(s.by) .. ", " .. UI.LogTime(s.at)) or "")
     end
 
@@ -214,7 +238,7 @@ function UI.NewStrategyPanel(parent, onResize)
     local function setEditing(on)
         p.editing = on
         if on then
-            local s = Ledger():Strategy(p.team, p.key)
+            local s = UI.Strategy(p.team, p.key)
             for _, col in ipairs(p.cols) do col.edit.box:SetText(s[col.field] or "") end
         else
             for _, col in ipairs(p.cols) do col.edit.box:ClearFocus() end
@@ -225,18 +249,23 @@ function UI.NewStrategyPanel(parent, onResize)
     p.edit:SetScript("OnClick", function() setEditing(true) end)
     p.cancel:SetScript("OnClick", function() setEditing(false) end)
     p.save:SetScript("OnClick", function()
-        local s = Ledger():Strategy(p.team, p.key)
+        local s = UI.Strategy(p.team, p.key)
+        local note
         for _, col in ipairs(p.cols) do
             local text = strtrim(col.edit.box:GetText() or "")
             if text ~= (s[col.field] or "") then
-                Ledger():Add("strat.set", { team = p.team, boss = p.key, f = col.field,
-                    text = text ~= "" and text or nil })
+                note = note or Pad():Plan(p.team, p.key, true)
+                Pad():SetPlanText(note, col.field, text)
             end
         end
         setEditing(false)
     end)
+    p.draw:SetScript("OnClick", function()
+        local note = Pad():Plan(p.team, p.key, true)
+        if note and UI.OpenNote then UI:OpenNote(note.id) end
+    end)
     p.post:SetScript("OnClick", function()
-        local s = Ledger():Strategy(p.team, p.key)
+        local s = UI.Strategy(p.team, p.key)
         for _, line in ipairs(UI.AssignmentLines(p.bossName or "", s.assign)) do ns.Comm:Say(line, "RAID") end
     end)
     UI:ApplyFonts(p)

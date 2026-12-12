@@ -500,47 +500,20 @@ describe("Ledger", function()
             assert.are.equal(1, #item.edits)
         end)
 
-        it("keeps each team's boss strategy, latest save winning, from the team's leaders and officers", function()
-            local boss = "Onyxia's Lair|Onyxia"
+        it("lets a team's leaders and officers, and the Edit strategy row, edit the team's boss plans", function()
             local list = team()
             list[#list + 1] = entry("Gm-Realm", 11, "team.create", { id = "t2", name = "Alt", size = 10,
                 leader = "Two-Realm" })
-            list[#list + 1] = entry("Lea-Realm", 20, "strat.set", { team = "t1", boss = boss, f = "strat",
-                text = "Tank faces her away" })
-            list[#list + 1] = entry("Lea-Realm", 21, "strat.set", { team = "t1", boss = boss, f = "assign",
-                text = "Tanks: Lea, Bob" })
-            list[#list + 1] = entry("Off-Realm", 22, "strat.set", { team = "t1", boss = boss, f = "strat",
-                text = "Tank faces her away, DPS waits for 5 sunders" })
-            list[#list + 1] = entry("Mem-Realm", 23, "strat.set", { team = "t1", boss = boss, f = "note",
-                text = "mine" })
-            list[#list + 1] = entry("Two-Realm", 24, "strat.set", { team = "t1", boss = boss, f = "note",
-                text = "not my team" })
-            list[#list + 1] = entry("Lea-Realm", 25, "strat.set", { team = "t1", boss = boss, f = "bogus", text = "x" })
-            list[#list + 1] = entry("Lea-Realm", 26, "strat.set", { team = "t1", boss = "Onyxia", f = "note",
-                text = "x" })
-            list[#list + 1] = entry("Lea-Realm", 27, "strat.set", { team = "nope", boss = boss, f = "note",
-                text = "x" })
             local st = L._replay(list, isOfficer)
-            assert.are.same({ strat = "Tank faces her away, DPS waits for 5 sunders", assign = "Tanks: Lea, Bob",
-                by = "Off-Realm", at = 22 }, st.strategy.t1[boss])
-            assert.is_nil(st.strategy.t2)
-            assert.is_nil(st.strategy.nope)
-            -- An empty save clears the box, and a long one is cut to the limit.
-            list[#list + 1] = entry("Lea-Realm", 28, "strat.set", { team = "t1", boss = boss, f = "assign" })
-            list[#list + 1] = entry("Two-Realm", 29, "strat.set", { team = "t2", boss = boss, f = "note",
-                text = string.rep("a", 1200) })
-            st = L._replay(list, isOfficer)
-            assert.is_nil(st.strategy.t1[boss].assign)
-            assert.are.equal(1000, #st.strategy.t2[boss].note)
-            -- The Guild Master can let plain members edit through the Permissions table.
-            list[#list + 1] = entry("Gm-Realm", 30, "perm.set", { act = "strategy", col = "member", on = 1 })
-            list[#list + 1] = entry("Mem-Realm", 31, "strat.set", { team = "t1", boss = boss, f = "note",
-                text = "after" })
-            st = L._replay(list, isOfficer)
-            assert.are.equal("after", st.strategy.t1[boss].note)
             assert.is_true(L._mayEditStrategy(st, "t1", "Lea-Realm"))
             assert.is_true(L._mayEditStrategy(st, "t1", "Off-Realm"))
-            assert.is_false(L._mayEditStrategy(st, "t2", "Lea-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "t1", "Two-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "t1", "Mem-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "nope", "Off-Realm"))
+            -- The Guild Master can let plain members edit through the Permissions table.
+            list[#list + 1] = entry("Gm-Realm", 30, "perm.set", { act = "strategy", col = "member", on = 1 })
+            st = L._replay(list, isOfficer)
+            assert.is_true(L._mayEditStrategy(st, "t1", "Mem-Realm"))
         end)
 
         it("lets a team choose its own rule and +1 and hand them back to the guild's", function()

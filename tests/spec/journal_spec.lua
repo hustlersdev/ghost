@@ -214,7 +214,7 @@ describe("Journal", function()
         p.cols[1].edit.box:SetText("Face her away. Wait for 5 sunders.")
         p.cols[2].edit.box:SetText("Main tank: Tester\nOff tank: Bob")
         p.save.scripts.OnClick(p.save, "LeftButton")
-        local s = L:Strategy("t1", key)
+        local s = UI.Strategy("t1", key)
         assert.are.equal("Face her away. Wait for 5 sunders.", s.strat)
         assert.are.equal("Main tank: Tester\nOff tank: Bob", s.assign)
         assert.is_nil(s.note)
@@ -232,6 +232,16 @@ describe("Journal", function()
             if line.chatType == "RAID" then said[#said + 1] = line.text end
         end
         assert.are.same({ "Onyxia: Main tank: Tester", "Off tank: Bob" }, said)
+
+        -- The plan is the team's Scratchpad note, which opens there for drawing, and comes back to the Raids page.
+        local note = c.ns.Scratchpad:Plan("t1", key)
+        assert.are.equal("Face her away. Wait for 5 sunders.", (c.ns.Scratchpad:PlanText(note, "strat")))
+        p.draw.scripts.OnClick(p.draw, "LeftButton")
+        assert.is_false(view:IsVisible())
+        assert.is_true(c.ns.Scratchpad:MayEdit(note))
+        UI:OpenPlan("t1", key)
+        assert.is_true(view:IsVisible())
+        assert.are.equal("Onyxia", select(2, view:Picked()))
 
         -- The game's codes in a box are shown as written, never read.
         assert.are.equal("a || b", UI.StrategyColour("a | b"))

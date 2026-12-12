@@ -38,6 +38,54 @@ describe("Scratchpad", function()
         assert.are.equal(0, #gm.ns.Scratchpad:Lists().shared)
         assert.is_true(gm.ns.Ledger:State().notesDeleted[note.id])
     end)
+
+    it("keeps a team's boss plan that its leaders and officers co-edit, part by part, and reaches a late login",
+        function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local lea = helpers.client({ name = "Lea", rankIndex = 4 }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 4 }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Lea-Realm" }))
+        world:Advance(30)
+        local key = "Onyxia's Lair|Onyxia"
+        local P = lea.ns.Scratchpad
+        assert.are.equal(P._planId("t1", key), gm.ns.Scratchpad._planId("t1", key))
+        local plan = P:Plan("t1", key, true)
+        assert.is_true(P:SetPlanText(plan, "strat", "Face her away"))
+        P:AddStroke(plan, 2, { 0, 0, 500, 500, 1000, 1000 })
+        -- The guild officer writes the assignments at the same time; neither undoes the other.
+        local gplan = gm.ns.Scratchpad:Plan("t1", key, true)
+        assert.is_true(gm.ns.Scratchpad:SetPlanText(gplan, "assign", "Tanks: Lea"))
+        world:Advance(5)
+        for _, c in ipairs({ gm, lea, bob }) do
+            local n = c.ns.Scratchpad:Plan("t1", key)
+            assert.are.equal("Face her away", (c.ns.Scratchpad:PlanText(n, "strat")))
+            assert.are.equal("Tanks: Lea", (c.ns.Scratchpad:PlanText(n, "assign")))
+            assert.are.equal(1, #n.strokes)
+        end
+        -- A member off the team's leadership reads it but cannot change it, and a forged copy is refused.
+        local bplan = bob.ns.Scratchpad:Plan("t1", key)
+        assert.is_false(bob.ns.Scratchpad:MayEdit(bplan))
+        assert.is_false(bob.ns.Scratchpad:SetPlanText(bplan, "strat", "mine"))
+        local forged = bob.ns.Scratchpad._clean(bplan)
+        forged.parts.strat = { t = "forged", at = forged.at + 100, by = "Bob-Realm" }
+        bob.ns.Comm:Send("NOTE", forged, "GUILD", nil, "BULK")
+        world:Advance(5)
+        assert.are.equal("Face her away", (gm.ns.Scratchpad:PlanText(gm.ns.Scratchpad:Plan("t1", key), "strat")))
+        -- A plan is not deleted like a note.
+        assert.is_false(gm.ns.Scratchpad:Delete(gm.ns.Scratchpad:Plan("t1", key)))
+
+        -- With Lea offline, a guildmate logging in for the first time gets the plan from whoever holds it.
+        lea.online = false
+        local cat = helpers.client({ name = "Cat", rankIndex = 4 }, world)
+        world:Advance(60)
+        local got = cat.ns.Scratchpad:Plan("t1", key)
+        assert.is_truthy(got)
+        assert.are.equal("Tanks: Lea", (cat.ns.Scratchpad:PlanText(got, "assign")))
+        assert.are.equal(1, #got.strokes)
+        assert.are.equal(1, #gm.ns.Scratchpad:Lists().plans)
+    end)
 end)
 
 describe("Location", function()

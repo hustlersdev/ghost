@@ -200,13 +200,14 @@ end
 -- The page
 ------------------------------------------------------------------------------------------------------------
 
-local page, list, board, boardCanvas, header, tray
+local page, list, board, boardCanvas, header, tray, planSide
 local pick
 local query = ""
 local tool, color, size, sticker = "pen", 1, 2, nil
 local refresh
 
-local GROUPS = { { "received", "Received notes" }, { "shared", "Shared with the guild" }, { "mine", "My notes" },
+local GROUPS = { { "plans", "Team plans" }, { "received", "Received notes" }, { "shared", "Shared with the guild" },
+    { "mine", "My notes" },
     { "hidden", "Hidden" } }
 
 local function current()
@@ -214,8 +215,12 @@ local function current()
 end
 
 local function editable()
-    local n = current()
-    return n and Pad():IsMine(n)
+    return Pad():MayEdit(current())
+end
+
+local function teamName(id)
+    local team = id and ns.Ledger:State().teams[id]
+    return team and team.name or "Team"
 end
 
 local function noteMenu(row, note)
@@ -226,7 +231,7 @@ local function noteMenu(row, note)
         items[#items + 1] = { "Title on screen", function() UI:ShowPinTitle(note.id, pins()[note.id].noTitle) end,
             toggle = function() return pins()[note.id] ~= nil and not pins()[note.id].noTitle end }
     end
-    if not Pad():IsMine(note) then
+    if not Pad():IsMine(note) and not note.plan then
         local hidden = charStore("hiddenNotes", {})[note.id]
         items[#items + 1] = { hidden and "Show" or "Hide", function() Pad():Hide(note, not hidden) end }
         items[#items + 1] = { "Make a copy", function()
@@ -234,7 +239,7 @@ local function noteMenu(row, note)
             refresh()
         end }
     end
-    if Pad():IsMine(note) or (ns.Ledger:IsOfficerKey(me()) and (note.share or note.team)) then
+    if not note.plan and (Pad():IsMine(note) or (ns.Ledger:IsOfficerKey(me()) and (note.share or note.team))) then
         items[#items + 1] = { "Delete", function()
             UI:Confirm("Delete note", "Delete " .. note.title .. "?|nIt is gone for everyone it was shared with.",
                 "Delete note", function() Pad():Delete(note) end)
@@ -252,7 +257,7 @@ local function fillList()
     for gi, g in ipairs(GROUPS) do
         local notes = {}
         for _, n in ipairs(lists[g[1]]) do
-            local text = (n.title .. " " .. UI.MemberName(n.owner)):lower()
+            local text = (n.title .. " " .. (n.plan and teamName(n.team) or UI.MemberName(n.owner))):lower()
             if query == "" or text:find(query, 1, true) then notes[#notes + 1] = n end
         end
         local bar = list.bars[gi]
@@ -296,8 +301,10 @@ local function fillList()
                     row:ClearAllPoints()
                     row:SetPoint("TOPLEFT", 0, -y)
                     y = y + ROW_HEIGHT
+                    local who = note.plan and teamName(note.team)
+                        or note.owner ~= me() and UI.MemberName(note.owner) or nil
                     row.text:SetText((pins()[note.id] and "|cffffd100•|r " or "") .. note.title ..
-                        (note.owner ~= me() and (" |cff808080" .. UI.MemberName(note.owner) .. "|r") or ""))
+                        (who and (" |cff808080" .. who .. "|r") or ""))
                     row.sel:SetShown(pick == note.id)
                     row:Show()
                 end
@@ -309,14 +316,30 @@ local function fillList()
     list:Fit(y)
 end
 
+-- A team's plan shows its texts beside the board; they are edited on the Raids page.
+local function fillPlan()
+    local n = current()
+    local plan = n and n.plan and true or false
+    planSide:SetShown(plan)
+    board:SetPoint("BOTTOMRIGHT", plan and planSide or tray, plan and "BOTTOMLEFT" or "TOPRIGHT", plan and -6 or 0,
+        plan and 0 or 4)
+    if not plan then return end
+    for _, col in ipairs(planSide.cols) do
+        local text = Pad():PlanText(n, col.field)
+        col.text:SetText(text and UI.StrategyColour(text) or "Nothing yet")
+        UI.Tint(col.text, text and "body" or "dim")
+    end
+    planSide.title:SetText(teamName(n.team))
+end
+
 local function fillHeader()
     local n = current()
-    local own = editable()
+    local own = n and Pad():IsMine(n)
     header.title:SetShown(own)
     header.titleText:SetShown(n ~= nil and not own)
     if n then
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
-        header.titleText:SetText(n.title .. ", " .. UI.MemberName(n.owner))
+        header.titleText:SetText(n.title .. ", " .. (n.plan and teamName(n.team) or UI.MemberName(n.owner)))
     end
     local mayShare = own and ns.Ledger:Allowed("sharenotes")
     header.share:SetShown(mayShare)
@@ -366,10 +389,11 @@ refresh = function()
     if not page or not page:IsVisible() then return end
     local lists = Pad():Lists()
     if not current() then
-        pick = (lists.mine[1] or lists.received[1] or lists.shared[1] or {}).id
+        pick = (lists.mine[1] or lists.plans[1] or lists.received[1] or lists.shared[1] or {}).id
     end
     fillList()
     fillHeader()
+    fillPlan()
     fillTray()
     local grid = charStore("padGrid", { on = false, px = 32 })
     header.grid:SetChecked(grid.on)
@@ -724,6 +748,36 @@ local function build(container)
     board:SetScript("OnSizeChanged", function() refresh() end)
     boardCanvas = canvas(board)
 
+    planSide = CreateFrame("Frame", nil, page)
+    planSide:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, -4)
+    planSide:SetPoint("BOTTOMRIGHT", tray, "TOPRIGHT", 0, 4)
+    planSide:SetWidth(240)
+    UI.Card(planSide)
+    planSide.title = UI:Text(planSide, "GameFontNormal")
+    planSide.title:SetPoint("TOPLEFT", 8, -8)
+    local raids = UI:FlatButton(planSide, "Edit on Raids", 100, function()
+        local n = current()
+        if n and n.plan and UI.OpenPlan then UI:OpenPlan(n.team, n.plan) end
+    end)
+    raids:SetPoint("TOPRIGHT", -6, -4)
+    planSide.cols = {}
+    local prev
+    for i, f in ipairs({ { "strat", "Strategy" }, { "assign", "Assignments" }, { "note", "Notes" } }) do
+        local col = {}
+        col.field = f[1]
+        col.label = UI:Text(planSide, "GameFontNormalSmall", f[2])
+        UI.Accent(col.label)
+        col.label:SetPoint("TOPLEFT", prev or planSide.title, "BOTTOMLEFT", 0, i == 1 and -12 or -10)
+        col.text = UI:Text(planSide, "GameFontHighlightSmall")
+        col.text:SetPoint("TOPLEFT", col.label, "BOTTOMLEFT", 0, -4)
+        col.text:SetWidth(224)
+        col.text:SetJustifyH("LEFT")
+        col.text:SetWordWrap(true)
+        prev = col.text
+        planSide.cols[i] = col
+    end
+    UI:ApplyFonts(planSide)
+
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "SCRATCH_CHANGED", function(_, id)
         if id and pinned[id] then drawPinned(id) end
@@ -734,6 +788,13 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "scratchpad", label = "Scratchpad", order = 80, build = build })
+
+-- OpenNote shows the Scratchpad on one note, as the Raids page does to draw on a team's plan.
+function UI:OpenNote(id)
+    pick = id
+    self:ShowPage("scratchpad")
+    if refresh then refresh() end
+end
 
 -- Pinned notes come back where they were at login, and a shared note's change redraws its pin even while the
 -- page has never been opened.

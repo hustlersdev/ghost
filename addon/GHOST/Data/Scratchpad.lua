@@ -6,6 +6,14 @@
 -- stroke thinned first to the points that matter. A player logging in tells the guild which shared notes they
 -- have, and each owner online sends back the ones missing or older. Officers deleting someone else's note goes
 -- through the ledger, so it is recorded in the guild log and reaches everyone.
+--
+-- A team's plan for a raid boss is a note of its own kind that no one owns: one per team and boss, edited by the
+-- team's leader and team officers and whoever the Permissions table's Edit strategy row allows, and read by all.
+-- It holds the board and three texts (Strategy, Assignments, Notes), each of the four parts stamped with who saved
+-- it and when, so the newest wins part by part and someone typing never undoes someone drawing. A part is taken
+-- only when its saver may edit the team's plans. Every copy that holds a plan answers a guildmate logging in, so a
+-- plan reaches them while its writers are offline. The Raids page edits the texts; the Scratchpad draws on the
+-- board. Parker, 2026-12-12.
 
 local ADDON, ns = ...
 
@@ -15,6 +23,9 @@ Pad.MAX_STROKES = 200
 Pad.MAX_POINTS = 4000
 Pad.MAX_LABELS = 40
 Pad.THIN = 4
+Pad.PLAN_PARTS = { "board", "strat", "assign", "note" }
+Pad.PLAN_TEXT = 1000
+Pad.MAX_HAVE_PLANS = 120
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -77,6 +88,27 @@ local function clampInt(v, lo, hi)
 end
 
 -- Clean takes a note from another player and keeps only well-formed parts within the limits, or returns nil.
+local function cleanPlan(n, out)
+    if type(n.plan) ~= "string" or isSecret(n.plan) or not n.plan:find("|", 1, true) or not out.team then
+        return nil
+    end
+    out.plan = n.plan:sub(1, 80)
+    out.share = nil
+    out.parts = {}
+    local parts = type(n.parts) == "table" and n.parts or {}
+    for _, name in ipairs(Pad.PLAN_PARTS) do
+        local part = parts[name]
+        if type(part) == "table" and type(part.by) == "string" and not isSecret(part.by) then
+            local clean = { at = clampInt(part.at, 0, 2 ^ 31), by = part.by:sub(1, 64) }
+            if name ~= "board" and type(part.t) == "string" and not isSecret(part.t) and part.t ~= "" then
+                clean.t = part.t:sub(1, Pad.PLAN_TEXT)
+            end
+            out.parts[name] = clean
+        end
+    end
+    return out
+end
+
 function Pad._clean(n)
     if type(n) ~= "table" or type(n.id) ~= "string" or #n.id > 24 or type(n.owner) ~= "string" then return nil end
     local title = type(n.title) == "string" and not isSecret(n.title) and n.title:sub(1, 40) or "Note"
@@ -105,7 +137,41 @@ function Pad._clean(n)
         local m = type(n.marks) == "table" and n.marks[i]
         if type(m) == "table" then out.marks[i] = { x = clampInt(m.x, 0, 1000), y = clampInt(m.y, 0, 1000) } end
     end
+    if n.plan ~= nil then return cleanPlan(n, out) end
     return out
+end
+
+-- PlanId names a team's plan for a boss the same on every copy, so two leaders starting it at once make one note.
+local function hash(text, seed)
+    local h = seed
+    for i = 1, #text do h = (h * 31 + text:byte(i)) % 4294967296 end
+    return h
+end
+function Pad._planId(teamId, boss)
+    local text = teamId .. "|" .. boss
+    return string.format("p%08x%08x", hash(text, 5381), hash(text, 7919))
+end
+
+-- Merge takes, part by part, whichever of two copies of a plan was saved later, when its saver may edit the plan.
+-- mayEdit(team, key) answers that. It gives the merged note and whether anything of the newer copy was taken.
+function Pad._merge(old, new, mayEdit)
+    if not old then
+        old = { id = new.id, owner = new.owner, title = new.title, team = new.team, plan = new.plan, at = 0,
+            strokes = {}, labels = {}, marks = {}, parts = {} }
+    end
+    local took = false
+    for _, name in ipairs(Pad.PLAN_PARTS) do
+        local mine, theirs = old.parts[name], new.parts[name]
+        if theirs and (not mine or theirs.at > mine.at) and mayEdit(new.team, theirs.by) then
+            old.parts[name] = theirs
+            if name == "board" then old.strokes, old.labels, old.marks = new.strokes, new.labels, new.marks end
+            took = true
+        end
+    end
+    local at = 0
+    for _, part in pairs(old.parts) do at = math.max(at, part.at) end
+    old.at = at
+    return old, took
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -138,6 +204,44 @@ function Pad:IsMine(note)
     return note and mine()[note.id] ~= nil
 end
 
+local function mayEditPlan(teamId, key)
+    return ns.Ledger:MayEditStrategy(teamId, key)
+end
+
+-- MayEdit says whether the player may change a note: their own, or a plan of a team they may plan for.
+function Pad:MayEdit(note)
+    if not note then return false end
+    if note.plan then return mayEditPlan(note.team, ns:PlayerKey()) end
+    return self:IsMine(note)
+end
+
+-- Plan gives a team's plan for a boss ("Raid|Boss"), making an empty one when make is set and the player may edit.
+function Pad:Plan(teamId, boss, make)
+    if not teamId then return nil end
+    local id = Pad._planId(teamId, boss)
+    local note = theirs()[id]
+    if note or not make or not mayEditPlan(teamId, ns:PlayerKey()) then return note end
+    note = { id = id, owner = ns:PlayerKey(), title = (boss:match("|(.*)$") or boss):sub(1, 40), team = teamId,
+        plan = boss, at = 0, strokes = {}, labels = {}, marks = {}, parts = {} }
+    theirs()[id] = note
+    return note
+end
+
+-- PlanText gives one of a plan's texts ("strat", "assign", "note") and who saved it when, or nil.
+function Pad:PlanText(note, field)
+    local part = note and note.parts and note.parts[field]
+    if not part then return nil end
+    return part.t, part.by, part.at
+end
+
+-- SetPlanText saves one of a plan's texts; an empty text clears it.
+function Pad:SetPlanText(note, field, text)
+    if not note or not note.plan or not self:MayEdit(note) then return false end
+    note.parts[field] = { t = text ~= "" and text or nil, at = now(), by = ns:PlayerKey() }
+    self:Save(note, false, true)
+    return true
+end
+
 local function deleted(id)
     local st = ns.Ledger and ns.Ledger:State()
     return st and st.notesDeleted and st.notesDeleted[id]
@@ -147,12 +251,15 @@ end
 -- and the shared ones the player hid.
 function Pad:Lists()
     local hidden = charStore("hiddenNotes")
-    local out = { received = {}, shared = {}, mine = {}, hidden = {} }
+    local out = { plans = {}, received = {}, shared = {}, mine = {}, hidden = {} }
     for _, n in pairs(mine()) do out.mine[#out.mine + 1] = n end
     for id, n in pairs(theirs()) do
         if not deleted(id) and not mine()[id] then
             local mayTeam = n.team and ns.Ledger:TeamRole(n.team) ~= nil
-            if hidden[id] then
+            if n.plan then
+                -- A team's plans list for its members and whoever may edit them; the rest find them on Raids.
+                if mayTeam or mayEditPlan(n.team, ns:PlayerKey()) then out.plans[#out.plans + 1] = n end
+            elseif hidden[id] then
                 out.hidden[#out.hidden + 1] = n
             elseif mayTeam then
                 out.received[#out.received + 1] = n
@@ -177,19 +284,21 @@ end
 -- Save stamps the note and, when it is shared or pushed, sends it to the guild two seconds after the last change,
 -- so a burst of strokes goes out once. Quiet saves wait for a later one, as the eraser does while dragging.
 local pending = {}
-function Pad:Save(note, quiet)
+function Pad:Save(note, quiet, textOnly)
     note.at = now()
+    -- A change to a plan that is not one of its texts is a change to its board.
+    if note.plan and not textOnly then note.parts.board = { at = note.at, by = ns:PlayerKey() } end
     if quiet then
         pending[note.id] = pending[note.id] or false
         return
     end
-    if mine()[note.id] and (note.share or note.team) then
+    if note.plan or (mine()[note.id] and (note.share or note.team)) then
         if not pending[note.id] then
             pending[note.id] = true
             C_Timer.After(2, function()
                 pending[note.id] = nil
-                local n = mine()[note.id]
-                if n and (n.share or n.team) then send(n) end
+                local n = mine()[note.id] or theirs()[note.id]
+                if n and (n.plan or n.share or n.team) then send(n) end
             end)
         end
     end
@@ -305,6 +414,7 @@ end
 -- Delete removes the player's own note, and an officer's delete of someone else's shared note goes through the
 -- ledger so the guild log records it.
 function Pad:Delete(note)
+    if note.plan then return false end
     if mine()[note.id] then
         mine()[note.id] = nil
         if note.share or note.team then ns.Comm:Send("NOTE_DEL", { id = note.id }, "GUILD", nil, "BULK") end
@@ -328,9 +438,36 @@ end
 -- Messages
 ------------------------------------------------------------------------------------------------------------
 
+-- Each plan's newest copy heard and when, so a copy answering a guildmate's login stays quiet when another copy
+-- sent the same or newer after the guildmate asked.
+local heard, heardWhen = {}, {}
+local clock = 0
+local function tick()
+    clock = clock + 1
+    return clock
+end
+
+-- A plan can arrive before the ledger that names its team, as at a first login; it waits for the ledger then.
+local waiting = {}
+
+local function onPlan(n)
+    if n.id ~= Pad._planId(n.team, n.plan) then return end
+    if not ns.Ledger:State().teams[n.team] then
+        local w = waiting[n.id]
+        if not w or w.at < n.at then waiting[n.id] = n end
+        return
+    end
+    local merged, took = Pad._merge(theirs()[n.id], n, mayEditPlan)
+    if n.at >= (heard[n.id] or 0) then heard[n.id], heardWhen[n.id] = n.at, tick() end
+    if not took then return end
+    theirs()[n.id] = merged
+    ns:Fire("SCRATCH_CHANGED", n.id)
+end
+
 local function onNote(d, sender)
     local n = Pad._clean(d)
     if not n or mine()[n.id] then return end
+    if n.plan then return onPlan(n) end
     if n.owner ~= sender then return end
     if not n.share and not n.team then return end
     local old = theirs()[n.id]
@@ -364,9 +501,31 @@ local function onHave(d, sender)
             send(n, "WHISPER", sender)
         end
     end
+    -- Plans have no owner, so every copy may answer: after a short random wait, and only with what no other copy
+    -- sent meanwhile. A list cut short says so, and then only plans it named as older are sent.
+    local plans = {}
+    for id, at in tostring(d.p or ""):gmatch("([^:,]+):(%d+)") do plans[id] = tonumber(at) end
+    local full = d.full == true
+    local asked = tick()
+    C_Timer.After(2 + math.random() * 6, function()
+        for id, n in pairs(theirs()) do
+            local theirAt = plans[id]
+            local wanted = (theirAt and theirAt < n.at) or (not theirAt and full)
+            local answered = (heard[id] or 0) >= n.at and (heardWhen[id] or 0) > asked
+            if n.plan and wanted and not answered then
+                heard[id], heardWhen[id] = n.at, tick()
+                send(n, "GUILD")
+            end
+        end
+    end)
 end
 
 function Pad:OnInit()
+    ns.RegisterCallback(Pad, "LEDGER_UPDATED", function()
+        local list = waiting
+        waiting = {}
+        for _, n in pairs(list) do onPlan(n) end
+    end)
     ns.Comm:Register("NOTE", onNote)
     ns.Comm:Register("NOTE_DEL", onDelete)
     ns.Comm:Register("NOTE_HAVE", onHave)
@@ -375,11 +534,15 @@ end
 function Pad:OnLogin()
     C_Timer.After(25, function()
         if not (IsInGuild and IsInGuild()) then return end
-        local parts = {}
+        local parts, plans, full = {}, {}, true
         for id, n in pairs(theirs()) do
-            parts[#parts + 1] = id .. ":" .. n.at
-            if #parts >= 30 then break end
+            if n.plan then
+                if #plans < Pad.MAX_HAVE_PLANS then plans[#plans + 1] = id .. ":" .. n.at else full = false end
+            elseif #parts < 30 then
+                parts[#parts + 1] = id .. ":" .. n.at
+            end
         end
-        ns.Comm:Send("NOTE_HAVE", { h = table.concat(parts, ",") }, "GUILD", nil, "BULK")
+        ns.Comm:Send("NOTE_HAVE", { h = table.concat(parts, ","), p = table.concat(plans, ","), full = full },
+            "GUILD", nil, "BULK")
     end)
 end

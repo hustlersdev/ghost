@@ -364,6 +364,13 @@ function UI.BuildJournal(parent)
 
     function view:Picked() return picked, boss end
 
+    -- OpenBoss shows one boss's page, as the Scratchpad does to edit a team's plan.
+    function view:OpenBoss(name, bossName)
+        picked, boss = name, bossName
+        char().journal = name
+        self:Refresh()
+    end
+
     function view:SetQuery(text)
         self.query = text or ""
         self:Refresh()
@@ -538,6 +545,10 @@ function UI.BuildJournal(parent)
     ns:On("PLAYER_ENTERING_WORLD", moved)
     ns:On("ZONE_CHANGED_NEW_AREA", moved)
     view:HookScript("OnShow", moved)
+    -- A plan saved anywhere, here, in the Scratchpad or by a guildmate, shows at once.
+    ns.RegisterCallback(view, "SCRATCH_CHANGED", function()
+        if view:IsVisible() then view:Refresh() end
+    end)
     UI:ApplyFonts(view)
     return view
 end

@@ -753,6 +753,16 @@ local function build(container, toolbar)
     refresh()
 end
 
+-- OpenPlan shows a team's plan for a boss ("Raid|Boss") on the Raids page's Journal.
+function UI:OpenPlan(teamId, key)
+    local raid, bossName = key:match("^(.-)|(.*)$")
+    if not raid then return end
+    if teamId then UI.SetStrategyTeam(teamId) end
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("journal") end
+    if page and page.journal then page.journal:OpenBoss(raid, bossName) end
+end
+
 -- OpenLoot shows the Loot page with one item open in the drawer, for pages that list loot elsewhere.
 function UI:OpenLoot(id)
     self:ShowPage("loot")
