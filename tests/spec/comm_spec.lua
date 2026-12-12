@@ -254,6 +254,8 @@ describe("Comm", function()
             end
             assert.are.same({ "0.1.0-alpha.6", "0.1.0" }, fired)
             assert.are.equal("0.1.0", c.ns.Comm.newestVersion)
+            -- The footer shows it; nothing goes to chat.
+            for _, line in ipairs(c.printed) do assert.is_nil(line:find("is out", 1, true)) end
         end)
 
         it("orders release versions", function()

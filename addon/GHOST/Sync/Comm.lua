@@ -326,12 +326,11 @@ function Comm:Receive(text, channel, sender)
     if not ok or type(envelope.t) ~= "string" then return end
 
     -- Every message carries the sender's release, so a copy learns it is out of date the first time it hears from
-    -- a guildmate on a newer one, and says so once for each newer release it hears of.
+    -- a guildmate on a newer one. Only the window's footer says so, never chat (Parker: a chat line is tacky).
     Comm.versions[sender] = type(envelope.av) == "string" and envelope.av or nil
     if Comm.CompareVersions(ns.version, envelope.av) < 0
         and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0 then
         Comm.newestVersion = envelope.av
-        ns:Print("GHOST " .. envelope.av .. " is out, this copy is " .. tostring(ns.version) .. ", update")
         ns:Fire("NEWER_VERSION", envelope.av, sender)
     end
 
