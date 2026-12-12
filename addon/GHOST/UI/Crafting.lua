@@ -23,10 +23,11 @@ local STATUS_COLOR = { open = { 1, 0.82, 0 }, claimed = { 0.4, 0.75, 1 }, crafte
 
 -- Recipe columns keep fixed widths, so narrowing the list never shifts them.
 local COLUMNS = {
-    { key = "item", label = "Item", left = 6, width = 236, pad = 20 },
-    { key = "slot", label = "Slot or type", left = 246, width = 96 },
-    { key = "prof", label = "Profession", left = 346, width = 104 },
-    { key = "crafters", label = "Crafters", left = 454 },
+    { key = "item", label = "Item", left = 6, width = 226, pad = 20 },
+    { key = "ilvl", label = "iLvl", left = 236, width = 48 },
+    { key = "slot", label = "Slot or type", left = 288, width = 94 },
+    { key = "prof", label = "Profession", left = 386, width = 100 },
+    { key = "crafters", label = "Crafters", left = 490 },
 }
 
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
@@ -75,7 +76,7 @@ end
 
 -- SlotOf says where a crafted thing goes: the slot gear is worn in or an enchant is put on, or else what it is, such
 -- as Consumable or Material. The second value is its armour or weapon type, for the search. Both are empty while the
--- game has not loaded the item.
+-- game has not loaded the item. The third is true for gear, which is what has an item level worth showing.
 local function slotOf(id)
     local on = (thingInfo(id)):lower():match("^enchant%s+([%w%s]-)%s*[%-:]")
     if on then
@@ -89,8 +90,14 @@ local function slotOf(id)
     -- "Held In Off-hand" is wider than the column, and off hand says the same.
     if loc == "INVTYPE_HOLDABLE" then loc = "INVTYPE_WEAPONOFFHAND" end
     local slot = loc and loc ~= "" and not loc:find("NON_EQUIP", 1, true) and slotName(loc)
-    if slot then return slot, sub or "" end
+    if slot then return slot, sub or "", loc ~= "INVTYPE_BAG" end
     return class == 7 and GOODS_TYPE[subclass] or CLASS_TYPE[class] or kind or "", sub or ""
+end
+
+-- LevelOf is the item level of crafted gear, or nothing for an enchant, a consumable or a material.
+local function levelOf(id)
+    local _, _, gear = slotOf(id)
+    return gear and select(4, GetItemInfo(id)) or nil
 end
 
 -- Matches says whether every word of the search is somewhere in the text.
@@ -657,18 +664,19 @@ local function fillProfessions(index)
     profBar.seg:SetSelected(profFilter or "")
 end
 
--- Each column sorts by what it shows, and crafters by the name listed first. A thing with no slot or type yet goes
--- last.
+-- Each column sorts by what it shows, and crafters by the name listed first. A row with nothing in the column
+-- comes last, whichever way it sorts.
 local SORT_VALUE = {
     item = function(entry) return entry.name:lower() end,
     slot = function(entry)
         local slot = slotOf(entry.id)
-        return slot ~= "" and slot:lower() or "~"
+        return slot ~= "" and slot:lower() or nil
     end,
+    ilvl = function(entry) return levelOf(entry.id) end,
     prof = function(entry) return entry.prof:lower() end,
     crafters = function(entry)
         local first = sortedCrafters(entry.crafters)[1]
-        return first and UI.MemberName(first):lower() or "~"
+        return first and UI.MemberName(first):lower() or nil
     end,
 }
 local sorts, headers = {}, {}
@@ -700,6 +708,7 @@ local function sortEntries(entries)
         local vx, vy = values[x], values[y]
         for i, s in ipairs(sorts) do
             if vx[i] ~= vy[i] then
+                if vx[i] == nil or vy[i] == nil then return vy[i] == nil end
                 if s.dir > 0 then return vx[i] < vy[i] end
                 return vx[i] > vy[i]
             end
@@ -795,6 +804,7 @@ refresh = function()
         r.icon:SetTexture(icon)
         r.cells.item:SetText(name)
         r.cells.item:SetTextColor(cr, cg, cb)
+        r.cells.ilvl:SetText(levelOf(entry.id) or "")
         r.cells.slot:SetText((slotOf(entry.id)))
         r.cells.prof:SetText(entry.prof)
         local names = {}

@@ -210,7 +210,7 @@ describe("Crafting on Forever", function()
             C_Item = {
                 GetItemInfo = function(id)
                     local i = items[id]
-                    if i then return i[1], nil, 1, 1, 1, i[2], i[3], 1, i[4], 1, 1, i[5], i[6] end
+                    if i then return i[1], nil, 1, id - 40, 1, i[2], i[3], 1, i[4], 1, 1, i[5], i[6] end
                 end,
                 GetItemInfoInstant = function(id)
                     local i = items[id]
@@ -267,6 +267,17 @@ describe("Crafting on Forever", function()
         click("item")
         click("item")
         assert.are.same({ 101, 104, 102, -5, 103 }, order())
+        -- Only gear shows an item level, and rows without one stay last both ways.
+        cells = listed()
+        assert.are.equal("61", tostring(cells[101].ilvl:GetText()))
+        assert.are.equal("", cells[102].ilvl:GetText())
+        assert.are.equal("", cells[-5].ilvl:GetText())
+        click("item")
+        click("ilvl")
+        assert.are.same({ 101, 103, -5, 102, 104 }, order())
+        click("ilvl")
+        assert.are.same({ 101, 103, -5, 102, 104 }, order())
+        cells = listed()
         local key = c.ns:PlayerKey()
         local r, g, b = c.ns.UI.ClassColor(key)
         assert.is_false(r == 1 and g == 1 and b == 1)
