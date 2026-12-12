@@ -41,16 +41,22 @@ local function count(t)
     return n
 end
 
--- The light is green within three days of the member last being online, yellow up to fourteen, red after.
+-- The light is green within three days of the member last being online, yellow up to fourteen, red after, in the
+-- Colour-blind safe colours when that is on.
+local function rgb(code)
+    return tonumber(code:sub(5, 6), 16) / 255, tonumber(code:sub(7, 8), 16) / 255, tonumber(code:sub(9, 10), 16) / 255
+end
 local function light(key)
     local m = ns.Roster and ns.Roster:Get(key)
     if not m then return 0.5, 0.5, 0.5, "Not in the guild" end
-    if m.online then return 0.2, 0.9, 0.2, "Online" end
+    if m.online then
+        local r, g, b = rgb(UI.Good())
+        return r, g, b, "Online"
+    end
     local days = (m.lastOnline or 0) / 86400
     local seen = m.lastOnline and ("Seen " .. math.floor(days) .. " days ago") or "Last seen unknown"
-    if days < 3 then return 0.2, 0.9, 0.2, seen end
-    if days <= 14 then return 1, 0.82, 0, seen end
-    return 0.9, 0.2, 0.2, seen
+    local r, g, b = rgb(days < 3 and UI.Good() or (days <= 14 and UI.Mid() or UI.Bad()))
+    return r, g, b, seen
 end
 
 local function nextNight(teamId)
@@ -885,9 +891,10 @@ local function memberRow(i)
     end
     -- The status light leads the status cell: green when seen in the last three days, gold within two weeks, red after.
     row.light = row:CreateTexture(nil, "ARTWORK")
-    row.light:SetSize(10, 10)
-    row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -4, 0)
-    row.light:SetTexture("Interface\\COMMON\\Indicator-Gray")
+    row.light:SetSize(8, 8)
+    row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -5, 0)
+    -- A plain square shows its colour at full strength; the game's grey indicator dimmed it.
+    row.light:SetTexture("Interface\\Buttons\\WHITE8X8")
     -- Every other row is shaded, as in the Roster.
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
@@ -906,7 +913,8 @@ local function memberRow(i)
         GameTooltip:AddDoubleLine("Class", self.cells.class:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Other teams", self.cells.others:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Attendance", self.cells.att:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddLine(self.seen, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Activity", self.seen or DASH, 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddLine("Light, green seen in 3 days, yellow 3 to 14 days, red longer", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)

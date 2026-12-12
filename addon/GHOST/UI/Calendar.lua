@@ -15,7 +15,8 @@ local PANEL_WIDTH = 320
 local HEADER_HEIGHT = 18
 local LINE_HEIGHT = 13
 local MAX_LINES = 3
-local DOT = "Interface\\COMMON\\Indicator-Gray"
+-- A plain square takes its colour at full strength; the game's grey indicator dimmed every colour laid on it.
+local DOT = "Interface\\Buttons\\WHITE8X8"
 local ANSWER_TEXT = { going = "Going", late = "Late", absent = "Absent", notgoing = "Not going",
     reserve = "Standby", bench = "Bench" }
 local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent = { 0.9, 0.2, 0.2 },
@@ -661,8 +662,8 @@ local function panelLine(i)
     line.stripe:SetAllPoints()
     UI.Shade(line.stripe, "stripe")
     line.dot = line:CreateTexture(nil, "ARTWORK")
-    line.dot:SetSize(10, 10)
-    line.dot:SetPoint("LEFT", 2, 0)
+    line.dot:SetSize(8, 8)
+    line.dot:SetPoint("LEFT", 4, 0)
     line.dot:SetTexture(DOT)
     line.text = UI:Text(line, "GameFontHighlight")
     line.text:SetPoint("LEFT", 16, 0)
@@ -679,6 +680,15 @@ local function panelLine(i)
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
     UI.RowFill(hl)
+    -- A line with a tip, such as an event's own answer, says what its square means on hover.
+    line:SetScript("OnEnter", function(self)
+        if not self.tip then return end
+        ns.TipOwner(self)
+        GameTooltip:AddLine(self.tip[1])
+        if self.tip[2] then GameTooltip:AddLine(self.tip[2], 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    line:SetScript("OnLeave", GameTooltip_Hide)
     panelLines[i] = line
     return line
 end
@@ -714,10 +724,14 @@ local function showLines(lines)
         line.right:SetText(l[2] or "")
         -- A heading's action, such as Change, reads as a link at the bar's right end.
         line.right:SetFontObject(l.heading and l.onClick and "GameFontNormalSmall" or "GameFontHighlightSmall")
-        line.dot:SetShown(l.ans ~= nil or l.dot ~= nil)
+        -- Members listed under an answer's heading carry no square: the heading already says Going, Late or Absent.
+        local dotted = not l.nodot and (l.ans ~= nil or l.dot ~= nil)
+        line.dot:SetShown(dotted)
+        if not l.heading and not dotted then line.text:SetPoint("LEFT", 8, 0) end
         setDot(line.dot, l.ans, l.dot)
+        line.tip = l.tip
         line:SetScript("OnClick", l.onClick)
-        line:EnableMouse(l.onClick ~= nil)
+        line:EnableMouse(l.onClick ~= nil or l.tip ~= nil)
         line.yes:SetShown(l.review ~= nil)
         line.no:SetShown(l.review ~= nil)
         line.right:SetShown(l.review == nil)
@@ -748,6 +762,7 @@ local function fillDay(days)
             any = true
             local ans = Ledger:AnswerFor(ev)
             lines[#lines + 1] = { eventTitle(ev), ev.cancelled and "Cancelled" or clockOf(ev.at), ans = ans or "none",
+                tip = { eventTitle(ev), "Own answer: " .. (ANSWER_TEXT[ans] or "not signed up") },
                 onClick = function()
                     view.event = ev.id
                     refresh()
@@ -981,7 +996,7 @@ local function fillEvent(ev)
                     lines[#lines + 1] = {
                         UI.RoleIcon((UI.RoleOf(key) or {}).main, 12) .. " " .. UI.MemberName(key),
                         mark == "absent" and (item.excused and "Excused" or "Not excused") or nil,
-                        ans = MARK_DOT[mark], color = { UI.ClassColor(key) },
+                        ans = MARK_DOT[mark], nodot = true, color = { UI.ClassColor(key) },
                         onClick = (editing == ev.id) and function(line)
                             local items = { { UI.MemberName(key), nil, title = true } }
                             for _, m in ipairs({ "present", "late", "bench", "absent" }) do
@@ -1146,7 +1161,7 @@ local function fillEvent(ev)
                     text = text .. ", SR " .. table.concat(names, ", ")
                 end
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
-                lines[#lines + 1] = { text, right, ans = ans, color = { UI.ClassColor(item.key) },
+                lines[#lines + 1] = { text, right, ans = ans, nodot = true, color = { UI.ClassColor(item.key) },
                     review = (runs and pending) and { ev = ev.id, key = item.key } or nil,
                     onClick = nightMenu(item.key, ans) }
             end
@@ -1192,8 +1207,8 @@ local function cellLine(cell, i)
     line:SetPoint("TOPLEFT", 4, -HEADER_HEIGHT - (i - 1) * LINE_HEIGHT)
     line:SetPoint("RIGHT", -2, 0)
     line.dot = line:CreateTexture(nil, "ARTWORK")
-    line.dot:SetSize(8, 8)
-    line.dot:SetPoint("LEFT")
+    line.dot:SetSize(7, 7)
+    line.dot:SetPoint("LEFT", 0, 0)
     line.dot:SetTexture(DOT)
     line.text = UI:Text(line, "GameFontHighlightSmall")
     line.text:SetPoint("LEFT", 11, 0)
