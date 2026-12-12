@@ -85,6 +85,56 @@ local function professionName(T)
     return nil
 end
 
+-- CleanMats copies a recipe's materials with every value checked, since they also arrive from other players. They are
+-- kept flat, { item, count, item, count, ... }, which is the leanest on the wire, with n as how many one craft
+-- makes when that is more than one and x as the most when it varies.
+function Crafting._cleanMats(raw)
+    if type(raw) ~= "table" then return nil end
+    local function whole(v, hi)
+        if type(v) ~= "number" or isSecret(v) or v ~= v or v < 1 or v > hi then return nil end
+        return math.floor(v)
+    end
+    local out = {}
+    for i = 1, math.min(#raw, 24), 2 do
+        local item, count = whole(raw[i], 10000000), whole(raw[i + 1], 10000)
+        if item and count then
+            out[#out + 1] = item
+            out[#out + 1] = count
+        end
+    end
+    if #out == 0 then return nil end
+    local n, x = whole(raw.n, 1000), whole(raw.x, 1000)
+    if n and n > 1 then out.n = n end
+    if x and x > (n or 1) then out.x = x end
+    return out
+end
+
+-- ReadMats reads what one recipe takes from its schematic. A slot lists its item once for each quality, so the first
+-- one stands for it. Basic slots (type 1) are what the recipe always takes; optional ones are left out.
+local function readMats(T, recipeID)
+    local schematic = T.GetRecipeSchematic(recipeID, false)
+    if type(schematic) ~= "table" then return nil end
+    local basic, required = {}, {}
+    for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+        local reagent = slot.reagents and slot.reagents[1]
+        if reagent and reagent.itemID then
+            local list
+            if slot.required ~= false and (slot.reagentType == nil or slot.reagentType == 1) then
+                list = basic
+            elseif slot.required then
+                list = required
+            end
+            if list then
+                list[#list + 1] = reagent.itemID
+                list[#list + 1] = slot.quantityRequired or 1
+            end
+        end
+    end
+    local mats = #basic > 0 and basic or required
+    mats.n, mats.x = schematic.quantityMin, schematic.quantityMax
+    return Crafting._cleanMats(mats)
+end
+
 local function readRetail()
     local T = C_TradeSkillUI
     if not (T and T.GetAllRecipeIDs and T.GetRecipeInfo) then return nil, nil, "no C_TradeSkillUI" end
@@ -95,7 +145,7 @@ local function readRetail()
     if notOwn(T) then return nil, nil, "not own" end
     local prof = professionName(T)
     if not prof then return nil, nil, "no profession name" end
-    local ids, seen = {}, {}
+    local ids, seen, mats = {}, {}, {}
     local okAll, all = pcall(T.GetAllRecipeIDs)
     for _, recipeID in ipairs(okAll and type(all) == "table" and all or {}) do
         local okRecipe, recipe = pcall(T.GetRecipeInfo, recipeID)
@@ -106,19 +156,23 @@ local function readRetail()
             if not seen[id] then
                 seen[id] = true
                 ids[#ids + 1] = id
+                local okMats, found = pcall(readMats, T, recipeID)
+                if okMats then mats[id] = found end
             end
         end
     end
-    return prof, ids
+    return prof, ids, nil, mats
 end
 
 -- Scan reads the open profession window and keeps its recipes when they differ from the ones already kept, in
 -- which case the player's report goes out again.
 function Crafting:Scan(reader, event)
-    local ok, prof, ids, why = pcall(reader)
+    local ok, prof, ids, why, mats = pcall(reader)
     if not ok then prof, ids, why = nil, nil, tostring(prof) end
-    Crafting._note(event, prof, ids, why)
+    Crafting._note(event, prof, ids, why, mats)
     if not prof or not ids or #ids == 0 then return false end
+    -- The materials are kept even when the recipes are the same as before, since an older copy kept none.
+    Crafting:KeepOwn(mats)
     table.sort(ids)
     ns.char = ns.char or {}
     ns.char.recipes = ns.char.recipes or {}
@@ -138,15 +192,146 @@ end
 
 -- Note keeps the last scan's outcome in the saved data (GHOSTDB.craftCheck), so a profession window that yields
 -- nothing on a client can be told apart from one that was never opened.
-function Crafting._note(event, prof, ids, why)
+function Crafting._note(event, prof, ids, why, mats)
+    local withMats = 0
+    for _ in pairs(mats or {}) do withMats = withMats + 1 end
     if not ns.db then return end
     ns.db.craftCheck = {
         at = GetServerTime and GetServerTime() or time(),
         event = event,
         prof = prof,
         count = ids and #ids or 0,
+        mats = withMats,
         why = why or (not prof and "no profession") or (ids and #ids == 0 and "no recipes") or nil,
     }
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Materials
+------------------------------------------------------------------------------------------------------------
+
+-- What a recipe takes is the same for everyone who knows it, so it stays out of the member reports, which go out on
+-- every change of gear. Each copy keeps one account-wide list (GHOSTDB.mats) by what the recipe makes. A crafter tells
+-- the guild once when a scan finds something new, and a copy that opens the Crafting page without some recipe's
+-- materials asks for just those; whoever has them answers on the guild channel, so one answer serves everyone.
+Crafting.CHUNK = 60        -- recipes in one message
+Crafting.ASK_MAX = 400     -- recipes asked for at once
+Crafting.ASK_GAP = 300     -- seconds between this copy's questions
+Crafting.ANSWER_GAP = 60   -- seconds before the same recipe is sent again
+Crafting.MATS_MAX = 6000   -- recipes kept
+
+local function matStore()
+    if not ns.db then return {} end
+    ns.db.mats = type(ns.db.mats) == "table" and ns.db.mats or {}
+    return ns.db.mats
+end
+
+-- Mats gives a recipe's materials, { item, count, ..., n = made }, or nil while nobody has shared them.
+function Crafting:Mats(id)
+    return matStore()[id]
+end
+
+local function sameMats(a, b)
+    if not a or not b or #a ~= #b or a.n ~= b.n or a.x ~= b.x then return false end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+local sentAt = {}
+
+-- ShareMats sends the materials of the given recipes to the guild, a chunk at a time.
+function Crafting:ShareMats(ids)
+    local store, chunk, n = matStore(), {}, 0
+    local function send()
+        if n > 0 then ns.Comm:Send("MATS", { m = chunk }, "GUILD", nil, "BULK") end
+        chunk, n = {}, 0
+    end
+    for _, id in ipairs(ids) do
+        local mats = store[id]
+        if mats then
+            local out = { n = mats.n, x = mats.x }
+            for i = 1, #mats do out[i] = mats[i] end
+            chunk[id], n = out, n + 1
+            sentAt[id] = GetTime()
+            if n >= Crafting.CHUNK then send() end
+        end
+    end
+    send()
+end
+
+-- KeepOwn keeps what the player's own window showed, which outranks anything heard, and shares what was new.
+function Crafting:KeepOwn(mats)
+    local store, new = matStore(), {}
+    for id, found in pairs(mats or {}) do
+        if not sameMats(store[id], found) then new[#new + 1] = id end
+        found.own = true
+        store[id] = found
+    end
+    if #new == 0 then return end
+    table.sort(new)
+    if IsInGuild() then self:ShareMats(new) end
+    ns:Fire("RECIPES_CHANGED")
+end
+
+local askedAt
+-- AskMats asks the guild for the materials of the recipes this copy knows of but has none for.
+function Crafting:AskMats(index)
+    if not IsInGuild() or (askedAt and GetTime() - askedAt < Crafting.ASK_GAP) then return false end
+    local store, ids = matStore(), {}
+    for _, entry in ipairs(index or self:Index()) do
+        if not store[entry.id] and #ids < Crafting.ASK_MAX then ids[#ids + 1] = entry.id end
+    end
+    if #ids == 0 then return false end
+    askedAt = GetTime()
+    return ns.Comm:Send("MATS_REQ", { i = ids }, "GUILD", nil, "NORMAL")
+end
+
+-- An answer waits a few seconds, longer for a copy that only heard of the recipes, and leaves out what somebody else
+-- answers first.
+local owed, answering = {}, false
+local function onAsk(payload)
+    if type(payload.i) ~= "table" then return end
+    local store, any, own = matStore(), false, false
+    for i = 1, math.min(#payload.i, Crafting.ASK_MAX) do
+        local id = payload.i[i]
+        local mats = type(id) == "number" and store[id]
+        if mats and (not sentAt[id] or GetTime() - sentAt[id] >= Crafting.ANSWER_GAP) then
+            owed[id], any = true, true
+            own = own or mats.own
+        end
+    end
+    if not any or answering then return end
+    answering = true
+    C_Timer.After((own and 1 or 6) + math.random() * 4, function()
+        answering = false
+        local ids = {}
+        for id in pairs(owed) do ids[#ids + 1] = id end
+        owed = {}
+        table.sort(ids)
+        Crafting:ShareMats(ids)
+    end)
+end
+
+local function onMats(payload)
+    if type(payload.m) ~= "table" then return end
+    local store, kept, read, changed = matStore(), 0, 0, false
+    for _ in pairs(store) do kept = kept + 1 end
+    for id, raw in pairs(payload.m) do
+        read = read + 1
+        if read > 200 or kept >= Crafting.MATS_MAX then break end
+        if type(id) == "number" and id ~= 0 and id == math.floor(id) and math.abs(id) <= 10000000 then
+            local mats = Crafting._cleanMats(raw)
+            if mats then
+                owed[id], sentAt[id] = nil, GetTime()
+                if not store[id] then
+                    store[id], kept, changed = mats, kept + 1, true
+                end
+            end
+        end
+    end
+    if changed then ns:Fire("RECIPES_CHANGED") end
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -195,14 +380,16 @@ Crafting.SCAN_DELAY = 1
 Crafting.EVENTS = { "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }
 
 local function readTradeSkill()
-    local prof, ids, why = readRetail()
-    if prof then return prof, ids end
+    local prof, ids, why, mats = readRetail()
+    if prof then return prof, ids, nil, mats end
     local classicProf, classicIds = readClassic()
     if classicProf then return classicProf, classicIds end
     return nil, nil, why
 end
 
 function Crafting:OnInit()
+    ns.Comm:Register("MATS", onMats)
+    ns.Comm:Register("MATS_REQ", onAsk)
     local pending = {}
     local function later(event, reader)
         if pending[reader] then return end
