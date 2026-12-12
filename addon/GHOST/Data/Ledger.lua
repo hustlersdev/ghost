@@ -279,7 +279,7 @@ local FIELDS = {
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
-        name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 } },
+        name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 }, to = { "key" } },
     ["craft.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true } },
     ["bank.char"] = { m = { "key" } },
     ["dr.game"] = { id = { str, 24, req = true }, n = { int, 0 }, kind = { str, 8, req = true }, norisk = { "bool" },
@@ -1038,6 +1038,7 @@ end
 -- A craft request moves from open to claimed, crafted and received. The requester posts and cancels it until it is
 -- crafted, a crafter claims it and drops it back, the crafter who claimed it marks it crafted, and only the
 -- requester's Received completes it, so a crafter cannot score their own work.
+-- A request may name the crafter it is meant for in to; that crafter's copy tells them at their next login.
 Ledger.CRAFT_MATS = { req = true, crafter = true, talk = true }
 
 APPLY["craft.add"] = function(state, e)
@@ -1045,7 +1046,7 @@ APPLY["craft.add"] = function(state, e)
     if state.crafts[d.id] or not Ledger.CRAFT_MATS[d.mats] or d.item == 0 then return false end
     state.craftCount = state.craftCount + 1
     state.crafts[d.id] = { id = d.id, n = 100 + state.craftCount, item = d.item, name = d.name, prof = d.prof,
-        mats = d.mats, note = d.note, by = e.a, at = e.t, status = "open" }
+        mats = d.mats, note = d.note, to = d.to ~= e.a and d.to or nil, by = e.a, at = e.t, status = "open" }
     logLine(state, e, nil, "asked for a craft of " .. (d.name or "an item"))
     return true
 end
