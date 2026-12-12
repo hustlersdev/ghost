@@ -287,9 +287,12 @@ UI.LogKindOf = logKindOf
 local LOG_SINCE = { { "all", "Any time" }, { "1", "Today" }, { "7", "Last 7 days" }, { "30", "Last 30 days" },
     { "90", "Last 90 days" } }
 
-local function logLines()
+-- The page shows the newest LOG_SHOWN lines that pass the filters, one row each, and says how many older ones there
+-- are; the filters and the text copy reach the rest.
+local LOG_SHOWN = 400
+local function logLines(limit)
     local st = Ledger():State()
-    local out = {}
+    local out, more = {}, 0
     local since = logSince ~= "all" and (Ledger():Now() - tonumber(logSince) * Ledger().DAY) or nil
     for i = #st.log, 1, -1 do
         local line = st.log[i]
@@ -298,11 +301,19 @@ local function logLines()
             and (not since or line.t >= since) then
             local plain = UI.LogSentence(line, true)
             if query == "" or plain:lower():find(query, 1, true) then
-                local when = UI.LogTime(line.t)
-                out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
-                    plain = when .. "  " .. plain, tip = plain }
+                if limit and #out >= limit then
+                    more = more + 1
+                else
+                    local when = UI.LogTime(line.t)
+                    out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
+                        plain = when .. "  " .. plain, tip = plain }
+                end
             end
         end
+    end
+    if more > 0 then
+        out[#out + 1] = { text = UI.Hex("dim") .. more .. " older lines, narrow the filters or copy as text|r",
+            value = "" }
     end
     return out
 end
@@ -704,7 +715,7 @@ refresh = function()
         end
         d.log:Fill(logs, nil, "Nothing yet")
     elseif tab == "log" then
-        views.log.list:Fill(logLines(), "Nothing yet")
+        views.log.list:Fill(logLines(LOG_SHOWN), "Nothing yet")
     elseif tab == "members" then
         views.members.table:Fill(memberRows(memberKind), memberLine, "Nothing yet")
     elseif tab == "lfg" then
