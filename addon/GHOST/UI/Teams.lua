@@ -307,12 +307,14 @@ ns:On("PLAYER_ENTERING_WORLD", function()
     end
 end)
 
-local function raidField(row, width)
-    local box = UI:EditBox(row, nil, width - 18)
+-- RaidBox is a raid name box with an arrow that offers the known raids, sizes beside them; a blank box means any
+-- raid. Team settings and the Calendar's Change night both use it. onChange gets the trimmed name.
+function UI.RaidBox(parent, width, value, onChange)
+    local box = UI:EditBox(parent, nil, width - 18)
     box:SetMaxLetters(40)
-    box:SetText(row.night.raid or "")
-    box:SetScript("OnTextChanged", function(self) row.night.raid = strtrim(self:GetText() or "") end)
-    local arrow = CreateFrame("Button", nil, row)
+    box:SetText(value or "")
+    box:SetScript("OnTextChanged", function(self) onChange(strtrim(self:GetText() or "")) end)
+    local arrow = CreateFrame("Button", nil, box)
     arrow:SetSize(16, 16)
     arrow:SetPoint("LEFT", box, "RIGHT", 2, 0)
     local tex = arrow:CreateTexture(nil, "ARTWORK")
@@ -321,16 +323,22 @@ local function raidField(row, width)
     tex:SetRotation(-math.pi / 2)
     arrow:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
     arrow:SetScript("OnClick", function(self)
-        local items = { { "Any raid", function() box:SetText("") end, checked = row.night.raid == "" } }
+        local current = strtrim(box:GetText() or "")
+        local items = { { "Any raid", function() box:SetText("") end, checked = current == "" } }
         for _, name in ipairs(UI.KnownRaids()) do
             local size
             for _, r in ipairs(UI.RAIDS) do if r.name == name then size = r.size end end
             local label = size and (name .. ", " .. size) or name
-            items[#items + 1] = { label, function() box:SetText(name) end, checked = row.night.raid == name }
+            items[#items + 1] = { label, function() box:SetText(name) end, checked = current == name }
         end
         UI:Menu(self, items)
     end)
+    box.arrow = arrow
     return box
+end
+
+local function raidField(row, width)
+    return UI.RaidBox(row, width, row.night.raid, function(v) row.night.raid = v end)
 end
 
 local function hourChoices()

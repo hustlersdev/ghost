@@ -1157,4 +1157,27 @@ describe("UI", function()
         assert.are.same({}, failures)
         assert.are.same({}, gm.errors)
     end)
+
+    it("offers New event only to those who can make one", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 2, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local function newEvent(c)
+            c.ns.UI:ShowPage("calendar")
+            world:Advance(1)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == "New event" then return f end
+            end
+        end
+        assert.is_true(newEvent(gm):IsShown())
+        assert.is_false(newEvent(bob):IsShown())
+        -- Running a team is enough.
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 10, leader = "Bob-Realm" }))
+        world:Advance(2)
+        assert.is_true(newEvent(bob):IsShown())
+        assert.are.same({}, gm.errors)
+        assert.are.same({}, bob.errors)
+    end)
 end)
