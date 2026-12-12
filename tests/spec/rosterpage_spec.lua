@@ -1,5 +1,5 @@
--- The Roster page: columns that would sit empty stay hidden, Inactive is a tick with a dim empty state, and roles
--- read Melee or Ranged rather than a bare damage word.
+-- The Roster page: columns that would sit empty stay hidden (Zone too), Inactive is a tick with a dim empty
+-- state, and roles read Melee or Ranged rather than a bare damage word.
 
 local helpers = require("helpers")
 
@@ -27,6 +27,22 @@ describe("Roster page", function()
         assert.is_nil(shown(c, "^Gear$"))
         assert.is_nil(shown(c, "^Discord$"))
         assert.is_nil(shown(c, "Discord not linked"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("shows a sortable Zone column once a member online has a zone", function()
+        local c, world = client()
+        assert.is_nil(shown(c, "^Zone$"))
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE", online = true, zone = "Orgrimmar" })
+        world:Advance(30)
+        c.ns.UI:ShowPage("roster")
+        world:Advance(1)
+        assert.is_truthy(table.concat(c.ns.UI._rosterColumns(), ","):find("team,zone", 1, true))
+        local header = shown(c, "^Zone$")
+        assert.is_truthy(header)
+        local button = header:GetParent()
+        button:GetScript("OnClick")(button, "LeftButton")
+        world:Advance(1)
         assert.are.same({}, c.errors)
     end)
 
