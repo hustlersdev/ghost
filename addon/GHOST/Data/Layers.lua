@@ -67,10 +67,18 @@ local function zoneName()
     return GetRealZoneText and GetRealZoneText() or nil
 end
 
+-- Hosting swaps and accepting a host's invite are off until the player turns them on, which setup asks once.
+-- Copies saved before that question came in had both on without asking, so they are turned off once (optIn).
 local function settings()
     ns.char = ns.char or {}
-    ns.char.layers = ns.char.layers or { host = true, accept = true, leave = true, combat = true }
-    return ns.char.layers
+    local s = ns.char.layers
+    if not s then
+        s = { host = false, accept = false, leave = true, combat = true, optIn = true }
+        ns.char.layers = s
+    elseif not s.optIn then
+        s.host, s.accept, s.optIn = false, false, true
+    end
+    return s
 end
 Layers.Settings = settings
 
