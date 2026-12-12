@@ -375,6 +375,17 @@ requestDialog = function(id)
     end, function(v) mats = v end)
     matsPick:SetValue(mats)
     form:AddRow("Provided by", matsPick, "Who brings the materials")
+    -- The request is whispered to the crafter picked here, or to every online crafter who knows it.
+    local ask = ""
+    local askPick = UI:Dropdown(nil, 220, function()
+        local out = { { "", "Any online crafter" } }
+        for _, k in ipairs(sortedCrafters(entry.crafters)) do
+            if online(k) and k ~= me() then out[#out + 1] = { k, UI.MemberName(k) } end
+        end
+        return out
+    end, function(v) ask = v end)
+    askPick:SetValue(ask)
+    form:AddRow("Whisper", askPick, "Who hears about it now")
     local note = UI:EditBox(nil, nil, 214)
     note:SetMaxLetters(120)
     UI.Hint(note, "A tip or how many")
@@ -398,6 +409,7 @@ requestDialog = function(id)
         local text = strtrim(note:GetText() or "")
         if Ledger():Add("craft.add", { id = Ledger():NewId("c"), item = id, name = (thingInfo(id)), prof = entry.prof,
             mats = mats, note = text ~= "" and text or nil }) then
+            ns.Crafting:WhisperRequest(id, (thingInfo(id)), mats, text, ask ~= "" and ask or nil)
             UI:CloseDialog()
         end
     end)
