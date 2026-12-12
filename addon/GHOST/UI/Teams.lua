@@ -839,16 +839,19 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 -- The members list sits in its own column on the right, below the banner, running down the page (Parker,
--- 2026-12-10). It shows Name, Role, Status and Gear; class, other teams and attendance are in each row's tooltip. right
--- is a column's distance from the row's right edge; Name takes what is left.
-local MEMBERS_WIDTH = 400
+-- 2026-12-10). It shows Name, Role, Other teams, Status, Gear and Attendance (Parker, 2026-12-12, over the earlier
+-- tooltip-only rule); the row's tooltip keeps class, other teams and attendance too. right is a column's distance
+-- from the row's right edge; Name takes what is left.
+local MEMBERS_WIDTH = 425
 local MEMBERS_BAR = 22 -- the room the members' scroll bar keeps at the column's right edge
 local MEMBER_COLUMNS = {
-    { key = "name",   label = "Name",   left = 6, right = 214 },
-    { key = "role",   label = "Role",   right = 172, width = 36, justify = "CENTER" },
-    { key = "status", label = "Status", right = 54, width = 100 },
-    { key = "gear",   label = "Gear",   right = 8, width = 40, justify = "RIGHT" },
-    { key = "class", hidden = true }, { key = "others", hidden = true }, { key = "att", hidden = true },
+    { key = "name",   label = "Name",        left = 6, right = 292 },
+    { key = "role",   label = "Role",        right = 258, width = 32, justify = "CENTER" },
+    { key = "others", label = "Other teams", right = 172, width = 82 },
+    { key = "status", label = "Status",      right = 84, width = 86 },
+    { key = "gear",   label = "Gear",        right = 46, width = 34, justify = "RIGHT" },
+    { key = "att",    label = "Att.",        right = 4, width = 40, justify = "RIGHT" },
+    { key = "class", hidden = true },
 }
 
 local function placeMemberColumn(region, parent, col)
@@ -1171,6 +1174,14 @@ local memberSort = UI.NewSort({
     gear = function(key)
         local m = ns.Roster and ns.Roster:Get(key)
         return m and m.ilvl and -m.ilvl or nil
+    end,
+    others = function(key)
+        local names = teamsOf(Ledger:State(), key, selectedTeam)
+        return #names > 0 and table.concat(names, ", "):lower() or nil
+    end,
+    att = function(key)
+        local attended, counted = Ledger:Attendance(key, selectedTeam)
+        return counted > 0 and -(attended / counted) or nil
     end,
 }, function(a, b)
     local na, nb = UI.MemberName(a), UI.MemberName(b)
@@ -1736,7 +1747,8 @@ local function build(container)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -8, 0)
+    -- Requirements' lines are short, so Schedule takes the larger share and raid names read whole.
+    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -28, 0)
     -- The title has the bar to itself: the counts below are of Active members, as the rows' tooltips say.
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
@@ -1744,7 +1756,7 @@ local function build(container)
     detail.req:SetHeight(60)
 
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
-    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", 8, 0)
+    detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", -12, 0)
     detail.scheduleBar:SetPoint("RIGHT", detail.main, "RIGHT")
     -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
     -- night changes from the Calendar.
