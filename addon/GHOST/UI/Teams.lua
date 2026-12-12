@@ -54,7 +54,9 @@ local function light(key)
         return r, g, b, "Online"
     end
     local days = (m.lastOnline or 0) / 86400
-    local seen = m.lastOnline and ("Seen " .. math.floor(days) .. " days ago") or "Last seen unknown"
+    local whole = math.floor(days)
+    local seen = not m.lastOnline and "Last seen unknown"
+        or (whole < 1 and "Seen today" or ("Seen " .. whole .. (whole == 1 and " day ago" or " days ago")))
     local r, g, b = rgb(days < 3 and UI.Good() or (days <= 14 and UI.Mid() or UI.Bad()))
     return r, g, b, seen
 end
@@ -935,13 +937,11 @@ local function memberRow(i)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
-        GameTooltip:AddLine(UI.ColoredName(self.key))
-        GameTooltip:AddDoubleLine("Role", self.role and UI.ROLE_TEXT[self.role] or DASH, 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine("Class", self.cells.class:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine("Other teams", self.cells.others:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine("Attendance", self.cells.att:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine("Activity", self.seen or DASH, 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddLine("Light, green seen in 3 days, yellow 3 to 14 days, red longer", 0.7, 0.7, 0.7, true)
+        -- Only what the columns don't show: the class and when the member was last on, in the light's colour.
+        GameTooltip:AddDoubleLine(UI.ColoredName(self.key), self.cells.class:GetText() or "", nil, nil, nil,
+            0.8, 0.8, 0.8)
+        local r, g, b = self.light:GetVertexColor()
+        GameTooltip:AddLine(self.seen or DASH, r, g, b)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
