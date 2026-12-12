@@ -677,6 +677,65 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("asks a member's main role and layer swaps in setup, and Later leaves setup to finish", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, class = "PRIEST", skipUI = false,
+            allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_false(ann.ns.Layers.Settings().host)
+        assert.is_false(ann.ns.Layers.Settings().accept)
+        ann.ns.UI:Toggle("overview")
+        world:Advance(1)
+        local function visible(text)
+            for _, f in ipairs(ann.frames) do
+                if f.GetText and f:GetText() == text and f:IsVisible() then return f end
+            end
+        end
+        assert.is_not_nil(visible("Main role"))
+        assert.is_not_nil(visible("Help guildmates swap layers"))
+        local later = visible("Later")
+        assert.is_not_nil(later)
+        later.scripts.OnClick(later, "LeftButton")
+        assert.is_true(ann.ns.UI.SetupSkipped())
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("turns layer hosting off once for copies saved before setup asked", function()
+        local c = helpers.client({ login = false }):Load()
+        c.ns.char = { layers = { host = true, accept = true, leave = true, combat = true } }
+        local cfg = c.ns.Layers.Settings()
+        assert.is_false(cfg.host)
+        assert.is_false(cfg.accept)
+        assert.is_true(cfg.leave)
+        cfg.host = true
+        assert.is_true(c.ns.Layers.Settings().host)
+    end)
+
+    it("leaves unreleased Discord rows and Privacy out of Settings", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.char.setup = "done"
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        local seen = {}
+        for _, key in ipairs({ "profile", "general", "guild", "privacy", "changelog" }) do
+            gm.ns.UI:ShowSettings(key)
+            for _, f in ipairs(gm.frames) do
+                local text = f.GetText and f:GetText()
+                if type(text) == "string" and f:IsVisible() then seen[text] = (seen[text] or "") .. key end
+            end
+        end
+        for _, gone in ipairs({ "Privacy", "Discord user id", "Link", "Companion", "Night posts", "Report links",
+            "Discord message", "Setup again" }) do
+            assert.is_nil(seen[gone], gone)
+        end
+        assert.is_not_nil(seen["Share location"])
+        assert.is_not_nil(seen["Player setup"])
+        assert.is_not_nil(seen["Guild-wide"])
+        assert.are.same({}, gm.errors)
+    end)
+
     it("shows a member their own setup only, never a note about the Guild Master's", function()
         local world = helpers.world()
         local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
@@ -1036,7 +1095,7 @@ describe("UI", function()
         world:Advance(30)
         gm.ns.UI:Toggle("settings")
         world:Advance(1)
-        for _, key in ipairs({ "profile", "general", "appearance", "widgets", "privacy", "bindings", "guild",
+        for _, key in ipairs({ "profile", "general", "appearance", "widgets", "bindings", "guild",
             "permissions", "about", "changelog", "general" }) do
             gm.ns.UI:ShowSettings(key)
         end
