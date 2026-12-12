@@ -420,6 +420,21 @@ describe("UI", function()
         assert.are.equal("active", team.members["Ann-Realm"])
         assert.are.equal("reserve", team.members["Dan-Realm"])
         assert.is_nil(team.members["Cat-Realm"])
+
+        -- Team officers come from the same picker, offered only from the team's own members.
+        world:Advance(1)
+        local settings = find("Team settings")
+        settings.scripts.OnClick(settings, "LeftButton")
+        mark = #gm.frames
+        local pickOfficers = find("Pick members")
+        pickOfficers.scripts.OnClick(pickOfficers, "LeftButton")
+        assert.is_nil(rowOf("Cat"))
+        for _, n in ipairs({ "Ann", "Eve" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
+        local make = find("Make officer 2", mark + 1)
+        make.scripts.OnClick(make, "LeftButton")
+        team = L:State().teams.t1
+        assert.is_true(team.officers["Ann-Realm"])
+        assert.is_true(team.officers["Eve-Realm"])
         assert.are.same({}, gm.errors)
     end)
 

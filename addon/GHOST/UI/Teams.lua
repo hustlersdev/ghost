@@ -449,17 +449,21 @@ local function settingsDialog(team)
             refresh()
             settingsDialog(Ledger:State().teams[team.id])
         end
-        local addOfficer = UI:Dropdown(nil, 200, function()
-            local out = {}
-            for key in pairs(team.members) do
-                if key ~= team.leader and not team.officers[key] then out[#out + 1] = { key, UI.MemberName(key) } end
-            end
-            table.sort(out, function(a, b) return a[2] < b[2] end)
-            return out
-        end, function(key)
-            if add("team.officer", { id = team.id, m = key, on = true }) then reopen() end
+        -- Officers are picked in the shared member picker, from the team's own members, several at once.
+        local addOfficer = UI:Button(nil, "Pick members", 200, function()
+            UI:PickMembers({
+                title = "Team officers, " .. team.name,
+                action = "Make officer",
+                exclude = function(m)
+                    return not team.members[m.key] or m.key == team.leader or team.officers[m.key] ~= nil
+                end,
+                onPick = function(keys)
+                    for _, key in ipairs(keys) do add("team.officer", { id = team.id, m = key, on = true }) end
+                    reopen()
+                end,
+                onCancel = function() settingsDialog(Ledger:State().teams[team.id]) end,
+            })
         end)
-        addOfficer.text:SetText("Pick a member")
         teamPanel:AddRow("Add officer", addOfficer, "Make a member of the team a team officer")
         if #officerNames > 0 then
             local removeOfficer = UI:Dropdown(nil, 200, function()

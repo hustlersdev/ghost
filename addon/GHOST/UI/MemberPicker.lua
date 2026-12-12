@@ -13,10 +13,12 @@ local WIDTH = 460
 
 -- PickMembers opens the picker. o.title heads the dialog; o.exclude(m) hides a member; o.action labels the button,
 -- which counts the picks in a multi picker ("Add 5"); o.status(keys) gives the line under the list; o.single picks one
--- member; o.onPick(keys) acts on the picks in the order they were ticked and returns nothing to close, or an error.
+-- member; o.onPick(keys) acts on the picks in the order they were ticked and returns nothing to close, or an error;
+-- o.onCancel runs after Cancel, so a picker opened from another dialog can open that dialog again.
 function UI:PickMembers(o)
     local dlg = UI:Dialog(o.title or "Pick members", WIDTH, 460)
     local single = o.single
+    local body = dlg.body
     local picked, order = {}, {}
 
     local search = UI:EditBox(dlg.body, nil, WIDTH - 40)
@@ -184,9 +186,13 @@ function UI:PickMembers(o)
         if #order == 0 then return UI:DialogError(dlg, single and "Pick a member" or "Pick at least one member") end
         local err = o.onPick(order)
         if err then return UI:DialogError(dlg, err) end
-        UI:CloseDialog()
+        -- An onPick that opened another dialog in this frame keeps it open.
+        if dlg.body == body then UI:CloseDialog() end
     end)
-    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    UI:DialogButton(dlg, "Cancel", function()
+        UI:CloseDialog()
+        if o.onCancel then o.onCancel() end
+    end)
     fill()
     search:SetFocus()
     return dlg
