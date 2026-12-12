@@ -33,7 +33,7 @@ local wow_read_globals = {
     "geterrorhandler", "issecretvalue",
 
     -- Time and timers
-    "GetTime", "GetServerTime", "C_Timer", "C_DateAndTime",
+    "GetTime", "GetServerTime", "C_Timer", "C_DateAndTime", "GetCurrentRegion",
 
     -- Frames, templates and the interface
     "CreateFrame", "UIParent", "Minimap", "GameTooltip", "UISpecialFrames", "DEFAULT_CHAT_FRAME",

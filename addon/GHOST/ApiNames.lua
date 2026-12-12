@@ -6,8 +6,8 @@ local ADDON, ns = ...
 
 ns.API_NAMES = {
     "LibStub", "strtrim", "strsplit", "tinsert", "wipe", "time", "date", "geterrorhandler", "issecretvalue",
-    "GetTime", "GetServerTime", "C_Timer", "C_DateAndTime", "CreateFrame", "UIParent", "Minimap", "GameTooltip",
-    "UISpecialFrames", "DEFAULT_CHAT_FRAME", "CommunitiesFrame", "C_Club", "GameTooltip_Hide",
+    "GetTime", "GetServerTime", "C_Timer", "C_DateAndTime", "GetCurrentRegion", "CreateFrame", "UIParent", "Minimap",
+    "GameTooltip", "UISpecialFrames", "DEFAULT_CHAT_FRAME", "CommunitiesFrame", "C_Club", "GameTooltip_Hide",
     "RaidNotice_AddMessage", "RaidWarningFrame", "ChatTypeInfo", "GetBindingKey", "GetBindingAction",
     "ClearOverrideBindings", "SetOverrideBindingClick", "InCombatLockdown", "hooksecurefunc", "MenuUtil",
     "UIDropDownMenu_Initialize", "UIDropDownMenu_CreateInfo", "UIDropDownMenu_AddButton", "ToggleDropDownMenu",

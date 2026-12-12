@@ -41,6 +41,7 @@ Data\Location.lua
 Data\Trials.lua
 Data\Lfg.lua
 Data\GuildText.lua
+Data\GameEvents.lua
 UI\Window.lua
 UI\Widgets.lua
 UI\MemberPicker.lua
