@@ -236,7 +236,8 @@ function UI.BuildJournal(parent)
     -- Under a boss's drops: its plan, one panel per boss, kept so an edit survives a guildmate's save.
     view.planBar = UI:SectionBar(scroll.content, "Strategy & Assignments")
     view.planBar:SetPoint("RIGHT")
-    view.planNone = UI:Text(scroll.content, "GameFontDisable", "Plans belong to a team; make one on the Teams page")
+    view.planNone = UI:Text(scroll.content, "GameFontDisable",
+        "Plans show for the teams this character raids with or fills in for")
     view.panels = {}
     local function planPanel(key)
         local p = view.panels[key]

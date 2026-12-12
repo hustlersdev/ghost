@@ -247,4 +247,34 @@ describe("Journal", function()
         assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)
     end)
+    it("lists plans for the teams a player is slotted on or filled in for, and every team for an officer", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.create", { id = "t2", name = "Alt", size = 10, leader = "Gm-Realm" }))
+        world:Advance(10)
+        local function names(c)
+            local out = {}
+            for _, t in ipairs(c.ns.UI.StrategyTeams()) do out[#out + 1] = t[2] end
+            return out
+        end
+        assert.are.same({ "Alt", "Core" }, names(gm))
+        assert.are.same({}, names(ann))
+        assert.is_nil(ann.ns.UI.StrategyTeam())
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        -- A fill-in spot on one of the other team's nights lists it too.
+        local days = math.floor(L:Now() / L.DAY) + 1
+        local ev = "t2@" .. L._dayKey(days) .. "@1200"
+        world:Advance(10)
+        assert.is_true(ann.ns.Ledger:Add("fill", { ev = ev, op = "ask", m = "Ann-Realm" }))
+        world:Advance(10)
+        assert.are.same({ "Core" }, names(ann))
+        assert.is_true(L:Add("fill", { ev = ev, op = "give", m = "Ann-Realm" }))
+        world:Advance(10)
+        assert.are.same({ "Alt", "Core" }, names(ann))
+        assert.are.equal("t1", ann.ns.UI.StrategyTeam())
+    end)
 end)

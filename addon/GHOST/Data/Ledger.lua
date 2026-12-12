@@ -2024,6 +2024,19 @@ function Ledger:Crafts()
 end
 
 -- EventAt gives when an event or a team's night starts, or nil for an id it does not know.
+-- FillTeams gives the teams a member was given a fill-in (PUG) spot on, for a night from since on.
+function Ledger:FillTeams(key, since)
+    local out = {}
+    for evId, list in pairs(self:State().fills) do
+        local f = list[key]
+        if f and f.st == "given" then
+            local teamId, at = eventInfo(self:State(), evId)
+            if teamId and at and at >= since then out[teamId] = true end
+        end
+    end
+    return out
+end
+
 function Ledger:EventAt(evId)
     local _, at = eventInfo(self:State(), evId)
     return at

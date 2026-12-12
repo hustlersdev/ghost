@@ -43,10 +43,20 @@ end
 -- The boss key the ledger keeps a plan under: "Raid|Boss".
 function UI.StrategyKey(raid, boss) return raid .. "|" .. boss end
 
--- StrategyTeams lists the guild's teams by name, as dropdown choices.
+-- A fill-in spot keeps a team's plans in the list for a week after the night, and for every night ahead.
+local FILL_DAYS = 7
+
+-- StrategyTeams lists, as dropdown choices by name, the teams whose plans the player picks from: the teams they are
+-- slotted on, those that gave them a fill-in (PUG) spot, and any they may edit plans for, which is every team for
+-- a guild officer. Parker, 2026-12-12.
 function UI.StrategyTeams()
+    local L, me = Ledger(), ns:PlayerKey()
+    local fills = L:FillTeams(me, L:Now() - FILL_DAYS * L.DAY)
     local out = {}
-    for id, team in pairs(Ledger():State().teams or {}) do out[#out + 1] = { id, team.name or id } end
+    for id, team in pairs(L:State().teams or {}) do
+        local slotted = team.leader == me or team.officers[me] or team.members[me]
+        if slotted or fills[id] or L:MayEditStrategy(id, me) then out[#out + 1] = { id, team.name or id } end
+    end
     table.sort(out, function(a, b) return a[2] < b[2] end)
     return out
 end
@@ -55,10 +65,12 @@ end
 -- player is on, else the first.
 function UI.StrategyTeam()
     local teams = Ledger():State().teams or {}
-    local picked = char().stratTeam
-    if picked and teams[picked] then return picked end
     local me = ns:PlayerKey()
     local list = UI.StrategyTeams()
+    local picked = char().stratTeam
+    for _, t in ipairs(list) do
+        if t[1] == picked then return picked end
+    end
     for _, t in ipairs(list) do
         local team = teams[t[1]]
         if team.leader == me or team.officers[me] or team.members[me] then return t[1] end
