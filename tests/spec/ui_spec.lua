@@ -469,6 +469,29 @@ describe("UI", function()
                 if f.frameType == "Button" and f.name and f.name:GetText() == name and f:IsShown() then return f end
             end
         end
+        -- A header click sorts the list by that column, a second turns it round and a third goes back to names.
+        local function order()
+            local out = {}
+            for i = mark + 1, #gm.frames do
+                local f = gm.frames[i]
+                if f.frameType == "Button" and f.name and f:IsShown() then
+                    local _, _, _, _, y = f:GetPoint(1)
+                    out[#out + 1] = { y = y or 0, n = f.name:GetText() }
+                end
+            end
+            table.sort(out, function(p, q) return p.y > q.y end)
+            local names = {}
+            for i, r in ipairs(out) do names[i] = r.n end
+            return table.concat(names, ",")
+        end
+        local byName = order()
+        local nameHead = find("Name", mark + 1).parent
+        nameHead.scripts.OnClick(nameHead, "LeftButton")
+        assert.are.equal(byName, order())
+        nameHead.scripts.OnClick(nameHead, "LeftButton")
+        assert.are_not.equal(byName, order())
+        nameHead.scripts.OnClick(nameHead, "LeftButton")
+        assert.are.equal(byName, order())
         local search
         for i = mark + 1, #gm.frames do
             if gm.frames[i].frameType == "EditBox" then search = gm.frames[i] break end
