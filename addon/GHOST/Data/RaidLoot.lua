@@ -182,17 +182,19 @@ function ns.RaidLoot(raidName)
         b.have[id] = true
         b.list[#b.list + 1] = { id = id, name = name, unconfirmed = unsure or nil }
     end
-    for _, raid in ipairs(ns.RAIDS or {}) do
-        if raid.name == raidName then
-            for _, boss in ipairs(raid.bosses) do
-                local name = type(boss) == "table" and boss[1] or boss
-                for _, it in ipairs((ns.RAID_LOOT[raidName] or {})[name] or {}) do
-                    add(name, it[1], it[2], it[3] == "?")
+    -- Dungeons (Journal.lua) share the shape, so the journal reads them through here too.
+    local tables = ns.RAID_LOOT[raidName] or (ns.DUNGEON_LOOT or {})[raidName] or {}
+    for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {} }) do
+        for _, raid in ipairs(list) do
+            if raid.name == raidName then
+                for _, boss in ipairs(raid.bosses) do
+                    local name = type(boss) == "table" and boss[1] or boss
+                    for _, it in ipairs(tables[name] or {}) do add(name, it[1], it[2], it[3] == "?") end
                 end
             end
         end
     end
-    for boss, items in pairs(ns.RAID_LOOT[raidName] or {}) do
+    for boss, items in pairs(tables) do
         for _, it in ipairs(items) do add(boss, it[1], it[2], it[3] == "?") end
     end
     local state = ns.Ledger and ns.Ledger.State and ns.Ledger:State()

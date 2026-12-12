@@ -258,7 +258,7 @@ local owner = {}
 local function tooltip(row)
     local m = row.member
     if not m then return end
-    GameTooltip:SetOwner(row, "ANCHOR_CURSOR_RIGHT", 16, 0)
+    ns.TipOwner(row)
     GameTooltip:AddLine(m.name or m.key, classColor(m.class))
     local guild = GetGuildInfo("player")
     if guild then GameTooltip:AddLine("<" .. guild .. "> " .. (m.rank or ""), 1, 1, 1) end
@@ -408,7 +408,7 @@ local function buildDrawer()
     off.noteFrame:EnableMouse(true)
     off.noteFrame:SetScript("OnEnter", function(self)
         if not off.noteTip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:SetText(off.noteTip, 1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -523,7 +523,7 @@ end
 -- Sections marked striped light every other row, so a long list reads line by line.
 local function rowTip(self)
     if not self.link then return end
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    ns.TipOwner(self)
     GameTooltip:SetHyperlink(self.link)
     GameTooltip:Show()
 end
@@ -1044,7 +1044,7 @@ end
 local refresh
 
 local function headerTooltip(h)
-    GameTooltip:SetOwner(h, "ANCHOR_BOTTOM")
+    ns.TipOwner(h)
     GameTooltip:AddLine(h.col.label)
     local state = "Click, sort"
     for i, s in ipairs(sorts) do
@@ -1212,7 +1212,7 @@ local function build(container, toolbar)
     end)
     inactive:SetPoint("RIGHT", -8, 0)
     inactive:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        ns.TipOwner(self)
         GameTooltip:AddLine("Offline " .. (ns.Ledger and ns.Ledger:InactiveDays() or 30) .. " days or more", 1, 1, 1)
         GameTooltip:Show()
     end)

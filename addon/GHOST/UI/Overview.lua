@@ -125,7 +125,7 @@ local function lineButton(list, i, cols)
     end
     line:SetScript("OnEnter", function(self)
         if not self.tip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         for n, text in ipairs(self.tip) do
             if n == 1 then GameTooltip:SetText(text) else GameTooltip:AddLine(text, 1, 1, 1) end
         end

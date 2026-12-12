@@ -381,7 +381,7 @@ local function row(i)
     end
     r:SetScript("OnEnter", function(self)
         if not self.entry then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         local id = self.entry.id
         if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
         tipMaterials(id)
@@ -440,7 +440,7 @@ local function card(i)
     head:SetScript("OnEnter", function(self)
         local id = c.craft and c.craft.item
         if not id then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        ns.TipOwner(self)
         if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
         tipMaterials(id)
         GameTooltip:Show()
@@ -738,7 +738,7 @@ local function build(container)
     tip:SetScript("OnEnter", function(self)
         local names = withoutText.names or {}
         if #names == 0 then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        ns.TipOwner(self)
         GameTooltip:AddLine("Members without GHOST share no recipes")
         local shown = {}
         for i = 1, math.min(20, #names) do shown[i] = UI.MemberName(names[i]) end

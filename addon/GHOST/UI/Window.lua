@@ -799,7 +799,7 @@ local function createFooter()
     local since = 0
     footer:EnableMouse(true)
     footer:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        ns.TipOwner(self)
         -- Parker's layout: the heading, when sync last ran, then the version and whether it is current.
         GameTooltip:AddLine("Sync Status")
         -- Each value sits right after its gold label, so the tooltip is only as wide as its longest line.
@@ -852,7 +852,7 @@ local function createGuildButton()
     button:SetFrameLevel(level + 1)
     button:SetScript("OnClick", openGameGuildWindow)
     button:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        ns.TipOwner(self)
         GameTooltip:SetText("Game guild window")
         GameTooltip:Show()
     end)
