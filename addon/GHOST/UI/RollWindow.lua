@@ -2,7 +2,8 @@
 -- window is open or not. It carries the item with its slot, boss and rule, three buttons to answer, a live list
 -- of the rolls ranked by the rule with the passes below it, and a timer bar. After answering, the buttons give way
 -- to the player's own roll and rank, and once the loot master awards the item the window shows who won. The loot
--- master also sees Award, Disenchant, Bank and Cancel, and can right-click a row to give the item to that player.
+-- master also sees Award, Disenchant, Bank and Cancel roll, and can right-click a row to award the item to that
+-- player. The close button folds the window to its title bar for the rest of the drop; a click on the bar opens it.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -11,7 +12,8 @@ local GetItemQualityColor = ns.GetItemQualityColor
 local GetItemCount = ns.GetItemCount
 local UI = ns.UI
 
-local WIDTH = 320
+local WIDTH = 340
+local FOLDED_HEIGHT = 26
 local ROW_HEIGHT = 16
 local VISIBLE_ROWS = 8
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
@@ -40,6 +42,20 @@ local function savePlace()
     ns.char = ns.char or {}
     local point, _, relPoint, x, y = frame:GetPoint(1)
     ns.char.rollAt = { point, relPoint, x, y }
+end
+
+-- The hint under the timer says how to answer under the drop's rule.
+local function hintText(s, reserved)
+    if s.rule == "dkp" then return "Type a bid, Enter" end
+    if reserved then return "Reservers roll 100" end
+    return "/roll 100 main spec, /roll 99 off spec"
+end
+
+local function reserverNames(s)
+    local names = {}
+    for key in pairs(s.res or {}) do names[#names + 1] = UI.MemberName(key) end
+    table.sort(names)
+    return table.concat(names, ", ")
 end
 
 local function row(i)
@@ -102,17 +118,50 @@ local function build()
     end
     frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.title:SetPoint("TOP", 0, -5)
+    frame.title:SetPoint("LEFT", 30, 0)
+    frame.title:SetPoint("RIGHT", -30, 0)
+    frame.title:SetWordWrap(false)
     frame.title:SetText("Loot roll")
-    local fill = frame:CreateTexture(nil, "BACKGROUND", nil, 7)
+    -- Everything under the title bar sits in the body, so folding the window is hiding the body.
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetAllPoints()
+    frame.body = body
+    local fill = body:CreateTexture(nil, "BACKGROUND", nil, 7)
     fill:SetPoint("TOPLEFT", 4, -24)
     fill:SetPoint("BOTTOMRIGHT", -4, 4)
     UI.Paint(fill, "bg")
-    -- Closing the window hides it for this drop only; the next drop opens it again.
+    -- The close button folds the window to its title bar for this drop; the next drop opens it whole again.
     if type(frame.CloseButton) == "table" then
-        frame.CloseButton:HookScript("OnClick", function() frame.closedFor = Roll().session and Roll().session.id end)
+        frame.CloseButton:SetScript("OnClick", function()
+            frame.foldedFor = Roll().session and Roll().session.id
+            refresh()
+        end)
     end
+    local bar = CreateFrame("Button", nil, frame)
+    bar:SetPoint("TOPLEFT", 4, -2)
+    bar:SetPoint("TOPRIGHT", -28, -2)
+    bar:SetHeight(20)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", function() frame:StartMoving() end)
+    bar:SetScript("OnDragStop", function()
+        frame:StopMovingOrSizing()
+        savePlace()
+    end)
+    bar:SetScript("OnClick", function()
+        if frame.foldedFor then
+            frame.foldedFor = nil
+            refresh()
+        end
+    end)
+    bar:SetScript("OnEnter", function(self)
+        if not frame.foldedFor then return end
+        ns.TipOwner(self)
+        GameTooltip:SetText("Click, show the roll")
+        GameTooltip:Show()
+    end)
+    bar:SetScript("OnLeave", GameTooltip_Hide)
 
-    local iconButton = CreateFrame("Button", nil, frame)
+    local iconButton = CreateFrame("Button", nil, body)
     iconButton:SetSize(36, 36)
     iconButton:SetPoint("TOPLEFT", 14, -32)
     frame.icon = iconButton:CreateTexture(nil, "ARTWORK")
@@ -125,17 +174,17 @@ local function build()
         GameTooltip:Show()
     end)
     iconButton:SetScript("OnLeave", GameTooltip_Hide)
-    frame.name = UI:Text(frame, "GameFontNormal")
+    frame.name = UI:Text(body, "GameFontNormal")
     frame.name:SetPoint("TOPLEFT", iconButton, "TOPRIGHT", 8, -1)
     frame.name:SetPoint("RIGHT", -14, 0)
     frame.name:SetWordWrap(false)
-    frame.sub = UI:Text(frame, "GameFontHighlightSmall")
+    frame.sub = UI:Text(body, "GameFontHighlightSmall")
     frame.sub:SetPoint("TOPLEFT", frame.name, "BOTTOMLEFT", 0, -4)
     frame.sub:SetPoint("RIGHT", -14, 0)
     frame.sub:SetWordWrap(false)
 
     -- The answer buttons, and the line that takes their place once answered.
-    frame.buttons = CreateFrame("Frame", nil, frame)
+    frame.buttons = CreateFrame("Frame", nil, body)
     frame.buttons:SetHeight(24)
     frame.buttons:SetPoint("TOPLEFT", iconButton, "BOTTOMLEFT", 0, -10)
     frame.buttons:SetPoint("RIGHT", -14, 0)
@@ -159,15 +208,15 @@ local function build()
     frame.bidBox:SetScript("OnEnterPressed", bid)
     frame.bidButton = UI:Button(frame.buttons, "Bid", bw, bid)
     frame.bidButton:SetPoint("LEFT", ms, "RIGHT", 6, 0)
-    frame.status = UI:Text(frame, "GameFontNormal")
+    frame.status = UI:Text(body, "GameFontNormal")
     frame.status:SetPoint("LEFT", frame.buttons, "LEFT", 2, 0)
     frame.status:SetPoint("RIGHT", frame.buttons, "RIGHT")
 
-    frame.count = UI:Text(frame, "GameFontDisableSmall")
+    frame.count = UI:Text(body, "GameFontDisableSmall")
     frame.count:SetPoint("TOPLEFT", frame.buttons, "BOTTOMLEFT", 2, -8)
     frame.count:SetPoint("RIGHT", -14, 0)
 
-    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", frame.count, "BOTTOMLEFT", -2, -4)
     scroll:SetPoint("RIGHT", -32, 0)
     scroll:SetHeight(VISIBLE_ROWS * ROW_HEIGHT)
@@ -179,13 +228,13 @@ local function build()
     frame.none = UI:Text(frame.list, "GameFontDisable", "No rolls yet")
     frame.none:SetPoint("TOPLEFT", 4, -2)
 
-    frame.passed = UI:Text(frame, "GameFontDisableSmall")
+    frame.passed = UI:Text(body, "GameFontDisableSmall")
     frame.passed:SetPoint("TOPLEFT", scroll, "BOTTOMLEFT", 2, -4)
     frame.passed:SetPoint("RIGHT", -14, 0)
     frame.passed:SetWordWrap(false)
 
     -- The timer bar runs down to the end of the roll.
-    frame.timer = CreateFrame("StatusBar", nil, frame)
+    frame.timer = CreateFrame("StatusBar", nil, body)
     frame.timer:SetHeight(8)
     frame.timer:SetPoint("TOPLEFT", frame.passed, "BOTTOMLEFT", -2, -6)
     frame.timer:SetPoint("RIGHT", -14, 0)
@@ -195,15 +244,15 @@ local function build()
     local timerBg = frame.timer:CreateTexture(nil, "BACKGROUND")
     timerBg:SetAllPoints()
     timerBg:SetColorTexture(0, 0, 0, 0.5)
-    frame.hint = UI:Text(frame, "GameFontDisableSmall", "/roll 100 main spec, /roll 99 off spec")
+    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 main spec, /roll 99 off spec")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
     -- The loot master's own row of buttons.
-    frame.lm = CreateFrame("Frame", nil, frame)
+    frame.lm = CreateFrame("Frame", nil, body)
     frame.lm:SetHeight(22)
     frame.lm:SetPoint("TOPLEFT", frame.hint, "BOTTOMLEFT", -2, -8)
     frame.lm:SetPoint("RIGHT", -14, 0)
-    local lw = (WIDTH - 28 - 18) / 4
+    local lw = 60
     local award = UI:Button(frame.lm, "Award", lw, function() Roll():Award() end)
     award:SetPoint("LEFT")
     frame.awardButton = award
@@ -211,7 +260,7 @@ local function build()
     de:SetPoint("LEFT", award, "RIGHT", 6, 0)
     local bank = UI:Button(frame.lm, "Bank", lw, function() Roll():Settle("bank") end)
     bank:SetPoint("LEFT", de, "RIGHT", 6, 0)
-    local cancel = UI:Button(frame.lm, "Cancel", lw, function() Roll():Cancel() end)
+    local cancel = UI:Button(frame.lm, "Cancel roll", lw, function() Roll():Cancel() end)
     cancel:SetPoint("LEFT", bank, "RIGHT", 6, 0)
     frame.lmButtons = { award, de, bank }
 
@@ -225,6 +274,7 @@ local function build()
         self.timer:SetValue(s.duration > 0 and left / s.duration or 0)
         self.timer:SetShown(not s.award)
     end)
+    UI:ApplyFonts(frame)
     frame:Hide()
 end
 
@@ -254,8 +304,7 @@ refresh = function()
         return
     end
     if not frame then build() end
-    if frame.closedFor == s.id then return end
-    frame.closedFor = nil
+    if frame.foldedFor and frame.foldedFor ~= s.id then frame.foldedFor = nil end
 
     local name, _, quality, _, _, _, _, _, _, icon = GetItemInfo(s.link)
     frame.icon:SetTexture(icon or (GetItemIcon and GetItemIcon(s.item)) or QUESTION)
@@ -292,6 +341,8 @@ refresh = function()
     -- A reserved item is rolled by its reservers only: they get Reserve roll and Pass, everyone else just watches.
     local reserved = s.rule == "sr" and next(s.res or {}) ~= nil
     local reserver = reserved and s.res[me()]
+    local watching = reserved and not reserver and not s.award
+    if watching then frame.status:SetText("Reserved by " .. reserverNames(s)) end
     for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp and (not reserved or reserver)) end
     frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "Main spec")
     frame.rollButtons[2]:SetShown(not dkp and not reserved)
@@ -301,7 +352,7 @@ refresh = function()
     if dkp and mine and not s.award then
         frame.status:SetText("Bid " .. mine.bid .. ", Rank " .. myRank .. " of " .. #ranked)
     end
-    local answered = s.award or passedMe or (mine and not dkp)
+    local answered = s.award or passedMe or (mine and not dkp) or watching
     frame.buttons:SetShown(not answered)
     frame.status:SetShown(answered and true or false)
 
@@ -339,14 +390,20 @@ refresh = function()
     -- Rolls outside the two ranges and second rolls are shown to the loot master only.
     if runs and #s.ignored > 0 then
         local last = s.ignored[#s.ignored]
-        frame.hint:SetText("|cffff8040Ignored, " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" .. last.low ..
-            "-" .. last.high .. ")|r")
+        frame.hint:SetText(UI.Hex("warn") .. "Ignored, " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" ..
+            last.low .. "-" .. last.high .. ")|r")
     else
-        frame.hint:SetText("/roll 100 main spec, /roll 99 off spec")
+        frame.hint:SetText(hintText(s, reserved))
     end
-    frame:SetHeight(runs and 330 or 300)
+    -- Folded, only the title bar shows, naming the item so the roll is not lost from sight.
+    local folded = frame.foldedFor == s.id
+    frame.body:SetShown(not folded)
+    if type(frame.CloseButton) == "table" then frame.CloseButton:SetShown(not folded) end
+    frame.title:SetText(folded and ("Loot roll, " .. (name or "item")) or "Loot roll")
+    frame:SetHeight(folded and FOLDED_HEIGHT or (runs and 330 or 300))
     frame:Show()
 end
 
 local owner = {}
 ns.RegisterCallback(owner, "ROLL_CHANGED", function() refresh() end)
+ns.RegisterCallback(owner, "LOOK_CHANGED", function() if frame then UI:ApplyFonts(frame) end end)
