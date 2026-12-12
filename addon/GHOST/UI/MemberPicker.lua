@@ -43,6 +43,11 @@ function UI:PickMembers(o)
     local scroll = UI:Scroll(dlg.body, WIDTH - 54)
     scroll:SetPoint("TOPLEFT", 0, -48)
     scroll:SetPoint("BOTTOMRIGHT", -24, 18)
+    -- Where the list can stand its bar inside itself, the rows' bands run on under the bar (STYLE.md L22).
+    if UI.UnderBar then
+        scroll:SetPoint("BOTTOMRIGHT", 0, 18)
+        UI.UnderBar(scroll, 24, true)
+    end
     local note = UI:Text(dlg.body, "GameFontHighlightSmall", "")
     note:SetPoint("BOTTOMLEFT", 4, 2)
     note:SetPoint("RIGHT", -4, 0)
@@ -66,9 +71,9 @@ function UI:PickMembers(o)
         r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
         r:SetPoint("RIGHT")
         if i % 2 == 0 then
-            local stripe = r:CreateTexture(nil, "BACKGROUND")
-            stripe:SetAllPoints()
-            stripe:SetColorTexture(1, 1, 1, 0.03)
+            r.stripe = r:CreateTexture(nil, "BACKGROUND")
+            r.stripe:SetAllPoints()
+            r.stripe:SetColorTexture(1, 1, 1, 0.03)
         end
         r.sel = r:CreateTexture(nil, "BORDER")
         r.sel:SetAllPoints()
@@ -76,6 +81,9 @@ function UI:PickMembers(o)
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.06)
+        if UI.RowFill then
+            for _, t in ipairs({ r.sel, hl, r.stripe }) do UI.RowFill(t) end
+        end
         -- A tick box in a multi picker, a round mark in a single one, so the row says how many it takes.
         r.box = r:CreateTexture(nil, "ARTWORK")
         r.box:SetSize(18, 18)
