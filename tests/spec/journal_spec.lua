@@ -113,7 +113,11 @@ describe("Journal", function()
         assert.is_nil(select(2, view:Picked()))
 
         -- A raid drop goes on the same wishlist as the Soft reserves tab's.
-        local want = button("Wishlist")
+        local want
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if rawget(f, "want") and rawget(f, "itemId") and f:IsShown() then want = f.want end
+        end
         want.scripts.OnClick(want, "LeftButton")
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
         assert.is_truthy(UI.Wished("Barrow Deeps", c.ns.char.wish["Barrow Deeps"][1]))

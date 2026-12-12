@@ -1,16 +1,14 @@
--- Reserves is the Loot page's Soft reserves tab: a drawer of Forever's raids on the left, the picked raid's loot by
--- boss in the middle, and the player's wishlist for that raid on the right. Reserves are the ledger's own "reserve"
--- entries, one set for every soft reserve night of that raid the player is on, so the Calendar, the raid's roll
--- window and the guild all see the same picks. The wishlist is the player's own ranked list of wanted items, kept
--- on the character. The tab glows while a soft reserve night the player is on still has no picks. Parker,
--- 2026-12-10.
+-- Reserves is the Raids page's Soft reserves tab: the player's own reserves and wishlist across every raid, raid by
+-- raid. Items are reserved and wishlisted from the Journal's rows; this tab is where they are reviewed, ranked and
+-- taken off. Reserves are the ledger's own "reserve" entries, one set for every soft reserve night of that raid the
+-- player is on, so the Calendar, the raid's roll window and the guild all see the same picks. The wishlist is the
+-- player's own ranked list of wanted items, kept on the character. The tab glows while a soft reserve night the
+-- player is on still has no picks. Parker, 2026-12-10; summary tab, 2026-12-12.
 
 local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
-local RAID_WIDTH = 170
-local WISH_WIDTH = 230
 local WISH_MAX = 15
 
 local function Ledger() return ns.Ledger end
@@ -68,7 +66,7 @@ function UI.NeedsReserves(raid)
 end
 
 -- The picks held for a raid: those of its first open night, since saving writes the same set to every night.
-local function heldFor(raid)
+function UI.HeldReserves(raid)
     local nights = UI.ReserveNights(raid)
     local allowed
     for _, ev in ipairs(nights) do
@@ -115,81 +113,39 @@ local function showTip(self)
     GameTooltip:Show()
 end
 
+-- ToggleReserve puts an item on the player's reserves for a raid or takes it off, on every open night of the raid.
+-- It returns false when the reserves are full or no night is open.
+function UI.ToggleReserve(raid, id)
+    local held, allowed, nights = UI.HeldReserves(raid)
+    if #nights == 0 then return false end
+    local ids, had = {}, false
+    for _, v in ipairs(held) do
+        if v == id then had = true else ids[#ids + 1] = v end
+    end
+    if not had then
+        if #held >= allowed then return false end
+        ids[#ids + 1] = id
+    end
+    return saveReserves(raid, ids)
+end
+
 function UI.BuildReserves(parent)
     local view = CreateFrame("Frame", nil, parent)
     view:SetAllPoints()
-    local picked = char().srRaid or (ns.RAIDS and ns.RAIDS[1] and ns.RAIDS[1].name)
-
-    -- The raid drawer.
-    local side = CreateFrame("Frame", nil, view)
-    side:SetPoint("TOPLEFT")
-    side:SetPoint("BOTTOMLEFT")
-    side:SetWidth(RAID_WIDTH)
-    local sideBg = side:CreateTexture(nil, "BACKGROUND")
-    sideBg:SetAllPoints()
-    UI.Shade(sideBg, "well")
-    local raidBar = UI:SectionBar(side, "Raids")
-    raidBar:SetPoint("TOPLEFT")
-    raidBar:SetPoint("TOPRIGHT", -16, 0)
-    local raidList = CreateFrame("Frame", nil, side)
-    raidList:SetPoint("TOPLEFT", raidBar, "BOTTOMLEFT", 0, -4)
-    raidList:SetPoint("BOTTOMRIGHT", -16, 0)
-    view.raidButtons = {}
-    for i, raid in ipairs(ns.RAIDS or {}) do
-        local b = CreateFrame("Button", nil, raidList)
-        b:SetHeight(38)
-        b:SetPoint("TOPLEFT", 0, -(i - 1) * 40)
-        b:SetPoint("RIGHT")
-        b.sel = b:CreateTexture(nil, "BACKGROUND")
-        b.sel:SetAllPoints()
-        UI.Shade(b.sel, "selected")
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        UI.Shade(hl, "hover")
-        b.name = UI:Text(b, "GameFontNormal", raid.name)
-        b.name:SetPoint("TOPLEFT", 8, -5)
-        b.sub = UI:Text(b, "GameFontDisableSmall")
-        b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
-        b.raid = raid.name
-        b:SetScript("OnClick", function()
-            picked = raid.name
-            char().srRaid = picked
-            view:Refresh()
-        end)
-        view.raidButtons[i] = b
-    end
-    UI:FoldColumn(side, { key = "loot.raids", label = "Raids", width = RAID_WIDTH, hide = { raidBar, raidList } })
-
-    -- The wishlist.
-    local wish = CreateFrame("Frame", nil, view)
-    wish:SetPoint("TOPRIGHT")
-    wish:SetPoint("BOTTOMRIGHT")
-    wish:SetWidth(WISH_WIDTH)
-    local wishBar = UI:SectionBar(wish, "Wishlist")
-    wishBar:SetPoint("TOPLEFT")
-    wishBar:SetPoint("TOPRIGHT")
-    local wishHelp = UI:Text(wish, "GameFontDisableSmall", "Most wanted first")
-    wishHelp:SetPoint("TOPLEFT", wishBar, "BOTTOMLEFT", 6, -6)
-    view.wishRows = {}
-
-    -- The raid's loot.
-    local main = CreateFrame("Frame", nil, view)
-    main:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, 0)
-    main:SetPoint("BOTTOMRIGHT", wish, "BOTTOMLEFT", -8, 0)
-    view.title = UI:Text(main, "GameFontNormalLarge")
+    view.title = UI:Text(view, "GameFontNormalLarge", "Reserves and wishlist")
     view.title:SetPoint("TOPLEFT", 4, -4)
-    view.count = UI:Text(main, "GameFontHighlight")
-    view.count:SetPoint("TOPRIGHT", -4, -6)
-    view.nights = UI:Text(main, "GameFontHighlightSmall")
-    view.nights:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -4)
-    view.nights:SetPoint("RIGHT", -4, 0)
-    view.nights:SetJustifyH("LEFT")
-    local scroll = UI:Scroll(main, 400)
+    view.sub = UI:Text(view, "GameFontHighlightSmall")
+    view.sub:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -4)
+    view.sub:SetPoint("RIGHT", -4, 0)
+    view.sub:SetJustifyH("LEFT")
+    local scroll = UI:Scroll(view, 400)
     scroll:SetPoint("TOPLEFT", 0, -46)
     scroll:SetPoint("BOTTOMRIGHT")
     UI.UnderBar(scroll, 22, true)
     view.scroll = scroll
     view.rows = {}
+    view.empty = UI:Text(view, "GameFontDisableLarge", "No reserves or wishlist yet")
+    view.empty:SetPoint("CENTER", scroll, "CENTER")
 
     local function row(i)
         local r = view.rows[i]
@@ -210,166 +166,112 @@ function UI.BuildReserves(parent)
         UI.Shade(hl, "hover")
         r.text = UI:Text(r, "GameFontHighlight")
         r.text:SetPoint("LEFT", 8, 0)
-        r.text:SetPoint("RIGHT", -170, 0)
+        r.text:SetPoint("RIGHT", -260, 0)
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
-        r.reserve = UI:FlatButton(r, "Reserve", 80)
-        r.reserve:SetHeight(18)
-        r.reserve:SetPoint("RIGHT", -4, 0)
-        r.want = UI:FlatButton(r, "Wishlist", 80)
-        r.want:SetHeight(18)
-        r.want:SetPoint("RIGHT", r.reserve, "LEFT", -4, 0)
+        r.right = UI:Text(r, "GameFontHighlightSmall")
+        r.right:SetPoint("RIGHT", -60, 0)
+        r.right:SetJustifyH("RIGHT")
+        r.up = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up", 16, "Higher")
+        r.up:SetPoint("RIGHT", -38, 0)
+        r.down = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up", 16, "Lower")
+        r.down:SetPoint("RIGHT", -22, 0)
+        r.remove = UI:IconButton(r, UI.ICON_NO, 14, "Take off")
+        r.remove:SetPoint("RIGHT", -4, 0)
         r:SetScript("OnEnter", showTip)
         r:SetScript("OnLeave", GameTooltip_Hide)
+        UI:ApplyFonts(r)
         view.rows[i] = r
         return r
     end
 
-    local function wishRow(i)
-        local r = view.wishRows[i]
-        if r then return r end
-        r = CreateFrame("Button", nil, wish)
-        r:SetHeight(20)
-        r:SetPoint("TOPLEFT", wishHelp, "BOTTOMLEFT", -6, -6 - (i - 1) * 20)
-        r:SetPoint("RIGHT")
-        r.stripe = r:CreateTexture(nil, "BACKGROUND")
-        r.stripe:SetAllPoints()
-        UI.Shade(r.stripe, "stripe")
-        r.stripe:SetShown(i % 2 == 1)
-        r.text = UI:Text(r, "GameFontHighlightSmall")
-        r.text:SetPoint("LEFT", 6, 0)
-        r.text:SetPoint("RIGHT", -52, 0)
-        r.text:SetJustifyH("LEFT")
-        r.text:SetWordWrap(false)
-        r.up = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up", 16, "Higher")
-        r.up:SetPoint("RIGHT", -34, 0)
-        r.down = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up", 16, "Lower")
-        r.down:SetPoint("RIGHT", -18, 0)
-        r.remove = UI:IconButton(r, UI.ICON_NO, 14, "Take off the wishlist")
-        r.remove:SetPoint("RIGHT", -2, 0)
-        r:SetScript("OnEnter", showTip)
-        r:SetScript("OnLeave", GameTooltip_Hide)
-        view.wishRows[i] = r
-        return r
-    end
-
-    local function wishList()
-        local w = char().wish
-        w[picked] = w[picked] or {}
-        return w[picked]
+    local function plain(r, text, right)
+        r.head:Hide()
+        r.itemId = nil
+        r.text:SetText(text)
+        r.right:SetText(right or "")
+        r.up:Hide()
+        r.down:Hide()
+        r.remove:Hide()
     end
 
     function view:Refresh()
-        if not picked then return end
-        for _, b in ipairs(self.raidButtons) do
-            b.sel:SetShown(b.raid == picked)
-            local nights = UI.ReserveNights(b.raid)
-            local needs = UI.NeedsReserves(b.raid)
-            b.sub:SetText(#nights == 0 and "No soft reserve nights"
-                or (needs and (UI.Bad() .. "Picks needed|r") or (UI.Good() .. "Reserves picked|r")))
-            UI.Glow(b, needs)
-        end
-
-        local held, allowed, nights = heldFor(picked)
-        local isHeld = {}
-        for _, id in ipairs(held) do isHeld[id] = true end
-        self.title:SetText(picked)
-        self.count:SetText(#nights > 0 and ("Reserves " .. #held .. " of " .. allowed) or "")
-        local lines = {}
-        for _, ev in ipairs(nights) do
-            local team = Ledger():State().teams[ev.team]
-            lines[#lines + 1] = team.name .. ", " .. dayText(ev)
-        end
-        local loose = #UI.ReserveNights("")
-        self.nights:SetText((#lines > 0 and ("For " .. table.concat(lines, "; ")) or
-            "No soft reserve night for this raid on the calendar; the wishlist still keeps")
-            .. (loose > 0 and ("|n" .. UI.Hex("dim") .. loose .. " soft reserve night" .. (loose == 1 and "" or "s")
-                .. " with no raid set, its leader sets the raid in Change night|r") or ""))
-
-        local wishes = wishList()
-        local wished = {}
-        for i, id in ipairs(wishes) do wished[id] = i end
-
-        local n = 0
-        for _, entry in ipairs(ns.RaidLoot and ns.RaidLoot(picked) or {}) do
-            n = n + 1
-            local h = row(n)
-            h.head:Show()
-            h.stripe:Hide()
-            h.text:SetText(UI.Hex("gold") .. entry[1] .. "|r")
-            h.itemId = nil
-            h.reserve:Hide()
-            h.want:Hide()
-            h:Show()
-            for k, it in ipairs(entry[2]) do
+        local n, any = 0, false
+        local wishes = char().wish
+        for _, raid in ipairs(ns.RAIDS or {}) do
+            local name = raid.name
+            local held, allowed, nights = UI.HeldReserves(name)
+            local list = wishes[name] or {}
+            if #nights > 0 or #list > 0 then
+                any = true
                 n = n + 1
-                local r = row(n)
-                r.head:Hide()
-                r.stripe:SetShown(k % 2 == 0)
-                r.itemId = it.id
-                local unsure = it.unconfirmed and (UI.Hex("dim") .. ", unconfirmed|r") or ""
-                r.text:SetText(itemText(it.id, it.name) .. unsure)
-                r.reserve:Show()
-                r.reserve:SetOn(isHeld[it.id] or false)
-                r.reserve:SetEnabled(#nights > 0 and (isHeld[it.id] or #held < allowed))
-                r.reserve:SetScript("OnClick", function()
-                    local ids = {}
-                    for _, id in ipairs(held) do
-                        if id ~= it.id then ids[#ids + 1] = id end
+                local h = row(n)
+                plain(h, UI.Hex("gold") .. name .. "|r", "")
+                h.head:Show()
+                h.stripe:Hide()
+                if #nights > 0 then
+                    local team = Ledger():State().teams[nights[1].team]
+                    h.right:SetText((UI.NeedsReserves(name) and (UI.Bad() .. "Picks needed|r, ") or "") ..
+                        (team and (team.name .. ", ") or "") .. dayText(nights[1]))
+                else
+                    h.right:SetText(UI.Hex("dim") .. "No soft reserve night|r")
+                end
+                h:Show()
+                if #nights > 0 then
+                    for k = 1, math.max(#held, 1) do
+                        n = n + 1
+                        local r = row(n)
+                        r.stripe:SetShown(k % 2 == 0)
+                        local id = held[k]
+                        if id then
+                            plain(r, itemText(id), "Reserve " .. k .. " of " .. allowed)
+                            r.itemId = id
+                            r.remove:Show()
+                            r.remove:SetScript("OnClick", function()
+                                UI.ToggleReserve(name, id)
+                                view:Refresh()
+                            end)
+                        else
+                            plain(r, UI.Hex("dim") .. "No reserves yet, Reserve on the Journal's drops|r",
+                                "0 of " .. allowed)
+                        end
+                        r:Show()
                     end
-                    if not isHeld[it.id] then ids[#ids + 1] = it.id end
-                    saveReserves(picked, ids)
-                    view:Refresh()
-                end)
-                r.want:Show()
-                r.want:SetOn(wished[it.id] ~= nil)
-                r.want:SetScript("OnClick", function()
-                    if wished[it.id] then
-                        table.remove(wishes, wished[it.id])
-                    elseif #wishes < WISH_MAX then
-                        wishes[#wishes + 1] = it.id
-                    end
-                    view:Refresh()
-                end)
-                r:Show()
+                end
+                for i, id in ipairs(list) do
+                    n = n + 1
+                    local r = row(n)
+                    r.stripe:SetShown(i % 2 == 0)
+                    plain(r, i .. ". " .. itemText(id), "Wishlist")
+                    r.itemId = id
+                    r.up:Show()
+                    r.down:Show()
+                    r.remove:Show()
+                    r.up:SetEnabled(i > 1)
+                    r.down:SetEnabled(i < #list)
+                    r.up:SetScript("OnClick", function()
+                        list[i], list[i - 1] = list[i - 1], list[i]
+                        view:Refresh()
+                    end)
+                    r.down:SetScript("OnClick", function()
+                        list[i], list[i + 1] = list[i + 1], list[i]
+                        view:Refresh()
+                    end)
+                    r.remove:SetScript("OnClick", function()
+                        table.remove(list, i)
+                        view:Refresh()
+                    end)
+                    r:Show()
+                end
             end
-        end
-        if n == 0 then
-            n = 1
-            local r = row(1)
-            r.head:Hide()
-            r.stripe:Hide()
-            r.itemId = nil
-            r.text:SetText(UI.Hex("dim") .. "No drops known for this raid yet|r")
-            r.reserve:Hide()
-            r.want:Hide()
-            r:Show()
         end
         for i = n + 1, #self.rows do self.rows[i]:Hide() end
         scroll:Fit(n * ROW_HEIGHT)
-
-        for i, id in ipairs(wishes) do
-            local r = wishRow(i)
-            r.itemId = id
-            r.text:SetText(i .. ". " .. itemText(id))
-            r.up:SetEnabled(i > 1)
-            r.down:SetEnabled(i < #wishes)
-            r.up:SetScript("OnClick", function()
-                wishes[i], wishes[i - 1] = wishes[i - 1], wishes[i]
-                view:Refresh()
-            end)
-            r.down:SetScript("OnClick", function()
-                wishes[i], wishes[i + 1] = wishes[i + 1], wishes[i]
-                view:Refresh()
-            end)
-            r.remove:SetScript("OnClick", function()
-                table.remove(wishes, i)
-                view:Refresh()
-            end)
-            r:Show()
-        end
-        for i = #wishes + 1, #self.wishRows do self.wishRows[i]:Hide() end
-        wishHelp:SetText(#wishes == 0 and "Wishlist an item from the raid's loot" or "Most wanted first")
+        self.empty:SetShown(not any)
+        local loose = #UI.ReserveNights("")
+        self.sub:SetText("Reserve and wishlist drops on the Journal, most wanted first" ..
+            (loose > 0 and (", " .. UI.Hex("warn") .. loose .. " soft reserve night" .. (loose == 1 and "" or "s")
+                .. " with no raid set|r") or ""))
     end
 
     return view

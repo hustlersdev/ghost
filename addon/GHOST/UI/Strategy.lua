@@ -130,7 +130,7 @@ local function multiBox(parent)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
-    box:SetFontObject("ChatFontNormal")
+    box:SetFontObject("GameFontHighlight")
     box:SetMaxLetters(MAX_LETTERS)
     box:SetWidth(100)
     box:SetScript("OnEscapePressed", box.ClearFocus)
@@ -174,7 +174,8 @@ function UI.NewStrategyPanel(parent, onResize)
     p.cancel:SetPoint("RIGHT", p.save, "LEFT", -6, 0)
     p.edit = UI:FlatButton(p, "Edit", 70)
     p.edit:SetPoint("BOTTOMRIGHT", 0, 2)
-    p.post = UI:FlatButton(p, "Post to raid chat", 130)
+    -- Posting sends the plan to raid chat, so it is a red action button; opening the Scratchpad only goes there.
+    p.post = UI:Button(p, "Post to raid chat", 130)
     p.draw = UI:FlatButton(p, "Open in Scratchpad", 140)
 
     -- The three columns share the width, re-laid as the window is sized.

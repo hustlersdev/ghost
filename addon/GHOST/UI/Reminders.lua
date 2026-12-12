@@ -25,7 +25,7 @@ function UI.NextRaid()
     return nil
 end
 
--- RaidText names a night with its team, day and start: "<raid> · Raiders · Fri Dec 12 · 8:00 PM".
+-- RaidText names a night with its team, day and start: "<raid>, Raiders, Fri Dec 12, 8:00 PM".
 function UI.RaidText(ev)
     local Ledger = ns.Ledger
     local team = Ledger:State().teams[ev.team]
@@ -75,7 +75,7 @@ function UI:CheckMasterLoot()
             local g = lm and Roll:Group()[lm]
             if g and not g.ml then
                 lastLootNag = now
-                ns:Print("Master loot not set, loot master " .. UI.MemberName(lm) .. ", night panel, Set master loot")
+                ns:Print("Master loot is off. Set " .. UI.MemberName(lm) .. " as loot master from the night panel.")
             end
             return
         end
