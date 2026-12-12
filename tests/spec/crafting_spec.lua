@@ -236,6 +236,37 @@ describe("Crafting on Forever", function()
         assert.are.equal("Material", cells[103].slot:GetText())
         assert.are.equal("Explosive", cells[104].slot:GetText())
         assert.are.equal("Wrist", cells[-5].slot:GetText())
+        -- The rows by place, top first.
+        local function order()
+            local out = {}
+            for _, f in ipairs(c.frames) do
+                if f.entry and f.request and f:IsVisible() then out[#out + 1] = f.entry.id end
+            end
+            return out
+        end
+        local function click(column)
+            for _, f in ipairs(c.frames) do
+                if f.key == column and f.arrow and f.order and f:IsVisible() then
+                    f:RunScript("OnClick")
+                    return f
+                end
+            end
+        end
+        assert.are.same({ 103, -5, 102, 104, 101 }, order())
+        local header = click("slot")
+        assert.are.same({ 101, 102, 104, 103, -5 }, order())
+        assert.is_true(header.arrow:IsShown())
+        click("slot")
+        assert.are.same({ -5, 103, 104, 102, 101 }, order())
+        click("prof")
+        assert.are.same({ -5, 103, 104, 102, 101 }, order())
+        click("slot")
+        assert.is_false(header.arrow:IsShown())
+        click("prof")
+        click("prof")
+        click("item")
+        click("item")
+        assert.are.same({ 101, 104, 102, -5, 103 }, order())
         local key = c.ns:PlayerKey()
         local r, g, b = c.ns.UI.ClassColor(key)
         assert.is_false(r == 1 and g == 1 and b == 1)
