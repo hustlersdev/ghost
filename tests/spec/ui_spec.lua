@@ -528,6 +528,21 @@ describe("UI", function()
         team = L:State().teams.t1
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
+
+        -- The lead passes to any member, picked in the same picker; one who is no team officer is made one first.
+        world:Advance(1)
+        settings = find("Team settings")
+        settings.scripts.OnClick(settings, "LeftButton")
+        mark = #gm.frames
+        local pass = find("Pick a member")
+        pass.scripts.OnClick(pass, "LeftButton")
+        assert.is_nil(rowOf("Cat"))
+        rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
+        local passLead = find("Pass lead", mark + 1)
+        passLead.scripts.OnClick(passLead, "LeftButton")
+        team = L:State().teams.t1
+        assert.are.equal("Dan-Realm", team.leader)
+        assert.is_true(team.officers["Gm-Realm"])
         assert.are.same({}, gm.errors)
     end)
 
