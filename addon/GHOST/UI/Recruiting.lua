@@ -447,7 +447,7 @@ local function invite(r)
     elseif C_GuildInfo and C_GuildInfo.Invite then
         C_GuildInfo.Invite(name)
     end
-    Ledger():Add("rec", { id = r.id, op = "invite" })
+    UI.Write("rec", { id = r.id, op = "invite" })
 end
 
 function UI.WaitingRecommendations()
@@ -659,7 +659,7 @@ function UI.BuildTrials(parent, newTable)
                 { "Decline", function() reasonDialog(key, t, "decline") end },
                 { "Extend", function() reasonDialog(key, t, "extend") end },
                 { "Approve", function()
-                    Ledger():Add("trial", { m = key, op = "approve" })
+                    UI.Write("trial", { m = key, op = "approve" })
                     ns:Print("Promote " .. UI.MemberName(key) .. " to Raider in the guild window")
                 end },
             }

@@ -693,7 +693,7 @@ local function settingsDialog(team)
         local rule = ruleValue == "msos1" and "msos" or ruleValue
         local plus = ruleValue == "guild" and "guild" or (ruleValue == "msos1" and "on" or "off")
         if (own.rule or "guild") ~= rule or (own.plusOne or "guild") ~= plus then
-            Ledger:Add("loot.rule", { team = team.id, rule = rule, plusOne = plus })
+            UI.Write("loot.rule", { team = team.id, rule = rule, plusOne = plus })
         end
         if not changed or add("team.set", data) then
             UI:CloseDialog()

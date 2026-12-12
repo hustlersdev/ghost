@@ -227,7 +227,7 @@ local function rolePicker(owner, m)
     local items = { { "Main role", nil, title = true } }
     for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or UI.ALL_ROLES) do
         items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
-            ns.Ledger:Add("role.set", { m = m.key, main = role })
+            UI.Write("role.set", { m = m.key, main = role })
         end, checked = roles.main == role }
     end
     UI:Menu(owner, items)
@@ -858,7 +858,7 @@ local function officerItems(m)
     local trial = ns.Ledger:State().trials[m.key]
     if not trial or trial.st == "approved" or trial.st == "kept" then
         items[#items + 1] = { "Start trial", function()
-            ns.Ledger:Add("trial", { m = m.key, op = "start" })
+            UI.Write("trial", { m = m.key, op = "start" })
         end }
     end
     return items

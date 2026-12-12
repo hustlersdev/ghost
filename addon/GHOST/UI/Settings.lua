@@ -393,7 +393,7 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
         line:SetPoint("RIGHT", -34, 0)
         line:SetWordWrap(false)
         local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove", function()
-            Ledger:Add("away.remove", { id = a.id })
+            UI.Write("away.remove", { id = a.id })
             built.profile = nil
             UI:ShowSettings("profile")
         end)
@@ -545,12 +545,12 @@ end, make = function(parent)
             end)
             name:SetScript("OnEditFocusLost", save)
             local who = UI:Dropdown(holder, 120, officerChoices, function(v)
-                Ledger:Add("orole", { id = r.id, op = "set", m = v })
+                UI.Write("orole", { id = r.id, op = "set", m = v })
             end)
             who:SetPoint("LEFT", name, "RIGHT", 8, 0)
             who:SetValue(r.holder)
             local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove role", function()
-                Ledger:Add("orole", { id = r.id, op = "del" })
+                UI.Write("orole", { id = r.id, op = "del" })
             end)
             remove:SetPoint("LEFT", who, "RIGHT", 6, 0)
             y = y + 26
@@ -569,7 +569,7 @@ end, make = function(parent)
     end
     if gm then
         local add = UI:Button(holder, "+ Role", 70, function()
-            Ledger:Add("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
+            UI.Write("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
         end)
         add:SetPoint("TOPLEFT", 10, -y - 2)
         y = y + 28
@@ -672,7 +672,7 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
             if v:match("^discord") then v = "https://" .. v end
             if v == current() then return end
             if v == "" then
-                ns.Ledger:Add("invite.set", { url = "none" })
+                UI.Write("invite.set", { url = "none" })
             elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add("invite.set", { url = v })) then
                 self:SetText(current())
             end

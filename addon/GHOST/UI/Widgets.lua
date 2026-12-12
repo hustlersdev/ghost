@@ -368,6 +368,14 @@ function UI.FindMember(text)
     return nil
 end
 
+-- Write makes a change to the guild's record for a click that has no dialog to report into, and says so in chat
+-- when the record refuses it, so the click never just does nothing.
+function UI.Write(kind, data)
+    if ns.Ledger:Add(kind, data) then return true end
+    ns:Print("Not allowed")
+    return false
+end
+
 -- Settled wraps a refresh so that a burst of calls, such as one for every frame of a window being dragged to a new
 -- size, runs it once a moment later instead of each time.
 function UI.Settled(fn, wait)
