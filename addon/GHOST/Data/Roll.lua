@@ -275,7 +275,7 @@ function Roll:StartTest(link)
     local id = "test" .. tostring(GetTime and GetTime() or 0)
     self:_begin({ id = id, link = link, rule = "msos", dur = Roll.DURATION }, ns:PlayerKey())
     self.session.test = true
-    ns:Print("Test roll, only you see it. Nothing is sent or recorded.")
+    ns:Print("Test roll, on this copy only. Nothing is sent or recorded.")
     if C_Timer then
         for i, t in ipairs(Roll.TEST_RAIDERS) do
             C_Timer.After(i * 2, function()
