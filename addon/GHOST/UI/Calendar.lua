@@ -588,7 +588,14 @@ local function queueDialog()
             local item = c.item
             UI:Confirm("Remove absence", "Remove " .. UI.MemberName(item.key) .. "'s " ..
                 ANSWER_TEXT[item.answer.ans] .. "?|nThey count as Going again.", "Remove", function()
-                add("answer", { ev = sourceOf(item.answer, item.key) or item.ev.id, m = item.key, ans = "clear" })
+                if item.answer.away then
+                    -- An absence that follows from time off has no answer to take back, so the night is set to
+                    -- Going for the member and the time off stays for its other nights.
+                    add("answer", { ev = item.ev.id, m = item.key, ans = "going" })
+                else
+                    add("answer", { ev = sourceOf(item.answer, item.key) or item.ev.id, m = item.key,
+                        ans = "clear" })
+                end
                 queueDialog()
             end)
         end)
