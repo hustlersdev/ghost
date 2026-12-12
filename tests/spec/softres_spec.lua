@@ -121,7 +121,19 @@ describe("SoftRes", function()
         for _, boss in ipairs(hyjal) do
             for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
         end
-        assert.are.same({ 272403 }, unsure)
+        table.sort(unsure)
+        assert.are.same({ 272403, 278308, 278314, 278316, 278395, 278411, 278441, 278455, 278461, 278488, 278498,
+            278502, 278506, 279490 }, unsure)
+        -- No drop is listed twice for one raid, so an item moved to its boss leaves the trash list.
+        for raid, bosses in pairs(ns.RAID_LOOT) do
+            local seen = {}
+            for boss, items in pairs(bosses) do
+                for _, it in ipairs(items) do
+                    assert.is_nil(seen[it[1]], raid .. ": " .. it[2] .. " under " .. boss)
+                    seen[it[1]] = boss
+                end
+            end
+        end
         assert.are.equal("Sash of the Broodmother", ns.RaidItemName(278548))
         assert.is_true(ns.Ledger:Add("loot.add", { id = "x1", item = 299999, to = "Gm-Realm",
             boss = "Onyxia", zone = "Onyxia's Lair", how = "won" }))
