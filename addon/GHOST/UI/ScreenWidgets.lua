@@ -191,7 +191,7 @@ local function fill(def)
             r:SetScript("OnClick", function(self) if self.data then rollMenu(self) end end)
             r:SetScript("OnEnter", function(self)
                 if self.data and self.data.item and self.data.item.link then
-                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    ns.TipOwner(self)
                     GameTooltip:SetHyperlink(self.data.item.link)
                     GameTooltip:Show()
                 end

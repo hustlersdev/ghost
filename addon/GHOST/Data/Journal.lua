@@ -66,24 +66,30 @@ function Journal.Current()
     return inst and inst.name or nil
 end
 
--- Search finds every drop whose item, boss or instance (or the instance's short name) matches the query, grouped
--- as { instance, boss, items }. itemName names an item from its id when the list has no name for it.
-function Journal.Search(query, itemName)
-    local q = plain(query)
+-- Search finds every drop that matches every word of the query in its item's name or type (slot, armour or weapon
+-- type, "Plate", "Legs", "Two-Hand"), its boss, or its instance and that instance's short names, grouped as
+-- { instance, boss, items }. itemWords gives an item's name and types from its id; the list's own name is used too.
+function Journal.Search(query, itemWords)
+    local words = {}
+    for w in plain(query):gmatch("%S+") do words[#words + 1] = w end
     local out = {}
-    if q == "" then return out end
+    if #words == 0 then return out end
     for _, inst in ipairs(Journal.Instances()) do
-        local whole = plain(inst.name):find(q, 1, true) ~= nil
-        for _, alias in ipairs(Journal.ALIASES[inst.name] or {}) do
-            if alias == q then whole = true end
-        end
+        local place = plain(inst.name .. " " .. table.concat(Journal.ALIASES[inst.name] or {}, " "))
         for _, group in ipairs(Journal.Drops(inst.name)) do
             local boss, items = group[1], group[2]
-            local all = whole or plain(boss):find(q, 1, true) ~= nil
             local hits = {}
             for _, it in ipairs(items) do
-                local n = it.name or (itemName and itemName(it.id)) or ""
-                if all or plain(n):find(q, 1, true) then hits[#hits + 1] = it end
+                local hay = place .. " " .. plain(boss) .. " " .. plain(it.name or "") .. " " ..
+                    plain(itemWords and itemWords(it.id) or "")
+                local all = true
+                for _, w in ipairs(words) do
+                    if not hay:find(w, 1, true) then
+                        all = false
+                        break
+                    end
+                end
+                if all then hits[#hits + 1] = it end
             end
             if #hits > 0 then out[#out + 1] = { instance = inst.name, boss = boss, items = hits } end
         end

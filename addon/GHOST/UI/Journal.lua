@@ -32,13 +32,16 @@ local function itemParts(it)
     return text, icon or QUESTION, slot, subType or ""
 end
 
-local function itemName(id)
-    return (ns.GetItemInfo(id))
+-- ItemWords is what the search matches an item by: its name, class, armour or weapon type and slot.
+function UI.ItemWords(id)
+    local name, _, _, _, _, class, subType, _, equipLoc = ns.GetItemInfo(id)
+    local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
+    return table.concat({ name or "", class or "", subType or "", slot }, " ")
 end
 
 local function showTip(self)
     if not self.itemId then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    ns.TipOwner(self)
     GameTooltip:SetHyperlink("item:" .. self.itemId)
     GameTooltip:Show()
 end
@@ -320,7 +323,7 @@ function UI.BuildJournal(parent)
         local groups, n, total = {}, 0, 0
         local searching = self.query ~= ""
         if searching then
-            groups = J().Search(self.query, itemName)
+            groups = J().Search(self.query, UI.ItemWords)
         elseif picked then
             for _, g in ipairs(J().Drops(picked)) do groups[#groups + 1] = { boss = g[1], items = g[2] } end
         end

@@ -126,9 +126,13 @@ local function matches(item)
     local name = itemInfo(item.item)
     local rollers = {}
     for _, r in ipairs(Ledger()._rollsOf(item.rolls)) do rollers[#rollers + 1] = UI.MemberName(r.key) end
-    local hay = (name .. " " .. UI.MemberName(item.to) .. " " .. (item.boss or "") .. " " .. (item.zone or "") ..
-        " " .. table.concat(rollers, " ")):lower()
-    return hay:find(query, 1, true) ~= nil
+    local hay = table.concat({ name, UI.ItemWords(item.item), UI.MemberName(item.to), item.boss or "",
+        item.zone or "", table.concat(rollers, " ") }, " "):lower()
+    -- Every word has to be there, so "plate legs" finds legs that are plate.
+    for word in query:gmatch("%S+") do
+        if not hay:find(word, 1, true) then return false end
+    end
+    return true
 end
 
 -- The filter is a view choice, so it is a dropdown as the design has it, not a red action button.
@@ -169,7 +173,7 @@ local function setupRow(row)
     row.icon:SetPoint("LEFT", row, "LEFT", COLUMNS[2].left + 2, 0)
     row:SetScript("OnEnter", function(self)
         if not self.item then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:SetHyperlink("item:" .. self.item.item)
         GameTooltip:Show()
     end)
@@ -653,7 +657,7 @@ end
 
 local function build(container, toolbar)
     page = container
-    page.searchBox = UI:CreateSearchBox(page, "Search items, bosses and players", function(text)
+    page.searchBox = UI:CreateSearchBox(page, "Search items, types, bosses", function(text)
         query = text
         refresh()
     end)

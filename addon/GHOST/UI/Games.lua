@@ -668,7 +668,7 @@ local function build(container)
     UI.FitButton(pop)
     pop:SetPoint("RIGHT", dice, "LEFT", -8, 0)
     pop:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        ns.TipOwner(self)
         GameTooltip:SetText("Pop out", 1, 1, 1)
         GameTooltip:AddLine("Deathroll in a small window of its own, also /dr or a key binding", 0.85, 0.85, 0.85,
             true)

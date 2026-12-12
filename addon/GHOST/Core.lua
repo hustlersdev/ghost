@@ -17,6 +17,12 @@ ns.protocol = 1
 local C_Item = _G.C_Item or {}
 ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
 ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
+
+-- TipOwner opens GameTooltip for a frame at the mouse, just right of the cursor, which is where every GHOST tooltip
+-- appears (rule 78, guardrails tooltips). Parker, 2026-12-12.
+function ns.TipOwner(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_CURSOR_RIGHT", 16, 0)
+end
 ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
 ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
 

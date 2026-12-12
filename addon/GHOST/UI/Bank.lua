@@ -167,7 +167,7 @@ local function row(i)
     r.request:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnEnter", function(self)
         if not self.itemId then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:SetHyperlink("item:" .. self.itemId)
         GameTooltip:Show()
     end)

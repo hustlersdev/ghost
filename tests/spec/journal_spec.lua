@@ -43,6 +43,26 @@ describe("Journal", function()
         assert.are.same({}, J.Search("no such thing"))
     end)
 
+    it("finds drops by slot and armour or weapon type, every word of the search matching", function()
+        local c = client()
+        c.env.INVTYPE_LEGS = "Legs"
+        c.ns.GetItemInfo = function(id)
+            if id == 278932 then
+                return "Undertow Legplates", nil, 4, 60, 60, "Armor", "Plate", 1, "INVTYPE_LEGS", 1
+            end
+        end
+        local J, words = c.ns.Journal, c.ns.UI.ItemWords
+        local function found(query)
+            for _, h in ipairs(J.Search(query, words)) do
+                for _, it in ipairs(h.items) do if it.id == 278932 then return h.boss end end
+            end
+        end
+        assert.are.equal("Well of Sorrow", found("plate legs"))
+        assert.are.equal("Well of Sorrow", found("barrow armor legs"))
+        assert.is_nil(found("plate sword"))
+        assert.is_nil(found("hyjal plate legs"))
+    end)
+
     it("knows the instance the player is in, by its name with any apostrophe", function()
         local c = client()
         inside(c, nil)

@@ -120,7 +120,7 @@ local function build()
     iconButton:SetScript("OnEnter", function(self)
         local s = Roll().session
         if not s or not s.link then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        ns.TipOwner(self)
         GameTooltip:SetHyperlink(s.link)
         GameTooltip:Show()
     end)

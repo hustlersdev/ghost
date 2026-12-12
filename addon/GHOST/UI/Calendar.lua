@@ -781,7 +781,7 @@ local function fillEvent(ev)
             b.tip = (mine == ans and own) and ("Take back " .. ANSWER_TEXT[ans]) or nil
             b:SetScript("OnEnter", function(self)
                 if not self.tip then return end
-                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                ns.TipOwner(self)
                 GameTooltip:SetText(self.tip)
                 GameTooltip:Show()
             end)
@@ -1116,7 +1116,7 @@ local function cellLine(cell, i)
     line:SetScript("OnEnter", function(self)
         cell.hover:Hide()
         if not self.ev then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:AddLine(eventTitle(self.ev))
         GameTooltip:AddLine(dayTitle(math.floor(self.ev.at / Ledger.DAY)) .. ", " .. clockOf(self.ev.at), 1, 1, 1)
         -- The player's own answer, in the colour of the event's dot.

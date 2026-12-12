@@ -210,6 +210,20 @@ class ScrollBars(unittest.TestCase):
                                       'UI.ListBar(box, bar, 20)\n'))
 
 
+class Tooltips(unittest.TestCase):
+    def lua(self, code, path="addon/GHOST/UI/Thing.lua"):
+        return g.check_tooltips(repo({path: code}))
+
+    def test_an_anchor_of_its_own_fails(self):
+        self.assertTrue(self.lua('GameTooltip:SetOwner(self, "ANCHOR_RIGHT")\n'))
+        self.assertTrue(self.lua('tip:SetOwner(row, "ANCHOR_CURSOR")\n'))
+
+    def test_tipowner_and_core_pass(self):
+        self.assertEqual([], self.lua('ns.TipOwner(self)\nlocal s = "SetOwner(x)"\n'))
+        self.assertEqual([], self.lua('GameTooltip:SetOwner(owner, "ANCHOR_CURSOR_RIGHT", 16, 0)\n',
+                                      "addon/GHOST/Core.lua"))
+
+
 class Raids(unittest.TestCase):
     def lua(self, code):
         return g.check_raids(repo({"addon/GHOST/UI/Thing.lua": code}))

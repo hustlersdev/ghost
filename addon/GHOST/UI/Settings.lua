@@ -735,7 +735,7 @@ local function accessTable(parent, rows, get, set, footText)
                 cb:Disable()
             end
             cb:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                ns.TipOwner(self)
                 GameTooltip:AddLine(r[2] .. ", " .. c[2], 1, 1, 1)
                 GameTooltip:AddLine(r.fixed or (c[3] .. (gm and "" or ", Guild Master edits")), nil, nil, nil, true)
                 GameTooltip:Show()
