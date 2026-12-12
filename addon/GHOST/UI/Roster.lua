@@ -182,10 +182,27 @@ local sorts = {}
 
 -- Members online always come before those offline, whatever the sort. Within each, the columns picked lead, and
 -- rank from the top and then name settle the rest, which is the order the roster opens in.
+-- A sort compares each member many times, so what a column reads for a member is worked out once per sort: the
+-- lowercased name, the attendance, the points.
+local sortValues = {}
+local function sortValue(key, m)
+    local byMember = sortValues[key]
+    if not byMember then
+        byMember = {}
+        sortValues[key] = byMember
+    end
+    local v = byMember[m]
+    if v == nil then
+        v = SORT_VALUE[key](m)
+        byMember[m] = v
+    end
+    return v
+end
+
 local function compare(a, b)
     if a.online ~= b.online then return a.online end
     for _, s in ipairs(sorts) do
-        local va, vb = SORT_VALUE[s.key](a), SORT_VALUE[s.key](b)
+        local va, vb = sortValue(s.key, a), sortValue(s.key, b)
         if va ~= vb then
             if s.dir > 0 then return va < vb end
             return va > vb
@@ -193,7 +210,7 @@ local function compare(a, b)
     end
     local ra, rb = a.rankIndex or 99, b.rankIndex or 99
     if ra ~= rb then return ra < rb end
-    local na, nb = SORT_VALUE.name(a), SORT_VALUE.name(b)
+    local na, nb = sortValue("name", a), sortValue("name", b)
     if na ~= nb then return na < nb end
     return (a.key or "") < (b.key or "")
 end
@@ -1172,7 +1189,9 @@ refresh = function()
             list[#list + 1] = m
         end
     end
+    sortValues = {}
     table.sort(list, compare)
+    sortValues = {}
     for i, m in ipairs(list) do m.rowIndex = i end
 
     scrollBox.ghostCount = #list
