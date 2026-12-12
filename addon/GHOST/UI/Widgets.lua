@@ -986,7 +986,7 @@ function UI.AutoBar(scroll)
 end
 
 -- UnderBar stands a scroll frame's bar inside the frame, room wide at its right edge, so the rows' bands can run on
--- under the bar (STYLE.md L21, UI.RowFill). The caller anchors the frame to the list's own right edge and the content
+-- under the bar (STYLE.md L22, UI.RowFill). The caller anchors the frame to the list's own right edge and the content
 -- stays clear of the bar: only while it shows, or always when fixed is set, for lists whose header keeps the room.
 function UI.UnderBar(scroll, room, fixed)
     scroll.underBar, scroll.underBarFixed = room, fixed
