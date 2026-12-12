@@ -23,7 +23,7 @@ local STATUS_COLOR = { open = { 1, 0.82, 0 }, claimed = { 0.4, 0.75, 1 }, crafte
 
 -- Recipe columns keep fixed widths, so narrowing the list never shifts them.
 local COLUMNS = {
-    { key = "item", label = "Item", left = 6, width = 236 },
+    { key = "item", label = "Item", left = 6, width = 236, pad = 20 },
     { key = "slot", label = "Slot or type", left = 246, width = 96 },
     { key = "prof", label = "Profession", left = 346, width = 104 },
     { key = "crafters", label = "Crafters", left = 454 },
@@ -657,8 +657,119 @@ local function fillProfessions(index)
     profBar.seg:SetSelected(profFilter or "")
 end
 
+-- Each column sorts by what it shows, and crafters by the name listed first. A thing with no slot or type yet goes
+-- last.
+local SORT_VALUE = {
+    item = function(entry) return entry.name:lower() end,
+    slot = function(entry)
+        local slot = slotOf(entry.id)
+        return slot ~= "" and slot:lower() or "~"
+    end,
+    prof = function(entry) return entry.prof:lower() end,
+    crafters = function(entry)
+        local first = sortedCrafters(entry.crafters)[1]
+        return first and UI.MemberName(first):lower() or "~"
+    end,
+}
+local sorts, headers = {}, {}
+
+-- Sorts stack as they do on the Roster: a click sorts up, a second down and a third takes the column out, and the
+-- column clicked last leads. The item's name settles what is left.
+local function cycleSort(key)
+    for i, s in ipairs(sorts) do
+        if s.key == key then
+            table.remove(sorts, i)
+            if s.dir > 0 then
+                s.dir = -1
+                table.insert(sorts, 1, s)
+            end
+            return
+        end
+    end
+    table.insert(sorts, 1, { key = key, dir = 1 })
+end
+
+local function sortEntries(entries)
+    local values = {}
+    for _, entry in ipairs(entries) do
+        local v = {}
+        for i, s in ipairs(sorts) do v[i] = SORT_VALUE[s.key](entry) end
+        values[entry] = v
+    end
+    table.sort(entries, function(x, y)
+        local vx, vy = values[x], values[y]
+        for i, s in ipairs(sorts) do
+            if vx[i] ~= vy[i] then
+                if s.dir > 0 then return vx[i] < vy[i] end
+                return vx[i] > vy[i]
+            end
+        end
+        if x.name ~= y.name then return x.name < y.name end
+        return x.id < y.id
+    end)
+end
+
+local function updateHeaders()
+    for _, h in ipairs(headers) do
+        local place, dir
+        for i, s in ipairs(sorts) do
+            if s.key == h.key then place, dir = i, s.dir end
+        end
+        h.arrow:SetShown(place ~= nil)
+        -- The texture's arrow points down, so an ascending sort flips it to point up.
+        if dir == 1 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
+        h.order:SetShown(place ~= nil and #sorts > 1)
+        h.order:SetText(place or "")
+    end
+end
+
+local function headerTooltip(h)
+    if not ns.TipOwner then return end
+    ns.TipOwner(h)
+    GameTooltip:AddLine(h.label)
+    local state = "Click, sort"
+    for i, s in ipairs(sorts) do
+        if s.key == h.key then
+            state = (s.dir > 0 and "Ascending" or "Descending") .. (#sorts > 1 and (", sort " .. i) or "")
+        end
+    end
+    GameTooltip:AddLine(state, 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function columnHeader(head, col)
+    local h = CreateFrame("Button", nil, head)
+    h.key, h.label = col.key, col.label
+    h:SetPoint("TOP")
+    h:SetPoint("BOTTOM")
+    h:SetPoint("LEFT", col.left - 4, 0)
+    if col.width then h:SetWidth(col.width) else h:SetPoint("RIGHT", -100, 0) end
+    h.text = UI:Text(h, "GameFontNormal", col.label)
+    h.text:SetPoint("LEFT", 4 + (col.pad or 0), 0)
+    h.arrow = h:CreateTexture(nil, "ARTWORK")
+    h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+    h.arrow:SetSize(9, 8)
+    h.arrow:SetPoint("LEFT", h.text, "RIGHT", 2, 0)
+    h.arrow:Hide()
+    h.order = UI:Text(h, "GameFontNormalSmall")
+    h.order:SetPoint("LEFT", h.arrow, "RIGHT", 1, -3)
+    h.order:Hide()
+    local hl = h:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    UI.Shade(hl, "hover")
+    h:SetScript("OnClick", function(self)
+        cycleSort(self.key)
+        refresh()
+        headerTooltip(self)
+    end)
+    h:SetScript("OnEnter", headerTooltip)
+    h:SetScript("OnLeave", GameTooltip_Hide)
+    headers[#headers + 1] = h
+end
+
 refresh = function()
     if not page or not page:IsVisible() then return end
+    updateHeaders()
     local index, byId, without = ns.Crafting:Index()
     fillProfessions(index)
     local shown = {}
@@ -676,10 +787,7 @@ refresh = function()
             end
         end
     end
-    table.sort(shown, function(x, y)
-        if x.name ~= y.name then return x.name < y.name end
-        return x.id < y.id
-    end)
+    sortEntries(shown)
     for i, entry in ipairs(shown) do
         local r = row(i)
         r.entry = entry
@@ -852,10 +960,7 @@ local function build(container)
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
     headBg:SetColorTexture(1, 1, 1, 0.06)
-    for _, col in ipairs(COLUMNS) do
-        local fs = UI:Text(head, "GameFontNormal", col.label)
-        fs:SetPoint("LEFT", col.left + (col.key == "item" and 20 or 0), 0)
-    end
+    for _, col in ipairs(COLUMNS) do columnHeader(head, col) end
     headerCount = UI:Text(head, "GameFontDisableSmall")
     headerCount:SetPoint("RIGHT", -24, 0)
     scroll = UI:Scroll(page, 400)
