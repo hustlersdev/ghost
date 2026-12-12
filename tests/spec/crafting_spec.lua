@@ -115,7 +115,7 @@ describe("Crafting on Forever", function()
         local n, last = sent()
         assert.are.equal(1, n)
         assert.are.equal("GUILD", last.channel)
-        assert.are.same({ [2862] = { 2835, 1, n = 2 }, [3470] = { 2840, 2, 2880, 3 } }, last.d.m)
+        assert.are.same({ [2862] = { 2835, 1, n = 2, o = 1 }, [3470] = { 2840, 2, 2880, 3, o = 1 } }, last.d.m)
         c:Fire("TRADE_SKILL_LIST_UPDATE")
         world:Advance(10)
         assert.are.equal(1, (sent()))
@@ -153,6 +153,31 @@ describe("Crafting on Forever", function()
         assert.are.equal(2840, Crafting:Mats(3470)[1])
         assert.are.same({ 7, 8 }, Crafting:Mats(50))
         assert.is_nil(Crafting:Mats("bad"))
+        -- A list that was only passed along gives way to one a crafter read from their own window, and no other.
+        c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [50] = { 9, 9 } } }), "GUILD", "Other-Realm")
+        assert.are.same({ 7, 8 }, Crafting:Mats(50))
+        c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [50] = { 9, 9, o = 1 } } }), "GUILD", "Other-Realm")
+        assert.are.same({ 9, 9 }, Crafting:Mats(50))
+        -- A wrong list for one of the player's own recipes is answered with the right one.
+        local before = #helpers.decodeSent(c)
+        c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [3470] = { 1, 1, o = 1 } } }), "GUILD", "Other-Realm")
+        assert.are.equal(2840, Crafting:Mats(3470)[1])
+        c.world:Advance(120)
+        local sent = helpers.decodeSent(c)
+        assert.is_true(#sent > before)
+        assert.are.equal("MATS", sent[#sent].t)
+        assert.are.equal(2840, sent[#sent].d.m[3470][1])
+    end)
+
+    it("drops the recipes of a profession the character no longer has, when the names can be trusted", function()
+        local Self = open().ns.Self
+        local recipes = { Alchemy = { 1 }, Cooking = { 2 }, Mining = { 3 } }
+        assert.is_false(Self._dropLost(recipes, { { name = "Alchemy" } }, false))
+        assert.is_false(Self._dropLost(recipes, { { name = "Alchimie" } }, true))
+        assert.is_true(Self._dropLost(recipes, { { name = "Alchemy" }, { name = "Cooking" } }, true))
+        assert.are.same({ Alchemy = { 1 }, Cooking = { 2 } }, recipes)
+        assert.are.equal(Self._signature({ a = 1, time = 5, b = { 2, 3 } }, "time"),
+            Self._signature({ b = { 2, 3 }, a = 1, time = 9 }, "time"))
     end)
 
     it("opens a recipe's details and a request filled in with it", function()
@@ -336,6 +361,75 @@ describe("Crafting on Forever", function()
         for _, c in ipairs({ smith, other, asker }) do
             for _, line in ipairs(c.chat) do assert.are_not.equal("WHISPER", line.chatType) end
         end
+    end)
+
+    it("tells a crafter at login about requests posted while they were offline", function()
+        local smith, world = open()
+        local asker = helpers.client({ name = "Asker" }, world)
+        world:Advance(120)
+        smith:Logout()
+        world:Advance(60)
+        local L = asker.ns.Ledger
+        -- One asks for the smith by name, one is for anyone who knows the recipe, one is for a recipe the smith lacks.
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req",
+            to = "Tester-Realm" }))
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 2862, name = "Stone", mats = "talk" }))
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 1234, name = "Other", mats = "talk" }))
+        world:Advance(60)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        local notices = {}
+        for _, line in ipairs(smith.printed) do
+            if line:find("craft request", 1, true) then notices[#notices + 1] = line end
+        end
+        assert.are.equal(1, #notices, table.concat(smith.printed, "\n"))
+        assert.is_truthy(notices[1]:find("2 craft requests came in while offline", 1, true))
+        assert.is_truthy(notices[1]:find("[Thing] for Asker (asked by name)", 1, true))
+        assert.is_truthy(notices[1]:find("[Stone] for Asker", 1, true))
+        assert.is_nil(notices[1]:find("Other", 1, true))
+        -- Each is told once: the next login says nothing more.
+        smith:Logout()
+        world:Advance(10)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
+        -- Turned off in Settings, a new one is marked told but not printed.
+        smith.ns.char.craftNotice = false
+        smith:Logout()
+        world:Advance(10)
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req" }))
+        world:Advance(60)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
+        assert.are.same({}, smith.errors)
+        assert.are.same({}, asker.errors)
+    end)
+
+    it("stores the crafter a request names, but not the requester themselves", function()
+        local c = helpers.client({ name = "Asker" })
+        c.world:Advance(30)
+        local L = c.ns.Ledger
+        L:Add("craft.add", { id = "c1", item = 3470, mats = "req", to = "Tester-Realm" })
+        L:Add("craft.add", { id = "c2", item = 3470, mats = "req", to = "Asker-Realm" })
+        local byId = {}
+        for _, r in ipairs(L:Crafts()) do byId[r.id] = r end
+        assert.are.equal("Tester-Realm", byId.c1.to)
+        assert.is_nil(byId.c2.to)
+    end)
+
+    it("reminds once about a crafting profession whose window was never opened", function()
+        local Crafting = helpers.client({}).ns.Crafting
+        local profs = { { name = "Blacksmithing", skill = 85 }, { name = "Mining", skill = 282 },
+            { name = "Cooking", skill = 5 }, { name = "Tailoring", skill = 0 } }
+        local hinted = {}
+        assert.are.same({ "Blacksmithing", "Cooking" }, Crafting:Unshared(profs, nil, hinted))
+        assert.are.same({ "Cooking" }, Crafting:Unshared(profs, { Blacksmithing = { 1 } }, hinted))
+        hinted.Cooking = true
+        assert.are.same({}, Crafting:Unshared(profs, { Blacksmithing = { 1 } }, hinted))
     end)
 
     it("waits until the window's list is ready", function()

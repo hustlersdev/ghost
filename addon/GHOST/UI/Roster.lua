@@ -39,24 +39,37 @@ local function teamText(key)
     return held[key] or ""
 end
 
+-- AnyMember says whether a column has anything to show: a column every member would leave blank hides.
+local function anyMember(field)
+    return function()
+        for _, m in ipairs(ns.Roster and ns.Roster.GetMembers and ns.Roster:GetMembers() or {}) do
+            if m[field] then return true end
+        end
+        return false
+    end
+end
+
 local COLUMNS = {
     { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
     { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
     { key = "class", label = "Class",       tip = "Character class",        width = 62 },
     { key = "role",  label = "Main role",   tip = "Tank, healer, melee or ranged", width = 78 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
-    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true },
+    { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true,
+      shown = anyMember("ilvl") },
     { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
     { key = "pts",   label = "Pts",         tip = "DKP, kills and attendance less loot", width = 42,
       center = true, shown = function() return ns.Ledger:GuildUsesDKP() end },
-    { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true },
+    { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true,
+      shown = anyMember("discord") },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 54,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
--- A column with shown only appears while it holds something: Pts only for a guild whose loot system is DKP. A
--- hidden column gives its width to Teams, so the table never keeps an empty gap. Layout returns which columns
+-- A column with shown only appears while it holds something: Pts only for a guild whose loot system is DKP, Gear
+-- and Discord only once some member has a value. A hidden column gives its width to Teams, so the table never
+-- keeps an empty gap. Layout returns which columns
 -- show, so the page re-anchors only when that changes.
 local function layoutColumns()
     local flex
@@ -148,7 +161,7 @@ end
 local SORT_VALUE = {
     name  = function(m) return (m.name or m.key or ""):lower() end,
     class = function(m) return className(m.class):lower() end,
-    role  = function(m) local r = UI.RoleOf(m.key) return r and r.main or "zz" end,
+    role  = function(m) local r = UI.RoleOf(m.key) return r and ns.Ledger._role(r.main, m.class) or "zz" end,
     rank  = function(m) return m.rankIndex or 99 end,
     level = function(m) return m.level or 0 end,
     gear  = function(m) return m.ilvl or -1 end,
@@ -169,10 +182,27 @@ local sorts = {}
 
 -- Members online always come before those offline, whatever the sort. Within each, the columns picked lead, and
 -- rank from the top and then name settle the rest, which is the order the roster opens in.
+-- A sort compares each member many times, so what a column reads for a member is worked out once per sort: the
+-- lowercased name, the attendance, the points.
+local sortValues = {}
+local function sortValue(key, m)
+    local byMember = sortValues[key]
+    if not byMember then
+        byMember = {}
+        sortValues[key] = byMember
+    end
+    local v = byMember[m]
+    if v == nil then
+        v = SORT_VALUE[key](m)
+        byMember[m] = v
+    end
+    return v
+end
+
 local function compare(a, b)
     if a.online ~= b.online then return a.online end
     for _, s in ipairs(sorts) do
-        local va, vb = SORT_VALUE[s.key](a), SORT_VALUE[s.key](b)
+        local va, vb = sortValue(s.key, a), sortValue(s.key, b)
         if va ~= vb then
             if s.dir > 0 then return va < vb end
             return va > vb
@@ -180,7 +210,7 @@ local function compare(a, b)
     end
     local ra, rb = a.rankIndex or 99, b.rankIndex or 99
     if ra ~= rb then return ra < rb end
-    local na, nb = SORT_VALUE.name(a), SORT_VALUE.name(b)
+    local na, nb = sortValue("name", a), sortValue("name", b)
     if na ~= nb then return na < nb end
     return (a.key or "") < (b.key or "")
 end
@@ -197,7 +227,7 @@ local function rolePicker(owner, m)
     local items = { { "Main role", nil, title = true } }
     for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or UI.ALL_ROLES) do
         items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
-            ns.Ledger:Add("role.set", { m = m.key, main = role })
+            UI.Write("role.set", { m = m.key, main = role })
         end, checked = roles.main == role }
     end
     UI:Menu(owner, items)
@@ -301,6 +331,10 @@ local PICKS = 5
 -- peek out as a stray letter beside the drawer's edge, so those headers hide while it is open. The header bar ends
 -- 16 short of the page for the scroll bar, which is why that is added to each column's distance from the right.
 function showCoveredHeaders(show)
+    -- The recommendations under the list stop at the drawer's edge, so their buttons stay in reach.
+    if page and page.recs then
+        page.recs:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", show and 0 or -DRAWER_WIDTH, 0)
+    end
     for _, h in ipairs(headers) do
         local col = h.col
         if col.hidden then
@@ -417,7 +451,8 @@ local function buildDrawer()
     off.remove = UI:Button(ctl, "Remove from guild", 150, function()
         local m = drawer.member
         if not m then return end
-        UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?", "Remove", function()
+        UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|nTheir GHOST record, " ..
+            "alts and log lines stay.", "Remove", function()
             local name = m.name or m.key
             if C_GuildInfo and C_GuildInfo.RemoveFromGuild then
                 C_GuildInfo.RemoveFromGuild(name)
@@ -729,11 +764,12 @@ fillDrawer = function(m)
     drawer.icon:SetShown(coords ~= nil)
     if coords then drawer.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
     drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. ", " .. (m.rank or DASH))
-    if m.online then
-        drawer.status:SetText(m.zone and ("Online, " .. m.zone) or "Online")
-    else
-        drawer.status:SetText("Last online, " .. lastText(m))
-    end
+    -- The drawer covers the right-hand columns, so its header carries what they said: when the member was last on
+    -- and their attendance.
+    local status = m.online and (m.zone and ("Online, " .. m.zone) or "Online") or ("Last online, " .. lastText(m))
+    local a, n = ns.Ledger:Attendance(m.key)
+    if n > 0 then status = status .. ", attendance " .. math.floor(a / n * 100 + 0.5) .. "%" end
+    drawer.status:SetText(status)
     local S = drawer.sections
     S.general.data = generalRows(m)
     S.gear.data = gearRows(m)
@@ -763,10 +799,8 @@ fillDrawer = function(m)
         if changed or not off.mainBox:HasFocus() then
             off.mainBox:SetText(main and UI.MemberName(main) or "")
         end
-        local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
-        off.noteText = not linked and "Discord not linked yet" or nil
-        off.noteTip = not linked and "To link, the member types /link in the guild's Discord, then enters the "
-            .. "code it gives with /ghost link in game." or nil
+        -- Linking Discord waits on the companion, so nothing about it shows until then.
+        off.noteText, off.noteTip = nil, nil
     end
     layoutDrawer()
 end
@@ -779,11 +813,19 @@ end
 -- The game's own guild member menu, the one its guild roster opens on a right click, needs the member's club
 -- record, so the record is looked up by name among the guild's club members. When the client has no such menu
 -- the older guild menu is tried, and failing that a short menu of Whisper and Invite.
+local clubIds = {}
 local function clubMember(m)
     local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
     if not clubId or not C_Club.GetClubMembers then return nil end
+    -- The member's club id is remembered, so only the first right-click on someone walks the whole guild.
+    local known = clubIds[m.name]
+    local info = known and C_Club.GetMemberInfo(clubId, known)
+    if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+        return info, clubId
+    end
     for _, id in ipairs(C_Club.GetClubMembers(clubId) or {}) do
-        local info = C_Club.GetMemberInfo(clubId, id)
+        info = C_Club.GetMemberInfo(clubId, id)
+        if info and info.name then clubIds[(info.name:gsub("%-.*$", ""))] = id end
         if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
             return info, clubId
         end
@@ -819,12 +861,12 @@ local function officerItems(m)
         { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
             function() UI:PickMain(m.key) end } }
     if main then
-        items[#items + 1] = { "Clear main", function() ns.Ledger:Add("alt.set", { m = m.key }) end }
+        items[#items + 1] = { "Clear main", function() UI.Write("alt.set", { m = m.key }) end }
     end
     local trial = ns.Ledger:State().trials[m.key]
     if not trial or trial.st == "approved" or trial.st == "kept" then
         items[#items + 1] = { "Start trial", function()
-            ns.Ledger:Add("trial", { m = m.key, op = "start" })
+            UI.Write("trial", { m = m.key, op = "start" })
         end }
     end
     return items
@@ -976,7 +1018,13 @@ local function fillRow(row, m)
     -- The role shows with the group finder's mark. A member's own row carries an arrow to pick, and officers get
     -- the arrow on any row the mouse is over.
     local roles = UI.RoleOf(m.key) or {}
-    row.roleText = roles.main and (UI.RoleIcon(roles.main, 12) .. " " .. UI.ROLE_TEXT[roles.main]) or "?"
+    -- An old "damage" role reads as melee or ranged by class (rule 44); a druid's or shaman's waits for a pick.
+    local main = roles.main and ns.Ledger._role(roles.main, m.class)
+    if main == "damage" then
+        row.roleText = UI.Hex("muted") .. "Pick role|r"
+    else
+        row.roleText = main and (UI.RoleIcon(main, 12) .. " " .. UI.ROLE_TEXT[main]) or "?"
+    end
     -- Offline members read fainter, as the design shows them.
     row:SetAlpha(m.online and 1 or 0.6)
     local mine = m.key == ns:PlayerKey()
@@ -1149,7 +1197,9 @@ refresh = function()
             list[#list + 1] = m
         end
     end
+    sortValues = {}
     table.sort(list, compare)
+    sortValues = {}
     for i, m in ipairs(list) do m.rowIndex = i end
 
     scrollBox.ghostCount = #list
@@ -1157,7 +1207,8 @@ refresh = function()
     scrollBox.UpdateBar()
     page.online:SetText(online .. " online")
     emptyText:SetShown(#list == 0)
-    emptyText:SetText(inactiveOnly and "No inactive members" or query ~= "" and "No matches" or "No members")
+    emptyText:SetText(inactiveOnly and ("No one offline " .. (ns.Ledger:InactiveDays() or 30) .. "+ days")
+        or query ~= "" and "No matches" or "No members")
     if page.recs then page.recs:Refresh() end
     updateHeaders()
 
@@ -1205,12 +1256,17 @@ local function build(container, toolbar)
     teams:SetPoint("LEFT", hideLabel, "RIGHT", 12, 0)
     teams:SetValue(false)
 
-    local inactive = UI:Button(toolbar, "Inactive members", 130, function(self)
-        inactiveOnly = not inactiveOnly
-        self:SetText(inactiveOnly and "All members" or "Inactive members")
+    -- Inactive is a view of the list, so it is a tick beside Online only, for officers, not a button (B1).
+    local inactive = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    inactive:SetSize(24, 24)
+    inactive:SetPoint("LEFT", hideLabel, "RIGHT", 10, 0)
+    inactive:SetChecked(false)
+    local inactiveLabel = UI:Text(toolbar, "GameFontHighlight", "Inactive")
+    inactiveLabel:SetPoint("LEFT", inactive, "RIGHT", 2, 0)
+    inactive:SetScript("OnClick", function(self)
+        inactiveOnly = self:GetChecked() and true or false
         refresh()
     end)
-    inactive:SetPoint("RIGHT", -8, 0)
     inactive:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:AddLine("Offline " .. (ns.Ledger and ns.Ledger:InactiveDays() or 30) .. " days or more", 1, 1, 1)
@@ -1218,14 +1274,21 @@ local function build(container, toolbar)
     end)
     inactive:SetScript("OnLeave", GameTooltip_Hide)
     local invite = UI:Button(toolbar, "Invite a player", 120, function() UI:InvitePlayer() end)
-    invite:SetPoint("RIGHT", inactive, "LEFT", -6, 0)
-    local recommend = UI.AddRecommendButton(toolbar, inactive)
+    invite:SetPoint("RIGHT", -8, 0)
+    local recommend = UI.AddRecommendButton(toolbar, invite)
     recommend:ClearAllPoints()
     recommend:SetPoint("RIGHT", -8, 0)
     page.online = UI:Text(toolbar, "GameFontDisable")
     local function officerTools()
         local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
         inactive:SetShown(officer)
+        inactiveLabel:SetShown(officer)
+        if not officer and inactiveOnly then
+            inactiveOnly = false
+            inactive:SetChecked(false)
+        end
+        teams:ClearAllPoints()
+        teams:SetPoint("LEFT", officer and inactiveLabel or hideLabel, "RIGHT", 12, 0)
         invite:SetShown(officer)
         recommend:SetShown(not officer)
         page.online:ClearAllPoints()

@@ -323,15 +323,33 @@ describe("UI", function()
         end
         local tab = button("Soft reserves")
         assert.is_true(tab.ghostGlow:IsShown())
-        tab.scripts.OnClick(tab, "LeftButton")
+        -- Reserve and the wishlist star sit on the Journal's drops.
+        c.ns.char.journal = "Barrow Deeps"
+        UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
         local reserve = button("Reserve")
         reserve.scripts.OnClick(reserve, "LeftButton")
         local night = UI.ReserveNights("Barrow Deeps")[1]
         assert.are.equal(1, #L:Reserves(night.id)[c.ns:PlayerKey()])
         assert.is_false(UI.NeedsReserves())
-        local want = button("Wishlist")
-        want.scripts.OnClick(want, "LeftButton")
+        assert.is_false(tab.ghostGlow:IsShown())
+        local star
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if rawget(f, "want") and rawget(f, "itemId") and f:IsShown() then star = f.want end
+        end
+        star.scripts.OnClick(star, "LeftButton")
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
+        -- The Soft reserves tab lists both, and takes a reserve off.
+        tab.scripts.OnClick(tab, "LeftButton")
+        local off
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if rawget(f, "remove") and rawget(f, "itemId") and f:IsShown() and f.right:GetText():find("Reserve") then
+                off = f.remove
+            end
+        end
+        off.scripts.OnClick(off, "LeftButton")
+        assert.are.equal(0, #(L:Reserves(night.id)[c.ns:PlayerKey()] or {}))
         assert.are.same({}, c.errors)
     end)
 
@@ -528,6 +546,21 @@ describe("UI", function()
         team = L:State().teams.t1
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
+
+        -- The lead passes to any member, picked in the same picker; one who is no team officer is made one first.
+        world:Advance(1)
+        settings = find("Team settings")
+        settings.scripts.OnClick(settings, "LeftButton")
+        mark = #gm.frames
+        local pass = find("Pick a member")
+        pass.scripts.OnClick(pass, "LeftButton")
+        assert.is_nil(rowOf("Cat"))
+        rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
+        local passLead = find("Pass lead", mark + 1)
+        passLead.scripts.OnClick(passLead, "LeftButton")
+        team = L:State().teams.t1
+        assert.are.equal("Dan-Realm", team.leader)
+        assert.is_true(team.officers["Gm-Realm"])
         assert.are.same({}, gm.errors)
     end)
 
@@ -674,6 +707,65 @@ describe("UI", function()
         for _ = 1, 3 do assert.is_true(press("Next")) end
         assert.is_true(press("Finish"))
         assert.are.equal("done", gm.ns.char.setup)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("asks a member's main role and layer swaps in setup, and Later leaves setup to finish", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, class = "PRIEST", skipUI = false,
+            allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_false(ann.ns.Layers.Settings().host)
+        assert.is_false(ann.ns.Layers.Settings().accept)
+        ann.ns.UI:Toggle("overview")
+        world:Advance(1)
+        local function visible(text)
+            for _, f in ipairs(ann.frames) do
+                if f.GetText and f:GetText() == text and f:IsVisible() then return f end
+            end
+        end
+        assert.is_not_nil(visible("Main role"))
+        assert.is_not_nil(visible("Help guildmates swap layers"))
+        local later = visible("Later")
+        assert.is_not_nil(later)
+        later.scripts.OnClick(later, "LeftButton")
+        assert.is_true(ann.ns.UI.SetupSkipped())
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("turns layer hosting off once for copies saved before setup asked", function()
+        local c = helpers.client({ login = false }):Load()
+        c.ns.char = { layers = { host = true, accept = true, leave = true, combat = true } }
+        local cfg = c.ns.Layers.Settings()
+        assert.is_false(cfg.host)
+        assert.is_false(cfg.accept)
+        assert.is_true(cfg.leave)
+        cfg.host = true
+        assert.is_true(c.ns.Layers.Settings().host)
+    end)
+
+    it("leaves unreleased Discord rows and Privacy out of Settings", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.char.setup = "done"
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        local seen = {}
+        for _, key in ipairs({ "profile", "general", "guild", "privacy", "changelog" }) do
+            gm.ns.UI:ShowSettings(key)
+            for _, f in ipairs(gm.frames) do
+                local text = f.GetText and f:GetText()
+                if type(text) == "string" and f:IsVisible() then seen[text] = (seen[text] or "") .. key end
+            end
+        end
+        for _, gone in ipairs({ "Privacy", "Discord user id", "Link", "Companion", "Night posts", "Report links",
+            "Discord message", "Setup again" }) do
+            assert.is_nil(seen[gone], gone)
+        end
+        assert.is_not_nil(seen["Share location"])
+        assert.is_not_nil(seen["Player setup"])
+        assert.is_not_nil(seen["Guild-wide"])
         assert.are.same({}, gm.errors)
     end)
 
@@ -1036,7 +1128,7 @@ describe("UI", function()
         world:Advance(30)
         gm.ns.UI:Toggle("settings")
         world:Advance(1)
-        for _, key in ipairs({ "profile", "general", "appearance", "widgets", "privacy", "bindings", "guild",
+        for _, key in ipairs({ "profile", "general", "appearance", "widgets", "bindings", "guild",
             "permissions", "about", "changelog", "general" }) do
             gm.ns.UI:ShowSettings(key)
         end
@@ -1141,5 +1233,28 @@ describe("UI", function()
         world:Advance(1)
         assert.are.same({}, failures)
         assert.are.same({}, gm.errors)
+    end)
+
+    it("offers New event only to those who can make one", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 2, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local function newEvent(c)
+            c.ns.UI:ShowPage("calendar")
+            world:Advance(1)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == "New event" then return f end
+            end
+        end
+        assert.is_true(newEvent(gm):IsShown())
+        assert.is_false(newEvent(bob):IsShown())
+        -- Running a team is enough.
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 10, leader = "Bob-Realm" }))
+        world:Advance(2)
+        assert.is_true(newEvent(bob):IsShown())
+        assert.are.same({}, gm.errors)
+        assert.are.same({}, bob.errors)
     end)
 end)

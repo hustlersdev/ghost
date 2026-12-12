@@ -1,17 +1,19 @@
 -- The Officers page is the officers' own. It opens on a dashboard of everything waiting on officers, each line
 -- with its count and a click to where it is handled, beside the latest membership changes and guild log lines.
 -- Its other tabs hold the guild log, which joins every team's log with the guild's own lines, and the membership
--- record of joins and departures, the recruiting status and the recruits members have recommended. Trials and the
--- Looking for guild list hold their places until their own build steps.
+-- record of joins and departures, trials, the recruiting status, the recruits members have recommended and the
+-- players looking for a guild. Membership, Trials and Recommended are sortable tables with their actions on the rows.
 
 local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 18
-local TABS = { { "dash", "Dashboard" }, { "log", "Guild log" }, { "members", "Membership" }, { "trials", "Trials" },
-    { "recruit", "Recruitment" }, { "recommended", "Recommended" }, { "lfg", "Looking for guild" } }
+local TABS = { { "dash", "Dashboard" }, { "log", "Log" }, { "members", "Members" }, { "trials", "Trials" },
+    { "recruit", "Recruiting" }, { "recommended", "Recommended" }, { "lfg", "LFG" } }
+-- The tabs the search box filters; on the others it hides.
+local SEARCHED = { log = true, members = true, trials = true, recommended = true, lfg = true }
 
-local page, tabSeg, views = nil, nil, {}
+local page, tabSeg, search, views = nil, nil, nil, {}
 local tab, query, logTeam, memberKind = "dash", "", "all", "all"
 -- The whole log's other filters: who did it, what kind of action, and how far back.
 local logWho, logKind, logSince = "all", "all", "all"
@@ -73,6 +75,125 @@ local function lineList(parent)
     return scroll
 end
 
+-- ColumnTable is a sortable table: a heading band whose heads sort the way the Roster's do (UI.NewSort) over a
+-- scrolling list of rows, each row its cells by column and up to three buttons at its right end. Every column but
+-- the last has a width; the last takes what is left before the buttons. values maps a column's key to the sort
+-- value of an item; a column without one has a plain heading.
+local TABLE_ROW = 24
+local function columnTable(parent, cols, values, settle, buttonRoom)
+    local t = CreateFrame("Frame", nil, parent)
+    buttonRoom = buttonRoom or 0
+    t.head = CreateFrame("Frame", nil, t)
+    t.head:SetPoint("TOPLEFT")
+    t.head:SetPoint("TOPRIGHT")
+    t.head:SetHeight(22)
+    local band = t.head:CreateTexture(nil, "BACKGROUND")
+    band:SetAllPoints()
+    UI.Paint(band, "th")
+    local rule = t.head:CreateTexture(nil, "BORDER")
+    rule:SetPoint("BOTTOMLEFT")
+    rule:SetPoint("BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    t.sort = UI.NewSort(values, settle)
+    local x = 6
+    for i, col in ipairs(cols) do
+        col.x = x
+        local last = i == #cols
+        if values[col.key] then
+            t.sort:Header(t.head, { key = col.key, label = col.label, left = x, width = col.width,
+                right = last and buttonRoom or nil }, function() t:Refill() end)
+        else
+            local fs = UI:Text(t.head, "GameFontHighlight", col.label)
+            fs:SetPoint("LEFT", x, 0)
+        end
+        if not last then
+            local seam = t.head:CreateTexture(nil, "BORDER")
+            seam:SetWidth(1)
+            seam:SetPoint("TOPLEFT", x + col.width - 4, 0)
+            seam:SetPoint("BOTTOMLEFT", x + col.width - 4, 0)
+            seam:SetColorTexture(0, 0, 0, 1)
+            x = x + col.width
+        end
+    end
+    t.list = UI:Scroll(t, 400)
+    t.list:SetPoint("TOPLEFT", t.head, "BOTTOMLEFT", 0, -2)
+    t.list:EdgeToEdge(24, 0)
+    t.rows = {}
+    t.empty = UI:Text(t.list.content, "GameFontDisable")
+    t.empty:SetPoint("TOPLEFT", 6, -4)
+
+    local function row(i)
+        local r = t.rows[i]
+        if r then return r end
+        r = CreateFrame("Button", nil, t.list.content)
+        r:SetHeight(TABLE_ROW)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * TABLE_ROW)
+        r:SetPoint("RIGHT")
+        r.stripe = r:CreateTexture(nil, "BACKGROUND")
+        r.stripe:SetAllPoints()
+        UI.Shade(r.stripe, "stripe")
+        r.stripe:SetShown(i % 2 == 0)
+        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        UI.Shade(hl, "hover")
+        r.buttons = {}
+        for b = 1, 3 do
+            local btn = UI:Button(r, "", 70)
+            btn:SetHeight(20)
+            if b == 1 then btn:SetPoint("RIGHT", -6, 0) else btn:SetPoint("RIGHT", r.buttons[b - 1], "LEFT", -4, 0) end
+            btn:Hide()
+            r.buttons[b] = btn
+        end
+        r.cells = {}
+        for n, col in ipairs(cols) do
+            local fs = UI:Text(r, "GameFontHighlight")
+            fs:SetJustifyH("LEFT")
+            fs:SetWordWrap(false)
+            fs:SetPoint("LEFT", col.x, 0)
+            if n == #cols then fs:SetPoint("RIGHT", -(buttonRoom + 4), 0) else fs:SetWidth(col.width - 10) end
+            r.cells[n] = fs
+        end
+        t.rows[i] = r
+        return r
+    end
+
+    -- Fill shows items through rowFn, which gives each one's line: cells by column key, buttons as
+    -- { text, onClick } pairs from the right, and an optional tip and click.
+    function t:Fill(items, rowFn, empty)
+        self.items, self.rowFn, self.emptyText = items, rowFn, empty
+        self.sort:Apply(items)
+        self.sort:Update()
+        for i, item in ipairs(items) do
+            local r = row(i)
+            local line = rowFn(item)
+            for n, col in ipairs(cols) do r.cells[n]:SetText(line.cells[col.key] or "") end
+            for b, btn in ipairs(r.buttons) do
+                local spec = line.buttons and line.buttons[b]
+                btn:SetShown(spec ~= nil)
+                if spec then
+                    btn:SetText(spec[1])
+                    UI.FitButton(btn)
+                    btn:SetScript("OnClick", spec[2])
+                end
+            end
+            r:SetScript("OnClick", line.click)
+            UI.LineTip(r, line.tip)
+            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
+            r:Show()
+        end
+        for i = #items + 1, #self.rows do self.rows[i]:Hide() end
+        self.list:Fit(#items * TABLE_ROW)
+        self.empty:SetText(empty or "")
+        self.empty:SetShown(#items == 0)
+    end
+    function t:Refill()
+        if self.items then self:Fill(self.items, self.rowFn, self.emptyText) end
+    end
+    return t
+end
+UI.OfficerTable = columnTable
+
 ------------------------------------------------------------------------------------------------------------
 -- What the tabs read
 ------------------------------------------------------------------------------------------------------------
@@ -119,8 +240,9 @@ local function waiting()
         { text = "Bank requests", n = bankWaiting, click = go("bank") },
         { text = "Bank withdrawals", n = bankApproved, click = go("bank") },
         { text = "Craft requests", n = crafts, click = go("crafting") },
-        -- Entries made since the companion last read the save, which go out at an officer's next reload.
-        { text = "Changes for Discord", n = ns.Bridge and ns.Bridge:LastSeen() and ns.Bridge:PendingCount() or 0 },
+        -- Entries made since the companion last read the save, which go out at an officer's next reload. The line
+        -- shows only once a companion has read the save: until it ships, nothing about Discord shows.
+        ns.Bridge and ns.Bridge:LastSeen() and { text = "Changes for Discord", n = ns.Bridge:PendingCount() } or nil,
     }
 end
 
@@ -165,9 +287,12 @@ UI.LogKindOf = logKindOf
 local LOG_SINCE = { { "all", "Any time" }, { "1", "Today" }, { "7", "Last 7 days" }, { "30", "Last 30 days" },
     { "90", "Last 90 days" } }
 
-local function logLines()
+-- The page shows the newest LOG_SHOWN lines that pass the filters, one row each, and says how many older ones there
+-- are; the filters and the text copy reach the rest.
+local LOG_SHOWN = 400
+local function logLines(limit)
     local st = Ledger():State()
-    local out = {}
+    local out, more = {}, 0
     local since = logSince ~= "all" and (Ledger():Now() - tonumber(logSince) * Ledger().DAY) or nil
     for i = #st.log, 1, -1 do
         local line = st.log[i]
@@ -176,11 +301,19 @@ local function logLines()
             and (not since or line.t >= since) then
             local plain = UI.LogSentence(line, true)
             if query == "" or plain:lower():find(query, 1, true) then
-                local when = UI.LogTime(line.t)
-                out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
-                    plain = when .. "  " .. plain, tip = plain }
+                if limit and #out >= limit then
+                    more = more + 1
+                else
+                    local when = UI.LogTime(line.t)
+                    out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
+                        plain = when .. "  " .. plain, tip = plain }
+                end
             end
         end
+    end
+    if more > 0 then
+        out[#out + 1] = { text = UI.Hex("dim") .. more .. " older lines, narrow the filters or copy as text|r",
+            value = "" }
     end
     return out
 end
@@ -278,23 +411,23 @@ end
 
 local function build(container)
     page = container
-    local search = UI:CreateSearchBox(page, "Search log and members", function(text)
+    search = UI:CreateSearchBox(page, "Search", function(text)
         query = text
         refresh()
     end)
-    search:SetWidth(180)
-    tabSeg = UI:Segment(page.toolbar, 700, TABS, function(v)
+    search:SetWidth(160)
+    tabSeg = UI:Segment(page.toolbar, 640, TABS, function(v)
         tab = v
         refresh()
     end)
-    tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
 
     local body = CreateFrame("Frame", nil, page)
     body:SetPoint("TOPLEFT", 4, -4)
     body:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    -- Dashboard, as the design lays it out: what waits, the latest membership and the latest log lines down the
-    -- left, and recruiting, Discord sync and the companion's setup down the right. Each is a titled panel with its
+    -- Dashboard: what waits and the latest membership down the left, recruiting and the latest log lines down the
+    -- right, the log taking what room is left. Discord sync and the companion's setup show only once a companion
+    -- has read the save; until the companion ships nothing about Discord shows. Each is a titled panel with its
     -- status on the right of the title and its lines as rows, the name left and the value right.
     local dash = CreateFrame("Frame", nil, body)
     dash:SetAllPoints()
@@ -311,9 +444,8 @@ local function build(container)
     dash.members = panel(left, "Membership", "Full record", function() UI:ShowOfficersTab("members") end)
     dash.members:SetPoint("TOPLEFT", dash.waiting, "BOTTOMLEFT", 0, -10)
     dash.members:SetPoint("RIGHT")
-    dash.log = panel(left, "Guild log")
-    dash.log:SetPoint("TOPLEFT", dash.members, "BOTTOMLEFT", 0, -10)
-    dash.log:SetPoint("RIGHT")
+    dash.left, dash.right = left, right
+    dash.log = panel(right, "Guild log")
     -- The header's expand control opens the whole log over the page, with its filters.
     dash.log.expand = UI:IconButton(dash.log.bar, "Interface\\ChatFrame\\UI-ChatIcon-Maximize-Up", 16,
         "Open the whole log", function() UI:ShowOfficersTab("log") end)
@@ -323,7 +455,6 @@ local function build(container)
     dash.recruit = panel(right, "Recruiting", "Edit", function() UI:ShowOfficersTab("recruit") end)
     dash.recruit:SetPoint("TOPLEFT")
     dash.recruit:SetPoint("RIGHT")
-    -- The companion and bot are their own build, so every officer reads Not set up until then.
     dash.sync = panel(right, "Discord sync")
     dash.sync:SetPoint("TOPLEFT", dash.recruit, "BOTTOMLEFT", 0, -10)
     dash.sync:SetPoint("RIGHT")
@@ -336,6 +467,8 @@ local function build(container)
     dash.companion.button:Hide()
     dash.companion:SetPoint("TOPLEFT", dash.sync, "BOTTOMLEFT", 0, -10)
     dash.companion:SetPoint("RIGHT")
+    dash.sync:Hide()
+    dash.companion:Hide()
 
     -- Guild log: every line, filtered by team, searched, and copied out as text.
     local log = CreateFrame("Frame", nil, body)
@@ -384,11 +517,11 @@ local function build(container)
     end)
     log.since:SetPoint("LEFT", log.kind, "RIGHT", 8, 0)
     log.since:SetValue("all")
-    log.copy = UI:Button(log, "Copy as text", 110, function() copyDialog(logLines()) end)
+    -- Copying changes nothing, so it is a quiet button (B1).
+    log.copy = UI:FlatButton(log, "Copy as text", 110, function() copyDialog(logLines()) end)
+    UI.FitButton(log.copy)
+    log.copy:SetHeight(22)
     log.copy:SetPoint("TOPRIGHT", -6, -1)
-    log.back = UI:FlatButton(log, "Dashboard", 90, function() UI:ShowOfficersTab("dash") end)
-    UI.FitButton(log.back)
-    log.back:SetPoint("RIGHT", log.copy, "LEFT", -8, 0)
     log.list = lineList(log)
     log.list:SetPoint("TOPLEFT", 0, -28)
     log.list:SetPoint("BOTTOMRIGHT", -24, 0)
@@ -405,21 +538,26 @@ local function build(container)
     end)
     members.kind:SetPoint("TOPLEFT", 6, -2)
     members.kind:SetValue("all")
-    members.list = lineList(members)
-    members.list:SetPoint("TOPLEFT", 0, -28)
-    members.list:SetPoint("BOTTOMRIGHT", -24, 0)
+    members.table = columnTable(members, {
+        { key = "at", label = "Date", width = 80 }, { key = "name", label = "Name", width = 170 },
+        { key = "cls", label = "Class", width = 100 }, { key = "kind", label = "Change", width = 90 },
+        { key = "now", label = "Now" },
+    }, {
+        at = function(m) return -m.at end,
+        name = function(m) return m.name:lower() end,
+        cls = function(m) return m.cls ~= "" and m.cls:lower() or nil end,
+        kind = function(m) return m.kind end,
+        now = function(m) return m.gone and 1 or 0 end,
+    }, function(a, b)
+        if a.at ~= b.at then return a.at > b.at end
+        return a.name < b.name
+    end)
+    members.table:SetPoint("TOPLEFT", 0, -28)
+    members.table:SetPoint("BOTTOMRIGHT")
 
-    views.trials = UI.BuildTrials(body, lineList)
+    views.trials = UI.BuildTrials(body, columnTable)
     views.recruit = UI.BuildRecruitEditor(body)
-    local rec = CreateFrame("Frame", nil, body)
-    rec:SetAllPoints()
-    local recBar = UI:SectionBar(rec, "Recommended")
-    recBar:SetPoint("TOPLEFT")
-    recBar:SetPoint("TOPRIGHT")
-    rec.list = lineList(rec)
-    rec.list:SetPoint("TOPLEFT", recBar, "BOTTOMLEFT", 0, -2)
-    rec.list:SetPoint("BOTTOMRIGHT", -24, 0)
-    views.recommended = rec
+    views.recommended = UI.BuildRecommended(body, columnTable)
     local lfg = CreateFrame("Frame", nil, body)
     lfg:SetAllPoints()
     local lfgBar = UI:SectionBar(lfg, "Looking for guild")
@@ -438,89 +576,109 @@ local function build(container)
     refresh()
 end
 
-local function memberLines(kind, limit)
+-- MemberRows gives the membership record the Members tab lists, narrowed to joins or departures and the search.
+local function memberRows(kind)
     local out = {}
     for _, m in ipairs(membership()) do
         if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)) then
-            local cr, cg, cb = UI.ClassColor(m.key)
-            out[#out + 1] = { text = string.format("|cffaaaaaa%s|r  |cff%02x%02x%02x%s|r%s, %s%s", dateText(m.at),
-                cr * 255, cg * 255, cb * 255, m.name, m.cls ~= "" and (", " .. m.cls) or "",
-                m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
-                m.gone and ", |cff808080Gone|r" or "") }
-            if limit and #out >= limit then break end
+            out[#out + 1] = m
         end
     end
     return out
 end
 
+local function memberLine(m)
+    local cr, cg, cb = UI.ClassColor(m.key)
+    return { cells = {
+        at = UI.Hex("dim") .. dateText(m.at) .. "|r",
+        name = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255, m.name),
+        cls = m.cls,
+        kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
+        now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
+    } }
+end
+
+-- PlaceToolbar keeps the tabs beside the search where the tab is searched, and at the toolbar's start elsewhere.
+local function placeToolbar()
+    search:SetShown(SEARCHED[tab] == true)
+    tabSeg:ClearAllPoints()
+    if search:IsShown() then
+        tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    else
+        tabSeg:SetPoint("LEFT", page.toolbar, "LEFT", 8, 0)
+    end
+end
+
+-- Lines that fit a panel's room: the panel's bar and padding come off, then a row each.
+local function fits(room)
+    return math.max(3, math.floor(((room or 0) - 22 - 4) / PANEL_ROW))
+end
+
 refresh = function()
     if not page or not page:IsVisible() then return end
     tabSeg:SetSelected(tab)
+    placeToolbar()
     for key, v in pairs(views) do v:SetShown(key == tab) end
     local waitLines, waitTotal = {}, 0
     for i, w in ipairs(waiting()) do
         waitTotal = waitTotal + w.n
         waitLines[i] = { text = w.text, click = w.click,
-            value = w.n > 0 and ("|cffffd100" .. w.n .. "|r") or "|cff808080None|r" }
+            value = w.n > 0 and (UI.Hex("gold") .. w.n .. "|r") or UI.Hex("muted") .. "None|r" }
     end
-    -- Each tab carries its count beside its name, as the design's do.
-    local counts = { dash = waitTotal, log = #logLines(), members = #membership(), trials = #ns.Trials:List(),
-        recommended = UI.WaitingRecommendations(), lfg = #UI.PlayerListingLines("") }
+    -- Tabs carry a count only where something waits on officers, in gold so it reads as a badge.
+    local counts = { dash = waitTotal, trials = ns.Trials:Due(), recommended = UI.WaitingRecommendations() }
     for i, b in ipairs(tabSeg.buttons) do
         local n = counts[b.value]
-        b:SetText(TABS[i][2] .. ((n and n > 0) and ("  |cff999999" .. n .. "|r") or ""))
+        b:SetText(TABS[i][2] .. ((n and n > 0) and (" " .. UI.Hex("gold") .. n .. "|r") or ""))
+        UI.FitButton(b)
     end
     tabSeg:Place()
     if tab == "dash" then
         local d = views.dash
-        d.waiting:Fill(waitLines, waitTotal > 0 and ("|cffffd100" .. waitTotal .. "|r") or "|cff808080Nothing|r")
+        d.waiting:Fill(waitLines, waitTotal > 0 and (UI.Hex("gold") .. waitTotal .. "|r") or
+            UI.Hex("muted") .. "Nothing|r")
+        -- Membership takes what the left column has left under Waiting.
+        local memRoom = (d.left:GetHeight() or 0) - d.waiting:GetHeight() - 10 - 26
         local mem = {}
         for _, m in ipairs(membership()) do
-            if #mem >= 4 then break end
+            if #mem >= fits(memRoom) then break end
             local cr, cg, cb = UI.ClassColor(m.key)
-            mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r |cff999999%s|r", cr * 255, cg * 255,
-                cb * 255, m.name, m.kind), value = "|cff999999" .. dateText(m.at) .. "|r" }
+            mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r %s%s|r", cr * 255, cg * 255,
+                cb * 255, m.name, UI.Hex("dim"), m.kind), value = UI.Hex("dim") .. dateText(m.at) .. "|r" }
         end
         d.members:Fill(mem, tostring(#membership()), "Nothing yet")
-        local logs = {}
-        local st = Ledger():State()
-        for i = #st.log, 1, -1 do
-            local line = st.log[i]
-            if line.text then
-                logs[#logs + 1] = { text = UI.LogSentence(line), tip = UI.LogSentence(line, true),
-                    value = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r" }
-                if #logs >= 6 then break end
-            end
-        end
-        d.log:Fill(logs, "|cff999999Latest|r", "Nothing yet")
         local rec = {}
         for i, l in ipairs(UI.RecruitingLines()) do rec[i] = { text = l[1], value = l[2] } end
-        rec[#rec + 1] = { text = "|cff808080Shown on Overview, all members|r" }
+        rec[#rec + 1] = { text = UI.Hex("muted") .. "Shown on Overview, all members|r" }
         d.recruit:Fill(rec, UI.RecruitingStatus())
-        local sync = {}
-        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
-            if Ledger():IsOfficerKey(m.key) then
-                local cr, cg, cb = UI.ClassColor(m.key)
-                sync[#sync + 1] = { text = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255,
-                    UI.MemberName(m.key)), value = "|cff808080Not set up|r" }
-            end
-        end
-        -- The companion's last inbox is the only word the game gets from Discord, so its time is the health line.
+
+        -- Discord sync and the companion show only once a companion has read the save.
         local Bridge = ns.Bridge
         local seen = Bridge and Bridge:LastSeen()
-        local stale = seen and (GetServerTime() - seen) > 86400
-        sync[#sync + 1] = { text = "|cffa0a0a0Companion|r",
-            value = seen and ((stale and UI.Bad() or UI.Good()) .. "Last inbox, " .. dateText(seen) .. "|r")
-                or UI.Hex("muted") .. "No companion|r" }
-        d.sync:Fill(sync, seen and (stale and UI.Bad() .. "Silent a day|r" or UI.Good() .. "Running|r")
-            or UI.Bad() .. "Not running|r")
-        local steps = {}
-        if Bridge and Bridge:Problem() == "version" then
-            steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer, update GHOST|r" }
-        end
-        local mine = Bridge and Bridge:Companion()
-        local pub = Ledger():Publisher()
+        d.sync:SetShown(seen ~= nil)
+        d.companion:SetShown(seen ~= nil)
+        local above = d.recruit
         if seen then
+            local sync = {}
+            for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+                if Ledger():IsOfficerKey(m.key) then
+                    local cr, cg, cb = UI.ClassColor(m.key)
+                    sync[#sync + 1] = { text = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255,
+                        UI.MemberName(m.key)), value = UI.Hex("muted") .. "Not set up|r" }
+                end
+            end
+            -- The companion's last inbox is the only word the game gets from Discord, so its time is the health
+            -- line.
+            local stale = (GetServerTime() - seen) > 86400
+            sync[#sync + 1] = { text = UI.Hex("dim") .. "Companion|r",
+                value = (stale and UI.Bad() or UI.Good()) .. "Last inbox, " .. dateText(seen) .. "|r" }
+            d.sync:Fill(sync, stale and UI.Bad() .. "Silent a day|r" or UI.Good() .. "Running|r")
+            local steps = {}
+            if Bridge:Problem() == "version" then
+                steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer, update GHOST|r" }
+            end
+            local mine = Bridge:Companion()
+            local pub = Ledger():Publisher()
             steps[#steps + 1] = { text = "This PC's companion",
                 value = mine and mine.cid or UI.Hex("muted") .. "Unnamed|r" }
             if pub then
@@ -532,28 +690,43 @@ refresh = function()
             end
             steps[#steps + 1] = { text = "Changes for Discord", value = tostring(Bridge:PendingCount()) }
             steps[#steps + 1] = { text = UI.Hex("muted") .. "Sent at this officer's next reload or logout|r" }
-        else
-            -- The companion's own first-time setup asks for the webhook and finds the WoW folder itself.
-            steps[#steps + 1] = { text = "1, Download", value = "github.com/hustlersdev/ghost/releases" }
-            steps[#steps + 1] = { text = "2, Run", value = "GHOST Companion, tray icon" }
-            steps[#steps + 1] = { text = "3, Webhook", value = "Discord channel, Integrations" }
-            steps[#steps + 1] = { text = "4, WoW folder", value = "Found on first run" }
-            steps[#steps + 1] = { text = "5, Reload here", value = "The companion reads the save" }
+            local me = ns:PlayerKey()
+            d.companion.button:SetShown(mine ~= nil and mine.hook ~= nil and Ledger():IsOfficerKey(me)
+                and not (pub and pub.cid == mine.cid and pub.hook == mine.hook))
+            d.companion:Fill(steps, UI.Good() .. "Paired|r")
+            above = d.companion
         end
-        local me = ns:PlayerKey()
-        d.companion.button:SetShown(mine ~= nil and mine.hook ~= nil and Ledger():IsOfficerKey(me)
-            and not (pub and pub.cid == mine.cid and pub.hook == mine.hook))
-        d.companion:Fill(steps, seen and (UI.Good() .. "Paired|r") or UI.Hex("muted") .. "Not set up|r")
+        -- The latest log lines fill what the right column has left.
+        d.log:ClearAllPoints()
+        d.log:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
+        d.log:SetPoint("RIGHT")
+        local used = d.recruit:GetHeight() + 10
+        if seen then used = used + d.sync:GetHeight() + d.companion:GetHeight() + 20 end
+        local limit = fits((d.right:GetHeight() or 0) - used)
+        local logs = {}
+        local st = Ledger():State()
+        for i = #st.log, 1, -1 do
+            local line = st.log[i]
+            if line.text then
+                logs[#logs + 1] = { text = UI.LogSentence(line), tip = UI.LogSentence(line, true),
+                    value = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r" }
+                if #logs >= limit then break end
+            end
+        end
+        d.log:Fill(logs, nil, "Nothing yet")
     elseif tab == "log" then
-        views.log.list:Fill(logLines(), "Nothing yet")
+        views.log.list:Fill(logLines(LOG_SHOWN), "Nothing yet")
     elseif tab == "members" then
-        views.members.list:Fill(memberLines(memberKind), "Nothing yet")
+        views.members.table:Fill(memberRows(memberKind), memberLine, "Nothing yet")
     elseif tab == "lfg" then
         views.lfg.list:Fill(UI.PlayerListingLines(query), "Nobody listed yet")
     elseif tab == "trials" then
         views.trials:Refresh(query)
     elseif tab == "recommended" then
-        views.recommended.list:Fill(UI.RecommendLines(query), "No recommendations")
+        views.recommended:Refresh(query)
+    elseif tab == "recruit" then
+        -- The editor shows the saved status unless an edit waits to be saved.
+        if views.recruit.dirty then views.recruit:Fill() else views.recruit:Load() end
     end
 end
 

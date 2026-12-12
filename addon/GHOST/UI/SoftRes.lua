@@ -1,5 +1,6 @@
 -- The reserve dialog, shared by a guild night's soft reserve and a group's: one box for each reserve allowed. A
--- shift-clicked item goes into the box with the focus, and an item id typed by hand works too. Saving an empty set
+-- shift-clicked item goes into the box with the focus, and an item id or the name of a known drop typed by hand
+-- works too. Saving an empty set
 -- takes the reserves back. onSave(ids) returns true when the reserves were taken.
 
 local ADDON, ns = ...
@@ -33,10 +34,26 @@ local function lootMenu(owner, raid, onPick)
     UI:Menu(owner, items)
 end
 
+-- ByName finds a known drop by its name, in the raid when there is one, else in every raid.
+local function byName(text, raid)
+    local want = text:lower()
+    for _, r in ipairs(ns.RAIDS or {}) do
+        if not raid or r.name == raid then
+            for _, entry in ipairs(ns.RaidLoot and ns.RaidLoot(r.name) or {}) do
+                for _, it in ipairs(entry[2]) do
+                    local name = (GetItemInfo and GetItemInfo(it.id)) or it.name
+                    if name and name:lower() == want then return it.id end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 function UI.ReserveDialog(title, count, held, onSave, raid)
     local WIDTH = 420
     local dlg = UI:Dialog(title, WIDTH, 200)
-    local form = UI:Panel(dlg.body, "Shift-click an item, its id, or pick from the list", WIDTH - 28)
+    local form = UI:Panel(dlg.body, "Reserves", WIDTH - 28)
     form:SetPoint("TOPLEFT")
     local boxes = {}
     for i = 1, count do
@@ -46,6 +63,7 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
         if id then box:SetText((GetItemInfo and GetItemInfo(id)) or (ns.RaidItemName and ns.RaidItemName(id))
             or tostring(id)) end
         box.heldId = id
+        UI.Hint(box, "Shift-click an item or type its name")
         box:SetScript("OnTextChanged", function(self, user)
             if user then self.ghostLink = nil end
         end)
@@ -73,8 +91,9 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
         for _, box in ipairs(boxes) do
             local text = strtrim(box:GetText() or "")
             local id = box.ghostLink and tonumber(box.ghostLink:match("item:(%d+)"))
-                or tonumber(text:match("^(%d+)$")) or (text ~= "" and box.heldId) or nil
-            if text ~= "" and not id then return UI:DialogError(dlg, "Shift-click the item into the box") end
+                or tonumber(text:match("^(%d+)$")) or (text ~= "" and byName(text, raid))
+                or (text ~= "" and box.heldId) or nil
+            if text ~= "" and not id then return UI:DialogError(dlg, "No such drop: " .. text) end
             if id then ids[#ids + 1] = id end
         end
         if onSave(ids) then

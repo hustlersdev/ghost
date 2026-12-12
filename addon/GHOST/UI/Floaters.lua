@@ -1,13 +1,39 @@
 -- A floater is a small frame placed anywhere on the screen, which widgets and pinned notes both use. It starts
--- unlocked, with a dashed outline and a title bar holding a lock and a close button, so it can be dragged straight
--- away. Locked, it stays put and its buttons fade out until the pointer is over it, and clicks on its body pass
--- through to the game. Places, locks and the shared look are saved in the character's settings.
+-- unlocked, with a dashed outline and a title bar holding small lock and close icons, so it can be dragged straight
+-- away. New floaters cascade across the screen instead of stacking in one spot. Locked, it stays put and its icons
+-- fade out until the pointer is over it, and clicks on its body pass through to the game. Places, locks and the
+-- shared look are saved in the character's settings.
 
 local ADDON, ns = ...
 local UI = ns.UI
 
 local floaters = {}
 UI.floaters = floaters
+
+local LOCKED = "Interface\\Buttons\\LockButton-Locked-Up"
+local UNLOCKED = "Interface\\Buttons\\LockButton-Unlocked-Up"
+local RESET = "Interface\\Buttons\\UI-RefreshButton"
+local ICON = 14
+
+-- Spot is where the nth floater starts: four across, then the next row down, so widgets turned on together never
+-- sit on top of each other.
+local function spot(f, n)
+    local col, row = n % 4, math.floor(n / 4) % 3
+    f:SetPoint("CENTER", UIParent, "CENTER", (col - 1.5) * 230, 160 - row * 150)
+end
+
+-- A small icon button in a floater's title bar, with its name on mouseover.
+local function iconButton(f, texture, tip, onClick)
+    local b = UI:IconButton(f, texture, ICON, nil, onClick)
+    b.tip = tip
+    b:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText(self.tip)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
 
 local function store()
     ns.char = ns.char or {}
@@ -35,7 +61,8 @@ local function applyLock(f)
         f.grip:SetShown(not locked)
         f.reset:SetShown(not locked)
     end
-    f.lock:SetText(locked and "Unlock" or "Lock")
+    f.lock:SetNormalTexture(locked and LOCKED or UNLOCKED)
+    f.lock.tip = locked and "Unlock" or "Lock"
     f:SetMovable(not locked)
     local alpha = locked and (f:IsMouseOver() and 1 or 0) or 1
     f.lock:SetAlpha(alpha)
@@ -81,7 +108,7 @@ function UI:Floater(id, title, width, height, onClose)
     if f.saved.point then
         f:SetPoint(f.saved.point, UIParent, f.saved.rel or f.saved.point, f.saved.x or 0, f.saved.y or 0)
     else
-        f:SetPoint("CENTER", (#floaters % 4) * 40, -(#floaters % 4) * 40)
+        spot(f, #floaters)
     end
     f.bg = f:CreateTexture(nil, "BACKGROUND")
     f.bg:SetAllPoints()
@@ -96,21 +123,25 @@ function UI:Floater(id, title, width, height, onClose)
         t:SetPoint(side[2])
         if side[3] then t:SetHeight(1) else t:SetWidth(1) end
     end
-    f.title = UI:Text(f, "GameFontNormalSmall", title)
-    f.title:SetPoint("TOPLEFT", 6, -4)
-    f.close = UI:Button(f, "Close", 44, function()
+    f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    f.close:SetSize(20, 20)
+    f.close:SetPoint("TOPRIGHT", 2, 2)
+    f.close:SetScript("OnClick", function()
         f.wanted = false
         f:Hide()
         if f.onClose then f.onClose() end
     end)
-    f.close:SetHeight(16)
-    f.close:SetPoint("TOPRIGHT", -2, -2)
-    f.lock = UI:Button(f, "Lock", 50, function()
+    f.lock = iconButton(f, UNLOCKED, "Lock", function()
         f.saved.locked = not f.saved.locked
         applyLock(f)
     end)
-    f.lock:SetHeight(16)
-    f.lock:SetPoint("RIGHT", f.close, "LEFT", -2, 0)
+    f.lock:SetPoint("RIGHT", f.close, "LEFT", 0, 0)
+    -- The title stops short of the icons, so a long title is cut rather than drawn under them.
+    f.title = UI:Text(f, "GameFontNormalSmall", title)
+    f.title:SetPoint("TOPLEFT", 6, -4)
+    f.title:SetPoint("RIGHT", f.lock, "LEFT", -20, 0)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
     f.body = CreateFrame("Frame", nil, f)
     f.body:SetPoint("TOPLEFT", 4, -20)
     f.body:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -143,8 +174,7 @@ function UI:Floater(id, title, width, height, onClose)
             f.saved.point, f.saved.rel, f.saved.x, f.saved.y = point, rel, x, y
         end)
         f.grip = g
-        f.reset = UI:Button(f, "Reset", 50, onReset)
-        f.reset:SetHeight(16)
+        f.reset = iconButton(f, RESET, "Reset size", onReset)
         f.reset:SetPoint("RIGHT", f.lock, "LEFT", -2, 0)
         f.reset:HookScript("OnEnter", function() hover(true) end)
         f.reset:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
@@ -212,28 +242,41 @@ function UI:Floater(id, title, width, height, onClose)
     end
     floaters[#floaters + 1] = f
     applyLock(f)
+    UI:ApplyFonts(f)
     f:Hide()
     return f
 end
 
 function UI:LockFloaters(locked)
+    UI.FloatLook().locked = locked and true or false
     for _, f in ipairs(floaters) do
         f.saved.locked = locked and true or false
         applyLock(f)
     end
 end
 
+-- FloatersLocked says whether the last Lock all or Unlock all locked them, for the one Lock widgets switch.
+function UI:FloatersLocked()
+    return UI.FloatLook().locked == true
+end
+
 function UI:ResetFloaters()
     for i, f in ipairs(floaters) do
         f.saved.point, f.saved.rel, f.saved.x, f.saved.y = nil, nil, nil, nil
         f:ClearAllPoints()
-        f:SetPoint("CENTER", ((i - 1) % 4) * 40, -((i - 1) % 4) * 40)
+        spot(f, i - 1)
     end
 end
 
 function UI:RefreshFloaters()
     for _, f in ipairs(floaters) do applyLook(f) end
 end
+
+-- The font settings reach widgets and pinned notes as they reach the window.
+local fontOwner = {}
+ns.RegisterCallback(fontOwner, "LOOK_CHANGED", function()
+    for _, f in ipairs(floaters) do UI:ApplyFonts(f) end
+end)
 
 -- ToggleFloaters shows or hides every widget and pinned note together, for the key binding.
 function UI:ToggleFloaters()

@@ -176,15 +176,18 @@ ns.RAID_LOOT = {
 }
 
 -- RaidItemName names a listed raid drop by its id, for when the client has not loaded the item yet.
+-- The lists never change in a session, so the names are indexed by id the first time one is asked for.
+local nameById
 function ns.RaidItemName(id)
-    for _, bosses in pairs(ns.RAID_LOOT) do
-        for _, items in pairs(bosses) do
-            for _, it in ipairs(items) do
-                if it[1] == id then return it[2] end
+    if not nameById then
+        nameById = {}
+        for _, bosses in pairs(ns.RAID_LOOT) do
+            for _, items in pairs(bosses) do
+                for _, it in ipairs(items) do nameById[it[1]] = nameById[it[1]] or it[2] end
             end
         end
     end
-    return nil
+    return nameById[id]
 end
 
 -- RaidLoot gives a raid's drops by boss, as { boss, { { id, name, unconfirmed }, ... } } in the raid's boss order

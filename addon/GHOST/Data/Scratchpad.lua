@@ -26,6 +26,13 @@ Pad.THIN = 4
 Pad.PLAN_PARTS = { "board", "strat", "assign", "note" }
 Pad.PLAN_TEXT = 1000
 Pad.MAX_HAVE_PLANS = 120
+-- A changed note goes out once the pen has rested this long, and a stamp further ahead of now than AHEAD is refused.
+Pad.IDLE = 4
+Pad.AHEAD = 300
+Pad.ANSWER_STEP = 0.5
+Pad.RESEND_GAP = 60
+Pad.GONE_KEEP = 200
+Pad.MAX_FOREIGN = 300
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -208,6 +215,36 @@ local function mayEditPlan(teamId, key)
     return ns.Ledger:MayEditStrategy(teamId, key)
 end
 
+-- Notes are kept for the whole account, so the same note is edited from a main and its alts. SameOwner says whether
+-- two characters are one player as far as the guild knows: the same character, or an alt and its main.
+local function sameOwner(a, b)
+    if a == b then return true end
+    local L = ns.Ledger
+    return (L:MainOf(a) or a) == (L:MainOf(b) or b)
+end
+
+-- MayPush says whether a note's owner may put it in the team's list: an officer, or someone who runs the team.
+local function mayPush(n)
+    return n.team ~= nil and (ns.Ledger:IsOfficerKey(n.owner) or ns.Ledger:RunsTeam(n.team, n.owner))
+end
+
+-- The notes this account deleted or stopped sharing, so a guildmate who was offline then is told when they next
+-- list what they hold.
+local function gone()
+    ns.db.notesGone = ns.db.notesGone or {}
+    return ns.db.notesGone
+end
+local function markGone(id)
+    local list = gone()
+    list[id] = now()
+    local n, oldest, oldestAt = 0, nil, nil
+    for key, at in pairs(list) do
+        n = n + 1
+        if not oldestAt or at < oldestAt then oldest, oldestAt = key, at end
+    end
+    if n > Pad.GONE_KEEP and oldest then list[oldest] = nil end
+end
+
 -- MayEdit says whether the player may change a note: their own, or a plan of a team they may plan for.
 function Pad:MayEdit(note)
     if not note then return false end
@@ -256,6 +293,8 @@ function Pad:Lists()
     for id, n in pairs(theirs()) do
         if not deleted(id) and not mine()[id] then
             local mayTeam = n.team and ns.Ledger:TeamRole(n.team) ~= nil
+            -- A note lists under a team only when its owner may push to that team.
+            if mayTeam and not n.plan and not mayPush(n) then mayTeam = false end
             if n.plan then
                 -- A team's plans list for its members and whoever may edit them; the rest find them on Raids.
                 if mayTeam or mayEditPlan(n.team, ns:PlayerKey()) then out.plans[#out.plans + 1] = n end
@@ -276,32 +315,53 @@ end
 -- Changes
 ------------------------------------------------------------------------------------------------------------
 
-local function send(note, channel, target)
-    if not (IsInGuild and IsInGuild()) then return end
-    ns.Comm:Send("NOTE", Pad._clean(note), channel or "GUILD", target, "BULK")
+-- A note the player owns goes out under the character playing now, and only to the guild it was shared in.
+local lastSent = {}
+local function send(note, onSent)
+    if not (IsInGuild and IsInGuild()) then return false end
+    if not note.plan and mine()[note.id] then
+        note.guild = note.guild or ns:GuildKey()
+        if note.guild ~= ns:GuildKey() then return false end
+        note.owner = ns:PlayerKey()
+    end
+    lastSent[note.id] = { at = note.at, t = GetTime() }
+    ns.Comm:Send("NOTE", Pad._clean(note), "GUILD", nil, "BULK", onSent)
+    return true
 end
 
--- Save stamps the note and, when it is shared or pushed, sends it to the guild two seconds after the last change,
--- so a burst of strokes goes out once. Quiet saves wait for a later one, as the eraser does while dragging.
-local pending = {}
+-- Save stamps the note and, when it is shared or pushed, sends it to the guild once the pen has rested for IDLE
+-- seconds, so a drawing goes out when it pauses instead of every two seconds. One copy of a note is on its way at
+-- a time: a change made meanwhile goes out after it. Quiet saves wait for a later one, as the eraser does while
+-- dragging.
+local pending, flying, again = {}, {}, {}
+local function sendWhenIdle(id)
+    pending[id] = (pending[id] or 0) + 1
+    local token = pending[id]
+    C_Timer.After(Pad.IDLE, function()
+        if pending[id] ~= token then return end
+        pending[id] = nil
+        if flying[id] then
+            again[id] = true
+            return
+        end
+        local n = mine()[id] or theirs()[id]
+        if not n or not (n.plan or n.share or n.team) then return end
+        flying[id] = send(n, function()
+            flying[id] = nil
+            if again[id] then
+                again[id] = nil
+                sendWhenIdle(id)
+            end
+        end) or nil
+    end)
+end
+
 function Pad:Save(note, quiet, textOnly)
     note.at = now()
     -- A change to a plan that is not one of its texts is a change to its board.
     if note.plan and not textOnly then note.parts.board = { at = note.at, by = ns:PlayerKey() } end
-    if quiet then
-        pending[note.id] = pending[note.id] or false
-        return
-    end
-    if note.plan or (mine()[note.id] and (note.share or note.team)) then
-        if not pending[note.id] then
-            pending[note.id] = true
-            C_Timer.After(2, function()
-                pending[note.id] = nil
-                local n = mine()[note.id] or theirs()[note.id]
-                if n and (n.plan or n.share or n.team) then send(n) end
-            end)
-        end
-    end
+    if quiet then return end
+    if note.plan or (mine()[note.id] and (note.share or note.team)) then sendWhenIdle(note.id) end
     ns:Fire("SCRATCH_CHANGED", note.id)
 end
 
@@ -326,7 +386,13 @@ end
 function Pad:Share(note, on)
     if not mine()[note.id] then return false end
     note.share = on and "guild" or nil
-    if not on and not note.team then ns.Comm:Send("NOTE_DEL", { id = note.id }, "GUILD", nil, "BULK") end
+    if on then
+        note.guild = ns:GuildKey()
+        gone()[note.id] = nil
+    elseif not note.team then
+        markGone(note.id)
+        ns.Comm:Send("NOTE_DEL", { id = note.id }, "GUILD", nil, "BULK")
+    end
     self:Save(note)
     return true
 end
@@ -335,6 +401,10 @@ end
 function Pad:Push(note, teamId)
     if not mine()[note.id] then return false end
     note.team = teamId
+    if teamId then
+        note.guild = ns:GuildKey()
+        gone()[note.id] = nil
+    end
     self:Save(note)
     return true
 end
@@ -344,6 +414,10 @@ function Pad:AddStroke(note, color, flat)
     local p = Pad._thin(flat, Pad.THIN)
     for i = 1, #p do p[i] = clampInt(p[i], 0, 1000) end
     if #p < 2 then return false end
+    -- The board is full at the number of points a guildmate's copy keeps, so nothing drawn here is lost there.
+    local points = #p / 2
+    for _, stroke in ipairs(note.strokes) do points = points + #stroke.p / 2 end
+    if points > Pad.MAX_POINTS then return false end
     note.strokes[#note.strokes + 1] = { c = color, p = p }
     note.undo = note.undo or {}
     note.undo[#note.undo + 1] = "s"
@@ -417,7 +491,10 @@ function Pad:Delete(note)
     if note.plan then return false end
     if mine()[note.id] then
         mine()[note.id] = nil
-        if note.share or note.team then ns.Comm:Send("NOTE_DEL", { id = note.id }, "GUILD", nil, "BULK") end
+        if note.share or note.team then
+            markGone(note.id)
+            ns.Comm:Send("NOTE_DEL", { id = note.id }, "GUILD", nil, "BULK")
+        end
     elseif ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
         ns.Ledger:Add("note.del", { id = note.id, title = note.title, owner = note.owner })
         theirs()[note.id] = nil
@@ -452,6 +529,12 @@ local waiting = {}
 
 local function onPlan(n)
     if n.id ~= Pad._planId(n.team, n.plan) then return end
+    -- A part stamped ahead of now would win over every real save after it.
+    local limit = now() + Pad.AHEAD
+    for name, part in pairs(n.parts) do
+        if part.at > limit then n.parts[name] = nil end
+    end
+    if n.at > limit then n.at = limit end
     if not ns.Ledger:State().teams[n.team] then
         local w = waiting[n.id]
         if not w or w.at < n.at then waiting[n.id] = n end
@@ -468,14 +551,28 @@ local function onNote(d, sender)
     local n = Pad._clean(d)
     if not n or mine()[n.id] then return end
     if n.plan then return onPlan(n) end
-    if n.owner ~= sender then return end
+    if n.owner ~= sender or n.at > now() + Pad.AHEAD then return end
     if not n.share and not n.team then return end
     local old = theirs()[n.id]
-    if old and old.at > n.at then return end
+    if old and (old.at > n.at or not sameOwner(old.owner, n.owner)) then return end
     theirs()[n.id] = n
+    -- Guildmates' notes are kept up to a number; past it the one changed longest ago makes room.
+    if not old then
+        local count, oldest = 0, nil
+        for _, other in pairs(theirs()) do
+            if not other.plan then
+                count = count + 1
+                if other ~= n and (not oldest or other.at < oldest.at) then oldest = other end
+            end
+        end
+        if count > Pad.MAX_FOREIGN and oldest then
+            theirs()[oldest.id] = nil
+            charStore("pins")[oldest.id] = nil
+        end
+    end
     -- A note newly pushed to one of the player's teams says so in chat, unless the player turned that off.
     local alerts = ns.char and ns.char.pushAlert == true
-    if alerts and n.team and (not old or old.team ~= n.team) and ns.Ledger:TeamRole(n.team) then
+    if alerts and n.team and (not old or old.team ~= n.team) and ns.Ledger:TeamRole(n.team) and mayPush(n) then
         local team = ns.Ledger:State().teams[n.team]
         ns:Print("Note pushed to " .. (team and team.name or "team") .. ", " .. (n.title or "Note") .. ", " ..
             sender:gsub("%-.*$", ""))
@@ -485,38 +582,66 @@ end
 
 local function onDelete(d, sender)
     local n = type(d.id) == "string" and theirs()[d.id]
-    if n and n.owner == sender then
+    if n and not n.plan and sameOwner(n.owner, sender) then
         theirs()[d.id] = nil
+        charStore("pins")[d.id] = nil
+        if ns.char.floats then ns.char.floats["n_" .. d.id] = nil end
         ns:Fire("SCRATCH_CHANGED", d.id)
     end
 end
 
--- A player logging in lists the shared notes they have, and each owner sends back the ones missing or older.
+-- A player logging in lists the shared notes they have. Each owner sends back the ones missing or older, and
+-- tells them of the ones deleted or no longer shared. Answers go on the guild channel one at a time, so a note
+-- several guildmates asked for at once is sent once.
+local function sendInTurn(ids, skip)
+    local i = 0
+    local function step()
+        i = i + 1
+        local id = ids[i]
+        if not id then return end
+        local n = mine()[id] or theirs()[id]
+        if not n or (skip and skip(id, n)) or not send(n, function() C_Timer.After(Pad.ANSWER_STEP, step) end) then
+            return step()
+        end
+    end
+    step()
+end
+
 local function onHave(d, sender)
     if sender == ns:PlayerKey() then return end
     local have = {}
     for id, at in tostring(d.h or ""):gmatch("([^:,]+):(%d+)") do have[id] = tonumber(at) end
+    local own = {}
     for id, n in pairs(mine()) do
-        if (n.share or n.team) and (not have[id] or have[id] < n.at) then
-            send(n, "WHISPER", sender)
+        local last = lastSent[id]
+        local justSent = last and last.at == n.at and GetTime() - last.t < Pad.RESEND_GAP
+        if (n.share or n.team) and (not have[id] or have[id] < n.at) and not justSent then own[#own + 1] = id end
+    end
+    sendInTurn(own)
+    for id in pairs(have) do
+        local n = mine()[id]
+        if gone()[id] or (n and not n.share and not n.team) then
+            ns.Comm:Send("NOTE_DEL", { id = id }, "GUILD", nil, "BULK")
         end
     end
-    -- Plans have no owner, so every copy may answer: after a short random wait, and only with what no other copy
-    -- sent meanwhile. A list cut short says so, and then only plans it named as older are sent.
+    -- Plans have no owner, so every copy may answer: after a short random wait, one plan at a time, and only with
+    -- what no other copy sent meanwhile. A list cut short says so, and then only plans it named as older are sent.
     local plans = {}
     for id, at in tostring(d.p or ""):gmatch("([^:,]+):(%d+)") do plans[id] = tonumber(at) end
     local full = d.full == true
     local asked = tick()
     C_Timer.After(2 + math.random() * 6, function()
+        local ids = {}
         for id, n in pairs(theirs()) do
             local theirAt = plans[id]
-            local wanted = (theirAt and theirAt < n.at) or (not theirAt and full)
-            local answered = (heard[id] or 0) >= n.at and (heardWhen[id] or 0) > asked
-            if n.plan and wanted and not answered then
-                heard[id], heardWhen[id] = n.at, tick()
-                send(n, "GUILD")
-            end
+            if n.plan and ((theirAt and theirAt < n.at) or (not theirAt and full)) then ids[#ids + 1] = id end
         end
+        table.sort(ids)
+        sendInTurn(ids, function(id, n)
+            if (heard[id] or 0) >= n.at and (heardWhen[id] or 0) > asked then return true end
+            heard[id], heardWhen[id] = n.at, tick()
+            return false
+        end)
     end)
 end
 

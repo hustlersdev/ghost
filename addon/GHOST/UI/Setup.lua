@@ -1,8 +1,10 @@
 -- The first time a player opens GHOST a small setup dialog sits over the window and walks through their own choices:
--- their characters, the look, and reminders and the window, then sums it all up with their next
--- raid. Gear, professions, alts and the map dot are always shared, so there is no step for them. When the Guild Master
--- opens GHOST and the guild has no setup yet, a guild setup walks through what GHOST found, the officer ranks and the
--- guild rules first. Anyone else who comes before the Guild Master is told so once, and can still do their own setup.
+-- their characters and main role, whether to help guildmates swap layers, a theme and window size, and reminders
+-- and the window, then sums it all up with their next raid. Gear, professions, alts and the map dot are always
+-- shared, so there is no step for them. Later closes it; the Overview then offers it again (UI.SetupSkipped).
+-- When the Guild Master opens GHOST and the guild has no setup yet, a guild setup walks through what GHOST found,
+-- the officer ranks and the guild rules first. Anyone else who comes before the Guild Master is told so once, and
+-- can still do their own setup.
 --
 -- Every step shows the same options the Settings page holds, so an answer here and in Settings is the same answer,
 -- and Settings can run either setup again at any time. Each dialog is one column, as tall as its step.
@@ -59,10 +61,13 @@ local function playerSummary()
     local main = ns.db and ns.db.main and ns.db.characters and ns.db.characters[ns.db.main]
     local role = UI.RoleOf and UI.RoleOf(me()) or nil
     local mainText = main and (main.name or ns.db.main) or dim("Not picked")
-    if role and role.main then mainText = mainText .. ", " .. role.main:gsub("^%l", string.upper) end
+    local mainRole = role and role.main and UI.MainRole and UI.MainRole(me())
+    if mainRole then mainText = mainText .. ", " .. (UI.ROLE_TEXT[mainRole] or mainRole) end
     rows[#rows + 1] = { "Main", mainText }
     rows[#rows + 1] = { "Shared", "Gear, professions, alts" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
+    local layers = ns.Layers and ns.Layers.Settings and ns.Layers.Settings()
+    rows[#rows + 1] = { "Layer swaps", (layers and layers.host) and "Helping guildmates" or dim("Off") }
     rows[#rows + 1] = { "Theme", choiceName(UI.THEMES or {}, look.theme, "classic") }
     local lead = c.remind or 0
     rows[#rows + 1] = { "Reminders", lead > 0 and (choiceName({ { 15, "15 minutes" }, { 30, "30 minutes" },
@@ -118,6 +123,49 @@ local function guildSummary()
 end
 
 ------------------------------------------------------------------------------------------------------------
+-- Panels setup asks itself
+------------------------------------------------------------------------------------------------------------
+
+local function guildReady() return IsInGuild and IsInGuild() and ns.Ledger ~= nil end
+
+-- The player's main role, from the roles their class can fill, as the Roster's role picker sets it.
+local function rolePanel(parent)
+    if not guildReady() then return nil end
+    local key = me()
+    local m = key and ns.Roster and ns.Roster:Get(key)
+    local class = m and m.class or (UnitClass and select(2, UnitClass("player")))
+    local choices = {}
+    for _, role in ipairs(UI.CLASS_ROLES[class or ""] or UI.ALL_ROLES) do
+        choices[#choices + 1] = { role, UI.ROLE_TEXT[role] }
+    end
+    local panel = UI:Panel(parent, "Role", PANEL_WIDTH)
+    local d = UI:Dropdown(nil, 150, choices, function(v) ns.Ledger:Add("role.set", { m = key, main = v }) end)
+    d:SetValue(UI.MainRole and UI.MainRole(key) or nil)
+    panel:AddRow("Main role", d, "Read by teams, raid buffs and recruiting")
+    return panel
+end
+
+-- Layer hosting invites guildmates onto this player's layer and accepts a host's invite back. It stays off until
+-- the player ticks it here or on the Layers page.
+local function layerPanel(parent)
+    local L = ns.Layers
+    if not (guildReady() and L and L.Settings) then return nil end
+    local cfg = L.Settings()
+    local panel = UI:Panel(parent, "Layers", PANEL_WIDTH)
+    local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+    cb:SetSize(24, 24)
+    cb:SetChecked(cfg.host and cfg.accept)
+    cb:SetScript("OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        cfg.host, cfg.accept = on, on
+        if L.Reshare then L:Reshare() end
+        ns:Fire("LAYERS_CHANGED")
+    end)
+    panel:AddRow("Help guildmates swap layers", cb, "Invite guildmates to this layer, accept their invites")
+    return panel
+end
+
+------------------------------------------------------------------------------------------------------------
 -- The steps
 ------------------------------------------------------------------------------------------------------------
 
@@ -127,9 +175,10 @@ local PLAYER_STEPS = {
     { title = "Welcome to GHOST", intro = function()
         return (GetGuildInfo and GetGuildInfo("player") or "Guild") ..
             ", roster, calendar, loot, crafting, bank, scratchpad"
-    end, panels = { { "profile", "Characters" } },
+    end, panels = { { "profile", "Characters" }, { make = rolePanel }, { make = layerPanel } },
         note = "Gear, professions, alts, map dot, shared with the guild" },
-    { title = "Look", panels = { { "appearance", "Theme" }, { "appearance", "Window" }, { "appearance", "Font" } } },
+    { title = "Look", panels = { { "appearance", "Theme", only = { "Theme" } },
+        { "appearance", "Size", only = { "Window scale" } } }, note = "More in Settings, Appearance" },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
     { title = "Ready", panels = { { title = "Summary", rows = playerSummary } }, note = "All changeable in Settings" },
 }
@@ -170,7 +219,14 @@ local function showStep(steps, i, onDone)
         y = 22
     end
     for _, p in ipairs(step.panels) do
-        local panel = p.rows and factsPanel(body, p) or UI:SettingsPanel(body, p[1], p[2], PANEL_WIDTH)
+        local panel
+        if p.make then
+            panel = p.make(body)
+        elseif p.rows then
+            panel = factsPanel(body, p)
+        else
+            panel = UI:SettingsPanel(body, p[1], p[2], PANEL_WIDTH, p.only)
+        end
         if panel then
             panel:SetPoint("TOPLEFT", 0, -y)
             y = y + panel:GetHeight() + 8
@@ -196,13 +252,18 @@ local function showStep(steps, i, onDone)
     if i > 1 then
         UI:DialogButton(dlg, "Back", function() showStep(steps, i - 1, onDone) end)
     else
-        local skip = UI:Button(body, "Later", 80, function()
+        local skip = UI:FlatButton(body, "Later", 80, function()
             UI:CloseDialog()
             onDone(false)
         end)
         skip:ClearAllPoints()
         skip:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", 12, 10)
     end
+end
+
+-- SetupSkipped is true when the player closed their setup with Later, so the Overview can offer it again.
+function UI.SetupSkipped()
+    return char().setup == "skipped"
 end
 
 -- RunSetup opens the player's own setup, and RunGuildSetup the Guild Master's.
@@ -227,13 +288,31 @@ end
 -- setup; everyone else only ever sees their own. A member was once told the Guild Master had still to set the
 -- guild up, which read oddly, and on a fresh install it also showed before the guild's settings had synced.
 -- Parker, 2026-12-10.
+local checked = false
+local loggedInAt
+ns:On("PLAYER_LOGIN", function() loggedInAt = GetTime() end)
+-- The guild's settings reach a fresh copy within this long of login, when anyone who holds them is online.
+local GUILD_SETTLE = 40
+
 run = function()
     local inGuild = IsInGuild and IsInGuild()
-    if inGuild and ns.Ledger and not guildDone() and isGuildMaster() then return UI:RunGuildSetup() end
+    if inGuild and ns.Ledger and not guildDone() and isGuildMaster() then
+        -- A Guild Master on a new install is not asked to set up a guild that is already set up: with guildmates
+        -- online, the question waits until the ledger has had its chance to arrive.
+        local left = loggedInAt and (GUILD_SETTLE - (GetTime() - loggedInAt)) or 0
+        local _, online = GetNumGuildMembers()
+        if left > 0 and type(online) == "number" and online > 1 then
+            C_Timer.After(left, function()
+                -- With the window closed by then, the next time it opens asks again.
+                if UI.frame and UI.frame:IsShown() then run() else checked = false end
+            end)
+            return
+        end
+        return UI:RunGuildSetup()
+    end
     if not char().setup then UI:RunSetup() end
 end
 
-local checked = false
 hooksecurefunc(UI, "ShowPage", function()
     if checked then return end
     checked = true
@@ -241,5 +320,5 @@ hooksecurefunc(UI, "ShowPage", function()
     C_Timer.After(0.5, run)
 end)
 
-UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again",
+UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again", show = isGuildMaster,
     tip = "Guild Master, officer ranks, rules", run = function() UI:RunGuildSetup() end })

@@ -230,7 +230,14 @@ function UI:Dialog(title, width, height)
         dialog.fill = fill
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
-    if dialog.body then dialog.body:Hide() end
+    -- The game never frees a frame, so the last dialog's body is cut loose from the dialog: hidden, with no parent,
+    -- it is no longer walked each time fonts are set or the dialog is shown.
+    if dialog.body then
+        dialog.body:Hide()
+        dialog.body:SetParent(nil)
+    end
+    -- The line that said why the last dialog refused something does not belong to this one.
+    if dialog.error then dialog.error:SetText("") end
     dialog.body = CreateFrame("Frame", nil, dialog)
     dialog.body:SetPoint("TOPLEFT", 14, -34)
     dialog.body:SetPoint("BOTTOMRIGHT", -14, 40)
@@ -253,10 +260,19 @@ function UI:ApplyDialogLook()
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
+-- Buttons that only close or step back are quiet flat buttons; red stays for the action (STYLE.md B1).
+local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
+function UI.IsQuietLabel(text)
+    if type(text) ~= "string" then return false end
+    return QUIET[text] or text:find("^Keep ") ~= nil
+end
+
 -- DialogButton puts a button on the dialog's bottom row. The row is centred, the first button added on the right,
--- so Cancel sits beside the action whichever order a caller adds them in.
-function UI:DialogButton(dlg, text, onClick)
-    local b = self:Button(dlg.body, text, 90, onClick)
+-- so Cancel sits beside the action whichever order a caller adds them in. quiet forces a flat button; without it
+-- the label decides.
+function UI:DialogButton(dlg, text, onClick, quiet)
+    if quiet == nil then quiet = UI.IsQuietLabel(text) end
+    local b = quiet and self:FlatButton(dlg.body, text, 90, onClick) or self:Button(dlg.body, text, 90, onClick)
     dlg.buttons[#dlg.buttons + 1] = b
     local gap, total = 6, 0
     for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
@@ -282,8 +298,12 @@ function UI:FitDialog(dlg, form, extra)
     dlg:SetSize(width, 34 + form:GetHeight() + 52 + (extra or 0))
 end
 
--- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
--- Cancel.
+-- FitDialogHeight sizes a dialog that is not one form to what its body holds: bodyHeight of content, the title
+-- above and the button row below, with no empty space left under the content (STYLE.md L8).
+function UI:FitDialogHeight(dlg, bodyHeight, extra)
+    dlg:SetHeight(34 + math.ceil(bodyHeight) + 52 + (extra or 0))
+end
+
 -- Confirm asks a plain question, with what happens after it, and two buttons that say what each does: the action
 -- and keep, "Keep" unless the caller names it. The dialog is as tall as its text.
 function UI:Confirm(title, text, action, onYes, keep)
@@ -293,7 +313,7 @@ function UI:Confirm(title, text, action, onYes, keep)
     line:SetWidth(300)
     line:SetJustifyH("CENTER")
     line:SetSpacing(3)
-    self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end)
+    self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end, true)
     self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
@@ -348,17 +368,43 @@ function UI.FindMember(text)
     return nil
 end
 
+-- Write makes a change to the guild's record for a click that has no dialog to report into, and says so in chat
+-- when the record refuses it, so the click never just does nothing.
+function UI.Write(kind, data)
+    if ns.Ledger:Add(kind, data) then return true end
+    ns:Print("Not allowed")
+    return false
+end
+
+-- Settled wraps a refresh so that a burst of calls, such as one for every frame of a window being dragged to a new
+-- size, runs it once a moment later instead of each time.
+function UI.Settled(fn, wait)
+    local pending = false
+    return function()
+        if pending then return end
+        pending = true
+        C_Timer.After(wait or 0.1, function()
+            pending = false
+            fn()
+        end)
+    end
+end
+
+local function nameClass(key)
+    if key and ns.Roster and ns.Roster.NameClass then return ns.Roster:NameClass(key) end
+end
+
 function UI.MemberName(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    return (m and m.name) or (key and key:gsub("%-.*$", "")) or "?"
+    local name = nameClass(key)
+    return name or (key and key:gsub("%-.*$", "")) or "?"
 end
 
 -- ColoredName is a member's name in their class colour, or plain when GHOST does not know the class, as for
 -- someone who left before their copy was ever seen.
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    local _, class = nameClass(key)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
@@ -406,8 +452,8 @@ function UI.LogTime(at)
 end
 
 function UI.ClassColor(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    local _, class = nameClass(key)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
 end
@@ -416,8 +462,8 @@ end
 -- someone who left before their copy was ever seen.
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    local _, class = nameClass(key)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end

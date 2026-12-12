@@ -58,11 +58,14 @@ local function canvas(frame)
         end
         l:Show()
     end
-    function c:Draw(note, gridPx)
+    -- Live is a stroke still under the pen, drawn after the saved ones so a sync mid-stroke does not hide it.
+    function c:Draw(note, gridPx, live)
         local w, h = frame:GetWidth() or 0, frame:GetHeight() or 0
         local sx, sy = w / 1000, h / 1000
         local n = 0
-        for _, s in ipairs(note and note.strokes or {}) do
+        local strokes = note and note.strokes or {}
+        for i = 1, #strokes + (live and 1 or 0) do
+            local s = strokes[i] or live
             local p, col = s.p, COLORS[s.c] or COLORS[1]
             if #p == 2 then
                 n = n + 1
@@ -205,6 +208,7 @@ local pick
 local query = ""
 local tool, color, size, sticker = "pen", 1, 2, nil
 local refresh
+local drawing
 
 local GROUPS = { { "plans", "Team plans" }, { "received", "Received notes" }, { "shared", "Shared with the guild" },
     { "mine", "My notes" },
@@ -352,11 +356,13 @@ local function fillHeader()
         end
     end
     header.push:SetShown(mayPush and true or false)
+    header.pushLabel:SetShown(mayPush and true or false)
     if mayPush then header.push:SetValue(n.team or "none") end
     header.pin:SetShown(n ~= nil)
     header.pin:SetText(n and pins()[n.id] and "Unpin" or "Pin")
     local pin = n and pins()[n.id]
     header.op:SetShown(pin ~= nil)
+    header.opLabel:SetShown(pin ~= nil)
     header.opBox:SetShown(pin ~= nil)
     header.showTitle:SetShown(pin ~= nil)
     header.showTitleLabel:SetShown(pin ~= nil)
@@ -367,13 +373,15 @@ local function fillHeader()
     end
 end
 
+-- With no note open, or one the player may not change, the tools stay off.
 local function fillTray()
-    local own = editable()
-    for _, b in ipairs(tray.tools) do
-        b:SetEnabled(own and true or false)
-        b.lit:SetShown(tool == b.value and not sticker)
+    local own = current() ~= nil and editable() and true or false
+    tray.tools:SetEnabled(own)
+    tray.tools:SetSelected(not sticker and tool or nil)
+    for i, b in ipairs(tray.colors) do
+        b.lit:SetShown(color == i)
+        b:SetEnabled(own)
     end
-    for i, b in ipairs(tray.colors) do b.lit:SetShown(color == i) end
     local n = current()
     for i, b in ipairs(tray.stickers) do
         b:SetEnabled(own and true or false)
@@ -397,7 +405,8 @@ refresh = function()
     fillTray()
     local grid = charStore("padGrid", { on = false, px = 32 })
     header.grid:SetChecked(grid.on)
-    boardCanvas:Draw(current(), grid.on and grid.px or nil)
+    boardCanvas:Draw(current(), grid.on and grid.px or nil,
+        drawing and drawing.p and { p = drawing.p, c = color } or nil)
     board.none:SetShown(current() == nil)
 end
 
@@ -411,7 +420,6 @@ local function cursorPoint()
     return math.floor((x / s - left) / w * 1000 + 0.5), math.floor((top - y / s) / h * 1000 + 0.5)
 end
 
-local drawing
 local function onBoardDown(_, button)
     local note = current()
     if button ~= "LeftButton" or not editable() then return end
@@ -465,18 +473,6 @@ local function onBoardUpdate()
         COLORS[color])
 end
 
-local function trayButton(parent, text, width, onClick)
-    local b = UI:Button(parent, text, width, onClick)
-    b:SetHeight(22)
-    b.lit = b:CreateTexture(nil, "OVERLAY")
-    b.lit:SetPoint("BOTTOMLEFT", 3, 1)
-    b.lit:SetPoint("BOTTOMRIGHT", -3, 1)
-    b.lit:SetHeight(2)
-    b.lit:SetColorTexture(1, 0.82, 0, 1)
-    b.lit:Hide()
-    return b
-end
-
 local function build(container)
     page = container
     local newButton = UI:Button(page.toolbar, "New note", 100, function()
@@ -488,10 +484,16 @@ local function build(container)
         refresh()
     end)
     newButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    local lockAll = UI:Button(page.toolbar, "Lock all", 80, function() UI:LockFloaters(true) end)
-    lockAll:SetPoint("RIGHT", -8, 0)
-    local unlockAll = UI:Button(page.toolbar, "Unlock all", 80, function() UI:LockFloaters(false) end)
-    unlockAll:SetPoint("RIGHT", lockAll, "LEFT", -4, 0)
+    -- One switch locks or unlocks every widget and pinned note, the same one as Settings > Widgets.
+    local lockLabel = UI:Text(page.toolbar, "GameFontHighlightSmall", "Lock widgets")
+    lockLabel:SetPoint("RIGHT", -10, 0)
+    local lockAll = CreateFrame("CheckButton", nil, page.toolbar, "UICheckButtonTemplate")
+    lockAll:SetSize(22, 22)
+    lockAll:SetPoint("RIGHT", lockLabel, "LEFT", -2, 0)
+    lockAll:SetScript("OnClick", function(self) UI:LockFloaters(self:GetChecked() and true or false) end)
+    lockAll:HookScript("OnShow", function(self) self:SetChecked(UI:FloatersLocked()) end)
+    lockAll:SetChecked(UI:FloatersLocked())
+    page.lockAll = lockAll
     -- The on-screen widgets can be switched here as well as in Settings > Widgets.
     local widgets = UI:FlatButton(page.toolbar, "Widgets", 80, function(self)
         local items = { { "On screen", nil, title = true } }
@@ -501,7 +503,7 @@ local function build(container)
         end
         UI:Menu(self, items)
     end)
-    widgets:SetPoint("RIGHT", unlockAll, "LEFT", -12, 0)
+    widgets:SetPoint("RIGHT", lockAll, "LEFT", -12, 0)
 
     -- The note list is a side column that folds into a strip like the others.
     local listCol = CreateFrame("Frame", nil, page)
@@ -521,14 +523,19 @@ local function build(container)
     header.title = UI:EditBox(header, nil, 180)
     header.title:SetMaxLetters(40)
     header.title:SetPoint("LEFT", 4, 0)
-    header.title:SetScript("OnEnterPressed", function(self)
+    -- A rename is kept on Enter and when the box loses focus, so clicking away never loses it.
+    local function rename(self)
         local n = current()
-        if n and editable() and self:GetText() ~= "" then
+        if n and editable() and self:GetText() ~= "" and self:GetText() ~= n.title then
             n.title = self:GetText()
             Pad():Save(n)
         end
+    end
+    header.title:SetScript("OnEnterPressed", function(self)
+        rename(self)
         self:ClearFocus()
     end)
+    header.title:SetScript("OnEditFocusLost", rename)
     header.titleText = UI:Text(header, "GameFontNormal")
     header.titleText:SetPoint("LEFT", 4, 0)
     header.share = CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate")
@@ -539,7 +546,7 @@ local function build(container)
     end)
     header.shareLabel = UI:Text(header, "GameFontHighlightSmall", "Shared")
     header.shareLabel:SetPoint("LEFT", header.share, "RIGHT", 0, 0)
-    header.push = UI:Dropdown(header, 120, function()
+    header.push = UI:Dropdown(header, 104, function()
         local out = { { "none", "No team" } }
         for id, team in pairs(ns.Ledger:State().teams) do
             local role = ns.Ledger:TeamRole(id)
@@ -551,7 +558,9 @@ local function build(container)
     end, function(v)
         if current() then Pad():Push(current(), v ~= "none" and v or nil) end
     end)
-    header.push:SetPoint("LEFT", header.shareLabel, "RIGHT", 8, 0)
+    header.pushLabel = UI:Text(header, "GameFontHighlightSmall", "Push to")
+    header.pushLabel:SetPoint("LEFT", header.shareLabel, "RIGHT", 10, 0)
+    header.push:SetPoint("LEFT", header.pushLabel, "RIGHT", 4, 0)
     header.pin = UI:Button(header, "Pin", 60, function()
         if current() then UI:PinNote(current().id, not pins()[current().id]) end
     end)
@@ -559,7 +568,7 @@ local function build(container)
     header.pin:SetPoint("LEFT", header.push, "RIGHT", 8, 0)
     -- Visibility of the pinned note: the slider and the number box follow each other.
     local op = CreateFrame("Slider", nil, header)
-    op:SetSize(80, 14)
+    op:SetSize(56, 14)
     op:SetOrientation("HORIZONTAL")
     op:SetMinMaxValues(0, 100)
     op:SetValueStep(5)
@@ -569,7 +578,9 @@ local function build(container)
     track:SetPoint("RIGHT")
     track:SetHeight(4)
     track:SetColorTexture(1, 1, 1, 0.2)
-    op:SetPoint("LEFT", header.pin, "RIGHT", 8, 0)
+    header.opLabel = UI:Text(header, "GameFontHighlightSmall", "Opacity")
+    header.opLabel:SetPoint("LEFT", header.pin, "RIGHT", 10, 0)
+    op:SetPoint("LEFT", header.opLabel, "RIGHT", 4, 0)
     header.op = op
     header.opBox = UI:EditBox(header, nil, 34, true)
     header.opBox:SetMaxLetters(3)
@@ -632,20 +643,15 @@ local function build(container)
     local trayBg = tray:CreateTexture(nil, "BACKGROUND")
     trayBg:SetAllPoints()
     trayBg:SetColorTexture(0, 0, 0, 0.4)
-    tray.tools = {}
-    local last
-    for _, t in ipairs({ { "pen", "Pen" }, { "text", "Text" }, { "erase", "Eraser" } }) do
-        local b = trayButton(tray, t[2], 54, function()
-            tool, sticker = t[1], nil
-            refresh()
-            -- Picking Text puts the cursor straight in its box.
-            if tool == "text" and tray.text:IsShown() then tray.text:SetFocus() end
-        end)
-        b.value = t[1]
-        if last then b:SetPoint("LEFT", last, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", 4, -3) end
-        last = b
-        tray.tools[#tray.tools + 1] = b
-    end
+    -- Pen, Text and Eraser are one choice, a segment with the tool in hand lit.
+    tray.tools = UI:Segment(tray, 170, { { "pen", "Pen" }, { "text", "Text" }, { "erase", "Eraser" } }, function(v)
+        tool, sticker = v, nil
+        refresh()
+        -- Picking Text puts the cursor straight in its box.
+        if tool == "text" and tray.text:IsShown() then tray.text:SetFocus() end
+    end)
+    tray.tools:SetPoint("TOPLEFT", 4, -3)
+    local last = tray.tools
     tray.colors = {}
     for i, col in ipairs(COLORS) do
         local b = CreateFrame("Button", nil, tray)
@@ -745,7 +751,7 @@ local function build(container)
     board:SetScript("OnMouseDown", onBoardDown)
     board:SetScript("OnMouseUp", onBoardUp)
     board:SetScript("OnUpdate", onBoardUpdate)
-    board:SetScript("OnSizeChanged", function() refresh() end)
+    board:SetScript("OnSizeChanged", UI.Settled(function() refresh() end))
     boardCanvas = canvas(board)
 
     planSide = CreateFrame("Frame", nil, page)

@@ -44,6 +44,7 @@ Data\GuildText.lua
 Data\GameEvents.lua
 UI\Window.lua
 UI\Widgets.lua
+UI\Sort.lua
 UI\MemberPicker.lua
 UI\SoftRes.lua
 UI\Pages.lua

@@ -14,6 +14,10 @@ Layers.SHARE_GAP = 60
 Layers.SWAP_TIMEOUT = 90
 Layers.HOST_LIMIT = 6
 Layers.HOST_WINDOW = 600
+-- A guildmate's layer is forgotten after this long without word from them: nobody says when they change zone, enter
+-- an instance or log off, and a swap asked of a host who has moved on only fails.
+Layers.STALE = 900
+Layers.ASK_DELAY = 20
 Layers.members = {}
 Layers.swaps = {}
 
@@ -43,7 +47,9 @@ function Layers._read(layer, npc, t)
     if not layer then return false end
     if not Layers.mine then return true end
     if layer == Layers.mine then
-        Layers.readings = {}
+        -- Every creature seen on the player's own layer lands here, so the table is only replaced when it holds
+        -- something.
+        if next(Layers.readings) then Layers.readings = {} end
         return false
     end
     local r = Layers.readings[layer]
@@ -67,10 +73,18 @@ local function zoneName()
     return GetRealZoneText and GetRealZoneText() or nil
 end
 
+-- Hosting swaps and accepting a host's invite are off until the player turns them on, which setup asks once.
+-- Copies saved before that question came in had both on without asking, so they are turned off once (optIn).
 local function settings()
     ns.char = ns.char or {}
-    ns.char.layers = ns.char.layers or { host = true, accept = true, leave = true, combat = true }
-    return ns.char.layers
+    local s = ns.char.layers
+    if not s then
+        s = { host = false, accept = false, leave = true, combat = true, optIn = true }
+        ns.char.layers = s
+    elseif not s.optIn then
+        s.host, s.accept, s.optIn = false, false, true
+    end
+    return s
 end
 Layers.Settings = settings
 
@@ -126,10 +140,23 @@ local STEP_TEXT = { asking = "Asking host", invited = "Invited", joined = "In th
 Layers.STEP_TEXT = STEP_TEXT
 
 -- Hosts lists the guildmates on a layer who can host a swap, those who reported hosting.
+-- Prune forgets the layers of guildmates not heard from within STALE seconds.
+function Layers:Prune()
+    local t, me = now(), ns:PlayerKey()
+    for key, m in pairs(self.members) do
+        if key ~= me and t - (m.at or 0) > Layers.STALE then self.members[key] = nil end
+    end
+end
+
 function Layers:Hosts(layer)
+    self:Prune()
     local out = {}
     for key, m in pairs(self.members) do
-        if m.l == layer and m.host and key ~= ns:PlayerKey() then out[#out + 1] = key end
+        if m.l == layer and m.host and key ~= ns:PlayerKey() then
+            -- A host the roster shows offline cannot invite anyone.
+            local member = ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
+            if not member or member.online ~= false then out[#out + 1] = key end
+        end
     end
     table.sort(out)
     return out
@@ -185,8 +212,11 @@ function Layers:HostedCount()
     end
     return n
 end
-local function onSwapRequest(d, sender)
+local function onSwapRequest(d, sender, ch)
     local cfg = settings()
+    -- A swap is a favour between guildmates, asked in a whisper. The message type may travel outside the guild, so
+    -- the asker is checked here.
+    if ch ~= "WHISPER" or not ns.Comm:IsGuildMember(sender) then return end
     if not Layers.Hosting() or d.l ~= Layers.mine then return end
     if cfg.combat and InCombatLockdown and InCombatLockdown() then return end
     local t = now()
@@ -225,10 +255,31 @@ local function onLayer(d, sender)
     if type(d.l) ~= "number" then return end
     Layers.members[sender] = { l = d.l, z = type(d.z) == "string" and d.z:sub(1, 40) or nil, at = now(),
         host = d.h and true or nil }
+    Layers:Prune()
     ns:Fire("LAYERS_CHANGED")
 end
 
+-- A copy that logs in knows nobody's layer, and nobody says theirs again until it changes. So it asks once, and
+-- each copy that knows its own layer answers the guild a few seconds later, once for everyone who asked meanwhile.
+local answerPending = false
+local function onLayerAsk(_, sender)
+    if sender == ns:PlayerKey() or answerPending or not Layers.mine or not C_Timer then return end
+    answerPending = true
+    C_Timer.After(2 + math.random() * 8, function()
+        answerPending = false
+        Layers:Reshare()
+    end)
+end
+
+function Layers:OnLogin()
+    if not C_Timer then return end
+    C_Timer.After(Layers.ASK_DELAY, function()
+        if IsInGuild and IsInGuild() then ns.Comm:Send("LAYER_ASK", {}, "GUILD", nil, "BULK") end
+    end)
+end
+
 function Layers:OnInit()
+    ns.Comm:Register("LAYER_ASK", onLayerAsk)
     ns.Comm:Register("LAYER", function(d, sender) onLayer(d, sender) end)
     ns.Comm:Register("SWAP_REQ", onSwapRequest)
     ns:On("PLAYER_TARGET_CHANGED", function() saw("target") end)

@@ -276,6 +276,47 @@ ns:On("PLAYER_LOGIN", function()
     callAll("OnLogin")
 end)
 
+-- PrintStatus says what this copy holds and has heard, so a sync problem can be read without the sync log: the
+-- footer's "Synced" only means nothing waits to be sent.
+function ns:StatusLines()
+    local lines = { "Version " .. ns.version .. ", protocol " .. ns.protocol }
+    local led = ns.Ledger and ns.Ledger:Status()
+    if not led then
+        lines[#lines + 1] = "No guild data yet"
+        return lines
+    end
+    lines[#lines + 1] = "Guild record, " .. led.entries .. " entries"
+    if led.waiting > 0 then
+        local names = {}
+        for i = 1, math.min(#led.authors, 5) do
+            local a = led.authors[i]
+            names[i] = (a.key:gsub("%-.*$", "")) .. " " .. a.n
+        end
+        lines[#lines + 1] = led.waiting .. " waiting for their author or an officer to be online, "
+            .. table.concat(names, ", ")
+    else
+        lines[#lines + 1] = "Nothing waiting for its author"
+    end
+    if led.unknown > 0 then lines[#lines + 1] = led.unknown .. " from a newer GHOST, kept until this copy updates" end
+    local Comm = ns.Comm
+    local copies, newest = 0, ns.version
+    for _, v in pairs(Comm.versions) do
+        copies = copies + 1
+        if Comm.CompareVersions(newest, v) < 0 then newest = v end
+    end
+    lines[#lines + 1] = copies .. " other copies heard this session, newest " .. tostring(newest)
+    local heard = Comm.lastSync and (GetServerTime() - Comm.lastSync) or nil
+    lines[#lines + 1] = heard and ("Guild channel last active " .. heard .. " seconds ago")
+        or "Nothing heard on the guild channel yet"
+    local held, why = Comm:IsHeld()
+    lines[#lines + 1] = Comm:QueueSize() .. " messages waiting to send" .. (held and (", held, " .. why) or "")
+    return lines
+end
+
+function ns:PrintStatus()
+    for _, line in ipairs(self:StatusLines()) do self:Print(line) end
+end
+
 SLASH_GHOST1 = "/ghost"
 SlashCmdList.GHOST = function(text)
     local raw = strtrim(text or "")
@@ -292,6 +333,8 @@ SlashCmdList.GHOST = function(text)
         end
     elseif cmd == "version" then
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
+    elseif cmd == "status" then
+        ns:PrintStatus()
     elseif cmd == "debug" then
         -- The sync log lasts until the next reload, so it never stays on by accident.
         ns.debug = not ns.debug

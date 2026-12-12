@@ -39,6 +39,78 @@ describe("Scratchpad", function()
         assert.is_true(gm.ns.Ledger:State().notesDeleted[note.id])
     end)
 
+    it("takes a note's change from its owner's alt, and from nobody else", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, seed = 3 }, world)
+        world:Advance(30)
+        local note = ann.ns.Scratchpad:New("Herbs")
+        ann.ns.Scratchpad:Share(note, true)
+        world:Advance(8)
+        assert.are.equal(1, #gm.ns.Scratchpad:Lists().shared)
+        -- A stranger sends the same id under their own name.
+        local clean = ann.ns.Scratchpad._clean(note)
+        clean.owner, clean.title, clean.at = "Eve-Realm", "Mine now", clean.at + 50
+        local eve = helpers.client({ name = "Eve", rankIndex = 4, seed = 8 }, world)
+        world:Advance(30)
+        eve.ns.Comm:Send("NOTE", clean, "GUILD")
+        world:Advance(5)
+        assert.are.equal("Herbs", gm.ns.Scratchpad:Lists().shared[1].title)
+        -- The owner's alt, known to the guild as such, does the same.
+        assert.is_true(gm.ns.Ledger:Add("alt.set", { m = "Eve-Realm", main = "Ann-Realm" }))
+        world:Advance(5)
+        clean.at = clean.at + 50
+        eve.ns.Comm:Send("NOTE", clean, "GUILD")
+        world:Advance(5)
+        assert.are.equal("Mine now", gm.ns.Scratchpad:Lists().shared[1].title)
+        -- A stamp far ahead of now is refused.
+        clean.title, clean.at = "Later", clean.at + 100000
+        eve.ns.Comm:Send("NOTE", clean, "GUILD")
+        world:Advance(5)
+        assert.are.equal("Mine now", gm.ns.Scratchpad:Lists().shared[1].title)
+    end)
+
+    it("tells a guildmate who was offline that a shared note is gone", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 4, seed = 3 }, world)
+        world:Advance(30)
+        local note = ann.ns.Scratchpad:New("Herbs")
+        ann.ns.Scratchpad:Share(note, true)
+        world:Advance(8)
+        assert.are.equal(1, #bob.ns.Scratchpad:Lists().shared)
+        bob:Logout()
+        assert.is_true(ann.ns.Scratchpad:Delete(note))
+        world:Advance(10)
+        bob:Login()
+        assert.are.equal(1, #bob.ns.Scratchpad:Lists().shared)
+        world:Advance(60)
+        assert.are.equal(0, #bob.ns.Scratchpad:Lists().shared)
+    end)
+
+    it("sends a drawing once the pen rests, not while it moves", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        local Pad = ann.ns.Scratchpad
+        local note = Pad:New("Map")
+        Pad:Share(note, true)
+        local function sent()
+            local n = 0
+            for _, m in ipairs(helpers.decodeSent(ann)) do
+                if m.t == "NOTE" then n = n + 1 end
+            end
+            return n
+        end
+        for i = 1, 6 do
+            Pad:AddStroke(note, 1, { 0, i * 10, 500, i * 10 + 300 })
+            world:Advance(2)
+        end
+        assert.are.equal(0, sent())
+        world:Advance(10)
+        assert.are.equal(1, sent())
+    end)
+
     it("keeps a team's boss plan that its leaders and officers co-edit, part by part, and reaches a late login",
         function()
         local world = helpers.world()

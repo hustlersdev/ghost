@@ -3,7 +3,8 @@
 -- drops on the right, all bosses at once or one boss. The boss column folds like the instances, and each boss's
 -- drops fold under its heading. The page's search box searches every instance, boss and item,
 -- and short names ("ony", "bd", "hyjal") find an instance. On entering an instance GHOST knows, the tab opens on it
--- and its row says Here. Raid drops can go on the Soft reserves wishlist from here. Parker, 2026-12-11.
+-- and its row says Here. Raid drops go on the wishlist with the star on their row, and on a raid with a soft reserve
+-- night the player is on, Reserve takes them as reserves; the Soft reserves tab lists both. Parker, 2026-12-11.
 -- Picking one boss of a raid makes the right side that boss's page: its drops, then the Strategy & Assignments of
 -- the team picked beside the title (UI/Strategy.lua). Parker, 2026-12-12.
 
@@ -11,11 +12,15 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
+-- A search can match most of the item list; only this many rows are drawn, with a count of the rest.
+local SEARCH_ROWS = 150
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
 local SLOT_WIDTH = 110
 local TYPE_WIDTH = 100
-local WISH_WIDTH = 80
+local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
+local STAR_ROOM = 26
+local RESERVE_WIDTH = 72
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function J() return ns.Journal end
@@ -54,6 +59,37 @@ local function itemClick(self)
     if not self.itemId then return end
     local _, link = ns.GetItemInfo(self.itemId)
     if link and HandleModifiedItemClick then HandleModifiedItemClick(link) end
+end
+
+-- ActionRoom is how much of a row's right end its buttons take: the wishlist star on a raid's drops, and Reserve
+-- beside it while the player has a soft reserve night for that raid.
+local function actionRoom(raid)
+    if not raid then return 4 end
+    local reserving = UI.ReserveNights and #UI.ReserveNights(raid) > 0
+    return STAR_ROOM + (reserving and (RESERVE_WIDTH + 4) or 0)
+end
+
+-- A star button: gold while the item is on the wishlist, a grey outline of itself while it is not.
+local function starButton(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(16, 16)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b.tex:SetTexture(STAR)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    function b:SetOn(on)
+        self.on = on and true or false
+        self.tex:SetDesaturated(not self.on)
+        self.tex:SetAlpha(self.on and 1 or 0.35)
+    end
+    b:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText(self.on and "On the wishlist, click to take off" or "Wishlist")
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetOn(false)
+    return b
 end
 
 -- A fold column keeps its right edge for the strip, so what it holds sits in a frame that stops short of it.
@@ -230,6 +266,7 @@ function UI.BuildJournal(parent)
     scroll:EdgeToEdge(20, 0)
     view.scroll = scroll
     view.rows = {}
+    ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
 
@@ -270,9 +307,11 @@ function UI.BuildJournal(parent)
         r.box = r:CreateTexture(nil, "ARTWORK")
         r.box:SetSize(14, 14)
         r.box:SetPoint("LEFT", 6, 0)
-        r.want = UI:FlatButton(r, "Wishlist", WISH_WIDTH)
-        r.want:SetHeight(18)
-        r.want:SetPoint("RIGHT", -4, 0)
+        r.want = starButton(r)
+        r.want:SetPoint("RIGHT", -6, 0)
+        r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
+        r.reserve:SetHeight(18)
+        r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
         r.typeText = UI:Text(r, "GameFontDisable")
         r.typeText:SetJustifyH("LEFT")
         r.typeText:SetWordWrap(false)
@@ -289,9 +328,9 @@ function UI.BuildJournal(parent)
         return r
     end
 
-    -- The slot and type columns sit right of the item, before the Wishlist button when the instance is a raid.
-    local function placeColumns(r, wish)
-        local right = wish and (WISH_WIDTH + 8) or 4
+    -- The slot and type columns sit right of the item, before the star and Reserve when the instance is a raid.
+    local function placeColumns(r, raid)
+        local right = actionRoom(raid)
         r.typeText:ClearAllPoints()
         r.typeText:SetPoint("RIGHT", -right, 0)
         r.typeText:SetWidth(TYPE_WIDTH - 4)
@@ -310,6 +349,7 @@ function UI.BuildJournal(parent)
         h.stripe:Hide()
         h.icon:Hide()
         h.want:Hide()
+        h.reserve:Hide()
         h.slot:SetText("")
         h.typeText:SetText("")
         h.itemId = nil
@@ -338,13 +378,31 @@ function UI.BuildJournal(parent)
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
         local wish = raid ~= nil
-        placeColumns(r, wish)
+        placeColumns(r, raid)
         r.want:SetShown(wish)
         if wish then
             r.want:SetOn(UI.Wished and UI.Wished(raid, it.id) ~= nil)
             r.want:SetScript("OnClick", function()
                 UI.ToggleWish(raid, it.id)
                 view:Refresh()
+            end)
+        end
+        -- Reserve shows while the player has a soft reserve night for this raid; it goes grey once the reserves
+        -- are full, except on the items already held.
+        local held, allowed, nights = {}, 0, {}
+        if wish and UI.HeldReserves then held, allowed, nights = UI.HeldReserves(raid) end
+        r.reserve:SetShown(#nights > 0)
+        if #nights > 0 then
+            local isHeld = false
+            for _, id in ipairs(held) do
+                if id == it.id then isHeld = true end
+            end
+            r.reserve:SetOn(isHeld)
+            r.reserve:SetEnabled(isHeld or #held < allowed)
+            r.reserve:SetScript("OnClick", function()
+                UI.ToggleReserve(raid, it.id)
+                view:Refresh()
+                if UI.RefreshLootPage then UI.RefreshLootPage() end
             end)
         end
         r:Show()
@@ -391,7 +449,12 @@ function UI.BuildJournal(parent)
         local groups, n, total = {}, 0, 0
         local searching = self.query ~= ""
         if searching then
-            groups = J().Search(self.query, UI.ItemWords)
+            -- The page refreshes on every ledger and loot change; the search itself only runs again when the
+            -- words change or the game loads more item names.
+            if not self.searched or self.searched.query ~= self.query then
+                self.searched = { query = self.query, groups = J().Search(self.query, UI.ItemWords) }
+            end
+            groups = self.searched.groups
         elseif picked then
             for _, g in ipairs(J().Drops(picked)) do groups[#groups + 1] = { boss = g[1], items = g[2] } end
         end
@@ -442,8 +505,9 @@ function UI.BuildJournal(parent)
         end
         -- Headings fold only in the full list: a search or a single boss always shows its drops.
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
+        local cut = 0
         for _, g in ipairs(groups) do
-            if searching or boss == nil or g.boss == boss then
+            if (searching and n < SEARCH_ROWS) or (not searching and (boss == nil or g.boss == boss)) then
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
@@ -455,10 +519,20 @@ function UI.BuildJournal(parent)
                     end or nil)
                 total = total + #g.items
                 for k, it in ipairs(folded and {} or g.items) do
-                    n = n + 1
-                    itemRow(n, k, it, searching and isRaid(g.instance) or raid)
+                    if searching and n >= SEARCH_ROWS then
+                        cut = cut + 1
+                    else
+                        n = n + 1
+                        itemRow(n, k, it, searching and isRaid(g.instance) or raid)
+                    end
                 end
+            elseif searching then
+                cut = cut + #g.items
             end
+        end
+        if cut > 0 then
+            n = n + 1
+            headingRow(n, "More matches, narrowed by a longer search", cut)
         end
         self.foldAll:SetShown(folding)
         self.foldAll:SetText(allFolded and "Open all" or "Fold all")
@@ -505,11 +579,15 @@ function UI.BuildJournal(parent)
         if page and team then self.team:SetValue(team) end
         self.sub:SetPoint("RIGHT", page and -260 or -100, 0)
         scroll:Fit(top + n * ROW_HEIGHT)
-        local wish = raid ~= nil or searching
+        -- The headings sit over the columns as the rows place them; a search takes the widest row's room.
+        local room = actionRoom(raid)
+        if searching then
+            for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
+        end
         self.hType:ClearAllPoints()
-        self.hType:SetPoint("LEFT", head, "RIGHT", -((wish and WISH_WIDTH + 8 or 4) + TYPE_WIDTH), 0)
+        self.hType:SetPoint("LEFT", head, "RIGHT", -(room + TYPE_WIDTH), 0)
         self.hSlot:ClearAllPoints()
-        self.hSlot:SetPoint("LEFT", head, "RIGHT", -((wish and WISH_WIDTH + 8 or 4) + TYPE_WIDTH + SLOT_WIDTH), 0)
+        self.hSlot:SetPoint("LEFT", head, "RIGHT", -(room + TYPE_WIDTH + SLOT_WIDTH), 0)
 
         if searching then
             local places = {}
@@ -520,11 +598,17 @@ function UI.BuildJournal(parent)
             self.here:SetText("")
             self.sub:SetText(total .. " drops in " .. count .. (count == 1 and " instance" or " instances"))
         else
+            -- A boss's page is titled with the boss, its raid, size and drops underneath.
             local inst = J().Find(picked)
-            self.title:SetText(picked or "")
+            self.title:SetText(boss or picked or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
-            self.sub:SetText(inst and ((inst.size and (inst.size .. " players, ") or "") .. #inst.bosses ..
-                " bosses, " .. total .. (boss and (" drops from " .. boss) or " drops known")) or "")
+            if boss then
+                self.sub:SetText((picked or "") .. (inst and inst.size and (", " .. inst.size .. " players") or "") ..
+                    ", " .. total .. (total == 1 and " drop" or " drops"))
+            else
+                self.sub:SetText(inst and ((inst.size and (inst.size .. " players, ") or "") .. #inst.bosses ..
+                    " bosses, " .. total .. " drops known") or "")
+            end
         end
         self.empty:SetShown(n == 0)
         self.empty:SetText(searching and "No matches" or "No drops known yet")

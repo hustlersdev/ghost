@@ -3,8 +3,8 @@
 -- with its control lined up on the right and a tooltip that says what it does.
 --
 -- Categories and their panels are declared here in the order they show. A feature adds its own options to a panel
--- with UI:AddSetting, so options arrive with the features they belong to. An option with no set function is one
--- whose feature has not arrived yet, and it shows greyed with a "Not yet" tooltip.
+-- with UI:AddSetting, so options arrive with the features they belong to. Options for features not yet released
+-- are left out until they ship, rather than shown greyed.
 
 local ADDON, ns = ...
 local UI = ns.UI
@@ -56,12 +56,11 @@ local CATEGORIES = {
     { key = "general",     label = "General",      panels = {} },
     { key = "appearance",  label = "Appearance",   panels = {} },
     { key = "widgets",     label = "Widgets",      panels = {} },
-    { key = "privacy",     label = "Privacy",      show = inGuild, panels = {} },
     { key = "bindings",    label = "Key bindings", panels = {} },
     { key = "guild",       label = "Guild",        show = isOfficer, panels = {} },
     { key = "permissions", label = "Permissions",  show = isOfficer, panels = {}, wide = true },
     { key = "about",       label = "About",        panels = {} },
-    { key = "changelog",   label = "Changelog",    panels = {} },
+    { key = "changelog",   label = "Changelog",    panels = {}, wide = true },
 }
 
 local function category(key)
@@ -88,14 +87,8 @@ function UI:AddSetting(catKey, panelTitle, row)
     built[catKey] = nil
 end
 
--- A row named before its feature exists holds the place, greyed, so the panel reads as it will in the end.
-local function later(catKey, panelTitle, label, tip)
-    UI:AddSetting(catKey, panelTitle, { kind = "text", label = label, tip = tip, value = "|cff777777Not yet|r",
-        later = true })
-end
-
 ------------------------------------------------------------------------------------------------------------
--- The options that exist so far, and the places held for the rest
+-- The options
 ------------------------------------------------------------------------------------------------------------
 
 local function pageChoices()
@@ -124,7 +117,7 @@ UI:AddSetting("general", "Window", { kind = "check", label = "Game guild window 
         char().gameGuildFirst = v or nil
         if ns.GuildEntry and ns.GuildEntry.ApplyBindings then ns.GuildEntry:ApplyBindings() end
     end })
-UI:AddSetting("general", "Window", { kind = "check", label = "Minimap button",
+UI:AddSetting("general", "Window", { kind = "check", label = "Minimap button", tip = "GHOST button on the minimap",
     get = function() return not (char().minimap and char().minimap.hide) end,
     set = function(v)
         char().minimap = char().minimap or {}
@@ -139,7 +132,6 @@ UI:AddSetting("general", "Reminders", { kind = "choice", label = "Before raids",
     tip = "Chat and screen reminder before a night marked Going or Late",
     choices = function() return { { 0, "Off" }, { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } end,
     get = function() return char().remind or 0 end, set = function(v) char().remind = v end })
-later("general", "Reminders", "Discord message", "Reminder as a Discord DM")
 -- A check saved on the character, on unless the player turned it off, or off unless turned on.
 local function charCheck(cat, panel, label, field, tip, onByDefault)
     UI:AddSetting(cat, panel, { kind = "check", label = label, tip = tip,
@@ -152,18 +144,32 @@ local function charCheck(cat, panel, label, field, tip, onByDefault)
         end })
 end
 charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights, opens on All teams")
-UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on",
+UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on", tip = "First column of the month",
     choices = function() return { { "sun", "Sunday" }, { "mon", "Monday" } } end,
     get = function() return char().weekMon and "mon" or "sun" end,
     set = function(v) char().weekMon = v == "mon" or nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
+charCheck("general", "Crafting", "Missed requests", "craftNotice", "Requests posted while offline, in chat at login",
+    true)
+charCheck("general", "Crafting", "Recipe reminder", "recipeHintOn",
+    "Chat line once when a profession's recipes are unshared", true)
 
 -- Appearance, in the design's panels. With EllesmereUI synced, the choices it sets are locked and show its values,
 -- and the player's own stay saved underneath.
 local function applyLook()
     if UI.ApplyLook then UI:ApplyLook() end
     ns:Fire("LOOK_CHANGED")
+end
+-- A dragged slider steps many times a second; the window repaints once the drag settles.
+local lookQueued
+local function applyLookSoon()
+    if lookQueued then return end
+    lookQueued = true
+    C_Timer.After(0.05, function()
+        lookQueued = nil
+        applyLook()
+    end)
 end
 local function redraw()
     if built.appearance then built.appearance:Hide() end
@@ -203,9 +209,9 @@ UI:AddSetting("appearance", "EllesmereUI", { kind = "text", label = "EllesmereUI
     value = function() return UI.Synced() and "Detected, style synced" or "Detected, not synced" end })
 
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Section sizes",
-    tip = "Dragged sizes, back to default", text = "Restore", run = function() UI:RestoreColumns() end })
+    tip = "Dragged sizes, back to default", text = "Reset", run = function() UI:RestoreColumns() end })
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded sections", tip = "Unfold every section",
-    text = "Restore", run = function()
+    text = "Reset", run = function()
         char().folds = nil
         applyLook()
     end })
@@ -213,7 +219,7 @@ UI:AddSetting("appearance", "Layout", { kind = "button", label = "Folded section
 lookChoice("Theme", "Theme", "theme", function()
     if UI.Synced() then return { { "ellesmere", "EllesmereUI" } } end
     return UI.THEMES
-end, nil, "classic", true)
+end, "Colours of the window, bars and tables", "classic", true)
 lookChoice("Theme", "Drawers", "drawer", UI.DRAWER_STYLES, "Background of the side drawers", "parchment")
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
     get = function() return look().stripes ~= false end,
@@ -225,7 +231,7 @@ UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", ti
         look().anim = v and nil or false
         redraw()
     end })
-UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed",
+UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = "How fast panels slide and fade",
     show = function() return look().anim ~= false end,
     choices = function()
         local out = {}
@@ -241,13 +247,14 @@ UI:AddSetting("appearance", "Window", { kind = "slider", label = "Background", m
     get = function() return UI.Look().bg or 100 end,
     set = function(v)
         look().bg = v ~= 100 and v or nil
-        applyLook()
+        applyLookSoon()
     end })
 lookChoice("Window", "Border", "border", function()
     if UI.Synced() then return { { "thin", "From EllesmereUI" } } end
     return UI.BORDERS
-end, nil, "default", true)
+end, "Edge around the window", "default", true)
 UI:AddSetting("appearance", "Window", { kind = "swatches", label = "Border colour", colours = UI.BORDER_COLOURS,
+    tip = "Colour of the custom border",
     show = function() return own() and look().border == "custom" end,
     get = function() return look().bcol or UI.BORDER_COLOURS[1] end,
     set = function(v)
@@ -266,8 +273,8 @@ local function fontOr(label)
         return out
     end
 end
-lookChoice("Font", "Headers", "fontHead", fontOr("Global font"), nil, "global", true)
-lookChoice("Font", "Normal text", "fontBody", fontOr("Global font"), nil, "global", true)
+lookChoice("Font", "Headers", "fontHead", fontOr("Global font"), "Font of headings and section bars", "global", true)
+lookChoice("Font", "Normal text", "fontBody", fontOr("Global font"), "Font of everything else", "global", true)
 local function pixels()
     local out = {}
     for px = 10, 18 do out[#out + 1] = { px, px .. " px" .. (px == 12 and ", default" or "") } end
@@ -306,7 +313,7 @@ lookChoice("Font", "Text colour", "bodyCol", FONT_COLOURS, "Theme keeps the whit
 lookChoice("Font", "Effect", "fx", UI.EFFECTS, "Shadow or border", "shadow", true)
 
 lookChoice("Size", "Window scale", "scale", { { 70, "70%" }, { 80, "80%" }, { 90, "90%" }, { 100, "100%" },
-    { 110, "110%" }, { 125, "125%" } }, nil, 100)
+    { 110, "110%" }, { 125, "125%" } }, "Size of the whole window", 100)
 
 UI:AddSetting("appearance", "Colour", { kind = "check", label = "Colour-blind safe",
     tip = "Blue, yellow, orange, no red-green",
@@ -321,16 +328,24 @@ UI:AddSetting("appearance", "Defaults", { kind = "button", label = "Appearance",
         redraw()
     end })
 
--- Widgets, Privacy and Key bindings
-for _, s in ipairs({ { "Gear", "Gear and item level on the Roster" }, { "Professions", "Recipes on the Crafting page" },
-    { "Alts", "Linked alts, shared attendance" } }) do
-    UI:AddSetting("privacy", "Guild shared", { kind = "text", label = s[1], tip = s[2] .. ", always shared",
-        value = "Always" })
+-- Key bindings
+-- The game's own Key Bindings window sets GHOST's keys, under its GHOST heading. The window differs between
+-- clients, so each way in is tried in turn.
+-- They are read through _G because a client may have none of them.
+local function openGameBindings()
+    local G = _G
+    if G.KeyBindingFrame_LoadUI then G.KeyBindingFrame_LoadUI() end
+    local frame, game = G.KeyBindingFrame, G.Settings
+    if frame and G.ShowUIPanel then
+        G.ShowUIPanel(frame)
+    elseif game and game.OpenToCategory and game.KEYBINDINGS_CATEGORY_ID then
+        game.OpenToCategory(game.KEYBINDINGS_CATEGORY_ID)
+    else
+        ns:Print("Game menu, Key Bindings, GHOST")
+    end
 end
-UI:AddSetting("privacy", "Map", { kind = "check", label = "Share location",
-    tip = "Dot on guildmates' world maps, not in instances or combat",
-    get = function() return ns.Location and ns.Location.Sharing() end,
-    set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
+UI:AddSetting("bindings", "Key bindings", { kind = "button", label = "Game key bindings", flat = true,
+    tip = "Opens the game's Key Bindings, GHOST heading", text = "Open", run = openGameBindings })
 UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings, GHOST",
     value = function()
         local key = GetBindingKey and GetBindingKey("TOGGLEGUILDTAB")
@@ -388,7 +403,8 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
         line:SetPoint("RIGHT", -34, 0)
         line:SetWordWrap(false)
         local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove", function()
-            Ledger:Add("away.remove", { id = a.id })
+            UI.Write("away.remove", { id = a.id })
+            if built.profile then built.profile:Hide() end
             built.profile = nil
             UI:ShowSettings("profile")
         end)
@@ -404,7 +420,7 @@ end })
 -- The Discord name is kept for the account and travels with the player's report, so the guild's bot can match it
 -- once it runs. Enter or leaving the box saves it.
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
-    tip = "Matched by the guild's bot once it runs, every character", make = function()
+    tip = "Shown to guildmates on the Roster, every character", make = function()
         local box = UI:EditBox(nil, nil, 150)
         box:SetMaxLetters(32)
         box:SetText(ns.db and ns.db.discord or "")
@@ -422,8 +438,11 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
--- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post.
+-- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post. The
+-- companion is not released yet, so the box stays hidden until it ships.
+local COMPANION_RELEASED = false
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id",
+    show = function() return COMPANION_RELEASED end,
     tip = "For mentions in posts, Discord Developer Mode, Copy User ID", make = function()
         -- The box carries an info icon with the steps to find the id. Parker, 2026-12-10.
         local holder = CreateFrame("Frame")
@@ -459,8 +478,12 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id
         box:SetScript("OnEditFocusLost", save)
         return holder
     end })
-UI:AddSetting("profile", "Discord", { kind = "text", label = "Link", tip = "/link in Discord gives a code",
-    value = "/ghost link CODE" })
+
+-- Location sharing. Gear, professions and alts are always shared, so they take no options.
+UI:AddSetting("profile", "Map", { kind = "check", label = "Share location",
+    tip = "Dot on guildmates' world maps, not in instances or combat",
+    get = function() return ns.Location and ns.Location.Sharing() end,
+    set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
 
 -- Guild: officer ranks are the Guild Master's to set, and every member's copy follows the ledger.
 local function rankNames()
@@ -533,12 +556,12 @@ end, make = function(parent)
             end)
             name:SetScript("OnEditFocusLost", save)
             local who = UI:Dropdown(holder, 120, officerChoices, function(v)
-                Ledger:Add("orole", { id = r.id, op = "set", m = v })
+                UI.Write("orole", { id = r.id, op = "set", m = v })
             end)
             who:SetPoint("LEFT", name, "RIGHT", 8, 0)
             who:SetValue(r.holder)
             local remove = UI:IconButton(holder, UI.ICON_NO, 16, "Remove role", function()
-                Ledger:Add("orole", { id = r.id, op = "del" })
+                UI.Write("orole", { id = r.id, op = "del" })
             end)
             remove:SetPoint("LEFT", who, "RIGHT", 6, 0)
             y = y + 26
@@ -557,7 +580,7 @@ end, make = function(parent)
     end
     if gm then
         local add = UI:Button(holder, "+ Role", 70, function()
-            Ledger:Add("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
+            UI.Write("orole", { id = Ledger:NewId("o"), op = "add", name = "New role", m = me() })
         end)
         add:SetPoint("TOPLEFT", 10, -y - 2)
         y = y + 28
@@ -641,8 +664,6 @@ UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on
     set = function(v)
         if not ns.Ledger:Add("guild.set", { combatLog = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })
-later("guild", "Warcraft Logs", "Report links", "Found by the guild's bot, on each night")
-later("guild", "Warcraft Logs", "Missing report", "Flagged to the team leader next morning")
 -- The guild's Discord invite, shown on every member's Overview with a box to copy it. Officers set it.
 UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
     tip = "Shown on the Overview to copy, discord.gg link", make = function()
@@ -662,7 +683,7 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
             if v:match("^discord") then v = "https://" .. v end
             if v == current() then return end
             if v == "" then
-                ns.Ledger:Add("invite.set", { url = "none" })
+                UI.Write("invite.set", { url = "none" })
             elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add("invite.set", { url = v })) then
                 self:SetText(current())
             end
@@ -674,11 +695,6 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
-UI:AddSetting("guild", "Discord", { kind = "text", label = "Companion", tip = "Status and setup on the Officers page",
-    value = "Officers page" })
-later("guild", "Discord", "Night posts", "Each raid night posted with its answers")
-later("guild", "Discord", "Rank roles", "Rank to Discord role")
-later("guild", "Discord", "Team roles", "Team Discord role")
 -- Page access and Actions are tables with a row for each page or action and a column for each officer role and
 -- kind of member. Only the Guild Master ticks them; everyone else reads them. Overview, Settings and Officers are
 -- not in Page access, and the fixed rows of Actions show who GHOST itself allows.
@@ -789,7 +805,7 @@ end })
 -- the player can select and copy.
 local function copyBox(text)
     return function(parent)
-        local box = UI:EditBox(parent, nil, 230)
+        local box = UI:EditBox(parent, nil, 170)
         box:SetText(text)
         box:SetCursorPosition(0)
         box:SetScript("OnTextChanged", function(self, user)
@@ -857,13 +873,39 @@ local CHANGES = {
     { v = "0.1.0-alpha.5", added = { "Roles and night composition", "Start event, Invite Going", "Attendance",
         "Teams page restyle" }, fixed = { "Roster columns", "Footer alignment" } },
 }
+-- Each release is one full-width panel, newest at the top: a fixed column for what kind of change it was, then the
+-- change itself, read from the left.
+local CHANGE_KINDS = { { "added", "Added", "Good" }, { "fixed", "Fixed", "Mid" }, { "removed", "Removed", "Bad" } }
+local CHANGE_ROW, CHANGE_TAG = 20, 80
 for _, c in ipairs(CHANGES) do
-    for _, part in ipairs({ { "added", "Added", "|cff40d040" }, { "fixed", "Fixed", "|cffffd100" },
-        { "removed", "Removed", "|cffff5050" } }) do
-        for _, line in ipairs(c[part[1]] or {}) do
-            UI:AddSetting("changelog", c.v, { kind = "text", label = part[3] .. part[2] .. "|r", value = line })
-        end
+    local lines = {}
+    for _, part in ipairs(CHANGE_KINDS) do
+        for _, line in ipairs(c[part[1]] or {}) do lines[#lines + 1] = { part, line } end
     end
+    UI:AddSetting("changelog", c.v, { kind = "frame", make = function()
+        local f = CreateFrame("Frame")
+        f:SetHeight(#lines * CHANGE_ROW + 4)
+        for i, l in ipairs(lines) do
+            local y = -2 - (i - 1) * CHANGE_ROW
+            local tag = UI:Text(f, "GameFontHighlight", UI[l[1][3]]() .. l[1][2] .. "|r")
+            tag:SetPoint("TOPLEFT", 10, y - 3)
+            tag:SetWidth(CHANGE_TAG - 10)
+            tag:SetJustifyH("LEFT")
+            local text = UI:Text(f, "GameFontHighlight", l[2])
+            text:SetPoint("TOPLEFT", CHANGE_TAG + 6, y - 3)
+            text:SetPoint("RIGHT", -10, 0)
+            text:SetJustifyH("LEFT")
+            text:SetWordWrap(false)
+            if i % 2 == 0 then
+                local stripe = f:CreateTexture(nil, "BACKGROUND")
+                stripe:SetPoint("TOPLEFT", 0, y)
+                stripe:SetPoint("RIGHT")
+                stripe:SetHeight(CHANGE_ROW)
+                UI.Shade(stripe, "stripe")
+            end
+        end
+        return f
+    end })
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -946,7 +988,11 @@ local function control(row, panel)
         local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         cb:SetChecked(row.get())
-        cb:SetScript("OnClick", function(self) row.set(self:GetChecked() and true or false) end)
+        -- The box shows what holds after the click, so a change that was refused does not stay ticked.
+        cb:SetScript("OnClick", function(self)
+            row.set(self:GetChecked() and true or false)
+            self:SetChecked(row.get() and true or false)
+        end)
         if row.enabled and not row.enabled() and cb.Disable then cb:Disable() end
         return cb
     elseif row.kind == "slider" then
@@ -954,11 +1000,17 @@ local function control(row, panel)
     elseif row.kind == "swatches" then
         return swatches(row)
     elseif row.kind == "choice" then
-        local d = UI:Dropdown(nil, 150, row.choices, function(v) row.set(v) end)
+        local d
+        d = UI:Dropdown(nil, 150, row.choices, function(v)
+            row.set(v)
+            local held = row.get()
+            if held ~= v then d:SetValue(held) end
+        end)
         d:SetValue(row.get())
         if row.enabled and not row.enabled() and d.Disable then d:Disable() end
         return d
     elseif row.kind == "button" then
+        if row.flat then return UI:FlatButton(nil, row.text, 90, row.run) end
         return UI:Button(nil, row.text, 90, row.run)
     elseif row.kind == "control" then
         return row.make(nil)
@@ -996,6 +1048,7 @@ local function refreshValues(holder)
     end
 end
 
+local stale = {}
 local function buildCategory(cat)
     local holder = CreateFrame("Frame", nil, scroll.content)
     holder:SetPoint("TOPLEFT")
@@ -1028,14 +1081,19 @@ local function buildCategory(cat)
 end
 
 -- SettingsPanel builds one panel's options in another frame, such as a setup step, from the same rows the Settings
--- page shows, leaving out the options still to come. It gives nil for a panel nothing has named.
-function UI:SettingsPanel(parent, catKey, panelTitle, width)
+-- page shows. only, a list of row labels, keeps just those rows. It gives nil for a panel nothing has named.
+function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
+    local keep
+    if only then
+        keep = {}
+        for _, label in ipairs(only) do keep[label] = true end
+    end
     local cat = category(catKey)
     for _, p in ipairs(cat and cat.panels or {}) do
         if p.title == panelTitle then
             local panel = UI:Panel(parent, p.title, width or PANEL_WIDTH)
             for _, row in ipairs(p.rows) do
-                if row.later or (row.show and not row.show()) then -- luacheck: ignore 542
+                if (row.show and not row.show()) or (keep and not keep[row.label]) then -- luacheck: ignore 542
                 elseif row.kind == "frame" then
                     local f = row.make(panel)
                     panel:AddFrame(f, f:GetHeight())
@@ -1077,6 +1135,9 @@ local function layout(holder)
     scroll:Fit(tallest)
 end
 
+local WHO_GUILD = { guild = true, permissions = true }
+local WHO_NONE = { about = true, changelog = true }
+
 local function visibleCategories()
     local out = {}
     for _, c in ipairs(CATEGORIES) do
@@ -1096,10 +1157,12 @@ function UI:ShowSettings(key)
     end
     -- Categories whose options read live data are built afresh each time they open.
     local fresh = cat.key == "profile" or cat.key == "guild" or cat.key == "bindings" or cat.key == "permissions"
-    if fresh and built[cat.key] then
+    -- A rebuild leaves the old frames behind, so one only happens when something they show has changed.
+    if fresh and built[cat.key] and (stale[cat.key] ~= false or built[cat.key].shape ~= shapeOf(cat)) then
         built[cat.key]:Hide()
         built[cat.key] = nil
     end
+    stale[cat.key] = false
     built[cat.key] = built[cat.key] or buildCategory(cat)
     built[cat.key]:Show()
     layout(built[cat.key])
@@ -1128,6 +1191,17 @@ function UI:ShowSettings(key)
         b:Show()
     end
     for i = #cats + 1, #categoryButtons do categoryButtons[i]:Hide() end
+    -- The strip says whose settings these are: this character's, the whole guild's, or nobody's for About and
+    -- the Changelog.
+    if page.who then
+        if WHO_GUILD[selected] then
+            page.who:SetText("Guild-wide")
+        elseif WHO_NONE[selected] then
+            page.who:SetText("")
+        else
+            page.who:SetText((UnitName("player") or "") .. ", this character")
+        end
+    end
 end
 
 function UI.BuildSettings(container, toolbar)
@@ -1139,7 +1213,7 @@ function UI.BuildSettings(container, toolbar)
         UI.Accent(page.heading)
         page.who = UI:Text(toolbar, "GameFontDisable", (UnitName("player") or "") .. ", this character")
         page.who:SetPoint("LEFT", page.heading, "RIGHT", 8, -1)
-        page.setup = UI:Button(toolbar, "Setup again", 100, function() UI:RunSetup() end)
+        page.setup = UI:Button(toolbar, "Player setup", 100, function() UI:RunSetup() end)
         page.setup:SetPoint("RIGHT", -4, 0)
     end
     local left = CreateFrame("Frame", nil, page)
@@ -1173,14 +1247,25 @@ function UI.BuildSettings(container, toolbar)
     end)
 
     page:HookScript("OnShow", function() UI:ShowSettings(selected) end)
-    ns.RegisterCallback(page, "LEDGER_UPDATED", function()
+    -- A sync brings ledger changes in bursts; the open category is drawn again once per burst.
+    local again = UI.Settled(function()
+        if page:IsVisible() and stale[selected] then UI:ShowSettings(selected) end
+    end, 0.3)
+    local function changed()
+        for k in pairs(stale) do stale[k] = true end
+        stale.profile, stale.guild, stale.bindings, stale.permissions = true, true, true, true
         if not page:IsVisible() then return end
         local holder, cat = built[selected], category(selected)
         if selected == "guild" and holder and cat and holder.shape == shapeOf(cat) then
             refreshValues(holder)
         elseif selected == "profile" or selected == "guild" or selected == "permissions" then
-            UI:ShowSettings(selected)
+            again()
         end
+    end
+    ns.RegisterCallback(page, "LEDGER_UPDATED", changed)
+    ns.RegisterCallback(page, "ROSTER_UPDATED", function()
+        stale.profile, stale.permissions = true, true
     end)
+    ns:On("UPDATE_BINDINGS", function() stale.bindings = true end)
     UI:ShowSettings(selected)
 end

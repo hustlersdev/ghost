@@ -34,10 +34,9 @@ end
 
 -- Decode never raises. It returns true and the table, or false and a short reason, and every step is checked
 -- because the text came from another player's client.
-function Codec.Decode(a, b)
-    local text = arg(a, b)
+local function decode(text, limit)
     if type(text) ~= "string" or text == "" then return false, "empty" end
-    if #text > Codec.MAX_ENCODED then return false, "too long" end
+    if #text > limit then return false, "too long" end
 
     local ok, compressed = pcall(LibDeflate.DecodeForWoWAddonChannel, LibDeflate, text)
     if not ok or type(compressed) ~= "string" then return false, "decode failed" end
@@ -50,4 +49,14 @@ function Codec.Decode(a, b)
     if not ok3 or not success then return false, "deserialize failed" end
     if type(data) ~= "table" then return false, "not a table" end
     return true, data
+end
+
+function Codec.Decode(a, b)
+    return decode(arg(a, b), Codec.MAX_ENCODED)
+end
+
+-- DecodeWithin is Decode with a lower limit on the text, for a channel that strangers can write to: the size of
+-- what a message unpacks to is only known once it is unpacked, so the text itself is what gets held short.
+function Codec.DecodeWithin(text, limit)
+    return decode(text, math.min(type(limit) == "number" and limit or Codec.MAX_ENCODED, Codec.MAX_ENCODED))
 end

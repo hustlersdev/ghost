@@ -10,6 +10,7 @@ local Raid = ns:NewModule("Raid")
 
 Raid.LOOK_EVERY = 60
 Raid.SEND_EVERY = 600
+Raid.LOOK_DELAY = 3
 
 local seen = {}       -- event id to { key = first minute seen }
 local dirty = {}      -- event id to true when seen has news the ledger lacks
@@ -61,8 +62,13 @@ end
 -- last send is old enough, or when forced.
 function Raid:Look(force)
     local Ledger = ns.Ledger
+    -- Outside a group there is nobody to note, and only a forced look, on leaving, has anything left to send.
+    local grouped = IsInGroup and IsInGroup()
+    if not grouped and not (force and next(dirty)) then return end
     local now = Ledger:Now()
-    local keys = groupKeys()
+    local keys = grouped and groupKeys() or {}
+    -- A write replays the ledger, so it waits for the end of a fight unless the player is leaving.
+    local fighting = not force and InCombatLockdown and InCombatLockdown()
     for _, item in ipairs(self:Active()) do
         local id = item.ev.id
         seen[id] = seen[id] or {}
@@ -74,8 +80,17 @@ function Raid:Look(force)
                 dirty[id] = true
             end
         end
-        if dirty[id] and (force or now - (lastSent[id] or 0) >= Raid.SEND_EVERY) then
-            if Ledger:Add("run.seen", { ev = id, seen = seen[id] }) then
+        if dirty[id] and not fighting and (force or now - (lastSent[id] or 0) >= Raid.SEND_EVERY) then
+            -- Only the members the ledger does not yet have, or has at a later minute, are sent.
+            local news, any = {}, false
+            for key, at in pairs(seen[id]) do
+                local held = item.run.seen[key]
+                if not held or at < held then
+                    news[key] = at
+                    any = true
+                end
+            end
+            if not any or Ledger:Add("run.seen", { ev = id, seen = news }) then
                 dirty[id] = nil
                 lastSent[id] = now
             end
@@ -109,6 +124,7 @@ function Raid:InviteGoing(ev)
         end
     end
     pendingInvites = {}
+    Raid.inviteAt = GetTime and GetTime() or 0
     local room = (IsInRaid and IsInRaid()) and 40 or 4 - math.max(0, (GetNumGroupMembers() or 0) - 1)
     for i, name in ipairs(online) do
         if i <= room then
@@ -128,7 +144,19 @@ end
 
 -- When the group changes, a party with a guest becomes a raid, the waiting invites go out, and raid lead passes
 -- to the night's leader once they are in.
+-- Invites still waiting and a lead still to pass belong to the night they were made for. They are dropped once the
+-- player leaves the group, or when the raid has not formed within INVITE_KEEP seconds, so they never fire in a later
+-- group that has nothing to do with that night.
+Raid.INVITE_KEEP = 600
+
+local function dropStale()
+    if Raid.inviteAt and (GetTime and GetTime() or 0) - Raid.inviteAt > Raid.INVITE_KEEP then
+        pendingInvites, Raid.leader, Raid.inviteAt = nil, nil, nil
+    end
+end
+
 local function onGroupChanged()
+    dropStale()
     if pendingInvites and #pendingInvites > 0 and UnitIsGroupLeader("player") then
         if not IsInRaid() and GetNumGroupMembers() > 1 then C_PartyInfo.ConvertToRaid() end
         if IsInRaid() then
@@ -144,7 +172,14 @@ local function onGroupChanged()
             end
         end
     end
-    Raid:Look(false)
+    -- The game reports every change in a raid here, so one look a few seconds later covers a burst of them.
+    if not Raid.lookPending and C_Timer then
+        Raid.lookPending = true
+        C_Timer.After(Raid.LOOK_DELAY, function()
+            Raid.lookPending = false
+            Raid:Look(false)
+        end)
+    end
 end
 
 -- Tonight gives a started night the player is part of that has not ended: a night of one of their teams, or an
@@ -185,6 +220,9 @@ end
 
 function Raid:OnInit()
     ns:On("GROUP_ROSTER_UPDATE", onGroupChanged)
+    ns:On("GROUP_LEFT", function() pendingInvites, Raid.leader, Raid.inviteAt = nil, nil, nil end)
+    -- What a fight held back is written when it ends.
+    ns:On("PLAYER_REGEN_ENABLED", function() if next(dirty) then Raid:Look(false) end end)
     ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, checkCombatLog) end)
     ns:On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(2, checkCombatLog) end)
 end

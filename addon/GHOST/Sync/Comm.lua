@@ -19,6 +19,8 @@ Comm.PREFIX = "GHOST"
 Comm.MAX_QUEUE = 100
 Comm.MAX_RETRIES = 3
 Comm.REFUSED_WAIT = 15
+Comm.MAX_GROUP_TEXT = 16000
+Comm.MAX_PUBLIC_TEXT = 3000
 
 local handlers = {}
 local queue = {}
@@ -146,6 +148,16 @@ end
 -- Sending
 ------------------------------------------------------------------------------------------------------------
 
+-- A message pushed out of a full queue is told so, since whoever paces a long sync on onSent would otherwise wait
+-- for a callback that never comes.
+local function enqueue(item)
+    if #queue >= Comm.MAX_QUEUE then
+        local dropped = table.remove(queue, 1)
+        if dropped.onSent then pcall(dropped.onSent, false) end
+    end
+    queue[#queue + 1] = item
+end
+
 local function transmit(item)
     if item.chat then
         local send = ns.SendChatMessage
@@ -170,8 +182,7 @@ local function transmit(item)
             item.tries = (item.tries or 0) + 1
             refusedAt = GetTime()
             if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
-            if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
-            queue[#queue + 1] = item
+            enqueue(item)
             startTicker()
             return
         end
@@ -221,8 +232,7 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
     }
 
     if self:IsHeld() then
-        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
-        queue[#queue + 1] = item
+        enqueue(item)
         startTicker()
         return true
     end
@@ -236,8 +246,7 @@ function Comm:Say(text, chatType, target)
     if type(text) ~= "string" or type(chatType) ~= "string" or not ns.SendChatMessage then return false end
     local item = { chat = { text, chatType, target } }
     if self:IsHeld() then
-        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
-        queue[#queue + 1] = item
+        enqueue(item)
         startTicker()
         return true
     end
@@ -250,22 +259,24 @@ end
 
 -- Register(type, handler) adds a handler that is called as handler(payload, sender, channel), with sender
 -- given as the full "Name-Realm". A type may have several handlers.
-Comm.PUBLIC = { LFG = true, LFG_ASK = true, RECRUIT_PUB = true }
+Comm.PUBLIC = { LFG = true, LFG_ASK = true, LFG_OFF = true, RECRUIT_PUB = true }
 
 -- Group channels and whispers reach players outside the guild, so only these message types may use them: a loot
 -- roll, a deathroll, a group's soft reserve and a layer swap. Everything else is guild data, which goes on the
 -- guild channel or in a whisper to a current guild member only, and is refused anywhere else on the way out and
 -- dropped on the way in. tools/guardrails.py checks every send against this list.
 Comm.GROUP = {
-    ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true,
+    ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true, ROLL_ASK = true,
     DR_STATE = true, DR_ACT = true, DR_WATCH = true,
-    SR_STATE = true, SR_PICK = true, SR_END = true,
+    SR_STATE = true, SR_PICK = true, SR_END = true, SR_ASK = true,
     SWAP_REQ = true,
 }
 
 -- A guild member is one heard on the guild channel this session, which only guildmates can use, or one in the
 -- saved roster who has not left. Before the first roster scan nobody is known, and a whisper is then allowed.
 Comm.heardInGuild = {}
+-- Players heard on a party or raid channel this session, which shows they run GHOST.
+Comm.heardInGroup = {}
 function Comm:IsGuildMember(key)
     if key and Comm.heardInGuild[key] then return true end
     local g = ns.GuildData and ns:GuildData()
@@ -302,16 +313,24 @@ function Comm:Receive(text, channel, sender)
     sender = fullName(sender, ns:Realm())
     if not sender or sender == self:PlayerKey() then return end
 
-    local ok, envelope = ns.Codec.Decode(text)
+    -- A message is unpacked before its type can be read, so its size is held to what its channel can carry first:
+    -- the guild channel and a guildmate's whisper take a whole sync, a group takes a roll or a soft reserve list,
+    -- and the public channel, which anyone on the realm can write to, takes a short listing.
+    local limit = Comm.MAX_GROUP_TEXT
+    if channel == "GUILD" or channel == "OFFICER" or (channel == "WHISPER" and self:IsGuildMember(sender)) then
+        limit = nil
+    elseif channel == "CHANNEL" then
+        limit = Comm.MAX_PUBLIC_TEXT
+    end
+    local ok, envelope = ns.Codec.DecodeWithin(text, limit)
     if not ok or type(envelope.t) ~= "string" then return end
 
     -- Every message carries the sender's release, so a copy learns it is out of date the first time it hears from
-    -- a guildmate on a newer one, and says so once for each newer release it hears of.
+    -- a guildmate on a newer one. Only the window's footer says so, never chat (Parker: a chat line is tacky).
     Comm.versions[sender] = type(envelope.av) == "string" and envelope.av or nil
     if Comm.CompareVersions(ns.version, envelope.av) < 0
         and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0 then
         Comm.newestVersion = envelope.av
-        ns:Print("GHOST " .. envelope.av .. " is out, this copy is " .. tostring(ns.version) .. ", update")
         ns:Fire("NEWER_VERSION", envelope.av, sender)
     end
 
@@ -331,6 +350,7 @@ function Comm:Receive(text, channel, sender)
 
     -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there,
     -- and from a group or a whisper only what a player outside the guild may send.
+    if channel == "RAID" or channel == "PARTY" then Comm.heardInGroup[sender] = true end
     if channel == "GUILD" then
         Comm.heardInGuild[sender] = true
         -- The footer shows when the guild was last heard from or written to.

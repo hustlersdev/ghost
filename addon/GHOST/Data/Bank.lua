@@ -122,13 +122,50 @@ function Bank:Look()
     return true
 end
 
-function Bank:Share()
+Bank.MAX_GOLD = 1e12
+Bank.MAX_TABS = 8
+Bank.ASK_DELAY = 25
+Bank.ANSWER_MIN = 3
+Bank.ANSWER_MAX = 12
+
+-- Digest is a short text that changes when the contents do, so a look that found nothing new is not sent again.
+local function digest(s)
+    local ids = {}
+    for id in pairs(s.items or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local parts = { tostring(s.gold or 0), tostring(#(s.log or {})) }
+    for _, id in ipairs(ids) do parts[#parts + 1] = id .. "x" .. s.items[id] end
+    return table.concat(parts, ",")
+end
+
+-- Share tells the guild what the bank holds. The vault goes out tab by tab, each with the time it was read, so a
+-- look that reached only some tabs replaces only those on every other copy. The total stays in the message for
+-- copies that read it whole.
+function Bank:Share(force)
     local s = store()
-    if not s or not s.at then return end
+    if not s or not s.at then return false end
+    local d = digest(s)
+    if not force and Bank.sharedDigest == d then return false end
+    Bank.sharedDigest = d
     local log = {}
     for i = math.max(1, #s.log - 99), #s.log do log[#log + 1] = s.log[i] end
-    ns.Comm:Send("BANK", { at = s.at, gold = s.gold, items = s.items, log = log, src = s.src }, "GUILD", nil, "BULK")
+    local vault = s.src == "vault"
+    local payload = { at = s.at, gold = s.gold, items = s.items, log = log, src = s.src,
+        tabs = vault and s.tabs or nil, ta = vault and s.tabAt or nil, nt = vault and s.tabCount or nil }
+    ns.Comm:Send("BANK", payload, "GUILD", nil, "BULK")
     self.sharedAt = GetTime and GetTime() or 0
+    return true
+end
+
+local function cleanItems(list)
+    local items, n = {}, 0
+    for id, count in pairs(type(list) == "table" and list or {}) do
+        if type(id) == "number" and type(count) == "number" and count > 0 and count < 1e6 and n < 2000 then
+            items[id] = math.floor(count)
+            n = n + 1
+        end
+    end
+    return items
 end
 
 -- A BANK message is taken from the named bank character, or from anyone when it reads the game's guild bank.
@@ -136,23 +173,75 @@ local function onBank(d, sender)
     local st = ns.Ledger and ns.Ledger:State()
     if not st or (d.src ~= "vault" and st.bankChar ~= sender) then return end
     local s = store()
-    if not s or type(d.at) ~= "number" or (s.at and d.at <= s.at) or type(d.items) ~= "table" then return end
+    if not s or type(d.at) ~= "number" or type(d.items) ~= "table" then return end
     -- A look stamped ahead of now would hold its place against every real one after it.
-    if d.at > now() + 300 then return end
-    local items = {}
-    for id, n in pairs(d.items) do
-        if type(id) == "number" and type(n) == "number" and n > 0 and n < 1e6 then items[id] = math.floor(n) end
-    end
-    local log = {}
-    for _, l in ipairs(type(d.log) == "table" and d.log or {}) do
-        if type(l) == "table" and type(l.at) == "number" and (type(l.n) == "number" or type(l.gold) == "number") then
-            log[#log + 1] = { at = l.at, id = tonumber(l.id), n = tonumber(l.n), gold = tonumber(l.gold),
-                who = type(l.who) == "string" and #l.who <= 48 and l.who or nil }
+    local limit = now() + 300
+    if d.at > limit then return end
+    Bank.heardAt = math.max(Bank.heardAt or 0, d.at)
+    local changed = false
+    if d.src == "vault" and type(d.tabs) == "table" then
+        -- Each tab is taken when it was read later than the copy held here.
+        s.tabs, s.tabAt = s.tabs or {}, s.tabAt or {}
+        local stamps = type(d.ta) == "table" and d.ta or {}
+        for tab, list in pairs(d.tabs) do
+            local at = tonumber(stamps[tab]) or d.at
+            if type(tab) == "number" and tab >= 1 and tab <= Bank.MAX_TABS and tab == math.floor(tab)
+                and at <= limit and at > (s.tabAt[tab] or 0) then
+                s.tabs[tab], s.tabAt[tab] = cleanItems(list), at
+                changed = true
+            end
         end
+        local count = tonumber(d.nt)
+        if count and d.at > (s.at or 0) then
+            s.tabCount = math.max(0, math.min(Bank.MAX_TABS, math.floor(count)))
+            for tab in pairs(s.tabs) do
+                if tab > s.tabCount then s.tabs[tab], s.tabAt[tab] = nil, nil end
+            end
+        end
+        if changed then
+            local items = {}
+            for _, tabItems in pairs(s.tabs) do
+                for id, n in pairs(tabItems) do items[id] = (items[id] or 0) + n end
+            end
+            s.items = items
+        end
+    elseif not s.at or d.at > s.at then
+        s.items, s.tabs, s.tabAt = cleanItems(d.items), nil, nil
+        changed = true
     end
-    s.items, s.gold, s.at, s.by, s.src = items, tonumber(d.gold) or 0, d.at, sender, d.src
-    s.log = log
-    ns:Fire("BANK_UPDATED")
+    if not s.at or d.at > s.at then
+        local log = {}
+        for _, l in ipairs(type(d.log) == "table" and d.log or {}) do
+            if #log < 100 and type(l) == "table" and type(l.at) == "number" and l.at <= limit
+                and (type(l.n) == "number" or type(l.gold) == "number") then
+                log[#log + 1] = { at = l.at, id = tonumber(l.id), n = tonumber(l.n), gold = tonumber(l.gold),
+                    who = type(l.who) == "string" and #l.who <= 48 and l.who or nil }
+            end
+        end
+        local gold = tonumber(d.gold) or 0
+        s.gold = math.max(0, math.min(Bank.MAX_GOLD, gold))
+        s.at, s.by, s.src, s.log = d.at, sender, d.src, log
+        changed = true
+    end
+    if changed then ns:Fire("BANK_UPDATED") end
+end
+
+-- A copy that logs in says how fresh its bank is. A copy that holds a later look answers after a short wait of
+-- its own, unless another answered meanwhile, so the bank reaches a member who was offline when it was last read.
+local function onBankAsk(d, sender)
+    local s = store()
+    if sender == ns:PlayerKey() or not s or not s.at or Bank.answering then return end
+    local theirs = type(d.at) == "number" and d.at or 0
+    if theirs >= s.at then return end
+    Bank.answering = true
+    C_Timer.After(Bank.ANSWER_MIN + math.random() * (Bank.ANSWER_MAX - Bank.ANSWER_MIN), function()
+        Bank.answering = false
+        local held = store()
+        if held and held.at and (Bank.heardAt or 0) < held.at then
+            Bank.heardAt = held.at
+            Bank:Share(true)
+        end
+    end)
 end
 
 -- The game's own guild bank, which Forever has, is read when anyone opens it. The server sends one tab at a time,
@@ -219,7 +308,7 @@ function Bank:ReadVault()
     if not Bank.HasVault() then return false end
     local s = store()
     if not s then return false end
-    s.tabs = s.tabs or {}
+    s.tabs, s.tabAt = s.tabs or {}, s.tabAt or {}
     local tabs = GetNumGuildBankTabs() or 0
     for tab = 1, tabs do
         local items, any = readTab(tab)
@@ -227,9 +316,13 @@ function Bank:ReadVault()
         -- read anything, replaces what was kept.
         local current = GetCurrentGuildBankTab and GetCurrentGuildBankTab() == tab
         if any or current or not s.tabs[tab] then s.tabs[tab] = items end
+        -- Only a tab this look really read counts as read now. The rest keep the time they were last read, here
+        -- or by a guildmate, so a look that could not reach them does not pass for news about them.
+        if any or current then s.tabAt[tab] = now() end
     end
+    s.tabCount = tabs
     for tab in pairs(s.tabs) do
-        if tab > tabs then s.tabs[tab] = nil end
+        if tab > tabs then s.tabs[tab], s.tabAt[tab] = nil, nil end
     end
     local items = {}
     for _, tabItems in pairs(s.tabs) do
@@ -267,12 +360,11 @@ function Bank:VaultChanged()
     C_Timer.After(1, function()
         Bank.vaultPending = false
         if Bank:ReadVault() then
-            Bank.shareDue = true
+            -- One share follows the last change by DEBOUNCE seconds, however many changes came before it.
+            Bank.shareSeq = (Bank.shareSeq or 0) + 1
+            local seq = Bank.shareSeq
             C_Timer.After(Bank.DEBOUNCE, function()
-                if Bank.shareDue then
-                    Bank.shareDue = false
-                    Bank:Share()
-                end
+                if seq == Bank.shareSeq then Bank:Share() end
             end)
         end
     end)
@@ -284,6 +376,7 @@ end
 
 function Bank:OnInit()
     ns.Comm:Register("BANK", onBank)
+    ns.Comm:Register("BANK_ASK", onBankAsk)
     local pending = false
     local function soon()
         if pending or not Bank:IsBankCharacter() then return end
@@ -326,10 +419,16 @@ function Bank:OnInit()
         if not Bank:IsBankCharacter() then return end
         local t = GetTime and GetTime() or 0
         if Bank.sharedAt and t - Bank.sharedAt < Bank.RESEND_COOLDOWN then return end
-        C_Timer.After(5 + math.random() * 10, function() Bank:Share() end)
+        C_Timer.After(5 + math.random() * 10, function() Bank:Share(true) end)
     end)
 end
 
 function Bank:OnLogin()
     C_Timer.After(12, function() Bank:Look() end)
+    C_Timer.After(Bank.ASK_DELAY, function()
+        local s = store()
+        if s and IsInGuild and IsInGuild() then
+            ns.Comm:Send("BANK_ASK", { at = s.at or 0 }, "GUILD", nil, "BULK")
+        end
+    end)
 end

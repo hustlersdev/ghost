@@ -3,10 +3,15 @@
 -- level, professions, gear and alts. Reports are kept per guild in the saved data, so a member who is offline
 -- still shows what they last reported.
 --
--- Members pass reports to each other so that a player who logs in late still sees everyone. On login the copy
--- sends HELLO with a digest of what it holds. Peers that hold something newer each whisper a small OFFER, the
--- asker picks one of them with PULL, and only that peer sends the reports, a few at a time at BULK priority.
--- Choosing one peer keeps ten guildmates from all answering the same login with the same data.
+-- Members pass reports to each other so that a player who logs in late still sees everyone, including what members
+-- who are offline last reported. On login the copy sends HELLO with a digest of what it holds. Peers that hold
+-- something newer each answer with a small OFFER, the asker picks one of them with PULL, and only that peer sends the
+-- reports, a few at a time at BULK priority. Choosing one peer keeps ten guildmates from all answering the same login
+-- with the same data.
+--
+-- Addon whispers between Forever's "First Surname" names did not arrive in the first two-player test, so OFFER, PULL
+-- and SYNC go on the guild channel, addressed with to. Copies that heard a SYNC meant for someone else keep any report
+-- in it that is newer than theirs. A HELLO without g comes from an older copy, which is still answered by whisper.
 --
 -- The functions whose names start with an underscore touch no game API, so the test harness can call them.
 
@@ -23,6 +28,8 @@ Roster.OFFER_DELAY_MAX = 6
 Roster.OFFER_WINDOW = 3
 Roster.OFFER_COOLDOWN = 120
 Roster.HELLO_DELAY_MIN = 5
+-- A member who left is kept this long, for the pages that show who left.
+Roster.LEFT_KEEP = 90 * 86400
 Roster.HELLO_DELAY_MAX = 15
 Roster.REFRESH = 60
 Roster.MAX_SESSIONS = 2
@@ -310,6 +317,20 @@ function Roster._applyScan(members, rows, complete, nowTime)
     return changed
 end
 
+-- Expire forgets members who left the guild more than keep seconds ago, with their reports, so the saved file
+-- stops growing with every departure.
+function Roster._expire(members, reports, nowTime, keep)
+    local dropped = false
+    for key, m in pairs(members) do
+        if m.left and m.leftAt and nowTime - m.leftAt > keep then
+            members[key] = nil
+            if reports then reports[key] = nil end
+            dropped = true
+        end
+    end
+    return dropped
+end
+
 -- BuildRecord makes the record the UI reads, in the shape the data contract describes. member is the saved
 -- entry, live is this session's row from the game (or nil), and report is the member's last report (or nil).
 function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
@@ -374,6 +395,7 @@ local function checkGuild()
         liveGuild = key
         live = {}
         cache = nil
+        Roster.version = (Roster.version or 0) + 1
     end
 end
 
@@ -381,6 +403,7 @@ end
 -- each produce many small changes at once.
 function Roster:Changed()
     cache = nil
+    Roster.version = (Roster.version or 0) + 1
     if firePending then return end
     firePending = true
     C_Timer.After(0.2, function()
@@ -433,6 +456,16 @@ function Roster:Events(since)
         if not since or e.at >= since then list[#list + 1] = e end
     end
     return list
+end
+
+-- NameClass gives a member's name and class straight from the saved lists, for the many places that only colour
+-- or name a member: sort comparisons and rows call it thousands of times, and a full record each time is waste.
+function Roster:NameClass(key)
+    local guild = key and store()
+    if not guild then return nil end
+    local member, report = guild.members[key], guild.reports and guild.reports[key]
+    if not member and not report then return nil end
+    return (member and member.name) or key:match("^([^%-]+)"), (member and member.class) or (report and report.class)
 end
 
 function Roster:Get(key)
@@ -493,6 +526,7 @@ end
 
 local helloSent = false
 local offers, offerTimer, syncSource      -- the asker's side
+local offerRoutes = {}                    -- peer -> true when its offer came on the guild channel
 local promised, lastOffered = {}, {}     -- the answering side
 local sessions, sessionQueue = 0, {}
 
@@ -501,11 +535,29 @@ function Roster:SendHello()
     if not guild then return end
     helloSent = true
     offers, syncSource = {}, nil
-    ns.Comm:Send("HELLO", { dg = Roster._digest(guild.reports) }, "GUILD", nil, "NORMAL")
+    ns.Comm:Send("HELLO", { dg = Roster._digest(guild.reports), g = 1 }, "GUILD", nil, "NORMAL")
+end
+
+-- ForMe says whether an OFFER, PULL or SYNC is meant for this copy: a whisper always is, and one on the guild channel
+-- names its asker in to.
+local function forMe(payload, channel)
+    if channel == "WHISPER" then return true end
+    return payload.to ~= nil and payload.to == ns.Comm:PlayerKey()
+end
+
+-- Reply sends an OFFER, PULL or SYNC to one peer by the route it understands.
+local function reply(msgType, payload, peer, guildRoute, prio, onSent)
+    if guildRoute then
+        payload.to = peer
+        return ns.Comm:Send(msgType, payload, "GUILD", nil, prio, onSent)
+    end
+    return ns.Comm:Send(msgType, payload, "WHISPER", peer, prio, onSent)
 end
 
 -- An answering peer waits a random moment before offering, so offers from a busy guild spread out, and offers
--- to the same asker at most once every OFFER_COOLDOWN seconds.
+-- to the same asker at most once every OFFER_COOLDOWN seconds. On the guild channel every peer hears the other
+-- offers, so one that hears an offer at least as large as its own before its turn stays quiet.
+local heardOffer = {}
 local function onHello(payload, sender)
     local guild = store()
     if not guild then return end
@@ -514,11 +566,14 @@ local function onHello(payload, sender)
     local digest = Roster._cleanDigest(payload.dg)
     local keys, newest = Roster._newerThan(guild.reports, digest)
     if #keys == 0 then return end
+    local guildRoute = payload.g == 1
     lastOffered[sender] = t
-    promised[sender] = { digest = digest, expires = t + 60 }
+    promised[sender] = { digest = digest, expires = t + 60, guild = guildRoute }
+    heardOffer[sender] = nil
     local delay = Roster.OFFER_DELAY_MIN + math.random() * (Roster.OFFER_DELAY_MAX - Roster.OFFER_DELAY_MIN)
     C_Timer.After(delay, function()
-        ns.Comm:Send("OFFER", { n = #keys, newest = newest }, "WHISPER", sender, "NORMAL")
+        if guildRoute and (heardOffer[sender] or 0) >= #keys then return end
+        reply("OFFER", { n = #keys, newest = newest }, sender, guildRoute, "NORMAL")
     end)
 end
 
@@ -533,15 +588,21 @@ local function choose()
     offers = nil
     if best then
         syncSource = best
-        ns.Comm:Send("PULL", {}, "WHISPER", best, "NORMAL")
+        reply("PULL", {}, best, offerRoutes[best], "NORMAL")
     end
 end
 
-local function onOffer(payload, sender)
-    if not offers or syncSource then return end
+local function onOffer(payload, sender, channel)
     local n = tonumber(payload.n)
     if not n or n <= 0 then return end
+    if not forMe(payload, channel) then
+        -- Somebody else's offer to an asker this copy also means to answer.
+        if type(payload.to) == "string" then heardOffer[payload.to] = math.max(heardOffer[payload.to] or 0, n) end
+        return
+    end
+    if not offers or syncSource then return end
     offers[sender] = n
+    offerRoutes[sender] = channel ~= "WHISPER"
     if not offerTimer then
         offerTimer = true
         C_Timer.After(Roster.OFFER_WINDOW, choose)
@@ -550,7 +611,7 @@ end
 
 -- A session sends the promised reports a few at a time. Each batch waits until the previous one has left the
 -- client, which keeps the shared prefix free for calendar changes in between.
-local function runSession(asker, digest)
+local function runSession(asker, digest, guildRoute)
     local guild = store()
     if not guild then return end
     sessions = sessions + 1
@@ -562,7 +623,7 @@ local function runSession(asker, digest)
         done = true
         sessions = sessions - 1
         local nextSession = table.remove(sessionQueue, 1)
-        if nextSession then runSession(nextSession.asker, nextSession.digest) end
+        if nextSession then runSession(nextSession.asker, nextSession.digest, nextSession.guild) end
     end
     local function step()
         local batch = {}
@@ -578,7 +639,7 @@ local function runSession(asker, digest)
             index = index + 1
         end
         local last = index > #keys
-        local sent = ns.Comm:Send("SYNC", { r = batch, last = last or nil }, "WHISPER", asker, "BULK",
+        local sent = reply("SYNC", { r = batch, last = last or nil }, asker, guildRoute, "BULK",
             function(didSend)
                 if done then return end
                 if last or not didSend then finish() else C_Timer.After(1, step) end
@@ -591,25 +652,30 @@ local function runSession(asker, digest)
     step()
 end
 
-local function onPull(_, sender)
+local function onPull(payload, sender, channel)
+    if not forMe(payload, channel) then return end
     local promise = promised[sender]
     promised[sender] = nil
     if not promise or GetTime() > promise.expires then return end
     if sessions >= Roster.MAX_SESSIONS then
-        sessionQueue[#sessionQueue + 1] = { asker = sender, digest = promise.digest }
+        sessionQueue[#sessionQueue + 1] = { asker = sender, digest = promise.digest, guild = promise.guild }
     else
-        runSession(sender, promise.digest)
+        runSession(sender, promise.digest, promise.guild)
     end
 end
 
-local function onSync(payload, sender)
-    if sender ~= syncSource or type(payload.r) ~= "table" then return end
+-- A sync meant for another copy is still read: any report in it newer than the one held here is kept as relayed,
+-- so one catch-up on the guild channel brings everyone who was behind up to date.
+local function onSync(payload, sender, channel)
+    if type(payload.r) ~= "table" then return end
+    local mine = forMe(payload, channel)
+    if mine and sender ~= syncSource then return end
     for i = 1, math.min(#payload.r, 10) do
         local report = payload.r[i]
         -- A report from the member it describes counts as direct even when it arrives in a sync.
         Roster:Accept(report, type(report) == "table" and report.key == sender)
     end
-    if payload.last then syncSource = nil end
+    if mine and payload.last then syncSource = nil end
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -646,6 +712,7 @@ function Roster:Scan()
         end
     end
     local changed = Roster._applyScan(guild.members, rows, #rows == total, now())
+    if #rows == total and Roster._expire(guild.members, guild.reports, now(), Roster.LEFT_KEEP) then changed = true end
     -- Online state, zones and officer notes change without changing the saved list, so they are compared
     -- here before deciding whether the UI needs to hear about it.
     for key, row in pairs(newLive) do

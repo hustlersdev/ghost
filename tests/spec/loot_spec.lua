@@ -45,3 +45,123 @@ describe("Bank", function()
         assert.are.equal(150, gold)
     end)
 end)
+
+describe("Loot in a raid", function()
+    local LINK = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r"
+    local world, off, group
+
+    local function stub(c)
+        c.ns.Roll.Group = function() return group end
+        c.ns.Loot.RunNow = function() return { id = "e1" } end
+    end
+
+    local function count(c)
+        local n = 0
+        for _, item in pairs(c.ns.Ledger:State().loot) do
+            if item.item == 17076 then n = n + 1 end
+        end
+        return n
+    end
+
+    before_each(function()
+        world = helpers.world()
+        off = helpers.client({ name = "Off", rankIndex = 1, group = 1 }, world)
+        group = { ["Pug-Realm"] = { lead = true, ml = true }, ["Off-Realm"] = {}, ["Ann-Realm"] = {} }
+        stub(off)
+        world:Advance(40)
+    end)
+
+    it("is written by a backup when the raid's recorder does not run GHOST", function()
+        assert.is_true(off.ns.Loot:_backup("Ann-Realm", LINK))
+        assert.are.equal(0, count(off))
+        world:Advance(30)
+        assert.are.equal(1, count(off))
+    end)
+
+    it("is written once when two backups saw the same item", function()
+        local two = helpers.client({ name = "Two", rankIndex = 1, group = 1 }, world)
+        stub(two)
+        world:Advance(40)
+        assert.is_true(off.ns.Loot:_backup("Ann-Realm", LINK))
+        assert.is_true(two.ns.Loot:_backup("Ann-Realm", LINK))
+        world:Advance(60)
+        assert.are.equal(1, count(off))
+        assert.are.equal(1, count(two))
+    end)
+
+    it("is left to a recorder who has been heard from", function()
+        off.ns.Comm.heardInGroup["Pug-Realm"] = true
+        assert.is_false(off.ns.Loot:_backup("Ann-Realm", LINK))
+        world:Advance(30)
+        assert.are.equal(0, count(off))
+    end)
+
+    it("keeps two awards of the same item apart until each is looted", function()
+        local Loot = off.ns.Loot
+        Loot.pending = { [17076] = { { to = "Ann-Realm", how = "won", roll = 90 },
+            { to = "Bob-Realm", how = "won", roll = 40 } } }
+        assert.is_truthy(Loot:Record("Bob-Realm", LINK))
+        assert.are.equal(1, #Loot.pending[17076])
+        assert.are.equal("Ann-Realm", Loot.pending[17076][1].to)
+        assert.is_truthy(Loot:Record("Ann-Realm", LINK))
+        assert.is_nil(Loot.pending[17076])
+        local rolls = {}
+        for _, item in pairs(off.ns.Ledger:State().loot) do rolls[item.to] = item.roll end
+        assert.are.same({ ["Ann-Realm"] = 90, ["Bob-Realm"] = 40 }, rolls)
+    end)
+end)
+
+describe("Layers", function()
+    it("tells a guildmate who logs in which layer everyone is on", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann" }, world)
+        world:Advance(60)
+        ann.ns.Layers.mine = 3
+        local bob = helpers.client({ name = "Bob" }, world)
+        world:Advance(40)
+        assert.are.equal(3, bob.ns.Layers.members["Ann-Realm"].l)
+    end)
+
+    it("forgets a guildmate's layer after a while without word", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann" }, world)
+        local L = ann.ns.Layers
+        L.members["Old-Realm"] = { l = 2, host = true, at = world.now }
+        world:Advance(L.STALE + 1)
+        L.members["New-Realm"] = { l = 2, host = true, at = world.now }
+        assert.are.same({ "New-Realm" }, L:Hosts(2))
+        assert.is_nil(L.members["Old-Realm"])
+    end)
+end)
+
+describe("Raid attendance", function()
+    it("waits for the end of a fight to write who was seen, and writes only the new names", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, group = 1 }, world)
+        world:Advance(40)
+        local names = { "Off", "Ann" }
+        off.env.GetNumGroupMembers = function() return #names end
+        off.env.GetRaidRosterInfo = function(i) return names[i] end
+        local run = { seen = {}, start = 0 }
+        off.ns.Raid.Active = function() return { { ev = { id = "e1", at = off.ns.Ledger:Now() }, run = run } } end
+        local sent = {}
+        off.ns.Ledger.Add = function(_, kind, data)
+            sent[#sent + 1] = { kind = kind, data = data }
+            for key, at in pairs(data.seen) do run.seen[key] = at end
+            return true
+        end
+        off.combat = true
+        off.ns.Raid:Look(false)
+        assert.are.equal(0, #sent)
+        off.combat = false
+        off:Fire("PLAYER_REGEN_ENABLED")
+        assert.are.equal(1, #sent)
+        assert.is_not_nil(sent[1].data.seen["Ann-Realm"])
+        names[3] = "Bob"
+        world:Advance(off.ns.Raid.SEND_EVERY + 1)
+        off.ns.Raid:Look(false)
+        assert.are.equal(2, #sent)
+        assert.is_nil(sent[2].data.seen["Ann-Realm"])
+        assert.is_not_nil(sent[2].data.seen["Bob-Realm"])
+    end)
+end)

@@ -186,13 +186,14 @@ local function comingRows()
     for _, ev in ipairs(L:Events(todayDays(), EVENT_DAYS)) do
         local mine = not ev.team or L:TeamRole(ev.team) ~= nil
         if mine and not ev.cancelled and ev.at + (ev.len or 180) * 60 > now then
-            local days = math.floor(ev.at / L.DAY)
+            local at = L:GuildTime(ev.at)
+            local days = math.floor(at / L.DAY)
             local team = ev.team and L:State().teams[ev.team]
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local ans = L:AnswerFor(ev)
             local state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
             rows[#rows + 1] = {
-                cells = { dayText(days), UI.Clock((ev.at % L.DAY) / 60), name, team and team.name or "Guild-wide",
+                cells = { dayText(days), UI.Clock((at % L.DAY) / 60), name, team and team.name or "Guild-wide",
                     state },
                 colors = { [5] = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 } },
                 tip = { name, team and team.name or "Whole guild" },
@@ -281,7 +282,7 @@ end
 
 -- A link opens in a small box with it selected, ready for Ctrl+C: the game cannot open a browser.
 local function linkDialog(url, title)
-    local dlg = UI:Dialog(title or "Copy link", 380, 120)
+    local dlg = UI:Dialog(title or "Copy link", 380, 136)
     local box = UI:EditBox(dlg.body, nil, 340)
     box:SetPoint("TOP", 0, -14)
     box:SetText(url)
@@ -379,24 +380,27 @@ local function layoutRows(holder, rows, width, medium)
     return y
 end
 
--- Original sits on each section's bar: lit while the text shows as the game holds it.
+-- Formatted and Original sit on each section's bar as one switch: the text read into lines, or as the game holds
+-- it, to select and copy. The lit side says which shows.
 local function rawToggle(s, key)
-    local b = UI:FlatButton(s.bar, "Original", 60, function()
-        local raw = rawShown(key)
+    local seg
+    seg = UI:Segment(s.bar, 140, { { "fmt", "Formatted" }, { "raw", "Original" } }, function(v)
         ns.char.guildTextRaw = type(ns.char.guildTextRaw) == "table" and ns.char.guildTextRaw or {}
-        ns.char.guildTextRaw[key] = not raw or nil
+        ns.char.guildTextRaw[key] = v == "raw" or nil
         refresh()
     end)
-    b:SetHeight(18)
-    b:SetPoint("RIGHT", -3, 0)
-    b:HookScript("OnEnter", function(self)
+    seg:SetHeight(20)
+    for _, b in ipairs(seg.buttons) do b:SetHeight(16) end
+    seg:SetPoint("RIGHT", -3, 0)
+    seg.buttons[2]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:SetText("Original text")
         GameTooltip:AddLine("The text as the game holds it, to select and copy", 1, 1, 1)
         GameTooltip:Show()
     end)
-    b:HookScript("OnLeave", GameTooltip_Hide)
-    return b
+    seg.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
+    function seg:SetOn(raw) self:SetSelected(raw and "raw" or "fmt") end
+    return seg
 end
 
 local function fillTexts()
@@ -419,9 +423,30 @@ local function fillTexts()
     local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.discord.url = invite and invite.url
     page.discord.link:SetText(invite and invite.url or "No invite link yet")
-    page.discord.link:SetFontObject(invite and "GameFontHighlight" or "GameFontDisable")
+    -- Colour, not a font object: swapping the object would drop the window's own font.
+    if invite then page.discord.link:SetTextColor(1, 1, 1) else page.discord.link:SetTextColor(0.5, 0.5, 0.5) end
     page.discord.copy:SetText(setter and "Set link" or "Copy link")
-    page.discord:SetShown(invite ~= nil or setter)
+    -- A message of the day that already carries the invite shows it once, there, not again below.
+    local inMotd = false
+    if invite and invite.url then
+        local core = invite.url:lower():gsub("^https?://", ""):gsub("^www%.", "")
+        inMotd = motd:lower():find(core, 1, true) ~= nil
+    end
+    page.discord:SetShown((invite ~= nil and not inMotd) or setter)
+end
+
+-- NextRaid gives the player's next raid night or event as "Tue 9 Dec 8:00 PM, Hyjal Summit", or nil.
+local function nextRaid()
+    local L = Ledger()
+    local now = L:Now()
+    for _, ev in ipairs(L:Events(todayDays(), EVENT_DAYS)) do
+        local mine = not ev.team or L:TeamRole(ev.team) ~= nil
+        if mine and not ev.cancelled and ev.at > now then
+            local name = ev.night and (ev.raid or "Raid night") or ev.name
+            return dayText(math.floor(ev.at / L.DAY)) .. " " .. UI.Clock((ev.at % L.DAY) / 60) ..
+                (name and (", " .. name) or "")
+        end
+    end
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -444,8 +469,18 @@ refresh = function()
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
         if m.online then online = online + 1 end
     end
-    -- The title bar already names the guild, so the toolbar gives only who is on.
-    page.subtitle:SetText(online .. " online")
+    -- The header line names the guild, who is on and the player's next raid, as the design's does.
+    local guild = GetGuildInfo and GetGuildInfo("player")
+    local parts = {}
+    if guild and guild ~= "" then parts[#parts + 1] = UI.Hex("white") .. guild .. "|r" end
+    parts[#parts + 1] = online .. " online"
+    local nextUp = nextRaid()
+    if nextUp then parts[#parts + 1] = UI.Hex("dim") .. "Next raid|r " .. nextUp end
+    page.subtitle:SetText(table.concat(parts, ", "))
+    -- A player who left setup for later sees one dim line with a way back to it.
+    local skipped = ns.char and ns.char.setup == "skipped"
+    page.finish:SetShown(skipped)
+    page.finishText:SetShown(skipped)
     -- The message section is as tall as its lines, and the information takes the rest of the column. The whole
     -- message always shows (STYLE.md T4).
     local m = page.motd
@@ -595,6 +630,14 @@ local function build(container)
     -- The toolbar names the guild and how many are online, as the design's header line does.
     page.subtitle = UI:Text(page.toolbar, "GameFontHighlight")
     page.subtitle:SetPoint("LEFT", 10, 0)
+    page.finish = UI:FlatButton(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
+    UI.FitButton(page.finish)
+    page.finish:SetHeight(20)
+    page.finish:SetPoint("RIGHT", -8, 0)
+    page.finishText = UI:Text(page.toolbar, "GameFontDisable", "Setup not finished")
+    page.finishText:SetPoint("RIGHT", page.finish, "LEFT", -8, 0)
+    page.finish:Hide()
+    page.finishText:Hide()
     page.left = CreateFrame("Frame", nil, page)
     page.left:SetPoint("TOPLEFT", 6, -6)
     page.left:SetPoint("BOTTOM", 0, 6)
@@ -665,7 +708,6 @@ local function build(container)
     page.coming = section(page.right, "Upcoming")
     scrollSection(page.coming, UPCOMING)
     page.activity = section(page.right, "Recent activity")
-    page.activity.bar.right:SetText("|cff999999Joins, loot, raids|r")
     page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
         if v ~= UI.Size("overview.coming") then
             UI.Size("overview.coming", v)
@@ -701,7 +743,14 @@ local function build(container)
         p.status:SetPoint("TOPRIGHT", -8, -6)
         return p
     end
-    local function value(p, text) return UI:Text(p, "GameFontHighlight", text) end
+    -- Values sit right-aligned in a column of their own, so their right edges line up down a panel.
+    local function value(p, text)
+        local fs = UI:Text(p, "GameFontHighlight", text)
+        fs:SetJustifyH("RIGHT")
+        fs:SetWidth(220)
+        fs:SetWordWrap(false)
+        return fs
+    end
     local function line(p, text, template)
         local f = CreateFrame("Frame")
         local t = UI:Text(f, template or "GameFontDisable", text)
@@ -711,11 +760,13 @@ local function build(container)
         p:AddFrame(f, 24)
         return f
     end
+    -- Buttons that only open a page or window are quiet (B1); b[4] marks one that acts.
     local function buttons(p, list)
         local f = CreateFrame("Frame")
         local last
         for _, b in ipairs(list) do
-            local btn = UI:Button(f, b[1], b[3] or 110, b[2])
+            local btn = b[4] and UI:Button(f, b[1], b[3] or 110, b[2]) or UI:FlatButton(f, b[1], b[3] or 110, b[2])
+            btn:SetHeight(22)
             if last then btn:SetPoint("LEFT", last, "RIGHT", 6, 0) else btn:SetPoint("LEFT", 8, 0) end
             last = btn
         end
@@ -740,11 +791,23 @@ local function build(container)
     page.gamesBox = box("Games", page.runBox)
     page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies, bets"))
     buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
-        { "/dr", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 60 } })
+        { "Deathroll", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 90 } })
 
     -- The panels that change are filled again on each refresh.
     page.fillOutside = function()
         local l = ns.Lfg and ns.Lfg:Listing()
+        local guilds = UI.GuildListingLines()
+        local s = ns.Roll and ns.Roll.session
+        -- Rows are made fresh on a fill, so a refresh that would draw the same thing is skipped.
+        local sig = { l and l.on and table.concat({ l.role or "", l.spec or "", table.concat(l.nights, ","),
+            l.hours or "", l.pace or "", table.concat(l.wants or {}, ",") }, "/") or "off" }
+        for i = 1, math.min(6, #guilds) do sig[#sig + 1] = guilds[i].text .. (guilds[i].from or "") end
+        sig[#sig + 1] = #guilds
+        sig[#sig + 1] = s and table.concat({ s.lm or "", s.rule or "", s.plusOne and 1 or 0, s.award and 1 or 0,
+            s.link or "" }, "/") or "none"
+        sig = table.concat(sig, "\n")
+        if sig == page.outsideSig then return end
+        page.outsideSig = sig
         local lfg = page.lfgBox
         lfg:Reset()
         local listed = l and l.on
@@ -759,9 +822,9 @@ local function build(container)
         else
             line(lfg, "GHOST guilds on this realm see a listing")
         end
-        buttons(lfg, { { listed and "Edit listing" or "Set up listing", function() UI:ListingDialog() end, 120 } })
+        buttons(lfg, { { listed and "Edit listing" or "Set up listing", function() UI:ListingDialog() end, 120,
+            true } })
 
-        local guilds = UI.GuildListingLines()
         local gb = page.guildsBox
         gb:Reset()
         gb.status:SetText(#guilds > 0 and ("|cff9d9d9d" .. #guilds .. " listed|r") or "")
@@ -776,7 +839,6 @@ local function build(container)
         if #guilds == 0 then line(gb, "None listed") end
 
         -- A pick-up player sees the run through its roll: the loot master, the rule, and the item while open.
-        local s = ns.Roll and ns.Roll.session
         local run = page.runBox
         run:Reset()
         run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")
@@ -793,7 +855,7 @@ local function build(container)
     ns.RegisterCallback(page, "LFG_UPDATED", function() refresh() end)
 
     page:HookScript("OnShow", refresh)
-    page:SetScript("OnSizeChanged", function() refresh() end)
+    page:SetScript("OnSizeChanged", UI.Settled(function() refresh() end))
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     ns.RegisterCallback(page, "LOOT_UPDATED", refresh)
