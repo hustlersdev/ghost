@@ -822,6 +822,11 @@ local function build(container, toolbar)
     refresh()
 end
 
+-- RefreshLootPage redraws the Raids page, for the Journal's Reserve, which changes the Soft reserves tab's glow.
+function UI.RefreshLootPage()
+    if refresh then refresh() end
+end
+
 -- OpenPlan shows a team's plan for a boss ("Raid|Boss") on the Raids page's Journal.
 function UI:OpenPlan(teamId, key)
     local raid, bossName = key:match("^(.-)|(.*)$")

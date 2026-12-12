@@ -323,15 +323,33 @@ describe("UI", function()
         end
         local tab = button("Soft reserves")
         assert.is_true(tab.ghostGlow:IsShown())
-        tab.scripts.OnClick(tab, "LeftButton")
+        -- Reserve and the wishlist star sit on the Journal's drops.
+        c.ns.char.journal = "Barrow Deeps"
+        UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
         local reserve = button("Reserve")
         reserve.scripts.OnClick(reserve, "LeftButton")
         local night = UI.ReserveNights("Barrow Deeps")[1]
         assert.are.equal(1, #L:Reserves(night.id)[c.ns:PlayerKey()])
         assert.is_false(UI.NeedsReserves())
-        local want = button("Wishlist")
-        want.scripts.OnClick(want, "LeftButton")
+        assert.is_false(tab.ghostGlow:IsShown())
+        local star
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if rawget(f, "want") and rawget(f, "itemId") and f:IsShown() then star = f.want end
+        end
+        star.scripts.OnClick(star, "LeftButton")
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
+        -- The Soft reserves tab lists both, and takes a reserve off.
+        tab.scripts.OnClick(tab, "LeftButton")
+        local off
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if rawget(f, "remove") and rawget(f, "itemId") and f:IsShown() and f.right:GetText():find("Reserve") then
+                off = f.remove
+            end
+        end
+        off.scripts.OnClick(off, "LeftButton")
+        assert.are.equal(0, #(L:Reserves(night.id)[c.ns:PlayerKey()] or {}))
         assert.are.same({}, c.errors)
     end)
 
