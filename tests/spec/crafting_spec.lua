@@ -370,6 +370,16 @@ describe("Crafting on Forever", function()
         smith:Login()
         world:Advance(120)
         for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
+        -- Turned off in Settings, a new one is marked told but not printed.
+        smith.ns.char.craftNotice = false
+        smith:Logout()
+        world:Advance(10)
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req" }))
+        world:Advance(60)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
         assert.are.same({}, smith.errors)
         assert.are.same({}, asker.errors)
     end)

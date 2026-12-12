@@ -479,7 +479,8 @@ function Crafting:TellWaiting(sessionStart)
     ns.char.craftTold = type(ns.char.craftTold) == "table" and ns.char.craftTold or {}
     local nowTime = GetServerTime and GetServerTime() or time()
     local list = self:Waiting(L:Crafts(), me, ns.char.craftTold, sessionStart, nowTime)
-    if #list == 0 then return end
+    -- The notice is on unless the player turned it off in Settings; the requests are still marked told.
+    if #list == 0 or ns.char.craftNotice == false then return end
     local parts = {}
     for i = 1, math.min(#list, Crafting.TOLD_MAX) do
         local c = list[i]
@@ -546,7 +547,7 @@ end
 function Crafting:HintUnshared()
     local me = ns:PlayerKey()
     local own = me and ns.Roster and ns.Roster:Get(me)
-    if not (own and ns.char) then return end
+    if not (own and ns.char) or ns.char.recipeHintOn == false then return end
     ns.char.recipeHint = type(ns.char.recipeHint) == "table" and ns.char.recipeHint or {}
     local list = self:Unshared(own.professions, ns.char.recipes, ns.char.recipeHint)
     if #list == 0 then return end
