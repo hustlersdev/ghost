@@ -58,6 +58,8 @@ local COLUMNS = {
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true,
       shown = anyMember("ilvl") },
     { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
+    { key = "zone",  label = "Zone",        tip = "Where the member is now", width = 116,
+      shown = anyMember("zone") },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
     { key = "pts",   label = "Pts",         tip = "DKP, kills and attendance less loot", width = 42,
       center = true, shown = function() return ns.Ledger:GuildUsesDKP() end },
@@ -67,8 +69,8 @@ local COLUMNS = {
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
--- A column with shown only appears while it holds something: Pts only for a guild whose loot system is DKP, Gear
--- and Discord only once some member has a value. A hidden column gives its width to Teams, so the table never
+-- A column with shown only appears while it holds something: Pts only for a guild whose loot system is DKP, Gear,
+-- Zone and Discord only once some member has a value. A hidden column gives its width to Teams, so the table never
 -- keeps an empty gap. Layout returns which columns
 -- show, so the page re-anchors only when that changes.
 local function layoutColumns()
@@ -168,6 +170,7 @@ local SORT_VALUE = {
     ghost = function(m) return m.hasGhost and 0 or 1 end,
     last  = function(m) if m.online then return -1 end return m.lastOnline or math.huge end,
     team  = function(m) return teamText(m.key):lower() end,
+    zone  = function(m) return m.zone and m.zone:lower() or "~" end,
     dc    = function(m) return m.discord and m.discord:lower() or "~" end,
     att   = function(m)
         local a, n = ns.Ledger:Attendance(m.key)
@@ -293,6 +296,7 @@ local function tooltip(row)
     local guild = GetGuildInfo("player")
     if guild then GameTooltip:AddLine("<" .. guild .. "> " .. (m.rank or ""), 1, 1, 1) end
     GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. className(m.class), 1, 1, 1)
+    if m.online and m.zone then GameTooltip:AddLine(m.zone, 1, 1, 1) end
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
     if m.note and m.note ~= "" then GameTooltip:AddLine(m.note, 0.8, 0.8, 0.8, true) end
@@ -1054,6 +1058,7 @@ local function fillRow(row, m)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
     c.pts:SetText(tostring(ns.Ledger:DKP()[m.key] or 0))
     c.team:SetText(teamText(m.key))
+    c.zone:SetText(m.online and m.zone or DASH)
     c.dc:SetText(m.discord and "Linked" or "Not linked")
     if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
     c.last:SetText(lastText(m))

@@ -177,4 +177,42 @@ describe("Location", function()
         local p = gm.ns.Location.positions["Ann-Realm"]
         assert.are.same({ 1429, 0.5, 0.25 }, { p.m, p.x, p.y })
     end)
+
+    it("leaves the map to OpenMap when it is loaded, and still answers a guildmate who asks", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        local function asks()
+            local n = 0
+            for _, e in ipairs(helpers.decodeSent(gm)) do
+                if e.t == "POS_ASK" then n = n + 1 end
+            end
+            return n
+        end
+        local map = gm.env.CreateFrame("Frame")
+        map.ScrollContainer = false -- (no canvas: only the asking is under test)
+        gm.env.WorldMapFrame = map
+        gm.ns.Location:OnLogin()
+        local loaded = gm.env.C_AddOns.IsAddOnLoaded
+        gm.env.C_AddOns.IsAddOnLoaded = function(name) return name == "OpenMap" or loaded(name) end
+        assert.is_true(gm.ns.Location.OpenMapLoaded())
+        map:Show()
+        world:Advance(12)
+        assert.are.equal(0, asks())
+        map:Hide()
+        gm.env.C_AddOns.IsAddOnLoaded = loaded
+        map:Show()
+        world:Advance(1)
+        assert.are.equal(1, asks())
+        map:Hide()
+        world:Advance(6)
+
+        ann.env.C_AddOns.IsAddOnLoaded = function(name) return name == "OpenMap" end
+        ann.ns.Location.Mine = function() return 1429, 500, 250 end
+        gm.ns.Comm:Send("POS_ASK", {}, "GUILD", nil, "BULK")
+        world:Advance(5)
+        assert.is_not_nil(gm.ns.Location.positions["Ann-Realm"])
+        assert.are.same({}, gm.errors)
+    end)
 end)

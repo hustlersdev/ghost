@@ -3,6 +3,9 @@
 -- few seconds, and each guildmate who shares answers that player alone. Nobody answers from inside an instance or
 -- during combat, and a player who turns sharing off simply stops answering. Sharing starts on, and turns off in
 -- Privacy.
+-- With OpenMap installed, its map shows guildmates itself (from its own sharing, over guild chat), so GHOST
+-- leaves the map to it: no asking and no dots of its own. It still answers guildmates whose copy asks, so those
+-- without OpenMap keep seeing the player.
 
 local ADDON, ns = ...
 
@@ -28,6 +31,12 @@ end
 function Loc.SetSharing(on)
     ns.char = ns.char or {}
     if on then ns.char.shareLocation = nil else ns.char.shareLocation = false end
+end
+
+-- OpenMapLoaded says whether the OpenMap addon is running, read each time so one loaded later counts too.
+function Loc.OpenMapLoaded()
+    local api = C_AddOns
+    return (api and api.IsAddOnLoaded and api.IsAddOnLoaded("OpenMap")) and true or false
 end
 
 -- Mine gives the player's map and place on it in thousandths, or nil when there is nothing to share.
@@ -93,8 +102,8 @@ local function dot(i, parent)
 end
 
 function Loc:Draw()
-    local c = canvas()
-    local shown = WorldMapFrame and WorldMapFrame:IsShown() and c
+    local c = not Loc.OpenMapLoaded() and canvas()
+    local shown = c and WorldMapFrame and WorldMapFrame:IsShown() and c
     local map = shown and WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
     local n = 0
     local t = now()
@@ -124,7 +133,7 @@ end
 local ticker
 local turns, askedMap = 0, nil
 local function startAsking()
-    if ticker or not (IsInGuild and IsInGuild()) then return end
+    if ticker or not (IsInGuild and IsInGuild()) or Loc.OpenMapLoaded() then return end
     local function ask()
         if not (WorldMapFrame and WorldMapFrame:IsShown()) then
             if ticker then ticker:Cancel() end
