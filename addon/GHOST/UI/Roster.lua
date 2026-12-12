@@ -14,9 +14,9 @@ local BAR_ROOM = 16 -- kept at the right edge for the scroll bar, which the rows
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
--- The columns follow the game's own guild roster, Level, Class, Name, Zone, Rank and Note, with GHOST's own columns
--- after them. Note has no width and takes whatever the others leave. The columns before it are placed from the left
--- edge and those after it from the right, so no column moves when a sort changes.
+-- Level leads, then the name, as in the game's own guild roster, with GHOST's own columns after them. Teams has no
+-- width and takes whatever the others leave. The columns before it are placed from the left edge and those after it
+-- from the right, so no column moves when a sort changes.
 -- TeamText names the raid teams a member is on, worked out once per ledger state.
 local teamCache = setmetatable({}, { __mode = "k" })
 local function teamText(key)
@@ -40,39 +40,53 @@ local function teamText(key)
 end
 
 local COLUMNS = {
+    { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
     { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
     { key = "class", label = "Class",       tip = "Character class",        width = 62 },
     { key = "role",  label = "Main role",   tip = "Tank, healer, melee or ranged", width = 78 },
-    { key = "off",   label = "Off spec",    tip = "Second role the class can fill", width = 70 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
-    { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true },
     { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
-    { key = "pts",   label = "Pts",         tip = "DKP, kills and attendance less loot, DKP rule only", width = 42,
-      center = true },
+    { key = "pts",   label = "Pts",         tip = "DKP, kills and attendance less loot", width = 42,
+      center = true, shown = function() return ns.Ledger:GuildUsesDKP() end },
     { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true },
     { key = "ghost", label = "GHOST",       tip = "GHOST installed",        width = 54,  center = true },
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
-do
+-- A column with shown only appears while it holds something: Pts only for a guild whose loot system is DKP. A
+-- hidden column gives its width to Teams, so the table never keeps an empty gap. Layout returns which columns
+-- show, so the page re-anchors only when that changes.
+local function layoutColumns()
     local flex
     local left = 0
+    local sig = {}
+    for _, col in ipairs(COLUMNS) do
+        col.hidden = col.shown ~= nil and not col.shown() or nil
+        col.left, col.right = nil, nil
+        if not col.hidden then sig[#sig + 1] = col.key end
+    end
     for i, col in ipairs(COLUMNS) do
         if not col.width then
             flex = i
             break
         end
-        col.left = left
-        left = left + col.width
+        if not col.hidden then
+            col.left = left
+            left = left + col.width
+        end
     end
     local right = 0
     for i = #COLUMNS, flex + 1, -1 do
-        COLUMNS[i].right = right
-        right = right + COLUMNS[i].width
+        local col = COLUMNS[i]
+        if not col.hidden then
+            col.right = right
+            right = right + col.width
+        end
     end
     COLUMNS[flex].left, COLUMNS[flex].right = left, right
+    return table.concat(sig, ",")
 end
 
 -- Edges anchors a region across one column of parent, inset by the given amounts.
@@ -135,7 +149,6 @@ local SORT_VALUE = {
     name  = function(m) return (m.name or m.key or ""):lower() end,
     class = function(m) return className(m.class):lower() end,
     role  = function(m) local r = UI.RoleOf(m.key) return r and r.main or "zz" end,
-    off   = function(m) local r = UI.RoleOf(m.key) return r and r.off or "zz" end,
     rank  = function(m) return m.rankIndex or 99 end,
     level = function(m) return m.level or 0 end,
     gear  = function(m) return m.ilvl or -1 end,
@@ -174,25 +187,18 @@ end
 
 local ARROW = " |TInterface\\ChatFrame\\ChatFrameExpandArrow:10:10:0:-1|t"
 
--- A role picker lists the roles the member's class can fill. Off spec also offers None, and only roles other than
--- the main one.
+-- A role picker lists the roles the member's class can fill.
 local function canSetRoles(m)
     return m.key == ns:PlayerKey() or (ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey()))
 end
 
-local function rolePicker(owner, m, field)
+local function rolePicker(owner, m)
     local roles = UI.RoleOf(m.key) or {}
-    local items = { { field == "main" and "Main role" or "Off spec", nil, title = true } }
+    local items = { { "Main role", nil, title = true } }
     for _, role in ipairs(UI.CLASS_ROLES[m.class or ""] or UI.ALL_ROLES) do
-        if field == "main" or role ~= roles.main then
-            items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
-                ns.Ledger:Add("role.set", { m = m.key, [field] = role })
-            end, checked = roles[field] == role }
-        end
-    end
-    if field == "off" then
-        items[#items + 1] = { "None", function() ns.Ledger:Add("role.set", { m = m.key, off = "none" }) end,
-            checked = roles.off == nil }
+        items[#items + 1] = { UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role], function()
+            ns.Ledger:Add("role.set", { m = m.key, main = role })
+        end, checked = roles.main == role }
     end
     UI:Menu(owner, items)
 end
@@ -243,6 +249,8 @@ end
 
 local page, scrollBox, drawer, emptyText, showCoveredHeaders
 local headers = {}
+local listRows = {}
+local columnsShown
 local selected
 local dirty = true
 local owner = {}
@@ -295,7 +303,9 @@ local PICKS = 5
 function showCoveredHeaders(show)
     for _, h in ipairs(headers) do
         local col = h.col
-        if col.width and col.right and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
+        if col.hidden then
+            h:Hide()
+        elseif col.width and col.right and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
             h:SetShown(show)
         end
     end
@@ -858,6 +868,15 @@ local function memberMenu(row)
     UI:Menu(row, items)
 end
 UI._memberMenu = memberMenu
+-- RosterColumns names the columns showing, in order, for the specs.
+function UI._rosterColumns()
+    layoutColumns()
+    local out = {}
+    for _, col in ipairs(COLUMNS) do
+        if not col.hidden then out[#out + 1] = col.key end
+    end
+    return out
+end
 
 local function onRowClick(row, button)
     local m = row.member
@@ -874,6 +893,15 @@ local function onRowClick(row, button)
     updateSelection()
 end
 
+local function placeCells(row)
+    for _, col in ipairs(COLUMNS) do
+        local fs = row.cells[col.key]
+        fs:ClearAllPoints()
+        if not col.hidden then placeInColumn(fs, row, col, 4) end
+        fs:SetShown(not col.hidden)
+    end
+end
+
 local function setupRow(row)
     -- The row runs under the scroll bar to the page's edge; its cells stay clear of the bar.
     row.inner = CreateFrame("Frame", nil, row)
@@ -884,9 +912,10 @@ local function setupRow(row)
         local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         fs:SetWordWrap(false)
         fs:SetJustifyH(col.center and "CENTER" or "LEFT")
-        placeInColumn(fs, row, col, 4)
         row.cells[col.key] = fs
     end
+    placeCells(row)
+    listRows[#listRows + 1] = row
 
     -- The blue bar is the friends list's own hover highlight, and a selected row takes a faint gold tint.
     local hover = row:CreateTexture(nil, "HIGHLIGHT")
@@ -906,37 +935,31 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- Clicking a role cell opens its picker for the member themself or an officer, and passes any other click on.
-    for _, field in ipairs({ "main", "off" }) do
-        local cell = row.cells[field == "main" and "role" or "off"]
-        local pick = CreateFrame("Button", nil, row)
-        pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
-        pick:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 0, 0)
-        pick:SetHeight(ROW_HEIGHT)
-        pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        pick:SetScript("OnClick", function(self, button)
-            local m = row.member
-            if m and button == "LeftButton" and canSetRoles(m) then
-                rolePicker(self, m, field)
-            else
-                onRowClick(row, button)
-            end
-        end)
-        pick:SetScript("OnEnter", function()
-            local m = row.member
-            if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then
-                cell:SetText((field == "main" and row.roleText or row.offText) .. ARROW)
-            end
-            tooltip(row)
-        end)
-        pick:SetScript("OnLeave", function()
-            local m = row.member
-            if m and m.key ~= ns:PlayerKey() then
-                cell:SetText(field == "main" and row.roleText or row.offText)
-            end
-            GameTooltip:Hide()
-        end)
-    end
+    -- Clicking the role cell opens its picker for the member themself or an officer, and passes any other click on.
+    local cell = row.cells.role
+    local pick = CreateFrame("Button", nil, row)
+    pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
+    pick:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 0, 0)
+    pick:SetHeight(ROW_HEIGHT)
+    pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pick:SetScript("OnClick", function(self, button)
+        local m = row.member
+        if m and button == "LeftButton" and canSetRoles(m) then
+            rolePicker(self, m)
+        else
+            onRowClick(row, button)
+        end
+    end)
+    pick:SetScript("OnEnter", function()
+        local m = row.member
+        if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then cell:SetText(row.roleText .. ARROW) end
+        tooltip(row)
+    end)
+    pick:SetScript("OnLeave", function()
+        local m = row.member
+        if m and m.key ~= ns:PlayerKey() then cell:SetText(row.roleText) end
+        GameTooltip:Hide()
+    end)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
 
@@ -950,23 +973,16 @@ local function fillRow(row, m)
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
     c.class:SetText(className(m.class))
-    -- Roles show with the group finder's mark. A member's own row carries an arrow to pick, and officers get the
-    -- arrow on any row the mouse is over.
+    -- The role shows with the group finder's mark. A member's own row carries an arrow to pick, and officers get
+    -- the arrow on any row the mouse is over.
     local roles = UI.RoleOf(m.key) or {}
-    local function roleText(role, empty)
-        if not role then return empty end
-        return UI.RoleIcon(role, 12) .. " " .. UI.ROLE_TEXT[role]
-    end
-    row.roleText = roleText(roles.main, "?")
-    row.offText = roleText(roles.off, "N/A")
+    row.roleText = roles.main and (UI.RoleIcon(roles.main, 12) .. " " .. UI.ROLE_TEXT[roles.main]) or "?"
     -- Offline members read fainter, as the design shows them.
     row:SetAlpha(m.online and 1 or 0.6)
     local mine = m.key == ns:PlayerKey()
     local arrow = mine and ARROW or ""
     c.role:SetText(row.roleText .. arrow)
-    c.off:SetText(row.offText .. arrow)
     if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
-    if roles.off then c.off:SetTextColor(1, 1, 1) else c.off:SetTextColor(0.6, 0.6, 0.6) end
     c.rank:SetText(m.rank or DASH)
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
@@ -988,8 +1004,7 @@ local function fillRow(row, m)
     end
     local attended, counted = ns.Ledger:Attendance(m.key)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
-    -- A guild on any other loot rule sees no points at all.
-    c.pts:SetText(ns.Ledger:UsesDKP() and tostring(ns.Ledger:DKP()[m.key] or 0) or DASH)
+    c.pts:SetText(tostring(ns.Ledger:DKP()[m.key] or 0))
     c.team:SetText(teamText(m.key))
     c.dc:SetText(m.discord and "Linked" or "Not linked")
     if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
@@ -1054,7 +1069,7 @@ local function buildHeader()
     for _, col in ipairs(COLUMNS) do
         local h = CreateFrame("Button", nil, bar)
         h:SetHeight(HEADER_HEIGHT)
-        edges(h, bar, col, 0, 0)
+        h.bar = bar
         h.key, h.col = col.key, col
 
         h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -1094,6 +1109,27 @@ end
 -- Refresh
 ------------------------------------------------------------------------------------------------------------
 
+-- PlaceColumns lays the columns out again when one comes or goes, headers and every row made so far, and drops a
+-- sort on a column that went away.
+local function placeColumns()
+    local sig = layoutColumns()
+    if sig == columnsShown then return end
+    columnsShown = sig
+    for _, h in ipairs(headers) do
+        h:ClearAllPoints()
+        h:SetHeight(HEADER_HEIGHT)
+        if not h.col.hidden then edges(h, h.bar, h.col, 0, 0) end
+        h:SetShown(not h.col.hidden)
+    end
+    for _, row in ipairs(listRows) do placeCells(row) end
+    for i = #sorts, 1, -1 do
+        for _, col in ipairs(COLUMNS) do
+            if col.key == sorts[i].key and col.hidden then table.remove(sorts, i) break end
+        end
+    end
+    if drawer and drawer:IsOpen() then showCoveredHeaders(false) end
+end
+
 refresh = function()
     if not page then return end
     if not page:IsVisible() then
@@ -1101,6 +1137,7 @@ refresh = function()
         return
     end
     dirty = false
+    placeColumns()
 
     local roster = ns.Roster
     local members = roster and roster.GetMembers and roster:GetMembers() or {}
@@ -1198,6 +1235,7 @@ local function build(container, toolbar)
     officerTools()
 
     local header = buildHeader()
+    placeColumns()
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
