@@ -580,13 +580,13 @@ def check_scroll_bars(repo):
     return out
 
 
-# Every tooltip appears at the mouse: pages open GameTooltip through ns.TipOwner (Core.lua), never with an anchor of
+# Every tooltip is placed like the game's own: pages open GameTooltip through ns.TipOwner (Core.lua), never with an anchor of
 # their own. Rule 78, Parker, 2026-12-12.
 TIP_OWNER = re.compile(r":SetOwner\(")
 
 
 def check_tooltips(repo):
-    """Tooltips open at the mouse through ns.TipOwner, never at an anchor of a page's own."""
+    """Tooltips open through ns.TipOwner, as the game places its own, never at an anchor of a page's own."""
     out = []
     for p in addon_lua(repo):
         if p.endswith("addon/GHOST/Core.lua"):

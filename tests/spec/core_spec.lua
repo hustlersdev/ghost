@@ -279,4 +279,34 @@ describe("Core", function()
             assert.are.same({}, c.errors)
         end)
     end)
+
+    -- The screen is 1000 wide in its own units, at scale 2; the hovered frame is at scale 1.
+    it("opens tooltips from the hovered thing's corner, growing toward the room", function()
+        local c = helpers.coreClient()
+        local got
+        local function frame(left, right, scale)
+            return { GetLeft = function() return left end, GetRight = function() return right end,
+                GetEffectiveScale = function() return scale end }
+        end
+        c.env.UIParent.GetRight = function() return 1000 end
+        c.env.UIParent.GetEffectiveScale = function() return 2 end
+        c.env.GameTooltip.GetEffectiveScale = function() return 2 end
+        c.env.GameTooltip.SetOwner = function(_, _, anchor, x, y) got = { anchor, x, y } end
+        local mouse = 0
+        c.env.GetCursorPosition = function() return mouse, 0 end
+        local function open(...)
+            c.ns.TipOwner(frame(...))
+            return got
+        end
+        -- An icon keeps its own corner, whichever half it is on.
+        assert.are.same({ "ANCHOR_LEFT", 0, 0 }, open(1800, 1840, 1))
+        assert.are.same({ "ANCHOR_RIGHT", 0, 0 }, open(100, 140, 1))
+        -- A wide row opens at the mouse: from its left edge (200) back to 4 short of it, or 16 past it.
+        mouse = 1600
+        assert.are.same({ "ANCHOR_LEFT", 800 - 4 - 200, 0 }, open(400, 1800, 1))
+        mouse = 600
+        assert.are.same({ "ANCHOR_RIGHT", 300 + 16 - 900, 0 }, open(400, 1800, 1))
+        -- A frame with no place on screen yet still opens.
+        assert.are.same({ "ANCHOR_RIGHT" }, open(nil, nil, 1))
+    end)
 end)
