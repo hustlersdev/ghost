@@ -81,7 +81,8 @@ describe("GuildText", function()
         assert.are.equal("example.org", G.LinkName("http://www.example.org/a"))
         assert.are.equal("discord.gg/abc", G.Short("https://discord.gg/abc/"))
     end)
-    -- The Overview shows the read lines, a link with Copy, and Original for the text as the game holds it.
+    -- The Overview shows the read lines, a link with Copy, and a Formatted / Original switch for the text as the game
+    -- holds it.
     it("shows the read lines on the Overview, with Copy on a link and Original for the game's text", function()
         local world = helpers.world()
         local motd = "[https://discord.gg/ZNsBZeSyc] | Raid times: Sat. 6:00p-9:00p | Sun. 6:30p-9:30p SERVER."
@@ -121,7 +122,9 @@ describe("GuildText", function()
         originals[1].scripts.OnClick(originals[1], "LeftButton")
         assert.is_nil(shown("^Raid times$"))
         assert.is_truthy(shown("^Rules$"))
-        originals[1].scripts.OnClick(originals[1], "LeftButton")
+        local formatted = buttons("Formatted")
+        assert.are.equal(2, #formatted)
+        formatted[1].scripts.OnClick(formatted[1], "LeftButton")
         assert.is_truthy(shown("^Raid times$"))
         assert.are.same({}, c.errors)
     end)
