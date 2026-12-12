@@ -670,7 +670,7 @@ local function settingsDialog(team)
 end
 
 -- Add members ticks any number of guild members in the shared picker and puts them all on the team at once (Parker,
--- 2026-12-12). Picks fill the team's open Active places in the order they were ticked, and the rest join as Reserve,
+-- 2026-12-12). Picks fill the team's open Active places in the order they were ticked, and the rest join as Standby,
 -- so Active never passes the team's size.
 local function addMemberDialog(team)
     local active = 0
@@ -685,13 +685,13 @@ local function addMemberDialog(team)
         status = function(keys)
             local n = #keys
             if n == 0 then
-                if open == 0 then return "Active is full at " .. team.size .. ", new members join as Reserve" end
+                if open == 0 then return "Active is full at " .. team.size .. ", new members join as Standby" end
                 return open .. " of " .. team.size .. " Active " .. (open == 1 and "place" or "places") .. " open"
             end
             local toActive = math.min(n, open)
             local parts = {}
             if toActive > 0 then parts[#parts + 1] = toActive .. " to Active" end
-            if n > toActive then parts[#parts + 1] = (n - toActive) .. " to Reserve" end
+            if n > toActive then parts[#parts + 1] = (n - toActive) .. " to Standby" end
             return n .. " picked, " .. table.concat(parts, ", ")
         end,
         onPick = function(keys)
@@ -1266,14 +1266,14 @@ local function fillDetail(state)
         if x ~= y then return x < y end
         return UI.MemberName(a) < UI.MemberName(b)
     end)
-    -- The count is of Active members against the team's size; Standby and Bench sit under their own subheaders.
-    -- Parker, 2026-12-10.
-    detail.membersBar.right:SetText(active .. "/" .. team.size)
     local y, group, inGroup = 0, nil, 0
     local heads = detail.memberHeads
     for _, h in pairs(heads) do h:Hide() end
     local counts = {}
     for _, key in ipairs(keys) do counts[team.members[key]] = (counts[team.members[key]] or 0) + 1 end
+    -- The bar counts each standing: Active against the team's size, then Standby and Bench (Parker, 2026-12-12).
+    detail.membersBar.right:SetText(string.format("%d/%d Active, %d Standby, %d Bench", active, team.size,
+        counts.reserve or 0, counts.bench or 0))
     detail.addMember:SetShown(Ledger:RunsTeam(team.id))
     detail.membersBar.right:SetPoint("RIGHT", Ledger:RunsTeam(team.id) and -112 or -8, 0)
     for i, key in ipairs(keys) do
