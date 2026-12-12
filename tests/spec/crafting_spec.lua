@@ -196,6 +196,66 @@ describe("Crafting on Forever", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows crafters in class colour and each thing's slot or type, and finds by it", function()
+        local recipes = { { 1, true, 101 }, { 2, true, 102 }, { 3, true, 103 }, { 4, true, 104 }, { 5, true, nil } }
+        local items = {
+            [101] = { "Runecloth Robe", "Armor", "Cloth", "INVTYPE_ROBE", 4, 1 },
+            [102] = { "Healing Potion", "Consumable", "Potion", "", 0, 1 },
+            [103] = { "Arcanite Bar", "Trade Goods", "Metal", "INVTYPE_NON_EQUIP_IGNORE", 7, 7 },
+            [104] = { "Rough Dynamite", "Trade Goods", "Explosives", "", 7, 2 },
+        }
+        local c, world = helpers.client({ skipUI = false, allowMissing = true, globals = {
+            C_TradeSkillUI = tradeSkill("Tailoring", recipes), INVTYPE_ROBE = "Chest", INVTYPE_WRIST = "Wrist",
+            C_Spell = { GetSpellInfo = function() return { name = "Enchant Bracer - Minor Health" } end },
+            C_Item = {
+                GetItemInfo = function(id)
+                    local i = items[id]
+                    if i then return i[1], nil, 1, 1, 1, i[2], i[3], 1, i[4], 1, 1, i[5], i[6] end
+                end,
+                GetItemInfoInstant = function(id)
+                    local i = items[id]
+                    if i then return id, i[2], i[3], i[4], 1, i[5], i[6] end
+                end,
+            } } })
+        world:Advance(c.ns.Self.LOGIN_DELAY_MAX + 1)
+        c:Fire("TRADE_SKILL_SHOW")
+        world:Advance(10)
+        c.ns.UI:ShowPage("crafting")
+        world:Advance(1)
+        local search
+        local function listed()
+            local out = {}
+            for _, f in ipairs(c.frames) do
+                if f.entry and f.request and f:IsVisible() then out[f.entry.id] = f.cells end
+            end
+            return out
+        end
+        local cells = listed()
+        assert.are.equal("Chest", cells[101].slot:GetText())
+        assert.are.equal("Consumable", cells[102].slot:GetText())
+        assert.are.equal("Material", cells[103].slot:GetText())
+        assert.are.equal("Explosive", cells[104].slot:GetText())
+        assert.are.equal("Wrist", cells[-5].slot:GetText())
+        local key = c.ns:PlayerKey()
+        local r, g, b = c.ns.UI.ClassColor(key)
+        assert.is_false(r == 1 and g == 1 and b == 1)
+        local member = c.ns.Roster:Get(key)
+        if not member.online then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
+        assert.are.equal(string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, member.name),
+            cells[101].crafters:GetText())
+        for _, f in ipairs(c.frames) do
+            if f.ghostTarget and f:IsVisible() then search = f end
+        end
+        assert.is_truthy(search)
+        search:SetText("cloth chest")
+        search:RunScript("OnTextChanged")
+        world:Advance(2)
+        cells = listed()
+        assert.is_truthy(cells[101])
+        assert.is_nil(cells[102])
+        assert.are.same({}, c.errors)
+    end)
+
     it("waits until the window's list is ready", function()
         local c = open({ ready = false })
         assert.is_nil(c.ns.char.recipes)

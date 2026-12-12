@@ -23,9 +23,10 @@ local STATUS_COLOR = { open = { 1, 0.82, 0 }, claimed = { 0.4, 0.75, 1 }, crafte
 
 -- Recipe columns keep fixed widths, so narrowing the list never shifts them.
 local COLUMNS = {
-    { key = "item", label = "Item", left = 6, width = 250 },
-    { key = "prof", label = "Profession", left = 262, width = 110 },
-    { key = "crafters", label = "Crafters", left = 378 },
+    { key = "item", label = "Item", left = 6, width = 236 },
+    { key = "slot", label = "Slot or type", left = 246, width = 96 },
+    { key = "prof", label = "Profession", left = 346, width = 104 },
+    { key = "crafters", label = "Crafters", left = 454 },
 }
 
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
@@ -56,9 +57,66 @@ local function thingInfo(id)
     return name or ("Spell " .. -id), 1, 1, 1, icon or QUESTION, nil
 end
 
+-- An enchant is named after what it goes on ("Enchant Bracer - Minor Health"), which gives its slot.
+local ENCHANT_SLOT = {
+    bracer = { "INVTYPE_WRIST", "Wrist" }, bracers = { "INVTYPE_WRIST", "Wrist" },
+    boots = { "INVTYPE_FEET", "Feet" }, gloves = { "INVTYPE_HAND", "Hands" }, cloak = { "INVTYPE_CLOAK", "Back" },
+    chest = { "INVTYPE_CHEST", "Chest" }, ring = { "INVTYPE_FINGER", "Finger" }, shield = { nil, "Shield" },
+    weapon = { nil, "Weapon" }, ["2h weapon"] = { "INVTYPE_2HWEAPON", "Two-Hand" },
+}
+-- What a thing that is not worn is, by the game's item class. Trade goods also hold engineering's bombs and devices.
+local CLASS_TYPE = { [0] = "Consumable", [1] = "Bag", [5] = "Reagent", [6] = "Ammo", [7] = "Material", [9] = "Recipe" }
+local GOODS_TYPE = { [2] = "Explosive", [3] = "Device" }
+
+local function slotName(global)
+    local text = global and _G[global]
+    return type(text) == "string" and text ~= "" and text or nil
+end
+
+-- SlotOf says where a crafted thing goes: the slot gear is worn in or an enchant is put on, or else what it is, such
+-- as Consumable or Material. The second value is its armour or weapon type, for the search. Both are empty while the
+-- game has not loaded the item.
+local function slotOf(id)
+    local on = (thingInfo(id)):lower():match("^enchant%s+([%w%s]-)%s*[%-:]")
+    if on then
+        local slot = ENCHANT_SLOT[on]
+        return slot and (slotName(slot[1]) or slot[2]) or "Enchant", ""
+    end
+    if id < 0 then return "Enchant", "" end
+    local kind, sub, loc, class, subclass, _
+    if ns.GetItemInfoInstant then _, kind, sub, loc, _, class, subclass = ns.GetItemInfoInstant(id) end
+    if not kind then _, _, _, _, _, kind, sub, _, loc, _, _, class, subclass = GetItemInfo(id) end
+    -- "Held In Off-hand" is wider than the column, and off hand says the same.
+    if loc == "INVTYPE_HOLDABLE" then loc = "INVTYPE_WEAPONOFFHAND" end
+    local slot = loc and loc ~= "" and not loc:find("NON_EQUIP", 1, true) and slotName(loc)
+    if slot then return slot, sub or "" end
+    return class == 7 and GOODS_TYPE[subclass] or CLASS_TYPE[class] or kind or "", sub or ""
+end
+
+-- Matches says whether every word of the search is somewhere in the text.
+local function matches(hay, text)
+    for word in text:gmatch("%S+") do
+        if not hay:find(word, 1, true) then return false end
+    end
+    return true
+end
+
+local function searchText(id)
+    local slot, sub = slotOf(id)
+    return ((thingInfo(id)) .. " " .. slot .. " " .. sub):lower()
+end
+
 local function online(key)
     local m = ns.Roster and ns.Roster:Get(key)
     return m and m.online
+end
+
+-- CrafterName is a crafter's name in their class colour, mixed with grey while they are offline. Mixing keeps the
+-- dark class colours readable where dimming would not.
+local function crafterName(key)
+    local r, g, b = UI.ClassColor(key)
+    if not online(key) then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
+    return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
 end
 
 local function sortedCrafters(keys)
@@ -109,8 +167,8 @@ local function tipMaterials(id)
     end
 end
 
--- ThingHead is the block at the top of a recipe's details: the icon, the name in its quality's colour, and the
--- profession with how many one craft makes. Hovering it shows the item.
+-- ThingHead is the block at the top of a recipe's details: the icon, the name in its quality's colour, and the slot
+-- or type, the profession and how many one craft makes. Hovering it shows the item.
 local function thingHead(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetHeight(36)
@@ -132,7 +190,8 @@ local function thingHead(parent)
         self.name:SetText(name)
         self.name:SetTextColor(r, g, b)
         local made = madeText(entry.id)
-        self.sub:SetText(entry.prof .. (made and (", " .. made) or ""))
+        local slot = slotOf(entry.id)
+        self.sub:SetText((slot ~= "" and (slot .. ", ") or "") .. entry.prof .. (made and (", " .. made) or ""))
     end
     return f
 end
@@ -213,7 +272,9 @@ local function pickDialog()
     local lines, all = {}, {}
     for _, entry in ipairs((ns.Crafting:Index())) do
         local name, r, g, b, icon = thingInfo(entry.id)
-        all[#all + 1] = { id = entry.id, name = name, prof = entry.prof, color = { r, g, b }, icon = icon }
+        local slot = slotOf(entry.id)
+        all[#all + 1] = { id = entry.id, name = name, color = { r, g, b }, icon = icon, hay = searchText(entry.id),
+            prof = (slot ~= "" and (slot .. ", ") or "") .. entry.prof }
     end
     table.sort(all, function(x, y)
         if x.name ~= y.name then return x.name < y.name end
@@ -249,7 +310,7 @@ local function pickDialog()
     local function fill()
         local text, n = strtrim(box:GetText() or ""):lower(), 0
         for _, one in ipairs(all) do
-            if text == "" or one.name:lower():find(text, 1, true) then
+            if matches(one.hay, text) then
                 n = n + 1
                 local l = line(n)
                 l.id = one.id
@@ -317,7 +378,7 @@ requestDialog = function(id)
     dlg.fillCraft = function()
         thing:Fill(entry)
         local names = {}
-        for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = UI.MemberName(k) end
+        for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
         who:SetText(table.concat(names, ", "))
         matList:Fill(id)
         dlg:SetSize(WIDTH, 34 + 46 + 24 + matList:GetHeight() + 10 + form:GetHeight() + 52)
@@ -525,7 +586,7 @@ local function fillRequests(byId)
         local col = STATUS_COLOR[c.status] or { 1, 1, 1 }
         f.lines.Status:SetText(STATUS[c.status] or c.status)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
-        f.lines["Asked by"]:SetText(UI.MemberName(c.by) .. ", " .. dateText(c.at))
+        f.lines["Asked by"]:SetText(UI.ColoredName(c.by) .. ", " .. dateText(c.at))
         if c.crafter then
             f.lines.Crafter:SetText(UI.MemberName(c.crafter))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
@@ -559,7 +620,7 @@ local function fillRequests(byId)
         return x[1] < y2[1]
     end)
     local lines = {}
-    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.MemberName(top[i][1]) .. ", " .. top[i][2] end
+    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.ColoredName(top[i][1]) .. ", " .. top[i][2] end
     topText:SetText(#lines > 0 and table.concat(lines, "\n") or "No crafts confirmed yet")
 end
 
@@ -604,11 +665,12 @@ refresh = function()
     for _, entry in ipairs(index) do
         if not profFilter or entry.prof == profFilter then
             local name = thingInfo(entry.id)
-            local hay = name:lower()
+            local hay = ""
             if query ~= "" then
+                hay = searchText(entry.id)
                 for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
             end
-            if query == "" or hay:find(query, 1, true) then
+            if matches(hay, query) then
                 entry.name = name
                 shown[#shown + 1] = entry
             end
@@ -625,16 +687,10 @@ refresh = function()
         r.icon:SetTexture(icon)
         r.cells.item:SetText(name)
         r.cells.item:SetTextColor(cr, cg, cb)
+        r.cells.slot:SetText((slotOf(entry.id)))
         r.cells.prof:SetText(entry.prof)
-        local names, on = {}, 0
-        for _, k in ipairs(sortedCrafters(entry.crafters)) do
-            if online(k) then
-                on = on + 1
-                names[#names + 1] = UI.Good() .. UI.MemberName(k) .. "|r"
-            else
-                names[#names + 1] = "|cff999999" .. UI.MemberName(k) .. "|r"
-            end
-        end
+        local names = {}
+        for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
         r.cells.crafters:SetText(table.concat(names, ", "))
         r.stripe:SetShown(i % 2 == 0)
         r.selected:SetShown(entry.id == selected)
@@ -703,8 +759,7 @@ local function buildDrawer()
             end
             local key = keys[i]
             l.key = key
-            l.name:SetText(UI.MemberName(key) .. (online(key) and "" or ", offline"))
-            if online(key) then l.name:SetTextColor(UI.ClassColor(key)) else l.name:SetTextColor(0.6, 0.6, 0.6) end
+            l.name:SetText(crafterName(key) .. (online(key) and "" or "|cff999999, offline|r"))
             l.whisper:SetShown(online(key) and key ~= me() or false)
             l:Show()
         end
@@ -741,7 +796,7 @@ local function build(container)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Members without GHOST share no recipes")
         local shown = {}
-        for i = 1, math.min(20, #names) do shown[i] = UI.MemberName(names[i]) end
+        for i = 1, math.min(20, #names) do shown[i] = UI.ColoredName(names[i]) end
         GameTooltip:AddLine(table.concat(shown, ", ") .. (#names > 20 and " and more" or ""), 1, 1, 1, true)
         GameTooltip:Show()
     end)

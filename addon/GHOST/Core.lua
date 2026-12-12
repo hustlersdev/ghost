@@ -19,6 +19,7 @@ ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil e
 ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
 ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
 ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
+ns.GetItemInfoInstant = C_Item.GetItemInfoInstant
 
 -- The same for chat, party and guild calls a newer client keeps only under C_ChatInfo, C_PartyInfo, C_GuildInfo
 -- or ChatFrameUtil. Each is nil only when the client has neither, and every caller checks for that.
