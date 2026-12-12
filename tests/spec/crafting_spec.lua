@@ -338,6 +338,75 @@ describe("Crafting on Forever", function()
         end
     end)
 
+    it("tells a crafter at login about requests posted while they were offline", function()
+        local smith, world = open()
+        local asker = helpers.client({ name = "Asker" }, world)
+        world:Advance(120)
+        smith:Logout()
+        world:Advance(60)
+        local L = asker.ns.Ledger
+        -- One asks for the smith by name, one is for anyone who knows the recipe, one is for a recipe the smith lacks.
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req",
+            to = "Tester-Realm" }))
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 2862, name = "Stone", mats = "talk" }))
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 1234, name = "Other", mats = "talk" }))
+        world:Advance(60)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        local notices = {}
+        for _, line in ipairs(smith.printed) do
+            if line:find("craft request", 1, true) then notices[#notices + 1] = line end
+        end
+        assert.are.equal(1, #notices, table.concat(smith.printed, "\n"))
+        assert.is_truthy(notices[1]:find("2 craft requests came in while offline", 1, true))
+        assert.is_truthy(notices[1]:find("[Thing] for Asker (asked by name)", 1, true))
+        assert.is_truthy(notices[1]:find("[Stone] for Asker", 1, true))
+        assert.is_nil(notices[1]:find("Other", 1, true))
+        -- Each is told once: the next login says nothing more.
+        smith:Logout()
+        world:Advance(10)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
+        -- Turned off in Settings, a new one is marked told but not printed.
+        smith.ns.char.craftNotice = false
+        smith:Logout()
+        world:Advance(10)
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req" }))
+        world:Advance(60)
+        smith.printed = {}
+        smith:Login()
+        world:Advance(120)
+        for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
+        assert.are.same({}, smith.errors)
+        assert.are.same({}, asker.errors)
+    end)
+
+    it("stores the crafter a request names, but not the requester themselves", function()
+        local c = helpers.client({ name = "Asker" })
+        c.world:Advance(30)
+        local L = c.ns.Ledger
+        L:Add("craft.add", { id = "c1", item = 3470, mats = "req", to = "Tester-Realm" })
+        L:Add("craft.add", { id = "c2", item = 3470, mats = "req", to = "Asker-Realm" })
+        local byId = {}
+        for _, r in ipairs(L:Crafts()) do byId[r.id] = r end
+        assert.are.equal("Tester-Realm", byId.c1.to)
+        assert.is_nil(byId.c2.to)
+    end)
+
+    it("reminds once about a crafting profession whose window was never opened", function()
+        local Crafting = helpers.client({}).ns.Crafting
+        local profs = { { name = "Blacksmithing", skill = 85 }, { name = "Mining", skill = 282 },
+            { name = "Cooking", skill = 5 }, { name = "Tailoring", skill = 0 } }
+        local hinted = {}
+        assert.are.same({ "Blacksmithing", "Cooking" }, Crafting:Unshared(profs, nil, hinted))
+        assert.are.same({ "Cooking" }, Crafting:Unshared(profs, { Blacksmithing = { 1 } }, hinted))
+        hinted.Cooking = true
+        assert.are.same({}, Crafting:Unshared(profs, { Blacksmithing = { 1 } }, hinted))
+    end)
+
     it("waits until the window's list is ready", function()
         local c = open({ ready = false })
         assert.is_nil(c.ns.char.recipes)

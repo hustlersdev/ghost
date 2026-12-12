@@ -432,6 +432,69 @@ function Crafting:WhisperRequest(id, name, mats, note, crafter)
     return targets
 end
 
+------------------------------------------------------------------------------------------------------------
+-- Requests that came in while the crafter was offline
+------------------------------------------------------------------------------------------------------------
+
+-- A whisper reaches only crafters online when a request is posted. Every request is in the ledger, which reaches a
+-- crafter's copy at login from whoever is online, so the crafter's own copy names the open requests posted while they
+-- were away: those meant for them, and those for anyone that their recipes can make. Each is told once per
+-- character (GHOSTCharDB.craftTold), and none older than TOLD_DAYS.
+Crafting.TOLD_DAYS = 14
+Crafting.TOLD_MAX = 5
+
+local function knowsOwn(id)
+    for _, ids in pairs(ns.char and ns.char.recipes or {}) do
+        for _, x in ipairs(ids) do
+            if x == id then return true end
+        end
+    end
+    return false
+end
+
+-- Waiting gives the requests to tell about now and marks every open request that concerns the player as told.
+-- sessionStart is when this login began: a request posted after it was whispered when it was posted.
+function Crafting:Waiting(crafts, me, told, sessionStart, nowTime)
+    local out, open = {}, {}
+    for _, c in ipairs(crafts) do
+        if c.status == "open" or c.status == "claimed" then open[c.id] = true end
+        local mine = c.to == me or (not c.to and knowsOwn(c.item))
+        if c.status == "open" and c.by ~= me and not told[c.id] and mine then
+            told[c.id] = true
+            if c.at < sessionStart and c.at >= nowTime - Crafting.TOLD_DAYS * 86400 then out[#out + 1] = c end
+        end
+    end
+    -- Requests that are closed or gone need no mark any more.
+    for id in pairs(told) do
+        if not open[id] then told[id] = nil end
+    end
+    table.sort(out, function(x, y) return x.at < y.at end)
+    return out
+end
+
+function Crafting:TellWaiting(sessionStart)
+    local L = ns.Ledger
+    local me = ns:PlayerKey()
+    if not (L and L.Crafts and ns.char and me) then return end
+    ns.char.craftTold = type(ns.char.craftTold) == "table" and ns.char.craftTold or {}
+    local nowTime = GetServerTime and GetServerTime() or time()
+    local list = self:Waiting(L:Crafts(), me, ns.char.craftTold, sessionStart, nowTime)
+    -- The notice is on unless the player turned it off in Settings; the requests are still marked told.
+    if #list == 0 or ns.char.craftNotice == false then return end
+    local parts = {}
+    for i = 1, math.min(#list, Crafting.TOLD_MAX) do
+        local c = list[i]
+        local who = ns.Roster and ns.Roster:Get(c.by)
+        local text = Crafting._requestLink(c.item, c.name) .. " for " .. ((who and who.name) or c.by)
+        if c.to == me then text = text .. " (asked by name)" end
+        parts[#parts + 1] = text
+    end
+    if #list > Crafting.TOLD_MAX then parts[#parts + 1] = (#list - Crafting.TOLD_MAX) .. " more" end
+    local head = #list == 1 and "A craft request came in while offline: "
+        or (#list .. " craft requests came in while offline: ")
+    ns:Print(head .. table.concat(parts, ", ") .. ". The Crafting page has them.")
+end
+
 -- The retail window fills after it opens and fills again as it changes, so every change waits a moment and
 -- the scans that pile up in that moment run once.
 Crafting.SCAN_DELAY = 1
@@ -461,4 +524,53 @@ function Crafting:OnInit()
         ns:On(event, function() later(event, readTradeSkill) end)
     end
     ns:On("CRAFT_SHOW", function() later("CRAFT_SHOW", readCraft) end)
+end
+
+-- A crafter's recipes are read only from their own profession window, so a character with a crafting profession and
+-- no recipes kept is reminded once, per profession, to open it.
+Crafting.CRAFTS = { Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true, Leatherworking = true,
+    Tailoring = true, Cooking = true, ["First Aid"] = true, Jewelcrafting = true, Inscription = true }
+Crafting.HINT_DELAY = 45
+
+function Crafting:Unshared(professions, recipes, hinted)
+    local out = {}
+    for _, p in ipairs(professions or {}) do
+        local kept = recipes and recipes[p.name]
+        if Crafting.CRAFTS[p.name] and (p.skill or 0) > 0 and not kept and not hinted[p.name] then
+            out[#out + 1] = p.name
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+function Crafting:HintUnshared()
+    local me = ns:PlayerKey()
+    local own = me and ns.Roster and ns.Roster:Get(me)
+    if not (own and ns.char) or ns.char.recipeHintOn == false then return end
+    ns.char.recipeHint = type(ns.char.recipeHint) == "table" and ns.char.recipeHint or {}
+    local list = self:Unshared(own.professions, ns.char.recipes, ns.char.recipeHint)
+    if #list == 0 then return end
+    for _, name in ipairs(list) do ns.char.recipeHint[name] = true end
+    ns:Print(table.concat(list, ", ") .. " recipes are not shared with the guild yet. Opening each profession window "
+        .. "once shares them.")
+end
+
+-- The ledger fills in over the first minute after login and changes in bursts, so the check waits for a quiet moment.
+Crafting.TELL_DELAY = 20
+
+function Crafting:OnLogin()
+    local sessionStart = GetServerTime and GetServerTime() or time()
+    local waiting = false
+    local function later()
+        if waiting then return end
+        waiting = true
+        C_Timer.After(Crafting.TELL_DELAY, function()
+            waiting = false
+            Crafting:TellWaiting(sessionStart)
+        end)
+    end
+    ns.RegisterCallback(Crafting, "LEDGER_UPDATED", later)
+    later()
+    C_Timer.After(Crafting.HINT_DELAY, function() Crafting:HintUnshared() end)
 end

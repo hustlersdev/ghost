@@ -375,17 +375,19 @@ requestDialog = function(id)
     end, function(v) mats = v end)
     matsPick:SetValue(mats)
     form:AddRow("Provided by", matsPick, "Who brings the materials")
-    -- The request is whispered to the crafter picked here, or to every online crafter who knows it.
+    -- The request is whispered to the crafter picked here, or to every online crafter who knows it. A crafter who is
+    -- offline hears about it from their own copy at their next login.
     local ask = ""
     local askPick = UI:Dropdown(nil, 220, function()
-        local out = { { "", "Any online crafter" } }
+        local out = { { "", "Any crafter" } }
         for _, k in ipairs(sortedCrafters(entry.crafters)) do
-            if online(k) and k ~= me() then out[#out + 1] = { k, UI.MemberName(k) } end
+            local name = UI.MemberName(k)
+            if k ~= me() then out[#out + 1] = { k, online(k) and name or (name .. " (offline)") } end
         end
         return out
     end, function(v) ask = v end)
     askPick:SetValue(ask)
-    form:AddRow("Whisper", askPick, "Who hears about it now")
+    form:AddRow("Ask", askPick, "Online crafters get a whisper, offline ones a notice at login")
     local note = UI:EditBox(nil, nil, 214)
     note:SetMaxLetters(120)
     UI.Hint(note, "A tip or how many")
@@ -408,7 +410,7 @@ requestDialog = function(id)
     UI:DialogButton(dlg, "Post", function()
         local text = strtrim(note:GetText() or "")
         if Ledger():Add("craft.add", { id = Ledger():NewId("c"), item = id, name = (thingInfo(id)), prof = entry.prof,
-            mats = mats, note = text ~= "" and text or nil }) then
+            mats = mats, note = text ~= "" and text or nil, to = ask ~= "" and ask or nil }) then
             ns.Crafting:WhisperRequest(id, (thingInfo(id)), mats, text, ask ~= "" and ask or nil)
             UI:CloseDialog()
         end
@@ -567,6 +569,8 @@ local function actions(c)
     if c.status == "open" and not mine and ns.Crafting:CanCraft(me(), c.item) then
         out[#out + 1] = { "Claim", "claim" }
     end
+    -- A request that names the player can be turned down, which opens it to every crafter.
+    if c.status == "open" and c.to == me() then out[#out + 1] = { "Decline", "decline" } end
     if c.status == "claimed" and claimed then
         out[#out + 1] = { "Crafted", "done" }
         out[#out + 1] = { "Drop", "drop" }
@@ -580,7 +584,7 @@ end
 
 local function wanted(c)
     if requestFilter == "moving" then return c.status == "open" or c.status == "claimed" or c.status == "crafted" end
-    if requestFilter == "mine" then return c.by == me() or c.crafter == me() end
+    if requestFilter == "mine" then return c.by == me() or c.crafter == me() or c.to == me() end
     if requestFilter == "can" then return c.status == "open" and ns.Crafting:CanCraft(me(), c.item) end
     if requestFilter == "done" then return c.status == "received" end
     return true
@@ -609,6 +613,12 @@ local function fillRequests(byId)
         if c.crafter then
             f.lines.Crafter:SetText(UI.MemberName(c.crafter))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
+        elseif c.to then
+            f.lines.Crafter:SetText("Asked " .. UI.MemberName(c.to))
+            f.lines.Crafter:SetTextColor(UI.ClassColor(c.to))
+        elseif c.declined and c.status == "open" then
+            f.lines.Crafter:SetText(UI.MemberName(c.declined) .. " declined, open to all")
+            f.lines.Crafter:SetTextColor(0.7, 0.7, 0.7)
         else
             local entry = byId[c.item]
             local n = entry and #entry.crafters or 0

@@ -158,6 +158,10 @@ UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on"
     set = function(v) char().weekMon = v == "mon" or nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
+charCheck("general", "Crafting", "Missed requests", "craftNotice", "Requests posted while offline, in chat at login",
+    true)
+charCheck("general", "Crafting", "Recipe reminder", "recipeHintOn",
+    "Chat line once when a profession's recipes are unshared", true)
 
 -- Appearance, in the design's panels. With EllesmereUI synced, the choices it sets are locked and show its values,
 -- and the player's own stay saved underneath.
