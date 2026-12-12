@@ -335,6 +335,8 @@ local function pickDialog()
     end
     box:HookScript("OnTextChanged", fill)
     fill()
+    -- As tall as the guild's recipes need, up to fourteen lines, so a short list leaves no empty well.
+    UI:FitDialogHeight(dlg, 32 + math.max(1, math.min(#all, 14)) * LINE + 4)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
@@ -473,7 +475,7 @@ local function row(i)
     UI.Shade(r.selected, "selected")
     UI.RowFill(r.selected)
     -- Each recipe has its own Request button, as the design has it; a click on the row opens its details.
-    r.request = UI:Button(r, "Request", 70, function(self)
+    r.request = UI:FlatButton(r, "Request", 70, function(self)
         local entry = self:GetParent().entry
         if entry then requestDialog(entry.id) end
     end)
@@ -630,6 +632,9 @@ local function fillRequests(byId)
     end
     for i = #shown + 1, #cards do cards[i]:Hide() end
     reqScroll.none:SetShown(#shown == 0)
+    -- The list takes what its cards need, up to the column's height less the bars above and Top crafters below.
+    local room = (reqScroll.side:GetHeight() or 0) - 70 - 130
+    reqScroll:SetHeight(math.max(24, math.min(y, math.max(24, room))))
     reqScroll:Fit(y)
 
     local points, top = Ledger():CraftPoints(), {}
@@ -641,6 +646,7 @@ local function fillRequests(byId)
     local lines = {}
     for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.ColoredName(top[i][1]) .. ", " .. top[i][2] end
     topText:SetText(#lines > 0 and table.concat(lines, "\n") or "No crafts confirmed yet")
+    UI.Tint(topText, #lines > 0 and "body" or "dim")
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -947,7 +953,7 @@ local function build(container)
     newButton:SetHeight(18)
     newButton:SetPoint("RIGHT", -3, 0)
     reqFilter = UI:Dropdown(side, REQUESTS_WIDTH - 12, function()
-        return { { "moving", "Still moving" }, { "mine", "Mine" }, { "can", "Can craft now" },
+        return { { "moving", "Open" }, { "mine", "Mine" }, { "can", "Can craft now" },
             { "done", "Completed" } }
     end, function(v)
         requestFilter = v
@@ -957,7 +963,6 @@ local function build(container)
     reqFilter:SetValue(requestFilter)
 
     local topBar = UI:SectionBar(side, "Top crafters")
-    topBar:SetPoint("BOTTOMLEFT", 0, 96)
     topBar:SetPoint("RIGHT")
     topText = UI:Text(side, "GameFontHighlightSmall")
     topText:SetPoint("TOPLEFT", topBar, "BOTTOMLEFT", 8, -6)
@@ -966,11 +971,15 @@ local function build(container)
 
     reqScroll = UI:Scroll(side, REQUESTS_WIDTH - 30)
     reqScroll:SetPoint("TOPLEFT", reqFilter, "BOTTOMLEFT", -2, -8)
-    reqScroll:SetPoint("BOTTOMRIGHT", topBar, "TOPRIGHT", -24, 8)
+    reqScroll:SetPoint("RIGHT", side, "RIGHT", -24, 0)
+    reqScroll:SetHeight(24)
     reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
+    UI.Tint(reqScroll.none, "dim")
     reqBar:SetPoint("TOPLEFT", 15, 0)
-    topBar:SetPoint("BOTTOMLEFT", 15, 96)
+    -- Top crafters sits straight under the requests, which grow to their cards and scroll past the room left.
+    topBar:SetPoint("TOPLEFT", reqScroll, "BOTTOMLEFT", -4, -8)
+    reqScroll.side = side
     UI:FoldColumn(side, { key = "crafting.requests", label = "Requests", width = REQUESTS_WIDTH, side = "right",
         hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
 
@@ -992,6 +1001,7 @@ local function build(container)
     list = scroll.content
     scroll.none = UI:Text(list, "GameFontDisable", "")
     scroll.none:SetPoint("TOPLEFT", 8, -6)
+    UI.Tint(scroll.none, "dim")
 
     buildDrawer()
     showThing = row(1):GetScript("OnEnter")

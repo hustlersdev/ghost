@@ -75,8 +75,6 @@ local function column(i)
     end)
     c.swap:SetHeight(22)
     c.swap:SetPoint("BOTTOMLEFT", 8, 8)
-    c.here = UI:Text(c, "GameFontNormal", "Here")
-    c.here:SetPoint("BOTTOMLEFT", 10, 12)
     c.scroll = UI:Scroll(c, 200)
     c.scroll:SetPoint("TOPLEFT", c.bar, "BOTTOMLEFT", 0, -4)
     c.scroll:SetPoint("BOTTOMRIGHT", -22, 38)
@@ -84,6 +82,7 @@ local function column(i)
     c.scroll:EdgeToEdge(22, 38, true)
     c.none = UI:Text(c.scroll.content, "GameFontDisable", "Nobody seen")
     c.none:SetPoint("TOPLEFT", 8, -4)
+    UI.Tint(c.none, "dim")
     c.rows = {}
     columns[i] = c
     return c
@@ -91,13 +90,12 @@ end
 
 local function fillColumn(c, layer, keys)
     local mine = layer == L().mine
-    c.bar.title:SetText("Layer " .. short(layer))
+    -- The player's own layer says so in its bar, beside its number.
+    c.bar.title:SetText("Layer " .. short(layer) .. (mine and (", " .. UI.Good() .. "here|r") or ""))
     c.bar.right:SetText(#keys .. " online")
     for _, t in ipairs(c.edge) do
         if mine then t:SetColorTexture(0.84, 0.71, 0.38, 0.9) else t:SetColorTexture(0, 0, 0, 1) end
     end
-    c.here:SetText(UI.Good() .. "Here|r")
-    c.here:SetShown(mine)
     local hosts = L():Hosts(layer)
     c.swap.layer = layer
     c.swap:SetShown(not mine)
@@ -223,31 +221,64 @@ local SWAP_STEPS = { "Asking hosts", "Invited", "Accepted, phasing", "Moved, lef
 local STEP_INDEX = { asking = 1, invited = 2, joined = 3, moved = 4, done = 5 }
 
 local swapSec, hostSec, unknownSec, recentSec
+local DIM = UI.Hex("dim")
+
+-- Cancel drops the swap being asked for, so another can start; a host's late invite is simply declined.
+local function cancelSwap()
+    L().swap = nil
+    ns:Fire("LAYERS_CHANGED")
+end
 
 local function fillSwap()
     local s = L().swap
     local list = {}
+    local failed = s and s.step == "failed"
+    local running = s and not failed and s.step ~= "done"
     if not s then
-        swapSec.bar.right:SetText("|cff999999Idle|r")
-        list[1] = { "|cff999999Pick Swap here on a layer to join it|r" }
-    elseif s.step == "failed" then
+        swapSec.bar.right:SetText(DIM .. "Idle|r")
+        list[1] = { DIM .. "Pick Swap here on a layer to join it|r" }
+    elseif failed then
         swapSec.bar.right:SetText(UI.Bad() .. "No swap|r")
         list[1] = { UI.Bad() .. "No invite from " .. UI.MemberName(s.host) .. "|r" }
     else
         local at = STEP_INDEX[s.step] or 1
         swapSec.bar.right:SetText(SWAP_STEPS[math.min(at, 4)])
         for i, text in ipairs(SWAP_STEPS) do
-            local colour = i < at and UI.Good() or (i == at and "|cffffd100" or "|cff999999")
+            local colour = i < at and UI.Good() or (i == at and UI.Hex("gold") or DIM)
             local mark = i < at and "+ " or (i == at and "> " or "- ")
             list[#list + 1] = { colour .. mark .. text .. (i == 1 and (", " .. UI.MemberName(s.host)) or "") .. "|r" }
         end
     end
-    swapSec.body:SetHeight(lines(swapSec, list) + 2)
+    local y = lines(swapSec, list)
+    -- A failed swap can try the layer again, which picks a host at random, or be put away; a running one cancelled.
+    swapSec.retry:SetShown(failed and true or false)
+    swapSec.cancel:SetShown((failed or running) and true or false)
+    if failed then
+        swapSec.retry.layer = s.layer
+        swapSec.retry:ClearAllPoints()
+        swapSec.retry:SetPoint("TOPLEFT", 8, -(y + 2))
+        swapSec.cancel:ClearAllPoints()
+        swapSec.cancel:SetPoint("LEFT", swapSec.retry, "RIGHT", 6, 0)
+    elseif running then
+        swapSec.cancel:ClearAllPoints()
+        swapSec.cancel:SetPoint("TOPLEFT", 8, -(y + 2))
+    end
+    swapSec.body:SetHeight(y + ((failed or running) and 28 or 0) + 2)
+end
+
+local function buildSwap()
+    swapSec.retry = UI:Button(swapSec.body, "Try another host", 120, function(self)
+        if self.layer and L():Swap(self.layer) then refresh() end
+    end)
+    swapSec.retry:SetHeight(22)
+    swapSec.cancel = UI:FlatButton(swapSec.body, "Cancel", 70, cancelSwap)
+    swapSec.retry:Hide()
+    swapSec.cancel:Hide()
 end
 
 local function fillHosting()
     local cfg = L().Settings()
-    local status = not cfg.host and "|cff999999Off|r" or (L().Grouped() and (UI.Mid() .. "Paused, in a group|r")
+    local status = not cfg.host and (DIM .. "Off|r") or (L().Grouped() and (UI.Mid() .. "Paused, in a group|r")
         or (UI.Good() .. "On|r"))
     hostSec.bar.right:SetText(status)
     for _, cb in ipairs(hostSec.checks) do cb:SetChecked(cfg[cb.field] == true) end
@@ -342,7 +373,8 @@ refresh = function()
     if L().mine then
         header:SetText("Layer " .. short(L().mine) .. ", " .. (mine and mine.z or GetRealZoneText and
             GetRealZoneText() or ""))
-        headerNote:SetText("From NPC IDs, " .. ago(mine and mine.at))
+        local seen = ago(mine and mine.at)
+        headerNote:SetText("From targeted creatures" .. (seen ~= "" and (", " .. seen) or ""))
     else
         header:SetText("Layer not known")
         headerNote:SetText("Target any creature")
@@ -356,15 +388,15 @@ refresh = function()
     for _, u in ipairs(unknown) do
         list[#list + 1] = { role(u[1]) .. coloured(u[1]), u[2] and "No NPC seen" or "No GHOST" }
     end
-    if #list == 0 then list[1] = { "|cff999999None|r" } end
+    if #list == 0 then list[1] = { DIM .. "None|r" } end
     unknownSec.bar.right:SetText(tostring(#unknown))
     unknownSec.body:SetHeight(lines(unknownSec, list) + 2)
     list = {}
     for _, w in ipairs(L().swaps) do
-        list[#list + 1] = { (w.ok and "" or UI.Bad()) .. UI.MemberName(w.who or me()) .. " |cff999999" ..
+        list[#list + 1] = { (w.ok and "" or UI.Bad()) .. UI.MemberName(w.who or me()) .. " " .. DIM ..
             short(w.from) .. " > " .. short(w.to) .. ", " .. UI.MemberName(w.host) .. "|r", clock(w.at) }
     end
-    if #list == 0 then list[1] = { "|cff999999None yet|r" } end
+    if #list == 0 then list[1] = { DIM .. "None yet|r" } end
     recentSec.bar.right:SetText(tostring(#L().swaps))
     recentSec.body:SetHeight(lines(recentSec, list) + 2)
     relayout()
@@ -395,6 +427,7 @@ local function build(container)
     sideBody:SetPoint("TOPLEFT", 16, 0)
     sideBody:SetPoint("BOTTOMRIGHT")
     swapSec = section("swap", "Swap")
+    buildSwap()
     hostSec = section("hosting", "Hosting")
     buildHosting()
     unknownSec = section("unknown", "Not reported")
@@ -420,6 +453,7 @@ local function build(container)
     end)
     page.empty = UI:Text(page, "GameFontDisable", "No layers seen yet, target any creature")
     page.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 10, -10)
+    UI.Tint(page.empty, "dim")
     page.hint = UI:Text(page, "GameFontDisable")
     page.hint:SetJustifyH("LEFT")
     page.hint:SetSpacing(3)
