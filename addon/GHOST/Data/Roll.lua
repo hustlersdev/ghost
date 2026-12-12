@@ -256,12 +256,12 @@ local function send(kind, d, ch)
 end
 
 -- StartTest opens a practice roll that only this copy sees: the same window and buttons, with three made-up
--- raiders who answer over a few seconds. Nothing goes to the group, chat or the ledger, and awarding it writes
--- nothing. The player's own Main spec and Off spec buttons still do a real /roll, which the group can see.
+-- raiders who answer over a few seconds. Nothing goes to the group, chat or the ledger, awarding it writes nothing,
+-- the player's own Main spec and Off spec roll here without /roll, and a real roll may start over it.
 Roll.TEST_RAIDERS = { { "Testtank", "ms" }, { "Testhealer", "os" }, { "Testrogue", "pass" } }
 
 function Roll:StartTest(link)
-    if self:Busy() and not (self.session and self.session.test) then
+    if self:Busy() then
         ns:Print("A real roll is open, finish it first")
         return false
     end
@@ -444,6 +444,8 @@ function Roll:Answer(choice)
     end
     local high = choice == "ms" and Roll.MS or (choice == "os" and Roll.OS)
     if not high then return false end
+    -- A test roll rolls here instead of with the game's /roll, which the group would see.
+    if s.test then return self:_onRoll(me, math.random(1, high), 1, high) end
     if RandomRoll then
         RandomRoll(1, high)
     elseif C_RandomRoll and C_RandomRoll.RandomRoll then
@@ -543,7 +545,7 @@ end
 -- or is no longer the loot master, does not stop the new one from starting the next.
 function Roll:Busy()
     local s = self.session
-    if not s or s.award then return false end
+    if not s or s.award or s.test then return false end
     return s.lm == ns:PlayerKey() or self:MayRun(s.lm)
 end
 
