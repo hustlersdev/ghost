@@ -324,7 +324,9 @@ SlashCmdList.GHOST = function(text)
     if cmd:find("^roll") then
         -- "/ghost roll" with an item link starts a roll for it, and "/ghost roll" alone reopens the open one.
         local link = raw:match("|c%x+|Hitem:.-|h.-|h|r")
-        if link and ns.Roll then
+        if cmd:find("^roll%s+test") and ns.Roll then
+            ns.Roll:StartTest(link)
+        elseif link and ns.Roll then
             ns.Roll:Start(link)
         elseif ns.Roll and ns.Roll.session then
             ns:Fire("ROLL_CHANGED", ns.Roll.session)

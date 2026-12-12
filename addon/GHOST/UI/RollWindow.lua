@@ -399,7 +399,7 @@ refresh = function()
     local folded = frame.foldedFor == s.id
     frame.body:SetShown(not folded)
     if type(frame.CloseButton) == "table" then frame.CloseButton:SetShown(not folded) end
-    frame.title:SetText(folded and ("Loot roll, " .. (name or "item")) or "Loot roll")
+    frame.title:SetText((folded and ("Loot roll, " .. (name or "item")) or "Loot roll") .. (s.test and ", test" or ""))
     frame:SetHeight(folded and FOLDED_HEIGHT or (runs and 330 or 300))
     frame:Show()
 end

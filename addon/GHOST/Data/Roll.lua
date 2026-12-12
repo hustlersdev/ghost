@@ -240,9 +240,58 @@ end
 ------------------------------------------------------------------------------------------------------------
 
 local function say(text)
+    if Roll.session and Roll.session.test then
+        ns:Print("Test roll, " .. text)
+        return
+    end
     local ch = channel()
     if not ch then return end
     ns.Comm:Say(text, ch)
+end
+
+-- Send tells the group about the open roll, except for a test roll, which never leaves this copy.
+local function send(kind, d, ch)
+    if Roll.session and Roll.session.test then return end
+    ns.Comm:Send(kind, d, ch, nil, "ALERT")
+end
+
+-- StartTest opens a practice roll that only this copy sees: the same window and buttons, with three made-up
+-- raiders who answer over a few seconds. Nothing goes to the group, chat or the ledger, and awarding it writes
+-- nothing. The player's own Main spec and Off spec buttons still do a real /roll, which the group can see.
+Roll.TEST_RAIDERS = { { "Testtank", "ms" }, { "Testhealer", "os" }, { "Testrogue", "pass" } }
+
+function Roll:StartTest(link)
+    if self:Busy() and not (self.session and self.session.test) then
+        ns:Print("A real roll is open, finish it first")
+        return false
+    end
+    if not itemId(link) then
+        link = GetItemInfo and select(2, GetItemInfo(6948))
+        if not itemId(link) then
+            ns:Print("/ghost roll test, item link")
+            return false
+        end
+    end
+    local id = "test" .. tostring(GetTime and GetTime() or 0)
+    self:_begin({ id = id, link = link, rule = "msos", dur = Roll.DURATION }, ns:PlayerKey())
+    self.session.test = true
+    ns:Print("Test roll, only you see it. Nothing is sent or recorded.")
+    if C_Timer then
+        for i, t in ipairs(Roll.TEST_RAIDERS) do
+            C_Timer.After(i * 2, function()
+                local s = self.session
+                if not s or s.id ~= id or s.award then return end
+                if t[2] == "pass" then
+                    s.passed[t[1]] = true
+                    ns:Fire("ROLL_CHANGED", s)
+                else
+                    self:_onRoll(t[1], math.random(1, t[2] == "ms" and Roll.MS or Roll.OS), 1,
+                        t[2] == "ms" and Roll.MS or Roll.OS)
+                end
+            end)
+        end
+    end
+    return true
 end
 
 -- Start opens a roll for an item and tells the group. The rule and the +1 counts come from the night being run.
@@ -312,8 +361,8 @@ function Roll:Award(key)
     local award = { to = pick.key, roll = pick.roll, spec = pick.spec, how = pick.roll and "won" or "lm",
         n = #ranked, rolls = Roll._rollsText(ranked), cost = pick.bid }
     self:_settle(award)
-    ns.Comm:Send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
-        cost = award.cost, list = award.rolls }, channel() or "RAID", nil, "ALERT")
+    send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
+        cost = award.cost, list = award.rolls }, channel() or "RAID")
     local name = ns.UI and ns.UI.MemberName and ns.UI.MemberName(award.to) or award.to
     say(s.link .. ", won by " .. name .. (award.roll and (", " .. award.roll) or ""))
     return true
@@ -325,7 +374,7 @@ function Roll:Settle(how)
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
     if how ~= "de" and how ~= "bank" then return false end
     self:_settle({ how = how, n = #self:Ranked(), rolls = Roll._rollsText(self:Ranked()) })
-    ns.Comm:Send("ROLL_AWARD", { id = s.id, how = how }, channel() or "RAID", nil, "ALERT")
+    send("ROLL_AWARD", { id = s.id, how = how }, channel() or "RAID")
     say(s.link .. ", " .. (how == "de" and "disenchanted" or "to the guild bank"))
     return true
 end
@@ -334,7 +383,7 @@ function Roll:Cancel()
     local s = self.session
     if not s then return false end
     if s.lm == ns:PlayerKey() and not s.award then
-        ns.Comm:Send("ROLL_END", { id = s.id }, channel() or "RAID", nil, "ALERT")
+        send("ROLL_END", { id = s.id }, channel() or "RAID")
         say(s.link .. ", roll cancelled")
     end
     self.session = nil
@@ -345,6 +394,10 @@ end
 function Roll:_settle(award)
     local s = self.session
     s.award = award
+    if s.test then
+        ns:Fire("ROLL_CHANGED", s)
+        return
+    end
     -- The loot master's recorder writes the item with its roll when the game reports who received it.
     local listed = s.lm == ns:PlayerKey() and ns.Loot and s.item and ns.Loot.IndexOf and ns.Loot:IndexOf(s.item)
     if listed then
@@ -373,7 +426,7 @@ function Roll:Bid(amount)
         ns:Print("Bid not taken, higher than the last, within " .. tostring(ns.Ledger:DKP()[me] or 0) .. " points")
         return false
     end
-    ns.Comm:Send("ROLL_BID", { id = s.id, bid = tonumber(amount) }, channel() or "RAID", nil, "ALERT")
+    send("ROLL_BID", { id = s.id, bid = tonumber(amount) }, channel() or "RAID")
     return true
 end
 
@@ -385,7 +438,7 @@ function Roll:Answer(choice)
     if s.rolls[me] or s.passed[me] then return false end
     if choice == "pass" then
         s.passed[me] = true
-        ns.Comm:Send("ROLL_PASS", { id = s.id }, channel() or "RAID", nil, "ALERT")
+        send("ROLL_PASS", { id = s.id }, channel() or "RAID")
         ns:Fire("ROLL_CHANGED", s)
         return true
     end
@@ -421,7 +474,7 @@ end
 local lastAsked
 local function onAsk(_, sender, ch)
     local s = Roll.session
-    if not fromGroup(ch) or not s or s.award or s.lm ~= ns:PlayerKey() or sender == s.lm then return end
+    if not fromGroup(ch) or not s or s.test or s.award or s.lm ~= ns:PlayerKey() or sender == s.lm then return end
     local t = GetTime and GetTime() or 0
     if lastAsked and t - lastAsked < 3 then return end
     lastAsked = t

@@ -128,4 +128,27 @@ describe("Roll in a raid", function()
         assert.is_false(pug.ns.Roll:Busy())
         assert.is_true(lea.ns.Roll:Busy())
     end)
+
+    it("runs a test roll on this copy only, sending and recording nothing", function()
+        local before = #helpers.sentTypes(lea)
+        local loot = 0
+        for _ in pairs(lea.ns.Ledger:State().loot) do loot = loot + 1 end
+        assert.is_true(lea.ns.Roll:StartTest(LINK))
+        world:Advance(8)
+        assert.is_nil(pug.ns.Roll.session)
+        assert.are.equal(2, #lea.ns.Roll:Ranked())
+        assert.is_true(lea.ns.Roll.session.passed["Testrogue"])
+        lea:Fire("CHAT_MSG_SYSTEM", "Lea rolls 42 (1-100)")
+        assert.are.equal(3, #lea.ns.Roll:Ranked())
+        assert.is_true(lea.ns.Roll:Award("Lea-Realm"))
+        assert.are.equal("Lea-Realm", lea.ns.Roll.session.award.to)
+        lea.ns.Roll:Cancel()
+        world:Advance(5)
+        assert.are.equal(before, #helpers.sentTypes(lea))
+        assert.is_nil(pug.ns.Roll.session)
+        local after = 0
+        for _ in pairs(lea.ns.Ledger:State().loot) do after = after + 1 end
+        assert.are.equal(loot, after)
+        assert.is_nil(lea.ns.Loot.pending and lea.ns.Loot.pending[17076])
+    end)
 end)
