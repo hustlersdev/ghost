@@ -50,6 +50,56 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    -- A list's stripes run under its scroll bar to the list's edge, while its content keeps clear of the bar.
+    it("runs a list's stripes under the scroll bar", function()
+        local c = helpers.client({ skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        local function band(parent, kind)
+            local row = c.env.CreateFrame("Button", nil, parent)
+            local tex = row:CreateTexture(nil, "BACKGROUND")
+            local right
+            tex.SetPoint = function(_, point, x) if point == "BOTTOMRIGHT" then right = x end end
+            UI.Shade(tex, kind)
+            return right
+        end
+        local list = UI:Scroll(c.env.UIParent, 200)
+        assert.is_nil(band(list.content, "stripe"))
+        UI.UnderBar(list, 22)
+        assert.are.equal(22, band(list.content, "stripe"))
+        assert.are.equal(22, band(list.content, "hover"))
+        assert.is_nil(band(list.content, "well"))
+        list:SetSize(300, 100)
+        list:Fit(50)
+        assert.are.equal(300, list.content:GetWidth())
+        list:Fit(500)
+        assert.is_true(list.ScrollBar:IsShown())
+        assert.are.equal(278, list.content:GetWidth())
+        list.underBarFixed = true
+        list:Fit(50)
+        assert.are.equal(278, list.content:GetWidth())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("stands every striped list's bar inside the list", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Advance(30)
+        local lists = {}
+        for _, key in ipairs({ "overview", "calendar", "crafting", "bank", "officers" }) do
+            gm.ns.UI:ShowPage(key)
+            world:Advance(1)
+        end
+        -- The page a list belongs to is its ancestor with a toolbar of its own.
+        for _, f in ipairs(gm.frames) do
+            local page = f.underBar and f.parent
+            while page and not (page.key and page.toolbar) do page = page.parent end
+            if page then lists[page.key] = (lists[page.key] or 0) + 1 end
+        end
+        assert.are.same({ overview = 2, calendar = 1, crafting = 1, bank = 2, officers = 5 }, lists)
+        assert.are.same({}, gm.errors)
+    end)
+
     -- The game's scroll template shows its bar again on every scroll range change, which left a bar beside a Layers
     -- card holding one member. Every scroll frame, on every page and in the roll window, keeps its bar hidden once
     -- it has room for its content, and shows it again when the content outgrows it.
@@ -357,6 +407,23 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("lists Level before Name, no Off spec, and Pts only while the guild's loot system is DKP", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.char.setup = "done"
+        gm.ns.UI:Toggle("roster")
+        world:Advance(1)
+        local cols = table.concat(gm.ns.UI._rosterColumns(), ",")
+        assert.are.equal(1, cols:find("level,name", 1, true))
+        assert.is_nil(cols:find("off", 1, true))
+        assert.is_nil(cols:find("pts", 1, true))
+        assert.is_true(gm.ns.Ledger:Add("loot.rule", { rule = "dkp" }))
+        world:Advance(1)
+        assert.is_truthy(table.concat(gm.ns.UI._rosterColumns(), ","):find("att,pts", 1, true))
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens a member's drawer and sets a main from the picker", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -367,6 +434,74 @@ describe("UI", function()
         assert.is_true(gm.ns.Ledger:Add("alt.set", { m = "Alt-Realm", main = "Gm-Realm" }))
         gm.ns.UI:ShowMember("Gm-Realm")
         world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
+    -- Add members ticks several members in the shared picker, keeps the ticks through a search, and adds them all
+    -- with one click: the team's open Active places fill first and the rest join as Reserve.
+    it("adds several ticked members at once, filling Active places before Reserve", function()
+        local world = helpers.world()
+        for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay" }) do
+            world:AddMember(helpers.GUILD, { name = n .. "-Realm", class = "MAGE" })
+        end
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = gm.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 5, leader = "Gm-Realm" }))
+        -- The leader, Eve and Fay hold three of the five Active places, so two are open.
+        for _, k in ipairs({ "Eve-Realm", "Fay-Realm" }) do
+            assert.is_true(L:Add("team.member", { id = "t1", m = k, op = "add" }))
+        end
+        gm.ns.UI:ShowPage("teams")
+        world:Advance(1)
+        local function find(text, from)
+            for i = #gm.frames, from or 1, -1 do
+                local f = gm.frames[i]
+                if f.GetText and f:GetText() == text then return f end
+            end
+        end
+        local mark = #gm.frames
+        local open = find("Add member")
+        open.scripts.OnClick(open, "LeftButton")
+        local function rowOf(name)
+            for i = #gm.frames, mark + 1, -1 do
+                local f = gm.frames[i]
+                if f.frameType == "Button" and f.name and f.name:GetText() == name and f:IsShown() then return f end
+            end
+        end
+        local search
+        for i = mark + 1, #gm.frames do
+            if gm.frames[i].frameType == "EditBox" then search = gm.frames[i] break end
+        end
+        for _, n in ipairs({ "Bob", "Ann" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
+        search:SetText("da")
+        if search.scripts.OnTextChanged then search.scripts.OnTextChanged(search, true) end
+        rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
+        search:SetText("")
+        if search.scripts.OnTextChanged then search.scripts.OnTextChanged(search, true) end
+        local add = find("Add 3", mark + 1)
+        assert.is_truthy(add)
+        add.scripts.OnClick(add, "LeftButton")
+        local team = L:State().teams.t1
+        assert.are.equal("active", team.members["Bob-Realm"])
+        assert.are.equal("active", team.members["Ann-Realm"])
+        assert.are.equal("reserve", team.members["Dan-Realm"])
+        assert.is_nil(team.members["Cat-Realm"])
+
+        -- Team officers come from the same picker, offered only from the team's own members.
+        world:Advance(1)
+        local settings = find("Team settings")
+        settings.scripts.OnClick(settings, "LeftButton")
+        mark = #gm.frames
+        local pickOfficers = find("Pick members")
+        pickOfficers.scripts.OnClick(pickOfficers, "LeftButton")
+        assert.is_nil(rowOf("Cat"))
+        for _, n in ipairs({ "Ann", "Eve" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
+        local make = find("Make officer 2", mark + 1)
+        make.scripts.OnClick(make, "LeftButton")
+        team = L:State().teams.t1
+        assert.is_true(team.officers["Ann-Realm"])
+        assert.is_true(team.officers["Eve-Realm"])
         assert.are.same({}, gm.errors)
     end)
 
@@ -510,7 +645,7 @@ describe("UI", function()
         for _ = 1, 3 do assert.is_true(press("Next")) end
         assert.is_true(press("Finish"))
         assert.is_not_nil(gm.ns.Ledger:State().guildSetup)
-        for _ = 1, 4 do assert.is_true(press("Next")) end
+        for _ = 1, 3 do assert.is_true(press("Next")) end
         assert.is_true(press("Finish"))
         assert.are.equal("done", gm.ns.char.setup)
         assert.are.same({}, gm.errors)
@@ -522,15 +657,17 @@ describe("UI", function()
         world:Advance(30)
         ann.ns.UI:Toggle("overview")
         world:Advance(1)
-        local guildNote, next = false, false
+        local guildNote, next, discord = false, false, false
         for _, f in ipairs(ann.frames) do
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsVisible() then
                 if text:find("Guild Master sets", 1, true) then guildNote = true end
                 if text == "Next" then next = true end
+                if text:find("Discord name", 1, true) then discord = true end
             end
         end
         assert.is_false(guildNote)
+        assert.is_false(discord)
         assert.is_true(next)
         assert.are.same({}, ann.errors)
     end)

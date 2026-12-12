@@ -1,7 +1,8 @@
--- The Loot page lists every item the guild recorded, newest first, with who received it and why, the boss and the
--- raid. A filter narrows it to the player's own loot, guild events or one team, and the search box finds a player
--- or an item. Clicking a row opens the item in a drawer, where officers and the night's leadership can correct the
--- award. Officers also choose the guild's loot rule from the toolbar.
+-- The Raids page (key "loot") opens on the Journal (UI/Journal.lua), its raid and boss drawers with each team's
+-- plans. Its Loot history tab lists every item the guild recorded, newest first, with who received it and why, the
+-- boss and the raid. A filter narrows it to the player's own loot, guild events or one team, and the search box
+-- finds a player or an item. Clicking a row opens the item in a drawer, where officers and the night's leadership
+-- can correct the award. Officers also choose the guild's loot rule from the toolbar.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -11,6 +12,7 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 20
+local BAR_ROOM = 16 -- kept at the right edge for the scroll bar, which the rows' stripes run under
 local DRAWER_WIDTH = 300
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -125,9 +127,13 @@ local function matches(item)
     local name = itemInfo(item.item)
     local rollers = {}
     for _, r in ipairs(Ledger()._rollsOf(item.rolls)) do rollers[#rollers + 1] = UI.MemberName(r.key) end
-    local hay = (name .. " " .. UI.MemberName(item.to) .. " " .. (item.boss or "") .. " " .. (item.zone or "") ..
-        " " .. table.concat(rollers, " ")):lower()
-    return hay:find(query, 1, true) ~= nil
+    local hay = table.concat({ name, UI.ItemWords(item.item), UI.MemberName(item.to), item.boss or "",
+        item.zone or "", table.concat(rollers, " ") }, " "):lower()
+    -- Every word has to be there, so "plate legs" finds legs that are plate.
+    for word in query:gmatch("%S+") do
+        if not hay:find(word, 1, true) then return false end
+    end
+    return true
 end
 
 -- The filter is a view choice, so it is a dropdown as the design has it, not a red action button.
@@ -156,11 +162,15 @@ local function setupRow(row)
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.12)
+    -- The row runs under the scroll bar to the page's edge; its cells stay clear of the bar.
+    row.inner = CreateFrame("Frame", nil, row)
+    row.inner:SetPoint("TOPLEFT")
+    row.inner:SetPoint("BOTTOMRIGHT", -BAR_ROOM, 0)
     row.cells = {}
     for _, col in ipairs(COLUMNS) do
         local fs = UI:Text(row, "GameFontHighlight")
         fs:SetWordWrap(false)
-        edges(fs, row, col, col.key == "item" and 22 or 4)
+        edges(fs, row.inner, col, col.key == "item" and 22 or 4)
         row.cells[col.key] = fs
     end
     row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -168,7 +178,7 @@ local function setupRow(row)
     row.icon:SetPoint("LEFT", row, "LEFT", COLUMNS[2].left + 2, 0)
     row:SetScript("OnEnter", function(self)
         if not self.item then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:SetHyperlink("item:" .. self.item.item)
         GameTooltip:Show()
     end)
@@ -617,9 +627,13 @@ end
 refresh = function()
     if not page or not page:IsVisible() then return end
     -- The Soft reserves tab glows while a soft reserve night the player is on still has no picks.
-    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[2], UI.NeedsReserves()) end
+    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves()) end
     if page.tab == "reserves" then
         if page.reserves then page.reserves:Refresh() end
+        return
+    end
+    if page.tab == "journal" then
+        if page.journal then page.journal:SetQuery(query) end
         return
     end
     local all = Ledger():Loot()
@@ -648,7 +662,7 @@ end
 
 local function build(container, toolbar)
     page = container
-    page.searchBox = UI:CreateSearchBox(page, "Search items and players", function(text)
+    page.searchBox = UI:CreateSearchBox(page, "Search items, types, bosses", function(text)
         query = text
         refresh()
     end)
@@ -656,34 +670,41 @@ local function build(container, toolbar)
         filter = v
         refresh()
     end)
-    filterButton:SetPoint("LEFT", 250, 0)
-    -- Loot history and Soft reserves are two tabs of the page, like the Games page's Lobbies and Leaderboard.
-    page.tab = "history"
+    -- Journal, Loot history and Soft reserves are three tabs of the page, like the Games page's Lobbies and
+    -- Leaderboard. Journal opens first (Parker, 2026-12-11); the search box serves the Journal and the history.
+    page.tab = "journal"
     local history = {}
-    page.tabs = UI:Segment(toolbar, 220, { { "history", "Loot history" }, { "reserves", "Soft reserves" } },
-        function(v)
-            page.tab = v
-            page.tabs:SetSelected(v)
-            if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
-            for _, f in ipairs(history) do f:SetShown(v == "history") end
-            if page.reserves then page.reserves:SetShown(v == "reserves") end
-            if v == "reserves" and session then session:Hide() end
-            refresh()
-        end)
-    page.tabs:SetPoint("LEFT", filterButton, "RIGHT", 12, 0)
-    page.tabs:SetSelected("history")
+    local function showTab(v)
+        page.tab = v
+        page.tabs:SetSelected(v)
+        if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
+        for _, f in ipairs(history) do f:SetShown(v == "history") end
+        page.searchBox:SetShown(v ~= "reserves")
+        if page.reserves then page.reserves:SetShown(v == "reserves") end
+        if page.journal then page.journal:SetShown(v == "journal") end
+        if v ~= "history" and session then session:Hide() end
+        -- The tabs stay put whichever is open; the history's filter sits on the right (Parker, 2026-12-12).
+        page.tabs:ClearAllPoints()
+        page.tabs:SetPoint("LEFT", page.searchBox, "RIGHT", 12, 0)
+        refresh()
+    end
+    page.showTab = showTab
+    page.tabs = UI:Segment(toolbar, 300, { { "journal", "Journal" }, { "history", "Loot history" },
+        { "reserves", "Soft reserves" } }, showTab)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     countText:SetPoint("RIGHT", page.rule, "LEFT", -12, 0)
+    filterButton:SetPoint("RIGHT", countText, "LEFT", -12, 0)
 
     local header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT")
-    header:SetPoint("TOPRIGHT", -16, 0)
+    header:SetPoint("TOPRIGHT", -BAR_ROOM, 0)
     page.header = header
     header:SetHeight(HEADER_HEIGHT)
     local bg = header:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
+    bg:SetPoint("TOPLEFT")
+    bg:SetPoint("BOTTOMRIGHT", BAR_ROOM, 0)
     bg:SetColorTexture(1, 1, 1, 0.06)
     for _, col in ipairs(COLUMNS) do
         local fs = UI:Text(header, "GameFontNormal", col.label)
@@ -692,11 +713,12 @@ local function build(container, toolbar)
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
-    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 0)
+    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT")
     local barTemplate = UI.HasTemplate("MinimalScrollBar") and "MinimalScrollBar" or "WowTrimScrollBar"
     local bar = CreateFrame("EventFrame", nil, page, barTemplate)
-    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
-    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6 - BAR_ROOM, 0)
+    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6 - BAR_ROOM, 0)
+    bar:SetFrameLevel(scrollBox:GetFrameLevel() + 10)
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(ROW_HEIGHT)
     view:SetElementInitializer("Button", function(row, item)
@@ -708,11 +730,13 @@ local function build(container, toolbar)
 
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
-    for _, f in ipairs({ header, scrollBox, bar, emptyText, page.searchBox, filterButton, countText }) do
+    for _, f in ipairs({ header, scrollBox, bar, emptyText, filterButton, countText }) do
         history[#history + 1] = f
     end
     buildDrawer()
     buildSession()
+    page.journal = UI.BuildJournal(page)
+    showTab("journal")
     ns.RegisterCallback(owner, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(owner, "ROLL_CHANGED", refresh)
     -- The timers tick while the session shows.
@@ -736,9 +760,20 @@ local function build(container, toolbar)
     refresh()
 end
 
+-- OpenPlan shows a team's plan for a boss ("Raid|Boss") on the Raids page's Journal.
+function UI:OpenPlan(teamId, key)
+    local raid, bossName = key:match("^(.-)|(.*)$")
+    if not raid then return end
+    if teamId then UI.SetStrategyTeam(teamId) end
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("journal") end
+    if page and page.journal then page.journal:OpenBoss(raid, bossName) end
+end
+
 -- OpenLoot shows the Loot page with one item open in the drawer, for pages that list loot elsewhere.
 function UI:OpenLoot(id)
     self:ShowPage("loot")
+    if page and page.showTab then page.showTab("history") end
     local item = drawer and Ledger():State().loot[id]
     if not item then return end
     selected = id
@@ -747,4 +782,5 @@ function UI:OpenLoot(id)
     refresh()
 end
 
-UI:RegisterPage({ key = "loot", label = "Loot", order = 50, build = build })
+-- The page is Raids to players (Parker, 2026-12-12); its key stays "loot", so page access set before carries over.
+UI:RegisterPage({ key = "loot", label = "Raids", order = 50, build = build })

@@ -1,8 +1,9 @@
 -- RaidLoot lists what each of Forever's raid bosses has been seen to drop, from the item ids players have found
 -- so far. Forever hides a raid's loot until someone loots it, so these lists grow as drops are found: add a line
--- { id, "Name" } under the boss. An entry whose id is not yet confirmed carries "?" as its third field; an item
--- found with no id yet waits in a comment until its id is known. Drops the guild records itself (the Loot history)
--- are merged in at run time, so the lists are a starting point, not a limit.
+-- { id, "Name" } under the boss. An entry carries "?" as its third field while its id or its boss is unconfirmed,
+-- such as an item a community list gives a boss while Wowhead has no recorded drop; an item found with no id yet
+-- waits in a comment until its id is known. Drops the guild records itself (the Loot history) are merged in at run
+-- time, so the lists are a starting point, not a limit.
 
 local ADDON, ns = ...
 
@@ -33,7 +34,8 @@ ns.RAID_LOOT = {
             { 278661, "Hexcalibur" }, { 278927, "Purified Loop" }, { 278928, "Manaflow Bracers" },
             { 278929, "Moonmist Mask" }, { 278930, "Stillwater Striders" },
             { 278931, "Breastplate of the Drowned Moon" }, { 278932, "Undertow Legplates" },
-            { 278933, "Riptide Pendant" } },
+            { 278933, "Riptide Pendant" },
+            { 278667, "Sorrow's Reflection" }, { 279495, "Leggings of Overwhelming Power" } },
         -- Ravus and Darlissa, Del'lynar Songwood and Sonya Darkhallow have no drops found yet.
         ["Trash"] = {
             { 278992, "Barrow Bastion" }, { 279511, "Rootsilk Cuffs" }, { 279512, "Ring of Feral Hunger" },
@@ -55,7 +57,8 @@ ns.RAID_LOOT = {
             { 278211, "Grovewalker Treads" }, { 278212, "Mantle of the Greatstag" },
             { 278509, "Vest of the Lightless Sky" }, { 278496, "Starbreaker Gauntlets" },
             { 278519, "Votive Ring" }, { 278215, "Drape of the Black Thorn" }, { 278513, "Belt of Fallen Kingdoms" },
-            { 278214, "Rootbreaker Boots" }, { 278213, "Stormroot Bindings" } },
+            { 278214, "Rootbreaker Boots" }, { 278213, "Stormroot Bindings" },
+            { 18202, "Eskhandar's Left Claw" } },
         ["Ancient of Decay"] = {
             { 278217, "Wyr'raendor, the Rotcleaver" }, { 278216, "Bulwark of Lost Seasons" },
             { 278271, "Seed of Unreason" }, { 278236, "Robe of Withered Boughs" },
@@ -66,21 +69,27 @@ ns.RAID_LOOT = {
             { 278511, "Kaldorei Resistance Leggings" }, { 279484, "Shawl of the Seventh Vision" },
             { 279485, "Gloves of Unbound Thought" }, { 279486, "Dynastic Breastplate" },
             -- Wowhead also lists this one as sold by a vendor in Stranglethorn, so it may not be a boss drop.
-            { 272403, "Valiant's Waistguard", "?" } },
+            { 272403, "Valiant's Waistguard", "?" },
+            { 278497, "Cord of Ancient Burden" } },
         ["Time-Lost Battalion"] = { -- the drops come from Vaelorian
             { 278218, "Rumination" }, { 278260, "Wraithfang Knives" }, { 278269, "Basaltus' Seal" },
             { 278264, "Vaelorian's Clutches" }, { 278256, "Belt of Endless Marches" },
             { 278257, "Spiritbound Wristguards" }, { 278259, "Phantom Commander Cloak" },
             { 278266, "Legionstriders" }, { 278267, "Legguards of the Last Stand" },
             { 278526, "Pauldrons of Zin-Azshari" }, { 278520, "Moonscribe Trousers" }, { 278539, "Astral Veil" },
-            { 279489, "Starcaller Cord" } },
+            { 279489, "Starcaller Cord" },
+            { 278254, "Footwraps of the Fallen Watch" }, { 278255, "Echoesworn Brigandine" },
+            { 278258, "Greathelm of the Colossus" }, { 278263, "Spritewing Mantle" },
+            { 278268, "Girdle of Living Granite" }, { 278498, "Astraea's Promise", "?" } },
         ["Sylvestris Dusksong"] = {
             { 278219, "Featherstorm Longbow" }, { 278220, "Stormwraith's Talon" },
             { 278278, "Libram of the Wild Sky" }, { 278272, "Belt of Restorative Gales" },
             { 278273, "Roostkeeper's Visage" }, { 278275, "Cuirass of the Broken Oath" },
             { 278277, "Huntmaster's Gauntlets" }, { 278280, "Tempestwing Circlet" },
             { 278294, "Dusksong Dungarees" }, { 278295, "Girdle of Soothing Winds" },
-            { 278296, "Aerieguard Breastplate" }, { 278546, "Shockseed Amulet" }, { 278547, "Nighthunt Signet" } },
+            { 278296, "Aerieguard Breastplate" }, { 278546, "Shockseed Amulet" }, { 278547, "Nighthunt Signet" },
+            { 18203, "Eskhandar's Right Claw" }, { 278274, "Summitrider Footpads" },
+            { 278297, "Thundercrest Pauldrons" }, { 278298, "Skywarden Pendant" }, { 278537, "Great-Horn Gauntlets" } },
         ["Old Gloomlurker"] = {
             { 278226, "Wand of Forgotten Wails" }, { 278227, "Dreadmire Hatchet" }, { 278413, "Mirewoven Mitts" },
             { 278414, "Miststalker Leggings" }, { 278416, "Belt of Faded Steps" }, { 278417, "Helm of the Murkwatch" },
@@ -98,44 +107,55 @@ ns.RAID_LOOT = {
             { 278436, "Leggings of Borrowed Flesh" }, { 278438, "Soulwake Gauntlets" },
             { 278439, "Monolith Sabatons" }, { 278440, "Totem of The Undergrove" }, { 278442, "Sunken Spaulders" },
             { 279491, "Stagspeaker Sash" }, { 280206, "Abysswalker Greathammer" }, { 279492, "Boots of Gentle Rain" },
-            { 278545, "Dawnbloom Bracers" } },
+            { 278545, "Dawnbloom Bracers" },
+            { 278441, "Dreamless Sky Epaulets", "?" } },
         ["Kathris the Haunted"] = {
             { 278229, "Soulrip Staff" }, { 278449, "Tunic of the Restless" }, { 278450, "Phantomspeaker Mask" },
             { 278463, "Shriekstep Slippers" }, { 278474, "Legplates of Mourning" },
             { 279028, "Corrupted Pauldrons of the Warden" }, { 279029, "Corrupted Pauldrons of the Sentinel" },
             { 279030, "Corrupted Pauldrons of the Harbinger" }, { 278445, "Vambraces of Bound Spirit" },
-            { 278453, "Whisperchain Amulet" } },
+            { 278453, "Whisperchain Amulet" },
+            { 278505, "Shackles of Lost Sisters" } },
         ["Elder Minderel"] = {
             { 278312, "Frozen Shoulderpads" }, { 278313, "Cowl of Winter's Grace" }, { 278317, "Shroud of Vitality" },
             { 278318, "Headdress of Enduring Faith" }, { 278319, "Leggings of the White Summit" },
             { 278320, "Waistband of Ala'ro" }, { 278480, "Foreststalker Treads" },
-            { 278541, "Vest of Unshackled Beasts" }, { 278542, "Dreamsap Wristguards" } },
+            { 278541, "Vest of Unshackled Beasts" }, { 278542, "Dreamsap Wristguards" },
+            { 278222, "Beastbreaker" }, { 278315, "Helm of the Unbreakable" }, { 278501, "Blackthorne Boots" },
+            { 278314, "Chain of the Dark Elder", "?" }, { 278316, "Froststride Sabatons", "?" } },
         ["Anara Chillwind"] = {
             { 278221, "Eventide Blade" }, { 278304, "Prism of Duality" }, { 278299, "Robe of Veiled Stars" },
             { 278300, "Astral Bindings" }, { 278301, "Phasewalkers" }, { 278302, "Crown of the Crescent Hunt" },
             { 278303, "Shattering Star Girdle" }, { 278305, "Wand of Pale Light" }, { 278306, "Moonstep Slippers" },
             { 278307, "Starshaper Vestments" }, { 278309, "Starfall Leggings" },
             { 278310, "Gauntlets of Lunar Resolve" }, { 278311, "Ring of Last Light" },
-            { 278500, "Convergence Plate" }, { 278524, "Moon Guard Warhelm" } },
+            { 278500, "Convergence Plate" }, { 278524, "Moon Guard Warhelm" },
+            { 278538, "Oath of Elune" }, { 278308, "Moonsplitter Cord", "?" } },
         ["Tracker Stillwind"] = {
             { 278224, "Yjn'raathma, Sword of the Still Wind" }, { 278390, "Godhunter Grips" },
             { 278412, "Cloak of the Unerring" }, { 279040, "Corrupted Boots of the Warden" },
             { 279041, "Corrupted Boots of the Sentinel" }, { 279042, "Corrupted Boots of the Harbinger" },
-            { 278451, "Crown of Vigilance" }, { 278389, "Wildweave Pants" } },
+            { 278451, "Crown of Vigilance" }, { 278389, "Wildweave Pants" },
+            { 278410, "Spaulders of the King's Hunt" }, { 16665, "Tome of Tranquilizing Shot" },
+            { 278411, "Legplates of Predatory Instinct", "?" }, { 278502, "Stillwind's Bindings", "?" } },
         ["Council of Thorns"] = { -- Elder Sendariel and Lady Starsong
             { 278443, "Leggings of Ancient Council" }, { 278456, "Rootbinder's Boots" },
-            { 279488, "Nightsaber Leggings" } },
+            { 279488, "Nightsaber Leggings" },
+            { 278455, "Footwraps of Serenity", "?" }, { 278506, "Ring of Root and Star", "?" },
+            { 279490, "Vanguard Greathelm", "?" } },
         ["Nythus the Dreambound"] = {
             { 278405, "Despair's End" }, { 278475, "Gorget of Remorse" }, { 278394, "Drake Root Pauldrons" },
-            { 278429, "Dreambound Husk" }, { 278464, "Gloves of Bitter Service" }, { 278473, "Sky-Shorn Bracers" } },
+            { 278429, "Dreambound Husk" }, { 278464, "Gloves of Bitter Service" }, { 278473, "Sky-Shorn Bracers" },
+            { 278395, "Band of the Bound Wyrm", "?" }, { 278461, "Secare'alas, Edge of Shattering Skies", "?" } },
         ["The Wild King"] = {
             { 278477, "Sorlandris, Branch of a Thousand Shapes" }, { 280213, "Darkened Apotheosis Signet" },
             { 279024, "Corrupted Chestguard of the Warden" }, { 279025, "Corrupted Chestguard of the Sentinel" },
-            { 279026, "Corrupted Chestguard of the Harbinger" } },
+            { 279026, "Corrupted Chestguard of the Harbinger" },
+            { 278488, "Thaloruun, Crown of the Wild King", "?" } },
         ["Trash"] = {
             { 279513, "Dream's Divide" }, { 279514, "Springtide Sash" }, { 279515, "Howling Peak Helm" },
             { 279516, "Overgrowth Leggings" }, { 279517, "Frost Giant Belt" }, { 279518, "Nordrassil's Ward" },
-            { 279519, "Gift of Cenarius" }, { 278254, "Footwraps of the Fallen Watch" },
+            { 279519, "Gift of Cenarius" },
             { 279300, "Formula: Idol of the Ursine Twins" }, { 279302, "Pattern: Outlaw's Collar" },
             { 279315, "Pattern: Robes of Fiery Devastation" }, { 279317, "Pattern: Rime-encrusted Boots" } },
     },
@@ -150,7 +170,8 @@ ns.RAID_LOOT = {
             { 17067, "Ancient Cornerstone Grimoire" }, { 17078, "Sapphiron Drape" }, { 279047, "Black Court Bindings" },
             { 17064, "Shard of the Scale" }, { 17068, "Deathbringer" }, { 17075, "Vis'kag the Bloodletter" },
             { 18205, "Eskhandar's Collar" }, { 18813, "Ring of Binding" }, { 18705, "Mature Black Dragon Sinew" },
-            { 18422, "Head of Onyxia" }, { 18423, "Head of Onyxia" } },
+            { 18422, "Head of Onyxia" }, { 18423, "Head of Onyxia" },
+            { 17966, "Onyxia Hide Backpack" } },
     },
 }
 
@@ -182,17 +203,19 @@ function ns.RaidLoot(raidName)
         b.have[id] = true
         b.list[#b.list + 1] = { id = id, name = name, unconfirmed = unsure or nil }
     end
-    for _, raid in ipairs(ns.RAIDS or {}) do
-        if raid.name == raidName then
-            for _, boss in ipairs(raid.bosses) do
-                local name = type(boss) == "table" and boss[1] or boss
-                for _, it in ipairs((ns.RAID_LOOT[raidName] or {})[name] or {}) do
-                    add(name, it[1], it[2], it[3] == "?")
+    -- Dungeons (Journal.lua) share the shape, so the journal reads them through here too.
+    local tables = ns.RAID_LOOT[raidName] or (ns.DUNGEON_LOOT or {})[raidName] or {}
+    for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {} }) do
+        for _, raid in ipairs(list) do
+            if raid.name == raidName then
+                for _, boss in ipairs(raid.bosses) do
+                    local name = type(boss) == "table" and boss[1] or boss
+                    for _, it in ipairs(tables[name] or {}) do add(name, it[1], it[2], it[3] == "?") end
                 end
             end
         end
     end
-    for boss, items in pairs(ns.RAID_LOOT[raidName] or {}) do
+    for boss, items in pairs(tables) do
         for _, it in ipairs(items) do add(boss, it[1], it[2], it[3] == "?") end
     end
     local state = ns.Ledger and ns.Ledger.State and ns.Ledger:State()

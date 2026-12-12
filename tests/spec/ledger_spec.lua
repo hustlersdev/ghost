@@ -459,8 +459,10 @@ describe("Ledger", function()
                 entry("Ann-Realm", 13, "role.set", { m = "Ann-Realm", off = "healer" }),
             }
             local s = L._replay(list, isOfficer)
+            -- Off spec is gone: an older entry's off is ignored, and one with only an off spec changes nothing.
             assert.are.equal("healer", s.roles["Ann-Realm"].main)
             assert.is_nil(s.roles["Ann-Realm"].off)
+            assert.are.equal("Ann-Realm", s.roles["Ann-Realm"].by)
             assert.are.equal("tank", s.roles["Bob-Realm"].main)
             assert.are.equal("Off-Realm", s.roles["Bob-Realm"].by)
         end)
@@ -498,6 +500,22 @@ describe("Ledger", function()
             assert.are.same({ from = "Ann-Realm", to = "Bob-Realm", why = "Misclick" },
                 { from = item.edits[1].from, to = item.edits[1].to, why = item.edits[1].why })
             assert.are.equal(1, #item.edits)
+        end)
+
+        it("lets a team's leaders and officers, and the Edit strategy row, edit the team's boss plans", function()
+            local list = team()
+            list[#list + 1] = entry("Gm-Realm", 11, "team.create", { id = "t2", name = "Alt", size = 10,
+                leader = "Two-Realm" })
+            local st = L._replay(list, isOfficer)
+            assert.is_true(L._mayEditStrategy(st, "t1", "Lea-Realm"))
+            assert.is_true(L._mayEditStrategy(st, "t1", "Off-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "t1", "Two-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "t1", "Mem-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "nope", "Off-Realm"))
+            -- The Guild Master can let plain members edit through the Permissions table.
+            list[#list + 1] = entry("Gm-Realm", 30, "perm.set", { act = "strategy", col = "member", on = 1 })
+            st = L._replay(list, isOfficer)
+            assert.is_true(L._mayEditStrategy(st, "t1", "Mem-Realm"))
         end)
 
         it("lets a team choose its own rule and +1 and hand them back to the guild's", function()
@@ -834,6 +852,16 @@ describe("Ledger", function()
     end)
 
     describe("summaries", function()
+        it("tells when another copy holds entries this one lacks", function()
+            local mine = { ["Ann-Realm"] = { 3, 3 } }
+            assert.is_false(L._behind(mine, {}))
+            assert.is_false(L._behind(mine, { ["Ann-Realm"] = { 3, 3 } }))
+            assert.is_false(L._behind(mine, { ["Ann-Realm"] = { 2, 2 } }))
+            assert.is_true(L._behind(mine, { ["Ann-Realm"] = { 4, 4 } }))
+            assert.is_true(L._behind({ ["Ann-Realm"] = { 3, 2 } }, { ["Ann-Realm"] = { 3, 3 } }))
+            assert.is_true(L._behind(mine, { ["Bob-Realm"] = { 1, 1 } }))
+        end)
+
         it("finds what the other copy lacks, including gaps", function()
             local entries = {}
             for i = 1, 3 do
@@ -1001,6 +1029,47 @@ describe("Ledger between clients", function()
         assert.is_nil(guild.ledger.entries[id].prov)
         assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
         assert.are.same({}, ann.errors)
+        assert.are.same({}, bob.errors)
+    end)
+
+    it("catches up a member who logged in while nobody holding the entries was online", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        world:Advance(30)
+        gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" })
+        world:Advance(5)
+        gm:Logout()
+        world:Advance(5)
+        local bob = login("Bob")
+        world:Advance(60)
+        assert.is_nil(bob.ns.Ledger:State().teams.t1)
+        -- The Guild Master's summary at login shows Bob's copy it holds more, so Bob's copy asks again.
+        local back = helpers.client({ name = "Gm", rankIndex = 0, seed = 7, login = false }, world)
+        back.saved = gm.saved
+        back:Login()
+        world:Advance(90)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
+        assert.are.same({}, back.errors)
+        assert.are.same({}, bob.errors)
+    end)
+
+    it("sends the summary at login once the guild's name arrives late", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        world:Advance(30)
+        gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" })
+        world:Advance(5)
+        local bob = helpers.client({ name = "Bob", seed = 303, login = false }, world)
+        bob:Load()
+        local real = bob.env.GetGuildInfo
+        local late = true
+        bob.env.GetGuildInfo = function(...)
+            if late then return nil end
+            return real(...)
+        end
+        bob:Login()
+        world:Advance(30)
+        late = false
+        world:Advance(60)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
         assert.are.same({}, bob.errors)
     end)
 

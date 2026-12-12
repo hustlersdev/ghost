@@ -13,7 +13,8 @@ UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "A
 -- muted for offline and disabled, gold for the accent and warn for late or attention. Pages take colours from here,
 -- from UI.Palette, UI.Paint and UI.Accent for surfaces and headings, from UI.Good, UI.Bad and UI.Mid for yes and
 -- no, and from the game's class and item quality colours, never from numbers of their own.
-UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050" }
+UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050",
+    faire = "c78cff", reset = "73bfff" }
 
 -- Hex gives a named colour as a chat colour code, and Tint colours a font string with it.
 function UI.Hex(name) return "|cff" .. (UI.TEXT[name] or UI.TEXT.body) end
@@ -389,7 +390,7 @@ function UI.LineTip(row, tip)
     row.ghostTipHooked = true
     row:HookScript("OnEnter", function(self)
         if not self.ghostTip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        ns.TipOwner(self)
         GameTooltip:SetText(self.ghostTip, 1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -440,7 +441,7 @@ function UI:InfoIcon(parent, title, lines)
     b:SetNormalTexture(UI.ICON_INFO)
     b:SetHighlightTexture(UI.ICON_INFO, "ADD")
     b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:SetText(title, 1, 1, 1)
         for _, line in ipairs(lines) do GameTooltip:AddLine(line, 0.85, 0.85, 0.85, true) end
         GameTooltip:Show()
@@ -457,7 +458,7 @@ function UI:IconButton(parent, texture, size, tip, onClick)
     if onClick then b:SetScript("OnClick", onClick) end
     if tip then
         b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            ns.TipOwner(self)
             GameTooltip:SetText(tip)
             GameTooltip:Show()
         end)
@@ -732,7 +733,7 @@ function Panel:AddRow(label, control, tip)
     if tip then
         row:EnableMouse(true)
         row:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            ns.TipOwner(self)
             GameTooltip:SetText(tip, 1, 1, 1)
             GameTooltip:Show()
         end)
@@ -925,6 +926,19 @@ local SHADES = { stripe = { 1, 1, 1, 0.04 }, hover = { 1, 1, 1, 0.05 }, selected
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
+    if kind == "stripe" or kind == "hover" then UI.RowFill(tex) end
+end
+
+-- RowFill makes a row's stripe, hover or heading band fill its whole line. In a list whose bar stands inside it
+-- (UI.UnderBar) the band runs on under the bar to the list's right edge; anywhere else it keeps its anchors.
+function UI.RowFill(tex)
+    local row = tex:GetParent()
+    local list = row and row:GetParent()
+    local room = list and list.barGutter
+    if not room then return end
+    tex:ClearAllPoints()
+    tex:SetPoint("TOPLEFT")
+    tex:SetPoint("BOTTOMRIGHT", room, 0)
 end
 
 -- Glow lights a tab or list entry that wants attention with a soft gold wash over it.
@@ -959,12 +973,35 @@ function UI.AutoBar(scroll)
         if not over then self:SetVerticalScroll(0) end
         -- A list given bar room runs to its parent's right edge and steps in for the bar only while it shows.
         if self.barRoom then self:SetPoint("BOTTOMRIGHT", over and -self.barRoom or 0, self.barRoomY or 0) end
+        -- A list with its bar inside keeps its size, and its content steps in instead.
+        if self.underBar then
+            local w = self:GetWidth() or 0
+            if w > 0 then child:SetWidth(math.max(1, w - ((over or self.underBarFixed) and self.underBar or 0))) end
+        end
     end
     scroll:HookScript("OnScrollRangeChanged", update)
     scroll:HookScript("OnSizeChanged", update)
     scroll.UpdateBar = update
     update(scroll)
     return scroll
+end
+
+-- UnderBar stands a scroll frame's bar inside the frame, room wide at its right edge, so the rows' bands can run on
+-- under the bar (STYLE.md L22, UI.RowFill). The caller anchors the frame to the list's own right edge and the content
+-- stays clear of the bar: only while it shows, or always when fixed is set, for lists whose header keeps the room.
+function UI.UnderBar(scroll, room, fixed)
+    scroll.underBar, scroll.underBarFixed = room, fixed
+    scroll:GetScrollChild().barGutter = room
+    local bar = scroll.ScrollBar
+    if type(bar) == "table" then
+        -- The template's bar is 16 wide with a 16 high arrow above and below it.
+        local x = math.max(0, math.min(6, room - 16)) - room
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", x, -16)
+        bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", x, 16)
+        bar:SetFrameLevel((scroll:GetFrameLevel() or 0) + 10)
+    end
+    scroll:UpdateBar()
 end
 
 -- ListBar does the same for a scroll box list and its bar, which the game's list code keeps shown by default.
@@ -989,10 +1026,15 @@ function UI:Scroll(parent, width)
     scroll:SetScrollChild(content)
     scroll.content = content
     -- EdgeToEdge makes a list run to its parent's right edge: the content follows the frame's width, and room for
-    -- the bar is kept only while it shows (STYLE.md L12). y is the bottom offset the caller anchored with.
+    -- the bar is kept only while it shows (STYLE.md L12). y is the bottom offset the caller anchored with. With
+    -- keepWidth the content keeps its own width, and the frame steps in for the bar instead.
     function scroll:EdgeToEdge(room, y, keepWidth)
-        self.barRoom, self.barRoomY = room or 24, y or 0
-        if not keepWidth then self:HookScript("OnSizeChanged", function(f, w) f.content:SetWidth(w) end) end
+        if keepWidth then
+            self.barRoom, self.barRoomY = room or 24, y or 0
+            return
+        end
+        self:SetPoint("BOTTOMRIGHT", 0, y or 0)
+        UI.UnderBar(self, room or 24)
     end
     function scroll:Fit(height)
         content:SetHeight(math.max(1, height))
@@ -1165,7 +1207,7 @@ function UI:FoldColumn(column, o)
         c:Apply()
     end)
     strip:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_" .. inner)
+        ns.TipOwner(self)
         GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
         GameTooltip:Show()
     end)

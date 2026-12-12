@@ -28,8 +28,7 @@ end
 local function lineList(parent)
     local scroll = UI:Scroll(parent, 400)
     scroll.rows = {}
-    scroll:EdgeToEdge(24, 0, true)
-    scroll:SetScript("OnSizeChanged", function(self, w) self.content:SetWidth(w) end)
+    scroll:EdgeToEdge(24, 0)
     function scroll:Fill(lines, empty)
         for i, line in ipairs(lines) do
             local r = self.rows[i]
@@ -41,6 +40,7 @@ local function lineList(parent)
                 local hl = r:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 1, 1, 0.05)
+                UI.RowFill(hl)
                 r.stripe = r:CreateTexture(nil, "BACKGROUND")
                 r.stripe:SetAllPoints()
                 UI.Shade(r.stripe, "stripe")

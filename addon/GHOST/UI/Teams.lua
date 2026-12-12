@@ -449,17 +449,21 @@ local function settingsDialog(team)
             refresh()
             settingsDialog(Ledger:State().teams[team.id])
         end
-        local addOfficer = UI:Dropdown(nil, 200, function()
-            local out = {}
-            for key in pairs(team.members) do
-                if key ~= team.leader and not team.officers[key] then out[#out + 1] = { key, UI.MemberName(key) } end
-            end
-            table.sort(out, function(a, b) return a[2] < b[2] end)
-            return out
-        end, function(key)
-            if add("team.officer", { id = team.id, m = key, on = true }) then reopen() end
+        -- Officers are picked in the shared member picker, from the team's own members, several at once.
+        local addOfficer = UI:Button(nil, "Pick members", 200, function()
+            UI:PickMembers({
+                title = "Team officers, " .. team.name,
+                action = "Make officer",
+                exclude = function(m)
+                    return not team.members[m.key] or m.key == team.leader or team.officers[m.key] ~= nil
+                end,
+                onPick = function(keys)
+                    for _, key in ipairs(keys) do add("team.officer", { id = team.id, m = key, on = true }) end
+                    reopen()
+                end,
+                onCancel = function() settingsDialog(Ledger:State().teams[team.id]) end,
+            })
         end)
-        addOfficer.text:SetText("Pick a member")
         teamPanel:AddRow("Add officer", addOfficer, "Make a member of the team a team officer")
         if #officerNames > 0 then
             local removeOfficer = UI:Dropdown(nil, 200, function()
@@ -665,90 +669,45 @@ local function settingsDialog(team)
     end
 end
 
--- Add member picks from the guild's roster: a search box over a list of everyone not yet on the team, online
--- members first, with class colour, level and rank. Clicking a name picks it and Add puts it on the team.
+-- Add members ticks any number of guild members in the shared picker and puts them all on the team at once (Parker,
+-- 2026-12-12). Picks fill the team's open Active places in the order they were ticked, and the rest join as Reserve,
+-- so Active never passes the team's size.
 local function addMemberDialog(team)
-    local WIDTH = 380
-    local dlg = UI:Dialog("Add member, " .. team.name, WIDTH, 420)
-    local picked
-    local search = UI:EditBox(dlg.body, nil, WIDTH - 40)
-    search:SetPoint("TOPLEFT", 6, -4)
-    local hint = UI:Text(search, "GameFontDisable", "Search names")
-    hint:SetPoint("LEFT", 2, 0)
-
-    local scroll = UI:Scroll(dlg.body, WIDTH - 54)
-    scroll:SetPoint("TOPLEFT", 0, -32)
-    scroll:SetPoint("BOTTOMRIGHT", -24, 4)
-    local rows = {}
-
-    local function row(i)
-        if rows[i] then return rows[i] end
-        local r = CreateFrame("Button", nil, scroll.content)
-        r:SetHeight(20)
-        r:SetPoint("TOPLEFT", 0, -(i - 1) * 20)
-        r:SetPoint("RIGHT")
-        if i % 2 == 0 then
-            local stripe = r:CreateTexture(nil, "BACKGROUND")
-            stripe:SetAllPoints()
-            stripe:SetColorTexture(1, 1, 1, 0.03)
-        end
-        r.sel = r:CreateTexture(nil, "BORDER")
-        r.sel:SetAllPoints()
-        r.sel:SetColorTexture(1, 0.82, 0, 0.18)
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
-        r.name = UI:Text(r, "GameFontHighlight")
-        r.name:SetPoint("LEFT", 6, 0)
-        r.info = UI:Text(r, "GameFontDisableSmall")
-        r.info:SetPoint("RIGHT", -6, 0)
-        rows[i] = r
-        return r
+    local active = 0
+    for _, standing in pairs(team.members or {}) do
+        if standing == "active" then active = active + 1 end
     end
-
-    local fill
-    fill = function()
-        local text = string.lower(strtrim(search:GetText() or ""))
-        hint:SetShown(text == "")
-        local found = {}
-        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
-            local on = team.members and team.members[m.key]
-            if not on and (text == "" or string.lower(m.name or ""):find(text, 1, true)) then found[#found + 1] = m end
-        end
-        table.sort(found, function(x, y)
-            if x.online ~= y.online then return x.online end
-            return (x.name or "") < (y.name or "")
-        end)
-        for i, m in ipairs(found) do
-            local r = row(i)
-            r.name:SetText(m.name)
-            r.name:SetTextColor(UI.ClassColor(m.key))
-            r.name:SetAlpha(m.online and 1 or 0.6)
-            r.info:SetText((m.level and ("Level " .. m.level) or "") .. (m.rank and (", " .. m.rank) or ""))
-            r.sel:SetShown(picked == m.key)
-            r:SetScript("OnClick", function()
-                picked = m.key
-                fill()
-            end)
-            r:Show()
-        end
-        for i = #found + 1, #rows do rows[i]:Hide() end
-        scroll:Fit(#found * 20)
-    end
-    search:HookScript("OnTextChanged", fill)
-    fill()
-
-    UI:DialogError(dlg, "")
-    UI:DialogButton(dlg, "Add", function()
-        if not picked then return UI:DialogError(dlg, "Pick a member") end
-        if add("team.member", { id = team.id, m = picked, op = "add" }) then
-            UI:CloseDialog()
+    local open = math.max(0, (team.size or 0) - active)
+    UI:PickMembers({
+        title = "Add members, " .. team.name,
+        action = "Add",
+        exclude = function(m) return team.members and team.members[m.key] ~= nil end,
+        status = function(keys)
+            local n = #keys
+            if n == 0 then
+                if open == 0 then return "Active is full at " .. team.size .. ", new members join as Reserve" end
+                return open .. " of " .. team.size .. " Active " .. (open == 1 and "place" or "places") .. " open"
+            end
+            local toActive = math.min(n, open)
+            local parts = {}
+            if toActive > 0 then parts[#parts + 1] = toActive .. " to Active" end
+            if n > toActive then parts[#parts + 1] = (n - toActive) .. " to Reserve" end
+            return n .. " picked, " .. table.concat(parts, ", ")
+        end,
+        onPick = function(keys)
+            local added, places = 0, open
+            for _, key in ipairs(keys) do
+                local status = places > 0 and "active" or "reserve"
+                if Ledger:Add("team.member", { id = team.id, m = key, op = "add", status = status }) then
+                    added = added + 1
+                    if status == "active" then places = places - 1 end
+                end
+            end
+            if added == 0 then return "Not added" end
+            if added < #keys then ns:Print((#keys - added) .. " could not be added to " .. team.name) end
             refresh()
-        else
-            UI:DialogError(dlg, "Already on the team")
-        end
-    end)
-    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+        end,
+    })
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -867,6 +826,7 @@ end
 -- 2026-12-10). It shows Name, Role, Status and Gear; class, other teams and attendance are in each row's tooltip. right
 -- is a column's distance from the row's right edge; Name takes what is left.
 local MEMBERS_WIDTH = 400
+local MEMBERS_BAR = 22 -- the room the members' scroll bar keeps at the column's right edge
 local MEMBER_COLUMNS = {
     { key = "name",   label = "Name",   left = 6, right = 214 },
     { key = "role",   label = "Role",   right = 172, width = 36, justify = "CENTER" },
@@ -918,9 +878,10 @@ local function memberRow(i)
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
+    UI.RowFill(hl)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        ns.TipOwner(self)
         GameTooltip:AddLine(UI.ColoredName(self.key))
         GameTooltip:AddDoubleLine("Role", self.role and UI.ROLE_TEXT[self.role] or DASH, 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("Class", self.cells.class:GetText(), 0.8, 0.8, 0.8, 1, 1, 1)
@@ -1040,7 +1001,7 @@ local function lootRow(i)
     hl:SetBlendMode("ADD")
     row:SetScript("OnEnter", function(self)
         if not self.itemId then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TipOwner(self)
         GameTooltip:SetHyperlink("item:" .. self.itemId)
         GameTooltip:Show()
     end)
@@ -1067,7 +1028,7 @@ local function classChip(i)
     chip.text:SetWordWrap(false)
     chip:EnableMouse(true)
     chip:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        ns.TipOwner(self)
         GameTooltip:AddLine(self.tipTitle or "")
         if self.tipText then GameTooltip:AddLine(self.tipText, 1, 1, 1) end
         GameTooltip:Show()
@@ -1388,7 +1349,7 @@ local function fillDetail(state)
     detail.members:SetHeight(math.max(1, y))
     -- The rows are as wide as the column shows, so Role, Status and Gear are never pushed out of sight.
     local seen = detail.membersScroll:GetWidth() or 0
-    if seen > 0 then detail.members:SetWidth(seen) end
+    if seen > 0 then detail.members:SetWidth(math.max(1, seen - MEMBERS_BAR)) end
     -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
     detail.membersScroll:UpdateBar()
 
@@ -1404,7 +1365,7 @@ local function fillDetail(state)
     -- The members run down their own column to the page's foot.
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
-    detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
+    detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT")
     detail.membersScroll:UpdateBar()
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT", detail.main, "LEFT")
@@ -1551,7 +1512,7 @@ local function build(container)
     logs:Disable()
     if logs.SetMotionScriptsWhileDisabled then logs:SetMotionScriptsWhileDisabled(true) end
     logs:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        ns.TipOwner(self)
         GameTooltip:SetText("Team logs", 1, 1, 1)
         GameTooltip:AddLine("Raid logs to view in game, coming later", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
@@ -1668,7 +1629,7 @@ local function build(container)
     detail.lootTag.text:SetJustifyH("CENTER")
     detail.lootTag:EnableMouse(true)
     detail.lootTag:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        ns.TipOwner(self)
         GameTooltip:AddLine("Loot rule")
         GameTooltip:AddLine(self.tip or "", 1, 1, 1)
         GameTooltip:Show()
@@ -1778,7 +1739,7 @@ local function build(container)
     detail.membersHead = head
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT", 0, -2)
-    head:SetPoint("RIGHT", detail.side, "RIGHT", -22, 0)
+    head:SetPoint("RIGHT", detail.side, "RIGHT", -MEMBERS_BAR, 0)
     for _, col in ipairs(MEMBER_COLUMNS) do
         local fs = UI:Text(head, "GameFontNormalSmall", col.label or "")
         placeMemberColumn(fs, head, col)
@@ -1787,7 +1748,7 @@ local function build(container)
             local tip = CreateFrame("Frame", nil, head)
             tip:SetAllPoints(fs)
             tip:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                ns.TipOwner(self)
                 GameTooltip:AddLine("Status")
                 GameTooltip:AddLine("Light, green seen in 3 days, yellow 3 to 14 days, red longer", 1, 1, 1)
                 GameTooltip:AddLine("Active, core spot, going by default", 1, 1, 1)
@@ -1807,15 +1768,14 @@ local function build(container)
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
+    scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT")
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
     detail.memberHeads = {}
-    detail.members:SetSize(MEMBERS_WIDTH - 22, 1)
+    detail.members:SetSize(MEMBERS_WIDTH - MEMBERS_BAR, 1)
     scroll:SetScrollChild(detail.members)
     UI.AutoBar(scroll)
-    -- Hooked, not set, so the scroll bar's own size hook stays; the rows take the scroll's width.
-    scroll:HookScript("OnSizeChanged", function(_, w) if w and w > 0 then detail.members:SetWidth(w) end end)
+    UI.UnderBar(scroll, MEMBERS_BAR, true)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
     detail.lower = CreateFrame("Frame", nil, detail)

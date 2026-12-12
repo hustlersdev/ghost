@@ -33,6 +33,8 @@ Ledger.ANSWER_DELAY_MIN = 2
 Ledger.ANSWER_DELAY_MAX = 10
 Ledger.SUMMARY_DELAY_MIN = 6
 Ledger.SUMMARY_DELAY_MAX = 18
+Ledger.SUMMARY_TRIES = 20
+Ledger.CATCHUP_WAIT = 60
 Ledger.MAX_AWAY_DAYS = 92
 Ledger.RANKS_PER_ENTRY = 25
 Ledger.MAX_BLOCKED = 60
@@ -808,6 +810,7 @@ Ledger.ACTIONS = {
     { "lootrule", "Loot rule", "officer" },
     { "runloot", "Run loot", "officer lead" },
     { "pushnotes", "Push notes", "officer lead" },
+    { "strategy", "Edit strategy", "officer lead" },
     { "sharenotes", "Share notes", "officer lead raider member trial" },
     { "readnotes", "Read officer notes", "officer" },
     { "writenotes", "Write officer notes", "officer" },
@@ -958,7 +961,8 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     return true
 end
 
--- A member picks their own main and off spec roles, and an officer can set anyone's. Off spec "none" clears it.
+-- A member picks their own main role, and an officer can set anyone's. Off spec is gone (Parker, 2026-12-11): an
+-- older entry's off field is ignored, and one that set only an off spec changes nothing.
 -- Who set a role is kept, so the tooltip can say when an officer chose it.
 -- A team's leader and officers set the roles of the team's members from the team's page. Parker, 2026-12-10.
 local function leadsTeamOf(state, a, m)
@@ -972,13 +976,10 @@ APPLY["role.set"] = function(state, e, isOfficer)
     local d = e.d
     if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     local main = d.main and ROLES[d.main] and d.main or nil
-    local off = d.off and (ROLES[d.off] or d.off == "none") and d.off or nil
-    if not main and not off then return false end
+    if not main then return false end
     local held = state.roles[d.m] or {}
     state.roles[d.m] = held
-    if main then held.main = main end
-    if off then held.off = off ~= "none" and off or nil end
-    if held.off == held.main then held.off = nil end
+    held.main = main
     held.by = e.a
     -- An officer setting someone else's role is kept in the audit log.
     if d.m ~= e.a then logLine(state, e, nil, "set the role of {m}") end
@@ -1325,6 +1326,14 @@ end
 
 -- Officers choose the guild's loot rule and the quality worth recording, and a team's leadership can give the
 -- team its own rule and +1 switch, which "guild" hands back to the guild's.
+-- A team's plans for raid bosses live in the Scratchpad (Data/Scratchpad.lua). The team's leader and team officers
+-- edit them, and so does whoever the Permissions table's Edit strategy row allows (officers and the team's leader by
+-- default). Parker, 2026-12-12.
+function Ledger._mayEditStrategy(state, teamId, key)
+    if not teamId or not state.teams[teamId] then return false end
+    return runsTeam(state, teamId, key) or Ledger._allowed(state, "strategy", key, teamId)
+end
+
 APPLY["loot.rule"] = function(state, e)
     local d = e.d
     local target
@@ -1663,6 +1672,16 @@ function Ledger._cleanSummary(sum)
     return clean
 end
 
+-- Behind says whether a summary from another copy shows it holds entries this one lacks: for some author it has
+-- a later number or more entries than the summary of this copy's own entries, mine.
+function Ledger._behind(mine, theirs)
+    for k, s in pairs(theirs) do
+        local own = mine[k]
+        if not own or s[1] > own[1] or s[2] > own[2] then return true end
+    end
+    return false
+end
+
 -- Missing lists the ids of entries held here that a summary shows the other copy lacks. When the other copy
 -- has a gap for an author, every entry from that author is offered, since the summary cannot say which ones.
 function Ledger._missing(entries, sum)
@@ -1880,6 +1899,9 @@ local function onSummary(payload, sender)
         end
     end
     local sum = Ledger._cleanSummary(payload.sum)
+    -- A copy asks for what it lacks only when it logs in, so one that logged in while nobody holding the guild's
+    -- entries was online would never catch up. A summary that shows the sender holds more makes it ask again.
+    if Ledger._behind(Ledger._summary(led.entries), sum) then Ledger:CatchUp() end
     if #Ledger._missing(led.entries, sum) == 0 then return end
     -- Summaries that arrive while an answer waits are merged, keeping the lower count for each author, so one
     -- answer covers every copy that asked.
@@ -1916,12 +1938,24 @@ function Ledger:AskAuthors()
     end)
 end
 
+-- CatchUp sends this copy's summary so the copies that hold more answer it, at most once a CATCHUP_WAIT, since
+-- an entry this copy cannot take would otherwise have it ask on every summary it hears.
+local lastCatchUp
+function Ledger:CatchUp()
+    local t = GetTime()
+    if lastCatchUp and t - lastCatchUp < Ledger.CATCHUP_WAIT then return end
+    lastCatchUp = t
+    self:AskAuthors()
+end
+
+-- SendSummary returns false when the guild is not known yet, so the summary at login can try again.
 function Ledger:SendSummary()
     local led = store()
-    if not led then return end
+    if not led then return false end
     local blocked = Ledger._blocked(led.entries)
     local payload = { sum = Ledger._summary(led.entries), pv = #blocked > 0 and blocked or nil }
     ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")
+    return true
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -2015,6 +2049,19 @@ function Ledger:Crafts()
 end
 
 -- EventAt gives when an event or a team's night starts, or nil for an id it does not know.
+-- FillTeams gives the teams a member was given a fill-in (PUG) spot on, for a night from since on.
+function Ledger:FillTeams(key, since)
+    local out = {}
+    for evId, list in pairs(self:State().fills) do
+        local f = list[key]
+        if f and f.st == "given" then
+            local teamId, at = eventInfo(self:State(), evId)
+            if teamId and at and at >= since then out[teamId] = true end
+        end
+    end
+    return out
+end
+
 function Ledger:EventAt(evId)
     local _, at = eventInfo(self:State(), evId)
     return at
@@ -2054,6 +2101,10 @@ function Ledger:CraftPoints()
         if c.status == "received" and c.crafter then out[c.crafter] = (out[c.crafter] or 0) + 1 end
     end
     return out
+end
+
+function Ledger:MayEditStrategy(teamId, key)
+    return Ledger._mayEditStrategy(self:State(), teamId, key or ns:PlayerKey())
 end
 
 function Ledger:RuleFor(teamId)
@@ -2118,15 +2169,8 @@ function Ledger:Reservers(evId, itemId)
     return out
 end
 function Ledger:DKPConfig() return setmetatable(self:State().dkp or {}, { __index = Ledger.DKP_DEFAULTS }) end
--- UsesDKP is true when the guild or any team plays under DKP, which is when points are shown at all.
-function Ledger:UsesDKP()
-    local st = self:State()
-    if st.lootRule.rule == "dkp" then return true end
-    for _, team in pairs(st.teams) do
-        if team.lootRule and team.lootRule.rule == "dkp" then return true end
-    end
-    return false
-end
+-- GuildUsesDKP is true when the guild's own loot system is DKP, which is when the Roster shows points.
+function Ledger:GuildUsesDKP() return self:State().lootRule.rule == "dkp" end
 function Ledger:ActAllowed(act, col) return Ledger._actAllowed(self:State(), act, col) end
 function Ledger:Allowed(act, key, teamId) return Ledger._allowed(self:State(), act, key or ns:PlayerKey(), teamId) end
 function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end
@@ -2261,9 +2305,17 @@ function Ledger:RecordRanks()
     end)
 end
 
+-- The guild's name can reach the client after login, and until it does there is no ledger to summarise, so the
+-- summary at login tries again a few times rather than being lost.
 function Ledger:OnLogin()
-    local delay = math.random(Ledger.SUMMARY_DELAY_MIN, Ledger.SUMMARY_DELAY_MAX)
-    C_Timer.After(delay, function() Ledger:SendSummary() end)
+    local tries = 0
+    local function send()
+        tries = tries + 1
+        if not Ledger:SendSummary() and tries < Ledger.SUMMARY_TRIES then
+            C_Timer.After(Ledger.SUMMARY_DELAY_MIN, send)
+        end
+    end
+    C_Timer.After(math.random(Ledger.SUMMARY_DELAY_MIN, Ledger.SUMMARY_DELAY_MAX), send)
 end
 
 Ledger._newState = newState

@@ -33,7 +33,7 @@ local function followCursor()
 end
 
 local function showTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    ns.TipOwner(self)
     GameTooltip:AddLine("GHOST")
     GameTooltip:AddLine("Click, open or close", 1, 1, 1)
     GameTooltip:AddLine("Drag, move", 1, 1, 1)

@@ -22,6 +22,26 @@ local function char()
     return ns.char
 end
 
+-- Wished says where an item stands on the player's wishlist for a raid, or nil; ToggleWish puts it on or takes it
+-- off, for the Journal tab as well as this one.
+function UI.Wished(raid, id)
+    for i, v in ipairs(char().wish[raid] or {}) do
+        if v == id then return i end
+    end
+    return nil
+end
+
+function UI.ToggleWish(raid, id)
+    local w = char().wish
+    w[raid] = w[raid] or {}
+    local at = UI.Wished(raid, id)
+    if at then
+        table.remove(w[raid], at)
+    elseif #w[raid] < WISH_MAX then
+        w[raid][#w[raid] + 1] = id
+    end
+end
+
 -- The soft reserve nights the player still picks for: on a team under soft reserve, not cancelled, not started.
 -- raid narrows them to one raid; "" is a night with no raid set.
 function UI.ReserveNights(raid)
@@ -85,7 +105,7 @@ end
 
 local function showTip(self)
     if not self.itemId then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    ns.TipOwner(self)
     GameTooltip:SetHyperlink("item:" .. self.itemId)
     GameTooltip:Show()
 end
@@ -161,8 +181,8 @@ function UI.BuildReserves(parent)
     view.nights:SetJustifyH("LEFT")
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", 0, -46)
-    scroll:SetPoint("BOTTOMRIGHT", -22, 0)
-    scroll:SetScript("OnSizeChanged", function(self, w) self.content:SetWidth(w) end)
+    scroll:SetPoint("BOTTOMRIGHT")
+    UI.UnderBar(scroll, 22, true)
     view.scroll = scroll
     view.rows = {}
 
@@ -179,6 +199,7 @@ function UI.BuildReserves(parent)
         r.head = r:CreateTexture(nil, "BACKGROUND")
         r.head:SetAllPoints()
         UI.Paint(r.head, "bar")
+        UI.RowFill(r.head)
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.Shade(hl, "hover")

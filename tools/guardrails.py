@@ -580,9 +580,27 @@ def check_scroll_bars(repo):
     return out
 
 
+# Every tooltip is placed like the game's own: pages open GameTooltip through ns.TipOwner (Core.lua), never with an anchor of
+# their own. Rule 78, Parker, 2026-12-12.
+TIP_OWNER = re.compile(r":SetOwner\(")
+
+
+def check_tooltips(repo):
+    """Tooltips open through ns.TipOwner, as the game places its own, never at an anchor of a page's own."""
+    out = []
+    for p in addon_lua(repo):
+        if p.endswith("addon/GHOST/Core.lua"):
+            continue
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            if TIP_OWNER.search(code) and not allowed(whole, "tooltips"):
+                out.append(f"{p}:{ln}: a tooltip with an anchor of its own; open it with ns.TipOwner(frame)")
+    return out
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version,
-          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars]
+          check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars,
+          check_tooltips]
 
 
 def run(repo):

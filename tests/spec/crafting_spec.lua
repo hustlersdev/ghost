@@ -1,0 +1,306 @@
+-- Forever has only the retail profession functions (C_TradeSkillUI), so these specs open a made-up retail
+-- profession window and check that the player's recipes are kept, reported to the guild, and never taken from
+-- someone else's linked profession.
+
+local helpers = require("helpers")
+
+-- tradeSkill builds a C_TradeSkillUI with the given recipes: { id, learned, item, slots, made } where item is what it
+-- makes, slots its reagent slots and made how many one craft makes.
+local function tradeSkill(prof, recipes, flags)
+    flags = flags or {}
+    local byId = {}
+    for _, r in ipairs(recipes) do byId[r[1]] = r end
+    return {
+        GetBaseProfessionInfo = function()
+            if flags.noBase then return nil end
+            return { professionName = prof }
+        end,
+        GetChildProfessionInfo = function()
+            return { parentProfessionName = prof, professionName = "Classic " .. prof }
+        end,
+        IsTradeSkillReady = function() return flags.ready ~= false end,
+        IsTradeSkillLinked = function() return flags.linked or false end,
+        IsTradeSkillGuild = function() return false end,
+        IsNPCCrafting = function() return false end,
+        GetAllRecipeIDs = function()
+            local ids = {}
+            for _, r in ipairs(recipes) do ids[#ids + 1] = r[1] end
+            return ids
+        end,
+        GetRecipeInfo = function(id) return { recipeID = id, learned = byId[id][2] } end,
+        GetRecipeItemLink = function(id)
+            local item = byId[id][3]
+            return item and ("|cffffffff|Hitem:" .. item .. "::::|h[Thing]|h|r") or nil
+        end,
+        GetRecipeSchematic = function(id)
+            local made = byId[id][5] or 1
+            return { reagentSlotSchematics = byId[id][4], quantityMin = made, quantityMax = made }
+        end,
+    }
+end
+
+-- Slot is one reagent slot: how many, then the item in each quality. Type 1 is basic, 2 an optional finishing one.
+local function slot(count, kind, ...)
+    local reagents = {}
+    for i, item in ipairs({ ... }) do reagents[i] = { itemID = item } end
+    return { quantityRequired = count, reagentType = kind, required = kind == 1, reagents = reagents }
+end
+
+local RECIPES = { { 2660, true, 2862, { slot(1, 1, 2835) }, 2 },
+    { 2661, true, 3470, { slot(2, 1, 2840, 2841), slot(1, 2, 999), slot(3, 1, 2880) } },
+    { 9999, false, 7955, { slot(9, 1, 1) } }, { 7818, true, nil } }
+
+local function open(flags)
+    local c, world = helpers.client({ globals = { C_TradeSkillUI = tradeSkill("Blacksmithing", RECIPES, flags) } })
+    world:Advance(c.ns.Self.LOGIN_DELAY_MAX + 1)
+    c:Fire("TRADE_SKILL_SHOW")
+    c:Fire("TRADE_SKILL_LIST_UPDATE")
+    world:Advance(c.ns.Crafting.SCAN_DELAY + 5)
+    return c, world
+end
+
+describe("Crafting on Forever", function()
+    it("keeps the learned recipes of the open profession", function()
+        local c = open()
+        assert.are.same({ -7818, 2862, 3470 }, c.ns.char.recipes.Blacksmithing)
+        assert.are.equal(3, c.ns.db.craftCheck.count)
+        assert.are.equal("Blacksmithing", c.ns.db.craftCheck.prof)
+    end)
+
+    it("sends the recipes to the guild in the player's report", function()
+        local c = open()
+        local rec
+        for _, env in ipairs(helpers.decodeSent(c)) do
+            if env.t == "REPORT" and env.d.rec then rec = env.d.rec end
+        end
+        assert.are.same({ -7818, 2862, 3470 }, rec and rec.Blacksmithing)
+        local list = c.ns.Crafting:Index()
+        assert.are.equal(3, #list)
+    end)
+
+    it("names the profession from the child profession when the base one is missing", function()
+        local c = open({ noBase = true })
+        assert.are.same({ -7818, 2862, 3470 }, c.ns.char.recipes.Blacksmithing)
+    end)
+
+    it("never keeps a linked profession's recipes", function()
+        local c = open({ linked = true })
+        assert.is_nil(c.ns.char.recipes)
+        assert.are.equal("not own", c.ns.db.craftCheck.why)
+    end)
+
+    it("keeps what each recipe takes, without optional reagents", function()
+        local c = open()
+        local Crafting = c.ns.Crafting
+        local plain = Crafting:Mats(3470)
+        assert.are.same({ 2840, 2, 2880, 3 }, { plain[1], plain[2], plain[3], plain[4] })
+        assert.are.equal(4, #plain)
+        assert.is_nil(plain.n)
+        assert.are.equal(2, Crafting:Mats(2862).n)
+        assert.is_nil(Crafting:Mats(7955))
+        assert.is_nil(Crafting:Mats(-7818))
+        assert.are.equal(2, c.ns.db.craftCheck.mats)
+    end)
+
+    it("tells the guild the materials once, outside the report", function()
+        local c, world = open()
+        local function sent()
+            local n, last = 0, nil
+            for _, env in ipairs(helpers.decodeSent(c)) do
+                if env.t == "MATS" then n, last = n + 1, env end
+                if env.t == "REPORT" then assert.is_nil(env.d.mats) end
+            end
+            return n, last
+        end
+        local n, last = sent()
+        assert.are.equal(1, n)
+        assert.are.equal("GUILD", last.channel)
+        assert.are.same({ [2862] = { 2835, 1, n = 2 }, [3470] = { 2840, 2, 2880, 3 } }, last.d.m)
+        c:Fire("TRADE_SKILL_LIST_UPDATE")
+        world:Advance(10)
+        assert.are.equal(1, (sent()))
+    end)
+
+    it("answers a guildmate who lacks the materials, and the answer is kept", function()
+        local c, world = open()
+        local late = helpers.client({ name = "Late" }, world)
+        world:Advance(120)
+        assert.is_nil(late.ns.Crafting:Mats(3470))
+        assert.is_true(late.ns.Crafting:AskMats({ { id = 3470 }, { id = 2862 }, { id = 12345 } }))
+        assert.is_false(late.ns.Crafting:AskMats({ { id = 3470 } }))
+        world:Advance(15)
+        assert.are.same({ 2840, 2, 2880, 3 }, late.ns.Crafting:Mats(3470))
+        assert.are.equal(2, late.ns.Crafting:Mats(2862).n)
+        assert.is_nil(late.ns.Crafting:Mats(12345))
+        -- With the crafter gone, the copy that heard the answer passes it on.
+        c:Logout()
+        local third = helpers.client({ name = "Third" }, world)
+        world:Advance(120)
+        third.ns.Crafting:AskMats({ { id = 3470 } })
+        world:Advance(20)
+        assert.are.same({ 2840, 2, 2880, 3 }, third.ns.Crafting:Mats(3470))
+    end)
+
+    it("takes only sound materials from others, and never over the player's own", function()
+        local c = open()
+        local Crafting = c.ns.Crafting
+        assert.is_nil(Crafting._cleanMats({ "x", 2 }))
+        assert.is_nil(Crafting._cleanMats({ 5, 0 }))
+        assert.are.same({ 5, 2 }, Crafting._cleanMats({ 5, 2, 6 }))
+        assert.are.same({ 5, 2, n = 2, x = 4 }, Crafting._cleanMats({ 5, 2, n = 2, x = 4, junk = "y" }))
+        c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [3470] = { 1, 1 }, [50] = { 7, 8 }, bad = { 1, 1 } } }),
+            "GUILD", "Other-Realm")
+        assert.are.equal(2840, Crafting:Mats(3470)[1])
+        assert.are.same({ 7, 8 }, Crafting:Mats(50))
+        assert.is_nil(Crafting:Mats("bad"))
+    end)
+
+    it("opens a recipe's details and a request filled in with it", function()
+        local c, world = helpers.client({ skipUI = false, allowMissing = true,
+            globals = { C_TradeSkillUI = tradeSkill("Blacksmithing", RECIPES) } })
+        world:Advance(c.ns.Self.LOGIN_DELAY_MAX + 1)
+        c:Fire("TRADE_SKILL_SHOW")
+        world:Advance(10)
+        c.ns.UI:ShowPage("crafting")
+        world:Advance(1)
+        local row
+        for _, f in ipairs(c.frames) do
+            if f.entry and f.request and f.entry.id == 3470 then row = f end
+        end
+        local function shownCounts()
+            local out = {}
+            for _, f in ipairs(c.frames) do
+                if f.entry and f.count and f:IsVisible() then out[#out + 1] = f.entry.id .. "x" .. f.count:GetText() end
+            end
+            table.sort(out)
+            return table.concat(out, " ")
+        end
+        assert.are.equal("", shownCounts())
+        row:RunScript("OnClick")
+        assert.are.equal("2840x2 2880x3", shownCounts())
+        row:RunScript("OnClick")
+        world:Advance(2)
+        assert.are.equal("", shownCounts())
+        row.request:RunScript("OnClick")
+        assert.are.equal("2840x2 2880x3", shownCounts())
+        local post
+        for _, f in ipairs(c.frames) do
+            if f:GetText() == "Post" and f:IsVisible() and f.scripts.OnClick then post = f end
+        end
+        post:RunScript("OnClick")
+        local crafts = c.ns.Ledger:Crafts()
+        assert.are.equal(3470, crafts[1].item)
+        assert.are.equal("req", crafts[1].mats)
+        c.ns.UI._craftRequest(nil)
+        world:Advance(1)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("shows crafters in class colour and each thing's slot or type, and finds by it", function()
+        local recipes = { { 1, true, 101 }, { 2, true, 102 }, { 3, true, 103 }, { 4, true, 104 }, { 5, true, nil } }
+        local items = {
+            [101] = { "Runecloth Robe", "Armor", "Cloth", "INVTYPE_ROBE", 4, 1 },
+            [102] = { "Healing Potion", "Consumable", "Potion", "", 0, 1 },
+            [103] = { "Arcanite Bar", "Trade Goods", "Metal", "INVTYPE_NON_EQUIP_IGNORE", 7, 7 },
+            [104] = { "Rough Dynamite", "Trade Goods", "Explosives", "", 7, 2 },
+        }
+        local c, world = helpers.client({ skipUI = false, allowMissing = true, globals = {
+            C_TradeSkillUI = tradeSkill("Tailoring", recipes), INVTYPE_ROBE = "Chest", INVTYPE_WRIST = "Wrist",
+            C_Spell = { GetSpellInfo = function() return { name = "Enchant Bracer - Minor Health" } end },
+            C_Item = {
+                GetItemInfo = function(id)
+                    local i = items[id]
+                    if i then return i[1], nil, 1, id - 40, 1, i[2], i[3], 1, i[4], 1, 1, i[5], i[6] end
+                end,
+                GetItemInfoInstant = function(id)
+                    local i = items[id]
+                    if i then return id, i[2], i[3], i[4], 1, i[5], i[6] end
+                end,
+            } } })
+        world:Advance(c.ns.Self.LOGIN_DELAY_MAX + 1)
+        c:Fire("TRADE_SKILL_SHOW")
+        world:Advance(10)
+        c.ns.UI:ShowPage("crafting")
+        world:Advance(1)
+        local search
+        local function listed()
+            local out = {}
+            for _, f in ipairs(c.frames) do
+                if f.entry and f.request and f:IsVisible() then out[f.entry.id] = f.cells end
+            end
+            return out
+        end
+        local cells = listed()
+        assert.are.equal("Chest", cells[101].slot:GetText())
+        assert.are.equal("Consumable", cells[102].slot:GetText())
+        assert.are.equal("Material", cells[103].slot:GetText())
+        assert.are.equal("Explosive", cells[104].slot:GetText())
+        assert.are.equal("Wrist", cells[-5].slot:GetText())
+        -- The rows by place, top first.
+        local function order()
+            local out = {}
+            for _, f in ipairs(c.frames) do
+                if f.entry and f.request and f:IsVisible() then out[#out + 1] = f.entry.id end
+            end
+            return out
+        end
+        local function click(column)
+            for _, f in ipairs(c.frames) do
+                if f.key == column and f.arrow and f.order and f:IsVisible() then
+                    f:RunScript("OnClick")
+                    return f
+                end
+            end
+        end
+        assert.are.same({ 103, -5, 102, 104, 101 }, order())
+        local header = click("slot")
+        assert.are.same({ 101, 102, 104, 103, -5 }, order())
+        assert.is_true(header.arrow:IsShown())
+        click("slot")
+        assert.are.same({ -5, 103, 104, 102, 101 }, order())
+        click("prof")
+        assert.are.same({ -5, 103, 104, 102, 101 }, order())
+        click("slot")
+        assert.is_false(header.arrow:IsShown())
+        click("prof")
+        click("prof")
+        click("item")
+        click("item")
+        assert.are.same({ 101, 104, 102, -5, 103 }, order())
+        -- Only gear shows an item level, and rows without one stay last both ways.
+        cells = listed()
+        assert.are.equal("61", tostring(cells[101].ilvl:GetText()))
+        assert.are.equal("", cells[102].ilvl:GetText())
+        assert.are.equal("", cells[-5].ilvl:GetText())
+        click("item")
+        click("ilvl")
+        assert.are.same({ 101, 103, -5, 102, 104 }, order())
+        click("ilvl")
+        assert.are.same({ 101, 103, -5, 102, 104 }, order())
+        cells = listed()
+        local key = c.ns:PlayerKey()
+        local r, g, b = c.ns.UI.ClassColor(key)
+        assert.is_false(r == 1 and g == 1 and b == 1)
+        local member = c.ns.Roster:Get(key)
+        if not member.online then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
+        assert.are.equal(string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, member.name),
+            cells[101].crafters:GetText())
+        for _, f in ipairs(c.frames) do
+            if f.ghostTarget and f:IsVisible() then search = f end
+        end
+        assert.is_truthy(search)
+        search:SetText("cloth chest")
+        search:RunScript("OnTextChanged")
+        world:Advance(2)
+        cells = listed()
+        assert.is_truthy(cells[101])
+        assert.is_nil(cells[102])
+        assert.are.same({}, c.errors)
+    end)
+
+    it("waits until the window's list is ready", function()
+        local c = open({ ready = false })
+        assert.is_nil(c.ns.char.recipes)
+        assert.are.equal("not ready", c.ns.db.craftCheck.why)
+    end)
+end)

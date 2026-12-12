@@ -17,8 +17,36 @@ ns.protocol = 1
 local C_Item = _G.C_Item or {}
 ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
 ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
+
 ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
 ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
+ns.GetItemInfoInstant = C_Item.GetItemInfoInstant
+
+-- TipOwner opens GameTooltip the way the game's own bags do: from the hovered thing's top corner, growing left on
+-- the right half of the screen and right on the left half, so it grows toward the room. A wide row has its corner
+-- far from the mouse, so there the tooltip's corner sits above the mouse instead. It keeps the game's own
+-- ANCHOR_LEFT and ANCHOR_RIGHT, which the game reads to put the Equipped tooltips on the far side of this one.
+-- Every GHOST tooltip opens through here (rule 78, guardrails tooltips). Parker, 2026-12-12.
+local TIP_WIDE, TIP_GAP_LEFT, TIP_GAP_RIGHT = 100, 4, 16
+function ns.TipOwner(owner)
+    local left, right, screen = owner:GetLeft(), owner:GetRight(), UIParent:GetRight()
+    if not (left and right and screen and GetCursorPosition) then
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        return
+    end
+    -- All in the tooltip's own units, since the window and the tooltip can be scaled apart.
+    local tip = GameTooltip:GetEffectiveScale()
+    local scale = owner:GetEffectiveScale() / tip
+    left, right = left * scale, right * scale
+    local middle = screen * UIParent:GetEffectiveScale() / tip / 2
+    local wide = right - left > TIP_WIDE
+    local at = wide and GetCursorPosition() / tip or (left + right) / 2
+    if at >= middle then
+        GameTooltip:SetOwner(owner, "ANCHOR_LEFT", wide and at - TIP_GAP_LEFT - left or 0, 0)
+    else
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT", wide and at + TIP_GAP_RIGHT - right or 0, 0)
+    end
+end
 
 -- The same for chat, party and guild calls a newer client keeps only under C_ChatInfo, C_PartyInfo, C_GuildInfo
 -- or ChatFrameUtil. Each is nil only when the client has neither, and every caller checks for that.
