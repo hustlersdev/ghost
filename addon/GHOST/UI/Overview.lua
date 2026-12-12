@@ -844,7 +844,7 @@ local function build(container)
     ns.RegisterCallback(page, "LFG_UPDATED", function() refresh() end)
 
     page:HookScript("OnShow", refresh)
-    page:SetScript("OnSizeChanged", function() refresh() end)
+    page:SetScript("OnSizeChanged", UI.Settled(function() refresh() end))
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "ROSTER_UPDATED", refresh)
     ns.RegisterCallback(page, "LOOT_UPDATED", refresh)

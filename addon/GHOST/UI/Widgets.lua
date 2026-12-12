@@ -368,17 +368,35 @@ function UI.FindMember(text)
     return nil
 end
 
+-- Settled wraps a refresh so that a burst of calls, such as one for every frame of a window being dragged to a new
+-- size, runs it once a moment later instead of each time.
+function UI.Settled(fn, wait)
+    local pending = false
+    return function()
+        if pending then return end
+        pending = true
+        C_Timer.After(wait or 0.1, function()
+            pending = false
+            fn()
+        end)
+    end
+end
+
+local function nameClass(key)
+    if key and ns.Roster and ns.Roster.NameClass then return ns.Roster:NameClass(key) end
+end
+
 function UI.MemberName(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    return (m and m.name) or (key and key:gsub("%-.*$", "")) or "?"
+    local name = nameClass(key)
+    return name or (key and key:gsub("%-.*$", "")) or "?"
 end
 
 -- ColoredName is a member's name in their class colour, or plain when GHOST does not know the class, as for
 -- someone who left before their copy was ever seen.
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    local _, class = nameClass(key)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
@@ -426,8 +444,8 @@ function UI.LogTime(at)
 end
 
 function UI.ClassColor(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    local _, class = nameClass(key)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
 end
@@ -436,8 +454,8 @@ end
 -- someone who left before their copy was ever seen.
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
-    local m = key and ns.Roster and ns.Roster:Get(key)
-    local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+    local _, class = nameClass(key)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end

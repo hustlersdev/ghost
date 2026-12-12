@@ -747,7 +747,7 @@ local function build(container)
     board:SetScript("OnMouseDown", onBoardDown)
     board:SetScript("OnMouseUp", onBoardUp)
     board:SetScript("OnUpdate", onBoardUpdate)
-    board:SetScript("OnSizeChanged", function() refresh() end)
+    board:SetScript("OnSizeChanged", UI.Settled(function() refresh() end))
     boardCanvas = canvas(board)
 
     planSide = CreateFrame("Frame", nil, page)

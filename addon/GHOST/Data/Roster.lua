@@ -456,6 +456,16 @@ function Roster:Events(since)
     return list
 end
 
+-- NameClass gives a member's name and class straight from the saved lists, for the many places that only colour
+-- or name a member: sort comparisons and rows call it thousands of times, and a full record each time is waste.
+function Roster:NameClass(key)
+    local guild = key and store()
+    if not guild then return nil end
+    local member, report = guild.members[key], guild.reports and guild.reports[key]
+    if not member and not report then return nil end
+    return (member and member.name) or key:match("^([^%-]+)"), (member and member.class) or (report and report.class)
+end
+
 function Roster:Get(key)
     checkGuild()
     local guild = store()

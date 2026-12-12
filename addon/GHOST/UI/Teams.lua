@@ -1973,7 +1973,7 @@ local function build(container)
     UI.Shade(membersWell, "well")
 
     page:HookScript("OnShow", refresh)
-    detail:SetScript("OnSizeChanged", function() refresh() end)
+    detail:SetScript("OnSizeChanged", UI.Settled(function() refresh() end))
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "LOOK_CHANGED", refresh)
     ns.RegisterCallback(page, "LAYOUT_RESET", refresh)
