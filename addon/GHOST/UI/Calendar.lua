@@ -23,9 +23,9 @@ local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent 
 
 UI.ANSWER_TEXT, UI.ANSWER_COLOR = ANSWER_TEXT, ANSWER_COLOR
 
--- The game's dates read in their own colours, so they never pass for the guild's events.
+-- The game's dates read in their own colours, so they never pass for the guild's events. These are the
+-- dots; text takes the same colours from UI.TEXT.
 local GAME_COLOR = { faire = { 0.78, 0.55, 1 }, reset = { 0.45, 0.75, 1 } }
-local GAME_HEX = { faire = "|cffc78cff", reset = "|cff73bfff" }
 
 local MARK_TEXT = { present = "Present", late = "Late", bench = "Bench", absent = "Absent" }
 local MARK_DOT = { present = "going", late = "late", bench = "bench", absent = "absent" }
@@ -1236,7 +1236,7 @@ local function buildCell(i)
     -- A day the Darkmoon Faire is in town carries its name at the top right.
     cell.fair = UI:Text(cell, "GameFontHighlightSmall")
     cell.fair:SetPoint("TOPRIGHT", -4, -3)
-    cell.fair:SetTextColor(GAME_COLOR.faire[1], GAME_COLOR.faire[2], GAME_COLOR.faire[3])
+    UI.Tint(cell.fair, "faire")
     -- Known absences sit in a dark band along the foot of the day.
     cell.awayBand = cell:CreateTexture(nil, "ARTWORK")
     cell.awayBand:SetPoint("BOTTOMLEFT", 2, 2)
@@ -1310,7 +1310,7 @@ local function fillGrid()
             local line = cellLine(cell, j)
             line.ev = ev
             local team = ev.team and teamName(ev.team)
-            line.text:SetText(cellClock(ev.at) .. " " .. (GAME_HEX[ev.game] or "|cffffd100") .. shortName(ev) .. "|r" ..
+            line.text:SetText(cellClock(ev.at) .. " " .. UI.Hex(ev.game or "gold") .. shortName(ev) .. "|r" ..
                 (team and (" |cffa0a0a0" .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or 1)
             if ev.game then setDot(line.dot, nil, GAME_COLOR[ev.game]) else setDot(line.dot, (Ledger:AnswerFor(ev))) end

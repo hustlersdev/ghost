@@ -13,7 +13,8 @@ UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "A
 -- muted for offline and disabled, gold for the accent and warn for late or attention. Pages take colours from here,
 -- from UI.Palette, UI.Paint and UI.Accent for surfaces and headings, from UI.Good, UI.Bad and UI.Mid for yes and
 -- no, and from the game's class and item quality colours, never from numbers of their own.
-UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050" }
+UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050",
+    faire = "c78cff", reset = "73bfff" }
 
 -- Hex gives a named colour as a chat colour code, and Tint colours a font string with it.
 function UI.Hex(name) return "|cff" .. (UI.TEXT[name] or UI.TEXT.body) end
