@@ -38,7 +38,7 @@ function UI:PickMembers(o)
     rule:SetPoint("BOTTOMLEFT")
     rule:SetPoint("BOTTOMRIGHT")
     rule:SetHeight(1)
-    rule:SetColorTexture(1, 1, 1, 0.12)
+    UI.Shade(rule, "rule")
 
     local scroll = UI:Scroll(dlg.body, WIDTH - 54)
     scroll:SetPoint("TOPLEFT", 0, -48)
@@ -73,14 +73,14 @@ function UI:PickMembers(o)
         if i % 2 == 0 then
             r.stripe = r:CreateTexture(nil, "BACKGROUND")
             r.stripe:SetAllPoints()
-            r.stripe:SetColorTexture(1, 1, 1, 0.03)
+            UI.Shade(r.stripe, "stripe")
         end
         r.sel = r:CreateTexture(nil, "BORDER")
         r.sel:SetAllPoints()
-        r.sel:SetColorTexture(1, 0.82, 0, 0.14)
+        UI.Shade(r.sel, "selected")
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
+        UI.Shade(hl, "hover")
         if UI.RowFill then
             for _, t in ipairs({ r.sel, hl, r.stripe }) do UI.RowFill(t) end
         end
