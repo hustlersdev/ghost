@@ -181,7 +181,7 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
-    it("counts a team's Active members only, with Standby and Bench under subheaders", function()
+    it("counts a team's Active, Standby and Bench members, with Standby and Bench under subheaders", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
@@ -197,7 +197,7 @@ describe("UI", function()
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsVisible() then seen[text] = true end
         end
-        assert.is_true(seen["2/10"])
+        assert.is_true(seen["2/10 Active, 1 Standby, 1 Bench"])
         assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
         -- The team logs button is a greyed-out place holder for now.
@@ -438,8 +438,8 @@ describe("UI", function()
     end)
 
     -- Add members ticks several members in the shared picker, keeps the ticks through a search, and adds them all
-    -- with one click: the team's open Active places fill first and the rest join as Reserve.
-    it("adds several ticked members at once, filling Active places before Reserve", function()
+    -- with one click: the team's open Active places fill first and the rest join as Standby.
+    it("adds several ticked members at once, filling Active places before Standby", function()
         local world = helpers.world()
         for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay" }) do
             world:AddMember(helpers.GUILD, { name = n .. "-Realm", class = "MAGE" })
@@ -469,6 +469,29 @@ describe("UI", function()
                 if f.frameType == "Button" and f.name and f.name:GetText() == name and f:IsShown() then return f end
             end
         end
+        -- A header click sorts the list by that column, a second turns it round and a third goes back to names.
+        local function order()
+            local out = {}
+            for i = mark + 1, #gm.frames do
+                local f = gm.frames[i]
+                if f.frameType == "Button" and f.name and f:IsShown() then
+                    local _, _, _, _, y = f:GetPoint(1)
+                    out[#out + 1] = { y = y or 0, n = f.name:GetText() }
+                end
+            end
+            table.sort(out, function(p, q) return p.y > q.y end)
+            local names = {}
+            for i, r in ipairs(out) do names[i] = r.n end
+            return table.concat(names, ",")
+        end
+        local byName = order()
+        local nameHead = find("Name", mark + 1).parent
+        nameHead.scripts.OnClick(nameHead, "LeftButton")
+        assert.are.equal(byName, order())
+        nameHead.scripts.OnClick(nameHead, "LeftButton")
+        assert.are_not.equal(byName, order())
+        nameHead.scripts.OnClick(nameHead, "LeftButton")
+        assert.are.equal(byName, order())
         local search
         for i = mark + 1, #gm.frames do
             if gm.frames[i].frameType == "EditBox" then search = gm.frames[i] break end
@@ -487,6 +510,9 @@ describe("UI", function()
         assert.are.equal("active", team.members["Ann-Realm"])
         assert.are.equal("reserve", team.members["Dan-Realm"])
         assert.is_nil(team.members["Cat-Realm"])
+        -- The Members bar counts each standing.
+        world:Advance(1)
+        assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
 
         -- Team officers come from the same picker, offered only from the team's own members.
         world:Advance(1)

@@ -374,6 +374,64 @@ function Crafting:CanCraft(key, id)
     return false
 end
 
+------------------------------------------------------------------------------------------------------------
+-- Telling crafters about a request
+------------------------------------------------------------------------------------------------------------
+
+-- A new request is whispered once, from the requester's own copy as they post it, so an edit or a sync never sends it
+-- again. It goes to the crafter the requester picked, or else to every online crafter who knows the recipe, and never
+-- to anyone offline or to the requester. A recipe with many crafters stops at WHISPER_MAX, online ones by name.
+Crafting.WHISPER_MAX = 8
+Crafting.WHISPER_MATS = { req = "mats from requester", crafter = "crafter's mats", talk = "mats to discuss" }
+
+-- RequestLink is a recipe's thing as a chat link where the game gives one, or its name in brackets.
+function Crafting._requestLink(id, name)
+    local link
+    if id > 0 then
+        link = select(2, ns.GetItemInfo(id))
+    elseif C_Spell and C_Spell.GetSpellLink then
+        link = C_Spell.GetSpellLink(-id)
+    end
+    if type(link) == "string" and link ~= "" and not isSecret(link) then return link end
+    return "[" .. (name or (id > 0 and ("Item " .. id) or ("Spell " .. -id))) .. "]"
+end
+
+function Crafting._requestText(link, mats, note)
+    local text = "[GHOST] Craft request: " .. link .. ", " .. (Crafting.WHISPER_MATS[mats] or "mats to discuss")
+    if note and note ~= "" then text = text .. ". Note: " .. note end
+    return text
+end
+
+-- WhisperRequest tells the crafters about a request just posted and gives the keys it whispered.
+function Crafting:WhisperRequest(id, name, mats, note, crafter)
+    local me = ns:PlayerKey()
+    local _, byId = self:Index()
+    local entry = byId[id]
+    local targets = {}
+    local function add(key)
+        local m = ns.Roster and ns.Roster:Get(key)
+        if key ~= me and m and m.online and not m.left and #targets < Crafting.WHISPER_MAX then
+            targets[#targets + 1] = key
+        end
+    end
+    if crafter then
+        if self:CanCraft(crafter, id) then add(crafter) end
+    elseif entry then
+        local keys = {}
+        for _, k in ipairs(entry.crafters) do keys[#keys + 1] = k end
+        table.sort(keys)
+        for _, k in ipairs(keys) do add(k) end
+    end
+    if #targets == 0 then return targets end
+    local text = Crafting._requestText(Crafting._requestLink(id, name), mats, note)
+    -- The name goes out as the drawer's Whisper button sends it, the roster's name for the member.
+    for _, key in ipairs(targets) do
+        local m = ns.Roster:Get(key)
+        ns.Comm:Say(text, "WHISPER", (m and m.name) or (key:gsub("%-.*$", "")))
+    end
+    return targets
+end
+
 -- The retail window fills after it opens and fills again as it changes, so every change waits a moment and
 -- the scans that pile up in that moment run once.
 Crafting.SCAN_DELAY = 1

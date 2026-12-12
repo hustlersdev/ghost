@@ -298,6 +298,46 @@ describe("Crafting on Forever", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("whispers a new request to the picked crafter, or to every online crafter who knows it", function()
+        local smith = open()
+        local world = smith.world
+        local other = helpers.client({ name = "Anvil",
+            globals = { C_TradeSkillUI = tradeSkill("Blacksmithing", RECIPES) } }, world)
+        world:Advance(other.ns.Self.LOGIN_DELAY_MAX + 1)
+        other:Fire("TRADE_SKILL_SHOW")
+        world:Advance(other.ns.Crafting.SCAN_DELAY + 5)
+        local asker = helpers.client({ name = "Asker" }, world)
+        world:Advance(120)
+        local function whispers()
+            local out = {}
+            for _, line in ipairs(asker.chat) do
+                if line.chatType == "WHISPER" then out[#out + 1] = line.target .. ": " .. line.text end
+            end
+            asker.chat = {}
+            return out
+        end
+        local Crafting = asker.ns.Crafting
+        assert.are.same({ "Anvil-Realm", "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "req", "Two please"))
+        assert.are.same({ "Anvil: [GHOST] Craft request: [Thing], mats from requester. Note: Two please",
+            "Tester: [GHOST] Craft request: [Thing], mats from requester. Note: Two please" }, whispers())
+        assert.are.same({ "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "crafter", "", "Tester-Realm"))
+        assert.are.same({ "Tester: [GHOST] Craft request: [Thing], crafter's mats" }, whispers())
+        -- Nobody offline, nobody who cannot make it, and never the requester.
+        other:Logout()
+        world:Advance(120)
+        assert.are.same({}, Crafting:WhisperRequest(3470, "Thing", "req", nil, "Anvil-Realm"))
+        assert.are.same({}, Crafting:WhisperRequest(3470, "Thing", "req", nil, "Asker-Realm"))
+        assert.are.same({}, smith.ns.Crafting:WhisperRequest(3470, "Thing", "req", nil))
+        assert.are.same({ "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "talk", nil))
+        whispers()
+        -- Posting through the ledger whispers nothing more on its own, so a sync never repeats it.
+        asker.ns.Ledger:Add("craft.add", { id = asker.ns.Ledger:NewId("c"), item = 3470, mats = "req" })
+        world:Advance(30)
+        for _, c in ipairs({ smith, other, asker }) do
+            for _, line in ipairs(c.chat) do assert.are_not.equal("WHISPER", line.chatType) end
+        end
+    end)
+
     it("waits until the window's list is ready", function()
         local c = open({ ready = false })
         assert.is_nil(c.ns.char.recipes)
