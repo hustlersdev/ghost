@@ -542,7 +542,7 @@ function Pad:OnLogin()
                 parts[#parts + 1] = id .. ":" .. n.at
             end
         end
-        ns.Comm:Send("NOTE_HAVE", { h = table.concat(parts, ","), p = table.concat(plans, ","), full = full },
-            "GUILD", nil, "BULK")
+        local have = { h = table.concat(parts, ","), p = table.concat(plans, ","), full = full }
+        ns.Comm:Send("NOTE_HAVE", have, "GUILD", nil, "BULK")
     end)
 end
