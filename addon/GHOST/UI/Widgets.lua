@@ -253,10 +253,19 @@ function UI:ApplyDialogLook()
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
+-- Buttons that only close or step back are quiet flat buttons; red stays for the action (STYLE.md B1).
+local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
+function UI.IsQuietLabel(text)
+    if type(text) ~= "string" then return false end
+    return QUIET[text] or text:find("^Keep ") ~= nil
+end
+
 -- DialogButton puts a button on the dialog's bottom row. The row is centred, the first button added on the right,
--- so Cancel sits beside the action whichever order a caller adds them in.
-function UI:DialogButton(dlg, text, onClick)
-    local b = self:Button(dlg.body, text, 90, onClick)
+-- so Cancel sits beside the action whichever order a caller adds them in. quiet forces a flat button; without it
+-- the label decides.
+function UI:DialogButton(dlg, text, onClick, quiet)
+    if quiet == nil then quiet = UI.IsQuietLabel(text) end
+    local b = quiet and self:FlatButton(dlg.body, text, 90, onClick) or self:Button(dlg.body, text, 90, onClick)
     dlg.buttons[#dlg.buttons + 1] = b
     local gap, total = 6, 0
     for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
@@ -282,8 +291,12 @@ function UI:FitDialog(dlg, form, extra)
     dlg:SetSize(width, 34 + form:GetHeight() + 52 + (extra or 0))
 end
 
--- Confirm asks before an action that cannot be taken back: a line saying what happens, the action's button and
--- Cancel.
+-- FitDialogHeight sizes a dialog that is not one form to what its body holds: bodyHeight of content, the title
+-- above and the button row below, with no empty space left under the content (STYLE.md L8).
+function UI:FitDialogHeight(dlg, bodyHeight, extra)
+    dlg:SetHeight(34 + math.ceil(bodyHeight) + 52 + (extra or 0))
+end
+
 -- Confirm asks a plain question, with what happens after it, and two buttons that say what each does: the action
 -- and keep, "Keep" unless the caller names it. The dialog is as tall as its text.
 function UI:Confirm(title, text, action, onYes, keep)
@@ -293,7 +306,7 @@ function UI:Confirm(title, text, action, onYes, keep)
     line:SetWidth(300)
     line:SetJustifyH("CENTER")
     line:SetSpacing(3)
-    self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end)
+    self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end, true)
     self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
