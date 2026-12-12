@@ -61,3 +61,71 @@ describe("Roll", function()
         assert.are.equal(2, #Roll.session.ignored)
     end)
 end)
+
+describe("Roll in a raid", function()
+    local LINK = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r"
+    local world, lea, pug, members
+
+    local function stub(c)
+        c.ns.Roll.Group = function() return members end
+        c.ns.Roll.MayRun = function(_, key) return members[key] and members[key].lead or false end
+    end
+
+    before_each(function()
+        world = helpers.world()
+        lea = helpers.client({ name = "Lea", group = 1 }, world)
+        pug = helpers.client({ name = "Pug", group = 1, guild = false }, world)
+        members = { ["Lea-Realm"] = { lead = true }, ["Pug-Realm"] = {}, ["Ann-Realm"] = {} }
+        stub(lea)
+        stub(pug)
+        world:Advance(40)
+    end)
+
+    it("gives a raider who reloads the open roll with the rolls so far", function()
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        world:Advance(2)
+        for _, c in ipairs({ lea, pug }) do c:Fire("CHAT_MSG_SYSTEM", "Ann rolls 94 (1-100)") end
+        assert.are.equal(1, #pug.ns.Roll:Ranked())
+        pug:Reload()
+        stub(pug)
+        assert.is_nil(pug.ns.Roll.session)
+        world:Advance(10)
+        local s = pug.ns.Roll.session
+        assert.is_not_nil(s)
+        assert.are.equal(lea.ns.Roll.session.id, s.id)
+        local ranked = pug.ns.Roll:Ranked()
+        assert.are.equal(1, #ranked)
+        assert.are.equal("Ann-Realm", ranked[1].key)
+        assert.are.equal(94, ranked[1].roll)
+        assert.is_true(pug.ns.Roll:TimeLeft() <= lea.ns.Roll:TimeLeft() + 1)
+    end)
+
+    it("ends every copy on the list the loot master awarded from", function()
+        lea.ns.Roll:Start(LINK)
+        world:Advance(2)
+        -- Pug's copy misses Ann's roll.
+        lea:Fire("CHAT_MSG_SYSTEM", "Ann rolls 94 (1-100)")
+        assert.are.equal(0, #pug.ns.Roll:Ranked())
+        assert.is_true(lea.ns.Roll:Award("Ann-Realm"))
+        world:Advance(3)
+        assert.are.equal("Ann-Realm", pug.ns.Roll.session.award.to)
+        assert.are.equal(1, #pug.ns.Roll:Ranked())
+    end)
+
+    it("counts no roll from a bystander outside the group", function()
+        lea.ns.Roll:Start(LINK)
+        world:Advance(2)
+        lea:Fire("CHAT_MSG_SYSTEM", "Zed rolls 100 (1-100)")
+        assert.are.equal(0, #lea.ns.Roll:Ranked())
+    end)
+
+    it("is not held up by a roll whose loot master has left", function()
+        lea.ns.Roll:Start(LINK)
+        world:Advance(2)
+        assert.is_true(pug.ns.Roll:Busy())
+        members["Lea-Realm"] = nil
+        members["Pug-Realm"].lead = true
+        assert.is_false(pug.ns.Roll:Busy())
+        assert.is_true(lea.ns.Roll:Busy())
+    end)
+end)

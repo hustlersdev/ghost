@@ -266,15 +266,17 @@ Comm.PUBLIC = { LFG = true, LFG_ASK = true, RECRUIT_PUB = true }
 -- guild channel or in a whisper to a current guild member only, and is refused anywhere else on the way out and
 -- dropped on the way in. tools/guardrails.py checks every send against this list.
 Comm.GROUP = {
-    ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true,
+    ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true, ROLL_ASK = true,
     DR_STATE = true, DR_ACT = true, DR_WATCH = true,
-    SR_STATE = true, SR_PICK = true, SR_END = true,
+    SR_STATE = true, SR_PICK = true, SR_END = true, SR_ASK = true,
     SWAP_REQ = true,
 }
 
 -- A guild member is one heard on the guild channel this session, which only guildmates can use, or one in the
 -- saved roster who has not left. Before the first roster scan nobody is known, and a whisper is then allowed.
 Comm.heardInGuild = {}
+-- Players heard on a party or raid channel this session, which shows they run GHOST.
+Comm.heardInGroup = {}
 function Comm:IsGuildMember(key)
     if key and Comm.heardInGuild[key] then return true end
     local g = ns.GuildData and ns:GuildData()
@@ -349,6 +351,7 @@ function Comm:Receive(text, channel, sender)
 
     -- The Looking for guild channel is open to anyone on the realm, so only its listing messages are read there,
     -- and from a group or a whisper only what a player outside the guild may send.
+    if channel == "RAID" or channel == "PARTY" then Comm.heardInGroup[sender] = true end
     if channel == "GUILD" then
         Comm.heardInGuild[sender] = true
         -- The footer shows when the guild was last heard from or written to.

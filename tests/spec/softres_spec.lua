@@ -95,6 +95,88 @@ describe("SoftRes", function()
             assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(17076))
         end)
 
+        local function stub(c)
+            c.ns.Roll.Group = function() return members end
+            c.ns.Roll.MayRun = function(_, key) return members[key] and members[key].lead or false end
+        end
+
+        it("keeps every pick through the host's reload and gives a reloading raider the list back", function()
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            pug.ns.SoftRes:Pick({ 17076 })
+            world:Advance(5)
+            lea:Reload()
+            stub(lea)
+            world:Advance(10)
+            assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(17076))
+            assert.are.equal("Lea-Realm", lea.ns.SoftRes.session.host)
+            pug:Reload()
+            stub(pug)
+            assert.is_nil(pug.ns.SoftRes.session)
+            world:Advance(15)
+            assert.are.same({ "Pug-Realm" }, pug.ns.SoftRes:Reservers(17076))
+            assert.are.same({}, lea.errors)
+            assert.are.same({}, pug.errors)
+        end)
+
+        it("follows the same host after the lead changes, until the new leader takes the list over", function()
+            local ann = helpers.client({ name = "Ann", group = 1 }, world)
+            for _, c in ipairs({ lea, pug, ann }) do stub(c) end
+            world:Advance(40)
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            members["Lea-Realm"].lead, members["Ann-Realm"].lead = nil, true
+            -- The old host still takes picks, and the group still hears its list.
+            assert.is_true(pug.ns.SoftRes:Pick({ 17076 }))
+            world:Advance(5)
+            assert.are.same({ "Pug-Realm" }, ann.ns.SoftRes:Reservers(17076))
+            assert.is_false(pug.ns.SoftRes:Take())
+            assert.is_true(ann.ns.SoftRes:Take())
+            world:Advance(5)
+            assert.are.equal("Ann-Realm", lea.ns.SoftRes.session.host)
+            assert.are.equal("Ann-Realm", pug.ns.SoftRes.session.host)
+            assert.are.same({ "Pug-Realm" }, lea.ns.SoftRes:Reservers(17076))
+            assert.is_true(ann.ns.SoftRes:Lock(true))
+            world:Advance(5)
+            assert.is_true(pug.ns.SoftRes.session.locked)
+            assert.is_nil(lea.saved and lea.ns.char.softres)
+        end)
+
+        it("tells a player whose pick the host never confirmed", function()
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            lea:Logout()
+            assert.is_true(pug.ns.SoftRes:Pick({ 17076 }))
+            assert.is_true(pug.ns.SoftRes:Pending())
+            world:Advance(20)
+            assert.is_false(pug.ns.SoftRes:Pending())
+            local told = false
+            for _, line in ipairs(pug.printed) do
+                if line:find("Soft reserve not confirmed by Lea", 1, true) then told = true end
+            end
+            assert.is_true(told)
+        end)
+
+        it("sends the list again only when the group's members change", function()
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            local function states()
+                local n = 0
+                for _, m in ipairs(helpers.decodeSent(lea)) do
+                    if m.t == "SR_STATE" then n = n + 1 end
+                end
+                return n
+            end
+            local before = states()
+            lea:Fire("GROUP_ROSTER_UPDATE")
+            world:Advance(5)
+            assert.are.equal(before, states())
+            members["Bob-Realm"] = {}
+            lea:Fire("GROUP_ROSTER_UPDATE")
+            world:Advance(5)
+            assert.are.equal(before + 1, states())
+        end)
+
         it("sends nothing of the guild's on the raid channel", function()
             lea.ns.SoftRes:Open(1)
             world:Advance(5)
