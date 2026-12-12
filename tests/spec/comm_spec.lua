@@ -365,6 +365,30 @@ describe("Comm", function()
             assert.are.equal(6, sent[1].d.n)
         end)
 
+        it("tells a message pushed out of a full queue that it was not sent", function()
+            local c = helpers.client()
+            c:StartEncounter()
+            local told
+            c.ns.Comm:Send("PING", { n = 0 }, "GUILD", nil, "BULK", function(ok) told = ok end)
+            for i = 1, c.ns.Comm.MAX_QUEUE do c.ns.Comm:Send("PING", { n = i }, "GUILD") end
+            assert.is_false(told)
+            c:EndEncounter()
+        end)
+
+        it("refuses a long message from a group or the public channel before unpacking it", function()
+            local c = helpers.client()
+            local seen = 0
+            c.ns.Comm:Register("ROLL_START", function() seen = seen + 1 end)
+            local parts = {}
+            for i = 1, 4000 do parts[i] = tostring(i * 7919) end
+            local long = helpers.envelope(c, "ROLL_START", { junk = table.concat(parts, ",") })
+            assert.is_true(#long > c.ns.Comm.MAX_GROUP_TEXT)
+            c.ns.Comm:Receive(long, "RAID", "Stranger-Realm")
+            assert.are.equal(0, seen)
+            c.ns.Comm:Receive(helpers.envelope(c, "ROLL_START", { id = "r" }), "RAID", "Stranger-Realm")
+            assert.are.equal(1, seen)
+        end)
+
         it("clears a stale encounter when combat ends without ENCOUNTER_END", function()
             local c, world = commClient()
             c:Fire("ENCOUNTER_START", 1, "Boss", 9, 40)

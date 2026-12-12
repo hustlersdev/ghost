@@ -31,6 +31,10 @@ Ledger.MAX_BATCH = 6
 Ledger.MAX_SUMMARY = 400
 Ledger.ANSWER_DELAY_MIN = 2
 Ledger.ANSWER_DELAY_MAX = 10
+Ledger.ANSWER_STEP = 0.5
+Ledger.YIELD_MIN = 4
+Ledger.VOUCH_DELAY_MIN = 3
+Ledger.RESEND_WAIT = 20
 Ledger.SUMMARY_DELAY_MIN = 6
 Ledger.SUMMARY_DELAY_MAX = 18
 Ledger.SUMMARY_TRIES = 20
@@ -365,11 +369,54 @@ local function cleanField(spec, value)
     return kind(value, spec[2], spec[3])
 end
 
+-- A kind this copy does not know comes from a newer release. Its entry is kept as it came, within these limits, and
+-- changes nothing here: it still counts in summaries, so copies on different releases agree on what they hold, and
+-- it is passed on whole to copies that do know it. A later release of this copy reads it again (Ledger._reclean).
+Ledger.UNKNOWN_KEYS = 24
+Ledger.UNKNOWN_TEXT = 1300
+
+local function plain(value, depth)
+    local kind = type(value)
+    if isSecret(value) then return nil end
+    if kind == "boolean" then return value end
+    if kind == "number" then return value == value and value or nil end
+    if kind == "string" then return #value <= Ledger.UNKNOWN_TEXT and value or nil end
+    if kind ~= "table" or depth >= 2 then return nil end
+    local out, n = {}, 0
+    for key, v in pairs(value) do
+        local keyKind = type(key)
+        if (keyKind == "string" and #key <= 64 or keyKind == "number") and not isSecret(key) then
+            local copy = plain(v, depth + 1)
+            if copy ~= nil and n < 64 then
+                out[key] = copy
+                n = n + 1
+            end
+        end
+    end
+    return out
+end
+
+local function cleanUnknown(a, s, t, k, d)
+    if #k > 24 or not k:match("^[%l%.]+$") then return nil end
+    local out, n = {}, 0
+    for key, v in pairs(d) do
+        if type(key) == "string" and #key <= 24 and n < Ledger.UNKNOWN_KEYS then
+            local copy = plain(v, 0)
+            if copy ~= nil then
+                out[key] = copy
+                n = n + 1
+            end
+        end
+    end
+    return { a = a, s = s, t = t, k = k, d = out, x = true }
+end
+
 -- Clean returns a safe copy of an entry, or nil when it is not one.
 function Ledger._clean(entry)
     if type(entry) ~= "table" then return nil end
     local a, s, t, k = entry.a, int(entry.s, 1), int(entry.t, 0), entry.k
-    if not isKey(a) or not s or not t or type(k) ~= "string" or not FIELDS[k] then return nil end
+    if not isKey(a) or not s or not t or type(k) ~= "string" then return nil end
+    if not FIELDS[k] then return cleanUnknown(a, s, t, k, type(entry.d) == "table" and entry.d or {}) end
     local d = type(entry.d) == "table" and entry.d or {}
     local clean = {}
     for field, spec in pairs(FIELDS[k]) do
@@ -378,6 +425,23 @@ function Ledger._clean(entry)
         clean[field] = value
     end
     return { a = a, s = s, t = t, k = k, d = clean }
+end
+
+-- Reclean reads the kept entries of once unknown kinds again, for a copy that has since been updated. It returns
+-- whether any entry changed.
+function Ledger._reclean(entries)
+    local changed = false
+    for id, e in pairs(entries) do
+        if e.x and FIELDS[e.k] then
+            local clean = Ledger._clean(e)
+            if clean then
+                clean.prov = e.prov
+                entries[id] = clean
+                changed = true
+            end
+        end
+    end
+    return changed
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -1478,7 +1542,7 @@ end
 function Ledger._blocked(entries)
     local list = {}
     for _, e in pairs(entries) do
-        if e.prov and not Ledger._relayable(e) then list[#list + 1] = e end
+        if e.prov and not e.x and not Ledger._relayable(e) then list[#list + 1] = e end
     end
     table.sort(list, function(x, y) return Ledger._before(y, x) end)
     local ids = {}
@@ -1645,17 +1709,29 @@ local function sumKey(e)
 end
 Ledger._sumKey = sumKey
 
-function Ledger._summary(entries)
+-- The third number is a check over the entries' numbers and stamps, which does not depend on their order. Two
+-- copies with the same three numbers for an author hold the same entries from them. The fourth is the lowest
+-- number held. upTo, when given, maps each
+-- author to a number, and only entries numbered up to it are counted.
+local function mix(h, e)
+    return (h + (e.s % 65521) * 40503 + (e.t % 65521) * 251 + e.s) % 4294967296
+end
+
+function Ledger._summary(entries, upTo)
     local sum = {}
     for _, e in pairs(entries) do
         local k = sumKey(e)
-        local s = sum[k]
-        if not s then
-            s = { 0, 0 }
-            sum[k] = s
+        if not upTo or (upTo[k] and e.s <= upTo[k]) then
+            local s = sum[k]
+            if not s then
+                s = { 0, 0, 0, e.s }
+                sum[k] = s
+            end
+            if e.s > s[1] then s[1] = e.s end
+            if e.s < s[4] then s[4] = e.s end
+            s[2] = s[2] + 1
+            s[3] = mix(s[3], e)
         end
-        if e.s > s[1] then s[1] = e.s end
-        s[2] = s[2] + 1
     end
     return sum
 end
@@ -1666,7 +1742,7 @@ function Ledger._cleanSummary(sum)
     for a, s in pairs(sum) do
         if count >= Ledger.MAX_SUMMARY then break end
         if isKey(a) and type(s) == "table" and int(s[1], 0) and int(s[2], 0) then
-            clean[a] = { s[1], s[2] }
+            clean[a] = { s[1], s[2], int(s[3], 0), int(s[4], 0) }
             count = count + 1
         end
     end
@@ -1683,20 +1759,64 @@ function Ledger._behind(mine, theirs)
     return false
 end
 
--- Missing lists the ids of entries held here that a summary shows the other copy lacks. When the other copy
--- has a gap for an author, every entry from that author is offered, since the summary cannot say which ones.
+-- Differs lists the authors for whom another copy's summary shows entries this copy lacks that the counts alone do
+-- not show: the check numbers differ and the other copy's entries are not simply the first of this copy's.
+function Ledger._differs(entries, theirs)
+    local mine = Ledger._summary(entries)
+    local upTo = {}
+    for k, s in pairs(theirs) do
+        local own = mine[k]
+        if s[3] and own and not (s[1] == own[1] and s[2] == own[2] and s[3] == own[3]) then upTo[k] = s[1] end
+    end
+    local out = {}
+    if not next(upTo) then return out end
+    local first = Ledger._summary(entries, upTo)
+    for k in pairs(upTo) do
+        local head, s = first[k], theirs[k]
+        if not (head and head[2] == s[2] and head[3] == s[3]) then out[#out + 1] = k end
+    end
+    table.sort(out)
+    return out
+end
+
+-- Missing lists the ids of entries held here that a summary shows the other copy lacks. For each author the other
+-- copy is in one of four places. It holds the same entries, and gets nothing. It holds the first of this copy's
+-- entries and no others, and gets the later ones. It holds more than this copy and its numbers start no later, and
+-- gets nothing, because this copy is the one to ask. Or it differs in some other way, as a copy does that started
+-- again after losing its saved file, and gets every entry from that author, since the summary cannot say which.
+-- A summary from an older release has no check number, and is read by its count alone as it was then.
 function Ledger._missing(entries, sum)
     local mine = Ledger._summary(entries)
+    local upTo = {}
+    for k, theirs in pairs(sum) do
+        if theirs[3] and mine[k] then upTo[k] = theirs[1] end
+    end
+    local first = next(upTo) and Ledger._summary(entries, upTo) or {}
+    local want = {}   -- author to "all", "later" or false
+    for k, own in pairs(mine) do
+        local theirs = sum[k]
+        if not theirs then
+            want[k] = "all"
+        elseif not theirs[3] then
+            want[k] = (theirs[2] < theirs[1] and own[2] > theirs[2]) and "all" or "later"
+        elseif theirs[1] == own[1] and theirs[2] == own[2] and theirs[3] == own[3] then
+            want[k] = false
+        else
+            local head = first[k]
+            if head and head[2] == theirs[2] and head[3] == theirs[3] then
+                want[k] = "later"
+            elseif theirs[1] >= own[1] and theirs[2] > own[2] and not (theirs[4] and theirs[4] > own[1]) then
+                want[k] = false
+            else
+                want[k] = "all"
+            end
+        end
+    end
     local out = {}
     for id, e in pairs(entries) do
         local k = sumKey(e)
-        local theirs = sum[k]
-        if not theirs then
-            out[#out + 1] = id
-        else
-            local gap = theirs[2] < theirs[1]
-            if e.s > theirs[1] or (gap and mine[k][2] > theirs[2]) then out[#out + 1] = id end
-        end
+        local w = want[k]
+        if w == "all" or (w == "later" and e.s > sum[k][1]) then out[#out + 1] = id end
     end
     table.sort(out, function(x, y) return Ledger._before(entries[x], entries[y]) end)
     return out
@@ -1706,7 +1826,7 @@ end
 -- The live ledger
 ------------------------------------------------------------------------------------------------------------
 
-local state, firePending
+local state, firePending, recleaned
 local heardIds = {}           -- entries heard on the guild channel since the waiting answer began
 local answerTimer, answerFor  -- the answer to summaries that is waiting to go out
 
@@ -1717,11 +1837,24 @@ local function store()
     return guild.ledger
 end
 
--- A member's rank comes from the game's roster, and a member who left has none.
+-- A member's rank comes from the saved roster, and a member who left has none. It is read straight from the saved
+-- members, because a replay asks for a rank at every entry and Roster:Get builds a whole record each time.
 local function rankOf(key)
-    local member = key and ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
+    local guild = key and ns:GuildData()
+    local member = guild and guild.members and guild.members[key]
     if not member or member.left or type(member.rankIndex) ~= "number" then return nil end
     return member.rankIndex
+end
+
+-- RanksNow gives a rankOf that reads one fetch of the guild's members, for the length of a replay.
+local function ranksNow()
+    local guild = ns:GuildData()
+    local members = guild and guild.members or {}
+    return function(key)
+        local member = key and members[key]
+        if not member or member.left or type(member.rankIndex) ~= "number" then return nil end
+        return member.rankIndex
+    end
 end
 
 -- An officer is the Guild Master or a member whose rank is at or above the guild's officer rank.
@@ -1730,8 +1863,7 @@ function Ledger:IsOfficerKey(key)
     return rank ~= nil and rank <= (self:State().officerRank or Ledger.DEFAULT_OFFICER_RANK)
 end
 
-function Ledger:Changed()
-    state = nil
+local function fire()
     if firePending then return end
     firePending = true
     C_Timer.After(0.2, function()
@@ -1740,13 +1872,23 @@ function Ledger:Changed()
     end)
 end
 
+function Ledger:Changed()
+    state = nil
+    fire()
+end
+
 function Ledger:State()
     if state then return state end
     local led = store()
     if not led then return newState() end
+    if recleaned ~= led then
+        -- Once per session, entries of kinds an older release of this copy could not read are read again.
+        recleaned = led
+        Ledger._reclean(led.entries)
+    end
     local list = {}
     for _, e in pairs(led.entries) do list[#list + 1] = e end
-    state = Ledger._replay(list, rankOf)
+    state = Ledger._replay(list, ranksNow())
     return state
 end
 
@@ -1771,8 +1913,8 @@ function Ledger:Store(entry, direct)
     if not direct then
         clean.prov = true
         -- A relayed entry that has to wait for its author makes this copy ask for it in a moment, in case the
-        -- author is online.
-        if not Ledger._relayable(clean) then self:AskAuthors() end
+        -- author or an officer who holds it is online.
+        if not clean.x and not Ledger._relayable(clean) then self:AskAuthors() end
     end
     -- An entry of the player's own coming back, after a lost saved file or from another computer, moves the
     -- sequence past it so new entries never reuse its id.
@@ -1786,31 +1928,89 @@ local function wire(e)
     return { a = e.a, s = e.s, t = e.t, k = e.k, d = e.d }
 end
 
+-- New entries are numbered from the server's clock rather than from one, so a copy that lost its saved file, or the
+-- same character on a second computer, never hands out a number it used before: a reused number is an entry every
+-- other copy already holds and so drops. Within a session the numbers still rise by one.
+Ledger.SEQ_EPOCH = 1750000000
+
+-- AddMany makes several entries from the player in one go: list holds { kind, data } pairs. They are tried against
+-- one replay, the ones the player may make are kept and sent to the guild together, and the rest take no number.
+-- It returns how many were kept and, by position, whether each was.
+function Ledger:AddMany(list)
+    local led = store()
+    local me = ns:PlayerKey()
+    local results = {}
+    if not led or not me or type(list) ~= "table" or #list == 0 then return 0, results end
+    local now = self:Now()
+    local base = math.max(led.seq or 0, now - Ledger.SEQ_EPOCH)
+    local made, at = {}, {}
+    for i, item in ipairs(list) do
+        results[i] = false
+        local entry = Ledger._clean({ a = me, s = base + #made + 1, t = now, k = item[1], d = item[2] })
+        if entry and not entry.x then
+            made[#made + 1] = entry
+            at[entry] = i
+        end
+    end
+    if #made == 0 then return 0, results end
+    local trial = {}
+    for _, e in pairs(led.entries) do trial[#trial + 1] = e end
+    for _, e in ipairs(made) do trial[#trial + 1] = e end
+    local trialState, took = Ledger._replay(trial, ranksNow())
+    local kept = {}
+    for _, e in ipairs(made) do
+        if took[e] then
+            kept[#kept + 1] = e
+            results[at[e]] = true
+        end
+    end
+    if #kept == 0 then return 0, results end
+    for n, e in ipairs(kept) do
+        e.s = base + n
+        led.entries[Ledger._id(e)] = e
+    end
+    led.seq = base + #kept
+    if #kept == #made then
+        -- Every entry took, so the replay that tried them is the new state and nothing is replayed again.
+        state = trialState
+        fire()
+    else
+        self:Changed()
+    end
+    local batch = {}
+    for _, e in ipairs(kept) do
+        batch[#batch + 1] = wire(e)
+        if #batch >= Ledger.MAX_BATCH then
+            ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "NORMAL")
+            batch = {}
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "NORMAL") end
+    return #kept, results
+end
+
 -- Add makes a new entry from the player and sends it to the guild. It returns false when the change is not one
 -- the player may make, so the UI can say so instead of sending it.
 function Ledger:Add(kind, data)
-    local led = store()
-    local me = ns:PlayerKey()
-    if not led or not me then return false end
-    local entry = Ledger._clean({ a = me, s = (led.seq or 0) + 1, t = self:Now(), k = kind, d = data })
-    if not entry then return false end
-    -- The entry is tried against a copy of the state first, so a refused change never takes a sequence number.
-    local trial = {}
-    for _, e in pairs(led.entries) do trial[#trial + 1] = e end
-    trial[#trial + 1] = entry
-    local _, took = Ledger._replay(trial, rankOf)
-    if not took[entry] then return false end
-    led.seq = entry.s
-    led.entries[Ledger._id(entry)] = entry
-    self:Changed()
-    ns.Comm:Send("LEDGER", { e = { wire(entry) } }, "GUILD", nil, "NORMAL")
-    return true
+    return self:AddMany({ { kind, data } }) == 1
 end
 
 -- An answer the bot numbered is vouched for by the bot, so it counts as confirmed when an officer passes it on
 -- from the companion's inbox. From anyone else, or of any kind the bot never makes, it stays provisional.
 function Ledger._botRelay(e, sender)
     return e.s >= Ledger.BOT_SEQ and (e.k == "answer" or e.k == "fill") and Ledger:IsOfficerKey(sender)
+end
+
+-- Vouched says whether an entry counts as confirmed when it comes from someone other than its author (decision D1,
+-- narrowed on 2026-12-12). An officer by today's rank vouches for what officers, team leaders and members write, so
+-- the entries of an officer who has left, or lost their saved file, still reach members who join later. Only the
+-- Guild Master vouches for the kinds only a Guild Master writes, and for a kind this copy cannot read.
+local GM_KINDS = { rank = true, ["guild.set"] = true, orole = true, ["page.set"] = true, ["perm.set"] = true }
+
+function Ledger._vouched(e, senderRank, officerRank)
+    if senderRank == nil then return false end
+    if GM_KINDS[e.k] or not FIELDS[e.k] then return senderRank == 0 end
+    return senderRank <= officerRank
 end
 
 -- Broadcast passes entries this copy took from elsewhere, such as Discord, on to the guild a batch at a time.
@@ -1826,19 +2026,89 @@ function Ledger:Broadcast(entries)
     if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
 end
 
+local answering              -- the answer going out now: { ids, i, want, yieldUntil }
+local vouchedAt = {}         -- entry id to when a confirmed copy of it was last heard on the channel
+local vouchedCount = 0
+local askedAbout = {}        -- author to the summary numbers this copy last asked about
+local sentAt = {}            -- entry id to when this copy last sent it as a confirmed copy
+
 local function onEntries(payload, sender)
     if type(payload.e) ~= "table" then return end
+    local led = store()
+    if not led then return end
+    local rank = rankOf(sender)
+    local officerRank = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
+    local me = ns:PlayerKey()
+    local confirmed = false
     for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
         local e = payload.e[i]
-        if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" then
-            heardIds[e.a .. "#" .. e.s] = true
-            Ledger:Store(e, e.a == sender or Ledger._botRelay(e, sender))
+        if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
+            local id = e.a .. "#" .. e.s
+            heardIds[id] = true
+            -- Another copy is sending what this one was about to. The copy whose name sorts first carries on and the
+            -- other waits a while, so two answers do not go out in step.
+            if answering and answering.want[id] and me and sender < me then
+                answering.yieldUntil = GetTime() + Ledger.YIELD_MIN + math.random() * Ledger.YIELD_MIN
+            end
+            local direct = e.a == sender or Ledger._vouched(e, rank, officerRank)
+            if direct then
+                if not vouchedAt[id] then vouchedCount = vouchedCount + 1 end
+                vouchedAt[id] = GetTime()
+            end
+            local held = led.entries[id]
+            if Ledger:Store(e, direct) and held and held.prov then confirmed = true end
         end
     end
+    if vouchedCount > 4000 then vouchedAt, vouchedCount = {}, 0 end
+    -- A summary names at most MAX_BLOCKED waiting entries, so while confirmations keep arriving and more wait, this
+    -- copy asks again.
+    if confirmed and #Ledger._blocked(led.entries) > 0 then Ledger:AskAuthors() end
 end
 
--- An answer to summaries waits a random moment so one copy answers for everyone, sends only what nobody else
--- has sent on the channel in the meantime, and goes a few entries at a time.
+-- An answer goes out a batch at a time, the next once the last has left this client, and each batch holds only what
+-- nobody else has sent on the channel in the meantime. Queued all at once, the answers of every copy online would
+-- cross on the way out and each would send nearly everything.
+local function answerStep()
+    local a = answering
+    local led = store()
+    if not a then return end
+    if not led then
+        answering = nil
+        return
+    end
+    local wait = (a.yieldUntil or 0) - GetTime()
+    if wait > 0 then
+        C_Timer.After(wait, function() if answering == a then answerStep() end end)
+        return
+    end
+    local batch = {}
+    while a.i <= #a.ids and #batch < Ledger.MAX_BATCH do
+        local id = a.ids[a.i]
+        a.i = a.i + 1
+        local e = led.entries[id]
+        if e and not heardIds[id] then
+            heardIds[id] = true
+            if not e.prov then sentAt[id] = GetTime() end
+            batch[#batch + 1] = wire(e)
+        end
+    end
+    if #batch == 0 then
+        answering = nil
+        return
+    end
+    local sent = ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK", function(didSend)
+        if answering ~= a then return end
+        if not didSend then
+            answering = nil
+            return
+        end
+        C_Timer.After(Ledger.ANSWER_STEP, function() if answering == a then answerStep() end end)
+    end)
+    if not sent then answering = nil end
+end
+
+-- An answer to summaries waits a random moment so one copy answers for everyone. What an answer still under way had
+-- left to send is carried over into the new one.
 local function sendAnswer()
     answerTimer = nil
     local led = store()
@@ -1846,70 +2116,126 @@ local function sendAnswer()
     answerFor = nil
     if not led or not sum then return end
     local ids = Ledger._missing(led.entries, sum)
-    local batch = {}
-    local function flush()
-        if #batch > 0 then
-            ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK")
-            batch = {}
+    local want = {}
+    for _, id in ipairs(ids) do want[id] = true end
+    if answering then
+        for i = answering.i, #answering.ids do
+            local id = answering.ids[i]
+            if not want[id] and led.entries[id] and not heardIds[id] then
+                want[id] = true
+                ids[#ids + 1] = id
+            end
         end
+        table.sort(ids, function(x, y) return Ledger._before(led.entries[x], led.entries[y]) end)
     end
-    for _, id in ipairs(ids) do
-        if not heardIds[id] then
-            heardIds[id] = true
-            batch[#batch + 1] = wire(led.entries[id])
-            if #batch >= Ledger.MAX_BATCH then flush() end
-        end
-    end
-    flush()
+    answering = { ids = ids, i = 1, want = want }
+    answerStep()
 end
 
 -- A summary also names relayed entries its copy holds that wait for their author. The author's copy sends its own
--- of those at once, which confirms them everywhere; nobody else can.
+-- of those at once, which confirms them everywhere. An officer's copy that holds confirmed copies of the rest sends
+-- those a few seconds later, unless somebody else has by then, since an officer vouches for them too.
+local function sendBatches(list, prio)
+    local batch = {}
+    for _, e in ipairs(list) do
+        batch[#batch + 1] = wire(e)
+        if #batch >= Ledger.MAX_BATCH then
+            ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, prio)
+            batch = {}
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, prio) end
+end
+
 local function sendOwn(blocked)
     local led = store()
     local me = ns:PlayerKey()
     if not led or not me or type(blocked) ~= "table" then return end
-    local batch = {}
+    local myRank = rankOf(me)
+    local officerRank = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
+    local own, others = {}, {}
     for i = 1, math.min(#blocked, Ledger.MAX_BLOCKED) do
         local id = blocked[i]
         local e = type(id) == "string" and led.entries[id]
-        if e and e.a == me and not e.prov then
-            heardIds[id] = true
-            batch[#batch + 1] = wire(e)
-            if #batch >= Ledger.MAX_BATCH then
-                ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK")
-                batch = {}
+        -- A copy this one sent moments ago was still on its way when the summary was made.
+        if e and not e.prov and GetTime() - (sentAt[id] or -math.huge) > Ledger.RESEND_WAIT then
+            if e.a == me then
+                heardIds[id] = true
+                sentAt[id] = GetTime()
+                own[#own + 1] = e
+            elseif Ledger._vouched(e, myRank, officerRank) then
+                others[#others + 1] = id
             end
         end
     end
-    if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
+    sendBatches(own, "BULK")
+    if #others == 0 then return end
+    local asked = GetTime()
+    C_Timer.After(Ledger.VOUCH_DELAY_MIN + math.random() * Ledger.VOUCH_DELAY_MIN, function()
+        local now, list = store(), {}
+        if not now then return end
+        for _, id in ipairs(others) do
+            local e = now.entries[id]
+            if e and not e.prov and (vouchedAt[id] or 0) < asked then
+                vouchedAt[id] = GetTime()
+                sentAt[id] = GetTime()
+                list[#list + 1] = e
+            end
+        end
+        sendBatches(list, "BULK")
+    end)
 end
 
 local function onSummary(payload, sender)
     local led = store()
     if not led then return end
     sendOwn(payload.pv)
-    -- An author who logs in while this copy holds relayed entries of theirs gets this copy's summary, so they can
-    -- send their own copies of those entries.
+    -- An author, or an officer who can vouch, who logs in while this copy holds relayed entries that wait gets this
+    -- copy's summary, so they can send their copies of those entries.
     if type(sender) == "string" then
-        for _, id in ipairs(Ledger._blocked(led.entries)) do
-            if led.entries[id].a == sender then
-                Ledger:AskAuthors()
-                break
+        local blocked = Ledger._blocked(led.entries)
+        if #blocked > 0 then
+            local rank = rankOf(sender)
+            local officerRank = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
+            for _, id in ipairs(blocked) do
+                local e = led.entries[id]
+                if e.a == sender or Ledger._vouched(e, rank, officerRank) then
+                    Ledger:AskAuthors()
+                    break
+                end
             end
         end
     end
     local sum = Ledger._cleanSummary(payload.sum)
     -- A copy asks for what it lacks only when it logs in, so one that logged in while nobody holding the guild's
     -- entries was online would never catch up. A summary that shows the sender holds more makes it ask again.
-    if Ledger._behind(Ledger._summary(led.entries), sum) then Ledger:CatchUp() end
+    if Ledger._behind(Ledger._summary(led.entries), sum) then
+        Ledger:CatchUp()
+    else
+        -- The same difference is asked about once, or two copies that can never agree on an author would ask each
+        -- other for good.
+        local fresh = false
+        for _, k in ipairs(Ledger._differs(led.entries, sum)) do
+            local mark = sum[k][1] .. ":" .. sum[k][2] .. ":" .. sum[k][3]
+            if askedAbout[k] ~= mark then
+                askedAbout[k] = mark
+                fresh = true
+            end
+        end
+        if fresh then Ledger:CatchUp(true) end
+    end
     if #Ledger._missing(led.entries, sum) == 0 then return end
     -- Summaries that arrive while an answer waits are merged, keeping the lower count for each author, so one
-    -- answer covers every copy that asked.
+    -- answer covers every copy that asked. A merged summary drops its check numbers, which no longer describe
+    -- either copy.
     if answerFor then
         for a, s in pairs(sum) do
             local held = answerFor[a]
-            if not held or s[1] < held[1] or s[2] < held[2] then answerFor[a] = s end
+            if not held then
+                answerFor[a] = s
+            elseif s[1] ~= held[1] or s[2] ~= held[2] or s[3] ~= held[3] then
+                answerFor[a] = { math.min(s[1], held[1]), math.min(s[2], held[2]) }
+            end
         end
         for a in pairs(answerFor) do
             if not sum[a] then answerFor[a] = nil end
@@ -1923,6 +2249,11 @@ local function onSummary(payload, sender)
     if not answerTimer then
         answerTimer = true
         local delay = Ledger.ANSWER_DELAY_MIN + math.random() * (Ledger.ANSWER_DELAY_MAX - Ledger.ANSWER_DELAY_MIN)
+        -- An officer's copy answers first, because what it sends counts as confirmed and needs no second round.
+        local myRank = rankOf(ns:PlayerKey())
+        if myRank == nil or myRank > (Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK) then
+            delay = delay + Ledger.ANSWER_DELAY_MAX
+        end
         C_Timer.After(delay, sendAnswer)
     end
 end
@@ -1942,11 +2273,35 @@ end
 -- CatchUp sends this copy's summary so the copies that hold more answer it, at most once a CATCHUP_WAIT, since
 -- an entry this copy cannot take would otherwise have it ask on every summary it hears.
 local lastCatchUp
-function Ledger:CatchUp()
+function Ledger:CatchUp(now)
     local t = GetTime()
-    if lastCatchUp and t - lastCatchUp < Ledger.CATCHUP_WAIT then return end
+    if not now and lastCatchUp and t - lastCatchUp < Ledger.CATCHUP_WAIT then return end
     lastCatchUp = t
     self:AskAuthors()
+end
+
+-- Status counts what this copy holds, for /ghost status: every entry, the relayed ones that wait for their author
+-- by author, and the ones of a kind only a newer release reads.
+function Ledger:Status()
+    local led = store()
+    if not led then return nil end
+    local out = { entries = 0, waiting = 0, unknown = 0, authors = {}, seq = led.seq or 0 }
+    local by = {}
+    for _, e in pairs(led.entries) do
+        out.entries = out.entries + 1
+        if e.x then
+            out.unknown = out.unknown + 1
+        elseif e.prov and not Ledger._relayable(e) then
+            out.waiting = out.waiting + 1
+            by[e.a] = (by[e.a] or 0) + 1
+        end
+    end
+    for key, n in pairs(by) do out.authors[#out.authors + 1] = { key = key, n = n } end
+    table.sort(out.authors, function(x, y)
+        if x.n ~= y.n then return x.n > y.n end
+        return x.key < y.key
+    end)
+    return out
 end
 
 -- SendSummary returns false when the guild is not known yet, so the summary at login can try again.
@@ -2300,9 +2655,11 @@ function Ledger:RecordRanks()
         for key, m in pairs(g and g.members or {}) do
             if not m.left and type(m.rankIndex) == "number" then members[key] = m.rankIndex end
         end
+        local list = {}
         for _, chunk in ipairs(Ledger._rankChanges(self:State().ranks, members)) do
-            self:Add("rank", { r = chunk })
+            list[#list + 1] = { "rank", { r = chunk } }
         end
+        self:AddMany(list)
     end)
 end
 

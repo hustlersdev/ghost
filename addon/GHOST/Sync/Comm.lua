@@ -19,6 +19,8 @@ Comm.PREFIX = "GHOST"
 Comm.MAX_QUEUE = 100
 Comm.MAX_RETRIES = 3
 Comm.REFUSED_WAIT = 15
+Comm.MAX_GROUP_TEXT = 16000
+Comm.MAX_PUBLIC_TEXT = 3000
 
 local handlers = {}
 local queue = {}
@@ -146,6 +148,16 @@ end
 -- Sending
 ------------------------------------------------------------------------------------------------------------
 
+-- A message pushed out of a full queue is told so, since whoever paces a long sync on onSent would otherwise wait
+-- for a callback that never comes.
+local function enqueue(item)
+    if #queue >= Comm.MAX_QUEUE then
+        local dropped = table.remove(queue, 1)
+        if dropped.onSent then pcall(dropped.onSent, false) end
+    end
+    queue[#queue + 1] = item
+end
+
 local function transmit(item)
     if item.chat then
         local send = ns.SendChatMessage
@@ -170,8 +182,7 @@ local function transmit(item)
             item.tries = (item.tries or 0) + 1
             refusedAt = GetTime()
             if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
-            if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
-            queue[#queue + 1] = item
+            enqueue(item)
             startTicker()
             return
         end
@@ -221,8 +232,7 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
     }
 
     if self:IsHeld() then
-        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
-        queue[#queue + 1] = item
+        enqueue(item)
         startTicker()
         return true
     end
@@ -236,8 +246,7 @@ function Comm:Say(text, chatType, target)
     if type(text) ~= "string" or type(chatType) ~= "string" or not ns.SendChatMessage then return false end
     local item = { chat = { text, chatType, target } }
     if self:IsHeld() then
-        if #queue >= Comm.MAX_QUEUE then table.remove(queue, 1) end
-        queue[#queue + 1] = item
+        enqueue(item)
         startTicker()
         return true
     end
@@ -302,7 +311,16 @@ function Comm:Receive(text, channel, sender)
     sender = fullName(sender, ns:Realm())
     if not sender or sender == self:PlayerKey() then return end
 
-    local ok, envelope = ns.Codec.Decode(text)
+    -- A message is unpacked before its type can be read, so its size is held to what its channel can carry first:
+    -- the guild channel and a guildmate's whisper take a whole sync, a group takes a roll or a soft reserve list,
+    -- and the public channel, which anyone on the realm can write to, takes a short listing.
+    local limit = Comm.MAX_GROUP_TEXT
+    if channel == "GUILD" or channel == "OFFICER" or (channel == "WHISPER" and self:IsGuildMember(sender)) then
+        limit = nil
+    elseif channel == "CHANNEL" then
+        limit = Comm.MAX_PUBLIC_TEXT
+    end
+    local ok, envelope = ns.Codec.DecodeWithin(text, limit)
     if not ok or type(envelope.t) ~= "string" then return end
 
     -- Every message carries the sender's release, so a copy learns it is out of date the first time it hears from
