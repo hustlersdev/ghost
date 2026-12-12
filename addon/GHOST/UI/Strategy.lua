@@ -251,7 +251,12 @@ function UI.NewStrategyPanel(parent, onResize)
         p.editing = on
         if on then
             local s = UI.Strategy(p.team, p.key)
-            for _, col in ipairs(p.cols) do col.edit.box:SetText(s[col.field] or "") end
+            -- What each box held on opening is kept, so Save writes only the boxes that were changed here.
+            p.opened = {}
+            for _, col in ipairs(p.cols) do
+                p.opened[col.field] = s[col.field] or ""
+                col.edit.box:SetText(p.opened[col.field])
+            end
         else
             for _, col in ipairs(p.cols) do col.edit.box:ClearFocus() end
         end
@@ -265,7 +270,8 @@ function UI.NewStrategyPanel(parent, onResize)
         local note
         for _, col in ipairs(p.cols) do
             local text = strtrim(col.edit.box:GetText() or "")
-            if text ~= (s[col.field] or "") then
+            local was = p.opened and p.opened[col.field]
+            if text ~= (s[col.field] or "") and text ~= (was and strtrim(was)) then
                 note = note or Pad():Plan(p.team, p.key, true)
                 Pad():SetPlanText(note, col.field, text)
             end

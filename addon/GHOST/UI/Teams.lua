@@ -616,8 +616,9 @@ local function settingsDialog(team)
     for _, n in ipairs(team.nights or {}) do addRow(n) end
     layout()
 
-    UI:DialogError(dlg, "")
-    UI:DialogButton(dlg, "Save", function()
+    -- Collect reads the form into a team.set. It runs once when the form opens and again on Save, and only what
+    -- differs between the two is written, so a setting a guildmate changed meanwhile is not put back.
+    local function collect()
         local nights = {}
         for _, r in ipairs(rows) do
             local n = r.night
@@ -629,8 +630,6 @@ local function settingsDialog(team)
             tanks = tonumber(tanks:GetText()) or 0, healers = tonumber(healers:GetText()) or 0,
             melee = tonumber(melee:GetText()) or 0, ranged = tonumber(ranged:GetText()) or 0, damage = 0,
             minGear = tonumber(gear:GetText()) or 0,
-            -- Teams no longer pick classes; an old pick is cleared.
-            classes = team.classes and "all" or nil,
             logOpen = (team.logOpen or logValue ~= logStart) and logValue or nil,
             srMax = srValue,
         }
@@ -640,21 +639,47 @@ local function settingsDialog(team)
         if drole == "" then
             if team.drole and team.drole ~= "none" then data.drole = "none" end
         elseif not Ledger._snowflake(drole) then
-            return UI:DialogError(dlg, "Discord role, 17 to 20 digits")
+            data.badRole = true
         else
             data.drole = drole
-        end
-        local rule = ruleValue == "msos1" and "msos" or ruleValue
-        local plus = ruleValue == "guild" and "guild" or (ruleValue == "msos1" and "on" or "off")
-        if (own.rule or "guild") ~= rule or (own.plusOne or "guild") ~= plus then
-            Ledger:Add("loot.rule", { team = team.id, rule = rule, plusOne = plus })
         end
         if isLeader then
             local n = strtrim(name:GetText() or "")
             data.name = n ~= "" and n or nil
             data.size = sizeValue
         end
-        if add("team.set", data) then
+        return data
+    end
+    local function same(x, y)
+        if type(x) ~= "table" or type(y) ~= "table" then return x == y end
+        for k, v in pairs(x) do
+            if not same(v, y[k]) then return false end
+        end
+        for k in pairs(y) do
+            if x[k] == nil then return false end
+        end
+        return true
+    end
+    local opened = collect()
+
+    UI:DialogError(dlg, "")
+    UI:DialogButton(dlg, "Save", function()
+        local data = collect()
+        if data.badRole then return UI:DialogError(dlg, "Discord role, 17 to 20 digits") end
+        local changed = false
+        for field, value in pairs(data) do
+            if field ~= "id" then
+                if same(value, opened[field]) then data[field] = nil else changed = true end
+            end
+        end
+        -- Teams no longer pick classes; an old pick is cleared.
+        if team.classes then data.classes, changed = "all", true end
+        local rule = ruleValue == "msos1" and "msos" or ruleValue
+        local plus = ruleValue == "guild" and "guild" or (ruleValue == "msos1" and "on" or "off")
+        if (own.rule or "guild") ~= rule or (own.plusOne or "guild") ~= plus then
+            Ledger:Add("loot.rule", { team = team.id, rule = rule, plusOne = plus })
+        end
+        if not changed or add("team.set", data) then
             UI:CloseDialog()
             refresh()
         else
@@ -700,14 +725,13 @@ local function addMemberDialog(team)
             return n .. " picked, " .. table.concat(parts, ", ")
         end,
         onPick = function(keys)
-            local added, places = 0, open
-            for _, key in ipairs(keys) do
-                local status = places > 0 and "active" or "reserve"
-                if Ledger:Add("team.member", { id = team.id, m = key, op = "add", status = status }) then
-                    added = added + 1
-                    if status == "active" then places = places - 1 end
-                end
+            -- Everyone picked goes in with one write. The first fill the open Active places.
+            local writes = {}
+            for i, key in ipairs(keys) do
+                writes[i] = { "team.member", { id = team.id, m = key, op = "add",
+                    status = i <= open and "active" or "reserve" } }
             end
+            local added = Ledger:AddMany(writes)
             if added == 0 then return "Not added" end
             if added < #keys then ns:Print((#keys - added) .. " could not be added to " .. team.name) end
             refresh()

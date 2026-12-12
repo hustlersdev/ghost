@@ -182,10 +182,30 @@ function UI.BuildRecruitEditor(parent)
     local nights = UI:EditBox(f, nil, 300)
     nights:SetMaxLetters(120)
     nights:SetScript("OnTextChanged", function(self) draft.nights = self:GetText() end)
+    local opened
     local save = UI:Button(f, "Save", 90, function()
-        local ok = Ledger():Add("recruit.set", { on = on:GetChecked() and true or false, open = draft.open,
-            needs = UI.JoinNeeds(draft.needs), nights = draft.nights or "", pub = pub:GetChecked() and true or false })
-        if not ok then ns:Print("Officers only") end
+        -- A recruit.set carries every field. What this form left as it found it goes out as the ledger holds it
+        -- now, so an officer's change made meanwhile is kept.
+        local form = { on = on:GetChecked() and true or false, open = draft.open,
+            needs = UI.JoinNeeds(draft.needs), nights = draft.nights or "", pub = pub:GetChecked() and true or false }
+        local r = Ledger():State().recruiting or {}
+        local held = { on = r.on or false, open = r.open ~= false, needs = r.needs or "", nights = r.nights or "",
+            pub = r.pub or false }
+        local data, changed = {}, false
+        for field, value in pairs(form) do
+            if opened and value == opened[field] then
+                data[field] = held[field]
+            else
+                data[field] = value
+                changed = changed or value ~= held[field]
+            end
+        end
+        if not changed then return end
+        if Ledger():Add("recruit.set", data) then
+            opened = form
+        else
+            ns:Print("Officers only")
+        end
     end)
     local pubNote = UI:Text(f, "GameFontDisableSmall", "Public listing waits on a live client check, choice is kept")
 
@@ -196,6 +216,8 @@ function UI.BuildRecruitEditor(parent)
         pub:SetChecked(r.pub or false)
         nights:SetText(draft.nights)
         self:Fill()
+        opened = { on = r.on or false, open = draft.open, needs = UI.JoinNeeds(draft.needs), nights = draft.nights,
+            pub = r.pub or false }
     end
 
     function f:Fill()

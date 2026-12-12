@@ -81,14 +81,19 @@ end
 
 -- SaveReserves writes the picks to every open night of the raid, each cut to its team's own limit.
 local function saveReserves(raid, ids)
-    local ok = true
+    -- One write covers every night whose picks change, and a night that already holds them is left alone.
+    local writes = {}
     for _, ev in ipairs(UI.ReserveNights(raid)) do
         local team = Ledger():State().teams[ev.team]
         local list = {}
         for i = 1, math.min(#ids, team.srMax or 1) do list[i] = ids[i] end
-        ok = Ledger():Add("reserve", { ev = ev.id, items = table.concat(list, ",") }) and ok
+        local items = table.concat(list, ",")
+        if table.concat(Ledger():Reserves(ev.id)[me()] or {}, ",") ~= items then
+            writes[#writes + 1] = { "reserve", { ev = ev.id, items = items } }
+        end
     end
-    return ok
+    if #writes == 0 then return true end
+    return Ledger():AddMany(writes) == #writes
 end
 
 local function itemText(id, fallback)
