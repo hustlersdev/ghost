@@ -186,13 +186,14 @@ local function comingRows()
     for _, ev in ipairs(L:Events(todayDays(), EVENT_DAYS)) do
         local mine = not ev.team or L:TeamRole(ev.team) ~= nil
         if mine and not ev.cancelled and ev.at + (ev.len or 180) * 60 > now then
-            local days = math.floor(ev.at / L.DAY)
+            local at = L:GuildTime(ev.at)
+            local days = math.floor(at / L.DAY)
             local team = ev.team and L:State().teams[ev.team]
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local ans = L:AnswerFor(ev)
             local state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
             rows[#rows + 1] = {
-                cells = { dayText(days), UI.Clock((ev.at % L.DAY) / 60), name, team and team.name or "Guild-wide",
+                cells = { dayText(days), UI.Clock((at % L.DAY) / 60), name, team and team.name or "Guild-wide",
                     state },
                 colors = { [5] = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 } },
                 tip = { name, team and team.name or "Whole guild" },

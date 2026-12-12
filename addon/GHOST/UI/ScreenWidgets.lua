@@ -37,7 +37,8 @@ end
 
 local function whenText(at)
     local Ledger = L()
-    local days = math.floor(at / Ledger.DAY) - math.floor(Ledger:Now() / Ledger.DAY)
+    at = Ledger:GuildTime(at)
+    local days = math.floor(at / Ledger.DAY) - Ledger:GuildDay(Ledger:Now())
     local day = days == 0 and "Today" or (days == 1 and "Tomorrow" or ("In " .. days .. " days"))
     return day .. ", " .. UI.Clock((at % Ledger.DAY) / 60)
 end

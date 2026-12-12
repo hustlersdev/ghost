@@ -58,22 +58,50 @@ local function firstName(s)
     return (s or ""):match("^([^%s%-]+)")
 end
 
--- OnJoins starts trials for members who joined in the last few minutes and have none.
+-- OnJoins starts trials for members who joined in the last few minutes and have no trial record of any kind.
+-- A copy that has just logged in waits until the ledger has caught up, so a member whose trial was decided while
+-- this officer was away is not put back on trial. Each officer's copy then waits a few seconds of its own and
+-- looks again, so of several officers online one writes the start.
+Trials.SETTLE = 60
+Trials.WRITE_MIN = 1
+Trials.WRITE_MAX = 10
+local readyAt
+local waiting = {}
+
+local function sponsorOf(st, m)
+    local sponsor
+    for _, r in pairs(st.recs) do
+        if r.st == "invited" and firstName(r.name) == firstName(m.name or m.key) then sponsor = r.by end
+    end
+    return sponsor
+end
+
 function Trials:_onJoins()
     local L = Ledger()
     if not L:IsOfficerKey(ns:PlayerKey()) then return end
+    if not readyAt or GetTime() < readyAt then return end
     local st, now = L:State(), L:Now()
     for _, m in ipairs(ns.Roster:GetMembers()) do
-        if m.joinedAt and now - m.joinedAt < Trials.RECENT_JOIN and not st.trials[m.key] then
-            local sponsor
-            for _, r in pairs(st.recs) do
-                if r.st == "invited" and firstName(r.name) == firstName(m.name or m.key) then sponsor = r.by end
-            end
-            if sponsor or (st.trialJoin or 1) == 1 then
-                L:Add("trial", { m = m.key, op = "start", sponsor = sponsor })
-            end
+        local key = m.key
+        if m.joinedAt and now - m.joinedAt < Trials.RECENT_JOIN and not st.trials[key] and not waiting[key]
+            and (sponsorOf(st, m) or (st.trialJoin or 1) == 1) then
+            waiting[key] = true
+            C_Timer.After(Trials.WRITE_MIN + math.random() * (Trials.WRITE_MAX - Trials.WRITE_MIN), function()
+                waiting[key] = nil
+                local state = L:State()
+                if state.trials[key] or not L:IsOfficerKey(ns:PlayerKey()) then return end
+                local sponsor = sponsorOf(state, m)
+                if sponsor or (state.trialJoin or 1) == 1 then
+                    L:Add("trial", { m = key, op = "start", sponsor = sponsor })
+                end
+            end)
         end
     end
+end
+
+function Trials:OnLogin()
+    readyAt = GetTime() + Trials.SETTLE
+    C_Timer.After(Trials.SETTLE + 1, function() Trials:_onJoins() end)
 end
 
 function Trials:OnInit()

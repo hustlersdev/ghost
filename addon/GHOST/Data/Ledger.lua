@@ -194,6 +194,45 @@ function Ledger:GuildTime(at)
     return tz and Ledger._zoneTime(at - offset, tz) or at
 end
 
+-- FromGuildTime is the other way round: the server time at which the guild's clocks show the given time. The
+-- forms take a day and a start in the guild's zone and store it through this.
+function Ledger:FromGuildTime(t)
+    self:Now()
+    if not self:State().tz then return t end
+    local at = t
+    for _ = 1, 3 do at = at + (t - self:GuildTime(at)) end
+    return at
+end
+
+-- GuildDay gives the day a server time falls on by the guild's clocks, which is the day the calendar shows it on.
+function Ledger:GuildDay(at)
+    return math.floor(self:GuildTime(at) / Ledger.DAY)
+end
+
+-- GuildEvents lists the events on the given days as the guild's clocks count them.
+function Ledger:GuildEvents(fromDays, count)
+    if not self:State().tz then return self:Events(fromDays, count) end
+    local out = {}
+    for _, ev in ipairs(self:Events(fromDays - 1, count + 2)) do
+        local d = self:GuildDay(ev.at)
+        if d >= fromDays and d < fromDays + count then out[#out + 1] = ev end
+    end
+    return out
+end
+
+-- A team's weekly night is kept as a weekday and a start by the server's clock. NightInGuildTime gives the weekday
+-- and start the guild's clocks show for its next turn, and NightFromGuildTime turns what a form took back.
+local function nightShift(self, wd, start, back)
+    if not self:State().tz then return wd, start end
+    local days = math.floor(self:Now() / Ledger.DAY)
+    days = days + (wd - Ledger._weekday(days)) % 7
+    local at = days * Ledger.DAY + start * 60
+    local to = back and self:FromGuildTime(at) or self:GuildTime(at)
+    return Ledger._weekday(math.floor(to / Ledger.DAY)), math.floor((to % Ledger.DAY) / 60)
+end
+function Ledger:NightInGuildTime(wd, start) return nightShift(self, wd, start, false) end
+function Ledger:NightFromGuildTime(wd, start) return nightShift(self, wd, start, true) end
+
 ------------------------------------------------------------------------------------------------------------
 -- Entries
 ------------------------------------------------------------------------------------------------------------
@@ -252,7 +291,8 @@ local FIELDS = {
     ["event.create"] = { id = { str, 24, req = true }, name = { str, 48, req = true }, short = { str, 8 },
         at = { int, 0, req = true }, len = { int, 15, 720 }, team = { str, 24 }, cap = { int, 1, 80 } },
     ["event.set"] = { id = { str, 24, req = true }, name = { str, 48 }, short = { str, 8 }, at = { int, 0 },
-        len = { int, 15, 720 }, cap = { int, 1, 80 } },
+        len = { int, 15, 720 }, cap = { int, 1, 80 },
+        nocap = { "bool" }, noshort = { "bool" } },
     ["event.cancel"] = { id = { str, 24, req = true } },
     ["event.delete"] = { id = { str, 24, req = true } },
     ["answer"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ans = { str, 8, req = true },
@@ -664,6 +704,9 @@ APPLY["event.set"] = function(state, e, isOfficer)
     for _, field in ipairs({ "name", "short", "at", "len", "cap" }) do
         if e.d[field] ~= nil then ev[field] = e.d[field] end
     end
+    -- A limit or a short name is taken off by name, since a field left out means no change.
+    if e.d.nocap then ev.cap = nil end
+    if e.d.noshort then ev.short = nil end
     logLine(state, e, ev.team, "changed the event " .. (ev.name or ""))
     return true
 end
@@ -715,8 +758,12 @@ APPLY["review"] = function(state, e, isOfficer)
     local d = e.d
     local teamId = eventInfo(state, d.ev)
     if not (isOfficer(e.a) or (teamId and runsTeam(state, teamId, e.a))) then return false end
-    local answer = state.answers[d.ev] and state.answers[d.ev][d.m]
-    if not answer or (answer.ans ~= "absent" and answer.ans ~= "late") then return false end
+    -- The absence may be the member's own answer for the night, or follow from an absence through a later date
+    -- or from time off.
+    local _, at = eventInfo(state, d.ev)
+    if not at then return false end
+    local ans = Ledger._answerFor(state, { id = d.ev, team = teamId, at = at }, d.m)
+    if ans ~= "absent" and ans ~= "late" then return false end
     state.reviews[d.ev] = state.reviews[d.ev] or {}
     state.reviews[d.ev][d.m] = { ok = d.ok or false, by = e.a, at = e.t }
     logLine(state, e, teamId, d.ok and "approved the excuse of {m}" or "declined the excuse of {m}")
@@ -728,7 +775,7 @@ APPLY["away.set"] = function(state, e)
     if d.to < d.from or (d.to - d.from) > Ledger.MAX_AWAY_DAYS * Ledger.DAY then return false end
     state.away[e.a] = state.away[e.a] or {}
     state.away[e.a][d.id] = { id = d.id, from = d.from, to = d.to, note = d.note, officers = d.officers,
-        days = d.days, every = d.every, post = d.post }
+        days = d.days, every = d.every, post = d.post, set = e.t }
     return true
 end
 
@@ -1169,7 +1216,9 @@ APPLY["trial"] = function(state, e, isOfficer)
     if not isOfficer(e.a) then return false end
     local t = state.trials[d.m]
     if d.op == "start" then
-        if t and (t.st == "running" or t.st == "declined") then return false end
+        -- A member has one trial. A start for someone whose trial was already decided comes from a copy that had
+        -- not heard of it, and would put an approved member back on trial for the whole guild.
+        if t then return false end
         local days = state.trialDays or 14
         state.trials[d.m] = { start = e.t, review = e.t + days * Ledger.DAY, sponsor = d.sponsor, st = "running",
             ext = {}, by = e.a }
@@ -1616,15 +1665,20 @@ function Ledger._marks(state, evId)
     if team then
         for key in pairs(team.members) do keys[key] = true end
     end
-    for key, a in pairs(state.answers[evId] or {}) do
-        if not team and (a.ans == "going" or a.ans == "late") then keys[key] = true end
+    local night = state.nightSet[evId]
+    local evObj = { id = evId, team = teamId, at = at, night = ev == nil }
+    if not team then
+        -- Those on Standby for a full event were not expected.
+        for key, a in pairs(state.answers[evId] or {}) do
+            if (a.ans == "going" and Ledger._answerFor(state, evObj, key) == "going") or a.ans == "late" then
+                keys[key] = true
+            end
+        end
     end
     for key in pairs(run.seen) do keys[key] = true end
     for key, f in pairs(state.fills[evId] or {}) do
         if f.st == "given" then keys[key] = true end
     end
-    local night = state.nightSet[evId]
-    local evObj = { id = evId, team = teamId, at = at, night = ev == nil }
     local out = {}
     for key in pairs(keys) do
         local seen = run.seen[key]
@@ -1638,8 +1692,8 @@ function Ledger._marks(state, evId)
             mark = nil
         else
             mark = "absent"
-            local ans = Ledger._answerFor(state, evObj, key)
-            local review = state.reviews[evId] and state.reviews[evId][key]
+            local ans, _, src = Ledger._answerFor(state, evObj, key)
+            local review = Ledger._reviewFor(state, evId, key, src)
             excused = (ans == "absent" or ans == "late") and review and review.ok or false
         end
         local fixed = state.marks[evId] and state.marks[evId][key]
@@ -1669,6 +1723,29 @@ function Ledger._attendance(state, key, teamId)
     return attended, counted
 end
 
+-- AwayCovers says whether a time off entry covers a day: inside its dates and, for a repeat, on one of its
+-- weekdays in a week the repeat runs.
+function Ledger._awayCovers(a, days)
+    local fromDays, toDays = math.floor(a.from / Ledger.DAY), math.floor(a.to / Ledger.DAY)
+    if days < fromDays or days > toDays then return false end
+    if not a.days then return true end
+    local wd, hit = Ledger._weekday(days), false
+    for _, d in ipairs(a.days) do
+        if d == wd then hit = true end
+    end
+    if not hit then return false end
+    return (a.every or 1) == 1 or math.floor((days - fromDays) / 7) % 2 == 0
+end
+
+-- ReviewFor gives the review of a member's absence on a night: the night's own, or else the one given to the
+-- absence that covers it, so approving an absence through a date excuses every night up to that date.
+function Ledger._reviewFor(state, evId, key, src)
+    local own = state.reviews[evId] and state.reviews[evId][key]
+    if own then return own end
+    return src and state.reviews[src] and state.reviews[src][key] or nil
+end
+
+-- The third value names the event whose answer covers this one, when the answer was given for an earlier night.
 function Ledger._answerFor(state, ev, key)
     local own = state.answers[ev.id] and state.answers[ev.id][key]
     local night = state.nightSet[ev.id]
@@ -1676,7 +1753,23 @@ function Ledger._answerFor(state, ev, key)
     if night and night.bench[key] and not (own and (own.ans == "absent" or own.ans == "late")) then
         return "bench", own
     end
-    if own then return own.ans, own end
+    if own then
+        -- An event with a limit on its spots keeps the first to answer Going or Late, and holds the rest on
+        -- Standby in the order they answered. A spot that opens goes to the next in line with nothing to write.
+        local cap = own.ans == "going" and state.events[ev.id] and state.events[ev.id].cap
+        if cap then
+            local ahead = 0
+            for other, a in pairs(state.answers[ev.id]) do
+                if other ~= key and (a.ans == "going" or a.ans == "late") then
+                    local first = a.ans == "late" or a.at < own.at or (a.at == own.at and (a.seq < own.seq
+                        or (a.seq == own.seq and other < key)))
+                    if first then ahead = ahead + 1 end
+                end
+            end
+            if ahead >= cap then return "reserve", own end
+        end
+        return own.ans, own
+    end
     if night and night.pull[key] then return "going", nil end
     local fill = state.fills[ev.id] and state.fills[ev.id][key]
     if fill and fill.st == "given" then return "going", nil end
@@ -1685,7 +1778,17 @@ function Ledger._answerFor(state, ev, key)
             local a = byMember[key]
             if a and a.ans == "absent" and a.thru and a.thru >= ev.at and evId ~= ev.id then
                 local _, at = eventInfo(state, evId)
-                if at and at <= ev.at then return "absent", a end
+                if at and at <= ev.at then return "absent", a, evId end
+            end
+        end
+        -- Time off is an absence from every team night it covers, read here so that nights added or moved later
+        -- follow it, and taking the time off away takes the absences with it. Time off set after a night began
+        -- says nothing about that night.
+        local days = math.floor(ev.at / Ledger.DAY)
+        for _, a in pairs(state.away[key] or {}) do
+            if (a.set or 0) <= ev.at and Ledger._awayCovers(a, days) then
+                return "absent", { ans = "absent", why = (not a.officers and a.note) or "Away", away = a.id,
+                    at = a.set, by = key }, nil
             end
         end
         local team = state.teams[ev.team]

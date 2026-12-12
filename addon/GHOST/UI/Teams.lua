@@ -62,6 +62,7 @@ local function nextNight(teamId)
 end
 
 local function whenText(at)
+    at = Ledger:GuildTime(at)
     local days = math.floor(at / Ledger.DAY)
     local wd = Ledger._weekday(days)
     local _, m, d = Ledger._civil(days)
@@ -354,7 +355,10 @@ end
 
 local function nightRow(night, onRemove)
     local row = CreateFrame("Frame")
-    row.night = { wd = night.wd or 7, start = night.start or 20 * 60, len = night.len or 180, raid = night.raid or "" }
+    -- The row shows and takes the weekday and start by the guild's clocks.
+    local wd, start = night.wd or 7, night.start or 20 * 60
+    if night.wd then wd, start = Ledger:NightInGuildTime(wd, start) end
+    row.night = { wd = wd, start = start, len = night.len or 180, raid = night.raid or "" }
     local function weekdays()
         local out = {}
         for i, label in ipairs(UI.WEEKDAYS) do out[#out + 1] = { i, label } end
@@ -617,7 +621,8 @@ local function settingsDialog(team)
         local nights = {}
         for _, r in ipairs(rows) do
             local n = r.night
-            nights[#nights + 1] = { wd = n.wd, start = n.start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
+            local wd, start = Ledger:NightFromGuildTime(n.wd, n.start)
+            nights[#nights + 1] = { wd = wd, start = start, len = n.len, raid = n.raid ~= "" and n.raid or nil }
         end
         local data = {
             id = team.id, nights = nights, note = clearable(note:GetText()), banner = bannerValue,
@@ -1231,7 +1236,8 @@ local function fillDetail(state)
 
     local nights = {}
     for _, n in ipairs(team.nights or {}) do
-        nights[#nights + 1] = { UI.WEEKDAYS[n.wd], "|cffaaaaaa" .. UI.Clock(n.start) .. ", " ..
+        local wd, start = Ledger:NightInGuildTime(n.wd, n.start)
+        nights[#nights + 1] = { UI.WEEKDAYS[wd], "|cffaaaaaa" .. UI.Clock(start) .. ", " ..
             math.floor(n.len / 60) .. "h|r", n.raid or "Any raid" }
     end
 
