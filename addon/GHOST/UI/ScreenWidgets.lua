@@ -236,6 +236,8 @@ local function fill(def)
         local isTable = type(line) == "table"
         r.text:SetText(isTable and line[1] or line)
         r.right:SetText(isTable and line[2] or "")
+        -- Only a line with a right-hand value, a trade timer, keeps room for it.
+        r.text:SetPoint("RIGHT", (isTable and line[2]) and -64 or -2, 0)
         r.data = isTable and line or nil
         r:EnableMouse(isTable)
         UI:ApplyFonts(r)
