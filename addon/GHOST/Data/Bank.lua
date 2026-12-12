@@ -149,9 +149,10 @@ function Bank:Share(force)
     Bank.sharedDigest = d
     local log = {}
     for i = math.max(1, #s.log - 99), #s.log do log[#log + 1] = s.log[i] end
-    ns.Comm:Send("BANK", { at = s.at, gold = s.gold, items = s.items, log = log, src = s.src,
-        tabs = s.src == "vault" and s.tabs or nil, ta = s.src == "vault" and s.tabAt or nil,
-        nt = s.src == "vault" and s.tabCount or nil }, "GUILD", nil, "BULK")
+    local vault = s.src == "vault"
+    local payload = { at = s.at, gold = s.gold, items = s.items, log = log, src = s.src,
+        tabs = vault and s.tabs or nil, ta = vault and s.tabAt or nil, nt = vault and s.tabCount or nil }
+    ns.Comm:Send("BANK", payload, "GUILD", nil, "BULK")
     self.sharedAt = GetTime and GetTime() or 0
     return true
 end
