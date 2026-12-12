@@ -510,7 +510,7 @@ describe("UI", function()
         for _ = 1, 3 do assert.is_true(press("Next")) end
         assert.is_true(press("Finish"))
         assert.is_not_nil(gm.ns.Ledger:State().guildSetup)
-        for _ = 1, 4 do assert.is_true(press("Next")) end
+        for _ = 1, 3 do assert.is_true(press("Next")) end
         assert.is_true(press("Finish"))
         assert.are.equal("done", gm.ns.char.setup)
         assert.are.same({}, gm.errors)
@@ -522,15 +522,17 @@ describe("UI", function()
         world:Advance(30)
         ann.ns.UI:Toggle("overview")
         world:Advance(1)
-        local guildNote, next = false, false
+        local guildNote, next, discord = false, false, false
         for _, f in ipairs(ann.frames) do
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsVisible() then
                 if text:find("Guild Master sets", 1, true) then guildNote = true end
                 if text == "Next" then next = true end
+                if text:find("Discord name", 1, true) then discord = true end
             end
         end
         assert.is_false(guildNote)
+        assert.is_false(discord)
         assert.is_true(next)
         assert.are.same({}, ann.errors)
     end)

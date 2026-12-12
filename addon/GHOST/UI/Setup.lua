@@ -1,5 +1,5 @@
 -- The first time a player opens GHOST a small setup dialog sits over the window and walks through their own choices:
--- their Discord name, their characters, the look, and reminders and the window, then sums it all up with their next
+-- their characters, the look, and reminders and the window, then sums it all up with their next
 -- raid. Gear, professions, alts and the map dot are always shared, so there is no step for them. When the Guild Master
 -- opens GHOST and the guild has no setup yet, a guild setup walks through what GHOST found, the officer ranks and the
 -- guild rules first. Anyone else who comes before the Guild Master is told so once, and can still do their own setup.
@@ -61,7 +61,6 @@ local function playerSummary()
     local mainText = main and (main.name or ns.db.main) or dim("Not picked")
     if role and role.main then mainText = mainText .. ", " .. role.main:gsub("^%l", string.upper) end
     rows[#rows + 1] = { "Main", mainText }
-    rows[#rows + 1] = { "Discord name", ns.db and ns.db.discord or dim("Not set") }
     rows[#rows + 1] = { "Shared", "Gear, professions, alts" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
     rows[#rows + 1] = { "Theme", choiceName(UI.THEMES or {}, look.theme, "classic") }
@@ -128,8 +127,7 @@ local PLAYER_STEPS = {
     { title = "Welcome to GHOST", intro = function()
         return (GetGuildInfo and GetGuildInfo("player") or "Guild") ..
             ", roster, calendar, loot, crafting, bank, scratchpad"
-    end, panels = { { "profile", "Discord" } }, note = "Raid answers and reminders in Discord once the bot runs" },
-    { title = "Characters", panels = { { "profile", "Characters" } },
+    end, panels = { { "profile", "Characters" } },
         note = "Gear, professions, alts, map dot, shared with the guild" },
     { title = "Look", panels = { { "appearance", "Theme" }, { "appearance", "Window" }, { "appearance", "Font" } } },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
@@ -244,4 +242,4 @@ hooksecurefunc(UI, "ShowPage", function()
 end)
 
 UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again",
-    tip = "Guild Master, officer ranks, rules, Discord", run = function() UI:RunGuildSetup() end })
+    tip = "Guild Master, officer ranks, rules", run = function() UI:RunGuildSetup() end })
