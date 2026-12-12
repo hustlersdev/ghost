@@ -59,7 +59,7 @@ local function edges(region, parent, col, inset)
     end
 end
 
-local page, scrollBox, drawer, countText, emptyText, filterButton
+local page, scrollBox, drawer, countText, emptyText, filterButton, sorter
 local query, filter, selected = "", "all", nil
 local refresh
 local owner = {}
@@ -110,6 +110,18 @@ local function ruleText(teamId)
     local name = ({ msos = "MS > OS", dkp = "DKP" })[rule] or rule
     return name .. (plusOne and " +1" or "")
 end
+
+local SORT_VALUE = {
+    date = function(item) return item.at end,
+    item = function(item) return (itemInfo(item.item)):lower() end,
+    to = function(item) return UI.MemberName(item.to):lower() end,
+    reason = function(item) return reasonText(item):lower() end,
+    boss = function(item) return item.boss and item.boss:lower() or nil end,
+    raid = function(item)
+        local raid = item.zone or eventName(item)
+        return raid and raid:lower() or nil
+    end,
+}
 
 ------------------------------------------------------------------------------------------------------------
 -- Filtering
@@ -222,7 +234,13 @@ end
 -- The item drawer and the award correction
 ------------------------------------------------------------------------------------------------------------
 
-local function editAwardDialog(item)
+-- Edit award moves an item to another player, picked in the shared member picker, with a reason that is kept in
+-- the item's edits. Where the ledger takes a result too, the item can also be marked Disenchanted or Guild bank.
+local editAwardDialog
+local RESULTS = { { "player", "A player" }, { "de", "Disenchanted" }, { "bank", "Guild bank" } }
+
+editAwardDialog = function(item, state)
+    state = state or { to = item.to, why = "", how = "player" }
     local WIDTH = 400
     local dlg = UI:Dialog("Edit award", WIDTH, 220)
     local form = UI:Panel(dlg.body, "Award", WIDTH - 28)
@@ -231,53 +249,59 @@ local function editAwardDialog(item)
     local itemText = UI:Text(form, "GameFontHighlight", name)
     itemText:SetTextColor(r, g, b)
     form:AddRow("Item", itemText)
-    local now = UI:Text(form, "GameFontHighlight", UI.MemberName(item.to))
+    local now = UI:Text(form, "GameFontHighlight", UI.MemberName(item.to) .. UI.Hex("dim") .. ", " ..
+        reasonText(item) .. "|r")
     now:SetTextColor(UI.ClassColor(item.to))
-    form:AddRow("Now with", now)
+    form:AddRow("Now", now)
 
-    -- Those seen in the night's raid come first, then the rest of the guild by name.
-    local to = item.to
+    local why = UI:EditBox(nil, nil, 200)
     local save
-    local pick = UI:Dropdown(nil, 180, function()
-        local out, seen = {}, {}
-        local run = item.ev and Ledger():Run(item.ev)
-        local first = {}
-        for key in pairs(run and run.seen or {}) do first[#first + 1] = key end
-        table.sort(first, function(x, y) return UI.MemberName(x) < UI.MemberName(y) end)
-        for _, key in ipairs(first) do
-            out[#out + 1] = { key, UI.MemberName(key) }
-            seen[key] = true
-        end
-        local rest = {}
-        for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
-            if not seen[m.key] then rest[#rest + 1] = m end
-        end
-        table.sort(rest, function(x, y) return (x.name or x.key) < (y.name or y.key) end)
-        for _, m in ipairs(rest) do out[#out + 1] = { m.key, m.name or m.key } end
-        return out
-    end, function(v)
-        to = v
-        save()
-    end)
-    pick:SetValue(to)
-    form:AddRow("Give to", pick, "Raid first, then the guild")
-    local why = UI:EditBox(nil, nil, 180)
+    local function reopen()
+        state.why = why:GetText() or ""
+        editAwardDialog(item, state)
+    end
+    local takesResult = Ledger().LOOT_EDIT_HOW
+    if takesResult then
+        local result = UI:Dropdown(nil, 200, RESULTS, function(v)
+            state.how = v
+            reopen()
+        end)
+        result:SetValue(state.how)
+        form:AddRow("Result", result)
+    end
+    if state.how == "player" then
+        local who = UI:FlatButton(nil, UI.MemberName(state.to), 200, function()
+            state.why = why:GetText() or ""
+            UI:PickMembers({ title = "Award to", single = true,
+                onPick = function(keys)
+                    if keys[1] then state.to = keys[1] end
+                    editAwardDialog(item, state)
+                end,
+                onCancel = function() editAwardDialog(item, state) end })
+        end)
+        who.label:SetTextColor(UI.ClassColor(state.to))
+        form:AddRow("Award to", who, "Click to pick a member")
+    end
     why:SetMaxLetters(120)
+    why:SetText(state.why or "")
     form:AddRow("Reason", why, "Needed to save")
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     local saveButton = UI:DialogButton(dlg, "Save", function()
-        local reason = strtrim(why:GetText() or "")
-        if Ledger():Add("loot.edit", { id = item.id, to = to, why = reason }) then
+        local data = { id = item.id, to = state.to, why = strtrim(why:GetText() or "") }
+        if takesResult then data.how = state.how ~= "player" and state.how or "won" end
+        if Ledger():Add("loot.edit", data) then
             UI:CloseDialog()
         else
             UI:DialogError(dlg, "Not allowed")
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
-    -- Save stays off until a different player is picked and a reason is written.
+    -- Save stays off until something changes and a reason is written.
     save = function()
-        saveButton:SetEnabled(to ~= item.to and strtrim(why:GetText() or "") ~= "")
+        local changed = state.to ~= item.to or (takesResult and state.how ~= "player")
+            or (takesResult and item.how ~= "won" and state.how == "player")
+        saveButton:SetEnabled(changed and strtrim(why:GetText() or "") ~= "")
     end
     why:SetScript("OnTextChanged", save)
     save()
@@ -382,7 +406,7 @@ function UI.FillLootDrawer(item)
     rows.Reason:SetText(reasonText(item) .. (item.n and item.n > 0 and (", " .. item.n .. " rolled") or ""))
     rows.Boss:SetText(item.boss or "–")
     rows.Raid:SetText(item.zone or "–")
-    rows.Night:SetText(eventName(item) or "None recorded")
+    rows.Night:SetText(eventName(item) or (UI.Hex("dim") .. "None recorded|r"))
     rows["Loot master"]:SetText(UI.MemberName(item.by))
     rows.Rule:SetText(ruleText(item.team))
     local lines = {}
@@ -390,7 +414,7 @@ function UI.FillLootDrawer(item)
         lines[#lines + 1] = dateText(e.at) .. ", " .. UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) ..
             ", " .. e.why .. ", " .. UI.MemberName(e.by)
     end
-    drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or "None")
+    drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or (UI.Hex("dim") .. "None|r"))
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
     drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
     -- The ranked rolls with the winner ticked. An item handed out without a roll names the loot master instead.
@@ -425,7 +449,7 @@ local RULE_SHORT = { msos = "MS > OS", msos1 = "MS > OS +1", sr = "Soft reserve"
 -- its own row, then a box that says in plain words how the picked rule hands out loot, and what is in use now.
 local function ruleDialog()
     local WIDTH = 400
-    local dlg = UI:Dialog("Loot rules, Guild", WIDTH, 260)
+    local dlg = UI:Dialog("Guild loot rule", WIDTH, 260)
     local form = UI:Panel(dlg.body, "Guild rule", WIDTH - 28)
     form:SetPoint("TOPLEFT")
     local st = Ledger():State().lootRule
@@ -443,7 +467,7 @@ local function ruleDialog()
             explain()
         end)
     rulePick:SetValue(rule)
-    form:AddRow("Loot system", rulePick, "Teams may choose their own")
+    form:AddRow("Loot system", rulePick)
     local qPick = UI:Dropdown(nil, 190, function() return QUALITY_CHOICES end, function(v) quality = v end)
     qPick:SetValue(quality)
     form:AddRow("Record loot", qPick, "Lowest quality kept in loot history")
@@ -486,7 +510,6 @@ end
 
 -- The session sits above the history during a raid: the loot master's items waiting to be rolled on the left, and
 -- the roll in progress on the right, ranked by the rule with an Award on every row. Anyone else sees it read only.
-local SESSION_HEIGHT = 176
 local SESSION_ROWS = 6
 local session
 
@@ -497,10 +520,6 @@ local function owns(key, itemId)
     return false
 end
 
-local function clock(seconds)
-    seconds = math.max(0, math.floor(seconds))
-    return string.format("%d:%02d", math.floor(seconds / 3600), math.floor(seconds / 60) % 60)
-end
 
 local function sessionRow(parent, i)
     local row = CreateFrame("Button", nil, parent)
@@ -526,7 +545,7 @@ local function buildSession()
     session = CreateFrame("Frame", nil, page)
     session:SetPoint("TOPLEFT")
     session:SetPoint("TOPRIGHT", -16, 0)
-    session:SetHeight(SESSION_HEIGHT)
+    session:SetHeight(80)
     session.listBar = UI:SectionBar(session, "Loot to roll")
     session.listBar:SetPoint("TOPLEFT")
     session.listBar:SetPoint("RIGHT", session, "CENTER", -6, 0)
@@ -553,20 +572,26 @@ local function buildSession()
     session.de:SetPoint("BOTTOMLEFT", 0, 2)
     session.bank = UI:Button(right, "Bank", 60, settle("bank"))
     session.bank:SetPoint("LEFT", session.de, "RIGHT", 4, 0)
-    session.cancel = UI:Button(right, "Cancel", 70, function() ns.Roll:Cancel() end)
+    session.cancel = UI:Button(right, "Cancel roll", 90, function() ns.Roll:Cancel() end)
     session.cancel:SetPoint("LEFT", session.bank, "RIGHT", 4, 0)
 end
 
--- FillSession shows or hides the session and returns how much room it takes.
+-- FillSession shows or hides the session and returns how much room it takes. It shows on every tab of the page
+-- while a roll is open or loot waits, so a loot master never has to find it. A new roll closes the item drawer, and
+-- while the drawer is open the session stops at its edge, so the drawer never covers Award, Bank or Cancel roll.
+local lastRoll
 local function fillSession()
     local Roll, Loot = ns.Roll, ns.Loot
     local s = Roll and Roll.session
     local waiting = Loot and Loot:ToRoll() or {}
     local isLm = Roll and Roll:MayRun(me())
+    if s and s.id ~= lastRoll and drawer:IsOpen() then drawer:Close() end
+    lastRoll = s and s.id
     if not s and #waiting == 0 then
         session:Hide()
         return 0
     end
+    session:SetPoint("TOPRIGHT", drawer:IsOpen() and -(DRAWER_WIDTH + 6) or -16, 0)
     session:Show()
     local now = Ledger():Now()
     session.listBar.right:SetText(#waiting > 0 and tostring(#waiting) or "")
@@ -576,7 +601,7 @@ local function fillSession()
         row:SetShown(it ~= nil)
         if it then
             row.text:SetText(it.link or itemInfo(it.item))
-            row.right:SetText(clock(Loot.TRADE_WINDOW - (now - it.at)) .. " left")
+            row.right:SetText(UI.TimeLeft(Loot.TRADE_WINDOW - (now - it.at)))
             row.right:SetPoint("RIGHT", isLm and -70 or -4, 0)
             row.button:SetShown(isLm and not s)
             row.button:SetText("Roll off")
@@ -586,7 +611,7 @@ local function fillSession()
                     { it.link or "", nil, title = true },
                     { "Roll off", function() Roll:Start(it.link) end },
                     { "Disenchant", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "de" }) end },
-                    { "Guild bank", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "bank" }) end },
+                    { "Bank", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "bank" }) end },
                 })
             end or nil)
         end
@@ -612,40 +637,67 @@ local function fillSession()
                 ((r.count or 0) > 0 and (", +" .. r.count) or ""))
             row.right:SetPoint("RIGHT", mine and -70 or -4, 0)
             row.button:SetShown(mine or false)
-            row.button:SetText(i == 1 and "Award" or "Give")
+            row.button:SetText("Award")
             row.button:SetScript("OnClick", function() Roll:Award(r.key) end)
             row:SetScript("OnClick", nil)
         end
     end
-    return SESSION_HEIGHT + 6
+    -- The session is as tall as its longest list, so a short wait takes little of the page.
+    local shown = math.min(SESSION_ROWS, math.max(2, #waiting, #ranked))
+    local height = 24 + shown * 21 + (mine and 28 or 6)
+    session:SetHeight(height)
+    return height + 6
 end
 
 ------------------------------------------------------------------------------------------------------------
 -- Building and refreshing
 ------------------------------------------------------------------------------------------------------------
 
+-- Below puts a tab's view under the loot session when it shows.
+local function below(f, top)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", 0, -top)
+    f:SetPoint("BOTTOMRIGHT")
+end
+
 refresh = function()
     if not page or not page:IsVisible() then return end
+    -- Officers alone choose the guild's loot rule, so nobody else is shown the button on any tab.
+    page.rule:SetShown(Ledger():IsOfficerKey(me()))
     -- The Soft reserves tab glows while a soft reserve night the player is on still has no picks.
     if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves()) end
+    local top = fillSession()
+    -- Loot history carries the count of items waiting, as the Officers tabs carry theirs.
+    local waiting = ns.Loot and #ns.Loot:ToRoll() or 0
+    local historyTab = page.tabs.buttons[2]
+    local label = waiting > 0 and ("Loot history " .. waiting) or "Loot history"
+    if historyTab:GetText() ~= label then
+        historyTab:SetText(label)
+        page.tabs:Place()
+    end
     if page.tab == "reserves" then
-        if page.reserves then page.reserves:Refresh() end
+        if page.reserves then
+            below(page.reserves, top)
+            page.reserves:Refresh()
+        end
         return
     end
     if page.tab == "journal" then
-        if page.journal then page.journal:SetQuery(query) end
+        if page.journal then
+            below(page.journal, top)
+            page.journal:SetQuery(query)
+        end
         return
     end
     local all = Ledger():Loot()
     local list = {}
     for _, item in ipairs(all) do
-        if matches(item) then
-            list[#list + 1] = item
-            item.rowIndex = #list
-        end
+        if matches(item) then list[#list + 1] = item end
     end
-    page.header:SetPoint("TOPLEFT", 0, -fillSession())
-    page.header:SetPoint("TOPRIGHT", -16, -(session:IsShown() and SESSION_HEIGHT + 6 or 0))
+    sorter:Apply(list)
+    for i, item in ipairs(list) do item.rowIndex = i end
+    page.header:SetPoint("TOPLEFT", 0, -top)
+    page.header:SetPoint("TOPRIGHT", -16, -top)
     scrollBox.ghostCount = #list
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     scrollBox.UpdateBar()
@@ -653,7 +705,6 @@ refresh = function()
     emptyText:SetShown(#list == 0)
     emptyText:SetText(#all == 0 and "No loot recorded" or "No matches")
     filterButton:SetValue(filter)
-    page.rule:SetShown(Ledger():IsOfficerKey(me()))
     if selected then
         local item = Ledger():State().loot[selected]
         if item and drawer:IsOpen() then UI.FillLootDrawer(item) elseif drawer:IsOpen() then drawer:Close() end
@@ -662,7 +713,7 @@ end
 
 local function build(container, toolbar)
     page = container
-    page.searchBox = UI:CreateSearchBox(page, "Search items, types, bosses", function(text)
+    page.searchBox = UI:CreateSearchBox(page, "Search items, bosses, players", function(text)
         query = text
         refresh()
     end)
@@ -682,7 +733,6 @@ local function build(container, toolbar)
         page.searchBox:SetShown(v ~= "reserves")
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
-        if v ~= "history" and session then session:Hide() end
         -- The tabs stay put whichever is open; the history's filter sits on the right (Parker, 2026-12-12).
         page.tabs:ClearAllPoints()
         page.tabs:SetPoint("LEFT", page.searchBox, "RIGHT", 12, 0)
@@ -705,10 +755,22 @@ local function build(container, toolbar)
     local bg = header:CreateTexture(nil, "BACKGROUND")
     bg:SetPoint("TOPLEFT")
     bg:SetPoint("BOTTOMRIGHT", BAR_ROOM, 0)
-    bg:SetColorTexture(1, 1, 1, 0.06)
+    UI.Paint(bg, "th")
+    -- Every heading but Rolls sorts the list, the way the Roster's do; newest first until one is clicked.
+    sorter = UI.NewSort(SORT_VALUE, function(x, y)
+        if x.at ~= y.at then return x.at > y.at end
+        return tostring(x.id) < tostring(y.id)
+    end)
     for _, col in ipairs(COLUMNS) do
-        local fs = UI:Text(header, "GameFontNormal", col.label)
-        edges(fs, header, col, 4)
+        if SORT_VALUE[col.key] then
+            local h = sorter:Header(header, { key = col.key, label = col.label, left = 0, width = 10 }, refresh)
+            h:ClearAllPoints()
+            h:SetHeight(HEADER_HEIGHT)
+            edges(h, header, col, 0)
+        else
+            local fs = UI:Text(header, "GameFontHighlight", col.label)
+            edges(fs, header, col, 4)
+        end
     end
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
@@ -758,6 +820,11 @@ local function build(container, toolbar)
         end)
     end)
     refresh()
+end
+
+-- RefreshLootPage redraws the Raids page, for the Journal's Reserve, which changes the Soft reserves tab's glow.
+function UI.RefreshLootPage()
+    if refresh then refresh() end
 end
 
 -- OpenPlan shows a team's plan for a boss ("Raid|Boss") on the Raids page's Journal.

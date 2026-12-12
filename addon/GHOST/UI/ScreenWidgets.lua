@@ -1,7 +1,7 @@
 -- Guild widgets are small read-only floaters that each show one guild fact: the next raid with the player's
 -- answer, the next raid's counts, who is online, the last items looted, the player's attendance, a guild feed, the
 -- bank's gold and flasks, and the loot master's loot to roll. None is on until the player turns it on in the
--- Widgets settings. Only Loot to roll acts, through the loot master's right-click on an item.
+-- Widgets settings. Next raid answers on a click, and Loot to roll acts through the loot master's right-click.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -22,6 +22,16 @@ end
 local function colored(key)
     local r, g, b = UI.ClassColor(key)
     return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
+end
+
+local function muted(text) return UI.Hex("muted") .. text .. "|r" end
+
+-- Left is a trade timer in hours and minutes, or minutes alone under an hour.
+function UI.TimeLeft(seconds)
+    seconds = math.max(0, math.floor(seconds))
+    local h, m = math.floor(seconds / 3600), math.floor(seconds / 60) % 60
+    if h > 0 then return h .. "h " .. m .. "m left" end
+    return m .. "m left"
 end
 
 local function nextRaid()
@@ -58,25 +68,29 @@ end
 
 -- Each widget gives its lines. A line is text, or { text, right, click } for the loot list.
 local WIDGETS = {
-    { key = "nextraid", label = "Next raid", w = 200, lines = function()
+    { key = "nextraid", label = "Next raid", tip = "The next raid of a team this character is on; click to answer",
+        w = 200, lines = function()
         local ev = nextRaid()
-        if not ev then return { "|cff808080None planned|r" } end
+        if not ev then return { muted("None planned") } end
         local team = L():State().teams[ev.team]
         local ans = L():AnswerFor(ev)
+        local answer = { ans and ("Answer, " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans))
+            or (UI.Hex("gold") .. "No answer yet, click to answer|r"), answer = ev }
         return { (ev.raid or ev.name or "Raid night") .. (team and (", " .. team.name) or ""), whenText(ev.at),
-            ans and ("Answer, " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans)) or "|cffffd100No answer yet|r" }
+            answer }
     end },
-    { key = "counts", label = "Next raid counts", w = 200, lines = function()
+    { key = "counts", label = "Next raid counts", tip = "Going, late and absent for the next raid", w = 200,
+        lines = function()
         local ev = nextRaid()
-        if not ev then return { "|cff808080None planned|r" } end
+        if not ev then return { muted("None planned") } end
         local n = { going = 0, late = 0, absent = 0, notgoing = 0 }
         for _, a in pairs(L():State().answers[ev.id] or {}) do
             if n[a.ans] then n[a.ans] = n[a.ans] + 1 end
         end
-        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r, Late " .. n.late ..
-            ", |cffff6060Absent " .. (n.absent + n.notgoing) .. "|r" }
+        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r, " .. UI.Mid() .. "Late " .. n.late ..
+            "|r, " .. UI.Bad() .. "Absent " .. (n.absent + n.notgoing) .. "|r" }
     end },
-    { key = "online", label = "Online", w = 180, lines = function()
+    { key = "online", label = "Online", tip = "Guildmates online now", w = 180, lines = function()
         local names = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
             if m.online then names[#names + 1] = { key = m.key, name = UI.MemberName(m.key) } end
@@ -84,24 +98,26 @@ local WIDGETS = {
         table.sort(names, function(a, b) return a.name < b.name end)
         local out = { #names .. " online" }
         for i = 1, math.min(8, #names) do out[#out + 1] = colored(names[i].key) end
-        if #names > 8 then out[#out + 1] = "|cff808080+" .. (#names - 8) .. " more|r" end
+        if #names > 8 then out[#out + 1] = muted("+" .. (#names - 8) .. " more") end
         return out
     end },
-    { key = "loot", label = "Recent loot", w = 220, lines = function()
+    { key = "loot", label = "Recent loot", tip = "The guild's latest loot and who received it", w = 220,
+        lines = function()
         local out = {}
         for _, item in ipairs(L():Loot()) do
             out[#out + 1] = itemName(item.item) .. ", " .. colored(item.to)
             if #out >= (cfg().lootRows or 5) then break end
         end
-        if #out == 0 then out[1] = "|cff808080Nothing yet|r" end
+        if #out == 0 then out[1] = muted("Nothing yet") end
         return out
     end },
-    { key = "attendance", label = "Attendance", w = 160, lines = function()
+    { key = "attendance", label = "Attendance", tip = "This character's raid attendance", w = 160,
+        lines = function()
         local got, counted = L():Attendance(me())
-        if counted == 0 then return { "|cff808080No nights yet|r" } end
+        if counted == 0 then return { muted("No nights yet") } end
         return { math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted }
     end },
-    { key = "feed", label = "Guild feed", w = 240, lines = function()
+    { key = "feed", label = "Guild feed", tip = "Joins and epic loot from the last week", w = 240, lines = function()
         local Ledger = L()
         local since = Ledger:Now() - 7 * Ledger.DAY
         local items = {}
@@ -120,12 +136,12 @@ local WIDGETS = {
         table.sort(items, function(a, b) return a.at > b.at end)
         local out = {}
         for i = 1, math.min(6, #items) do out[i] = items[i].text end
-        if #out == 0 then out[1] = "|cff808080Quiet week|r" end
+        if #out == 0 then out[1] = muted("Quiet week") end
         return out
     end },
-    { key = "bank", label = "Guild bank", w = 180, lines = function()
+    { key = "bank", label = "Guild bank", tip = "The bank's gold and flasks, as last read", w = 180, lines = function()
         local c = ns.Bank and ns.Bank:Contents() or {}
-        if not c.at then return { "|cff808080Not read yet|r" } end
+        if not c.at then return { muted("Not read yet") } end
         local flasks = 0
         for id, n in pairs(c.items or {}) do
             local name = GetItemInfo and GetItemInfo(id)
@@ -133,15 +149,15 @@ local WIDGETS = {
         end
         return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks, " .. flasks }
     end },
-    { key = "toroll", label = "Loot to roll", w = 240, lines = function()
+    { key = "toroll", label = "Loot to roll", tip = "Items waiting for the loot master to roll off", w = 240,
+        lines = function()
         local out = {}
         local now = L():Now()
         for i, it in ipairs(ns.Loot and ns.Loot:ToRoll() or {}) do
             local left = math.max(0, ns.Loot.TRADE_WINDOW - (now - it.at))
-            out[#out + 1] = { it.link or itemName(it.item), string.format("%d:%02d", left / 3600, (left % 3600) / 60),
-                index = i, item = it }
+            out[#out + 1] = { it.link or itemName(it.item), UI.TimeLeft(left), index = i, item = it }
         end
-        if #out == 0 then out[1] = "|cff808080Nothing waiting|r" end
+        if #out == 0 then out[1] = muted("Nothing waiting") end
         return out
     end },
 }
@@ -159,13 +175,27 @@ local function rollMenu(row)
         local top = Roll:Ranked()[1]
         if top then
             items[#items + 1] = { "Award to " .. UI.MemberName(top.key), function() Roll:Award(top.key) end }
+            items[#items + 1] = { "Cancel roll", function() Roll:Cancel() end }
         end
     elseif not s or s.award then
         items[#items + 1] = { "Roll off", function() Roll:Start(it.link) end }
     end
     items[#items + 1] = { "Disenchant", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "de" }) end }
-    items[#items + 1] = { "Guild bank", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "bank" }) end }
+    items[#items + 1] = { "Bank", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "bank" }) end }
     UI:Menu(row, items)
+end
+
+-- The Next raid widget answers in place: Going at once, Late and Absent on the event, where a reason is asked.
+local function answerMenu(row)
+    local ev = row.data.answer
+    UI:Menu(row, {
+        { ev.raid or ev.name or "Raid night", nil, title = true },
+        { "Going", function()
+            if not L():Add("answer", { ev = ev.id, m = me(), ans = "going" }) then ns:Print("Not allowed") end
+        end },
+        { "Late", function() UI:OpenEvent(ev) end },
+        { "Absent", function() UI:OpenEvent(ev) end },
+    })
 end
 
 local function fill(def)
@@ -182,13 +212,17 @@ local function fill(def)
             r:SetPoint("RIGHT")
             r.text = UI:Text(r, "GameFontHighlightSmall")
             r.text:SetPoint("LEFT", 2, 0)
-            r.text:SetPoint("RIGHT", -40, 0)
+            r.text:SetPoint("RIGHT", -64, 0)
             r.text:SetJustifyH("LEFT")
             r.text:SetWordWrap(false)
             r.right = UI:Text(r, "GameFontDisableSmall")
             r.right:SetPoint("RIGHT", -2, 0)
-            r:RegisterForClicks("RightButtonUp")
-            r:SetScript("OnClick", function(self) if self.data then rollMenu(self) end end)
+            r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            r:SetScript("OnClick", function(self, button)
+                if not self.data then return end
+                if self.data.answer then return answerMenu(self) end
+                if button == "RightButton" then rollMenu(self) end
+            end)
             r:SetScript("OnEnter", function(self)
                 if self.data and self.data.item and self.data.item.link then
                     ns.TipOwner(self)
@@ -202,8 +236,11 @@ local function fill(def)
         local isTable = type(line) == "table"
         r.text:SetText(isTable and line[1] or line)
         r.right:SetText(isTable and line[2] or "")
+        -- Only a line with a right-hand value, a trade timer, keeps room for it.
+        r.text:SetPoint("RIGHT", (isTable and line[2]) and -64 or -2, 0)
         r.data = isTable and line or nil
         r:EnableMouse(isTable)
+        UI:ApplyFonts(r)
         r:Show()
     end
     for i = #lines + 1, #f.rows do f.rows[i]:Hide() end
@@ -232,7 +269,7 @@ end
 
 -- The settings: one switch for each widget, then Placement and Look.
 for _, def in ipairs(WIDGETS) do
-    UI:AddSetting("widgets", "Widgets", { kind = "check", label = def.label,
+    UI:AddSetting("widgets", "Widgets", { kind = "check", label = def.label, tip = def.tip,
         get = function() return cfg().on[def.key] == true end,
         set = function(v) UI:SetWidget(def.key, v) end })
 end
@@ -242,27 +279,27 @@ UI:AddSetting("widgets", "Placement", { kind = "check", label = "Show widgets", 
         UI.FloatLook().shown = v and true or false
         UI:RefreshFloaters()
     end })
-UI:AddSetting("widgets", "Placement", { kind = "button", label = "Lock all", text = "Lock",
-    run = function() UI:LockFloaters(true) end })
-UI:AddSetting("widgets", "Placement", { kind = "button", label = "Unlock all", text = "Unlock",
-    run = function() UI:LockFloaters(false) end })
-UI:AddSetting("widgets", "Placement", { kind = "button", label = "Places", tip = "Back to the middle of the screen",
+UI:AddSetting("widgets", "Placement", { kind = "check", label = "Lock widgets",
+    tip = "Locked widgets and pinned notes stay put and let clicks through",
+    get = function() return UI:FloatersLocked() end,
+    set = function(v) UI:LockFloaters(v) end })
+UI:AddSetting("widgets", "Placement", { kind = "button", label = "Places", tip = "Back to their starting spots",
     text = "Reset", run = function() UI:ResetFloaters() end })
-UI:AddSetting("widgets", "Look", { kind = "choice", label = "Background",
+UI:AddSetting("widgets", "Look", { kind = "choice", label = "Background", tip = "Behind widgets and pinned notes",
     choices = function() return { { 0, "None" }, { 0.3, "Light" }, { 0.6, "Medium" }, { 0.9, "Solid" } } end,
     get = function() return UI.FloatLook().bg end,
     set = function(v)
         UI.FloatLook().bg = v
         UI:RefreshFloaters()
     end })
-UI:AddSetting("widgets", "Look", { kind = "choice", label = "In combat",
+UI:AddSetting("widgets", "Look", { kind = "choice", label = "In combat", tip = "Widgets in combat",
     choices = function() return { { "show", "Show" }, { "fade", "Fade" }, { "hide", "Hide" } } end,
     get = function() return UI.FloatLook().combat end,
     set = function(v)
         UI.FloatLook().combat = v
         UI:RefreshFloaters()
     end })
-UI:AddSetting("widgets", "Recent loot", { kind = "choice", label = "Rows",
+UI:AddSetting("widgets", "Recent loot", { kind = "choice", label = "Rows", tip = "Items the Recent loot widget lists",
     choices = function() return { { 3, "3" }, { 5, "5" }, { 8, "8" }, { 10, "10" } } end,
     get = function() return cfg().lootRows or 5 end,
     set = function(v)
