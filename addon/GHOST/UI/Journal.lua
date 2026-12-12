@@ -423,8 +423,15 @@ function UI.BuildJournal(parent)
         bossScroll:Fit(#bossList * ROW_HEIGHT)
         bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
 
-        -- The drops.
+        -- The drops. One boss of a raid is that boss's page: its plan on top, then its drops under Loot.
         local raid = not searching and isRaid(picked) or nil
+        local page = not searching and boss ~= nil and raid ~= nil
+        local key = page and UI.StrategyKey(picked, boss)
+        self.planBar:SetShown(page)
+        self.planNone:SetShown(page and team == nil)
+        for k, p in pairs(self.panels) do
+            if k ~= key or not team then p:Hide() end
+        end
         -- Headings fold only in the full list: a search or a single boss always shows its drops.
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         for _, g in ipairs(groups) do
@@ -432,7 +439,8 @@ function UI.BuildJournal(parent)
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
-                headingRow(n, searching and (g.boss .. ", " .. g.instance) or g.boss, #g.items, folded,
+                headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss, #g.items,
+                    folded,
                     folding and function()
                         setFolded(picked, g.boss, not folded)
                         view:Refresh()
@@ -450,42 +458,45 @@ function UI.BuildJournal(parent)
             for _, g in ipairs(groups) do setFolded(picked, g.boss, not allFolded) end
             view:Refresh()
         end)
-        -- One boss of a raid is that boss's page: its drops, then its plan.
-        local page = not searching and boss ~= nil and raid ~= nil
-        if page and n == 0 then
-            n = 1
-            headingRow(n, boss, 0)
-        end
         for i = n + 1, #self.rows do self.rows[i]:Hide() end
-        local height = n * ROW_HEIGHT
-        local key = page and UI.StrategyKey(picked, boss)
-        self.planBar:SetShown(page)
-        self.planNone:SetShown(page and team == nil)
-        for k, p in pairs(self.panels) do
-            if k ~= key or not team then p:Hide() end
-        end
+        local top = 0
         if page then
-            self.planBar:SetPoint("TOPLEFT", 0, -(height + 10))
-            height = height + 10 + 22 + 6
+            if n == 0 then
+                n = 1
+                headingRow(n, "Loot", 0)
+            end
+            top = 6
+            self.planBar:SetPoint("TOPLEFT", 0, -top)
+            top = top + 22 + 6
             if team then
                 local p = planPanel(key)
                 p:ClearAllPoints()
-                p:SetPoint("TOPLEFT", 6, -height)
+                p:SetPoint("TOPLEFT", 6, -top)
                 p:SetPoint("RIGHT", scroll.content, "RIGHT", -6, 0)
                 local h = p:Fill(team, key, boss)
                 p:SetHeight(h)
                 p:Show()
-                height = height + h + 8
+                top = top + h + 12
             else
-                self.planNone:SetPoint("TOPLEFT", 8, -height)
-                height = height + 24
+                self.planNone:SetPoint("TOPLEFT", 8, -top)
+                top = top + 30
             end
         end
+        -- The drops sit under the plan on a boss's page, and from the top otherwise.
+        for i = 1, n do
+            self.rows[i]:ClearAllPoints()
+            self.rows[i]:SetPoint("TOPLEFT", 0, -(top + (i - 1) * ROW_HEIGHT))
+            self.rows[i]:SetPoint("RIGHT")
+        end
+        head:SetShown(not page)
+        scroll:ClearAllPoints()
+        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, page and -46 or -68)
+        scroll:SetPoint("BOTTOMRIGHT")
         self.team:SetShown(page and team ~= nil)
         self.teamLabel:SetShown(page and team ~= nil)
         if page and team then self.team:SetValue(team) end
         self.sub:SetPoint("RIGHT", page and -260 or -100, 0)
-        scroll:Fit(height)
+        scroll:Fit(top + n * ROW_HEIGHT)
         local wish = raid ~= nil or searching
         self.hType:ClearAllPoints()
         self.hType:SetPoint("LEFT", head, "RIGHT", -((wish and WISH_WIDTH + 8 or 4) + TYPE_WIDTH), 0)
