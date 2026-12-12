@@ -73,7 +73,7 @@ describe("Journal", function()
         assert.is_nil(c.ns.Journal.Current())
     end)
 
-    it("opens the Loot page on the Journal, on the instance the player is in, with a wishlist", function()
+    it("opens the Raids page on raid and boss drawers, the raid the player is in open, with a wishlist", function()
         local c = client()
         inside(c, "Hyjal Summit")
         local UI = c.ns.UI
@@ -84,48 +84,104 @@ describe("Journal", function()
                 if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsVisible() then return f end
             end
         end
-        local function bossRow(text)
-            for _, f in ipairs(c.frames) do
-                local n = rawget(f, "name")
-                if f.frameType == "Button" and type(n) == "table" and n.GetText and n:GetText() == text
-                    and f:IsVisible() then return f end
-            end
-        end
         local view
         for _, f in ipairs(c.frames) do
             if rawget(f, "ghostJournal") then view = f end
         end
+        local function row(kind, text)
+            for _, f in ipairs(view.pools[kind]) do
+                if f:IsShown() and f.name:GetText() == text then return f end
+            end
+        end
         assert.is_true(button("Journal").on)
         assert.is_false(button("Loot history").on)
-        assert.are.equal("Hyjal Summit", (view:Picked()))
+        assert.is_true(view:IsOpen("Hyjal Summit"))
+        assert.is_false(view:IsOpen("Barrow Deeps"))
+        assert.is_nil(row("boss", "Chillhowl"))
 
-        -- Walking into another raid opens it.
+        -- Walking into another raid opens its drawer.
         inside(c, "Barrow Deeps")
         c:Fire("ZONE_CHANGED_NEW_AREA")
-        assert.are.equal("Barrow Deeps", (view:Picked()))
+        assert.is_true(view:IsOpen("Barrow Deeps"))
+        local chill = row("boss", "Chillhowl")
+        assert.is_truthy(chill)
 
-        -- A boss narrows the drops to it, and All bosses widens them again.
-        local chill = bossRow("Chillhowl")
+        -- A boss's drawer opens on its drops, and shuts again.
         chill.scripts.OnClick(chill, "LeftButton")
-        assert.are.equal("Chillhowl", select(2, view:Picked()))
-        local all = bossRow("All bosses")
-        all.scripts.OnClick(all, "LeftButton")
-        assert.is_nil(select(2, view:Picked()))
-
-        -- A raid drop goes on the same wishlist as the Soft reserves tab's.
+        assert.is_true(view:IsOpen("Barrow Deeps", "Chillhowl"))
         local want = button("Wishlist")
         want.scripts.OnClick(want, "LeftButton")
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
         assert.is_truthy(UI.Wished("Barrow Deeps", c.ns.char.wish["Barrow Deeps"][1]))
+        chill = row("boss", "Chillhowl")
+        chill.scripts.OnClick(chill, "LeftButton")
+        assert.is_false(view:IsOpen("Barrow Deeps", "Chillhowl"))
 
+        -- A search opens what matches and nothing else; clearing it puts the drawers back.
         view:SetQuery("ony")
-        assert.are.equal("Search", view.title:GetText())
+        assert.is_truthy(row("raid", "Onyxia's Lair"))
+        assert.is_nil(row("raid", "Barrow Deeps"))
         view:SetQuery("")
-        assert.are.equal("Barrow Deeps", view.title:GetText())
+        assert.is_truthy(row("raid", "Barrow Deeps"))
+        assert.is_nil(row("boss", "Onyxia"))
+        local fold = button("Fold all")
+        fold.scripts.OnClick(fold, "LeftButton")
+        assert.is_false(view:IsOpen("Barrow Deeps"))
 
         local history = button("Loot history")
         history.scripts.OnClick(history, "LeftButton")
         assert.is_false(view:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps a team's plan in each raid boss's drawer, edited by its leader and posted to raid chat", function()
+        local c = client()
+        inside(c, "Onyxia's Lair")
+        local UI, L = c.ns.UI, c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = me }))
+        UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        view:Open("Onyxia's Lair", "Onyxia")
+        local key = UI.StrategyKey("Onyxia's Lair", "Onyxia")
+        local p = view.panels[key]
+        assert.is_truthy(p)
+        assert.is_true(p:IsShown())
+        assert.are.equal("Nothing yet", p.cols[1].text:GetText())
+
+        -- The leader edits, and a save writes only the boxes that changed.
+        assert.is_true(p.edit:IsShown())
+        p.edit.scripts.OnClick(p.edit, "LeftButton")
+        assert.is_true(p.cols[1].edit:IsShown())
+        p.cols[1].edit.box:SetText("Face her away. Wait for 5 sunders.")
+        p.cols[2].edit.box:SetText("Main tank: Tester\nOff tank: Bob")
+        p.save.scripts.OnClick(p.save, "LeftButton")
+        local s = L:Strategy("t1", key)
+        assert.are.equal("Face her away. Wait for 5 sunders.", s.strat)
+        assert.are.equal("Main tank: Tester\nOff tank: Bob", s.assign)
+        assert.is_nil(s.note)
+        assert.are.equal(me, s.by)
+        assert.is_false(p.cols[1].edit:IsShown())
+        assert.is_true(UI.HasStrategy("t1", key))
+
+        -- In a raid the assignments go to raid chat, the boss named on the first line.
+        assert.are.same({ "Onyxia: Main tank: Tester", "Off tank: Bob" },
+            UI.AssignmentLines("Onyxia", s.assign))
+        c.env.IsInRaid = function() return true end
+        view:Refresh()
+        assert.is_true(p.post:IsShown())
+        p.post.scripts.OnClick(p.post, "LeftButton")
+        local said = {}
+        for _, line in ipairs(c.chat) do
+            if line.chatType == "RAID" then said[#said + 1] = line.text end
+        end
+        assert.are.same({ "Onyxia: Main tank: Tester", "Off tank: Bob" }, said)
+
+        -- The game's codes in a box are shown as written, never read.
+        assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)
     end)
 end)

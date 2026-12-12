@@ -1,8 +1,8 @@
--- The Loot page opens on the Journal (UI/Journal.lua), GHOST's own loot journal. Its Loot history tab lists every
--- item the guild recorded, newest first, with who received it and why, the boss and the raid. A filter narrows it
--- to the player's own loot, guild events or one team, and the search box finds a player or an item. Clicking a row
--- opens the item in a drawer, where officers and the night's leadership can correct the award. Officers also
--- choose the guild's loot rule from the toolbar.
+-- The Raids page (key "loot") opens on the Journal (UI/Journal.lua), its raid and boss drawers with each team's
+-- plans. Its Loot history tab lists every item the guild recorded, newest first, with who received it and why, the
+-- boss and the raid. A filter narrows it to the player's own loot, guild events or one team, and the search box
+-- finds a player or an item. Clicking a row opens the item in a drawer, where officers and the night's leadership
+-- can correct the award. Officers also choose the guild's loot rule from the toolbar.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -765,4 +765,5 @@ function UI:OpenLoot(id)
     refresh()
 end
 
-UI:RegisterPage({ key = "loot", label = "Loot", order = 50, build = build })
+-- The page is Raids to players (Parker, 2026-12-12); its key stays "loot", so page access set before carries over.
+UI:RegisterPage({ key = "loot", label = "Raids", order = 50, build = build })

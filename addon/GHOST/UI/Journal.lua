@@ -1,15 +1,19 @@
--- Journal is the Loot page's first tab: a loot journal for raid planning and checking drops on the fly. Instances sit
--- in a fold column on the left (Raids, then Dungeons), the picked instance's bosses in a column beside it, and the
--- drops on the right, all bosses at once or one boss. The page's search box searches every instance, boss and item,
--- and short names ("ony", "bd", "hyjal") find an instance. On entering an instance GHOST knows, the tab opens on it
--- and its row says Here. Raid drops can go on the Soft reserves wishlist from here. Parker, 2026-12-11.
+-- Journal is the Raids page's first tab: a journal for raid planning and checking drops on the fly, laid out as
+-- drawers within drawers. Each raid is a drawer of its bosses, and each boss a drawer holding its Loot and its
+-- Strategy & Assignments, the plan of the team picked at the top (UI/Strategy.lua). The page's search box searches
+-- every instance, boss and item, and short names ("ony", "bd", "hyjal") find an instance; a search opens the
+-- drawers that hold a match and shows only the matching drops. On entering an instance GHOST knows, its drawer
+-- opens and says Here. Raid drops can go on the Soft reserves wishlist from here. Parker, 2026-12-11 and 12-12.
 
 local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
-local INSTANCE_WIDTH = 180
-local BOSS_WIDTH = 190
+local RAID_HEIGHT = 36
+local BOSS_HEIGHT = 26
+local SUB_HEIGHT = 22
+local TOP_HEIGHT = 28
+local INDENT = 14
 local SLOT_WIDTH = 110
 local TYPE_WIDTH = 100
 local WISH_WIDTH = 80
@@ -53,232 +57,211 @@ local function itemClick(self)
     if link and HandleModifiedItemClick then HandleModifiedItemClick(link) end
 end
 
-local function listButton(parent, height)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(height)
-    b.sel = b:CreateTexture(nil, "BACKGROUND")
-    b.sel:SetAllPoints()
-    UI.Shade(b.sel, "selected")
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    UI.Shade(hl, "hover")
-    return b
+local PLUS = "Interface\\Buttons\\UI-PlusButton-Up"
+local MINUS = "Interface\\Buttons\\UI-MinusButton-Up"
+
+-- Which drawers are open is kept per character. Raids start shut, except the one the player is in.
+local function opened()
+    char().raidsOpen = char().raidsOpen or {}
+    return char().raidsOpen
 end
+
+local function isOpen(key) return opened()[key] == true end
+local function setOpen(key, on) opened()[key] = on or nil end
 
 function UI.BuildJournal(parent)
     local view = CreateFrame("Frame", nil, parent)
     view:SetAllPoints()
     view.query = ""
     view.ghostJournal = true
-    local picked = char().journal or (J().Instances()[1] or {}).name
-    local boss -- nil shows every boss
     local here = J().Current()
-    if here then picked = here end
+    if here then setOpen("r:" .. here, true) end
 
-    -- The instance column.
-    local side = CreateFrame("Frame", nil, view)
-    side:SetPoint("TOPLEFT")
-    side:SetPoint("BOTTOMLEFT")
-    side:SetWidth(INSTANCE_WIDTH)
-    local sideBg = side:CreateTexture(nil, "BACKGROUND")
-    sideBg:SetAllPoints()
-    UI.Shade(sideBg, "well")
-    local sideScroll = UI:Scroll(side, INSTANCE_WIDTH - 16)
-    sideScroll:SetPoint("TOPLEFT")
-    sideScroll:SetPoint("BOTTOMRIGHT", -16, 0)
-    sideScroll:EdgeToEdge(20, 0)
-    local list = sideScroll.content
-    view.instanceButtons = {}
-    local y = 0
-    local function bar(title)
-        local b = UI:SectionBar(list, title)
-        b:SetPoint("TOPLEFT", 0, -y)
-        b:SetPoint("RIGHT")
-        y = y + 26
-        return b
-    end
-    local raids, dungeons = {}, {}
-    for _, inst in ipairs(J().Instances()) do
-        if inst.kind == "raid" then raids[#raids + 1] = inst else dungeons[#dungeons + 1] = inst end
-    end
-    local function instanceButtons(group)
-        for _, inst in ipairs(group) do
-            local b = listButton(list, 38)
-            b:SetPoint("TOPLEFT", 0, -y)
-            b:SetPoint("RIGHT")
-            y = y + 40
-            b.name = UI:Text(b, "GameFontNormal", inst.name)
-            b.name:SetPoint("TOPLEFT", 8, -5)
-            b.name:SetPoint("RIGHT", -4, 0)
-            b.name:SetJustifyH("LEFT")
-            b.name:SetWordWrap(false)
-            b.sub = UI:Text(b, "GameFontDisableSmall")
-            b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
-            b.inst = inst
-            b:SetScript("OnClick", function() view:Open(inst.name) end)
-            view.instanceButtons[#view.instanceButtons + 1] = b
-        end
-    end
-    bar("Raids")
-    instanceButtons(raids)
-    y = y + 8
-    bar("Dungeons")
-    instanceButtons(dungeons)
-    if #dungeons == 0 then
-        local none = UI:Text(list, "GameFontDisableSmall", "None listed yet")
-        none:SetPoint("TOPLEFT", 8, -y - 2)
-        y = y + 20
-    end
-    sideScroll:Fit(y)
-    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, hide = { sideScroll } })
+    -- The strip on top: whose plans the drawers show, and a button that shuts every drawer.
+    local top = CreateFrame("Frame", nil, view)
+    top:SetPoint("TOPLEFT")
+    top:SetPoint("TOPRIGHT")
+    top:SetHeight(TOP_HEIGHT)
+    local teamLabel = UI:Text(top, "GameFontNormal", "Plans for")
+    teamLabel:SetPoint("LEFT", 4, 0)
+    view.team = UI:Dropdown(top, 180, UI.StrategyTeams, function(id)
+        UI.SetStrategyTeam(id)
+        view:Refresh()
+    end)
+    view.team:SetPoint("LEFT", teamLabel, "RIGHT", 8, 0)
+    view.noTeam = UI:Text(top, "GameFontDisable", "No teams yet")
+    view.noTeam:SetPoint("LEFT", teamLabel, "RIGHT", 8, 0)
+    view.foldAll = UI:FlatButton(top, "Fold all", 80, function()
+        local o = opened()
+        for k in pairs(o) do o[k] = nil end
+        view:Refresh()
+    end)
+    view.foldAll:SetPoint("RIGHT", -20, 0)
+    view.sub = UI:Text(top, "GameFontDisable")
+    view.sub:SetPoint("RIGHT", view.foldAll, "LEFT", -12, 0)
 
-    -- The boss column.
-    local bosses = CreateFrame("Frame", nil, view)
-    bosses:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
-    bosses:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 10, 0)
-    bosses:SetWidth(BOSS_WIDTH)
-    local bossBg = bosses:CreateTexture(nil, "BACKGROUND")
-    bossBg:SetAllPoints()
-    UI.Shade(bossBg, "well")
-    local bossBar = UI:SectionBar(bosses, "Bosses")
-    bossBar:SetPoint("TOPLEFT")
-    bossBar:SetPoint("TOPRIGHT")
-    local bossScroll = UI:Scroll(bosses, BOSS_WIDTH)
-    bossScroll:SetPoint("TOPLEFT", bossBar, "BOTTOMLEFT", 0, -4)
-    bossScroll:SetPoint("BOTTOMRIGHT")
-    bossScroll:EdgeToEdge(20, 0)
-    view.bossButtons = {}
-    local function bossButton(i)
-        local b = view.bossButtons[i]
-        if b then return b end
-        b = listButton(bossScroll.content, ROW_HEIGHT)
-        b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-        b:SetPoint("RIGHT")
-        b.count = UI:Text(b, "GameFontDisableSmall")
-        b.count:SetPoint("RIGHT", -8, 0)
-        b.name = UI:Text(b, "GameFontHighlight")
-        b.name:SetPoint("LEFT", 8, 0)
-        b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
-        b.name:SetJustifyH("LEFT")
-        b.name:SetWordWrap(false)
-        view.bossButtons[i] = b
-        return b
-    end
-
-    -- The drops.
-    local main = CreateFrame("Frame", nil, view)
-    main:SetPoint("TOPLEFT", bosses, "TOPRIGHT", 10, 0)
-    main:SetPoint("BOTTOMRIGHT")
-    view.title = UI:Text(main, "GameFontNormalLarge")
-    view.title:SetPoint("TOPLEFT", 4, -4)
-    view.here = UI:Text(main, "GameFontHighlight")
-    view.here:SetPoint("LEFT", view.title, "RIGHT", 10, 0)
-    view.sub = UI:Text(main, "GameFontHighlightSmall")
-    view.sub:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -4)
-    view.sub:SetPoint("RIGHT", -4, 0)
-    view.sub:SetJustifyH("LEFT")
-    local head = CreateFrame("Frame", nil, main)
-    head:SetPoint("TOPLEFT", 0, -46)
-    head:SetPoint("TOPRIGHT", 0, -46)
-    head:SetHeight(20)
-    local headBg = head:CreateTexture(nil, "BACKGROUND")
-    headBg:SetAllPoints()
-    UI.Paint(headBg, "th")
-    local hItem = UI:Text(head, "GameFontNormal", "Item")
-    hItem:SetPoint("LEFT", 8, 0)
-    view.hSlot = UI:Text(head, "GameFontNormal", "Slot")
-    view.hType = UI:Text(head, "GameFontNormal", "Type")
-    local scroll = UI:Scroll(main, 400)
-    scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+    local scroll = UI:Scroll(view, 600)
+    scroll:SetPoint("TOPLEFT", 0, -(TOP_HEIGHT + 4))
     scroll:SetPoint("BOTTOMRIGHT")
     scroll:EdgeToEdge(20, 0)
     view.scroll = scroll
-    view.rows = {}
-    view.empty = UI:Text(main, "GameFontDisableLarge")
+    local list = scroll.content
+    view.empty = UI:Text(view, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
 
-    local function row(i)
-        local r = view.rows[i]
-        if r then return r end
-        r = CreateFrame("Button", nil, scroll.content)
-        r:SetHeight(ROW_HEIGHT)
-        r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-        r:SetPoint("RIGHT")
-        r.stripe = r:CreateTexture(nil, "BACKGROUND")
-        r.stripe:SetAllPoints()
-        UI.Shade(r.stripe, "stripe")
-        r.head = r:CreateTexture(nil, "BACKGROUND")
-        r.head:SetAllPoints()
-        UI.Paint(r.head, "bar")
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    -- Rows come from pools, one per kind, and each refresh lays out the ones it needs from the top down.
+    local pools = { raid = {}, boss = {}, sub = {}, item = {} }
+    view.pools = pools
+    local used, y
+    local function take(kind, make)
+        used[kind] = used[kind] + 1
+        local f = pools[kind][used[kind]]
+        if not f then
+            f = make()
+            pools[kind][used[kind]] = f
+        end
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", f.indent or 0, -y)
+        f:SetPoint("RIGHT", list, "RIGHT", 0, 0)
+        y = y + f:GetHeight() + (f.after or 0)
+        f:Show()
+        return f
+    end
+
+    local function drawerButton(height, indent, paint)
+        local b = CreateFrame("Button", nil, list)
+        b:SetHeight(height)
+        b.indent = indent
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        if paint then UI.Paint(b.bg, paint) else UI.Shade(b.bg, "well") end
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.Shade(hl, "hover")
-        r.icon = r:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(18, 18)
-        r.icon:SetPoint("LEFT", 6, 0)
-        r.want = UI:FlatButton(r, "Wishlist", WISH_WIDTH)
-        r.want:SetHeight(18)
-        r.want:SetPoint("RIGHT", -4, 0)
-        r.typeText = UI:Text(r, "GameFontDisable")
-        r.typeText:SetJustifyH("LEFT")
-        r.typeText:SetWordWrap(false)
-        r.slot = UI:Text(r, "GameFontDisable")
-        r.slot:SetJustifyH("LEFT")
-        r.slot:SetWordWrap(false)
-        r.text = UI:Text(r, "GameFontHighlight")
-        r.text:SetJustifyH("LEFT")
-        r.text:SetWordWrap(false)
-        r:SetScript("OnEnter", showTip)
-        r:SetScript("OnLeave", GameTooltip_Hide)
-        r:SetScript("OnClick", itemClick)
-        UI:ApplyFonts(r)
-        view.rows[i] = r
-        return r
+        b.box = b:CreateTexture(nil, "ARTWORK")
+        b.box:SetSize(14, 14)
+        b.box:SetPoint("LEFT", 6, 0)
+        b.right = UI:Text(b, "GameFontHighlightSmall")
+        b.right:SetPoint("RIGHT", -8, 0)
+        b.name = UI:Text(b, height > BOSS_HEIGHT and "GameFontNormalLarge" or "GameFontNormal")
+        b.name:SetPoint("LEFT", b.box, "RIGHT", 6, 0)
+        b.name:SetJustifyH("LEFT")
+        b.name:SetWordWrap(false)
+        UI:ApplyFonts(b)
+        return b
     end
 
-    -- The slot and type columns sit right of the item, before the Wishlist button when the instance is a raid.
-    local function placeColumns(r, wish)
-        local right = wish and (WISH_WIDTH + 8) or 4
-        r.typeText:ClearAllPoints()
-        r.typeText:SetPoint("RIGHT", -right, 0)
-        r.typeText:SetWidth(TYPE_WIDTH - 4)
-        r.slot:ClearAllPoints()
-        r.slot:SetPoint("RIGHT", -(right + TYPE_WIDTH), 0)
-        r.slot:SetWidth(SLOT_WIDTH - 4)
-        r.text:ClearAllPoints()
-        r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-        r.text:SetPoint("RIGHT", -(right + TYPE_WIDTH + SLOT_WIDTH), 0)
+    local function raidRow(inst, open, drops)
+        local b = take("raid", function()
+            local r = drawerButton(RAID_HEIGHT, 0, "bar")
+            r.after = 2
+            return r
+        end)
+        b.box:SetTexture(open and MINUS or PLUS)
+        b.name:SetText(inst.name)
+        local size = inst.size and (inst.size .. " players, ") or ""
+        b.right:SetText((inst.name == here and (UI.Good() .. "Here|r, ") or "") .. size .. #inst.bosses ..
+            " bosses, " .. drops .. " drops")
+        b.inst = inst.name
+        b:SetScript("OnClick", function()
+            setOpen("r:" .. inst.name, not isOpen("r:" .. inst.name))
+            view:Refresh()
+        end)
+        return b
     end
 
-    local function headingRow(n, text)
-        local h = row(n)
-        h.head:Show()
-        h.stripe:Hide()
-        h.icon:Hide()
-        h.want:Hide()
-        h.slot:SetText("")
-        h.typeText:SetText("")
-        h.itemId = nil
-        h.text:ClearAllPoints()
-        h.text:SetPoint("LEFT", 8, 0)
-        h.text:SetPoint("RIGHT", -8, 0)
-        h.text:SetText(UI.Hex("gold") .. text .. "|r")
-        h:Show()
+    local function bossRow(raid, bossName, open, drops, planned)
+        local b = take("boss", function()
+            local r = drawerButton(BOSS_HEIGHT, INDENT)
+            r.after = 2
+            return r
+        end)
+        b.box:SetTexture(open and MINUS or PLUS)
+        b.name:SetText(bossName)
+        UI.Tint(b.name, drops > 0 and "gold" or "body")
+        b.right:SetText((planned and (UI.Hex("gold") .. "Plan|r, ") or "") .. (drops > 0 and (drops .. " drops")
+            or UI.Hex("dim") .. "No drops known|r"))
+        b.boss = bossName
+        b:SetScript("OnClick", function()
+            local key = "b:" .. UI.StrategyKey(raid, bossName)
+            setOpen(key, not isOpen(key))
+            view:Refresh()
+        end)
+        return b
     end
 
-    local function itemRow(n, k, it, raid)
-        local r = row(n)
-        r.head:Hide()
+    local function subRow(text)
+        local h = take("sub", function()
+            local r = CreateFrame("Frame", nil, list)
+            r:SetHeight(SUB_HEIGHT)
+            r.indent = INDENT * 2
+            r.after = 2
+            r.text = UI:Text(r, "GameFontNormalSmall")
+            r.text:SetPoint("LEFT", 6, 0)
+            UI.Accent(r.text)
+            r.rule = r:CreateTexture(nil, "ARTWORK")
+            r.rule:SetHeight(1)
+            r.rule:SetPoint("LEFT", r.text, "RIGHT", 8, 0)
+            r.rule:SetPoint("RIGHT", -4, 0)
+            UI.Shade(r.rule, "rule")
+            UI:ApplyFonts(r)
+            return r
+        end)
+        h.text:SetText(text)
+        return h
+    end
+
+    local function itemRow(k, it, raid)
+        local r = take("item", function()
+            local f = CreateFrame("Button", nil, list)
+            f:SetHeight(ROW_HEIGHT)
+            f.indent = INDENT * 2
+            f.stripe = f:CreateTexture(nil, "BACKGROUND")
+            f.stripe:SetAllPoints()
+            UI.Shade(f.stripe, "stripe")
+            local hl = f:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            UI.Shade(hl, "hover")
+            f.icon = f:CreateTexture(nil, "ARTWORK")
+            f.icon:SetSize(18, 18)
+            f.icon:SetPoint("LEFT", 6, 0)
+            f.want = UI:FlatButton(f, "Wishlist", WISH_WIDTH)
+            f.want:SetHeight(18)
+            f.want:SetPoint("RIGHT", -4, 0)
+            f.typeText = UI:Text(f, "GameFontDisable")
+            f.typeText:SetJustifyH("LEFT")
+            f.typeText:SetWordWrap(false)
+            f.typeText:SetWidth(TYPE_WIDTH - 4)
+            f.slot = UI:Text(f, "GameFontDisable")
+            f.slot:SetJustifyH("LEFT")
+            f.slot:SetWordWrap(false)
+            f.slot:SetWidth(SLOT_WIDTH - 4)
+            f.text = UI:Text(f, "GameFontHighlight")
+            f.text:SetJustifyH("LEFT")
+            f.text:SetWordWrap(false)
+            f:SetScript("OnEnter", showTip)
+            f:SetScript("OnLeave", GameTooltip_Hide)
+            f:SetScript("OnClick", itemClick)
+            UI:ApplyFonts(f)
+            return f
+        end)
         r.stripe:SetShown(k % 2 == 0)
         local text, icon, slot, itemType = itemParts(it)
         r.itemId = it.id
         r.icon:SetTexture(icon)
-        r.icon:Show()
         r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. ", unconfirmed|r") or ""))
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
+        -- The slot and type sit right of the item, before the Wishlist button when the instance is a raid.
         local wish = raid ~= nil
-        placeColumns(r, wish)
+        local right = wish and (WISH_WIDTH + 8) or 4
+        r.typeText:ClearAllPoints()
+        r.typeText:SetPoint("RIGHT", -right, 0)
+        r.slot:ClearAllPoints()
+        r.slot:SetPoint("RIGHT", -(right + TYPE_WIDTH), 0)
+        r.text:ClearAllPoints()
+        r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+        r.text:SetPoint("RIGHT", -(right + TYPE_WIDTH + SLOT_WIDTH), 0)
         r.want:SetShown(wish)
         if wish then
             r.want:SetOn(UI.Wished and UI.Wished(raid, it.id) ~= nil)
@@ -287,7 +270,18 @@ function UI.BuildJournal(parent)
                 view:Refresh()
             end)
         end
-        r:Show()
+        return r
+    end
+
+    -- A boss's plan keeps its own panel, so an edit in progress survives a refresh from a guildmate's save.
+    view.panels = {}
+    local function planPanel(key)
+        local p = view.panels[key]
+        if not p then
+            p = UI.NewStrategyPanel(list, function() view:Refresh() end)
+            view.panels[key] = p
+        end
+        return p
     end
 
     local function isRaid(name)
@@ -295,15 +289,18 @@ function UI.BuildJournal(parent)
         return inst and inst.kind == "raid" and UI.ToggleWish and name or nil
     end
 
-    function view:Open(name, keepBoss)
+    -- Open opens a raid's drawer, and a boss's within it when given.
+    function view:Open(name, bossName)
         if not name then return end
-        picked = name
+        setOpen("r:" .. name, true)
+        if bossName then setOpen("b:" .. UI.StrategyKey(name, bossName), true) end
         char().journal = name
-        if not keepBoss then boss = nil end
         self:Refresh()
     end
 
-    function view:Picked() return picked, boss end
+    function view:IsOpen(name, bossName)
+        return isOpen(bossName and ("b:" .. UI.StrategyKey(name, bossName)) or ("r:" .. name))
+    end
 
     function view:SetQuery(text)
         self.query = text or ""
@@ -312,104 +309,106 @@ function UI.BuildJournal(parent)
 
     function view:Refresh()
         here = J().Current()
-        for _, b in ipairs(self.instanceButtons) do
-            local inst = b.inst
-            b.sel:SetShown(inst.name == picked and self.query == "")
-            local size = inst.size and (inst.size .. " players") or ""
-            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r, " .. size)
-                or (size .. ", " .. #inst.bosses .. " bosses"))
-        end
-
-        local groups, n, total = {}, 0, 0
+        used, y = { raid = 0, boss = 0, sub = 0, item = 0 }, 0
+        local team = UI.StrategyTeam()
+        self.team:SetShown(team ~= nil)
+        self.noTeam:SetShown(team == nil)
+        if team then self.team:SetValue(team) end
         local searching = self.query ~= ""
+        local found = {}
         if searching then
-            groups = J().Search(self.query, UI.ItemWords)
-        elseif picked then
-            for _, g in ipairs(J().Drops(picked)) do groups[#groups + 1] = { boss = g[1], items = g[2] } end
-        end
-
-        -- The boss column: every boss of the instance, with how many drops are known for each.
-        local bossList = {}
-        if not searching and picked then
-            local known = {}
-            for _, g in ipairs(groups) do known[g.boss] = #g.items end
-            local inst = J().Find(picked)
-            local seen = {}
-            for _, name in ipairs(inst and inst.bosses or {}) do
-                bossList[#bossList + 1] = { name, known[name] or 0 }
-                seen[name] = true
+            for _, g in ipairs(J().Search(self.query, UI.ItemWords)) do
+                found[g.instance] = found[g.instance] or {}
+                found[g.instance][g.boss] = g.items
             end
-            for _, g in ipairs(groups) do
-                if not seen[g.boss] then bossList[#bossList + 1] = { g.boss, #g.items } end
+        end
+        local shown, total, places = {}, 0, 0
+        for _, inst in ipairs(J().Instances()) do
+            local drops, byBoss, order = 0, {}, {}
+            for _, g in ipairs(J().Drops(inst.name)) do
+                byBoss[g[1]] = g[2]
+                drops = drops + #g[2]
             end
-            table.insert(bossList, 1, { nil, 0 })
-            for _, g in ipairs(groups) do bossList[1][2] = bossList[1][2] + #g.items end
-        end
-        for i, entry in ipairs(bossList) do
-            local b = bossButton(i)
-            b.name:SetText(entry[1] or "All bosses")
-            b.count:SetText(entry[2] > 0 and tostring(entry[2]) or "")
-            if entry[2] == 0 and entry[1] then UI.Tint(b.name, "dim") else UI.Tint(b.name, "body") end
-            b.sel:SetShown(entry[1] == boss)
-            b:SetScript("OnClick", function()
-                boss = entry[1]
-                view:Refresh()
-            end)
-            b:Show()
-        end
-        for i = #bossList + 1, #self.bossButtons do self.bossButtons[i]:Hide() end
-        bossScroll:Fit(#bossList * ROW_HEIGHT)
-        bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
-
-        -- The drops.
-        local raid = not searching and isRaid(picked) or nil
-        for _, g in ipairs(groups) do
-            if searching or boss == nil or g.boss == boss then
-                local items = g.items
-                n = n + 1
-                headingRow(n, searching and (g.boss .. ", " .. g.instance) or g.boss)
-                for k, it in ipairs(items) do
-                    n = n + 1
-                    total = total + 1
-                    itemRow(n, k, it, searching and isRaid(g.instance) or raid)
+            for _, name in ipairs(inst.bosses) do order[#order + 1] = name end
+            local listed = {}
+            for _, name in ipairs(order) do listed[name] = true end
+            for _, g in ipairs(J().Drops(inst.name)) do
+                if not listed[g[1]] then order[#order + 1] = g[1] end
+            end
+            local hits = found[inst.name]
+            if not searching or hits then
+                places = places + 1
+                local open = searching or isOpen("r:" .. inst.name)
+                raidRow(inst, open, drops)
+                if open then
+                    local raid = isRaid(inst.name)
+                    for _, name in ipairs(order) do
+                        local items = searching and hits[name] or (not searching and byBoss[name]) or nil
+                        if not searching or items then
+                            local key = UI.StrategyKey(inst.name, name)
+                            local bossOpen = searching or isOpen("b:" .. key)
+                            bossRow(inst.name, name, bossOpen, #(byBoss[name] or {}),
+                                inst.kind == "raid" and UI.HasStrategy(team, key))
+                            if bossOpen then
+                                subRow("Loot")
+                                for k, it in ipairs(items or {}) do
+                                    itemRow(k, it, raid)
+                                    total = total + 1
+                                end
+                                if not items or #items == 0 then
+                                    local none = subRow("")
+                                    none.text:SetText(UI.Hex("dim") .. "No drops known yet|r")
+                                end
+                                -- Plans are for raids, and a search shows drops only.
+                                if inst.kind == "raid" and not searching then
+                                    subRow("Strategy & Assignments")
+                                    if team then
+                                        local p = planPanel(key)
+                                        p:ClearAllPoints()
+                                        p:SetPoint("TOPLEFT", INDENT * 2 + 6, -y)
+                                        p:SetPoint("RIGHT", list, "RIGHT", -6, 0)
+                                        local h = p:Fill(team, key, name)
+                                        p:SetHeight(h)
+                                        p:Show()
+                                        shown[p] = true
+                                        y = y + h + 8
+                                    else
+                                        local none = subRow("")
+                                        none.text:SetText(UI.Hex("dim") ..
+                                            "Plans belong to a team; make one on the Teams page|r")
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    y = y + 6
                 end
             end
         end
-        for i = n + 1, #self.rows do self.rows[i]:Hide() end
-        scroll:Fit(n * ROW_HEIGHT)
-        local wish = raid ~= nil or searching
-        self.hType:ClearAllPoints()
-        self.hType:SetPoint("LEFT", head, "RIGHT", -((wish and WISH_WIDTH + 8 or 4) + TYPE_WIDTH), 0)
-        self.hSlot:ClearAllPoints()
-        self.hSlot:SetPoint("LEFT", head, "RIGHT", -((wish and WISH_WIDTH + 8 or 4) + TYPE_WIDTH + SLOT_WIDTH), 0)
-
-        if searching then
-            local places = {}
-            for _, g in ipairs(groups) do places[g.instance] = true end
-            local count = 0
-            for _ in pairs(places) do count = count + 1 end
-            self.title:SetText("Search")
-            self.here:SetText("")
-            self.sub:SetText(total .. " drops in " .. count .. (count == 1 and " instance" or " instances"))
-        else
-            local inst = J().Find(picked)
-            self.title:SetText(picked or "")
-            self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
-            self.sub:SetText(inst and ((inst.size and (inst.size .. " players, ") or "") .. #inst.bosses ..
-                " bosses, " .. total .. (boss and (" drops from " .. boss) or " drops known")) or "")
+        for kind, pool in pairs(pools) do
+            for i = used[kind] + 1, #pool do pool[i]:Hide() end
         end
-        self.empty:SetShown(n == 0)
-        self.empty:SetText(searching and "No matches" or "No drops known yet")
+        for _, p in pairs(self.panels) do
+            if not shown[p] then p:Hide() end
+        end
+        scroll:Fit(y)
+        if searching then
+            self.sub:SetText(total .. " drops in " .. places .. (places == 1 and " instance" or " instances"))
+        else
+            self.sub:SetText("")
+        end
+        self.empty:SetShown(searching and places == 0)
+        self.empty:SetText("No matches")
     end
 
-    -- Entering an instance GHOST knows opens it, once per visit, so browsing elsewhere inside is not undone.
+    -- Entering an instance GHOST knows opens its drawer, once per visit, so shutting it inside is not undone.
     local last = here
     local function moved()
         local now = J().Current()
         if now ~= last then
             last = now
             if now then
-                picked, boss = now, nil
+                setOpen("r:" .. now, true)
                 char().journal = now
             end
         end

@@ -276,6 +276,8 @@ local FIELDS = {
         spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 }, cost = { int, 0, 100000 } },
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
+    ["strat.set"] = { team = { str, 24, req = true }, boss = { str, 80, req = true }, f = { str, 8, req = true },
+        text = { str, 1000 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
         name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 } },
     ["craft.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true } },
@@ -390,7 +392,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {}, ranks = {} }
+        posts = {}, discIds = {}, ranks = {}, strategy = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -808,6 +810,7 @@ Ledger.ACTIONS = {
     { "lootrule", "Loot rule", "officer" },
     { "runloot", "Run loot", "officer lead" },
     { "pushnotes", "Push notes", "officer lead" },
+    { "strategy", "Edit strategy", "officer lead" },
     { "sharenotes", "Share notes", "officer lead raider member trial" },
     { "readnotes", "Read officer notes", "officer" },
     { "writenotes", "Write officer notes", "officer" },
@@ -1325,6 +1328,30 @@ end
 
 -- Officers choose the guild's loot rule and the quality worth recording, and a team's leadership can give the
 -- team its own rule and +1 switch, which "guild" hands back to the guild's.
+-- Strategy: each team keeps, for each raid boss, a strategy, assignments and notes, which replace the spreadsheet
+-- a guild would share. A boss is "Raid|Boss". A save is one entry holding one box's whole text, and the latest
+-- save wins, so the ledger grows only when someone presses Save. An empty text clears the box. The team's leader
+-- and team officers edit their own team, and so does whoever the Permissions table's Edit strategy row allows
+-- (officers and the team's leader by default). Everyone reads. Parker, 2026-12-12.
+Ledger.STRAT_FIELDS = { strat = true, assign = true, note = true }
+
+function Ledger._mayEditStrategy(state, teamId, key)
+    if not state.teams[teamId] then return false end
+    return runsTeam(state, teamId, key) or Ledger._allowed(state, "strategy", key, teamId)
+end
+
+APPLY["strat.set"] = function(state, e)
+    local d = e.d
+    if not Ledger.STRAT_FIELDS[d.f] or not d.boss:find("|", 1, true) then return false end
+    if not Ledger._mayEditStrategy(state, d.team, e.a) then return false end
+    state.strategy[d.team] = state.strategy[d.team] or {}
+    local s = state.strategy[d.team][d.boss] or {}
+    state.strategy[d.team][d.boss] = s
+    s[d.f] = d.text
+    s.by, s.at = e.a, e.t
+    return true
+end
+
 APPLY["loot.rule"] = function(state, e)
     local d = e.d
     local target
@@ -2054,6 +2081,16 @@ function Ledger:CraftPoints()
         if c.status == "received" and c.crafter then out[c.crafter] = (out[c.crafter] or 0) + 1 end
     end
     return out
+end
+
+-- Strategy gives a team's boxes for one boss, { strat, assign, note, by, at }, or an empty table.
+function Ledger:Strategy(teamId, boss)
+    local t = teamId and self:State().strategy[teamId]
+    return t and t[boss] or {}
+end
+
+function Ledger:MayEditStrategy(teamId, key)
+    return Ledger._mayEditStrategy(self:State(), teamId, key or ns:PlayerKey())
 end
 
 function Ledger:RuleFor(teamId)
