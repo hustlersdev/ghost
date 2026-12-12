@@ -395,6 +395,7 @@ local function checkGuild()
         liveGuild = key
         live = {}
         cache = nil
+        Roster.version = (Roster.version or 0) + 1
     end
 end
 
@@ -402,6 +403,7 @@ end
 -- each produce many small changes at once.
 function Roster:Changed()
     cache = nil
+    Roster.version = (Roster.version or 0) + 1
     if firePending then return end
     firePending = true
     C_Timer.After(0.2, function()

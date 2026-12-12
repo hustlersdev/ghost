@@ -58,11 +58,14 @@ local function canvas(frame)
         end
         l:Show()
     end
-    function c:Draw(note, gridPx)
+    -- Live is a stroke still under the pen, drawn after the saved ones so a sync mid-stroke does not hide it.
+    function c:Draw(note, gridPx, live)
         local w, h = frame:GetWidth() or 0, frame:GetHeight() or 0
         local sx, sy = w / 1000, h / 1000
         local n = 0
-        for _, s in ipairs(note and note.strokes or {}) do
+        local strokes = note and note.strokes or {}
+        for i = 1, #strokes + (live and 1 or 0) do
+            local s = strokes[i] or live
             local p, col = s.p, COLORS[s.c] or COLORS[1]
             if #p == 2 then
                 n = n + 1
@@ -205,6 +208,7 @@ local pick
 local query = ""
 local tool, color, size, sticker = "pen", 1, 2, nil
 local refresh
+local drawing
 
 local GROUPS = { { "plans", "Team plans" }, { "received", "Received notes" }, { "shared", "Shared with the guild" },
     { "mine", "My notes" },
@@ -401,7 +405,8 @@ refresh = function()
     fillTray()
     local grid = charStore("padGrid", { on = false, px = 32 })
     header.grid:SetChecked(grid.on)
-    boardCanvas:Draw(current(), grid.on and grid.px or nil)
+    boardCanvas:Draw(current(), grid.on and grid.px or nil,
+        drawing and drawing.p and { p = drawing.p, c = color } or nil)
     board.none:SetShown(current() == nil)
 end
 
@@ -415,7 +420,6 @@ local function cursorPoint()
     return math.floor((x / s - left) / w * 1000 + 0.5), math.floor((top - y / s) / h * 1000 + 0.5)
 end
 
-local drawing
 local function onBoardDown(_, button)
     local note = current()
     if button ~= "LeftButton" or not editable() then return end

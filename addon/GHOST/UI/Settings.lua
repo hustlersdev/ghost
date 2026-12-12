@@ -1048,6 +1048,7 @@ local function refreshValues(holder)
     end
 end
 
+local stale = {}
 local function buildCategory(cat)
     local holder = CreateFrame("Frame", nil, scroll.content)
     holder:SetPoint("TOPLEFT")
@@ -1156,10 +1157,12 @@ function UI:ShowSettings(key)
     end
     -- Categories whose options read live data are built afresh each time they open.
     local fresh = cat.key == "profile" or cat.key == "guild" or cat.key == "bindings" or cat.key == "permissions"
-    if fresh and built[cat.key] then
+    -- A rebuild leaves the old frames behind, so one only happens when something they show has changed.
+    if fresh and built[cat.key] and (stale[cat.key] ~= false or built[cat.key].shape ~= shapeOf(cat)) then
         built[cat.key]:Hide()
         built[cat.key] = nil
     end
+    stale[cat.key] = false
     built[cat.key] = built[cat.key] or buildCategory(cat)
     built[cat.key]:Show()
     layout(built[cat.key])
@@ -1244,14 +1247,25 @@ function UI.BuildSettings(container, toolbar)
     end)
 
     page:HookScript("OnShow", function() UI:ShowSettings(selected) end)
-    ns.RegisterCallback(page, "LEDGER_UPDATED", function()
+    -- A sync brings ledger changes in bursts; the open category is drawn again once per burst.
+    local again = UI.Settled(function()
+        if page:IsVisible() and stale[selected] then UI:ShowSettings(selected) end
+    end, 0.3)
+    local function changed()
+        for k in pairs(stale) do stale[k] = true end
+        stale.profile, stale.guild, stale.bindings, stale.permissions = true, true, true, true
         if not page:IsVisible() then return end
         local holder, cat = built[selected], category(selected)
         if selected == "guild" and holder and cat and holder.shape == shapeOf(cat) then
             refreshValues(holder)
         elseif selected == "profile" or selected == "guild" or selected == "permissions" then
-            UI:ShowSettings(selected)
+            again()
         end
+    end
+    ns.RegisterCallback(page, "LEDGER_UPDATED", changed)
+    ns.RegisterCallback(page, "ROSTER_UPDATED", function()
+        stale.profile, stale.permissions = true, true
     end)
+    ns:On("UPDATE_BINDINGS", function() stale.bindings = true end)
     UI:ShowSettings(selected)
 end

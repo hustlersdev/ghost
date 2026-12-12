@@ -813,11 +813,19 @@ end
 -- The game's own guild member menu, the one its guild roster opens on a right click, needs the member's club
 -- record, so the record is looked up by name among the guild's club members. When the client has no such menu
 -- the older guild menu is tried, and failing that a short menu of Whisper and Invite.
+local clubIds = {}
 local function clubMember(m)
     local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
     if not clubId or not C_Club.GetClubMembers then return nil end
+    -- The member's club id is remembered, so only the first right-click on someone walks the whole guild.
+    local known = clubIds[m.name]
+    local info = known and C_Club.GetMemberInfo(clubId, known)
+    if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+        return info, clubId
+    end
     for _, id in ipairs(C_Club.GetClubMembers(clubId) or {}) do
-        local info = C_Club.GetMemberInfo(clubId, id)
+        info = C_Club.GetMemberInfo(clubId, id)
+        if info and info.name then clubIds[(info.name:gsub("%-.*$", ""))] = id end
         if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
             return info, clubId
         end

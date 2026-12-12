@@ -372,7 +372,11 @@ end
 
 -- Index gives every recipe the guild's crafters reported, one entry per thing made, with its profession and the
 -- keys of the members who know it. Members without GHOST are counted apart, since they report nothing.
+-- The index walks every member's every recipe, so it is kept until the roster's records or a recipe list change.
 function Crafting:Index()
+    local c = Crafting.indexed
+    local version = ns.Roster and ns.Roster.version
+    if c and c.version == version then return c[1], c[2], c[3] end
     local byId, list = {}, {}
     local without = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
@@ -392,6 +396,7 @@ function Crafting:Index()
             without[#without + 1] = m.key
         end
     end
+    Crafting.indexed = { list, byId, without, version = ns.Roster and ns.Roster.version }
     return list, byId, without
 end
 
@@ -543,6 +548,7 @@ local function readTradeSkill()
 end
 
 function Crafting:OnInit()
+    ns.RegisterCallback(Crafting, "RECIPES_CHANGED", function() Crafting.indexed = nil end)
     ns.Comm:Register("MATS", onMats)
     ns.Comm:Register("MATS_REQ", onAsk)
     local pending, scanned = {}, {}
