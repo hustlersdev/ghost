@@ -1257,4 +1257,37 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
         assert.are.same({}, bob.errors)
     end)
+
+    -- Leader of the Pack comes from a feral druid and Moonkin Aura from a balance one, so a healing druid brings
+    -- neither, and both factions field paladins and shamans on Forever.
+    it("counts druid auras only for the druid roles that bring them", function()
+        local c = helpers.client({ skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        local people = {
+            ["Resto-Realm"] = { class = "DRUID", role = "healer" },
+            ["Pal-Realm"] = { class = "PALADIN", role = "healer" },
+            ["Sham-Realm"] = { class = "SHAMAN", role = "healer" },
+        }
+        c.ns.Roster.Get = function(_, key) return people[key] end
+        UI.MainRole = function(key) return people[key] and people[key].role end
+        local team = { members = { ["Resto-Realm"] = "active", ["Pal-Realm"] = "active", ["Sham-Realm"] = "active" } }
+        local function who(name)
+            for _, item in ipairs(UI.BuffCasters(team)) do
+                if item.buff.name == name then return item.key end
+            end
+            return nil
+        end
+        assert.are.equal(false, who("Leader of the Pack"))
+        assert.are.equal(false, who("Moonkin Aura"))
+        assert.are.equal("Resto-Realm", who("Mark of the Wild"))
+        assert.are.equal("Pal-Realm", who("Blessing of Might"))
+        assert.are.equal("Pal-Realm", who("Salvation"))
+        assert.are.equal("Sham-Realm", who("Windfury Totem"))
+        assert.is_nil(who("Curse of Shadow"))
+        people["Resto-Realm"].role = "tank"
+        assert.are.equal("Resto-Realm", who("Leader of the Pack"))
+        people["Resto-Realm"].role = "ranged"
+        assert.are.equal("Resto-Realm", who("Moonkin Aura"))
+        assert.are.same({}, c.errors)
+    end)
 end)

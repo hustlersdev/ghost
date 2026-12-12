@@ -137,30 +137,28 @@ local function bannerArt(raid)
     return path
 end
 
--- The classes a guild can field follow its faction, so a Horde guild sees shamans and an Alliance guild
--- paladins.
-local function factionClasses()
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    local out = { "WARRIOR", "ROGUE", "HUNTER", "MAGE", "WARLOCK", "PRIEST", "DRUID" }
-    if faction == "Alliance" then table.insert(out, "PALADIN") else table.insert(out, "SHAMAN") end
-    return out
-end
 
 -- The raid buffs and debuffs each class brings, after the buff and debuff groups of Wowhead's Forever raid
 -- composition tool, raid-wide utility only: talents that only add to a player's own damage stay out. "talent"
--- marks one that needs a talent, so a member of the class may not have it. One paladin
+-- marks one that needs a talent, so a member of the class may not have it. "roles" names the main roles that can
+-- bring it, so a healing druid does not count for Leader of the Pack, and "note" says so in the tooltip. One paladin
 -- gives one blessing, so each blessing needs a paladin of its own; any one member covers the rest of a class's.
+-- Forever differs from Classic here: both factions field paladins and shamans, Divine Spirit and Blessing of Kings
+-- are trained by every priest and paladin, Salvation is no longer a blessing, Curse of Shadow is gone and Curse of
+-- the Elements covers every magic school.
 local EFFECTS = {
     { kind = "buff", spell = 6673, name = "Battle Shout", what = "Attack power", class = "WARRIOR" },
     { kind = "buff", spell = 1459, name = "Arcane Intellect", what = "Intellect", class = "MAGE" },
     { kind = "buff", spell = 1243, name = "Power Word: Fortitude", what = "Stamina", class = "PRIEST" },
-    { kind = "buff", spell = 14752, name = "Divine Spirit", what = "Spirit", class = "PRIEST", talent = true },
+    { kind = "buff", spell = 14752, name = "Divine Spirit", what = "Spirit", class = "PRIEST" },
     { kind = "buff", spell = 976, name = "Shadow Protection", what = "Shadow resistance", class = "PRIEST" },
     { kind = "buff", spell = 1126, name = "Mark of the Wild", what = "Armor, stats and resistances", class = "DRUID" },
     { kind = "buff", spell = 17007, name = "Leader of the Pack", what = "Melee and ranged crit", class = "DRUID",
+        talent = true, roles = { tank = true, melee = true }, note = "Feral druids in Cat or Bear Form" },
+    { kind = "buff", spell = 24907, name = "Moonkin Aura", what = "Spell crit", class = "DRUID", talent = true,
+        roles = { ranged = true }, note = "Balance druids in Moonkin Form" },
+    { kind = "buff", spell = 19506, name = "Trueshot Aura", what = "Ranged attack power", class = "HUNTER",
         talent = true },
-    { kind = "buff", spell = 24907, name = "Moonkin Aura", what = "Spell crit", class = "DRUID", talent = true },
-    { kind = "buff", spell = 19506, name = "Trueshot Aura", what = "Attack power", class = "HUNTER", talent = true },
     { kind = "buff", spell = 6307, name = "Blood Pact", what = "Stamina", class = "WARLOCK" },
     { kind = "buff", spell = 6201, name = "Healthstones", what = "Healing", class = "WARLOCK" },
     { kind = "buff", spell = 8075, name = "Strength of Earth Totem", what = "Strength", class = "SHAMAN" },
@@ -172,10 +170,8 @@ local EFFECTS = {
     { kind = "buff", spell = 10595, name = "Nature Resistance Totem", what = "Nature resistance", class = "SHAMAN" },
     { kind = "buff", spell = 19740, name = "Blessing of Might", what = "Attack power", class = "PALADIN", each = true },
     { kind = "buff", spell = 19742, name = "Blessing of Wisdom", what = "Mana regen", class = "PALADIN", each = true },
-    { kind = "buff", spell = 20217, name = "Blessing of Kings", what = "All stats", class = "PALADIN", each = true,
-        talent = true },
-    { kind = "buff", spell = 1038, name = "Blessing of Salvation", what = "Less threat", class = "PALADIN",
-        each = true },
+    { kind = "buff", spell = 20217, name = "Blessing of Kings", what = "All stats", class = "PALADIN", each = true },
+    { kind = "buff", spell = 1038, name = "Salvation", what = "Less threat", class = "PALADIN" },
     { kind = "buff", spell = 465, name = "Devotion Aura", what = "Armor", class = "PALADIN" },
     { kind = "debuff", spell = 7386, name = "Sunder Armor", what = "Reduced armor", class = "WARRIOR" },
     { kind = "debuff", spell = 1160, name = "Demoralizing Shout", what = "Reduced melee attack power",
@@ -186,9 +182,7 @@ local EFFECTS = {
     { kind = "debuff", spell = 99, name = "Demoralizing Roar", what = "Reduced melee attack power", class = "DRUID" },
     { kind = "debuff", spell = 1130, name = "Hunter's Mark", what = "Ranged attack power", class = "HUNTER" },
     { kind = "debuff", spell = 704, name = "Curse of Recklessness", what = "Reduced armor", class = "WARLOCK" },
-    { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Fire and frost damage taken",
-        class = "WARLOCK" },
-    { kind = "debuff", spell = 17862, name = "Curse of Shadow", what = "Shadow damage taken", class = "WARLOCK" },
+    { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Magic damage taken", class = "WARLOCK" },
     -- Forever draws no icon for these two judgement debuffs by their spell ids, nor by their icon files' names, so
     -- they borrow the icons of the seals they come from (Seal of Wisdom, Seal of the Crusader), then Judgement's.
     { kind = "debuff", spell = 20186, name = "Judgement of Wisdom", what = "Mana back to attackers",
@@ -204,8 +198,8 @@ local function spellIcon(id)
     return nil
 end
 
--- BuffCasters pairs each buff and debuff the guild's faction can field with the Active member who brings it, or
--- false when nobody on the team does.
+-- BuffCasters pairs each buff and debuff with the Active member who brings it, or false when nobody on the team
+-- does. A buff that names roles counts only members whose main role is one of them.
 local function buffCasters(team)
     local byClass = {}
     for key, standing in pairs(team.members) do
@@ -217,23 +211,27 @@ local function buffCasters(team)
     end
     for _, keys in pairs(byClass) do table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end) end
     local out, used = {}, {}
-    local have = {}
-    for _, token in ipairs(factionClasses()) do have[token] = true end
     for _, b in ipairs(EFFECTS) do
-        if have[b.class] then
-            local keys = byClass[b.class] or {}
-            local who
-            if b.each then
-                used[b.class] = (used[b.class] or 0) + 1
-                who = keys[used[b.class]]
-            else
-                who = keys[1]
+        local keys = byClass[b.class] or {}
+        local who
+        if b.each then
+            used[b.class] = (used[b.class] or 0) + 1
+            who = keys[used[b.class]]
+        elseif b.roles then
+            for _, key in ipairs(keys) do
+                if b.roles[UI.MainRole(key) or ""] then
+                    who = key
+                    break
+                end
             end
-            out[#out + 1] = { buff = b, key = who or false }
+        else
+            who = keys[1]
         end
+        out[#out + 1] = { buff = b, key = who or false }
     end
     return out
 end
+UI.BuffCasters = buffCasters
 
 -- The officer who makes a team leads it to begin with, and passes the lead from Team settings once the new
 -- leader is on the team as a team officer.
@@ -1104,6 +1102,7 @@ local function fillClasses(team)
     for _, item in ipairs(buffCasters(team)) do
         local b = item.buff
         local tip = b.what .. (item.key and ("|n" .. UI.MemberName(item.key)) or "|nNobody on the team")
+        if b.note then tip = tip .. "|n|cff999999" .. b.note .. "|r" end
         if b.talent then tip = tip .. "|n|cff999999Needs a talent|r" end
         local icon = spellIcon(b.spell)
         for _, id in ipairs(b.iconSpells or {}) do
