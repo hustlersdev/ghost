@@ -820,6 +820,16 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.11.0", added = { "Raids page with a loot journal by raid and boss",
+        "Boss plans per team, with a drawing board in the Scratchpad",
+        "Message of the day and guild information in readable lines, with links to copy",
+        "Recipe materials, item levels and sorting on the Crafting page", "Craft requests filled in from the recipe",
+        "Darkmoon Faire and weekly raid reset in the Calendar", "Member picker that adds several at once",
+        "Item type in loot searches", "34 more raid drops" },
+        fixed = { "Calendar and teams missing for members who logged in alone", "Recipes not read on Forever",
+        "Tooltip placement", "Row stripes stopping short of the scroll bar" },
+        removed = { "Off spec on the Roster", "Pts on the Roster unless the guild uses DKP",
+        "Discord step in first-time setup" } },
     { v = "0.10.1", added = { "Full raid loot tables for Forever's raids" } },
     { v = "0.10.0", added = { "Team officers, loot master and disenchanter per team",
         "Team inbox and combined team log", "Member status and role menus",
