@@ -51,6 +51,9 @@ end
 function UI:IsPageVisible(def)
     if not IsInGuild() then return def.outsideGuild and true or false end
     if def.officer then
+        -- The same test the actions on the page use: the guild's officer ranks, as the Guild Master set them.
+        local L, me = ns.Ledger, ns.PlayerKey and ns:PlayerKey()
+        if L and L.IsOfficerKey and me then return L:IsOfficerKey(me) and true or false end
         local roster = ns.Roster
         return roster ~= nil and roster.IsOfficer ~= nil and roster:IsOfficer() and true or false
     end

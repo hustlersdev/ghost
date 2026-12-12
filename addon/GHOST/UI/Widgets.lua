@@ -230,7 +230,14 @@ function UI:Dialog(title, width, height)
         dialog.fill = fill
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
-    if dialog.body then dialog.body:Hide() end
+    -- The game never frees a frame, so the last dialog's body is cut loose from the dialog: hidden, with no parent,
+    -- it is no longer walked each time fonts are set or the dialog is shown.
+    if dialog.body then
+        dialog.body:Hide()
+        dialog.body:SetParent(nil)
+    end
+    -- The line that said why the last dialog refused something does not belong to this one.
+    if dialog.error then dialog.error:SetText("") end
     dialog.body = CreateFrame("Frame", nil, dialog)
     dialog.body:SetPoint("TOPLEFT", 14, -34)
     dialog.body:SetPoint("BOTTOMRIGHT", -14, 40)

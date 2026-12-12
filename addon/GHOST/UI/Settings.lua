@@ -977,7 +977,11 @@ local function control(row, panel)
         local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         cb:SetChecked(row.get())
-        cb:SetScript("OnClick", function(self) row.set(self:GetChecked() and true or false) end)
+        -- The box shows what holds after the click, so a change that was refused does not stay ticked.
+        cb:SetScript("OnClick", function(self)
+            row.set(self:GetChecked() and true or false)
+            self:SetChecked(row.get() and true or false)
+        end)
         if row.enabled and not row.enabled() and cb.Disable then cb:Disable() end
         return cb
     elseif row.kind == "slider" then
@@ -985,7 +989,12 @@ local function control(row, panel)
     elseif row.kind == "swatches" then
         return swatches(row)
     elseif row.kind == "choice" then
-        local d = UI:Dropdown(nil, 150, row.choices, function(v) row.set(v) end)
+        local d
+        d = UI:Dropdown(nil, 150, row.choices, function(v)
+            row.set(v)
+            local held = row.get()
+            if held ~= v then d:SetValue(held) end
+        end)
         d:SetValue(row.get())
         if row.enabled and not row.enabled() and d.Disable then d:Disable() end
         return d

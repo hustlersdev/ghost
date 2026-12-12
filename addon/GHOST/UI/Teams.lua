@@ -1557,7 +1557,17 @@ local function fillDetail(state)
         local row = requestRow(i)
         row.name:SetText(UI.MemberName(key))
         row.name:SetTextColor(UI.ClassColor(key))
-        row.accept:SetScript("OnClick", function() add("team.member", { id = team.id, m = key, op = "add" }) end)
+        row.accept:SetScript("OnClick", function()
+            -- An accepted request takes an open Active place, or joins as Standby when the team is full, as the
+            -- member picker does. The team is read again at the click, since the list may be a moment old.
+            local fresh = Ledger:State().teams[team.id] or team
+            local seated = 0
+            for _, standing in pairs(fresh.members) do
+                if standing == "active" then seated = seated + 1 end
+            end
+            local status = seated < (fresh.size or 0) and "active" or "reserve"
+            add("team.member", { id = team.id, m = key, op = "add", status = status })
+        end)
         row.decline:SetScript("OnClick", function() add("team.member", { id = team.id, m = key, op = "decline" }) end)
         row:Show()
     end

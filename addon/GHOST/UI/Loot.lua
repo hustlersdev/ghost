@@ -219,10 +219,8 @@ local function fillRow(row, item)
     c.to:SetText(UI.MemberName(item.to))
     c.to:SetTextColor(UI.ClassColor(item.to))
     c.reason:SetText(reasonText(item))
-    local rolls = 0
-    if type(item.rolls) == "table" then
-        for _ in pairs(item.rolls) do rolls = rolls + 1 end
-    end
+    -- The rolls are kept as one text with the award; the column counts them.
+    local rolls = type(item.rolls) == "string" and #Ledger()._rollsOf(item.rolls) or 0
     c.rolls:SetText(rolls > 0 and tostring(rolls) or "–")
     c.boss:SetText(item.boss or "–")
     c.raid:SetText(item.zone or eventName(item) or "–")
@@ -802,8 +800,14 @@ local function build(container, toolbar)
     ns.RegisterCallback(owner, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(owner, "ROLL_CHANGED", refresh)
     -- The timers tick while the session shows.
+    -- Only an open roll counts down by the second. The trade timers read in minutes, so without a roll the
+    -- session is drawn again twice a minute.
+    local beats = 0
     C_Timer.NewTicker(1, function()
-        if session:IsShown() and page:IsVisible() then fillSession() end
+        if not (session:IsShown() and page:IsVisible()) then return end
+        beats = beats + 1
+        local roll = ns.Roll and ns.Roll.session
+        if (roll and not roll.award) or beats % 30 == 0 then fillSession() end
     end)
 
     page:HookScript("OnShow", refresh)

@@ -41,7 +41,13 @@ local function me() return ns:PlayerKey() end
 -- zone gives it, and the forms take both the same way.
 local function todayDays() return Ledger:GuildDay(Ledger:Now()) end
 local function dayOf(at) return Ledger:GuildDay(at) end
+-- What a refresh works out from the whole ledger is kept until the ledger next changes: how many absences wait
+-- for review, and who is away on each day shown.
+local memo = {}
+local function forget() memo = {} end
+
 local function add(kind, data)
+    forget()
     if Ledger:Add(kind, data) then return true end
     ns:Print("Not allowed")
     return false
@@ -98,7 +104,10 @@ end
 local function awayCovers(a, days) return Ledger._awayCovers(a, days) end
 
 local function awayOn(days)
+    memo.away = memo.away or {}
+    if memo.away[days] then return memo.away[days] end
     local out = {}
+    memo.away[days] = out
     for key, entries in pairs(Ledger:State().away) do
         for _, a in pairs(entries) do
             if awayCovers(a, days) then
@@ -511,8 +520,9 @@ local function reviewable()
     local events = {}
     for _, ev in ipairs(Ledger:Events(from, 60)) do events[ev.id] = ev end
     for evId, byMember in pairs(state.answers) do
+        -- A one-off event from before the window is past reviewing, and would hold the count up for good.
         local ev = events[evId] or state.events[evId]
-        if ev then
+        if ev and ev.at >= from * Ledger.DAY then
             local mayReview = Ledger:IsOfficerKey(me()) or (ev.team and Ledger:RunsTeam(ev.team))
             if mayReview then
                 for key, a in pairs(byMember) do
@@ -547,10 +557,12 @@ local function reviewable()
 end
 
 local function pendingCount()
+    if memo.pending then return memo.pending end
     local n = 0
     for _, item in ipairs(reviewable()) do
         if not item.review then n = n + 1 end
     end
+    memo.pending = n
     return n
 end
 
@@ -1708,7 +1720,11 @@ local function build(container, toolbar)
     end
 
     page:HookScript("OnShow", refresh)
-    ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
+    ns.RegisterCallback(page, "LEDGER_UPDATED", function()
+        forget()
+        refresh()
+    end)
+    ns.RegisterCallback(memo, "ROSTER_UPDATED", forget)
     ns.RegisterCallback(page, "BRIDGE_UPDATED", refresh)
     refresh()
 end
