@@ -810,6 +810,7 @@ Ledger.ACTIONS = {
     { "lootrule", "Loot rule", "officer" },
     { "runloot", "Run loot", "officer lead" },
     { "pushnotes", "Push notes", "officer lead" },
+    { "strategy", "Edit strategy", "officer lead" },
     { "sharenotes", "Share notes", "officer lead raider member trial" },
     { "readnotes", "Read officer notes", "officer" },
     { "writenotes", "Write officer notes", "officer" },
@@ -1325,6 +1326,14 @@ end
 
 -- Officers choose the guild's loot rule and the quality worth recording, and a team's leadership can give the
 -- team its own rule and +1 switch, which "guild" hands back to the guild's.
+-- A team's plans for raid bosses live in the Scratchpad (Data/Scratchpad.lua). The team's leader and team officers
+-- edit them, and so does whoever the Permissions table's Edit strategy row allows (officers and the team's leader by
+-- default). Parker, 2026-12-12.
+function Ledger._mayEditStrategy(state, teamId, key)
+    if not teamId or not state.teams[teamId] then return false end
+    return runsTeam(state, teamId, key) or Ledger._allowed(state, "strategy", key, teamId)
+end
+
 APPLY["loot.rule"] = function(state, e)
     local d = e.d
     local target
@@ -2040,6 +2049,19 @@ function Ledger:Crafts()
 end
 
 -- EventAt gives when an event or a team's night starts, or nil for an id it does not know.
+-- FillTeams gives the teams a member was given a fill-in (PUG) spot on, for a night from since on.
+function Ledger:FillTeams(key, since)
+    local out = {}
+    for evId, list in pairs(self:State().fills) do
+        local f = list[key]
+        if f and f.st == "given" then
+            local teamId, at = eventInfo(self:State(), evId)
+            if teamId and at and at >= since then out[teamId] = true end
+        end
+    end
+    return out
+end
+
 function Ledger:EventAt(evId)
     local _, at = eventInfo(self:State(), evId)
     return at
@@ -2079,6 +2101,10 @@ function Ledger:CraftPoints()
         if c.status == "received" and c.crafter then out[c.crafter] = (out[c.crafter] or 0) + 1 end
     end
     return out
+end
+
+function Ledger:MayEditStrategy(teamId, key)
+    return Ledger._mayEditStrategy(self:State(), teamId, key or ns:PlayerKey())
 end
 
 function Ledger:RuleFor(teamId)

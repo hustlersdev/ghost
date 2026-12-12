@@ -502,6 +502,22 @@ describe("Ledger", function()
             assert.are.equal(1, #item.edits)
         end)
 
+        it("lets a team's leaders and officers, and the Edit strategy row, edit the team's boss plans", function()
+            local list = team()
+            list[#list + 1] = entry("Gm-Realm", 11, "team.create", { id = "t2", name = "Alt", size = 10,
+                leader = "Two-Realm" })
+            local st = L._replay(list, isOfficer)
+            assert.is_true(L._mayEditStrategy(st, "t1", "Lea-Realm"))
+            assert.is_true(L._mayEditStrategy(st, "t1", "Off-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "t1", "Two-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "t1", "Mem-Realm"))
+            assert.is_false(L._mayEditStrategy(st, "nope", "Off-Realm"))
+            -- The Guild Master can let plain members edit through the Permissions table.
+            list[#list + 1] = entry("Gm-Realm", 30, "perm.set", { act = "strategy", col = "member", on = 1 })
+            st = L._replay(list, isOfficer)
+            assert.is_true(L._mayEditStrategy(st, "t1", "Mem-Realm"))
+        end)
+
         it("lets a team choose its own rule and +1 and hand them back to the guild's", function()
             local list = team()
             list[#list + 1] = entry("Off-Realm", 20, "loot.rule", { plusOne = "on", quality = 3 })

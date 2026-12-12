@@ -1,8 +1,8 @@
--- The Loot page opens on the Journal (UI/Journal.lua), GHOST's own loot journal. Its Loot history tab lists every
--- item the guild recorded, newest first, with who received it and why, the boss and the raid. A filter narrows it
--- to the player's own loot, guild events or one team, and the search box finds a player or an item. Clicking a row
--- opens the item in a drawer, where officers and the night's leadership can correct the award. Officers also
--- choose the guild's loot rule from the toolbar.
+-- The Raids page (key "loot") opens on the Journal (UI/Journal.lua), its raid and boss drawers with each team's
+-- plans. Its Loot history tab lists every item the guild recorded, newest first, with who received it and why, the
+-- boss and the raid. A filter narrows it to the player's own loot, guild events or one team, and the search box
+-- finds a player or an item. Clicking a row opens the item in a drawer, where officers and the night's leadership
+-- can correct the award. Officers also choose the guild's loot rule from the toolbar.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -670,7 +670,6 @@ local function build(container, toolbar)
         filter = v
         refresh()
     end)
-    filterButton:SetPoint("LEFT", 250, 0)
     -- Journal, Loot history and Soft reserves are three tabs of the page, like the Games page's Lobbies and
     -- Leaderboard. Journal opens first (Parker, 2026-12-11); the search box serves the Journal and the history.
     page.tab = "journal"
@@ -684,9 +683,9 @@ local function build(container, toolbar)
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
         if v ~= "history" and session then session:Hide() end
-        -- The filter belongs to the history, so the other tabs close the gap it leaves.
+        -- The tabs stay put whichever is open; the history's filter sits on the right (Parker, 2026-12-12).
         page.tabs:ClearAllPoints()
-        page.tabs:SetPoint("LEFT", v == "history" and filterButton or page.searchBox, "RIGHT", 12, 0)
+        page.tabs:SetPoint("LEFT", page.searchBox, "RIGHT", 12, 0)
         refresh()
     end
     page.showTab = showTab
@@ -696,6 +695,7 @@ local function build(container, toolbar)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     countText:SetPoint("RIGHT", page.rule, "LEFT", -12, 0)
+    filterButton:SetPoint("RIGHT", countText, "LEFT", -12, 0)
 
     local header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT")
@@ -760,6 +760,16 @@ local function build(container, toolbar)
     refresh()
 end
 
+-- OpenPlan shows a team's plan for a boss ("Raid|Boss") on the Raids page's Journal.
+function UI:OpenPlan(teamId, key)
+    local raid, bossName = key:match("^(.-)|(.*)$")
+    if not raid then return end
+    if teamId then UI.SetStrategyTeam(teamId) end
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("journal") end
+    if page and page.journal then page.journal:OpenBoss(raid, bossName) end
+end
+
 -- OpenLoot shows the Loot page with one item open in the drawer, for pages that list loot elsewhere.
 function UI:OpenLoot(id)
     self:ShowPage("loot")
@@ -772,4 +782,5 @@ function UI:OpenLoot(id)
     refresh()
 end
 
-UI:RegisterPage({ key = "loot", label = "Loot", order = 50, build = build })
+-- The page is Raids to players (Parker, 2026-12-12); its key stays "loot", so page access set before carries over.
+UI:RegisterPage({ key = "loot", label = "Raids", order = 50, build = build })
