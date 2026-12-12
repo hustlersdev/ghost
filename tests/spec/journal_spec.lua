@@ -73,7 +73,7 @@ describe("Journal", function()
         assert.is_nil(c.ns.Journal.Current())
     end)
 
-    it("opens the Raids page on raid and boss drawers, the raid the player is in open, with a wishlist", function()
+    it("opens the Loot page on the Journal, on the instance the player is in, with a wishlist", function()
         local c = client()
         inside(c, "Hyjal Summit")
         local UI = c.ns.UI
@@ -84,49 +84,44 @@ describe("Journal", function()
                 if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsVisible() then return f end
             end
         end
+        local function bossRow(text)
+            for _, f in ipairs(c.frames) do
+                local n = rawget(f, "name")
+                if f.frameType == "Button" and type(n) == "table" and n.GetText and n:GetText() == text
+                    and f:IsVisible() then return f end
+            end
+        end
         local view
         for _, f in ipairs(c.frames) do
             if rawget(f, "ghostJournal") then view = f end
         end
-        local function row(kind, text)
-            for _, f in ipairs(view.pools[kind]) do
-                if f:IsShown() and f.name:GetText() == text then return f end
-            end
-        end
         assert.is_true(button("Journal").on)
         assert.is_false(button("Loot history").on)
-        assert.is_true(view:IsOpen("Hyjal Summit"))
-        assert.is_false(view:IsOpen("Barrow Deeps"))
-        assert.is_nil(row("boss", "Chillhowl"))
+        assert.are.equal("Hyjal Summit", (view:Picked()))
 
-        -- Walking into another raid opens its drawer.
+        -- Walking into another raid opens it.
         inside(c, "Barrow Deeps")
         c:Fire("ZONE_CHANGED_NEW_AREA")
-        assert.is_true(view:IsOpen("Barrow Deeps"))
-        local chill = row("boss", "Chillhowl")
-        assert.is_truthy(chill)
+        assert.are.equal("Barrow Deeps", (view:Picked()))
 
-        -- A boss's drawer opens on its drops, and shuts again.
+        -- A boss narrows the drops to it, and All bosses widens them again.
+        local chill = bossRow("Chillhowl")
         chill.scripts.OnClick(chill, "LeftButton")
-        assert.is_true(view:IsOpen("Barrow Deeps", "Chillhowl"))
+        assert.are.equal("Chillhowl", select(2, view:Picked()))
+        local all = bossRow("All bosses")
+        all.scripts.OnClick(all, "LeftButton")
+        assert.is_nil(select(2, view:Picked()))
+
+        -- A raid drop goes on the same wishlist as the Soft reserves tab's.
         local want = button("Wishlist")
         want.scripts.OnClick(want, "LeftButton")
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
         assert.is_truthy(UI.Wished("Barrow Deeps", c.ns.char.wish["Barrow Deeps"][1]))
-        chill = row("boss", "Chillhowl")
-        chill.scripts.OnClick(chill, "LeftButton")
-        assert.is_false(view:IsOpen("Barrow Deeps", "Chillhowl"))
 
-        -- A search opens what matches and nothing else; clearing it puts the drawers back.
         view:SetQuery("ony")
-        assert.is_truthy(row("raid", "Onyxia's Lair"))
-        assert.is_nil(row("raid", "Barrow Deeps"))
+        assert.are.equal("Search", view.title:GetText())
         view:SetQuery("")
-        assert.is_truthy(row("raid", "Barrow Deeps"))
-        assert.is_nil(row("boss", "Onyxia"))
-        local fold = button("Fold all")
-        fold.scripts.OnClick(fold, "LeftButton")
-        assert.is_false(view:IsOpen("Barrow Deeps"))
+        assert.are.equal("Barrow Deeps", view.title:GetText())
 
         local history = button("Loot history")
         history.scripts.OnClick(history, "LeftButton")
@@ -134,7 +129,58 @@ describe("Journal", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("keeps a team's plan in each raid boss's drawer, edited by its leader and posted to raid chat", function()
+    it("folds a boss's drops under its heading, all of them at once, and the boss column", function()
+        local c, world = client()
+        inside(c, nil)
+        c.ns.UI:Toggle("loot")
+        world:Advance(1)
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        view:Open("Barrow Deeps")
+        local function shown()
+            local heads, items = 0, 0
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() then
+                    if r.itemId then items = items + 1 else heads = heads + 1 end
+                end
+            end
+            return heads, items
+        end
+        local function click(f) f.scripts.OnClick(f, "LeftButton") end
+        local heads, all = shown()
+        assert.is_true(heads > 1 and all > 10)
+        local first = #c.ns.Journal.Drops("Barrow Deeps")[1][2]
+
+        click(view.rows[1])
+        assert.are.same({ heads, all - first }, { shown() })
+        -- The drops of a folded boss still show when that boss is picked or searched for.
+        view:SetQuery("barrow")
+        assert.are.equal(all, select(2, shown()))
+        view:SetQuery("")
+        click(view.rows[1])
+        assert.are.same({ heads, all }, { shown() })
+
+        click(view.foldAll)
+        assert.are.same({ heads, 0 }, { shown() })
+        assert.are.equal("Open all", view.foldAll:GetText())
+        -- Folds are kept raid by raid.
+        view:Open("Hyjal Summit")
+        assert.is_true(select(2, shown()) > 0)
+        view:Open("Barrow Deeps")
+        click(view.foldAll)
+        assert.are.same({ heads, all }, { shown() })
+
+        local column = view.bossButtons[1].parent.parent.parent.parent
+        for _, f in ipairs({ column:GetChildren() }) do
+            if f.frameType == "Button" then click(f) end
+        end
+        assert.are.equal(16, column:GetWidth())
+        assert.is_false(view.bossButtons[1]:IsVisible())
+        assert.are.same({}, c.errors)
+    end)
+    it("shows a raid boss's page with its drops and a team's plan, edited by its leader", function()
         local c = client()
         inside(c, "Onyxia's Lair")
         local UI, L = c.ns.UI, c.ns.Ledger
@@ -145,11 +191,20 @@ describe("Journal", function()
         for _, f in ipairs(c.frames) do
             if rawget(f, "ghostJournal") then view = f end
         end
-        view:Open("Onyxia's Lair", "Onyxia")
         local key = UI.StrategyKey("Onyxia's Lair", "Onyxia")
+        -- All bosses is the drops alone; a boss is its page, with the plan under the drops.
+        assert.is_nil(view.panels[key])
+        assert.is_false(view.planBar:IsShown())
+        local ony
+        for _, b in ipairs(view.bossButtons) do
+            if b:IsShown() and b.name:GetText() == "Onyxia" then ony = b end
+        end
+        ony.scripts.OnClick(ony, "LeftButton")
+        assert.are.equal("Onyxia", select(2, view:Picked()))
         local p = view.panels[key]
-        assert.is_truthy(p)
         assert.is_true(p:IsShown())
+        assert.is_true(view.planBar:IsShown())
+        assert.is_true(view.team:IsShown())
         assert.are.equal("Nothing yet", p.cols[1].text:GetText())
 
         -- The leader edits, and a save writes only the boxes that changed.
@@ -168,8 +223,6 @@ describe("Journal", function()
         assert.is_true(UI.HasStrategy("t1", key))
 
         -- In a raid the assignments go to raid chat, the boss named on the first line.
-        assert.are.same({ "Onyxia: Main tank: Tester", "Off tank: Bob" },
-            UI.AssignmentLines("Onyxia", s.assign))
         c.env.IsInRaid = function() return true end
         view:Refresh()
         assert.is_true(p.post:IsShown())

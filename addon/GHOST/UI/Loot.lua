@@ -665,7 +665,6 @@ local function build(container, toolbar)
         filter = v
         refresh()
     end)
-    filterButton:SetPoint("LEFT", 250, 0)
     -- Journal, Loot history and Soft reserves are three tabs of the page, like the Games page's Lobbies and
     -- Leaderboard. Journal opens first (Parker, 2026-12-11); the search box serves the Journal and the history.
     page.tab = "journal"
@@ -679,9 +678,9 @@ local function build(container, toolbar)
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
         if v ~= "history" and session then session:Hide() end
-        -- The filter belongs to the history, so the other tabs close the gap it leaves.
+        -- The tabs stay put whichever is open; the history's filter sits on the right (Parker, 2026-12-12).
         page.tabs:ClearAllPoints()
-        page.tabs:SetPoint("LEFT", v == "history" and filterButton or page.searchBox, "RIGHT", 12, 0)
+        page.tabs:SetPoint("LEFT", page.searchBox, "RIGHT", 12, 0)
         refresh()
     end
     page.showTab = showTab
@@ -691,6 +690,7 @@ local function build(container, toolbar)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     countText:SetPoint("RIGHT", page.rule, "LEFT", -12, 0)
+    filterButton:SetPoint("RIGHT", countText, "LEFT", -12, 0)
 
     local header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT")
