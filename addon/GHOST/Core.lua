@@ -20,6 +20,7 @@ ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
 
 ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
 ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
+ns.GetItemInfoInstant = C_Item.GetItemInfoInstant
 
 -- TipOwner opens GameTooltip the way the game's own bags do: from the hovered thing's top corner, growing left on
 -- the right half of the screen and right on the left half, so it grows toward the room. A wide row has its corner
