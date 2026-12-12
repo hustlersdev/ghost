@@ -207,6 +207,18 @@ describe("Comm", function()
             assert.is_true(listed)
         end)
 
+        it("drops a player's listing when they take it down", function()
+            local world = helpers.world()
+            c = helpers.client({ name = "Recruiter", rankIndex = 0 }, world)
+            world:Advance(30)
+            c.ns.Comm:Receive(helpers.envelope(c, "LFG", { role = "tank" }), "CHANNEL", "Stranger-Realm")
+            assert.is_truthy(c.ns.db.lfgSeen["Stranger-Realm"])
+            c.ns.Comm:Receive(helpers.envelope(c, "LFG_OFF", {}), "CHANNEL", "Other-Realm")
+            assert.is_truthy(c.ns.db.lfgSeen["Stranger-Realm"])
+            c.ns.Comm:Receive(helpers.envelope(c, "LFG_OFF", {}), "CHANNEL", "Stranger-Realm")
+            assert.is_nil(c.ns.db.lfgSeen["Stranger-Realm"])
+        end)
+
         it("ignores the player's own echo", function()
             c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "GUILD", "Tester")
             c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "GUILD", "Tester-Realm")
@@ -254,6 +266,8 @@ describe("Comm", function()
             end
             assert.are.same({ "0.1.0-alpha.6", "0.1.0" }, fired)
             assert.are.equal("0.1.0", c.ns.Comm.newestVersion)
+            -- The footer shows it; nothing goes to chat.
+            for _, line in ipairs(c.printed) do assert.is_nil(line:find("is out", 1, true)) end
         end)
 
         it("orders release versions", function()
@@ -363,6 +377,30 @@ describe("Comm", function()
             world:Advance(120)
             local sent = helpers.decodeSent(c)
             assert.are.equal(6, sent[1].d.n)
+        end)
+
+        it("tells a message pushed out of a full queue that it was not sent", function()
+            local c = helpers.client()
+            c:StartEncounter()
+            local told
+            c.ns.Comm:Send("PING", { n = 0 }, "GUILD", nil, "BULK", function(ok) told = ok end)
+            for i = 1, c.ns.Comm.MAX_QUEUE do c.ns.Comm:Send("PING", { n = i }, "GUILD") end
+            assert.is_false(told)
+            c:EndEncounter()
+        end)
+
+        it("refuses a long message from a group or the public channel before unpacking it", function()
+            local c = helpers.client()
+            local seen = 0
+            c.ns.Comm:Register("ROLL_START", function() seen = seen + 1 end)
+            local parts = {}
+            for i = 1, 4000 do parts[i] = tostring(i * 7919) end
+            local long = helpers.envelope(c, "ROLL_START", { junk = table.concat(parts, ",") })
+            assert.is_true(#long > c.ns.Comm.MAX_GROUP_TEXT)
+            c.ns.Comm:Receive(long, "RAID", "Stranger-Realm")
+            assert.are.equal(0, seen)
+            c.ns.Comm:Receive(helpers.envelope(c, "ROLL_START", { id = "r" }), "RAID", "Stranger-Realm")
+            assert.are.equal(1, seen)
         end)
 
         it("clears a stale encounter when combat ends without ENCOUNTER_END", function()

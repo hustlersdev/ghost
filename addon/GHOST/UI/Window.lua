@@ -13,6 +13,7 @@ local DEFAULT_W, DEFAULT_H = 1080, 700
 
 local pages, order = {}, {}
 local frame, current
+local fitTabs
 local tabCount = 0
 
 -- C_XMLUtil can say whether a template exists, which lets the window fall back instead of raising when the client
@@ -50,6 +51,9 @@ end
 function UI:IsPageVisible(def)
     if not IsInGuild() then return def.outsideGuild and true or false end
     if def.officer then
+        -- The same test the actions on the page use: the guild's officer ranks, as the Guild Master set them.
+        local L, me = ns.Ledger, ns.PlayerKey and ns:PlayerKey()
+        if L and L.IsOfficerKey and me then return L:IsOfficerKey(me) and true or false end
         local roster = ns.Roster
         return roster ~= nil and roster.IsOfficer ~= nil and roster:IsOfficer() and true or false
     end
@@ -149,6 +153,22 @@ local function createTab(def)
     def.tab = tab
 end
 
+-- The window is never narrower than its row of tabs: the shown tabs, their gaps, the corners and a gap between the
+-- pages and Settings. A larger font widens the tabs, and the minimum with them.
+fitTabs = function()
+    local total = 11 + 11 + 24
+    for _, def in ipairs(order) do
+        if def.tab and def.tab:IsShown() then total = total + (def.tab:GetWidth() or 0) + 3 end
+    end
+    local minW = math.max(MIN_W, math.ceil(total))
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(minW, MIN_H)
+    elseif frame.SetMinResize then
+        frame:SetMinResize(minW, MIN_H)
+    end
+    if (frame:GetWidth() or 0) < minW then frame:SetWidth(minW) end
+end
+
 -- Tabs on the left run from the window's bottom-left corner, and a tab marked right runs leftwards from the
 -- bottom-right corner, which is how Settings stays apart from the pages.
 function UI:LayoutTabs()
@@ -183,6 +203,7 @@ function UI:LayoutTabs()
             selectTab(tab, def.key == current)
         end
     end
+    fitTabs()
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -770,29 +791,43 @@ local function createFooter()
         local held = comm and comm.IsHeld and comm:IsHeld()
         local waiting = comm and comm.QueueSize and comm:QueueSize() or 0
         local newer = comm and comm.newestVersion
+        local L, last = ns.Ledger, comm and comm.lastSync
+        local guild = IsInGuild and IsInGuild()
         local light, status
         if newer then
             light, status = "Red", UI.Bad() .. "Update to " .. newer .. "|r"
+        elseif not guild then
+            light = nil
         elseif held or waiting > 0 then
             light, status = "Yellow", held and "Sync paused" or ("Sending " .. waiting)
+        elseif not last then
+            -- Nothing has come in from the guild yet, so it is not called synced.
+            light, status = "Yellow", UI.Mid() .. "Not synced yet|r"
         else
-            light, status = "Green", "|cff40ff40Synced|r"
+            light, status = "Green", UI.Good() .. "Synced|r"
         end
-        bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light)
+        bauble:SetShown(light ~= nil)
+        if light then bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light) end
         footer.tip = newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version))
             or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
             or nil
         -- After the status: when GHOST last synced with the guild, in the guild's time, then whether this copy is
-        -- current. The footer is the one place short labels are joined with a dot.
-        local L, last = ns.Ledger, comm and comm.lastSync
-        local when = "Not synced yet"
-        if L and last then
+        -- current. Outside a guild only the version's state shows. The footer is the one place short labels are
+        -- joined with a dot.
+        local when
+        if L and last and guild then
             local at = L:GuildTime(last + (L:Now() - GetServerTime()))
             when = "Last sync " .. UI.Clock((at % L.DAY) / 60)
         end
         local upToDate = (newer or (comm and comm.updateNeeded)) and UI.Bad() .. "Outdated version|r" or "Up-to-date"
-        version:SetText(status .. " · " .. when .. " · " .. upToDate) -- guardrails-allow: spacer-dot by Parker: footer
+        local parts = {}
+        for _, part in ipairs({ status or false, when or false, upToDate }) do
+            if part then parts[#parts + 1] = part end
+        end
+        version:ClearAllPoints()
+        if light then version:SetPoint("LEFT", bauble, "RIGHT", 4, 0) else version:SetPoint("LEFT", 10, 0) end
+        version:SetText(table.concat(parts, " · ")) -- guardrails-allow: spacer-dot by Parker: footer
         footer.when = when
         footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
@@ -801,14 +836,14 @@ local function createFooter()
     footer:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
         -- Parker's layout: the heading, when sync last ran, then the version and whether it is current.
-        GameTooltip:AddLine("Sync Status")
+        GameTooltip:AddLine("Sync status")
         -- Each value sits right after its gold label, so the tooltip is only as wide as its longest line.
         local gold = UI.Hex("gold")
         local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
         GameTooltip:AddLine(gold .. "Last sync:|r " .. when, 1, 1, 1)
         if self.tip then GameTooltip:AddLine(self.tip, 0.7, 0.7, 0.7, true) end
-        GameTooltip:AddLine(gold .. "Addon Version:|r " .. tostring(ns.version), 1, 1, 1)
-        GameTooltip:AddLine(gold .. "Addon Status:|r " .. (self.outdated and (UI.Bad() .. "Outdated|r")
+        GameTooltip:AddLine(gold .. "Addon version:|r " .. tostring(ns.version), 1, 1, 1)
+        GameTooltip:AddLine(gold .. "Addon status:|r " .. (self.outdated and (UI.Bad() .. "Outdated|r")
             or (UI.Good() .. "Up-to-date|r")), 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -854,6 +889,7 @@ local function createGuildButton()
     button:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:SetText("Game guild window")
+        GameTooltip:AddLine("Shift and the guild key open it too", 1, 1, 1)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", GameTooltip_Hide)

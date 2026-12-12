@@ -8,8 +8,13 @@ local UI = ns.UI
 local CARD_HEIGHT = 78
 local ROW_HEIGHT = 18
 local STATE = { open = "Open", playing = "Mid-round", done = "Done", closed = "Closed" }
-local STATE_COLOR = { open = { 0.3, 0.9, 0.3 }, playing = { 1, 0.82, 0 }, done = { 0.4, 0.75, 1 },
-    closed = { 0.6, 0.6, 0.6 } }
+-- A lobby's state in its colour: open follows Colour-blind safe's yes, mid-round its in-between.
+local function stateColour(state)
+    if state == "open" then return UI.Good() end
+    if state == "playing" then return UI.Mid() end
+    if state == "done" then return UI.Hex("gold") end
+    return UI.Hex("muted")
+end
 
 local panels = {}
 
@@ -305,9 +310,8 @@ local function newPanel(parent)
             c:SetPoint("TOPLEFT", 0, -y)
             y = y + CARD_HEIGHT + 4
             c.num:SetText(lobby.n)
-            local col = STATE_COLOR[lobby.state] or { 1, 1, 1 }
-            c.l1:SetText(DR().KindText(lobby) .. string.format(", |cff%02x%02x%02x%s|r", col[1] * 255, col[2] * 255,
-                col[3] * 255, STATE[lobby.state] or lobby.state))
+            c.l1:SetText(DR().KindText(lobby) .. ", " .. stateColour(lobby.state) .. (STATE[lobby.state] or lobby.state)
+                .. "|r")
             -- The stake, who hosts, who else is seated, then the counts and the player's own place.
             c.l2:SetText(stakeText(lobby) .. ", host " .. colorName(lobby.host))
             local names = {}
@@ -357,10 +361,10 @@ local function newPanel(parent)
                 colorName(key) .. (key == lobby.host and " |cffffd100Host|r" or ""))
             local s
             if lobby.state == "playing" or lobby.state == "done" then
-                s = lobby.winner == key and UI.Good() .. "Won|r" or (alive[key] and "In" or "|cff999999Out|r")
+                s = lobby.winner == key and UI.Good() .. "Won|r" or (alive[key] and "In" or UI.Hex("muted") .. "Out|r")
             elseif lobby.kind == "pot" and not lobby.norisk then
                 s = lobby.paid[key] and (UI.Good() .. "Paid " .. gold(lobby.paid[key]) .. "|r") or
-                    ((lobby.trading or {})[key] and "|cffffd100Trading|r" or "|cff999999Not in yet|r")
+                    ((lobby.trading or {})[key] and "|cffffd100Trading|r" or UI.Hex("muted") .. "Not in yet|r")
             else
                 s = "Seated"
             end

@@ -58,4 +58,73 @@ describe("Bank", function()
         world:Advance(3)
         assert.are.same({ [1234] = 20, [999] = 1 }, c.ns.Bank:Contents().items)
     end)
+
+    local function bankSends(c)
+        local n = 0
+        for _, m in ipairs(helpers.decodeSent(c)) do
+            if m.t == "BANK" then n = n + 1 end
+        end
+        return n
+    end
+
+    it("leaves a tab alone when a later look could not read it", function()
+        local world = helpers.world()
+        local full = vaultClient(world, { { [1] = { 1234, 20 } }, { [1] = { 999, 1 } } }, {})
+        local other = helpers.client({ name = "Other" }, world)
+        world:Advance(30)
+        full:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(10)
+        assert.are.same({ [1234] = 20, [999] = 1 }, other.ns.Bank:Contents().items)
+        -- A member with no access to the second tab looks later: the first tab has changed.
+        local part = helpers.client({ name = "Part", seed = 5, globals = {
+            GetNumGuildBankTabs = function() return 2 end,
+            GetCurrentGuildBankTab = function() return 1 end,
+            GetGuildBankItemLink = function(tab, slot)
+                return (tab == 1 and slot == 1) and "|cffffffff|Hitem:1234::::::::60:::::|h[Item]|h|r" or nil
+            end,
+            GetGuildBankItemInfo = function() return "icon", 7 end,
+            GetGuildBankMoney = function() return 5 end,
+            QueryGuildBankTab = function() end,
+            QueryGuildBankLog = function() end,
+        } }, world)
+        world:Advance(60)
+        part:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(10)
+        assert.are.same({ [1234] = 7, [999] = 1 }, other.ns.Bank:Contents().items)
+        assert.are.same({ [1234] = 7, [999] = 1 }, full.ns.Bank:Contents().items)
+        assert.are.equal(5, other.ns.Bank:Contents().gold)
+    end)
+
+    it("reaches a member who logs in later, from one copy, and is not sent again unchanged", function()
+        local world = helpers.world()
+        local c = vaultClient(world, { { [1] = { 1234, 20 } } }, {})
+        local other = helpers.client({ name = "Other", seed = 9 }, world)
+        world:Advance(30)
+        c:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(10)
+        assert.are.equal(1, bankSends(c))
+        c:Fire("GUILDBANKBAGSLOTS_CHANGED")
+        c:Fire("GUILDBANKBAGSLOTS_CHANGED")
+        world:Advance(10)
+        assert.are.equal(1, bankSends(c))
+        local late = helpers.client({ name = "Late", seed = 21 }, world)
+        world:Advance(60)
+        assert.are.same({ [1234] = 20 }, late.ns.Bank:Contents().items)
+        assert.are.equal(2, bankSends(c) + bankSends(other))
+    end)
+
+    it("bounds what a bank message can set", function()
+        local world = helpers.world()
+        local a = helpers.client({ name = "Ann" }, world)
+        local b = helpers.client({ name = "Bob", seed = 4 }, world)
+        world:Advance(30)
+        local t = a.ns.Ledger:Now()
+        a.ns.Comm:Send("BANK", { at = t, src = "vault", gold = 1e30, items = {}, tabs = { [1] = { [5] = 2 },
+            [99] = { [6] = 1 } }, log = { { at = t + 1e9, n = 1, id = 5 } } }, "GUILD")
+        world:Advance(5)
+        local bank = b.ns.Bank:Contents()
+        assert.are.same({ [5] = 2 }, bank.items)
+        assert.are.equal(b.ns.Bank.MAX_GOLD, bank.gold)
+        assert.are.equal(0, #bank.log)
+    end)
 end)

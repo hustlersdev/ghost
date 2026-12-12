@@ -130,7 +130,7 @@ local function multiBox(parent)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
-    box:SetFontObject("ChatFontNormal")
+    box:SetFontObject("GameFontHighlight")
     box:SetMaxLetters(MAX_LETTERS)
     box:SetWidth(100)
     box:SetScript("OnEscapePressed", box.ClearFocus)
@@ -174,7 +174,8 @@ function UI.NewStrategyPanel(parent, onResize)
     p.cancel:SetPoint("RIGHT", p.save, "LEFT", -6, 0)
     p.edit = UI:FlatButton(p, "Edit", 70)
     p.edit:SetPoint("BOTTOMRIGHT", 0, 2)
-    p.post = UI:FlatButton(p, "Post to raid chat", 130)
+    -- Posting sends the plan to raid chat, so it is a red action button; opening the Scratchpad only goes there.
+    p.post = UI:Button(p, "Post to raid chat", 130)
     p.draw = UI:FlatButton(p, "Open in Scratchpad", 140)
 
     -- The three columns share the width, re-laid as the window is sized.
@@ -251,7 +252,12 @@ function UI.NewStrategyPanel(parent, onResize)
         p.editing = on
         if on then
             local s = UI.Strategy(p.team, p.key)
-            for _, col in ipairs(p.cols) do col.edit.box:SetText(s[col.field] or "") end
+            -- What each box held on opening is kept, so Save writes only the boxes that were changed here.
+            p.opened = {}
+            for _, col in ipairs(p.cols) do
+                p.opened[col.field] = s[col.field] or ""
+                col.edit.box:SetText(p.opened[col.field])
+            end
         else
             for _, col in ipairs(p.cols) do col.edit.box:ClearFocus() end
         end
@@ -265,7 +271,8 @@ function UI.NewStrategyPanel(parent, onResize)
         local note
         for _, col in ipairs(p.cols) do
             local text = strtrim(col.edit.box:GetText() or "")
-            if text ~= (s[col.field] or "") then
+            local was = p.opened and p.opened[col.field]
+            if text ~= (s[col.field] or "") and text ~= (was and strtrim(was)) then
                 note = note or Pad():Plan(p.team, p.key, true)
                 Pad():SetPlanText(note, col.field, text)
             end

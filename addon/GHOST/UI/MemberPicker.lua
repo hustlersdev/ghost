@@ -17,10 +17,26 @@ local SORT_VALUE = {
     role = function(m) return ROLE_ORDER[UI.MainRole(m.key) or ""] or 9 end,
     rank = function(m) return m.rankIndex or 99 end,
 }
--- A header click sorts by that column, a second click turns it round and a third goes back to online first, then
--- name (Parker, 2026-12-12). The sort lasts for the session, so the next picker opens the same way.
-local sort = {}
+-- A header click sorts by that column, a second click turns it round and a third takes it out, sorts stacking as on
+-- the Roster, and online first then name is the default (Parker, 2026-12-12). The sort lasts for the session, so the
+-- next picker opens the same way.
+local sort = UI.NewSort(SORT_VALUE, function(x, y)
+    local nx, ny = SORT_VALUE.name(x), SORT_VALUE.name(y)
+    if nx ~= ny then return nx < ny end
+    return x.key < y.key
+end)
+local onlineOnly = false
 local WIDTH = 460
+
+-- The teams a member is on, named in a dim note after the name, so a picker for a team shows who is already placed.
+local function teamNote(key)
+    local names = {}
+    for _, t in pairs(ns.Ledger and ns.Ledger:State().teams or {}) do
+        if t.members and t.members[key] then names[#names + 1] = t.name end
+    end
+    table.sort(names)
+    return #names > 0 and ("on " .. table.concat(names, ", ")) or ""
+end
 
 -- PickMembers opens the picker. o.title heads the dialog; o.exclude(m) hides a member; o.action labels the button,
 -- which counts the picks in a multi picker ("Add 5"); o.status(keys) gives the line under the list; o.single picks one
@@ -32,54 +48,31 @@ function UI:PickMembers(o)
     local body = dlg.body
     local picked, order = {}, {}
 
-    local search = UI:EditBox(dlg.body, nil, WIDTH - 40)
+    local search = UI:EditBox(dlg.body, nil, WIDTH - 150)
     search:SetPoint("TOPLEFT", 6, -4)
     local hint = UI:Text(search, "GameFontDisable", "Search names")
     hint:SetPoint("LEFT", 2, 0)
+    local online = CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate")
+    online:SetSize(24, 24)
+    online:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    online:SetChecked(onlineOnly)
+    local onlineLabel = UI:Text(dlg.body, "GameFontHighlight", "Online only")
+    onlineLabel:SetPoint("LEFT", online, "RIGHT", 2, 0)
 
     local head = CreateFrame("Frame", nil, dlg.body)
-    head:SetHeight(16)
+    head:SetHeight(18)
     head:SetPoint("TOPLEFT", 0, -30)
     head:SetPoint("RIGHT", -24, 0)
+    -- White headings on the shaded heading band, as every GHOST table has them (STYLE.md D1).
+    local band = head:CreateTexture(nil, "BACKGROUND")
+    band:SetAllPoints()
+    UI.Paint(band, "th")
     local fill
-    local heads = {}
-    local function showSort()
-        for _, h in ipairs(heads) do
-            local on = sort.key == h.key
-            h.arrow:SetShown(on)
-            h.arrow:ClearAllPoints()
-            h.arrow:SetPoint("LEFT", h.text, "LEFT", (h.text:GetStringWidth() or 0) + 3, 0)
-            -- The texture's arrow points down, so an ascending sort flips it to point up.
-            if on and sort.dir > 0 then
-                h.arrow:SetTexCoord(0, 0.5625, 1, 0)
-            else
-                h.arrow:SetTexCoord(0, 0.5625, 0, 1)
-            end
-        end
-    end
+    sort.headers = {}
     for _, c in ipairs(COLUMNS) do
-        local h = CreateFrame("Button", nil, head)
-        h.key = c[4]
-        h:SetPoint("TOPLEFT", c[2], 0)
-        h:SetSize(c[3], 16)
-        h.text = UI:Text(h, "GameFontNormalSmall", c[1])
-        h.text:SetPoint("LEFT")
-        h.text:SetJustifyH("LEFT")
-        h.arrow = h:CreateTexture(nil, "ARTWORK")
-        h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
-        h.arrow:SetSize(9, 8)
-        h:SetScript("OnClick", function(self)
-            if sort.key ~= self.key then
-                sort.key, sort.dir = self.key, 1
-            elseif sort.dir > 0 then
-                sort.dir = -1
-            else
-                sort.key, sort.dir = nil, nil
-            end
-            fill()
-        end)
-        heads[#heads + 1] = h
+        sort:Header(head, { key = c[4], label = c[1], left = c[2], width = c[3] }, function() fill() end)
     end
+    sort:Update()
     local rule = head:CreateTexture(nil, "BORDER")
     rule:SetPoint("BOTTOMLEFT")
     rule:SetPoint("BOTTOMRIGHT")
@@ -87,7 +80,7 @@ function UI:PickMembers(o)
     UI.Shade(rule, "rule")
 
     local scroll = UI:Scroll(dlg.body, WIDTH - 54)
-    scroll:SetPoint("TOPLEFT", 0, -48)
+    scroll:SetPoint("TOPLEFT", 0, -50)
     scroll:SetPoint("BOTTOMRIGHT", -24, 18)
     -- Where the list can stand its bar inside itself, the rows' bands run on under the bar (STYLE.md L22).
     if UI.UnderBar then
@@ -147,6 +140,10 @@ function UI:PickMembers(o)
         end
         r.level = cell(r, 1, "GameFontHighlightSmall")
         r.name = cell(r, 2, "GameFontHighlight")
+        r.note = UI:Text(r, "GameFontDisableSmall")
+        r.note:SetPoint("RIGHT", r, "LEFT", COLUMNS[3][2] - 4, 0)
+        r.note:SetJustifyH("LEFT")
+        r.note:SetWordWrap(false)
         r.role = cell(r, 3, "GameFontHighlightSmall")
         r.rank = cell(r, 4, "GameFontDisableSmall")
         rows[i] = r
@@ -189,32 +186,27 @@ function UI:PickMembers(o)
         hint:SetShown(text == "")
         local found = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
-            if not (o.exclude and o.exclude(m)) and (text == "" or string.lower(m.name or m.key):find(text, 1, true))
-            then
+            if not (o.exclude and o.exclude(m)) and (not onlineOnly or m.online)
+                and (text == "" or string.lower(m.name or m.key):find(text, 1, true)) then
                 found[#found + 1] = m
             end
         end
-        -- Online members come first whatever the sort, as on the roster, and name then key settle ties.
-        local by = sort.key and SORT_VALUE[sort.key]
-        table.sort(found, function(x, y)
-            if (x.online or false) ~= (y.online or false) then return x.online or false end
-            if by then
-                local vx, vy = by(x), by(y)
-                if vx ~= vy then
-                    if sort.dir > 0 then return vx < vy end
-                    return vx > vy
-                end
-            end
-            local nx, ny = SORT_VALUE.name(x), SORT_VALUE.name(y)
-            if nx ~= ny then return nx < ny end
-            return x.key < y.key
-        end)
+        -- Online members come first whatever the sort, as on the roster, each part in the sorted order.
+        sort:Apply(found)
+        local on, off = {}, {}
+        for _, m in ipairs(found) do
+            if m.online then on[#on + 1] = m else off[#off + 1] = m end
+        end
+        for _, m in ipairs(off) do on[#on + 1] = m end
+        found = on
         for i, m in ipairs(found) do
             local r = row(i)
             local alpha = m.online and 1 or 0.6
             r.level:SetText(m.level or "")
             r.level:SetAlpha(alpha)
             r.name:SetText(m.name or m.key)
+            r.note:SetText(teamNote(m.key))
+            r.note:SetPoint("LEFT", r.name, "LEFT", math.min(r.name:GetStringWidth() or 0, COLUMNS[2][3]) + 6, 0)
             r.name:SetTextColor(UI.ClassColor(m.key))
             r.name:SetAlpha(alpha)
             local role = UI.MainRole(m.key)
@@ -231,10 +223,14 @@ function UI:PickMembers(o)
         end
         for i = #found + 1, #rows do rows[i]:Hide() end
         scroll:Fit(#found * ROW)
-        showSort()
+        sort:Update()
         summary()
     end
     search:HookScript("OnTextChanged", fill)
+    online:SetScript("OnClick", function(self)
+        onlineOnly = self:GetChecked() and true or false
+        fill()
+    end)
 
     UI:DialogError(dlg, "")
     button = UI:DialogButton(dlg, o.action or "Add", function()

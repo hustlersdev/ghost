@@ -23,6 +23,8 @@ local SoftRes = ns:NewModule("SoftRes")
 
 SoftRes.MAX_PLAYERS = 40
 SoftRes.MAX_LOG = 20
+SoftRes.KEEP = 12 * 3600     -- a hosted list saved this long ago is no longer brought back
+SoftRes.CONFIRM_WAIT = 6     -- seconds a pick waits for the host's list before it is sent again, then reported
 
 local function now()
     return (GetServerTime and GetServerTime()) or (time and time()) or 0
@@ -119,9 +121,37 @@ local function mayHost(key)
     return ns.Roll and ns.Roll:MayRun(key)
 end
 
+-- The host's list is kept with the character, so a reload or a disconnect in the middle of a run does not lose
+-- every player's picks. Nobody else's copy is saved: a raider's comes back from the host.
+local function keep()
+    local s = SoftRes.session
+    if not ns.char then return end
+    if s and s.host == me() then
+        ns.char.softres = { id = s.id, max = s.max, locked = s.locked, picks = s.picks, forfeit = s.forfeit,
+            log = s.log, at = now() }
+    else
+        ns.char.softres = nil
+    end
+end
+
+local function groupSet()
+    local set, n = {}, 0
+    for key in pairs(ns.Roll and ns.Roll:Group() or {}) do
+        set[key] = true
+        n = n + 1
+    end
+    return set, n
+end
+
+local sentTo, sentCount   -- the group the list last went out to
+
 local function broadcast()
     local s, ch = SoftRes.session, channel()
-    if s and ch and s.host == me() then ns.Comm:Send("SR_STATE", wire(s), ch, nil, "NORMAL") end
+    if s and ch and s.host == me() then
+        ns.Comm:Send("SR_STATE", wire(s), ch, nil, "NORMAL")
+        sentTo, sentCount = groupSet()
+    end
+    keep()
     ns:Fire("SOFTRES_CHANGED", s)
 end
 
@@ -139,6 +169,7 @@ function SoftRes:Open(max)
     end
     local id = ns.Ledger and ns.Ledger.NewId and ns.Ledger:NewId("s") or tostring(GetTime and GetTime() or 0)
     self.session = { id = id, host = me(), max = max, locked = false, picks = {}, forfeit = {}, log = {} }
+    self.waiting = nil
     broadcast()
     if ns.Comm then
         ns.Comm:Say("GHOST soft reserve open, " .. max .. " each, /ghost sr and shift-click items", channel())
@@ -248,7 +279,30 @@ function SoftRes:Close()
     if not s then return false end
     if s.host == me() and channel() then ns.Comm:Send("SR_END", { id = s.id }, channel(), nil, "NORMAL") end
     self.session = nil
+    self.waiting = nil
+    keep()
     ns:Fire("SOFTRES_CHANGED", nil)
+    return true
+end
+
+-- Take makes the player the host of the list the group already has, with every pick kept: for a new leader or loot
+-- master, or after the host has left. The group's copies follow the new host from its first send.
+function SoftRes:Take()
+    local s = self.session
+    if not s then
+        ns:Print("No soft reserve open in this group")
+        return false
+    end
+    if s.host == me() then return true end
+    if not mayHost(me()) then
+        ns:Print("Soft reserve is run by the leader or loot master")
+        return false
+    end
+    local was = s.host
+    s.host = me()
+    self:_note("took over from " .. short(was))
+    say("GHOST soft reserve, now run by " .. short(me()))
+    broadcast()
     return true
 end
 
@@ -281,8 +335,36 @@ function SoftRes:Pick(ids)
     if s.host == me() then return self:_take(me(), ids) end
     local ch = channel()
     if not ch then return false end
-    ns.Comm:Send("SR_PICK", { id = s.id, items = SoftRes._join(ids) }, ch, nil, "NORMAL")
+    local items = SoftRes._join(ids)
+    ns.Comm:Send("SR_PICK", { id = s.id, items = items }, ch, nil, "NORMAL")
+    -- The pick counts once the host's list comes back with it. Until then it waits: it is sent once more, and if
+    -- the list still does not show it the player is told, since the host may be away, changed or in a fight.
+    local wait = { id = s.id, items = items, tries = 1 }
+    self.waiting = wait
+    local function check()
+        local cur = SoftRes.session
+        if SoftRes.waiting ~= wait or not cur or cur.id ~= wait.id then return end
+        if SoftRes._join(cur.picks[me()] or {}) == wait.items then
+            SoftRes.waiting = nil
+            return
+        end
+        if wait.tries < 2 and channel() then
+            wait.tries = wait.tries + 1
+            ns.Comm:Send("SR_PICK", { id = wait.id, items = wait.items }, channel(), nil, "NORMAL")
+            C_Timer.After(SoftRes.CONFIRM_WAIT, check)
+            return
+        end
+        SoftRes.waiting = nil
+        ns:Print("Soft reserve not confirmed by " .. short(cur.host) .. ", /ghost sr list shows what counts")
+        ns:Fire("SOFTRES_CHANGED", cur)
+    end
+    if C_Timer then C_Timer.After(SoftRes.CONFIRM_WAIT, check) end
     return true
+end
+
+-- Pending says whether the player's last pick still waits for the host's list.
+function SoftRes:Pending()
+    return self.waiting ~= nil
 end
 
 function SoftRes:Mine()
@@ -309,13 +391,35 @@ local function fromGroup(ch)
     return ch == "RAID" or ch == "PARTY" or ch == "INSTANCE_CHAT"
 end
 
+-- A list is taken from the host this copy already follows, whoever leads now, so a change of leader or loot master
+-- in the middle of a run does not split the group between two lists. A leader or loot master may always open a new
+-- one or take the running one over.
 local function onState(d, sender, ch)
-    if not fromGroup(ch) or not mayHost(sender) then return end
-    local clean = SoftRes._clean(d, inGroup)
+    if not fromGroup(ch) or sender == me() then return end
+    local s = SoftRes.session
+    if not ((s and s.host == sender and d.id == s.id) or mayHost(sender)) then return end
+    local group = ns.Roll and ns.Roll:Group() or {}
+    local clean = SoftRes._clean(d, function(key) return group[key] ~= nil end)
     if not clean then return end
     clean.host = sender
     SoftRes.session = clean
+    local wait = SoftRes.waiting
+    if wait and (wait.id ~= clean.id or SoftRes._join(clean.picks[me()] or {}) == wait.items) then
+        SoftRes.waiting = nil
+    end
+    keep()
     ns:Fire("SOFTRES_CHANGED", clean)
+end
+
+-- A copy with no list, after a reload or on joining late, asks, and the host sends the list again.
+local lastAnswer
+local function onAsk(_, sender, ch)
+    local s = SoftRes.session
+    if not fromGroup(ch) or not s or s.host ~= me() or sender == me() then return end
+    local t = GetTime and GetTime() or 0
+    if lastAnswer and t - lastAnswer < 3 then return end
+    lastAnswer = t
+    broadcast()
 end
 
 local function onPick(d, sender, ch)
@@ -372,6 +476,7 @@ function SoftRes:Slash(rest)
     if word == "lock" then return self:Lock(true) end
     if word == "unlock" then return self:Lock(false) end
     if word == "close" then return self:Close() end
+    if word == "take" then return self:Take() end
     if word == "remind" then return self:Remind() end
     if word == "list" then return self:List() end
     if word == "set" then
@@ -407,24 +512,49 @@ function SoftRes:OnInit()
     ns.Comm:Register("SR_STATE", onState)
     ns.Comm:Register("SR_PICK", onPick)
     ns.Comm:Register("SR_END", onEnd)
-    -- A player who joins late gets the list from the host's next send, a moment after the group changes.
+    ns.Comm:Register("SR_ASK", onAsk)
+    -- A player who joins late gets the list from the host's next send, a moment after the group changes. The game
+    -- reports far more than joins and leaves here (moves between subgroups, roles, who is online), so the list goes
+    -- out again only when the group's members changed or a forfeit did.
     local pending = false
     ns:On("GROUP_ROSTER_UPDATE", function()
         local s = SoftRes.session
-        if pending or not s or s.host ~= me() or not C_Timer then return end
+        if pending or not s or not C_Timer then return end
         pending = true
         C_Timer.After(3, function()
             pending = false
-            if SoftRes.session and SoftRes.session.host == me() then
-                SoftRes:_check()
-                broadcast()
+            local cur = SoftRes.session
+            if not cur then return end
+            if cur.host == me() then
+                local changed = SoftRes:_check()
+                local set, n = groupSet()
+                if not changed and sentTo and n == sentCount then
+                    changed = false
+                    for key in pairs(set) do
+                        if not sentTo[key] then changed = true end
+                    end
+                else
+                    changed = true
+                end
+                if changed then broadcast() end
+            elseif not (ns.Roll and ns.Roll:Group()[cur.host]) and mayHost(me()) then
+                -- The host has left the group. The leader or loot master's copy carries the list on.
+                SoftRes:Take()
             end
         end)
     end)
-    -- The first boss pull locks an open list, and entering the instance reminds the raid who has still to pick.
+    -- The first boss pull locks an open list, and entering the instance reminds the raid who has still to pick. The
+    -- host's word of the lock is held back until the fight ends, like every message, so each copy also locks its
+    -- own view at the pull.
     ns:On("ENCOUNTER_START", function()
         local s = SoftRes.session
-        if s and s.host == me() and not s.locked then SoftRes:Lock(true, "first pull") end
+        if not s or s.locked then return end
+        if s.host == me() then
+            SoftRes:Lock(true, "first pull")
+        else
+            s.locked = true
+            ns:Fire("SOFTRES_CHANGED", s)
+        end
     end)
     local lastInstance
     ns:On("PLAYER_ENTERING_WORLD", function()
@@ -439,7 +569,45 @@ function SoftRes:OnInit()
     ns:On("GROUP_LEFT", function()
         if SoftRes.session then
             SoftRes.session = nil
+            SoftRes.waiting = nil
+            keep()
             ns:Fire("SOFTRES_CHANGED", nil)
+        end
+    end)
+end
+
+-- Resume brings back the list this character was hosting before a reload or a disconnect, while still in a group, and
+-- sends it out again. A copy that was not hosting asks the group for the list instead.
+function SoftRes:_resume()
+    local saved = ns.char and ns.char.softres
+    local ch = channel()
+    if not ch then return false end
+    if self.session then return true end
+    if type(saved) == "table" and now() - (tonumber(saved.at) or 0) <= SoftRes.KEEP then
+        local picks = {}
+        for key, ids in pairs(type(saved.picks) == "table" and saved.picks or {}) do picks[key] = SoftRes._join(ids) end
+        local clean = SoftRes._clean({ id = saved.id, max = saved.max, locked = saved.locked, picks = picks,
+            forfeit = saved.forfeit, log = saved.log })
+        if clean then
+            clean.host = me()
+            self.session = clean
+            self:_check()
+            broadcast()
+            return true
+        end
+    end
+    ns.Comm:Send("SR_ASK", {}, ch, nil, "NORMAL")
+    return true
+end
+
+function SoftRes:OnLogin()
+    if not C_Timer then return end
+    -- The group is not always known in the first seconds after a login, so a second look follows the first.
+    C_Timer.After(5, function()
+        if not SoftRes:_resume() then
+            C_Timer.After(15, function()
+                if not SoftRes:_resume() and ns.char then ns.char.softres = nil end
+            end)
         end
     end)
 end

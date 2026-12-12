@@ -11,6 +11,11 @@ local Loot = ns:NewModule("Loot")
 Loot.BOSS_WINDOW = 600
 Loot.RUN_MARGIN = 3600
 Loot.TRADE_WINDOW = 7200
+-- A copy that may record, in a raid whose recorder shows no sign of GHOST, writes an item itself after a wait of
+-- between these many seconds, unless another copy has by then.
+Loot.BACKUP_MIN = 8
+Loot.BACKUP_MAX = 25
+Loot.BACKUP_MATCH = 180
 
 local lastBoss, lastBossAt
 
@@ -115,7 +120,14 @@ function Loot:Record(key, link)
     local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
     local boss
     if lastBoss and lastBossAt and Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then boss = lastBoss end
-    local award = self.pending and self.pending[id]
+    local line = self.pending and self.pending[id]
+    local award, awardAt
+    for i, a in ipairs(line or {}) do
+        if a.to == key or a.any then
+            award, awardAt = a, i
+            break
+        end
+    end
     -- A boss item the loot master gives to themself with no award waiting goes on the list of loot to roll, and
     -- is recorded once it is rolled off, disenchanted or banked.
     if not award and key == ns:PlayerKey() and boss and ns.Roll and ns.Roll:MayRun(key) then
@@ -124,12 +136,53 @@ function Loot:Record(key, link)
     local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev and ev.id, zone = zone, boss = boss,
         how = "looted" }
     -- An item awarded through GHOST's roll a moment ago records its roll with it.
-    if award and (award.to == key or award.any) then
+    if award then
         data.how, data.roll, data.spec, data.n, data.rolls, data.cost = award.how, award.roll, award.spec, award.n,
             award.rolls, award.cost
-        self.pending[id] = nil
+        table.remove(line, awardAt)
+        if #line == 0 then self.pending[id] = nil end
     end
     return Ledger:Add("loot.add", data)
+end
+
+-- RecorderKey names the player whose copy records this raid's loot: the master looter, or else the leader.
+function Loot:RecorderKey()
+    local group = ns.Roll and ns.Roll:Group() or {}
+    local lead
+    for key, g in pairs(group) do
+        if g.ml then return key end
+        if g.lead then lead = key end
+    end
+    return lead
+end
+
+-- Backup is for a raid whose recorder does not run GHOST, where the night's loot would otherwise never be written.
+-- A copy that may record loot for the night waits a random while and writes the item unless it is there by then,
+-- so of several such copies one writes it. The recorder counts as running GHOST once anything was heard from it.
+function Loot:_backup(key, link)
+    local Ledger = ns.Ledger
+    if not (IsInRaid and IsInRaid()) or not C_Timer then return false end
+    local id, quality = Loot._itemOf(link)
+    if not id or (quality or 0) < (Ledger:State().lootRule.quality or 4) then return false end
+    local recorder = self:RecorderKey()
+    if not recorder or recorder == ns:PlayerKey() or ns.Comm.versions[recorder] or ns.Comm.heardInGroup[recorder] then
+        return false
+    end
+    local ev = self:RunNow()
+    if not ev or not Ledger:MayRecordLoot(ev.id) then return false end
+    local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
+    local boss = self:LastBoss()
+    local seen = Ledger:Now()
+    C_Timer.After(Loot.BACKUP_MIN + math.random() * (Loot.BACKUP_MAX - Loot.BACKUP_MIN), function()
+        for _, item in pairs(Ledger:State().loot) do
+            if item.item == id and item.to == key and math.abs((item.at or 0) - seen) <= Loot.BACKUP_MATCH then
+                return
+            end
+        end
+        Ledger:Add("loot.add", { id = Ledger:NewId("l"), item = id, to = key, ev = ev.id, zone = zone, boss = boss,
+            how = "looted" })
+    end)
+    return true
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -190,12 +243,16 @@ function Loot:IndexOf(item)
 end
 
 local function onLoot(_, text, _, _, _, name2)
-    if not Loot:IsRecorder() then return end
     local key, link = Loot._parse(text)
     if not key and type(name2) == "string" and name2 ~= "" and not isSecret(name2) then
         key = ns:NameKey(name2)
     end
-    if key and link then Loot:Record(key, link) end
+    if not (key and link) then return end
+    if Loot:IsRecorder() then
+        Loot:Record(key, link)
+    else
+        Loot:_backup(key, link)
+    end
 end
 
 -- LastBoss names the boss killed in the last few minutes, for a roll started now.

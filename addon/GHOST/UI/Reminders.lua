@@ -25,15 +25,16 @@ function UI.NextRaid()
     return nil
 end
 
--- RaidText names a night with its team, day and start: "<raid> · Raiders · Fri Dec 12 · 8:00 PM".
+-- RaidText names a night with its team, day and start: "<raid>, Raiders, Fri Dec 12, 8:00 PM".
 function UI.RaidText(ev)
     local Ledger = ns.Ledger
     local team = Ledger:State().teams[ev.team]
-    local days = math.floor(ev.at / Ledger.DAY)
+    local at = Ledger:GuildTime(ev.at)
+    local days = math.floor(at / Ledger.DAY)
     local _, m, d = Ledger._civil(days)
     return table.concat({ ev.raid or ev.name or "Raid night", team and team.name or nil,
         UI.WEEKDAYS[Ledger._weekday(days)]:sub(1, 3) .. " " .. UI.MONTHS[m]:sub(1, 3) .. " " .. d,
-        UI.Clock((ev.at % Ledger.DAY) / 60) }, ", ")
+        UI.Clock((at % Ledger.DAY) / 60) }, ", ")
 end
 
 -- Check reminds once for each night inside the lead time the player picked.
@@ -74,7 +75,7 @@ function UI:CheckMasterLoot()
             local g = lm and Roll:Group()[lm]
             if g and not g.ml then
                 lastLootNag = now
-                ns:Print("Master loot not set, loot master " .. UI.MemberName(lm) .. ", night panel, Set master loot")
+                ns:Print("Master loot is off. Set " .. UI.MemberName(lm) .. " as loot master from the night panel.")
             end
             return
         end

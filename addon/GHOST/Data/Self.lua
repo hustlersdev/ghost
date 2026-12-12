@@ -14,6 +14,7 @@ Self.LOGIN_DELAY_MAX = 30
 -- Changing gear comes in bursts of several events, so the first change starts this wait and every change
 -- inside it ends up in the same report.
 Self.DEBOUNCE = 10
+Self.SKILL_DEBOUNCE = 60
 -- One player can ask for a report at most this often, which keeps a spammed request from using the budget.
 Self.REQUEST_COOLDOWN = 30
 Self.ANSWER_DELAY_MIN = 2
@@ -157,7 +158,8 @@ local function readProfessions()
                 end
             end
         end
-        if #list > 0 then return list end
+        -- This list names every profession the character has, secondary ones too.
+        if #list > 0 then return list, true end
     end
     if GetNumSkillLines and GetSkillLineInfo then
         local okCount, count = pcall(GetNumSkillLines)
@@ -170,7 +172,42 @@ local function readProfessions()
             end
         end
     end
-    return list
+    return list, false
+end
+
+-- A profession the character dropped takes its recipes with it. That is only safe to judge from the full list of
+-- professions, and when that list and the kept recipes agree on at least one name, so a client that names its
+-- professions differently loses nothing.
+function Self._dropLost(recipes, professions, full)
+    if not full or type(recipes) ~= "table" then return false end
+    local has, agree = {}, false
+    for _, p in ipairs(professions) do has[p.name] = true end
+    for prof in pairs(recipes) do
+        if has[prof] then agree = true end
+    end
+    if not agree then return false end
+    local dropped = false
+    for prof in pairs(recipes) do
+        if not has[prof] then
+            recipes[prof] = nil
+            dropped = true
+        end
+    end
+    return dropped
+end
+
+-- Signature is a text that is the same for two reports that say the same, whatever the time they were built.
+function Self._signature(value, skip)
+    local t = type(value)
+    if t ~= "table" then return t:sub(1, 1) .. tostring(value) end
+    local keys = {}
+    for k in pairs(value) do
+        if k ~= skip then keys[#keys + 1] = k end
+    end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local parts = {}
+    for i, k in ipairs(keys) do parts[i] = tostring(k) .. "=" .. Self._signature(value[k]) end
+    return "{" .. table.concat(parts, ",") .. "}"
 end
 
 local function readGear()
@@ -200,12 +237,14 @@ function Self:Build()
     local gear = readGear()
     local guildKey = ns:GuildKey()
     local mainKey, alts = Self._linksFor(ns.db, key, guildKey)
+    local professions, full = readProfessions()
+    if Self._dropLost(ns.char and ns.char.recipes, professions, full) then ns:Fire("RECIPES_CHANGED") end
     return Self._assemble({
         key = key,
         class = class,
         level = level,
         ilvl = readItemLevel(gear),
-        professions = readProfessions(),
+        professions = professions,
         gear = gear,
         version = ns.version,
         mainKey = mainKey,
@@ -232,10 +271,15 @@ end
 
 -- Send builds a fresh report, hands it to the Roster as the player's own, and sends it to the guild, or to one
 -- player when target is given.
-function Self:Send(target)
+-- A send that only follows a change in the game is skipped when the report reads as the last one sent did, which
+-- is most of them: the game reports gear and skill changes that leave the report as it was.
+function Self:Send(target, onlyIfChanged)
     if not IsInGuild() then return end
     local report = self:Build()
     if not report then return end
+    local sig = Self._signature(report, "time")
+    if onlyIfChanged and not target and sig == self.sentSig then return false end
+    if not target then self.sentSig = sig end
     self.lastReport = report
     if ns.Roster and ns.Roster.AcceptOwn then ns.Roster:AcceptOwn(report) end
     if target then
@@ -246,13 +290,13 @@ function Self:Send(target)
 end
 
 local pending
-function Self:Schedule(delay)
+function Self:Schedule(delay, onlyIfChanged)
     if pending then return end
     pending = true
     C_Timer.After(delay or Self.DEBOUNCE, function()
         pending = false
         Self:RecordCharacter()
-        Self:Send()
+        Self:Send(nil, onlyIfChanged)
     end)
 end
 
@@ -289,10 +333,11 @@ function Self:OnLogin()
     self:RecordCharacter()
     self:Schedule(math.random(Self.LOGIN_DELAY_MIN, Self.LOGIN_DELAY_MAX))
 
-    local function changed() Self:Schedule(Self.DEBOUNCE) end
+    -- Skill points come one at a time while crafting, so they wait longer and go out as one report.
+    local wait = { SKILL_LINES_CHANGED = Self.SKILL_DEBOUNCE }
     for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do
         if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
-            ns:On(event, changed)
+            ns:On(event, function() Self:Schedule(wait[event] or Self.DEBOUNCE, true) end)
         end
     end
     -- The guild's name can arrive after login, so the character's guild is written again once it is known.

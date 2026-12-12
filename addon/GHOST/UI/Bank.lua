@@ -14,13 +14,18 @@ local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local STATUS = { waiting = "Waiting", approved = "Approved", declined = "Declined", cancelled = "Cancelled",
     filled = "Filled" }
-local STATUS_COLOR = { waiting = { 1, 0.82, 0 }, approved = { 0.4, 0.75, 1 }, filled = { 0.25, 0.85, 0.25 },
-    declined = { 0.9, 0.3, 0.3 }, cancelled = { 0.6, 0.6, 0.6 } }
+-- A request's status in its colour: yes and no follow Colour-blind safe, waiting is the in-between colour.
+local function statusColour(status)
+    if status == "filled" then return UI.Good() end
+    if status == "declined" then return UI.Bad() end
+    if status == "waiting" then return UI.Mid() end
+    if status == "approved" then return UI.Hex("gold") end
+    return UI.Hex("muted")
+end
 
-local page, scroll, list, headCount, source, goldText, viewSeg, logFilter, reqScroll, cols
+local page, scroll, list, headCount, source, goldText, viewSeg, logFilter, reqScroll, cols, sortHead
 local rows, cards = {}, {}
 local view, query, logKind = "contents", "", "all"
-local confirmCancel
 local refresh
 
 local function Ledger() return ns.Ledger end
@@ -56,14 +61,29 @@ local function dateText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
-local function itemsText(items)
+-- A request's items, one to a line, so a request for several never runs off its card.
+-- On an open request, a count the bank cannot cover says how many it holds.
+local function itemsText(items, stock)
     local parts = {}
     for _, it in ipairs(items) do
         local name, r, g, b = itemInfo(it.id)
-        parts[#parts + 1] = string.format("|cff%02x%02x%02x%s|r x%d", r * 255, g * 255, b * 255, name, it.n)
+        local line = string.format("|cff%02x%02x%02x%s|r x%d", r * 255, g * 255, b * 255, name, it.n)
+        local held = stock and (stock[it.id] or 0)
+        if held and held < it.n then line = line .. " " .. UI.Bad() .. "(" .. held .. " in bank)|r" end
+        parts[#parts + 1] = line
     end
-    return table.concat(parts, ", ")
+    return table.concat(parts, "\n")
 end
+
+-- The Contents view sorts the way the Roster does, by item, count or bank tab, then by name.
+local contentSort = UI.NewSort({
+    item = function(it) return it.name:lower() end,
+    count = function(it) return it.n end,
+    tab = function(it) return it.tab ~= "" and it.tab:lower() or nil end,
+}, function(x, y)
+    if x.name ~= y.name then return x.name < y.name end
+    return x.id < y.id
+end)
 
 ------------------------------------------------------------------------------------------------------------
 -- The request form
@@ -164,7 +184,7 @@ local function row(i)
     r.c:SetWordWrap(false)
     r.d = UI:Text(r, "GameFontDisable")
     r.d:SetWordWrap(false)
-    r.request = UI:Button(r, "Request", 70, function(self) requestDialog(self:GetParent().itemId) end)
+    r.request = UI:FlatButton(r, "Request", 70, function(self) requestDialog(self:GetParent().itemId) end)
     r.request:SetHeight(18)
     r.request:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnEnter", function(self)
@@ -215,12 +235,11 @@ local function fillContents(bank)
     local shown = {}
     for id, n in pairs(bank.items or {}) do
         local name = itemInfo(id)
-        if query == "" or name:lower():find(query, 1, true) then shown[#shown + 1] = { id = id, n = n, name = name } end
+        if query == "" or name:lower():find(query, 1, true) then
+            shown[#shown + 1] = { id = id, n = n, name = name, tab = tabOf(bank, id) }
+        end
     end
-    table.sort(shown, function(x, y)
-        if x.name ~= y.name then return x.name < y.name end
-        return x.id < y.id
-    end)
+    contentSort:Apply(shown)
     for i, it in ipairs(shown) do
         local r = row(i)
         layout(r)
@@ -233,13 +252,13 @@ local function fillContents(bank)
         r.b:SetText(tostring(it.n))
         r.b:SetTextColor(1, 1, 1)
         r.c:SetText("")
-        r.d:SetText(tabOf(bank, it.id))
+        r.d:SetText(it.tab)
         r.request:Show()
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
     return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or bank.at and "The guild bank is empty"
-        or "Nothing shared yet, open the guild bank") or nil
+        or "Open the guild bank to share it") or nil
 end
 
 local function fillLog(bank)
@@ -273,7 +292,8 @@ local function fillLog(bank)
             r.b:SetText((l.gold > 0 and "+" or "-") .. money(l.gold))
         end
         local value = l.n or l.gold or 0
-        if value > 0 then r.b:SetTextColor(0.3, 0.9, 0.3) else r.b:SetTextColor(1, 0.4, 0.4) end
+        r.b:SetTextColor(1, 1, 1)
+        r.b:SetText((value > 0 and UI.Good() or UI.Bad()) .. r.b:GetText() .. "|r")
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
@@ -284,6 +304,7 @@ end
 -- Request cards
 ------------------------------------------------------------------------------------------------------------
 
+local CLOSED_SHOWN = 20
 local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
 
 local function card(i)
@@ -302,18 +323,15 @@ local function card(i)
     UI.Paint(headBg, "th")
     c.number = UI:Text(head, "GameFontNormalSmall")
     c.number:SetPoint("LEFT", 6, 0)
-    c.lines = {}
-    local above = head
+    c.lines, c.labels = {}, {}
     for _, label in ipairs(CARD_LINES) do
         local l = UI:Text(c, "GameFontDisableSmall", label)
-        l:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == head and 6 or 0, -3)
         l:SetWidth(60)
         local v = UI:Text(c, "GameFontHighlightSmall")
-        v:SetPoint("LEFT", l, "RIGHT", 4, 0)
+        v:SetPoint("TOPLEFT", l, "TOPRIGHT", 4, 0)
         v:SetPoint("RIGHT", c, "RIGHT", -6, 0)
         v:SetWordWrap(false)
-        c.lines[label] = v
-        above = l
+        c.lines[label], c.labels[label] = v, l
     end
     c.buttons = {}
     for j = 1, 2 do
@@ -322,18 +340,31 @@ local function card(i)
         if j == 1 then b:SetPoint("BOTTOMRIGHT", -6, 6) else b:SetPoint("RIGHT", c.buttons[1], "LEFT", -4, 0) end
         c.buttons[j] = b
     end
-    c:SetHeight(20 + #CARD_LINES * 15 + 34)
     cards[i] = c
     return c
 end
 
-local function step(r, op)
-    if op == "cancel" and confirmCancel ~= r.id then
-        confirmCancel = r.id
-        return refresh()
+-- Place lays a card's lines out down its face, the items line as tall as its items, and sizes the card to them.
+local LINE = 15
+local function place(c, itemCount)
+    local y = 23
+    for _, label in ipairs(CARD_LINES) do
+        local l = c.labels[label]
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", c, "TOPLEFT", 6, -y)
+        y = y + LINE * (label == "Items" and math.max(1, itemCount) or 1)
     end
-    confirmCancel = nil
+    c:SetHeight(y + 34)
+end
+
+local function send(r, op)
     if not Ledger():Add("bank.step", { id = r.id, op = op }) then ns:Print("Not allowed") end
+end
+
+local function step(r, op)
+    if op ~= "cancel" then return send(r, op) end
+    UI:Confirm("Cancel request", "Cancel request #" .. r.n .. "?\nOfficers no longer see it.", "Cancel request",
+        function() send(r, op) end)
 end
 
 local function actions(r)
@@ -343,27 +374,34 @@ local function actions(r)
         out[#out + 1] = { "Approve", "approve" }
         out[#out + 1] = { "Decline", "decline" }
     elseif r.status == "approved" and officer then
-        out[#out + 1] = { "Filled", "fill" }
+        out[#out + 1] = { "Mark filled", "fill" }
     elseif r.status == "waiting" and r.by == me() then
-        out[#out + 1] = { confirmCancel == r.id and "Confirm" or "Cancel", "cancel" }
+        out[#out + 1] = { "Cancel", "cancel" }
     end
     return out
 end
 
 local function fillRequests()
     local y = 0
-    local shown = Ledger():BankRequests()
+    -- Open requests always show; of the closed ones only the newest, so the column does not grow forever.
+    local shown, closed = {}, 0
+    for _, r in ipairs(Ledger():BankRequests()) do
+        local open = r.status == "waiting" or r.status == "approved"
+        if not open then closed = closed + 1 end
+        if open or closed <= CLOSED_SHOWN then shown[#shown + 1] = r end
+    end
+    local bank = ns.Bank:Contents()
+    local stock = bank.at and bank.items or nil
     for i, r in ipairs(shown) do
         local f = card(i)
+        place(f, #r.items)
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", 0, -y)
         y = y + f:GetHeight() + 6
         f.number:SetText("#" .. r.n)
-        local col = STATUS_COLOR[r.status] or { 1, 1, 1 }
-        f.lines.Status:SetText(STATUS[r.status] or r.status)
-        f.lines.Status:SetTextColor(col[1], col[2], col[3])
+        f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
         f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
-        f.lines.Items:SetText(itemsText(r.items))
+        f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
         local acts = actions(r)
@@ -390,12 +428,11 @@ refresh = function()
     if not page or not page:IsVisible() then return end
     local bank = ns.Bank:Contents()
     local count, empty
+    sortHead:SetShown(view == "contents")
+    contentSort:Update()
     if view == "contents" then
         count, empty = fillContents(bank)
-        cols[1]:SetText("Item")
-        cols[2]:SetText("Count")
-        cols[3]:SetText("")
-        cols[4]:SetText("Bank tab")
+        for i = 1, 4 do cols[i]:SetText("") end
     else
         cols[4]:SetText("")
         count, empty = fillLog(bank)
@@ -424,16 +461,12 @@ refresh = function()
     headCount:SetText(view == "contents" and (count .. (count == 1 and " item" or " items")) or
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
-    local st = Ledger():State()
+    -- The game's guild vault is the bank. An older save may still hold a bank character's copy, named as such.
     if bank.at then
         source:SetText((bank.src == "vault" and "Guild vault" or ("Bank, " .. UI.MemberName(bank.by))) ..
             ", updated " .. dateText(bank.at))
-    elseif ns.Bank.HasVault() then
-        source:SetText("Open the guild bank to share it")
-    elseif st.bankChar then
-        source:SetText("Bank, " .. UI.MemberName(st.bankChar) .. ", not shared yet")
     else
-        source:SetText("No bank character named")
+        source:SetText("Not shared yet")
     end
     viewSeg:SetSelected(view)
     logFilter:SetShown(view == "log" and Ledger():IsOfficerKey(me()))
@@ -483,6 +516,7 @@ local function build(container)
     reqScroll:EdgeToEdge(24, 6)
     reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
+    UI.Tint(reqScroll.none, "dim")
 
     local head = CreateFrame("Frame", nil, page)
     head:SetHeight(20)
@@ -493,6 +527,12 @@ local function build(container)
     UI.Paint(headBg, "th")
     cols = {}
     for i = 1, 4 do cols[i] = UI:Text(head, "GameFontHighlightSmall") end
+    sortHead = CreateFrame("Frame", nil, head)
+    sortHead:SetAllPoints()
+    contentSort:Header(sortHead, { key = "item", label = "Item", left = 26, width = 300 }, refresh)
+    contentSort:Header(sortHead, { key = "count", label = "Count", left = 330, width = 64, justify = "RIGHT" },
+        refresh)
+    contentSort:Header(sortHead, { key = "tab", label = "Bank tab", left = 404, width = 160 }, refresh)
     headCount = UI:Text(head, "GameFontDisableSmall")
     headCount:SetPoint("RIGHT", -24, 0)
     scroll = UI:Scroll(page, 400)
@@ -502,27 +542,14 @@ local function build(container)
     list = scroll.content
     scroll.none = UI:Text(list, "GameFontDisable", "")
     scroll.none:SetPoint("TOPLEFT", 8, -6)
+    UI.Tint(scroll.none, "dim")
 
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "BANK_UPDATED", refresh)
+    -- Items the game had not loaded yet arrive a moment later, and the names fill in then.
+    ns:On("GET_ITEM_INFO_RECEIVED", UI.Settled(function() refresh() end, 0.5))
     refresh()
 end
 
 UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
-
--- On a client without the game's guild bank, officers name a bank character in the Guild settings.
-if ns.Bank.HasVault() then return end
-UI:AddSetting("guild", "Bank", { kind = "choice", label = "Bank character",
-    tip = "Its bags, bank and gold fill the Bank page",
-    choices = function()
-        local out = { { false, "None" } }
-        local members = ns.Roster and ns.Roster:GetMembers() or {}
-        table.sort(members, function(x, y) return (x.name or x.key) < (y.name or y.key) end)
-        for _, m in ipairs(members) do out[#out + 1] = { m.key, m.name or m.key } end
-        return out
-    end,
-    get = function() return ns.Ledger and ns.Ledger:State().bankChar or false end,
-    set = function(v)
-        if not ns.Ledger:Add("bank.char", { m = v or nil }) then ns:Print("Officers only") end
-    end })
