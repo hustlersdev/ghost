@@ -7,8 +7,19 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW = 20
--- Each column is { label, left, width }, Level before Name as on the roster.
-local COLUMNS = { { "Level", 26, 34 }, { "Name", 64, 150 }, { "Role", 220, 82 }, { "Rank", 308, 96 } }
+-- Each column is { label, left, width, key }, Level before Name as on the roster.
+local COLUMNS = { { "Level", 26, 34, "level" }, { "Name", 64, 150, "name" }, { "Role", 220, 82, "role" },
+    { "Rank", 308, 96, "rank" } }
+local ROLE_ORDER = { tank = 1, healer = 2, melee = 3, ranged = 4, damage = 5 }
+local SORT_VALUE = {
+    level = function(m) return m.level or 0 end,
+    name = function(m) return (m.name or m.key or ""):lower() end,
+    role = function(m) return ROLE_ORDER[UI.MainRole(m.key) or ""] or 9 end,
+    rank = function(m) return m.rankIndex or 99 end,
+}
+-- A header click sorts by that column, a second click turns it round and a third goes back to online first, then
+-- name (Parker, 2026-12-12). The sort lasts for the session, so the next picker opens the same way.
+local sort = {}
 local WIDTH = 460
 
 -- PickMembers opens the picker. o.title heads the dialog; o.exclude(m) hides a member; o.action labels the button,
@@ -30,11 +41,44 @@ function UI:PickMembers(o)
     head:SetHeight(16)
     head:SetPoint("TOPLEFT", 0, -30)
     head:SetPoint("RIGHT", -24, 0)
+    local fill
+    local heads = {}
+    local function showSort()
+        for _, h in ipairs(heads) do
+            local on = sort.key == h.key
+            h.arrow:SetShown(on)
+            h.arrow:ClearAllPoints()
+            h.arrow:SetPoint("LEFT", h.text, "LEFT", (h.text:GetStringWidth() or 0) + 3, 0)
+            -- The texture's arrow points down, so an ascending sort flips it to point up.
+            if on and sort.dir > 0 then
+                h.arrow:SetTexCoord(0, 0.5625, 1, 0)
+            else
+                h.arrow:SetTexCoord(0, 0.5625, 0, 1)
+            end
+        end
+    end
     for _, c in ipairs(COLUMNS) do
-        local t = UI:Text(head, "GameFontNormalSmall", c[1])
-        t:SetPoint("LEFT", c[2], 0)
-        t:SetWidth(c[3])
-        t:SetJustifyH("LEFT")
+        local h = CreateFrame("Button", nil, head)
+        h.key = c[4]
+        h:SetPoint("TOPLEFT", c[2], 0)
+        h:SetSize(c[3], 16)
+        h.text = UI:Text(h, "GameFontNormalSmall", c[1])
+        h.text:SetPoint("LEFT")
+        h.text:SetJustifyH("LEFT")
+        h.arrow = h:CreateTexture(nil, "ARTWORK")
+        h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+        h.arrow:SetSize(9, 8)
+        h:SetScript("OnClick", function(self)
+            if sort.key ~= self.key then
+                sort.key, sort.dir = self.key, 1
+            elseif sort.dir > 0 then
+                sort.dir = -1
+            else
+                sort.key, sort.dir = nil, nil
+            end
+            fill()
+        end)
+        heads[#heads + 1] = h
     end
     local rule = head:CreateTexture(nil, "BORDER")
     rule:SetPoint("BOTTOMLEFT")
@@ -140,7 +184,6 @@ function UI:PickMembers(o)
         order[#order + 1] = key
     end
 
-    local fill
     fill = function()
         local text = string.lower(strtrim(search:GetText() or ""))
         hint:SetShown(text == "")
@@ -151,9 +194,20 @@ function UI:PickMembers(o)
                 found[#found + 1] = m
             end
         end
+        -- Online members come first whatever the sort, as on the roster, and name then key settle ties.
+        local by = sort.key and SORT_VALUE[sort.key]
         table.sort(found, function(x, y)
             if (x.online or false) ~= (y.online or false) then return x.online or false end
-            return (x.name or x.key) < (y.name or y.key)
+            if by then
+                local vx, vy = by(x), by(y)
+                if vx ~= vy then
+                    if sort.dir > 0 then return vx < vy end
+                    return vx > vy
+                end
+            end
+            local nx, ny = SORT_VALUE.name(x), SORT_VALUE.name(y)
+            if nx ~= ny then return nx < ny end
+            return x.key < y.key
         end)
         for i, m in ipairs(found) do
             local r = row(i)
@@ -177,6 +231,7 @@ function UI:PickMembers(o)
         end
         for i = #found + 1, #rows do rows[i]:Hide() end
         scroll:Fit(#found * ROW)
+        showSort()
         summary()
     end
     search:HookScript("OnTextChanged", fill)
