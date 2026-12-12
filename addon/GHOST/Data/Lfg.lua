@@ -85,7 +85,7 @@ function Lfg:Announce()
         local r = ns.Ledger:State().recruiting
         if r and r.on and r.pub then
             send("RECRUIT_PUB", { g = GetGuildInfo and GetGuildInfo("player"), open = r.open, needs = r.needs,
-                nights = r.nights })
+                nights = ns.UI and ns.UI.RaidNightsText and ns.UI.RaidNightsText() or nil })
         end
     end
 end

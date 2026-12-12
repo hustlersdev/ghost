@@ -1,0 +1,92 @@
+-- The Officers page and recruiting: tables that sort, nothing about the unreleased Discord companion, raid nights
+-- read from the teams' schedules, and old "damage" needs read as melee or ranged.
+
+local helpers = require("helpers")
+
+describe("Officers page", function()
+    local function shown(c, pattern)
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "FontString" and (f:GetText() or ""):find(pattern) and f:IsVisible() then return f end
+        end
+    end
+
+    local function gm()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        return c, world
+    end
+
+    it("hides Discord sync and the companion's setup until a companion has read the save", function()
+        local c, world = gm()
+        c.ns.UI:ShowOfficersTab("dash")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Waiting$"))
+        assert.is_truthy(shown(c, "^Guild log$"))
+        assert.is_nil(shown(c, "^Discord sync$"))
+        assert.is_nil(shown(c, "^Companion setup$"))
+        assert.is_nil(shown(c, "Changes for Discord"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("reads raid nights from the teams' schedules, nights at the same hours together", function()
+        local c = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_nil(UI.RaidNightsText())
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = 3, start = 1200, len = 180 },
+            { wd = 5, start = 1200, len = 180 } } }))
+        assert.are.equal("Tue, Thu 8:00 PM-11:00 PM", UI.RaidNightsText())
+        assert.is_true(L:Add("recruit.set", { on = true, open = true }))
+        local lines = UI.RecruitingLines()
+        assert.are.equal("Tue, Thu 8:00 PM-11:00 PM", lines[#lines][2])
+    end)
+
+    it("reads an old damage need as melee or ranged, keeping its class", function()
+        local c = gm()
+        local needs = c.ns.UI.ParseNeeds("1:damage:WARLOCK:any;2:damage:WARRIOR:any;1:damage:DRUID:Balance")
+        assert.are.equal("ranged", needs[1].role)
+        assert.are.equal("WARLOCK", needs[1].class)
+        assert.are.equal("melee", needs[2].role)
+        assert.are.equal("ranged", needs[3].role)
+    end)
+
+    it("keeps an unsaved recruiting edit when the tab is left and opened again", function()
+        local c, world = gm()
+        local UI = c.ns.UI
+        UI:ShowOfficersTab("recruit")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Raid nights$"))
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Specific needs" and f:IsVisible() then
+                f.scripts.OnClick(f, "LeftButton")
+            end
+        end
+        assert.is_truthy(shown(c, "Not saved"))
+        UI:ShowOfficersTab("trials")
+        world:Advance(1)
+        UI:ShowOfficersTab("recruit")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "Not saved"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("lists trials and recommendations as tables with their actions on the rows", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("rec", { id = "rc1", op = "add", name = "Torvald Ironbrew", class = "WARRIOR",
+            spec = "Protection", lvl = 58, raid = true }))
+        UI:ShowOfficersTab("recommended")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "Torvald Ironbrew"))
+        local invite
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Invite" and f:IsVisible() then invite = f end
+        end
+        assert.is_truthy(invite)
+        UI:ShowOfficersTab("trials")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^No trials$"))
+        assert.are.same({}, c.errors)
+    end)
+end)
