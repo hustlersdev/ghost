@@ -288,13 +288,31 @@ end
 -- setup; everyone else only ever sees their own. A member was once told the Guild Master had still to set the
 -- guild up, which read oddly, and on a fresh install it also showed before the guild's settings had synced.
 -- Parker, 2026-12-10.
+local checked = false
+local loggedInAt
+ns:On("PLAYER_LOGIN", function() loggedInAt = GetTime() end)
+-- The guild's settings reach a fresh copy within this long of login, when anyone who holds them is online.
+local GUILD_SETTLE = 40
+
 run = function()
     local inGuild = IsInGuild and IsInGuild()
-    if inGuild and ns.Ledger and not guildDone() and isGuildMaster() then return UI:RunGuildSetup() end
+    if inGuild and ns.Ledger and not guildDone() and isGuildMaster() then
+        -- A Guild Master on a new install is not asked to set up a guild that is already set up: with guildmates
+        -- online, the question waits until the ledger has had its chance to arrive.
+        local left = loggedInAt and (GUILD_SETTLE - (GetTime() - loggedInAt)) or 0
+        local _, online = GetNumGuildMembers()
+        if left > 0 and type(online) == "number" and online > 1 then
+            C_Timer.After(left, function()
+                -- With the window closed by then, the next time it opens asks again.
+                if UI.frame and UI.frame:IsShown() then run() else checked = false end
+            end)
+            return
+        end
+        return UI:RunGuildSetup()
+    end
     if not char().setup then UI:RunSetup() end
 end
 
-local checked = false
 hooksecurefunc(UI, "ShowPage", function()
     if checked then return end
     checked = true

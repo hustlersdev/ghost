@@ -32,7 +32,10 @@ end
 
 -- Instances lists every instance in browse order: raids first, then dungeons, as
 -- { name, kind = "raid" / "dungeon", size, level, bosses = { names } }.
+local instances
 function Journal.Instances()
+    -- The raids and dungeons are fixed lists, so this one is made once.
+    if instances then return instances end
     local out = {}
     for _, r in ipairs(ns.RAIDS or {}) do
         out[#out + 1] = { name = r.name, kind = "raid", size = r.size, bosses = bossNames(r.bosses) }
@@ -41,6 +44,7 @@ function Journal.Instances()
         out[#out + 1] = { name = d.name, kind = "dungeon", size = d.size or 5, level = d.level,
             bosses = bossNames(d.bosses) }
     end
+    instances = out
     return out
 end
 
