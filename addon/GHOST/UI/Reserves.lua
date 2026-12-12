@@ -161,8 +161,8 @@ function UI.BuildReserves(parent)
     view.nights:SetJustifyH("LEFT")
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", 0, -46)
-    scroll:SetPoint("BOTTOMRIGHT", -22, 0)
-    scroll:SetScript("OnSizeChanged", function(self, w) self.content:SetWidth(w) end)
+    scroll:SetPoint("BOTTOMRIGHT")
+    UI.UnderBar(scroll, 22, true)
     view.scroll = scroll
     view.rows = {}
 
@@ -179,6 +179,7 @@ function UI.BuildReserves(parent)
         r.head = r:CreateTexture(nil, "BACKGROUND")
         r.head:SetAllPoints()
         UI.Paint(r.head, "bar")
+        UI.RowFill(r.head)
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.Shade(hl, "hover")

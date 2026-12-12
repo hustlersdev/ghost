@@ -11,6 +11,7 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 20
+local BAR_ROOM = 16 -- kept at the right edge for the scroll bar, which the rows' stripes run under
 local DRAWER_WIDTH = 300
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -156,11 +157,15 @@ local function setupRow(row)
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.12)
+    -- The row runs under the scroll bar to the page's edge; its cells stay clear of the bar.
+    row.inner = CreateFrame("Frame", nil, row)
+    row.inner:SetPoint("TOPLEFT")
+    row.inner:SetPoint("BOTTOMRIGHT", -BAR_ROOM, 0)
     row.cells = {}
     for _, col in ipairs(COLUMNS) do
         local fs = UI:Text(row, "GameFontHighlight")
         fs:SetWordWrap(false)
-        edges(fs, row, col, col.key == "item" and 22 or 4)
+        edges(fs, row.inner, col, col.key == "item" and 22 or 4)
         row.cells[col.key] = fs
     end
     row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -679,11 +684,12 @@ local function build(container, toolbar)
 
     local header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT")
-    header:SetPoint("TOPRIGHT", -16, 0)
+    header:SetPoint("TOPRIGHT", -BAR_ROOM, 0)
     page.header = header
     header:SetHeight(HEADER_HEIGHT)
     local bg = header:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
+    bg:SetPoint("TOPLEFT")
+    bg:SetPoint("BOTTOMRIGHT", BAR_ROOM, 0)
     bg:SetColorTexture(1, 1, 1, 0.06)
     for _, col in ipairs(COLUMNS) do
         local fs = UI:Text(header, "GameFontNormal", col.label)
@@ -692,11 +698,12 @@ local function build(container, toolbar)
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
-    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 0)
+    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT")
     local barTemplate = UI.HasTemplate("MinimalScrollBar") and "MinimalScrollBar" or "WowTrimScrollBar"
     local bar = CreateFrame("EventFrame", nil, page, barTemplate)
-    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
-    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6 - BAR_ROOM, 0)
+    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6 - BAR_ROOM, 0)
+    bar:SetFrameLevel(scrollBox:GetFrameLevel() + 10)
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(ROW_HEIGHT)
     view:SetElementInitializer("Button", function(row, item)

@@ -10,6 +10,7 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 22
+local BAR_ROOM = 16 -- kept at the right edge for the scroll bar, which the rows' stripes run under
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
@@ -874,12 +875,16 @@ local function onRowClick(row, button)
 end
 
 local function setupRow(row)
+    -- The row runs under the scroll bar to the page's edge; its cells stay clear of the bar.
+    row.inner = CreateFrame("Frame", nil, row)
+    row.inner:SetPoint("TOPLEFT")
+    row.inner:SetPoint("BOTTOMRIGHT", -BAR_ROOM, 0)
     row.cells = {}
     for _, col in ipairs(COLUMNS) do
         local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         fs:SetWordWrap(false)
         fs:SetJustifyH(col.center and "CENTER" or "LEFT")
-        placeInColumn(fs, row, col, 4)
+        placeInColumn(fs, row.inner, col, 4)
         row.cells[col.key] = fs
     end
 
@@ -1039,10 +1044,11 @@ end
 local function buildHeader()
     local bar = CreateFrame("Frame", nil, page)
     bar:SetPoint("TOPLEFT", 0, 0)
-    bar:SetPoint("TOPRIGHT", -16, 0)
+    bar:SetPoint("TOPRIGHT", -BAR_ROOM, 0)
     bar:SetHeight(HEADER_HEIGHT)
     local bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
+    bg:SetPoint("TOPLEFT")
+    bg:SetPoint("BOTTOMRIGHT", BAR_ROOM, 0)
     bg:SetColorTexture(1, 1, 1, 0.06)
 
     for _, col in ipairs(COLUMNS) do
@@ -1195,15 +1201,16 @@ local function build(container, toolbar)
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
-    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 0)
+    scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT")
     page.recs = UI.RosterRecommendations(page, function(height)
-        scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, height > 0 and height + 6 or 0)
+        scrollBox:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, height > 0 and height + 6 or 0)
     end)
 
     local barTemplate = UI.HasTemplate("MinimalScrollBar") and "MinimalScrollBar" or "WowTrimScrollBar"
     local bar = CreateFrame("EventFrame", nil, page, barTemplate)
-    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
-    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+    bar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6 - BAR_ROOM, 0)
+    bar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6 - BAR_ROOM, 0)
+    bar:SetFrameLevel(scrollBox:GetFrameLevel() + 10)
 
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(ROW_HEIGHT)

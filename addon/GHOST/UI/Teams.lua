@@ -678,7 +678,8 @@ local function addMemberDialog(team)
 
     local scroll = UI:Scroll(dlg.body, WIDTH - 54)
     scroll:SetPoint("TOPLEFT", 0, -32)
-    scroll:SetPoint("BOTTOMRIGHT", -24, 4)
+    scroll:SetPoint("BOTTOMRIGHT", 0, 4)
+    UI.UnderBar(scroll, 24, true)
     local rows = {}
 
     local function row(i)
@@ -691,13 +692,16 @@ local function addMemberDialog(team)
             local stripe = r:CreateTexture(nil, "BACKGROUND")
             stripe:SetAllPoints()
             stripe:SetColorTexture(1, 1, 1, 0.03)
+            UI.RowFill(stripe)
         end
         r.sel = r:CreateTexture(nil, "BORDER")
         r.sel:SetAllPoints()
         r.sel:SetColorTexture(1, 0.82, 0, 0.18)
+        UI.RowFill(r.sel)
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.06)
+        UI.RowFill(hl)
         r.name = UI:Text(r, "GameFontHighlight")
         r.name:SetPoint("LEFT", 6, 0)
         r.info = UI:Text(r, "GameFontDisableSmall")
@@ -867,6 +871,7 @@ end
 -- 2026-12-10). It shows Name, Role, Status and Gear; class, other teams and attendance are in each row's tooltip. right
 -- is a column's distance from the row's right edge; Name takes what is left.
 local MEMBERS_WIDTH = 400
+local MEMBERS_BAR = 22 -- the room the members' scroll bar keeps at the column's right edge
 local MEMBER_COLUMNS = {
     { key = "name",   label = "Name",   left = 6, right = 214 },
     { key = "role",   label = "Role",   right = 172, width = 36, justify = "CENTER" },
@@ -918,6 +923,7 @@ local function memberRow(i)
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
+    UI.RowFill(hl)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -1388,7 +1394,7 @@ local function fillDetail(state)
     detail.members:SetHeight(math.max(1, y))
     -- The rows are as wide as the column shows, so Role, Status and Gear are never pushed out of sight.
     local seen = detail.membersScroll:GetWidth() or 0
-    if seen > 0 then detail.members:SetWidth(seen) end
+    if seen > 0 then detail.members:SetWidth(math.max(1, seen - MEMBERS_BAR)) end
     -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
     detail.membersScroll:UpdateBar()
 
@@ -1404,7 +1410,7 @@ local function fillDetail(state)
     -- The members run down their own column to the page's foot.
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
-    detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
+    detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT")
     detail.membersScroll:UpdateBar()
     detail.lower:ClearAllPoints()
     detail.lower:SetPoint("LEFT", detail.main, "LEFT")
@@ -1778,7 +1784,7 @@ local function build(container)
     detail.membersHead = head
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", detail.membersBar, "BOTTOMLEFT", 0, -2)
-    head:SetPoint("RIGHT", detail.side, "RIGHT", -22, 0)
+    head:SetPoint("RIGHT", detail.side, "RIGHT", -MEMBERS_BAR, 0)
     for _, col in ipairs(MEMBER_COLUMNS) do
         local fs = UI:Text(head, "GameFontNormalSmall", col.label or "")
         placeMemberColumn(fs, head, col)
@@ -1807,15 +1813,14 @@ local function build(container)
     -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT", -22, 0)
+    scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT")
     detail.membersScroll = scroll
     detail.members = CreateFrame("Frame", nil, scroll)
     detail.memberHeads = {}
-    detail.members:SetSize(MEMBERS_WIDTH - 22, 1)
+    detail.members:SetSize(MEMBERS_WIDTH - MEMBERS_BAR, 1)
     scroll:SetScrollChild(detail.members)
     UI.AutoBar(scroll)
-    -- Hooked, not set, so the scroll bar's own size hook stays; the rows take the scroll's width.
-    scroll:HookScript("OnSizeChanged", function(_, w) if w and w > 0 then detail.members:SetWidth(w) end end)
+    UI.UnderBar(scroll, MEMBERS_BAR, true)
 
     -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
     detail.lower = CreateFrame("Frame", nil, detail)

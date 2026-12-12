@@ -108,8 +108,10 @@ local function lineButton(list, i, cols)
     line.stripe:SetAllPoints()
     line.stripe:SetColorTexture(1, 1, 1, 0.03)
     line.stripe:SetShown(i % 2 == 0)
+    UI.RowFill(line.stripe)
     local hover = line:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
+    UI.RowFill(hover)
     hover:SetTexture(HOVER)
     hover:SetBlendMode("ADD")
     line.cells = {}
@@ -143,12 +145,10 @@ end
 local function showList(s, rows, empty)
     local scroll, cols = s.scroll, s.cols
     local list = scroll.content
-    -- The table runs to the section's right edge, header and rows alike, and steps in for a scroll bar only when
-    -- the rows overflow.
+    -- The table runs to the section's right edge, header and stripes alike, and its cells step in for a scroll bar
+    -- only when the rows overflow.
     local over = #rows * LINE_HEIGHT > (scroll:GetHeight() or 0) + 1
     local pad = over and -SCROLL_ROOM or 0
-    scroll:SetPoint("BOTTOMRIGHT", pad, 0)
-    if s.head then s.head:SetPoint("RIGHT", pad, 0) end
     local width = math.max(1, (s.body:GetWidth() or 300) + pad)
     list:SetWidth(width)
     local w = widths(cols, width)
@@ -407,10 +407,12 @@ local function scrollSection(s, cols)
     s.scroll:SetPoint("TOPLEFT", 0, cols and -28 or 0)
     s.scroll:SetPoint("BOTTOMRIGHT", -SCROLL_ROOM, 0)
     if cols then
+        s.scroll:SetPoint("BOTTOMRIGHT")
+        UI.UnderBar(s.scroll, SCROLL_ROOM)
         s.cols = cols
         s.head = CreateFrame("Frame", nil, s.body)
         s.head:SetPoint("TOPLEFT")
-        s.head:SetPoint("RIGHT", -SCROLL_ROOM, 0)
+        s.head:SetPoint("RIGHT")
         s.head:SetHeight(26)
         local bg = s.head:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()

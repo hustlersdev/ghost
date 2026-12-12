@@ -601,6 +601,7 @@ local function panelLine(i)
     line.bar = line:CreateTexture(nil, "BACKGROUND")
     line.bar:SetAllPoints()
     UI.Paint(line.bar, "bar")
+    UI.RowFill(line.bar)
     line.stripe = line:CreateTexture(nil, "BACKGROUND")
     line.stripe:SetAllPoints()
     UI.Shade(line.stripe, "stripe")
@@ -622,6 +623,7 @@ local function panelLine(i)
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
+    UI.RowFill(hl)
     panelLines[i] = line
     return line
 end
@@ -1551,7 +1553,7 @@ local function build(container, toolbar)
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
     panel.scroll:SetPoint("BOTTOMRIGHT", -24, 34)
-    panel.scroll:EdgeToEdge(24, 34, true)
+    panel.scroll:EdgeToEdge(24, 34)
     panel.list = panel.scroll.content
 
     local open = panel.Open

@@ -50,6 +50,56 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    -- A list's stripes run under its scroll bar to the list's edge, while its content keeps clear of the bar.
+    it("runs a list's stripes under the scroll bar", function()
+        local c = helpers.client({ skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        local function band(parent, kind)
+            local row = c.env.CreateFrame("Button", nil, parent)
+            local tex = row:CreateTexture(nil, "BACKGROUND")
+            local right
+            tex.SetPoint = function(_, point, x) if point == "BOTTOMRIGHT" then right = x end end
+            UI.Shade(tex, kind)
+            return right
+        end
+        local list = UI:Scroll(c.env.UIParent, 200)
+        assert.is_nil(band(list.content, "stripe"))
+        UI.UnderBar(list, 22)
+        assert.are.equal(22, band(list.content, "stripe"))
+        assert.are.equal(22, band(list.content, "hover"))
+        assert.is_nil(band(list.content, "well"))
+        list:SetSize(300, 100)
+        list:Fit(50)
+        assert.are.equal(300, list.content:GetWidth())
+        list:Fit(500)
+        assert.is_true(list.ScrollBar:IsShown())
+        assert.are.equal(278, list.content:GetWidth())
+        list.underBarFixed = true
+        list:Fit(50)
+        assert.are.equal(278, list.content:GetWidth())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("stands every striped list's bar inside the list", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Advance(30)
+        local lists = {}
+        for _, key in ipairs({ "overview", "calendar", "crafting", "bank", "officers" }) do
+            gm.ns.UI:ShowPage(key)
+            world:Advance(1)
+        end
+        -- The page a list belongs to is its ancestor with a toolbar of its own.
+        for _, f in ipairs(gm.frames) do
+            local page = f.underBar and f.parent
+            while page and not (page.key and page.toolbar) do page = page.parent end
+            if page then lists[page.key] = (lists[page.key] or 0) + 1 end
+        end
+        assert.are.same({ overview = 2, calendar = 1, crafting = 1, bank = 2, officers = 5 }, lists)
+        assert.are.same({}, gm.errors)
+    end)
+
     -- The game's scroll template shows its bar again on every scroll range change, which left a bar beside a Layers
     -- card holding one member. Every scroll frame, on every page and in the roll window, keeps its bar hidden once
     -- it has room for its content, and shows it again when the content outgrows it.
