@@ -836,7 +836,7 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
-    { v = "0.12.0", added = { "Practice loot roll with /ghost roll test, seen only by you",
+    { v = "0.12.0", added = { "Practice loot roll with /ghost roll test, seen by nobody else",
         "Zone column on the Roster", "Offline crafters' recipes in the craft request list",
         "Crafters hear about requests made while they were away, and can decline one",
         "Loot to roll and live rolls on every Raids tab", "Wishlist stars and a Soft reserves list across raids",
@@ -846,7 +846,8 @@ local CHANGES = {
         "Soft reserves survive the host's reload and pass to a new leader",
         "Backup loot recorder when the loot master has no GHOST", "/ghost status for sync details",
         "Finish setup line on the Overview", "Main role and layer hosting asked in setup" },
-        fixed = { "Raid buffs: druid auras by role, Forever's paladins and shamans for both factions, Curse of the Elements",
+        fixed = { "Raid buffs: druid auras by role, Forever's paladins and shamans for both factions,"
+            .. " Curse of the Elements",
         "Sync gaps between copies, duplicate entries after a reinstall, and slow login catch-up",
         "Guild bank tabs wiped when one could not be read", "Two awards of the same item overwriting each other",
         "Absences and time off on team nights", "All 12 tabs fit the window",
