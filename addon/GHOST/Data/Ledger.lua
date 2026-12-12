@@ -320,7 +320,8 @@ local FIELDS = {
     ["loot.add"] = { id = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key", req = true },
         ev = { str, 64 }, zone = { str, 40 }, boss = { str, 40 }, how = { str, 8 }, roll = { int, 0, 1000 },
         spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 }, cost = { int, 0, 100000 } },
-    ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true } },
+    ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true },
+        how = { str, 8 } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
         name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 }, to = { "key" } },
@@ -1137,12 +1138,23 @@ APPLY["loot.add"] = function(state, e, isOfficer)
 end
 
 -- An award is corrected by the same people who may record it, with a reason that stays on the item.
+Ledger.LOOT_EDIT_HOW = { won = true, de = true, bank = true }
+
 APPLY["loot.edit"] = function(state, e, isOfficer)
     local item = state.loot[e.d.id]
-    if not item or item.to == e.d.to or not mayRecordLoot(state, item.ev, e.a, isOfficer) then return false end
-    item.edits[#item.edits + 1] = { from = item.to, to = e.d.to, why = e.d.why, by = e.a, at = e.t }
+    if not item or not mayRecordLoot(state, item.ev, e.a, isOfficer) then return false end
+    -- An edit moves the award to another player, changes what became of the item (won, disenchanted, banked), or
+    -- both. One that changes neither is refused.
+    local how = e.d.how
+    if how and not Ledger.LOOT_EDIT_HOW[how] then return false end
+    if how == item.how then how = nil end
+    if item.to == e.d.to and not how then return false end
+    item.edits[#item.edits + 1] = { from = item.to, to = e.d.to, why = e.d.why, by = e.a, at = e.t, how = how,
+        was = how and item.how or nil }
+    local moved = item.to ~= e.d.to
     item.to = e.d.to
-    logLine(state, e, item.team, "moved an award to {to}")
+    if how then item.how = how end
+    logLine(state, e, item.team, moved and "moved an award to {to}" or "changed what became of an award")
     return true
 end
 

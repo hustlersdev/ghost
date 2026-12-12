@@ -110,6 +110,34 @@ function Lfg:Guilds()
     return list
 end
 
+-- A listing heard on the public channel comes from a stranger, so only the fields the pages show are kept, each
+-- within a length, and each list holds at most MAX entries, the oldest making room.
+Lfg.MAX = 200
+Lfg.ASK_COOLDOWN = 120
+local FIELDS = { cls = 16, role = 12, spec = 24, nights = 40, hours = 24, pace = 12, wants = 60, note = 120, g = 48,
+    needs = 400, fac = 12 }
+
+function Lfg._clean(d)
+    local out = {}
+    for field, max in pairs(FIELDS) do
+        local v = d[field]
+        if type(v) == "string" and not (issecretvalue and issecretvalue(v)) then out[field] = v:sub(1, max) end
+    end
+    if type(d.lvl) == "number" and d.lvl >= 1 and d.lvl <= 200 then out.lvl = math.floor(d.lvl) end
+    if d.open ~= nil then out.open = d.open and true or false end
+    return out
+end
+
+local function keep(list, key, entry)
+    list[key] = entry
+    local n, oldest, oldestAt = 0, nil, nil
+    for k, v in pairs(list) do
+        n = n + 1
+        if not oldestAt or v.at < oldestAt then oldest, oldestAt = k, v.at end
+    end
+    if n > Lfg.MAX and oldest then list[oldest] = nil end
+end
+
 local function sameSide(d)
     return not d.fac or not faction() or d.fac == faction()
 end
@@ -118,19 +146,25 @@ function Lfg:OnInit()
     ns.Comm:Register("LFG", function(d, sender, channel)
         if channel ~= "CHANNEL" or not sameSide(d) then return end
         if not (IsInGuild and IsInGuild()) then return end
-        store("lfgSeen")[sender] = { d = d, at = now() }
+        keep(store("lfgSeen"), sender, { d = Lfg._clean(d), at = now() })
         ns:Fire("LFG_UPDATED")
     end)
     ns.Comm:Register("RECRUIT_PUB", function(d, sender, channel)
         if channel ~= "CHANNEL" or not sameSide(d) or type(d.g) ~= "string" then return end
         if IsInGuild and IsInGuild() then return end
-        store("guildsSeen")[d.g] = { d = d, at = now(), from = sender }
+        local clean = Lfg._clean(d)
+        keep(store("guildsSeen"), clean.g, { d = clean, at = now(), from = sender })
         ns:Fire("LFG_UPDATED")
     end)
     ns.Comm:Register("LFG_ASK", function(d, _, channel)
-        if channel == "CHANNEL" and sameSide(d) then
-            C_Timer.After(math.random(1, 20), function() Lfg:Announce() end)
-        end
+        -- However many ask, the listing goes out once, and then not again for a while.
+        if channel ~= "CHANNEL" or not sameSide(d) or Lfg.answering then return end
+        if Lfg.answeredAt and GetTime() - Lfg.answeredAt < Lfg.ASK_COOLDOWN then return end
+        Lfg.answering = true
+        C_Timer.After(math.random(1, 20), function()
+            Lfg.answering, Lfg.answeredAt = false, GetTime()
+            Lfg:Announce()
+        end)
     end)
 end
 

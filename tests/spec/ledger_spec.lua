@@ -618,6 +618,17 @@ describe("Ledger", function()
             assert.are.same({ from = "Ann-Realm", to = "Bob-Realm", why = "Misclick" },
                 { from = item.edits[1].from, to = item.edits[1].to, why = item.edits[1].why })
             assert.are.equal(1, #item.edits)
+            -- An edit may also change what became of the item, for the same player, and nothing else by that name.
+            list[#list + 1] = entry("Off-Realm", 23, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Sharded",
+                how = "de" })
+            list[#list + 1] = entry("Off-Realm", 24, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Again",
+                how = "de" })
+            list[#list + 1] = entry("Off-Realm", 25, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Odd",
+                how = "stolen" })
+            item = L._replay(list, isOfficer).loot.l1
+            assert.are.equal("de", item.how)
+            assert.are.equal(2, #item.edits)
+            assert.are.equal("de", item.edits[2].how)
         end)
 
         it("lets a team's leaders and officers, and the Edit strategy row, edit the team's boss plans", function()

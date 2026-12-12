@@ -28,6 +28,8 @@ Roster.OFFER_DELAY_MAX = 6
 Roster.OFFER_WINDOW = 3
 Roster.OFFER_COOLDOWN = 120
 Roster.HELLO_DELAY_MIN = 5
+-- A member who left is kept this long, for the pages that show who left.
+Roster.LEFT_KEEP = 90 * 86400
 Roster.HELLO_DELAY_MAX = 15
 Roster.REFRESH = 60
 Roster.MAX_SESSIONS = 2
@@ -313,6 +315,20 @@ function Roster._applyScan(members, rows, complete, nowTime)
         end
     end
     return changed
+end
+
+-- Expire forgets members who left the guild more than keep seconds ago, with their reports, so the saved file
+-- stops growing with every departure.
+function Roster._expire(members, reports, nowTime, keep)
+    local dropped = false
+    for key, m in pairs(members) do
+        if m.left and m.leftAt and nowTime - m.leftAt > keep then
+            members[key] = nil
+            if reports then reports[key] = nil end
+            dropped = true
+        end
+    end
+    return dropped
 end
 
 -- BuildRecord makes the record the UI reads, in the shape the data contract describes. member is the saved
@@ -684,6 +700,7 @@ function Roster:Scan()
         end
     end
     local changed = Roster._applyScan(guild.members, rows, #rows == total, now())
+    if #rows == total and Roster._expire(guild.members, guild.reports, now(), Roster.LEFT_KEEP) then changed = true end
     -- Online state, zones and officer notes change without changing the saved list, so they are compared
     -- here before deciding whether the UI needs to hear about it.
     for key, row in pairs(newLive) do

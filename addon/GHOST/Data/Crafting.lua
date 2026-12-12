@@ -277,16 +277,23 @@ function Crafting:KeepOwn(mats)
     ns:Fire("RECIPES_CHANGED")
 end
 
-local askedAt
--- AskMats asks the guild for the materials of the recipes this copy knows of but has none for.
+local askedAt, askGap, gotSinceAsk
+-- AskMats asks the guild for the materials of the recipes this copy knows of but has none for. A question nobody
+-- could answer doubles the wait before the next one, up to ASK_GAP_MAX, and an answer puts it back.
+Crafting.ASK_GAP_MAX = 3600
 function Crafting:AskMats(index)
-    if not IsInGuild() or (askedAt and GetTime() - askedAt < Crafting.ASK_GAP) then return false end
+    if not IsInGuild() or (askedAt and GetTime() - askedAt < (askGap or Crafting.ASK_GAP)) then return false end
     local store, ids = matStore(), {}
     for _, entry in ipairs(index or self:Index()) do
         if not store[entry.id] and #ids < Crafting.ASK_MAX then ids[#ids + 1] = entry.id end
     end
     if #ids == 0 then return false end
-    askedAt = GetTime()
+    if askedAt and not gotSinceAsk then
+        askGap = math.min((askGap or Crafting.ASK_GAP) * 2, Crafting.ASK_GAP_MAX)
+    else
+        askGap = Crafting.ASK_GAP
+    end
+    askedAt, gotSinceAsk = GetTime(), false
     return ns.Comm:Send("MATS_REQ", { i = ids }, "GUILD", nil, "NORMAL")
 end
 
@@ -352,7 +359,10 @@ local function onMats(payload)
             end
         end
     end
-    if changed then ns:Fire("RECIPES_CHANGED") end
+    if changed then
+        gotSinceAsk = true
+        ns:Fire("RECIPES_CHANGED")
+    end
     if #correct > 0 then onAsk({ i = correct }) end
 end
 
@@ -520,6 +530,8 @@ end
 -- The retail window fills after it opens and fills again as it changes, so every change waits a moment and
 -- the scans that pile up in that moment run once.
 Crafting.SCAN_DELAY = 1
+-- While the window stays open and keeps changing, as it does with every craft, it is read again this often.
+Crafting.SCAN_GAP = 8
 Crafting.EVENTS = { "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }
 
 local function readTradeSkill()
@@ -533,12 +545,14 @@ end
 function Crafting:OnInit()
     ns.Comm:Register("MATS", onMats)
     ns.Comm:Register("MATS_REQ", onAsk)
-    local pending = {}
+    local pending, scanned = {}, {}
     local function later(event, reader)
         if pending[reader] then return end
         pending[reader] = true
-        C_Timer.After(Crafting.SCAN_DELAY, function()
+        local since = scanned[reader] and GetTime() - scanned[reader] or Crafting.SCAN_GAP
+        C_Timer.After(math.max(Crafting.SCAN_DELAY, Crafting.SCAN_GAP - since), function()
             pending[reader] = nil
+            scanned[reader] = GetTime()
             Crafting:Scan(reader, event)
         end)
     end

@@ -281,9 +281,25 @@ local function soon()
         refreshAll()
     end)
 end
-for _, msg in ipairs({ "LEDGER_UPDATED", "ROSTER_UPDATED", "LOOT_UPDATED", "BANK_UPDATED", "ROLL_CHANGED" }) do
+for _, msg in ipairs({ "LEDGER_UPDATED", "LOOT_UPDATED", "BANK_UPDATED", "ROLL_CHANGED" }) do
     ns.RegisterCallback(owner, msg, soon)
 end
+-- The roster changes whenever a guildmate changes zone, which is no reason to redraw in the middle of a fight. What
+-- a fight held back is drawn when it ends.
+local heldBack = false
+ns.RegisterCallback(owner, "ROSTER_UPDATED", function()
+    if InCombatLockdown and InCombatLockdown() then
+        heldBack = true
+    else
+        soon()
+    end
+end)
+ns:On("PLAYER_REGEN_ENABLED", function()
+    if heldBack then
+        heldBack = false
+        soon()
+    end
+end)
 -- Widgets the player turned on come back at login, and the trade timers tick once a minute.
 ns:On("PLAYER_LOGIN", function()
     for key in pairs(cfg().on) do UI:SetWidget(key, true) end

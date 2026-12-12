@@ -9,6 +9,8 @@ local ADDON, ns = ...
 local Loc = ns:NewModule("Location")
 
 Loc.ASK_GAP = 5
+-- The dots are redrawn every ASK_GAP seconds, and the guild is asked again on every third of those.
+Loc.ASK_EVERY = 3
 Loc.ANSWER_GAP = 4
 Loc.STALE = 20
 Loc.positions = {}
@@ -120,6 +122,7 @@ end
 
 -- While the map is open the player asks every few seconds, and the dots are redrawn as the map changes.
 local ticker
+local turns, askedMap = 0, nil
 local function startAsking()
     if ticker or not (IsInGuild and IsInGuild()) then return end
     local function ask()
@@ -130,9 +133,15 @@ local function startAsking()
             return
         end
         local map = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
-        ns.Comm:Send("POS_ASK", { m = map }, "GUILD", nil, "BULK")
+        -- A different map is asked about at once.
+        if turns % Loc.ASK_EVERY == 0 or map ~= askedMap then
+            turns, askedMap = 0, map
+            ns.Comm:Send("POS_ASK", { m = map }, "GUILD", nil, "BULK")
+        end
+        turns = turns + 1
         Loc:Draw()
     end
+    turns = 0
     ask()
     ticker = C_Timer.NewTicker(Loc.ASK_GAP, ask)
 end

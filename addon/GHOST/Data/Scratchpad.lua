@@ -32,6 +32,7 @@ Pad.AHEAD = 300
 Pad.ANSWER_STEP = 0.5
 Pad.RESEND_GAP = 60
 Pad.GONE_KEEP = 200
+Pad.MAX_FOREIGN = 300
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -555,6 +556,20 @@ local function onNote(d, sender)
     local old = theirs()[n.id]
     if old and (old.at > n.at or not sameOwner(old.owner, n.owner)) then return end
     theirs()[n.id] = n
+    -- Guildmates' notes are kept up to a number; past it the one changed longest ago makes room.
+    if not old then
+        local count, oldest = 0, nil
+        for _, other in pairs(theirs()) do
+            if not other.plan then
+                count = count + 1
+                if other ~= n and (not oldest or other.at < oldest.at) then oldest = other end
+            end
+        end
+        if count > Pad.MAX_FOREIGN and oldest then
+            theirs()[oldest.id] = nil
+            charStore("pins")[oldest.id] = nil
+        end
+    end
     -- A note newly pushed to one of the player's teams says so in chat, unless the player turned that off.
     local alerts = ns.char and ns.char.pushAlert == true
     if alerts and n.team and (not old or old.team ~= n.team) and ns.Ledger:TeamRole(n.team) and mayPush(n) then
@@ -569,6 +584,8 @@ local function onDelete(d, sender)
     local n = type(d.id) == "string" and theirs()[d.id]
     if n and not n.plan and sameOwner(n.owner, sender) then
         theirs()[d.id] = nil
+        charStore("pins")[d.id] = nil
+        if ns.char.floats then ns.char.floats["n_" .. d.id] = nil end
         ns:Fire("SCRATCH_CHANGED", d.id)
     end
 end

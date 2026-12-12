@@ -68,10 +68,10 @@ Trials.WRITE_MAX = 10
 local readyAt
 local waiting = {}
 
-local function sponsorOf(st, m)
+local function sponsorOf(st, m, key)
     local sponsor
     for _, r in pairs(st.recs) do
-        if r.st == "invited" and firstName(r.name) == firstName(m.name or m.key) then sponsor = r.by end
+        if r.st == "invited" and firstName(r.name) == firstName(m.name or key) then sponsor = r.by end
     end
     return sponsor
 end
@@ -81,16 +81,17 @@ function Trials:_onJoins()
     if not L:IsOfficerKey(ns:PlayerKey()) then return end
     if not readyAt or GetTime() < readyAt then return end
     local st, now = L:State(), L:Now()
-    for _, m in ipairs(ns.Roster:GetMembers()) do
-        local key = m.key
-        if m.joinedAt and now - m.joinedAt < Trials.RECENT_JOIN and not st.trials[key] and not waiting[key]
-            and (sponsorOf(st, m) or (st.trialJoin or 1) == 1) then
+    -- The saved member list is read as it is, with no record built for each member on every roster update.
+    local guild = ns:GuildData()
+    for key, m in pairs(guild and guild.members or {}) do
+        if not m.left and m.joinedAt and now - m.joinedAt < Trials.RECENT_JOIN and not st.trials[key]
+            and not waiting[key] and (sponsorOf(st, m, key) or (st.trialJoin or 1) == 1) then
             waiting[key] = true
             C_Timer.After(Trials.WRITE_MIN + math.random() * (Trials.WRITE_MAX - Trials.WRITE_MIN), function()
                 waiting[key] = nil
                 local state = L:State()
                 if state.trials[key] or not L:IsOfficerKey(ns:PlayerKey()) then return end
-                local sponsor = sponsorOf(state, m)
+                local sponsor = sponsorOf(state, m, key)
                 if sponsor or (state.trialJoin or 1) == 1 then
                     L:Add("trial", { m = key, op = "start", sponsor = sponsor })
                 end
