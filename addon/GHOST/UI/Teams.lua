@@ -41,6 +41,9 @@ local function count(t)
     return n
 end
 
+-- How far the text of an offline member's row fades, so those online read at a glance.
+local OFFLINE_FADE = 0.4
+
 -- The light is green within three days of the member last being online, yellow up to fourteen, red after, in the
 -- Colour-blind safe colours when that is on.
 local function rgb(code)
@@ -48,17 +51,9 @@ local function rgb(code)
 end
 local function light(key)
     local m = ns.Roster and ns.Roster:Get(key)
-    if not m then return 0.5, 0.5, 0.5, "Not in the guild" end
-    if m.online then
-        local r, g, b = rgb(UI.Good())
-        return r, g, b, "Online"
-    end
-    local days = (m.lastOnline or 0) / 86400
-    local whole = math.floor(days)
-    local seen = not m.lastOnline and "Last seen unknown"
-        or (whole < 1 and "Seen today" or ("Seen " .. whole .. (whole == 1 and " day ago" or " days ago")))
-    local r, g, b = rgb(days < 3 and UI.Good() or (days <= 14 and UI.Mid() or UI.Bad()))
-    return r, g, b, seen
+    if not m then return 0.5, 0.5, 0.5 end
+    local days = m.online and 0 or (m.lastOnline or 0) / 86400
+    return rgb(days < 3 and UI.Good() or (days <= 14 and UI.Mid() or UI.Bad()))
 end
 
 local function nextNight(teamId)
@@ -935,14 +930,9 @@ local function memberRow(i)
     hl:SetBlendMode("ADD")
     UI.RowFill(hl)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    -- The same tooltip as the member's Roster row.
     row:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        -- Only what the columns don't show: the class and when the member was last on, in the light's colour.
-        GameTooltip:AddDoubleLine(UI.ColoredName(self.key), self.cells.class:GetText() or "", nil, nil, nil,
-            0.8, 0.8, 0.8)
-        local r, g, b = self.light:GetVertexColor()
-        GameTooltip:AddLine(self.seen or DASH, r, g, b)
-        GameTooltip:Show()
+        if ns.Roster then UI.MemberTooltip(self, ns.Roster:Get(self.key)) end
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     row:SetScript("OnClick", function(self)
@@ -1414,9 +1404,7 @@ local function fillDetail(state)
         row.stripe:SetShown(inGroup % 2 == 0)
         y = y + ROW_HEIGHT
         row.key = key
-        local r, g, b, seen = light(key)
-        row.light:SetVertexColor(r, g, b)
-        row.seen = seen
+        row.light:SetVertexColor(light(key))
         local tag = key == team.leader and "  |cffffd100Lead|r"
             or (team.officers[key] and "  |cffffd100Officer|r" or "")
         local cr, cg, cb = UI.ClassColor(key)
@@ -1445,7 +1433,9 @@ local function fillDetail(state)
         row.cells.others:SetText(#others > 0 and table.concat(others, ", ") or DASH)
         local attended, counted = Ledger:Attendance(key, team.id)
         row.cells.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
-        row:SetAlpha(m and m.online and 1 or 0.75)
+        -- Offline members fade well back so the ones online stand out, while the light keeps its full colour.
+        local fade = m and m.online and 1 or OFFLINE_FADE
+        for _, cell in pairs(row.cells) do cell:SetAlpha(fade) end
         row:Show()
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
