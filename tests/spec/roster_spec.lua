@@ -149,7 +149,8 @@ describe("Roster", function()
             local row = R._rowFromRoster("Realm", "Bob", "Officer", 1, 60, "Warrior", "Orgrimmar", "tank",
                 "officer only", true, 0, "WARRIOR")
             assert.are.same({
-                key = "Bob-Realm", name = "Bob", rank = "Officer", rankIndex = 1, level = 60, class = "WARRIOR",
+                key = "Bob-Realm", name = "Bob", gameName = "Bob", rank = "Officer", rankIndex = 1, level = 60,
+                class = "WARRIOR",
                 zone = "Orgrimmar", note = "tank", officerNote = "officer only", online = true,
             }, row)
             assert.are.equal("Bob-Far", R._rowFromRoster("Realm", "Bob-Far").key)

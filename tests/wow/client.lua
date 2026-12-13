@@ -235,7 +235,6 @@ function Frame:UnregisterAllEvents()
     self.allEvents = false
 end
 function Frame:IsEventRegistered(event) return self.events[event] == true or self.allEvents end
--- Attributes, as secure buttons read them; a protected frame refuses a change in combat, as in the game.
 function Frame:SetAttribute(key, value)
     if self.template == "SecureActionButtonTemplate" and self.client.combat then
         error("ADDON_ACTION_BLOCKED: SetAttribute on a protected frame in combat", 2)
@@ -244,6 +243,10 @@ function Frame:SetAttribute(key, value)
     self.attributes[key] = value
 end
 function Frame:GetAttribute(key) return self.attributes and self.attributes[key] end
+function Frame:RegisterForClicks(...)
+    self.clicks = {}
+    for _, kind in ipairs({ ... }) do self.clicks[kind] = true end
+end
 function Frame:SetScript(name, fn) self.scripts[name] = fn end
 function Frame:GetScript(name) return self.scripts[name] end
 function Frame:HasScript() return true end
@@ -266,7 +269,6 @@ function Frame:RunScript(name, ...)
         if not ok then client:HandleError(err) end
     end
 end
--- A protected frame can't be shown, hidden or moved in combat, as in the game.
 local function guardProtected(frame)
     if frame.template == "SecureActionButtonTemplate" and frame.client.combat then
         error("ADDON_ACTION_BLOCKED: a protected frame changed in combat", 3)
@@ -778,9 +780,6 @@ function Client:MakeEnv()
     end
     env.GuildRoster = requestRoster
     env.CanViewOfficerNote = function() return client.officer end
-    -- Guild ranks: the guild's rank names, and promote and demote as the game keeps them, only for its own code.
-    -- GHOST's code gets the game's block; the /gpromote and /gdemote commands, which a secure click runs, move a
-    -- member one rank a step, only below an officer's own rank.
     local function blocked() error("GHOST has been blocked from an action only available to the Blizzard UI", 2) end
     local function rankStep(name, by)
         if not client.officer or not client.guild then return end
@@ -993,13 +992,21 @@ end
 -- Things a test does to the client
 ------------------------------------------------------------------------------------------------------------
 
--- A click on a secure macro button, as the game runs it: each line of its macro text as a slash command, then
--- the button's PostClick.
 function Client:ClickSecure(button)
     assert(button.template == "SecureActionButtonTemplate", "not a secure button")
-    assert(button.attributes and button.attributes.type == "macro", "not a macro button")
-    for line in (button.attributes.macrotext or ""):gmatch("[^\n]+") do self:Slash(line) end
-    button:RunScript("PostClick", "LeftButton", false)
+    local attrs = button.attributes or {}
+    local onDown = attrs.useOnKeyDown
+    if onDown == nil then onDown = true end
+    for _, down in ipairs({ true, false }) do
+        local kind = down and "Down" or "Up"
+        local clicks = button.clicks or { LeftButtonUp = true }
+        if button:IsShown() and (clicks["LeftButton" .. kind] or clicks["Any" .. kind]) then
+            if down == onDown and attrs.type == "macro" then
+                for line in (attrs.macrotext or ""):gmatch("[^\n]+") do self:Slash(line) end
+            end
+            button:RunScript("PostClick", "LeftButton", down)
+        end
+    end
 end
 
 function Client:Slash(line)
@@ -1019,7 +1026,6 @@ end
 function Client:StartEncounter(id, name)
     self.encounter = id or 1084
     self.lockdown = true
-    -- The game sends PLAYER_REGEN_DISABLED a moment before its combat lockdown starts.
     self:Fire("PLAYER_REGEN_DISABLED")
     self.combat = true
     self:Fire("ENCOUNTER_START", self.encounter, name or "Boss", 9, 40)

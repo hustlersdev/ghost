@@ -357,18 +357,14 @@ local layoutDrawer, fillDrawer
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
 -- Section content sits on a card, with each row's label in a column of its own so the values line up.
-local BOX_WIDTH = DRAWER_WIDTH - 52
+local BOX_WIDTH = DRAWER_WIDTH - 24
+local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
 
--- Rank changes. The game keeps promote and demote to its own code, so a call from GHOST is blocked; its /gpromote
--- and /gdemote commands still run from a secure button the player clicks, as a macro on an action bar does. The
--- officer section picks a target rank, and one click on Set rank runs one command a step, so the game's own
--- permissions decide what goes through and its guild event log records each change. Parker, 2026-12-13.
 local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
 local CanGuildDemote = _G.CanGuildDemote or (C_GuildInfo and C_GuildInfo.CanGuildDemote)
-local MACRO_BYTES = 255 -- a macro's length in the game
--- Combat starts a moment before the game's lockdown does, so the start is kept here as well.
+local MACRO_BYTES = 255
 local fighting = false
 local function inCombat() return fighting or InCombatLockdown() end
 
@@ -381,9 +377,6 @@ local function rankName(index)
     return "Rank " .. (index + 1)
 end
 
--- The ranks the player may move a member to, as { index, name } pairs from the top, the member's own rank among
--- them. Nil when the player can't change the member's rank: only members below the player's own rank, and only
--- to ranks still below it. A client without the permission checks leaves the choice to the game.
 function UI._rankChoices(m)
     if not m or not m.rankIndex then return nil end
     local canUp = not CanGuildPromote or CanGuildPromote() and true or false
@@ -406,10 +399,8 @@ function UI._rankChoices(m)
     return #out > 1 and out or nil
 end
 
--- The macro that moves a member from their rank to another, one command a step, cut to the game's macro length;
--- the second value is how many steps it holds, so a long move takes another click.
 function UI._rankMacro(m, to)
-    local name = m.name or m.key
+    local name = m.gameName or m.key
     local line = (to < m.rankIndex and "/gpromote " or "/gdemote ") .. name
     local lines = {}
     for _ = 1, math.abs(to - m.rankIndex) do
@@ -449,13 +440,18 @@ local function buildDrawer()
     drawer.rule = c:CreateTexture(nil, "ARTWORK")
     drawer.rule:SetHeight(1)
     drawer.rule:SetPoint("TOPLEFT", drawer.icon, "BOTTOMLEFT", 0, -14)
-    drawer.rule:SetPoint("RIGHT", -20, 0)
+    drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
 
-    drawer.scroll = UI:Scroll(c, DRAWER_WIDTH - 50)
+    drawer.scroll = UI:Scroll(c, BOX_WIDTH)
     drawer.scroll:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
-    drawer.scroll:SetPoint("BOTTOMRIGHT", -20, 0)
+    drawer.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
+    UI.UnderBar(drawer.scroll, BAR_GUTTER)
     local body = drawer.scroll.content
+    body:HookScript("OnSizeChanged", function(self)
+        local w = math.floor((self:GetWidth() or 0) + 0.5)
+        if w > 0 and w ~= BOX_WIDTH and drawer:IsShown() then layoutDrawer() end
+    end)
     drawer.sections = {}
     for _, sec in ipairs(SECTIONS) do
         local bar
@@ -528,9 +524,6 @@ local function buildDrawer()
         end)
     end)
 
-    -- The rank line: a dropdown of the ranks the player may give, and Set rank, which the secure button covers
-    -- while the pointer is on it. That button belongs to UIParent and holds no anchor through combat, so GHOST's
-    -- own window never becomes protected: it hides and lets go when combat starts.
     off.rankLabel = UI:Text(ctl, "GameFontNormalSmall", "Rank")
     off.rankDrop = UI:Dropdown(ctl, 130, function() return off.rankList or {} end, function()
         off.rankSent = nil
@@ -558,14 +551,20 @@ local function buildDrawer()
         local text, steps = UI._rankMacro(m, to)
         if not secure then
             secure = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-            secure:RegisterForClicks("LeftButtonUp")
+            secure:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+            secure:SetAttribute("useOnKeyDown", false)
             secure:SetAttribute("type", "macro")
             secure:SetScript("OnLeave", function()
                 GameTooltip:Hide()
                 letGo()
             end)
-            secure:SetScript("PostClick", function()
-                off.rankSent = drawer.member and drawer.member.key
+            secure:SetScript("PostClick", function(_, _, down)
+                if down then return end
+                local who = drawer.member
+                if who then
+                    ns:Print("Rank change sent for " .. (who.name or who.key) .. ", the roster updates shortly")
+                end
+                off.rankSent = who and who.key
                 off.rankSet:Disable()
                 GameTooltip:Hide()
                 letGo()
@@ -585,7 +584,6 @@ local function buildDrawer()
     off.rankSet:SetScript("OnLeave", GameTooltip_Hide)
     off.rankSet:HookScript("OnHide", letGo)
     ns:On("PLAYER_REGEN_DISABLED", function()
-        -- The event comes just before the lockdown, the last moment the secure button may still be hidden.
         fighting = true
         if secure then
             secure:Hide()
@@ -663,6 +661,9 @@ local function buildDrawer()
         if ranks then
             self.rankLabel:ClearAllPoints()
             self.rankLabel:SetPoint("TOPLEFT", 2, -(y + 6))
+            local room = BOX_WIDTH - 2 * INSET - 2 - (self.rankLabel:GetStringWidth() or 30) - 12 - 8
+                - (self.rankSet:GetWidth() or 80)
+            self.rankDrop:SetWidth(math.max(60, math.floor(room)))
             local to = self.rankDrop.value
             self.rankSet:SetEnabled(not inCombat() and to ~= nil and m ~= nil and to ~= m.rankIndex
                 and self.rankSent ~= m.key)
@@ -783,7 +784,20 @@ local function placeRows(s)
     return y + (s.striped and 0 or 3)
 end
 
+local function fitWidth()
+    local w = math.floor((drawer.scroll.content:GetWidth() or 0) + 0.5)
+    if w <= 0 or w == BOX_WIDTH then return end
+    BOX_WIDTH = w
+    for _, s in pairs(drawer.sections) do
+        if s.bar then s.bar:SetWidth(w) end
+        s.box:SetWidth(w)
+        if s.controls then s.controls:SetWidth(w - 2 * INSET) end
+    end
+    drawer.sections.officer.noteFrame:SetWidth(w - 2 * INSET)
+end
+
 layoutDrawer = function()
+    fitWidth()
     local y = 0
     for _, sec in ipairs(SECTIONS) do
         local s = drawer.sections[sec[1]]
@@ -947,7 +961,6 @@ fillDrawer = function(m)
         if changed or not off.mainBox:HasFocus() then
             off.mainBox:SetText(main and UI.MemberName(main) or "")
         end
-        -- A new member, or a rank that moved since the last look, resets the pick to the member's rank.
         off.rankList = UI._rankChoices(m)
         if changed or off.rankAt ~= m.rankIndex then
             off.rankSent = nil
@@ -1017,6 +1030,9 @@ local function officerItems(m)
             function() UI:PickMain(m.key) end } }
     if main then
         items[#items + 1] = { "Clear main", function() UI.Write("alt.set", { m = m.key }) end }
+    end
+    if UI._rankChoices(m) then
+        items[#items + 1] = { "Change rank…", function() UI:ShowMember(m.key, "rank") end }
     end
     local trial = ns.Ledger:State().trials[m.key]
     if not trial or trial.st == "approved" or trial.st == "kept" then
@@ -1503,15 +1519,21 @@ end
 UI:RegisterPage({ key = "roster", label = "Roster", order = 20, build = build })
 
 -- ShowMember opens the Roster with one member in the drawer, for links from other pages.
-function UI:ShowMember(key)
+function UI:ShowMember(key, focus)
     UI:ShowPage("roster")
     local m = ns.Roster:Get(key)
     if not m or not drawer then return end
     selected = key
+    local bar = drawer.sections.officer.bar
+    if focus == "rank" and bar:IsFolded() then bar:GetScript("OnClick")(bar) end
     fillDrawer(m)
     drawer:Open()
     showCoveredHeaders(false)
     updateSelection()
+    if focus == "rank" then
+        local scroll = drawer.scroll
+        C_Timer.After(0, function() scroll:SetVerticalScroll(scroll:GetVerticalScrollRange() or 0) end)
+    end
 end
 
 -- PickMain asks an officer which member an alt belongs to, in the shared member picker with one pick. Members

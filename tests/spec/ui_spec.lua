@@ -838,7 +838,6 @@ describe("UI", function()
         world:Advance(1)
         local ctl = off.ns.UI._officerControls()
         assert.is_true(ctl.rankDrop:IsShown())
-        -- Only ranks below the officer's own are offered, the member's current one ticked.
         local names = {}
         for i, c in ipairs(ctl.rankList) do names[i] = c[2] end
         assert.are.same({ "Veteran", "Member", "Initiate" }, names)
@@ -848,7 +847,6 @@ describe("UI", function()
             if item.text == "Veteran" then item.args[2]() end
         end
         assert.is_true(ctl.rankSet:IsEnabled())
-        -- Hovering Set rank lays the secure button over it with the steps as its macro.
         ctl.rankSet.scripts.OnEnter(ctl.rankSet)
         local secure
         for _, f in ipairs(off.frames) do
@@ -856,7 +854,7 @@ describe("UI", function()
         end
         assert.is_true(secure:IsShown())
         assert.are.equal("macro", secure:GetAttribute("type"))
-        assert.are.equal("/gpromote Ann\n/gpromote Ann", secure:GetAttribute("macrotext"))
+        assert.are.equal("/gpromote Ann-Realm\n/gpromote Ann-Realm", secure:GetAttribute("macrotext"))
         off:ClickSecure(secure)
         assert.is_false(secure:IsShown())
         assert.is_false(ctl.rankSet:IsEnabled())
@@ -865,7 +863,6 @@ describe("UI", function()
         for _, m in ipairs(world:Guild(off.guild).members) do if m.name == ann:FullName() then row = m end end
         assert.are.equal(2, row.rankIndex)
         assert.are.equal("Veteran", off.ns.Roster:Get(ann:FullName()).rank)
-        -- Combat hides the secure button and greys Set rank until it ends.
         ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
         for _, item in ipairs(off.lastMenu) do
             if item.text == "Member" then item.args[2]() end
@@ -877,6 +874,34 @@ describe("UI", function()
         assert.is_false(ctl.rankSet:IsEnabled())
         off:EndEncounter(true)
         assert.is_true(ctl.rankSet:IsEnabled())
+        assert.are.same({}, off.errors)
+    end)
+
+    it("opens the drawer's Rank line from Change rank in an officer's right-click menu, unfolding it", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Guild(off.guild).ranks = { "Guild Master", "Officer", "Veteran", "Member", "Initiate" }
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.char.folds = { ["roster.drawer.officer"] = true }
+        off.ns.UI:Toggle("roster")
+        world:Advance(1)
+        local row = off.env.CreateFrame("Button")
+        row.member = off.ns.Roster:Get(ann:FullName())
+        off.ns.UI._memberMenu(row)
+        local change
+        for _, item in ipairs(off.lastMenu) do
+            if item.text == "Change rank…" then change = item end
+        end
+        assert.is_not_nil(change)
+        change.args[1]()
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        assert.is_nil(off.ns.char.folds["roster.drawer.officer"])
+        assert.is_true(ctl.box:IsShown())
+        assert.is_true(ctl.rankDrop:IsShown())
         assert.are.same({}, off.errors)
     end)
 

@@ -263,6 +263,7 @@ function Roster._rowFromRoster(realm, name, rank, rankIndex, level, _, zone, not
     return {
         key = key,
         name = key:match("^([^%-]+)"),
+        gameName = name,
         rank = type(rank) == "string" and rank or nil,
         rankIndex = type(rankIndex) == "number" and rankIndex or nil,
         level = type(level) == "number" and level or nil,
