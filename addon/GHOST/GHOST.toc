@@ -65,6 +65,7 @@ UI\Bank.lua
 UI\Layers.lua
 UI\Officers.lua
 UI\Recruiting.lua
+UI\Pugs.lua
 UI\Floaters.lua
 UI\ScreenWidgets.lua
 UI\Reminders.lua

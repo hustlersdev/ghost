@@ -838,6 +838,44 @@ describe("Ledger", function()
             assert.is_nil(L._replay(list, isOfficer).reserves.e1["Ann-Realm"])
         end)
 
+        it("records pugs by the run's leaders, roles by leaders or officers, and notes by officers only", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 600, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"])
+            list[#list + 1] = entry("Lea-Realm", at - 500, "run.start", { ev = "e1" })
+            list[#list + 1] = entry("Ann-Realm", at + 60, "pug", { op = "seen", ev = "e1", m = "Zed-Other",
+                class = "MAGE", role = "ranged" })
+            list[#list + 1] = entry("Lea-Realm", at + 60, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", role = "bogus" })
+            list[#list + 1] = entry("Gm-Realm", at + 61, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", role = "tank" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.pugs["Zed-Other"])
+            assert.are.equal("PRIEST", s.pugs["Pug-Other"].class)
+            assert.is_nil(s.pugs["Pug-Other"].runs.e1.role)
+            list[#list + 1] = entry("Ann-Realm", at + 120, "pug", { op = "role", ev = "e1", m = "Pug-Other",
+                role = "healer" })
+            list[#list + 1] = entry("Lea-Realm", at + 121, "pug", { op = "role", ev = "e1", m = "Pug-Other",
+                role = "damage" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"].runs.e1.role)
+            list[#list + 1] = entry("Lea-Realm", at + 122, "pug", { op = "role", ev = "e1", m = "Pug-Other",
+                role = "healer" })
+            list[#list + 1] = entry("Lea-Realm", at + 123, "pug", { op = "note", m = "Pug-Other", note = "Great" })
+            list[#list + 1] = entry("Off-Realm", at + 124, "pug", { op = "note", m = "Zed-Other", note = "Who" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("healer", s.pugs["Pug-Other"].runs.e1.role)
+            assert.is_nil(s.pugs["Pug-Other"].note)
+            assert.is_nil(s.pugs["Zed-Other"])
+            list[#list + 1] = entry("Off-Realm", at + 125, "pug", { op = "note", m = "Pug-Other",
+                note = "Strong healer, invite back" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("Strong healer, invite back", s.pugs["Pug-Other"].note)
+            assert.are.equal("Off-Realm", s.pugs["Pug-Other"].noteBy)
+            list[#list + 1] = entry("Off-Realm", at + 126, "pug", { op = "note", m = "Pug-Other" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"].note)
+        end)
+
         it("takes a team's Discord role only as an id", function()
             local list = night()
             list[#list + 1] = entry("Lea-Realm", at, "team.set", { id = "t1", drole = "abc" })
