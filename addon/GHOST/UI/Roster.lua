@@ -544,7 +544,7 @@ local function buildDrawer()
         GameTooltip:SetText(text, 1, 1, 1, 1, true)
         GameTooltip:Show()
     end
-    off.rankSet:SetScript("OnEnter", function(self)
+    local function cover(self)
         local m, to = drawer.member, off.rankDrop.value
         if inCombat() then return rankTip(self, "Rank changes wait until combat ends") end
         if not self:IsEnabled() or not m or not to or to == m.rankIndex then return end
@@ -580,6 +580,19 @@ local function buildDrawer()
         local moves = math.abs(to - m.rankIndex)
         rankTip(secure, (to < m.rankIndex and "Promote " or "Demote ") .. (m.name or m.key) .. " to " ..
             rankName(to) .. (steps < moves and ("|n" .. steps .. " of " .. moves .. " steps a click") or ""))
+    end
+    off.rankSet:SetScript("OnEnter", function(self)
+        local ok, err = pcall(cover, self)
+        if not ok then ns:Print("Set rank could not get ready: " .. tostring(err)) end
+    end)
+    off.rankSet:SetScript("OnClick", function(self)
+        local function where(f)
+            if not f then return "none" end
+            return string.format("%s %s level %s at %s,%s", f:IsShown() and "shown" or "hidden",
+                tostring(f:GetFrameStrata()), tostring(f:GetFrameLevel()), tostring(f:GetLeft()), tostring(f:GetTop()))
+        end
+        ns:Print("Set rank got the click itself, so the game's secure button was not on top. Button: " ..
+            where(self) .. ". Secure: " .. where(secure) .. ".")
     end)
     off.rankSet:SetScript("OnLeave", GameTooltip_Hide)
     off.rankSet:HookScript("OnHide", letGo)
