@@ -288,10 +288,10 @@ local selected
 local dirty = true
 local owner = {}
 
-local function tooltip(row)
-    local m = row.member
+-- The member's tooltip, as the game's guild list shows it, shared by the Roster and the Teams member list.
+function UI.MemberTooltip(frame, m)
     if not m then return end
-    ns.TipOwner(row)
+    ns.TipOwner(frame)
     GameTooltip:AddLine(m.name or m.key, classColor(m.class))
     local guild = GetGuildInfo("player")
     if guild then GameTooltip:AddLine("<" .. guild .. "> " .. (m.rank or ""), 1, 1, 1) end
@@ -304,6 +304,10 @@ local function tooltip(row)
         GameTooltip:AddLine(m.officerNote, 1, 0.6, 0.2, true)
     end
     GameTooltip:Show()
+end
+
+local function tooltip(row)
+    UI.MemberTooltip(row, row.member)
 end
 
 ------------------------------------------------------------------------------------------------------------
