@@ -1,6 +1,3 @@
--- The TOC decides what the game loads and in which order, and a typo in it fails silently in game. These specs
--- read it the way the harness does and check that it still matches the files on disk.
-
 local Client = require("wow.client")
 
 describe("GHOST.toc", function()

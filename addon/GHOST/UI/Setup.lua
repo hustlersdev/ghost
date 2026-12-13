@@ -1,14 +1,3 @@
--- The first time a player opens GHOST a small setup dialog sits over the window and walks through their own choices:
--- their characters and main role, whether to help guildmates swap layers, a theme and window size, and reminders
--- and the window, then sums it all up with their next raid. Gear, professions, alts and the map dot are always
--- shared, so there is no step for them. Later closes it; the Overview then offers it again (UI.SetupSkipped).
--- When the Guild Master opens GHOST and the guild has no setup yet, a guild setup walks through what GHOST found,
--- the officer ranks and the guild rules first. Anyone else who comes before the Guild Master is told so once, and
--- can still do their own setup.
---
--- Every step shows the same options the Settings page holds, so an answer here and in Settings is the same answer,
--- and Settings can run either setup again at any time. Each dialog is one column, as tall as its step.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -49,11 +38,6 @@ local function rankNames()
     return names
 end
 
-------------------------------------------------------------------------------------------------------------
--- What the summaries say
-------------------------------------------------------------------------------------------------------------
-
--- Each summary gives { label, value } rows for a panel.
 local function playerSummary()
     local c = char()
     local look = c.look or {}
@@ -122,13 +106,8 @@ local function guildSummary()
     }
 end
 
-------------------------------------------------------------------------------------------------------------
--- Panels setup asks itself
-------------------------------------------------------------------------------------------------------------
-
 local function guildReady() return IsInGuild and IsInGuild() and ns.Ledger ~= nil end
 
--- The player's main role, from the roles their class can fill, as the Roster's role picker sets it.
 local function rolePanel(parent)
     if not guildReady() then return nil end
     local key = me()
@@ -145,8 +124,6 @@ local function rolePanel(parent)
     return panel
 end
 
--- Layer hosting invites guildmates onto this player's layer and accepts a host's invite back. It stays off until
--- the player ticks it here or on the Layers page.
 local function layerPanel(parent)
     local L = ns.Layers
     if not (guildReady() and L and L.Settings) then return nil end
@@ -165,12 +142,6 @@ local function layerPanel(parent)
     return panel
 end
 
-------------------------------------------------------------------------------------------------------------
--- The steps
-------------------------------------------------------------------------------------------------------------
-
--- A step has a title, an optional intro line, and panels: { category, panel } pairs from Settings, or
--- { title = ..., rows = function } for a panel of facts. A note goes under the panels.
 local PLAYER_STEPS = {
     { title = "Welcome to GHOST", intro = function()
         return (GetGuildInfo and GetGuildInfo("player") or "Guild") ..
@@ -261,12 +232,10 @@ local function showStep(steps, i, onDone)
     end
 end
 
--- SetupSkipped is true when the player closed their setup with Later, so the Overview can offer it again.
 function UI.SetupSkipped()
     return char().setup == "skipped"
 end
 
--- RunSetup opens the player's own setup, and RunGuildSetup the Guild Master's.
 function UI:RunSetup()
     showStep(PLAYER_STEPS, 1, function(done)
         char().setup = done and "done" or "skipped"
@@ -284,26 +253,18 @@ function UI:RunGuildSetup()
     end)
 end
 
--- Run picks what to show the first time the window opens in a session. The Guild Master is offered the guild's
--- setup; everyone else only ever sees their own. A member was once told the Guild Master had still to set the
--- guild up, which read oddly, and on a fresh install it also showed before the guild's settings had synced.
--- Parker, 2026-12-10.
 local checked = false
 local loggedInAt
 ns:On("PLAYER_LOGIN", function() loggedInAt = GetTime() end)
--- The guild's settings reach a fresh copy within this long of login, when anyone who holds them is online.
 local GUILD_SETTLE = 40
 
 run = function()
     local inGuild = IsInGuild and IsInGuild()
     if inGuild and ns.Ledger and not guildDone() and isGuildMaster() then
-        -- A Guild Master on a new install is not asked to set up a guild that is already set up: with guildmates
-        -- online, the question waits until the ledger has had its chance to arrive.
         local left = loggedInAt and (GUILD_SETTLE - (GetTime() - loggedInAt)) or 0
         local _, online = GetNumGuildMembers()
         if left > 0 and type(online) == "number" and online > 1 then
             C_Timer.After(left, function()
-                -- With the window closed by then, the next time it opens asks again.
                 if UI.frame and UI.frame:IsShown() then run() else checked = false end
             end)
             return
@@ -316,7 +277,6 @@ end
 hooksecurefunc(UI, "ShowPage", function()
     if checked then return end
     checked = true
-    -- The roster and ledger settle a moment after the window first opens.
     C_Timer.After(0.5, run)
 end)
 

@@ -1,7 +1,3 @@
--- Roster joins the game's guild roster with the reports members' copies send. The pure functions carry the
--- rules (which report wins, what a hostile report may hold, who counts as having left), so most of these specs
--- call them directly. A logged-in client then checks the public API the UI reads.
-
 local helpers = require("helpers")
 local Secret = helpers.Secret
 
@@ -330,7 +326,6 @@ describe("Roster", function()
             assert.is_true(byKey["Ann-Realm"].online)
             assert.are.equal("Orgrimmar", byKey["Ann-Realm"].zone)
             assert.is_false(byKey["Bob-Realm"].online)
-            -- The stub's last-online value stays put while the clock runs, so a couple of seconds are added.
             assert.is_true(byKey["Bob-Realm"].lastOnline >= 86400 and byKey["Bob-Realm"].lastOnline < 86410)
             assert.is_nil(byKey["Ann-Realm"].officerNote)
             assert.is_false(c.ns.Roster:IsOfficer())

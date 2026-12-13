@@ -1,7 +1,3 @@
-# Runs the guardrails, lints the Lua code with luacheck and runs the busted specs under LuaJIT 2.1, the same tools
-# a contributor uses locally through tests/run.ps1. Third-party actions are pinned to full commit SHAs, with the tag each SHA
-# was taken from in the comment beside it, so a moved tag cannot change what runs here.
-
 name: CI
 
 on:
@@ -17,8 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # GitHub-hosted on purpose: the repository is public, so hosted minutes cost nothing, and a self-hosted runner
-  # would run code from any fork's pull request on the machine it lives on.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -26,6 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
         with:
@@ -35,8 +30,6 @@ jobs:
         with:
           luaRocksVersion: "3.13.0"
 
-      # Each dependency is installed at the version the local toolchain was checked with before luacheck and
-      # busted themselves, so a new release of a dependency cannot slip into CI unreviewed.
       - name: Install luacheck and busted
         run: |
           luarocks install argparse 0.7.2-1
@@ -57,14 +50,19 @@ jobs:
           python3 tools/guardrails.py
           python3 -m unittest discover -s tools -p "test_*.py"
 
+      - name: Commit identities
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/guardrails.py --identities "$BASE" "$HEAD"
+
       - name: Lint
         run: luacheck .
 
       - name: Specs
         run: busted --config-file=tests/.busted -o utfTerminal
 
-  # The companion is Go with no third-party modules. One of its tests loads the inbox it writes in LuaJIT, the
-  # engine the game runs it in, so this job installs LuaJIT the same way the test job does.
   companion:
     runs-on: ubuntu-latest
     timeout-minutes: 10

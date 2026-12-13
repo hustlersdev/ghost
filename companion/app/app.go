@@ -1,4 +1,3 @@
-// Package app is the companion's work: read what the game saved, post it to Discord, and leave the game an inbox.
 package app
 
 import (
@@ -21,16 +20,13 @@ import (
 	"github.com/hustlersdev/ghost/companion/webhook"
 )
 
-// InboxVersion is the inbox schema this build writes.
 const InboxVersion = 1
 
-// Poster is the part of a webhook the companion uses.
 type Poster interface {
 	Upsert(ctx context.Context, id string, m webhook.Message) (string, error)
 	Post(ctx context.Context, m webhook.Message) (string, error)
 }
 
-// App holds one companion's settings and state.
 type App struct {
 	Dir    *store.Dir
 	Config *store.Config
@@ -40,7 +36,7 @@ type App struct {
 	Now    func() time.Time
 	Log    func(format string, args ...any)
 
-	seen   map[string]stamp // saved file -> size and time when last read
+	seen   map[string]stamp
 	blocks map[string]*export.Block
 }
 
@@ -49,29 +45,24 @@ type stamp struct {
 	mod  time.Time
 }
 
-// Status is a one-line account of the last pass, for the tray or the console.
 type Status struct {
 	Guild   string
-	Role    string // "publishing", "standing by", "no publisher", "no webhook"
+	Role    string
 	Carried int
 	Posted  int
 	Problem string
 }
 
-// SavedFiles lists every GHOST.lua under the game's WTF\Account folders.
 func SavedFiles(wow string) []string {
 	files, _ := filepath.Glob(filepath.Join(wow, "WTF", "Account", "*", "SavedVariables", "GHOST.lua"))
 	sort.Strings(files)
 	return files
 }
 
-// InboxPath is where the game loads the inbox from.
 func InboxPath(wow string) string {
 	return filepath.Join(wow, "Interface", "AddOns", "GHOST", "Inbox.lua")
 }
 
-// Pass reads any saved file that changed and has stopped changing, then publishes and writes the inbox. It is
-// called every few seconds; a pass with nothing new still sends reminders that have come due.
 func (a *App) Pass(ctx context.Context) (Status, error) {
 	if a.seen == nil {
 		a.seen, a.blocks = map[string]stamp{}, map[string]*export.Block{}
@@ -87,8 +78,6 @@ func (a *App) Pass(ctx context.Context) (Status, error) {
 		if prev, ok := a.seen[f]; ok && prev == now {
 			continue
 		}
-		// The game writes the file in one go on logout or reload; a file younger than two seconds may still be
-		// growing, so it waits for the next pass.
 		if a.Now().Sub(info.ModTime()) < 2*time.Second {
 			continue
 		}
@@ -152,7 +141,6 @@ func readSaved(path string) ([]*export.Block, error) {
 	return export.Read(g)
 }
 
-// publish posts and edits this guild's messages when this companion is the guild's publisher.
 func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error) {
 	switch {
 	case a.Hook == nil:
@@ -167,8 +155,6 @@ func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error)
 		posts = map[string]store.Post{}
 		a.State.Posts[b.Key] = posts
 	}
-	// A post another publisher made through the same webhook is edited, not posted again.
-	// Its reminders already due were sent by that publisher, so they are not sent again.
 	adopted := map[string]bool{}
 	for shared, p := range b.Posts {
 		key := stateKey(shared)
@@ -206,8 +192,6 @@ func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error)
 		if e.Locked {
 			continue
 		}
-		// A day before and an hour before; each only inside its own window, so a companion started late sends
-		// one reminder, not both.
 		for _, r := range []struct {
 			label         string
 			before, until int64
@@ -239,8 +223,6 @@ func (a *App) publish(ctx context.Context, b *export.Block) (int, string, error)
 	return n, "publishing", nil
 }
 
-// Post ids travel to the addon keyed by event id. The schedule and the night summaries ride along under keys
-// that no event id takes, so a new publisher edits those too instead of posting them again.
 const (
 	sharedSchedule = "_schedule"
 	sharedNight    = "_n:"
@@ -262,14 +244,11 @@ func hash(m webhook.Message) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// writeInbox leaves the game what the companion knows: what it has carried (so the officer's Waiting count
-// falls), which companion this is, and the posts it made, so another publisher can take them over.
 func (a *App) writeInbox(b *export.Block) error {
 	sum := map[string]any{}
 	for author, s := range a.State.Sum[b.Key] {
 		sum[author] = s
 	}
-	// Only posts for what the addon still shows go back, which keeps the inbox under the addon's limit of 500.
 	posts := map[string]any{}
 	share := func(shared string) {
 		if p := a.State.Posts[b.Key][stateKey(shared)]; p.Msg != "" && len(posts) < 500 {

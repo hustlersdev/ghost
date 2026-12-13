@@ -1,36 +1,16 @@
--- Roll runs a loot roll in a group. The loot master starts one for an item, every raider with GHOST is shown the
--- roll window, and each raider answers with the game's own /roll: 1-100 for main spec and 1-99 for off spec, so
--- nobody has to trust a number GHOST made up and a raider without GHOST takes part by typing the same commands.
--- Pass sends nothing to chat and only tells the other copies.
---
--- Every copy reads the rolls from the game's system messages itself, so the list is the same everywhere without
--- passing rolls around. The messages that do travel go on the party or raid channel and carry only the roll: the
--- item, the rule, the +1 counts, a pass and the award. A roll is held in memory only and never saved.
---
--- A raider who reloads or joins in the middle of a roll asks for it, and the loot master answers with the roll as
--- it stands. The award carries the final list, so every copy ends on the list the loot master saw.
-
 local ADDON, ns = ...
 
 local Roll = ns:NewModule("Roll")
 
 Roll.DURATION = 30
 Roll.MS, Roll.OS = 100, 99
--- Under DKP the roll takes bids instead, and every new bid puts the clock back to this many seconds, so nobody
--- takes an item in the last moment.
 Roll.BID_RESET = 15
--- The loot master's copy calls out this many last seconds, then hands the item to the top roll.
 Roll.COUNTDOWN = 5
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
 end
 
-------------------------------------------------------------------------------------------------------------
--- Pure helpers, kept on the module so the specs can reach them
-------------------------------------------------------------------------------------------------------------
-
--- ParseRoll reads a /roll result from the game's system message and returns the name, the roll and its range.
 function Roll._parseRoll(text)
     if type(text) ~= "string" or isSecret(text) or type(RANDOM_ROLL_RESULT) ~= "string" then return nil end
     local p = RANDOM_ROLL_RESULT:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
@@ -40,7 +20,6 @@ function Roll._parseRoll(text)
     return name, tonumber(roll), tonumber(low), tonumber(high)
 end
 
--- SpecOf names the choice a roll's range stands for, or nil for a range the rule does not use.
 function Roll._specOf(low, high)
     if low ~= 1 then return nil end
     if high == Roll.MS then return "ms" end
@@ -48,9 +27,6 @@ function Roll._specOf(low, high)
     return nil
 end
 
--- Rank orders the rolls the way the rule ranks them. A main spec roll always beats an off spec roll. With +1 on,
--- among main spec rolls the lowest count wins and the roll decides only between equal counts; off spec rolls
--- rank on the roll alone. Each entry is { key, roll, spec, count }.
 function Roll._rank(rolls, plusOne, counts)
     local list = {}
     for key, r in pairs(rolls) do
@@ -65,17 +41,12 @@ function Roll._rank(rolls, plusOne, counts)
     return list
 end
 
-------------------------------------------------------------------------------------------------------------
--- The group
-------------------------------------------------------------------------------------------------------------
-
 local function channel()
     if IsInRaid and IsInRaid() then return "RAID" end
     if IsInGroup and IsInGroup() then return "PARTY" end
     return nil
 end
 
--- Group lists the members of the player's party or raid by key, with whether each leads or is the master looter.
 function Roll:Group()
     local out = {}
     if IsInRaid and IsInRaid() and GetRaidRosterInfo then
@@ -99,7 +70,6 @@ function Roll:Group()
     return out
 end
 
--- MayRun says whether a player may start and award rolls: the master looter, or the group's leader when nobody is.
 function Roll:MayRun(key)
     local group = self:Group()
     local anyML = false
@@ -110,15 +80,10 @@ function Roll:MayRun(key)
     return g.lead
 end
 
-------------------------------------------------------------------------------------------------------------
--- The session
-------------------------------------------------------------------------------------------------------------
-
 local function itemId(link)
     return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end
 
--- Begin opens a roll from a start message, on the loot master's copy and every other.
 function Roll:_begin(d, lm)
     self.session = {
         id = d.id, link = d.link, item = itemId(d.link), rule = d.rule or "msos", plusOne = d.plus and true or false,
@@ -126,11 +91,9 @@ function Roll:_begin(d, lm)
         started = GetTime and GetTime() or 0, duration = tonumber(d.dur) or Roll.DURATION,
         rolls = {}, passed = {}, ignored = {}, bids = {}, award = nil, res = {},
     }
-    -- Under soft reserve only the item's reservers roll on it; with none it falls back to main spec over off spec.
     for _, key in ipairs(type(d.res) == "table" and d.res or {}) do
         if type(key) == "string" then self.session.res[key] = true end
     end
-    -- A roll sent to a raider who asked for it comes with what has happened so far.
     if type(d.left) == "number" and d.left >= 0 and d.left <= self.session.duration then
         self.session.started = self.session.started - (self.session.duration - d.left)
     end
@@ -141,7 +104,6 @@ function Roll:_begin(d, lm)
     ns:Fire("ROLL_CHANGED", self.session)
 end
 
--- TakeList replaces the rolls, or the bids under DKP, with a list in the form the award keeps.
 function Roll:_takeList(text)
     local s = self.session
     if not s or type(text) ~= "string" or #text > 1300 then return end
@@ -158,8 +120,6 @@ function Roll:_takeList(text)
     s.rolls, s.bids = rolls, bids
 end
 
--- OnRoll adds a /roll result to the open roll. A roll outside the two ranges, or a second roll from the same
--- player, is kept aside for the loot master to see.
 function Roll:_onRoll(key, roll, low, high)
     local s = self.session
     if not s or s.award or not key then return false end
@@ -177,7 +137,6 @@ function Roll:_onRoll(key, roll, low, high)
     return true
 end
 
--- RollsText keeps the ranked rolls with the award, short enough for the ledger.
 function Roll._rollsText(ranked)
     local parts, size = {}, 0
     for _, r in ipairs(ranked) do
@@ -189,7 +148,6 @@ function Roll._rollsText(ranked)
     return #parts > 0 and table.concat(parts, ";") or nil
 end
 
--- RankBids orders DKP bids from the highest; an equal bid keeps the one made first.
 function Roll._rankBids(bids)
     local out = {}
     for key, b in pairs(bids) do out[#out + 1] = { key = key, roll = b.bid, bid = b.bid, at = b.at, spec = "ms",
@@ -209,8 +167,6 @@ function Roll:Ranked()
     return Roll._rank(s.rolls, s.plusOne, s.counts)
 end
 
--- OnBid takes a DKP bid. A bid must beat the bidder's last one and stay within their points, which every copy
--- reads from its own ledger.
 function Roll:_onBid(key, bid)
     local s = self.session
     if not s or s.award or s.rule ~= "dkp" or not key then return false end
@@ -237,10 +193,6 @@ function Roll:TimeLeft()
     return math.max(0, s.started + s.duration - (GetTime and GetTime() or 0))
 end
 
-------------------------------------------------------------------------------------------------------------
--- The loot master's side
-------------------------------------------------------------------------------------------------------------
-
 local function say(text)
     if Roll.session and Roll.session.test then
         ns:Print("Test roll, " .. text)
@@ -248,8 +200,6 @@ local function say(text)
     end
     local ch = channel()
     if not ch then return end
-    -- In a raid the loot master's lines go out as a raid warning, which takes the raid's leader or an assistant;
-    -- anyone else says them in raid chat.
     if ch == "RAID" and ((UnitIsGroupLeader and UnitIsGroupLeader("player"))
         or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then
         ch = "RAID_WARNING"
@@ -257,15 +207,11 @@ local function say(text)
     ns.Comm:Say(text, ch)
 end
 
--- Send tells the group about the open roll, except for a test roll, which never leaves this copy.
 local function send(kind, d, ch)
     if Roll.session and Roll.session.test then return end
     ns.Comm:Send(kind, d, ch, nil, "ALERT")
 end
 
--- StartTest opens a practice roll that only this copy sees: the same window and buttons, with three made-up
--- raiders who answer over a few seconds. Nothing goes to the group, chat or the ledger, awarding it writes nothing,
--- the player's own Main spec and Off spec roll here without /roll, and a real roll may start over it.
 Roll.TEST_RAIDERS = { { "Testtank", "ms" }, { "Testhealer", "os" }, { "Testrogue", "pass" } }
 
 function Roll:StartTest(link)
@@ -303,7 +249,6 @@ function Roll:StartTest(link)
     return true
 end
 
--- Start opens a roll for an item and tells the group. The rule and the +1 counts come from the night being run.
 function Roll:Start(link)
     local ch = channel()
     if not ch then
@@ -325,7 +270,6 @@ function Roll:Start(link)
     if Ledger and Ledger.RuleFor then rule, plusOne = Ledger:RuleFor(team) end
     local counts = (plusOne and ev and Ledger:PlusCounts(ev.id)) or {}
     local boss = ns.Loot and ns.Loot.LastBoss and ns.Loot:LastBoss()
-    -- A group's own soft reserve, for a run with players from outside the guild, counts like the night's rule.
     local group = ns.SoftRes and ns.SoftRes.session
     if group and rule ~= "dkp" then rule = "sr" end
     local res = rule == "sr" and ev and Ledger:Reservers(ev.id, itemId(link)) or {}
@@ -353,8 +297,6 @@ function Roll:Start(link)
     return true
 end
 
--- Countdown runs on the loot master's copy: it calls out each of the last seconds, and when the time is up it
--- ends the roll. A DKP bid that puts the clock back starts the count again.
 function Roll:_countdown(id)
     if not C_Timer then return end
     local function tick()
@@ -374,8 +316,6 @@ function Roll:_countdown(id)
     C_Timer.After(0.25, tick)
 end
 
--- Finish ends a roll whose time is up. A clear top roll wins and is announced. With no rolls, a tie at the top or
--- DKP bids, the raid is told and the loot master awards it by hand.
 function Roll:_finish()
     local s = self.session
     if not s or s.award or s.ended then return end
@@ -395,8 +335,6 @@ function Roll:_finish()
     ns:Fire("ROLL_CHANGED", s)
 end
 
--- Award hands the item to a player: the top of the list when no key is given. The award is remembered so the
--- loot recorder writes the roll with the item when the game hands it over.
 function Roll:Award(key)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
@@ -421,7 +359,6 @@ function Roll:Award(key)
     return true
 end
 
--- Settle hands the item to the guild bank or to disenchanting instead of a player.
 function Roll:Settle(how)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
@@ -451,12 +388,10 @@ function Roll:_settle(award)
         ns:Fire("ROLL_CHANGED", s)
         return
     end
-    -- The loot master's recorder writes the item with its roll when the game reports who received it.
     local listed = s.lm == ns:PlayerKey() and ns.Loot and s.item and ns.Loot.IndexOf and ns.Loot:IndexOf(s.item)
     if listed then
         ns.Loot:Settle(listed, award.to, award)
     elseif s.lm == ns:PlayerKey() and ns.Loot and s.item then
-        -- Two of the same item may be awarded before either is looted, so the awards for an item wait in a line.
         ns.Loot.pending = ns.Loot.pending or {}
         local line = ns.Loot.pending[s.item] or {}
         ns.Loot.pending[s.item] = line
@@ -466,11 +401,6 @@ function Roll:_settle(award)
     ns:Fire("ROLL_CHANGED", s)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The raider's side
-------------------------------------------------------------------------------------------------------------
-
--- Bid sends the player's DKP bid to the group, and counts it here at once.
 function Roll:Bid(amount)
     local s = self.session
     if not s or s.award or s.rule ~= "dkp" then return false end
@@ -483,7 +413,6 @@ function Roll:Bid(amount)
     return true
 end
 
--- Answer rolls for the player: main spec and off spec through the game's /roll, and Pass through the group.
 function Roll:Answer(choice)
     local s = self.session
     if not s or s.award then return false end
@@ -497,7 +426,6 @@ function Roll:Answer(choice)
     end
     local high = choice == "ms" and Roll.MS or (choice == "os" and Roll.OS)
     if not high then return false end
-    -- A test roll rolls here instead of with the game's /roll, which the group would see.
     if s.test then return self:_onRoll(me, math.random(1, high), 1, high) end
     if RandomRoll then
         RandomRoll(1, high)
@@ -509,10 +437,6 @@ function Roll:Answer(choice)
     return true
 end
 
-------------------------------------------------------------------------------------------------------------
--- Messages
-------------------------------------------------------------------------------------------------------------
-
 local function fromGroup(channelName)
     return channelName == "RAID" or channelName == "PARTY" or channelName == "INSTANCE_CHAT"
 end
@@ -520,12 +444,10 @@ end
 local function onStart(d, sender, ch)
     if not fromGroup(ch) or type(d.id) ~= "string" or not itemId(d.link) then return end
     if not Roll:MayRun(sender) then return end
-    -- The answer to another raider's ask is a roll this copy already has.
     if Roll.session and Roll.session.id == d.id then return end
     Roll:_begin(d, sender)
 end
 
--- The loot master answers a raider who has no roll showing with the open roll as it stands.
 local lastAsked
 local function onAsk(_, sender, ch)
     local s = Roll.session
@@ -559,7 +481,6 @@ local function onAward(d, sender, ch)
     if not fromGroup(ch) or not s or s.id ~= d.id or s.lm ~= sender or s.award then return end
     local how = d.how
     if how ~= "won" and how ~= "lm" and how ~= "de" and how ~= "bank" then return end
-    -- The list the loot master awarded from replaces this copy's own, which may have missed a roll.
     if type(d.list) == "string" then Roll:_takeList(d.list) end
     s.award = { to = type(d.to) == "string" and d.to or nil, roll = tonumber(d.roll), spec = d.spec, how = how,
         cost = tonumber(d.cost) }
@@ -577,14 +498,11 @@ local function onSystem(_, text)
     if not Roll.session then return end
     local name, roll, low, high = Roll._parseRoll(text)
     if not name then return end
-    -- A roll counts from a member of the group only: a bystander's roll nearby is not seen by the whole raid.
     local key = ns:NameKey(name)
     if not key or not Roll:Group()[key] then return end
     Roll:_onRoll(key, roll, low, high)
 end
 
--- Alt-click on an item in the loot window or the bags starts a roll for it, for the loot master. The game sends
--- every modified click on an item through HandleModifiedItemClick, so one hook covers both.
 local function onModifiedClick(link)
     if not (IsAltKeyDown and IsAltKeyDown()) or (IsShiftKeyDown and IsShiftKeyDown())
         or (IsControlKeyDown and IsControlKeyDown()) then return end
@@ -594,8 +512,6 @@ local function onModifiedClick(link)
     Roll:Start(link)
 end
 
--- Busy says whether a roll is open that still has its loot master. A roll left open by a loot master who has gone,
--- or is no longer the loot master, does not stop the new one from starting the next.
 function Roll:Busy()
     local s = self.session
     if not s or s.award or s.test then return false end
@@ -619,7 +535,6 @@ function Roll:OnInit()
     ns.Comm:Register("ROLL_END", onEnd)
     ns.Comm:Register("ROLL_ASK", onAsk)
     ns:On("CHAT_MSG_SYSTEM", onSystem)
-    -- Leaving the group drops the roll, which was only ever held in memory.
     ns:On("GROUP_LEFT", function()
         if Roll.session then
             Roll.session = nil

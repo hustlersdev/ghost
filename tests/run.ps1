@@ -1,7 +1,3 @@
-# Runs tools/guardrails.py, luacheck and then busted from the repository's root, using the LuaJIT, LuaRocks and rocks installed under
-# C:\Claude\tools (or wherever GHOST_TOOLS points). Extra arguments go to busted, so
-# .\tests\run.ps1 --filter=Codec runs only the matching specs.
-
 $ErrorActionPreference = 'Stop'
 $tools = $env:GHOST_TOOLS
 if (-not $tools) { $tools = 'C:\Claude\tools' }

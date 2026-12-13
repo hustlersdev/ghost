@@ -1,6 +1,3 @@
--- A loot roll is read from the game's own /roll lines, so these specs feed it lines in the game's format and check
--- the order the rule puts the rollers in.
-
 local helpers = require("helpers")
 
 describe("Roll", function()
@@ -103,7 +100,6 @@ describe("Roll in a raid", function()
     it("ends every copy on the list the loot master awarded from", function()
         lea.ns.Roll:Start(LINK)
         world:Advance(2)
-        -- Pug's copy misses Ann's roll.
         lea:Fire("CHAT_MSG_SYSTEM", "Ann rolls 94 (1-100)")
         assert.are.equal(0, #pug.ns.Roll:Ranked())
         assert.is_true(lea.ns.Roll:Award("Ann-Realm"))

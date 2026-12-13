@@ -1,7 +1,3 @@
--- These specs run whole clients side by side on one simulated realm and let the roster sync play out over the
--- network stub: HELLO from the player who logs in, OFFER from peers holding newer reports, PULL to the chosen
--- peer and SYNC with the reports themselves, all on the guild channel and addressed with to.
-
 local helpers = require("helpers")
 
 local function typesSent(client, channel)
@@ -121,7 +117,6 @@ describe("Roster sync between clients", function()
         end
         assert.are.equal(1, #pulls)
         assert.is_not_nil(bob.ns.Roster:Get("Far1-Realm"))
-        -- Only the chosen peer may answer with SYNC. Earlier syncs between Ann and Cat are not addressed to Bob.
         local syncsToBob = {}
         for _, c in ipairs({ ann, cat }) do
             for _, env in ipairs(helpers.decodeSent(c)) do
@@ -136,7 +131,6 @@ describe("Roster sync between clients", function()
         local cat = login("Cat")
         world:Advance(60)
         local now = world:ServerTime()
-        -- Ann heard Smith's own report while Smith was online; Smith and Cat are offline when Bob arrives.
         ann.ns.Roster:Accept(helpers.report("Smith-Realm", now - 5, { rec = { Blacksmithing = { 2844, 2851 } } }), true)
         world:Advance(5)
         cat:Logout()
@@ -155,7 +149,6 @@ describe("Roster sync between clients", function()
         local cat = login("Cat")
         world:Advance(60)
         local now = world:ServerTime()
-        -- Cat holds Far1 only from now on, and only Bob's catch-up carries it.
         ann.ns.Roster:Accept(helpers.report("Far1-Realm", now), true)
         world:Advance(1)
         local bob = login("Bob")

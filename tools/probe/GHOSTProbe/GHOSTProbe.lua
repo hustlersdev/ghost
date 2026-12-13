@@ -1,8 +1,3 @@
--- GHOST Probe measures what the WoW: Forever client allows before GHOST depends on it. It is a throwaway
--- tool: nothing in addon/GHOST loads it, and every result it finds is written into docs/design.md by hand.
--- Results print to chat for a screenshot and are also kept in GHOSTProbeDB, which the game writes to disk at
--- logout or /reload.
-
 local ADDON, PREFIX = "GHOSTProbe", "GHOSTProbe"
 local GOLD = "|cffd4a017"
 
@@ -15,8 +10,6 @@ local function say(...)
     DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GP|r " .. table.concat(parts, " · "))
 end
 
--- Retail-era clients can hand back "secret" values that raise when compared or concatenated, so anything read
--- from a unit goes through this check first.
 local function isSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
 end
@@ -46,8 +39,6 @@ local function chatLockdown()
     return nil
 end
 
--- The client names its active addon restrictions through an enum whose members are not documented for Forever,
--- so every member is asked in turn and the active ones are returned by name.
 local function activeRestrictions()
     local out = {}
     if not (C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive and Enum
@@ -73,10 +64,6 @@ end
 
 local blocked = {}
 
-------------------------------------------------------------------------------------------------------------
--- Environment
-------------------------------------------------------------------------------------------------------------
-
 local API_CHECKS = {
     "C_ChatInfo.SendAddonMessage", "C_ChatInfo.InChatMessagingLockdown", "C_RestrictedActions",
     "LoggingCombat", "GetNumGuildBankTabs", "C_PlayerInteractionManager", "issecretvalue",
@@ -95,10 +82,6 @@ local function runEnv()
     say("API missing", #missing > 0 and table.concat(missing, ", ") or "none")
     say("Restrictions", activeRestrictions(), "Chat lockdown " .. tostring(chatLockdown()))
 end
-
-------------------------------------------------------------------------------------------------------------
--- Combat logging: from a key press, from a timer, and from entering a raid or starting a boss
-------------------------------------------------------------------------------------------------------------
 
 local function tryLogging(how)
     local before = LoggingCombat()
@@ -126,10 +109,6 @@ local function logOnEvent(how)
         tryLogging(how)
     end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Guild bank
-------------------------------------------------------------------------------------------------------------
 
 local function bankAddonState()
     local getInfo = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
@@ -159,10 +138,6 @@ local function bankOpened()
     db.bank.opened = { tabs = tabs, at = now() }
     say("Bank opened", tabs .. " tabs")
 end
-
-------------------------------------------------------------------------------------------------------------
--- Hover with clicks passing through, for locked notes
-------------------------------------------------------------------------------------------------------------
 
 local hover, hoverVariant = nil, 0
 
@@ -209,9 +184,6 @@ local function runHover()
         return
     end
 
-    -- Variant 1 asks for motion without clicks. Variant 2 takes the mouse fully but hands clicks on to whatever
-    -- is underneath. Whichever one lets a click target an NPC behind the box while still counting hovers is the
-    -- one locked notes can use.
     local method
     if hoverVariant == 1 then
         if hover.SetMouseMotionEnabled and hover.SetMouseClickEnabled then
@@ -237,10 +209,6 @@ local function runHover()
     hoverText()
     say("Hover variant " .. hoverVariant, method)
 end
-
-------------------------------------------------------------------------------------------------------------
--- Line drawing speed, for the Scratchpad
-------------------------------------------------------------------------------------------------------------
 
 local LINE_STEPS = { 0, 250, 500, 1000, 2000, 4000, 8000 }
 local canvas, lines, lineRun = nil, {}, nil
@@ -285,8 +253,6 @@ local function runLines()
     frame:SetScript("OnUpdate", function(_, dt)
         local r = lineRun
         r.elapsed = r.elapsed + dt
-        -- The first half second after a step is skipped, because building thousands of lines stalls a frame or two
-        -- and that cost is reported separately as the build time.
         if r.elapsed > 0.5 then
             r.frames = r.frames + 1
             if dt > r.worst then r.worst = dt end
@@ -302,10 +268,6 @@ local function runLines()
     end)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Layers, read from the zone part of a creature's GUID
-------------------------------------------------------------------------------------------------------------
-
 local function readLayer(unit)
     local guid = UnitGUID(unit)
     if guid == nil then return nil, "no unit" end
@@ -315,9 +277,6 @@ local function readLayer(unit)
     return tonumber(zone), nil, tonumber(npc), tonumber(server), tonumber(instance)
 end
 
--- Outside cities the zone part of the GUID was seen flipping between several values within one second, so the
--- probe now keeps every distinct NPC with the values its GUID carried. That shows whether each NPC keeps its own
--- value, which would make the field a spawn or phase number rather than the layer.
 local function sampleLayer(unit)
     local zone, why, npc, server, instance = readLayer(unit)
     db.layer = db.layer or {}
@@ -344,7 +303,6 @@ local function runLayer()
     end
     local l = db.layer
     if not (l and l.npcs) then return end
-    -- The most recently seen NPCs are listed, each with every zone value its GUID has carried.
     local list = {}
     for _, seen in pairs(l.npcs) do list[#list + 1] = seen end
     table.sort(list, function(a, b) return a.last > b.last end)
@@ -355,10 +313,6 @@ local function runLayer()
         say("NPC " .. tostring(s.npc), "map " .. s.map, table.concat(values, " "))
     end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Addon messages during a boss fight
-------------------------------------------------------------------------------------------------------------
 
 local beacon
 
@@ -376,7 +330,6 @@ local function sendBeacon(channel)
     local msg = ("B|%d|%s|%s|%d"):format(db.comm.seq, channel, b, now())
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, msg, channel)
     local code = ok and enumName(Enum and Enum.SendAddonMessageResult, result) or "error"
-    -- Older clients return true or nothing on success, so both read as a send that left this client.
     if result == true or result == nil or result == 0 then code = ok and "Success" or code end
     local key = channel .. "/" .. b .. "/" .. code
     count(db.comm.sent, key)
@@ -395,8 +348,6 @@ local function runComm()
     end
     db.comm = { seq = 0, sent = {}, got = {}, started = now(), events = {} }
     local channel = IsInRaid() and "RAID" or (IsInGroup() and "PARTY" or nil)
-    -- Each tick sends once to the group and once to the guild, so a single fight shows whether either path is
-    -- held back while a boss is engaged.
     beacon = C_Timer.NewTicker(2, function()
         if channel then sendBeacon(channel) end
         if IsInGuild() then sendBeacon("GUILD") end
@@ -430,10 +381,6 @@ local function runReport()
     for _, k in ipairs(keys) do say("Got", k, c.got[k]) end
     for _, e in ipairs(c.events) do say(e.what, e.name or "", date("%H:%M:%S", e.at), "lockdown " .. tostring(e.lock)) end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Events and the slash command
-------------------------------------------------------------------------------------------------------------
 
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("CHAT_MSG_ADDON")

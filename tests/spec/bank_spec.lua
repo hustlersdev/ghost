@@ -1,6 +1,3 @@
--- These specs cover the Bank module reading the game's guild bank: its tabs as the server sends them, its gold and
--- its logs, and sharing the result with the guild.
-
 local helpers = require("helpers")
 
 local function vaultClient(world, tabs, logs)
@@ -75,7 +72,6 @@ describe("Bank", function()
         full:Fire("GUILDBANKFRAME_OPENED")
         world:Advance(10)
         assert.are.same({ [1234] = 20, [999] = 1 }, other.ns.Bank:Contents().items)
-        -- A member with no access to the second tab looks later: the first tab has changed.
         local part = helpers.client({ name = "Part", seed = 5, globals = {
             GetNumGuildBankTabs = function() return 2 end,
             GetCurrentGuildBankTab = function() return 1 end,

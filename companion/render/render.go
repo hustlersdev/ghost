@@ -1,6 +1,3 @@
-// Package render turns the addon's view of the guild into Discord messages. It counts a night the way the addon
-// does: the headline is everyone going or late against the size, roles compare going plus late with the team's
-// targets, and reasons never appear.
 package render
 
 import (
@@ -12,7 +9,6 @@ import (
 	"github.com/hustlersdev/ghost/companion/webhook"
 )
 
-// Colours: open, locked, finished.
 const (
 	colourOpen   = 0x3BA55C
 	colourLocked = 0x747F8D
@@ -20,8 +16,6 @@ const (
 	maxField     = 1000
 )
 
-// Event renders one upcoming night or event. Edits never ping in Discord, so the post names people without
-// mentioning them; reminders are what ping.
 func Event(b *export.Block, e export.Event) webhook.Message {
 	start := b.ToUnix(e.Start)
 	title := e.Title
@@ -73,8 +67,6 @@ func Event(b *export.Block, e export.Event) webhook.Message {
 	return webhook.Message{Embeds: []webhook.Embed{emb}}
 }
 
-// Reminder renders a short new message that pings the team role and the members still unanswered whose Discord
-// ids are known. It returns false when there is nobody to tell.
 func Reminder(b *export.Block, e export.Event, label string) (webhook.Message, bool) {
 	var users, mentions []string
 	for _, k := range e.Unanswered {
@@ -101,7 +93,6 @@ func Reminder(b *export.Block, e export.Event, label string) (webhook.Message, b
 	return webhook.Message{Content: clipN(text, 1900), Users: users, Roles: roles}, true
 }
 
-// Summary renders a finished night: attendance, bench and loot, with the loot lines in the game's wording.
 func Summary(b *export.Block, n export.Night, teamName string) webhook.Message {
 	start := b.ToUnix(n.Start)
 	emb := webhook.Embed{Title: strings.TrimSpace(teamName + " · raid summary"),
@@ -131,7 +122,6 @@ func Summary(b *export.Block, n export.Night, teamName string) webhook.Message {
 	return webhook.Message{Embeds: []webhook.Embed{emb}}
 }
 
-// Schedule renders the one pinned message listing what is coming in the next two weeks.
 func Schedule(b *export.Block) webhook.Message {
 	events := append([]export.Event(nil), b.Events...)
 	sort.Slice(events, func(i, j int) bool { return events[i].Start < events[j].Start })
@@ -191,7 +181,6 @@ func names(b *export.Block, keys []string) string {
 	return clip(strings.Join(out, ", "))
 }
 
-// escape keeps names from being read as Discord markdown or mentions.
 func escape(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "~", `\~`, "`", "\\`", `|`, `\|`, `>`, `\>`,
 		`@`, "@​", `<`, `\<`, `#`, `\#`, `[`, `\[`, `]`, `\]`)

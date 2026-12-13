@@ -1,6 +1,3 @@
--- The Officers page and recruiting: tables that sort, nothing about the unreleased Discord companion, raid nights
--- read from the teams' schedules, and old "damage" needs read as melee or ranged.
-
 local helpers = require("helpers")
 
 describe("Officers page", function()

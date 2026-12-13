@@ -1,20 +1,3 @@
--- The Scratchpad keeps notes that hold freehand strokes, typed labels and the eight raid markers, on a board
--- measured 0 to 1000 each way so it draws the same at any size. Every note starts private. Its owner shares it
--- with the guild, and an officer can push it to a team, which puts it in every team member's list.
---
--- A shared note goes out whole on the guild channel at bulk priority each time its owner lifts the pen, with each
--- stroke thinned first to the points that matter. A player logging in tells the guild which shared notes they
--- have, and each owner online sends back the ones missing or older. Officers deleting someone else's note goes
--- through the ledger, so it is recorded in the guild log and reaches everyone.
---
--- A team's plan for a raid boss is a note of its own kind that no one owns: one per team and boss, edited by the
--- team's leader and team officers and whoever the Permissions table's Edit strategy row allows, and read by all.
--- It holds the board and three texts (Strategy, Assignments, Notes), each of the four parts stamped with who saved
--- it and when, so the newest wins part by part and someone typing never undoes someone drawing. A part is taken
--- only when its saver may edit the team's plans. Every copy that holds a plan answers a guildmate logging in, so a
--- plan reaches them while its writers are offline. The Raids page edits the texts; the Scratchpad draws on the
--- board. Parker, 2026-12-12.
-
 local ADDON, ns = ...
 
 local Pad = ns:NewModule("Scratchpad")
@@ -26,7 +9,6 @@ Pad.THIN = 4
 Pad.PLAN_PARTS = { "board", "strat", "assign", "note" }
 Pad.PLAN_TEXT = 1000
 Pad.MAX_HAVE_PLANS = 120
--- A changed note goes out once the pen has rested this long, and a stamp further ahead of now than AHEAD is refused.
 Pad.IDLE = 4
 Pad.AHEAD = 300
 Pad.ANSWER_STEP = 0.5
@@ -40,12 +22,6 @@ end
 
 local function now() return ns.Ledger:Now() end
 
-------------------------------------------------------------------------------------------------------------
--- Pure helpers
-------------------------------------------------------------------------------------------------------------
-
--- Thin drops the points of a stroke that lie within a tolerance of the line between their neighbours
--- (Ramer-Douglas-Peucker). Points come flat, x1, y1, x2, y2, and so do the kept ones.
 function Pad._thin(flat, tol)
     local n = #flat / 2
     if n <= 2 then return flat end
@@ -94,7 +70,6 @@ local function clampInt(v, lo, hi)
     return v
 end
 
--- Clean takes a note from another player and keeps only well-formed parts within the limits, or returns nil.
 local function cleanPlan(n, out)
     if type(n.plan) ~= "string" or isSecret(n.plan) or not n.plan:find("|", 1, true) or not out.team then
         return nil
@@ -148,7 +123,6 @@ function Pad._clean(n)
     return out
 end
 
--- PlanId names a team's plan for a boss the same on every copy, so two leaders starting it at once make one note.
 local function hash(text, seed)
     local h = seed
     for i = 1, #text do h = (h * 31 + text:byte(i)) % 4294967296 end
@@ -159,8 +133,6 @@ function Pad._planId(teamId, boss)
     return string.format("p%08x%08x", hash(text, 5381), hash(text, 7919))
 end
 
--- Merge takes, part by part, whichever of two copies of a plan was saved later, when its saver may edit the plan.
--- mayEdit(team, key) answers that. It gives the merged note and whether anything of the newer copy was taken.
 function Pad._merge(old, new, mayEdit)
     if not old then
         old = { id = new.id, owner = new.owner, title = new.title, team = new.team, plan = new.plan, at = 0,
@@ -180,10 +152,6 @@ function Pad._merge(old, new, mayEdit)
     old.at = at
     return old, took
 end
-
-------------------------------------------------------------------------------------------------------------
--- Stores
-------------------------------------------------------------------------------------------------------------
 
 local function mine()
     ns.db.notes = ns.db.notes or {}
@@ -215,21 +183,16 @@ local function mayEditPlan(teamId, key)
     return ns.Ledger:MayEditStrategy(teamId, key)
 end
 
--- Notes are kept for the whole account, so the same note is edited from a main and its alts. SameOwner says whether
--- two characters are one player as far as the guild knows: the same character, or an alt and its main.
 local function sameOwner(a, b)
     if a == b then return true end
     local L = ns.Ledger
     return (L:MainOf(a) or a) == (L:MainOf(b) or b)
 end
 
--- MayPush says whether a note's owner may put it in the team's list: an officer, or someone who runs the team.
 local function mayPush(n)
     return n.team ~= nil and (ns.Ledger:IsOfficerKey(n.owner) or ns.Ledger:RunsTeam(n.team, n.owner))
 end
 
--- The notes this account deleted or stopped sharing, so a guildmate who was offline then is told when they next
--- list what they hold.
 local function gone()
     ns.db.notesGone = ns.db.notesGone or {}
     return ns.db.notesGone
@@ -245,14 +208,12 @@ local function markGone(id)
     if n > Pad.GONE_KEEP and oldest then list[oldest] = nil end
 end
 
--- MayEdit says whether the player may change a note: their own, or a plan of a team they may plan for.
 function Pad:MayEdit(note)
     if not note then return false end
     if note.plan then return mayEditPlan(note.team, ns:PlayerKey()) end
     return self:IsMine(note)
 end
 
--- Plan gives a team's plan for a boss ("Raid|Boss"), making an empty one when make is set and the player may edit.
 function Pad:Plan(teamId, boss, make)
     if not teamId then return nil end
     local id = Pad._planId(teamId, boss)
@@ -264,14 +225,12 @@ function Pad:Plan(teamId, boss, make)
     return note
 end
 
--- PlanText gives one of a plan's texts ("strat", "assign", "note") and who saved it when, or nil.
 function Pad:PlanText(note, field)
     local part = note and note.parts and note.parts[field]
     if not part then return nil end
     return part.t, part.by, part.at
 end
 
--- SetPlanText saves one of a plan's texts; an empty text clears it.
 function Pad:SetPlanText(note, field, text)
     if not note or not note.plan or not self:MayEdit(note) then return false end
     note.parts[field] = { t = text ~= "" and text or nil, at = now(), by = ns:PlayerKey() }
@@ -284,8 +243,6 @@ local function deleted(id)
     return st and st.notesDeleted and st.notesDeleted[id]
 end
 
--- Lists gives the notes in their groups: pushed to the player's teams, shared with the guild, the player's own,
--- and the shared ones the player hid.
 function Pad:Lists()
     local hidden = charStore("hiddenNotes")
     local out = { plans = {}, received = {}, shared = {}, mine = {}, hidden = {} }
@@ -293,10 +250,8 @@ function Pad:Lists()
     for id, n in pairs(theirs()) do
         if not deleted(id) and not mine()[id] then
             local mayTeam = n.team and ns.Ledger:TeamRole(n.team) ~= nil
-            -- A note lists under a team only when its owner may push to that team.
             if mayTeam and not n.plan and not mayPush(n) then mayTeam = false end
             if n.plan then
-                -- A team's plans list for its members and whoever may edit them; the rest find them on Raids.
                 if mayTeam or mayEditPlan(n.team, ns:PlayerKey()) then out.plans[#out.plans + 1] = n end
             elseif hidden[id] then
                 out.hidden[#out.hidden + 1] = n
@@ -311,11 +266,6 @@ function Pad:Lists()
     return out
 end
 
-------------------------------------------------------------------------------------------------------------
--- Changes
-------------------------------------------------------------------------------------------------------------
-
--- A note the player owns goes out under the character playing now, and only to the guild it was shared in.
 local lastSent = {}
 local function send(note, onSent)
     if not (IsInGuild and IsInGuild()) then return false end
@@ -329,10 +279,6 @@ local function send(note, onSent)
     return true
 end
 
--- Save stamps the note and, when it is shared or pushed, sends it to the guild once the pen has rested for IDLE
--- seconds, so a drawing goes out when it pauses instead of every two seconds. One copy of a note is on its way at
--- a time: a change made meanwhile goes out after it. Quiet saves wait for a later one, as the eraser does while
--- dragging.
 local pending, flying, again = {}, {}, {}
 local function sendWhenIdle(id)
     pending[id] = (pending[id] or 0) + 1
@@ -358,7 +304,6 @@ end
 
 function Pad:Save(note, quiet, textOnly)
     note.at = now()
-    -- A change to a plan that is not one of its texts is a change to its board.
     if note.plan and not textOnly then note.parts.board = { at = note.at, by = ns:PlayerKey() } end
     if quiet then return end
     if note.plan or (mine()[note.id] and (note.share or note.team)) then sendWhenIdle(note.id) end
@@ -373,7 +318,6 @@ function Pad:New(title)
     return note
 end
 
--- Copy makes a private copy of any note the player can see.
 function Pad:Copy(note)
     local copy = Pad._clean(note)
     copy.id, copy.owner, copy.share, copy.team = ns.Ledger:NewId("n"), ns:PlayerKey(), nil, nil
@@ -397,7 +341,6 @@ function Pad:Share(note, on)
     return true
 end
 
--- Push puts a note in a team's list, for officers and the team's leaders. Nil takes it off again.
 function Pad:Push(note, teamId)
     if not mine()[note.id] then return false end
     note.team = teamId
@@ -414,7 +357,6 @@ function Pad:AddStroke(note, color, flat)
     local p = Pad._thin(flat, Pad.THIN)
     for i = 1, #p do p[i] = clampInt(p[i], 0, 1000) end
     if #p < 2 then return false end
-    -- The board is full at the number of points a guildmate's copy keeps, so nothing drawn here is lost there.
     local points = #p / 2
     for _, stroke in ipairs(note.strokes) do points = points + #stroke.p / 2 end
     if points > Pad.MAX_POINTS then return false end
@@ -435,7 +377,6 @@ function Pad:AddLabel(note, x, y, text, size, color)
     return true
 end
 
--- Mark places a raid marker, which a note holds once, so placing it again moves it. Nil x takes it off.
 function Pad:Mark(note, i, x, y)
     note.marks[i] = x and { x = clampInt(x, 0, 1000), y = clampInt(y, 0, 1000) } or nil
     self:Save(note)
@@ -452,8 +393,6 @@ function Pad:Undo(note)
     if last then self:Save(note) end
 end
 
--- Erase takes away every stroke and label within a radius of a point. While dragging it saves quietly, and the
--- drag's end saves once.
 function Pad:Erase(note, x, y, r, quiet)
     local changed = false
     for i = #note.strokes, 1, -1 do
@@ -485,8 +424,6 @@ function Pad:EraseAll(note)
     self:Save(note)
 end
 
--- Delete removes the player's own note, and an officer's delete of someone else's shared note goes through the
--- ledger so the guild log records it.
 function Pad:Delete(note)
     if note.plan then return false end
     if mine()[note.id] then
@@ -511,12 +448,6 @@ function Pad:Hide(note, hide)
     ns:Fire("SCRATCH_CHANGED", note.id)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Messages
-------------------------------------------------------------------------------------------------------------
-
--- Each plan's newest copy heard and when, so a copy answering a guildmate's login stays quiet when another copy
--- sent the same or newer after the guildmate asked.
 local heard, heardWhen = {}, {}
 local clock = 0
 local function tick()
@@ -524,12 +455,10 @@ local function tick()
     return clock
 end
 
--- A plan can arrive before the ledger that names its team, as at a first login; it waits for the ledger then.
 local waiting = {}
 
 local function onPlan(n)
     if n.id ~= Pad._planId(n.team, n.plan) then return end
-    -- A part stamped ahead of now would win over every real save after it.
     local limit = now() + Pad.AHEAD
     for name, part in pairs(n.parts) do
         if part.at > limit then n.parts[name] = nil end
@@ -556,7 +485,6 @@ local function onNote(d, sender)
     local old = theirs()[n.id]
     if old and (old.at > n.at or not sameOwner(old.owner, n.owner)) then return end
     theirs()[n.id] = n
-    -- Guildmates' notes are kept up to a number; past it the one changed longest ago makes room.
     if not old then
         local count, oldest = 0, nil
         for _, other in pairs(theirs()) do
@@ -570,7 +498,6 @@ local function onNote(d, sender)
             charStore("pins")[oldest.id] = nil
         end
     end
-    -- A note newly pushed to one of the player's teams says so in chat, unless the player turned that off.
     local alerts = ns.char and ns.char.pushAlert == true
     if alerts and n.team and (not old or old.team ~= n.team) and ns.Ledger:TeamRole(n.team) and mayPush(n) then
         local team = ns.Ledger:State().teams[n.team]
@@ -590,9 +517,6 @@ local function onDelete(d, sender)
     end
 end
 
--- A player logging in lists the shared notes they have. Each owner sends back the ones missing or older, and
--- tells them of the ones deleted or no longer shared. Answers go on the guild channel one at a time, so a note
--- several guildmates asked for at once is sent once.
 local function sendInTurn(ids, skip)
     local i = 0
     local function step()
@@ -624,8 +548,6 @@ local function onHave(d, sender)
             ns.Comm:Send("NOTE_DEL", { id = id }, "GUILD", nil, "BULK")
         end
     end
-    -- Plans have no owner, so every copy may answer: after a short random wait, one plan at a time, and only with
-    -- what no other copy sent meanwhile. A list cut short says so, and then only plans it named as older are sent.
     local plans = {}
     for id, at in tostring(d.p or ""):gmatch("([^:,]+):(%d+)") do plans[id] = tonumber(at) end
     local full = d.full == true

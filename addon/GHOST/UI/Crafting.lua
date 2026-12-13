@@ -1,9 +1,3 @@
--- The Crafting page finds who in the guild can make something. The recipe table lists everything the guild's
--- crafters with GHOST reported, with the profession and the crafters, online ones first, and a row of buttons
--- narrows it to one profession. Clicking a row opens the recipe's details: the item, its materials and its crafters,
--- each online one with a whisper. Beside the table, the Craft requests column holds the guild's requests as cards,
--- with the top crafters under them.
-
 local ADDON, ns = ...
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local GetItemInfo = ns.GetItemInfo
@@ -21,7 +15,6 @@ local STATUS = { open = "Open", claimed = "Claimed", crafted = "Crafted", receiv
 local STATUS_COLOR = { open = { 1, 0.82, 0 }, claimed = { 0.4, 0.75, 1 }, crafted = { 0.25, 0.85, 0.25 },
     received = { 0.6, 0.6, 0.6 }, cancelled = { 0.6, 0.6, 0.6 } }
 
--- Recipe columns keep fixed widths, so narrowing the list never shifts them.
 local COLUMNS = {
     { key = "item", label = "Item", left = 6, width = 226, pad = 20 },
     { key = "ilvl", label = "iLvl", left = 236, width = 48 },
@@ -39,7 +32,6 @@ local refresh
 local function Ledger() return ns.Ledger end
 local function me() return ns:PlayerKey() end
 
--- ThingInfo gives the name, colour and icon of what a recipe makes: an item, or an enchant's spell.
 local function thingInfo(id)
     if id > 0 then
         local name, link, quality, _, _, _, _, _, _, icon = GetItemInfo(id)
@@ -58,14 +50,12 @@ local function thingInfo(id)
     return name or ("Spell " .. -id), 1, 1, 1, icon or QUESTION, nil
 end
 
--- An enchant is named after what it goes on ("Enchant Bracer - Minor Health"), which gives its slot.
 local ENCHANT_SLOT = {
     bracer = { "INVTYPE_WRIST", "Wrist" }, bracers = { "INVTYPE_WRIST", "Wrist" },
     boots = { "INVTYPE_FEET", "Feet" }, gloves = { "INVTYPE_HAND", "Hands" }, cloak = { "INVTYPE_CLOAK", "Back" },
     chest = { "INVTYPE_CHEST", "Chest" }, ring = { "INVTYPE_FINGER", "Finger" }, shield = { nil, "Shield" },
     weapon = { nil, "Weapon" }, ["2h weapon"] = { "INVTYPE_2HWEAPON", "Two-Hand" },
 }
--- What a thing that is not worn is, by the game's item class. Trade goods also hold engineering's bombs and devices.
 local CLASS_TYPE = { [0] = "Consumable", [1] = "Bag", [5] = "Reagent", [6] = "Ammo", [7] = "Material", [9] = "Recipe" }
 local GOODS_TYPE = { [2] = "Explosive", [3] = "Device" }
 
@@ -74,9 +64,6 @@ local function slotName(global)
     return type(text) == "string" and text ~= "" and text or nil
 end
 
--- SlotOf says where a crafted thing goes: the slot gear is worn in or an enchant is put on, or else what it is, such
--- as Consumable or Material. The second value is its armour or weapon type, for the search. Both are empty while the
--- game has not loaded the item. The third is true for gear, which is what has an item level worth showing.
 local function slotOf(id)
     local on = (thingInfo(id)):lower():match("^enchant%s+([%w%s]-)%s*[%-:]")
     if on then
@@ -87,20 +74,17 @@ local function slotOf(id)
     local kind, sub, loc, class, subclass, _
     if ns.GetItemInfoInstant then _, kind, sub, loc, _, class, subclass = ns.GetItemInfoInstant(id) end
     if not kind then _, _, _, _, _, kind, sub, _, loc, _, _, class, subclass = GetItemInfo(id) end
-    -- "Held In Off-hand" is wider than the column, and off hand says the same.
     if loc == "INVTYPE_HOLDABLE" then loc = "INVTYPE_WEAPONOFFHAND" end
     local slot = loc and loc ~= "" and not loc:find("NON_EQUIP", 1, true) and slotName(loc)
     if slot then return slot, sub or "", loc ~= "INVTYPE_BAG" end
     return class == 7 and GOODS_TYPE[subclass] or CLASS_TYPE[class] or kind or "", sub or ""
 end
 
--- LevelOf is the item level of crafted gear, or nothing for an enchant, a consumable or a material.
 local function levelOf(id)
     local _, _, gear = slotOf(id)
     return gear and select(4, GetItemInfo(id)) or nil
 end
 
--- Matches says whether every word of the search is somewhere in the text.
 local function matches(hay, text)
     for word in text:gmatch("%S+") do
         if not hay:find(word, 1, true) then return false end
@@ -118,8 +102,6 @@ local function online(key)
     return m and m.online
 end
 
--- CrafterName is a crafter's name in their class colour, mixed with grey while they are offline. Mixing keeps the
--- dark class colours readable where dimming would not.
 local function crafterName(key)
     local r, g, b = UI.ClassColor(key)
     if not online(key) then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
@@ -142,15 +124,10 @@ local function dateText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
-------------------------------------------------------------------------------------------------------------
--- What a recipe makes and takes
-------------------------------------------------------------------------------------------------------------
-
 local NO_MATS = "Not shared yet, a crafter's materials arrive once they open the profession"
 local MAT_ROW = 20
 local showThing
 
--- ThingTip gives a frame the item tooltip the recipe rows show, for the thing in its entry.
 local function thingTip(frame)
     frame:SetScript("OnEnter", function(self) showThing(self) end)
     frame:SetScript("OnLeave", GameTooltip_Hide)
@@ -162,7 +139,6 @@ local function madeText(id)
     return "makes " .. (mats.n or 1) .. (mats.x and (" to " .. mats.x) or "")
 end
 
--- TipMaterials adds a recipe's materials under the item's own tooltip lines.
 local function tipMaterials(id)
     local mats = ns.Crafting:Mats(id)
     if not mats then return end
@@ -174,8 +150,6 @@ local function tipMaterials(id)
     end
 end
 
--- ThingHead is the block at the top of a recipe's details: the icon, the name in its quality's colour, and the slot
--- or type, the profession and how many one craft makes. Hovering it shows the item.
 local function thingHead(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetHeight(36)
@@ -203,7 +177,6 @@ local function thingHead(parent)
     return f
 end
 
--- MaterialList is the list of what a recipe takes, each an icon, a name and a count, as tall as its rows.
 local function materialList(parent)
     local f = CreateFrame("Frame", nil, parent)
     f.rows = {}
@@ -255,13 +228,8 @@ local function materialList(parent)
     return f
 end
 
-------------------------------------------------------------------------------------------------------------
--- The request form
-------------------------------------------------------------------------------------------------------------
-
 local requestDialog
 
--- The picker lists the guild's recipes by name under a search box, for a request that did not start from a recipe.
 local function pickDialog()
     local WIDTH, LINE = 400, 20
     local dlg = UI:Dialog("New craft request", WIDTH, 420)
@@ -335,13 +303,10 @@ local function pickDialog()
     end
     box:HookScript("OnTextChanged", fill)
     fill()
-    -- As tall as the guild's recipes need, up to fourteen lines, so a short list leaves no empty well.
     UI:FitDialogHeight(dlg, 32 + math.max(1, math.min(#all, 14)) * LINE + 4)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- RequestDialog opens the request with its recipe filled in: what it makes, who can make it and what it takes. Only
--- who brings the materials and a note are left to say. Without a recipe the picker comes first.
 requestDialog = function(id)
     local _, byId = ns.Crafting:Index()
     local entry = id and byId[id]
@@ -377,8 +342,6 @@ requestDialog = function(id)
     end, function(v) mats = v end)
     matsPick:SetValue(mats)
     form:AddRow("Provided by", matsPick, "Who brings the materials")
-    -- The request is whispered to the crafter picked here, or to every online crafter who knows it. A crafter who is
-    -- offline hears about it from their own copy at their next login.
     local ask = ""
     local askPick = UI:Dropdown(nil, 220, function()
         local out = { { "", "Any crafter" } }
@@ -395,7 +358,6 @@ requestDialog = function(id)
     UI.Hint(note, "A tip or how many")
     form:AddRow("Note", note)
 
-    -- Names and icons the game had not loaded yet arrive a moment later, and the dialog fills them in then.
     dlg.craftBody = body
     dlg.fillCraft = function()
         thing:Fill(entry)
@@ -421,7 +383,6 @@ requestDialog = function(id)
 end
 UI._craftRequest = function(id) return requestDialog(id) end
 
--- A shift-clicked link goes into whichever GHOST box has the focus, as the game's own search boxes take it.
 if hooksecurefunc and ChatEdit_InsertLink then
     hooksecurefunc("ChatEdit_InsertLink", function(link)
         local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
@@ -431,10 +392,6 @@ if hooksecurefunc and ChatEdit_InsertLink then
         if name then focus:SetText(name) end
     end)
 end
-
-------------------------------------------------------------------------------------------------------------
--- Recipe rows
-------------------------------------------------------------------------------------------------------------
 
 local function row(i)
     if rows[i] then return rows[i] end
@@ -476,7 +433,6 @@ local function row(i)
     r.selected:SetAllPoints()
     UI.Shade(r.selected, "selected")
     UI.RowFill(r.selected)
-    -- Each recipe has its own Request button, as the design has it; a click on the row opens its details.
     r.request = UI:FlatButton(r, "Request", 70, function(self)
         local entry = self:GetParent().entry
         if entry then requestDialog(entry.id) end
@@ -494,10 +450,6 @@ local function row(i)
     rows[i] = r
     return r
 end
-
-------------------------------------------------------------------------------------------------------------
--- Request cards
-------------------------------------------------------------------------------------------------------------
 
 local CARD_LINES = { "Status", "Asked by", "Crafter", "Materials", "Note" }
 
@@ -564,14 +516,12 @@ local function step(c, op)
     if not Ledger():Add("craft.step", { id = c.id, op = op }) then ns:Print("Not allowed") end
 end
 
--- Actions gives the buttons a card shows the player, right to left.
 local function actions(c)
     local out = {}
     local mine, claimed = c.by == me(), c.crafter == me()
     if c.status == "open" and not mine and ns.Crafting:CanCraft(me(), c.item) then
         out[#out + 1] = { "Claim", "claim" }
     end
-    -- A request that names the player can be turned down, which opens it to every crafter.
     if c.status == "open" and c.to == me() then out[#out + 1] = { "Decline", "decline" } end
     if c.status == "claimed" and claimed then
         out[#out + 1] = { "Crafted", "done" }
@@ -642,7 +592,6 @@ local function fillRequests(byId)
     end
     for i = #shown + 1, #cards do cards[i]:Hide() end
     reqScroll.none:SetShown(#shown == 0)
-    -- The list takes what its cards need, up to the column's height less the bars above and Top crafters below.
     local room = (reqScroll.side:GetHeight() or 0) - 70 - 130
     reqScroll:SetHeight(math.max(24, math.min(y, math.max(24, room))))
     reqScroll:Fit(y)
@@ -659,11 +608,6 @@ local function fillRequests(byId)
     UI.Tint(topText, #lines > 0 and "body" or "dim")
 end
 
-------------------------------------------------------------------------------------------------------------
--- Building and refreshing
-------------------------------------------------------------------------------------------------------------
-
--- The profession row is flat buttons in a dark well, All first, rebuilt only when the set of professions changes.
 local profKey
 local function fillProfessions(index)
     local profs, seen = {}, {}
@@ -692,8 +636,6 @@ local function fillProfessions(index)
     profBar.seg:SetSelected(profFilter or "")
 end
 
--- Each column sorts by what it shows, and crafters by the name listed first. A row with nothing in the column
--- comes last, whichever way it sorts.
 local SORT_VALUE = {
     item = function(entry) return entry.name:lower() end,
     slot = function(entry)
@@ -709,8 +651,6 @@ local SORT_VALUE = {
 }
 local sorts, headers = {}, {}
 
--- Sorts stack as they do on the Roster: a click sorts up, a second down and a third takes the column out, and the
--- column clicked last leads. The item's name settles what is left.
 local function cycleSort(key)
     for i, s in ipairs(sorts) do
         if s.key == key then
@@ -753,7 +693,6 @@ local function updateHeaders()
             if s.key == h.key then place, dir = i, s.dir end
         end
         h.arrow:SetShown(place ~= nil)
-        -- The texture's arrow points down, so an ascending sort flips it to point up.
         if dir == 1 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
         h.order:SetShown(place ~= nil and #sorts > 1)
         h.order:SetText(place or "")
@@ -860,7 +799,6 @@ refresh = function()
     ns.Crafting:AskMats(index)
 end
 
--- The drawer holds one recipe's details: what it makes, what it takes and who can make it.
 local CRAFTER_LINES = 12
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, REQUESTS_WIDTH)
@@ -948,7 +886,6 @@ local function build(container)
     end)
     tip:SetScript("OnLeave", GameTooltip_Hide)
 
-    -- The Craft requests column on the right.
     local side = CreateFrame("Frame", nil, page)
     side:SetPoint("TOPRIGHT", -4, -4)
     side:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -987,13 +924,11 @@ local function build(container)
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
     UI.Tint(reqScroll.none, "dim")
     reqBar:SetPoint("TOPLEFT", 15, 0)
-    -- Top crafters sits straight under the requests, which grow to their cards and scroll past the room left.
     topBar:SetPoint("TOPLEFT", reqScroll, "BOTTOMLEFT", -4, -8)
     reqScroll.side = side
     UI:FoldColumn(side, { key = "crafting.requests", label = "Requests", width = REQUESTS_WIDTH, side = "right",
         hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
 
-    -- The recipe table fills the rest.
     local head = CreateFrame("Frame", nil, page)
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", 4, -4)
@@ -1015,7 +950,6 @@ local function build(container)
 
     buildDrawer()
     showThing = row(1):GetScript("OnEnter")
-    -- Items the game had not loaded yet arrive a moment later, and the names fill in then.
     local waiting = false
     ns:On("GET_ITEM_INFO_RECEIVED", function()
         if waiting then return end

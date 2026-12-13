@@ -1,11 +1,3 @@
--- The Settings page lists its categories down a narrow column on the left and shows the picked category's options
--- as small panels side by side, in the manner of the game's own Interface options. Each option has a short name
--- with its control lined up on the right and a tooltip that says what it does.
---
--- Categories and their panels are declared here in the order they show. A feature adds its own options to a panel
--- with UI:AddSetting, so options arrive with the features they belong to. Options for features not yet released
--- are left out until they ship, rather than shown greyed.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -44,13 +36,6 @@ end
 
 local function inGuild() return IsInGuild and IsInGuild() end
 
-------------------------------------------------------------------------------------------------------------
--- Categories, panels and options
-------------------------------------------------------------------------------------------------------------
-
--- Each category is { key, label, show = function or nil, panels = { { title, rows = {} } } }. A row is
--- { kind, label, tip, ... }: "check" with get and set, "choice" with choices, get and set, "button" with text and
--- run, "text" with value (a string or a function), or "frame" with make, a function that builds the control.
 local CATEGORIES = {
     { key = "profile",     label = "Profile",      show = inGuild, panels = {} },
     { key = "general",     label = "General",      panels = {} },
@@ -80,16 +65,11 @@ local function panelOf(catKey, title)
     return p
 end
 
--- AddSetting puts an option in a category's panel, making the panel the first time it is named.
 function UI:AddSetting(catKey, panelTitle, row)
     local p = panelOf(catKey, panelTitle)
     p.rows[#p.rows + 1] = row
     built[catKey] = nil
 end
-
-------------------------------------------------------------------------------------------------------------
--- The options
-------------------------------------------------------------------------------------------------------------
 
 local function pageChoices()
     local out = {}
@@ -99,7 +79,6 @@ local function pageChoices()
     return out
 end
 
--- General
 UI:AddSetting("general", "Window", { kind = "choice", label = "Start page", tip = "Shown on opening",
     choices = pageChoices, get = function() return char().startPage or "overview" end,
     set = function(v) char().startPage = v end })
@@ -132,7 +111,6 @@ UI:AddSetting("general", "Reminders", { kind = "choice", label = "Before raids",
     tip = "Chat and screen reminder before a night marked Going or Late",
     choices = function() return { { 0, "Off" }, { 15, "15 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } end,
     get = function() return char().remind or 0 end, set = function(v) char().remind = v end })
--- A check saved on the character, on unless the player turned it off, or off unless turned on.
 local function charCheck(cat, panel, label, field, tip, onByDefault)
     UI:AddSetting(cat, panel, { kind = "check", label = label, tip = tip,
         get = function()
@@ -155,13 +133,10 @@ charCheck("general", "Crafting", "Missed requests", "craftNotice", "Requests pos
 charCheck("general", "Crafting", "Recipe reminder", "recipeHintOn",
     "Chat line once when a profession's recipes are unshared", true)
 
--- Appearance, in the design's panels. With EllesmereUI synced, the choices it sets are locked and show its values,
--- and the player's own stay saved underneath.
 local function applyLook()
     if UI.ApplyLook then UI:ApplyLook() end
     ns:Fire("LOOK_CHANGED")
 end
--- A dragged slider steps many times a second; the window repaints once the drag settles.
 local lookQueued
 local function applyLookSoon()
     if lookQueued then return end
@@ -280,7 +255,6 @@ local function pixels()
     for px = 10, 18 do out[#out + 1] = { px, px .. " px" .. (px == 12 and ", default" or "") } end
     return out
 end
--- An older percentage setting gives way to the two pixel sizes.
 local function sizeChoice(label, field, tip)
     UI:AddSetting("appearance", "Font", { kind = "choice", label = label, tip = tip,
         choices = pixels,
@@ -300,7 +274,6 @@ local function sizeChoice(label, field, tip)
 end
 sizeChoice("Header size", "headPx", "Gold headings and titles, larger ones keep their place")
 sizeChoice("Text size", "bodyPx", "Everything else, smaller text keeps its place")
--- Each colour's name is drawn in that colour.
 local FONT_COLOURS = { { "theme", "Theme" } }
 for _, c in ipairs({ { "ffd100", "Gold" }, { "ffffff", "White" }, { "e6d5ac", "Parchment" }, { "8fd3ff", "Ice" },
     { "9be37a", "Green" }, { "ff9f40", "Orange" }, { "e88cff", "Violet" } }) do
@@ -328,10 +301,6 @@ UI:AddSetting("appearance", "Defaults", { kind = "button", label = "Appearance",
         redraw()
     end })
 
--- Key bindings
--- The game's own Key Bindings window sets GHOST's keys, under its GHOST heading. The window differs between
--- clients, so each way in is tried in turn.
--- They are read through _G because a client may have none of them.
 local function openGameBindings()
     local G = _G
     if G.KeyBindingFrame_LoadUI then G.KeyBindingFrame_LoadUI() end
@@ -358,7 +327,6 @@ for _, b in ipairs({ { "GHOST_SCRATCHPAD", "Open Scratchpad" }, { "GHOST_PINNED"
         end })
 end
 
--- Profile: the account's characters and the stretches marked away.
 UI:AddSetting("profile", "Characters", { kind = "frame", label = nil, make = function(parent)
     local holder = CreateFrame("Frame", nil, parent)
     local keys = {}
@@ -417,8 +385,6 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
     holder:SetHeight(math.max(1, #rows) * 22 + 4)
     return holder
 end })
--- The Discord name is kept for the account and travels with the player's report, so the guild's bot can match it
--- once it runs. Enter or leaving the box saves it.
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
     tip = "Shown to guildmates on the Roster, every character", make = function()
         local box = UI:EditBox(nil, nil, 150)
@@ -438,13 +404,10 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord name",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
--- The Discord user id (Developer Mode, then Copy User ID) lets the companion mention the player in a post. The
--- companion is not released yet, so the box stays hidden until it ships.
 local COMPANION_RELEASED = false
 UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id",
     show = function() return COMPANION_RELEASED end,
     tip = "For mentions in posts, Discord Developer Mode, Copy User ID", make = function()
-        -- The box carries an info icon with the steps to find the id. Parker, 2026-12-10.
         local holder = CreateFrame("Frame")
         holder:SetSize(176, 22)
         local box = UI:EditBox(holder, nil, 150)
@@ -479,13 +442,11 @@ UI:AddSetting("profile", "Discord", { kind = "control", label = "Discord user id
         return holder
     end })
 
--- Location sharing. Gear, professions and alts are always shared, so they take no options.
 UI:AddSetting("profile", "Map", { kind = "check", label = "Share location",
     tip = "Dot on guildmates' world maps, not in instances or combat",
     get = function() return ns.Location and ns.Location.Sharing() end,
     set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
 
--- Guild: officer ranks are the Guild Master's to set, and every member's copy follows the ledger.
 local function rankNames()
     local names = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
@@ -508,7 +469,6 @@ UI:AddSetting("guild", "Officer ranks", { kind = "choice", label = "Officers dow
     set = function(v)
         if not ns.Ledger:Add("guild.set", { officerRank = v }) then ns:Print("Guild Master only") end
     end, enabled = isGuildMaster })
--- The guild's time zone: the Calendar, events and raid hours read in it. Times are still kept in server time.
 UI:AddSetting("guild", "Time", { kind = "choice", label = "Guild time zone", tip = "Calendar, events, raid hours",
     choices = function()
         local out = {}
@@ -519,7 +479,6 @@ UI:AddSetting("guild", "Time", { kind = "choice", label = "Guild time zone", tip
     set = function(v)
         if not ns.Ledger:Add("guild.set", { tz = v }) then ns:Print("Guild Master only") end
     end, enabled = isGuildMaster })
--- Officer roles: the Guild Master names each role and picks the officer who holds it, and everyone else reads them.
 local function officerChoices()
     local out = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
@@ -589,7 +548,6 @@ end, make = function(parent)
         note:SetPoint("TOPLEFT", 10, -y - 3)
         y = y + 22
     end
-    -- What roles are for, under the list, wrapped to the panel's width.
     local about = UI:Text(holder, "GameFontDisableSmall",
         "Give officers jobs like Raid lead or Banker, then pick what each job can do in Permissions.")
     about:SetPoint("TOPLEFT", 10, -y)
@@ -611,7 +569,6 @@ UI:AddSetting("guild", "Members", { kind = "choice", label = "Trial length", tip
     set = function(v)
         if not ns.Ledger:Add("guild.set", { trialDays = v }) then ns:Print("Guild Master only") end
     end })
--- A guild-wide choice the Guild Master sets, read back from the ledger with its default.
 local function guildChoice(panel, label, tip, field, choices, default)
     UI:AddSetting("guild", panel, { kind = "choice", label = label, tip = tip,
         choices = function() return choices end,
@@ -628,8 +585,6 @@ guildChoice("Events", "Master loot reminder", "Raid leader, chat until set", "ml
     { { 0, "Off" }, { 1, "Every minute" }, { 2, "Every 2 minutes" }, { 5, "Every 5 minutes" } }, 2)
 guildChoice("Team logs", "Default visibility", "Teams that never chose, leader can change", "teamLogs",
     { { "leaders", "Leadership" }, { "team", "Whole team" } }, "leaders")
--- DKP amounts, for a guild or team on the DKP rule: every member in the raid earns the kill amount for each boss,
--- and the attendance amounts on top. Other rules show no points.
 local function dkpChoice(label, tip, field, choices)
     UI:AddSetting("guild", "DKP", { kind = "choice", label = label, tip = tip,
         choices = function() return choices end,
@@ -664,7 +619,6 @@ UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on
     set = function(v)
         if not ns.Ledger:Add("guild.set", { combatLog = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })
--- The guild's Discord invite, shown on every member's Overview with a box to copy it. Officers set it.
 UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
     tip = "Shown on the Overview to copy, discord.gg link", make = function()
         local box = UI:EditBox(nil, nil, 200)
@@ -695,9 +649,6 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
--- Page access and Actions are tables with a row for each page or action and a column for each officer role and
--- kind of member. Only the Guild Master ticks them; everyone else reads them. Overview, Settings and Officers are
--- not in Page access, and the fixed rows of Actions show who GHOST itself allows.
 local PAGE_COLUMN_NAMES = { lead = "Team leader", raider = "Raider", member = "Member", trial = "Trial" }
 
 local function accessColumns()
@@ -710,7 +661,6 @@ local function accessColumns()
     return cols
 end
 
--- rows: { key, label, fixed = tip } ; get(key, col) and set(key, col, on) read and write one tick.
 local function accessTable(parent, rows, get, set, footText)
     local holder = CreateFrame("Frame", nil, parent)
     local gm = isGuildMaster()
@@ -792,7 +742,6 @@ UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent
     return accessTable(parent, rows,
         function(act, col)
             local f = FIXED[act]
-            -- Officer roles always may; of the member columns only team leaders, and only for events.
             if f then return not PAGE_COLUMN_NAMES[col] or f[col] == true end
             return Ledger:ActAllowed(act, col)
         end,
@@ -801,8 +750,6 @@ UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent
         "their own team whatever the table says")
 end })
 
--- About is the same for every player, in a guild or not. The game cannot open a browser, so links sit in boxes
--- the player can select and copy.
 local function copyBox(text)
     return function(parent)
         local box = UI:EditBox(parent, nil, 170)
@@ -834,7 +781,6 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostil
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hostiles", value = "Founded 2026" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", value = "Founded 2019" })
 
--- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
     { v = "0.13.0", added = { "Loot roll countdown, with the last 5 seconds in raid warning",
         "Clear top roll awarded when the countdown ends", "Minimize button on the roll window",
@@ -898,8 +844,6 @@ local CHANGES = {
     { v = "0.1.0-alpha.5", added = { "Roles and night composition", "Start event, Invite Going", "Attendance",
         "Teams page restyle" }, fixed = { "Roster columns", "Footer alignment" } },
 }
--- Each release is one full-width panel, newest at the top: a fixed column for what kind of change it was, then the
--- change itself, read from the left.
 local CHANGE_KINDS = { { "added", "Added", "Good" }, { "fixed", "Fixed", "Mid" }, { "removed", "Removed", "Bad" } }
 local CHANGE_ROW, CHANGE_TAG = 20, 80
 for _, c in ipairs(CHANGES) do
@@ -933,11 +877,6 @@ for _, c in ipairs(CHANGES) do
     end })
 end
 
-------------------------------------------------------------------------------------------------------------
--- Drawing a category
-------------------------------------------------------------------------------------------------------------
-
--- A slider shows its value beside it and saves on each step.
 local function slider(row)
     local holder = CreateFrame("Frame")
     holder:SetSize(150, 20)
@@ -972,7 +911,6 @@ local function slider(row)
     return holder
 end
 
--- Swatches are a row of colour squares with a gold edge on the one picked.
 local function swatches(row)
     local holder = CreateFrame("Frame")
     holder:SetSize(#row.colours * 20, 18)
@@ -1013,7 +951,6 @@ local function control(row, panel)
         local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         cb:SetChecked(row.get())
-        -- The box shows what holds after the click, so a change that was refused does not stay ticked.
         cb:SetScript("OnClick", function(self)
             row.set(self:GetChecked() and true or false)
             self:SetChecked(row.get() and true or false)
@@ -1044,8 +981,6 @@ local function control(row, panel)
     return UI:Text(panel, "GameFontHighlight", value or "")
 end
 
--- A category's shape is which rows show, which are enabled, and what its frame rows draw from (their sig). While
--- the shape holds, a change in the ledger only sets the controls' values again, so nothing on the page redraws.
 local function shapeOf(cat)
     local parts = {}
     for _, p in ipairs(cat.panels) do
@@ -1105,8 +1040,6 @@ local function buildCategory(cat)
     return holder
 end
 
--- SettingsPanel builds one panel's options in another frame, such as a setup step, from the same rows the Settings
--- page shows. only, a list of row labels, keeps just those rows. It gives nil for a panel nothing has named.
 function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
     local keep
     if only then
@@ -1132,13 +1065,10 @@ function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
     return nil
 end
 
--- Panels flow into as many columns as fit at their narrowest, then widen to fill the page, each panel going under
--- the shortest column so far.
 local function layout(holder)
     local width = scroll:GetWidth() or 0
     if width <= 0 then width = 2 * PANEL_WIDTH + GAP end
     local columns = math.max(1, math.floor((width - 4 + GAP) / (PANEL_WIDTH + GAP)))
-    -- A category of tables, such as Permissions, takes the whole width in one column.
     if holder.wide then columns = 1 end
     local panelWidth = math.floor((width - 4 - (columns - 1) * GAP) / columns)
     local heights = {}
@@ -1180,9 +1110,7 @@ function UI:ShowSettings(key)
     for k, holder in pairs(built) do
         if k ~= cat.key then holder:Hide() end
     end
-    -- Categories whose options read live data are built afresh each time they open.
     local fresh = cat.key == "profile" or cat.key == "guild" or cat.key == "bindings" or cat.key == "permissions"
-    -- A rebuild leaves the old frames behind, so one only happens when something they show has changed.
     if fresh and built[cat.key] and (stale[cat.key] ~= false or built[cat.key].shape ~= shapeOf(cat)) then
         built[cat.key]:Hide()
         built[cat.key] = nil
@@ -1216,8 +1144,6 @@ function UI:ShowSettings(key)
         b:Show()
     end
     for i = #cats + 1, #categoryButtons do categoryButtons[i]:Hide() end
-    -- The strip says whose settings these are: this character's, the whole guild's, or nobody's for About and
-    -- the Changelog.
     if page.who then
         if WHO_GUILD[selected] then
             page.who:SetText("Guild-wide")
@@ -1231,7 +1157,6 @@ end
 
 function UI.BuildSettings(container, toolbar)
     page = container
-    -- The toolbar strip names the page and whose settings these are, with the setup steps again on the right.
     if toolbar then
         page.heading = UI:Text(toolbar, "GameFontNormalLarge", "Settings")
         page.heading:SetPoint("LEFT", 10, 0)
@@ -1272,7 +1197,6 @@ function UI.BuildSettings(container, toolbar)
     end)
 
     page:HookScript("OnShow", function() UI:ShowSettings(selected) end)
-    -- A sync brings ledger changes in bursts; the open category is drawn again once per burst.
     local again = UI.Settled(function()
         if page:IsVisible() and stale[selected] then UI:ShowSettings(selected) end
     end, 0.3)

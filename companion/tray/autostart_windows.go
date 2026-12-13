@@ -8,8 +8,6 @@ import (
 	"unsafe"
 )
 
-// The companion starts with Windows through the current user's Run key, which needs no admin rights and is
-// removed by turning the menu item off.
 const (
 	runKey    = `Software\Microsoft\Windows\CurrentVersion\Run`
 	valueName = "GHOST Companion"
@@ -35,7 +33,6 @@ func openRun(access uintptr) (uintptr, bool) {
 	return key, r == 0
 }
 
-// Autostart reports whether the companion starts with Windows.
 func Autostart() bool {
 	key, ok := openRun(keyQuery)
 	if !ok {
@@ -47,7 +44,6 @@ func Autostart() bool {
 	return r == 0
 }
 
-// SetAutostart adds or removes the companion from the user's Run key.
 func SetAutostart(on bool) error {
 	key, ok := openRun(keySet)
 	if !ok {

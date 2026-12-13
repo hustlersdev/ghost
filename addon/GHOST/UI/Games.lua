@@ -1,14 +1,9 @@
--- The Games page holds deathroll, and /dr or /deathroll opens the same games in a window of their own that stands
--- over the game like the roll window. Both are one panel: Lobbies and Leaderboard tabs at the top, a list on the
--- left, and beside it the lobby, the new-lobby form or the picked player's record.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
 local CARD_HEIGHT = 78
 local ROW_HEIGHT = 18
 local STATE = { open = "Open", playing = "Mid-round", done = "Done", closed = "Closed" }
--- A lobby's state in its colour: open follows Colour-blind safe's yes, mid-round its in-between.
 local function stateColour(state)
     if state == "open" then return UI.Good() end
     if state == "playing" then return UI.Mid() end
@@ -53,10 +48,6 @@ local function count(t)
     return n
 end
 
-------------------------------------------------------------------------------------------------------------
--- One panel, used by the page and the window
-------------------------------------------------------------------------------------------------------------
-
 local function newPanel(parent)
     local P = { tab = "lobbies", pick = nil, cards = {}, seatRows = {}, rollRows = {}, boardRows = {} }
     panels[#panels + 1] = P
@@ -72,7 +63,6 @@ local function newPanel(parent)
     P.right:SetPoint("TOPLEFT", P.left, "TOPRIGHT", 8, 0)
     P.right:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    -- The list: lobby cards under New lobby, or the leaderboard.
     P.newButton = UI:Button(P.left, "New lobby", 200, function()
         P.pick = "new"
         P:Refresh()
@@ -85,7 +75,6 @@ local function newPanel(parent)
     P.list.none = UI:Text(P.list.content, "GameFontDisable", "No lobbies")
     P.list.none:SetPoint("TOPLEFT", 6, -4)
 
-    -- The lobby: title and terms, seats and controls on the left, rolls on the right.
     local lobbyFrame = CreateFrame("Frame", nil, P.right)
     lobbyFrame:SetAllPoints()
     P.lobbyFrame = lobbyFrame
@@ -129,11 +118,9 @@ local function newPanel(parent)
     P.rolls.none = UI:Text(P.rolls.content, "GameFontDisable", "No rolls yet")
     P.rolls.none:SetPoint("TOPLEFT", 6, -4)
 
-    -- The new-lobby form.
     local form = CreateFrame("Frame", nil, P.right)
     form:SetAllPoints()
     P.form = form
-    -- The form is centred in the space beside the list, a little down from the top, so it does not sit in a corner.
     local fp = UI:Panel(form, "New lobby", 400)
     fp:SetPoint("TOP", 0, -24)
     local opts = { kind = "pot", norisk = false, bet = 5, mult = 1000, open = 1000, check = true, announce = true }
@@ -162,8 +149,6 @@ local function newPanel(parent)
     open:SetText("1000")
     open:SetScript("OnTextChanged", function(self) opts.open = tonumber(self:GetText()) or 1000 end)
     local openRow = fp:AddRow("Opening", open, "No-risk only")
-    -- No-risk plays for no gold, so Gold and Multiplier grey out and the opening roll is typed instead; with gold at
-    -- stake the opening roll comes from gold times multiplier and Opening greys out. Parker, 2026-12-10.
     local function usable(row, box, on)
         row:SetAlpha(on and 1 or 0.4)
         box:EnableMouse(on)
@@ -196,7 +181,6 @@ local function newPanel(parent)
     end)
     fp:AddRow("", go)
 
-    -- The leaderboard and the picked player's record.
     local board = CreateFrame("Frame", nil, P.right)
     board:SetAllPoints()
     P.board = board
@@ -230,7 +214,6 @@ local function newPanel(parent)
         if self.tab == "board" then return self:FillBoard() end
         self.board:Hide()
         self.newButton:Show()
-        -- A closed lobby leaves the list; its results stay on the leaderboard.
         local lobbies = {}
         for _, lobby in ipairs(DR():List()) do
             if lobby.state ~= "closed" then lobbies[#lobbies + 1] = lobby end
@@ -254,7 +237,6 @@ local function newPanel(parent)
         DR():Watch(lobby)
     end
 
-    -- Matches says whether a lobby has a host or seated player matching the search.
     function P:Matches(lobby)
         local q = self.query or ""
         if q == "" then return true end
@@ -312,7 +294,6 @@ local function newPanel(parent)
             c.num:SetText(lobby.n)
             c.l1:SetText(DR().KindText(lobby) .. ", " .. stateColour(lobby.state) .. (STATE[lobby.state] or lobby.state)
                 .. "|r")
-            -- The stake, who hosts, who else is seated, then the counts and the player's own place.
             c.l2:SetText(stakeText(lobby) .. ", host " .. colorName(lobby.host))
             local names = {}
             for _, k in ipairs(lobby.seats) do
@@ -402,7 +383,6 @@ local function newPanel(parent)
             self.round:SetText(#lobby.seats .. " seated, waiting to start")
         end
 
-        -- The controls that apply to this player, left to right.
         local acts = {}
         local seated = D._seated(lobby, me())
         if lobby.state == "playing" and current == me() then
@@ -564,7 +544,6 @@ local function refreshAll()
     for _, P in ipairs(panels) do P:Refresh() end
 end
 
--- The tabs sit in the top bar with no frame of their own, with the leaderboard's sort beside them.
 local function addTabs(P, holder, x)
     local seg = UI:Segment(holder, 180, { { "lobbies", "Lobbies" }, { "board", "Leaderboard" } }, function(v)
         P.tab = v
@@ -586,12 +565,6 @@ local function addTabs(P, holder, x)
     return seg, x
 end
 
-------------------------------------------------------------------------------------------------------------
--- The page and the window
-------------------------------------------------------------------------------------------------------------
-
--- The list of games down the left starts folded, since deathroll is the only game for now, and folds itself away
--- again 15 seconds after it is opened. Once more games arrive it will stay where the player leaves it.
 local function gamesColumn(container)
     local col = CreateFrame("Frame", nil, container)
     col:SetPoint("TOPLEFT", 4, -4)
@@ -599,7 +572,6 @@ local function gamesColumn(container)
     local bg = col:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.3)
-    -- The games are rows down the side, the picked one lit, as on the design: a name and a line under it.
     local list = CreateFrame("Frame", nil, col)
     list:SetPoint("TOPLEFT")
     list:SetPoint("BOTTOMRIGHT", -15, 0)
@@ -650,20 +622,16 @@ local function build(container)
         P.query = text
         P:Refresh()
     end)
-    -- The game in play is named in the top bar with a skull, and its tabs sit to its right.
     local title = UI:Text(container.toolbar, "GameFontNormalLarge",
         "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:18:18|t Deathroll")
     title:SetPoint("LEFT", search, "RIGHT", 14, 0)
     UI.Accent(title)
     local seg = addTabs(P, container.toolbar)
     seg:SetPoint("LEFT", title, "RIGHT", 14, 0)
-    -- A pair of the game's own loot-roll dice sits at the top right, for flair.
     local dice = container.toolbar:CreateTexture(nil, "ARTWORK")
     dice:SetSize(28, 28)
     dice:SetPoint("RIGHT", -10, 0)
     dice:SetTexture("Interface\\Buttons\\UI-GroupLoot-Dice-Up")
-    -- Pop out moves the game to its own small window and closes the Guild Hub, so a game can be played with the
-    -- big window shut. Parker, 2026-12-10.
     local pop = UI:FlatButton(container.toolbar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
@@ -686,7 +654,6 @@ end
 UI:RegisterPage({ key = "games", label = "Games", order = 100, outsideGuild = true, build = build })
 
 local window
--- show true opens the window whatever its state; nil toggles it.
 function UI:ToggleDeathroll(show)
     if not window then
         window = CreateFrame("Frame", "GHOSTDeathrollFrame", UIParent, "BasicFrameTemplateWithInset")
@@ -701,7 +668,6 @@ function UI:ToggleDeathroll(show)
         window:SetScript("OnDragStart", window.StartMoving)
         window:SetScript("OnDragStop", function(self)
             self:StopMovingOrSizing()
-            -- The window opens where it was left.
             local point, _, rel, x, y = self:GetPoint()
             ns.char = ns.char or {}
             ns.char.drPlace = { point, rel, x, y }
@@ -729,7 +695,6 @@ function UI:ToggleDeathroll(show)
         local P = newPanel(body)
         local seg = addTabs(P, top)
         seg:SetPoint("CENTER", -60, 0)
-        -- Dragging the corner grip resizes the window, and a double-click puts it back.
         local grip = CreateFrame("Button", nil, window)
         grip:SetSize(14, 14)
         grip:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -746,7 +711,6 @@ function UI:ToggleDeathroll(show)
             window:SetPoint("CENTER", 0, 80)
             if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
-        -- Back to the Guild Hub's Games page, closing the small window.
         local hub = UI:FlatButton(top, "Guild Hub", 80, function()
             window:Hide()
             UI:ShowPage("games")

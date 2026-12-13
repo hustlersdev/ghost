@@ -1,11 +1,3 @@
--- Bank keeps what the guild bank holds. Forever has the game's guild bank, and whoever opens it reads its tabs,
--- its gold and its logs and tells the guild. On a client without one, the guild names a bank character instead,
--- whose copy reads its bags, its bank when the bank window is open, and its gold; comparing one look with the next
--- gives the deposits and withdrawals for the log.
---
--- The contents travel on the guild channel as a BANK message and are kept with the guild's saved data, so a
--- member who logs in later sees the last contents shared.
-
 local ADDON, ns = ...
 
 local Bank = ns:NewModule("Bank")
@@ -29,7 +21,6 @@ local function store()
     return guild.bank
 end
 
--- Diff compares two looks at the bank and lists what came in and went out, item by item, with gold apart.
 function Bank._diff(old, new)
     local out = {}
     for id, n in pairs(new.items or {}) do
@@ -44,7 +35,6 @@ function Bank._diff(old, new)
     return out, gold
 end
 
--- Read counts the items in the bank character's bags, and in its bank when the bank window is open, by item id.
 local function containerApi()
     local C = C_Container
     if C and C.GetContainerNumSlots then
@@ -87,8 +77,6 @@ function Bank:IsBankCharacter()
     return st and st.bankChar ~= nil and st.bankChar == ns:PlayerKey()
 end
 
--- Look takes a fresh look at the bank. The bank's own slots are read only while its window is open, and the rest
--- of the time the last count of them is kept.
 function Bank:Look()
     if Bank.HasVault() or not self:IsBankCharacter() then return false end
     local s = store()
@@ -128,7 +116,6 @@ Bank.ASK_DELAY = 25
 Bank.ANSWER_MIN = 3
 Bank.ANSWER_MAX = 12
 
--- Digest is a short text that changes when the contents do, so a look that found nothing new is not sent again.
 local function digest(s)
     local ids = {}
     for id in pairs(s.items or {}) do ids[#ids + 1] = id end
@@ -138,9 +125,6 @@ local function digest(s)
     return table.concat(parts, ",")
 end
 
--- Share tells the guild what the bank holds. The vault goes out tab by tab, each with the time it was read, so a
--- look that reached only some tabs replaces only those on every other copy. The total stays in the message for
--- copies that read it whole.
 function Bank:Share(force)
     local s = store()
     if not s or not s.at then return false end
@@ -168,19 +152,16 @@ local function cleanItems(list)
     return items
 end
 
--- A BANK message is taken from the named bank character, or from anyone when it reads the game's guild bank.
 local function onBank(d, sender)
     local st = ns.Ledger and ns.Ledger:State()
     if not st or (d.src ~= "vault" and st.bankChar ~= sender) then return end
     local s = store()
     if not s or type(d.at) ~= "number" or type(d.items) ~= "table" then return end
-    -- A look stamped ahead of now would hold its place against every real one after it.
     local limit = now() + 300
     if d.at > limit then return end
     Bank.heardAt = math.max(Bank.heardAt or 0, d.at)
     local changed = false
     if d.src == "vault" and type(d.tabs) == "table" then
-        -- Each tab is taken when it was read later than the copy held here.
         s.tabs, s.tabAt = s.tabs or {}, s.tabAt or {}
         local stamps = type(d.ta) == "table" and d.ta or {}
         for tab, list in pairs(d.tabs) do
@@ -226,8 +207,6 @@ local function onBank(d, sender)
     if changed then ns:Fire("BANK_UPDATED") end
 end
 
--- A copy that logs in says how fresh its bank is. A copy that holds a later look answers after a short wait of
--- its own, unless another answered meanwhile, so the bank reaches a member who was offline when it was last read.
 local function onBankAsk(d, sender)
     local s = store()
     if sender == ns:PlayerKey() or not s or not s.at or Bank.answering then return end
@@ -244,9 +223,6 @@ local function onBankAsk(d, sender)
     end)
 end
 
--- The game's own guild bank, which Forever has, is read when anyone opens it. The server sends one tab at a time,
--- so each tab is asked for and kept apart as it arrives, and a tab not heard yet keeps its last contents. The
--- bank's own logs, items per tab and gold, replace the log the guild sees: they say who took or gave what.
 Bank.LOG_ITEM, Bank.LOG_GOLD = { deposit = 1, withdraw = -1 }, { deposit = 1, withdraw = -1, repair = -1,
     withdrawForTab = -1, buyTab = -1 }
 
@@ -254,7 +230,6 @@ function Bank.HasVault()
     return GetNumGuildBankTabs ~= nil and GetGuildBankItemLink ~= nil and GetGuildBankItemInfo ~= nil
 end
 
--- Ago turns the bank log's years, months, days and hours ago into a time, close enough for a log.
 function Bank._ago(t, year, month, day, hour)
     local hours = ((((year or 0) * 12 + (month or 0)) * 30 + (day or 0)) * 24) + (hour or 0)
     return t - hours * 3600
@@ -312,12 +287,8 @@ function Bank:ReadVault()
     local tabs = GetNumGuildBankTabs() or 0
     for tab = 1, tabs do
         local items, any = readTab(tab)
-        -- An empty read of a tab the server has not sent yet would wipe it, so only the tab in view, or one that
-        -- read anything, replaces what was kept.
         local current = GetCurrentGuildBankTab and GetCurrentGuildBankTab() == tab
         if any or current or not s.tabs[tab] then s.tabs[tab] = items end
-        -- Only a tab this look really read counts as read now. The rest keep the time they were last read, here
-        -- or by a guildmate, so a look that could not reach them does not pass for news about them.
         if any or current then s.tabAt[tab] = now() end
     end
     s.tabCount = tabs
@@ -336,12 +307,8 @@ function Bank:ReadVault()
     return true
 end
 
--- While the vault is open, every tab and log is asked for, and each answer reads the vault again a moment later.
--- The guild hears it once the reading settles.
 function Bank:OpenVault()
     Bank.vaultOpen = true
-    -- The design opens GHOST's Bank page with the vault; Settings > General > Vault window turns that off. The
-    -- game's own window stays open beside it, since the vault closes with it.
     if ns.char and ns.char.vaultWindow ~= false and ns.UI and ns.UI.ShowPage and not InCombatLockdown() then
         ns.UI:ShowPage("bank")
     end
@@ -360,7 +327,6 @@ function Bank:VaultChanged()
     C_Timer.After(1, function()
         Bank.vaultPending = false
         if Bank:ReadVault() then
-            -- One share follows the last change by DEBOUNCE seconds, however many changes came before it.
             Bank.shareSeq = (Bank.shareSeq or 0) + 1
             local seq = Bank.shareSeq
             C_Timer.After(Bank.DEBOUNCE, function()
@@ -397,8 +363,6 @@ function Bank:OnInit()
         Bank.bankOpen = false
     end)
     ns:On("GUILDBANKFRAME_OPENED", function() Bank:OpenVault() end)
-    -- The guild bank window also says when it opens, in case the client names the event differently. It loads
-    -- on demand, so it is hooked once it exists.
     local hooked = false
     local function hookFrame()
         local f = _G.GuildBankFrame
@@ -413,8 +377,6 @@ function Bank:OnInit()
     for _, event in ipairs({ "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANKLOG_UPDATE", "GUILDBANK_UPDATE_MONEY" }) do
         ns:On(event, function() if Bank.vaultOpen then Bank:VaultChanged() end end)
     end
-    -- A member who just logged in has not heard the bank, so the bank character shares it again, at most once in
-    -- a while.
     ns.RegisterCallback(Bank, "MEMBER_ARRIVED", function()
         if not Bank:IsBankCharacter() then return end
         local t = GetTime and GetTime() or 0

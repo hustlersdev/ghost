@@ -1,7 +1,3 @@
--- A group's own soft reserve: the host checks each player's picks and sends the list out on the group channel
--- only. A host and a pickup player share a raid here; the raid's members are set by hand, since the harness has
--- no raid roster.
-
 local helpers = require("helpers")
 
 describe("SoftRes", function()
@@ -62,7 +58,6 @@ describe("SoftRes", function()
             assert.are.same({ "Ann-Realm", "Pug-Realm" }, lea.ns.SoftRes:Missing())
             lea:StartEncounter()
             assert.is_true(lea.ns.SoftRes.session.locked)
-            -- Raid chat hears it once the fight's chat lock lifts.
             lea:EndEncounter(true)
             lea.lockdown = false
             world:Advance(10)
@@ -126,7 +121,6 @@ describe("SoftRes", function()
             lea.ns.SoftRes:Open(1)
             world:Advance(5)
             members["Lea-Realm"].lead, members["Ann-Realm"].lead = nil, true
-            -- The old host still takes picks, and the group still hears its list.
             assert.is_true(pug.ns.SoftRes:Pick({ 17076 }))
             world:Advance(5)
             assert.are.same({ "Pug-Realm" }, ann.ns.SoftRes:Reservers(17076))
@@ -206,7 +200,6 @@ describe("SoftRes", function()
         table.sort(unsure)
         assert.are.same({ 272403, 278308, 278314, 278316, 278395, 278411, 278441, 278455, 278461, 278488, 278498,
             278502, 278506, 279490 }, unsure)
-        -- No drop is listed twice for one raid, so an item moved to its boss leaves the trash list.
         for raid, bosses in pairs(ns.RAID_LOOT) do
             local seen = {}
             for boss, items in pairs(bosses) do

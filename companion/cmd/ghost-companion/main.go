@@ -1,11 +1,3 @@
-// GHOST Companion carries the guild's record between the game's saved files and Discord.
-//
-//	ghost-companion          on Windows: an icon in the notification area (the default)
-//	ghost-companion setup    asks for the game's folder and a Discord webhook, and keeps the webhook encrypted
-//	ghost-companion run      the same work in a console window
-//	ghost-companion once     one pass, then exit
-//
-// It needs no account, password or admin rights, opens no port, and talks only to discord.com.
 package main
 
 import (
@@ -28,7 +20,6 @@ import (
 	"github.com/hustlersdev/ghost/companion/webhook"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
@@ -75,9 +66,6 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// chooseFolder asks for the game folder the way an installer does: the folder already set, or the ones found,
-// are offered by number; B opens Windows' folder picker; a path can also be typed or pasted. Whatever is chosen
-// must be a game folder with GHOST installed, and the question repeats until it is.
 func chooseFolder(current string, ask func(string) string) (string, error) {
 	options := app.Detect()
 	if current != "" {
@@ -172,7 +160,6 @@ func setup(dir *store.Dir) error {
 	return nil
 }
 
-// worker runs passes and picks up new settings when setup changes them.
 type worker struct {
 	dir     *store.Dir
 	logger  *log.Logger
@@ -188,7 +175,6 @@ func newWorker(dir *store.Dir) (*worker, func(), error) {
 	return &worker{dir: dir, logger: log.New(f, "", log.LstdFlags)}, func() { f.Close() }, nil
 }
 
-// load reads the settings again when config.json changed since the last pass.
 func (w *worker) load() error {
 	info, err := os.Stat(filepath.Join(w.dir.Path, "config.json"))
 	if err == nil && w.a != nil && info.ModTime().Equal(w.cfgTime) {
@@ -270,9 +256,7 @@ func runTray(dir *store.Dir) error {
 	if err != nil {
 		return err
 	}
-	// The game folder is found by itself where it can be; setup opens only for what is still missing.
 	if cfg.WoW == "" {
-		// One install found is taken as it is; none or several, and setup asks.
 		if found := app.Detect(); len(found) == 1 {
 			cfg.WoW = found[0]
 			if err := dir.SaveConfig(cfg); err != nil {

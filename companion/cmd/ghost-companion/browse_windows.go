@@ -26,13 +26,12 @@ type browseInfo struct {
 	Image       int32
 }
 
-// browse shows Windows' own folder picker, as any installer does, and returns the chosen folder or "".
 func browse(title string) string {
-	pCoInitializeEx.Call(0, 0x2) // COINIT_APARTMENTTHREADED, needed by the new-style dialog
+	pCoInitializeEx.Call(0, 0x2)
 	name := make([]uint16, 260)
 	t, _ := syscall.UTF16PtrFromString(title)
 	bi := browseInfo{DisplayName: &name[0], Title: t,
-		Flags: 0x0001 | 0x0040} // BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
+		Flags: 0x0001 | 0x0040}
 	idl, _, _ := pBrowseForFolder.Call(uintptr(unsafe.Pointer(&bi)))
 	if idl == 0 {
 		return ""

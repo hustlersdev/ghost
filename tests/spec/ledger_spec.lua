@@ -1,10 +1,5 @@
--- The ledger holds the guild's teams, nights, events and answers as a log that only grows. The pure functions
--- carry the rules (dates, who may make which change, what a night's answer starts as), so most of these specs
--- replay hand-made entries. The last ones run clients side by side and let entries spread over the guild channel.
-
 local helpers = require("helpers")
 
--- The replay asks for ranks: the Guild Master is 0, an officer 1 and everyone else 2.
 local RANKS = { ["Gm-Realm"] = 0, ["Off-Realm"] = 1 }
 local function isOfficer(key) return RANKS[key] or 2 end
 
@@ -107,8 +102,8 @@ describe("Ledger", function()
         end)
 
         it("numbers weekdays from Sunday", function()
-            assert.are.equal(5, L._weekday(0))                      -- 1 January 1970 was a Thursday
-            assert.are.equal(4, L._weekday(L._days(2026, 12, 9)))  -- a Wednesday
+            assert.are.equal(5, L._weekday(0))
+            assert.are.equal(4, L._weekday(L._days(2026, 12, 9)))
         end)
 
         it("rounds the server's distance from UTC to a quarter hour", function()
@@ -276,7 +271,6 @@ describe("Ledger", function()
             assert.are.equal("declined", t.st)
             list[#list + 1] = entry("Off-Realm", 16, "trial", { m = "New-Realm", op = "keep" })
             assert.are.equal("kept", L._replay(list, isOfficer).trials["New-Realm"].st)
-            -- A start from a copy that had not heard the decision changes nothing.
             list[#list + 1] = entry("Off-Realm", 17, "trial", { m = "New-Realm", op = "start" })
             assert.are.equal("kept", L._replay(list, isOfficer).trials["New-Realm"].st)
         end)
@@ -329,10 +323,8 @@ describe("Ledger", function()
         it("fills nights only from the day a weekly schedule is set, and keeps the ones the old one gave", function()
             local list = setup()
             local wed = { wd = 4, start = 20 * 60, len = 180 }
-            -- Set on Thursday the 10th at noon: no Wednesday before it, and the old Tuesdays stay.
             list[#list + 1] = entry("Lea-Realm", (tuesday + 2) * day + 12 * 3600, "team.set", { id = "t1",
                 nights = { { wd = 3, start = 20 * 60, len = 180, raid = "MC" }, wed } })
-            -- A new team whose night is set on Wednesday the 16th fills nothing before it, but does fill that day.
             list[#list + 1] = entry("Gm-Realm", 30, "team.create", { id = "t2", name = "Alt", size = 20,
                 leader = "Lea-Realm" })
             list[#list + 1] = entry("Lea-Realm", (tuesday + 8) * day + 21 * 3600, "team.set", { id = "t2",
@@ -348,7 +340,6 @@ describe("Ledger", function()
 
         it("keeps past nights when a weekday is dropped, and one already begun on the day it changed", function()
             local list = setup()
-            -- Moved to Wednesdays on Tuesday the 15th at 23:00, after that night's 20:00 start.
             list[#list + 1] = entry("Lea-Realm", (tuesday + 7) * day + 23 * 3600, "team.set", { id = "t1",
                 nights = { { wd = 4, start = 20 * 60, len = 180 } } })
             local s = L._replay(list, isOfficer)
@@ -490,7 +481,6 @@ describe("Ledger", function()
                 { ev = "t1@2026-12-08@1200", m = "Ann-Realm", ok = true })
             s = L._replay(list, isOfficer)
             assert.is_true(s.reviews["t1@2026-12-08@1200"]["Ann-Realm"].ok)
-            -- Posting the absence again sends it back to waiting.
             list[#list + 1] = entry("Ann-Realm", 103, "answer", { ev = "t1@2026-12-08@1200", m = "Ann-Realm",
                 ans = "absent", why = "Still away" })
             s = L._replay(list, isOfficer)
@@ -523,13 +513,11 @@ describe("Ledger", function()
             assert.are.equal("absent", ans)
             assert.are.equal("Trip", a.why)
             assert.are.equal("going", (L._answerFor(s, nights[3], "Ann-Realm")))
-            -- The leader reviews it for that night, with no answer of the member's own there.
             list[#list + 1] = entry("Lea-Realm", 101, "review", { ev = nights[2].id, m = "Ann-Realm", ok = true })
             list[#list + 1] = entry("Lea-Realm", 102, "review", { ev = nights[3].id, m = "Ann-Realm", ok = true })
             s = L._replay(list, isOfficer)
             assert.is_true(s.reviews[nights[2].id]["Ann-Realm"].ok)
             assert.is_nil(s.reviews[nights[3].id])
-            -- The member's own answer for the night wins over the time off.
             list[#list + 1] = entry("Ann-Realm", 103, "answer", { ev = nights[2].id, m = "Ann-Realm", ans = "going" })
             s = L._replay(list, isOfficer)
             assert.are.equal("going", (L._answerFor(s, nights[2], "Ann-Realm")))
@@ -564,7 +552,6 @@ describe("Ledger", function()
             list[#list + 1] = entry("Ann-Realm", 70, "answer", { ev = "e1", m = "Ann-Realm", ans = "notgoing" })
             s = L._replay(list, isOfficer)
             assert.are.equal("going", (L._answerFor(s, s.events.e1, "Cat-Realm")))
-            -- The limit and the short name come off by name.
             list[#list + 1] = entry("Gm-Realm", 71, "event.set", { id = "e1", short = "Hnt" })
             list[#list + 1] = entry("Gm-Realm", 72, "event.set", { id = "e1", nocap = true, noshort = true })
             s = L._replay(list, isOfficer)
@@ -609,7 +596,6 @@ describe("Ledger", function()
                 entry("Ann-Realm", 13, "role.set", { m = "Ann-Realm", off = "healer" }),
             }
             local s = L._replay(list, isOfficer)
-            -- Off spec is gone: an older entry's off is ignored, and one with only an off spec changes nothing.
             assert.are.equal("healer", s.roles["Ann-Realm"].main)
             assert.is_nil(s.roles["Ann-Realm"].off)
             assert.are.equal("Ann-Realm", s.roles["Ann-Realm"].by)
@@ -650,7 +636,6 @@ describe("Ledger", function()
             assert.are.same({ from = "Ann-Realm", to = "Bob-Realm", why = "Misclick" },
                 { from = item.edits[1].from, to = item.edits[1].to, why = item.edits[1].why })
             assert.are.equal(1, #item.edits)
-            -- An edit may also change what became of the item, for the same player, and nothing else by that name.
             list[#list + 1] = entry("Off-Realm", 23, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Sharded",
                 how = "de" })
             list[#list + 1] = entry("Off-Realm", 24, "loot.edit", { id = "l1", to = "Bob-Realm", why = "Again",
@@ -673,7 +658,6 @@ describe("Ledger", function()
             assert.is_false(L._mayEditStrategy(st, "t1", "Two-Realm"))
             assert.is_false(L._mayEditStrategy(st, "t1", "Mem-Realm"))
             assert.is_false(L._mayEditStrategy(st, "nope", "Off-Realm"))
-            -- The Guild Master can let plain members edit through the Permissions table.
             list[#list + 1] = entry("Gm-Realm", 30, "perm.set", { act = "strategy", col = "member", on = 1 })
             st = L._replay(list, isOfficer)
             assert.is_true(L._mayEditStrategy(st, "t1", "Mem-Realm"))
@@ -752,12 +736,10 @@ describe("Ledger", function()
         c = L._replay(list, isOfficer).crafts.c1
         assert.are.same({ "open", "Bob-Realm" }, { c.status, c.declined })
         assert.is_nil(c.to)
-        -- Once declined there is nothing left to decline, and anyone may still claim it.
         list[#list + 1] = entry("Bob-Realm", 104, "craft.step", { id = "c1", op = "decline" })
         list[#list + 1] = entry("Cat-Realm", 105, "craft.step", { id = "c1", op = "claim" })
         c = L._replay(list, isOfficer).crafts.c1
         assert.are.same({ "claimed", "Cat-Realm" }, { c.status, c.crafter })
-        -- A request that names nobody cannot be declined.
         list = { entry("Ann-Realm", 100, "craft.add", { id = "c2", item = 7076, mats = "req" }),
             entry("Bob-Realm", 101, "craft.step", { id = "c2", op = "decline" }) }
         assert.is_nil(L._replay(list, isOfficer).crafts.c2.declined)
@@ -822,7 +804,6 @@ describe("Ledger", function()
             list[#list + 1] = entry("Lea-Realm", at + 3600, "run.kill", { ev = "e1", boss = "Magmadar" })
             list[#list + 1] = entry("Lea-Realm", at + 3700, "loot.add", { id = "l1", item = 1, to = "Ann-Realm",
                 ev = "e1", cost = 15 })
-            -- Under MS > OS nobody has points.
             assert.are.same({ ["Ann-Realm"] = -15 }, L._dkp(L._replay(list, isOfficer)))
             list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "loot.rule", { rule = "dkp" })
             list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { dkpKill = 10, dkpPresent = 5,
@@ -832,7 +813,6 @@ describe("Ledger", function()
             assert.are.equal(20, pts["Bob-Realm"])
             assert.are.equal(2, pts["Cat-Realm"])
             assert.is_nil(pts["Dan-Realm"])
-            -- Only whoever runs the night confirms its attendance, and only once.
             list[#list + 1] = entry("Ann-Realm", at + 4 * 3600, "run.done", { ev = "e1" })
             assert.is_nil(L._replay(list, isOfficer).runs.e1.done)
             list[#list + 1] = entry("Lea-Realm", at + 4 * 3600 + 1, "run.done", { ev = "e1" })
@@ -989,7 +969,6 @@ describe("Ledger", function()
                 entry("Gm-Realm", 13, "orole", { id = "o1", op = "add", name = "Banker", m = "Off-Realm" }),
             }
             local s = L._replay(list, isOfficer)
-            -- Defaults: officer roles hold every officer row, leaders their own team's, members little.
             assert.is_true(L._allowed(s, "lootrule", "Off-Realm"))
             assert.is_true(L._allowed(s, "movenights", "Lea-Realm", "t1"))
             assert.is_false(L._allowed(s, "movenights", "Lea-Realm", "t2"))
@@ -1064,16 +1043,13 @@ describe("Ledger", function()
         it("sends only what a copy with the same first entries lacks, by the check number", function()
             local entries, first = {}, {}
             for i = 1, 5 do
-                -- The numbers have holes, as numbers taken from the clock do.
                 local e = L._clean({ a = "Ann-Realm", s = i * 10, t = i, k = "away.remove", d = { id = "x" } })
                 entries[L._id(e)] = e
                 if i <= 3 then first[L._id(e)] = e end
             end
             assert.are.same({}, L._missing(entries, L._summary(entries)))
             assert.are.same({ "Ann-Realm#40", "Ann-Realm#50" }, L._missing(entries, L._summary(first)))
-            -- The copy that holds less offers nothing to the one that holds more.
             assert.are.same({}, L._missing(first, L._summary(entries)))
-            -- A copy whose entries differ, here one with another stamp under the same number, gets them all.
             local other = {}
             for id, e in pairs(first) do other[id] = e end
             other["Ann-Realm#30"] = L._clean({ a = "Ann-Realm", s = 30, t = 99, k = "away.remove", d = { id = "y" } })
@@ -1091,7 +1067,6 @@ describe("Ledger", function()
             assert.is_nil(took[e])
             assert.are.same({}, state.teams)
             assert.is_false(L._reclean(entries))
-            -- The same entry under a kind this copy knows is read again and loses its mark.
             local known = { a = "Gm-Realm", s = 5, t = 11, k = "away.remove", d = { id = "a1", junk = 1 }, x = true }
             entries = { [L._id(known)] = known }
             assert.is_true(L._reclean(entries))
@@ -1244,7 +1219,6 @@ describe("Ledger between clients", function()
         assert.is_not_nil(id)
         assert.is_true(guild.ledger.entries[id].prov)
         assert.is_nil(bob.ns.Ledger:State().teams.t1)
-        -- When the Guild Master comes back, Bob's copy asks and gets the Guild Master's own copy.
         local back = helpers.client({ name = "Gm", rankIndex = 0, seed = 7, login = false }, world)
         back.saved = gm.saved
         back:Login()
@@ -1266,7 +1240,6 @@ describe("Ledger between clients", function()
         world:Advance(5)
         local bob = login("Bob")
         world:Advance(90)
-        -- The officer vouches for the team, so it shows. Only the Guild Master vouches for guild settings.
         assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
         assert.are.equal(30, bob.ns.Ledger:InactiveDays())
         local status = bob.ns.Ledger:Status()
@@ -1287,7 +1260,6 @@ describe("Ledger between clients", function()
         local bob = login("Bob")
         world:Advance(60)
         assert.is_nil(bob.ns.Ledger:State().teams.t1)
-        -- An officer who held the team all along logs in, and both members' copies get it confirmed.
         local off = helpers.client({ name = "Off", rankIndex = 1, seed = 11, login = false }, world)
         off:Login()
         off.ns.Ledger:Store({ a = "Gm-Realm", s = 1, t = 1, k = "away.remove", d = { id = "none" } }, true)
@@ -1314,7 +1286,6 @@ describe("Ledger between clients", function()
         world:Advance(5)
         ann:Logout()
         world:Advance(5)
-        -- The Guild Master comes back on a fresh install with nobody online, and writes before any catch-up.
         local back = login("Gm", { rankIndex = 0, seed = 7 })
         world:Advance(3)
         assert.is_true(back.ns.Ledger:Add("team.create", { id = "t2", name = "Alts", size = 10, leader = "Gm-Realm" }))
@@ -1326,8 +1297,6 @@ describe("Ledger between clients", function()
         local teams = again.ns.Ledger:State().teams
         assert.is_not_nil(teams.t1)
         assert.is_not_nil(teams.t2)
-        -- The Guild Master's copy gets its old team back, held until an officer vouches for it, since a copy of the
-        -- player's own entry from somebody else is no proof the player wrote it.
         local held = 0
         for _, e in pairs(back.ns:GuildData().ledger.entries) do
             if e.k == "team.create" then held = held + 1 end
@@ -1354,7 +1323,6 @@ describe("Ledger between clients", function()
         local sent = helpers.decodeSent(gm)
         assert.are.equal(before + 1, #sent)
         assert.are.equal(2, #sent[#sent].d.e)
-        -- The kept entries are numbered one after the other.
         assert.are.equal(sent[#sent].d.e[1].s + 1, sent[#sent].d.e[2].s)
     end)
 
@@ -1383,7 +1351,6 @@ describe("Ledger between clients", function()
         end
         local held = 0
         for _ in pairs(gm.ns:GuildData().ledger.entries) do held = held + 1 end
-        -- Four copies hold everything. Queued all at once they would send it four times over.
         assert.is_true(sentEntries >= held)
         assert.is_true(sentEntries < held * 2)
     end)
@@ -1398,7 +1365,6 @@ describe("Ledger between clients", function()
         local bob = login("Bob")
         world:Advance(60)
         assert.is_nil(bob.ns.Ledger:State().teams.t1)
-        -- The Guild Master's summary at login shows Bob's copy it holds more, so Bob's copy asks again.
         local back = helpers.client({ name = "Gm", rankIndex = 0, seed = 7, login = false }, world)
         back.saved = gm.saved
         back:Login()

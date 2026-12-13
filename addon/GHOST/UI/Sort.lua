@@ -1,12 +1,3 @@
--- Sortable table heads, shared by every list that sorts the way the Roster does: a click on a heading sorts up, a
--- second click down and a third takes the column out. Sorts stack, and the column clicked last leads. A row with
--- nothing in the sorted column goes last whichever way it sorts, and the list's own settle function breaks the
--- ties that remain, so the order never shuffles between refreshes.
---
---   local sort = UI.NewSort({ name = function(r) return r.name:lower() end, ... }, settle)
---   sort:Header(headFrame, { key = "name", label = "Name", left = 8, width = 120 }, refresh)
---   sort:Apply(list); sort:Update()
-
 local _, ns = ...
 local UI = ns.UI
 
@@ -64,7 +55,6 @@ function Sort:Update()
             if s.key == h.key then place, dir = i, s.dir end
         end
         h.arrow:SetShown(place ~= nil)
-        -- The texture's arrow points down, so an ascending sort flips it to point up.
         if dir == 1 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
         h.order:SetShown(place ~= nil and #self.sorts > 1)
         h.order:SetText(place or "")
@@ -86,8 +76,6 @@ local function tooltip(h)
     GameTooltip:Show()
 end
 
--- A heading button over one column. col.left is the column's left edge in the head frame and col.width its width;
--- without a width the heading runs to col.right from the head's right edge. col.justify "RIGHT" right-aligns it.
 function Sort:Header(head, col, onChange)
     local h = CreateFrame("Button", nil, head)
     h.key, h.label, h.sort = col.key, col.label, self

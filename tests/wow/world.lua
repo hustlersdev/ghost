@@ -1,14 +1,8 @@
--- A World holds what several game clients share: one clock, the guild rosters the server knows about, and the
--- network that carries addon messages between clients. Every client made from the same World sees the same
--- time, so a test can log two characters in, advance the clock and watch a sync run end to end.
-
 local Client = require("wow.client")
 
 local World = {}
 World.__index = World
 
--- The clock starts at an arbitrary GetTime() value, and server time starts at a fixed date in late 2025 so that
--- stamps in a test are stable from one run to the next.
 local DEFAULTS = {
     start = 1000,
     serverTime = 1765000000,
@@ -24,7 +18,6 @@ function World.new(opts)
     self.serverStart = opts.serverTime or DEFAULTS.serverTime
     self.step = opts.step or DEFAULTS.step
     self.latency = opts.latency or DEFAULTS.latency
-    -- GHOST_ADDON_ROOT lets a contributor run the specs against another copy of the addon, such as a patched one.
     self.root = opts.root or os.getenv("GHOST_ADDON_ROOT") or "addon/GHOST/"
     self.clients = {}
     self.guilds = {}
@@ -47,14 +40,6 @@ function World:NextSeq()
     return self.seq
 end
 
-------------------------------------------------------------------------------------------------------------
--- Guilds
-------------------------------------------------------------------------------------------------------------
-
--- A guild here is what the server would return from the roster functions. Members are plain rows, and a client
--- that logs in to a character in the guild is marked online in its row automatically.
---   member = { name = "Name-Realm", rank, rankIndex, level, class, classDisplay, zone, note, officerNote,
---              online, lastOnline = seconds since last seen }
 function World:Guild(name, realm)
     local guild = self.guilds[name]
     if not guild then
@@ -93,11 +78,6 @@ function World:RemoveMember(guildName, fullName)
     return false
 end
 
-------------------------------------------------------------------------------------------------------------
--- Clients
-------------------------------------------------------------------------------------------------------------
-
--- NewClient makes a client for one character. See wow/client.lua for the options.
 function World:NewClient(opts)
     local client = Client.new(self, opts)
     self.clients[#self.clients + 1] = client
@@ -119,14 +99,6 @@ function World:FindClient(fullName)
     return nil
 end
 
-------------------------------------------------------------------------------------------------------------
--- The network
-------------------------------------------------------------------------------------------------------------
-
--- Transmit is called by a client's C_ChatInfo.SendAddonMessage once the stub has accepted a message. It works
--- out who hears it the way the server would: everyone online in the guild for GUILD (the sender included,
--- since the game echoes guild messages back), officers for OFFICER, one character for WHISPER and the
--- sender's group for PARTY and RAID. A recipient only gets CHAT_MSG_ADDON when it registered the prefix.
 function World:Transmit(from, prefix, text, chatType, target)
     local recipients = {}
     local whisperTarget
@@ -169,8 +141,6 @@ function World:Transmit(from, prefix, text, chatType, target)
     return "Success"
 end
 
--- BytesSent adds up the text sent on a prefix, optionally from one sender, which lets a test check that a sync
--- stays inside the bandwidth the design allows.
 function World:BytesSent(prefix, from)
     local total = 0
     for _, e in ipairs(self.log) do
@@ -179,18 +149,11 @@ function World:BytesSent(prefix, from)
     return total
 end
 
-------------------------------------------------------------------------------------------------------------
--- Running time forward
-------------------------------------------------------------------------------------------------------------
-
 local function bySchedule(a, b)
     if a.due ~= b.due then return a.due < b.due end
     return a.seq < b.seq
 end
 
--- Each tick runs what was due by its end, in the order it was scheduled, then gives every shown frame its
--- OnUpdate. Anything scheduled during a tick waits for the next one, the way C_Timer.After(0) waits for the
--- next frame in game.
 function World:Tick(dt)
     self.now = self.now + dt
     local due = {}
@@ -215,7 +178,6 @@ function World:Tick(dt)
     end
 end
 
--- Advance moves the clock forward by the given number of seconds in steps of World.step.
 function World:Advance(seconds)
     local target = self.now + (seconds or 0)
     repeat

@@ -1,12 +1,3 @@
--- Crafting reads the recipes a player knows when the player opens a profession window, keeps them with the
--- character, and hands them to the member report so the guild learns who can make what. It also builds the
--- guild's recipe list from every member's report, for the Crafting page.
---
--- The game has had two ways to read a profession window. The classic one lists the window's lines with
--- GetTradeSkillInfo, and enchanting in the original game opens a craft window read with GetCraftInfo instead.
--- The retail one lists recipe ids through C_TradeSkillUI. Forever has only the retail one (its login check
--- finds every classic function missing), so it comes first and the others stay for clients that have them.
-
 local ADDON, ns = ...
 
 local Crafting = ns:NewModule("Crafting")
@@ -15,7 +6,6 @@ local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
 end
 
--- IdOf turns a recipe's link into what it makes: the item id, or the negative spell id of an enchant.
 function Crafting._idOf(link)
     if type(link) ~= "string" or isSecret(link) then return nil end
     local item = tonumber(link:match("item:(%d+)"))
@@ -56,8 +46,6 @@ local function readCraft()
     return prof, ids
 end
 
--- A profession window can show someone else's recipes: a linked profession from chat, the guild's crafters list
--- or a crafting order's crafter. Those are not the player's own and are never kept.
 local function notOwn(T)
     for _, name in ipairs({ "IsTradeSkillLinked", "IsTradeSkillGuild", "IsNPCCrafting", "IsTradeSkillGuildMember" }) do
         local fn = T[name]
@@ -69,8 +57,6 @@ local function notOwn(T)
     return false
 end
 
--- ProfessionName reads the open window's profession, from the base profession first and the child (the
--- expansion's tier) after, since one of them is missing on some clients.
 local function professionName(T)
     for _, name in ipairs({ "GetBaseProfessionInfo", "GetChildProfessionInfo" }) do
         local fn = T[name]
@@ -85,9 +71,6 @@ local function professionName(T)
     return nil
 end
 
--- CleanMats copies a recipe's materials with every value checked, since they also arrive from other players. They are
--- kept flat, { item, count, item, count, ... }, which is the leanest on the wire, with n as how many one craft
--- makes when that is more than one and x as the most when it varies.
 function Crafting._cleanMats(raw)
     if type(raw) ~= "table" then return nil end
     local function whole(v, hi)
@@ -106,13 +89,10 @@ function Crafting._cleanMats(raw)
     local n, x = whole(raw.n, 1000), whole(raw.x, 1000)
     if n and n > 1 then out.n = n end
     if x and x > (n or 1) then out.x = x end
-    -- "o" marks a list its sender read from their own profession window.
     if raw.o == 1 or raw.o == true then out.o = 1 end
     return out
 end
 
--- ReadMats reads what one recipe takes from its schematic. A slot lists its item once for each quality, so the first
--- one stands for it. Basic slots (type 1) are what the recipe always takes; optional ones are left out.
 local function readMats(T, recipeID)
     local schematic = T.GetRecipeSchematic(recipeID, false)
     if type(schematic) ~= "table" then return nil end
@@ -151,7 +131,6 @@ local function readRetail()
     local okAll, all = pcall(T.GetAllRecipeIDs)
     for _, recipeID in ipairs(okAll and type(all) == "table" and all or {}) do
         local okRecipe, recipe = pcall(T.GetRecipeInfo, recipeID)
-        -- A client that leaves out learned lists only what the player knows.
         if okRecipe and type(recipe) == "table" and recipe.learned ~= false and not recipe.isDummyRecipe then
             local link = T.GetRecipeItemLink and select(2, pcall(T.GetRecipeItemLink, recipeID))
             local id = Crafting._idOf(link) or -recipeID
@@ -166,14 +145,11 @@ local function readRetail()
     return prof, ids, nil, mats
 end
 
--- Scan reads the open profession window and keeps its recipes when they differ from the ones already kept, in
--- which case the player's report goes out again.
 function Crafting:Scan(reader, event)
     local ok, prof, ids, why, mats = pcall(reader)
     if not ok then prof, ids, why = nil, nil, tostring(prof) end
     Crafting._note(event, prof, ids, why, mats)
     if not prof or not ids or #ids == 0 then return false end
-    -- The materials are kept even when the recipes are the same as before, since an older copy kept none.
     Crafting:KeepOwn(mats)
     table.sort(ids)
     ns.char = ns.char or {}
@@ -192,8 +168,6 @@ function Crafting:Scan(reader, event)
     return true
 end
 
--- Note keeps the last scan's outcome in the saved data (GHOSTDB.craftCheck), so a profession window that yields
--- nothing on a client can be told apart from one that was never opened.
 function Crafting._note(event, prof, ids, why, mats)
     local withMats = 0
     for _ in pairs(mats or {}) do withMats = withMats + 1 end
@@ -208,19 +182,11 @@ function Crafting._note(event, prof, ids, why, mats)
     }
 end
 
-------------------------------------------------------------------------------------------------------------
--- Materials
-------------------------------------------------------------------------------------------------------------
-
--- What a recipe takes is the same for everyone who knows it, so it stays out of the member reports, which go out on
--- every change of gear. Each copy keeps one account-wide list (GHOSTDB.mats) by what the recipe makes. A crafter tells
--- the guild once when a scan finds something new, and a copy that opens the Crafting page without some recipe's
--- materials asks for just those; whoever has them answers on the guild channel, so one answer serves everyone.
-Crafting.CHUNK = 60        -- recipes in one message
-Crafting.ASK_MAX = 400     -- recipes asked for at once
-Crafting.ASK_GAP = 300     -- seconds between this copy's questions
-Crafting.ANSWER_GAP = 60   -- seconds before the same recipe is sent again
-Crafting.MATS_MAX = 6000   -- recipes kept
+Crafting.CHUNK = 60
+Crafting.ASK_MAX = 400
+Crafting.ASK_GAP = 300
+Crafting.ANSWER_GAP = 60
+Crafting.MATS_MAX = 6000
 
 local function matStore()
     if not ns.db then return {} end
@@ -228,7 +194,6 @@ local function matStore()
     return ns.db.mats
 end
 
--- Mats gives a recipe's materials, { item, count, ..., n = made }, or nil while nobody has shared them.
 function Crafting:Mats(id)
     return matStore()[id]
 end
@@ -243,7 +208,6 @@ end
 
 local sentAt = {}
 
--- ShareMats sends the materials of the given recipes to the guild, a chunk at a time.
 function Crafting:ShareMats(ids)
     local store, chunk, n = matStore(), {}, 0
     local function send()
@@ -263,7 +227,6 @@ function Crafting:ShareMats(ids)
     send()
 end
 
--- KeepOwn keeps what the player's own window showed, which outranks anything heard, and shares what was new.
 function Crafting:KeepOwn(mats)
     local store, new = matStore(), {}
     for id, found in pairs(mats or {}) do
@@ -278,8 +241,6 @@ function Crafting:KeepOwn(mats)
 end
 
 local askedAt, askGap, gotSinceAsk
--- AskMats asks the guild for the materials of the recipes this copy knows of but has none for. A question nobody
--- could answer doubles the wait before the next one, up to ASK_GAP_MAX, and an answer puts it back.
 Crafting.ASK_GAP_MAX = 3600
 function Crafting:AskMats(index)
     if not IsInGuild() or (askedAt and GetTime() - askedAt < (askGap or Crafting.ASK_GAP)) then return false end
@@ -297,8 +258,6 @@ function Crafting:AskMats(index)
     return ns.Comm:Send("MATS_REQ", { i = ids }, "GUILD", nil, "NORMAL")
 end
 
--- An answer waits a few seconds, longer for a copy that only heard of the recipes, and leaves out what somebody else
--- answers first.
 local owed, answering = {}, false
 local function onAsk(payload)
     if type(payload.i) ~= "table" then return end
@@ -344,15 +303,12 @@ local function onMats(payload)
                 elseif sameMats(held, mats) then
                     owed[id], sentAt[id] = nil, GetTime()
                 elseif held.own then
-                    -- What this player's own window showed is right, so a different list is answered with it,
-                    -- once a session for each recipe: two crafters whose windows differ do not argue.
                     if not corrected[id] then
                         corrected[id] = true
                         correct[#correct + 1] = id
                         sentAt[id] = nil
                     end
                 elseif own then
-                    -- A crafter's own reading replaces a list that was only passed along.
                     owed[id], sentAt[id] = nil, GetTime()
                     store[id], changed = mats, true
                 end
@@ -366,13 +322,6 @@ local function onMats(payload)
     if #correct > 0 then onAsk({ i = correct }) end
 end
 
-------------------------------------------------------------------------------------------------------------
--- The guild's recipe list
-------------------------------------------------------------------------------------------------------------
-
--- Index gives every recipe the guild's crafters reported, one entry per thing made, with its profession and the
--- keys of the members who know it. Members without GHOST are counted apart, since they report nothing.
--- The index walks every member's every recipe, so it is kept until the roster's records or a recipe list change.
 function Crafting:Index()
     local c = Crafting.indexed
     local version = ns.Roster and ns.Roster.version
@@ -400,7 +349,6 @@ function Crafting:Index()
     return list, byId, without
 end
 
--- CanCraft says whether a member knows how to make a thing.
 function Crafting:CanCraft(key, id)
     local m = ns.Roster and ns.Roster:Get(key)
     for _, ids in pairs(m and m.recipes or {}) do
@@ -411,17 +359,9 @@ function Crafting:CanCraft(key, id)
     return false
 end
 
-------------------------------------------------------------------------------------------------------------
--- Telling crafters about a request
-------------------------------------------------------------------------------------------------------------
-
--- A new request is whispered once, from the requester's own copy as they post it, so an edit or a sync never sends it
--- again. It goes to the crafter the requester picked, or else to every online crafter who knows the recipe, and never
--- to anyone offline or to the requester. A recipe with many crafters stops at WHISPER_MAX, online ones by name.
 Crafting.WHISPER_MAX = 8
 Crafting.WHISPER_MATS = { req = "mats from requester", crafter = "crafter's mats", talk = "mats to discuss" }
 
--- RequestLink is a recipe's thing as a chat link where the game gives one, or its name in brackets.
 function Crafting._requestLink(id, name)
     local link
     if id > 0 then
@@ -439,7 +379,6 @@ function Crafting._requestText(link, mats, note)
     return text
 end
 
--- WhisperRequest tells the crafters about a request just posted and gives the keys it whispered.
 function Crafting:WhisperRequest(id, name, mats, note, crafter)
     local me = ns:PlayerKey()
     local _, byId = self:Index()
@@ -461,7 +400,6 @@ function Crafting:WhisperRequest(id, name, mats, note, crafter)
     end
     if #targets == 0 then return targets end
     local text = Crafting._requestText(Crafting._requestLink(id, name), mats, note)
-    -- The name goes out as the drawer's Whisper button sends it, the roster's name for the member.
     for _, key in ipairs(targets) do
         local m = ns.Roster:Get(key)
         ns.Comm:Say(text, "WHISPER", (m and m.name) or (key:gsub("%-.*$", "")))
@@ -469,14 +407,6 @@ function Crafting:WhisperRequest(id, name, mats, note, crafter)
     return targets
 end
 
-------------------------------------------------------------------------------------------------------------
--- Requests that came in while the crafter was offline
-------------------------------------------------------------------------------------------------------------
-
--- A whisper reaches only crafters online when a request is posted. Every request is in the ledger, which reaches a
--- crafter's copy at login from whoever is online, so the crafter's own copy names the open requests posted while they
--- were away: those meant for them, and those for anyone that their recipes can make. Each is told once per
--- character (GHOSTCharDB.craftTold), and none older than TOLD_DAYS.
 Crafting.TOLD_DAYS = 14
 Crafting.TOLD_MAX = 5
 
@@ -489,8 +419,6 @@ local function knowsOwn(id)
     return false
 end
 
--- Waiting gives the requests to tell about now and marks every open request that concerns the player as told.
--- sessionStart is when this login began: a request posted after it was whispered when it was posted.
 function Crafting:Waiting(crafts, me, told, sessionStart, nowTime)
     local out, open = {}, {}
     for _, c in ipairs(crafts) do
@@ -501,7 +429,6 @@ function Crafting:Waiting(crafts, me, told, sessionStart, nowTime)
             if c.at < sessionStart and c.at >= nowTime - Crafting.TOLD_DAYS * 86400 then out[#out + 1] = c end
         end
     end
-    -- Requests that are closed or gone need no mark any more.
     for id in pairs(told) do
         if not open[id] then told[id] = nil end
     end
@@ -516,7 +443,6 @@ function Crafting:TellWaiting(sessionStart)
     ns.char.craftTold = type(ns.char.craftTold) == "table" and ns.char.craftTold or {}
     local nowTime = GetServerTime and GetServerTime() or time()
     local list = self:Waiting(L:Crafts(), me, ns.char.craftTold, sessionStart, nowTime)
-    -- The notice is on unless the player turned it off in Settings; the requests are still marked told.
     if #list == 0 or ns.char.craftNotice == false then return end
     local parts = {}
     for i = 1, math.min(#list, Crafting.TOLD_MAX) do
@@ -532,10 +458,7 @@ function Crafting:TellWaiting(sessionStart)
     ns:Print(head .. table.concat(parts, ", ") .. ". The Crafting page has them.")
 end
 
--- The retail window fills after it opens and fills again as it changes, so every change waits a moment and
--- the scans that pile up in that moment run once.
 Crafting.SCAN_DELAY = 1
--- While the window stays open and keeps changing, as it does with every craft, it is read again this often.
 Crafting.SCAN_GAP = 8
 Crafting.EVENTS = { "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }
 
@@ -568,8 +491,6 @@ function Crafting:OnInit()
     ns:On("CRAFT_SHOW", function() later("CRAFT_SHOW", readCraft) end)
 end
 
--- A crafter's recipes are read only from their own profession window, so a character with a crafting profession and
--- no recipes kept is reminded once, per profession, to open it.
 Crafting.CRAFTS = { Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true, Leatherworking = true,
     Tailoring = true, Cooking = true, ["First Aid"] = true, Jewelcrafting = true, Inscription = true }
 Crafting.HINT_DELAY = 45
@@ -598,7 +519,6 @@ function Crafting:HintUnshared()
         .. "once shares them.")
 end
 
--- The ledger fills in over the first minute after login and changes in bursts, so the check waits for a quiet moment.
 Crafting.TELL_DELAY = 20
 
 function Crafting:OnLogin()
