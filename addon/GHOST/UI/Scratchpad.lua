@@ -201,8 +201,49 @@ local function teamName(id)
     return team and team.name or "Team"
 end
 
+local function movePlans(notes, teamId)
+    local name = teamName(teamId)
+    local taken = 0
+    for _, n in ipairs(notes) do
+        if Pad()._hasContent(Pad():Plan(teamId, n.plan)) then taken = taken + 1 end
+    end
+    local function go()
+        local last
+        for _, n in ipairs(notes) do last = Pad():MovePlan(n, teamId) or last end
+        if last then pick = last.id end
+        refresh()
+    end
+    local what = #notes == 1 and notes[1].title or (#notes .. " plans")
+    local text = "Move " .. what .. " from " .. teamName(notes[1].team) .. " to " .. name .. "?"
+    if taken > 0 then
+        text = text .. "|n" .. name .. " already has " .. (taken == 1 and "a plan" or (taken .. " plans")) ..
+            " for " .. (#notes == 1 and "this boss" or "these bosses") .. ". Moved parts replace its parts."
+    end
+    UI:Confirm("Move plan", text, "Move", go)
+end
+
+local function moveItems(note)
+    local targets = Pad():MoveTargets(note)
+    if not Pad()._hasContent(note) or #targets == 0 then return {} end
+    local one, all = {}, {}
+    local same = Pad():PlansLike(note)
+    for _, t in ipairs(targets) do
+        one[#one + 1] = { t.name, function() movePlans({ note }, t.id) end }
+        all[#all + 1] = { t.name, function() movePlans(same, t.id) end }
+    end
+    local items = { { "Move to team", sub = one } }
+    if #same > 1 then
+        local raid = note.plan:match("^(.-)|") or "raid"
+        items[#items + 1] = { "Move all " .. #same .. " " .. raid .. " plans", sub = all }
+    end
+    return items
+end
+
 local function noteMenu(row, note)
     local items = { { note.title, nil, title = true } }
+    if note.plan then
+        for _, item in ipairs(moveItems(note)) do items[#items + 1] = item end
+    end
     items[#items + 1] = { pins()[note.id] and "Unpin" or "Pin to screen",
         function() UI:PinNote(note.id, not pins()[note.id]) end }
     if pins()[note.id] then

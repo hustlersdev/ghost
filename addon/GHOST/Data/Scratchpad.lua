@@ -238,6 +238,66 @@ function Pad:SetPlanText(note, field, text)
     return true
 end
 
+function Pad._hasContent(note)
+    if not note then return false end
+    if #(note.strokes or {}) > 0 or #(note.labels or {}) > 0 or next(note.marks or {}) then return true end
+    for _, part in pairs(note.parts or {}) do
+        if part.t then return true end
+    end
+    return false
+end
+
+function Pad:MayMovePlan(note, teamId)
+    return note ~= nil and note.plan ~= nil and teamId ~= nil and teamId ~= note.team and self:MayEdit(note)
+        and mayEditPlan(teamId, ns:PlayerKey())
+end
+
+function Pad:MoveTargets(note)
+    local out = {}
+    for id, team in pairs(ns.Ledger:State().teams) do
+        if self:MayMovePlan(note, id) then out[#out + 1] = { id = id, name = team.name or "Team" } end
+    end
+    table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+    return out
+end
+
+function Pad:MovePlan(note, teamId)
+    if not self:MayMovePlan(note, teamId) or not Pad._hasContent(note) then return nil end
+    local target = self:Plan(teamId, note.plan, true)
+    if not target then return nil end
+    local at, by = now(), ns:PlayerKey()
+    for _, name in ipairs(Pad.PLAN_PARTS) do
+        local part = note.parts[name]
+        if name == "board" then
+            if part or Pad._hasContent({ strokes = note.strokes, labels = note.labels, marks = note.marks }) then
+                local copy = Pad._clean({ id = "x", owner = by, strokes = note.strokes, labels = note.labels,
+                    marks = note.marks })
+                target.strokes, target.labels, target.marks, target.undo = copy.strokes, copy.labels, copy.marks, nil
+            end
+        elseif part and part.t then
+            target.parts[name] = { t = part.t, at = at, by = by }
+        end
+        if part then note.parts[name] = { at = at, by = by } end
+    end
+    note.strokes, note.labels, note.marks, note.undo = {}, {}, {}, nil
+    self:Save(target)
+    self:Save(note)
+    return target
+end
+
+function Pad:PlansLike(note)
+    local out = {}
+    local raid = note and note.plan and note.plan:match("^(.-)|")
+    if not raid then return out end
+    for _, n in pairs(theirs()) do
+        if n.plan and n.team == note.team and n.plan:match("^(.-)|") == raid and Pad._hasContent(n) then
+            out[#out + 1] = n
+        end
+    end
+    table.sort(out, function(a, b) return a.title < b.title end)
+    return out
+end
+
 local function deleted(id)
     local st = ns.Ledger and ns.Ledger:State()
     return st and st.notesDeleted and st.notesDeleted[id]
@@ -252,7 +312,9 @@ function Pad:Lists()
             local mayTeam = n.team and ns.Ledger:TeamRole(n.team) ~= nil
             if mayTeam and not n.plan and not mayPush(n) then mayTeam = false end
             if n.plan then
-                if mayTeam or mayEditPlan(n.team, ns:PlayerKey()) then out.plans[#out.plans + 1] = n end
+                if Pad._hasContent(n) and (mayTeam or mayEditPlan(n.team, ns:PlayerKey())) then
+                    out.plans[#out.plans + 1] = n
+                end
             elseif hidden[id] then
                 out.hidden[#out.hidden + 1] = n
             elseif mayTeam then
