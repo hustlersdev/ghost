@@ -105,6 +105,44 @@ describe("Roll window", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("closes on the close button unless the roll still runs, and minimizes on the minimize button", function()
+        local c = guildClient()
+        local Roll = c.ns.Roll
+        Roll:_begin({ id = "r1", link = LINK }, "Lm-Realm")
+        local f = rollFrame(c)
+        -- While the roll runs, close minimizes, and a close on the bar closes.
+        f.close()
+        assert.is_true(f:IsShown())
+        assert.is_false(f.body:IsShown())
+        f.close()
+        assert.is_false(f:IsShown())
+        c.ns:Fire("ROLL_CHANGED", Roll.session)
+        assert.is_false(f:IsShown())
+        -- Minimize folds at any time.
+        Roll:_begin({ id = "r2", link = LINK }, "Lm-Realm")
+        assert.is_true(f.body:IsShown())
+        f.minimize()
+        assert.is_true(f:IsShown())
+        assert.is_false(f.body:IsShown())
+        -- Once the time is up, or the item is awarded, close closes at once.
+        Roll:_begin({ id = "r3", link = LINK }, "Lm-Realm")
+        Roll.session.started = Roll.session.started - 100
+        f.close()
+        assert.is_false(f:IsShown())
+        Roll:_begin({ id = "r4", link = LINK }, "Lm-Realm")
+        Roll.session.award = { to = "Ann-Realm", how = "won" }
+        c.ns:Fire("ROLL_CHANGED", Roll.session)
+        f.close()
+        assert.is_false(f:IsShown())
+        -- A minimized roll goes away when the award comes in.
+        Roll:_begin({ id = "r5", link = LINK }, "Lm-Realm")
+        f.minimize()
+        Roll.session.award = { to = "Ann-Realm", how = "won" }
+        c.ns:Fire("ROLL_CHANGED", Roll.session)
+        assert.is_false(f:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("tells a player off a reserved item who reserved it", function()
         local c = guildClient()
         c.ns.Roll:_begin({ id = "r1", link = LINK, rule = "sr", res = { "Ann-Realm" } }, "Lm-Realm")
