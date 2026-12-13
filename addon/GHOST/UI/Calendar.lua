@@ -125,6 +125,7 @@ local function eventTitle(ev)
     if ev.night then return (ev.raid or "Raid night") .. (team and (", " .. team) or "") end
     return ev.name .. (team and (", " .. team) or "")
 end
+UI.EventTitle = eventTitle
 
 local function clockOf(at)
     local t = Ledger:GuildTime(at)
@@ -848,7 +849,14 @@ local function fillEvent(ev)
             b:Hide()
         end
     end
-    panel.cancelEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
+    local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
+    panel.cancelEvent:SetShown(runs and not ev.cancelled and not over and not Ledger:Run(ev.id))
+    panel.deleteEvent:ClearAllPoints()
+    if panel.cancelEvent:IsShown() then
+        panel.deleteEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
+    else
+        panel.deleteEvent:SetPoint("BOTTOMRIGHT", 0, 0)
+    end
     panel.editEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
     panel.deleteEvent:SetShown(runs and not Ledger:Run(ev.id))
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, ev.cancelled and -16 or -46)
@@ -857,6 +865,7 @@ local function fillEvent(ev)
     local mayRun = Ledger:MayRun(ev.id)
     local ended = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     panel.startEvent:SetShown(Ledger:CanStart(ev))
+    panel.recordMarks:SetShown(Ledger:CanRecord(ev))
     panel.invite:SetShown(mayRun and run ~= nil and not ended)
     panel.inviteAll:SetShown(mayRun and not ended and not ev.cancelled and (run ~= nil or Ledger:CanStart(ev)))
     panel.editMarks:SetShown(mayRun and run ~= nil and ended)
@@ -871,8 +880,9 @@ local function fillEvent(ev)
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
         local sub = panel.sub:GetText() or ""
-        panel.sub:SetText(sub .. (ended and ", Started " or ", In progress since ") .. clockOf(run.at)
-            .. (run.done and ", Attendance confirmed" or ""))
+        local when = run.late and ", Recorded afterwards" or
+            ((ended and ", Started " or ", In progress since ") .. clockOf(run.at))
+        panel.sub:SetText(sub .. when .. (run.done and ", Attendance confirmed" or ""))
     end
     panel.back:Show()
 
@@ -923,7 +933,6 @@ local function fillEvent(ev)
         lines[#lines + 1] = { table.concat(parts, ", "), wrap = true }
     end
     local marks = Ledger:Marks(ev.id)
-    local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     if marks and over then
         local byMark = { present = {}, late = {}, bench = {}, absent = {} }
         for key, m in pairs(marks) do table.insert(byMark[m.mark], { key = key, excused = m.excused }) end
@@ -1573,6 +1582,21 @@ local function build(container, toolbar)
     panel.startEvent:SetPoint("BOTTOMLEFT", 0, 0)
     buttonTip(panel.startEvent, "Notes attendance and records loot for this event, turns the combat log on in "
         .. "the raid and invites those going")
+    panel.recordMarks = UI:Button(c, "Record attendance", 140, function()
+        local ev = current()
+        if not ev or not add("run.start", { ev = ev.id, late = true }) then return end
+        local seen = Ledger:LootSeen(ev)
+        local n = 0
+        for _ in pairs(seen) do n = n + 1 end
+        if n > 0 then add("run.seen", { ev = ev.id, seen = seen }) end
+        ns:Print("Attendance recorded, " .. n .. " found in the loot of " .. eventTitle(ev)
+            .. ", the rest marked Absent until changed")
+        editing = ev.id
+        refresh()
+    end)
+    panel.recordMarks:SetPoint("BOTTOMLEFT", 0, 0)
+    buttonTip(panel.recordMarks, "For a night that was never started: marks Present everyone who rolled, won or "
+        .. "recorded loot during it, and opens Edit attendance for the rest")
     panel.invite = UI:Button(c, "Invite Going", 110, function()
         local ev = current()
         if ev then ns.Raid:InviteGoing(ev) end
@@ -1601,7 +1625,7 @@ local function build(container, toolbar)
     end)
     panel.reserve:SetPoint("BOTTOMRIGHT", -24, 0)
     panel.eventOnly = { panel.back, panel.cancelEvent, panel.deleteEvent, panel.editEvent, panel.startEvent,
-        panel.invite, panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
+        panel.recordMarks, panel.invite, panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
     for _, b in ipairs(panel.answerButtons) do panel.eventOnly[#panel.eventOnly + 1] = b end
     panel.dayEvent = UI:FlatButton(c, "+ Event", 70, function() eventDialog(view.picked or todayDays()) end)
     panel.dayEvent:SetPoint("BOTTOMLEFT", 0, 0)

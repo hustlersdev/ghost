@@ -6,6 +6,7 @@ local Raid = ns:NewModule("Raid")
 Raid.LOOK_EVERY = 60
 Raid.SEND_EVERY = 600
 Raid.LOOK_DELAY = 3
+Raid.AUTO_MIN = 3
 
 local seen = {}
 local dirty = {}
@@ -58,6 +59,7 @@ function Raid:Look(force)
     local now = Ledger:Now()
     local keys = grouped and groupKeys() or {}
     local fighting = not force and InCombatLockdown and InCombatLockdown()
+    if grouped and not fighting then self:AutoStart(keys) end
     for _, item in ipairs(self:Active()) do
         local id = item.ev.id
         seen[id] = seen[id] or {}
@@ -86,14 +88,52 @@ function Raid:Look(force)
     end
 end
 
-function Raid:Start(ev)
+function Raid:Begin(ev)
     if not ns.Ledger:Add("run.start", { ev = ev.id }) then return false end
     C_Timer.After(1, function()
         Raid:Look(true)
         Raid:CheckCombatLog()
     end)
+    return true
+end
+
+function Raid:Start(ev)
+    if not self:Begin(ev) then return false end
     Raid:Invite(ev)
     return true
+end
+
+function Raid:Expected(ev)
+    local Ledger = ns.Ledger
+    local out = {}
+    local team = ev.team and Ledger:State().teams[ev.team]
+    for key in pairs(team and team.members or {}) do out[key] = true end
+    for key in pairs(Ledger:State().answers[ev.id] or {}) do
+        local ans = Ledger:AnswerFor(ev, key)
+        if ans == "going" or ans == "late" then out[key] = true end
+    end
+    return out
+end
+
+function Raid:AutoStart(keys)
+    local Ledger = ns.Ledger
+    if #self:Active() > 0 then return nil end
+    local me, best, most = ns:PlayerKey(), nil, 0
+    for _, ev in ipairs(Ledger:Events(math.floor(Ledger:Now() / Ledger.DAY) - 1, 2)) do
+        if Ledger:CanStart(ev) then
+            local want, count = self:Expected(ev), 0
+            for _, key in ipairs(keys) do
+                if key ~= me and want[key] then count = count + 1 end
+            end
+            if count >= Raid.AUTO_MIN and count > most then best, most = ev, count end
+        end
+    end
+    if best and self:Begin(best) then
+        ns:Print("Raid formed, attendance on for " .. (ns.UI and ns.UI.EventTitle and ns.UI.EventTitle(best)
+            or best.name or best.raid or "tonight"))
+        return best
+    end
+    return nil
 end
 
 function Raid:InviteGoing(ev)
