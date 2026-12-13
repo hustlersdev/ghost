@@ -246,6 +246,12 @@ local function say(text)
     end
     local ch = channel()
     if not ch then return end
+    -- In a raid the loot master's lines go out as a raid warning, which takes the raid's leader or an assistant;
+    -- anyone else says them in raid chat.
+    if ch == "RAID" and ((UnitIsGroupLeader and UnitIsGroupLeader("player"))
+        or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then
+        ch = "RAID_WARNING"
+    end
     ns.Comm:Say(text, ch)
 end
 
