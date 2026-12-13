@@ -1198,6 +1198,48 @@ describe("UI", function()
         assert.are.same({}, solo.errors)
     end)
 
+    it("filters the changelog by type and category", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.char.setup = "done"
+        gm.ns.UI:Toggle("settings")
+        world:Advance(1)
+        gm.ns.UI:ShowSettings("changelog")
+        local function visible()
+            local seen = {}
+            for _, f in ipairs(gm.frames) do
+                local text = f.GetText and f:GetText()
+                if type(text) == "string" and f:IsVisible() then seen[text] = f end
+            end
+            return seen
+        end
+        local function pick(label, choice)
+            local drop = visible()[label]:GetParent()
+            drop.scripts.OnClick(drop)
+            for _, item in ipairs(gm.lastMenu) do
+                if item.text == choice then item.args[2]() end
+            end
+        end
+        local seen = visible()
+        assert.is_not_nil(seen["Zone column on the Roster"])
+        assert.is_not_nil(seen["Calendar side panel leftovers"])
+        pick("All categories", "Calendar")
+        seen = visible()
+        assert.is_nil(seen["Zone column on the Roster"])
+        assert.is_not_nil(seen["Calendar side panel leftovers"])
+        assert.is_not_nil(seen["Event spots with automatic Standby"])
+        pick("All types", "Fixed")
+        seen = visible()
+        assert.is_nil(seen["Event spots with automatic Standby"])
+        assert.is_not_nil(seen["Calendar side panel leftovers"])
+        assert.is_nil(seen["0.14.0"])
+        local clear = seen["Clear"]:GetParent()
+        clear.scripts.OnClick(clear)
+        assert.is_not_nil(visible()["Zone column on the Roster"])
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens every Settings category", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

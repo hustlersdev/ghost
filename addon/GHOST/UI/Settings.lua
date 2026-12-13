@@ -781,104 +781,238 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostil
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hostiles", value = "Founded 2026" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", value = "Founded 2019" })
 
+local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "Mid" }, { "Removed", "Bad" } }
+local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
+    "Layers", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
-    { v = "0.14.0", added = { "Set rank in a member's Roster drawer changes their guild rank in one click",
-        "Change rank in the Roster right-click menu, opening the drawer at the Rank line",
-        "Clearer undo buttons: Remove from bench and Cancel request" },
-        fixed = { "Roster drawer cards running short of the right edge" } },
-    { v = "0.13.0", added = { "Loot roll countdown, with the last 5 seconds in raid warning",
-        "Clear top roll awarded when the countdown ends", "Minimize button on the roll window",
-        "Loot roll lines go out as a raid warning when the loot master leads or assists",
-        "Invite all on events, skipping members marked Absent or Not going",
-        "Start invites everyone going and turns on the combat log", "Roster tooltip on Teams members" },
-        fixed = { "Weekly team nights filling weeks from before they were set",
-        "Roll window opening again after an award or a second close", "Offline members on Teams hard to tell apart" } },
-    { v = "0.12.0", added = { "Practice loot roll with /ghost roll test, seen by nobody else",
-        "Zone column on the Roster", "Offline crafters' recipes in the craft request list",
-        "Crafters hear about requests made while they were away, and can decline one",
-        "Loot to roll and live rolls on every Raids tab", "Wishlist stars and a Soft reserves list across raids",
-        "Roll window folds to its title bar", "Answer the next raid from its widget",
-        "Sortable tables on Teams, Officers, the Bank and Loot history", "Pass team lead to any member",
-        "Guild time zone on the Calendar, Teams and reminders", "Event spots with automatic Standby",
-        "Soft reserves survive the host's reload and pass to a new leader",
-        "Backup loot recorder when the loot master has no GHOST", "/ghost status for sync details",
-        "Finish setup line on the Overview", "Main role and layer hosting asked in setup" },
-        fixed = { "Raid buffs: druid auras by role, Forever's paladins and shamans for both factions,"
-            .. " Curse of the Elements",
-        "Sync gaps between copies, duplicate entries after a reinstall, and slow login catch-up",
-        "Guild bank tabs wiped when one could not be read", "Two awards of the same item overwriting each other",
-        "Absences and time off on team nights", "All 12 tabs fit the window",
-        "Font and colour-blind settings in the roll window, widgets and notes" },
-        removed = { "Update notice in chat (the window footer shows it)", "Unreleased Discord and companion rows",
-        "Privacy settings (Share location is on Profile)", "Free-text raid nights in Recruiting" } },
-    { v = "0.11.1", added = { "Craft requests whisper the chosen crafter, or every online crafter who can make it",
-        "Member picker sorts by level, name, role or rank",
-        "Active, Standby and Bench counts on a team's Members bar" } },
-    { v = "0.11.0", added = { "Raids page with a loot journal by raid and boss",
-        "Boss plans per team, with a drawing board in the Scratchpad",
-        "Message of the day and guild information in readable lines, with links to copy",
-        "Recipe materials, item levels and sorting on the Crafting page", "Craft requests filled in from the recipe",
-        "Darkmoon Faire and weekly raid reset in the Calendar", "Member picker that adds several at once",
-        "Item type in loot searches", "34 more raid drops" },
-        fixed = { "Calendar and teams missing for members who logged in alone", "Recipes not read on Forever",
-        "Tooltip placement", "Row stripes stopping short of the scroll bar" },
-        removed = { "Off spec on the Roster", "Pts on the Roster unless the guild uses DKP",
-        "Discord step in first-time setup" } },
-    { v = "0.10.1", added = { "Full raid loot tables for Forever's raids" } },
-    { v = "0.10.0", added = { "Team officers, loot master and disenchanter per team",
-        "Team inbox and combined team log", "Member status and role menus",
-        "Roster drawer with alts and a Main line", "Drawer backgrounds", "Enchant marks on gear",
-        "Deathroll pop-out", "Game player menu and GHOST choices on one right-click", "Logs button (coming soon)",
-        "Soft reserves tab with a wishlist", "Guild joins and leaves in Recent activity",
-        "Full guild log with filters", "Hide a pinned note's title" },
-        fixed = { "Menu font error", "Scroll bars shown with nothing to scroll", "Folded columns",
-        "Calendar side panel leftovers", "Dialog sizes", "Setup shown to members", "Layer reading",
-        "Relayed officer entries judged by the author's rank",
-        "Login summary and raid reminders kept out of chat until turned on" },
-        removed = { "Rank menu on the Roster, which the game blocks" } },
-    { v = "0.9.0", added = { "First release on CurseForge, with updates through the CurseForge app" } },
-    { v = "0.1.0-alpha.7", added = { "Companion bridge for Discord", "Permissions, Actions", "DKP, points and bids",
-        "Confirm attendance", "Soft reserve for nights and pickup runs", "Discord user id on the Profile",
-        "Forever raids, Barrow Deeps, Hyjal Summit, Onyxia's Lair", "Discord invite on the Overview" },
-        fixed = { "Window failing to open", "Bank page on Forever", "Chat and invite calls on Forever" } },
-    { v = "0.1.0-alpha.6", added = { "Version check with guildmates", "Mark away and New event forms",
-        "Settings categories", "Overview page", "Loot history and the Loot page", "Roll window",
-        "Team loot, classes and buffs", "Crafting page and craft requests", "Bank page and bank requests" },
-        fixed = { "Footer sync light", "Guild badge colours" } },
-    { v = "0.1.0-alpha.5", added = { "Roles and night composition", "Start event, Invite Going", "Attendance",
-        "Teams page restyle" }, fixed = { "Roster columns", "Footer alignment" } },
+    { v = "0.14.0",
+        { "Added", "Roster", "Set rank in a member's Roster drawer changes their guild rank in one click" },
+        { "Added", "Roster", "Change rank in the Roster right-click menu, opening the drawer at the Rank line" },
+        { "Changed", "Calendar", "Clearer undo buttons: Remove from bench and Cancel request" },
+        { "Fixed", "Roster", "Roster drawer cards running short of the right edge" } },
+    { v = "0.13.0",
+        { "Added", "Loot", "Loot roll countdown, with the last 5 seconds in raid warning" },
+        { "Added", "Loot", "Clear top roll awarded when the countdown ends" },
+        { "Added", "Loot", "Minimize button on the roll window" },
+        { "Added", "Loot", "Loot roll lines go out as a raid warning when the loot master leads or assists" },
+        { "Added", "Calendar", "Invite all on events, skipping members marked Absent or Not going" },
+        { "Added", "Calendar", "Start invites everyone going and turns on the combat log" },
+        { "Added", "Teams", "Roster tooltip on Teams members" },
+        { "Fixed", "Calendar", "Weekly team nights filling weeks from before they were set" },
+        { "Fixed", "Loot", "Roll window opening again after an award or a second close" },
+        { "Fixed", "Teams", "Offline members on Teams hard to tell apart" } },
+    { v = "0.12.0",
+        { "Added", "Loot", "Practice loot roll with /ghost roll test, seen by nobody else" },
+        { "Added", "Roster", "Zone column on the Roster" },
+        { "Added", "Crafting", "Offline crafters' recipes in the craft request list" },
+        { "Added", "Crafting", "Crafters hear about requests made while they were away, and can decline one" },
+        { "Added", "Raids", "Loot to roll and live rolls on every Raids tab" },
+        { "Added", "Loot", "Wishlist stars and a Soft reserves list across raids" },
+        { "Added", "Loot", "Roll window folds to its title bar" },
+        { "Added", "Calendar", "Answer the next raid from its widget" },
+        { "Added", "General", "Sortable tables on Teams, Officers, the Bank and Loot history" },
+        { "Added", "Teams", "Pass team lead to any member" },
+        { "Added", "Calendar", "Guild time zone on the Calendar, Teams and reminders" },
+        { "Added", "Calendar", "Event spots with automatic Standby" },
+        { "Added", "Loot", "Soft reserves survive the host's reload and pass to a new leader" },
+        { "Added", "Loot", "Backup loot recorder when the loot master has no GHOST" },
+        { "Added", "Sync", "/ghost status for sync details" },
+        { "Added", "Overview", "Finish setup line on the Overview" },
+        { "Added", "Settings", "Main role and layer hosting asked in setup" },
+        { "Fixed", "Raids", "Raid buffs: druid auras by role, Forever's paladins and shamans for both factions,"
+            .. " Curse of the Elements" },
+        { "Fixed", "Sync", "Sync gaps between copies, duplicate entries after a reinstall, and slow login catch-up" },
+        { "Fixed", "Bank", "Guild bank tabs wiped when one could not be read" },
+        { "Fixed", "Loot", "Two awards of the same item overwriting each other" },
+        { "Fixed", "Calendar", "Absences and time off on team nights" },
+        { "Fixed", "General", "All 12 tabs fit the window" },
+        { "Fixed", "Settings", "Font and colour-blind settings in the roll window, widgets and notes" },
+        { "Removed", "Chat", "Update notice in chat (the window footer shows it)" },
+        { "Removed", "Settings", "Unreleased Discord and companion rows" },
+        { "Removed", "Settings", "Privacy settings (Share location is on Profile)" },
+        { "Removed", "Officers", "Free-text raid nights in Recruiting" } },
+    { v = "0.11.1",
+        { "Added", "Crafting", "Craft requests whisper the chosen crafter, or every online crafter who can make it" },
+        { "Added", "Teams", "Member picker sorts by level, name, role or rank" },
+        { "Added", "Teams", "Active, Standby and Bench counts on a team's Members bar" } },
+    { v = "0.11.0",
+        { "Added", "Raids", "Raids page with a loot journal by raid and boss" },
+        { "Added", "Scratchpad", "Boss plans per team, with a drawing board in the Scratchpad" },
+        { "Added", "Crafting", "Recipe materials, item levels and sorting on the Crafting page" },
+        { "Added", "Crafting", "Craft requests filled in from the recipe" },
+        { "Added", "Calendar", "Darkmoon Faire and weekly raid reset in the Calendar" },
+        { "Added", "Teams", "Member picker that adds several at once" },
+        { "Added", "Raids", "Item type in loot searches" },
+        { "Added", "Raids", "34 more raid drops" },
+        { "Changed", "Overview", "Message of the day and guild information in readable lines, with links to copy" },
+        { "Fixed", "Sync", "Calendar and teams missing for members who logged in alone" },
+        { "Fixed", "Crafting", "Recipes not read on Forever" },
+        { "Fixed", "General", "Tooltip placement" },
+        { "Fixed", "General", "Row stripes stopping short of the scroll bar" },
+        { "Removed", "Roster", "Off spec on the Roster" },
+        { "Removed", "Roster", "Pts on the Roster unless the guild uses DKP" },
+        { "Removed", "Settings", "Discord step in first-time setup" } },
+    { v = "0.10.1",
+        { "Added", "Raids", "Full raid loot tables for Forever's raids" } },
+    { v = "0.10.0",
+        { "Added", "Teams", "Team officers, loot master and disenchanter per team" },
+        { "Added", "Teams", "Team inbox and combined team log" },
+        { "Added", "Roster", "Member status and role menus" },
+        { "Added", "Roster", "Roster drawer with alts and a Main line" },
+        { "Added", "Roster", "Drawer backgrounds" },
+        { "Added", "Roster", "Enchant marks on gear" },
+        { "Added", "Games", "Deathroll pop-out" },
+        { "Added", "General", "Game player menu and GHOST choices on one right-click" },
+        { "Added", "Officers", "Logs button (coming soon)" },
+        { "Added", "Loot", "Soft reserves tab with a wishlist" },
+        { "Added", "Overview", "Guild joins and leaves in Recent activity" },
+        { "Added", "Officers", "Full guild log with filters" },
+        { "Added", "Overview", "Hide a pinned note's title" },
+        { "Fixed", "General", "Menu font error" },
+        { "Fixed", "General", "Scroll bars shown with nothing to scroll" },
+        { "Fixed", "General", "Folded columns" },
+        { "Fixed", "Calendar", "Calendar side panel leftovers" },
+        { "Fixed", "General", "Dialog sizes" },
+        { "Fixed", "Settings", "Setup shown to members" },
+        { "Fixed", "Layers", "Layer reading" },
+        { "Fixed", "Sync", "Relayed officer entries judged by the author's rank" },
+        { "Fixed", "Chat", "Login summary and raid reminders kept out of chat until turned on" },
+        { "Removed", "Roster", "Rank menu on the Roster, which the game blocks" } },
+    { v = "0.9.0",
+        { "Added", "General", "First release on CurseForge, with updates through the CurseForge app" } },
+    { v = "0.1.0-alpha.7",
+        { "Added", "Sync", "Companion bridge for Discord" },
+        { "Added", "Settings", "Permissions, Actions" },
+        { "Added", "Loot", "DKP, points and bids" },
+        { "Added", "Calendar", "Confirm attendance" },
+        { "Added", "Loot", "Soft reserve for nights and pickup runs" },
+        { "Added", "Settings", "Discord user id on the Profile" },
+        { "Added", "Raids", "Forever raids, Barrow Deeps, Hyjal Summit, Onyxia's Lair" },
+        { "Added", "Overview", "Discord invite on the Overview" },
+        { "Fixed", "General", "Window failing to open" },
+        { "Fixed", "Bank", "Bank page on Forever" },
+        { "Fixed", "Chat", "Chat and invite calls on Forever" } },
+    { v = "0.1.0-alpha.6",
+        { "Added", "Sync", "Version check with guildmates" },
+        { "Added", "Calendar", "Mark away and New event forms" },
+        { "Added", "Settings", "Settings categories" },
+        { "Added", "Overview", "Overview page" },
+        { "Added", "Loot", "Loot history and the Loot page" },
+        { "Added", "Loot", "Roll window" },
+        { "Added", "Teams", "Team loot, classes and buffs" },
+        { "Added", "Crafting", "Crafting page and craft requests" },
+        { "Added", "Bank", "Bank page and bank requests" },
+        { "Fixed", "General", "Footer sync light" },
+        { "Fixed", "General", "Guild badge colours" } },
+    { v = "0.1.0-alpha.5",
+        { "Added", "Teams", "Roles and night composition" },
+        { "Added", "Calendar", "Start event, Invite Going" },
+        { "Added", "Calendar", "Attendance" },
+        { "Changed", "Teams", "Teams page restyle" },
+        { "Fixed", "Roster", "Roster columns" },
+        { "Fixed", "General", "Footer alignment" } },
 }
-local CHANGE_KINDS = { { "added", "Added", "Good" }, { "fixed", "Fixed", "Mid" }, { "removed", "Removed", "Bad" } }
-local CHANGE_ROW, CHANGE_TAG = 20, 80
-for _, c in ipairs(CHANGES) do
-    local lines = {}
-    for _, part in ipairs(CHANGE_KINDS) do
-        for _, line in ipairs(c[part[1]] or {}) do lines[#lines + 1] = { part, line } end
+local changeFilter = { type = "", area = "" }
+local CHANGE_ROW, CHANGE_TAG, CHANGE_AREA = 20, 80, 90
+
+local function typeColour(name)
+    for _, t in ipairs(CHANGE_TYPES) do
+        if t[1] == name then return UI[t[2]] and UI[t[2]]() or UI.Hex(t[2]) end
     end
-    UI:AddSetting("changelog", c.v, { kind = "frame", make = function()
-        local f = CreateFrame("Frame")
-        f:SetHeight(#lines * CHANGE_ROW + 4)
-        for i, l in ipairs(lines) do
-            local y = -2 - (i - 1) * CHANGE_ROW
-            local tag = UI:Text(f, "GameFontHighlight", UI[l[1][3]]() .. l[1][2] .. "|r")
-            tag:SetPoint("TOPLEFT", 10, y - 3)
-            tag:SetWidth(CHANGE_TAG - 10)
-            tag:SetJustifyH("LEFT")
-            local text = UI:Text(f, "GameFontHighlight", l[2])
-            text:SetPoint("TOPLEFT", CHANGE_TAG + 6, y - 3)
-            text:SetPoint("RIGHT", -10, 0)
-            text:SetJustifyH("LEFT")
-            text:SetWordWrap(false)
-            if i % 2 == 0 then
-                local stripe = f:CreateTexture(nil, "BACKGROUND")
-                stripe:SetPoint("TOPLEFT", 0, y)
-                stripe:SetPoint("RIGHT")
-                stripe:SetHeight(CHANGE_ROW)
-                UI.Shade(stripe, "stripe")
-            end
+    return UI.Hex("body")
+end
+
+local function shownChanges(c)
+    local out = {}
+    for _, line in ipairs(c) do
+        if (changeFilter.type == "" or line[1] == changeFilter.type)
+            and (changeFilter.area == "" or line[2] == changeFilter.area) then
+            out[#out + 1] = line
         end
-        return f
-    end })
+    end
+    return out
+end
+
+local function changeCount()
+    local n = 0
+    for _, c in ipairs(CHANGES) do n = n + #shownChanges(c) end
+    return n
+end
+
+local function refilter(key, value)
+    changeFilter[key] = value
+    if built.changelog then
+        built.changelog:Hide()
+        built.changelog = nil
+    end
+    UI:ShowSettings("changelog")
+end
+
+local function filterChoices(items, all)
+    local out = { { "", all } }
+    for _, item in ipairs(items) do
+        local name = type(item) == "table" and item[1] or item
+        out[#out + 1] = { name, name }
+    end
+    return out
+end
+
+UI:AddSetting("changelog", "Filter", { kind = "frame", make = function()
+    local f = CreateFrame("Frame")
+    f:SetHeight(30)
+    local kind = UI:Dropdown(f, CHANGE_TAG + CHANGE_AREA - 4, filterChoices(CHANGE_TYPES, "All types"),
+        function(v) refilter("type", v) end)
+    kind:SetPoint("LEFT", 6, 0)
+    kind:SetValue(changeFilter.type)
+    local area = UI:Dropdown(f, 130, filterChoices(CHANGE_AREAS, "All categories"),
+        function(v) refilter("area", v) end)
+    area:SetPoint("LEFT", kind, "RIGHT", 8, 0)
+    area:SetValue(changeFilter.area)
+    local n = changeCount()
+    local count = UI:Text(f, "GameFontDisable", n == 0 and "No changes match" or (n == 1 and "1 change")
+        or (n .. " changes"))
+    count:SetPoint("LEFT", area, "RIGHT", 12, 0)
+    if changeFilter.type ~= "" or changeFilter.area ~= "" then
+        local clear = UI:FlatButton(f, "Clear", 60, function()
+            changeFilter.type = ""
+            refilter("area", "")
+        end)
+        clear:SetPoint("RIGHT", -10, 0)
+    end
+    return f
+end })
+
+for _, c in ipairs(CHANGES) do
+    UI:AddSetting("changelog", c.v, { kind = "frame", show = function() return #shownChanges(c) > 0 end,
+        make = function()
+            local lines = shownChanges(c)
+            local f = CreateFrame("Frame")
+            f:SetHeight(#lines * CHANGE_ROW + 4)
+            for i, l in ipairs(lines) do
+                local y = -2 - (i - 1) * CHANGE_ROW
+                local tag = UI:Text(f, "GameFontHighlight", typeColour(l[1]) .. l[1] .. "|r")
+                tag:SetPoint("TOPLEFT", 10, y - 3)
+                tag:SetWidth(CHANGE_TAG - 10)
+                tag:SetJustifyH("LEFT")
+                local area = UI:Text(f, "GameFontHighlight", UI.Hex("dim") .. l[2] .. "|r")
+                area:SetPoint("TOPLEFT", CHANGE_TAG, y - 3)
+                area:SetWidth(CHANGE_AREA)
+                area:SetJustifyH("LEFT")
+                local text = UI:Text(f, "GameFontHighlight", l[3])
+                text:SetPoint("TOPLEFT", CHANGE_TAG + CHANGE_AREA + 6, y - 3)
+                text:SetPoint("RIGHT", -10, 0)
+                text:SetJustifyH("LEFT")
+                text:SetWordWrap(false)
+                if i % 2 == 0 then
+                    local stripe = f:CreateTexture(nil, "BACKGROUND")
+                    stripe:SetPoint("TOPLEFT", 0, y)
+                    stripe:SetPoint("RIGHT")
+                    stripe:SetHeight(CHANGE_ROW)
+                    UI.Shade(stripe, "stripe")
+                end
+            end
+            return f
+        end })
 end
 
 local function slider(row)
