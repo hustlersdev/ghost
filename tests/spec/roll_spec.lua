@@ -129,6 +129,27 @@ describe("Roll in a raid", function()
         assert.is_true(lea.ns.Roll:Busy())
     end)
 
+    it("announces in a raid warning when the loot master leads or assists, and in raid chat otherwise", function()
+        local function said(kind)
+            local n = 0
+            for _, line in ipairs(lea.chat) do
+                if line.chatType == kind then n = n + 1 end
+            end
+            return n
+        end
+        lea.env.UnitIsGroupLeader = function() return true end
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        world:Advance(1)
+        assert.are.equal(1, said("RAID_WARNING"))
+        assert.are.equal(0, said("RAID"))
+        lea.env.UnitIsGroupLeader = function() return false end
+        lea.env.UnitIsGroupAssistant = function() return false end
+        assert.is_true(lea.ns.Roll:Award("Ann-Realm"))
+        world:Advance(1)
+        assert.are.equal(1, said("RAID_WARNING"))
+        assert.are.equal(1, said("RAID"))
+    end)
+
     it("runs a test roll on this copy only, sending and recording nothing", function()
         local before = #helpers.sentTypes(lea)
         local loot = 0
