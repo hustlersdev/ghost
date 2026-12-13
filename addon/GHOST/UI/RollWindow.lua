@@ -3,7 +3,8 @@
 -- of the rolls ranked by the rule with the passes below it, and a timer bar. After answering, the buttons give way
 -- to the player's own roll and rank, and once the loot master awards the item the window shows who won. The loot
 -- master also sees Award, Disenchant, Bank and Cancel roll, and can right-click a row to award the item to that
--- player. The close button folds the window to its title bar for the rest of the drop; a click on the bar opens it.
+-- player. The close button folds the window to its title bar while the roll is open, and a click on the bar opens it;
+-- a second close, or a close once the item is awarded, hides it until the next drop.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -130,13 +131,19 @@ local function build()
     fill:SetPoint("TOPLEFT", 4, -24)
     fill:SetPoint("BOTTOMRIGHT", -4, 4)
     UI.Paint(fill, "bg")
-    -- The close button folds the window to its title bar for this drop; the next drop opens it whole again.
-    if type(frame.CloseButton) == "table" then
-        frame.CloseButton:SetScript("OnClick", function()
-            frame.foldedFor = Roll().session and Roll().session.id
-            refresh()
-        end)
+    -- The close button folds an open roll to its title bar for this drop, and closes the window for good once the
+    -- roll is folded or awarded. The next drop opens it whole again.
+    frame.close = function()
+        local s = Roll().session
+        local id = s and s.id
+        if s and (s.award or frame.foldedFor == id) then
+            frame.closedFor = id
+        else
+            frame.foldedFor = id
+        end
+        refresh()
     end
+    if type(frame.CloseButton) == "table" then frame.CloseButton:SetScript("OnClick", frame.close) end
     local bar = CreateFrame("Button", nil, frame)
     bar:SetPoint("TOPLEFT", 4, -2)
     bar:SetPoint("TOPRIGHT", -28, -2)
@@ -305,6 +312,12 @@ refresh = function()
     end
     if not frame then build() end
     if frame.foldedFor and frame.foldedFor ~= s.id then frame.foldedFor = nil end
+    if frame.closedFor and frame.closedFor ~= s.id then frame.closedFor = nil end
+    -- A closed roll, or a folded one that has been awarded, has nothing left to show.
+    if frame.closedFor == s.id or (s.award and frame.foldedFor == s.id) then
+        frame:Hide()
+        return
+    end
 
     local name, _, quality, _, _, _, _, _, _, icon = GetItemInfo(s.link)
     frame.icon:SetTexture(icon or (GetItemIcon and GetItemIcon(s.item)) or QUESTION)
@@ -398,7 +411,6 @@ refresh = function()
     -- Folded, only the title bar shows, naming the item so the roll is not lost from sight.
     local folded = frame.foldedFor == s.id
     frame.body:SetShown(not folded)
-    if type(frame.CloseButton) == "table" then frame.CloseButton:SetShown(not folded) end
     frame.title:SetText((folded and ("Loot roll, " .. (name or "item")) or "Loot roll") .. (s.test and ", test" or ""))
     frame:SetHeight(folded and FOLDED_HEIGHT or (runs and 330 or 300))
     frame:Show()
