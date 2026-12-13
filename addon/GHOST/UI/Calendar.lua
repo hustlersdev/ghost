@@ -882,7 +882,7 @@ local function fillEvent(ev)
                 b:UnlockHighlight()
                 local fs = b:GetFontString()
                 if fs then UI.Tint(fs, "gold") end
-                b:SetText(st == "asked" and "Take back request" or (st == "declined" and "Request declined")
+                b:SetText(st == "asked" and "Cancel request" or (st == "declined" and "Request declined")
                     or "Request signup")
                 UI.FitButton(b)
                 b:SetEnabled(not locked and st ~= "declined")
@@ -913,7 +913,7 @@ local function fillEvent(ev)
                     add("answer", { ev = ev.id, m = me(), ans = ans })
                 end
             end)
-            b.tip = (mine == ans and own) and ("Take back " .. ANSWER_TEXT[ans]) or nil
+            b.tip = (mine == ans and own) and ("Clear " .. ANSWER_TEXT[ans]) or nil
             b:SetScript("OnEnter", function(self)
                 if not self.tip then return end
                 ns.TipOwner(self)
@@ -1139,7 +1139,7 @@ local function fillEvent(ev)
         return function(line)
             local items = { { UI.MemberName(key), nil, title = true } }
             if ans == "bench" and nightSet.bench[key] then
-                items[#items + 1] = { "Take back the bench", function()
+                items[#items + 1] = { "Remove from bench", function()
                     add("night.set", { ev = ev.id, op = "unbench", m = key })
                 end }
             elseif ans == "going" or ans == "late" then
