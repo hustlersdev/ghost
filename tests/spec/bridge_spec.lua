@@ -1,7 +1,3 @@
--- The bridge reads what the companion wrote for the game and says which of the game's entries have reached
--- Discord. The pure parts are checked on their own, and then a client logs in over an inbox and passes the
--- Discord answers on to a guildmate.
-
 local helpers = require("helpers")
 
 describe("Bridge", function()
@@ -35,7 +31,6 @@ describe("Bridge", function()
         local inbox = B._read({ v = 1, guild = "Test Guild", at = 50, sum = { ["Ann-Realm"] = 2, bad = "x" },
             links = { ["Ann-Realm"] = "ann#1" }, entries = {
                 { a = "Ann-Realm", s = B.BOT_SEQ + 1, k = "answer" },
-                -- Only answers and fill-in requests come from Discord, and only under the bot's numbers.
                 { a = "Gm-Realm", s = B.BOT_SEQ + 2, k = "guild.set" },
                 { a = "Ann-Realm", s = 5, k = "answer" },
                 "junk" } }, "Test Guild")
@@ -94,7 +89,6 @@ describe("Bridge", function()
         assert.is_nil(out.roster["Old-Realm"])
         assert.is_true(out.ranks[1].officer)
         assert.is_false(out.ranks[3].officer)
-        -- A member's copy never writes officer-only data.
         assert.is_nil(out.off)
         info.officer = true
         assert.is_table(B._export(info, entries, {}, members, {}, 1).off)
@@ -123,7 +117,6 @@ describe("Bridge in game", function()
         assert.is_true(L:Add("event.create", { id = "e1", name = "Meeting", at = (today + 2) * L.DAY + 72000 }))
         world:Advance(5)
 
-        -- The companion wrote an inbox while the officer was away, holding Ann's answer from Discord.
         gm:Logout()
         world:Advance(5)
         local officer = helpers.client({ name = "Gm", rankIndex = 0, seed = 7, login = false }, world)
@@ -149,14 +142,12 @@ describe("Bridge in game", function()
         assert.are.same({}, officer.errors)
         assert.are.same({}, ann.errors)
 
-        -- The officer's next save writes the export the companion reads, now that a companion has been seen.
         officer:Logout()
         local export = officer.saved.GHOSTDB.export[officer.ns:GuildKey()]
         assert.are.equal(1, export.v)
         assert.is_true(export.officer)
         assert.are.equal(officer.ns.Bridge:LastSeen(), export.inboxAt)
         assert.is_table(export.roster["Ann-Realm"])
-        -- The snapshot a webhook-only companion posts from: the event with Ann going, and no reasons anywhere.
         local ev = export.view.events[1]
         assert.are.equal("e1", ev.id)
         assert.are.equal("event", ev.kind)
@@ -173,7 +164,6 @@ describe("Bridge in game", function()
         local today = math.floor(L:Now() / L.DAY)
         assert.is_true(L:Add("event.create", { id = "e1", name = "Meeting", at = (today + 2) * L.DAY + 72000 }))
         world:Advance(5)
-        -- Ann forges an entry under the bot's numbers in Bob's name.
         local forged = { a = "Bob-Realm", s = L.BOT_SEQ + 9, t = L:Now(), k = "answer",
             d = { ev = "e1", m = "Bob-Realm", ans = "absent" } }
         ann.ns.Comm:Send("LEDGER", { e = { forged } }, "GUILD", nil, "NORMAL")

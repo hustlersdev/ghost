@@ -1,7 +1,3 @@
--- These specs cover Core.lua on its own: the namespace it sets up, game events, internal messages, modules,
--- the guild key, the saved data and the slash command. Only the libraries and Core are loaded, so a failure
--- here points at Core and not at a module built on it.
-
 local helpers = require("helpers")
 
 describe("Core", function()
@@ -293,7 +289,6 @@ describe("Core", function()
         end)
     end)
 
-    -- The screen is 1000 wide in its own units, at scale 2; the hovered frame is at scale 1.
     it("opens tooltips from the hovered thing's corner, growing toward the room", function()
         local c = helpers.coreClient()
         local got
@@ -311,15 +306,12 @@ describe("Core", function()
             c.ns.TipOwner(frame(...))
             return got
         end
-        -- An icon keeps its own corner, whichever half it is on.
         assert.are.same({ "ANCHOR_LEFT", 0, 0 }, open(1800, 1840, 1))
         assert.are.same({ "ANCHOR_RIGHT", 0, 0 }, open(100, 140, 1))
-        -- A wide row opens at the mouse: from its left edge (200) back to 4 short of it, or 16 past it.
         mouse = 1600
         assert.are.same({ "ANCHOR_LEFT", 800 - 4 - 200, 0 }, open(400, 1800, 1))
         mouse = 600
         assert.are.same({ "ANCHOR_RIGHT", 300 + 16 - 900, 0 }, open(400, 1800, 1))
-        -- A frame with no place on screen yet still opens.
         assert.are.same({ "ANCHOR_RIGHT" }, open(nil, nil, 1))
     end)
 end)

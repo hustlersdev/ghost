@@ -1,6 +1,3 @@
--- The Raids page's loot session, Loot history and Journal, the roll window, widgets and the Scratchpad header, as
--- a raider and a loot master meet them.
-
 local helpers = require("helpers")
 
 local LINK = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
@@ -94,7 +91,6 @@ describe("Roll window", function()
         c.ns.Roll:_begin({ id = "r1", link = LINK }, "Lm-Realm")
         local f = rollFrame(c)
         assert.is_true(f:IsShown())
-        -- The close button folds the window for this drop.
         f.foldedFor = "r1"
         c.ns:Fire("ROLL_CHANGED")
         assert.is_true(f:IsShown())
@@ -110,7 +106,6 @@ describe("Roll window", function()
         local Roll = c.ns.Roll
         Roll:_begin({ id = "r1", link = LINK }, "Lm-Realm")
         local f = rollFrame(c)
-        -- While the roll runs, close minimizes, and a close on the bar closes.
         f.close()
         assert.is_true(f:IsShown())
         assert.is_false(f.body:IsShown())
@@ -118,13 +113,11 @@ describe("Roll window", function()
         assert.is_false(f:IsShown())
         c.ns:Fire("ROLL_CHANGED", Roll.session)
         assert.is_false(f:IsShown())
-        -- Minimize folds at any time.
         Roll:_begin({ id = "r2", link = LINK }, "Lm-Realm")
         assert.is_true(f.body:IsShown())
         f.minimize()
         assert.is_true(f:IsShown())
         assert.is_false(f.body:IsShown())
-        -- Once the time is up, or the item is awarded, close closes at once.
         Roll:_begin({ id = "r3", link = LINK }, "Lm-Realm")
         Roll.session.started = Roll.session.started - 100
         f.close()
@@ -134,7 +127,6 @@ describe("Roll window", function()
         c.ns:Fire("ROLL_CHANGED", Roll.session)
         f.close()
         assert.is_false(f:IsShown())
-        -- A minimized roll goes away when the award comes in.
         Roll:_begin({ id = "r5", link = LINK }, "Lm-Realm")
         f.minimize()
         Roll.session.award = { to = "Ann-Realm", how = "won" }

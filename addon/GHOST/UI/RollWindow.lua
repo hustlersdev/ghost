@@ -1,11 +1,3 @@
--- The roll window shows a loot roll to every raider with GHOST, against the screen so it appears whether the main
--- window is open or not. It carries the item with its slot, boss and rule, three buttons to answer, a live list
--- of the rolls ranked by the rule with the passes below it, and a timer bar. After answering, the buttons give way
--- to the player's own roll and rank, and once the loot master awards the item the window shows who won. The loot
--- master also sees Award, Disenchant, Bank and Cancel roll, and can right-click a row to award the item to that
--- player. The close button closes the window until the next drop, or minimizes it while the roll still runs; the
--- minimize button beside it folds it to its title bar, and a click on the bar opens it.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local GetItemIcon = ns.GetItemIcon
@@ -28,7 +20,6 @@ local refresh
 local function Roll() return ns.Roll end
 local function me() return ns:PlayerKey() end
 
--- A pick-up player is not on the guild roster, so a name the roster lacks takes its colour from the group.
 local function classColor(key)
     local m = ns.Roster and ns.Roster:Get(key)
     if not m and UnitClass then
@@ -45,7 +36,6 @@ local function savePlace()
     ns.char.rollAt = { point, relPoint, x, y }
 end
 
--- The hint under the timer says how to answer under the drop's rule.
 local function hintText(s, reserved)
     if s.rule == "dkp" then return "Type a bid, Enter" end
     if reserved then return "Reservers roll 100" end
@@ -123,7 +113,6 @@ local function build()
     frame.title:SetPoint("RIGHT", -50, 0)
     frame.title:SetWordWrap(false)
     frame.title:SetText("Loot roll")
-    -- Everything under the title bar sits in the body, so folding the window is hiding the body.
     local body = CreateFrame("Frame", nil, frame)
     body:SetAllPoints()
     frame.body = body
@@ -131,9 +120,6 @@ local function build()
     fill:SetPoint("TOPLEFT", 4, -24)
     fill:SetPoint("BOTTOMRIGHT", -4, 4)
     UI.Paint(fill, "bg")
-    -- The close button closes the window until the next drop, except while the roll is still running, when it
-    -- minimizes it to its title bar instead so the roll is not lost; a close on that bar closes it. The minimize
-    -- button beside it folds the window at any time, and a click on the bar opens it again.
     frame.close = function()
         local s = Roll().session
         local id = s and s.id
@@ -218,7 +204,6 @@ local function build()
     frame.sub:SetPoint("RIGHT", -14, 0)
     frame.sub:SetWordWrap(false)
 
-    -- The answer buttons, and the line that takes their place once answered.
     frame.buttons = CreateFrame("Frame", nil, body)
     frame.buttons:SetHeight(24)
     frame.buttons:SetPoint("TOPLEFT", iconButton, "BOTTOMLEFT", 0, -10)
@@ -231,7 +216,6 @@ local function build()
     local pass = UI:Button(frame.buttons, "Pass", bw, function() Roll():Answer("pass") end)
     frame.passButton = pass
     pass:SetPoint("LEFT", os, "RIGHT", 6, 0)
-    -- Under DKP the first two buttons give way to a bid box, and the player can raise a bid until the clock runs out.
     frame.rollButtons = { ms, os }
     frame.bidBox = UI:EditBox(frame.buttons, nil, bw, true)
     frame.bidBox:SetPoint("LEFT", 4, 0)
@@ -268,7 +252,6 @@ local function build()
     frame.passed:SetPoint("RIGHT", -14, 0)
     frame.passed:SetWordWrap(false)
 
-    -- The timer bar runs down to the end of the roll.
     frame.timer = CreateFrame("StatusBar", nil, body)
     frame.timer:SetHeight(8)
     frame.timer:SetPoint("TOPLEFT", frame.passed, "BOTTOMLEFT", -2, -6)
@@ -282,7 +265,6 @@ local function build()
     frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 main spec, /roll 99 off spec")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
-    -- The loot master's own row of buttons.
     frame.lm = CreateFrame("Frame", nil, body)
     frame.lm:SetHeight(22)
     frame.lm:SetPoint("TOPLEFT", frame.hint, "BOTTOMLEFT", -2, -8)
@@ -341,7 +323,6 @@ refresh = function()
     if not frame then build() end
     if frame.foldedFor and frame.foldedFor ~= s.id then frame.foldedFor = nil end
     if frame.closedFor and frame.closedFor ~= s.id then frame.closedFor = nil end
-    -- A closed roll, or a folded one that has been awarded, has nothing left to show.
     if frame.closedFor == s.id or (s.award and frame.foldedFor == s.id) then
         frame:Hide()
         return
@@ -379,7 +360,6 @@ refresh = function()
         frame.status:SetText("Passed")
     end
     local dkp = s.rule == "dkp"
-    -- A reserved item is rolled by its reservers only: they get Reserve roll and Pass, everyone else just watches.
     local reserved = s.rule == "sr" and next(s.res or {}) ~= nil
     local reserver = reserved and s.res[me()]
     local watching = reserved and not reserver and not s.award
@@ -428,7 +408,6 @@ refresh = function()
     local runs = s.lm == me()
     frame.lm:SetShown(runs)
     for _, button in ipairs(frame.lmButtons) do button:SetEnabled(not s.award) end
-    -- Rolls outside the two ranges and second rolls are shown to the loot master only.
     if runs and #s.ignored > 0 then
         local last = s.ignored[#s.ignored]
         frame.hint:SetText(UI.Hex("warn") .. "Ignored, " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" ..
@@ -436,7 +415,6 @@ refresh = function()
     else
         frame.hint:SetText(hintText(s, reserved))
     end
-    -- Folded, only the title bar shows, naming the item so the roll is not lost from sight.
     local folded = frame.foldedFor == s.id
     frame.body:SetShown(not folded)
     frame.mini:SetShown(not folded)

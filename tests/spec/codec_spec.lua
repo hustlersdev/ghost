@@ -1,6 +1,3 @@
--- Codec turns tables into text for addon messages and back. Everything it decodes comes from another player's
--- client, so besides round trips these specs feed it broken and hostile input and expect a clean refusal.
-
 local helpers = require("helpers")
 
 describe("Codec", function()

@@ -1,6 +1,3 @@
--- The look's shared rules: dialogs keep red for the action and draw Keep or Cancel flat, the footer only says
--- synced once the guild has been heard from, the window is as wide as its tabs and the Bank needs no bank character.
-
 local helpers = require("helpers")
 
 local function texts(c)

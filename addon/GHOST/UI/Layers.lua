@@ -1,8 +1,3 @@
--- The Layers page, as the design draws it: a column for each layer with the online members on it, their role, name
--- and zone, and Swap here under every layer but the player's own. A side panel on the right folds into a strip and
--- holds the swap in progress, the player's hosting switches, the members whose layer is not known, and the latest
--- swaps. The toolbar names the player's own layer and zone, and how long ago a creature showed it.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -39,17 +34,12 @@ local function ago(at)
     return math.floor(s / 60) .. "m ago"
 end
 
--- A swap's time of day, from the session clock it was kept by.
 local function clock(at)
     if not at or not GetTime or not time or not date then return "" end
     local t = time() - math.floor(GetTime() - at)
     local d = date("*t", t)
     return UI.Clock(d.hour * 60 + d.min)
 end
-
-------------------------------------------------------------------------------------------------------------
--- Layer columns
-------------------------------------------------------------------------------------------------------------
 
 local function column(i)
     if columns[i] then return columns[i] end
@@ -90,7 +80,6 @@ end
 
 local function fillColumn(c, layer, keys)
     local mine = layer == L().mine
-    -- The player's own layer says so in its bar, beside its number.
     c.bar.title:SetText("Layer " .. short(layer) .. (mine and (", " .. UI.Good() .. "here|r") or ""))
     c.bar.right:SetText(#keys .. " online")
     for _, t in ipairs(c.edge) do
@@ -138,8 +127,6 @@ local function fillColumn(c, layer, keys)
     c:Show()
 end
 
--- Each layer is a card as tall as its members and no wider than a name and its zone need; when there are more
--- than fit, they run sideways and the mouse wheel scrolls them. It gives back the tallest card's height.
 local function placeColumns(n)
     local width = scroll:GetWidth() or 0
     local height = scroll:GetHeight() or 0
@@ -156,10 +143,6 @@ local function placeColumns(n)
     holder:SetWidth(math.max(1, n * (each + GAP) - GAP))
     return tallest
 end
-
-------------------------------------------------------------------------------------------------------------
--- Side panel
-------------------------------------------------------------------------------------------------------------
 
 local function relayout()
     local y = 0
@@ -189,7 +172,6 @@ local function section(key, title)
     return s
 end
 
--- Lines fills a section with rows of a left and a right text, reusing the rows it made before.
 local function lines(s, list, startY)
     local y = startY or 4
     for i, item in ipairs(list) do
@@ -223,7 +205,6 @@ local STEP_INDEX = { asking = 1, invited = 2, joined = 3, moved = 4, done = 5 }
 local swapSec, hostSec, unknownSec, recentSec
 local DIM = UI.Hex("dim")
 
--- Cancel drops the swap being asked for, so another can start; a host's late invite is simply declined.
 local function cancelSwap()
     L().swap = nil
     ns:Fire("LAYERS_CHANGED")
@@ -250,7 +231,6 @@ local function fillSwap()
         end
     end
     local y = lines(swapSec, list)
-    -- A failed swap can try the layer again, which picks a host at random, or be put away; a running one cancelled.
     swapSec.retry:SetShown(failed and true or false)
     swapSec.cancel:SetShown((failed or running) and true or false)
     if failed then
@@ -317,10 +297,6 @@ local function buildHosting()
     hostSec.body:SetHeight(y + 22)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Refresh
-------------------------------------------------------------------------------------------------------------
-
 refresh = function()
     if not page or not page:IsVisible() then return end
     local byLayer, unknown = {}, {}
@@ -356,7 +332,6 @@ refresh = function()
     for i = #layers + 1, #columns do columns[i]:Hide() end
     local tallest = placeColumns(#layers)
     page.empty:SetShown(#layers == 0)
-    -- With few layers known, a line under the cards says where the rest come from.
     local quiet = 0
     for _, u in ipairs(unknown) do
         if not u[2] then quiet = quiet + 1 end
@@ -368,7 +343,6 @@ refresh = function()
         (quiet > 0 and ("|n" .. quiet .. " online without GHOST, never placed on a layer.") or ""))
     page.hint:SetShown(#layers > 0 and #layers < 3)
 
-    -- The toolbar: the player's layer and zone, how it was found, and how many are online.
     local mine = L().members[me()]
     if L().mine then
         header:SetText("Layer " .. short(L().mine) .. ", " .. (mine and mine.z or GetRealZoneText and
@@ -445,7 +419,6 @@ local function build(container)
         holder:SetHeight(h)
         refresh()
     end)
-    -- The columns run sideways, so the mouse wheel scrolls them left and right.
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(self, delta)
         local max = math.max(0, holder:GetWidth() - self:GetWidth())
@@ -459,7 +432,6 @@ local function build(container)
     page.hint:SetSpacing(3)
 
     page:HookScript("OnShow", refresh)
-    -- Layer messages come in bursts as guildmates move; the page is drawn once per burst.
     local soon = UI.Settled(function() refresh() end, 0.3)
     ns.RegisterCallback(page, "LAYERS_CHANGED", soon)
     ns.RegisterCallback(page, "ROSTER_UPDATED", soon)

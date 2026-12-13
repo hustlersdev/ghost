@@ -1,6 +1,3 @@
--- The Roster page: columns that would sit empty stay hidden (Zone too), Inactive is a tick with a dim empty
--- state, and roles read Melee or Ranged rather than a bare damage word.
-
 local helpers = require("helpers")
 
 describe("Roster page", function()
@@ -50,7 +47,6 @@ describe("Roster page", function()
         local c, world = client()
         assert.is_truthy(shown(c, "^Inactive$"))
         assert.is_nil(shown(c, "^Inactive$", "Button"))
-        -- Tick each box on the toolbar in turn: one of them is Inactive.
         for _, f in ipairs(c.frames) do
             if f.frameType == "CheckButton" and f:IsVisible() and not shown(c, "^No one offline") then
                 f:SetChecked(true)

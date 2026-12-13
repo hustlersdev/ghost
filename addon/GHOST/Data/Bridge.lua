@@ -1,17 +1,3 @@
--- The bridge carries the guild's record between the game and Discord. An addon cannot reach the internet, so the
--- companion on an officer's computer does the carrying through files, and the contract both sides keep is
--- versioned by a whole number `v` that changes only when a field is renamed, removed or changes meaning.
---
--- Out: on every save the game writes GHOSTDB.export[guildKey], which the companion reads as data. It holds the
--- ledger entries the bot has not acknowledged, the roster and the ranks, and never anything secret.
--- In: the companion writes Inbox.lua into the addon's folder, which the game loads at the next login or reload as
--- GHOST_INBOX. The bridge takes from it the answers made in Discord, the bot's summary of what it already holds,
--- and the Discord names of linked members, and checks every field before using any of it.
---
--- Entries made in Discord carry the member as their author and a sequence number from BOT_SEQ upwards, so they
--- never collide with the numbers the member's own copy hands out. The bot's summary counts only the game's
--- numbers, which is how an entry made in game knows it has reached Discord.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 
@@ -24,7 +10,6 @@ Bridge.MAX_EXPORT = 2000
 Bridge.MAX_IMPORT = 2000
 Bridge.MAX_POSTS = 500
 Bridge.LINK_CODE = "^%w%w%w%w%w%w%w?%w?$"
--- The only kinds of entry the bot makes. Anything else numbered as the bot's is refused.
 Bridge.BOT_KINDS = { answer = true, fill = true }
 
 local L = ns.Ledger
@@ -37,20 +22,16 @@ local function data()
     return guild.bridge
 end
 
--- An entry from Discord is one the bot numbered.
 function Bridge.FromDiscord(entry)
     return type(entry.s) == "number" and entry.s >= Bridge.BOT_SEQ
 end
 
--- An entry made in game is on Discord once the bot's summary for its author reaches its number.
 function Bridge.Reached(sum, entry)
-    -- Rank records only serve the game's own replay, so they never wait on the bot.
     if Bridge.FromDiscord(entry) or entry.k == "rank" then return true end
     local held = sum and sum[entry.a]
     return type(held) == "number" and held >= entry.s
 end
 
--- Outbox lists the entries made in game that the bot does not hold yet, oldest first.
 function Bridge._outbox(entries, sum)
     local out = {}
     for _, e in pairs(entries or {}) do
@@ -64,8 +45,6 @@ function Bridge.Pending(entries, sum)
     return #Bridge._outbox(entries, sum)
 end
 
--- Read checks an inbox the companion wrote and returns its parts, or nil and a reason when it is not for this
--- guild or not a version this copy understands.
 function Bridge._read(inbox, guildName)
     if type(inbox) ~= "table" then return nil, "none" end
     if inbox.v ~= Bridge.INBOX_VERSION then return nil, "version" end
@@ -78,7 +57,6 @@ function Bridge._read(inbox, guildName)
     for key, name in pairs(type(inbox.links) == "table" and inbox.links or {}) do
         if type(key) == "string" and #key <= 64 and type(name) == "string" and #name <= 40 then links[key] = name end
     end
-    -- The companion names itself and its webhook, and lists the Discord message it posted for each event.
     local cid = L._companionId(inbox.cid) and inbox.cid or nil
     local hook = L._snowflake(inbox.hook) and inbox.hook or nil
     local posts, n = {}, 0
@@ -98,8 +76,6 @@ function Bridge._read(inbox, guildName)
         posts = posts }
 end
 
--- Export builds the block the companion reads. info carries the guild, the writer and the clock; members and
--- reports are the guild's saved tables. Officer-only data goes in `off` only when the writer is an officer.
 function Bridge._export(info, entries, sum, members, reports, officerRank, state)
     local out = Bridge._outbox(entries, sum)
     local list, more = {}, 0
@@ -132,9 +108,6 @@ function Bridge._export(info, entries, sum, members, reports, officerRank, state
     }
 end
 
--- View is a snapshot of what Discord shows, worked out by the addon so a companion with no bot behind it (a
--- webhook only) can post events and summaries without replaying the ledger itself. Reasons never go in it. Events
--- run from a day ago to two weeks ahead; finished nights are the last week's whose attendance was confirmed.
 Bridge.VIEW_BACK, Bridge.VIEW_AHEAD, Bridge.VIEW_DONE = 1, 14, 7
 
 local function sorted(set)
@@ -168,7 +141,6 @@ function Bridge._view(state, now, itemName)
                 for key in pairs(team.members) do keys[key] = true end
             end
             for key in pairs(state.answers[ev.id] or {}) do keys[key] = true end
-            -- Damage is melee and ranged; "damage" stays in the export as their sum for the companion.
             local roles = { tank = { 0, team and team.tanks or 0 }, healer = { 0, team and team.healers or 0 },
                 melee = { 0, team and team.melee or 0 }, ranged = { 0, team and team.ranged or 0 },
                 damage = { 0, team and ((team.damage or 0) + (team.melee or 0) + (team.ranged or 0)) or 0 } }
@@ -233,8 +205,6 @@ function Bridge._view(state, now, itemName)
     return { at = now, events = events, done = done }
 end
 
--- Import takes the inbox once per session, as soon as the guild is known. Answers from Discord are stored as
--- confirmed, since the bot vouches for them, and are passed on to the guild so members online see them too.
 function Bridge:Import()
     if imported then return end
     local guildName = GetGuildInfo("player")
@@ -251,8 +221,6 @@ function Bridge:Import()
     store.problem = nil
     store.at, store.sum, store.links = inbox.at, inbox.sum, inbox.links
     store.cid, store.hook = inbox.cid, inbox.hook
-    -- The publishing companion's post ids go into the ledger through an officer's copy, so a companion that takes
-    -- over later edits the same messages instead of posting again.
     local pub = ns.Ledger:Publisher()
     if pub and inbox.cid == pub.cid and ns.Ledger:IsOfficerKey(ns:PlayerKey()) then
         local known = ns.Ledger:State().posts
@@ -271,8 +239,6 @@ function Bridge:Import()
     ns:Fire("BRIDGE_UPDATED")
 end
 
--- The export is written by an officer's copy, or by any copy on an account where a companion has left an inbox,
--- so members who never run one keep no second copy of the ledger in their saved file.
 function Bridge:Writes()
     local store = data()
     if store and store.at then return true end
@@ -306,7 +272,6 @@ function Bridge:WriteExport()
     ns.db.export[key] = export
 end
 
--- Status says where one of the player's own entries has got to: "discord", "waiting", or nil with no companion.
 function Bridge:Status(entry)
     local store = data()
     if not entry or not store or not store.at then return nil end
@@ -321,7 +286,6 @@ function Bridge:PendingCount()
     return Bridge.Pending(led.entries, store.sum)
 end
 
--- LastSeen is the time the companion wrote the inbox this copy last took, or nil when none has.
 function Bridge:LastSeen()
     local store = data()
     return store and store.at or nil
@@ -332,14 +296,12 @@ function Bridge:Problem()
     return store and store.problem or nil
 end
 
--- Companion is this PC's companion, as its last inbox named it: { cid, hook }, or nil.
 function Bridge:Companion()
     local store = data()
     if not store or not store.cid then return nil end
     return { cid = store.cid, hook = store.hook }
 end
 
--- Publish makes this PC's companion the one that posts for the guild, for an officer.
 function Bridge:Publish()
     local mine = self:Companion()
     if not mine or not mine.hook then return false end
@@ -351,8 +313,6 @@ function Bridge:DiscordName(key)
     return store and store.links and store.links[key] or nil
 end
 
--- Link takes the code a member got from /link in Discord. The code goes into the ledger under the player's own
--- name, and the game's word for who sent it is what lets the bot trust the link.
 function Bridge:Link(code)
     code = strtrim(code or ""):upper()
     if not code:match(Bridge.LINK_CODE) then
@@ -369,7 +329,6 @@ end
 
 function Bridge:OnInit()
     ns.RegisterCallback(self, "ROSTER_UPDATED", function() self:Import() end)
-    -- The game writes saved files after PLAYER_LOGOUT, on a logout and on a reload alike.
     ns:On("PLAYER_LOGOUT", function() self:WriteExport() end)
 end
 

@@ -1,10 +1,7 @@
--- Small helpers the specs share, so each spec can start a world and a client in one line.
-
 local wow = require("wow")
 
 local helpers = {}
 
--- These are the TOC's library files followed by Core.lua, for specs that test Core without the modules.
 helpers.CORE_FILES = {
     "Libs/LibStub/LibStub.lua",
     "Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua",
@@ -21,8 +18,6 @@ function helpers.world(opts)
     return wow.World.new(opts)
 end
 
--- client makes a world (unless one is given) and a client in the test guild, loaded and logged in unless
--- opts.login is false.
 function helpers.client(opts, world)
     opts = opts or {}
     world = world or wow.World.new()
@@ -38,15 +33,12 @@ function helpers.coreClient(opts, world)
     return helpers.client(opts, world)
 end
 
--- envelope encodes a GHOST message with the client's own Codec, the way another player's copy would send it.
 function helpers.envelope(client, msgType, payload, version)
     local text = client.ns.Codec.Encode({ v = version or client.ns.protocol, t = msgType, d = payload or {} })
     assert(text, "encode failed")
     return text
 end
 
--- decodeSent returns the decoded envelopes a client sent on the GHOST prefix. Each message that AceComm split
--- into parts is joined again first.
 function helpers.decodeSent(client)
     local list, parts = {}, {}
     for _, s in ipairs(client:SentOn("GHOST")) do

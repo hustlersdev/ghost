@@ -1,10 +1,3 @@
--- The Scratchpad page lists the notes on the left, in folding groups for notes pushed to the player's teams,
--- notes shared with the guild, the player's own and the ones they hid. The picked note fills the rest: its header
--- with sharing, pushing, pinning and the grid, the board, and under it the tray of tools.
---
--- A note is drawn the same way on the board and in a pinned floater: each stroke as short line pieces, labels as
--- text, and markers as the game's raid icons, all scaled from the 0 to 1000 board to the frame's size.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -24,11 +17,6 @@ local function charStore(field, default)
     return ns.char[field]
 end
 
-------------------------------------------------------------------------------------------------------------
--- Drawing a note into any frame
-------------------------------------------------------------------------------------------------------------
-
--- A canvas keeps pools of line pieces, labels and markers, and draws a note into its frame at its size.
 local function canvas(frame)
     local c = { frame = frame, lines = {}, labels = {}, marks = {}, grid = {} }
     local function piece(i)
@@ -46,7 +34,6 @@ local function canvas(frame)
         return l
     end
     c.piece = piece
-    -- Place sets one piece from a to b, or a dot at b where the client has no line objects.
     function c:Place(l, ax, ay, bx, by, col)
         l:SetColorTexture(col[1], col[2], col[3], 1)
         l:ClearAllPoints()
@@ -58,7 +45,6 @@ local function canvas(frame)
         end
         l:Show()
     end
-    -- Live is a stroke still under the pen, drawn after the saved ones so a sync mid-stroke does not hide it.
     function c:Draw(note, gridPx, live)
         local w, h = frame:GetWidth() or 0, frame:GetHeight() or 0
         local sx, sy = w / 1000, h / 1000
@@ -112,7 +98,6 @@ local function canvas(frame)
                 end
             end
         end
-        -- Grid lines sit behind everything, spaced in pixels.
         local g = 0
         if gridPx and gridPx >= 8 then
             for x = gridPx, w - 1, gridPx do
@@ -143,10 +128,6 @@ local function canvas(frame)
     return c
 end
 
-------------------------------------------------------------------------------------------------------------
--- Pinned notes
-------------------------------------------------------------------------------------------------------------
-
 local pinned = {}
 
 local function pins() return charStore("pins", {}) end
@@ -160,14 +141,12 @@ local function drawPinned(id)
         return
     end
     f.title:SetText(note.title)
-    -- A pinned note starts see-through, so only its drawing shows over the game. Pins from before kept 70.
     local pin = pins()[id]
     if not pin.clear then
         if pin.op == 70 then pin.op = 0 end
         pin.clear = true
     end
     f.opacity = (pin.op or 0) / 100
-    -- The note's name over the drawing can be hidden, note by note, so only the drawing shows.
     f.title:SetShown(not pin.noTitle)
     f:Want(true)
     f.canvas:Draw(note)
@@ -190,7 +169,6 @@ function UI:PinNote(id, on)
     ns:Fire("SCRATCH_CHANGED", id)
 end
 
--- ShowPinTitle shows or hides a pinned note's title on screen, remembered with the pin.
 function UI:ShowPinTitle(id, on)
     local pin = pins()[id]
     if not pin then return end
@@ -198,10 +176,6 @@ function UI:ShowPinTitle(id, on)
     drawPinned(id)
     ns:Fire("SCRATCH_CHANGED", id)
 end
-
-------------------------------------------------------------------------------------------------------------
--- The page
-------------------------------------------------------------------------------------------------------------
 
 local page, list, board, boardCanvas, header, tray, planSide
 local pick
@@ -320,7 +294,6 @@ local function fillList()
     list:Fit(y)
 end
 
--- A team's plan shows its texts beside the board; they are edited on the Raids page.
 local function fillPlan()
     local n = current()
     local plan = n and n.plan and true or false
@@ -373,7 +346,6 @@ local function fillHeader()
     end
 end
 
--- With no note open, or one the player may not change, the tools stay off.
 local function fillTray()
     local own = current() ~= nil and editable() and true or false
     tray.tools:SetEnabled(own)
@@ -410,7 +382,6 @@ refresh = function()
     board.none:SetShown(current() == nil)
 end
 
--- Board points come from the cursor, scaled to the 0 to 1000 board.
 local function cursorPoint()
     local x, y = GetCursorPosition()
     local s = board:GetEffectiveScale()
@@ -452,7 +423,6 @@ local function onBoardUp()
     refresh()
 end
 
--- While the pen is down each move of a few units adds a point and a line piece, drawn straight away.
 local function onBoardUpdate()
     if not drawing then return end
     local x, y = cursorPoint()
@@ -484,7 +454,6 @@ local function build(container)
         refresh()
     end)
     newButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    -- One switch locks or unlocks every widget and pinned note, the same one as Settings > Widgets.
     local lockLabel = UI:Text(page.toolbar, "GameFontHighlightSmall", "Lock widgets")
     lockLabel:SetPoint("RIGHT", -10, 0)
     local lockAll = CreateFrame("CheckButton", nil, page.toolbar, "UICheckButtonTemplate")
@@ -494,7 +463,6 @@ local function build(container)
     lockAll:HookScript("OnShow", function(self) self:SetChecked(UI:FloatersLocked()) end)
     lockAll:SetChecked(UI:FloatersLocked())
     page.lockAll = lockAll
-    -- The on-screen widgets can be switched here as well as in Settings > Widgets.
     local widgets = UI:FlatButton(page.toolbar, "Widgets", 80, function(self)
         local items = { { "On screen", nil, title = true } }
         for _, def in ipairs(UI.SCREEN_WIDGETS or {}) do
@@ -505,7 +473,6 @@ local function build(container)
     end)
     widgets:SetPoint("RIGHT", lockAll, "LEFT", -12, 0)
 
-    -- The note list is a side column that folds into a strip like the others.
     local listCol = CreateFrame("Frame", nil, page)
     listCol:SetPoint("TOPLEFT", 4, -4)
     listCol:SetPoint("BOTTOMLEFT", 4, 4)
@@ -523,7 +490,6 @@ local function build(container)
     header.title = UI:EditBox(header, nil, 180)
     header.title:SetMaxLetters(40)
     header.title:SetPoint("LEFT", 4, 0)
-    -- A rename is kept on Enter and when the box loses focus, so clicking away never loses it.
     local function rename(self)
         local n = current()
         if n and editable() and self:GetText() ~= "" and self:GetText() ~= n.title then
@@ -566,7 +532,6 @@ local function build(container)
     end)
     header.pin:SetHeight(22)
     header.pin:SetPoint("LEFT", header.push, "RIGHT", 8, 0)
-    -- Visibility of the pinned note: the slider and the number box follow each other.
     local op = CreateFrame("Slider", nil, header)
     op:SetSize(56, 14)
     op:SetOrientation("HORIZONTAL")
@@ -605,7 +570,6 @@ local function build(container)
         end
         self:ClearFocus()
     end)
-    -- Whether the pinned note shows its title over the drawing.
     header.showTitle = CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate")
     header.showTitle:SetSize(22, 22)
     header.showTitle:SetPoint("LEFT", header.opBox, "RIGHT", 8, 0)
@@ -637,17 +601,13 @@ local function build(container)
     tray = CreateFrame("Frame", nil, page)
     tray:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 26, 0)
     tray:SetPoint("BOTTOMRIGHT", -4, 4)
-    -- The tray is two rows, so nothing overlaps on a narrow window: the tools, colours and text on top with Undo
-    -- and Erase all on the right, and the raid markers under them.
     tray:SetHeight(54)
     local trayBg = tray:CreateTexture(nil, "BACKGROUND")
     trayBg:SetAllPoints()
     trayBg:SetColorTexture(0, 0, 0, 0.4)
-    -- Pen, Text and Eraser are one choice, a segment with the tool in hand lit.
     tray.tools = UI:Segment(tray, 170, { { "pen", "Pen" }, { "text", "Text" }, { "erase", "Eraser" } }, function(v)
         tool, sticker = v, nil
         refresh()
-        -- Picking Text puts the cursor straight in its box.
         if tool == "text" and tray.text:IsShown() then tray.text:SetFocus() end
     end)
     tray.tools:SetPoint("TOPLEFT", 4, -3)
@@ -672,8 +632,6 @@ local function build(container)
         last = b
         tray.colors[i] = b
     end
-    -- The text box is wide enough to read what is typed, says what it is for while empty, and Enter keeps the
-    -- text ready to place. Parker, 2026-12-10.
     tray.text = UI:EditBox(tray, nil, 200)
     tray.text:SetMaxLetters(80)
     tray.text:SetPoint("LEFT", last, "RIGHT", 12, 0)
@@ -687,7 +645,6 @@ local function build(container)
     tray.size:SetValue(2)
     tray.size:SetPoint("LEFT", tray.text, "RIGHT", 4, 0)
     tray.stickers = {}
-    -- The markers have the second row to themselves.
     local anchor = CreateFrame("Frame", nil, tray)
     anchor:SetSize(1, 1)
     anchor:SetPoint("BOTTOMLEFT", 2, 15)
@@ -795,15 +752,12 @@ end
 
 UI:RegisterPage({ key = "scratchpad", label = "Scratchpad", order = 80, build = build })
 
--- OpenNote shows the Scratchpad on one note, as the Raids page does to draw on a team's plan.
 function UI:OpenNote(id)
     pick = id
     self:ShowPage("scratchpad")
     if refresh then refresh() end
 end
 
--- Pinned notes come back where they were at login, and a shared note's change redraws its pin even while the
--- page has never been opened.
 local owner = {}
 ns.RegisterCallback(owner, "SCRATCH_CHANGED", function(_, id) if id and pinned[id] then drawPinned(id) end end)
 ns:On("PLAYER_LOGIN", function()
@@ -811,7 +765,6 @@ ns:On("PLAYER_LOGIN", function()
     for id in pairs(pins()) do UI:PinNote(id, true) end
 end)
 
--- The two key bindings: open the Scratchpad, and show or hide every pinned note and widget.
 BINDING_HEADER_GHOST = "GHOST"
 BINDING_NAME_GHOST_SCRATCHPAD = "Open Scratchpad"
 BINDING_NAME_GHOST_PINNED = "Pinned notes and widgets"

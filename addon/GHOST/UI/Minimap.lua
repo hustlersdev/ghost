@@ -1,6 +1,3 @@
--- The minimap button opens and closes the window for players who never open the guild window. It sits on the
--- minimap's rim, can be dragged around it, and remembers its angle per character.
-
 local ADDON, ns = ...
 
 local MinimapButton = ns:NewModule("MinimapButton")
@@ -15,8 +12,6 @@ local function settings()
     return ns.char.minimap
 end
 
--- The button's centre sits a little outside the minimap's radius, which puts its border on the rim the way the
--- game's own tracking button sits.
 local function place()
     local angle = math.rad(settings().angle or DEFAULT_ANGLE)
     local radius = Minimap:GetWidth() / 2 + 10
@@ -40,7 +35,6 @@ local function showTooltip(self)
     GameTooltip:Show()
 end
 
--- The border, background and highlight are the textures the game draws its own minimap buttons with.
 local function create()
     button = CreateFrame("Button", "GHOSTMinimapButton", Minimap)
     button:SetSize(31, 31)
@@ -85,7 +79,6 @@ local function create()
     button:SetShown(not settings().hide)
 end
 
--- Refresh shows or hides the button after the Settings choice changes.
 function MinimapButton:Refresh()
     if button then button:SetShown(not settings().hide) end
 end
@@ -94,7 +87,6 @@ function MinimapButton:OnLogin()
     if Minimap then create() end
 end
 
--- Settings will call this once the minimap button option exists.
 function MinimapButton:SetShown(shown)
     settings().hide = not shown
     if button then button:SetShown(shown) end

@@ -1,5 +1,3 @@
--- Deathroll's rules are pure functions on a lobby table, so these specs play games out roll by roll.
-
 local helpers = require("helpers")
 
 describe("Deathroll", function()
@@ -71,7 +69,6 @@ describe("Layers", function()
         assert.are.equal(4321, Layers._layerOf("Creature-0-5250-0-4321-3100-0000123456"))
         local _, npc = Layers._layerOf("Creature-0-5250-0-4321-3100-0000123456")
         assert.are.equal(3100, npc)
-        -- The first reading counts; a different layer needs two different creatures to agree within the window.
         Layers.mine, Layers.readings = nil, {}
         assert.is_true(Layers._read(4321, 3100, 0))
         Layers.mine = 4321

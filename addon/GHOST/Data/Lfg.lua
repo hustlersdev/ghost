@@ -1,11 +1,3 @@
--- Looking for guild works over a hidden chat channel that every copy of GHOST that needs it joins, so listings only
--- travel within one realm, and each carries its faction so the other side's are dropped. A player in no guild who
--- turns their listing on is listed to recruiters, and a guild whose officers ticked List publicly is listed to
--- players in no guild. Only these listing messages are read from the channel; Comm drops anything else that
--- arrives there, so nobody outside the guild can reach its data.
---
--- Whether the Forever client carries addon messages on a custom channel still has to be checked in game.
-
 local ADDON, ns = ...
 
 local Lfg = ns:NewModule("Lfg")
@@ -26,14 +18,11 @@ local function store(name)
     return ns.db[name]
 end
 
--- Listing is the player's own listing, kept for the character.
 function Lfg:Listing()
     ns.char.lfg = ns.char.lfg or { on = false, nights = {}, wants = {}, pace = "steady" }
     return ns.char.lfg
 end
 
--- Wanted says whether this copy should be on the channel: a player in no guild with a listing on looks for
--- guilds, and an officer reads listings and publishes the guild's own when it is public.
 function Lfg:Wanted()
     if IsInGuild and IsInGuild() then
         return ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey()) or false
@@ -54,7 +43,6 @@ local function send(msgType, payload)
     return ns.Comm:Send(msgType, payload, "CHANNEL", tostring(id), "BULK")
 end
 
--- Join puts the copy on the channel and keeps it out of every chat window.
 function Lfg:Join()
     if self:ChannelId() or not JoinTemporaryChannel then return end
     JoinTemporaryChannel(Lfg.CHANNEL)
@@ -68,7 +56,6 @@ function Lfg:Leave()
     if self:ChannelId() and LeaveChannelByName then LeaveChannelByName(Lfg.CHANNEL) end
 end
 
--- Announce sends what this copy lists: the player's own listing, or the guild's public recruiting status.
 function Lfg:Announce()
     if not self:ChannelId() then return end
     local inGuild = IsInGuild and IsInGuild()
@@ -90,8 +77,6 @@ function Lfg:Announce()
     end
 end
 
--- Retract takes the player's listing off recruiters' lists. Copies from before LFG_OFF ignore it and drop the
--- listing when it ages out.
 function Lfg:Retract()
     send("LFG_OFF", {})
 end
@@ -103,7 +88,6 @@ local function prune(list)
     end
 end
 
--- Players gives the listed players this copy has heard from in the last week.
 function Lfg:Players()
     local list = store("lfgSeen")
     prune(list)
@@ -116,8 +100,6 @@ function Lfg:Guilds()
     return list
 end
 
--- A listing heard on the public channel comes from a stranger, so only the fields the pages show are kept, each
--- within a length, and each list holds at most MAX entries, the oldest making room.
 Lfg.MAX = 200
 Lfg.ASK_COOLDOWN = 120
 local FIELDS = { cls = 16, role = 12, spec = 24, nights = 40, hours = 24, pace = 12, wants = 60, note = 120, g = 48,
@@ -171,7 +153,6 @@ function Lfg:OnInit()
         ns:Fire("LFG_UPDATED")
     end)
     ns.Comm:Register("LFG_ASK", function(d, _, channel)
-        -- However many ask, the listing goes out once, and then not again for a while.
         if channel ~= "CHANNEL" or not sameSide(d) or Lfg.answering then return end
         if Lfg.answeredAt and GetTime() - Lfg.answeredAt < Lfg.ASK_COOLDOWN then return end
         Lfg.answering = true
@@ -183,7 +164,6 @@ function Lfg:OnInit()
 end
 
 function Lfg:OnLogin()
-    -- The channel joins late, so the game's own channels keep their usual numbers.
     C_Timer.After(Lfg.JOIN_DELAY, function()
         if not Lfg:Wanted() then return end
         Lfg:Join()
@@ -193,7 +173,6 @@ function Lfg:OnLogin()
         end)
     end)
     C_Timer.NewTicker(Lfg.EVERY, function() Lfg:Announce() end)
-    -- Joining a guild ends the player's own listing.
     ns:On("PLAYER_GUILD_UPDATE", function()
         if IsInGuild and IsInGuild() then Lfg:Listing().on = false end
     end)

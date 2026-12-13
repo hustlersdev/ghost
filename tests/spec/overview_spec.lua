@@ -1,5 +1,3 @@
--- The Overview's header line, the Discord invite shown once, and the way back to a setup left for later.
-
 local helpers = require("helpers")
 
 describe("Overview", function()

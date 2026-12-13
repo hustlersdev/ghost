@@ -1,9 +1,3 @@
--- Recruiting has three homes. Officers set the guild's recruiting status on the Officers page: on or off, open to
--- anyone or a list of needs, each a count and a role narrowed to a class and spec if they like. The raid nights a
--- recruit should make are the teams' own schedules, never typed apart from them. Every member reads that status on
--- the Overview. Any member can suggest someone with Recommend Invite on the Roster, and officers invite or decline
--- them from the Officers page's Recommended tab.
-
 local ADDON, ns = ...
 local GuildInvite = ns.GuildInvite
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
@@ -27,12 +21,6 @@ local function className(class)
         (class:sub(1, 1) .. class:sub(2):lower())
 end
 
-------------------------------------------------------------------------------------------------------------
--- Needs, kept as "count:role:class:spec" joined by ";", with "any" for a class or spec left open
-------------------------------------------------------------------------------------------------------------
-
--- An old "damage" need reads as melee or ranged (rule 44): by class where the class has one way to deal damage,
--- else by the spec, and melee when neither says.
 local RANGED_SPECS = { Balance = true, Elemental = true, Shadow = true }
 local function needRole(role, class, spec)
     if role ~= "damage" then return role end
@@ -69,7 +57,6 @@ local function needText(n)
     return n.count .. " " .. who
 end
 
--- RecruitingStatus is the short state for a section's header: Open, how many are wanted, or Closed.
 function UI.RecruitingStatus()
     local r = Ledger() and Ledger():State().recruiting
     if not r or not r.on then return "|cff808080Closed|r" end
@@ -80,8 +67,6 @@ function UI.RecruitingStatus()
     return UI.Good() .. (wanted > 0 and ("Open, " .. wanted .. " wanted") or "Open") .. "|r"
 end
 
--- RaidNightsText gives the guild's raid nights from its teams' schedules, nights at the same hours together, in
--- week order: "Tue, Thu 8:00 PM-11:00 PM". Nil while no team has a night.
 function UI.RaidNightsText()
     local st = Ledger() and Ledger():State()
     if not st then return nil end
@@ -109,8 +94,6 @@ function UI.RaidNightsText()
     return table.concat(parts, "; ")
 end
 
--- RecruitingLines lays the status out as the design's rows: each need on its own line, then the raid nights from
--- the teams' schedules as a label and value. A guild not recruiting gets one dim line.
 function UI.RecruitingLines()
     local r = Ledger() and Ledger():State().recruiting
     if not r or not r.on then return { { UI.Hex("muted") .. "Not recruiting|r" } } end
@@ -125,10 +108,6 @@ function UI.RecruitingLines()
     lines[#lines + 1] = { UI.Hex("dim") .. "Raid nights|r", nights }
     return lines
 end
-
-------------------------------------------------------------------------------------------------------------
--- The officers' editor
-------------------------------------------------------------------------------------------------------------
 
 function UI.BuildRecruitEditor(parent)
     local f = CreateFrame("Frame", nil, parent)
@@ -177,7 +156,6 @@ function UI.BuildRecruitEditor(parent)
         end, function(v)
             local n = draft.needs[r.index]
             n.role = v
-            -- A class that cannot play the new role is cleared, and its spec with it.
             local ok = n.class == "any"
             for _, role in ipairs(UI.CLASS_ROLES[n.class] or {}) do if role == v then ok = true end end
             if not ok then n.class, n.spec = "any", "any" end
@@ -227,7 +205,6 @@ function UI.BuildRecruitEditor(parent)
             f:Fill()
         end
     end)
-    -- Raid nights are the teams' own schedules, shown here so officers see what recruits will read.
     local nightsLabel = UI:Text(f, "GameFontNormal", "Raid nights")
     local nights = UI:Text(f, "GameFontHighlight")
     nights:SetJustifyH("LEFT")
@@ -235,8 +212,6 @@ function UI.BuildRecruitEditor(parent)
     local status = UI:Text(f, "GameFontHighlight")
     local opened
     local save = UI:Button(f, "Save", 90, function()
-        -- A recruit.set carries every field. What this form left as it found it goes out as the ledger holds it
-        -- now, so an officer's change made meanwhile is kept.
         local form = { on = on:GetChecked() and true or false, open = draft.open,
             needs = UI.JoinNeeds(draft.needs), pub = pub:GetChecked() and true or false }
         local r = Ledger():State().recruiting or {}
@@ -254,8 +229,6 @@ function UI.BuildRecruitEditor(parent)
         status:SetText(UI.Good() .. "Saved|r")
     end)
 
-    -- Changed marks an edit not yet saved. The draft is kept while the tab is away, so switching tabs never drops
-    -- it; Load only reads the saved status again once nothing is waiting to be saved.
     function f:Changed()
         self.dirty = true
         status:SetText(UI.Hex("warn") .. "Not saved|r")
@@ -312,16 +285,11 @@ function UI.BuildRecruitEditor(parent)
     return f
 end
 
-------------------------------------------------------------------------------------------------------------
--- Recommend Invite
-------------------------------------------------------------------------------------------------------------
-
 function UI:RecommendDialog()
     local dlg = UI:Dialog("Recommend Invite", 360, 300)
     local body = dlg.body
     local pick = { class = nil, spec = nil, p1 = "N/A", p2 = "N/A" }
 
-    -- The character: each answer on its own row, its name on the left and the box or list lined up on the right.
     local who = UI:Panel(body, "Character", 332)
     who:SetPoint("TOPLEFT")
     local first = UI:EditBox(nil, nil, 150)
@@ -356,7 +324,6 @@ function UI:RecommendDialog()
     level:SetMaxLetters(2)
     who:AddRow("Level", level, "1 to 60")
 
-    -- What they would come for, the three side by side, and two professions once Crafting is ticked.
     local wants = UI:Panel(body, "Interested in", 332)
     wants:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -8)
     local line = CreateFrame("Frame")
@@ -390,7 +357,6 @@ function UI:RecommendDialog()
     local note = UI:Text(body, "GameFontDisableSmall", "Officers review, credited to " ..
         (UnitName and UnitName("player") or "the recommender") .. " if invited")
 
-    -- The dialog is as tall as what it holds, so it grows when the professions show.
     local function fit()
         local crafting = checks.craft:GetChecked() and true or false
         profs:SetShown(crafting)
@@ -418,11 +384,6 @@ function UI:RecommendDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Recommendations for officers
-------------------------------------------------------------------------------------------------------------
-
--- Recommendations lists the waiting ones first, newest first, then the decided ones.
 function UI.Recommendations()
     local out = {}
     for id, r in pairs(Ledger():State().recs) do
@@ -439,9 +400,7 @@ function UI.Recommendations()
 end
 
 local function invite(r)
-    -- The first name is the character's name in the game; the last name is part of how Forever shows them.
     local name = r.name:match("^(%S+)")
-    -- GuildInvite is what /ginvite runs, so it works wherever the slash command does.
     if GuildInvite then
         GuildInvite(name)
     elseif C_GuildInfo and C_GuildInfo.Invite then
@@ -458,8 +417,6 @@ function UI.WaitingRecommendations()
     return n
 end
 
--- InvitePlayer asks an officer for a character name and sends the guild invite, as /ginvite would, and says in
--- chat who was invited, since the game itself answers only when the invite fails.
 function UI:InvitePlayer()
     local dlg = UI:Dialog("Invite a player", 300, 120)
     local form = UI:Panel(dlg.body, "Character", 272)
@@ -485,8 +442,6 @@ function UI:InvitePlayer()
     UI:FitDialog(dlg, form)
 end
 
--- RosterRecommendations is the section under the Roster's list where officers invite or decline the players
--- members recommended. It shows only while one waits, and tells the list how much room it takes.
 function UI.RosterRecommendations(page, onHeight)
     local box = CreateFrame("Frame", nil, page)
     box:SetPoint("BOTTOMLEFT")
@@ -550,31 +505,23 @@ function UI.RosterRecommendations(page, onHeight)
         box:SetShown(shown > 0)
         onHeight(height)
     end
-    -- The Roster page refreshes the strip when it opens, so nothing is drawn while the window is closed.
     ns.RegisterCallback(box, "LEDGER_UPDATED", function()
         if page:IsVisible() then box:Refresh() end
     end)
     return box
 end
 
--- The Roster's toolbar gets the Recommend Invite button once the page is built.
 function UI.AddRecommendButton(toolbar, after)
     local b = UI:Button(toolbar, "Recommend Invite", 130, function() UI:RecommendDialog() end)
     b:SetPoint("RIGHT", after, "LEFT", -16, 0)
     return b
 end
 
-------------------------------------------------------------------------------------------------------------
--- Trials
-------------------------------------------------------------------------------------------------------------
-
 local function dayText(at)
     local _, m, d = Ledger()._civil(math.floor(at / Ledger().DAY))
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
--- ReasonDialog asks for a reason before an extension or a decline saves. Extend picks a length and shows the new
--- review date; Decline offers to whisper the reason to the trial, ticked to begin with.
 local function reasonDialog(key, t, op)
     local dlg = UI:Dialog((op == "extend" and "Extend trial, " or "Decline trial, ") .. UI.MemberName(key), 420,
         op == "extend" and 220 or 200)
@@ -617,8 +564,6 @@ local function reasonDialog(key, t, op)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- BuildTrials makes the Trials tab: a sortable table of trials with their numbers, sponsor and dates, and Approve,
--- Extend and Decline on each running one's row, or Keep as Member on a declined one.
 function UI.BuildTrials(parent, newTable)
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints()
@@ -693,8 +638,6 @@ function UI.BuildTrials(parent, newTable)
     return f
 end
 
--- BuildRecommended makes the Recommended tab: the players members suggested, as a sortable table, waiting ones
--- with Invite and Decline on their rows.
 function UI.BuildRecommended(parent, newTable)
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints()
@@ -760,11 +703,6 @@ function UI.BuildRecommended(parent, newTable)
     return f
 end
 
-------------------------------------------------------------------------------------------------------------
--- Looking for guild
-------------------------------------------------------------------------------------------------------------
-
--- Weekdays follow the team nights' numbering, 1 for Sunday.
 local WEEKDAYS = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local PACES = { { "casual", "Casual" }, { "steady", "Steady" }, { "hardcore", "Hardcore" } }
 local WANTS = { { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" }, { "social", "Social" } }
@@ -779,7 +717,6 @@ local WANT_NAMES, PACE_NAMES = {}, {}
 for _, w in ipairs(WANTS) do WANT_NAMES[w[1]] = w[2] end
 for _, p in ipairs(PACES) do PACE_NAMES[p[1]] = p[2] end
 
--- ListingText is a listing as a recruiter reads it.
 function UI.ListingText(d, name)
     local parts = { name or "", (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "") }
     if d.role then parts[#parts + 1] = (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (", " .. d.spec) or "") end
@@ -793,7 +730,6 @@ function UI.ListingText(d, name)
     return table.concat(out, ", ")
 end
 
--- ListingParts splits a listing into the rows the Overview shows: role, nights, hours, pace and interests.
 function UI.ListingParts(d)
     return {
         role = d.role and ((UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (", " .. d.spec) or "")) or nil,
@@ -805,7 +741,6 @@ function UI.ListingParts(d)
 end
 
 function UI:ListingDialog()
-    -- The form edits a copy, so Cancel or Escape leaves the saved listing as it was.
     local saved = ns.Lfg:Listing()
     local l = {}
     for k, v in pairs(saved) do l[k] = v end
@@ -899,7 +834,6 @@ function UI:ListingDialog()
             ns.Lfg:Join()
             C_Timer.After(2, function() ns.Lfg:Announce() end)
         elseif was then
-            -- Taking the listing down tells recruiters now, not when it would have aged out.
             ns.Lfg:Retract()
         end
         UI:CloseDialog()
@@ -908,7 +842,6 @@ function UI:ListingDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- GuildListingLines lists the guilds recruiting publicly, for a player in no guild, each a click from a whisper.
 function UI.GuildListingLines()
     local lines = {}
     for name, g in pairs(ns.Lfg:Guilds()) do
@@ -926,8 +859,6 @@ function UI.GuildListingLines()
     return lines
 end
 
--- PlayerListingLines lists the players looking for a guild for officers, those who can make one of the guild's
--- raid nights first, each with which nights they can make.
 function UI.PlayerListingLines(query)
     local st = Ledger():State()
     local guildNights = {}

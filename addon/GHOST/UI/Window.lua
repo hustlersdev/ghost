@@ -1,7 +1,3 @@
--- The main window is one frame with a row of page tabs hanging under it, built from the game's own templates so
--- that it looks like the character sheet or the guild window. Pages register themselves here and are built the
--- first time they are shown, and the window itself is built the first time it opens.
-
 local ADDON, ns = ...
 local SetPortraitToTexture = ns.SetPortraitToTexture
 
@@ -16,8 +12,6 @@ local frame, current
 local fitTabs
 local tabCount = 0
 
--- C_XMLUtil can say whether a template exists, which lets the window fall back instead of raising when the client
--- lacks one. A client without C_XMLUtil is trusted to have the template.
 local function hasTemplate(name)
     if not (C_XMLUtil and C_XMLUtil.GetTemplateInfo) then return true end
     local ok, info = pcall(C_XMLUtil.GetTemplateInfo, name)
@@ -29,12 +23,6 @@ local function playSound(name)
     if SOUNDKIT and SOUNDKIT[name] then PlaySound(SOUNDKIT[name]) end
 end
 
-------------------------------------------------------------------------------------------------------------
--- Pages
-------------------------------------------------------------------------------------------------------------
-
--- A page is { key, label, order, build = function(page, toolbar), officer = bool }. Two optional fields go with
--- it: outsideGuild puts the page in the row for a player in no guild, and right moves its tab to the right end.
 function UI:RegisterPage(def)
     assert(type(def) == "table" and def.key and not pages[def.key], "page key missing or already taken")
     pages[def.key] = def
@@ -43,7 +31,6 @@ function UI:RegisterPage(def)
     if frame then self:LayoutTabs() end
 end
 
--- GetPages lists every registered page in tab order.
 function UI:GetPages()
     return order
 end
@@ -51,13 +38,11 @@ end
 function UI:IsPageVisible(def)
     if not IsInGuild() then return def.outsideGuild and true or false end
     if def.officer then
-        -- The same test the actions on the page use: the guild's officer ranks, as the Guild Master set them.
         local L, me = ns.Ledger, ns.PlayerKey and ns:PlayerKey()
         if L and L.IsOfficerKey and me then return L:IsOfficerKey(me) and true or false end
         local roster = ns.Roster
         return roster ~= nil and roster.IsOfficer ~= nil and roster:IsOfficer() and true or false
     end
-    -- The Guild Master's Page access table can hide a page from some members.
     if ns.Ledger and ns.Ledger.MaySeePage and not ns.Ledger:MaySeePage(def.key) then return false end
     return true
 end
@@ -68,10 +53,6 @@ local function firstVisible()
     end
 end
 
--- Each page gets an area inside the window's inset and a strip in the toolbar above it. The area clips its
--- children, which is what keeps a sliding drawer inside the window's edges.
--- Pages sit inside the window's inset by the width of its border art (the calm fill starts there too), so a
--- column or drawer at a page's edge meets the frame with no gap.
 UI.PAGE_INSET = 2
 
 local function buildPage(def)
@@ -113,9 +94,6 @@ function UI:GetCurrentPage()
     return current
 end
 
--- Without a page name the window opens on the page it last showed, or on the start page the first time after a
--- login or reload, or closes. With one it opens on that page, and naming
--- the page already in front closes the window, so a key binding per page works as a toggle.
 function UI:Toggle(key)
     if key and not pages[key] then
         ns:Print("Unknown page", key)
@@ -128,10 +106,6 @@ function UI:Toggle(key)
     local last = current and pages[current] and self:IsPageVisible(pages[current]) and current
     self:ShowPage(key or last or (ns.char and ns.char.startPage) or "overview")
 end
-
-------------------------------------------------------------------------------------------------------------
--- Tabs
-------------------------------------------------------------------------------------------------------------
 
 local function selectTab(tab, selected)
     if selected and PanelTemplates_SelectTab then
@@ -153,8 +127,6 @@ local function createTab(def)
     def.tab = tab
 end
 
--- The window is never narrower than its row of tabs: the shown tabs, their gaps, the corners and a gap between the
--- pages and Settings. A larger font widens the tabs, and the minimum with them.
 fitTabs = function()
     local total = 11 + 11 + 24
     for _, def in ipairs(order) do
@@ -169,15 +141,12 @@ fitTabs = function()
     if (frame:GetWidth() or 0) < minW then frame:SetWidth(minW) end
 end
 
--- Tabs on the left run from the window's bottom-left corner, and a tab marked right runs leftwards from the
--- bottom-right corner, which is how Settings stays apart from the pages.
 function UI:LayoutTabs()
     if not frame then return end
     local prevLeft, prevRight
     for _, def in ipairs(order) do
         if not def.tab then
             createTab(def)
-            -- A new tab takes the chosen font before it is sized to its label.
             UI:ApplyFonts(def.tab)
         end
         local tab = def.tab
@@ -206,13 +175,8 @@ function UI:LayoutTabs()
     fitTabs()
 end
 
-------------------------------------------------------------------------------------------------------------
--- The frame
-------------------------------------------------------------------------------------------------------------
-
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    -- The window's title reads "Guild Hub: <guild name>". Parker, 2026-12-10.
     local title = guild and ("Guild Hub: " .. guild) or "Guild Hub"
     if frame.SetTitle then
         frame:SetTitle(title)
@@ -229,8 +193,6 @@ local function saveGeometry()
     }
 end
 
--- A saved size never exceeds the screen and never goes under the minimum, and the clamp keeps the frame and its
--- tabs on screen wherever it was left.
 local function restoreGeometry()
     local saved = ns.char.window or {}
     local w = math.max(MIN_W, math.min(saved.w or DEFAULT_W, UIParent:GetWidth()))
@@ -259,8 +221,6 @@ local function createResizeGrip()
     end)
 end
 
--- The title bar is the only handle for moving the window, as on the game's own frames. It stops short of the
--- portrait on the left and the close button on the right.
 local function createTitleDrag()
     local drag = CreateFrame("Frame", nil, frame)
     drag:SetPoint("TOPLEFT", 58, 0)
@@ -275,9 +235,6 @@ local function createTitleDrag()
     end)
 end
 
--- The Appearance choices, as the design lists them. Each list maps a saved value to what it draws, the first entry
--- of each being the default. Themes are palettes: the window fill, the page, section bars, table headers, cards and
--- headed boxes, each a pair of colours for its gradient, and the metal of bevels.
 local function hex(s)
     return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255 }
 end
@@ -311,9 +268,6 @@ UI.TEXTURES = {
     { "slate", "Slate", "Interface\\AddOns\\GHOST\\Media\\Slate" },
     { "none", "None" },
 }
--- Expressway is the design's font: a narrow, plain face. GHOST cannot ship it, so it is the one SharedMedia has,
--- which ElvUI, EllesmereUI and other packs register. When nothing installed brings it, GHOST's own copy of EUI
--- Highway, a free face that matches it, stands in.
 local NARROW = "Fonts\\ARIALN.TTF"
 local HIGHWAY = "Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf"
 local function expressway()
@@ -331,7 +285,6 @@ UI.EFFECTS = { { "shadow", "Shadow" }, { "none", "None" }, { "outline", "Outline
     { "thick", "Thick outline", "THICKOUTLINE" }, { "both", "Shadow and outline", "OUTLINE" } }
 UI.SPEEDS = { { "normal", "Normal", 0.15 }, { "fast", "Fast", 0.08 }, { "slow", "Slow", 0.3 } }
 
--- SharedMedia, when another addon brought it, adds its fonts and backgrounds to the lists.
 local function sharedMedia(kind, list)
     local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
     if not lsm then return list end
@@ -359,20 +312,12 @@ local function pick(list, value)
     return list[1]
 end
 
-------------------------------------------------------------------------------------------------------------
--- EllesmereUI
-------------------------------------------------------------------------------------------------------------
-
--- EUI gives EllesmereUI's public table when it is loaded with the functions GHOST reads. GHOST only reads its
--- settings and never writes them.
 function UI.EUI()
     local eui = rawget(_G, "EllesmereUI")
     if type(eui) == "table" and type(eui.GetFontPath) == "function" then return eui end
     return nil
 end
 
--- With EllesmereUI installed, one switch hands GHOST's look to it: its colours, accent, font and text effect, a thin
--- dark edge and no texture. The player's own choices stay saved underneath and come back when it is turned off.
 function UI.Synced()
     local saved = ns.char and ns.char.look
     return saved ~= nil and saved.euiSync == true and UI.EUI() ~= nil
@@ -393,7 +338,6 @@ local function euiLook(saved)
     return look
 end
 
--- SavedLook is what the player picked; Look is what is drawn, which EllesmereUI's style replaces while synced.
 function UI.SavedLook()
     ns.char = ns.char or {}
     ns.char.look = ns.char.look or {}
@@ -424,8 +368,6 @@ end
 
 function UI.ThemeColor() return UI.Palette().bg end
 
--- Paint colours a texture from the palette and keeps it, so a theme change repaints it. bar, th, card and hd are
--- the darker-below gradients of the design; frame and bg are flat.
 local painted = setmetatable({}, { __mode = "k" })
 local function paint(tex, key, alpha)
     local p = UI.Palette()
@@ -443,7 +385,6 @@ function UI.Paint(tex, key, alpha)
     paint(tex, key, alpha)
 end
 
--- Accent colours a gold heading with the theme's accent, which EllesmereUI's style replaces with its own.
 local accented = setmetatable({}, { __mode = "k" })
 function UI.Accent(fs)
     accented[fs] = true
@@ -451,11 +392,6 @@ function UI.Accent(fs)
     fs:SetTextColor(c[1], c[2], c[3])
 end
 
-------------------------------------------------------------------------------------------------------------
--- Colours for yes and no
-------------------------------------------------------------------------------------------------------------
-
--- Good and Bad are the colour words for yes and no. Colour-blind safe swaps green and red for blue and orange.
 function UI.Good() return UI.Look().cb and "|cff56b4e9" or "|cff5ccf5c" end
 function UI.Bad() return UI.Look().cb and "|cffe69f00" or "|cffe5584d" end
 function UI.Mid() return UI.Look().cb and "|cfff0e442" or "|cffe8c33a" end
@@ -469,10 +405,6 @@ local function answerColours()
     c.notgoing = c.absent
 end
 
-------------------------------------------------------------------------------------------------------------
--- Fonts
-------------------------------------------------------------------------------------------------------------
-
 local function fontPath(key)
     if key == "eui" then
         local eui = UI.EUI()
@@ -483,16 +415,12 @@ local function fontPath(key)
     return pick(UI.FontChoices(), key)[3]
 end
 
--- The fonts are set on every piece of text under a frame, remembering each one's own font first so the game's
--- font comes back when a choice is undone. Headings, in the game's gold templates, can have a font of their own.
 local function fontPlan()
     local look = UI.Look()
     local global = fontPath(look.font)
     local head = look.fontHead and fontPath(look.fontHead) or global
     local body = look.fontBody and fontPath(look.fontBody) or global
     local fx = pick(UI.EFFECTS, look.fx or "shadow")
-    -- Sizes are the pixel size of plain text, 12 by default, and every text keeps its place above or below it.
-    -- An older percentage reads as the pixels it gave.
     local old = look.size and math.floor(12 * look.size / 100 + 0.5) or nil
     local plan = { head = head, body = body, headSize = (look.headPx or old or 12) / 12,
         bodySize = (look.bodyPx or old or 12) / 12, headTint = look.headCol and hex(look.headCol),
@@ -503,8 +431,6 @@ local function fontPlan()
     return plan
 end
 
--- Font colours tint only text still in its template's own colour (gold headings, white text), so names in class
--- colour, statuses and greyed text keep theirs. A tint is undone by putting the template's colour back.
 local TEMPLATE_COLOUR = { head = { 1, 0.82, 0 }, body = { 1, 1, 1 } }
 local function near(r, g, b, c)
     return r and math.abs(r - c[1]) < 0.02 and math.abs(g - c[2]) < 0.02 and math.abs(b - c[3]) < 0.02
@@ -543,7 +469,6 @@ local function setFont(region, plan)
     region.ghostPlan = plan.key
     local base = region.ghostFont
     local path = (base[4] and plan.head or plan.body) or base[1]
-    -- Text is never drawn under 12, as the design asks, and a narrow face reads a size larger than the game's.
     local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
     local scale = base[4] and plan.headSize or plan.bodySize
     region:SetFont(path, math.floor(size * scale + 0.5), plan.flags ~= "" and plan.flags or base[3])
@@ -566,18 +491,12 @@ function UI:ApplyFonts(root)
         if f.GetChildren then
             for _, child in ipairs({ f:GetChildren() }) do walk(child) end
         end
-        -- A button sized to its label, and a strip of them, take the new font's width.
         if f.ghostFit then f:ghostFit() end
         if f.ghostPlace then f:ghostPlace() end
     end
     walk(root)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The window
-------------------------------------------------------------------------------------------------------------
-
--- The border is the game's frame, or the game's is hidden and GHOST draws a thin grey, gold or custom edge, or none.
 local function applyBorder(look)
     local kind = look.border or "default"
     local nine = type(frame.NineSlice) == "table" and frame.NineSlice or nil
@@ -603,7 +522,6 @@ local function applyBorder(look)
     end
 end
 
--- Background opacity makes the window's own fills see-through and leaves text and icons solid; dialogs keep theirs.
 local function applyFill(look)
     local a = (look.bg or 100) / 100
     if frame.calm then
@@ -618,7 +536,6 @@ local function applyFill(look)
         frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
         frame.grain:SetAllPoints(frame.calm)
     end
-    -- The texture runs across the whole window under the title, toolbar strip included, as the design has it.
     local tex = pick(UI.TextureChoices(), look.tex or "parchment")[3]
     for _, grain in ipairs({ frame.grain, frame.grainAll }) do
         if tex then
@@ -634,11 +551,8 @@ local function applyFill(look)
     if frame.header then frame.header:SetAlpha(a) end
 end
 
--- Every drawer made, so a change of drawer background reaches them all.
 local drawers = {}
 
--- ApplyLook puts the Appearance choices on the window: the theme's colours on every painted surface, the fill's
--- opacity and texture, the border, the scale, the colours for yes and no, the accent and the fonts.
 function UI:ApplyLook()
     if UI.Synced() then UI:WatchEllesmere() end
     answerColours()
@@ -655,9 +569,6 @@ function UI:ApplyLook()
     UI:ApplyFonts(frame)
 end
 
--- Pages make rows as data arrives and as lists scroll, after the page had its fonts. So the open page is walked
--- again a moment after anything changes, and once a second while the window shows; text already in the chosen
--- font is passed over, so a walk with nothing new costs little.
 function UI:QueueFonts()
     if UI.fontsQueued then return end
     UI.fontsQueued = true
@@ -673,11 +584,9 @@ end
 hooksecurefunc(ns, "Fire", function() if frame and frame:IsShown() then UI:QueueFonts() end end)
 C_Timer.NewTicker(1, function() if frame and frame:IsShown() then UI:QueueFonts() end end)
 
--- Drawers slide at the chosen speed unless Animations is off.
 function UI.Animate() return UI.Look().anim ~= false end
 function UI.SlideTime() return pick(UI.SPEEDS, UI.Look().speed or "normal")[3] end
 
--- EllesmereUI tells its plugins when the accent changes, and GHOST repaints then.
 function UI:WatchEllesmere()
     local eui = UI.EUI()
     if not eui or UI.euiWatched or type(eui.RegAccent) ~= "function" then return end
@@ -685,10 +594,6 @@ function UI:WatchEllesmere()
     pcall(eui.RegAccent, { type = "callback", fn = function() if UI.Synced() then UI:ApplyLook() end end })
 end
 
--- When the guild has an emblem set at a tabard vendor, the portrait shows it over the GHOST icon, drawn with the
--- game's own tabard textures and cut round like the portrait. A guild without one keeps the icon.
--- GuildColour reads one colour from GetGuildLogoInfo's results, which may come as a colour object, a table of
--- r, g and b, or three numbers on a 0 to 255 or a 0 to 1 scale. It returns the colour and the next unread result.
 local function guildColour(results, i)
     local v = results[i]
     if type(v) == "table" then
@@ -701,10 +606,6 @@ local function guildColour(results, i)
     return c, i + 3
 end
 
--- The portrait shows the guild's badge: a disc in the guild's border colour, the background colour inside it, and
--- the emblem on top. Forever's tabard function draws only the emblem, leaving its background and border without a
--- texture, so GHOST paints those two itself from the guild's logo colours.
--- How much of the emblem's tile the badge shows, and where the art's middle sits down the tile.
 local EMBLEM_CROP, EMBLEM_MIDDLE = 0.66, 0.56
 
 local function showEmblem()
@@ -734,7 +635,6 @@ local function showEmblem()
         emblem:SetSize(size * 0.8, size * 0.8)
         frame.emblem = {
             holder = holder, border = disc(0, 1), bg = disc(3, 2), emblem = emblem,
-            -- The tabard function also writes a background and a border, which GHOST draws itself instead.
             spareBg = holder:CreateTexture(nil, "BACKGROUND"), spareBorder = holder:CreateTexture(nil, "BACKGROUND"),
         }
         frame.emblem.spareBg:Hide()
@@ -744,8 +644,6 @@ local function showEmblem()
     local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
     if designed and designed ~= 0 then
         setTabard("player", e.emblem, e.spareBg, e.spareBorder)
-        -- The emblem's tile is cut for a tabard, with a wide margin and the art below the middle, so the badge
-        -- shows the centre of the tile, moved down to the art.
         local l, t, _, b, r = e.emblem:GetTexCoord()
         if type(l) == "number" and type(r) == "number" and type(t) == "number" and type(b) == "number" then
             local w, h = (r - l) * EMBLEM_CROP, (b - t) * EMBLEM_CROP
@@ -773,13 +671,10 @@ local function showEmblem()
 end
 
 local function createFooter()
-    -- The footer is the strip between the inset and the frame's bottom border, and both its items sit on its middle.
     local footer = CreateFrame("Frame", nil, frame)
     footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")
     footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 4)
     frame.footer = footer
-    -- The footer reads the sync status beside a bauble, green while nothing waits to go out and amber while
-    -- messages are held or queued, then the clock guild times are on, then the version.
     local bauble = footer:CreateTexture(nil, "ARTWORK")
     bauble:SetSize(14, 14)
     bauble:SetPoint("LEFT", 10, 0)
@@ -801,7 +696,6 @@ local function createFooter()
         elseif held or waiting > 0 then
             light, status = "Yellow", held and "Sync paused" or ("Sending " .. waiting)
         elseif not last then
-            -- Nothing has come in from the guild yet, so it is not called synced.
             light, status = "Yellow", UI.Mid() .. "Not synced yet|r"
         else
             light, status = "Green", UI.Good() .. "Synced|r"
@@ -812,9 +706,6 @@ local function createFooter()
             or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
             or nil
-        -- After the status: when GHOST last synced with the guild, in the guild's time, then whether this copy is
-        -- current. Outside a guild only the version's state shows. The footer is the one place short labels are
-        -- joined with a dot.
         local when
         if L and last and guild then
             local at = L:GuildTime(last + (L:Now() - GetServerTime()))
@@ -835,9 +726,7 @@ local function createFooter()
     footer:EnableMouse(true)
     footer:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
-        -- Parker's layout: the heading, when sync last ran, then the version and whether it is current.
         GameTooltip:AddLine("Sync status")
-        -- Each value sits right after its gold label, so the tooltip is only as wide as its longest line.
         local gold = UI.Hex("gold")
         local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
         GameTooltip:AddLine(gold .. "Last sync:|r " .. when, 1, 1, 1)
@@ -855,11 +744,8 @@ local function createFooter()
         showStatus()
     end)
     showStatus()
-    -- No Close button in the footer: Escape and the title bar's X close the window.
 end
 
--- The guild key opens GHOST, so a button beside the close button opens the game's own guild window for anything
--- GHOST does not cover. It is the only way back to that window for a player without the micro menu.
 local function openGameGuildWindow()
     if ToggleGuildFrame then
         ToggleGuildFrame()
@@ -870,7 +756,6 @@ end
 UI.OpenGameGuildWindow = openGameGuildWindow
 
 local function createGuildButton()
-    -- A quiet button: the design keeps red for actions, and this one only opens the game's own window.
     local button = UI:FlatButton(frame, "Guild", 50)
     button:SetHeight(18)
     if frame.CloseButton then
@@ -878,8 +763,6 @@ local function createGuildButton()
     else
         button:SetPoint("TOPRIGHT", -30, -2)
     end
-    -- The retail frame draws its border on a NineSlice child several hundred levels above the frame, so a button
-    -- placed only a little above the frame sits underneath that border and never shows.
     local level = frame:GetFrameLevel()
     for _, child in ipairs({ frame.NineSlice, frame.CloseButton, frame.TitleContainer }) do
         if type(child) == "table" and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
@@ -895,9 +778,6 @@ local function createGuildButton()
     button:SetScript("OnLeave", GameTooltip_Hide)
 end
 
--- ButtonFrameTemplate is the retail frame with the round portrait, the gold title and an inset for content, the
--- same one the game's collections and guild windows use. BasicFrameTemplateWithInset is a plainer stand-in in
--- case Forever lacks it.
 function UI:Build()
     if frame then return frame end
     local template = hasTemplate("ButtonFrameTemplate") and "ButtonFrameTemplate" or "BasicFrameTemplateWithInset"
@@ -927,8 +807,6 @@ function UI:Build()
     showEmblem()
 
     frame.body = frame.Inset or frame
-    -- The inset's rock texture fights small text, so a near-solid dark fill calms it and leaves the frame itself
-    -- as the game draws it.
     if type(frame.body) == "table" and frame.body.CreateTexture then
         frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 6)
         frame.calm:SetPoint("TOPLEFT", 2, -2)
@@ -937,8 +815,6 @@ function UI:Build()
     frame.grainAll = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
     frame.grainAll:SetPoint("TOPLEFT", 2, -22)
     frame.grainAll:SetPoint("BOTTOMRIGHT", -2, 2)
-    -- The title bar is the design's raised strip: the theme's header shade over the game's title art, with a light
-    -- line along its top and a black one under it.
     frame.header = frame:CreateTexture(nil, "BORDER", nil, 1)
     frame.header:SetPoint("TOPLEFT", 2, -2)
     frame.header:SetPoint("TOPRIGHT", -2, -2)
@@ -965,7 +841,6 @@ function UI:Build()
     createResizeGrip()
     createFooter()
     restoreGeometry()
-    -- The look went on before the title bar's button and the footer were made, so they take the fonts now.
     UI:ApplyFonts(frame)
 
     frame:SetScript("OnShow", function()
@@ -975,7 +850,6 @@ function UI:Build()
     end)
     frame:SetScript("OnHide", function() playSound("IG_CHARACTER_INFO_CLOSE") end)
 
-    -- The game closes every frame named in UISpecialFrames when Escape is pressed.
     tinsert(UISpecialFrames, frame:GetName())
 
     self.frame = frame
@@ -983,8 +857,6 @@ function UI:Build()
     return frame
 end
 
--- Joining or leaving a guild, or a change of rank, can add or remove tabs. When the page in front disappears
--- the window falls back to the first page still in the row.
 local function refreshAccess()
     if not (frame and frame:IsShown()) then return end
     updateTitle()
@@ -1003,13 +875,6 @@ function UI:OnInit()
     ns.RegisterCallback(self, "LEDGER_UPDATED", refreshAccess)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The drawer
-------------------------------------------------------------------------------------------------------------
-
--- A drawer lies over the right side of a page and slides in from the page's edge. Because the page clips its
--- children, the part still outside is never drawn, and nothing under the drawer changes width.
--- A drawer meets its page's top, right and bottom edges, which meet the window's inner frame (STYLE.md L14).
 local function placeDrawer(drawer)
     local x = (1 - drawer.progress) * drawer:GetWidth()
     drawer:ClearAllPoints()
@@ -1033,9 +898,6 @@ end
 
 local Drawer = {}
 
--- The scroll list builds its rows after the drawer exists and raising the window renumbers frame levels, so a
--- level fixed when the drawer was made ended up below the Roster's rows in game. Each opening therefore lifts the
--- drawer above whatever is highest on the page at that moment.
 local function highestLevel(parent, skip, top)
     top = math.max(top or 0, parent:GetFrameLevel())
     for _, child in ipairs({ parent:GetChildren() }) do
@@ -1044,8 +906,6 @@ local function highestLevel(parent, skip, top)
     return top
 end
 
--- Frame levels alone did not keep the drawer above the scroll list in game, so it also sits one stratum above
--- the page. A stratum outranks every frame level below it, whatever order the list built its rows in.
 local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
 
 local function strataAbove(region)
@@ -1076,10 +936,6 @@ function Drawer:IsOpen()
     return self.target == 1
 end
 
--- The drawer's content goes in drawer.content, and drawer.onClose runs whenever it starts to close, from its
--- close button or from the page.
--- Drawers' backgrounds: a texture from GHOST's own media over a dark fill, or a plain fill. Parchment is the
--- default. Parker, 2026-12-10.
 UI.DRAWER_STYLES = {
     { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment", 1, { 0.19, 0.15, 0.10 } },
     { "stone", "Stone", "Interface\\AddOns\\GHOST\\Media\\Rock", 1, { 0.11, 0.11, 0.11 } },
@@ -1094,8 +950,6 @@ function UI.ApplyDrawerLook(drawer)
     for _, s in ipairs(UI.DRAWER_STYLES) do
         if s[1] == key then style = s end
     end
-    -- The media are faint grain, mostly see-through, so each style's fill gives the colour (parchment a warm dark
-    -- tan) and the grain lies over it at full strength. At 45% the grain had vanished on the dark fill in game.
     local fill = style[5]
     drawer.bg:SetColorTexture(fill[1], fill[2], fill[3], 1)
     local tex = style[3]
@@ -1116,14 +970,9 @@ function UI:CreateDrawer(page, width)
     drawer:SetWidth(width or 320)
     drawer:EnableMouse(true)
 
-    -- The first build used the game's inset template with a dark layer under it, and in game the Roster's rows
-    -- still showed straight through. The drawer now paints its own solid background and a thin edge, with no
-    -- template that could draw over or hide them.
     local bg = drawer:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     drawer.bg = bg
-    -- Over the solid fill lies the drawer's grain, the texture picked in Settings > Appearance > Drawers, faint
-    -- enough that text stays as readable as on the plain fill.
     drawer.grain = drawer:CreateTexture(nil, "BACKGROUND", nil, 1)
     drawer.grain:SetAllPoints()
     drawers[drawer] = true
@@ -1149,12 +998,6 @@ function UI:CreateDrawer(page, width)
     return drawer
 end
 
-------------------------------------------------------------------------------------------------------------
--- Shared page parts
-------------------------------------------------------------------------------------------------------------
-
--- Every page's search box sits at the left of its toolbar, so it is in the same spot whichever page is open.
--- onChange receives the trimmed text in lower case.
 function UI:CreateSearchBox(page, hint, onChange)
     local box = CreateFrame("EditBox", nil, page.toolbar, "SearchBoxTemplate")
     box:SetSize(230, 20)

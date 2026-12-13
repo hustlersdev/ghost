@@ -1,8 +1,3 @@
-// Package export reads the block GHOST writes for the companion into its saved file, GHOSTDB.export[guildKey].
-//
-// The contract is versioned by a whole number V that changes only when a field is renamed, removed or changes
-// meaning. A block whose V this build does not know is refused with ErrVersion, so the companion can say
-// "update the companion" instead of guessing. Every field is checked; anything malformed is dropped.
 package export
 
 import (
@@ -13,16 +8,13 @@ import (
 	"github.com/hustlersdev/ghost/companion/luasv"
 )
 
-// Version is the export schema this build reads. BotSeq is where the bot's own entry numbers start.
 const (
 	Version = 1
 	BotSeq  = 1000000000
 )
 
-// ErrVersion means the addon wrote a schema this companion does not know.
 var ErrVersion = errors.New("export: newer schema, update the companion")
 
-// Entry is one ledger entry in its wire shape.
 type Entry struct {
 	A string         `json:"a"`
 	S int64          `json:"s"`
@@ -31,7 +23,6 @@ type Entry struct {
 	D map[string]any `json:"d,omitempty"`
 }
 
-// Member is one roster line.
 type Member struct {
 	Name      string
 	Class     string
@@ -39,36 +30,32 @@ type Member struct {
 	Ghost     bool
 	Version   string
 	Seen      int64
-	Discord   string // Discord name shared with the guild by the member; empty when not shared
-	DiscordID string // numeric Discord user id, shared by the member or linked by an officer
+	Discord   string
+	DiscordID string
 }
 
-// Rank is one guild rank.
 type Rank struct {
 	Name    string
 	Officer bool
 }
 
-// Event is one upcoming raid night or guild event as the addon worked it out.
 type Event struct {
 	ID, Kind, Team, TeamName, Title string
-	Start                           int64 // wall seconds
+	Start                           int64
 	Minutes, Size                   int
 	Locked                          bool
 	Going, Absent, Reserve, Bench   []string
 	Fill, Unanswered                []string
 	Late                            []Late
-	Roles                           map[string][2]int // role -> have, want
-	Role                            string            // the team's Discord role id, digits
+	Roles                           map[string][2]int
+	Role                            string
 }
 
-// Late is a member answering late, with the arrival time they gave.
 type Late struct {
 	Key string
-	ETA int64 // wall seconds, 0 when not given
+	ETA int64
 }
 
-// Night is a finished raid night whose attendance the leader confirmed.
 type Night struct {
 	ID, Team                     string
 	Start                        int64
@@ -76,44 +63,36 @@ type Night struct {
 	Loot                         []Loot
 }
 
-// Loot is one item handed out.
 type Loot struct {
 	ID            int64
 	Item, To, How string
 	At            int64
 }
 
-// Block is one guild's export.
 type Block struct {
-	V       int
-	Addon   string
-	Guild   string
-	Key     string
-	At      int64 // Unix seconds (GetServerTime)
-	Wall    int64 // the server's wall clock as seconds at the same moment
-	By      string
-	Officer bool
-	Entries []Entry
-	More    int
-	InboxAt int64
-	Roster  map[string]Member
-	Ranks   map[int]Rank
-	Events  []Event
-	Done    []Night
-	// Publisher is the companion the guild chose to post, and Hook its webhook id.
+	V               int
+	Addon           string
+	Guild           string
+	Key             string
+	At              int64
+	Wall            int64
+	By              string
+	Officer         bool
+	Entries         []Entry
+	More            int
+	InboxAt         int64
+	Roster          map[string]Member
+	Ranks           map[int]Rank
+	Events          []Event
+	Done            []Night
 	Publisher, Hook string
-	// Posts maps an event id to the Discord message already posted for it.
-	Posts map[string]Post
+	Posts           map[string]Post
 }
 
-// Post is a Discord message posted for an event through the webhook Hook.
 type Post struct{ Msg, Hook string }
 
-// ToUnix turns a wall time from an entry or event into Unix seconds, using the offset the addon recorded.
 func (b *Block) ToUnix(wall int64) int64 { return wall - (b.Wall - b.At) }
 
-// Read returns every guild's export from a parsed GHOST.lua. A guild whose block is of an unknown version is left
-// out and reported through the error, so the other guilds still go through.
 func Read(globals map[string]any) ([]*Block, error) {
 	db, _ := globals["GHOSTDB"].(*luasv.Table)
 	all, _ := db.Get("export").(*luasv.Table)
@@ -231,7 +210,6 @@ func readEntry(raw any) (Entry, bool) {
 	return e, true
 }
 
-// plain turns a table into JSON-friendly maps for storage. Number keys become strings.
 func plain(v any, depth int) any {
 	t, ok := v.(*luasv.Table)
 	if !ok {
@@ -343,7 +321,6 @@ func keys(raw any) []string {
 	return out
 }
 
-// digits returns v when it is a string of lo to hi decimal digits, as Discord ids are, and "" otherwise.
 func digits(v any, lo, hi int) string {
 	s, _ := v.(string)
 	if len(s) < lo || len(s) > hi {

@@ -16,11 +16,8 @@ var (
 	pShellExecute  = shell32.NewProc("ShellExecuteW")
 )
 
-// attachConsole gives the console commands a window. The release build is a GUI program, so it has no console
-// of its own. Setup reads answers, so it always opens its own window rather than sharing a shell's input; the
-// other commands join the console they were started from, or open one.
 func attachConsole(cmd string) {
-	const attachParent = ^uintptr(0) // ATTACH_PARENT_PROCESS
+	const attachParent = ^uintptr(0)
 	attached := false
 	if cmd != "setup" {
 		r, _, _ := pAttachConsole.Call(attachParent)
@@ -28,7 +25,7 @@ func attachConsole(cmd string) {
 	}
 	if !attached {
 		if r, _, _ := pAllocConsole.Call(); r == 0 {
-			return // already has a console, as a console build does
+			return
 		}
 	}
 	if f, err := os.OpenFile("CONIN$", os.O_RDWR, 0); err == nil {
@@ -39,7 +36,6 @@ func attachConsole(cmd string) {
 	}
 }
 
-// launchSelf starts this program again with one argument, in its own window.
 func launchSelf(arg string) {
 	exe, err := os.Executable()
 	if err != nil {

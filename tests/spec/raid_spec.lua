@@ -1,9 +1,6 @@
--- Raid runs a started event from the game's side: who is asked to the group when it starts, and Invite all.
-
 local helpers = require("helpers")
 
 describe("Raid invites", function()
-    -- A guild master online with Ann and Bob, and Cat offline. Ann goes and Dan is away.
     local function setup()
         local world = helpers.world()
         local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true }, world)

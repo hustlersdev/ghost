@@ -1,9 +1,3 @@
--- The Raids page (key "loot") opens on the Journal (UI/Journal.lua), its raid and boss drawers with each team's
--- plans. Its Loot history tab lists every item the guild recorded, newest first, with who received it and why, the
--- boss and the raid. A filter narrows it to the player's own loot, guild events or one team, and the search box
--- finds a player or an item. Clicking a row opens the item in a drawer, where officers and the night's leadership
--- can correct the award. Officers also choose the guild's loot rule from the toolbar.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local GetItemIcon = ns.GetItemIcon
@@ -12,7 +6,7 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 20
-local BAR_ROOM = 16 -- kept at the right edge for the scroll bar, which the rows' stripes run under
+local BAR_ROOM = 16
 local DRAWER_WIDTH = 300
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -67,11 +61,6 @@ local owner = {}
 local function Ledger() return ns.Ledger end
 local function me() return ns:PlayerKey() end
 
-------------------------------------------------------------------------------------------------------------
--- How an item reads
-------------------------------------------------------------------------------------------------------------
-
--- ItemInfo gives an item's name, link, quality colour and icon, or a placeholder while the game has not loaded it.
 local function itemInfo(id)
     local name, link, quality, _, _, _, _, _, _, icon = GetItemInfo(id)
     local r, g, b = 1, 1, 1
@@ -123,10 +112,6 @@ local SORT_VALUE = {
     end,
 }
 
-------------------------------------------------------------------------------------------------------------
--- Filtering
-------------------------------------------------------------------------------------------------------------
-
 local function rolledOn(item, key)
     return item.rolls and item.rolls:find(key .. ",", 1, true) ~= nil
 end
@@ -141,14 +126,12 @@ local function matches(item)
     for _, r in ipairs(Ledger()._rollsOf(item.rolls)) do rollers[#rollers + 1] = UI.MemberName(r.key) end
     local hay = table.concat({ name, UI.ItemWords(item.item), UI.MemberName(item.to), item.boss or "",
         item.zone or "", table.concat(rollers, " ") }, " "):lower()
-    -- Every word has to be there, so "plate legs" finds legs that are plate.
     for word in query:gmatch("%S+") do
         if not hay:find(word, 1, true) then return false end
     end
     return true
 end
 
--- The filter is a view choice, so it is a dropdown as the design has it, not a red action button.
 local function filterChoices()
     local out = { { "all", "All loot" }, { "mine", "Mine" }, { "events", "Guild events" } }
     local teams = {}
@@ -157,10 +140,6 @@ local function filterChoices()
     for _, t in ipairs(teams) do out[#out + 1] = t end
     return out
 end
-
-------------------------------------------------------------------------------------------------------------
--- Rows
-------------------------------------------------------------------------------------------------------------
 
 local function setupRow(row)
     row:SetHeight(ROW_HEIGHT)
@@ -174,7 +153,6 @@ local function setupRow(row)
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.12)
-    -- The row runs under the scroll bar to the page's edge; its cells stay clear of the bar.
     row.inner = CreateFrame("Frame", nil, row)
     row.inner:SetPoint("TOPLEFT")
     row.inner:SetPoint("BOTTOMRIGHT", -BAR_ROOM, 0)
@@ -219,7 +197,6 @@ local function fillRow(row, item)
     c.to:SetText(UI.MemberName(item.to))
     c.to:SetTextColor(UI.ClassColor(item.to))
     c.reason:SetText(reasonText(item))
-    -- The rolls are kept as one text with the award; the column counts them.
     local rolls = type(item.rolls) == "string" and #Ledger()._rollsOf(item.rolls) or 0
     c.rolls:SetText(rolls > 0 and tostring(rolls) or "–")
     c.boss:SetText(item.boss or "–")
@@ -228,12 +205,6 @@ local function fillRow(row, item)
     row.selected:SetShown(selected == item.id)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The item drawer and the award correction
-------------------------------------------------------------------------------------------------------------
-
--- Edit award moves an item to another player, picked in the shared member picker, with a reason that is kept in
--- the item's edits. Where the ledger takes a result too, the item can also be marked Disenchanted or Guild bank.
 local editAwardDialog
 local RESULTS = { { "player", "A player" }, { "de", "Disenchanted" }, { "bank", "Guild bank" } }
 
@@ -295,7 +266,6 @@ editAwardDialog = function(item, state)
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
-    -- Save stays off until something changes and a reason is written.
     save = function()
         local changed = state.to ~= item.to or (takesResult and state.how ~= "player")
             or (takesResult and item.how ~= "won" and state.how == "player")
@@ -369,7 +339,6 @@ local function buildDrawer()
     end
 end
 
--- RollLines gives an item's ranked rolls as text lines, the winner ticked.
 function UI.RollLines(item)
     local out = {}
     for i, r in ipairs(Ledger()._rollsOf(item.rolls)) do
@@ -380,7 +349,6 @@ function UI.RollLines(item)
     return out
 end
 
--- LootText is an item's history as plain text for officers to copy out.
 function UI.LootText(item)
     local lines = { (itemInfo(item.item)), dateText(item.at) .. ", " .. (eventName(item) or "No night") ..
         ", " .. (item.boss or "") .. ", " .. (item.zone or ""), "Winner, " .. UI.MemberName(item.to) .. ", " ..
@@ -415,7 +383,6 @@ function UI.FillLootDrawer(item)
     drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or (UI.Hex("dim") .. "None|r"))
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
     drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
-    -- The ranked rolls with the winner ticked. An item handed out without a roll names the loot master instead.
     local rolls = {}
     for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
     if #rolls == 0 then
@@ -427,14 +394,9 @@ function UI.FillLootDrawer(item)
     end
 end
 
-------------------------------------------------------------------------------------------------------------
--- The loot rule
-------------------------------------------------------------------------------------------------------------
-
 local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" },
     { 5, "Legendary only" } }
 
--- What each rule means, shown under the choices so nobody has to guess from a name.
 local RULE_TEXT = {
     msos = "Main spec rolls first, off spec rolls after",
     msos1 = "Main spec rolls first, each main spec win adds 1 and the fewest wins go first, off spec never counts",
@@ -443,15 +405,12 @@ local RULE_TEXT = {
 }
 local RULE_SHORT = { msos = "MS > OS", msos1 = "MS > OS +1", sr = "Soft reserve", dkp = "DKP" }
 
--- The loot rule window follows the design's Loot rules panel: the rule, +1 per win and what is recorded, each on
--- its own row, then a box that says in plain words how the picked rule hands out loot, and what is in use now.
 local function ruleDialog()
     local WIDTH = 400
     local dlg = UI:Dialog("Guild loot rule", WIDTH, 260)
     local form = UI:Panel(dlg.body, "Guild rule", WIDTH - 28)
     form:SetPoint("TOPLEFT")
     local st = Ledger():State().lootRule
-    -- +1 is a loot system of its own, MS > OS +1, kept in the ledger as MS > OS with +1 on.
     local rule, quality = st.rule, st.quality
     if rule == "msos" and st.plusOne == "on" then rule = "msos1" end
     local inUseName = RULE_SHORT[rule] or "MS > OS"
@@ -470,7 +429,6 @@ local function ruleDialog()
     qPick:SetValue(quality)
     form:AddRow("Record loot", qPick, "Lowest quality kept in loot history")
 
-    -- The box under the rows reads the picked rule back in plain words.
     local box = CreateFrame("Frame", nil, dlg.body)
     box:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -8)
     box:SetPoint("RIGHT", form, "RIGHT")
@@ -502,12 +460,6 @@ local function ruleDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The loot session
-------------------------------------------------------------------------------------------------------------
-
--- The session sits above the history during a raid: the loot master's items waiting to be rolled on the left, and
--- the roll in progress on the right, ranked by the rule with an Award on every row. Anyone else sees it read only.
 local SESSION_ROWS = 6
 local session
 
@@ -574,9 +526,6 @@ local function buildSession()
     session.cancel:SetPoint("LEFT", session.bank, "RIGHT", 4, 0)
 end
 
--- FillSession shows or hides the session and returns how much room it takes. It shows on every tab of the page
--- while a roll is open or loot waits, so a loot master never has to find it. A new roll closes the item drawer, and
--- while the drawer is open the session stops at its edge, so the drawer never covers Award, Bank or Cancel roll.
 local lastRoll
 local function fillSession()
     local Roll, Loot = ns.Roll, ns.Loot
@@ -640,18 +589,12 @@ local function fillSession()
             row:SetScript("OnClick", nil)
         end
     end
-    -- The session is as tall as its longest list, so a short wait takes little of the page.
     local shown = math.min(SESSION_ROWS, math.max(2, #waiting, #ranked))
     local height = 24 + shown * 21 + (mine and 28 or 6)
     session:SetHeight(height)
     return height + 6
 end
 
-------------------------------------------------------------------------------------------------------------
--- Building and refreshing
-------------------------------------------------------------------------------------------------------------
-
--- Below puts a tab's view under the loot session when it shows.
 local function below(f, top)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", 0, -top)
@@ -660,12 +603,9 @@ end
 
 refresh = function()
     if not page or not page:IsVisible() then return end
-    -- Officers alone choose the guild's loot rule, so nobody else is shown the button on any tab.
     page.rule:SetShown(Ledger():IsOfficerKey(me()))
-    -- The Soft reserves tab glows while a soft reserve night the player is on still has no picks.
     if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves()) end
     local top = fillSession()
-    -- Loot history carries the count of items waiting, as the Officers tabs carry theirs.
     local waiting = ns.Loot and #ns.Loot:ToRoll() or 0
     local historyTab = page.tabs.buttons[2]
     local label = waiting > 0 and ("Loot history " .. waiting) or "Loot history"
@@ -719,8 +659,6 @@ local function build(container, toolbar)
         filter = v
         refresh()
     end)
-    -- Journal, Loot history and Soft reserves are three tabs of the page, like the Games page's Lobbies and
-    -- Leaderboard. Journal opens first (Parker, 2026-12-11); the search box serves the Journal and the history.
     page.tab = "journal"
     local history = {}
     local function showTab(v)
@@ -731,7 +669,6 @@ local function build(container, toolbar)
         page.searchBox:SetShown(v ~= "reserves")
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
-        -- The tabs stay put whichever is open; the history's filter sits on the right (Parker, 2026-12-12).
         page.tabs:ClearAllPoints()
         page.tabs:SetPoint("LEFT", page.searchBox, "RIGHT", 12, 0)
         refresh()
@@ -754,7 +691,6 @@ local function build(container, toolbar)
     bg:SetPoint("TOPLEFT")
     bg:SetPoint("BOTTOMRIGHT", BAR_ROOM, 0)
     UI.Paint(bg, "th")
-    -- Every heading but Rolls sorts the list, the way the Roster's do; newest first until one is clicked.
     sorter = UI.NewSort(SORT_VALUE, function(x, y)
         if x.at ~= y.at then return x.at > y.at end
         return tostring(x.id) < tostring(y.id)
@@ -799,9 +735,6 @@ local function build(container, toolbar)
     showTab("journal")
     ns.RegisterCallback(owner, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(owner, "ROLL_CHANGED", refresh)
-    -- The timers tick while the session shows.
-    -- Only an open roll counts down by the second. The trade timers read in minutes, so without a roll the
-    -- session is drawn again twice a minute.
     local beats = 0
     C_Timer.NewTicker(1, function()
         if not (session:IsShown() and page:IsVisible()) then return end
@@ -813,7 +746,6 @@ local function build(container, toolbar)
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(owner, "LOOK_CHANGED", refresh)
-    -- Items the game had not loaded yet arrive a moment later, and the rows fill in then.
     local waiting = false
     ns:On("GET_ITEM_INFO_RECEIVED", function()
         if waiting then return end
@@ -826,12 +758,10 @@ local function build(container, toolbar)
     refresh()
 end
 
--- RefreshLootPage redraws the Raids page, for the Journal's Reserve, which changes the Soft reserves tab's glow.
 function UI.RefreshLootPage()
     if refresh then refresh() end
 end
 
--- OpenPlan shows a team's plan for a boss ("Raid|Boss") on the Raids page's Journal.
 function UI:OpenPlan(teamId, key)
     local raid, bossName = key:match("^(.-)|(.*)$")
     if not raid then return end
@@ -841,7 +771,6 @@ function UI:OpenPlan(teamId, key)
     if page and page.journal then page.journal:OpenBoss(raid, bossName) end
 end
 
--- OpenLoot shows the Loot page with one item open in the drawer, for pages that list loot elsewhere.
 function UI:OpenLoot(id)
     self:ShowPage("loot")
     if page and page.showTab then page.showTab("history") end
@@ -853,5 +782,4 @@ function UI:OpenLoot(id)
     refresh()
 end
 
--- The page is Raids to players (Parker, 2026-12-12); its key stays "loot", so page access set before carries over.
 UI:RegisterPage({ key = "loot", label = "Raids", order = 50, build = build })

@@ -1,8 +1,3 @@
--- Loot records the items handed out in raids into the ledger. One copy in each raid records, so nothing is
--- written twice: the master looter's under master loot, and the raid leader's otherwise. An item counts when its
--- quality is at or above the guild's threshold, and it is tied to the night being run at the time, with the last
--- boss killed within a few minutes and the instance it dropped in.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 
@@ -11,8 +6,6 @@ local Loot = ns:NewModule("Loot")
 Loot.BOSS_WINDOW = 600
 Loot.RUN_MARGIN = 3600
 Loot.TRADE_WINDOW = 7200
--- A copy that may record, in a raid whose recorder shows no sign of GHOST, writes an item itself after a wait of
--- between these many seconds, unless another copy has by then.
 Loot.BACKUP_MIN = 8
 Loot.BACKUP_MAX = 25
 Loot.BACKUP_MATCH = 180
@@ -23,7 +16,6 @@ local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
 end
 
--- Pattern turns one of the game's loot message formats into a Lua pattern that captures its %s parts.
 function Loot._pattern(format)
     if type(format) ~= "string" then return nil end
     local p = format:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
@@ -31,8 +23,6 @@ function Loot._pattern(format)
     return "^" .. p .. "$"
 end
 
--- ItemOf reads the item id and quality from a chat link. The quality comes from the game when it knows the item,
--- and from the link's colour otherwise.
 local QUALITY_COLOR = { ["9d9d9d"] = 0, ffffff = 1, ["1eff00"] = 2, ["0070dd"] = 3, a335ee = 4, ff8000 = 5,
     e6cc80 = 6 }
 
@@ -49,8 +39,6 @@ function Loot._itemOf(link)
     return id, quality
 end
 
--- Parse reads a loot line and returns who received the item and the link, or nil for anything else. The player's
--- own loot reads "You receive loot", and it is given the player's own name.
 local patterns
 function Loot._parse(text)
     if type(text) ~= "string" or isSecret(text) then return nil end
@@ -74,7 +62,6 @@ function Loot._parse(text)
     return nil
 end
 
--- Recorder says whether this copy records the raid's loot.
 local function lootMethod()
     if C_PartyInfo and C_PartyInfo.GetLootMethod then return C_PartyInfo.GetLootMethod() end
     if GetLootMethod then return GetLootMethod() end
@@ -91,8 +78,6 @@ function Loot:IsRecorder()
     return UnitIsGroupLeader and UnitIsGroupLeader("player") or false
 end
 
--- RunNow finds the night going on now: one started in the ledger whose time covers the present, or failing that
--- one on the calendar that does.
 function Loot:RunNow()
     local Ledger = ns.Ledger
     local now = Ledger:Now()
@@ -128,14 +113,11 @@ function Loot:Record(key, link)
             break
         end
     end
-    -- A boss item the loot master gives to themself with no award waiting goes on the list of loot to roll, and
-    -- is recorded once it is rolled off, disenchanted or banked.
     if not award and key == ns:PlayerKey() and boss and ns.Roll and ns.Roll:MayRun(key) then
         return self:AddToRoll(link, id, ev and ev.id, zone, boss)
     end
     local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev and ev.id, zone = zone, boss = boss,
         how = "looted" }
-    -- An item awarded through GHOST's roll a moment ago records its roll with it.
     if award then
         data.how, data.roll, data.spec, data.n, data.rolls, data.cost = award.how, award.roll, award.spec, award.n,
             award.rolls, award.cost
@@ -145,7 +127,6 @@ function Loot:Record(key, link)
     return Ledger:Add("loot.add", data)
 end
 
--- RecorderKey names the player whose copy records this raid's loot: the master looter, or else the leader.
 function Loot:RecorderKey()
     local group = ns.Roll and ns.Roll:Group() or {}
     local lead
@@ -156,9 +137,6 @@ function Loot:RecorderKey()
     return lead
 end
 
--- Backup is for a raid whose recorder does not run GHOST, where the night's loot would otherwise never be written.
--- A copy that may record loot for the night waits a random while and writes the item unless it is there by then,
--- so of several such copies one writes it. The recorder counts as running GHOST once anything was heard from it.
 function Loot:_backup(key, link)
     local Ledger = ns.Ledger
     if not (IsInRaid and IsInRaid()) or not C_Timer then return false end
@@ -185,12 +163,6 @@ function Loot:_backup(key, link)
     return true
 end
 
-------------------------------------------------------------------------------------------------------------
--- Loot to roll
-------------------------------------------------------------------------------------------------------------
-
--- ToRoll lists the loot master's boss items not yet handed out, kept per character so a reload keeps them. An
--- item stays until it is settled or its trade window closes, and then it is recorded as the loot master's own.
 function Loot:ToRoll()
     ns.char = ns.char or {}
     ns.char.toRoll = ns.char.toRoll or {}
@@ -218,13 +190,10 @@ function Loot:_write(it, to, award)
         rolls = award.rolls, cost = award.cost })
 end
 
--- Settle hands out the item at a place in the list: to a player with the roll that won it, or to the loot master
--- for "de" or "bank".
 function Loot:Settle(index, to, award)
     local list = self:ToRoll()
     local it = list[index]
     if not it then return false end
-    -- The item leaves the list only once the ledger took it, so a refused write never loses it.
     if not self:_write(it, to or ns:PlayerKey(), award or {}) then
         ns:Print("Not recorded, " .. (it.link or ("item " .. it.item)))
         return false
@@ -234,7 +203,6 @@ function Loot:Settle(index, to, award)
     return true
 end
 
--- IndexOf finds an item on the list by its id.
 function Loot:IndexOf(item)
     for i, it in ipairs(self:ToRoll()) do
         if it.item == item then return i end
@@ -255,18 +223,15 @@ local function onLoot(_, text, _, _, _, name2)
     end
 end
 
--- LastBoss names the boss killed in the last few minutes, for a roll started now.
 function Loot:LastBoss()
     if lastBoss and lastBossAt and ns.Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then return lastBoss end
     return nil
 end
 
--- Recent gives the items handed out since a time, for the Overview's activity list.
 function Loot:Recent(since)
     local out = {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.at < since then break end
-        -- As the design reads it: the item in its quality colour, who took it in their class colour, and how.
         local name, _, quality = ns.GetItemInfo(item.item)
         local UI = ns.UI
         local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
@@ -287,7 +252,6 @@ function Loot:OnInit()
     ns:On("ENCOUNTER_END", function(_, _, name, _, _, success)
         if success == 1 and type(name) == "string" and not isSecret(name) then
             lastBoss, lastBossAt = name, ns.Ledger:Now()
-            -- A kill on a night this copy runs is written down, which is what DKP pays out for.
             for _, a in ipairs(ns.Raid and ns.Raid:Active() or {}) do
                 ns.Ledger:Add("run.kill", { ev = a.ev.id, boss = name:sub(1, 40) })
             end

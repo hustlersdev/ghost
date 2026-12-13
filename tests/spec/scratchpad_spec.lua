@@ -1,5 +1,3 @@
--- The Scratchpad's thinning and cleaning are pure, and its notes travel between two clients in one world.
-
 local helpers = require("helpers")
 
 describe("Scratchpad", function()
@@ -48,7 +46,6 @@ describe("Scratchpad", function()
         ann.ns.Scratchpad:Share(note, true)
         world:Advance(8)
         assert.are.equal(1, #gm.ns.Scratchpad:Lists().shared)
-        -- A stranger sends the same id under their own name.
         local clean = ann.ns.Scratchpad._clean(note)
         clean.owner, clean.title, clean.at = "Eve-Realm", "Mine now", clean.at + 50
         local eve = helpers.client({ name = "Eve", rankIndex = 4, seed = 8 }, world)
@@ -56,14 +53,12 @@ describe("Scratchpad", function()
         eve.ns.Comm:Send("NOTE", clean, "GUILD")
         world:Advance(5)
         assert.are.equal("Herbs", gm.ns.Scratchpad:Lists().shared[1].title)
-        -- The owner's alt, known to the guild as such, does the same.
         assert.is_true(gm.ns.Ledger:Add("alt.set", { m = "Eve-Realm", main = "Ann-Realm" }))
         world:Advance(5)
         clean.at = clean.at + 50
         eve.ns.Comm:Send("NOTE", clean, "GUILD")
         world:Advance(5)
         assert.are.equal("Mine now", gm.ns.Scratchpad:Lists().shared[1].title)
-        -- A stamp far ahead of now is refused.
         clean.title, clean.at = "Later", clean.at + 100000
         eve.ns.Comm:Send("NOTE", clean, "GUILD")
         world:Advance(5)
@@ -126,7 +121,6 @@ describe("Scratchpad", function()
         local plan = P:Plan("t1", key, true)
         assert.is_true(P:SetPlanText(plan, "strat", "Face her away"))
         P:AddStroke(plan, 2, { 0, 0, 500, 500, 1000, 1000 })
-        -- The guild officer writes the assignments at the same time; neither undoes the other.
         local gplan = gm.ns.Scratchpad:Plan("t1", key, true)
         assert.is_true(gm.ns.Scratchpad:SetPlanText(gplan, "assign", "Tanks: Lea"))
         world:Advance(5)
@@ -136,7 +130,6 @@ describe("Scratchpad", function()
             assert.are.equal("Tanks: Lea", (c.ns.Scratchpad:PlanText(n, "assign")))
             assert.are.equal(1, #n.strokes)
         end
-        -- A member off the team's leadership reads it but cannot change it, and a forged copy is refused.
         local bplan = bob.ns.Scratchpad:Plan("t1", key)
         assert.is_false(bob.ns.Scratchpad:MayEdit(bplan))
         assert.is_false(bob.ns.Scratchpad:SetPlanText(bplan, "strat", "mine"))
@@ -145,10 +138,8 @@ describe("Scratchpad", function()
         bob.ns.Comm:Send("NOTE", forged, "GUILD", nil, "BULK")
         world:Advance(5)
         assert.are.equal("Face her away", (gm.ns.Scratchpad:PlanText(gm.ns.Scratchpad:Plan("t1", key), "strat")))
-        -- A plan is not deleted like a note.
         assert.is_false(gm.ns.Scratchpad:Delete(gm.ns.Scratchpad:Plan("t1", key)))
 
-        -- With Lea offline, a guildmate logging in for the first time gets the plan from whoever holds it.
         lea.online = false
         local cat = helpers.client({ name = "Cat", rankIndex = 4 }, world)
         world:Advance(60)
@@ -191,7 +182,7 @@ describe("Location", function()
             return n
         end
         local map = gm.env.CreateFrame("Frame")
-        map.ScrollContainer = false -- (no canvas: only the asking is under test)
+        map.ScrollContainer = false
         gm.env.WorldMapFrame = map
         gm.ns.Location:OnLogin()
         local loaded = gm.env.C_AddOns.IsAddOnLoaded

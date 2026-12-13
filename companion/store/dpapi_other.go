@@ -13,5 +13,4 @@ func (none) Unprotect([]byte) ([]byte, error) {
 	return nil, errors.New("store: secrets are kept only on Windows")
 }
 
-// NewProtector returns the protector for this system. Off Windows the companion keeps no secrets.
 func NewProtector() Protector { return none{} }

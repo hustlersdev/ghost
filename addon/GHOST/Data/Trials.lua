@@ -1,11 +1,3 @@
--- A trial has a start date, a sponsor and a review date, and GHOST tells officers when the review is due. The
--- ledger holds each trial and what officers decided; this file starts a trial when someone joins and counts the
--- guild chat lines this copy sees from trials.
---
--- A recruit a member recommended and an officer invited starts with that member as sponsor. Anyone else who joins
--- starts a trial too while the guild's Join as trial setting is on, which it is unless the Guild Master turns it
--- off. Only an officer's copy writes the start, and the ledger takes the first one.
-
 local ADDON, ns = ...
 local Trials = ns:NewModule("Trials")
 
@@ -14,7 +6,6 @@ Trials.RECENT_JOIN = 600
 
 local function Ledger() return ns.Ledger end
 
--- List gives the trials by key that are running or declined, for members still in the guild.
 function Trials:List()
     local out = {}
     local st = Ledger():State()
@@ -36,7 +27,6 @@ function Trials:Due()
     return n
 end
 
--- FilledIn counts the raid nights a member was given a fill-in spot since a time.
 function Trials:FilledIn(key, since)
     local n = 0
     local L = Ledger()
@@ -48,7 +38,6 @@ function Trials:FilledIn(key, since)
     return n
 end
 
--- ChatLines gives the guild chat lines this copy has seen from a member.
 function Trials:ChatLines(key)
     local counts = ns:GuildData() and ns:GuildData().trialChat
     return counts and counts[key] or 0
@@ -58,10 +47,6 @@ local function firstName(s)
     return (s or ""):match("^([^%s%-]+)")
 end
 
--- OnJoins starts trials for members who joined in the last few minutes and have no trial record of any kind.
--- A copy that has just logged in waits until the ledger has caught up, so a member whose trial was decided while
--- this officer was away is not put back on trial. Each officer's copy then waits a few seconds of its own and
--- looks again, so of several officers online one writes the start.
 Trials.SETTLE = 60
 Trials.WRITE_MIN = 1
 Trials.WRITE_MAX = 10
@@ -81,7 +66,6 @@ function Trials:_onJoins()
     if not L:IsOfficerKey(ns:PlayerKey()) then return end
     if not readyAt or GetTime() < readyAt then return end
     local st, now = L:State(), L:Now()
-    -- The saved member list is read as it is, with no record built for each member on every roster update.
     local guild = ns:GuildData()
     for key, m in pairs(guild and guild.members or {}) do
         if not m.left and m.joinedAt and now - m.joinedAt < Trials.RECENT_JOIN and not st.trials[key]

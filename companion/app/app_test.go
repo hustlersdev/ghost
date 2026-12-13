@@ -92,7 +92,6 @@ func TestPublisherPostsOnceThenEdits(t *testing.T) {
 	if err != nil || st.Role != "publishing" || st.Carried != 1 {
 		t.Fatalf("%+v %v", st, err)
 	}
-	// the event post, the day-before reminder (2h out is still in its window), and the schedule
 	if hook.posts != 3 || len(hook.pings) != 1 {
 		t.Fatalf("posts %d pings %d", hook.posts, len(hook.pings))
 	}
@@ -107,12 +106,10 @@ func TestPublisherPostsOnceThenEdits(t *testing.T) {
 		t.Fatalf("inbox %s", inbox)
 	}
 
-	// Nothing changed: nothing is sent.
 	if _, err := a.Pass(context.Background()); err != nil || hook.posts != 3 || hook.edits != 0 {
 		t.Fatalf("idle pass sent: posts %d edits %d", hook.posts, hook.edits)
 	}
 
-	// An answer changes: the same messages are edited, not posted again.
 	if err := os.WriteFile(file, []byte(saved("abc123", `"Sunmere-Forever"`)), 0o644); err != nil {
 		t.Fatal(err)
 	}

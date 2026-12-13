@@ -1,16 +1,9 @@
--- The Overview answers what is going on in the guild at a glance. The left half holds the guild's message of the
--- day and its information text, read into labelled lines with their links and raid times picked out, and the right
--- half the player's coming events and the guild's recent activity. Each section scrolls on its own, so the page
--- itself never does.
-
 local ADDON, ns = ...
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
 
 local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
--- The two lists are tables, as the design draws them: each column a label and a width, and 0 for the one that
--- takes what is left.
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
@@ -36,12 +29,6 @@ local function shortDate(seconds)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
-------------------------------------------------------------------------------------------------------------
--- Sections
-------------------------------------------------------------------------------------------------------------
-
--- A section is a header bar over a body. Sections in one column share its height: a folded one shrinks to its
--- bar, and the rest split what is left.
 local function section(parent, title, foldKey)
     local s = CreateFrame("Frame", nil, parent)
     UI.Card(s)
@@ -54,7 +41,6 @@ local function section(parent, title, foldKey)
     return s
 end
 
--- Stack lays sections down a column. fixed gives a section a set body height; the rest share what is left.
 local function stack(column, sections, fixed)
     local height = column:GetHeight() or 0
     local free, flexible = height, 0
@@ -79,11 +65,6 @@ local function stack(column, sections, fixed)
     end
 end
 
-------------------------------------------------------------------------------------------------------------
--- Lines in the right column
-------------------------------------------------------------------------------------------------------------
-
--- A scroll bar takes this much room at a table's right edge, and only while it shows.
 local SCROLL_ROOM = 24
 
 local function widths(cols, total)
@@ -147,8 +128,6 @@ end
 local function showList(s, rows, empty)
     local scroll, cols = s.scroll, s.cols
     local list = scroll.content
-    -- The table runs to the section's right edge, header and stripes alike, and its cells step in for a scroll bar
-    -- only when the rows overflow.
     local over = #rows * LINE_HEIGHT > (scroll:GetHeight() or 0) + 1
     local pad = over and -SCROLL_ROOM or 0
     local width = math.max(1, (s.body:GetWidth() or 300) + pad)
@@ -178,7 +157,6 @@ local function showList(s, rows, empty)
     scroll:Fit(#rows * LINE_HEIGHT)
 end
 
--- Coming events are the player's own teams' nights and the guild-wide events, over the next four weeks.
 local function comingRows()
     local L = Ledger()
     local rows = {}
@@ -204,14 +182,10 @@ local function comingRows()
     return rows
 end
 
--- Recent activity keeps to members joining and leaving and raid nights held, newest first. Loot joins it once
--- loot history is recorded.
 local function activityRows()
     local L = Ledger()
     local since = L:Now() - ACTIVITY_DAYS * L.DAY
     local items = {}
-    -- Joins and leaves come from the game's guild event log, which has them even when nobody with GHOST was
-    -- online, and from what roster scans noticed while that log has never been read.
     local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
     for _, e in ipairs(logged or {}) do
         items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind
@@ -235,7 +209,6 @@ local function activityRows()
             local name = (ev and ev.name) or (team and (team.name .. " raid night")) or "Raid night"
             local count = 0
             for _ in pairs(run.seen or {}) do count = count + 1 end
-            -- Kills read against the raid's boss list when GHOST knows the raid, and as a bare count otherwise.
             local killed = 0
             for _ in pairs(run.kills or {}) do killed = killed + 1 end
             local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
@@ -258,13 +231,6 @@ local function activityRows()
     return rows
 end
 
-------------------------------------------------------------------------------------------------------------
--- The message of the day and the guild information
-------------------------------------------------------------------------------------------------------------
-
--- Each text shows read only. The game refuses an addon that sets the message of the day or the guild information,
--- so they are edited in the game's own guild window. GHOST shows them read into lines, and Original shows the text
--- as the game holds it, in a box whose text can be selected and copied but not changed.
 local function textBox(parent, multi)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetFontObject("GameFontHighlight")
@@ -280,7 +246,6 @@ local function textBox(parent, multi)
     return box
 end
 
--- A link opens in a small box with it selected, ready for Ctrl+C: the game cannot open a browser.
 local function linkDialog(url, title)
     local dlg = UI:Dialog(title or "Copy link", 380, 136)
     local box = UI:EditBox(dlg.body, nil, 340)
@@ -304,8 +269,6 @@ local function rawShown(key)
     return type(ns.char.guildTextRaw) == "table" and ns.char.guildTextRaw[key] == true
 end
 
--- A line of read text: a label on the left in a column of its own, the words beside it with days and times
--- picked out, and Copy at the right for a link. Headings take the section title's gold.
 local function textRow(holder, i, medium)
     holder.rows = holder.rows or {}
     local r = holder.rows[i]
@@ -317,7 +280,6 @@ local function textRow(holder, i, medium)
     r.value = UI:Text(r, medium and "GameFontHighlightMedium" or "GameFontHighlight")
     r.value:SetJustifyV("TOP")
     r.value:SetWordWrap(true)
-    -- The message reads in the light gold of its original box, as the design sets it apart from the information.
     if medium then r.value:SetTextColor(page.motd.box:GetTextColor()) else UI.Tint(r.value, "body") end
     r.head = UI:Text(r, "GameFontNormal")
     UI.Accent(r.head)
@@ -329,8 +291,6 @@ local function textRow(holder, i, medium)
     return r
 end
 
--- LayoutRows lays the read rows down holder at the given width and gives the height they take. Labels share one
--- column as wide as the longest, so the words beside them line up, a carried-on line included.
 local function layoutRows(holder, rows, width, medium)
     local labelW = 0
     for i, row in ipairs(rows) do
@@ -380,8 +340,6 @@ local function layoutRows(holder, rows, width, medium)
     return y
 end
 
--- Formatted and Original sit on each section's bar as one switch: the text read into lines, or as the game holds
--- it, to select and copy. The lit side says which shows.
 local function rawToggle(s, key)
     local seg
     seg = UI:Segment(s.bar, 140, { { "fmt", "Formatted" }, { "raw", "Original" } }, function(v)
@@ -419,14 +377,11 @@ local function fillTexts()
     i.empty:SetShown(info == "")
     i.empty:SetText("None")
     local invite = ns.Ledger:State().discordInvite
-    -- With no link set, officers still see the row, with a button to set one; members see nothing.
     local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.discord.url = invite and invite.url
     page.discord.link:SetText(invite and invite.url or "No invite link yet")
-    -- Colour, not a font object: swapping the object would drop the window's own font.
     if invite then page.discord.link:SetTextColor(1, 1, 1) else page.discord.link:SetTextColor(0.5, 0.5, 0.5) end
     page.discord.copy:SetText(setter and "Set link" or "Copy link")
-    -- A message of the day that already carries the invite shows it once, there, not again below.
     local inMotd = false
     if invite and invite.url then
         local core = invite.url:lower():gsub("^https?://", ""):gsub("^www%.", "")
@@ -435,7 +390,6 @@ local function fillTexts()
     page.discord:SetShown((invite ~= nil and not inMotd) or setter)
 end
 
--- NextRaid gives the player's next raid night or event as "Tue 9 Dec 8:00 PM, Hyjal Summit", or nil.
 local function nextRaid()
     local L = Ledger()
     local now = L:Now()
@@ -448,10 +402,6 @@ local function nextRaid()
         end
     end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Building and refreshing
-------------------------------------------------------------------------------------------------------------
 
 refresh = function()
     if not page or not page:IsVisible() then return end
@@ -469,7 +419,6 @@ refresh = function()
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
         if m.online then online = online + 1 end
     end
-    -- The header line names the guild, who is on and the player's next raid, as the design's does.
     local guild = GetGuildInfo and GetGuildInfo("player")
     local parts = {}
     if guild and guild ~= "" then parts[#parts + 1] = UI.Hex("white") .. guild .. "|r" end
@@ -477,12 +426,9 @@ refresh = function()
     local nextUp = nextRaid()
     if nextUp then parts[#parts + 1] = UI.Hex("dim") .. "Next raid|r " .. nextUp end
     page.subtitle:SetText(table.concat(parts, ", "))
-    -- A player who left setup for later sees one dim line with a way back to it.
     local skipped = ns.char and ns.char.setup == "skipped"
     page.finish:SetShown(skipped)
     page.finishText:SetShown(skipped)
-    -- The message section is as tall as its lines, and the information takes the rest of the column. The whole
-    -- message always shows (STYLE.md T4).
     local m = page.motd
     local motdRaw = rawShown("motd")
     m.box:SetShown(motdRaw)
@@ -491,7 +437,6 @@ refresh = function()
     m.toggle:SetOn(motdRaw)
     local motdHeight
     if motdRaw then
-        -- A hidden line in the box's font and width measures the text as the game holds it.
         local measure = m.measure
         local font, size, flags = m.box:GetFont()
         if font then measure:SetFont(font, size, flags) end
@@ -536,7 +481,6 @@ refresh = function()
     local left = { page.motd, page.info, page.recruit }
     if page.discord:IsShown() then table.insert(left, 2, page.discord) end
     stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = 26, [page.recruit] = recruitHeight })
-    -- Coming up keeps a height the player dragged its grip to, and Recent activity takes the rest.
     local comingFixed = {}
     local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
     if both and UI.Size("overview.coming") then
@@ -553,10 +497,6 @@ refresh = function()
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
     showList(page.coming, coming, "Nothing planned")
     showList(page.activity, activityRows(), "Nothing recent")
-    -- The information runs as wide as the message above it, and gives room to a scroll bar only when it needs one.
-    -- In the original text the need is read from the text's own lines, not the box, which is stretched to fill the
-    -- section and so would keep the height of a taller section from before the layout and show a bar beside text
-    -- that fits.
     local info = page.info
     local infoRaw = rawShown("info")
     info.box:SetShown(infoRaw)
@@ -597,8 +537,6 @@ local function scrollSection(s, cols)
         local bg = s.head:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         UI.Paint(bg, "th")
-        -- The design's table heads: white titles on a shaded band, a light bevel along the top and a dark line
-        -- under it and after each column.
         local lip = s.head:CreateTexture(nil, "BORDER")
         lip:SetPoint("TOPLEFT")
         lip:SetPoint("TOPRIGHT")
@@ -627,7 +565,6 @@ end
 
 local function build(container)
     page = container
-    -- The toolbar names the guild and how many are online, as the design's header line does.
     page.subtitle = UI:Text(page.toolbar, "GameFontHighlight")
     page.subtitle:SetPoint("LEFT", 10, 0)
     page.finish = UI:FlatButton(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
@@ -648,7 +585,6 @@ local function build(container)
 
     page.motd = section(page.left, "Message of the day")
     page.motd.box = textBox(page.motd.body, false)
-    -- The message reads a size up and in light gold, as the design sets it apart from the information below.
     page.motd.box:SetFontObject("GameFontHighlightMedium")
     page.motd.box:SetTextColor(1, 0.91, 0.66)
     page.motd.box:SetPoint("TOPLEFT")
@@ -663,8 +599,6 @@ local function build(container)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
-    -- The guild's Discord invite sits between the message and the information, when officers have set one in
-    -- Settings > Guild > Discord.
     page.discord = section(page.left, "Discord")
     page.discord.link = UI:Text(page.discord.body, "GameFontHighlight")
     page.discord.link:SetPoint("LEFT", 8, 0)
@@ -698,7 +632,6 @@ local function build(container)
     page.info.empty = UI:Text(page.info.body, "GameFontDisable")
     page.info.empty:SetPoint("TOPLEFT", 6, -4)
 
-    -- The recruiting status every member reads, with Edit for officers.
     page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
     page.recruit.edit = UI:FlatButton(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
@@ -720,9 +653,6 @@ local function build(container)
     ns.RegisterCallback(page, "LAYOUT_RESET", function() refresh() end)
     scrollSection(page.activity, ACTIVITY)
 
-    -- A player in no guild sees the design's two columns of panels: what GHOST does once a guild runs it, their
-    -- own listing and the guilds recruiting on the left, and any guild run they are in and the games on the right.
-    -- Each panel has a status on the right of its title and its facts as rows, the name left and the value right.
     local outside = CreateFrame("Frame", nil, page)
     outside:SetPoint("TOPLEFT", 6, -6)
     outside:SetPoint("BOTTOMRIGHT", -6, 6)
@@ -743,7 +673,6 @@ local function build(container)
         p.status:SetPoint("TOPRIGHT", -8, -6)
         return p
     end
-    -- Values sit right-aligned in a column of their own, so their right edges line up down a panel.
     local function value(p, text)
         local fs = UI:Text(p, "GameFontHighlight", text)
         fs:SetJustifyH("RIGHT")
@@ -760,7 +689,6 @@ local function build(container)
         p:AddFrame(f, 24)
         return f
     end
-    -- Buttons that only open a page or window are quiet (B1); b[4] marks one that acts.
     local function buttons(p, list)
         local f = CreateFrame("Frame")
         local last
@@ -793,12 +721,10 @@ local function build(container)
     buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
         { "Deathroll", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 90 } })
 
-    -- The panels that change are filled again on each refresh.
     page.fillOutside = function()
         local l = ns.Lfg and ns.Lfg:Listing()
         local guilds = UI.GuildListingLines()
         local s = ns.Roll and ns.Roll.session
-        -- Rows are made fresh on a fill, so a refresh that would draw the same thing is skipped.
         local sig = { l and l.on and table.concat({ l.role or "", l.spec or "", table.concat(l.nights, ","),
             l.hours or "", l.pace or "", table.concat(l.wants or {}, ",") }, "/") or "off" }
         for i = 1, math.min(6, #guilds) do sig[#sig + 1] = guilds[i].text .. (guilds[i].from or "") end
@@ -838,7 +764,6 @@ local function build(container)
         end
         if #guilds == 0 then line(gb, "None listed") end
 
-        -- A pick-up player sees the run through its roll: the loot master, the rule, and the item while open.
         local run = page.runBox
         run:Reset()
         run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")

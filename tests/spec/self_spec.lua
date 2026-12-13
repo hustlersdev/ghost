@@ -1,7 +1,3 @@
--- Self builds the report a player's own copy sends about its character. The pure functions are checked with
--- made-up values, and a logged-in client checks that the report reads the game, goes out after login, answers a
--- request once per cooldown and keeps secret values out.
-
 local helpers = require("helpers")
 local Secret = helpers.Secret
 
@@ -173,7 +169,6 @@ describe("Self", function()
         it("answers a request by whisper once per cooldown", function()
             local c, world = helpers.client({ name = "Ann" })
             world:Advance(40)
-            -- Bob is a guildmate, heard on the guild channel; a stranger's whisper gets nothing.
             c.ns.Comm.heardInGuild["Bob-Realm"] = true
             c.ns.Comm:Receive(helpers.envelope(c, "REPORT_REQ", {}), "WHISPER", "Zed")
             local before = #reportsSent(c)

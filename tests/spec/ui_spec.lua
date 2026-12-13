@@ -1,6 +1,3 @@
--- The UI draws nothing outside the game, but loading it against the stub still catches a misspelt name, a nil
--- call or a page that fails to build, which would otherwise only show up as an error in game.
-
 local helpers = require("helpers")
 
 describe("UI", function()
@@ -50,7 +47,6 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
-    -- A list's stripes run under its scroll bar to the list's edge, while its content keeps clear of the bar.
     it("runs a list's stripes under the scroll bar", function()
         local c = helpers.client({ skipUI = false, allowMissing = true })
         local UI = c.ns.UI
@@ -90,7 +86,6 @@ describe("UI", function()
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end
-        -- The page a list belongs to is its ancestor with a toolbar of its own.
         for _, f in ipairs(gm.frames) do
             local page = f.underBar and f.parent
             while page and not (page.key and page.toolbar) do page = page.parent end
@@ -100,9 +95,6 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
-    -- The game's scroll template shows its bar again on every scroll range change, which left a bar beside a Layers
-    -- card holding one member. Every scroll frame, on every page and in the roll window, keeps its bar hidden once
-    -- it has room for its content, and shows it again when the content outgrows it.
     it("shows a scroll bar only while the content overflows, on every scroll frame", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -200,7 +192,6 @@ describe("UI", function()
         assert.is_true(seen["2/10 Active, 1 Standby, 1 Bench"])
         assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
-        -- The team logs button is a greyed-out place holder for now.
         local logs
         for _, f in ipairs(gm.frames) do
             if f.frameType == "Button" and f.GetText and f:GetText() == "Logs" then logs = f end
@@ -323,7 +314,6 @@ describe("UI", function()
         end
         local tab = button("Soft reserves")
         assert.is_true(tab.ghostGlow:IsShown())
-        -- Reserve and the wishlist star sit on the Journal's drops.
         c.ns.char.journal = "Barrow Deeps"
         UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
         local reserve = button("Reserve")
@@ -339,7 +329,6 @@ describe("UI", function()
         end
         star.scripts.OnClick(star, "LeftButton")
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
-        -- The Soft reserves tab lists both, and takes a reserve off.
         tab.scripts.OnClick(tab, "LeftButton")
         local off
         for i = #c.frames, 1, -1 do
@@ -455,8 +444,6 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
-    -- Add members ticks several members in the shared picker, keeps the ticks through a search, and adds them all
-    -- with one click: the team's open Active places fill first and the rest join as Standby.
     it("adds several ticked members at once, filling Active places before Standby", function()
         local world = helpers.world()
         for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay" }) do
@@ -466,7 +453,6 @@ describe("UI", function()
         world:Advance(30)
         local L = gm.ns.Ledger
         assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 5, leader = "Gm-Realm" }))
-        -- The leader, Eve and Fay hold three of the five Active places, so two are open.
         for _, k in ipairs({ "Eve-Realm", "Fay-Realm" }) do
             assert.is_true(L:Add("team.member", { id = "t1", m = k, op = "add" }))
         end
@@ -487,7 +473,6 @@ describe("UI", function()
                 if f.frameType == "Button" and f.name and f.name:GetText() == name and f:IsShown() then return f end
             end
         end
-        -- A header click sorts the list by that column, a second turns it round and a third goes back to names.
         local function order()
             local out = {}
             for i = mark + 1, #gm.frames do
@@ -528,11 +513,9 @@ describe("UI", function()
         assert.are.equal("active", team.members["Ann-Realm"])
         assert.are.equal("reserve", team.members["Dan-Realm"])
         assert.is_nil(team.members["Cat-Realm"])
-        -- The Members bar counts each standing.
         world:Advance(1)
         assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
 
-        -- Team officers come from the same picker, offered only from the team's own members.
         world:Advance(1)
         local settings = find("Team settings")
         settings.scripts.OnClick(settings, "LeftButton")
@@ -547,7 +530,6 @@ describe("UI", function()
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
 
-        -- The lead passes to any member, picked in the same picker; one who is no team officer is made one first.
         world:Advance(1)
         settings = find("Team settings")
         settings.scripts.OnClick(settings, "LeftButton")
@@ -615,7 +597,6 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         helpers.client({ name = "Bob", rankIndex = 2 }, world)
         world:Advance(30)
-        -- Bob's report, as his copy of GHOST would have sent it.
         local get = gm.ns.Roster.Get
         gm.ns.Roster.Get = function(self, key)
             local m = get(self, key)
@@ -631,7 +612,6 @@ describe("UI", function()
         for _, f in ipairs(gm.frames) do
             local text = f.frameType == "FontString" and f.text
             if type(text) == "string" then
-                -- Neither item is enchanted, so the marker is the red cross.
                 if text:find("ReadyCheck-NotReady", 1, true) and f:IsShown() then marker = true end
                 if text:find("|TInterface\\Icons\\", 1, true) then icons = icons + 1 end
                 if text:find("GHOST", 1, true) and text:find("dim", 1, true) then version = true end
@@ -674,7 +654,8 @@ describe("UI", function()
         assert.is_not_nil(box)
         box:SetText("gm")
         box.scripts.OnTextChanged(box, true)
-        local pick = find(function(f) return f.parent == check.parent and f:GetText():match("^Gm,")
+        local pick = find(function(f) return f.parent == check.parent and type(f:GetText()) == "string"
+            and f:GetText():match("^Gm,")
             and f.scripts.OnClick and f:IsShown() end)
         assert.is_not_nil(pick)
         pick.scripts.OnClick(pick, "LeftButton")
@@ -825,6 +806,104 @@ describe("UI", function()
         assert.is_nil(off.ns.GuildPromote)
     end)
 
+    it("changes a member's guild rank from the drawer with one secure click on Set rank", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Guild(off.guild).ranks = { "Guild Master", "Officer", "Veteran", "Member", "Initiate" }
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(ann:FullName())
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        assert.is_true(ctl.rankDrop:IsShown())
+        local names = {}
+        for i, c in ipairs(ctl.rankList) do names[i] = c[2] end
+        assert.are.same({ "Veteran", "Member", "Initiate" }, names)
+        assert.is_false(ctl.rankSet:IsEnabled())
+        ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
+        for _, item in ipairs(off.lastMenu) do
+            if item.text == "Veteran" then item.args[2]() end
+        end
+        assert.is_true(ctl.rankSet:IsEnabled())
+        ctl.rankSet.scripts.OnEnter(ctl.rankSet)
+        local secure
+        for _, f in ipairs(off.frames) do
+            if f.template == "SecureActionButtonTemplate" then secure = f end
+        end
+        assert.is_true(secure:IsShown())
+        assert.are.equal("macro", secure:GetAttribute("type"))
+        assert.are.equal("/gpromote Ann-Realm\n/gpromote Ann-Realm", secure:GetAttribute("macrotext"))
+        off:ClickSecure(secure)
+        local UI = off.ns.UI
+        assert.is_true(UI._rankLineHidden("Off Realm has promoted Ann to Member."))
+        assert.is_false(UI._rankLineHidden("Off Realm has promoted Ann to Veteran."))
+        assert.is_false(UI._rankLineHidden("Off Realm has promoted Bob to Member."))
+        assert.is_false(UI._rankLineHidden("Some other line."))
+        assert.is_false(secure:IsShown())
+        assert.is_false(ctl.rankSet:IsEnabled())
+        world:Advance(2)
+        local row
+        for _, m in ipairs(world:Guild(off.guild).members) do if m.name == ann:FullName() then row = m end end
+        assert.are.equal(2, row.rankIndex)
+        assert.are.equal("Veteran", off.ns.Roster:Get(ann:FullName()).rank)
+        ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
+        for _, item in ipairs(off.lastMenu) do
+            if item.text == "Member" then item.args[2]() end
+        end
+        ctl.rankSet.scripts.OnEnter(ctl.rankSet)
+        assert.is_true(secure:IsShown())
+        off:StartEncounter()
+        assert.is_false(secure:IsShown())
+        assert.is_false(ctl.rankSet:IsEnabled())
+        off:EndEncounter(true)
+        assert.is_true(ctl.rankSet:IsEnabled())
+        assert.are.same({}, off.errors)
+    end)
+
+    it("opens the drawer's Rank line from Change rank in an officer's right-click menu, unfolding it", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Guild(off.guild).ranks = { "Guild Master", "Officer", "Veteran", "Member", "Initiate" }
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.char.folds = { ["roster.drawer.officer"] = true }
+        off.ns.UI:Toggle("roster")
+        world:Advance(1)
+        local row = off.env.CreateFrame("Button")
+        row.member = off.ns.Roster:Get(ann:FullName())
+        off.ns.UI._memberMenu(row)
+        local change
+        for _, item in ipairs(off.lastMenu) do
+            if item.text == "Change rank…" then change = item end
+        end
+        assert.is_not_nil(change)
+        change.args[1]()
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        assert.is_nil(off.ns.char.folds["roster.drawer.officer"])
+        assert.is_true(ctl.box:IsShown())
+        assert.is_true(ctl.rankDrop:IsShown())
+        assert.are.same({}, off.errors)
+    end)
+
+    it("offers no rank line for a member at or above the officer's own rank", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(gm:FullName())
+        world:Advance(1)
+        assert.is_nil(off.ns.UI._officerControls().rankList)
+        assert.is_false(off.ns.UI._officerControls().rankDrop:IsShown())
+        assert.are.same({}, off.errors)
+    end)
+
     it("adds an officer's GHOST choices to the game's own player menu on one right-click", function()
         local world = helpers.world()
         local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
@@ -837,7 +916,6 @@ describe("UI", function()
         local row = off.env.CreateFrame("Button")
         row.member = off.ns.Roster:Get(ann:FullName())
         row.scripts = { OnClick = function(self) off.ns.UI._memberMenu(self) end }
-        -- Without the game's menu, GHOST's choices come with Whisper and Invite.
         row.scripts.OnClick(row, "RightButton")
         local function texts(list)
             local out = {}
@@ -845,7 +923,6 @@ describe("UI", function()
             return table.concat(out, ",")
         end
         assert.is_truthy(texts(off.lastMenu):find("Whisper", 1, true))
-        -- With it, the game's menu opens once with GHOST's choices at its foot.
         local modifiers, opened = {}, 0
         off.env.Menu = { ModifyMenu = function(tag, fn) modifiers[tag] = fn end }
         local seen = {}
@@ -1045,7 +1122,6 @@ describe("UI", function()
             end
         end
         assert.is_true(pressed)
-        -- The dialog is as wide as its rows need, and the start is an hour, minute and AM/PM, not one long list.
         local dlg = c.env.GHOSTDialog
         assert.is_true(dlg:GetWidth() >= 280 and dlg:GetWidth() < 420, "dialog width " .. dlg:GetWidth())
         local menus = 0
@@ -1158,8 +1234,6 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
-    -- Clicking every button the pages made, once each, walks most of the code behind them: menus, dialogs, the
-    -- calendar's day panel and the answer buttons. Buttons made by those clicks are left alone.
     it("survives a click on every button", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -1192,7 +1266,6 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
-    -- Each dialog's own controls get a click too: dropdowns, the night rows, the member picker and the reason form.
     it("survives a click on every control inside each dialog", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -1250,7 +1323,6 @@ describe("UI", function()
         end
         assert.is_true(newEvent(gm):IsShown())
         assert.is_false(newEvent(bob):IsShown())
-        -- Running a team is enough.
         assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 10, leader = "Bob-Realm" }))
         world:Advance(2)
         assert.is_true(newEvent(bob):IsShown())
@@ -1258,8 +1330,6 @@ describe("UI", function()
         assert.are.same({}, bob.errors)
     end)
 
-    -- Leader of the Pack comes from a feral druid and Moonkin Aura from a balance one, so a healing druid brings
-    -- neither, and both factions field paladins and shamans on Forever.
     it("counts druid auras only for the druid roles that bring them", function()
         local c = helpers.client({ skipUI = false, allowMissing = true })
         local UI = c.ns.UI

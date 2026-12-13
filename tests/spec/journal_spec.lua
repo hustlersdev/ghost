@@ -1,5 +1,3 @@
--- The Loot page's Journal: GHOST's own loot journal of Forever's raids, its search and the instance the player is in.
-
 local helpers = require("helpers")
 
 local function client()
@@ -99,12 +97,10 @@ describe("Journal", function()
         assert.is_false(button("Loot history").on)
         assert.are.equal("Hyjal Summit", (view:Picked()))
 
-        -- Walking into another raid opens it.
         inside(c, "Barrow Deeps")
         c:Fire("ZONE_CHANGED_NEW_AREA")
         assert.are.equal("Barrow Deeps", (view:Picked()))
 
-        -- A boss narrows the drops to it, and All bosses widens them again.
         local chill = bossRow("Chillhowl")
         chill.scripts.OnClick(chill, "LeftButton")
         assert.are.equal("Chillhowl", select(2, view:Picked()))
@@ -112,7 +108,6 @@ describe("Journal", function()
         all.scripts.OnClick(all, "LeftButton")
         assert.is_nil(select(2, view:Picked()))
 
-        -- A raid drop goes on the same wishlist as the Soft reserves tab's.
         local want
         for i = #c.frames, 1, -1 do
             local f = c.frames[i]
@@ -159,7 +154,6 @@ describe("Journal", function()
 
         click(view.rows[1])
         assert.are.same({ heads, all - first }, { shown() })
-        -- The drops of a folded boss still show when that boss is picked or searched for.
         view:SetQuery("barrow")
         assert.are.equal(all, select(2, shown()))
         view:SetQuery("")
@@ -169,7 +163,6 @@ describe("Journal", function()
         click(view.foldAll)
         assert.are.same({ heads, 0 }, { shown() })
         assert.are.equal("Open all", view.foldAll:GetText())
-        -- Folds are kept raid by raid.
         view:Open("Hyjal Summit")
         assert.is_true(select(2, shown()) > 0)
         view:Open("Barrow Deeps")
@@ -196,7 +189,6 @@ describe("Journal", function()
             if rawget(f, "ghostJournal") then view = f end
         end
         local key = UI.StrategyKey("Onyxia's Lair", "Onyxia")
-        -- All bosses is the drops alone; a boss is its page, with the plan under the drops.
         assert.is_nil(view.panels[key])
         assert.is_false(view.planBar:IsShown())
         local ony
@@ -211,7 +203,6 @@ describe("Journal", function()
         assert.is_true(view.team:IsShown())
         assert.are.equal("Nothing yet", p.cols[1].text:GetText())
 
-        -- The leader edits, and a save writes only the boxes that changed.
         assert.is_true(p.edit:IsShown())
         p.edit.scripts.OnClick(p.edit, "LeftButton")
         assert.is_true(p.cols[1].edit:IsShown())
@@ -226,7 +217,6 @@ describe("Journal", function()
         assert.is_false(p.cols[1].edit:IsShown())
         assert.is_true(UI.HasStrategy("t1", key))
 
-        -- In a raid the assignments go to raid chat, the boss named on the first line.
         c.env.IsInRaid = function() return true end
         view:Refresh()
         assert.is_true(p.post:IsShown())
@@ -237,7 +227,6 @@ describe("Journal", function()
         end
         assert.are.same({ "Onyxia: Main tank: Tester", "Off tank: Bob" }, said)
 
-        -- The plan is the team's Scratchpad note, which opens there for drawing, and comes back to the Raids page.
         local note = c.ns.Scratchpad:Plan("t1", key)
         assert.are.equal("Face her away. Wait for 5 sunders.", (c.ns.Scratchpad:PlanText(note, "strat")))
         p.draw.scripts.OnClick(p.draw, "LeftButton")
@@ -247,7 +236,6 @@ describe("Journal", function()
         assert.is_true(view:IsVisible())
         assert.are.equal("Onyxia", select(2, view:Picked()))
 
-        -- The game's codes in a box are shown as written, never read.
         assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)
     end)
@@ -269,7 +257,6 @@ describe("Journal", function()
         assert.are.same({}, names(ann))
         assert.is_nil(ann.ns.UI.StrategyTeam())
         assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
-        -- A fill-in spot on one of the other team's nights lists it too.
         local days = math.floor(L:Now() / L.DAY) + 1
         local ev = "t2@" .. L._dayKey(days) .. "@1200"
         world:Advance(10)

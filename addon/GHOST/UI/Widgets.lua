@@ -1,6 +1,3 @@
--- Small parts the pages share: buttons, text boxes, pop-up menus and the dialog that team settings and new
--- events open in. Each is built from the game's own templates so GHOST looks like the rest of the interface.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -9,22 +6,15 @@ UI.WEEKDAYS_SHORT = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
     "November", "December" }
 
--- The named text colours, from the design: white for values, body for ordinary text, dim for secondary text,
--- muted for offline and disabled, gold for the accent and warn for late or attention. Pages take colours from here,
--- from UI.Palette, UI.Paint and UI.Accent for surfaces and headings, from UI.Good, UI.Bad and UI.Mid for yes and
--- no, and from the game's class and item quality colours, never from numbers of their own.
 UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050",
     faire = "c78cff", reset = "73bfff" }
 
--- Hex gives a named colour as a chat colour code, and Tint colours a font string with it.
 function UI.Hex(name) return "|cff" .. (UI.TEXT[name] or UI.TEXT.body) end
 function UI.Tint(fs, name)
     local h = UI.TEXT[name] or UI.TEXT.body
     fs:SetTextColor(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255)
 end
 
--- A button grows to fit its label, so a longer word or a larger font never runs past its edges. The width given
--- is the least it takes.
 local function fitButton(b)
     local fs = b.label or (b.GetFontString and b:GetFontString())
     if type(fs) ~= "table" or not fs.GetStringWidth then return end
@@ -34,7 +24,6 @@ local function fitButton(b)
 end
 UI.FitButton = fitButton
 
--- The short names of the loot rules, as banners, the roll window and the Overview show them.
 UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 
 function UI:Button(parent, text, width, onClick)
@@ -52,8 +41,6 @@ function UI:Button(parent, text, width, onClick)
     return b
 end
 
--- A flat button is the design's dark choice: a bevelled grey-brown face in a black edge, white when chosen and
--- grey otherwise. Segments, page tabs and quiet window buttons use it, so red stays for actions.
 function UI:FlatButton(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(width or 80, 22)
@@ -99,7 +86,6 @@ function UI:FlatButton(parent, text, width, onClick)
     return b
 end
 
--- A text box with a small label above it. numeric boxes accept digits only.
 function UI:EditBox(parent, label, width, numeric)
     local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     box:SetSize(width or 120, 20)
@@ -116,7 +102,6 @@ function UI:EditBox(parent, label, width, numeric)
     return box
 end
 
--- Hint writes greyed text inside an empty box, gone while the box has focus or text, so a box says what it is for.
 function UI.Hint(box, text)
     local hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("LEFT", 2, 0)
@@ -142,13 +127,7 @@ function UI:Text(parent, template, text)
     return fs
 end
 
--- Menu opens a list of choices beside owner. Each item is { text, fn } or { text, fn, checked = true }, or
--- { text, sub = { items } } for a line that opens a side menu of its own. The retail menu system is used when the
--- client has it, and the older drop-down menu otherwise.
 local legacyMenu
--- BuildMenu adds GHOST's items to a menu description of the retail menu system, GHOST's own menus or the game's.
--- The game draws the menu in its own font. Its lines are built by the menu compositor, which refuses SetFont
--- from addons (an error each time a menu opened), so GHOST never restyles them.
 function UI.BuildMenu(root, list)
     local build
     build = function(parent, items)
@@ -158,7 +137,6 @@ function UI.BuildMenu(root, list)
             elseif item.sub then
                 build(parent:CreateButton(item[1]), item.sub)
             elseif item.toggle ~= nil then
-                -- A toggle is a tick box that stays open, for switching several things in one visit.
                 parent:CreateCheckbox(item[1], function() return item.toggle() end, item[2])
             elseif item.checked ~= nil then
                 parent:CreateRadio(item[1], function() return item.checked end, item[2])
@@ -202,8 +180,6 @@ function UI:Menu(owner, items)
     ToggleDropDownMenu(1, nil, legacyMenu, owner, 0, 0)
 end
 
--- A dialog floats over the GHOST window with a title, a body for its fields and a row of buttons along the
--- bottom. Only one is open at a time, and Escape closes it.
 local dialog
 function UI:Dialog(title, width, height)
     if not dialog then
@@ -217,7 +193,6 @@ function UI:Dialog(title, width, height)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
         dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         dialog.title:SetPoint("TOP", 0, -5)
-        -- A solid fill covers the template's rock texture, as on the window, so small text reads cleanly.
         local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
         local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
         if inset == dialog then
@@ -230,13 +205,10 @@ function UI:Dialog(title, width, height)
         dialog.fill = fill
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
-    -- The game never frees a frame, so the last dialog's body is cut loose from the dialog: hidden, with no parent,
-    -- it is no longer walked each time fonts are set or the dialog is shown.
     if dialog.body then
         dialog.body:Hide()
         dialog.body:SetParent(nil)
     end
-    -- The line that said why the last dialog refused something does not belong to this one.
     if dialog.error then dialog.error:SetText("") end
     dialog.body = CreateFrame("Frame", nil, dialog)
     dialog.body:SetPoint("TOPLEFT", 14, -34)
@@ -248,36 +220,28 @@ function UI:Dialog(title, width, height)
     dialog.title:SetText(title)
     UI:ApplyDialogLook()
     dialog:Show()
-    -- The dialog's own text picks up the font choice once the caller has filled it.
     C_Timer.After(0, function() if dialog.body then UI:ApplyFonts(dialog) end end)
     return dialog
 end
 
--- The dialog's fill follows the theme, so dialogs match the window.
 function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
     local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
 end
 
--- Buttons that only close or step back are quiet flat buttons; red stays for the action (STYLE.md B1).
 local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
 function UI.IsQuietLabel(text)
     if type(text) ~= "string" then return false end
     return QUIET[text] or text:find("^Keep ") ~= nil
 end
 
--- DialogButton puts a button on the dialog's bottom row. The row is centred, the first button added on the right,
--- so Cancel sits beside the action whichever order a caller adds them in. quiet forces a flat button; without it
--- the label decides.
 function UI:DialogButton(dlg, text, onClick, quiet)
     if quiet == nil then quiet = UI.IsQuietLabel(text) end
     local b = quiet and self:FlatButton(dlg.body, text, 90, onClick) or self:Button(dlg.body, text, 90, onClick)
     dlg.buttons[#dlg.buttons + 1] = b
     local gap, total = 6, 0
     for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
-    -- The first is placed from the centre and the rest chained to it, so a button that refits its text stays
-    -- beside its neighbour.
     for i, btn in ipairs(dlg.buttons) do
         btn:ClearAllPoints()
         if i == 1 then
@@ -289,8 +253,6 @@ function UI:DialogButton(dlg, text, onClick, quiet)
     return b
 end
 
--- FitDialog sizes a dialog to its form: as wide as the form needs, the title and a row of buttons, and as tall as
--- the form, its margins and the button row (STYLE.md L8). extra adds height for anything under the form.
 function UI:FitDialog(dlg, form, extra)
     local need = form.NeededWidth and form:NeededWidth()
     local width = math.max((need or form:GetWidth()) + 28, (dlg.title:GetStringWidth() or 0) + 70, 280)
@@ -298,14 +260,10 @@ function UI:FitDialog(dlg, form, extra)
     dlg:SetSize(width, 34 + form:GetHeight() + 52 + (extra or 0))
 end
 
--- FitDialogHeight sizes a dialog that is not one form to what its body holds: bodyHeight of content, the title
--- above and the button row below, with no empty space left under the content (STYLE.md L8).
 function UI:FitDialogHeight(dlg, bodyHeight, extra)
     dlg:SetHeight(34 + math.ceil(bodyHeight) + 52 + (extra or 0))
 end
 
--- Confirm asks a plain question, with what happens after it, and two buttons that say what each does: the action
--- and keep, "Keep" unless the caller names it. The dialog is as tall as its text.
 function UI:Confirm(title, text, action, onYes, keep)
     local dlg = self:Dialog(title, 340, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
@@ -326,7 +284,6 @@ function UI:CloseDialog()
     if dialog then dialog:Hide() end
 end
 
--- A short status line under the dialog's fields says why a change was refused.
 function UI:DialogError(dlg, text)
     if not dlg.error then
         dlg.error = dlg:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
@@ -335,7 +292,6 @@ function UI:DialogError(dlg, text)
     dlg.error:SetText(text or "")
 end
 
--- Clock turns minutes after midnight into "8:00 PM", the way the game's own calendar writes times.
 function UI.Clock(minutes)
     local h, m = math.floor(minutes / 60) % 24, minutes % 60
     if ns.char and ns.char.clock24 then return string.format("%02d:%02d", h, m) end
@@ -345,7 +301,6 @@ function UI.Clock(minutes)
     return string.format("%d:%02d %s", h12, m, suffix)
 end
 
--- ParseClock reads "20:00", "8:00 pm", "8pm" or "8" and returns minutes after midnight, or nil.
 function UI.ParseClock(text)
     if type(text) ~= "string" then return nil end
     text = text:lower():gsub("%s", "")
@@ -358,7 +313,6 @@ function UI.ParseClock(text)
     return h * 60 + m
 end
 
--- FindMember matches typed text to a guild member by name or full key, ignoring case.
 function UI.FindMember(text)
     text = strtrim(text or ""):lower()
     if text == "" or not ns.Roster then return nil end
@@ -368,16 +322,12 @@ function UI.FindMember(text)
     return nil
 end
 
--- Write makes a change to the guild's record for a click that has no dialog to report into, and says so in chat
--- when the record refuses it, so the click never just does nothing.
 function UI.Write(kind, data)
     if ns.Ledger:Add(kind, data) then return true end
     ns:Print("Not allowed")
     return false
 end
 
--- Settled wraps a refresh so that a burst of calls, such as one for every frame of a window being dragged to a new
--- size, runs it once a moment later instead of each time.
 function UI.Settled(fn, wait)
     local pending = false
     return function()
@@ -399,8 +349,6 @@ function UI.MemberName(key)
     return name or (key and key:gsub("%-.*$", "")) or "?"
 end
 
--- ColoredName is a member's name in their class colour, or plain when GHOST does not know the class, as for
--- someone who left before their copy was ever seen.
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
     local _, class = nameClass(key)
@@ -409,8 +357,6 @@ function UI.ColoredName(key)
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
 
--- LogSentence writes one log line as a sentence: its author in class colour, then what they did, with each
--- {field} filled from the entry ("Vegas linked Stabby as an alt of Ebonguard"). plain leaves the colours out.
 function UI.LogSentence(line, plain)
     local name = plain and UI.MemberName or UI.ColoredName
     local d = line.d or {}
@@ -429,7 +375,6 @@ function UI.LogSentence(line, plain)
     return name(line.a) .. " " .. text
 end
 
--- LineTip shows a row's whole text in a tooltip, for lines cut short by their column.
 function UI.LineTip(row, tip)
     row.ghostTip = tip
     if row.ghostTipHooked then return end
@@ -443,7 +388,6 @@ function UI.LineTip(row, tip)
     row:HookScript("OnLeave", GameTooltip_Hide)
 end
 
--- LogTime gives a log line's date and time in the guild's time zone, as "Dec 10, 8:47 PM".
 function UI.LogTime(at)
     local L = ns.Ledger
     local t = L.GuildTime and L:GuildTime(at) or at
@@ -458,8 +402,6 @@ function UI.ClassColor(key)
     return 1, 1, 1
 end
 
--- ColoredName is a member's name in their class colour, or plain when GHOST does not know the class, as for
--- someone who left before their copy was ever seen.
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
     local _, class = nameClass(key)
@@ -468,18 +410,10 @@ function UI.ColoredName(key)
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Controls that follow the mockup's settings look
-------------------------------------------------------------------------------------------------------------
-
--- The game's fonts have no tick or cross, which showed as empty boxes in game, so marks are drawn with the
--- ready check's own textures instead.
 UI.ICON_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
 UI.ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 UI.ICON_WAIT = "Interface\\RaidFrame\\ReadyCheck-Waiting"
 
--- InfoIcon is a small "i" beside a field that explains it on mouseover: a title, then the steps, one per line.
--- Parker, 2026-12-10.
 UI.ICON_INFO = "Interface\\FriendsFrame\\InformationIcon"
 function UI:InfoIcon(parent, title, lines)
     local b = CreateFrame("Button", nil, parent)
@@ -513,10 +447,7 @@ function UI:IconButton(parent, texture, size, tip, onClick)
     return b
 end
 
--- A dropdown is a dark box with the current choice and a small arrow, and a click opens the choices as a menu.
--- choices() returns the list as { value, label } pairs, and onPick(value) runs when one is picked.
 function UI:Dropdown(parent, width, choices, onPick)
-    -- A fixed list may be passed as it is; it is read through a function all the same.
     if type(choices) == "table" then
         local list = choices
         choices = function() return list end
@@ -560,9 +491,6 @@ function UI:Dropdown(parent, width, choices, onPick)
     return d
 end
 
--- A time picker is a short row of dropdowns, the hour, the minute and, on a 12 hour clock, AM or PM, so no list
--- runs long. Minutes step by a quarter hour; a time on another minute keeps that minute as a choice.
--- onPick(minutes) runs with minutes after midnight whenever any part changes.
 function UI:TimePicker(parent, onPick)
     local t = CreateFrame("Frame", nil, parent)
     t:SetHeight(22)
@@ -610,9 +538,6 @@ function UI:TimePicker(parent, onPick)
     return t
 end
 
--- A date picker looks like a dropdown and opens a small month to pick a day from, with arrows between months.
--- Days are counted as the Ledger counts them. Days outside the range show greyed and cannot be picked. A click
--- anywhere outside the month closes it.
 local datePop
 local function datePopup()
     if datePop then return datePop end
@@ -730,7 +655,6 @@ function UI:DatePicker(parent, width, label, onPick)
     function d:SetRange(lo, hi)
         self.minDay, self.maxDay = lo, hi
     end
-    -- SetAllowed limits the days that can be picked inside the range, such as a team's raid nights.
     function d:SetAllowed(fn)
         self.allow = fn
     end
@@ -754,8 +678,6 @@ function UI:DatePicker(parent, width, label, onPick)
     return d
 end
 
--- A panel is a titled box of rows, each a label on the left and its control on the right, the way the
--- mockup's settings and team settings are laid out. AddRow returns the row so a caller can hide it later.
 local Panel = {}
 
 function Panel:AddRow(label, control, tip)
@@ -791,8 +713,6 @@ function Panel:AddRow(label, control, tip)
     return row
 end
 
--- NeededWidth is how wide the panel must be for its title and every row's label and control, or nil when a row
--- holds a frame of unknown width, which keeps the width the caller gave.
 function Panel:NeededWidth()
     if self.frames and #self.frames > 0 then return nil end
     local need = (self.title:GetStringWidth() or 0) + 16
@@ -808,7 +728,6 @@ function Panel:NeededWidth()
     return math.ceil(need)
 end
 
--- AddFrame puts a caller's own frame across the panel's width as the next row.
 function Panel:AddFrame(frame, height)
     self.frames = self.frames or {}
     self.frames[#self.frames + 1] = frame
@@ -822,7 +741,6 @@ function Panel:AddFrame(frame, height)
     return frame
 end
 
--- Reset forgets the rows so a panel whose rows change can lay them out again.
 function Panel:Reset()
     for _, row in ipairs(self.rows) do row:Hide() end
     for _, f in ipairs(self.frames or {}) do f:Hide() end
@@ -831,7 +749,6 @@ function Panel:Reset()
     self:SetHeight(28)
 end
 
--- Gradient paints a texture from one colour to another, or the first colour alone on a client without gradients.
 function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     tex:SetColorTexture(1, 1, 1, 1)
     if CreateColor and tex.SetGradient then
@@ -841,9 +758,6 @@ function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     end
 end
 
--- A section bar is the mockup's headed strip: a dark gradient between black rules, the title in gold on the left
--- and a count or note on the right. Given a fold key it folds its section away when clicked, with the game's plus
--- and minus box, and remembers the fold for the character. onFold runs after each click so the page can lay out.
 function UI:SectionBar(parent, title, foldKey, onFold)
     local bar = CreateFrame("Button", nil, parent)
     bar:SetHeight(22)
@@ -911,8 +825,6 @@ function UI:Panel(parent, title, width)
     return p
 end
 
--- A card is a section's block: a slightly lighter fill than the page with a faint edge, so each section reads on
--- its own while the one strong border stays the window's.
 function UI.Card(f, inset)
     local d = inset or 0
     local edge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -927,13 +839,10 @@ function UI.Card(f, inset)
     return fill
 end
 
--- A segment is a row of choices with the one in force lit gold and the others dimmed, like the mockup's answer
--- row. SetSelected lights one by value.
 function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetSize(width, 24)
     seg.buttons = {}
-    -- The design draws a segment as dark options in a sunken strip, with the chosen one lit.
     local well = seg:CreateTexture(nil, "BACKGROUND")
     well:SetAllPoints()
     well:SetColorTexture(0, 0, 0, 0.4)
@@ -944,7 +853,6 @@ function UI:Segment(parent, width, choices, onPick)
         b.value = c[1]
         seg.buttons[i] = b
     end
-    -- Options that grew to fit their labels push the ones after them along, and the strip takes the total.
     function seg:Place()
         local x = 2
         for _, b in ipairs(self.buttons) do
@@ -965,8 +873,6 @@ function UI:Segment(parent, width, choices, onPick)
     return seg
 end
 
--- Shade fills a texture with one of the shared washes: stripe (every other row), hover, selected (a gold tint) or
--- well (a dark recess behind a side list) or rule (a thin gold line under a header).
 local SHADES = { stripe = { 1, 1, 1, 0.04 }, hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
     well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
 function UI.Shade(tex, kind)
@@ -975,8 +881,6 @@ function UI.Shade(tex, kind)
     if kind == "stripe" or kind == "hover" then UI.RowFill(tex) end
 end
 
--- RowFill makes a row's stripe, hover or heading band fill its whole line. In a list whose bar stands inside it
--- (UI.UnderBar) the band runs on under the bar to the list's right edge; anywhere else it keeps its anchors.
 function UI.RowFill(tex)
     local row = tex:GetParent()
     local list = row and row:GetParent()
@@ -987,7 +891,6 @@ function UI.RowFill(tex)
     tex:SetPoint("BOTTOMRIGHT", room, 0)
 end
 
--- Glow lights a tab or list entry that wants attention with a soft gold wash over it.
 function UI.Glow(frame, on)
     if not frame.ghostGlow then
         local g = frame:CreateTexture(nil, "OVERLAY")
@@ -1002,12 +905,6 @@ function UI.Glow(frame, on)
     frame.ghostGlow:SetShown(on and true or false)
 end
 
--- Scroll makes a scroll frame whose bar shows only when its content is taller than the frame, since the
--- template's arrows otherwise sit beside short lists as two empty boxes.
--- AutoBar makes a scroll frame show its bar only while its content overflows (STYLE.md L13). The game's scroll
--- template shows the bar again whenever the scroll range changes, so a bar hidden once does not stay hidden; AutoBar
--- checks again on every range and size change. Every scroll frame in GHOST goes through it (guardrails
--- scroll_bars).
 function UI.AutoBar(scroll)
     scroll.scrollBarHideable = true
     local function update(self)
@@ -1017,9 +914,7 @@ function UI.AutoBar(scroll)
         local over = child ~= nil and (child:GetHeight() or 0) > (self:GetHeight() or 0) + 0.5
         bar:SetShown(over)
         if not over then self:SetVerticalScroll(0) end
-        -- A list given bar room runs to its parent's right edge and steps in for the bar only while it shows.
         if self.barRoom then self:SetPoint("BOTTOMRIGHT", over and -self.barRoom or 0, self.barRoomY or 0) end
-        -- A list with its bar inside keeps its size, and its content steps in instead.
         if self.underBar then
             local w = self:GetWidth() or 0
             if w > 0 then child:SetWidth(math.max(1, w - ((over or self.underBarFixed) and self.underBar or 0))) end
@@ -1032,15 +927,11 @@ function UI.AutoBar(scroll)
     return scroll
 end
 
--- UnderBar stands a scroll frame's bar inside the frame, room wide at its right edge, so the rows' bands can run on
--- under the bar (STYLE.md L22, UI.RowFill). The caller anchors the frame to the list's own right edge and the content
--- stays clear of the bar: only while it shows, or always when fixed is set, for lists whose header keeps the room.
 function UI.UnderBar(scroll, room, fixed)
     scroll.underBar, scroll.underBarFixed = room, fixed
     scroll:GetScrollChild().barGutter = room
     local bar = scroll.ScrollBar
     if type(bar) == "table" then
-        -- The template's bar is 16 wide with a 16 high arrow above and below it.
         local x = math.max(0, math.min(6, room - 16)) - room
         bar:ClearAllPoints()
         bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", x, -16)
@@ -1050,7 +941,6 @@ function UI.UnderBar(scroll, room, fixed)
     scroll:UpdateBar()
 end
 
--- ListBar does the same for a scroll box list and its bar, which the game's list code keeps shown by default.
 function UI.ListBar(box, bar, extent)
     local function update()
         local over
@@ -1059,7 +949,6 @@ function UI.ListBar(box, bar, extent)
         bar:SetShown(over and true or false)
     end
     box:HookScript("OnSizeChanged", update)
-    -- The list lays its rows out after a new data provider; its OnLayout callback says when.
     if box.RegisterCallback then pcall(box.RegisterCallback, box, "OnLayout", update, bar) end
     box.UpdateBar = update
     return update
@@ -1071,9 +960,6 @@ function UI:Scroll(parent, width)
     content:SetSize(width or 300, 1)
     scroll:SetScrollChild(content)
     scroll.content = content
-    -- EdgeToEdge makes a list run to its parent's right edge: the content follows the frame's width, and room for
-    -- the bar is kept only while it shows (STYLE.md L12). y is the bottom offset the caller anchored with. With
-    -- keepWidth the content keeps its own width, and the frame steps in for the bar instead.
     function scroll:EdgeToEdge(room, y, keepWidth)
         if keepWidth then
             self.barRoom, self.barRoomY = room or 24, y or 0
@@ -1089,11 +975,6 @@ function UI:Scroll(parent, width)
     return UI.AutoBar(scroll)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Roles
-------------------------------------------------------------------------------------------------------------
-
--- Each profession's own icon, by its English name, for lists that show a player's professions.
 UI.PROFESSION_ICONS = {
     Alchemy = "Trade_Alchemy", Blacksmithing = "Trade_BlackSmithing", Enchanting = "Trade_Engraving",
     Engineering = "Trade_Engineering", Herbalism = "Spell_Nature_NatureTouchGrow",
@@ -1102,14 +983,11 @@ UI.PROFESSION_ICONS = {
     Fishing = "Trade_Fishing",
 }
 
--- ProfessionText puts a profession's icon before its name and skill, as one line of text.
 function UI.ProfessionText(name, skill)
     local icon = UI.PROFESSION_ICONS[name] or "INV_Misc_QuestionMark"
     return "|TInterface\\Icons\\" .. icon .. ":14:14:0:0|t " .. tostring(name) .. (skill and (" " .. skill) or "")
 end
 
--- The roles each class can fill, main role first among them as the usual pick.
--- Damage is split into melee and ranged everywhere; "damage" is only an old role a member has yet to re-pick.
 UI.CLASS_ROLES = {
     WARRIOR = { "tank", "melee" }, PALADIN = { "healer", "tank", "melee" },
     DRUID = { "healer", "tank", "melee", "ranged" }, PRIEST = { "healer", "ranged" },
@@ -1119,20 +997,16 @@ UI.CLASS_ROLES = {
 UI.ALL_ROLES = { "tank", "healer", "melee", "ranged" }
 UI.ROLE_TEXT = { tank = "Tank", healer = "Healer", melee = "Melee", ranged = "Ranged", damage = "DPS" }
 UI.ROLE_PLURAL = { tank = "Tanks", healer = "Healers", melee = "Melee", ranged = "Ranged", damage = "DPS" }
--- The team field each role's target is kept in.
 UI.ROLE_FIELD = { tank = "tanks", healer = "healers", melee = "melee", ranged = "ranged", damage = "damage" }
 local ROLE_ATLAS = { tank = "TANK", healer = "HEALER", damage = "DAMAGER" }
--- Melee and ranged take a weapon icon, since the group finder has one damage mark for both.
 local ROLE_ICON = { melee = "Interface\\Icons\\INV_Sword_04", ranged = "Interface\\Icons\\INV_Weapon_Bow_07" }
 
--- MainRole gives a member's main role as tank, healer, melee or ranged, an old "damage" read by class.
 function UI.MainRole(key)
     local roles = UI.RoleOf(key)
     local m = ns.Roster and ns.Roster:Get(key)
     return roles and roles.main and ns.Ledger._role(roles.main, m and m.class) or nil
 end
 
--- RoleIcon gives the group finder's role mark as inline text, or the role's first letter on a client without it.
 function UI.RoleIcon(role, size)
     if not role then return "" end
     size = size or 14
@@ -1154,14 +1028,6 @@ function UI.RoleOf(key)
     return roles and roles[key] or nil
 end
 
-------------------------------------------------------------------------------------------------------------
--- Folding and resizing side columns
-------------------------------------------------------------------------------------------------------------
-
--- A column beside a page's main content folds into a thin strip on its inner edge, which then spells out the
--- column's name down its length. A resizable column also has a grip line just past the strip: dragging it sets the
--- width and double-clicking it puts the width back. Folds and widths are kept per character, and Restore under
--- Appearance, Layout puts every column back.
 local columns = {}
 
 local function store(name)
@@ -1170,15 +1036,11 @@ local function store(name)
     return ns.char[name]
 end
 
--- FoldColumn takes { key, label, width, side = "left" or "right", hide = { frames }, min, max, resizable,
--- onChange(width, folded) } and returns the column's control with Apply.
 function UI:FoldColumn(column, o)
     local inner = o.side == "right" and "LEFT" or "RIGHT"
     local strip = CreateFrame("Button", nil, column)
     strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    -- The strip is the design's fold edge: a narrow bevelled bar, darker toward the page, with a black rule on its
-    -- outer side and a gold arrow in the middle. It carries no title; its tooltip names the column.
     strip:SetWidth(15)
     local bg = strip:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -1200,8 +1062,6 @@ function UI:FoldColumn(column, o)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.07)
-    -- The arrow is the game's own page-turn button art, which stays crisp where a "<" in the font looked small
-    -- and blurred.
     local arrow = strip:CreateTexture(nil, "ARTWORK")
     arrow:SetSize(22, 22)
     arrow:SetPoint("CENTER", 0, 0)
@@ -1216,12 +1076,9 @@ function UI:FoldColumn(column, o)
         self.folded = folded
         column:SetWidth(width)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
-        -- Everything else in the column hides with it too, so a button the page put there never shows past the
-        -- strip; what the fold hid comes back when it opens, and nothing else.
         self.foldHidden = self.foldHidden or {}
         for _, child in ipairs({ column:GetChildren() }) do
             if child ~= strip and child ~= self.grip then
-                -- A page that shows one of these again while the column is folded, on a refresh, is overruled.
                 if not child.ghostFoldHook then
                     child.ghostFoldHook = true
                     child:HookScript("OnShow", function(f)
@@ -1240,7 +1097,6 @@ function UI:FoldColumn(column, o)
             end
         end
         if not folded then self.foldHidden = {} end
-        -- The arrow points the way the column will move.
         local outward = (inner == "RIGHT") == folded
         arrow:SetTexture(outward and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
             or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
@@ -1309,9 +1165,6 @@ function UI:FoldColumn(column, o)
     return c
 end
 
--- Flush moves a side column to its page's edges on its outer side, top and bottom, which meet the window's inner
--- frame, so the column and its fold strip sit with no gap above, below or beside them (STYLE.md L14). Anchors to
--- anything but the page are kept.
 function UI.Flush(frame, outer)
     local parent = frame:GetParent()
     if not parent or not frame.GetNumPoints then return end
@@ -1329,9 +1182,6 @@ function UI.Flush(frame, outer)
     end
 end
 
--- Grip is a thin line between two sections that the player drags to resize them. axis "y" sits under a section and
--- dragging it down makes that section taller; axis "x" sits right of one and dragging right makes it wider. get
--- gives the size when the drag starts, set takes the new one, and a double-click calls reset.
 function UI:Grip(parent, axis, get, set, reset)
     local grip = CreateFrame("Frame", nil, parent)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
@@ -1377,7 +1227,6 @@ function UI:Grip(parent, axis, get, set, reset)
     return grip
 end
 
--- Size reads and keeps a section's size by name in the player's own settings.
 function UI.Size(key, value)
     ns.char = ns.char or {}
     ns.char.sizes = ns.char.sizes or {}
@@ -1389,7 +1238,6 @@ function UI.ClearSize(key)
     if ns.char and ns.char.sizes then ns.char.sizes[key] = nil end
 end
 
--- RestoreColumns opens every folded column and puts every width and section size back.
 function UI:RestoreColumns()
     store("sizes")
     ns.char.sizes = nil

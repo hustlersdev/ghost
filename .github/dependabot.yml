@@ -1,5 +1,3 @@
-# Keeps the Actions that CI pins to full commit SHAs current: once a month, at most three pull requests, each
-# updating a SHA and the tag in its comment, and the companion's Go modules (none yet), checked the same way.
 version: 2
 updates:
   - package-ecosystem: github-actions

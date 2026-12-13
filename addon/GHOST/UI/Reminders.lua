@@ -1,7 +1,3 @@
--- Reminders tells the player in chat, and across the middle of the screen, a set time before a raid night they
--- answered Going or Late. The login summary puts the next raid and what changed since the last login in chat a
--- moment after logging in. Both are off until the player turns them on in Settings, General (Parker, 2026-12-10).
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -12,7 +8,6 @@ local function char()
     return ns.char
 end
 
--- NextRaid gives the player's next raid night that has not ended, in a team they belong to.
 function UI.NextRaid()
     local Ledger = ns.Ledger
     if not Ledger then return nil end
@@ -25,7 +20,6 @@ function UI.NextRaid()
     return nil
 end
 
--- RaidText names a night with its team, day and start: "<raid>, Raiders, Fri Dec 12, 8:00 PM".
 function UI.RaidText(ev)
     local Ledger = ns.Ledger
     local team = Ledger:State().teams[ev.team]
@@ -37,7 +31,6 @@ function UI.RaidText(ev)
         UI.Clock((at % Ledger.DAY) / 60) }, ", ")
 end
 
--- Check reminds once for each night inside the lead time the player picked.
 function UI:CheckReminders()
     local lead = char().remind or 0
     local Ledger = ns.Ledger
@@ -58,8 +51,6 @@ function UI:CheckReminders()
     end
 end
 
--- The master loot reminder tells the raid leader in chat, at the guild's interval, while a started night they run
--- has no master loot with the night's loot master. Officers turn it off in Settings, Guild, Events.
 local lastLootNag = 0
 function UI:CheckMasterLoot()
     local Ledger, Roll = ns.Ledger, ns.Roll
@@ -82,8 +73,6 @@ function UI:CheckMasterLoot()
     end
 end
 
--- LoginSummary says the next raid with the player's answer, how many nights this week still have no answer, and
--- the loot handed out since the last login.
 function UI:LoginSummary()
     local c = char()
     local Ledger = ns.Ledger
@@ -118,7 +107,6 @@ end
 
 ns:On("PLAYER_LOGIN", function()
     if not C_Timer then return end
-    -- The roster and the ledger settle a few seconds after login.
     C_Timer.After(12, function() UI:LoginSummary() end)
     if C_Timer.NewTicker then C_Timer.NewTicker(30, function()
         UI:CheckReminders()

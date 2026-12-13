@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// The shape the game writes, comments on array items included.
 const saved = `
 GHOSTDB = {
 ["export"] = {
@@ -129,9 +128,6 @@ func TestWriteRefuses(t *testing.T) {
 	}
 }
 
-// TestWriteRunsInLua loads the writer's output in a real Lua (LuaJIT, as the game uses) and checks that every
-// hostile string comes back byte for byte and that nothing but GHOST_INBOX was defined. It is skipped when no Lua
-// is on PATH or in GHOST_LUA.
 func TestWriteRunsInLua(t *testing.T) {
 	lua := os.Getenv("GHOST_LUA")
 	for _, name := range []string{"luajit", "lua"} {

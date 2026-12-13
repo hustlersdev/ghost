@@ -1,8 +1,3 @@
--- The Teams page lists the guild's teams down a narrow left column and shows the picked team on the right: a
--- banner with its facts and buttons, the pinned note, the schedule and requirements side by side, the members
--- with their activity lights and standings, and for the team's leadership the open applications and the log.
--- Everything here reads from and writes to the ledger, so a change shows on every member's copy.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local GetItemQualityColor = ns.GetItemQualityColor
@@ -11,13 +6,11 @@ local Ledger
 
 local LIST_WIDTH = 200
 local ROW_HEIGHT = 18
--- The reserve standing reads Standby on screen. Parker, 2026-12-10.
 local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
 local DASH = "–"
 
 local page, list, detail
 local listRows, memberRows, requestRows, logRows, lootRows, classChips = {}, {}, {}, {}, {}, {}
--- Which of Loot history and Audit log the lower section shows.
 local lowerView = "loot"
 local selectedTeam, confirmLeave
 local refresh
@@ -41,11 +34,8 @@ local function count(t)
     return n
 end
 
--- How far the text of an offline member's row fades, so those online read at a glance.
 local OFFLINE_FADE = 0.4
 
--- The light is green within three days of the member last being online, yellow up to fourteen, red after, in the
--- Colour-blind safe colours when that is on.
 local function rgb(code)
     return tonumber(code:sub(5, 6), 16) / 255, tonumber(code:sub(7, 8), 16) / 255, tonumber(code:sub(9, 10), 16) / 255
 end
@@ -81,22 +71,11 @@ local function add(kind, data)
     return true
 end
 
-------------------------------------------------------------------------------------------------------------
--- Dialogs
-------------------------------------------------------------------------------------------------------------
-
-------------------------------------------------------------------------------------------------------------
--- Shared pieces
-------------------------------------------------------------------------------------------------------------
-
 local gradient = UI.Gradient
 
--- Banner colours by name, dark on the left where the name sits and richer on the right. GHOST ships no raid art
--- of its own: a raid banner is whatever art the client has for it.
 local BANNERS = {}
 local PLAIN_BANNER = { 0.09, 0.08, 0.06, 0.2, 0.18, 0.14 }
 
--- Bare colour banners run from a deep shade on the left to a bright one on the right, with no art.
 local COLOUR_BANNERS = {
     { "crimson", "Crimson", 0.12, 0.02, 0.02, 0.55, 0.08, 0.06 },
     { "ember", "Ember", 0.14, 0.05, 0.01, 0.62, 0.28, 0.04 },
@@ -111,13 +90,9 @@ local COLOUR_BANNERS = {
 }
 for _, c in ipairs(COLOUR_BANNERS) do BANNERS[c[2]] = { c[3], c[4], c[5], c[6], c[7], c[8] } end
 
--- The banner presets a leader picks in Team settings, stored by a short key. Without one the banner follows the
--- team's first raid night. A key the list no longer has, such as an old raid preset, also follows the raid night.
 local BANNER_PRESETS = { { "auto", "First raid night" }, { "plain", "Plain" } }
 for _, c in ipairs(COLOUR_BANNERS) do BANNER_PRESETS[#BANNER_PRESETS + 1] = { c[1], c[2] } end
 
--- An emptied text field is sent as a single space, since the ledger drops empty strings, and the ledger clears
--- the field when it sees one.
 local function clearable(text)
     text = strtrim(text or "")
     return text ~= "" and text or " "
@@ -130,9 +105,6 @@ local function bannerRaid(team)
     return team.nights and team.nights[1] and team.nights[1].raid
 end
 
--- The banner art is the encounter journal's own background for the raid, found by the raid's name with its
--- spaces and marks taken out, so GHOST ships none of its own. A raid whose art the client lacks, or a client that
--- cannot say, keeps the plain colours.
 local function bannerArt(raid)
     if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not GetFileIDFromPath then return nil end
     local path = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-" .. raid:gsub("[^%a%d]", "")
@@ -140,15 +112,6 @@ local function bannerArt(raid)
     return path
 end
 
-
--- The raid buffs and debuffs each class brings, after the buff and debuff groups of Wowhead's Forever raid
--- composition tool, raid-wide utility only: talents that only add to a player's own damage stay out. "talent"
--- marks one that needs a talent, so a member of the class may not have it. "roles" names the main roles that can
--- bring it, so a healing druid does not count for Leader of the Pack, and "note" says so in the tooltip. One paladin
--- gives one blessing, so each blessing needs a paladin of its own; any one member covers the rest of a class's.
--- Forever differs from Classic here: both factions field paladins and shamans, Divine Spirit and Blessing of Kings
--- are trained by every priest and paladin, Salvation is no longer a blessing, Curse of Shadow is gone and Curse of
--- the Elements covers every magic school.
 local EFFECTS = {
     { kind = "buff", spell = 6673, name = "Battle Shout", what = "Attack power", class = "WARRIOR" },
     { kind = "buff", spell = 1459, name = "Arcane Intellect", what = "Intellect", class = "MAGE" },
@@ -186,8 +149,6 @@ local EFFECTS = {
     { kind = "debuff", spell = 1130, name = "Hunter's Mark", what = "Ranged attack power", class = "HUNTER" },
     { kind = "debuff", spell = 704, name = "Curse of Recklessness", what = "Reduced armor", class = "WARLOCK" },
     { kind = "debuff", spell = 1490, name = "Curse of the Elements", what = "Magic damage taken", class = "WARLOCK" },
-    -- Forever draws no icon for these two judgement debuffs by their spell ids, nor by their icon files' names, so
-    -- they borrow the icons of the seals they come from (Seal of Wisdom, Seal of the Crusader), then Judgement's.
     { kind = "debuff", spell = 20186, name = "Judgement of Wisdom", what = "Mana back to attackers",
         class = "PALADIN", iconSpells = { 20166, 20271 } },
     { kind = "debuff", spell = 21183, name = "Judgement of the Crusader", what = "Holy damage taken",
@@ -201,8 +162,6 @@ local function spellIcon(id)
     return nil
 end
 
--- BuffCasters pairs each buff and debuff with the Active member who brings it, or false when nobody on the team
--- does. A buff that names roles counts only members whose main role is one of them.
 local function buffCasters(team)
     local byClass = {}
     for key, standing in pairs(team.members) do
@@ -236,8 +195,6 @@ local function buffCasters(team)
 end
 UI.BuffCasters = buffCasters
 
--- The officer who makes a team leads it to begin with, and passes the lead from Team settings once the new
--- leader is on the team as a team officer.
 local function newTeamDialog()
     local WIDTH = 380
     local dlg = UI:Dialog("New team", WIDTH, 170)
@@ -272,9 +229,6 @@ local function newTeamDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
--- Forever's raids come from Data/Raids.lua. A night's raid is typed, and the arrow beside it offers these, then
--- any other raid the guild's teams use or this character has entered, so a raid Blizzard adds later works before
--- GHOST lists it.
 UI.RAIDS = ns.RAIDS
 
 function UI.KnownRaids()
@@ -309,8 +263,6 @@ ns:On("PLAYER_ENTERING_WORLD", function()
     end
 end)
 
--- RaidBox is a raid name box with an arrow that offers the known raids, sizes beside them; a blank box means any
--- raid. Team settings and the Calendar's Change night both use it. onChange gets the trimmed name.
 function UI.RaidBox(parent, width, value, onChange)
     local box = UI:EditBox(parent, nil, width - 18)
     box:SetMaxLetters(40)
@@ -349,8 +301,6 @@ local function hourChoices()
     return out
 end
 
--- Raid nights lay out as columns under their own headings: day, start, length and raid, with a remove mark at
--- the end of each line.
 local NIGHT_COLUMNS = { { "Day", 10, 96 }, { "Starts", 114, 144 }, { "Length", 266, 80 }, { "Raid", 354, 150 } }
 
 local function nightHeader()
@@ -364,7 +314,6 @@ end
 
 local function nightRow(night, onRemove)
     local row = CreateFrame("Frame")
-    -- The row shows and takes the weekday and start by the guild's clocks.
     local wd, start = night.wd or 7, night.start or 20 * 60
     if night.wd then wd, start = Ledger:NightInGuildTime(wd, start) end
     row.night = { wd = wd, start = start, len = night.len or 180, raid = night.raid or "" }
@@ -384,11 +333,9 @@ local function nightRow(night, onRemove)
         d:SetPoint("LEFT", NIGHT_COLUMNS[i][2] + (i == 4 and 6 or 0), 0)
         if values[i] ~= nil then d:SetValue(values[i]) end
     end
-    -- A length that is not a whole number of hours still shows, as the nearest hour.
     if not parts[3].text:GetText() or parts[3].text:GetText() == "" then
         parts[3].text:SetText(math.floor(row.night.len / 60 + 0.5) .. " hours")
     end
-    -- The remove mark sits right after the raid box and its arrow.
     local remove = UI:IconButton(row, UI.ICON_NO, 16, "Remove night", onRemove)
     remove:SetPoint("LEFT", NIGHT_COLUMNS[4][2] + 6 + NIGHT_COLUMNS[4][3] + 4, 0)
     return row
@@ -402,9 +349,6 @@ local function numberBox(value)
     return box
 end
 
--- Team settings lays its titled panels out in two columns: the team and its raid nights on the left, and the
--- loot rule, requirements, classes and the page on the right. The leader alone renames or resizes the team and
--- passes the lead.
 local function settingsDialog(team)
     local isLeader = team.leader == me()
     local LEFT, RIGHT, GAP = 536, 330, 10
@@ -434,8 +378,6 @@ local function settingsDialog(team)
     end
     teamPanel:AddRow("Leader", UI:Text(teamPanel, "GameFontHighlight", UI.MemberName(team.leader)))
     if isLeader then
-        -- The lead passes to any member of the team, picked in the shared member picker; a member who is not yet a
-        -- team officer is made one first, and the old leader stays an officer.
         local pass = UI:Button(nil, "Pick a member", 200, function()
             UI:PickMembers({
                 title = "Pass lead, " .. team.name,
@@ -454,8 +396,6 @@ local function settingsDialog(team)
         end)
         teamPanel:AddRow("Pass lead", pass, "Any member of the team, the old leader stays a team officer")
     end
-    -- Team officers help the leader run the team: they approve requests, add and remove members, set standings and
-    -- the night's loot master, and can be loot master. The leader names them here. Parker, 2026-12-10.
     local officerNames = {}
     for key in pairs(team.officers or {}) do officerNames[#officerNames + 1] = UI.ColoredName(key) end
     table.sort(officerNames)
@@ -468,7 +408,6 @@ local function settingsDialog(team)
             refresh()
             settingsDialog(Ledger:State().teams[team.id])
         end
-        -- Officers are picked in the shared member picker, from the team's own members, several at once.
         local addOfficer = UI:Button(nil, "Pick members", 200, function()
             UI:PickMembers({
                 title = "Team officers, " .. team.name,
@@ -503,8 +442,6 @@ local function settingsDialog(team)
     local rows = {}
     local addButton = UI:Button(body, "Add night", 100)
 
-    -- The loot system starts as the guild's, and a choice here gives the team its own. +1 is a system of its own,
-    -- MS > OS +1, and Reserves each shows only while the team runs soft reserve.
     local lootPanel = UI:Panel(body, "Loot", RIGHT)
     lootPanel:SetPoint("TOPLEFT", teamPanel, "TOPRIGHT", GAP, 0)
     local own = team.lootRule or {}
@@ -528,8 +465,6 @@ local function settingsDialog(team)
     local srPick = UI:Dropdown(nil, 170, function() return { { 1, "1 item" }, { 2, "2 items" }, { 3, "3 items" } } end,
         function(v) srValue = v end)
     srPick:SetValue(srValue)
-    -- The team's loot master and disenchanter, from its seated members; each raid night starts with them and can
-    -- change them for that night. Parker, 2026-12-10.
     local function seated(first)
         return function()
             local out = { { "none", first } }
@@ -558,7 +493,6 @@ local function settingsDialog(team)
         if rule == "sr" then lootPanel:AddRow("Reserves each", srPick, "Soft reserve, locks at the first pull") end
         lootPanel:AddRow("Loot master", lmPick, "Each raid night starts with this loot master")
         lootPanel:AddRow("Disenchanter", dePick, "Each raid night starts with this disenchanter")
-        -- Discord role waits for the Discord bot, so the row stays out until it ships.
         droleBox:Hide()
     end
 
@@ -574,7 +508,6 @@ local function settingsDialog(team)
     gear:SetMaxLetters(3)
     reqPanel:AddRow("Minimum item level", gear, "Average item level a member needs, 0 for none")
 
-    -- The page's own settings sit under the raid nights, so the two columns come out close in height.
     local pagePanel = UI:Panel(body, "Page", inner)
     pagePanel:SetPoint("TOPLEFT", nightsPanel, "BOTTOMLEFT", 0, -8)
     local bannerValue = team.banner or "auto"
@@ -633,8 +566,6 @@ local function settingsDialog(team)
     for _, n in ipairs(team.nights or {}) do addRow(n) end
     layout()
 
-    -- Collect reads the form into a team.set. It runs once when the form opens and again on Save, and only what
-    -- differs between the two is written, so a setting a guildmate changed meanwhile is not put back.
     local function collect()
         local nights = {}
         for _, r in ipairs(rows) do
@@ -689,7 +620,6 @@ local function settingsDialog(team)
                 if same(value, opened[field]) then data[field] = nil else changed = true end
             end
         end
-        -- Teams no longer pick classes; an old pick is cleared.
         if team.classes then data.classes, changed = "all", true end
         local rule = ruleValue == "msos1" and "msos" or ruleValue
         local plus = ruleValue == "guild" and "guild" or (ruleValue == "msos1" and "on" or "off")
@@ -716,9 +646,6 @@ local function settingsDialog(team)
     end
 end
 
--- Add members ticks any number of guild members in the shared picker and puts them all on the team at once (Parker,
--- 2026-12-12). Picks fill the team's open Active places in the order they were ticked, and the rest join as Standby,
--- so Active never passes the team's size.
 local function addMemberDialog(team)
     local active = 0
     for _, standing in pairs(team.members or {}) do
@@ -742,7 +669,6 @@ local function addMemberDialog(team)
             return n .. " picked, " .. table.concat(parts, ", ")
         end,
         onPick = function(keys)
-            -- Everyone picked goes in with one write. The first fill the open Active places.
             local writes = {}
             for i, key in ipairs(keys) do
                 writes[i] = { "team.member", { id = team.id, m = key, op = "add",
@@ -755,10 +681,6 @@ local function addMemberDialog(team)
         end,
     })
 end
-
-------------------------------------------------------------------------------------------------------------
--- The team list
-------------------------------------------------------------------------------------------------------------
 
 local function listRow(i)
     local row = listRows[i]
@@ -799,7 +721,6 @@ end
 
 local searchText = ""
 
--- A team matches the search when its name or one of its members' names holds the text.
 local function matches(team)
     if searchText == "" then return true end
     if team.name:lower():find(searchText, 1, true) then return true end
@@ -831,8 +752,6 @@ local function fillList(state)
         local row = listRow(i)
         row.teamId = team.id
         row.name:SetText(team.name)
-        -- The second line gives how full the team is and the player's place on it.
-        -- Only Active members count towards the team's size, as on the team's own page.
         local active = 0
         for _, standing in pairs(team.members) do
             if standing == "active" then active = active + 1 end
@@ -864,16 +783,8 @@ local function fillList(state)
     list.newTeam:SetShown(Ledger:IsOfficerKey(me()))
 end
 
-------------------------------------------------------------------------------------------------------------
--- The team's detail
-------------------------------------------------------------------------------------------------------------
-
--- The members list sits in its own column on the right, below the banner, running down the page (Parker,
--- 2026-12-10). It shows Name, Role, Other teams, Status, Gear and Attendance (Parker, 2026-12-12, over the earlier
--- tooltip-only rule); the row's tooltip keeps class, other teams and attendance too. right is a column's distance
--- from the row's right edge; Name takes what is left.
 local MEMBERS_WIDTH = 425
-local MEMBERS_BAR = 22 -- the room the members' scroll bar keeps at the column's right edge
+local MEMBERS_BAR = 22
 local MEMBER_COLUMNS = {
     { key = "name",   label = "Name",        left = 6, right = 292 },
     { key = "role",   label = "Role",        right = 258, width = 32, justify = "CENTER" },
@@ -913,13 +824,10 @@ local function memberRow(i)
         placeMemberColumn(fs, row, col)
         row.cells[col.key] = fs
     end
-    -- The status light leads the status cell: green when seen in the last three days, gold within two weeks, red after.
     row.light = row:CreateTexture(nil, "ARTWORK")
     row.light:SetSize(8, 8)
     row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -5, 0)
-    -- A plain square shows its colour at full strength; the game's grey indicator dimmed it.
     row.light:SetTexture("Interface\\Buttons\\WHITE8X8")
-    -- Every other row is shaded, as in the Roster.
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
     UI.Shade(row.stripe, "stripe")
@@ -930,7 +838,6 @@ local function memberRow(i)
     hl:SetBlendMode("ADD")
     UI.RowFill(hl)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    -- The same tooltip as the member's Roster row.
     row:SetScript("OnEnter", function(self)
         if ns.Roster then UI.MemberTooltip(self, ns.Roster:Get(self.key)) end
     end)
@@ -938,7 +845,6 @@ local function memberRow(i)
     row:SetScript("OnClick", function(self)
         local team = Ledger:State().teams[selectedTeam]
         if not team or not Ledger:RunsTeam(team.id) then return end
-        -- Status and Role open side menus of their own, so the menu stays short. Parker, 2026-12-10.
         local key, items = self.key, { { UI.MemberName(self.key), nil, title = true } }
         local status = {}
         for _, s in ipairs({ "active", "reserve", "bench" }) do
@@ -955,7 +861,6 @@ local function memberRow(i)
                 add("role.set", { m = key, main = role })
             end, checked = main == role }
         end
-        -- The main role is the member's own, guild-wide: the Roster shows the same.
         items[#items + 1] = { "Main role (guild-wide)", sub = roles }
         if team.leader == me() and key ~= me() then
             local promoted = team.officers[key]
@@ -963,7 +868,6 @@ local function memberRow(i)
                 add("team.officer", { id = team.id, m = key, on = not promoted })
             end }
         end
-        -- Team officers remove members too, though not the leader or another officer.
         if key ~= me() and key ~= team.leader and (team.leader == me() or not team.officers[key]) then
             items[#items + 1] = { "Remove from team", function()
                 local ask = "Remove " .. UI.MemberName(key) .. " from " .. team.name .. "?|n" ..
@@ -973,7 +877,6 @@ local function memberRow(i)
                 end)
             end }
         end
-        -- Whisper and Invite, as on the Roster, for anyone but the player.
         if key ~= me() then
             local name = UI.MemberName(key)
             items[#items + 1] = { "Whisper", function() if ChatFrame_SendTell then ChatFrame_SendTell(name) end end }
@@ -1010,7 +913,6 @@ end
 local function logRow(i)
     local row = logRows[i]
     if row then return row end
-    -- A log line wraps onto a second line when it is long, so names are never cut off.
     row = UI:Text(detail.log, "GameFontHighlightSmall")
     if i == 1 then row:SetPoint("TOPLEFT", 6, 0) else row:SetPoint("TOPLEFT", logRows[i - 1], "BOTTOMLEFT", 0, -4) end
     row:SetPoint("RIGHT", -6, 0)
@@ -1020,8 +922,6 @@ local function logRow(i)
     return row
 end
 
--- A loot line gives the date, the item in its quality colour, the winner and the reason, and opens the item on
--- the Loot page when clicked.
 local function lootRow(i)
     local row = lootRows[i]
     if row then return row end
@@ -1029,7 +929,6 @@ local function lootRow(i)
     row:SetHeight(22)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
     row:SetPoint("RIGHT")
-    -- Date, item, who and how, in columns as the design's loot table has them.
     local function cell(left, right, grey)
         local fs = UI:Text(row, grey and "GameFontDisable" or "GameFontHighlight")
         fs:SetPoint("LEFT", row, "LEFT", left, 0)
@@ -1092,9 +991,6 @@ local function classChip(i)
     return chip
 end
 
--- The raid buffs row shows, under the team's header, every buff and then every debuff the guild's classes bring,
--- as icons: bright when an Active member brings it, greyed when nobody does. The tooltip names the effect, what
--- it does and who brings it.
 local function fillClasses(team)
     local groups = { buff = {}, debuff = {} }
     for _, item in ipairs(buffCasters(team)) do
@@ -1138,7 +1034,6 @@ local function fillClasses(team)
     detail.classesBar.right:SetText(table.concat(counts, ", "))
 end
 
--- Lines fills a block of label and value lines, made on first use, and gives back how many it showed.
 local function fillLines(holder, items)
     holder.lines = holder.lines or {}
     for i, item in ipairs(items) do
@@ -1152,7 +1047,6 @@ local function fillLines(holder, items)
             line.label:SetPoint("LEFT", 8, 0)
             line.value = UI:Text(line, "GameFontHighlight")
             line.value:SetPoint("RIGHT", -8, 0)
-            -- The middle cell stops short of the value, so a long raid name is cut rather than run into it.
             line.mid = UI:Text(line, "GameFontHighlight")
             line.mid:SetPoint("RIGHT", line.value, "LEFT", -8, 0)
             line.mid:SetJustifyH("LEFT")
@@ -1185,7 +1079,6 @@ local function teamsOf(state, key, except)
     return names
 end
 
--- The members table sorts by its headings the way the Roster does.
 local memberSort = UI.NewSort({
     name = function(key) return UI.MemberName(key):lower() end,
     role = function(key)
@@ -1223,13 +1116,11 @@ local function fillDetail(state)
     local mine = team.members[me()]
     local runs = Ledger:RunsTeam(team.id)
 
-    -- The banner takes the colours of the team's first raid night.
     local raid = bannerRaid(team)
     local c = BANNERS[raid] or PLAIN_BANNER
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
     local art = bannerArt(raid)
     detail.bannerArt:SetShown(art ~= nil)
-    -- SetTexture reports a file it could not load, and the banner then keeps its colours alone.
     if art and detail.bannerArt:SetTexture(art) == false then detail.bannerArt:Hide() end
 
     local keys = {}
@@ -1254,16 +1145,13 @@ local function fillDetail(state)
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
     detail.facts:SetText(table.concat(facts, ", "))
-    -- The Loot tag names the rule in force and whether it is the guild's or the team's own.
     local rule, plusOne, ownRule, ownPlus = Ledger:RuleFor(team.id)
-    -- Two lines, as Parker asked: the heading, then the rule in white under it.
     detail.lootTag.text:SetText("Loot System:|n|cffffffff" .. (UI.RULE_NAMES[rule] or rule) .. (plusOne and " +1" or "")
         .. "|r")
     detail.lootTag:SetWidth((detail.lootTag.text:GetStringWidth() or 80) + 16)
     detail.lootTag:SetHeight((detail.lootTag.text:GetStringHeight() or 24) + 8)
     detail.lootTag.tip = (ownRule or ownPlus) and "Team's own rule" or "Guild's rule"
     fillClasses(team)
-    -- The leadership sees a prompt where the note would be, and clicks it to write or change the note.
     local note = team.note ~= "" and team.note or nil
     detail.note:SetText(note or (runs and "|cff888888Pin a note|r" or ""))
     detail.noteButton:SetShown(runs)
@@ -1280,8 +1168,6 @@ local function fillDetail(state)
         detail.stay:Hide()
     end
 
-    -- Requirements read the Active members by main role against the team's targets, red where short.
-    -- Damage is melee and ranged. A member whose old role still reads plain DPS shows on a DPS line of its own.
     local have = { tank = 0, healer = 0, melee = 0, ranged = 0, damage = 0 }
     for _, key in ipairs(keys) do
         local role = team.members[key] == "active" and UI.MainRole(key)
@@ -1295,10 +1181,8 @@ local function fillDetail(state)
         local want = r[3] or 0
         local short = want > 0 and have[r[1]] < want
         local field = UI.ROLE_FIELD[role]
-        -- Every role reads "have of wanted", a dash where the team set no target.
         local item = { UI.RoleIcon(r[1], 14) .. " " .. r[2], have[r[1]] .. " of " .. (want > 0 and want or DASH),
             color = short and { 1, 0.3, 0.3 } or nil }
-        -- The team's leadership sets each target by clicking its line.
         if runs then
             item[2] = item[2] .. " |TInterface\\ChatFrame\\ChatFrameExpandArrow:12|t"
             item.onClick = function(self)
@@ -1317,7 +1201,6 @@ local function fillDetail(state)
 
     local nights = {}
     for _, n in ipairs(team.nights or {}) do
-        -- Short day names leave the raid its room, so "Hyjal Summit" reads whole.
         local wd, start = Ledger:NightInGuildTime(n.wd, n.start)
         nights[#nights + 1] = { UI.WEEKDAYS_SHORT[wd], "|cffaaaaaa" .. UI.Clock(start) .. ", " ..
             math.floor(n.len / 60) .. "h|r", n.raid or "Any raid", midLeft = 44 }
@@ -1333,8 +1216,6 @@ local function fillDetail(state)
     detail.schedule:SetHeight(math.max(tall, 1))
     detail.grid:SetHeight(22 + (tall > 0 and (tall + 4) or 0))
 
-    -- A member who posted Absent for one of the team's nights in the coming week is benched for it, and the
-    -- status names the first such day.
     local benchedOn = {}
     local now = Ledger:Now()
     for _, ev in ipairs(Ledger:Events(today(), 8)) do
@@ -1347,8 +1228,6 @@ local function fillDetail(state)
         end
     end
 
-    -- Members: Active first, then Standby, then Bench (STYLE.md L18); the heading sorts order each group, and the
-    -- name settles the rest.
     memberSort:Apply(keys)
     memberSort:Update()
     local order = { active = 1, reserve = 2, bench = 3 }
@@ -1364,7 +1243,6 @@ local function fillDetail(state)
     for _, h in pairs(heads) do h:Hide() end
     local counts = {}
     for _, key in ipairs(keys) do counts[team.members[key]] = (counts[team.members[key]] or 0) + 1 end
-    -- The bar counts each standing: Active against the team's size, then Standby and Bench (Parker, 2026-12-12).
     detail.membersBar.right:SetText(string.format("%d/%d Active, %d Standby, %d Bench", active, team.size,
         counts.reserve or 0, counts.bench or 0))
     detail.addMember:SetShown(Ledger:RunsTeam(team.id))
@@ -1410,7 +1288,6 @@ local function fillDetail(state)
         local cr, cg, cb = UI.ClassColor(key)
         row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,
             UI.MemberName(key), tag))
-        -- The member's main role as its icon: tank, healer, melee or ranged.
         local role = UI.MainRole(key)
         row.cells.role:SetText(role and UI.RoleIcon(role, 14) or DASH)
         row.role = role
@@ -1433,29 +1310,22 @@ local function fillDetail(state)
         row.cells.others:SetText(#others > 0 and table.concat(others, ", ") or DASH)
         local attended, counted = Ledger:Attendance(key, team.id)
         row.cells.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
-        -- Offline members fade well back so the ones online stand out, while the light keeps its full colour.
         local fade = m and m.online and 1 or OFFLINE_FADE
         for _, cell in pairs(row.cells) do cell:SetAlpha(fade) end
         row:Show()
     end
     for i = #keys + 1, #memberRows do memberRows[i]:Hide() end
     detail.members:SetHeight(math.max(1, y))
-    -- The rows are as wide as the column shows, so Role, Status and Gear are never pushed out of sight.
     local seen = detail.membersScroll:GetWidth() or 0
     if seen > 0 then detail.members:SetWidth(math.max(1, seen - MEMBERS_BAR)) end
-    -- The scroll bar shows only when the members overflow, so a short list carries no stray arrows beside it.
     detail.membersScroll:UpdateBar()
 
-    -- Applications and the log sit under the members for the team's leadership only. The members table is as tall
-    -- as its rows, up to the room left after the strip's own minimum, and the strip takes the rest. A folded
-    -- section shrinks to its bar.
     local leads = Ledger:RunsTeam(team.id)
     local readsLog = runs or (mine and ns.Ledger:TeamLogOpen(team) == "team")
     local membersOpen = not detail.membersBar:IsFolded()
     detail.membersHead:SetShown(membersOpen)
     detail.membersScroll:SetShown(membersOpen)
     detail.lower:SetShown(true)
-    -- The members run down their own column to the page's foot.
     detail.membersScroll:ClearAllPoints()
     detail.membersScroll:SetPoint("TOPLEFT", detail.membersHead, "BOTTOMLEFT", 0, -2)
     detail.membersScroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT")
@@ -1466,8 +1336,6 @@ local function fillDetail(state)
     detail.classes:SetShown(not detail.classesBar:IsFolded())
     detail.lower:SetPoint("TOP", detail.classes:IsShown() and detail.classes or detail.classesBar, "BOTTOM", 0, -12)
     detail.lower:SetPoint("BOTTOM", detail, "BOTTOM")
-    -- Loot history and the audit log share one section, with a switch at its top for those who may read the log
-    -- (Parker, 2026-12-10); requests, for the team's leadership, take the strip's right side.
     if not readsLog then lowerView = "loot" end
     local onLog = lowerView == "log"
     detail.lowerSeg:SetShown(readsLog)
@@ -1479,7 +1347,6 @@ local function fillDetail(state)
     detail.loot:SetShown(not onLog)
     local stripWidth = detail.lower:GetWidth() or 600
     local share = #columns > 1 and (stripWidth - 8) * 0.4 or stripWidth
-    -- The first column keeps a width the player dragged it to, and the others share the rest.
     local first = #columns > 1 and (stripWidth - 8) * 0.6 or stripWidth
     if #columns > 1 and UI.Size("teams.lower") then
         first = math.max(150, math.min(UI.Size("teams.lower"), stripWidth - (#columns - 1) * 158))
@@ -1536,7 +1403,6 @@ local function fillDetail(state)
         for key in pairs(team.applied) do applied[#applied + 1] = key end
         table.sort(applied)
     end
-    -- Requests wait in an inbox beside Team settings, its count lit while any wait. Parker, 2026-12-10.
     detail.inboxButton:SetShown(leads)
     detail.inboxButton:SetText(#applied > 0 and ("|cffffd100Requests (" .. #applied .. ")|r") or "Requests")
     UI.FitButton(detail.inboxButton)
@@ -1555,8 +1421,6 @@ local function fillDetail(state)
         row.name:SetText(UI.MemberName(key))
         row.name:SetTextColor(UI.ClassColor(key))
         row.accept:SetScript("OnClick", function()
-            -- An accepted request takes an open Active place, or joins as Standby when the team is full, as the
-            -- member picker does. The team is read again at the click, since the list may be a moment old.
             local fresh = Ledger:State().teams[team.id] or team
             local seated = 0
             for _, standing in pairs(fresh.members) do
@@ -1597,10 +1461,6 @@ refresh = function()
     fillDetail(state)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Building the page
-------------------------------------------------------------------------------------------------------------
-
 local function build(container)
     page = container
     Ledger = ns.Ledger
@@ -1608,7 +1468,6 @@ local function build(container)
         searchText = text
         refresh()
     end)
-    -- A place for the team's raid logs, to view in game later: shown now, greyed out. Parker, 2026-12-10.
     local logs = UI:FlatButton(page.toolbar, "Logs", 70)
     UI.FitButton(logs)
     logs:SetPoint("LEFT", searchBox, "RIGHT", 10, 0)
@@ -1623,7 +1482,6 @@ local function build(container)
     logs:SetScript("OnLeave", GameTooltip_Hide)
     page.logsButton = logs
 
-    -- The team list is a column of rows divided by dark rules, the picked team lit with a gold wash.
     local listFrame = CreateFrame("Frame", nil, page)
     listFrame:SetPoint("TOPLEFT", 4, -4)
     listFrame:SetPoint("BOTTOMLEFT", 4, 4)
@@ -1647,7 +1505,6 @@ local function build(container)
     list.newTeam = UI:Button(listFrame, "New team", LIST_WIDTH - 24, newTeamDialog)
     list.newTeam:SetPoint("BOTTOM", 0, 10)
 
-    -- The team list folds into a thin strip on its inner edge and resizes from the grip beside it.
     listBar:SetPoint("TOPRIGHT", -15, 0)
     list:SetPoint("BOTTOMRIGHT", -15, 40)
     list.newTeam:SetPoint("LEFT", 6, 0)
@@ -1662,14 +1519,12 @@ local function build(container)
     detail:SetPoint("TOPLEFT", listFrame, "TOPRIGHT", 8, 0)
     detail:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    -- The banner carries the raid's colours behind a dark shade, so the gold name and the facts stay readable.
     local banner = CreateFrame("Frame", nil, detail)
     banner:SetPoint("TOPLEFT")
     banner:SetPoint("TOPRIGHT")
     banner:SetHeight(78)
     detail.bannerBg = banner:CreateTexture(nil, "BACKGROUND", nil, -2)
     detail.bannerBg:SetAllPoints()
-    -- The art's picture fills the top left of its file, and the banner shows a band across its middle.
     detail.bannerArt = banner:CreateTexture(nil, "BACKGROUND", nil, -1)
     detail.bannerArt:SetAllPoints()
     detail.bannerArt:SetTexCoord(0, 0.68, 0.24, 0.44)
@@ -1761,12 +1616,9 @@ local function build(container)
         refresh()
     end)
     detail.stay:SetPoint("RIGHT", detail.join, "LEFT", -6, 0)
-    -- The join button keeps its place whether or not Team settings shows.
     detail.settings:HookScript("OnHide", function() detail.join:SetPoint("RIGHT", detail.settings, "RIGHT") end)
     detail.settings:HookScript("OnShow", function() detail.join:SetPoint("RIGHT", detail.settings, "LEFT", -6, 0) end)
 
-    -- Under the banner the page splits in two: the members in a column of their own on the right, everything else
-    -- in the main column beside them.
     detail.side = CreateFrame("Frame", nil, detail)
     detail.side:SetPoint("TOPRIGHT", banner, "BOTTOMRIGHT", 0, -8)
     detail.side:SetPoint("BOTTOMRIGHT")
@@ -1775,7 +1627,6 @@ local function build(container)
     detail.main:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
     detail.main:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMLEFT", -8, 0)
 
-    -- Requirements and Schedule sit side by side under the banner in a grid as tall as the taller of the two.
     local function relayout() refresh() end
     detail.grid = CreateFrame("Frame", nil, detail)
     detail.grid:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -8)
@@ -1784,9 +1635,7 @@ local function build(container)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    -- Requirements' lines are short, so Schedule takes the larger share and raid names read whole.
     reqBar:SetPoint("RIGHT", detail.main, "CENTER", -28, 0)
-    -- The title has the bar to itself: the counts below are of Active members, as the rows' tooltips say.
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
     detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
@@ -1795,8 +1644,6 @@ local function build(container)
     detail.scheduleBar = UI:SectionBar(detail, "Schedule", "teams.schedule", relayout)
     detail.scheduleBar:SetPoint("TOPLEFT", detail.grid, "TOP", -12, 0)
     detail.scheduleBar:SetPoint("RIGHT", detail.main, "RIGHT")
-    -- The team's leaders change the weekly nights from the Schedule bar, which opens Team settings; a single
-    -- night changes from the Calendar.
     detail.editSchedule = UI:Button(detail.scheduleBar, "Edit", 50, function()
         local team = Ledger:State().teams[selectedTeam]
         if team then settingsDialog(team) end
@@ -1810,8 +1657,6 @@ local function build(container)
     detail.noNights = UI:Text(detail.schedule, "GameFontDisable", "No raid nights yet")
     detail.noNights:SetPoint("TOPLEFT", 8, -3)
 
-    -- The classes row runs across the page above the members: approved classes, or the buffs they bring.
-    -- The raid buffs and debuffs fold like the page's other sections. Parker, 2026-12-10.
     detail.classesBar = UI:SectionBar(detail, "Classes", "teams.classes", relayout)
     detail.classesBar:SetPoint("TOPLEFT", detail.grid, "BOTTOMLEFT", 0, -12)
     detail.classesBar:SetPoint("RIGHT", detail.main, "RIGHT")
@@ -1828,7 +1673,6 @@ local function build(container)
     detail.classes:SetPoint("RIGHT", detail.main, "RIGHT")
     if detail.classes.SetClipsChildren then detail.classes:SetClipsChildren(true) end
 
-    -- The members list has no fold: it is the column's whole purpose. Parker, 2026-12-10.
     detail.membersBar = UI:SectionBar(detail, "Members")
     detail.membersBar:SetPoint("TOPLEFT", detail.side, "TOPLEFT")
     detail.membersBar:SetPoint("RIGHT", detail.side, "RIGHT")
@@ -1846,7 +1690,6 @@ local function build(container)
     head:SetPoint("RIGHT", detail.side, "RIGHT", -MEMBERS_BAR, 0)
     for _, col in ipairs(MEMBER_COLUMNS) do
         if not col.hidden then
-            -- Each heading sorts its column within the Active, Standby and Bench groups, as the Roster's do.
             local h = memberSort:Header(head, { key = col.key, label = col.label, left = 0, width = 10,
                 justify = col.justify == "RIGHT" and "RIGHT" or nil }, function() refresh() end)
             h:ClearAllPoints()
@@ -1860,7 +1703,6 @@ local function build(container)
                 h:SetWidth(col.width + 4)
             end
             if col.key == "status" then
-                -- Hovering Status also explains the light's colours and the three standings.
                 h:HookScript("OnEnter", function()
                     GameTooltip:AddLine("Light, green seen in 3 days, yellow 3 to 14 days, red longer", 1, 1, 1)
                     GameTooltip:AddLine("Active, core spot, going by default", 1, 1, 1)
@@ -1877,7 +1719,6 @@ local function build(container)
     headRule:SetHeight(1)
     headRule:SetColorTexture(1, 1, 1, 0.08)
 
-    -- A team can hold forty members, more than fit, so the members scroll inside their own frame.
     local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT", detail.side, "BOTTOMRIGHT")
@@ -1889,7 +1730,6 @@ local function build(container)
     UI.AutoBar(scroll)
     UI.UnderBar(scroll, MEMBERS_BAR, true)
 
-    -- The lower strip holds the team's loot history, then Applications for the leader and the team's log.
     detail.lower = CreateFrame("Frame", nil, detail)
     detail.lower:SetPoint("BOTTOMLEFT")
     detail.lower:SetPoint("BOTTOMRIGHT")
@@ -1911,7 +1751,6 @@ local function build(container)
             lowerView = v
             refresh()
         end)
-    -- The switch fills the bar's left end, flush with its edge. Parker, 2026-12-10.
     detail.lowerSeg:SetHeight(22)
     detail.lowerSeg:SetPoint("LEFT", 0, 0)
     detail.loot = CreateFrame("Frame", nil, detail.lower)
@@ -1920,7 +1759,6 @@ local function build(container)
     if detail.loot.SetClipsChildren then detail.loot:SetClipsChildren(true) end
     detail.noLoot = UI:Text(detail.loot, "GameFontDisable", "No loot yet")
     detail.noLoot:SetPoint("TOPLEFT", 6, -2)
-    -- Requests open from a button beside Team settings, as a small inbox that drops down under it.
     detail.inboxButton = UI:FlatButton(banner, "Requests", 90, function()
         detail.inbox:SetShown(not detail.inbox:IsShown())
     end)
@@ -1958,7 +1796,6 @@ local function build(container)
     detail.noLog = UI:Text(detail.log, "GameFontDisable", "Nothing yet")
     detail.noLog:SetPoint("TOPLEFT", 6, 0)
 
-    -- Each section's body sits in a sunken well under its bar, so the sections read apart. Parker, 2026-12-10.
     for _, body in ipairs({ detail.req, detail.schedule, detail.classes, detail.loot, detail.log }) do
         local well = body:CreateTexture(nil, "BACKGROUND", nil, -8)
         well:SetAllPoints()

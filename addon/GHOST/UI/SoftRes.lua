@@ -1,14 +1,7 @@
--- The reserve dialog, shared by a guild night's soft reserve and a group's: one box for each reserve allowed. A
--- shift-clicked item goes into the box with the focus, and an item id or the name of a known drop typed by hand
--- works too. Saving an empty set
--- takes the reserves back. onSave(ids) returns true when the reserves were taken.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
 
--- The arrow beside each box picks from a raid's known drops (Data/RaidLoot.lua and the guild's own Loot history):
--- the raid's bosses first, then that boss's items. Without a raid it asks for the raid first.
 local function lootMenu(owner, raid, onPick)
     if not raid then
         local items = { { "Raid", nil, title = true } }
@@ -34,7 +27,6 @@ local function lootMenu(owner, raid, onPick)
     UI:Menu(owner, items)
 end
 
--- ByName finds a known drop by its name, in the raid when there is one, else in every raid.
 local function byName(text, raid)
     local want = text:lower()
     for _, r in ipairs(ns.RAIDS or {}) do

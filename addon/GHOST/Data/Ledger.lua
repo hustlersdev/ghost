@@ -1,25 +1,8 @@
--- The ledger is the guild's shared record of teams, raid nights, events, answers, absences and away schedules.
--- It is a log that only grows: every change is an entry stamped with the game server's time, its author and the
--- author's own sequence number, and the current state is worked out by replaying the entries in order. A
--- correction is a new entry, so the history stays honest and two copies that hold the same entries always agree.
---
--- Each entry is checked against the author's rights at the moment it is replayed. Officers make teams, a team's
--- leader and team officers run that team, and a member changes only their own answers and away schedules. An
--- entry that fails its check stays in the log but changes nothing.
---
--- Entries spread over the guild channel. The author sends each new entry to the guild at once. A copy that logs
--- in sends a summary of what it holds, and the copies that hold more answer on the guild channel after a short
--- random wait, which lets one answer cover everyone who logged in at the same time. An officer's or leader's
--- entry that arrives from someone other than its author is kept as provisional until the author sends it.
---
--- The functions whose names start with an underscore touch no game API, so the test harness can call them.
-
 local ADDON, ns = ...
 
 local Ledger = ns:NewModule("Ledger")
 
 Ledger.DAY = 86400
--- Entries made in Discord are numbered from here up, so they never meet the numbers a copy hands out itself.
 Ledger.BOT_SEQ = 1000000000
 Ledger.START_WINDOW = 3600
 Ledger.LATE_GRACE = 15
@@ -45,14 +28,10 @@ Ledger.MAX_BLOCKED = 60
 
 local ANSWERS = { going = true, late = true, absent = true, notgoing = true, clear = true }
 local STANDINGS = { active = true, reserve = true, bench = true }
--- Damage is split into melee and ranged. "damage" is kept for roles set before the split, and reads as melee or
--- ranged by class where the class has only one way to deal damage (Ledger._role).
 local ROLES = { tank = true, healer = true, melee = true, ranged = true, damage = true }
 local DPS_KIND = { WARRIOR = "melee", ROGUE = "melee", PALADIN = "melee", HUNTER = "ranged", MAGE = "ranged",
     WARLOCK = "ranged", PRIEST = "ranged" }
 
--- Role gives a role as tank, healer, melee or ranged, with an old "damage" read by class; a druid's or shaman's
--- old "damage" stays "damage" until they pick.
 function Ledger._role(role, class)
     if role == "damage" then return DPS_KIND[class or ""] or "damage" end
     return role
@@ -75,13 +54,6 @@ local function int(value, lo, hi)
     return value
 end
 
-------------------------------------------------------------------------------------------------------------
--- Dates
-------------------------------------------------------------------------------------------------------------
-
--- Times in the ledger are the server's wall clock written as seconds, the way the guild reads "Tuesday 8:00"
--- on the server, so a raid night stays at 8:00 for everyone whatever their own time zone. Days are counted from
--- 1 January 1970 with Howard Hinnant's civil-date arithmetic, which needs no os.date and no time zone.
 function Ledger._days(y, m, d)
     y = m <= 2 and y - 1 or y
     local era = math.floor(y / 400)
@@ -105,7 +77,6 @@ function Ledger._civil(days)
     return m <= 2 and y + 1 or y, m, d
 end
 
--- Weekdays run from 1 for Sunday to 7 for Saturday, as the game's own calendar numbers them.
 function Ledger._weekday(days)
     return (days + 4) % 7 + 1
 end
@@ -115,10 +86,6 @@ function Ledger._dayKey(days)
     return string.format("%04d-%02d-%02d", y, m, d)
 end
 
--- Now returns the server's wall clock in ledger seconds, which also stamps every entry. The game's calendar gives
--- the server's date and time only to the minute, so its distance from GetServerTime is rounded to the quarter
--- hour every time zone keeps to, and the stamp keeps whole seconds. Without the calendar the server is read as
--- if it ran on UTC.
 local offset
 function Ledger._offset(wall, epoch)
     return math.floor((wall - epoch) / 900 + 0.5) * 900
@@ -140,8 +107,6 @@ function Ledger:Now()
     return GetServerTime() + offset
 end
 
--- The guild picks the time zone its times read in. Times are kept in server time; a zone only changes how they
--- show. Each zone has its standard hours from UTC and the summer time rule it follows.
 Ledger.ZONES = {
     { "server", "Server time" },
     { "pst", "US Pacific", -8, "us" }, { "mst", "US Mountain", -7, "us" }, { "cst", "US Central", -6, "us" },
@@ -162,8 +127,6 @@ local function lastSunday(y, m)
     return last - (Ledger._weekday(last) - 1)
 end
 
--- ZoneTime gives the wall clock in a zone for a UTC time, in ledger seconds, or nil for server time. Summer time
--- starts and ends at the hour each region changes its clocks.
 function Ledger._zoneTime(utc, id)
     local z = ZONE[id or "server"]
     if not z or not z[3] then return nil end
@@ -186,16 +149,12 @@ function Ledger._zoneName(id)
     return z and z[2] or "Server time"
 end
 
--- GuildTime turns a server time into the guild's own zone, or gives it back unchanged when the guild keeps server
--- time.
 function Ledger:GuildTime(at)
     self:Now()
     local tz = self:State().tz
     return tz and Ledger._zoneTime(at - offset, tz) or at
 end
 
--- FromGuildTime is the other way round: the server time at which the guild's clocks show the given time. The
--- forms take a day and a start in the guild's zone and store it through this.
 function Ledger:FromGuildTime(t)
     self:Now()
     if not self:State().tz then return t end
@@ -204,12 +163,10 @@ function Ledger:FromGuildTime(t)
     return at
 end
 
--- GuildDay gives the day a server time falls on by the guild's clocks, which is the day the calendar shows it on.
 function Ledger:GuildDay(at)
     return math.floor(self:GuildTime(at) / Ledger.DAY)
 end
 
--- GuildEvents lists the events on the given days as the guild's clocks count them.
 function Ledger:GuildEvents(fromDays, count)
     if not self:State().tz then return self:Events(fromDays, count) end
     local out = {}
@@ -220,8 +177,6 @@ function Ledger:GuildEvents(fromDays, count)
     return out
 end
 
--- A team's weekly night is kept as a weekday and a start by the server's clock. NightInGuildTime gives the weekday
--- and start the guild's clocks show for its next turn, and NightFromGuildTime turns what a form took back.
 local function nightShift(self, wd, start, back)
     if not self:State().tz then return wd, start end
     local days = math.floor(self:Now() / Ledger.DAY)
@@ -233,27 +188,20 @@ end
 function Ledger:NightInGuildTime(wd, start) return nightShift(self, wd, start, false) end
 function Ledger:NightFromGuildTime(wd, start) return nightShift(self, wd, start, true) end
 
-------------------------------------------------------------------------------------------------------------
--- Entries
-------------------------------------------------------------------------------------------------------------
-
 function Ledger._id(entry)
     return entry.a .. "#" .. entry.s
 end
 
--- Entries are replayed by server stamp, then author, then sequence, so every copy replays them the same way.
 function Ledger._before(x, y)
     if x.t ~= y.t then return x.t < y.t end
     if x.a ~= y.a then return x.a < y.a end
     return x.s < y.s
 end
 
--- A night's id joins the team, the day and the start, so a night moved to another hour is a different night.
 function Ledger._nightId(teamId, days, start)
     return teamId .. "@" .. Ledger._dayKey(days) .. "@" .. start
 end
 
--- NightsSig writes a weekly schedule as text, so a settings change that leaves it as it was keeps no new copy.
 local function nightsSig(list)
     local parts = {}
     for _, n in ipairs(list or {}) do
@@ -278,9 +226,6 @@ local function cleanNights(list)
     return out
 end
 
--- Each kind lists the fields its data may carry and how each is checked. Anything else is dropped, and an
--- entry missing a required field is refused, because a hostile message must not be able to put strange values
--- into the saved file.
 local FIELDS = {
     ["team.create"] = { id = { str, 24, req = true }, name = { str, 32, req = true }, size = { int, 5, 40, req = true },
         leader = { "key", req = true } },
@@ -360,15 +305,12 @@ local FIELDS = {
     ["rank"] = { r = { "ranks", req = true } },
 }
 
--- A Discord invite is a discord.gg or discord.com/invite link and nothing else, so the Overview's copy box never
--- carries another site. "none" clears it.
 function Ledger._discordInvite(url)
     if type(url) ~= "string" then return false end
     local code = url:match("^https://discord%.gg/([%w%-]+)$") or url:match("^https://discord%.com/invite/([%w%-]+)$")
     return code ~= nil and #code >= 2 and #code <= 32
 end
 
--- Discord ids (users, roles, messages, webhooks) are 17 to 20 digits. Nothing else passes as one.
 function Ledger._snowflake(value)
     return type(value) == "string" and #value >= 17 and #value <= 20 and value:match("^%d+$") ~= nil
 end
@@ -382,7 +324,6 @@ local function cleanField(spec, value)
     if kind == "key" then return isKey(value) and value or nil end
     if kind == "bool" then return value == true or nil end
     if kind == "nights" then return cleanNights(value) end
-    -- A seen list maps members to the minute after the start they were first in the raid.
     if kind == "seen" then
         if type(value) ~= "table" then return nil end
         local out, n = {}, 0
@@ -395,7 +336,6 @@ local function cleanField(spec, value)
         end
         return n > 0 and out or nil
     end
-    -- A rank list maps members to their guild rank index, 0 for the Guild Master.
     if kind == "ranks" then
         if type(value) ~= "table" then return nil end
         local out, n = {}, 0
@@ -420,9 +360,6 @@ local function cleanField(spec, value)
     return kind(value, spec[2], spec[3])
 end
 
--- A kind this copy does not know comes from a newer release. Its entry is kept as it came, within these limits, and
--- changes nothing here: it still counts in summaries, so copies on different releases agree on what they hold, and
--- it is passed on whole to copies that do know it. A later release of this copy reads it again (Ledger._reclean).
 Ledger.UNKNOWN_KEYS = 24
 Ledger.UNKNOWN_TEXT = 1300
 
@@ -462,7 +399,6 @@ local function cleanUnknown(a, s, t, k, d)
     return { a = a, s = s, t = t, k = k, d = out, x = true }
 end
 
--- Clean returns a safe copy of an entry, or nil when it is not one.
 function Ledger._clean(entry)
     if type(entry) ~= "table" then return nil end
     local a, s, t, k = entry.a, int(entry.s, 1), int(entry.t, 0), entry.k
@@ -478,8 +414,6 @@ function Ledger._clean(entry)
     return { a = a, s = s, t = t, k = k, d = clean }
 end
 
--- Reclean reads the kept entries of once unknown kinds again, for a copy that has since been updated. It returns
--- whether any entry changed.
 function Ledger._reclean(entries)
     local changed = false
     for id, e in pairs(entries) do
@@ -495,12 +429,6 @@ function Ledger._reclean(entries)
     return changed
 end
 
-------------------------------------------------------------------------------------------------------------
--- Replay
-------------------------------------------------------------------------------------------------------------
-
--- The state a replay builds. Teams and events are keyed by id, answers by event id then member, and away
--- entries by author then id.
 local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
@@ -531,8 +459,6 @@ local function leadsAnyTeam(state, key)
     return false
 end
 
--- An event id names either a one-off event or a team's night, so the event's team and start can be found
--- from either.
 local function eventInfo(state, evId)
     local ev = state.events[evId]
     if ev then return ev.team, ev.at, ev end
@@ -546,20 +472,12 @@ local function eventInfo(state, evId)
     return teamId, at, nil
 end
 
--- Each log line is what its author did, written to follow their name: "added {m} to {team}". The pages put the
--- author's name before it in class colour and fill each {field} from the entry: a member's name, the team's name or
--- the loot rule (UI.LogSentence).
 local function logLine(state, entry, teamId, text)
     state.log[#state.log + 1] = { t = entry.t, a = entry.a, k = entry.k, team = teamId, text = text, d = entry.d }
 end
 
--- Apply changes the state for one entry when its author may make it, and returns whether it did.
--- isOfficer(key) says whether a member holds an officer rank in the guild, and rankOf(key) gives their rank
--- index, 0 for the Guild Master.
 local APPLY = {}
 
--- The Guild Master records members' ranks as they change, so later replays judge each entry by the rank its
--- author held when writing it.
 APPLY["rank"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     for key, r in pairs(e.d.r) do state.ranks[key] = r end
@@ -580,17 +498,11 @@ end
 APPLY["team.set"] = function(state, e)
     local d, team = e.d, state.teams[e.d.id]
     if not team or not runsTeam(state, d.id, e.a) then return false end
-    -- A Discord id is digits only, 17 to 20 of them, or "none" to clear it.
     if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
-    -- The name and the size belong to the leader alone.
     if (d.name or d.size) and team.leader ~= e.a then return false end
-    -- The team's own loot master and disenchanter come from its seated (Active) members, or "none" to clear them.
-    -- Parker, 2026-12-10.
     for _, field in ipairs({ "lm", "de" }) do
         if d[field] and d[field] ~= "none" and team.members[d[field]] ~= "active" then return false end
     end
-    -- Each new weekly schedule is kept with the time it was set, so it fills nights from then on and the nights
-    -- the old one already gave stay as they were.
     if d.nights and nightsSig(d.nights) ~= nightsSig(team.nights) then
         team.plans = team.plans or {}
         team.plans[#team.plans + 1] = { from = e.t, nights = d.nights }
@@ -601,9 +513,7 @@ APPLY["team.set"] = function(state, e)
     end
     if team.lm == "none" then team.lm = nil end
     if team.de == "none" then team.de = nil end
-    -- "all" approves every class, which is also where a team starts.
     if team.classes == "all" then team.classes = nil end
-    -- A blank note clears the note, and the automatic banner clears the leader's pick.
     if team.note and not team.note:find("%S") then team.note = nil end
     if team.banner == "auto" then team.banner = nil end
     logLine(state, e, d.id, "changed the settings of {team}")
@@ -620,7 +530,6 @@ end
 
 APPLY["team.lead"] = function(state, e)
     local team = state.teams[e.d.id]
-    -- The lead passes only from the leader to one of the team's officers, and the old leader stays an officer.
     if not team or team.leader ~= e.a or not team.officers[e.d.to] then return false end
     team.officers[e.d.to] = nil
     team.officers[e.a] = true
@@ -649,8 +558,6 @@ APPLY["team.member"] = function(state, e)
         if m ~= e.a then return false end
         team.applied[m] = nil
     elseif op == "add" then
-        -- The leader and team officers take members on, approve requests and remove members (Parker, 2026-12-10);
-        -- only the leader removes a team officer.
         if not runsTeam(state, d.id, e.a) or team.members[m] then return false end
         team.members[m] = STANDINGS[d.status] and d.status or "active"
         team.applied[m] = nil
@@ -660,7 +567,6 @@ APPLY["team.member"] = function(state, e)
         team.applied[m] = nil
         logLine(state, e, d.id, "declined the application of {m} to {team}")
     elseif op == "remove" then
-        -- The leader removes members, and any member may leave, but the leader must pass the lead first.
         if not team.members[m] or m == team.leader then return false end
         if m ~= e.a and not (team.leader == e.a or (team.officers[e.a] and not team.officers[m])) then
             return false
@@ -680,12 +586,9 @@ end
 APPLY["night.change"] = function(state, e)
     local teamId = e.d.id:match("^(.-)@")
     if not teamId then return false end
-    -- Team officers run their team; anyone else moves nights by the Permissions table.
     if not (teamRole(state, teamId, e.a) == "officer" or Ledger._allowed(state, "movenights", e.a, teamId)) then
         return false
     end
-    -- A change keeps what an earlier change set and the entry leaves out, so a night moved and then given a new
-    -- length keeps both.
     local change = state.nights[e.d.id] or {}
     for _, field in ipairs({ "cancel", "del", "to", "len", "raid" }) do
         if e.d[field] ~= nil then change[field] = e.d[field] end
@@ -700,7 +603,6 @@ APPLY["event.create"] = function(state, e, isOfficer)
     local d = e.d
     if state.events[d.id] then return false end
     if not isOfficer(e.a) then
-        -- A team leader can make guild events, and can attach only teams they run.
         if not leadsAnyTeam(state, e.a) then return false end
         if d.team and not runsTeam(state, d.team, e.a) then return false end
     end
@@ -721,7 +623,6 @@ APPLY["event.set"] = function(state, e, isOfficer)
     for _, field in ipairs({ "name", "short", "at", "len", "cap" }) do
         if e.d[field] ~= nil then ev[field] = e.d[field] end
     end
-    -- A limit or a short name is taken off by name, since a field left out means no change.
     if e.d.nocap then ev.cap = nil end
     if e.d.noshort then ev.short = nil end
     logLine(state, e, ev.team, "changed the event " .. (ev.name or ""))
@@ -736,7 +637,6 @@ APPLY["event.cancel"] = function(state, e, isOfficer)
     return true
 end
 
--- Deleting takes the event off the calendar for everyone, where cancelling leaves it there marked cancelled.
 APPLY["event.delete"] = function(state, e, isOfficer)
     local ev = state.events[e.d.id]
     if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
@@ -745,8 +645,6 @@ APPLY["event.delete"] = function(state, e, isOfficer)
     return true
 end
 
--- A member answers for themself until the event starts. After that, and for anyone else, only officers and
--- the people running the event's team may set an answer.
 APPLY["answer"] = function(state, e, isOfficer)
     local d = e.d
     if not ANSWERS[d.ans] then return false end
@@ -762,9 +660,7 @@ APPLY["answer"] = function(state, e, isOfficer)
         state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t,
             seq = e.s }
     end
-    -- A posted or changed absence waits for review again.
     if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
-    -- Staff changing another member's answer is always kept in the audit log.
     local text = d.ans == "absent" and "posted an absence" or (d.ans == "late" and "posted a late arrival" or nil)
     if d.m ~= e.a then text = d.ans == "clear" and "removed the answer of {m}" or ("set {m} to " .. d.ans) end
     logLine(state, e, teamId, text)
@@ -775,8 +671,6 @@ APPLY["review"] = function(state, e, isOfficer)
     local d = e.d
     local teamId = eventInfo(state, d.ev)
     if not (isOfficer(e.a) or (teamId and runsTeam(state, teamId, e.a))) then return false end
-    -- The absence may be the member's own answer for the night, or follow from an absence through a later date
-    -- or from time off.
     local _, at = eventInfo(state, d.ev)
     if not at then return false end
     local ans = Ledger._answerFor(state, { id = d.ev, team = teamId, at = at }, d.m)
@@ -796,23 +690,15 @@ APPLY["away.set"] = function(state, e)
     return true
 end
 
--- The Guild Master sets which ranks count as officers, the lowest rank index that still does. It lives in the
--- ledger so every copy agrees, and the guild can change it when its ranks change.
--- A link code ties the author to a Discord account once the bot matches it with the /link that handed it out.
--- Only the latest code counts. The code is seen by the guild, so the bot accepts it only from the character
--- the Discord member named in /link.
 APPLY["link"] = function(state, e)
     state.links[e.a] = e.d.code
     return true
 end
 
--- Companion ids are short names of letters, digits, "-" and "_"; every Discord id is a snowflake.
 function Ledger._companionId(value)
     return type(value) == "string" and #value >= 1 and #value <= 32 and value:match("^[%w_%-]+$") ~= nil
 end
 
--- One companion posts for the guild: the one an officer chose with "Publish from this PC". Every other companion
--- stands by, and taking over is always someone's choice, so two PCs never post the same night twice.
 APPLY["pub.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or not Ledger._companionId(e.d.cid) or not Ledger._snowflake(e.d.hook) then return false end
     state.publisher = { cid = e.d.cid, hook = e.d.hook, by = e.a, at = e.t }
@@ -820,14 +706,12 @@ APPLY["pub.set"] = function(state, e, isOfficer)
     return true
 end
 
--- The publisher's Discord message for each event, so a companion that takes over edits the same posts.
 APPLY["post.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or not Ledger._snowflake(e.d.msg) or not Ledger._snowflake(e.d.hook) then return false end
     state.posts[e.d.ev] = { msg = e.d.msg, hook = e.d.hook }
     return true
 end
 
--- The guild's Discord invite, which officers set and every member sees on the Overview.
 APPLY["invite.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) then return false end
     if e.d.url == "none" then
@@ -841,8 +725,6 @@ APPLY["invite.set"] = function(state, e, isOfficer)
     return true
 end
 
--- An officer's record of a member's Discord user id, for members who have not set it on their own profile.
--- "none" clears it.
 APPLY["disc.id"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or not Ledger._snowflake(e.d.id) and e.d.id ~= "none" then return false end
     state.discIds[e.d.m] = e.d.id ~= "none" and e.d.id or nil
@@ -853,7 +735,6 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     if e.d.officerRank then state.officerRank = e.d.officerRank end
     if e.d.tz and ZONE[e.d.tz] then state.tz = e.d.tz ~= "server" and e.d.tz or nil end
-    -- The Guild Master finishing the guild setup is kept, so nobody else is asked to wait for it again.
     if e.d.setup then state.guildSetup = { at = e.t, by = e.a } end
     logLine(state, e, nil, "changed the guild settings")
     if e.d.combatLog then state.combatLog = e.d.combatLog end
@@ -871,8 +752,6 @@ APPLY["guild.set"] = function(state, e, _, rankOf)
     return true
 end
 
--- The Guild Master names the guild's officer roles, each a name and the officer who holds it, and adds, changes
--- or removes them. Roles keep the order they were added in.
 APPLY["orole"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     local d = e.d
@@ -903,9 +782,6 @@ APPLY["orole"] = function(state, e, _, rankOf)
     return true
 end
 
--- Page access: the Guild Master ticks which officer roles and which kinds of member see each page. Overview,
--- Settings and the Officers page are not in the table. Columns are officer role ids, then "lead" for team leaders,
--- "raider" for members on a team, "member" and "trial".
 Ledger.PAGES = { "roster", "teams", "calendar", "loot", "crafting", "bank", "scratchpad", "layers", "games" }
 Ledger.PAGE_COLUMNS = { "lead", "raider", "member", "trial" }
 local PAGE_SET, COLUMN_SET = {}, {}
@@ -926,10 +802,6 @@ APPLY["page.set"] = function(state, e, _, rankOf)
     return true
 end
 
--- Actions: the rest of the Permissions table, one row for each thing a role may do. Each default lists the
--- columns that may: "officer" stands for every officer role (and an officer who holds none), and the "lead" column
--- counts only for the leader's own team. Running a team stays with its leader and team officers whatever the
--- table says, and Create teams and Create events are fixed rules rather than rows.
 Ledger.ACTIONS = {
     { "movenights", "Move nights", "officer lead" },
     { "fills", "Fill-in requests", "officer lead" },
@@ -976,8 +848,6 @@ function Ledger._actAllowed(state, act, col)
     return def[col] == true
 end
 
--- Allowed answers whether key may take an action, for a team's business when teamId is given. The Guild Master
--- always may.
 function Ledger._allowed(state, act, key, teamId)
     local rankOf, isOfficer = state.rankOf, state.isOfficer
     if not rankOf or not key then return false end
@@ -991,20 +861,16 @@ function Ledger._allowed(state, act, key, teamId)
     return false
 end
 
--- Every page is shown to everyone until the Guild Master says otherwise, except the Bank, which trials don't see.
 function Ledger._pageAllowed(state, page, col)
     local v = state.pageAccess[page] and state.pageAccess[page][col]
     if v ~= nil then return v == 1 end
     return not (page == "bank" and col == "trial")
 end
 
--- The start window is how long before its start a night may be started, an hour unless the guild set another.
 local function startWindow(state)
     return (state.startWindow or Ledger.START_WINDOW / 60) * 60
 end
 
--- Whoever runs a night starts it: the team's leader or team officers, the organiser of a guild event, or a guild
--- officer. Starting opens no sooner than the guild's window before the start.
 local function mayRun(state, evId, key, isOfficer)
     local teamId, _, ev = eventInfo(state, evId)
     if teamId and runsTeam(state, teamId, key) then return true end
@@ -1017,7 +883,6 @@ APPLY["run.start"] = function(state, e, isOfficer)
     local teamId, at, ev = eventInfo(state, d.ev)
     if not at or state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
     if e.t < at - startWindow(state) then return false end
-    -- A cancelled event or night never starts, whatever an out-of-date copy thought.
     local change = state.nights[d.ev]
     if (ev and ev.cancelled) or (change and change.cancel) then return false end
     state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {} }
@@ -1025,10 +890,6 @@ APPLY["run.start"] = function(state, e, isOfficer)
     return true
 end
 
--- An officer or leader in the raid sends who they have seen so far. Lists merge, keeping each member's earliest
--- minute, so two officers' copies agree.
--- A soft reserve is a member's own list of item ids for a night played under soft reserve, as many as the team
--- allows (one to three). It locks when the night starts. An empty list takes the reserves back.
 APPLY["reserve"] = function(state, e)
     local d = e.d
     local teamId, at = eventInfo(state, d.ev)
@@ -1044,8 +905,6 @@ APPLY["reserve"] = function(state, e)
     return true
 end
 
--- Whoever runs a night confirms its attendance once it is over, which is when Discord's summary goes out. A later
--- correction still counts; the summary is edited.
 APPLY["run.done"] = function(state, e, isOfficer)
     local run = state.runs[e.d.ev]
     if not run or run.done or not mayRun(state, e.d.ev, e.a, isOfficer) then return false end
@@ -1054,7 +913,6 @@ APPLY["run.done"] = function(state, e, isOfficer)
     return true
 end
 
--- A boss killed on a started night, noted by whoever runs it. Each boss counts once a night.
 APPLY["run.kill"] = function(state, e, isOfficer)
     local d = e.d
     local run = state.runs[d.ev]
@@ -1076,7 +934,6 @@ APPLY["run.seen"] = function(state, e, isOfficer)
     return true
 end
 
--- A correction sets one member's mark on a night and goes into the log.
 APPLY["run.mark"] = function(state, e, isOfficer)
     local d = e.d
     if not MARKS[d.mark] or not state.runs[d.ev] then return false end
@@ -1089,10 +946,6 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     return true
 end
 
--- A member picks their own main role, and an officer can set anyone's. Off spec is gone (Parker, 2026-12-11): an
--- older entry's off field is ignored, and one that set only an off spec changes nothing.
--- Who set a role is kept, so the tooltip can say when an officer chose it.
--- A team's leader and officers set the roles of the team's members from the team's page. Parker, 2026-12-10.
 local function leadsTeamOf(state, a, m)
     for id, team in pairs(state.teams) do
         if team.members[m] and runsTeam(state, id, a) then return true end
@@ -1109,12 +962,10 @@ APPLY["role.set"] = function(state, e, isOfficer)
     state.roles[d.m] = held
     held.main = main
     held.by = e.a
-    -- An officer setting someone else's role is kept in the audit log.
     if d.m ~= e.a then logLine(state, e, nil, "set the role of {m}") end
     return true
 end
 
--- A member takes back their own time off; an officer may remove anyone's, and that is kept in the audit log.
 APPLY["away.remove"] = function(state, e, isOfficer)
     local m = e.d.m or e.a
     if m ~= e.a and not isOfficer(e.a) then return false end
@@ -1124,18 +975,11 @@ APPLY["away.remove"] = function(state, e, isOfficer)
     return true
 end
 
-------------------------------------------------------------------------------------------------------------
--- Loot
-------------------------------------------------------------------------------------------------------------
-
 Ledger.LOOT_RULES = { msos = true, dkp = true, sr = true }
--- The guild's DKP amounts until the Guild Master sets them: ten a kill, and attendance adding nothing.
 Ledger.DKP_DEFAULTS = { dkpKill = 10, dkpPresent = 0, dkpLate = 0, dkpExcused = 0, dkpAbsent = 0 }
 Ledger.LOOT_HOW = { looted = true, won = true, de = true, bank = true, lm = true }
 Ledger.LOOT_SPEC = { ms = true, os = true, sr = true }
 
--- Loot is recorded by whoever runs the night it dropped on, the organiser of a guild event, or an officer. Loot
--- from no recorded night, such as a pick-up raid, is an officer's or a team leader's to record.
 local function mayRecordLoot(state, evId, key, isOfficer)
     if Ledger._allowed(state, "runloot", key, evId and (eventInfo(state, evId))) then return true end
     if evId then return mayRun(state, evId, key, isOfficer) end
@@ -1153,14 +997,11 @@ APPLY["loot.add"] = function(state, e, isOfficer)
     return true
 end
 
--- An award is corrected by the same people who may record it, with a reason that stays on the item.
 Ledger.LOOT_EDIT_HOW = { won = true, de = true, bank = true }
 
 APPLY["loot.edit"] = function(state, e, isOfficer)
     local item = state.loot[e.d.id]
     if not item or not mayRecordLoot(state, item.ev, e.a, isOfficer) then return false end
-    -- An edit moves the award to another player, changes what became of the item (won, disenchanted, banked), or
-    -- both. One that changes neither is refused.
     local how = e.d.how
     if how and not Ledger.LOOT_EDIT_HOW[how] then return false end
     if how == item.how then how = nil end
@@ -1174,11 +1015,6 @@ APPLY["loot.edit"] = function(state, e, isOfficer)
     return true
 end
 
--- A craft request moves from open to claimed, crafted and received. The requester posts and cancels it until it is
--- crafted, a crafter claims it and drops it back, the crafter who claimed it marks it crafted, and only the
--- requester's Received completes it, so a crafter cannot score their own work.
--- A request may name the crafter it is meant for in to; that crafter's copy tells them at their next login. That
--- crafter may decline it, which leaves it open for any crafter and notes who declined.
 Ledger.CRAFT_MATS = { req = true, crafter = true, talk = true }
 
 APPLY["craft.add"] = function(state, e)
@@ -1226,12 +1062,9 @@ APPLY["craft.step"] = function(state, e)
     return true
 end
 
--- A finished deathroll goes into the guild's history from its host's copy. A debt in it closes when the player
--- owed, or the debtor's trade seen by the player owed, marks it paid.
 APPLY["dr.game"] = function(state, e)
     local d = e.d
     if state.deathroll[d.id] or (d.kind ~= "pot" and d.kind ~= "duel") then return false end
-    -- Only a player in the game may record it, so nobody can post debts between others.
     local inGame = false
     for name in tostring(d.players):gmatch("[^,]+") do
         if name == e.a then inGame = true end
@@ -1242,15 +1075,11 @@ APPLY["dr.game"] = function(state, e)
     return true
 end
 
--- Officers start a trial, extend it with a reason, approve it, or decline it with a reason; a declined trial can
--- be kept on as a Member, which ends it.
 APPLY["trial"] = function(state, e, isOfficer)
     local d = e.d
     if not isOfficer(e.a) then return false end
     local t = state.trials[d.m]
     if d.op == "start" then
-        -- A member has one trial. A start for someone whose trial was already decided comes from a copy that had
-        -- not heard of it, and would put an approved member back on trial for the whole guild.
         if t then return false end
         local days = state.trialDays or 14
         state.trials[d.m] = { start = e.t, review = e.t + days * Ledger.DAY, sponsor = d.sponsor, st = "running",
@@ -1279,7 +1108,6 @@ APPLY["trial"] = function(state, e, isOfficer)
     return true
 end
 
--- Officers set the guild's recruiting status, which every member reads on the Overview.
 APPLY["recruit.set"] = function(state, e)
     if not Ledger._allowed(state, "recruit", e.a) then return false end
     local d = e.d
@@ -1289,7 +1117,6 @@ APPLY["recruit.set"] = function(state, e)
     return true
 end
 
--- Any member recommends someone for the guild, and an officer invites or declines them.
 APPLY["rec"] = function(state, e, isOfficer)
     local d = e.d
     local r = state.recs[d.id]
@@ -1309,9 +1136,6 @@ APPLY["rec"] = function(state, e, isOfficer)
     return true
 end
 
--- Whoever runs a night benches a member for that night or takes the bench back, pulls a reserve in or out, and
--- names the night's loot master and raid leader from the team's leader and officers, and its disenchanter from the
--- team's members (Parker, 2026-12-10).
 local NIGHT_OPS = { bench = true, unbench = true, pull = true, unpull = true, lm = true, rl = true, de = true,
     unde = true }
 APPLY["night.set"] = function(state, e, isOfficer)
@@ -1322,7 +1146,7 @@ APPLY["night.set"] = function(state, e, isOfficer)
     state.nightSet[d.ev] = n
     if d.op == "bench" or d.op == "unbench" then
         n.bench[d.m] = d.op == "bench" or nil
-        logLine(state, e, teamId, d.op == "bench" and "benched {m} for the night" or "took {m} off the bench")
+        logLine(state, e, teamId, d.op == "bench" and "benched {m} for the night" or "removed {m} from the bench")
     elseif d.op == "pull" or d.op == "unpull" then
         local team = teamId and state.teams[teamId]
         if d.op == "pull" and not (team and team.members[d.m] == "reserve") then return false end
@@ -1335,7 +1159,6 @@ APPLY["night.set"] = function(state, e, isOfficer)
         n.de = d.m
         logLine(state, e, teamId, "made {m} disenchanter")
     elseif d.op == "unde" then
-        -- False, not nil, so a night with nobody disenchanting does not fall back to the team's disenchanter.
         n.de = false
         logLine(state, e, teamId, "cleared the disenchanter")
     else
@@ -1348,8 +1171,6 @@ APPLY["night.set"] = function(state, e, isOfficer)
     return true
 end
 
--- A member who isn't on a night's team asks to fill in, and whoever runs the night gives a spot or declines. The
--- asker can take the request back while it waits.
 APPLY["fill"] = function(state, e, isOfficer)
     local d = e.d
     local teamId, at = eventInfo(state, d.ev)
@@ -1377,8 +1198,6 @@ APPLY["fill"] = function(state, e, isOfficer)
     return true
 end
 
--- Officers tie a character to its main, or untie it with no main. A main is never itself an alt, and a character
--- that is some other character's main can't become an alt, so links are always one step deep.
 APPLY["alt.set"] = function(state, e, isOfficer)
     local d = e.d
     if not isOfficer(e.a) then return false end
@@ -1397,7 +1216,6 @@ APPLY["alt.set"] = function(state, e, isOfficer)
     return true
 end
 
--- An officer deleting someone else's shared note removes it for everyone and leaves a line in the guild log.
 APPLY["note.del"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or state.notesDeleted[e.d.id] then return false end
     state.notesDeleted[e.d.id] = true
@@ -1420,7 +1238,6 @@ APPLY["dr.paid"] = function(state, e)
     return false
 end
 
--- Officers name the guild's bank character, whose bags, bank and gold the Bank page shows.
 APPLY["bank.char"] = function(state, e, isOfficer)
     if not isOfficer(e.a) then return false end
     state.bankChar = e.d.m
@@ -1428,7 +1245,6 @@ APPLY["bank.char"] = function(state, e, isOfficer)
     return true
 end
 
--- Items reads a request's items, written "id:count" and joined by commas, into a list.
 function Ledger._bankItems(text)
     local out = {}
     for id, n in tostring(text or ""):gmatch("(%d+):(%d+)") do
@@ -1438,8 +1254,6 @@ function Ledger._bankItems(text)
     return out
 end
 
--- A bank request waits for an officer, who approves or declines it, though never their own. An approved request
--- is filled from the vault, and the requester can cancel while it still waits.
 APPLY["bank.req"] = function(state, e)
     local d = e.d
     local items = Ledger._bankItems(d.items)
@@ -1471,11 +1285,6 @@ APPLY["bank.step"] = function(state, e, isOfficer)
     return true
 end
 
--- Officers choose the guild's loot rule and the quality worth recording, and a team's leadership can give the
--- team its own rule and +1 switch, which "guild" hands back to the guild's.
--- A team's plans for raid bosses live in the Scratchpad (Data/Scratchpad.lua). The team's leader and team officers
--- edit them, and so does whoever the Permissions table's Edit strategy row allows (officers and the team's leader by
--- default). Parker, 2026-12-12.
 function Ledger._mayEditStrategy(state, teamId, key)
     if not teamId or not state.teams[teamId] then return false end
     return runsTeam(state, teamId, key) or Ledger._allowed(state, "strategy", key, teamId)
@@ -1494,7 +1303,6 @@ APPLY["loot.rule"] = function(state, e)
         target = state.lootRule
         if d.quality then target.quality = d.quality end
     end
-    -- "guild" hands a team's choice back to the guild, and the guild's own rule can never be unset.
     if d.rule == "guild" and d.team then
         target.rule = nil
     elseif Ledger.LOOT_RULES[d.rule] then
@@ -1510,11 +1318,6 @@ APPLY["loot.rule"] = function(state, e)
     return true
 end
 
--- RuleFor gives the rule and +1 switch in force for a team, falling back to the guild's for whatever the team has
--- not chosen, with whether each came from the team.
--- DKP adds up, for every night played under the DKP rule, the guild's amount for each boss killed for everyone in
--- the raid, plus the points for each member's attendance mark, less the price of every item they won under it.
--- Nothing is stored: the totals come from the log every time, like attendance.
 function Ledger._dkp(state)
     local cfg = setmetatable(state.dkp or {}, { __index = Ledger.DKP_DEFAULTS })
     local total = {}
@@ -1546,7 +1349,6 @@ function Ledger._ruleFor(state, teamId)
     return own.rule or guild.rule, (own.plusOne or guild.plusOne) == "on", own.rule ~= nil, own.plusOne ~= nil
 end
 
--- PlusCounts gives each member's +1 count on a night: one for every main spec win recorded on it.
 function Ledger._plusCounts(state, evId)
     local out = {}
     for _, item in pairs(state.loot) do
@@ -1555,20 +1357,11 @@ function Ledger._plusCounts(state, evId)
     return out
 end
 
--- Replay builds the state from a list of clean entries, sorting the list in place. rankOf(key) gives a member's
--- rank index or nil, and a member counts as an officer at or above the officer rank the state holds at that
--- point, which is the second rank until the Guild Master sets another. Replay also returns the set of entries
--- that took effect, kept apart from the entries themselves so nothing extra lands in the saved file.
 Ledger.DEFAULT_OFFICER_RANK = 1
 
 function Ledger._replay(entries, rankOf)
     table.sort(entries, Ledger._before)
     local state, took = newState(), {}
-    -- Ranks are judged as they stood when each entry was written (decision D2). The Guild Master's copy writes
-    -- rank entries as it sees ranks change, and replay keeps that history in state.ranks. An entry is judged by
-    -- the rank its author held then. The roster's rank today stands in only where the history has nothing newer
-    -- to say: for a member it never recorded, and for a change made since its last record, such as a promotion
-    -- the Guild Master has yet to see. A member who has left keeps the rank the history last gave them.
     local lastRecord, firstRank = {}, {}
     for _, e in ipairs(entries) do
         if e.k == "rank" and not e.prov and type(e.d.r) == "table" then
@@ -1593,13 +1386,10 @@ function Ledger._replay(entries, rankOf)
         local rank = rankAt(key)
         return rank ~= nil and rank <= (state.officerRank or Ledger.DEFAULT_OFFICER_RANK)
     end
-    -- The Permissions table needs both to answer who may act, so the state keeps them for the replay's length.
     state.isOfficer, state.rankOf = isOfficer, rankAt
     for _, e in ipairs(entries) do
         current = e
         local fn = APPLY[e.k]
-        -- A relayed copy that has not yet come from its author counts only for what members do for themselves
-        -- (decision D1), so a client that makes up an officer's entry changes nothing with it.
         if fn and not (e.prov and not Ledger._relayable(e)) then
             local ok, applied = pcall(fn, state, e, isOfficer, rankAt)
             if ok and applied then took[e] = true end
@@ -1609,8 +1399,6 @@ function Ledger._replay(entries, rankOf)
     return state, took
 end
 
--- The kinds a member writes for themselves. A relayed copy of one of these is trusted before its author confirms
--- it, as long as it is about its own author; every other kind needs the author's own copy.
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
     reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
     ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true }
@@ -1619,8 +1407,6 @@ function Ledger._relayable(e)
     return RELAYABLE[e.k] == true and (e.d.m == nil or e.d.m == e.a)
 end
 
--- Blocked lists the ids of relayed entries that wait for their author's own copy, newest first and at most
--- MAX_BLOCKED, so a summary can ask the authors to send them.
 function Ledger._blocked(entries)
     local list = {}
     for _, e in pairs(entries) do
@@ -1632,8 +1418,6 @@ function Ledger._blocked(entries)
     return ids
 end
 
--- RankChanges gives the roster's ranks that differ from what the ledger last recorded, in lists of at most
--- RANKS_PER_ENTRY, for the Guild Master's copy to write. members maps keys to rank indexes.
 function Ledger._rankChanges(recorded, members)
     local keys = {}
     for key, rank in pairs(members) do
@@ -1652,14 +1436,6 @@ function Ledger._rankChanges(recorded, members)
     return out
 end
 
-------------------------------------------------------------------------------------------------------------
--- Raid nights
-------------------------------------------------------------------------------------------------------------
-
--- DayPlans gives the weekly schedules that fill a day, each with the time before which its nights count (nil for
--- all of them). The schedule set last by the end of the day fills it whole, so a schedule set today still gives
--- tonight's night. The one in force as the day began keeps the nights that had already started before it was
--- first changed that day. A schedule set before any day it would fill gives no earlier nights. Parker, 2026-12-12.
 local function dayPlans(team, days)
     local plans = team.plans
     if not plans then return { { team.nights } } end
@@ -1679,9 +1455,6 @@ local function dayPlans(team, days)
     return out
 end
 
--- Nights lists a team's nights from day fromDays for the given number of days, each with its id and start in
--- ledger seconds. A cancelled night is listed with cancelled = true, and a moved one at its new start. A night
--- only fills days from when its weekly schedule was set, though one already started keeps its place.
 function Ledger._nights(state, teamId, fromDays, count)
     local team, out = state.teams[teamId], {}
     if not team or not team.nights then return out end
@@ -1695,7 +1468,6 @@ function Ledger._nights(state, teamId, fromDays, count)
                 end
             end
         end
-        -- A night that was started stays, whichever schedule gave it.
         for _, plan in ipairs(team.plans or {}) do
             for _, n in ipairs(plan.nights) do
                 if n.wd == wd and state.runs[Ledger._nightId(teamId, days, n.start)] then list[#list + 1] = n end
@@ -1706,7 +1478,6 @@ function Ledger._nights(state, teamId, fromDays, count)
             local change = state.nights[id]
             if not seen[id] and not (change and change.del) then
                 seen[id] = true
-                -- A blank raid on a changed night means any raid.
                 local raid = n.raid
                 if change and change.raid then raid = change.raid ~= "" and change.raid or nil end
                 out[#out + 1] = {
@@ -1721,13 +1492,6 @@ function Ledger._nights(state, teamId, fromDays, count)
     return out
 end
 
--- AnswerFor gives a member's answer for an event, falling back to what they start as: Going for a team night
--- or team event when they are an Active member, nothing otherwise. An Absent answer with a later end date
--- covers the member's nights up to that date.
--- Marks gives every member's mark on a recorded night. Expected members are the team's for a raid night, or those
--- going or late for a guild event, and anyone seen in the raid counts too. A member first seen within the grace
--- period is Present and later Late, a benched member is Bench, and anyone else Absent, excused only when their
--- absence was posted and approved. Corrections win over all of it. A night nobody started has no marks.
 function Ledger._marks(state, evId)
     local run = state.runs[evId]
     if not run then return nil end
@@ -1740,7 +1504,6 @@ function Ledger._marks(state, evId)
     local night = state.nightSet[evId]
     local evObj = { id = evId, team = teamId, at = at, night = ev == nil }
     if not team then
-        -- Those on Standby for a full event were not expected.
         for key, a in pairs(state.answers[evId] or {}) do
             if (a.ans == "going" and Ledger._answerFor(state, evObj, key) == "going") or a.ans == "late" then
                 keys[key] = true
@@ -1760,7 +1523,6 @@ function Ledger._marks(state, evId)
         elseif (team and team.members[key] == "bench") or (night and night.bench[key]) then
             mark = "bench"
         elseif team and team.members[key] == "reserve" and not (night and night.pull[key]) then
-            -- A reserve nobody pulled in wasn't expected, so the night leaves them out.
             mark = nil
         else
             mark = "absent"
@@ -1778,8 +1540,6 @@ function Ledger._marks(state, evId)
     return out
 end
 
--- Attendance scores a member over every recorded night they were expected, or only one team's nights. Present,
--- Late and Bench count as attended, an excused absence is left out, and any other absence counts as missed.
 function Ledger._attendance(state, key, teamId)
     local attended, counted = 0, 0
     for evId in pairs(state.runs) do
@@ -1795,8 +1555,6 @@ function Ledger._attendance(state, key, teamId)
     return attended, counted
 end
 
--- AwayCovers says whether a time off entry covers a day: inside its dates and, for a repeat, on one of its
--- weekdays in a week the repeat runs.
 function Ledger._awayCovers(a, days)
     local fromDays, toDays = math.floor(a.from / Ledger.DAY), math.floor(a.to / Ledger.DAY)
     if days < fromDays or days > toDays then return false end
@@ -1809,25 +1567,19 @@ function Ledger._awayCovers(a, days)
     return (a.every or 1) == 1 or math.floor((days - fromDays) / 7) % 2 == 0
 end
 
--- ReviewFor gives the review of a member's absence on a night: the night's own, or else the one given to the
--- absence that covers it, so approving an absence through a date excuses every night up to that date.
 function Ledger._reviewFor(state, evId, key, src)
     local own = state.reviews[evId] and state.reviews[evId][key]
     if own then return own end
     return src and state.reviews[src] and state.reviews[src][key] or nil
 end
 
--- The third value names the event whose answer covers this one, when the answer was given for an earlier night.
 function Ledger._answerFor(state, ev, key)
     local own = state.answers[ev.id] and state.answers[ev.id][key]
     local night = state.nightSet[ev.id]
-    -- A bench for the night holds over everything but the member's own Absent or Late.
     if night and night.bench[key] and not (own and (own.ans == "absent" or own.ans == "late")) then
         return "bench", own
     end
     if own then
-        -- An event with a limit on its spots keeps the first to answer Going or Late, and holds the rest on
-        -- Standby in the order they answered. A spot that opens goes to the next in line with nothing to write.
         local cap = own.ans == "going" and state.events[ev.id] and state.events[ev.id].cap
         if cap then
             local ahead = 0
@@ -1853,9 +1605,6 @@ function Ledger._answerFor(state, ev, key)
                 if at and at <= ev.at then return "absent", a, evId end
             end
         end
-        -- Time off is an absence from every team night it covers, read here so that nights added or moved later
-        -- follow it, and taking the time off away takes the absences with it. Time off set after a night began
-        -- says nothing about that night.
         local days = math.floor(ev.at / Ledger.DAY)
         for _, a in pairs(state.away[key] or {}) do
             if (a.set or 0) <= ev.at and Ledger._awayCovers(a, days) then
@@ -1870,24 +1619,12 @@ function Ledger._answerFor(state, ev, key)
     return nil, nil
 end
 
-------------------------------------------------------------------------------------------------------------
--- Summaries for sync
-------------------------------------------------------------------------------------------------------------
-
--- A summary maps each author to the highest sequence held and how many entries are held from them, which shows
--- both entries missing at the end and gaps in the middle.
--- Entries numbered by the bot are counted under the author's key with "@d" added, so they never look like a gap
--- in the numbers the author's own copy hands out.
 local function sumKey(e)
     if e.s >= Ledger.BOT_SEQ then return e.a .. "@d" end
     return e.a
 end
 Ledger._sumKey = sumKey
 
--- The third number is a check over the entries' numbers and stamps, which does not depend on their order. Two
--- copies with the same three numbers for an author hold the same entries from them. The fourth is the lowest
--- number held. upTo, when given, maps each
--- author to a number, and only entries numbered up to it are counted.
 local function mix(h, e)
     return (h + (e.s % 65521) * 40503 + (e.t % 65521) * 251 + e.s) % 4294967296
 end
@@ -1924,8 +1661,6 @@ function Ledger._cleanSummary(sum)
     return clean
 end
 
--- Behind says whether a summary from another copy shows it holds entries this one lacks: for some author it has
--- a later number or more entries than the summary of this copy's own entries, mine.
 function Ledger._behind(mine, theirs)
     for k, s in pairs(theirs) do
         local own = mine[k]
@@ -1934,8 +1669,6 @@ function Ledger._behind(mine, theirs)
     return false
 end
 
--- Differs lists the authors for whom another copy's summary shows entries this copy lacks that the counts alone do
--- not show: the check numbers differ and the other copy's entries are not simply the first of this copy's.
 function Ledger._differs(entries, theirs)
     local mine = Ledger._summary(entries)
     local upTo = {}
@@ -1954,12 +1687,6 @@ function Ledger._differs(entries, theirs)
     return out
 end
 
--- Missing lists the ids of entries held here that a summary shows the other copy lacks. For each author the other
--- copy is in one of four places. It holds the same entries, and gets nothing. It holds the first of this copy's
--- entries and no others, and gets the later ones. It holds more than this copy and its numbers start no later, and
--- gets nothing, because this copy is the one to ask. Or it differs in some other way, as a copy does that started
--- again after losing its saved file, and gets every entry from that author, since the summary cannot say which.
--- A summary from an older release has no check number, and is read by its count alone as it was then.
 function Ledger._missing(entries, sum)
     local mine = Ledger._summary(entries)
     local upTo = {}
@@ -1967,7 +1694,7 @@ function Ledger._missing(entries, sum)
         if theirs[3] and mine[k] then upTo[k] = theirs[1] end
     end
     local first = next(upTo) and Ledger._summary(entries, upTo) or {}
-    local want = {}   -- author to "all", "later" or false
+    local want = {}
     for k, own in pairs(mine) do
         local theirs = sum[k]
         if not theirs then
@@ -1997,13 +1724,9 @@ function Ledger._missing(entries, sum)
     return out
 end
 
-------------------------------------------------------------------------------------------------------------
--- The live ledger
-------------------------------------------------------------------------------------------------------------
-
 local state, firePending, recleaned
-local heardIds = {}           -- entries heard on the guild channel since the waiting answer began
-local answerTimer, answerFor  -- the answer to summaries that is waiting to go out
+local heardIds = {}
+local answerTimer, answerFor
 
 local function store()
     local guild = ns:GuildData()
@@ -2012,8 +1735,6 @@ local function store()
     return guild.ledger
 end
 
--- A member's rank comes from the saved roster, and a member who left has none. It is read straight from the saved
--- members, because a replay asks for a rank at every entry and Roster:Get builds a whole record each time.
 local function rankOf(key)
     local guild = key and ns:GuildData()
     local member = guild and guild.members and guild.members[key]
@@ -2021,7 +1742,6 @@ local function rankOf(key)
     return member.rankIndex
 end
 
--- RanksNow gives a rankOf that reads one fetch of the guild's members, for the length of a replay.
 local function ranksNow()
     local guild = ns:GuildData()
     local members = guild and guild.members or {}
@@ -2032,7 +1752,6 @@ local function ranksNow()
     end
 end
 
--- An officer is the Guild Master or a member whose rank is at or above the guild's officer rank.
 function Ledger:IsOfficerKey(key)
     local rank = rankOf(key)
     return rank ~= nil and rank <= (self:State().officerRank or Ledger.DEFAULT_OFFICER_RANK)
@@ -2057,7 +1776,6 @@ function Ledger:State()
     local led = store()
     if not led then return newState() end
     if recleaned ~= led then
-        -- Once per session, entries of kinds an older release of this copy could not read are read again.
         recleaned = led
         Ledger._reclean(led.entries)
     end
@@ -2067,7 +1785,6 @@ function Ledger:State()
     return state
 end
 
--- Store takes one entry and keeps it when it is new, or confirms a provisional copy when the author sends it.
 function Ledger:Store(entry, direct)
     local led = store()
     if not led then return false end
@@ -2077,7 +1794,6 @@ function Ledger:Store(entry, direct)
     local id = Ledger._id(clean)
     local held = led.entries[id]
     if held then
-        -- The author's own copy of an entry replaces a relayed one, whose content may have been altered.
         if held.prov and direct then
             led.entries[id] = clean
             self:Changed()
@@ -2087,12 +1803,8 @@ function Ledger:Store(entry, direct)
     end
     if not direct then
         clean.prov = true
-        -- A relayed entry that has to wait for its author makes this copy ask for it in a moment, in case the
-        -- author or an officer who holds it is online.
         if not clean.x and not Ledger._relayable(clean) then self:AskAuthors() end
     end
-    -- An entry of the player's own coming back, after a lost saved file or from another computer, moves the
-    -- sequence past it so new entries never reuse its id.
     if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
     led.entries[id] = clean
     self:Changed()
@@ -2103,14 +1815,8 @@ local function wire(e)
     return { a = e.a, s = e.s, t = e.t, k = e.k, d = e.d }
 end
 
--- New entries are numbered from the server's clock rather than from one, so a copy that lost its saved file, or the
--- same character on a second computer, never hands out a number it used before: a reused number is an entry every
--- other copy already holds and so drops. Within a session the numbers still rise by one.
 Ledger.SEQ_EPOCH = 1750000000
 
--- AddMany makes several entries from the player in one go: list holds { kind, data } pairs. They are tried against
--- one replay, the ones the player may make are kept and sent to the guild together, and the rest take no number.
--- It returns how many were kept and, by position, whether each was.
 function Ledger:AddMany(list)
     local led = store()
     local me = ns:PlayerKey()
@@ -2146,7 +1852,6 @@ function Ledger:AddMany(list)
     end
     led.seq = base + #kept
     if #kept == #made then
-        -- Every entry took, so the replay that tried them is the new state and nothing is replayed again.
         state = trialState
         fire()
     else
@@ -2164,22 +1869,14 @@ function Ledger:AddMany(list)
     return #kept, results
 end
 
--- Add makes a new entry from the player and sends it to the guild. It returns false when the change is not one
--- the player may make, so the UI can say so instead of sending it.
 function Ledger:Add(kind, data)
     return self:AddMany({ { kind, data } }) == 1
 end
 
--- An answer the bot numbered is vouched for by the bot, so it counts as confirmed when an officer passes it on
--- from the companion's inbox. From anyone else, or of any kind the bot never makes, it stays provisional.
 function Ledger._botRelay(e, sender)
     return e.s >= Ledger.BOT_SEQ and (e.k == "answer" or e.k == "fill") and Ledger:IsOfficerKey(sender)
 end
 
--- Vouched says whether an entry counts as confirmed when it comes from someone other than its author (decision D1,
--- narrowed on 2026-12-12). An officer by today's rank vouches for what officers, team leaders and members write, so
--- the entries of an officer who has left, or lost their saved file, still reach members who join later. Only the
--- Guild Master vouches for the kinds only a Guild Master writes, and for a kind this copy cannot read.
 local GM_KINDS = { rank = true, ["guild.set"] = true, orole = true, ["page.set"] = true, ["perm.set"] = true }
 
 function Ledger._vouched(e, senderRank, officerRank)
@@ -2188,7 +1885,6 @@ function Ledger._vouched(e, senderRank, officerRank)
     return senderRank <= officerRank
 end
 
--- Broadcast passes entries this copy took from elsewhere, such as Discord, on to the guild a batch at a time.
 function Ledger:Broadcast(entries)
     local batch = {}
     for _, e in ipairs(entries) do
@@ -2201,11 +1897,11 @@ function Ledger:Broadcast(entries)
     if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "BULK") end
 end
 
-local answering              -- the answer going out now: { ids, i, want, yieldUntil }
-local vouchedAt = {}         -- entry id to when a confirmed copy of it was last heard on the channel
+local answering
+local vouchedAt = {}
 local vouchedCount = 0
-local askedAbout = {}        -- author to the summary numbers this copy last asked about
-local sentAt = {}            -- entry id to when this copy last sent it as a confirmed copy
+local askedAbout = {}
+local sentAt = {}
 
 local function onEntries(payload, sender)
     if type(payload.e) ~= "table" then return end
@@ -2220,8 +1916,6 @@ local function onEntries(payload, sender)
         if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
             local id = e.a .. "#" .. e.s
             heardIds[id] = true
-            -- Another copy is sending what this one was about to. The copy whose name sorts first carries on and the
-            -- other waits a while, so two answers do not go out in step.
             if answering and answering.want[id] and me and sender < me then
                 answering.yieldUntil = GetTime() + Ledger.YIELD_MIN + math.random() * Ledger.YIELD_MIN
             end
@@ -2235,14 +1929,9 @@ local function onEntries(payload, sender)
         end
     end
     if vouchedCount > 4000 then vouchedAt, vouchedCount = {}, 0 end
-    -- A summary names at most MAX_BLOCKED waiting entries, so while confirmations keep arriving and more wait, this
-    -- copy asks again.
     if confirmed and #Ledger._blocked(led.entries) > 0 then Ledger:AskAuthors() end
 end
 
--- An answer goes out a batch at a time, the next once the last has left this client, and each batch holds only what
--- nobody else has sent on the channel in the meantime. Queued all at once, the answers of every copy online would
--- cross on the way out and each would send nearly everything.
 local function answerStep()
     local a = answering
     local led = store()
@@ -2282,8 +1971,6 @@ local function answerStep()
     if not sent then answering = nil end
 end
 
--- An answer to summaries waits a random moment so one copy answers for everyone. What an answer still under way had
--- left to send is carried over into the new one.
 local function sendAnswer()
     answerTimer = nil
     local led = store()
@@ -2307,9 +1994,6 @@ local function sendAnswer()
     answerStep()
 end
 
--- A summary also names relayed entries its copy holds that wait for their author. The author's copy sends its own
--- of those at once, which confirms them everywhere. An officer's copy that holds confirmed copies of the rest sends
--- those a few seconds later, unless somebody else has by then, since an officer vouches for them too.
 local function sendBatches(list, prio)
     local batch = {}
     for _, e in ipairs(list) do
@@ -2332,7 +2016,6 @@ local function sendOwn(blocked)
     for i = 1, math.min(#blocked, Ledger.MAX_BLOCKED) do
         local id = blocked[i]
         local e = type(id) == "string" and led.entries[id]
-        -- A copy this one sent moments ago was still on its way when the summary was made.
         if e and not e.prov and GetTime() - (sentAt[id] or -math.huge) > Ledger.RESEND_WAIT then
             if e.a == me then
                 heardIds[id] = true
@@ -2365,8 +2048,6 @@ local function onSummary(payload, sender)
     local led = store()
     if not led then return end
     sendOwn(payload.pv)
-    -- An author, or an officer who can vouch, who logs in while this copy holds relayed entries that wait gets this
-    -- copy's summary, so they can send their copies of those entries.
     if type(sender) == "string" then
         local blocked = Ledger._blocked(led.entries)
         if #blocked > 0 then
@@ -2382,13 +2063,9 @@ local function onSummary(payload, sender)
         end
     end
     local sum = Ledger._cleanSummary(payload.sum)
-    -- A copy asks for what it lacks only when it logs in, so one that logged in while nobody holding the guild's
-    -- entries was online would never catch up. A summary that shows the sender holds more makes it ask again.
     if Ledger._behind(Ledger._summary(led.entries), sum) then
         Ledger:CatchUp()
     else
-        -- The same difference is asked about once, or two copies that can never agree on an author would ask each
-        -- other for good.
         local fresh = false
         for _, k in ipairs(Ledger._differs(led.entries, sum)) do
             local mark = sum[k][1] .. ":" .. sum[k][2] .. ":" .. sum[k][3]
@@ -2400,9 +2077,6 @@ local function onSummary(payload, sender)
         if fresh then Ledger:CatchUp(true) end
     end
     if #Ledger._missing(led.entries, sum) == 0 then return end
-    -- Summaries that arrive while an answer waits are merged, keeping the lower count for each author, so one
-    -- answer covers every copy that asked. A merged summary drops its check numbers, which no longer describe
-    -- either copy.
     if answerFor then
         for a, s in pairs(sum) do
             local held = answerFor[a]
@@ -2416,15 +2090,12 @@ local function onSummary(payload, sender)
             if not sum[a] then answerFor[a] = nil end
         end
     else
-        -- Only what goes out on the channel after this summary counts as already sent, because an entry heard
-        -- earlier in the session never reached the copy that is asking now.
         answerFor = sum
         heardIds = {}
     end
     if not answerTimer then
         answerTimer = true
         local delay = Ledger.ANSWER_DELAY_MIN + math.random() * (Ledger.ANSWER_DELAY_MAX - Ledger.ANSWER_DELAY_MIN)
-        -- An officer's copy answers first, because what it sends counts as confirmed and needs no second round.
         local myRank = rankOf(ns:PlayerKey())
         if myRank == nil or myRank > (Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK) then
             delay = delay + Ledger.ANSWER_DELAY_MAX
@@ -2433,8 +2104,6 @@ local function onSummary(payload, sender)
     end
 end
 
--- AskAuthors sends this copy's summary, which names the relayed entries waiting for their authors, a few seconds
--- from now, once for any number of calls in between.
 local askTimer
 function Ledger:AskAuthors()
     if askTimer then return end
@@ -2445,8 +2114,6 @@ function Ledger:AskAuthors()
     end)
 end
 
--- CatchUp sends this copy's summary so the copies that hold more answer it, at most once a CATCHUP_WAIT, since
--- an entry this copy cannot take would otherwise have it ask on every summary it hears.
 local lastCatchUp
 function Ledger:CatchUp(now)
     local t = GetTime()
@@ -2455,8 +2122,6 @@ function Ledger:CatchUp(now)
     self:AskAuthors()
 end
 
--- Status counts what this copy holds, for /ghost status: every entry, the relayed ones that wait for their author
--- by author, and the ones of a kind only a newer release reads.
 function Ledger:Status()
     local led = store()
     if not led then return nil end
@@ -2479,7 +2144,6 @@ function Ledger:Status()
     return out
 end
 
--- SendSummary returns false when the guild is not known yet, so the summary at login can try again.
 function Ledger:SendSummary()
     local led = store()
     if not led then return false end
@@ -2489,11 +2153,6 @@ function Ledger:SendSummary()
     return true
 end
 
-------------------------------------------------------------------------------------------------------------
--- Reading the state for the UI
-------------------------------------------------------------------------------------------------------------
-
--- Events lists everything on the calendar between two days, one-off events and team nights alike, in order.
 function Ledger:Events(fromDays, count)
     local s = self:State()
     local out = {}
@@ -2508,7 +2167,6 @@ function Ledger:Events(fromDays, count)
     return out
 end
 
--- RollsOf reads the rolls kept with an item, "key,spec,roll,count" joined by ";", in the order they ranked.
 function Ledger._rollsOf(text)
     local out = {}
     for key, spec, roll, count in tostring(text or ""):gmatch("([^,;]+),(%a+),(%d+),(%d+)") do
@@ -2517,7 +2175,6 @@ function Ledger._rollsOf(text)
     return out
 end
 
--- NightSet gives a night's benches, pulled reserves and loot master, and Fills its fill-in requests by member.
 function Ledger:NightSet(evId)
     return self:State().nightSet[evId] or { bench = {}, pull = {} }
 end
@@ -2530,7 +2187,6 @@ function Ledger:Run(evId)
     return self:State().runs[evId]
 end
 
--- Marks are worked out once per state, since the Roster asks for every member's score on each refresh.
 local markCache = setmetatable({}, { __mode = "k" })
 
 function Ledger:Marks(evId)
@@ -2560,7 +2216,6 @@ function Ledger:Attendance(key, teamId)
     return attended, counted
 end
 
--- Loot lists every recorded item, newest first.
 function Ledger:Loot()
     local out = {}
     for _, item in pairs(self:State().loot) do out[#out + 1] = item end
@@ -2571,7 +2226,6 @@ function Ledger:Loot()
     return out
 end
 
--- Crafts gives the craft requests newest first, and CraftPoints the confirmed crafts of each crafter.
 function Ledger:Crafts()
     local out = {}
     for _, c in pairs(self:State().crafts) do out[#out + 1] = c end
@@ -2579,8 +2233,6 @@ function Ledger:Crafts()
     return out
 end
 
--- EventAt gives when an event or a team's night starts, or nil for an id it does not know.
--- FillTeams gives the teams a member was given a fill-in (PUG) spot on, for a night from since on.
 function Ledger:FillTeams(key, since)
     local out = {}
     for evId, list in pairs(self:State().fills) do
@@ -2612,7 +2264,6 @@ function Ledger:DeathrollGames()
     return out
 end
 
--- MainOf gives the main an officer tied a character to, and AltsOf the characters tied to a main.
 function Ledger:MainOf(key)
     return self:State().alts[key]
 end
@@ -2653,7 +2304,6 @@ function Ledger:MayRecordLoot(evId, key)
     return self:CanCreateEvents(key)
 end
 
--- MayRun says whether the player may start and mark a night, and CanStart whether it may be started now.
 function Ledger:MayRun(evId, key)
     local st = self:State()
     key = key or ns:PlayerKey()
@@ -2669,7 +2319,6 @@ function Ledger:CanStart(ev)
         and now < ev.at + (ev.len or 180) * 60
 end
 
--- OfficerRoles lists the guild's officer roles in the order they were added, and RolesOf the ones a member holds.
 function Ledger:OfficerRoles()
     local out = {}
     for _, r in pairs(self:State().oroles) do out[#out + 1] = r end
@@ -2686,7 +2335,6 @@ function Ledger:RolesOf(key)
 end
 
 function Ledger:DKP() return Ledger._dkp(self:State()) end
--- Reserves gives a night's soft reserves by member, and Reservers the members who reserved one item, in order.
 function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
 function Ledger:Publisher() return self:State().publisher end
 function Ledger:Reservers(evId, itemId)
@@ -2700,14 +2348,11 @@ function Ledger:Reservers(evId, itemId)
     return out
 end
 function Ledger:DKPConfig() return setmetatable(self:State().dkp or {}, { __index = Ledger.DKP_DEFAULTS }) end
--- GuildUsesDKP is true when the guild's own loot system is DKP, which is when the Roster shows points.
 function Ledger:GuildUsesDKP() return self:State().lootRule.rule == "dkp" end
 function Ledger:ActAllowed(act, col) return Ledger._actAllowed(self:State(), act, col) end
 function Ledger:Allowed(act, key, teamId) return Ledger._allowed(self:State(), act, key or ns:PlayerKey(), teamId) end
 function Ledger:PageAllowed(page, col) return Ledger._pageAllowed(self:State(), page, col) end
 
--- PageColumns gives the columns that decide what a member sees: the officer roles they hold (an officer with none
--- sees every page), or what kind of member they are, plus team leader when they lead a team.
 function Ledger._pageColumns(st, key, officer)
     if officer then
         local out = {}
@@ -2727,8 +2372,6 @@ function Ledger._pageColumns(st, key, officer)
     return out, false
 end
 
--- MaySeePage says whether a member sees a page in their row of tabs. The Guild Master sees everything, and pages
--- outside the table are always shown.
 function Ledger:MaySeePage(page, key)
     key = key or ns:PlayerKey()
     if not key or not PAGE_SET[page] or rankOf(key) == 0 then return true end
@@ -2741,13 +2384,10 @@ function Ledger:MaySeePage(page, key)
     return false
 end
 
--- The guild's own settings, with the defaults a guild starts with.
 function Ledger:StartWindow() return startWindow(self:State()) end
 function Ledger:InactiveDays() return self:State().inactiveDays or 30 end
 function Ledger:MasterLootRemind() return self:State().mlRemind or 2 end
 
--- TeamLogOpen says who reads a team's audit log: its leadership, or the whole team. A team that never chose
--- follows the guild's default.
 function Ledger:TeamLogOpen(team)
     return team and team.logOpen or self:State().teamLogs or "leaders"
 end
@@ -2769,10 +2409,6 @@ function Ledger:CanCreateEvents(key)
     return self:IsOfficerKey(key) or leadsAnyTeam(self:State(), key)
 end
 
--- NewId makes an id for a new team, event or away entry from the player's sequence and the server time, which
--- no other copy can produce.
--- NewId makes an id for a new team, item or note: the time, a count of ids made this session and a random part,
--- so two made in one second, or by two players at once, differ.
 local idCount = 0
 function Ledger:NewId(prefix)
     idCount = idCount + 1
@@ -2780,15 +2416,9 @@ function Ledger:NewId(prefix)
         math.random(0, 0xfff))
 end
 
-------------------------------------------------------------------------------------------------------------
--- Start-up
-------------------------------------------------------------------------------------------------------------
-
 function Ledger:OnInit()
     ns.Comm:Register("LEDGER", onEntries)
     ns.Comm:Register("LEDGER_SUM", onSummary)
-    -- Only ranks and departures change what the ledger allows, so a roster update that moves neither (a zone,
-    -- a level, a report) keeps the replayed state.
     local ranks = {}
     ns.RegisterCallback(self, "ROSTER_UPDATED", function()
         local g = ns:GuildData()
@@ -2815,8 +2445,6 @@ function Ledger:OnInit()
     end)
 end
 
--- RecordRanks has the Guild Master's copy write the ranks that changed since the ledger last recorded them, a
--- few seconds after the roster settles, so every copy can judge old entries by the ranks of their day.
 local rankTimer
 function Ledger:RecordRanks()
     if rankTimer then return end
@@ -2838,8 +2466,6 @@ function Ledger:RecordRanks()
     end)
 end
 
--- The guild's name can reach the client after login, and until it does there is no ledger to summarise, so the
--- summary at login tries again a few times rather than being lost.
 function Ledger:OnLogin()
     local tries = 0
     local function send()
