@@ -654,15 +654,20 @@ APPLY["answer"] = function(state, e, isOfficer)
     if d.m ~= e.a and not staff then return false end
     if d.m == e.a and not staff and e.t >= at then return false end
     state.answers[d.ev] = state.answers[d.ev] or {}
+    local prev = state.answers[d.ev][d.m]
+    local keep = prev and prev.by ~= d.m and d.m == e.a and prev.ans == d.ans
     if d.ans == "clear" then
         state.answers[d.ev][d.m] = nil
     else
         state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t,
             seq = e.s }
     end
-    if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
+    if state.reviews[d.ev] and not keep then state.reviews[d.ev][d.m] = nil end
     local text = d.ans == "absent" and "posted an absence" or (d.ans == "late" and "posted a late arrival" or nil)
-    if d.m ~= e.a then text = d.ans == "clear" and "removed the answer of {m}" or ("set {m} to " .. d.ans) end
+    if d.m ~= e.a then
+        text = d.ans == "clear" and "removed the answer of {m}" or (d.ans == "absent" and "marked {m} absent")
+            or ("set {m} to " .. d.ans)
+    end
     logLine(state, e, teamId, text)
     return true
 end
