@@ -574,8 +574,12 @@ local function buildDrawer()
         secure:SetAttribute("macrotext", text)
         secure:SetFrameStrata(self:GetFrameStrata())
         secure:SetFrameLevel(self:GetFrameLevel() + 10)
+        local left, bottom, width, height = self:GetRect()
+        if not left then return end
+        local scale = self:GetEffectiveScale() / secure:GetEffectiveScale()
         secure:ClearAllPoints()
-        secure:SetAllPoints(self)
+        secure:SetSize(width * scale, height * scale)
+        secure:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
         secure:Show()
         local moves = math.abs(to - m.rankIndex)
         rankTip(secure, (to < m.rankIndex and "Promote " or "Demote ") .. (m.name or m.key) .. " to " ..

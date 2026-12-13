@@ -349,6 +349,21 @@ function Frame:GetScrollChild() return self.scrollChild end
 function Frame:GetVerticalScrollRange()
     return self.scrollChild and math.max(0, (self.scrollChild.height or 0) - (self.height or 0)) or 0
 end
+function Frame:GetEffectiveScale() return 1 end
+function Frame:GetRect() return 100, 100, self.width or 0, self.height or 0 end
+local function anchorCheck(frame, relative)
+    if frame.template == "SecureActionButtonTemplate" and relative ~= nil and relative ~= frame.client.env.UIParent then
+        error("Action[SetPoint] failed because [Cannot anchor protected frames to regions]", 3)
+    end
+end
+function Frame:SetPoint(_, relative)
+    if type(relative) == "table" then anchorCheck(self, relative) end
+    self.anchored = true
+end
+function Frame:SetAllPoints(relative)
+    anchorCheck(self, relative or self.parent)
+    self.anchored = true
+end
 function Frame:GetWidth() return self.width or 0 end
 function Frame:GetHeight() return self.height or 0 end
 function Frame:GetSize() return self.width or 0, self.height or 0 end
