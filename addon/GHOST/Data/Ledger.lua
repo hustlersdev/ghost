@@ -1146,7 +1146,7 @@ APPLY["night.set"] = function(state, e, isOfficer)
     state.nightSet[d.ev] = n
     if d.op == "bench" or d.op == "unbench" then
         n.bench[d.m] = d.op == "bench" or nil
-        logLine(state, e, teamId, d.op == "bench" and "benched {m} for the night" or "took {m} off the bench")
+        logLine(state, e, teamId, d.op == "bench" and "benched {m} for the night" or "removed {m} from the bench")
     elseif d.op == "pull" or d.op == "unpull" then
         local team = teamId and state.teams[teamId]
         if d.op == "pull" and not (team and team.members[d.m] == "reserve") then return false end
