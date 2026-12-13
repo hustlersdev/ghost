@@ -782,6 +782,10 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hostiles", value = "F
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", value = "Founded 2019" })
 
 local CHANGES = {
+    { v = "0.14.0", added = { "Set rank in a member's Roster drawer changes their guild rank in one click",
+        "Change rank in the Roster right-click menu, opening the drawer at the Rank line",
+        "Clearer undo buttons: Remove from bench and Cancel request" },
+        fixed = { "Roster drawer cards running short of the right edge" } },
     { v = "0.13.0", added = { "Loot roll countdown, with the last 5 seconds in raid warning",
         "Clear top roll awarded when the countdown ends", "Minimize button on the roll window",
         "Loot roll lines go out as a raid warning when the loot master leads or assists",
