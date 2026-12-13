@@ -17,8 +17,6 @@ import (
 	"github.com/hustlersdev/ghost/companion/webhook"
 )
 
-// fakeDiscord keeps messages the way Discord's webhook endpoints do: POST ?wait=true makes one and returns its
-// id, PATCH replaces it, and a deleted message answers 404.
 type fakeDiscord struct {
 	mu    sync.Mutex
 	next  int
@@ -65,8 +63,6 @@ func (f *fakeDiscord) count(method string) int {
 	return n
 }
 
-// TestRoundTripAgainstFakeDiscord runs the whole Lite path with the real webhook client: saved file in, posts to a
-// stand-in Discord, inbox out; then an answer changes, a post is deleted by hand, and another companion takes over.
 func TestRoundTripAgainstFakeDiscord(t *testing.T) {
 	discord := &fakeDiscord{msgs: map[string]map[string]any{}}
 	srv := httptest.NewServer(discord)
@@ -107,7 +103,6 @@ func TestRoundTripAgainstFakeDiscord(t *testing.T) {
 		t.Fatalf("inbox post id %v, want %s", got, eventID)
 	}
 
-	// An answer comes in: the event post and the schedule are edited, nothing is posted.
 	rewrite(t, file, saved("abc123", `"Sunmere-Forever"`), -40)
 	if _, err := a.Pass(ctx); err != nil {
 		t.Fatal(err)
@@ -120,7 +115,6 @@ func TestRoundTripAgainstFakeDiscord(t *testing.T) {
 		t.Fatalf("event post not updated: %s", desc)
 	}
 
-	// Someone deletes the event post in Discord: the next change posts it once more.
 	discord.mu.Lock()
 	delete(discord.msgs, eventID)
 	discord.mu.Unlock()
@@ -132,12 +126,9 @@ func TestRoundTripAgainstFakeDiscord(t *testing.T) {
 		t.Fatalf("deleted post not replaced: posts %d", discord.count(http.MethodPost))
 	}
 
-	// A second companion on another PC, now the publisher, edits the same posts instead of posting them again.
 	b, _, file2 := setup(t, "def456")
 	b.Config.CID = "def456"
 	b.Hook, b.HookID = hook, hook.ID
-	// The first companion's inbox carries its post ids; the officer's addon puts them in the ledger and every
-	// export, which is all the second companion sees.
 	src, _ = os.ReadFile(InboxPath(a.Config.WoW))
 	g, _ = luasv.Parse(src)
 	var shared []string
@@ -154,7 +145,6 @@ func TestRoundTripAgainstFakeDiscord(t *testing.T) {
 	if _, err := b.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing is posted again: not the event, not the schedule, and not the reminder already sent.
 	if got := discord.count(http.MethodPost) - before; got != 0 {
 		t.Fatalf("new publisher posted %d messages, want none", got)
 	}

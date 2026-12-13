@@ -1,7 +1,3 @@
--- ApiNames lists every game global GHOST reads, the same list as wow_read_globals in .luacheckrc (a spec keeps
--- the two equal). At login GHOST notes which of them this client lacks in GHOSTDB.apiCheck, and /ghost api prints
--- them, so a function Forever moved or removed shows up after one /reload instead of as an error on some page.
-
 local ADDON, ns = ...
 
 ns.API_NAMES = {

@@ -1,5 +1,3 @@
-# Tells BigWigsMods/packager how to build the GHOST zip. The addon lives in addon/GHOST, so that folder becomes the
-# zip's GHOST folder and everything else in the repository stays out of it.
 package-as: GHOST
 
 move-folders:

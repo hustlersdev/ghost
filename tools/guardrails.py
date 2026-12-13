@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Checks the repository against GHOST's mechanical rules. Each check below enforces one rule, so a rule that can be
-checked is never left to memory.
-
-    python tools/guardrails.py            check what git would commit (the index)
-    python tools/guardrails.py --list     list the checks
-    python tools/guardrails.py --style-baseline   print the style counts, for tools/style_baseline.json
-
-CI runs it on every pull request and push to main, tests/run.ps1 runs it with luacheck and busted, and the
-pre-commit hook in tools/hooks runs it before each commit (git config core.hooksPath tools/hooks).
-
-A line may carry an exception for a line-based check, naming who approved it and why:
-
-    local text = "Are you sure?" -- guardrails-allow: wording by Owner: the game's own confirm text
-
-Standard library only, so it runs wherever Python 3.8 or later does.
-"""
-
 import re
 import subprocess
 import sys
@@ -26,14 +9,11 @@ TOC = ADDON + "GHOST.toc"
 FONTS = ADDON + "Media/Fonts/"
 SETTINGS = ADDON + "UI/Settings.lua"
 
-# What may sit at the top of the repository. A new top-level folder, such as a companion app or a bot, is a decision
-# for the owner, so it is added here in the same change.
 TOP_LEVEL = {".github", ".gitattributes", ".gitignore", ".luacheckrc", ".pkgmeta", "LICENSE", "README.md", "addon",
              "companion", "docs", "tests", "tools"}
 ADDON_LEVEL = {"addon/GHOST", "addon/GHOST.zip"}
 ARCHIVES_ALLOWED = {"addon/GHOST.zip"}
 
-# Notes, decisions and handoffs stay out of the repository, wherever they are put and whatever their case.
 NOTE_PATTERNS = [r"(^|/)internal/", r"(^|/)reference/", r"(^|/)mockups?/", r"(^|/)agents\.md$", r"(^|/)claude\.md$",
                  r"(^|/)\.claude/", r"handoff", r"decisions?\.md$", r"(^|/)design\.md$", r"(^|/)notes?/"]
 
@@ -45,7 +25,6 @@ USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)")
 
 
 class Repo:
-    """Reads tracked paths and their staged content, so a check sees what a commit would contain."""
 
     def __init__(self, root="."):
         self.root = root
@@ -64,7 +43,6 @@ class Repo:
                               text=True, encoding="utf-8", errors="replace").stdout
 
     def load(self):
-        """Reads every staged text file in one git process, which keeps a run near a second."""
         self.cache = {}
         blobs = {}
         for entry in self.git("ls-files", "-s", "-z").split("\0"):
@@ -92,7 +70,6 @@ class Repo:
         return [t for t in self.git("tag", "--list").splitlines() if t]
 
     def handoffs(self):
-        """Session handoffs are untracked, so they are read from disk where a clone keeps them (none in CI)."""
         import glob
         import os
         out = {}
@@ -103,7 +80,6 @@ class Repo:
 
 
 class Fake:
-    """A repository held in memory, for the tests."""
 
     def __init__(self, files, tags=(), eol=None):
         self.files = dict(files)
@@ -127,8 +103,6 @@ def allowed(line, key):
 
 
 def lua_lines(source):
-    """Yields (line number, code, strings, whole line) for each line of Lua, with comments taken out of the code
-    and each string literal that starts on the line given whole."""
     i, n, line = 0, len(source), 1
     code, strings = [], {}
     lines = source.split("\n")
@@ -181,9 +155,6 @@ def lua_lines(source):
 def addon_lua(repo):
     return [p for p in repo.paths if p.startswith(ADDON) and p.endswith(".lua") and "/Libs/" not in p]
 
-
-# Each check returns a list of problems, each one "path:line: message" or "path: message".
-
 def check_design_notes(repo):
     """Design notes, decisions and handoffs are never committed."""
     out = []
@@ -218,10 +189,6 @@ def check_line_endings(repo):
     return [f"{p}: stored with {repo.eol[p][2:]} line endings, store LF" for p in repo.paths
             if repo.eol.get(p) in ("i/crlf", "i/mixed")]
 
-
-# UTF-8 text read as Windows-1252 and saved again as UTF-8: each character's lead byte turns into one of A-circumflex
-# to o-circumflex and its continuation bytes into Latin-1 or Windows-1252 punctuation, so an en dash becomes
-# A-circumflex, euro sign, en dash. A second pass makes longer runs that start the same way.
 MOJIBAKE = re.compile("[\u00c2-\u00f4][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192"
                       "\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]")
 
@@ -319,7 +286,6 @@ GUILD_ONLY = re.compile(r"\"(GUILD|OFFICER|WHISPER)\"")
 
 
 def comm_types(source, name):
-    """Reads the message types Comm clears for a channel, from its Comm.NAME = { TYPE = true, ... } table."""
     m = re.search(r"Comm\." + name + r"\s*=\s*\{(.*?)\}", source, re.S)
     return set(re.findall(r"([A-Z_]+)\s*=\s*true", m.group(1))) if m else set()
 
@@ -357,10 +323,6 @@ def check_sublevels(repo):
                     out.append(f"{p}:{ln}: draw sublevel {n} is outside -8 to 7, which the game refuses")
     return out
 
-
-# A dropdown is a short menu: a fixed list of more than MAX_CHOICES (a for loop over constants inside a dropdown's
-# choices) is a picker of its own, such as UI:TimePicker. Lists that grow with the guild are not counted. Parker,
-# 2026-12-10, after a 96-entry start time list.
 MAX_CHOICES = 24
 NUMERIC_FOR = re.compile(r"\bfor\s+\w+\s*=\s*([-\d\s*+/()]+),\s*([-\d\s*+/()]+?)\s*(?:,\s*([-\d\s*+/()]+?)\s*)?do\b")
 CHOICE_START = re.compile(r"Dropdown\(|function\s+[\w.:]*[Cc]hoices\s*\(")
@@ -395,9 +357,6 @@ def check_dropdowns(repo):
                            "UI:TimePicker")
     return out
 
-
-# Forever follows its own raid path, so the addon names only Forever's raids (UI.RAIDS in UI/Teams.lua), never
-# Classic-only ones. Parker, 2026-12-10.
 CLASSIC_RAIDS = re.compile(r"Molten Core|Blackwing Lair|Zul'?Gurub|Ahn'?Qiraj|Naxxramas|MoltenCore|BlackwingLair",
                            re.IGNORECASE)
 
@@ -412,9 +371,6 @@ def check_raids(repo):
                 out.append(f"{p}:{ln}: {m.group(0)} is not a Forever raid; use UI.RAIDS")
     return out
 
-
-# The game refuses an addon that sets the message of the day or the guild information, so GHOST shows them read
-# only and never calls the setters. Parker, 2026-12-10.
 GUILD_TEXT_SET = re.compile(r"\b(?:GuildSetMOTD|SetGuildInfoText|C_GuildInfo\.SetMOTD)\s*\(")
 
 
@@ -440,11 +396,6 @@ def check_actions_pinned(repo):
                 out.append(f"{p}:{ln}: pin {m.group(1)} to a full commit SHA, with its tag in a comment")
     return out
 
-
-# The style module owns colours, fonts and borders: pages take them from UI.TEXT, UI.Hex, UI.Tint, UI.Palette,
-# UI.Paint, UI.Accent and UI.Good, Bad and Mid. Older pages still hold numbers of their own, counted per file in
-# tools/style_baseline.json; a file may hold fewer, never more. Lower the baseline with --style-baseline as pages
-# move over.
 STYLE_MODULE = {ADDON + "UI/Window.lua", ADDON + "UI/Widgets.lua"}
 STYLE_BASELINE = "tools/style_baseline.json"
 COLOUR_CALL = re.compile(r"\b(SetTextColor|SetColorTexture|SetVertexColor|SetShadowColor|SetBackdropColor|"
@@ -455,7 +406,6 @@ FONT_FILE = re.compile(r"(Fonts\\|\.ttf$|\.otf$)", re.IGNORECASE)
 
 
 def style_counts(repo):
-    """Counts, per page file, the lines that set a colour, font or border of their own."""
     counts = {}
     for p in addon_lua(repo):
         if p in STYLE_MODULE:
@@ -493,9 +443,6 @@ def check_style(repo):
                 out.append(f"{p}: {n} lines set a {kind} of their own, {allowed_n} allowed; use {hint[kind]}")
     return out
 
-
-# Each session's handoff opens with a summary of the whole session, so a later session can tell from a few lines
-# whether the rest of it, or the session's transcript, is worth reading.
 HANDOFFS = "internal/sessions"
 
 
@@ -525,9 +472,6 @@ def check_handoffs(repo):
         out += handoff_problems(f"{HANDOFFS}/{name}", text)
     return out
 
-
-# The game's menu compositor refuses SetFont from an addon and errors each time a menu opens, so nothing GHOST hands
-# a Blizzard menu (an AddInitializer callback) may restyle its fonts. 0.9.0 shipped that error. Rule 52.
 MENU_HOOK = re.compile(r"AddInitializer|CreateContextMenu|MenuUtil\.")
 MENU_FONT = re.compile(r"ApplyFonts|SetFont\b|SetFontObject")
 
@@ -546,9 +490,6 @@ def check_menu_fonts(repo):
                     out.append(problem)
     return out
 
-
-# "Kind" as a column or row label reads poorly; rows say what happened in words, or the label names the thing
-# (Game, Type). Parker, 2026-12-10.
 KIND_LABEL = re.compile(r"""["']Kind["']""")
 
 
@@ -561,9 +502,6 @@ def check_kind_label(repo):
                 out.append(f'{p}:{ln}: a "Kind" label; say what happened in the row, or name the thing')
     return out
 
-
-# The game's scroll template and list code keep their bar shown, so every scroll frame goes through UI.AutoBar and
-# every scroll box list through UI.ListBar, which show the bar only while the content overflows. STYLE.md L13.
 def check_scroll_bars(repo):
     """Every scroll frame and scroll box list hides its bar while the content fits."""
     out = []
@@ -579,9 +517,6 @@ def check_scroll_bars(repo):
             out.append(f"{p}: a scroll box list without UI.ListBar shows its bar when nothing scrolls (STYLE.md L13)")
     return out
 
-
-# Every tooltip is placed like the game's own: pages open GameTooltip through ns.TipOwner (Core.lua), never with an anchor of
-# their own. Rule 78, Parker, 2026-12-12.
 TIP_OWNER = re.compile(r":SetOwner\(")
 
 
@@ -597,10 +532,85 @@ def check_tooltips(repo):
     return out
 
 
+COMMENT_KEEP = re.compile(r"luacheck:|guardrails-allow:|^//go:|^#!")
+HASH_FILES = (".py", ".yml", ".yaml", ".ps1", ".sh", ".pkgmeta", ".gitignore", ".gitattributes")
+
+
+def comment_spans(source, line_mark, block=None, raw="`", long_strings=False):
+    i, n, out = 0, len(source), []
+    while i < n:
+        c = source[i]
+        if source.startswith(line_mark, i):
+            m = re.match(r"\[(=*)\[", source[i + 2:]) if long_strings else None
+            close = "]" + m.group(1) + "]" if m else "\n"
+            end = source.find(close, i)
+            end = n if end < 0 else end + (len(close) if m else 0)
+        elif block and source.startswith(block[0], i):
+            end = source.find(block[1], i)
+            end = n if end < 0 else end + len(block[1])
+        else:
+            m = re.match(r"\[(=*)\[", source[i:]) if long_strings and c == "[" else None
+            if m:
+                end = source.find("]" + m.group(1) + "]", i)
+                i = n if end < 0 else end + len(m.group(1)) + 2
+            elif c in "\"'" or (raw and c == raw):
+                j = i + 1
+                while j < n and source[j] != c:
+                    j += 2 if source[j] == "\\" and c != raw else 1
+                i = j + 1
+            else:
+                i += 1
+            continue
+        out.append((source.count("\n", 0, i) + 1, source[i:end]))
+        i = end
+    return out
+
+
+def comments(path, source):
+    if path.endswith((".lua", ".luacheckrc")):
+        return comment_spans(source, "--", raw=None, long_strings=True)
+    if path.endswith(".go"):
+        return comment_spans(source, "//", block=("/*", "*/"))
+    if path.endswith(HASH_FILES) or path.startswith("tools/hooks/"):
+        return [(n, line.strip()) for n, line in enumerate(source.split("\n"), 1) if line.lstrip().startswith("#")]
+    return []
+
+
+def check_comments(repo):
+    """Code carries no comments; only luacheck, guardrails-allow, go: and #! directives stay. Parker, 2026-12-13."""
+    out = []
+    for p in repo.paths:
+        if p.startswith(ADDON + "Libs/"):
+            continue
+        for ln, text in comments(p, repo.text(p) or ""):
+            if not COMMENT_KEEP.search(text):
+                out.append(f"{p}:{ln}: a comment; code carries none, so say it in the commit or the PR instead")
+    return out
+
+
+IDENTITY = re.compile(r"^[^<>@]{2,} <[^<>@\s]+@[^<>@\s]+\.[a-z]{2,}>$", re.IGNORECASE)
+
+
+def identity_problems(log):
+    out = []
+    for line in log.splitlines():
+        sha, author, committer = line.split("\t")
+        for role, who in (("author", author), ("committer", committer)):
+            if not IDENTITY.match(who):
+                out.append(f"commit {sha[:7]}: {role} '{who}' is a placeholder; commit as Claude <noreply@anthropic.com>")
+    return out
+
+
+def check_identities(base, head):
+    log = subprocess.run(["git", "log", "--format=%H%x09%an <%ae>%x09%cn <%ce>", f"{base}..{head}"],
+                         capture_output=True, check=True, text=True, encoding="utf-8", errors="replace").stdout
+    return identity_problems(log)
+
+
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version,
           check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars,
-          check_tooltips]
+          check_tooltips, check_comments]
 
 
 def run(repo):
@@ -615,6 +625,12 @@ def main(argv):
         import json
         print(json.dumps(style_counts(Repo()), indent=2, sort_keys=True))
         return 0
+    if "--identities" in argv:
+        at = argv.index("--identities")
+        problems = check_identities(argv[at + 1], argv[at + 2])
+        for p in problems:
+            print(f"[identities] {p}")
+        return 1 if problems else 0
     if "--list" in argv:
         for check in CHECKS:
             print(f"{check.__name__[6:]:16} {check.__doc__.split(chr(10))[0]}")

@@ -1,8 +1,3 @@
-"""Tests for tools/guardrails.py: each check fails on the mistake it is there for and passes the code GHOST writes.
-
-    python -m unittest discover -s tools -p "test_*.py"
-"""
-
 import unittest
 
 import guardrails as g
@@ -361,6 +356,43 @@ class ActionsPinned(unittest.TestCase):
         self.assertEqual([], self.wf("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"))
         self.assertTrue(self.wf("actions/checkout@v4"))
         self.assertEqual([], self.wf("./.github/actions/local"))
+
+
+class Comments(unittest.TestCase):
+    def check(self, path, code):
+        return g.check_comments(repo({path: code}))
+
+    def test_lua_comments_fail(self):
+        self.assertTrue(self.check("addon/GHOST/Core.lua", "-- why\nlocal x = 1\n"))
+        self.assertTrue(self.check("addon/GHOST/Core.lua", "local x = 1 -- why\n"))
+        self.assertTrue(self.check("tests/spec/a_spec.lua", "--[[ why ]]\nlocal x = 1\n"))
+
+    def test_lua_directives_and_strings_pass(self):
+        self.assertEqual([], self.check("addon/GHOST/Core.lua", 'local s = "a -- b"\nlocal t = [[--x]]\n'))
+        self.assertEqual([], self.check("addon/GHOST/Core.lua", "if x then end -- luacheck: ignore 542\n"))
+        self.assertEqual([], self.check("addon/GHOST/Core.lua", 'f("you") -- guardrails-allow: wording by Parker: x\n'))
+
+    def test_libraries_keep_their_comments(self):
+        self.assertEqual([], self.check("addon/GHOST/Libs/LibStub/LibStub.lua", "-- LibStub licence\n"))
+
+    def test_other_languages(self):
+        self.assertTrue(self.check("companion/app/app.go", "package app\n\n// Run starts\nfunc Run() {}\n"))
+        self.assertTrue(self.check("companion/app/app.go", "package app\n/* x */\n"))
+        self.assertEqual([], self.check("companion/app/app.go", '//go:build windows\n\npackage app\nvar u = "http://x"\n'))
+        self.assertTrue(self.check("tools/guardrails.py", "# why\nx = 1\n"))
+        self.assertTrue(self.check(".github/workflows/ci.yml", "# why\non: push\n"))
+        self.assertEqual([], self.check("tools/hooks/pre-commit", "#!/bin/sh\nexit 0\n"))
+
+
+
+class Identities(unittest.TestCase):
+    def test_placeholder_identities_fail(self):
+        self.assertTrue(g.identity_problems("abc1234\tc <c@x>\tc <c@x>"))
+        self.assertTrue(g.identity_problems("abc1234\tClaude <noreply@anthropic.com>\tc <c@x>"))
+
+    def test_real_identities_pass(self):
+        line = "abc1234\tClaude <noreply@anthropic.com>\tvStimmel <49006626+vStimmel@users.noreply.github.com>"
+        self.assertEqual([], g.identity_problems(line))
 
 
 if __name__ == "__main__":

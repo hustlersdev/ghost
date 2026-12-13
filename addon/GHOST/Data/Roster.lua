@@ -1,26 +1,7 @@
--- Roster joins two sources into one list of members. The game's guild roster says who is in the guild, their
--- rank, level, notes and whether they are online. Each member's own copy of GHOST adds a report with item
--- level, professions, gear and alts. Reports are kept per guild in the saved data, so a member who is offline
--- still shows what they last reported.
---
--- Members pass reports to each other so that a player who logs in late still sees everyone, including what members
--- who are offline last reported. On login the copy sends HELLO with a digest of what it holds. Peers that hold
--- something newer each answer with a small OFFER, the asker picks one of them with PULL, and only that peer sends the
--- reports, a few at a time at BULK priority. Choosing one peer keeps ten guildmates from all answering the same login
--- with the same data.
---
--- Addon whispers between Forever's "First Surname" names did not arrive in the first two-player test, so OFFER, PULL
--- and SYNC go on the guild channel, addressed with to. Copies that heard a SYNC meant for someone else keep any report
--- in it that is newer than theirs. A HELLO without g comes from an older copy, which is still answered by whisper.
---
--- The functions whose names start with an underscore touch no game API, so the test harness can call them.
-
 local ADDON, ns = ...
 
 local Roster = ns:NewModule("Roster")
 
--- A digest larger than this is cut off when it arrives, since no guild is that big and a hostile message could
--- otherwise make the copy compare a huge table.
 Roster.MAX_DIGEST = 1200
 Roster.BATCH = 3
 Roster.OFFER_DELAY_MIN = 1
@@ -28,12 +9,10 @@ Roster.OFFER_DELAY_MAX = 6
 Roster.OFFER_WINDOW = 3
 Roster.OFFER_COOLDOWN = 120
 Roster.HELLO_DELAY_MIN = 5
--- A member who left is kept this long, for the pages that show who left.
 Roster.LEFT_KEEP = 90 * 86400
 Roster.HELLO_DELAY_MAX = 15
 Roster.REFRESH = 60
 Roster.MAX_SESSIONS = 2
--- A report stamped further ahead than this is refused, so that a wrong clock cannot pin an old report in place.
 Roster.MAX_FUTURE = 300
 
 local function isSecret(value)
@@ -43,10 +22,6 @@ end
 local function now()
     return GetServerTime and GetServerTime() or time()
 end
-
-------------------------------------------------------------------------------------------------------------
--- Pure functions
-------------------------------------------------------------------------------------------------------------
 
 local function str(value, maxLen)
     if type(value) ~= "string" or value == "" or #value > maxLen then return nil end
@@ -58,7 +33,6 @@ local function num(value, lo, hi)
     return value
 end
 
--- A key is "Name-Realm" on clients that have realms, and on Forever the full name with no dash at all.
 local function isKey(value)
     if str(value, 64) == nil then return false end
     if ns:Realm() then return value:find("^[^%-]+%-.+$") ~= nil end
@@ -66,13 +40,10 @@ local function isKey(value)
 end
 Roster._isKey = isKey
 
--- Keys follow Core's NameKey: "Name-Realm" where the client has realms, and the full name alone on Forever.
 function Roster._normalizeKey(name, realm)
     return ns:NameKey(name, realm or false)
 end
 
--- Sanitize copies only the fields GHOST knows, with types and sizes checked, because a report comes from
--- another player's client and is stored in the saved data. It returns nil when the report is unusable.
 function Roster._sanitize(report)
     if type(report) ~= "table" or not isKey(report.key) then return nil end
     local updated = num(report.updated, 0, 4e9)
@@ -138,10 +109,6 @@ function Roster._sanitize(report)
     return clean
 end
 
--- Merge decides whether an incoming report replaces the stored one and returns what to store, or nil to keep
--- the old one. A report that comes straight from its own member beats anything relayed, even a relayed copy
--- with a later stamp, because only the member can speak for themselves. A relayed report is taken only when it
--- is strictly newer, and it stays marked relayed.
 function Roster._merge(existing, incoming, direct, nowTime)
     if type(incoming) ~= "table" or type(incoming.updated) ~= "number" then return nil end
     if nowTime and incoming.updated > nowTime + Roster.MAX_FUTURE then return nil end
@@ -155,7 +122,6 @@ function Roster._merge(existing, incoming, direct, nowTime)
     return incoming
 end
 
--- The digest maps each key to the stamp of the report held for it.
 function Roster._digest(reports)
     local digest = {}
     for key, report in pairs(reports) do
@@ -164,7 +130,6 @@ function Roster._digest(reports)
     return digest
 end
 
--- A digest from another player is checked like any other incoming data and cut to MAX_DIGEST entries.
 function Roster._cleanDigest(digest)
     local clean, count = {}, 0
     if type(digest) ~= "table" then return clean end
@@ -178,8 +143,6 @@ function Roster._cleanDigest(digest)
     return clean
 end
 
--- NewerThan lists the keys whose report here is newer than the one in the digest, newest first, and also
--- returns the newest stamp among them.
 function Roster._newerThan(reports, digest)
     local keys, newest = {}, 0
     for key, report in pairs(reports) do
@@ -193,17 +156,11 @@ function Roster._newerThan(reports, digest)
     return keys, newest
 end
 
--- Retail's GetGuildRosterLastOnline gives years, months, days and hours. A month is counted as 30 days and a
--- year as 365, which is close enough for "3 days ago".
 function Roster._lastOnlineSeconds(years, months, days, hours)
     if not (years or months or days or hours) then return nil end
     return ((years or 0) * 365 + (months or 0) * 30 + (days or 0)) * 86400 + (hours or 0) * 3600
 end
 
--- The game's guild event log keeps the guild's recent joins, leaves and removals with how long ago each was, in
--- years, months, days and hours, whether or not anyone with GHOST was online at the time. ReadEventLog turns its
--- entries, each { type, player1, player2, rank, years, months, days, hours }, into { kind, key, by, at } with kind
--- joined, left or removed. An invite is left out, since the join that follows it is what counts.
 function Roster._readEventLog(entries, realm, nowTime)
     local out = {}
     for _, e in ipairs(entries) do
@@ -225,13 +182,9 @@ function Roster._readEventLog(entries, realm, nowTime)
     return out
 end
 
--- The log only gives times to the hour, and reading it again an hour later shifts every entry by up to an hour,
--- so an entry with the same kind and member as a kept one within this many seconds is the same event.
 Roster.EVENT_SLACK = 2 * 3600
 Roster.MAX_EVENTS = 300
 
--- MergeEvents adds the entries of a fresh read that are not already kept, keeps the list newest first, and cuts
--- it to MAX_EVENTS. The kept list outlives the game's log, which holds only its latest entries.
 function Roster._mergeEvents(kept, fresh)
     local changed = false
     for _, e in ipairs(fresh) do
@@ -252,9 +205,6 @@ function Roster._mergeEvents(kept, fresh)
     return changed
 end
 
--- RowFromRoster turns the values of retail's GetGuildRosterInfo into a row. Their order is name, rank name,
--- rank index, level, class display name, zone, public note, officer note, online, status, class file, and more
--- that GHOST does not read.
 function Roster._rowFromRoster(realm, name, rank, rankIndex, level, _, zone, note, officerNote, online, _,
                                classFile)
     if isSecret(name) then return nil end
@@ -274,13 +224,8 @@ function Roster._rowFromRoster(realm, name, rank, rankIndex, level, _, zone, not
     }
 end
 
--- ApplyScan folds a scan of the game's roster into the saved member list and returns true when anything
--- changed. Officer notes, online state and zone are left out of the saved list on purpose, because they are
--- live facts and officer notes must not sit in a member's saved file. A member missing from a complete scan is
--- marked left rather than deleted, and one who comes back is marked present again.
 function Roster._applyScan(members, rows, complete, nowTime)
     local seen, changed = {}, false
-    -- The first scan of a guild finds everyone at once, so only members who turn up after it count as joining.
     local known = next(members) ~= nil
     for _, row in ipairs(rows) do
         seen[row.key] = true
@@ -317,8 +262,6 @@ function Roster._applyScan(members, rows, complete, nowTime)
     return changed
 end
 
--- Expire forgets members who left the guild more than keep seconds ago, with their reports, so the saved file
--- stops growing with every departure.
 function Roster._expire(members, reports, nowTime, keep)
     local dropped = false
     for key, m in pairs(members) do
@@ -331,8 +274,6 @@ function Roster._expire(members, reports, nowTime, keep)
     return dropped
 end
 
--- BuildRecord makes the record the UI reads, in the shape the data contract describes. member is the saved
--- entry, live is this session's row from the game (or nil), and report is the member's last report (or nil).
 function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
     member = member or {}
     local record = {
@@ -372,13 +313,9 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
     return record
 end
 
-------------------------------------------------------------------------------------------------------------
--- State
-------------------------------------------------------------------------------------------------------------
-
-local live = {}          -- key -> this session's row from the game, including officer notes
-local liveGuild          -- the guild key that live belongs to
-local cache              -- the records last built, cleared on every change
+local live = {}
+local liveGuild
+local cache
 local firePending = false
 
 local function store()
@@ -399,8 +336,6 @@ local function checkGuild()
     end
 end
 
--- Changes are gathered for a fifth of a second before ROSTER_UPDATED fires, because a roster scan and a sync
--- each produce many small changes at once.
 function Roster:Changed()
     cache = nil
     Roster.version = (Roster.version or 0) + 1
@@ -412,10 +347,6 @@ function Roster:Changed()
     end)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Public API for the UI
-------------------------------------------------------------------------------------------------------------
-
 function Roster:IsOfficer()
     local fn = (C_GuildInfo and C_GuildInfo.CanViewOfficerNote) or CanViewOfficerNote
     if not fn then return false end
@@ -424,8 +355,6 @@ function Roster:IsOfficer()
     return can and true or false
 end
 
--- GetMembers returns a fresh array of records for everyone in the guild. Members who left are included only
--- when includeLeft is true, and carry left = true.
 function Roster:GetMembers(includeLeft)
     checkGuild()
     local guild = store()
@@ -445,9 +374,6 @@ function Roster:GetMembers(includeLeft)
     return list
 end
 
--- Events gives the joins, leaves and removals read from the game's guild event log since a time, newest first,
--- each { kind, key, by, at }. It returns nil while the log has never been read for this guild, so a caller can
--- fall back to the joins and leaves the roster scans noticed.
 function Roster:Events(since)
     local guild = store()
     if not guild or not guild.eventLogAt then return nil end
@@ -458,8 +384,6 @@ function Roster:Events(since)
     return list
 end
 
--- NameClass gives a member's name and class straight from the saved lists, for the many places that only colour
--- or name a member: sort comparisons and rows call it thousands of times, and a full record each time is waste.
 function Roster:NameClass(key)
     local guild = key and store()
     if not guild then return nil end
@@ -477,19 +401,12 @@ function Roster:Get(key)
     return Roster._buildRecord(key, member, live[key], report, self:IsOfficer(), now())
 end
 
--- RequestReport asks one online member for their report straight away, for a panel that has none to show.
 function Roster:RequestReport(key)
     if key and live[key] and live[key].online then
         ns.Comm:Send("REPORT_REQ", {}, "WHISPER", key, "NORMAL")
     end
 end
 
-------------------------------------------------------------------------------------------------------------
--- Reports
-------------------------------------------------------------------------------------------------------------
-
--- Accept stores one report and says whether it changed anything. direct is true only when the report came
--- from the member it describes.
 function Roster:Accept(report, direct)
     local guild = store()
     if not guild then return false end
@@ -503,31 +420,24 @@ function Roster:Accept(report, direct)
     return true
 end
 
--- The player's own report comes from Self and counts as direct.
 function Roster:AcceptOwn(report)
     self:Accept(report, true)
 end
 
 local heard = {}
 local function onReport(payload, sender)
-    -- A REPORT is only ever sent by the member it describes, so one about somebody else is dropped.
     if payload.key ~= sender then return end
     Roster:Accept(payload, true)
-    -- The first report from a member this session usually means they just logged in and have never heard ours.
     if not heard[sender] then
         heard[sender] = true
         ns:Fire("MEMBER_ARRIVED", sender)
     end
 end
 
-------------------------------------------------------------------------------------------------------------
--- Sync between members
-------------------------------------------------------------------------------------------------------------
-
 local helloSent = false
-local offers, offerTimer, syncSource      -- the asker's side
-local offerRoutes = {}                    -- peer -> true when its offer came on the guild channel
-local promised, lastOffered = {}, {}     -- the answering side
+local offers, offerTimer, syncSource
+local offerRoutes = {}
+local promised, lastOffered = {}, {}
 local sessions, sessionQueue = 0, {}
 
 function Roster:SendHello()
@@ -538,14 +448,11 @@ function Roster:SendHello()
     ns.Comm:Send("HELLO", { dg = Roster._digest(guild.reports), g = 1 }, "GUILD", nil, "NORMAL")
 end
 
--- ForMe says whether an OFFER, PULL or SYNC is meant for this copy: a whisper always is, and one on the guild channel
--- names its asker in to.
 local function forMe(payload, channel)
     if channel == "WHISPER" then return true end
     return payload.to ~= nil and payload.to == ns.Comm:PlayerKey()
 end
 
--- Reply sends an OFFER, PULL or SYNC to one peer by the route it understands.
 local function reply(msgType, payload, peer, guildRoute, prio, onSent)
     if guildRoute then
         payload.to = peer
@@ -554,9 +461,6 @@ local function reply(msgType, payload, peer, guildRoute, prio, onSent)
     return ns.Comm:Send(msgType, payload, "WHISPER", peer, prio, onSent)
 end
 
--- An answering peer waits a random moment before offering, so offers from a busy guild spread out, and offers
--- to the same asker at most once every OFFER_COOLDOWN seconds. On the guild channel every peer hears the other
--- offers, so one that hears an offer at least as large as its own before its turn stays quiet.
 local heardOffer = {}
 local function onHello(payload, sender)
     local guild = store()
@@ -577,8 +481,6 @@ local function onHello(payload, sender)
     end)
 end
 
--- The asker gathers offers for OFFER_WINDOW seconds after the first one and pulls from the peer that offers
--- the most reports.
 local function choose()
     offerTimer = nil
     local best, bestN = nil, 0
@@ -596,7 +498,6 @@ local function onOffer(payload, sender, channel)
     local n = tonumber(payload.n)
     if not n or n <= 0 then return end
     if not forMe(payload, channel) then
-        -- Somebody else's offer to an asker this copy also means to answer.
         if type(payload.to) == "string" then heardOffer[payload.to] = math.max(heardOffer[payload.to] or 0, n) end
         return
     end
@@ -609,8 +510,6 @@ local function onOffer(payload, sender, channel)
     end
 end
 
--- A session sends the promised reports a few at a time. Each batch waits until the previous one has left the
--- client, which keeps the shared prefix free for calendar changes in between.
 local function runSession(asker, digest, guildRoute)
     local guild = store()
     if not guild then return end
@@ -646,8 +545,6 @@ local function runSession(asker, digest, guildRoute)
             end)
         if not sent then finish() end
     end
-    -- A message held through a long fight, or one the game refused, might never call back, so a session gives
-    -- up after five minutes and frees its place.
     C_Timer.After(300, finish)
     step()
 end
@@ -664,23 +561,16 @@ local function onPull(payload, sender, channel)
     end
 end
 
--- A sync meant for another copy is still read: any report in it newer than the one held here is kept as relayed,
--- so one catch-up on the guild channel brings everyone who was behind up to date.
 local function onSync(payload, sender, channel)
     if type(payload.r) ~= "table" then return end
     local mine = forMe(payload, channel)
     if mine and sender ~= syncSource then return end
     for i = 1, math.min(#payload.r, 10) do
         local report = payload.r[i]
-        -- A report from the member it describes counts as direct even when it arrives in a sync.
         Roster:Accept(report, type(report) == "table" and report.key == sender)
     end
     if mine and payload.last then syncSource = nil end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Reading the game's roster
-------------------------------------------------------------------------------------------------------------
 
 function Roster:RequestRoster()
     if not IsInGuild() then return end
@@ -713,8 +603,6 @@ function Roster:Scan()
     end
     local changed = Roster._applyScan(guild.members, rows, #rows == total, now())
     if #rows == total and Roster._expire(guild.members, guild.reports, now(), Roster.LEFT_KEEP) then changed = true end
-    -- Online state, zones and officer notes change without changing the saved list, so they are compared
-    -- here before deciding whether the UI needs to hear about it.
     for key, row in pairs(newLive) do
         local old = live[key]
         if not old or old.online ~= row.online or old.zone ~= row.zone or old.officerNote ~= row.officerNote then
@@ -749,10 +637,6 @@ function Roster:ReadEventLog()
     if changed then self:Changed() end
 end
 
-------------------------------------------------------------------------------------------------------------
--- Start-up
-------------------------------------------------------------------------------------------------------------
-
 function Roster:OnInit()
     ns.Comm:Register("REPORT", onReport)
     ns.Comm:Register("HELLO", onHello)
@@ -762,7 +646,6 @@ function Roster:OnInit()
 end
 
 function Roster:OnLogin()
-    -- GUILD_ROSTER_UPDATE can come in bursts, so a scan waits half a second and runs once for the burst.
     local scanPending = false
     ns:On("GUILD_ROSTER_UPDATE", function()
         if scanPending then return end
@@ -777,7 +660,6 @@ function Roster:OnLogin()
         Roster:RequestRoster()
         Roster:Changed()
     end)
-    -- The guild event log is asked for at login and every few minutes after, far less often than the roster.
     ns:On("GUILD_EVENT_LOG_UPDATE", function() Roster:ReadEventLog() end)
     self:RequestRoster()
     self:RequestEventLog()

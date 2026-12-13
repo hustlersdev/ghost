@@ -1,19 +1,11 @@
--- Core sets up the GHOST namespace that every other file shares: saved data, game events, internal messages,
--- modules and the slash command. Files after this one in the TOC reach it through the second value the game
--- passes to each file, and the global GHOST exists only so that /run and the tests can find it.
-
 local ADDON, ns = ...
 _G.GHOST = ns
 
 ns.name = ADDON
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON, "Version") or "dev"
 
--- The protocol number changes only when a sync message stops being readable by older copies, which is also
--- when the major version goes up. A copy that hears a higher number shows "Update needed".
 ns.protocol = 1
 
--- Forever moved the item functions into C_Item, and GetItemInfo is gone from the globals there. GHOST reads them
--- through these, which take the global where a client still has it.
 local C_Item = _G.C_Item or {}
 ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
 ns.GetItemIcon = _G.GetItemIcon or C_Item.GetItemIconByID
@@ -22,11 +14,6 @@ ns.GetItemQualityColor = _G.GetItemQualityColor or C_Item.GetItemQualityColor
 ns.GetItemCount = _G.GetItemCount or C_Item.GetItemCount
 ns.GetItemInfoInstant = C_Item.GetItemInfoInstant
 
--- TipOwner opens GameTooltip the way the game's own bags do: from the hovered thing's top corner, growing left on
--- the right half of the screen and right on the left half, so it grows toward the room. A wide row has its corner
--- far from the mouse, so there the tooltip's corner sits above the mouse instead. It keeps the game's own
--- ANCHOR_LEFT and ANCHOR_RIGHT, which the game reads to put the Equipped tooltips on the far side of this one.
--- Every GHOST tooltip opens through here (rule 78, guardrails tooltips). Parker, 2026-12-12.
 local TIP_WIDE, TIP_GAP_LEFT, TIP_GAP_RIGHT = 100, 4, 16
 function ns.TipOwner(owner)
     local left, right, screen = owner:GetLeft(), owner:GetRight(), UIParent:GetRight()
@@ -34,7 +21,6 @@ function ns.TipOwner(owner)
         GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
         return
     end
-    -- All in the tooltip's own units, since the window and the tooltip can be scaled apart.
     local tip = GameTooltip:GetEffectiveScale()
     local scale = owner:GetEffectiveScale() / tip
     left, right = left * scale, right * scale
@@ -48,8 +34,6 @@ function ns.TipOwner(owner)
     end
 end
 
--- The same for chat, party and guild calls a newer client keeps only under C_ChatInfo, C_PartyInfo, C_GuildInfo
--- or ChatFrameUtil. Each is nil only when the client has neither, and every caller checks for that.
 local C_ChatInfo, C_PartyInfo, C_GuildInfo = _G.C_ChatInfo or {}, _G.C_PartyInfo or {}, _G.C_GuildInfo or {}
 local ChatFrameUtil = _G.ChatFrameUtil or {}
 ns.SendChatMessage = _G.SendChatMessage or C_ChatInfo.SendChatMessage
@@ -70,24 +54,15 @@ function ns:Print(...)
     DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, ", "))
 end
 
--- Internal messages such as ROSTER_UPDATED go through CallbackHandler, so a page can listen with
--- ns.RegisterCallback(self, "ROSTER_UPDATED", handler) and stop with ns.UnregisterCallback(self, name).
 ns.callbacks = LibStub("CallbackHandler-1.0"):New(ns)
 
 function ns:Fire(message, ...)
     self.callbacks:Fire(message, ...)
 end
 
-------------------------------------------------------------------------------------------------------------
--- Game events
-------------------------------------------------------------------------------------------------------------
-
 local eventFrame = CreateFrame("Frame")
 local handlers = {}
 
--- Several files may want the same game event, so each event keeps a list of handlers and the frame is
--- registered once per event. An event this client does not have, such as CRAFT_SHOW on Forever, is skipped and On
--- returns false, so one missing event never stops the rest of a file from loading.
 local unknownEvents = {}
 function ns:On(event, handler)
     if unknownEvents[event] then return false end
@@ -123,12 +98,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
-------------------------------------------------------------------------------------------------------------
--- Modules
-------------------------------------------------------------------------------------------------------------
-
--- A module is a plain table. Core calls its OnInit once the saved data is loaded and its OnLogin when the
--- character is in the world, in the order the files were loaded.
 ns.modules = {}
 local order = {}
 
@@ -150,20 +119,12 @@ local function callAll(method)
     end
 end
 
-------------------------------------------------------------------------------------------------------------
--- Saved data
-------------------------------------------------------------------------------------------------------------
-
--- GHOSTDB is shared by every character on the account and holds guild data keyed by guild, plus the player's
--- own characters. GHOSTCharDB holds settings that belong to one character, such as where the window sits.
 local DB_VERSION = 2
 
 local function initSaved()
     GHOSTDB = GHOSTDB or {}
     GHOSTCharDB = GHOSTCharDB or {}
     local db = GHOSTDB
-    -- Version 1 keyed the player's characters with the surname in the realm's place, so that list starts over
-    -- and fills again as each character logs in.
     if (db.version or DB_VERSION) < 2 then
         db.characters, db.main = nil, nil
     end
@@ -174,10 +135,6 @@ local function initSaved()
     ns.char = GHOSTCharDB
 end
 
--- Forever runs mega-servers without realm names: the owner's client on 2026-12-08 returned nothing from both
--- GetRealmName and GetNormalizedRealmName, UnitFullName gave the first name and the surname as two values, and
--- the guild roster named members as "First Surname" with no realm. Realm returns nil on such a client, and
--- every name GHOST keeps is then the full name alone.
 function ns:Realm()
     local realm = GetNormalizedRealmName and GetNormalizedRealmName()
     if (type(realm) ~= "string" or realm == "") and GetRealmName then
@@ -187,9 +144,6 @@ function ns:Realm()
     return nil
 end
 
--- NameKey turns a character name from anywhere in the game into the one key GHOST stores it under. With a realm
--- the key is "Name-Realm" as on other clients; without one any "-suffix" the game adds is dropped, so a name
--- from the roster, an addon message and the player's own client all come out the same.
 function ns:NameKey(name, realm)
     if type(name) ~= "string" or name == "" then return nil end
     if realm == nil then realm = self:Realm() end
@@ -198,8 +152,6 @@ function ns:NameKey(name, realm)
     return name .. "-" .. realm
 end
 
--- The player's own key is built from UnitFullName, whose second value is the realm on clients that have one
--- and the surname on Forever.
 function ns:PlayerKey()
     local first, second = UnitFullName("player")
     if type(first) ~= "string" or first == "" or (issecretvalue and issecretvalue(first)) then return nil end
@@ -211,8 +163,6 @@ function ns:PlayerKey()
     return self:NameKey(first, false)
 end
 
--- A guild is keyed by its name, plus the realm on clients that have one, because two guilds on different
--- realms may share a name. It returns nil outside a guild and until the game has sent the guild's name.
 function ns:GuildKey()
     if not IsInGuild() then return nil end
     local guild = GetGuildInfo("player")
@@ -221,9 +171,6 @@ function ns:GuildKey()
     return realm and (guild .. "-" .. realm) or guild
 end
 
--- The guild's table is made the first time it is asked for, so modules never test for it first. Version
--- 0.1.0-alpha.1 saved some data under the guild's name with an empty realm, and that table is folded into the
--- right one the first time it is found.
 function ns:GuildData()
     local key = self:GuildKey()
     if not key then return nil end
@@ -243,17 +190,11 @@ function ns:GuildData()
         end
         guilds[(GetGuildInfo("player")) .. "-"] = nil
     end
-    -- Names saved before 0.1.0-alpha.2 carried the surname as if it were a realm, and they cannot be told apart
-    -- reliably, so that data is dropped once; the roster scan and members' next reports rebuild it in seconds.
     if not guild.namesV2 then
         guild.members, guild.reports, guild.namesV2 = nil, nil, true
     end
     return guild
 end
-
-------------------------------------------------------------------------------------------------------------
--- Start-up and the slash command
-------------------------------------------------------------------------------------------------------------
 
 ns:On("ADDON_LOADED", function(_, name)
     if name ~= ADDON then return end
@@ -261,7 +202,6 @@ ns:On("ADDON_LOADED", function(_, name)
     callAll("OnInit")
 end)
 
--- MissingApi lists the game globals GHOST reads that this client does not have, from ApiNames.lua.
 function ns:MissingApi()
     local out = {}
     for _, name in ipairs(ns.API_NAMES or {}) do
@@ -271,13 +211,10 @@ function ns:MissingApi()
 end
 
 ns:On("PLAYER_LOGIN", function()
-    -- Kept in the saved file, so the list can be read after a /reload without anyone copying it from chat.
     if ns.db then ns.db.apiCheck = { at = GetServerTime and GetServerTime() or 0, missing = ns:MissingApi() } end
     callAll("OnLogin")
 end)
 
--- PrintStatus says what this copy holds and has heard, so a sync problem can be read without the sync log: the
--- footer's "Synced" only means nothing waits to be sent.
 function ns:StatusLines()
     local lines = { "Version " .. ns.version .. ", protocol " .. ns.protocol }
     local led = ns.Ledger and ns.Ledger:Status()
@@ -322,7 +259,6 @@ SlashCmdList.GHOST = function(text)
     local raw = strtrim(text or "")
     local cmd = raw:lower()
     if cmd:find("^roll") then
-        -- "/ghost roll" with an item link starts a roll for it, and "/ghost roll" alone reopens the open one.
         local link = raw:match("|c%x+|Hitem:.-|h.-|h|r")
         if cmd:find("^roll%s+test") and ns.Roll then
             ns.Roll:StartTest(link)
@@ -338,7 +274,6 @@ SlashCmdList.GHOST = function(text)
     elseif cmd == "status" then
         ns:PrintStatus()
     elseif cmd == "debug" then
-        -- The sync log lasts until the next reload, so it never stays on by accident.
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
     elseif cmd == "api" then

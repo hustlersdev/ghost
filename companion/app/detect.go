@@ -6,9 +6,6 @@ import (
 	"path/filepath"
 )
 
-// Detect returns every WoW: Forever folder with GHOST installed where Battle.net installs the game, on every
-// drive. Setup offers them and lets the player browse for any other place. The game folder is the one holding
-// WTF and Interface.
 func Detect() []string {
 	var bases []string
 	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
@@ -41,21 +38,17 @@ func detectIn(bases []string) []string {
 	return out
 }
 
-// Installed reports whether GHOST is installed in a game folder.
 func Installed(wow string) bool {
 	info, err := os.Stat(filepath.Join(wow, "Interface", "AddOns", "GHOST"))
 	return err == nil && info.IsDir()
 }
 
-// Errors from Resolve, worded for the setup window.
 var (
 	ErrNotGame  = errors.New("this is not a game folder: it has no WTF and Interface\\AddOns folders")
 	ErrNoGhost  = errors.New("GHOST is not installed in this game's Interface\\AddOns folder")
 	ErrNotFound = errors.New("folder not found")
 )
 
-// Resolve turns a folder the player picked into the game folder. Picking the World of Warcraft folder itself,
-// or a custom install that holds _forever_, also works. The result must have WTF and Interface\AddOns\GHOST.
 func Resolve(picked string) (string, error) {
 	picked = filepath.Clean(picked)
 	if _, err := os.Stat(picked); err != nil {

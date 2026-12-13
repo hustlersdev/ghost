@@ -1,25 +1,16 @@
--- Raids lists Forever's raids, which follow their own path rather than Classic's. All three went live on
--- 9 December 2026 and reset weekly. Each has its players, the short name the calendar's cells use, and its bosses
--- by the names the game reports when a fight ends, so a night can say how many it killed.
---
--- Loot tables live in RaidLoot.lua. Boss order past the first is not known; the lists keep the order the game's
--- raid achievements use. A boss given two names was spelt another way in early guides; the first name is the
--- game's, and both count.
-
 local ADDON, ns = ...
 
 ns.RAIDS = {
     { name = "Barrow Deeps", size = 10, short = "Barrow", bosses = {
         "Amethrax", "Chillhowl", "Elder Tangleclaw", "Khalith the Dreadspinner", "Well of Sorrow",
-        -- Behind the warded door, opened with the Brooch of the Wardens.
         "Ravus and Darlissa", "Del'lynar Songwood", "Sonya Darkhallow",
     } },
     { name = "Hyjal Summit", size = 20, short = "Hyjal", bosses = {
         "Bandalar", "Ancient of Decay", "Time-Lost Battalion", "Sylvestris Dusksong", "Old Gloomlurker",
         "Gharalis the Abyssal", "Kathris the Haunted", "Anara Chillwind",
-        { "Elder Minderel", "Elder Minderei" }, -- early guides spelt it "Minderei"
+        { "Elder Minderel", "Elder Minderei" },
         "Tracker Stillwind", "Council of Thorns",
-        { "Nythus the Dreambound", "Nythus the Dreadbound" }, -- early guides spelt it "Dreadbound"
+        { "Nythus the Dreambound", "Nythus the Dreadbound" },
         "The Wild King",
     } },
     { name = "Onyxia's Lair", size = 40, short = "Ony", bosses = { "Onyxia" } },
@@ -29,7 +20,6 @@ local function names(boss)
     return type(boss) == "table" and boss or { boss }
 end
 
--- RaidOf names the raid a set of boss names belongs to, by the most of them it lists, or nil.
 function ns.RaidOf(bossNames)
     local best, bestCount = nil, 0
     for _, raid in ipairs(ns.RAIDS) do

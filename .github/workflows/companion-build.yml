@@ -1,8 +1,3 @@
-# Builds the companion for Windows on demand, from the commit chosen when it is started, and keeps the exe, its
-# SHA-256 checksum and a signed build-provenance attestation as a workflow artifact. Anyone can check a download
-# with `gh attestation verify ghost-companion.exe --repo hustlersdev/ghost`. It publishes no release: releases are
-# batched and made by hand (rule 14). Code signing comes later, once the owner picks a signing service.
-
 name: Companion build
 
 on:

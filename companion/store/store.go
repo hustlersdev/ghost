@@ -1,6 +1,3 @@
-// Package store keeps the companion's own files in %LOCALAPPDATA%\GHOST: its settings, with the webhook
-// encrypted for the Windows user, what it has posted, and every ledger entry it has carried, for the bot to take
-// later. Nothing here goes into the game's folders.
 package store
 
 import (
@@ -16,41 +13,35 @@ import (
 	"github.com/hustlersdev/ghost/companion/export"
 )
 
-// Protector encrypts secrets at rest. On Windows it is DPAPI for the current user.
 type Protector interface {
 	Protect([]byte) ([]byte, error)
 	Unprotect([]byte) ([]byte, error)
 }
 
-// Config is what setup asks for.
 type Config struct {
-	WoW     string `json:"wow"`     // the game's folder, holding WTF and Interface
-	CID     string `json:"cid"`     // this companion's id, random, made once
-	Webhook string `json:"webhook"` // encrypted, base64
+	WoW     string `json:"wow"`
+	CID     string `json:"cid"`
+	Webhook string `json:"webhook"`
 }
 
-// Post is one message this companion keeps up to date.
 type Post struct {
 	Msg  string `json:"msg"`
 	Hash string `json:"hash"`
 }
 
-// State is what the companion has done, per guild key.
 type State struct {
-	Posts    map[string]map[string]Post  `json:"posts"`    // guild -> event, night or "schedule" -> post
-	Reminded map[string]bool             `json:"reminded"` // guild/event/label
-	Sum      map[string]map[string]int64 `json:"sum"`      // guild -> author -> highest number carried
+	Posts    map[string]map[string]Post  `json:"posts"`
+	Reminded map[string]bool             `json:"reminded"`
+	Sum      map[string]map[string]int64 `json:"sum"`
 }
 
-// Dir is the companion's folder.
 type Dir struct {
 	Path string
 	Prot Protector
 }
 
-// Default returns %LOCALAPPDATA%\GHOST.
 func Default(p Protector) (*Dir, error) {
-	base, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
+	base, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +49,6 @@ func Default(p Protector) (*Dir, error) {
 	return d, os.MkdirAll(d.Path, 0o700)
 }
 
-// LoadConfig reads the settings, making a companion id the first time.
 func (d *Dir) LoadConfig() (*Config, error) {
 	c := &Config{}
 	if err := readJSON(filepath.Join(d.Path, "config.json"), c); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -77,10 +67,8 @@ func (d *Dir) LoadConfig() (*Config, error) {
 	return c, nil
 }
 
-// SaveConfig writes the settings.
 func (d *Dir) SaveConfig(c *Config) error { return writeJSON(filepath.Join(d.Path, "config.json"), c) }
 
-// SetWebhook encrypts and stores the webhook address.
 func (d *Dir) SetWebhook(c *Config, url string) error {
 	enc, err := d.Prot.Protect([]byte(url))
 	if err != nil {
@@ -90,7 +78,6 @@ func (d *Dir) SetWebhook(c *Config, url string) error {
 	return d.SaveConfig(c)
 }
 
-// Webhook decrypts the stored webhook address, or returns "" when there is none.
 func (d *Dir) Webhook(c *Config) (string, error) {
 	if c.Webhook == "" {
 		return "", nil
@@ -103,7 +90,6 @@ func (d *Dir) Webhook(c *Config) (string, error) {
 	return string(plain), err
 }
 
-// LoadState reads what the companion has done.
 func (d *Dir) LoadState() (*State, error) {
 	s := &State{}
 	if err := readJSON(filepath.Join(d.Path, "state.json"), s); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -121,11 +107,8 @@ func (d *Dir) LoadState() (*State, error) {
 	return s, nil
 }
 
-// SaveState writes it back.
 func (d *Dir) SaveState(s *State) error { return writeJSON(filepath.Join(d.Path, "state.json"), s) }
 
-// Keep appends entries the companion has not carried before to entries-<guild>.jsonl and raises the guild's sum.
-// It returns how many were new.
 func (d *Dir) Keep(s *State, guild string, entries []export.Entry) (int, error) {
 	sum := s.Sum[guild]
 	if sum == nil {
@@ -188,7 +171,6 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(data, v)
 }
 
-// WriteAtomic writes a file through a temporary file in the same folder and a rename, so a reader never sees half.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".ghost-*")
 	if err != nil {

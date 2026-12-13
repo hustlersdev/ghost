@@ -1,7 +1,3 @@
--- The Bank page shows what the guild bank holds, in two views. Contents lists the items with a Request button on
--- each row, and Log lists every deposit and withdrawal worked out from one look at the bank to the next. Beside
--- both, the Requests column holds the members' requests as cards that officers approve, decline and fill.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local GetItemIcon = ns.GetItemIcon
@@ -14,7 +10,6 @@ local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local STATUS = { waiting = "Waiting", approved = "Approved", declined = "Declined", cancelled = "Cancelled",
     filled = "Filled" }
--- A request's status in its colour: yes and no follow Colour-blind safe, waiting is the in-between colour.
 local function statusColour(status)
     if status == "filled" then return UI.Good() end
     if status == "declined" then return UI.Bad() end
@@ -38,8 +33,6 @@ local function itemInfo(id)
     return name or ("Item " .. id), r, g, b, icon or (GetItemIcon and GetItemIcon(id)) or QUESTION
 end
 
-
--- TabOf names the first vault tab holding an item, by the tab's own name when the game gives it.
 local function tabOf(bank, id)
     local found
     for tab, items in pairs(bank.tabs or {}) do
@@ -61,8 +54,6 @@ local function dateText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
--- A request's items, one to a line, so a request for several never runs off its card.
--- On an open request, a count the bank cannot cover says how many it holds.
 local function itemsText(items, stock)
     local parts = {}
     for _, it in ipairs(items) do
@@ -75,7 +66,6 @@ local function itemsText(items, stock)
     return table.concat(parts, "\n")
 end
 
--- The Contents view sorts the way the Roster does, by item, count or bank tab, then by name.
 local contentSort = UI.NewSort({
     item = function(it) return it.name:lower() end,
     count = function(it) return it.n end,
@@ -85,11 +75,6 @@ local contentSort = UI.NewSort({
     return x.id < y.id
 end)
 
-------------------------------------------------------------------------------------------------------------
--- The request form
-------------------------------------------------------------------------------------------------------------
-
--- A request carries one item or several, each with a count, and a note on what it is for.
 local function requestDialog(firstId)
     local WIDTH = 440
     local dlg = UI:Dialog("Bank request", WIDTH, 260)
@@ -156,10 +141,6 @@ local function requestDialog(firstId)
     check()
 end
 
-------------------------------------------------------------------------------------------------------------
--- Rows, shared by both views
-------------------------------------------------------------------------------------------------------------
-
 local function row(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Button", nil, list)
@@ -198,7 +179,6 @@ local function row(i)
     return r
 end
 
--- Layout puts a row's cells where the current view wants them.
 local function layout(r)
     r.icon:ClearAllPoints()
     r.a:ClearAllPoints()
@@ -211,7 +191,6 @@ local function layout(r)
         r.b:SetPoint("LEFT", 330, 0)
         r.b:SetWidth(60)
         r.b:SetJustifyH("RIGHT")
-        -- Contents is item, count and the bank tab it sits in; the third column stays empty.
         r.c:SetPoint("LEFT", 404, 0)
         r.c:SetWidth(1)
         r.d:ClearAllPoints()
@@ -300,10 +279,6 @@ local function fillLog(bank)
     return #shown, #shown == 0 and "No deposits or withdrawals yet" or nil
 end
 
-------------------------------------------------------------------------------------------------------------
--- Request cards
-------------------------------------------------------------------------------------------------------------
-
 local CLOSED_SHOWN = 20
 local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
 
@@ -344,7 +319,6 @@ local function card(i)
     return c
 end
 
--- Place lays a card's lines out down its face, the items line as tall as its items, and sizes the card to them.
 local LINE = 15
 local function place(c, itemCount)
     local y = 23
@@ -383,7 +357,6 @@ end
 
 local function fillRequests()
     local y = 0
-    -- Open requests always show; of the closed ones only the newest, so the column does not grow forever.
     local shown, closed = {}, 0
     for _, r in ipairs(Ledger():BankRequests()) do
         local open = r.status == "waiting" or r.status == "approved"
@@ -419,10 +392,6 @@ local function fillRequests()
     reqScroll.none:SetShown(#shown == 0)
     reqScroll:Fit(y)
 end
-
-------------------------------------------------------------------------------------------------------------
--- Building and refreshing
-------------------------------------------------------------------------------------------------------------
 
 refresh = function()
     if not page or not page:IsVisible() then return end
@@ -461,7 +430,6 @@ refresh = function()
     headCount:SetText(view == "contents" and (count .. (count == 1 and " item" or " items")) or
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
-    -- The game's guild vault is the bank. An older save may still hold a bank character's copy, named as such.
     if bank.at then
         source:SetText((bank.src == "vault" and "Guild vault" or ("Bank, " .. UI.MemberName(bank.by))) ..
             ", updated " .. dateText(bank.at))
@@ -547,7 +515,6 @@ local function build(container)
     page:HookScript("OnShow", refresh)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "BANK_UPDATED", refresh)
-    -- Items the game had not loaded yet arrive a moment later, and the names fill in then.
     ns:On("GET_ITEM_INFO_RECEIVED", UI.Settled(function() refresh() end, 0.5))
     refresh()
 end

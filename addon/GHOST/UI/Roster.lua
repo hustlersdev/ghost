@@ -1,7 +1,3 @@
--- The Roster page lists the guild's members from ns.Roster in a table whose header stays put while the rows
--- scroll. Sorts stack the way the design describes, hovering a row shows a tooltip shaped like the game's
--- player tooltip, and clicking one opens the member in a drawer.
-
 local ADDON, ns = ...
 local GuildUninvite = ns.GuildUninvite
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
@@ -10,14 +6,10 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 22
-local BAR_ROOM = 16 -- kept at the right edge for the scroll bar, which the rows' stripes run under
+local BAR_ROOM = 16
 local DRAWER_WIDTH = 300
 local DASH = "–"
 
--- Level leads, then the name, as in the game's own guild roster, with GHOST's own columns after them. Teams has no
--- width and takes whatever the others leave. The columns before it are placed from the left edge and those after it
--- from the right, so no column moves when a sort changes.
--- TeamText names the raid teams a member is on, worked out once per ledger state.
 local teamCache = setmetatable({}, { __mode = "k" })
 local function teamText(key)
     local st = ns.Ledger:State()
@@ -39,7 +31,6 @@ local function teamText(key)
     return held[key] or ""
 end
 
--- AnyMember says whether a column has anything to show: a column every member would leave blank hides.
 local function anyMember(field)
     return function()
         for _, m in ipairs(ns.Roster and ns.Roster.GetMembers and ns.Roster:GetMembers() or {}) do
@@ -69,10 +60,6 @@ local COLUMNS = {
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
--- A column with shown only appears while it holds something: Pts only for a guild whose loot system is DKP, Gear,
--- Zone and Discord only once some member has a value. A hidden column gives its width to Teams, so the table never
--- keeps an empty gap. Layout returns which columns
--- show, so the page re-anchors only when that changes.
 local function layoutColumns()
     local flex
     local left = 0
@@ -104,7 +91,6 @@ local function layoutColumns()
     return table.concat(sig, ",")
 end
 
--- Edges anchors a region across one column of parent, inset by the given amounts.
 local function edges(region, parent, col, leftInset, rightInset)
     if col.right then
         if col.width then
@@ -119,15 +105,9 @@ local function edges(region, parent, col, leftInset, rightInset)
     end
 end
 
--- A header's text and a cell's text share the same box, so a centred value sits under its centred title. The
--- sort arrow follows the header's label. A row's cells go in its inner frame, clear of the scroll bar.
 local function placeInColumn(region, parent, col, rightInset)
     edges(region, parent.inner or parent, col, 4, rightInset)
 end
-
-------------------------------------------------------------------------------------------------------------
--- How a member reads
-------------------------------------------------------------------------------------------------------------
 
 local function className(token)
     return (token and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]) or token or "?"
@@ -143,7 +123,6 @@ local function ilvlText(m)
     return m.ilvl and tostring(math.floor(m.ilvl + 0.5)) or DASH
 end
 
--- lastOnline counts seconds since the member was last seen, and the roster shows it in the largest whole unit.
 local function lastText(m)
     if m.online then return "Online" end
     local s = m.lastOnline
@@ -154,12 +133,6 @@ local function lastText(m)
     return ago(math.floor(s / 86400), "day")
 end
 
-------------------------------------------------------------------------------------------------------------
--- Sorting and search
-------------------------------------------------------------------------------------------------------------
-
--- Each column sorts by a plain value. Rank uses the guild's rank order, and Last online puts members who are
--- online first and then the most recently seen, with members never seen at the end.
 local SORT_VALUE = {
     name  = function(m) return (m.name or m.key or ""):lower() end,
     class = function(m) return className(m.class):lower() end,
@@ -179,14 +152,8 @@ local SORT_VALUE = {
     pts   = function(m) return -(ns.Ledger:DKP()[m.key] or 0) end,
 }
 
--- The first entry leads and each later one only breaks the ties left by those before it. The member's key
--- settles any tie that remains, so the order never shuffles between refreshes.
 local sorts = {}
 
--- Members online always come before those offline, whatever the sort. Within each, the columns picked lead, and
--- rank from the top and then name settle the rest, which is the order the roster opens in.
--- A sort compares each member many times, so what a column reads for a member is worked out once per sort: the
--- lowercased name, the attendance, the points.
 local sortValues = {}
 local function sortValue(key, m)
     local byMember = sortValues[key]
@@ -220,7 +187,6 @@ end
 
 local ARROW = " |TInterface\\ChatFrame\\ChatFrameExpandArrow:10:10:0:-1|t"
 
--- A role picker lists the roles the member's class can fill.
 local function canSetRoles(m)
     return m.key == ns:PlayerKey() or (ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey()))
 end
@@ -236,8 +202,6 @@ local function rolePicker(owner, m)
     UI:Menu(owner, items)
 end
 
--- A click adds the column ascending, a second click turns it descending, and a third takes it out. Adding a
--- column or changing its direction moves it to the front, so the column clicked last always leads.
 local function cycleSort(key)
     for i, s in ipairs(sorts) do
         if s.key == key then
@@ -253,10 +217,8 @@ local function cycleSort(key)
 end
 
 local query = ""
--- The toolbar narrows the list to one team, and officers can list only the members gone a month or more.
 local teamFilter
 local inactiveOnly = false
--- Inactive is offline for the guild's number of days, thirty unless the Guild Master set another.
 local function inactiveAfter()
     return (ns.Ledger and ns.Ledger:InactiveDays() or 30) * 86400
 end
@@ -276,10 +238,6 @@ local function matches(m)
     return false
 end
 
-------------------------------------------------------------------------------------------------------------
--- The page
-------------------------------------------------------------------------------------------------------------
-
 local page, scrollBox, drawer, emptyText, showCoveredHeaders
 local headers = {}
 local listRows = {}
@@ -288,7 +246,6 @@ local selected
 local dirty = true
 local owner = {}
 
--- The member's tooltip, as the game's guild list shows it, shared by the Roster and the Teams member list.
 function UI.MemberTooltip(frame, m)
     if not m then return end
     ns.TipOwner(frame)
@@ -310,10 +267,6 @@ local function tooltip(row)
     UI.MemberTooltip(row, row.member)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The drawer
-------------------------------------------------------------------------------------------------------------
-
 local function updateSelection()
     if scrollBox and scrollBox.ForEachFrame then
         scrollBox:ForEachFrame(function(row)
@@ -322,9 +275,6 @@ local function updateSelection()
     end
 end
 
--- The drawer holds the member's facts at the top, then folding sections: Gear slot by slot with missing enchants,
--- Raids with attendance and the latest nights, Loot won, and Officer for officers. Each section is a bar and one
--- block of text, so the drawer scrolls as one list. A fact the guild has no record of is left out, not dashed.
 local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs",
     [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Finger", [12] = "Finger", [13] = "Trinket", [14] = "Trinket",
     [15] = "Back", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
@@ -335,11 +285,7 @@ local SECTIONS = { { "general" }, { "gear", "Gear" }, { "raids", "Raids" }, { "l
     { "officer", "Officer" } }
 local PICKS = 5
 
--- The drawer covers the right-hand columns, and a header whose left edge sits under it or just outside it would
--- peek out as a stray letter beside the drawer's edge, so those headers hide while it is open. The header bar ends
--- 16 short of the page for the scroll bar, which is why that is added to each column's distance from the right.
 function showCoveredHeaders(show)
-    -- The recommendations under the list stop at the drawer's edge, so their buttons stay in reach.
     if page and page.recs then
         page.recs:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", show and 0 or -DRAWER_WIDTH, 0)
     end
@@ -356,7 +302,6 @@ end
 local layoutDrawer, fillDrawer
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
--- Section content sits on a card, with each row's label in a column of its own so the values line up.
 local BOX_WIDTH = DRAWER_WIDTH - 52
 local LABEL_WIDTH = 84
 local INSET = 10
@@ -365,8 +310,6 @@ local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
     local c = drawer.content
 
-    -- The header: the class icon beside the name in its class colour, then level, class and rank, then when the
-    -- member was last seen, over a faint rule.
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
     drawer.icon:SetSize(36, 36)
     drawer.icon:SetPoint("TOPLEFT", 0, -2)
@@ -412,9 +355,6 @@ local function buildDrawer()
             and sec[1] ~= "officer" }
     end
 
-    -- The officer section's controls sit in its card: the Alt character tick, which opens a name box for picking
-    -- the main with up to five matching members under it, a one-line note, and Remove from guild. A character
-    -- with alts of its own shows a ticked, greyed Main line instead, since a main can't be an alt.
     local off = drawer.sections.officer
     off.controls = CreateFrame("Frame", nil, off.box)
     off.controls:SetWidth(BOX_WIDTH - 2 * INSET)
@@ -440,7 +380,6 @@ local function buildDrawer()
         off.picks[i] = b
     end
 
-    -- The note is one line; the steps for linking Discord are in its tooltip.
     off.noteFrame = CreateFrame("Frame", nil, ctl)
     off.noteFrame:SetSize(BOX_WIDTH - 2 * INSET, 14)
     off.note = off.noteFrame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
@@ -470,7 +409,6 @@ local function buildDrawer()
         end)
     end)
 
-    -- Candidates are members who are not alts themselves, matching the typed name.
     local function candidates(q)
         local key = drawer.member and drawer.member.key
         local found = {}
@@ -561,9 +499,6 @@ local function buildDrawer()
     end
 end
 
--- A section's rows are { label, value } pairs, or { nil, text } for a line across the card. A row may carry note,
--- a short marker at its right end such as the enchant tick, and link, an item shown in the game's tooltip on hover.
--- Sections marked striped light every other row, so a long list reads line by line.
 local function rowTip(self)
     if not self.link then return end
     ns.TipOwner(self)
@@ -608,7 +543,6 @@ local function placeRows(s)
             r.note:SetPoint("TOPRIGHT", -INSET, -y)
             noteWidth = (r.note:GetStringWidth() or 0) + 6
         end
-        -- A row with a marker stays on one line, the item name cut short before it.
         r.value:SetWordWrap(row.note == nil)
         if row[1] then
             r.label:SetText(UI.Hex("dim") .. row[1] .. "|r")
@@ -697,7 +631,6 @@ local function generalRows(m)
         for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.MemberName(k) end
         if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, ", ") } end
     end
-    -- One profession a line, each with its icon, under one Professions label.
     for i, p in ipairs(m.professions or {}) do
         rows[#rows + 1] = { i == 1 and "Professions" or "", UI.ProfessionText(p.name, p.skill) }
     end
@@ -717,8 +650,6 @@ local function gearRows(m)
         local link = gear[slot]
         if link then
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
-            -- An enchantable slot ends in a green tick when enchanted and a red cross when not, which leaves the
-            -- item name room. Parker, 2026-12-10.
             local mark = ENCHANTABLE[slot] and ("|T" .. (enchant > 0 and UI.ICON_YES or UI.ICON_NO) .. ":14:14|t")
                 or nil
             rows[#rows + 1] = { SLOT_NAMES[slot], link, note = mark, link = link }
@@ -772,8 +703,6 @@ fillDrawer = function(m)
     drawer.icon:SetShown(coords ~= nil)
     if coords then drawer.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
     drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. ", " .. (m.rank or DASH))
-    -- The drawer covers the right-hand columns, so its header carries what they said: when the member was last on
-    -- and their attendance.
     local status = m.online and (m.zone and ("Online, " .. m.zone) or "Online") or ("Last online, " .. lastText(m))
     local a, n = ns.Ledger:Attendance(m.key)
     if n > 0 then status = status .. ", attendance " .. math.floor(a / n * 100 + 0.5) .. "%" end
@@ -807,25 +736,15 @@ fillDrawer = function(m)
         if changed or not off.mainBox:HasFocus() then
             off.mainBox:SetText(main and UI.MemberName(main) or "")
         end
-        -- Linking Discord waits on the companion, so nothing about it shows until then.
         off.noteText, off.noteTip = nil, nil
     end
     layoutDrawer()
 end
 
-------------------------------------------------------------------------------------------------------------
--- Rows
-------------------------------------------------------------------------------------------------------------
-
--- Clicking a member opens the drawer on them, and clicking the same member again closes it.
--- The game's own guild member menu, the one its guild roster opens on a right click, needs the member's club
--- record, so the record is looked up by name among the guild's club members. When the client has no such menu
--- the older guild menu is tried, and failing that a short menu of Whisper and Invite.
 local clubIds = {}
 local function clubMember(m)
     local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
     if not clubId or not C_Club.GetClubMembers then return nil end
-    -- The member's club id is remembered, so only the first right-click on someone walks the whole guild.
     local known = clubIds[m.name]
     local info = known and C_Club.GetMemberInfo(clubId, known)
     if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
@@ -840,9 +759,6 @@ local function clubMember(m)
     end
 end
 
--- One right-click shows everything: the game's own player menu (whisper, invite, target and the rest), with an
--- officer's GHOST choices added at its foot through the menu system's ModifyMenu. A client without that gets
--- GHOST's choices with Whisper and Invite, and the game's menu one click away. Parker, 2026-12-10.
 local GAME_MENUS = { "MENU_UNIT_COMMUNITIES_GUILD_MEMBER", "MENU_UNIT_GUILD" }
 local extra, hooked
 
@@ -880,7 +796,6 @@ local function officerItems(m)
     return items
 end
 
--- The game's player menu for a member, true when it opened.
 local function gameMenu(row)
     if not UnitPopup_OpenMenu then return false end
     local m = row.member
@@ -918,7 +833,6 @@ local function memberMenu(row)
     UI:Menu(row, items)
 end
 UI._memberMenu = memberMenu
--- RosterColumns names the columns showing, in order, for the specs.
 function UI._rosterColumns()
     layoutColumns()
     local out = {}
@@ -953,7 +867,6 @@ local function placeCells(row)
 end
 
 local function setupRow(row)
-    -- The row runs under the scroll bar to the page's edge; its cells stay clear of the bar.
     row.inner = CreateFrame("Frame", nil, row)
     row.inner:SetPoint("TOPLEFT")
     row.inner:SetPoint("BOTTOMRIGHT", -BAR_ROOM, 0)
@@ -967,13 +880,11 @@ local function setupRow(row)
     placeCells(row)
     listRows[#listRows + 1] = row
 
-    -- The blue bar is the friends list's own hover highlight, and a selected row takes a faint gold tint.
     local hover = row:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hover:SetBlendMode("ADD")
 
-    -- Every other row is a shade lighter, as in the mockup, so a long line is easy to follow across.
     row.stripe = row:CreateTexture(nil, "BACKGROUND", nil, -1)
     row.stripe:SetAllPoints()
     row.stripe:SetColorTexture(1, 1, 1, 0.05)
@@ -985,7 +896,6 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- Clicking the role cell opens its picker for the member themself or an officer, and passes any other click on.
     local cell = row.cells.role
     local pick = CreateFrame("Button", nil, row)
     pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
@@ -1023,17 +933,13 @@ local function fillRow(row, m)
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
     c.class:SetText(className(m.class))
-    -- The role shows with the group finder's mark. A member's own row carries an arrow to pick, and officers get
-    -- the arrow on any row the mouse is over.
     local roles = UI.RoleOf(m.key) or {}
-    -- An old "damage" role reads as melee or ranged by class (rule 44); a druid's or shaman's waits for a pick.
     local main = roles.main and ns.Ledger._role(roles.main, m.class)
     if main == "damage" then
         row.roleText = UI.Hex("muted") .. "Pick role|r"
     else
         row.roleText = main and (UI.RoleIcon(main, 12) .. " " .. UI.ROLE_TEXT[main]) or "?"
     end
-    -- Offline members read fainter, as the design shows them.
     row:SetAlpha(m.online and 1 or 0.6)
     local mine = m.key == ns:PlayerKey()
     local arrow = mine and ARROW or ""
@@ -1043,7 +949,6 @@ local function fillRow(row, m)
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
     if m.hasGhost then
-        -- Good when the member's copy is as new as any the guild has heard of, Old when a guildmate runs a newer one.
         local comm = ns.Comm
         local av = m.key == ns:PlayerKey() and ns.version or (comm and comm.versions[m.key]) or m.ghostVersion
         local newest = (comm and comm.newestVersion) or ns.version
@@ -1067,14 +972,9 @@ local function fillRow(row, m)
     if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
-    -- Offline members fade a little, the way the game's own guild list greys them.
     row:SetAlpha(m.online and 1 or 0.7)
     row.selected:SetShown(m.key == selected)
 end
-
-------------------------------------------------------------------------------------------------------------
--- Header
-------------------------------------------------------------------------------------------------------------
 
 local function updateHeaders()
     for _, h in ipairs(headers) do
@@ -1083,14 +983,12 @@ local function updateHeaders()
             if s.key == h.key then place, dir = i, s.dir end
         end
         h.arrow:SetShown(place ~= nil)
-        -- The arrow sits just after the label, which in a centred column is half the spare room in.
         local tw = h.text:GetStringWidth() or 0
         local bw = h.text:GetWidth() or tw
         local x = h.col.center and (bw + tw) / 2 or tw
         h.arrow:ClearAllPoints()
         h.arrow:SetPoint("LEFT", h.text, "LEFT", math.min(x, bw - 6) + 2, 0)
         if dir then
-            -- The texture's arrow points down, so an ascending sort flips it to point up.
             if dir > 0 then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
         end
         h.order:SetShown(place ~= nil and #sorts > 1)
@@ -1162,12 +1060,6 @@ local function buildHeader()
     return bar
 end
 
-------------------------------------------------------------------------------------------------------------
--- Refresh
-------------------------------------------------------------------------------------------------------------
-
--- PlaceColumns lays the columns out again when one comes or goes, headers and every row made so far, and drops a
--- sort on a column that went away.
 local function placeColumns()
     local sig = layoutColumns()
     if sig == columnsShown then return end
@@ -1221,7 +1113,6 @@ refresh = function()
     if page.recs then page.recs:Refresh() end
     updateHeaders()
 
-    -- A member who left while the drawer showed them closes it, and one who changed is shown again.
     if selected and drawer:IsOpen() then
         local m = roster and roster.Get and roster:Get(selected)
         if m then fillDrawer(m) else drawer:Close() end
@@ -1240,7 +1131,6 @@ local function build(container, toolbar)
         refresh()
     end)
 
-    -- Online only and the team pick sit beside the search, as in the design; officers' buttons sit on the right.
     local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
     hide:SetSize(24, 24)
     hide:SetPoint("LEFT", search, "RIGHT", 10, 0)
@@ -1265,7 +1155,6 @@ local function build(container, toolbar)
     teams:SetPoint("LEFT", hideLabel, "RIGHT", 12, 0)
     teams:SetValue(false)
 
-    -- Inactive is a view of the list, so it is a tick beside Online only, for officers, not a button (B1).
     local inactive = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
     inactive:SetSize(24, 24)
     inactive:SetPoint("LEFT", hideLabel, "RIGHT", 10, 0)
@@ -1337,8 +1226,6 @@ local function build(container, toolbar)
 
     buildDrawer()
 
-    -- Clicking empty space in the list closes the drawer. The rows, headers and drawer take their own clicks
-    -- first, so only a click on nothing reaches the page.
     page:EnableMouse(true)
     page:SetScript("OnMouseDown", closeDrawer)
     scrollBox:HookScript("OnMouseDown", closeDrawer)
@@ -1354,7 +1241,6 @@ end
 
 UI:RegisterPage({ key = "roster", label = "Roster", order = 20, build = build })
 
--- ShowMember opens the Roster with one member in the drawer, for links from other pages.
 function UI:ShowMember(key)
     UI:ShowPage("roster")
     local m = ns.Roster:Get(key)
@@ -1366,8 +1252,6 @@ function UI:ShowMember(key)
     updateSelection()
 end
 
--- PickMain asks an officer which member an alt belongs to, in the shared member picker with one pick. Members
--- already tied as alts aren't offered, since a main is never itself an alt.
 function UI:PickMain(altKey)
     UI:PickMembers({
         title = "Main for " .. UI.MemberName(altKey),

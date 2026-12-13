@@ -1,6 +1,3 @@
--- The shared sortable heads: clicks cycle a column up, down and out, sorts stack with the last click leading, and
--- empty values go last whichever way a column sorts.
-
 local helpers = require("helpers")
 
 describe("UI.NewSort", function()

@@ -9,12 +9,6 @@ import (
 	"strings"
 )
 
-// Write renders one global assignment, name = value, as Lua the game will run.
-//
-// The game executes the file, so Write is the one place that decides what reaches it, and it emits nothing but
-// the assignment and literal tables, strings, numbers and booleans. Strings are always double-quoted, with the
-// quote, the backslash and every control byte written as a three-digit escape, so no input can end the string,
-// start a comment or call anything. Values are built from typed data, never from text received elsewhere.
 func Write(name string, value any) ([]byte, error) {
 	if !validName(name) {
 		return nil, fmt.Errorf("luasv: bad global name %q", name)
@@ -97,7 +91,6 @@ func writeValue(b *strings.Builder, v any, depth int) error {
 	return nil
 }
 
-// Quote writes s as a double-quoted Lua string that reads back byte for byte.
 func Quote(b *strings.Builder, s string) {
 	b.WriteByte('"')
 	for i := 0; i < len(s); i++ {

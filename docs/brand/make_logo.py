@@ -78,8 +78,6 @@ def main():
         (out / f"{name}.svg").write_text(wordmark_svg(m, 200, ground), encoding="utf-8")
     for px in (512, 256, 64):
         icon(px).save(out / f"ghost-icon-{px}.png")
-    # The game reads addon art as 32-bit TGA in power-of-two sizes; 64 px serves the addon list, the minimap
-    # button and the guild window button.
     icon(64).save(out / "ghost-icon-64.tga")
     print("wrote", sorted(p.name for p in out.iterdir() if p.suffix in (".png", ".svg", ".tga")))
 

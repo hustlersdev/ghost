@@ -1,7 +1,3 @@
-// Package luasv reads and writes the small part of Lua that the game uses for saved files.
-//
-// The game writes SavedVariables as plain assignments of literal tables, strings, numbers and booleans. Parse
-// reads exactly that and nothing more: it never runs Lua, so a damaged or hostile file can only fail to parse.
 package luasv
 
 import (
@@ -11,22 +7,18 @@ import (
 	"strconv"
 )
 
-// MaxSize and MaxDepth bound what Parse accepts, so a damaged file cannot exhaust memory or the stack.
 const (
 	MaxSize  = 64 << 20
 	MaxDepth = 64
 )
 
-// Table is a Lua table. Keys are strings or numbers; array items written without a key are numbered from 1.
 type Table struct {
 	Str map[string]any
 	Num map[float64]any
 }
 
-// NewTable returns an empty table.
 func NewTable() *Table { return &Table{Str: map[string]any{}, Num: map[float64]any{}} }
 
-// Get returns the value under a string key, or nil.
 func (t *Table) Get(key string) any {
 	if t == nil {
 		return nil
@@ -34,7 +26,6 @@ func (t *Table) Get(key string) any {
 	return t.Str[key]
 }
 
-// Index returns the value under a number key, or nil.
 func (t *Table) Index(i float64) any {
 	if t == nil {
 		return nil
@@ -42,7 +33,6 @@ func (t *Table) Index(i float64) any {
 	return t.Num[i]
 }
 
-// Len is the length of the array part: the count of keys 1, 2, 3 ... with no gap.
 func (t *Table) Len() int {
 	if t == nil {
 		return 0
@@ -56,7 +46,6 @@ func (t *Table) Len() int {
 	}
 }
 
-// Parse reads a saved file and returns its global assignments. Values are nil, bool, float64, string or *Table.
 func Parse(src []byte) (map[string]any, error) {
 	if len(src) > MaxSize {
 		return nil, errors.New("luasv: file too large")
@@ -116,7 +105,6 @@ func (p *parser) fail(msg string) error {
 	return fmt.Errorf("luasv: line %d: %s", line, msg)
 }
 
-// space skips white space and line comments. The game writes "-- [1]" after array items.
 func (p *parser) space() {
 	for !p.eof() {
 		c := p.src[p.pos]
@@ -180,7 +168,7 @@ func (p *parser) table(depth int) (*Table, error) {
 	if depth > MaxDepth {
 		return nil, p.fail("tables nested too deep")
 	}
-	p.pos++ // {
+	p.pos++
 	t := NewTable()
 	next := 1.0
 	for {
@@ -270,8 +258,6 @@ func (p *parser) number() (float64, error) {
 		break
 	}
 	text := string(p.src[start:p.pos])
-	// A Windows build writes infinity and not-a-number as 1.#INF, -1.#IND and the like; other builds write
-	// inf, -inf and nan. Both read as infinity or NaN rather than failing the whole file.
 	if p.peek() == '#' || (text == "-" && isAlpha(p.peek())) {
 		p.take('#')
 		word, _ := p.name()

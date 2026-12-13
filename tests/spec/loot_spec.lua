@@ -1,5 +1,3 @@
--- The loot recorder reads the game's loot lines, so these specs feed it lines in the game's own formats.
-
 local helpers = require("helpers")
 
 describe("Loot", function()

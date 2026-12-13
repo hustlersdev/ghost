@@ -1,16 +1,3 @@
--- Deathroll runs the Games page's deathroll lobbies in a party or raid. The host's copy keeps each lobby and tells
--- the group its state after every change, and the other copies show it and send their own actions back. Every roll
--- is the game's own /roll, which the host reads from the system messages, so a player without GHOST takes part by
--- typing it, and by typing !drjoin in group chat to join.
---
--- A lobby is a Deathpot, where everyone buys into one pot held by the host, or a 1v1 Deathroll for a fixed bet the
--- loser trades to the winner. Either can be no-risk, with no gold at all. The first player rolls from 1 to the
--- opening number, each next one from 1 to the roll before, and whoever rolls a 1 is out. With more than two the
--- round starts again from the opening number, led by the player who rolled second in the last round.
---
--- Raising into side pots, the overdue reminders and the host's gold check are still to come; a pot today has the
--- one level of the buy-in.
-
 local ADDON, ns = ...
 
 local DR = ns:NewModule("Deathroll")
@@ -39,12 +26,6 @@ local function gold(copper)
     return math.floor((copper or 0) / 10000) .. "g"
 end
 
-------------------------------------------------------------------------------------------------------------
--- The rules, as pure functions on a lobby table
-------------------------------------------------------------------------------------------------------------
-
--- New makes a lobby. Bet and buy-in are in copper; the opening number is the bet in gold times the multiplier, or
--- the number the host sets for a no-risk game.
 function DR._new(host, n, kind, opts)
     local open = opts.open
     if not opts.norisk then open = math.max(2, math.floor((opts.bet or 0) / 10000) * (opts.mult or DR.DEFAULT_MULT)) end
@@ -63,7 +44,6 @@ function DR._seated(lobby, key)
     return false
 end
 
--- Join seats a player in an open lobby. A 1v1 has two seats and locks itself once both are taken.
 function DR._join(lobby, key)
     if lobby.state ~= "open" or lobby.locked or DR._seated(lobby, key) then return false end
     if lobby.kind == "duel" and #lobby.seats >= 2 then return false end
@@ -72,7 +52,6 @@ function DR._join(lobby, key)
     return true
 end
 
--- Leave takes a player out before the game starts. A player who bought in has committed their gold and stays.
 function DR._leave(lobby, key)
     if lobby.state ~= "open" or key == lobby.host or lobby.paid[key] then return false end
     for i, k in ipairs(lobby.seats) do
@@ -85,7 +64,6 @@ function DR._leave(lobby, key)
     return false
 end
 
--- Ready says whether the game can start: two players at least, and in a pot with gold every one bought in.
 function DR._ready(lobby)
     if #lobby.seats < 2 then return false end
     if lobby.kind == "pot" and not lobby.norisk then
@@ -110,8 +88,6 @@ function DR._current(lobby)
     return lobby.state == "playing" and lobby.alive[lobby.turn] or nil
 end
 
--- Roll applies a /roll result. It counts only from the player whose turn it is, from 1 to the current number.
--- It returns "out" when the roll knocked the player out, "won" when that ended the game, and true otherwise.
 function DR._roll(lobby, key, roll, low, high)
     if lobby.state ~= "playing" or key ~= DR._current(lobby) or low ~= 1 or high ~= lobby.max then return false end
     lobby.rolls[#lobby.rolls + 1] = { key = key, roll = roll, max = high, round = lobby.round }
@@ -121,7 +97,6 @@ function DR._roll(lobby, key, roll, low, high)
         lobby.turn = lobby.turn % #lobby.alive + 1
         return true
     end
-    -- A 1 knocks the player out, and the last one left wins.
     table.remove(lobby.alive, lobby.turn)
     table.insert(lobby.out, 1, key)
     if #lobby.alive == 1 then
@@ -130,7 +105,6 @@ function DR._roll(lobby, key, roll, low, high)
         lobby.state = "done"
         return "won"
     end
-    -- The next round opens again, led by whoever rolled second in this one, or the next player still in.
     local second = lobby.rolledThisRound[2]
     local lead = 1
     for i, k in ipairs(lobby.alive) do
@@ -141,15 +115,12 @@ function DR._roll(lobby, key, roll, low, high)
     return "out"
 end
 
--- Pot is the gold held by the host for a Deathpot.
 function DR._pot(lobby)
     local total = 0
     for _, amount in pairs(lobby.paid) do total = total + (tonumber(amount) or 0) end
     return total
 end
 
--- Debts lists who owes whom at the end of a game with gold: a pot's host owes the winner the pot, less the
--- winner's own share, and a 1v1's loser owes the winner the bet.
 function DR._debts(lobby)
     if lobby.norisk or not lobby.winner then return {} end
     if lobby.kind == "duel" then
@@ -160,10 +131,6 @@ function DR._debts(lobby)
     if lobby.winner == lobby.host then return {} end
     return { { from = lobby.host, to = lobby.winner, amount = owed } }
 end
-
-------------------------------------------------------------------------------------------------------------
--- Sharing a lobby with the group
-------------------------------------------------------------------------------------------------------------
 
 local FIELDS = { "id", "n", "host", "kind", "norisk", "bet", "open", "seats", "paid", "state", "rolls", "out",
     "watchers", "locked", "alive", "turn", "max", "round", "winner", "at", "tradeCheck", "trading" }
@@ -204,18 +171,12 @@ function DR:List()
     return out
 end
 
-------------------------------------------------------------------------------------------------------------
--- The host's side
-------------------------------------------------------------------------------------------------------------
-
 local function kindText(lobby)
     local k = lobby.kind == "duel" and "1v1 Deathroll" or "Deathpot"
     return lobby.norisk and ("No-risk " .. (lobby.kind == "duel" and "1v1" or "Pot")) or k
 end
 DR.KindText = kindText
 
--- Open starts a lobby. The announcement goes to raid chat in a raid and party chat in a party, and never to the
--- guild.
 function DR:Open(kind, opts)
     if self:Mine() then
         ns:Print("Already in a lobby")
@@ -251,7 +212,6 @@ function DR:HostJoin(lobby, key)
     return false
 end
 
--- MarkPaid counts a buy-in the host has received. With the trade check on, GHOST calls it when the trade completes.
 function DR:MarkPaid(id, key, amount)
     local lobby = hosting(id)
     if not lobby or lobby.state ~= "open" or not DR._seated(lobby, key) then return false end
@@ -282,7 +242,6 @@ function DR:Lock(id)
     return true
 end
 
--- Remove takes a player out at the host's choice. Gold they paid is owed back to them, which the host settles.
 function DR:Remove(id, key)
     local lobby = hosting(id)
     if not lobby or key == lobby.host or lobby.state == "done" or lobby.state == "closed" then return false end
@@ -303,7 +262,6 @@ function DR:Remove(id, key)
     else
         say(name(key) .. " removed from deathroll #" .. lobby.n)
     end
-    -- Removing a player mid-round stops the round, and the host starts it again without them.
     if lobby.state == "playing" then lobby.state = "open" end
     self:Broadcast(lobby)
     return true
@@ -326,7 +284,6 @@ function DR:Close(id)
     return true
 end
 
--- Again opens the next round of the same lobby, back at the buy-in.
 function DR:Again(id)
     local lobby = hosting(id)
     if not lobby or lobby.state ~= "done" then return false end
@@ -338,7 +295,6 @@ function DR:Again(id)
     return true
 end
 
--- Finish records a finished game with gold into the guild's history, and every game into the player's own.
 function DR:Finish(lobby)
     local debts = DR._debts(lobby)
     local parts = {}
@@ -357,10 +313,6 @@ function DR:Finish(lobby)
     table.insert(ns.db.deathroll, data)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The players' side
-------------------------------------------------------------------------------------------------------------
-
 local function act(lobby, op, extra)
     local d = extra or {}
     d.id, d.op = lobby.id, op
@@ -373,7 +325,6 @@ end
 function DR:Join(lobby) return act(lobby, "join") end
 function DR:Leave(lobby) return act(lobby, "leave") end
 
--- Roll makes the player's own /roll for their turn.
 function DR:Roll(lobby)
     if DR._current(lobby) ~= me() then return false end
     if RandomRoll then
@@ -386,7 +337,6 @@ function DR:Roll(lobby)
     return true
 end
 
--- Watch tells the group which lobby this copy shows, so the host can list the watchers.
 function DR:Watch(lobby)
     local id = lobby and lobby.id or ""
     if self.watching == id then return end
@@ -394,10 +344,6 @@ function DR:Watch(lobby)
     local ch = groupChannel()
     if ch then ns.Comm:Send("DR_WATCH", { id = id }, ch, nil, "NORMAL") end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Messages and chat
-------------------------------------------------------------------------------------------------------------
 
 function DR:_onAct(d, sender)
     local lobby = hosting(d.id)
@@ -415,8 +361,6 @@ function DR:_onAct(d, sender)
     return false
 end
 
--- MineOther says whether a player already sits in another of this host's lobbies, since a player plays in one
--- lobby at a time.
 function DR:MineOther(key, except)
     for _, lobby in pairs(self.lobbies) do
         if lobby ~= except and lobby.host == me() and lobby.state ~= "closed" and DR._seated(lobby, key) then
@@ -451,7 +395,6 @@ local function onWatch(d, sender, ch)
     end
 end
 
--- The host reads every /roll in the group and applies it to the lobby whose turn it is.
 local function onSystem(_, text)
     if not ns.Roll or not ns.Roll._parseRoll then return end
     local who, roll, low, high = ns.Roll._parseRoll(text)
@@ -470,7 +413,6 @@ local function onSystem(_, text)
     end
 end
 
--- "!drjoin 3" in group chat joins lobby 3, and "!drjoin" alone the newest open one, for players without GHOST.
 local function onChat(_, text, author)
     if type(text) ~= "string" or isSecret(text) or type(author) ~= "string" or isSecret(author) then return end
     local n = text:match("^!drjoin%s*(%d*)")
@@ -486,10 +428,6 @@ local function onChat(_, text, author)
     end
     if pick and not DR:MineOther(key, pick) then DR:HostJoin(pick, key) end
 end
-
-------------------------------------------------------------------------------------------------------------
--- Trades, for the buy-ins of a pot with the trade check on
-------------------------------------------------------------------------------------------------------------
 
 local trade = {}
 
@@ -511,7 +449,6 @@ local function onTradeMoney()
     if GetPlayerTradeMoney then trade.mine = tonumber(GetPlayerTradeMoney()) or 0 end
 end
 
--- A completed trade announces itself in group chat, and a buy-in it covers counts.
 local function onTradeDone()
     local partner = trade.partner
     if not partner then return end
@@ -549,7 +486,6 @@ function DR:OnInit()
     ns:On("TRADE_CLOSED", function()
         C_Timer.After(1, function() trade.partner = nil end)
     end)
-    -- Lobbies live in the group, so leaving it drops every lobby but the host's own.
     ns:On("GROUP_LEFT", function()
         for id, lobby in pairs(DR.lobbies) do
             if lobby.host ~= me() then DR.lobbies[id] = nil end
@@ -558,11 +494,6 @@ function DR:OnInit()
     end)
 end
 
-------------------------------------------------------------------------------------------------------------
--- The record
-------------------------------------------------------------------------------------------------------------
-
--- Games gives the recorded games: the guild's history for a guild member, the player's own outside a guild.
 function DR:Games()
     if IsInGuild and IsInGuild() and ns.Ledger then return ns.Ledger:DeathrollGames() end
     local out = {}
@@ -571,7 +502,6 @@ function DR:Games()
     return out
 end
 
--- Standings adds up each player's games, wins, gold won and lost, and biggest win. No-risk games count for nothing.
 function DR._standings(games)
     local by = {}
     local function rec(key)
@@ -609,7 +539,6 @@ function DR._standings(games)
     return list
 end
 
--- Debts lists what is still owed from the recorded games, the player's own first.
 function DR:Debts()
     local out = {}
     for _, g in ipairs(self:Games()) do

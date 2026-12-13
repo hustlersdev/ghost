@@ -1,9 +1,3 @@
--- A floater is a small frame placed anywhere on the screen, which widgets and pinned notes both use. It starts
--- unlocked, with a dashed outline and a title bar holding small lock and close icons, so it can be dragged straight
--- away. New floaters cascade across the screen instead of stacking in one spot. Locked, it stays put and its icons
--- fade out until the pointer is over it, and clicks on its body pass through to the game. Places, locks and the
--- shared look are saved in the character's settings.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -15,14 +9,11 @@ local UNLOCKED = "Interface\\Buttons\\LockButton-Unlocked-Up"
 local RESET = "Interface\\Buttons\\UI-RefreshButton"
 local ICON = 14
 
--- Spot is where the nth floater starts: four across, then the next row down, so widgets turned on together never
--- sit on top of each other.
 local function spot(f, n)
     local col, row = n % 4, math.floor(n / 4) % 3
     f:SetPoint("CENTER", UIParent, "CENTER", (col - 1.5) * 230, 160 - row * 150)
 end
 
--- A small icon button in a floater's title bar, with its name on mouseover.
 local function iconButton(f, texture, tip, onClick)
     local b = UI:IconButton(f, texture, ICON, nil, onClick)
     b.tip = tip
@@ -41,14 +32,12 @@ local function store()
     return ns.char.floats
 end
 
--- Look holds the shared choices: background opacity, what happens in combat, and whether floaters are shown.
 function UI.FloatLook()
     ns.char = ns.char or {}
     ns.char.floatLook = ns.char.floatLook or { bg = 0.6, combat = "show", shown = true }
     return ns.char.floatLook
 end
 
--- The combat events arrive just before the game's own lockdown starts, so the floaters keep their own flag.
 local fighting = false
 local function inCombat()
     return fighting or (InCombatLockdown and InCombatLockdown()) or false
@@ -67,7 +56,6 @@ local function applyLock(f)
     local alpha = locked and (f:IsMouseOver() and 1 or 0) or 1
     f.lock:SetAlpha(alpha)
     f.close:SetAlpha(alpha)
-    -- A locked floater still notices the pointer for its buttons, but lets clicks through where the client allows.
     if f.SetMouseClickEnabled then
         f:SetMouseClickEnabled(not locked)
         f:SetMouseMotionEnabled(true)
@@ -112,7 +100,6 @@ function UI:Floater(id, title, width, height, onClose)
     end
     f.bg = f:CreateTexture(nil, "BACKGROUND")
     f.bg:SetAllPoints()
-    -- The dashed outline is four lines of a repeating texture, shown while unlocked.
     f.outline = CreateFrame("Frame", nil, f)
     f.outline:SetAllPoints()
     for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
@@ -136,7 +123,6 @@ function UI:Floater(id, title, width, height, onClose)
         applyLock(f)
     end)
     f.lock:SetPoint("RIGHT", f.close, "LEFT", 0, 0)
-    -- The title stops short of the icons, so a long title is cut rather than drawn under them.
     f.title = UI:Text(f, "GameFontNormalSmall", title)
     f.title:SetPoint("TOPLEFT", 6, -4)
     f.title:SetPoint("RIGHT", f.lock, "LEFT", -20, 0)
@@ -145,7 +131,6 @@ function UI:Floater(id, title, width, height, onClose)
     f.body = CreateFrame("Frame", nil, f)
     f.body:SetPoint("TOPLEFT", 4, -20)
     f.body:SetPoint("BOTTOMRIGHT", -4, 4)
-    -- Hover fades a locked floater's buttons in. Leaving onto one of its own buttons still counts as over it.
     local function hover(on)
         if not f.saved.locked then return end
         f.lock:SetAlpha(on and 1 or 0)
@@ -156,7 +141,6 @@ function UI:Floater(id, title, width, height, onClose)
         w:HookScript("OnEnter", function() hover(true) end)
         w:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
     end
-    -- Grip makes the corner grip and the Reset button beside Lock, both shown while the floater is unlocked.
     local function grip(onDown, onUp, onReset)
         local g = CreateFrame("Button", nil, f)
         g:SetSize(16, 16)
@@ -181,8 +165,6 @@ function UI:Floater(id, title, width, height, onClose)
         applyLock(f)
     end
 
-    -- EnableResize lets the grip drag the floater bigger or smaller, for one whose content fills whatever room it
-    -- has, and Reset puts back the size it started at. The size is kept with its place.
     function f:EnableResize(minW, minH, maxW, maxH)
         if self.grip then return end
         self:SetResizable(true)
@@ -201,8 +183,6 @@ function UI:Floater(id, title, width, height, onClose)
         end)
     end
 
-    -- EnableScale lets the grip scale the floater, text and all, for one whose size follows its content, and
-    -- Reset puts it back to its own size. The top left corner stays where it is while it scales.
     function f:EnableScale(minScale, maxScale)
         if self.grip then return end
         local startX, startScale, startW
@@ -255,7 +235,6 @@ function UI:LockFloaters(locked)
     end
 end
 
--- FloatersLocked says whether the last Lock all or Unlock all locked them, for the one Lock widgets switch.
 function UI:FloatersLocked()
     return UI.FloatLook().locked == true
 end
@@ -272,13 +251,11 @@ function UI:RefreshFloaters()
     for _, f in ipairs(floaters) do applyLook(f) end
 end
 
--- The font settings reach widgets and pinned notes as they reach the window.
 local fontOwner = {}
 ns.RegisterCallback(fontOwner, "LOOK_CHANGED", function()
     for _, f in ipairs(floaters) do UI:ApplyFonts(f) end
 end)
 
--- ToggleFloaters shows or hides every widget and pinned note together, for the key binding.
 function UI:ToggleFloaters()
     local look = UI.FloatLook()
     look.shown = not look.shown

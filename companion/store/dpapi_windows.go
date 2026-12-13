@@ -8,8 +8,6 @@ import (
 	"unsafe"
 )
 
-// DPAPI encrypts with CryptProtectData for the current Windows user, so another user on the PC, or the file
-// copied to another PC, cannot read the secret.
 type DPAPI struct{}
 
 var (
@@ -52,11 +50,8 @@ func call(proc *syscall.LazyProc, in []byte) ([]byte, error) {
 	return out.bytes(), nil
 }
 
-// Protect encrypts.
 func (DPAPI) Protect(b []byte) ([]byte, error) { return call(procProtect, b) }
 
-// Unprotect decrypts.
 func (DPAPI) Unprotect(b []byte) ([]byte, error) { return call(procUnprotect, b) }
 
-// NewProtector returns the protector for this system.
 func NewProtector() Protector { return DPAPI{} }

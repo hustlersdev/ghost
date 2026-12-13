@@ -1,10 +1,3 @@
--- Reserves is the Raids page's Soft reserves tab: the player's own reserves and wishlist across every raid, raid by
--- raid. Items are reserved and wishlisted from the Journal's rows; this tab is where they are reviewed, ranked and
--- taken off. Reserves are the ledger's own "reserve" entries, one set for every soft reserve night of that raid the
--- player is on, so the Calendar, the raid's roll window and the guild all see the same picks. The wishlist is the
--- player's own ranked list of wanted items, kept on the character. The tab glows while a soft reserve night the
--- player is on still has no picks. Parker, 2026-12-10; summary tab, 2026-12-12.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -20,8 +13,6 @@ local function char()
     return ns.char
 end
 
--- Wished says where an item stands on the player's wishlist for a raid, or nil; ToggleWish puts it on or takes it
--- off, for the Journal tab as well as this one.
 function UI.Wished(raid, id)
     for i, v in ipairs(char().wish[raid] or {}) do
         if v == id then return i end
@@ -40,8 +31,6 @@ function UI.ToggleWish(raid, id)
     end
 end
 
--- The soft reserve nights the player still picks for: on a team under soft reserve, not cancelled, not started.
--- raid narrows them to one raid; "" is a night with no raid set.
 function UI.ReserveNights(raid)
     local L = Ledger()
     if not L then return {} end
@@ -57,7 +46,6 @@ function UI.ReserveNights(raid)
     return out
 end
 
--- NeedsReserves says whether a soft reserve night the player is on has no picks yet, for one raid or any.
 function UI.NeedsReserves(raid)
     for _, ev in ipairs(UI.ReserveNights(raid)) do
         if #(Ledger():Reserves(ev.id)[me()] or {}) == 0 then return true end
@@ -65,7 +53,6 @@ function UI.NeedsReserves(raid)
     return false
 end
 
--- The picks held for a raid: those of its first open night, since saving writes the same set to every night.
 function UI.HeldReserves(raid)
     local nights = UI.ReserveNights(raid)
     local allowed
@@ -77,9 +64,7 @@ function UI.HeldReserves(raid)
     return held, allowed or 0, nights
 end
 
--- SaveReserves writes the picks to every open night of the raid, each cut to its team's own limit.
 local function saveReserves(raid, ids)
-    -- One write covers every night whose picks change, and a night that already holds them is left alone.
     local writes = {}
     for _, ev in ipairs(UI.ReserveNights(raid)) do
         local team = Ledger():State().teams[ev.team]
@@ -113,8 +98,6 @@ local function showTip(self)
     GameTooltip:Show()
 end
 
--- ToggleReserve puts an item on the player's reserves for a raid or takes it off, on every open night of the raid.
--- It returns false when the reserves are full or no night is open.
 function UI.ToggleReserve(raid, id)
     local held, allowed, nights = UI.HeldReserves(raid)
     if #nights == 0 then return false end

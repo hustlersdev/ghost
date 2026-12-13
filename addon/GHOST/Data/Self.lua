@@ -1,27 +1,16 @@
--- Self builds the report a player's own copy of GHOST sends about its character: class, level, item level,
--- professions, gear and the account's other characters, so that the Roster can show all of it without anyone
--- being inspected. Reading the game is kept apart from assembling the report, which is a pure function the
--- test harness can call with made-up values.
-
 local ADDON, ns = ...
 
 local Self = ns:NewModule("Self")
 
--- The report waits a few seconds after login, at a random point so that a guild logging in for raid night
--- does not send every report in the same second.
 Self.LOGIN_DELAY_MIN = 8
 Self.LOGIN_DELAY_MAX = 30
--- Changing gear comes in bursts of several events, so the first change starts this wait and every change
--- inside it ends up in the same report.
 Self.DEBOUNCE = 10
 Self.SKILL_DEBOUNCE = 60
--- One player can ask for a report at most this often, which keeps a spammed request from using the budget.
 Self.REQUEST_COOLDOWN = 30
 Self.ANSWER_DELAY_MIN = 2
 Self.ANSWER_DELAY_MAX = 8
 Self.ANSWER_COOLDOWN = 120
 
--- The equipped slots worth reporting. The shirt (4) and the tabard (19) say nothing about readiness.
 Self.SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 
 local function isSecret(value)
@@ -32,14 +21,6 @@ local function now()
     return GetServerTime and GetServerTime() or time()
 end
 
-------------------------------------------------------------------------------------------------------------
--- Pure functions
-------------------------------------------------------------------------------------------------------------
-
--- Assemble takes plain values and returns the report as it goes on the wire. The keys are short because every
--- byte of a report costs bandwidth on the shared prefix.
---   raw = { key, class, level, ilvl, professions = { {name, skill, max} }, gear = { [slot] = link },
---           version, mainKey, alts = { key, ... }, time }
 function Self._assemble(raw)
     local report = {
         key = raw.key,
@@ -63,8 +44,6 @@ function Self._assemble(raw)
         for slot, link in pairs(raw.gear) do gear[slot] = link end
         report.gear = gear
     end
-    -- Recipes go by profession as the ids of what each one makes: an item id, or a negative spell id for an
-    -- enchant, which makes no item.
     if type(raw.recipes) == "table" and next(raw.recipes) then
         local rec = {}
         for prof, ids in pairs(raw.recipes) do
@@ -76,15 +55,11 @@ function Self._assemble(raw)
     end
     if raw.mainKey and raw.mainKey ~= raw.key then report.main = raw.mainKey end
     if raw.alts and #raw.alts > 0 then report.alts = raw.alts end
-    -- The player's Discord name travels with the report, so the guild's bot can match it once it runs.
     if type(raw.discord) == "string" and raw.discord ~= "" then report.dc = raw.discord end
-    -- The Discord user id lets the companion ping the player; only a real id (17 to 20 digits) travels.
     if ns.Ledger._snowflake(raw.discordId) then report.did = raw.discordId end
     return report
 end
 
--- RecordCharacter notes a character in the account-wide list and makes the first one ever recorded the
--- default main, until the player picks another. It works on whatever table it is given.
 function Self._recordCharacter(db, key, info, when)
     db.characters = db.characters or {}
     local entry = db.characters[key] or {}
@@ -99,8 +74,6 @@ function Self._recordCharacter(db, key, info, when)
     return entry
 end
 
--- The main is reported only when it is in the same guild, since a main in another guild means nothing to this
--- guild's roster. Alts are the account's other characters in this guild, sorted so the report stays stable.
 function Self._linksFor(db, key, guildKey)
     local mainKey, alts = nil, {}
     if not guildKey or not db.characters then return nil, alts end
@@ -113,16 +86,10 @@ function Self._linksFor(db, key, guildKey)
     return mainKey, alts
 end
 
-------------------------------------------------------------------------------------------------------------
--- Reading the game
-------------------------------------------------------------------------------------------------------------
-
 function Self:Key()
     return ns.Comm:PlayerKey()
 end
 
--- Forever runs retail's GetAverageItemLevel, whose second value is the equipped average. If the function is
--- missing, the item levels of the equipped slots are averaged instead.
 local function readItemLevel(gear)
     if GetAverageItemLevel then
         local ok, _, equipped = pcall(GetAverageItemLevel)
@@ -141,9 +108,6 @@ local function readItemLevel(gear)
     return total / count
 end
 
--- Retail's GetProfessions returns spell-book indices for up to five professions, read through
--- GetProfessionInfo. The classic skill list is the fallback, keeping lines the player can abandon, which are the
--- primary professions. Both need checking on a Forever character with professions.
 local function readProfessions()
     local list = {}
     if GetProfessions and GetProfessionInfo then
@@ -158,7 +122,6 @@ local function readProfessions()
                 end
             end
         end
-        -- This list names every profession the character has, secondary ones too.
         if #list > 0 then return list, true end
     end
     if GetNumSkillLines and GetSkillLineInfo then
@@ -175,9 +138,6 @@ local function readProfessions()
     return list, false
 end
 
--- A profession the character dropped takes its recipes with it. That is only safe to judge from the full list of
--- professions, and when that list and the kept recipes agree on at least one name, so a client that names its
--- professions differently loses nothing.
 function Self._dropLost(recipes, professions, full)
     if not full or type(recipes) ~= "table" then return false end
     local has, agree = {}, false
@@ -196,7 +156,6 @@ function Self._dropLost(recipes, professions, full)
     return dropped
 end
 
--- Signature is a text that is the same for two reports that say the same, whatever the time they were built.
 function Self._signature(value, skip)
     local t = type(value)
     if t ~= "table" then return t:sub(1, 1) .. tostring(value) end
@@ -228,8 +187,6 @@ local function readIdentity()
     return name, realm, class, level
 end
 
--- Build reads everything from the game and returns the finished report, or nil before the player's name is
--- known.
 function Self:Build()
     local key = self:Key()
     if not key then return nil end
@@ -265,14 +222,6 @@ function Self:RecordCharacter()
     }, now())
 end
 
-------------------------------------------------------------------------------------------------------------
--- Sending
-------------------------------------------------------------------------------------------------------------
-
--- Send builds a fresh report, hands it to the Roster as the player's own, and sends it to the guild, or to one
--- player when target is given.
--- A send that only follows a change in the game is skipped when the report reads as the last one sent did, which
--- is most of them: the game reports gear and skill changes that leave the report as it was.
 function Self:Send(target, onlyIfChanged)
     if not IsInGuild() then return end
     local report = self:Build()
@@ -308,10 +257,6 @@ local function onRequest(_, sender)
     Self:Send(sender)
 end
 
--- A member who logs in after the player hears nothing from the player's login broadcast, so the first report from
--- a newcomer is answered with the player's own. The answer goes to the whole guild rather than as a whisper,
--- because the sync whispers never reached the other player in the first two-player test on Forever. One answer
--- every ANSWER_COOLDOWN seconds covers everyone who arrived in that time.
 local lastAnswer, answerPending = -math.huge, false
 local function onArrival()
     if answerPending or GetTime() - lastAnswer < Self.ANSWER_COOLDOWN then return end
@@ -333,13 +278,11 @@ function Self:OnLogin()
     self:RecordCharacter()
     self:Schedule(math.random(Self.LOGIN_DELAY_MIN, Self.LOGIN_DELAY_MAX))
 
-    -- Skill points come one at a time while crafting, so they wait longer and go out as one report.
     local wait = { SKILL_LINES_CHANGED = Self.SKILL_DEBOUNCE }
     for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do
         if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
             ns:On(event, function() Self:Schedule(wait[event] or Self.DEBOUNCE, true) end)
         end
     end
-    -- The guild's name can arrive after login, so the character's guild is written again once it is known.
     ns:On("PLAYER_GUILD_UPDATE", function() Self:RecordCharacter() end)
 end

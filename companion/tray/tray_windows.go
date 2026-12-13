@@ -1,7 +1,5 @@
 //go:build windows
 
-// Package tray shows the companion as an icon in the Windows notification area, with its status as the tooltip
-// and a short menu. It calls the Windows API directly, so the companion needs no third-party modules.
 package tray
 
 import (
@@ -18,7 +16,6 @@ import (
 //go:embed ghost.ico
 var icon []byte
 
-// Menu commands.
 const (
 	cmdSetup = iota + 1
 	cmdFolder
@@ -26,10 +23,9 @@ const (
 	cmdQuit
 )
 
-// Options says what the menu does. Status changes arrive on Status; closing it changes nothing.
 type Options struct {
-	Folder string // opened by "Open GHOST folder"
-	Setup  func() // "Set up…"
+	Folder string
+	Setup  func()
 	Status <-chan string
 }
 
@@ -146,7 +142,6 @@ type tray struct {
 
 var current *tray
 
-// Run shows the icon and blocks until Quit is chosen.
 func Run(opts Options) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -192,7 +187,6 @@ func Run(opts Options) error {
 	}
 }
 
-// loadIcon writes the embedded icon beside the companion's files, since LoadImage reads icons from a file.
 func loadIcon(folder string) uintptr {
 	path := filepath.Join(folder, "ghost.ico")
 	if err := os.WriteFile(path, icon, 0o600); err != nil {
@@ -267,7 +261,6 @@ func (t *tray) menu() {
 	appendItem(m, mfString, cmdQuit, "Quit")
 	var pt point
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-	// The menu closes when clicked away from only if the window is in front first.
 	pSetForeground.Call(t.hwnd)
 	cmd, _, _ := pTrackPopupMenu.Call(m, tpmReturnCmd|tpmRightButton, uintptr(pt.X), uintptr(pt.Y), 0, t.hwnd, 0)
 	switch cmd {

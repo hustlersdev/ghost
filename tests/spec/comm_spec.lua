@@ -1,7 +1,3 @@
--- Comm carries every GHOST message. These specs check its pure helpers, the envelope it sends, how it receives
--- (protocol checks, the player's own echo, broken text), the hold during boss fights and secret values, and a
--- message travelling between two clients through AceComm and ChatThrottleLib.
-
 local helpers = require("helpers")
 local Secret = helpers.Secret
 
@@ -99,7 +95,6 @@ describe("Comm", function()
             assert.is_false(Comm:Send("LEDGER", {}, "WHISPER", "Stranger"))
             assert.is_true(Comm:Send("SR_STATE", {}, "WHISPER", "Stranger"))
             assert.is_false(Comm:Send("SR_STATE", {}, "CHANNEL", "5"))
-            -- Guild data arriving on a group channel, or whispered by a stranger, is dropped.
             local got = 0
             Comm:Register("LEDGER", function() got = got + 1 end)
             Comm:Receive(helpers.envelope(c, "LEDGER", { e = {} }), "RAID", "Pug")
@@ -152,20 +147,16 @@ describe("Comm", function()
             c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL", function(didSend) result = didSend end)
             world:Advance(5)
             assert.is_true(result)
-            -- The game's refusal is forced by having SendAddonMessage report a lockdown that Comm's own check
-            -- did not see, which is what happens if a lockdown starts while the message waits in the throttle.
             local refused
             c.env.C_ChatInfo.InChatMessagingLockdown = function() return false end
             c:SetLockdown(true)
             c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL", function(didSend) refused = didSend end)
             world:Advance(5)
-            -- The first refusal puts the message back on the queue and holds everything for a while.
             assert.is_nil(refused)
             assert.are.equal("refused", select(2, c.ns.Comm:IsHeld()))
             world:Advance(120)
             assert.is_false(refused)
 
-            -- A lockdown that lifts in time lets the retry through.
             local late
             c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL", function(didSend) late = didSend end)
             world:Advance(5)
@@ -266,7 +257,6 @@ describe("Comm", function()
             end
             assert.are.same({ "0.1.0-alpha.6", "0.1.0" }, fired)
             assert.are.equal("0.1.0", c.ns.Comm.newestVersion)
-            -- The footer shows it; nothing goes to chat.
             for _, line in ipairs(c.printed) do assert.is_nil(line:find("is out", 1, true)) end
         end)
 

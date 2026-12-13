@@ -1,9 +1,5 @@
--- These specs cover GameEvents: the Darkmoon Faire's dates and places from Forever's holiday table, and the weekly
--- raid reset at its UTC hour turned into server time.
-
 local helpers = require("helpers")
 
--- A client on a realm whose clock runs on US Pacific time, as the Americas' servers do.
 local function pacificClient(region)
     local world = helpers.world()
     local c = helpers.client({ name = "Tester", globals = {
@@ -49,7 +45,6 @@ describe("GameEvents", function()
             if ev.game == "reset" then
                 resets = resets + 1
                 assert.are.equal(3, L._weekday(math.floor(ev.at / L.DAY)))
-                -- This test realm's server keeps UTC, so the reset reads 15:00.
                 assert.are.equal(15 * 3600, ev.at % L.DAY)
             end
         end

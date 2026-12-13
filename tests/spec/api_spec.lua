@@ -1,5 +1,3 @@
--- ApiNames.lua must list the same game globals as .luacheckrc, so the login check covers every one GHOST reads.
-
 local helpers = require("helpers")
 
 describe("ApiNames", function()
@@ -23,7 +21,6 @@ describe("ApiNames", function()
         local c = helpers.client({})
         assert.is_table(c.ns.db.apiCheck)
         assert.is_table(c.ns.db.apiCheck.missing)
-        -- The harness, like Forever, has no GetItemInfo global, and the check says so.
         assert.truthy(table.concat(c.ns.db.apiCheck.missing, ","):find("GetItemInfo", 1, true))
     end)
 end)

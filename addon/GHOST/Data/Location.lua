@@ -1,18 +1,8 @@
--- Location shows guildmates who share where they are as dots on the world map, in their class colour with the
--- name on hover. Nothing is sent while nobody is looking: a player with the world map open asks the guild every
--- few seconds, and each guildmate who shares answers that player alone. Nobody answers from inside an instance or
--- during combat, and a player who turns sharing off simply stops answering. Sharing starts on, and turns off in
--- Privacy.
--- With OpenMap installed, its map shows guildmates itself (from its own sharing, over guild chat), so GHOST
--- leaves the map to it: no asking and no dots of its own. It still answers guildmates whose copy asks, so those
--- without OpenMap keep seeing the player.
-
 local ADDON, ns = ...
 
 local Loc = ns:NewModule("Location")
 
 Loc.ASK_GAP = 5
--- The dots are redrawn every ASK_GAP seconds, and the guild is asked again on every third of those.
 Loc.ASK_EVERY = 3
 Loc.ANSWER_GAP = 4
 Loc.STALE = 20
@@ -33,13 +23,11 @@ function Loc.SetSharing(on)
     if on then ns.char.shareLocation = nil else ns.char.shareLocation = false end
 end
 
--- OpenMapLoaded says whether the OpenMap addon is running, read each time so one loaded later counts too.
 function Loc.OpenMapLoaded()
     local api = C_AddOns
     return (api and api.IsAddOnLoaded and api.IsAddOnLoaded("OpenMap")) and true or false
 end
 
--- Mine gives the player's map and place on it in thousandths, or nil when there is nothing to share.
 function Loc:Mine()
     if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
     if IsInInstance and IsInInstance() then return nil end
@@ -52,7 +40,6 @@ function Loc:Mine()
     return map, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
 end
 
--- An ask names the map being looked at, and only guildmates on that map answer.
 local function onAsk(d, sender)
     if sender == ns:PlayerKey() or not Loc.Sharing() then return end
     local t = now()
@@ -69,10 +56,6 @@ local function onPos(d, sender)
     Loc.positions[sender] = { m = d.m, x = d.x / 1000, y = d.y / 1000, at = now() }
     Loc:Draw()
 end
-
-------------------------------------------------------------------------------------------------------------
--- The world map
-------------------------------------------------------------------------------------------------------------
 
 local function canvas()
     local wm = WorldMapFrame
@@ -129,7 +112,6 @@ function Loc:Draw()
     for i = n + 1, #dots do dots[i]:Hide() end
 end
 
--- While the map is open the player asks every few seconds, and the dots are redrawn as the map changes.
 local ticker
 local turns, askedMap = 0, nil
 local function startAsking()
@@ -142,7 +124,6 @@ local function startAsking()
             return
         end
         local map = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
-        -- A different map is asked about at once.
         if turns % Loc.ASK_EVERY == 0 or map ~= askedMap then
             turns, askedMap = 0, map
             ns.Comm:Send("POS_ASK", { m = map }, "GUILD", nil, "BULK")

@@ -1,8 +1,3 @@
--- Journal is GHOST's own loot journal: every instance it knows, its bosses and what they drop, a search across all of
--- them, and the instance the player stands in. Raids come from Raids.lua and RaidLoot.lua; dungeons wait for their
--- own tables (ns.DUNGEONS and ns.DUNGEON_LOOT, same shapes), which Parker chose to add after the raids (2026-12-11).
--- The data is GHOST's own, from Wowhead's Forever database and the guild's own loot records, never another addon's.
-
 local ADDON, ns = ...
 
 ns.DUNGEONS = ns.DUNGEONS or {}
@@ -11,14 +6,12 @@ ns.DUNGEON_LOOT = ns.DUNGEON_LOOT or {}
 local Journal = {}
 ns.Journal = Journal
 
--- Short names players type for an instance, found by the search as well as its full name.
 Journal.ALIASES = {
     ["Barrow Deeps"] = { "bd", "barrow" },
     ["Hyjal Summit"] = { "hs", "hyjal" },
     ["Onyxia's Lair"] = { "ony", "onyxia" },
 }
 
--- Plain folds a name for matching: lower case, curly apostrophes as straight ones.
 local function plain(text)
     return (tostring(text or ""):lower():gsub("\226\128\153", "'"))
 end
@@ -30,11 +23,8 @@ local function bossNames(list)
     return out
 end
 
--- Instances lists every instance in browse order: raids first, then dungeons, as
--- { name, kind = "raid" / "dungeon", size, level, bosses = { names } }.
 local instances
 function Journal.Instances()
-    -- The raids and dungeons are fixed lists, so this one is made once.
     if instances then return instances end
     local out = {}
     for _, r in ipairs(ns.RAIDS or {}) do
@@ -57,12 +47,10 @@ function Journal.Find(name)
     return nil
 end
 
--- Drops gives an instance's loot by boss, as RaidLoot does: { { boss, { { id, name, unconfirmed }, ... } }, ... }.
 function Journal.Drops(name)
     return ns.RaidLoot and ns.RaidLoot(name) or {}
 end
 
--- Current names the known instance the player is in, or nil: by the instance's own name, then the zone's.
 function Journal.Current()
     if IsInInstance and not IsInInstance() then return nil end
     local inst = GetInstanceInfo and Journal.Find((GetInstanceInfo()))
@@ -70,9 +58,6 @@ function Journal.Current()
     return inst and inst.name or nil
 end
 
--- Search finds every drop that matches every word of the query in its item's name or type (slot, armour or weapon
--- type, "Plate", "Legs", "Two-Hand"), its boss, or its instance and that instance's short names, grouped as
--- { instance, boss, items }. itemWords gives an item's name and types from its id; the list's own name is used too.
 function Journal.Search(query, itemWords)
     local words = {}
     for w in plain(query):gmatch("%S+") do words[#words + 1] = w end

@@ -1,7 +1,3 @@
--- Every page in the design's table is registered here, in the order its tab appears. The Roster, Teams and Calendar
--- pages register themselves from their own files, and each page that is still a placeholder shows a short label until
--- its file arrives.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
@@ -11,7 +7,6 @@ local function placeholder(page)
     text:SetText("Coming soon")
 end
 
--- Settings builds from its own file, which loads after this one.
 local function settings(page, toolbar)
     UI.BuildSettings(page, toolbar)
 end

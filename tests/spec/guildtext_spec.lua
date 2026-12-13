@@ -1,7 +1,3 @@
--- GuildText reads the message of the day and the guild information into rows for the Overview. Officers write
--- these texts however they like, so the specs feed it the styles guilds use and check that anything unrecognised
--- comes through word for word.
-
 local helpers = require("helpers")
 
 describe("GuildText", function()
@@ -81,8 +77,6 @@ describe("GuildText", function()
         assert.are.equal("example.org", G.LinkName("http://www.example.org/a"))
         assert.are.equal("discord.gg/abc", G.Short("https://discord.gg/abc/"))
     end)
-    -- The Overview shows the read lines, a link with Copy, and a Formatted / Original switch for the text as the game
-    -- holds it.
     it("shows the read lines on the Overview, with Copy on a link and Original for the game's text", function()
         local world = helpers.world()
         local motd = "[https://discord.gg/ZNsBZeSyc] | Raid times: Sat. 6:00p-9:00p | Sun. 6:30p-9:30p SERVER."
@@ -114,7 +108,6 @@ describe("GuildText", function()
         assert.are.equal(1, #buttons("Copy"))
         local originals = buttons("Original")
         assert.are.equal(2, #originals)
-        -- Its tooltip opens through TipOwner, like every other GHOST tooltip.
         local owner
         c.ns.TipOwner = function(f) owner = f end
         originals[1]:RunScript("OnEnter")

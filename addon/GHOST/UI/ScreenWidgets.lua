@@ -1,8 +1,3 @@
--- Guild widgets are small read-only floaters that each show one guild fact: the next raid with the player's
--- answer, the next raid's counts, who is online, the last items looted, the player's attendance, a guild feed, the
--- bank's gold and flasks, and the loot master's loot to roll. None is on until the player turns it on in the
--- Widgets settings. Next raid answers on a click, and Loot to roll acts through the loot master's right-click.
-
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
@@ -26,7 +21,6 @@ end
 
 local function muted(text) return UI.Hex("muted") .. text .. "|r" end
 
--- Left is a trade timer in hours and minutes, or minutes alone under an hour.
 function UI.TimeLeft(seconds)
     seconds = math.max(0, math.floor(seconds))
     local h, m = math.floor(seconds / 3600), math.floor(seconds / 60) % 60
@@ -53,7 +47,6 @@ local function whenText(at)
     return day .. ", " .. UI.Clock((at % Ledger.DAY) / 60)
 end
 
--- ItemInfo gives an item's name and quality, or nothing while the game has not loaded the item.
 local function itemInfo(id)
     if not GetItemInfo then return nil end
     local name, _, quality = GetItemInfo(id)
@@ -67,7 +60,6 @@ local function itemName(id)
     return c and (c.hex or "|cffffffff") .. name .. "|r" or name
 end
 
--- Each widget gives its lines. A line is text, or { text, right, click } for the loot list.
 local WIDGETS = {
     { key = "nextraid", label = "Next raid", tip = "The next raid of a team this character is on; click to answer",
         w = 200, lines = function()
@@ -165,7 +157,6 @@ local WIDGETS = {
 UI.SCREEN_WIDGETS = WIDGETS
 function UI.WidgetOn(key) return cfg().on[key] == true end
 
--- The loot master's menu on an item waiting to be rolled.
 local function rollMenu(row)
     local it = row.data.item
     local Roll = ns.Roll
@@ -186,7 +177,6 @@ local function rollMenu(row)
     UI:Menu(row, items)
 end
 
--- The Next raid widget answers in place: Going at once, Late and Absent on the event, where a reason is asked.
 local function answerMenu(row)
     local ev = row.data.answer
     UI:Menu(row, {
@@ -237,7 +227,6 @@ local function fill(def)
         local isTable = type(line) == "table"
         r.text:SetText(isTable and line[1] or line)
         r.right:SetText(isTable and line[2] or "")
-        -- Only a line with a right-hand value, a trade timer, keeps room for it.
         r.text:SetPoint("RIGHT", (isTable and line[2]) and -64 or -2, 0)
         r.data = isTable and line or nil
         r:EnableMouse(isTable)
@@ -268,7 +257,6 @@ function UI:SetWidget(key, on)
     fill(def)
 end
 
--- The settings: one switch for each widget, then Placement and Look.
 for _, def in ipairs(WIDGETS) do
     UI:AddSetting("widgets", "Widgets", { kind = "check", label = def.label, tip = def.tip,
         get = function() return cfg().on[def.key] == true end,
@@ -321,8 +309,6 @@ end
 for _, msg in ipairs({ "LEDGER_UPDATED", "LOOT_UPDATED", "BANK_UPDATED", "ROLL_CHANGED" }) do
     ns.RegisterCallback(owner, msg, soon)
 end
--- The roster changes whenever a guildmate changes zone, which is no reason to redraw in the middle of a fight. What
--- a fight held back is drawn when it ends.
 local heldBack = false
 ns.RegisterCallback(owner, "ROSTER_UPDATED", function()
     if InCombatLockdown and InCombatLockdown() then
@@ -337,7 +323,6 @@ ns:On("PLAYER_REGEN_ENABLED", function()
         soon()
     end
 end)
--- Widgets the player turned on come back at login, and the trade timers tick once a minute.
 ns:On("PLAYER_LOGIN", function()
     for key in pairs(cfg().on) do UI:SetWidget(key, true) end
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(60, refreshAll) end

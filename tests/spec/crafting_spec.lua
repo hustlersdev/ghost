@@ -1,11 +1,5 @@
--- Forever has only the retail profession functions (C_TradeSkillUI), so these specs open a made-up retail
--- profession window and check that the player's recipes are kept, reported to the guild, and never taken from
--- someone else's linked profession.
-
 local helpers = require("helpers")
 
--- tradeSkill builds a C_TradeSkillUI with the given recipes: { id, learned, item, slots, made } where item is what it
--- makes, slots its reagent slots and made how many one craft makes.
 local function tradeSkill(prof, recipes, flags)
     flags = flags or {}
     local byId = {}
@@ -39,7 +33,6 @@ local function tradeSkill(prof, recipes, flags)
     }
 end
 
--- Slot is one reagent slot: how many, then the item in each quality. Type 1 is basic, 2 an optional finishing one.
 local function slot(count, kind, ...)
     local reagents = {}
     for i, item in ipairs({ ... }) do reagents[i] = { itemID = item } end
@@ -132,7 +125,6 @@ describe("Crafting on Forever", function()
         assert.are.same({ 2840, 2, 2880, 3 }, late.ns.Crafting:Mats(3470))
         assert.are.equal(2, late.ns.Crafting:Mats(2862).n)
         assert.is_nil(late.ns.Crafting:Mats(12345))
-        -- With the crafter gone, the copy that heard the answer passes it on.
         c:Logout()
         local third = helpers.client({ name = "Third" }, world)
         world:Advance(120)
@@ -153,12 +145,10 @@ describe("Crafting on Forever", function()
         assert.are.equal(2840, Crafting:Mats(3470)[1])
         assert.are.same({ 7, 8 }, Crafting:Mats(50))
         assert.is_nil(Crafting:Mats("bad"))
-        -- A list that was only passed along gives way to one a crafter read from their own window, and no other.
         c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [50] = { 9, 9 } } }), "GUILD", "Other-Realm")
         assert.are.same({ 7, 8 }, Crafting:Mats(50))
         c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [50] = { 9, 9, o = 1 } } }), "GUILD", "Other-Realm")
         assert.are.same({ 9, 9 }, Crafting:Mats(50))
-        -- A wrong list for one of the player's own recipes is answered with the right one.
         local before = #helpers.decodeSent(c)
         c.ns.Comm:Receive(helpers.envelope(c, "MATS", { m = { [3470] = { 1, 1, o = 1 } } }), "GUILD", "Other-Realm")
         assert.are.equal(2840, Crafting:Mats(3470)[1])
@@ -261,7 +251,6 @@ describe("Crafting on Forever", function()
         assert.are.equal("Material", cells[103].slot:GetText())
         assert.are.equal("Explosive", cells[104].slot:GetText())
         assert.are.equal("Wrist", cells[-5].slot:GetText())
-        -- The rows by place, top first.
         local function order()
             local out = {}
             for _, f in ipairs(c.frames) do
@@ -292,7 +281,6 @@ describe("Crafting on Forever", function()
         click("item")
         click("item")
         assert.are.same({ 101, 104, 102, -5, 103 }, order())
-        -- Only gear shows an item level, and rows without one stay last both ways.
         cells = listed()
         assert.are.equal("61", tostring(cells[101].ilvl:GetText()))
         assert.are.equal("", cells[102].ilvl:GetText())
@@ -347,7 +335,6 @@ describe("Crafting on Forever", function()
             "Tester: [GHOST] Craft request: [Thing], mats from requester. Note: Two please" }, whispers())
         assert.are.same({ "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "crafter", "", "Tester-Realm"))
         assert.are.same({ "Tester: [GHOST] Craft request: [Thing], crafter's mats" }, whispers())
-        -- Nobody offline, nobody who cannot make it, and never the requester.
         other:Logout()
         world:Advance(120)
         assert.are.same({}, Crafting:WhisperRequest(3470, "Thing", "req", nil, "Anvil-Realm"))
@@ -355,7 +342,6 @@ describe("Crafting on Forever", function()
         assert.are.same({}, smith.ns.Crafting:WhisperRequest(3470, "Thing", "req", nil))
         assert.are.same({ "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "talk", nil))
         whispers()
-        -- Posting through the ledger whispers nothing more on its own, so a sync never repeats it.
         asker.ns.Ledger:Add("craft.add", { id = asker.ns.Ledger:NewId("c"), item = 3470, mats = "req" })
         world:Advance(30)
         for _, c in ipairs({ smith, other, asker }) do
@@ -370,7 +356,6 @@ describe("Crafting on Forever", function()
         smith:Logout()
         world:Advance(60)
         local L = asker.ns.Ledger
-        -- One asks for the smith by name, one is for anyone who knows the recipe, one is for a recipe the smith lacks.
         assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req",
             to = "Tester-Realm" }))
         assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 2862, name = "Stone", mats = "talk" }))
@@ -388,14 +373,12 @@ describe("Crafting on Forever", function()
         assert.is_truthy(notices[1]:find("[Thing] for Asker (asked by name)", 1, true))
         assert.is_truthy(notices[1]:find("[Stone] for Asker", 1, true))
         assert.is_nil(notices[1]:find("Other", 1, true))
-        -- Each is told once: the next login says nothing more.
         smith:Logout()
         world:Advance(10)
         smith.printed = {}
         smith:Login()
         world:Advance(120)
         for _, line in ipairs(smith.printed) do assert.is_nil(line:find("craft request", 1, true)) end
-        -- Turned off in Settings, a new one is marked told but not printed.
         smith.ns.char.craftNotice = false
         smith:Logout()
         world:Advance(10)

@@ -1,10 +1,3 @@
--- RaidLoot lists what each of Forever's raid bosses has been seen to drop, from the item ids players have found
--- so far. Forever hides a raid's loot until someone loots it, so these lists grow as drops are found: add a line
--- { id, "Name" } under the boss. An entry carries "?" as its third field while its id or its boss is unconfirmed,
--- such as an item a community list gives a boss while Wowhead has no recorded drop; an item found with no id yet
--- waits in a comment until its id is known. Drops the guild records itself (the Loot history) are merged in at run
--- time, so the lists are a starting point, not a limit.
-
 local ADDON, ns = ...
 
 ns.RAID_LOOT = {
@@ -36,10 +29,9 @@ ns.RAID_LOOT = {
             { 278931, "Breastplate of the Drowned Moon" }, { 278932, "Undertow Legplates" },
             { 278933, "Riptide Pendant" },
             { 278667, "Sorrow's Reflection" }, { 279495, "Leggings of Overwhelming Power" } },
-        -- Ravus and Darlissa, Del'lynar Songwood and Sonya Darkhallow have no drops found yet.
         ["Trash"] = {
             { 278992, "Barrow Bastion" }, { 279511, "Rootsilk Cuffs" }, { 279512, "Ring of Feral Hunger" },
-            { 278991, "Ancient Verdict" }, -- from the Enslaved Felhunter
+            { 278991, "Ancient Verdict" },
             { 279295, "Formula: Torch of Light" }, { 279298, "Formula: Totem of Urgency" },
             { 279301, "Pattern: Elderwild Waistcord" }, { 279303, "Pattern: Elderwild Pants" },
             { 279304, "Pattern: Eternity Pauldrons" }, { 279305, "Pattern: Tranquil Wristguards" },
@@ -68,10 +60,9 @@ ns.RAID_LOOT = {
             { 278251, "Blightbark Hauberk" }, { 278253, "Fallen Grove Sabatons" }, { 278270, "Decayer's Drape" },
             { 278511, "Kaldorei Resistance Leggings" }, { 279484, "Shawl of the Seventh Vision" },
             { 279485, "Gloves of Unbound Thought" }, { 279486, "Dynastic Breastplate" },
-            -- Wowhead also lists this one as sold by a vendor in Stranglethorn, so it may not be a boss drop.
             { 272403, "Valiant's Waistguard", "?" },
             { 278497, "Cord of Ancient Burden" } },
-        ["Time-Lost Battalion"] = { -- the drops come from Vaelorian
+        ["Time-Lost Battalion"] = {
             { 278218, "Rumination" }, { 278260, "Wraithfang Knives" }, { 278269, "Basaltus' Seal" },
             { 278264, "Vaelorian's Clutches" }, { 278256, "Belt of Endless Marches" },
             { 278257, "Spiritbound Wristguards" }, { 278259, "Phantom Commander Cloak" },
@@ -138,7 +129,7 @@ ns.RAID_LOOT = {
             { 278451, "Crown of Vigilance" }, { 278389, "Wildweave Pants" },
             { 278410, "Spaulders of the King's Hunt" }, { 16665, "Tome of Tranquilizing Shot" },
             { 278411, "Legplates of Predatory Instinct", "?" }, { 278502, "Stillwind's Bindings", "?" } },
-        ["Council of Thorns"] = { -- Elder Sendariel and Lady Starsong
+        ["Council of Thorns"] = {
             { 278443, "Leggings of Ancient Council" }, { 278456, "Rootbinder's Boots" },
             { 279488, "Nightsaber Leggings" },
             { 278455, "Footwraps of Serenity", "?" }, { 278506, "Ring of Root and Star", "?" },
@@ -160,7 +151,6 @@ ns.RAID_LOOT = {
             { 279315, "Pattern: Robes of Fiery Devastation" }, { 279317, "Pattern: Rime-encrusted Boots" } },
     },
     ["Onyxia's Lair"] = {
-        -- Onyxia keeps some of her older drops under their old ids.
         ["Onyxia"] = {
             { 278548, "Sash of the Broodmother" }, { 278549, "Bracers of Royal Authority" },
             { 278550, "Regent's Veil" }, { 278551, "Matron's Call" }, { 278552, "Grips of Influence" },
@@ -175,8 +165,6 @@ ns.RAID_LOOT = {
     },
 }
 
--- RaidItemName names a listed raid drop by its id, for when the client has not loaded the item yet.
--- The lists never change in a session, so the names are indexed by id the first time one is asked for.
 local nameById
 function ns.RaidItemName(id)
     if not nameById then
@@ -190,9 +178,6 @@ function ns.RaidItemName(id)
     return nameById[id]
 end
 
--- RaidLoot gives a raid's drops by boss, as { boss, { { id, name, unconfirmed }, ... } } in the raid's boss order
--- with any other source (trash, a boss GHOST does not list) after, and the guild's own recorded drops from that
--- raid merged in.
 function ns.RaidLoot(raidName)
     local byBoss, order = {}, {}
     local function add(boss, id, name, unsure)
@@ -206,7 +191,6 @@ function ns.RaidLoot(raidName)
         b.have[id] = true
         b.list[#b.list + 1] = { id = id, name = name, unconfirmed = unsure or nil }
     end
-    -- Dungeons (Journal.lua) share the shape, so the journal reads them through here too.
     local tables = ns.RAID_LOOT[raidName] or (ns.DUNGEON_LOOT or {})[raidName] or {}
     for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {} }) do
         for _, raid in ipairs(list) do

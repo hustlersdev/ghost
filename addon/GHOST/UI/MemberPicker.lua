@@ -1,13 +1,7 @@
--- The member picker is the one list GHOST uses wherever someone picks guild members by hand: a search box over the
--- roster in columns of Level, Name, Role and Rank, online members first (Parker, 2026-12-12). Clicking a row ticks it,
--- the search keeps what is ticked, and one button acts on everyone ticked. A call that needs one person, such as an
--- alt's main, sets single and a click picks that one member instead.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW = 20
--- Each column is { label, left, width, key }, Level before Name as on the roster.
 local COLUMNS = { { "Level", 26, 34, "level" }, { "Name", 64, 150, "name" }, { "Role", 220, 82, "role" },
     { "Rank", 308, 96, "rank" } }
 local ROLE_ORDER = { tank = 1, healer = 2, melee = 3, ranged = 4, damage = 5 }
@@ -17,9 +11,6 @@ local SORT_VALUE = {
     role = function(m) return ROLE_ORDER[UI.MainRole(m.key) or ""] or 9 end,
     rank = function(m) return m.rankIndex or 99 end,
 }
--- A header click sorts by that column, a second click turns it round and a third takes it out, sorts stacking as on
--- the Roster, and online first then name is the default (Parker, 2026-12-12). The sort lasts for the session, so the
--- next picker opens the same way.
 local sort = UI.NewSort(SORT_VALUE, function(x, y)
     local nx, ny = SORT_VALUE.name(x), SORT_VALUE.name(y)
     if nx ~= ny then return nx < ny end
@@ -28,7 +19,6 @@ end)
 local onlineOnly = false
 local WIDTH = 460
 
--- The teams a member is on, named in a dim note after the name, so a picker for a team shows who is already placed.
 local function teamNote(key)
     local names = {}
     for _, t in pairs(ns.Ledger and ns.Ledger:State().teams or {}) do
@@ -38,10 +28,6 @@ local function teamNote(key)
     return #names > 0 and ("on " .. table.concat(names, ", ")) or ""
 end
 
--- PickMembers opens the picker. o.title heads the dialog; o.exclude(m) hides a member; o.action labels the button,
--- which counts the picks in a multi picker ("Add 5"); o.status(keys) gives the line under the list; o.single picks one
--- member; o.onPick(keys) acts on the picks in the order they were ticked and returns nothing to close, or an error;
--- o.onCancel runs after Cancel, so a picker opened from another dialog can open that dialog again.
 function UI:PickMembers(o)
     local dlg = UI:Dialog(o.title or "Pick members", WIDTH, 460)
     local single = o.single
@@ -63,7 +49,6 @@ function UI:PickMembers(o)
     head:SetHeight(18)
     head:SetPoint("TOPLEFT", 0, -30)
     head:SetPoint("RIGHT", -24, 0)
-    -- White headings on the shaded heading band, as every GHOST table has them (STYLE.md D1).
     local band = head:CreateTexture(nil, "BACKGROUND")
     band:SetAllPoints()
     UI.Paint(band, "th")
@@ -82,7 +67,6 @@ function UI:PickMembers(o)
     local scroll = UI:Scroll(dlg.body, WIDTH - 54)
     scroll:SetPoint("TOPLEFT", 0, -50)
     scroll:SetPoint("BOTTOMRIGHT", -24, 18)
-    -- Where the list can stand its bar inside itself, the rows' bands run on under the bar (STYLE.md L22).
     if UI.UnderBar then
         scroll:SetPoint("BOTTOMRIGHT", 0, 18)
         UI.UnderBar(scroll, 24, true)
@@ -123,7 +107,6 @@ function UI:PickMembers(o)
         if UI.RowFill then
             for _, t in ipairs({ r.sel, hl, r.stripe }) do UI.RowFill(t) end
         end
-        -- A tick box in a multi picker, a round mark in a single one, so the row says how many it takes.
         r.box = r:CreateTexture(nil, "ARTWORK")
         r.box:SetSize(18, 18)
         r.box:SetPoint("LEFT", 2, 0)
@@ -191,7 +174,6 @@ function UI:PickMembers(o)
                 found[#found + 1] = m
             end
         end
-        -- Online members come first whatever the sort, as on the roster, each part in the sorted order.
         sort:Apply(found)
         local on, off = {}, {}
         for _, m in ipairs(found) do
@@ -237,7 +219,6 @@ function UI:PickMembers(o)
         if #order == 0 then return UI:DialogError(dlg, single and "Pick a member" or "Pick at least one member") end
         local err = o.onPick(order)
         if err then return UI:DialogError(dlg, err) end
-        -- An onPick that opened another dialog in this frame keeps it open.
         if dlg.body == body then UI:CloseDialog() end
     end)
     UI:DialogButton(dlg, "Cancel", function()

@@ -1,18 +1,7 @@
--- Journal is the Loot page's first tab: a loot journal for raid planning and checking drops on the fly. Instances sit
--- in a fold column on the left (Raids, then Dungeons), the picked instance's bosses in a column beside it, and the
--- drops on the right, all bosses at once or one boss. The boss column folds like the instances, and each boss's
--- drops fold under its heading. The page's search box searches every instance, boss and item,
--- and short names ("ony", "bd", "hyjal") find an instance. On entering an instance GHOST knows, the tab opens on it
--- and its row says Here. Raid drops go on the wishlist with the star on their row, and on a raid with a soft reserve
--- night the player is on, Reserve takes them as reserves; the Soft reserves tab lists both. Parker, 2026-12-11.
--- Picking one boss of a raid makes the right side that boss's page: its drops, then the Strategy & Assignments of
--- the team picked beside the title (UI/Strategy.lua). Parker, 2026-12-12.
-
 local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
--- A search can match most of the item list; only this many rows are drawn, with a count of the rest.
 local SEARCH_ROWS = 150
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
@@ -30,7 +19,6 @@ local function char()
     return ns.char
 end
 
--- What a drop reads as: its link (or name), icon, slot and type, from the client once it has the item.
 local function itemParts(it)
     local name, link, quality, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
     if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(it.id) end
@@ -40,7 +28,6 @@ local function itemParts(it)
     return text, icon or QUESTION, slot, subType or ""
 end
 
--- ItemWords is what the search matches an item by: its name, class, armour or weapon type and slot.
 function UI.ItemWords(id)
     local name, _, _, _, _, class, subType, _, equipLoc = ns.GetItemInfo(id)
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
@@ -54,22 +41,18 @@ local function showTip(self)
     GameTooltip:Show()
 end
 
--- A shift-click links the item in chat and a ctrl-click tries it on, as anywhere else in the game.
 local function itemClick(self)
     if not self.itemId then return end
     local _, link = ns.GetItemInfo(self.itemId)
     if link and HandleModifiedItemClick then HandleModifiedItemClick(link) end
 end
 
--- ActionRoom is how much of a row's right end its buttons take: the wishlist star on a raid's drops, and Reserve
--- beside it while the player has a soft reserve night for that raid.
 local function actionRoom(raid)
     if not raid then return 4 end
     local reserving = UI.ReserveNights and #UI.ReserveNights(raid) > 0
     return STAR_ROOM + (reserving and (RESERVE_WIDTH + 4) or 0)
 end
 
--- A star button: gold while the item is on the wishlist, a grey outline of itself while it is not.
 local function starButton(parent)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(16, 16)
@@ -92,7 +75,6 @@ local function starButton(parent)
     return b
 end
 
--- A fold column keeps its right edge for the strip, so what it holds sits in a frame that stops short of it.
 local function foldBody(column)
     local body = CreateFrame("Frame", nil, column)
     body:SetPoint("TOPLEFT")
@@ -130,11 +112,10 @@ function UI.BuildJournal(parent)
     view.query = ""
     view.ghostJournal = true
     local picked = char().journal or (J().Instances()[1] or {}).name
-    local boss -- nil shows every boss
+    local boss
     local here = J().Current()
     if here then picked = here end
 
-    -- The instance column.
     local side = CreateFrame("Frame", nil, view)
     side:SetPoint("TOPLEFT")
     side:SetPoint("BOTTOMLEFT")
@@ -192,7 +173,6 @@ function UI.BuildJournal(parent)
     sideScroll:Fit(y)
     UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, hide = { sideBody } })
 
-    -- The boss column.
     local bosses = CreateFrame("Frame", nil, view)
     bosses:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
     bosses:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 10, 0)
@@ -227,7 +207,6 @@ function UI.BuildJournal(parent)
         return b
     end
 
-    -- The drops.
     local main = CreateFrame("Frame", nil, view)
     main:SetPoint("TOPLEFT", bosses, "TOPRIGHT", 10, 0)
     main:SetPoint("BOTTOMRIGHT")
@@ -241,7 +220,6 @@ function UI.BuildJournal(parent)
     view.sub:SetJustifyH("LEFT")
     view.foldAll = UI:FlatButton(main, "Fold all", 80)
     view.foldAll:SetPoint("TOPRIGHT", -4, -14)
-    -- A boss's page names the team whose plan it shows, where Fold all sits on the full list.
     view.team = UI:Dropdown(main, 160, UI.StrategyTeams, function(id)
         UI.SetStrategyTeam(id)
         view:Refresh()
@@ -270,7 +248,6 @@ function UI.BuildJournal(parent)
     view.empty = UI:Text(main, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
 
-    -- Under a boss's drops: its plan, one panel per boss, kept so an edit survives a guildmate's save.
     view.planBar = UI:SectionBar(scroll.content, "Strategy & Assignments")
     view.planBar:SetPoint("RIGHT")
     view.planNone = UI:Text(scroll.content, "GameFontDisable",
@@ -328,7 +305,6 @@ function UI.BuildJournal(parent)
         return r
     end
 
-    -- The slot and type columns sit right of the item, before the star and Reserve when the instance is a raid.
     local function placeColumns(r, raid)
         local right = actionRoom(raid)
         r.typeText:ClearAllPoints()
@@ -342,7 +318,6 @@ function UI.BuildJournal(parent)
         r.text:SetPoint("RIGHT", -(right + TYPE_WIDTH + SLOT_WIDTH), 0)
     end
 
-    -- A boss's heading: with onFold it carries the fold box, and clicking it folds or opens the boss's drops.
     local function headingRow(n, text, count, folded, onFold)
         local h = row(n)
         h.head:Show()
@@ -387,8 +362,6 @@ function UI.BuildJournal(parent)
                 view:Refresh()
             end)
         end
-        -- Reserve shows while the player has a soft reserve night for this raid; it goes grey once the reserves
-        -- are full, except on the items already held.
         local held, allowed, nights = {}, 0, {}
         if wish and UI.HeldReserves then held, allowed, nights = UI.HeldReserves(raid) end
         r.reserve:SetShown(#nights > 0)
@@ -423,7 +396,6 @@ function UI.BuildJournal(parent)
 
     function view:Picked() return picked, boss end
 
-    -- OpenBoss shows one boss's page, as the Scratchpad does to edit a team's plan.
     function view:OpenBoss(name, bossName)
         picked, boss = name, bossName
         char().journal = name
@@ -449,8 +421,6 @@ function UI.BuildJournal(parent)
         local groups, n, total = {}, 0, 0
         local searching = self.query ~= ""
         if searching then
-            -- The page refreshes on every ledger and loot change; the search itself only runs again when the
-            -- words change or the game loads more item names.
             if not self.searched or self.searched.query ~= self.query then
                 self.searched = { query = self.query, groups = J().Search(self.query, UI.ItemWords) }
             end
@@ -459,7 +429,6 @@ function UI.BuildJournal(parent)
             for _, g in ipairs(J().Drops(picked)) do groups[#groups + 1] = { boss = g[1], items = g[2] } end
         end
 
-        -- The boss column: every boss of the instance, with how many drops are known for each.
         local bossList = {}
         if not searching and picked then
             local known = {}
@@ -494,7 +463,6 @@ function UI.BuildJournal(parent)
         bossScroll:Fit(#bossList * ROW_HEIGHT)
         bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
 
-        -- The drops. One boss of a raid is that boss's page: its plan on top, then its drops under Loot.
         local raid = not searching and isRaid(picked) or nil
         local page = not searching and boss ~= nil and raid ~= nil
         local key = page and UI.StrategyKey(picked, boss)
@@ -503,7 +471,6 @@ function UI.BuildJournal(parent)
         for k, p in pairs(self.panels) do
             if k ~= key or not team then p:Hide() end
         end
-        -- Headings fold only in the full list: a search or a single boss always shows its drops.
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         local cut = 0
         for _, g in ipairs(groups) do
@@ -564,7 +531,6 @@ function UI.BuildJournal(parent)
                 top = top + 30
             end
         end
-        -- The drops sit under the plan on a boss's page, and from the top otherwise.
         for i = 1, n do
             self.rows[i]:ClearAllPoints()
             self.rows[i]:SetPoint("TOPLEFT", 0, -(top + (i - 1) * ROW_HEIGHT))
@@ -579,7 +545,6 @@ function UI.BuildJournal(parent)
         if page and team then self.team:SetValue(team) end
         self.sub:SetPoint("RIGHT", page and -260 or -100, 0)
         scroll:Fit(top + n * ROW_HEIGHT)
-        -- The headings sit over the columns as the rows place them; a search takes the widest row's room.
         local room = actionRoom(raid)
         if searching then
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
@@ -598,7 +563,6 @@ function UI.BuildJournal(parent)
             self.here:SetText("")
             self.sub:SetText(total .. " drops in " .. count .. (count == 1 and " instance" or " instances"))
         else
-            -- A boss's page is titled with the boss, its raid, size and drops underneath.
             local inst = J().Find(picked)
             self.title:SetText(boss or picked or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
@@ -614,7 +578,6 @@ function UI.BuildJournal(parent)
         self.empty:SetText(searching and "No matches" or "No drops known yet")
     end
 
-    -- Entering an instance GHOST knows opens it, once per visit, so browsing elsewhere inside is not undone.
     local last = here
     local function moved()
         local now = J().Current()
@@ -630,7 +593,6 @@ function UI.BuildJournal(parent)
     ns:On("PLAYER_ENTERING_WORLD", moved)
     ns:On("ZONE_CHANGED_NEW_AREA", moved)
     view:HookScript("OnShow", moved)
-    -- A plan saved anywhere, here, in the Scratchpad or by a guildmate, shows at once.
     ns.RegisterCallback(view, "SCRATCH_CHANGED", function()
         if view:IsVisible() then view:Refresh() end
     end)
