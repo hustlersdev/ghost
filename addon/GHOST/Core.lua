@@ -60,6 +60,7 @@ ns.GuildUninvite = _G.GuildUninvite or C_GuildInfo.Uninvite
 ns.GuildSetMOTD = _G.GuildSetMOTD or C_GuildInfo.SetMOTD
 ns.CanEditMOTD = _G.CanEditMOTD or C_GuildInfo.CanEditMOTD
 ns.ChatFrame_SendTell = _G.ChatFrame_SendTell or ChatFrameUtil.SendTell
+ns.AddMessageEventFilter = _G.ChatFrame_AddMessageEventFilter or ChatFrameUtil.AddMessageEventFilter
 ns.SetPortraitToTexture = _G.SetPortraitToTexture
 
 local GOLD = "|cffd4a017"

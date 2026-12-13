@@ -410,6 +410,42 @@ function UI._rankMacro(m, to)
     return table.concat(lines, "\n"), #lines
 end
 
+local quiet
+local function rankPattern(text)
+    if type(text) ~= "string" then return nil end
+    local escaped = text:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    local pattern = escaped:gsub("%%s", "(.+)")
+    return "^" .. pattern .. "$"
+end
+
+function UI._quietRankSteps(m, to)
+    local skip = {}
+    local step = to < m.rankIndex and -1 or 1
+    for index = m.rankIndex + step, to - step, step do skip[rankName(index)] = true end
+    quiet = { target = m.name or m.key, skip = skip, untilAt = GetTime() + 20 }
+end
+
+function UI._rankLineHidden(msg)
+    if not quiet or type(msg) ~= "string" then return false end
+    if GetTime() > quiet.untilAt then
+        quiet = nil
+        return false
+    end
+    for _, text in ipairs({ ERR_GUILD_PROMOTE_SSS, ERR_GUILD_DEMOTE_SSS }) do
+        local pattern = rankPattern(text)
+        local target, rank
+        if pattern then target, rank = select(2, msg:match(pattern)) end
+        if target and (target == quiet.target or target:match("^([^%-]+)") == quiet.target) then
+            return quiet.skip[rank] == true
+        end
+    end
+    return false
+end
+
+if ns.AddMessageEventFilter then
+    ns.AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, msg) return UI._rankLineHidden(msg) end)
+end
+
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
     local c = drawer.content
@@ -535,6 +571,7 @@ local function buildDrawer()
     off.rankSet:SetMotionScriptsWhileDisabled(true)
     local secure
     local function letGo()
+        off.rankSet:UnlockHighlight()
         if not secure or InCombatLockdown() then return end
         secure:Hide()
         secure:ClearAllPoints()
@@ -560,10 +597,8 @@ local function buildDrawer()
             end)
             secure:SetScript("PostClick", function(_, _, down)
                 if down then return end
-                local who = drawer.member
-                if who then
-                    ns:Print("Rank change sent for " .. (who.name or who.key) .. ", the roster updates shortly")
-                end
+                local who, goal = drawer.member, off.rankDrop.value
+                if who and goal and who.rankIndex then UI._quietRankSteps(who, goal) end
                 off.rankSent = who and who.key
                 off.rankSet:Disable()
                 GameTooltip:Hide()
@@ -581,6 +616,7 @@ local function buildDrawer()
         secure:SetSize(width * scale, height * scale)
         secure:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
         secure:Show()
+        self:LockHighlight()
         local moves = math.abs(to - m.rankIndex)
         rankTip(secure, (to < m.rankIndex and "Promote " or "Demote ") .. (m.name or m.key) .. " to " ..
             rankName(to) .. (steps < moves and ("|n" .. steps .. " of " .. moves .. " steps a click") or ""))
@@ -595,7 +631,7 @@ local function buildDrawer()
             return string.format("%s %s level %s at %s,%s", f:IsShown() and "shown" or "hidden",
                 tostring(f:GetFrameStrata()), tostring(f:GetFrameLevel()), tostring(f:GetLeft()), tostring(f:GetTop()))
         end
-        ns:Print("Set rank got the click itself, so the game's secure button was not on top. Button: " ..
+        ns:Print("Set rank missed the click. Move the mouse off it and back on, then click again. Button: " ..
             where(self) .. ". Secure: " .. where(secure) .. ".")
     end)
     off.rankSet:SetScript("OnLeave", GameTooltip_Hide)

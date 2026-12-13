@@ -44,4 +44,5 @@ ns.API_NAMES = {
     "Menu",
     "QueryGuildEventLog", "GetNumGuildEvents", "GetGuildEventInfo",
     "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
+    "ChatFrame_AddMessageEventFilter", "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS",
 }
