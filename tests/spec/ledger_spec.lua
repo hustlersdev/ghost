@@ -326,6 +326,38 @@ describe("Ledger", function()
             assert.are.equal((tuesday + 7) * day + 20 * 3600, nights[2].at)
         end)
 
+        it("fills nights only from the day a weekly schedule is set, and keeps the ones the old one gave", function()
+            local list = setup()
+            local wed = { wd = 4, start = 20 * 60, len = 180 }
+            -- Set on Thursday the 10th at noon: no Wednesday before it, and the old Tuesdays stay.
+            list[#list + 1] = entry("Lea-Realm", (tuesday + 2) * day + 12 * 3600, "team.set", { id = "t1",
+                nights = { { wd = 3, start = 20 * 60, len = 180, raid = "MC" }, wed } })
+            -- A new team whose night is set on Wednesday the 16th fills nothing before it, but does fill that day.
+            list[#list + 1] = entry("Gm-Realm", 30, "team.create", { id = "t2", name = "Alt", size = 20,
+                leader = "Lea-Realm" })
+            list[#list + 1] = entry("Lea-Realm", (tuesday + 8) * day + 21 * 3600, "team.set", { id = "t2",
+                nights = { wed } })
+            local s = L._replay(list, isOfficer)
+            local ids = {}
+            for _, n in ipairs(L._nights(s, "t1", tuesday, 14)) do ids[#ids + 1] = n.id end
+            assert.are.same({ "t1@2026-12-08@1200", "t1@2026-12-15@1200", "t1@2026-12-16@1200" }, ids)
+            ids = {}
+            for _, n in ipairs(L._nights(s, "t2", tuesday, 14)) do ids[#ids + 1] = n.id end
+            assert.are.same({ "t2@2026-12-16@1200" }, ids)
+        end)
+
+        it("keeps past nights when a weekday is dropped, and one already begun on the day it changed", function()
+            local list = setup()
+            -- Moved to Wednesdays on Tuesday the 15th at 23:00, after that night's 20:00 start.
+            list[#list + 1] = entry("Lea-Realm", (tuesday + 7) * day + 23 * 3600, "team.set", { id = "t1",
+                nights = { { wd = 4, start = 20 * 60, len = 180 } } })
+            local s = L._replay(list, isOfficer)
+            local ids = {}
+            for _, n in ipairs(L._nights(s, "t1", tuesday, 21)) do ids[#ids + 1] = n.id end
+            assert.are.same({ "t1@2026-12-08@1200", "t1@2026-12-15@1200", "t1@2026-12-16@1200",
+                "t1@2026-12-23@1200" }, ids)
+        end)
+
         it("cancels or moves a single night", function()
             local list = setup()
             list[#list + 1] = entry("Lea-Realm", 20, "night.change", { id = "t1@2026-12-08@1200", cancel = true })

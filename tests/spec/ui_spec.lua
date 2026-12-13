@@ -1014,7 +1014,7 @@ describe("UI", function()
         local back = shown("Back")
         back.scripts.OnClick(back, "LeftButton")
         for _, label in ipairs({ "Reserve", "Confirm attendance", "Edit attendance", "Start event", "Invite Going",
-            "Cancel event", "Delete", "Edit", "Going", "Late", "Absent", "Back" }) do
+            "Invite all", "Cancel event", "Delete", "Edit", "Going", "Late", "Absent", "Back" }) do
             assert.is_nil(shown(label), label .. " still shown on the day")
         end
         assert.are.same({}, c.errors)

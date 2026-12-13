@@ -98,16 +98,27 @@ function Raid:Look(force)
     end
 end
 
--- Start begins a night and notes who is already in the group.
+-- Start begins a night: attendance is noted from now, loot is recorded against it, the combat log goes on inside
+-- the raid, and everyone going or late who is online is asked to the group.
 function Raid:Start(ev)
     if not ns.Ledger:Add("run.start", { ev = ev.id }) then return false end
-    C_Timer.After(1, function() Raid:Look(true) end)
+    C_Timer.After(1, function()
+        Raid:Look(true)
+        Raid:CheckCombatLog()
+    end)
+    Raid:Invite(ev)
     return true
 end
 
--- Invite asks everyone going or late who is online and not yet in the group. A party holds five, so once the
--- first guest joins the group becomes a raid and the rest are asked then.
+-- Invite asks everyone going or late who is online and not yet in the group. With all, it asks every online
+-- member of the event's team or who answered it, or the whole online guild for a guild event without a team,
+-- leaving out only those who said Absent or Not going. A party holds five, so once the first guest joins the
+-- group becomes a raid and the rest are asked then.
 function Raid:InviteGoing(ev)
+    return self:Invite(ev)
+end
+
+function Raid:Invite(ev, all)
     local Ledger = ns.Ledger
     local inGroup = {}
     for _, key in ipairs(groupKeys()) do inGroup[key] = true end
@@ -116,11 +127,21 @@ function Raid:InviteGoing(ev)
     local team = ev.team and Ledger:State().teams[ev.team]
     for key in pairs(team and team.members or {}) do keys[key] = true end
     for key in pairs(Ledger:State().answers[ev.id] or {}) do keys[key] = true end
+    if all and not team and ns.Roster then
+        for _, m in ipairs(ns.Roster:GetMembers()) do
+            if m.online then keys[m.key] = true end
+        end
+    end
     for key in pairs(keys) do
         local ans = Ledger:AnswerFor(ev, key)
-        if (ans == "going" or ans == "late") and key ~= ns:PlayerKey() and not inGroup[key] then
+        local wanted = ans == "going" or ans == "late" or (all and ans ~= "absent" and ans ~= "notgoing")
+        if wanted and key ~= ns:PlayerKey() and not inGroup[key] then
             local m = ns.Roster and ns.Roster:Get(key)
-            if m and m.online then online[#online + 1] = m.name or key else offline[#offline + 1] = nameOf(key) end
+            if m and m.online then
+                online[#online + 1] = m.name or key
+            elseif not all then
+                offline[#offline + 1] = nameOf(key)
+            end
         end
     end
     pendingInvites = {}
@@ -203,7 +224,7 @@ end
 -- On a raid night the combat log goes on when the player enters a raid instance, for Warcraft Logs, and off again
 -- when they leave, unless it was on before GHOST touched it. The guild can switch this off in Settings, Guild.
 local loggingByUs = false
-local function checkCombatLog()
+function Raid:CheckCombatLog()
     if not LoggingCombat or not IsInInstance then return end
     local inside, kind = IsInInstance()
     local wanted = inside and kind == "raid" and (ns.Ledger:State().combatLog or 1) == 1 and Raid:Tonight() ~= nil
@@ -223,8 +244,8 @@ function Raid:OnInit()
     ns:On("GROUP_LEFT", function() pendingInvites, Raid.leader, Raid.inviteAt = nil, nil, nil end)
     -- What a fight held back is written when it ends.
     ns:On("PLAYER_REGEN_ENABLED", function() if next(dirty) then Raid:Look(false) end end)
-    ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, checkCombatLog) end)
-    ns:On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(2, checkCombatLog) end)
+    ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, function() Raid:CheckCombatLog() end) end)
+    ns:On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(2, function() Raid:CheckCombatLog() end) end)
 end
 
 function Raid:OnLogin()
