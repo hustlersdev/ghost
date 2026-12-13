@@ -3,8 +3,8 @@
 -- of the rolls ranked by the rule with the passes below it, and a timer bar. After answering, the buttons give way
 -- to the player's own roll and rank, and once the loot master awards the item the window shows who won. The loot
 -- master also sees Award, Disenchant, Bank and Cancel roll, and can right-click a row to award the item to that
--- player. The close button folds the window to its title bar while the roll is open, and a click on the bar opens it;
--- a second close, or a close once the item is awarded, hides it until the next drop.
+-- player. The close button closes the window until the next drop, or minimizes it while the roll still runs; the
+-- minimize button beside it folds it to its title bar, and a click on the bar opens it.
 
 local ADDON, ns = ...
 local GetItemInfo = ns.GetItemInfo
@@ -120,7 +120,7 @@ local function build()
     frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.title:SetPoint("TOP", 0, -5)
     frame.title:SetPoint("LEFT", 30, 0)
-    frame.title:SetPoint("RIGHT", -30, 0)
+    frame.title:SetPoint("RIGHT", -50, 0)
     frame.title:SetWordWrap(false)
     frame.title:SetText("Loot roll")
     -- Everything under the title bar sits in the body, so folding the window is hiding the body.
@@ -131,22 +131,50 @@ local function build()
     fill:SetPoint("TOPLEFT", 4, -24)
     fill:SetPoint("BOTTOMRIGHT", -4, 4)
     UI.Paint(fill, "bg")
-    -- The close button folds an open roll to its title bar for this drop, and closes the window for good once the
-    -- roll is folded or awarded. The next drop opens it whole again.
+    -- The close button closes the window until the next drop, except while the roll is still running, when it
+    -- minimizes it to its title bar instead so the roll is not lost; a close on that bar closes it. The minimize
+    -- button beside it folds the window at any time, and a click on the bar opens it again.
     frame.close = function()
         local s = Roll().session
         local id = s and s.id
-        if s and (s.award or frame.foldedFor == id) then
-            frame.closedFor = id
-        else
+        local running = s and not s.award and Roll():TimeLeft() > 0
+        if running and frame.foldedFor ~= id then
             frame.foldedFor = id
+        else
+            frame.closedFor = id
         end
         refresh()
     end
+    frame.minimize = function()
+        local s = Roll().session
+        frame.foldedFor = s and s.id
+        refresh()
+    end
     if type(frame.CloseButton) == "table" then frame.CloseButton:SetScript("OnClick", frame.close) end
+    local mini = CreateFrame("Button", nil, frame)
+    mini:SetSize(20, 18)
+    if type(frame.CloseButton) == "table" then
+        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 2, 0)
+    else
+        mini:SetPoint("TOPRIGHT", -24, -2)
+    end
+    local dash = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    dash:SetPoint("CENTER", 0, 3)
+    dash:SetText("_")
+    local miniHl = mini:CreateTexture(nil, "HIGHLIGHT")
+    miniHl:SetAllPoints()
+    miniHl:SetTexture(HOVER)
+    mini:SetScript("OnClick", frame.minimize)
+    mini:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Minimize")
+        GameTooltip:Show()
+    end)
+    mini:SetScript("OnLeave", GameTooltip_Hide)
+    frame.mini = mini
     local bar = CreateFrame("Button", nil, frame)
     bar:SetPoint("TOPLEFT", 4, -2)
-    bar:SetPoint("TOPRIGHT", -28, -2)
+    bar:SetPoint("TOPRIGHT", -48, -2)
     bar:SetHeight(20)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", function() frame:StartMoving() end)
@@ -411,6 +439,7 @@ refresh = function()
     -- Folded, only the title bar shows, naming the item so the roll is not lost from sight.
     local folded = frame.foldedFor == s.id
     frame.body:SetShown(not folded)
+    frame.mini:SetShown(not folded)
     frame.title:SetText((folded and ("Loot roll, " .. (name or "item")) or "Loot roll") .. (s.test and ", test" or ""))
     frame:SetHeight(folded and FOLDED_HEIGHT or (runs and 330 or 300))
     frame:Show()

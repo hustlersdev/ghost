@@ -19,6 +19,8 @@ Roll.MS, Roll.OS = 100, 99
 -- Under DKP the roll takes bids instead, and every new bid puts the clock back to this many seconds, so nobody
 -- takes an item in the last moment.
 Roll.BID_RESET = 15
+-- The loot master's copy calls out this many last seconds, then hands the item to the top roll.
+Roll.COUNTDOWN = 5
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -282,6 +284,7 @@ function Roll:StartTest(link)
     self:_begin({ id = id, link = link, rule = "msos", dur = Roll.DURATION }, ns:PlayerKey())
     self.session.test = true
     ns:Print("Test roll, on this copy only. Nothing is sent or recorded.")
+    self:_countdown(id)
     if C_Timer then
         for i, t in ipairs(Roll.TEST_RAIDERS) do
             C_Timer.After(i * 2, function()
@@ -338,14 +341,58 @@ function Roll:Start(link)
         res = res and #res > 0 and res or nil }
     self:_begin(d, ns:PlayerKey())
     ns.Comm:Send("ROLL_START", d, ch, nil, "ALERT")
+    local secs = ", " .. Roll.DURATION .. " seconds"
     if rule == "dkp" then
-        say("GHOST bids, " .. link .. ", /ghost bid and an amount")
+        say("GHOST bids, " .. link .. ", /ghost bid and an amount" .. secs)
     elseif d.res then
-        say("GHOST roll, " .. link .. ", reserved by " .. #d.res .. ", reservers /roll 100")
+        say("GHOST roll, " .. link .. ", reserved by " .. #d.res .. ", reservers /roll 100" .. secs)
     else
-        say("GHOST roll, " .. link .. ", /roll 100 main spec, /roll 99 off spec")
+        say("GHOST roll, " .. link .. ", /roll 100 main spec, /roll 99 off spec" .. secs)
     end
+    self:_countdown(d.id)
     return true
+end
+
+-- Countdown runs on the loot master's copy: it calls out each of the last seconds, and when the time is up it
+-- ends the roll. A DKP bid that puts the clock back starts the count again.
+function Roll:_countdown(id)
+    if not C_Timer then return end
+    local function tick()
+        local s = self.session
+        if not s or s.id ~= id or s.award or s.lm ~= ns:PlayerKey() then return end
+        local left = self:TimeLeft()
+        if left <= 0 then return self:_finish() end
+        local n = math.ceil(left)
+        if n > Roll.COUNTDOWN then
+            s.called = nil
+        elseif n ~= s.called then
+            s.called = n
+            say(tostring(n))
+        end
+        C_Timer.After(0.25, tick)
+    end
+    C_Timer.After(0.25, tick)
+end
+
+-- Finish ends a roll whose time is up. A clear top roll wins and is announced. With no rolls, a tie at the top or
+-- DKP bids, the raid is told and the loot master awards it by hand.
+function Roll:_finish()
+    local s = self.session
+    if not s or s.award or s.ended then return end
+    s.ended = true
+    local ranked = self:Ranked()
+    local top, second = ranked[1], ranked[2]
+    local function name(key) return ns.UI and ns.UI.MemberName and ns.UI.MemberName(key) or key end
+    if not top then
+        say(s.link .. ", no rolls")
+    elseif s.rule == "dkp" then
+        say(s.link .. ", bidding closed, top bid " .. name(top.key) .. ", " .. top.bid)
+    elseif second and second.spec == top.spec and second.count == top.count and second.roll == top.roll then
+        say(s.link .. ", tie between " .. name(top.key) .. " and " .. name(second.key) .. ", the loot master picks")
+    else
+        return self:Award(top.key)
+    end
+    ns:Fire("ROLL_CHANGED", s)
 end
 
 -- Award hands the item to a player: the top of the list when no key is given. The award is remembered so the
