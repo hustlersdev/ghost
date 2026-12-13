@@ -253,6 +253,16 @@ function Ledger._nightId(teamId, days, start)
     return teamId .. "@" .. Ledger._dayKey(days) .. "@" .. start
 end
 
+-- NightsSig writes a weekly schedule as text, so a settings change that leaves it as it was keeps no new copy.
+local function nightsSig(list)
+    local parts = {}
+    for _, n in ipairs(list or {}) do
+        parts[#parts + 1] = table.concat({ n.wd, n.start, n.len or "", n.raid or "" }, ",")
+    end
+    table.sort(parts)
+    return table.concat(parts, ";")
+end
+
 local function cleanNights(list)
     if type(list) ~= "table" then return nil end
     local out = {}
@@ -578,6 +588,12 @@ APPLY["team.set"] = function(state, e)
     -- Parker, 2026-12-10.
     for _, field in ipairs({ "lm", "de" }) do
         if d[field] and d[field] ~= "none" and team.members[d[field]] ~= "active" then return false end
+    end
+    -- Each new weekly schedule is kept with the time it was set, so it fills nights from then on and the nights
+    -- the old one already gave stay as they were.
+    if d.nights and nightsSig(d.nights) ~= nightsSig(team.nights) then
+        team.plans = team.plans or {}
+        team.plans[#team.plans + 1] = { from = e.t, nights = d.nights }
     end
     for _, field in ipairs({ "name", "size", "nights", "note", "banner", "tanks", "healers", "damage", "melee",
         "ranged", "minGear", "classes", "buffs", "logOpen", "srMax", "drole", "lm", "de" }) do
@@ -1640,17 +1656,56 @@ end
 -- Raid nights
 ------------------------------------------------------------------------------------------------------------
 
+-- DayPlans gives the weekly schedules that fill a day, each with the time before which its nights count (nil for
+-- all of them). The schedule set last by the end of the day fills it whole, so a schedule set today still gives
+-- tonight's night. The one in force as the day began keeps the nights that had already started before it was
+-- first changed that day. A schedule set before any day it would fill gives no earlier nights. Parker, 2026-12-12.
+local function dayPlans(team, days)
+    local plans = team.plans
+    if not plans then return { { team.nights } } end
+    local dayStart, dayEnd = days * Ledger.DAY, (days + 1) * Ledger.DAY
+    local before, last, firstChange
+    for _, p in ipairs(plans) do
+        if p.from < dayStart then
+            before = p
+        elseif p.from < dayEnd then
+            last = p
+            firstChange = firstChange or p.from
+        end
+    end
+    local out = {}
+    if last then out[#out + 1] = { last.nights } end
+    if before then out[#out + 1] = { before.nights, firstChange } end
+    return out
+end
+
 -- Nights lists a team's nights from day fromDays for the given number of days, each with its id and start in
--- ledger seconds. A cancelled night is listed with cancelled = true, and a moved one at its new start.
+-- ledger seconds. A cancelled night is listed with cancelled = true, and a moved one at its new start. A night
+-- only fills days from when its weekly schedule was set, though one already started keeps its place.
 function Ledger._nights(state, teamId, fromDays, count)
     local team, out = state.teams[teamId], {}
     if not team or not team.nights then return out end
     for days = fromDays, fromDays + count - 1 do
-        local wd = Ledger._weekday(days)
-        for _, n in ipairs(team.nights) do
-            local id = n.wd == wd and Ledger._nightId(teamId, days, n.start)
-            local change = id and state.nights[id]
-            if id and not (change and change.del) then
+        local wd, seen = Ledger._weekday(days), {}
+        local list = {}
+        for _, plan in ipairs(dayPlans(team, days)) do
+            for _, n in ipairs(plan[1] or {}) do
+                if n.wd == wd and (not plan[2] or days * Ledger.DAY + n.start * 60 < plan[2]) then
+                    list[#list + 1] = n
+                end
+            end
+        end
+        -- A night that was started stays, whichever schedule gave it.
+        for _, plan in ipairs(team.plans or {}) do
+            for _, n in ipairs(plan.nights) do
+                if n.wd == wd and state.runs[Ledger._nightId(teamId, days, n.start)] then list[#list + 1] = n end
+            end
+        end
+        for _, n in ipairs(list) do
+            local id = Ledger._nightId(teamId, days, n.start)
+            local change = state.nights[id]
+            if not seen[id] and not (change and change.del) then
+                seen[id] = true
                 -- A blank raid on a changed night means any raid.
                 local raid = n.raid
                 if change and change.raid then raid = change.raid ~= "" and change.raid or nil end

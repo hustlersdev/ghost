@@ -184,6 +184,16 @@ local function canCreate()
     return false
 end
 
+-- ButtonTip gives a toolbar button a one-line tooltip.
+local function buttonTip(b, text)
+    b:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText(text, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
 local function eventDialog(days, ev)
     local WIDTH = 420
     local night = ev and ev.night
@@ -930,6 +940,7 @@ local function fillEvent(ev)
     local ended = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     panel.startEvent:SetShown(Ledger:CanStart(ev))
     panel.invite:SetShown(mayRun and run ~= nil and not ended)
+    panel.inviteAll:SetShown(mayRun and not ended and not ev.cancelled and (run ~= nil or Ledger:CanStart(ev)))
     panel.editMarks:SetShown(mayRun and run ~= nil and ended)
     panel.confirmMarks:SetShown(mayRun and run ~= nil and ended and not run.done)
     -- Under soft reserve a member of the team picks their reserves until the night starts.
@@ -943,7 +954,8 @@ local function fillEvent(ev)
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
         local sub = panel.sub:GetText() or ""
-        panel.sub:SetText(sub .. ", Started " .. clockOf(run.at) .. (run.done and ", Attendance confirmed" or ""))
+        panel.sub:SetText(sub .. (ended and ", Started " or ", In progress since ") .. clockOf(run.at)
+            .. (run.done and ", Attendance confirmed" or ""))
     end
     panel.back:Show()
 
@@ -1685,11 +1697,20 @@ local function build(container, toolbar)
         if ev and ns.Raid:Start(ev) then refresh() end
     end)
     panel.startEvent:SetPoint("BOTTOMLEFT", 0, 0)
+    buttonTip(panel.startEvent, "Notes attendance and records loot for this event, turns the combat log on in "
+        .. "the raid and invites those going")
     panel.invite = UI:Button(c, "Invite Going", 110, function()
         local ev = current()
         if ev then ns.Raid:InviteGoing(ev) end
     end)
     panel.invite:SetPoint("BOTTOMLEFT", 0, 0)
+    panel.inviteAll = UI:Button(c, "Invite all", 90, function()
+        local ev = current()
+        if ev then ns.Raid:Invite(ev, true) end
+    end)
+    panel.inviteAll:SetPoint("BOTTOMLEFT", 116, 0)
+    buttonTip(panel.inviteAll, "Invites every online member of the team, or of the guild for a guild event, "
+        .. "except those who posted Absent")
     panel.editMarks = UI:Button(c, "Edit attendance", 130, function()
         editing = editing ~= view.event and view.event or nil
         refresh()
@@ -1707,7 +1728,7 @@ local function build(container, toolbar)
     panel.reserve:SetPoint("BOTTOMRIGHT", -24, 0)
     -- The event view's own controls, which the day view hides: a control added to the event view goes here too.
     panel.eventOnly = { panel.back, panel.cancelEvent, panel.deleteEvent, panel.editEvent, panel.startEvent,
-        panel.invite, panel.editMarks, panel.confirmMarks, panel.reserve }
+        panel.invite, panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
     for _, b in ipairs(panel.answerButtons) do panel.eventOnly[#panel.eventOnly + 1] = b end
     panel.dayEvent = UI:FlatButton(c, "+ Event", 70, function() eventDialog(view.picked or todayDays()) end)
     panel.dayEvent:SetPoint("BOTTOMLEFT", 0, 0)

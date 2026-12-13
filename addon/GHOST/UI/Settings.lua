@@ -836,6 +836,13 @@ UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", 
 
 -- The changelog lists each release newest first, with what it added, fixed and removed.
 local CHANGES = {
+    { v = "0.13.0", added = { "Loot roll countdown, with the last 5 seconds in raid warning",
+        "Clear top roll awarded when the countdown ends", "Minimize button on the roll window",
+        "Loot roll lines go out as a raid warning when the loot master leads or assists",
+        "Invite all on events, skipping members marked Absent or Not going",
+        "Start invites everyone going and turns on the combat log", "Roster tooltip on Teams members" },
+        fixed = { "Weekly team nights filling weeks from before they were set",
+        "Roll window opening again after an award or a second close", "Offline members on Teams hard to tell apart" } },
     { v = "0.12.0", added = { "Practice loot roll with /ghost roll test, seen by nobody else",
         "Zone column on the Roster", "Offline crafters' recipes in the craft request list",
         "Crafters hear about requests made while they were away, and can decline one",

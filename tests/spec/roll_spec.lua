@@ -129,6 +129,61 @@ describe("Roll in a raid", function()
         assert.is_true(lea.ns.Roll:Busy())
     end)
 
+    it("announces in a raid warning when the loot master leads or assists, and in raid chat otherwise", function()
+        local function said(kind)
+            local n = 0
+            for _, line in ipairs(lea.chat) do
+                if line.chatType == kind then n = n + 1 end
+            end
+            return n
+        end
+        lea.env.UnitIsGroupLeader = function() return true end
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        world:Advance(1)
+        assert.are.equal(1, said("RAID_WARNING"))
+        assert.are.equal(0, said("RAID"))
+        lea.env.UnitIsGroupLeader = function() return false end
+        lea.env.UnitIsGroupAssistant = function() return false end
+        assert.is_true(lea.ns.Roll:Award("Ann-Realm"))
+        world:Advance(1)
+        assert.are.equal(1, said("RAID_WARNING"))
+        assert.are.equal(1, said("RAID"))
+    end)
+
+    it("counts down the last seconds and gives the item to the top roll when the time is up", function()
+        lea.env.UnitIsGroupLeader = function() return true end
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        assert.is_truthy(lea.chat[#lea.chat].text:find("30 seconds", 1, true))
+        world:Advance(2)
+        for _, c in ipairs({ lea, pug }) do
+            c:Fire("CHAT_MSG_SYSTEM", "Ann rolls 94 (1-100)")
+            c:Fire("CHAT_MSG_SYSTEM", "Pug rolls 99 (1-99)")
+        end
+        world:Advance(20)
+        assert.is_nil(lea.ns.Roll.session.award)
+        world:Advance(10)
+        local count = {}
+        for _, line in ipairs(lea.chat) do
+            if line.chatType == "RAID_WARNING" and line.text:match("^%d$") then count[#count + 1] = line.text end
+        end
+        assert.are.same({ "5", "4", "3", "2", "1" }, count)
+        assert.are.equal("Ann-Realm", lea.ns.Roll.session.award.to)
+        assert.is_truthy(lea.chat[#lea.chat].text:find("won by", 1, true))
+        world:Advance(3)
+        assert.are.equal("Ann-Realm", pug.ns.Roll.session.award.to)
+    end)
+
+    it("leaves a tie at the top to the loot master", function()
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        world:Advance(2)
+        lea:Fire("CHAT_MSG_SYSTEM", "Ann rolls 50 (1-100)")
+        lea:Fire("CHAT_MSG_SYSTEM", "Pug rolls 50 (1-100)")
+        world:Advance(35)
+        assert.is_nil(lea.ns.Roll.session.award)
+        assert.is_truthy(lea.chat[#lea.chat].text:find("tie between", 1, true))
+        assert.is_true(lea.ns.Roll:Busy())
+    end)
+
     it("runs a test roll on this copy only, sending and recording nothing", function()
         local before = #helpers.sentTypes(lea)
         local loot = 0
