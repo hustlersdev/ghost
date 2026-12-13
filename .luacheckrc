@@ -60,6 +60,7 @@ local wow_read_globals = {
     "GuildRoster", "C_GuildInfo", "GuildUninvite", "CanViewOfficerNote",
     "Menu",
     "QueryGuildEventLog", "GetNumGuildEvents", "GetGuildEventInfo",
+    "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
 }
 
 files["addon/GHOST/"] = {

@@ -43,4 +43,5 @@ ns.API_NAMES = {
     "GetGuildRosterLastOnline", "GuildRoster", "C_GuildInfo", "GuildUninvite", "CanViewOfficerNote",
     "Menu",
     "QueryGuildEventLog", "GetNumGuildEvents", "GetGuildEventInfo",
+    "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
 }

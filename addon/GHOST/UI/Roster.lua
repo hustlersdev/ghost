@@ -361,6 +361,64 @@ local BOX_WIDTH = DRAWER_WIDTH - 52
 local LABEL_WIDTH = 84
 local INSET = 10
 
+-- Rank changes. The game keeps promote and demote to its own code, so a call from GHOST is blocked; its /gpromote
+-- and /gdemote commands still run from a secure button the player clicks, as a macro on an action bar does. The
+-- officer section picks a target rank, and one click on Set rank runs one command a step, so the game's own
+-- permissions decide what goes through and its guild event log records each change. Parker, 2026-12-13.
+local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
+local CanGuildDemote = _G.CanGuildDemote or (C_GuildInfo and C_GuildInfo.CanGuildDemote)
+local MACRO_BYTES = 255 -- a macro's length in the game
+-- Combat starts a moment before the game's lockdown does, so the start is kept here as well.
+local fighting = false
+local function inCombat() return fighting or InCombatLockdown() end
+
+local function rankName(index)
+    local name = GuildControlGetRankName and GuildControlGetRankName(index + 1)
+    if name and name ~= "" then return name end
+    for _, other in ipairs(ns.Roster:GetMembers() or {}) do
+        if other.rankIndex == index and other.rank then return other.rank end
+    end
+    return "Rank " .. (index + 1)
+end
+
+-- The ranks the player may move a member to, as { index, name } pairs from the top, the member's own rank among
+-- them. Nil when the player can't change the member's rank: only members below the player's own rank, and only
+-- to ranks still below it. A client without the permission checks leaves the choice to the game.
+function UI._rankChoices(m)
+    if not m or not m.rankIndex then return nil end
+    local canUp = not CanGuildPromote or CanGuildPromote() and true or false
+    local canDown = not CanGuildDemote or CanGuildDemote() and true or false
+    if not (canUp or canDown) then return nil end
+    local me = ns.Roster:Get(ns:PlayerKey())
+    local mine = me and me.rankIndex
+    if not mine or m.rankIndex <= mine then return nil end
+    local last = GuildControlGetNumRanks and (GuildControlGetNumRanks() - 1) or 0
+    for _, other in ipairs(ns.Roster:GetMembers() or {}) do
+        if other.rankIndex and other.rankIndex > last then last = other.rankIndex end
+    end
+    local out = {}
+    for index = mine + 1, last do
+        local up = index < m.rankIndex
+        if index == m.rankIndex or (up and canUp) or (not up and canDown) then
+            out[#out + 1] = { index, rankName(index) }
+        end
+    end
+    return #out > 1 and out or nil
+end
+
+-- The macro that moves a member from their rank to another, one command a step, cut to the game's macro length;
+-- the second value is how many steps it holds, so a long move takes another click.
+function UI._rankMacro(m, to)
+    local name = m.name or m.key
+    local line = (to < m.rankIndex and "/gpromote " or "/gdemote ") .. name
+    local lines = {}
+    for _ = 1, math.abs(to - m.rankIndex) do
+        if (#lines + 1) * (#line + 1) - 1 > MACRO_BYTES then break end
+        lines[#lines + 1] = line
+    end
+    return table.concat(lines, "\n"), #lines
+end
+
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
     local c = drawer.content
@@ -470,6 +528,76 @@ local function buildDrawer()
         end)
     end)
 
+    -- The rank line: a dropdown of the ranks the player may give, and Set rank, which the secure button covers
+    -- while the pointer is on it. That button belongs to UIParent and holds no anchor through combat, so GHOST's
+    -- own window never becomes protected: it hides and lets go when combat starts.
+    off.rankLabel = UI:Text(ctl, "GameFontNormalSmall", "Rank")
+    off.rankDrop = UI:Dropdown(ctl, 130, function() return off.rankList or {} end, function()
+        off.rankSent = nil
+        layoutDrawer()
+    end)
+    off.rankDrop:SetPoint("LEFT", off.rankLabel, "RIGHT", 12, 0)
+    off.rankSet = UI:Button(ctl, "Set rank", 80)
+    off.rankSet:SetPoint("LEFT", off.rankDrop, "RIGHT", 8, 0)
+    off.rankSet:SetMotionScriptsWhileDisabled(true)
+    local secure
+    local function letGo()
+        if not secure or InCombatLockdown() then return end
+        secure:Hide()
+        secure:ClearAllPoints()
+    end
+    local function rankTip(anchor, text)
+        ns.TipOwner(anchor)
+        GameTooltip:SetText(text, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end
+    off.rankSet:SetScript("OnEnter", function(self)
+        local m, to = drawer.member, off.rankDrop.value
+        if inCombat() then return rankTip(self, "Rank changes wait until combat ends") end
+        if not self:IsEnabled() or not m or not to or to == m.rankIndex then return end
+        local text, steps = UI._rankMacro(m, to)
+        if not secure then
+            secure = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+            secure:RegisterForClicks("LeftButtonUp")
+            secure:SetAttribute("type", "macro")
+            secure:SetScript("OnLeave", function()
+                GameTooltip:Hide()
+                letGo()
+            end)
+            secure:SetScript("PostClick", function()
+                off.rankSent = drawer.member and drawer.member.key
+                off.rankSet:Disable()
+                GameTooltip:Hide()
+                letGo()
+                ns.Roster:RequestRoster()
+            end)
+        end
+        secure:SetAttribute("macrotext", text)
+        secure:SetFrameStrata(self:GetFrameStrata())
+        secure:SetFrameLevel(self:GetFrameLevel() + 10)
+        secure:ClearAllPoints()
+        secure:SetAllPoints(self)
+        secure:Show()
+        local moves = math.abs(to - m.rankIndex)
+        rankTip(secure, (to < m.rankIndex and "Promote " or "Demote ") .. (m.name or m.key) .. " to " ..
+            rankName(to) .. (steps < moves and ("|n" .. steps .. " of " .. moves .. " steps a click") or ""))
+    end)
+    off.rankSet:SetScript("OnLeave", GameTooltip_Hide)
+    off.rankSet:HookScript("OnHide", letGo)
+    ns:On("PLAYER_REGEN_DISABLED", function()
+        -- The event comes just before the lockdown, the last moment the secure button may still be hidden.
+        fighting = true
+        if secure then
+            secure:Hide()
+            secure:ClearAllPoints()
+        end
+        if drawer:IsOpen() then layoutDrawer() end
+    end)
+    ns:On("PLAYER_REGEN_ENABLED", function()
+        fighting = false
+        if drawer:IsOpen() then layoutDrawer() end
+    end)
+
     -- Candidates are members who are not alts themselves, matching the typed name.
     local function candidates(q)
         local key = drawer.member and drawer.member.key
@@ -527,6 +655,18 @@ local function buildDrawer()
             self.noteFrame:ClearAllPoints()
             self.noteFrame:SetPoint("TOPLEFT", 2, -(y + 2))
             y = y + 22
+        end
+        local ranks = self.rankList ~= nil
+        self.rankLabel:SetShown(ranks)
+        self.rankDrop:SetShown(ranks)
+        self.rankSet:SetShown(ranks)
+        if ranks then
+            self.rankLabel:ClearAllPoints()
+            self.rankLabel:SetPoint("TOPLEFT", 2, -(y + 6))
+            local to = self.rankDrop.value
+            self.rankSet:SetEnabled(not inCombat() and to ~= nil and m ~= nil and to ~= m.rankIndex
+                and self.rankSent ~= m.key)
+            y = y + 28
         end
         self.remove:ClearAllPoints()
         self.remove:SetPoint("TOPLEFT", 0, -(y + 2))
@@ -807,6 +947,13 @@ fillDrawer = function(m)
         if changed or not off.mainBox:HasFocus() then
             off.mainBox:SetText(main and UI.MemberName(main) or "")
         end
+        -- A new member, or a rank that moved since the last look, resets the pick to the member's rank.
+        off.rankList = UI._rankChoices(m)
+        if changed or off.rankAt ~= m.rankIndex then
+            off.rankSent = nil
+            off.rankAt = m.rankIndex
+            off.rankDrop:SetValue(m.rankIndex)
+        end
         -- Linking Discord waits on the companion, so nothing about it shows until then.
         off.noteText, off.noteTip = nil, nil
     end
@@ -918,6 +1065,7 @@ local function memberMenu(row)
     UI:Menu(row, items)
 end
 UI._memberMenu = memberMenu
+UI._officerControls = function() return drawer and drawer.sections.officer end
 -- RosterColumns names the columns showing, in order, for the specs.
 function UI._rosterColumns()
     layoutColumns()

@@ -674,7 +674,8 @@ describe("UI", function()
         assert.is_not_nil(box)
         box:SetText("gm")
         box.scripts.OnTextChanged(box, true)
-        local pick = find(function(f) return f.parent == check.parent and f:GetText():match("^Gm,")
+        local pick = find(function(f) return f.parent == check.parent and type(f:GetText()) == "string"
+            and f:GetText():match("^Gm,")
             and f.scripts.OnClick and f:IsShown() end)
         assert.is_not_nil(pick)
         pick.scripts.OnClick(pick, "LeftButton")
@@ -823,6 +824,74 @@ describe("UI", function()
         off.ns.UI._memberMenu(row)
         for _, item in ipairs(off.lastMenu) do assert.are_not.equal("Rank", item.text) end
         assert.is_nil(off.ns.GuildPromote)
+    end)
+
+    it("changes a member's guild rank from the drawer with one secure click on Set rank", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Guild(off.guild).ranks = { "Guild Master", "Officer", "Veteran", "Member", "Initiate" }
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(ann:FullName())
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        assert.is_true(ctl.rankDrop:IsShown())
+        -- Only ranks below the officer's own are offered, the member's current one ticked.
+        local names = {}
+        for i, c in ipairs(ctl.rankList) do names[i] = c[2] end
+        assert.are.same({ "Veteran", "Member", "Initiate" }, names)
+        assert.is_false(ctl.rankSet:IsEnabled())
+        ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
+        for _, item in ipairs(off.lastMenu) do
+            if item.text == "Veteran" then item.args[2]() end
+        end
+        assert.is_true(ctl.rankSet:IsEnabled())
+        -- Hovering Set rank lays the secure button over it with the steps as its macro.
+        ctl.rankSet.scripts.OnEnter(ctl.rankSet)
+        local secure
+        for _, f in ipairs(off.frames) do
+            if f.template == "SecureActionButtonTemplate" then secure = f end
+        end
+        assert.is_true(secure:IsShown())
+        assert.are.equal("macro", secure:GetAttribute("type"))
+        assert.are.equal("/gpromote Ann\n/gpromote Ann", secure:GetAttribute("macrotext"))
+        off:ClickSecure(secure)
+        assert.is_false(secure:IsShown())
+        assert.is_false(ctl.rankSet:IsEnabled())
+        world:Advance(2)
+        local row
+        for _, m in ipairs(world:Guild(off.guild).members) do if m.name == ann:FullName() then row = m end end
+        assert.are.equal(2, row.rankIndex)
+        assert.are.equal("Veteran", off.ns.Roster:Get(ann:FullName()).rank)
+        -- Combat hides the secure button and greys Set rank until it ends.
+        ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
+        for _, item in ipairs(off.lastMenu) do
+            if item.text == "Member" then item.args[2]() end
+        end
+        ctl.rankSet.scripts.OnEnter(ctl.rankSet)
+        assert.is_true(secure:IsShown())
+        off:StartEncounter()
+        assert.is_false(secure:IsShown())
+        assert.is_false(ctl.rankSet:IsEnabled())
+        off:EndEncounter(true)
+        assert.is_true(ctl.rankSet:IsEnabled())
+        assert.are.same({}, off.errors)
+    end)
+
+    it("offers no rank line for a member at or above the officer's own rank", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(gm:FullName())
+        world:Advance(1)
+        assert.is_nil(off.ns.UI._officerControls().rankList)
+        assert.is_false(off.ns.UI._officerControls().rankDrop:IsShown())
+        assert.are.same({}, off.errors)
     end)
 
     it("adds an officer's GHOST choices to the game's own player menu on one right-click", function()
