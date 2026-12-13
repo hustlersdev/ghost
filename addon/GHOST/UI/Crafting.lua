@@ -22,9 +22,20 @@ local COLUMNS = {
     { key = "prof", label = "Profession", left = 386, width = 100 },
     { key = "crafters", label = "Crafters", left = 490 },
 }
+local LIB_COLUMNS = {
+    { key = "item", label = "Item", left = 6, width = 206, pad = 20 },
+    { key = "skill", label = "Skill", left = 216, width = 44 },
+    { key = "slot", label = "Slot or type", left = 264, width = 90 },
+    { key = "prof", label = "Profession", left = 358, width = 96 },
+    { key = "source", label = "Source", left = 458, width = 104 },
+    { key = "crafters", label = "Crafters", left = 566 },
+}
 
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
-local rows, cards = {}, {}
+local rows, cards, libRows = {}, {}, {}
+local library, libProf, libSelected, libShown = false, nil, nil, {}
+local libButton, libProfPick, craftHead, libHead
+local NONE = {}
 local query, profFilter, requestFilter = "", nil, "moving"
 local confirmCancel, selected, drawer, openRequest
 local refresh
@@ -150,6 +161,12 @@ local function tipMaterials(id)
     end
 end
 
+local function shownName(entry)
+    local name, r, g, b, icon = thingInfo(entry.id)
+    if entry.spell and (name:match("^Item %d+$") or name:match("^Spell %d+$")) then name = entry.name or name end
+    return name, r, g, b, icon
+end
+
 local function thingHead(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetHeight(36)
@@ -166,7 +183,7 @@ local function thingHead(parent)
     thingTip(f)
     function f:Fill(entry)
         self.entry = entry
-        local name, r, g, b, icon = thingInfo(entry.id)
+        local name, r, g, b, icon = shownName(entry)
         self.icon:SetTexture(icon)
         self.name:SetText(name)
         self.name:SetTextColor(r, g, b)
@@ -184,8 +201,8 @@ local function materialList(parent)
     f.none:SetPoint("TOPLEFT", 8, -6)
     f.none:SetPoint("RIGHT", -8, 0)
     f.none:SetWordWrap(true)
-    function f:Fill(id)
-        local mats = ns.Crafting:Mats(id)
+    function f:Fill(id, spell)
+        local mats = ns.Crafting:Mats(id) or (spell and ns.Crafting:SchematicMats(spell))
         local n = mats and #mats / 2 or 0
         for i = 1, n do
             local r = self.rows[i]
@@ -393,8 +410,20 @@ if hooksecurefunc and ChatEdit_InsertLink then
     end)
 end
 
-local function row(i)
-    if rows[i] then return rows[i] end
+local function tipWhere(entry)
+    if not (entry and entry.spell and ns.RecipeBook) then return end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Where to get it")
+    local where = ns.RecipeBook:Where(entry)
+    for i = 1, math.min(#where, 5) do
+        GameTooltip:AddLine(where[i].kind .. ": " .. where[i].text, 1, 1, 1, true)
+    end
+    if #where > 5 then GameTooltip:AddLine("And " .. (#where - 5) .. " more in the details", 0.6, 0.6, 0.6) end
+end
+
+local function row(i, lib)
+    local pool, columns = lib and libRows or rows, lib and LIB_COLUMNS or COLUMNS
+    if pool[i] then return pool[i] end
     local r = CreateFrame("Button", nil, list)
     r:SetHeight(ROW_HEIGHT)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
@@ -410,9 +439,9 @@ local function row(i)
     hl:SetBlendMode("ADD")
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(16, 16)
-    r.icon:SetPoint("LEFT", COLUMNS[1].left, 0)
+    r.icon:SetPoint("LEFT", columns[1].left, 0)
     r.cells = {}
-    for _, col in ipairs(COLUMNS) do
+    for _, col in ipairs(columns) do
         local fs = UI:Text(r, "GameFontHighlight")
         fs:SetWordWrap(false)
         fs:SetJustifyH("LEFT")
@@ -426,6 +455,7 @@ local function row(i)
         local id = self.entry.id
         if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
         tipMaterials(id)
+        tipWhere(self.entry)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -442,12 +472,17 @@ local function row(i)
     r:SetScript("OnClick", function(self)
         local entry = self.entry
         if not entry then return end
-        if selected == entry.id and drawer:IsOpen() then return drawer:Close() end
-        selected = entry.id
+        if entry.spell then
+            if libSelected == entry.spell and drawer:IsOpen() then return drawer:Close() end
+            libSelected = entry.spell
+        else
+            if selected == entry.id and drawer:IsOpen() then return drawer:Close() end
+            selected = entry.id
+        end
         drawer:Open()
         refresh()
     end)
-    rows[i] = r
+    pool[i] = r
     return r
 end
 
@@ -644,12 +679,16 @@ local SORT_VALUE = {
     end,
     ilvl = function(entry) return levelOf(entry.id) end,
     prof = function(entry) return entry.prof:lower() end,
+    skill = function(entry) return entry.skill end,
+    source = function(entry) return ns.RecipeBook.Kinds(entry):lower() end,
     crafters = function(entry)
         local first = sortedCrafters(entry.crafters)[1]
         return first and UI.MemberName(first):lower() or nil
     end,
 }
-local sorts, headers = {}, {}
+local craftSorts, craftHeaders, libHeaders = {}, {}, {}
+local libSorts = { { key = "prof", dir = 1 }, { key = "skill", dir = 1 } }
+local sorts, headers = craftSorts, craftHeaders
 
 local function cycleSort(key)
     for i, s in ipairs(sorts) do
@@ -743,10 +782,83 @@ local function columnHeader(head, col)
     headers[#headers + 1] = h
 end
 
-refresh = function()
-    if not page or not page:IsVisible() then return end
-    updateHeaders()
-    local index, byId, without = ns.Crafting:Index()
+local function libraryName(entry)
+    entry.name = entry.name or ns.RecipeBook:Name(entry)
+    return entry.name
+end
+
+local function libraryHay(entry)
+    if not entry.hay then
+        local parts = { libraryName(entry), searchText(entry.id), entry.prof, ns.RecipeBook.Kinds(entry) }
+        for _, w in ipairs(ns.RecipeBook:Where(entry)) do parts[#parts + 1] = w.text end
+        entry.hay = table.concat(parts, " "):lower()
+    end
+    return entry.hay
+end
+
+local function renderLibrary()
+    if not library then return end
+    local top = scroll:GetVerticalScroll() or 0
+    local first = math.max(1, math.floor(top / ROW_HEIGHT) + 1)
+    local height = scroll:GetHeight() or 0
+    local count = math.ceil((height > ROW_HEIGHT and height or 600) / ROW_HEIGHT) + 1
+    for n = 1, count do
+        local i = first + n - 1
+        local entry = libShown[i]
+        local r = row(n, true)
+        if entry then
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
+            r:SetPoint("RIGHT")
+            r.entry = entry
+            local name, cr, cg, cb, icon = shownName(entry)
+            r.icon:SetTexture(icon)
+            r.cells.item:SetText(name)
+            r.cells.item:SetTextColor(cr, cg, cb)
+            r.cells.skill:SetText(entry.skill > 0 and entry.skill or "")
+            r.cells.slot:SetText((slotOf(entry.id)))
+            r.cells.prof:SetText(entry.prof)
+            r.cells.source:SetText(ns.RecipeBook.Kinds(entry))
+            local names = {}
+            for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
+            r.cells.crafters:SetText(table.concat(names, ", "))
+            r.request:SetShown(#entry.crafters > 0)
+            r.stripe:SetShown(i % 2 == 0)
+            r.selected:SetShown(entry.spell == libSelected)
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+    for n = count + 1, #libRows do libRows[n]:Hide() end
+end
+
+local function fillLibrary(byId)
+    local shown = {}
+    for _, entry in ipairs(ns.RecipeBook:Entries()) do
+        local held = byId[entry.id]
+        entry.crafters = held and held.crafters or NONE
+        if not libProf or entry.prof == libProf then
+            libraryName(entry)
+            local hay = ""
+            if query ~= "" then
+                hay = libraryHay(entry)
+                for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
+            end
+            if matches(hay, query) then shown[#shown + 1] = entry end
+        end
+    end
+    sortEntries(shown)
+    libShown = shown
+    for _, r in ipairs(rows) do r:Hide() end
+    scroll:Fit(#shown * ROW_HEIGHT)
+    renderLibrary()
+    scroll.none:SetShown(#shown == 0)
+    scroll.none:SetText("No matches")
+    headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
+end
+
+local function fillShared(index)
     fillProfessions(index)
     local shown = {}
     for _, entry in ipairs(index) do
@@ -764,6 +876,7 @@ refresh = function()
         end
     end
     sortEntries(shown)
+    for _, r in ipairs(libRows) do r:Hide() end
     for i, entry in ipairs(shown) do
         local r = row(i)
         r.entry = entry
@@ -787,16 +900,42 @@ refresh = function()
     scroll.none:SetText(#index == 0
         and "No recipes shared yet, a crafter's recipes arrive once they open the profession" or "No matches")
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
+end
+
+refresh = function()
+    if not page or not page:IsVisible() then return end
+    updateHeaders()
+    local index, byId, without = ns.Crafting:Index()
+    if library then fillLibrary(byId) else fillShared(index) end
     withoutText:SetText(#without > 0 and (#without .. " without GHOST") or "")
     withoutText.names = without
     fillRequests(byId)
     if drawer:IsOpen() then
-        if selected and byId[selected] then drawer:Fill(byId[selected]) else drawer:Close() end
+        local entry
+        if library then
+            entry = libSelected and ns.RecipeBook:Load().bySpell[libSelected]
+        else
+            entry = selected and byId[selected]
+        end
+        if entry then drawer:Fill(entry) else drawer:Close() end
     end
     if openRequest and openRequest:IsShown() and openRequest.body == openRequest.craftBody then
         openRequest.fillCraft()
     end
     ns.Crafting:AskMats(index)
+end
+
+local function setLibrary(on)
+    library = on
+    libButton:SetOn(on)
+    craftHead:SetShown(not on)
+    libHead:SetShown(on)
+    profBar:SetShown(not on)
+    libProfPick:SetShown(on)
+    sorts, headers = on and libSorts or craftSorts, on and libHeaders or craftHeaders
+    if drawer:IsOpen() then drawer:Close() end
+    scroll:SetVerticalScroll(0)
+    refresh()
 end
 
 local CRAFTER_LINES = 12
@@ -806,9 +945,17 @@ local function buildDrawer()
     drawer.thing = thingHead(c)
     drawer.thing:SetPoint("TOPLEFT", 0, -2)
     drawer.thing:SetPoint("RIGHT", -24, 0)
+    drawer.whereBar = UI:SectionBar(c, "Where to get it")
+    drawer.whereBar:SetPoint("TOPLEFT", 0, -50)
+    drawer.whereBar:SetPoint("RIGHT")
+    drawer.where = UI:Text(c, "GameFontHighlightSmall")
+    drawer.where:SetPoint("TOPLEFT", drawer.whereBar, "BOTTOMLEFT", 8, -6)
+    drawer.where:SetPoint("RIGHT", -8, 0)
+    drawer.where:SetJustifyH("LEFT")
+    drawer.where:SetWordWrap(true)
+    drawer.where:SetSpacing(3)
     local matBar = UI:SectionBar(c, "Materials")
-    matBar:SetPoint("TOPLEFT", 0, -50)
-    matBar:SetPoint("RIGHT")
+    drawer.matBar = matBar
     drawer.mats = materialList(c)
     drawer.mats:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, -2)
     drawer.mats:SetPoint("RIGHT")
@@ -817,11 +964,31 @@ local function buildDrawer()
     drawer.whoBar:SetPoint("RIGHT")
     drawer.more = UI:Text(c, "GameFontDisableSmall")
     drawer.who = {}
-    drawer.request = UI:Button(c, "Request", 90, function() if selected then requestDialog(selected) end end)
+    drawer.request = UI:Button(c, "Request", 90, function()
+        local entry = library and libSelected and ns.RecipeBook:Load().bySpell[libSelected]
+        if entry then return requestDialog(entry.id) end
+        if selected then requestDialog(selected) end
+    end)
     drawer.request:SetPoint("BOTTOMLEFT")
     function drawer:Fill(entry)
         self.thing:Fill(entry)
-        self.mats:Fill(entry.id)
+        local lib = entry.spell ~= nil
+        self.whereBar:SetShown(lib)
+        self.where:SetShown(lib)
+        self.matBar:ClearAllPoints()
+        if lib then
+            local text = {}
+            for _, w in ipairs(ns.RecipeBook:Where(entry)) do
+                text[#text + 1] = UI.Hex("gold") .. w.kind .. "|r  " .. w.text
+            end
+            if entry.skill > 0 then text[#text + 1] = UI.Hex("gold") .. "Skill|r  " .. entry.skill end
+            self.where:SetText(table.concat(text, "\n"))
+            self.matBar:SetPoint("TOPLEFT", self.where, "BOTTOMLEFT", -8, -10)
+        else
+            self.matBar:SetPoint("TOPLEFT", 0, -50)
+        end
+        self.matBar:SetPoint("RIGHT")
+        self.mats:Fill(entry.id, entry.spell)
         local keys = sortedCrafters(entry.crafters)
         self.whoBar.right:SetText(#keys)
         local shown = math.min(#keys, CRAFTER_LINES)
@@ -848,13 +1015,15 @@ local function buildDrawer()
             l:Show()
         end
         for i = shown + 1, #self.who do self.who[i]:Hide() end
-        self.more:SetShown(#keys > shown)
-        self.more:SetText("And " .. (#keys - shown) .. " more")
+        self.more:SetShown(#keys > shown or #keys == 0)
+        self.more:SetText(#keys == 0 and "No guild crafter has shared this recipe yet"
+            or ("And " .. (#keys - shown) .. " more"))
+        self.request:SetShown(#keys > 0)
         self.more:SetPoint("TOPLEFT", self.whoBar, "BOTTOMLEFT", 8, -6 - shown * 22)
         UI:ApplyFonts(c)
     end
     drawer.onClose = function()
-        selected = nil
+        selected, libSelected = nil, nil
         refresh()
     end
 end
@@ -869,9 +1038,31 @@ local function build(container)
     profBar = CreateFrame("Frame", nil, page.toolbar)
     profBar:SetHeight(24)
     profBar:SetPoint("LEFT", search, "RIGHT", 12, 0)
-    profBar:SetPoint("RIGHT", -140, 0)
+    profBar:SetPoint("RIGHT", -260, 0)
+    libProfPick = UI:Dropdown(page.toolbar, 170, function()
+        local choices = { { "", "All professions" } }
+        for _, prof in ipairs(ns.RecipeBook:Professions()) do choices[#choices + 1] = { prof, prof } end
+        return choices
+    end, function(v)
+        libProf = v ~= "" and v or nil
+        scroll:SetVerticalScroll(0)
+        refresh()
+    end)
+    libProfPick:SetPoint("LEFT", search, "RIGHT", 12, 0)
+    libProfPick:SetValue("")
+    libProfPick:Hide()
+    libButton = UI:FlatButton(page.toolbar, "Recipe library", 110, function() setLibrary(not library) end)
+    libButton:SetHeight(22)
+    libButton:SetPoint("RIGHT", -10, 0)
+    libButton:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Recipe library")
+        GameTooltip:AddLine("Every recipe in the game, where to get it and which guild members know it", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    libButton:SetScript("OnLeave", GameTooltip_Hide)
     withoutText = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    withoutText:SetPoint("RIGHT", -10, 0)
+    withoutText:SetPoint("RIGHT", libButton, "LEFT", -12, 0)
     local tip = CreateFrame("Frame", nil, page.toolbar)
     tip:SetAllPoints(withoutText)
     tip:SetScript("OnEnter", function(self)
@@ -937,7 +1128,17 @@ local function build(container)
     headBg:SetAllPoints()
     headBg:SetColorTexture(1, 1, 1, 0.06)
     for _, col in ipairs(COLUMNS) do columnHeader(head, col) end
-    headerCount = UI:Text(head, "GameFontDisableSmall")
+    craftHead = head
+    libHead = CreateFrame("Frame", nil, page)
+    libHead:SetAllPoints(head)
+    headers = libHeaders
+    for _, col in ipairs(LIB_COLUMNS) do columnHeader(libHead, col) end
+    headers = craftHeaders
+    libHead:Hide()
+    local countFrame = CreateFrame("Frame", nil, page)
+    countFrame:SetAllPoints(head)
+    countFrame:SetFrameLevel(head:GetFrameLevel() + 3)
+    headerCount = UI:Text(countFrame, "GameFontDisableSmall")
     headerCount:SetPoint("RIGHT", -24, 0)
     scroll = UI:Scroll(page, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
@@ -947,6 +1148,8 @@ local function build(container)
     scroll.none = UI:Text(list, "GameFontDisable", "")
     scroll.none:SetPoint("TOPLEFT", 8, -6)
     UI.Tint(scroll.none, "dim")
+    scroll:HookScript("OnVerticalScroll", renderLibrary)
+    scroll:HookScript("OnSizeChanged", renderLibrary)
 
     buildDrawer()
     showThing = row(1):GetScript("OnEnter")

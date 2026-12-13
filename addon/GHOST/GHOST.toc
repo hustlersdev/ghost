@@ -33,6 +33,8 @@ Data\Loot.lua
 Data\Roll.lua
 Data\SoftRes.lua
 Data\Crafting.lua
+Data\RecipeBookData.lua
+Data\RecipeBook.lua
 Data\Bank.lua
 Data\Deathroll.lua
 Data\Layers.lua
