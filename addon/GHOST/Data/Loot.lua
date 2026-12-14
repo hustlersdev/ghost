@@ -238,13 +238,15 @@ function Loot:Recent(since)
         local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
         local itemText = name or ("Item " .. item.item)
         if q and q.hex then itemText = q.hex .. itemText .. "|r" end
-        local how = (item.how == "won" or item.how == "roll") and item.roll and ("won with " .. item.roll)
-            or (item.how == "de" and "disenchanted") or nil
+        local dim = UI and UI.Hex and UI.Hex("dim") or ""
+        local close = dim ~= "" and "|r" or ""
+        local verb = item.how == "de" and " disenchanted by " or " awarded to "
+        local roll = (item.how == "won" or item.how == "roll") and item.roll
         local team = item.team and ns.Ledger:State().teams[item.team]
         local id = item.id
         out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
             click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
-            what = itemText .. ", " .. who .. (how and (", " .. how) or "") }
+            what = itemText .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
     end
     return out
 end

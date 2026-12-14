@@ -997,6 +997,21 @@ function UI.Card(f, inset)
     return fill
 end
 
+function UI.Parchment(f, alpha)
+    local tex = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    tex:SetPoint("TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", -1, 1)
+    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Parchment", "REPEAT", "REPEAT")
+    if tex.SetHorizTile then
+        tex:SetHorizTile(true)
+        tex:SetVertTile(true)
+    end
+    tex:SetVertexColor(1, 0.86, 0.62)
+    tex:SetAlpha(alpha or 0.16)
+    f.parchment = tex
+    return tex
+end
+
 function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetSize(width, 24)
@@ -1004,6 +1019,7 @@ function UI:Segment(parent, width, choices, onPick)
     local well = seg:CreateTexture(nil, "BACKGROUND")
     well:SetAllPoints()
     well:SetColorTexture(0, 0, 0, 0.4)
+    seg.well = well
     local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
         local b = UI:FlatButton(seg, c[2], w, function() onPick(c[1]) end)
@@ -1012,13 +1028,15 @@ function UI:Segment(parent, width, choices, onPick)
         seg.buttons[i] = b
     end
     function seg:Place()
-        local x = 2
+        local pad, gap = self.pad or 2, self.gap or 2
+        local x = pad
         for _, b in ipairs(self.buttons) do
             b:ClearAllPoints()
             b:SetPoint("LEFT", x, 0)
-            x = x + b:GetWidth() + 2
+            x = x + b:GetWidth() + gap
         end
-        self:SetWidth(math.max(width, x))
+        local fit = x - gap + pad
+        self:SetWidth(self.pad and fit or math.max(width, fit))
     end
     seg:Place()
     seg.ghostPlace = seg.Place

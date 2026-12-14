@@ -5,6 +5,7 @@ local UI = ns.UI
 
 local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
+local RECRUIT_LABEL = 76
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
@@ -462,8 +463,11 @@ local function rawToggle(s, key)
         ns.char.guildTextRaw[key] = v == "raw" or nil
         refresh()
     end)
-    seg:SetHeight(20)
-    for _, b in ipairs(seg.buttons) do b:SetHeight(16) end
+    seg.well:Hide()
+    seg.pad, seg.gap = 0, 4
+    seg:SetHeight(18)
+    for _, b in ipairs(seg.buttons) do b:SetHeight(18) end
+    seg:Place()
     seg:SetPoint("RIGHT", -3, 0)
     seg.buttons[2]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
@@ -585,34 +589,45 @@ refresh = function()
         motdHeight = math.max(28, math.min(260, layoutRows(m.rows, m.parsed, width, true) + 4))
         m.rows:SetHeight(motdHeight)
     end
-    local recLines = UI.RecruitingLines()
+    local recLines = UI.RecruitingLines(true)
+    local recWidth = math.max(120, page.left:GetWidth() or LEFT_WIDTH)
+    local recY = 0
     for i, l in ipairs(recLines) do
         local row = page.recruit.rows[i]
         if not row then
             row = CreateFrame("Frame", nil, page.recruit.body)
-            row:SetHeight(24)
-            row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
-            row:SetPoint("RIGHT")
             row.stripe = row:CreateTexture(nil, "BACKGROUND")
             row.stripe:SetAllPoints()
             row.stripe:SetColorTexture(1, 1, 1, 0.03)
             row.stripe:SetShown(i % 2 == 0)
             row.left = UI:Text(row, "GameFontHighlight")
-            row.left:SetPoint("LEFT", 8, 0)
+            row.left:SetPoint("TOPLEFT", 8, -6)
+            row.left:SetWidth(RECRUIT_LABEL)
+            row.left:SetJustifyH("LEFT")
             row.right = UI:Text(row, "GameFontHighlight")
-            row.right:SetPoint("RIGHT", -8, 0)
+            row.right:SetPoint("TOPLEFT", 8 + RECRUIT_LABEL + 6, -6)
+            row.right:SetJustifyH("LEFT")
+            row.right:SetWordWrap(true)
             page.recruit.rows[i] = row
         end
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -recY)
+        row:SetPoint("RIGHT")
         row.left:SetText(l[1])
+        row.right:SetWidth(recWidth - RECRUIT_LABEL - 22)
         row.right:SetText(l[2] or "")
+        local h = math.max(24, math.ceil(math.max(row.right:GetStringHeight() or 0,
+            row.left:GetStringHeight() or 0)) + 12)
+        row:SetHeight(h)
         row:Show()
+        recY = recY + h
     end
     for i = #recLines + 1, #page.recruit.rows do page.recruit.rows[i]:Hide() end
     page.recruit.bar.right:SetText(UI.RecruitingStatus())
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.recruit.edit:SetShown(officer)
     page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
-    local recruitHeight = #recLines * 24 + 4
+    local recruitHeight = recY + 4
     local left = { page.motd, page.info, page.recruit }
     if page.discord:IsShown() then table.insert(left, 2, page.discord) end
     local discordHeight = 24 * (page.discord.rowCount or 1) + 2
@@ -720,6 +735,7 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
+    UI.Parchment(page.motd)
     page.motd.box = textBox(page.motd.body, false)
     page.motd.box:SetFontObject(UI.Font("GameFontHighlightMedium"))
     page.motd.box:SetTextColor(1, 0.91, 0.66)
@@ -741,6 +757,7 @@ local function build(container)
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
     page.discord = section(page.left, "Discord")
+    UI.Parchment(page.discord)
     local function inviteRow(label, title, fallback)
         local row = CreateFrame("Frame", nil, page.discord.body)
         row:SetHeight(24)
@@ -773,6 +790,7 @@ local function build(container)
     page.discord:Hide()
 
     page.info = section(page.left, "Guild information")
+    UI.Parchment(page.info)
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")

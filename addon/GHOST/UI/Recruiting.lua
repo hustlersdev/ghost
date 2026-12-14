@@ -104,15 +104,20 @@ function UI.RaidNightsText()
     return table.concat(parts, "; ")
 end
 
-function UI.RecruitingLines()
+function UI.RecruitingLines(joined)
     local r = Ledger() and Ledger():State().recruiting
     if not r or not r.on then return { { UI.Hex("muted") .. "Not recruiting|r" } } end
     local lines = {}
     local slots, options = 0, {}
     if not r.open then slots, options = UI.ParseRecruit(r.needs) end
-    if slots > 0 then lines[1] = { UI.Hex("dim") .. "Open slots|r", tostring(slots) } end
+    if slots > 0 and not joined then lines[1] = { UI.Hex("dim") .. "Open slots|r", tostring(slots) } end
     if #options == 0 then
         lines[#lines + 1] = { UI.Hex("dim") .. "Looking for|r", "Any role, any class" }
+    elseif joined then
+        local texts = {}
+        for i, n in ipairs(options) do texts[i] = optionText(n, true) end
+        lines[#lines + 1] = { UI.Hex("dim") .. (#options == 1 and "Looking for" or "Any of") .. "|r",
+            table.concat(texts, ", ") }
     else
         local head = #options == 1 and "Looking for" or "Any of"
         for i, n in ipairs(options) do
