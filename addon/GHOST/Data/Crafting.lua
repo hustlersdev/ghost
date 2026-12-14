@@ -396,7 +396,7 @@ function Crafting:Waiting(crafts, me, told, sessionStart, nowTime)
     for _, c in ipairs(crafts) do
         if c.status == "open" or c.status == "claimed" then open[c.id] = true end
         local mine = c.to == me or (not c.to and knowsOwn(c.item))
-        if c.status == "open" and c.by ~= me and not told[c.id] and mine then
+        if c.status == "open" and c.by ~= me and c.declined ~= me and not told[c.id] and mine then
             told[c.id] = true
             if c.at >= nowTime - Crafting.TOLD_DAYS * 86400 then
                 local list = c.at < sessionStart and missed or live
