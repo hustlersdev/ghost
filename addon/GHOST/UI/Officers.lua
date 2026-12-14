@@ -558,13 +558,13 @@ local function memberLine(m)
 end
 
 local function placeToolbar()
-    search:SetShown(SEARCHED[tab] == true)
+    local on = SEARCHED[tab] == true
+    search:Show()
+    search:SetAlpha(on and 1 or 0.4)
+    search:EnableMouse(on)
+    if not on then search:ClearFocus() end
     tabSeg:ClearAllPoints()
-    if search:IsShown() then
-        tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    else
-        tabSeg:SetPoint("LEFT", page.toolbar, "LEFT", 8, 0)
-    end
+    tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
 end
 
 local function fits(room)

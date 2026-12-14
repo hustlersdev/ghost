@@ -88,7 +88,7 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("shows who invited each new member, with their status", function()
+    it("shows who invited each new member, and that inviter as a trial's sponsor", function()
         local c, world = gm()
         local L, UI = c.ns.Ledger, c.ns.UI
         world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
@@ -101,6 +101,33 @@ describe("Officers page", function()
         assert.is_truthy(shown(c, "^Status$"))
         assert.is_nil(shown(c, "^Now$"))
         assert.is_truthy(shown(c, "Gm|r$"))
+        assert.is_true(L:Add("trial", { m = "Ann-Realm", op = "start" }))
+        UI:ShowOfficersTab("trials")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Gm$"))
+        local remove
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Remove" and f:IsVisible() then remove = f end
+        end
+        assert.is_truthy(remove)
+        remove.scripts.OnClick(remove, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(L:State().trials["Ann-Realm"])
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps the search box in place on every tab", function()
+        local c, world = gm()
+        local function box()
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "EditBox" and f:IsVisible() and f:GetWidth() == 160 then return f end
+            end
+        end
+        for _, tab in ipairs({ "dash", "members", "recruit", "trials" }) do
+            c.ns.UI:ShowOfficersTab(tab)
+            world:Advance(1)
+            assert.is_truthy(box(), tab)
+        end
         assert.are.same({}, c.errors)
     end)
 
