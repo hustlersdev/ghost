@@ -1491,4 +1491,22 @@ describe("UI", function()
         assert.are.equal("Resto-Realm", who("Moonkin Aura"))
         assert.are.same({}, c.errors)
     end)
+
+    it("sets the chosen font on text a page makes as the window first opens, before the next frame", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        UI:Build()
+        local fonts = {}
+        UI:RegisterPage({ key = "fontprobe", label = "Probe", outsideGuild = true, order = -1,
+            build = function(page)
+                UI.frame:HookScript("OnShow", function()
+                    local fs = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+                    fs.GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end
+                    fs.SetFont = function(_, path) fonts[#fonts + 1] = path end
+                end)
+            end })
+        UI:Toggle("fontprobe")
+        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", fonts[#fonts])
+        assert.are.same({}, c.errors)
+    end)
 end)

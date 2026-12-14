@@ -328,6 +328,13 @@ function Frame:GetChildren()
     end
     return unpack(out)
 end
+function Frame:GetRegions()
+    local out = {}
+    for _, f in ipairs(self.client.frames) do
+        if f.parent == self and (f.frameType == "FontString" or f.frameType == "Texture") then out[#out + 1] = f end
+    end
+    return unpack(out)
+end
 
 function Client:RunOnUpdate(dt)
     for _, frame in ipairs(self.frames) do
