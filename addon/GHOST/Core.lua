@@ -55,6 +55,23 @@ function ns:Print(...)
     DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, ", "))
 end
 
+function ns:FakeWhisper(text)
+    local info = ChatTypeInfo and ChatTypeInfo.WHISPER
+    local r, g, b = info and info.r or 1, info and info.g or 0.5, info and info.b or 1
+    local line = "[GHOST] whispers: " .. text
+    local sent = false
+    if ChatFrame_ContainsMessageGroup then
+        for i = 1, NUM_CHAT_WINDOWS or 10 do
+            local frame = _G["ChatFrame" .. i]
+            if frame and frame.AddMessage and ChatFrame_ContainsMessageGroup(frame, "WHISPER") then
+                frame:AddMessage(line, r, g, b)
+                sent = true
+            end
+        end
+    end
+    if not sent then DEFAULT_CHAT_FRAME:AddMessage(line, r, g, b) end
+end
+
 ns.callbacks = LibStub("CallbackHandler-1.0"):New(ns)
 
 function ns:Fire(message, ...)
