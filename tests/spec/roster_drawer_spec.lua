@@ -175,10 +175,66 @@ describe("Roster drawer", function()
         c.env.GetTalentTabInfo = function(i) return "Tree", "icon", points[i], "bg" end
         c.ns.Self:SuggestSpec()
         local me = c.ns:PlayerKey()
-        assert.are.equal("Feral", c.ns.Ledger:State().roles[me].spec)
+        local function held() return c.ns.Ledger:State().roles[me] end
+        assert.are.equal("Feral", held().auto)
+        assert.is_nil(held().spec)
         points = { 0, 0, 51 }
         c.ns.Self:SuggestSpec()
-        assert.are.equal("Feral", c.ns.Ledger:State().roles[me].spec)
+        assert.are.equal("Restoration", held().auto)
+        assert.is_true(c.ns.Ledger:Add("spec.set", { m = me, spec = "Balance" }))
+        points = { 0, 41, 0 }
+        c.ns.Self:SuggestSpec()
+        assert.are.equal("Restoration", held().auto)
+        assert.are.equal("Balance", held().spec)
+    end)
+
+    it("detects a guildmate's and a pug's spec by inspecting, and a hand-set spec wins", function()
+        local c, world, key = setup()
+        local L, Inspect = c.ns.Ledger, c.ns.Inspect
+        assert.is_true(L:Add("pug", { op = "seen", ev = "e1", m = "Zed-Other", class = "PRIEST" }))
+        local env = c.env
+        local who = { target = { key, "WARRIOR", "g-ann" } }
+        local trees = { WARRIOR = { 31, 20, 0 }, PRIEST = { 0, 0, 31 } }
+        local asked, cleared = {}, 0
+        env.UnitExists = function(u) return who[u] ~= nil end
+        env.UnitIsPlayer = function(u) return who[u] ~= nil end
+        env.UnitIsConnected = function() return true end
+        env.CanInspect = function() return true end
+        env.CheckInteractDistance = function() return true end
+        env.UnitName = function(u) return who[u] and who[u][1] or nil end
+        env.UnitGUID = function(u) return who[u] and who[u][3] or nil end
+        env.UnitClass = function(u) return "x", who[u] and who[u][2] end
+        env.NotifyInspect = function(u) asked[#asked + 1] = u end
+        env.ClearInspectPlayer = function() cleared = cleared + 1 end
+        local class = "WARRIOR"
+        env.GetTalentTabInfo = function(i, inspect)
+            assert.is_true(inspect)
+            return "Tree", "icon", trees[class][i], "bg"
+        end
+        Inspect:Next()
+        assert.are.same({ "target" }, asked)
+        c:Fire("INSPECT_READY", "g-ann")
+        assert.are.equal(1, cleared)
+        assert.are.equal("Arms", L:State().roles[key].auto)
+        Inspect:Next()
+        assert.are.equal(1, #asked)
+
+        who.target = { "Zed-Other", "PRIEST", "g-zed" }
+        class = "PRIEST"
+        world:Advance(10)
+        Inspect:Next()
+        c:Fire("INSPECT_READY", "g-zed")
+        assert.are.equal("Shadow", L:State().pugs["Zed-Other"].auto)
+        assert.is_true(L:Add("pug", { op = "spec", m = "Zed-Other", ev = "e1", spec = "Holy" }))
+        local pug = L:Pugs()[1]
+        assert.are.equal("Holy", pug.spec)
+        assert.is_false(pug.specAuto)
+        assert.is_false(Inspect.Record("Zed-Other", "Discipline"))
+
+        assert.is_true(L:Add("spec.set", { m = key, spec = "Protection" }))
+        assert.is_false(Inspect._wanted(key))
+        assert.are.equal("Protection", (c.ns.UI.SpecOf(key)))
+        assert.are.same({}, c.errors)
     end)
 
     it("switches the Roster list to past pugs and back", function()

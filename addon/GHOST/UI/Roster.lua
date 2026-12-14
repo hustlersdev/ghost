@@ -246,7 +246,7 @@ end
 
 local function matches(m)
     if query == "" then return true end
-    local fields = { m.name, className(m.class), m.rank, m.zone, m.note, UI.SpecOf(m.key) }
+    local fields = { m.name, className(m.class), m.rank, m.zone, m.note, (UI.SpecOf(m.key)) }
     for _, field in ipairs(fields) do
         if type(field) == "string" and field:lower():find(query, 1, true) then return true end
     end
@@ -268,8 +268,10 @@ function UI.MemberTooltip(frame, m)
     local guild = GetGuildInfo("player")
     if guild then GameTooltip:AddLine("<" .. guild .. "> " .. (m.rank or ""), 1, 1, 1) end
     GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. UI.ClassText(m.class), 1, 1, 1)
-    local spec = UI.SpecOf(m.key)
-    if spec then GameTooltip:AddLine("Main spec: " .. UI.SpecText(m.class, spec), 1, 1, 1) end
+    local spec, detected = UI.SpecOf(m.key)
+    if spec then
+        GameTooltip:AddLine("Main spec: " .. UI.SpecText(m.class, spec) .. (detected and " (detected)" or ""), 1, 1, 1)
+    end
     if m.online and m.zone then GameTooltip:AddLine(m.zone, 1, 1, 1) end
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)

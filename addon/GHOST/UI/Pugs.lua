@@ -41,7 +41,8 @@ function UI.PugRolesText(p)
 end
 
 local function historyTip(p)
-    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") }
+    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") ..
+        (p.spec and (", " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")) or "") }
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
             lines[#lines + 1] = UI.Hex("muted") .. (#p.runs - MAX_RUNS_SHOWN) .. " older raids|r"
@@ -60,8 +61,19 @@ local function historyTip(p)
     return table.concat(lines, "\n")
 end
 
+local function pugSpecText(p)
+    if not p.spec then return "" end
+    return UI.SpecText(p.class, p.spec, 12)
+end
+
 local function roleMenu(owner, p)
-    local items = { { "Role filled", nil, title = true } }
+    local items = {}
+    if p.class and UI.CLASS_SPECS[p.class] then
+        local spec = Ledger():State().pugs[p.key]
+        items[#items + 1] = { "Main spec", sub = UI.SpecMenu(p.class, spec and spec.spec, spec and spec.auto,
+            function(v) UI.Write("pug", { op = "spec", m = p.key, ev = p.runs[1] and p.runs[1].ev, spec = v }) end) }
+    end
+    items[#items + 1] = { "Role filled", nil, title = true }
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then break end
         local sub = {}
@@ -104,11 +116,13 @@ function UI.BuildPugs(parent, newTable)
     bar.right:SetText("Added when a raid is started in GHOST")
     f.table = newTable(f, {
         { key = "name", label = "Name", width = 150 }, { key = "class", label = "Class", width = 44 },
+        { key = "spec", label = "MS", width = 100 },
         { key = "runs", label = "Raids", width = 50 }, { key = "roles", label = "Roles", width = 150 },
         { key = "last", label = "Last raid", width = 170 }, { key = "note", label = "Officer note" },
     }, {
         name = function(p) return p.key:lower() end,
         class = function(p) return className(p.class):lower() end,
+        spec = function(p) return p.spec and p.spec:lower() or nil end,
         runs = function(p) return -#p.runs end,
         last = function(p) return -p.last end,
         note = function(p) return p.note and p.note:lower() or nil end,
@@ -130,7 +144,7 @@ function UI.BuildPugs(parent, newTable)
             buttons = buttons,
             tip = historyTip(p),
             cells = {
-                name = pugName(p), class = UI.ClassIcon(p.class, 16), runs = tostring(#p.runs),
+                name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
                 roles = UI.PugRolesText(p), last = last and runTitle(last) or "",
                 note = p.note or "",
             },
