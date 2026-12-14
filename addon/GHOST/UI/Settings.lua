@@ -785,6 +785,18 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.15.0",
+        { "Added", "Calendar", "Officers mark a member's known absence on a night, excused or not excused" },
+        { "Added", "Officers", "Pugs tab: every pug in guild raids with raids, roles filled and an officer note" },
+        { "Added", "Calendar", "Nights start by themselves when the raid forms, so attendance is always kept" },
+        { "Added", "Calendar", "Record attendance on past nights that never started, from that night's loot" },
+        { "Added", "Scratchpad", "Move boss plans to another team, one plan or a whole raid at once" },
+        { "Added", "Crafting", "Recipe library: where to get every recipe and who knows it" },
+        { "Added", "Settings", "Type and category columns in the changelog, with filters" },
+        { "Added", "Raids", "16 more Hyjal Summit and Barrow Deeps drops" },
+        { "Changed", "Calendar", "Excuse verdicts read Not excused instead of Declined" },
+        { "Changed", "Scratchpad", "Empty boss plans hidden from Team plans" },
+        { "Fixed", "General", "Text flickering into a new font the first time the window opens" } },
     { v = "0.14.0",
         { "Added", "Roster", "Set rank in a member's Roster drawer changes their guild rank in one click" },
         { "Added", "Roster", "Change rank in the Roster right-click menu, opening the drawer at the Rank line" },
