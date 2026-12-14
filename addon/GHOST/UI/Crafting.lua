@@ -34,7 +34,7 @@ local LIB_COLUMNS = {
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
 local rows, cards, libRows = {}, {}, {}
 local library, libProf, libSelected, libShown = false, nil, nil, {}
-local libButton, libProfPick, craftHead, libHead
+local libButton, libProfPick, craftHead, libHead, search
 local NONE = {}
 local query, profFilter, requestFilter = "", nil, "moving"
 local confirmCancel, selected, drawer, openRequest
@@ -858,21 +858,22 @@ end
 
 local function fillShared(index)
     fillProfessions(index)
-    local shown = {}
+    local shown, lit = {}, {}
     for _, entry in ipairs(index) do
-        if not profFilter or entry.prof == profFilter then
-            local name = thingInfo(entry.id)
-            local hay = ""
-            if query ~= "" then
-                hay = searchText(entry.id)
-                for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
-            end
-            if matches(hay, query) then
-                entry.name = name
+        local hay = ""
+        if query ~= "" then
+            hay = searchText(entry.id)
+            for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
+        end
+        if matches(hay, query) then
+            lit[entry.prof] = true
+            if not profFilter or entry.prof == profFilter then
+                entry.name = thingInfo(entry.id)
                 shown[#shown + 1] = entry
             end
         end
     end
+    profBar.seg:SetLit(lit)
     sortEntries(shown)
     for _, r in ipairs(libRows) do r:Hide() end
     for i, entry in ipairs(shown) do
@@ -1028,7 +1029,7 @@ end
 
 local function build(container)
     page = container
-    local search = UI:CreateSearchBox(page, "Search items and crafters", function(text)
+    search = UI:CreateSearchBox(page, "Search items and crafters", function(text)
         query = text
         refresh()
     end)
@@ -1169,3 +1170,14 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "crafting", label = "Crafting", order = 60, build = build })
+
+function UI:OpenCrafts(key, prof)
+    self:ShowPage("crafting")
+    if not search then return end
+    if library then setLibrary(false) end
+    profFilter = prof
+    query = UI.MemberName(key):lower()
+    search:SetText(UI.MemberName(key))
+    scroll:SetVerticalScroll(0)
+    refresh()
+end

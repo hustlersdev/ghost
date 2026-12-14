@@ -1006,8 +1006,9 @@ function UI:ProfessionPicker(parent, profs, onPick)
         local setOn = b.SetOn
         function b:SetOn(on)
             setOn(self, on)
-            self.icon:SetDesaturated(not on)
-            self.icon:SetAlpha(on and 1 or 0.7)
+            local bright = on or self.lit
+            self.icon:SetDesaturated(not bright)
+            self.icon:SetAlpha(on and 1 or (self.lit and 0.85 or 0.45))
         end
         b:SetOn(false)
         b:SetScript("OnEnter", function(self)
@@ -1035,6 +1036,14 @@ function UI:ProfessionPicker(parent, profs, onPick)
     seg.ghostPlace = seg.Place
     function seg:SetSelected(value)
         for _, b in ipairs(self.buttons) do b:SetOn(b.value == value) end
+    end
+    function seg:SetLit(lit)
+        for _, b in ipairs(self.buttons) do
+            if b.icon then
+                b.lit = lit[b.value] and true or false
+                b:SetOn(b.on)
+            end
+        end
     end
     return seg
 end
