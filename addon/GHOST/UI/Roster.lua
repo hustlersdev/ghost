@@ -434,12 +434,6 @@ local function buildDrawer()
     end)
     drawer.grip:SetPoint("TOPLEFT", -2, 0)
     drawer.grip:SetPoint("BOTTOMLEFT", -2, 0)
-    drawer.grip:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    drawer.grip:HookScript("OnLeave", GameTooltip_Hide)
     local c = drawer.content
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")

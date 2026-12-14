@@ -1073,12 +1073,11 @@ local function teamsOf(state, key, except)
     return names
 end
 
+local ROLE_RANK = { tank = 1, healer = 2, melee = 3, ranged = 4 }
+
 local memberSort = UI.NewSort({
     name = function(key) return UI.MemberName(key):lower() end,
-    role = function(key)
-        local order = { tank = 1, healer = 2, melee = 3, ranged = 4 }
-        return order[UI.MainRole(key) or ""]
-    end,
+    role = function(key) return ROLE_RANK[UI.MainRole(key) or ""] end,
     status = function(key)
         local m = ns.Roster and ns.Roster:Get(key)
         if m and m.online then return 0 end
@@ -1097,6 +1096,8 @@ local memberSort = UI.NewSort({
         return counted > 0 and -(attended / counted) or nil
     end,
 }, function(a, b)
+    local ra, rb = ROLE_RANK[UI.MainRole(a) or ""] or 9, ROLE_RANK[UI.MainRole(b) or ""] or 9
+    if ra ~= rb then return ra < rb end
     local na, nb = UI.MemberName(a), UI.MemberName(b)
     if na ~= nb then return na < nb end
     return a < b

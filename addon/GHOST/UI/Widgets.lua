@@ -1848,9 +1848,26 @@ function UI:Grip(parent, axis, get, set, reset)
         line:SetWidth(2)
     end
     line:SetColorTexture(1, 0.82, 0, 0)
+    local knob = grip:CreateTexture(nil, "OVERLAY", nil, 1)
+    if axis == "y" then knob:SetSize(28, 2) else knob:SetSize(2, 28) end
+    knob:SetPoint("CENTER")
+    knob:SetColorTexture(1, 0.82, 0, 0.9)
+    knob:Hide()
     local lastClick = 0
-    grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
-    grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+    grip:SetScript("OnEnter", function(self)
+        line:SetColorTexture(1, 0.82, 0, 0.15)
+        knob:Show()
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function()
+        GameTooltip_Hide()
+        if not grip.dragging then
+            line:SetColorTexture(1, 0.82, 0, 0)
+            knob:Hide()
+        end
+    end)
     grip:SetScript("OnMouseDown", function()
         local now = GetTime and GetTime() or 0
         if now - lastClick < 0.35 then
@@ -1873,6 +1890,7 @@ function UI:Grip(parent, axis, get, set, reset)
         grip.dragging = false
         grip:SetScript("OnUpdate", nil)
         line:SetColorTexture(1, 0.82, 0, 0)
+        knob:SetShown(grip:IsMouseOver())
     end)
     return grip
 end
