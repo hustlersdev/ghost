@@ -19,13 +19,28 @@ local function char()
     return ns.char
 end
 
+local partsOf = {}
 local function itemParts(it)
+    local hit = partsOf[it.id]
+    if hit then return hit[1], hit[2], hit[3], hit[4] end
     local name, link, quality, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
     if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(it.id) end
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
     local text = link or name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
     if not link and quality == nil then text = UI.Hex("body") .. text .. "|r" end
+    if link and icon then partsOf[it.id] = { text, icon, slot, subType or "" } end
     return text, icon or QUESTION, slot, subType or ""
+end
+
+local held = {}
+local function reserveInfo(raid)
+    local hit = held[raid]
+    if not hit then
+        hit = { {}, 0, {} }
+        if UI.HeldReserves then hit = { UI.HeldReserves(raid) } end
+        held[raid] = hit
+    end
+    return hit[1], hit[2], hit[3]
 end
 
 function UI.ItemWords(id)
@@ -49,7 +64,7 @@ end
 
 local function actionRoom(raid)
     if not raid then return 4 end
-    local reserving = UI.ReserveNights and #UI.ReserveNights(raid) > 0
+    local reserving = UI.HeldReserves and #select(3, reserveInfo(raid)) > 0
     return STAR_ROOM + (reserving and (RESERVE_WIDTH + 4) or 0)
 end
 
@@ -447,16 +462,16 @@ function UI.BuildJournal(parent)
                 view:Refresh()
             end)
         end
-        local held, allowed, nights = {}, 0, {}
-        if wish and UI.HeldReserves then held, allowed, nights = UI.HeldReserves(raid) end
+        local mine, allowed, nights = {}, 0, {}
+        if wish then mine, allowed, nights = reserveInfo(raid) end
         r.reserve:SetShown(#nights > 0)
         if #nights > 0 then
             local isHeld = false
-            for _, id in ipairs(held) do
+            for _, id in ipairs(mine) do
                 if id == it.id then isHeld = true end
             end
             r.reserve:SetOn(isHeld)
-            r.reserve:SetEnabled(isHeld or #held < allowed)
+            r.reserve:SetEnabled(isHeld or #mine < allowed)
             r.reserve:SetScript("OnClick", function()
                 UI.ToggleReserve(raid, it.id)
                 view:Refresh()
@@ -493,6 +508,7 @@ function UI.BuildJournal(parent)
     end
 
     function view:Refresh()
+        held = {}
         here = J().Current()
         local shown = picked and J().Find(picked)
         self.size = shown and shown.kind == "raid" and shown.size or nil
