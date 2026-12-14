@@ -442,6 +442,7 @@ local function row(i, lib)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(16, 16)
     r.icon:SetPoint("LEFT", columns[1].left, 0)
+    UI.NameLinks(r)
     r.cells = {}
     for _, col in ipairs(columns) do
         local fs = UI:Text(r, "GameFontHighlight")
@@ -511,6 +512,7 @@ local function card(i)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
+    UI.NameMouse(c, function(self) return self.by end)
     local head = CreateFrame("Button", nil, c)
     head:SetHeight(20)
     head:SetPoint("TOPLEFT")
@@ -601,7 +603,7 @@ local function fillRequests(byId)
     local y = 0
     for i, c in ipairs(shown) do
         local f = card(i)
-        f.craft, f.id = c, c.id
+        f.craft, f.id, f.by = c, c.id, c.by
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", 0, -y)
         y = y + f:GetHeight() + 6
@@ -854,7 +856,9 @@ local function renderLibrary()
             r.find.point = best and best.point
             r.find:SetShown(best and best.point ~= nil or false)
             local names = {}
-            for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
+            for _, k in ipairs(sortedCrafters(entry.crafters)) do
+                names[#names + 1] = UI.NameLink(k, crafterName(k))
+            end
             r.cells.crafters:SetText(table.concat(names, ", "))
             r.request:SetShown(#entry.crafters > 0)
             r.stripe:SetShown(i % 2 == 0)
@@ -923,7 +927,9 @@ local function fillShared(index)
         r.cells.slot:SetText((slotOf(entry.id)))
         r.cells.prof:SetText(entry.prof)
         local names = {}
-        for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
+        for _, k in ipairs(sortedCrafters(entry.crafters)) do
+            names[#names + 1] = UI.NameLink(k, crafterName(k))
+        end
         r.cells.crafters:SetText(table.concat(names, ", "))
         r.stripe:SetShown(i % 2 == 0)
         r.selected:SetShown(entry.id == selected)
@@ -1041,6 +1047,7 @@ local function buildDrawer()
                 end)
                 l.whisper:SetHeight(18)
                 l.whisper:SetPoint("RIGHT", -4, 0)
+                UI.NameMouse(l, function(self) return self.key end)
                 self.who[i] = l
             end
             local key = keys[i]

@@ -233,4 +233,36 @@ describe("Roster drawer", function()
         assert.is_truthy(shown(c, "^Online only$"))
         assert.are.same({}, c.errors)
     end)
+    it("edits public and officer notes from the drawer through the game roster", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        local function noteHit(section, pattern)
+            for _, r in ipairs(UI._drawerSection(section).rows) do
+                if r.hit:IsShown() and (r.value:GetText() or ""):find(pattern) then return r.hit end
+            end
+        end
+        local hit = noteHit("notes", "No public note")
+        assert.is_truthy(hit and hit.onClick)
+        hit.scripts.OnClick(hit, "LeftButton")
+        local box
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() then box = f end
+        end
+        box:SetText("Tank alt")
+        button(c, "Save").scripts.OnClick(button(c, "Save"), "LeftButton")
+        world:Advance(30)
+        local row
+        for _, gm in ipairs(world:Guild(c.guild).members) do if gm.name == key then row = gm end end
+        assert.are.equal("Tank alt", row.note)
+        assert.is_true(c.ns.Roster:SetNote(key, true, "Promote soon"))
+        world:Advance(30)
+        assert.are.equal("Promote soon", row.officerNote)
+        UI:ShowMember(key)
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Tank alt$"))
+        assert.is_truthy(shown(c, "^Promote soon$"))
+        assert.are.same({}, c.errors)
+    end)
 end)

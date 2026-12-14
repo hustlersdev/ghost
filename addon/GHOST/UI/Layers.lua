@@ -113,8 +113,10 @@ local function fillColumn(c, layer, keys)
             r.zone:SetPoint("LEFT", r.name, "RIGHT", 6, 0)
             r.zone:SetJustifyH("RIGHT")
             r.zone:SetWordWrap(false)
+            UI.NameMouse(r, function(self) return self.key end)
             c.rows[i] = r
         end
+        r.key = key
         local m = L().members[key]
         r.name:SetText(role(key) .. coloured(key))
         r.zone:SetText(m and m.z or "")

@@ -49,13 +49,19 @@ function UI.JoinRecruit(slots, options)
     return table.concat(parts, ";")
 end
 
-local function optionText(n)
+local function optionText(n, icons)
     local role = UI.ROLE_TEXT[n.role] or n.role
-    if n.class == "any" then return "Any " .. role:lower() end
+    if n.class == "any" then
+        return (icons and (UI.RoleIcon(n.role) .. " ") or "") .. "Any " .. role:lower()
+    end
     local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[n.class]
     local name = className(n.class)
     if c then name = string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) end
-    return (n.spec ~= "any" and n.spec or role) .. " " .. name
+    local text = (n.spec ~= "any" and n.spec or role) .. " " .. name
+    if not icons then return text end
+    local icon = n.spec ~= "any" and UI.SpecIcon(n.class, n.spec) or ""
+    if icon == "" then icon = UI.ClassIcon(n.class) end
+    return icon .. " " .. text
 end
 UI.RecruitOptionText = optionText
 
@@ -110,7 +116,7 @@ function UI.RecruitingLines()
     else
         local head = #options == 1 and "Looking for" or "Any of"
         for i, n in ipairs(options) do
-            lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. head .. "|r") or "", optionText(n) }
+            lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. head .. "|r") or "", optionText(n, true) }
         end
     end
     local nights = UI.RaidNightsText() or (UI.Hex("muted") .. "No team nights|r")
@@ -168,7 +174,11 @@ function UI.BuildRecruitEditor(parent)
         r:SetSize(560, 24)
         r:SetPoint("TOPLEFT", optionsLabel, "BOTTOMLEFT", 0, -8 - (i - 1) * 28)
         r.role = UI:Dropdown(r, 100, function()
-            return { { "tank", "Tank" }, { "healer", "Healer" }, { "melee", "Melee" }, { "ranged", "Ranged" } }
+            local out = {}
+            for _, role in ipairs(UI.ALL_ROLES) do
+                out[#out + 1] = { role, UI.RoleIcon(role) .. " " .. UI.ROLE_TEXT[role] }
+            end
+            return out
         end, function(v)
             local n = draft.options[r.index]
             n.role = v
@@ -198,7 +208,9 @@ function UI.BuildRecruitEditor(parent)
         r.spec = UI:Dropdown(r, 130, function()
             local out = { { "any", "Any spec" } }
             local n = draft.options[r.index]
-            for _, sp in ipairs(UI.CLASS_SPECS[n and n.class] or {}) do out[#out + 1] = { sp, sp } end
+            for _, sp in ipairs(UI.CLASS_SPECS[n and n.class] or {}) do
+                out[#out + 1] = { sp, UI.SpecText(n.class, sp) }
+            end
             return out
         end, function(v)
             draft.options[r.index].spec = v
@@ -648,7 +660,7 @@ function UI.BuildTrials(parent, newTable)
         else
             buttons = { remove, { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
-        return { tip = note ~= "" and note or nil, buttons = buttons, cells = {
+        return { tip = note ~= "" and note or nil, buttons = buttons, name = key, cells = {
             name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
             since = dayText(t.start),
             review = t.st == "declined" and (UI.Bad() .. "Declined|r") or
@@ -711,6 +723,7 @@ function UI.BuildRecommended(parent, newTable)
         local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
         local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name) or r.name
         return {
+            name = r.name,
             buttons = r.st == "waiting" and {
                 { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
                 { "Invite", function() invite(r) end },

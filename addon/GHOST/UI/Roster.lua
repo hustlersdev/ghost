@@ -326,7 +326,7 @@ function showCoveredHeaders(show)
     end
 end
 
-local layoutDrawer, fillDrawer
+local layoutDrawer, fillDrawer, editableNote
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
 local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
@@ -964,7 +964,19 @@ local function generalRows(m)
             onClick = can and function(hit) specPicker(hit, m) end or nil }
     end
     local teams = teamText(m.key)
-    if teams ~= "" then rows[#rows + 1] = { "Teams", teams } end
+    if teams ~= "" then
+        rows[#rows + 1] = { "Teams", teams, tip = "Click to open the team", onClick = function(hit)
+            local ids = {}
+            for id, t in pairs(ns.Ledger:State().teams or {}) do
+                if t.members[m.key] then ids[#ids + 1] = { id, t.name } end
+            end
+            table.sort(ids, function(a, b) return a[2] < b[2] end)
+            if #ids == 1 then return UI:ShowTeam(ids[1][1]) end
+            local items = { { "Open team", nil, title = true } }
+            for _, t in ipairs(ids) do items[#items + 1] = { t[2], function() UI:ShowTeam(t[1]) end } end
+            UI:Menu(hit, items)
+        end }
+    end
     local main = L:MainOf(m.key)
     if main then
         rows[#rows + 1] = { "Alt of", UI.MemberName(main) }
@@ -1029,6 +1041,8 @@ local function nightOf(evId)
     end
     return nil
 end
+
+UI.NightOf = nightOf
 
 local function nightTitle(ev, evId)
     local teamId = ev and ev.team or evId:match("^(.-)@")
@@ -1169,6 +1183,39 @@ local function lootRows(m)
     return rows
 end
 
+local function noteDialog(m, officer)
+    local title = (officer and "Officer note, " or "Public note, ") .. UI.MemberName(m.key)
+    local dlg = UI:Dialog(title, 360, 136)
+    local box = UI:EditBox(dlg.body, nil, 320)
+    box:SetMaxLetters(ns.Roster.NOTE_MAX)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText((officer and m.officerNote or m.note) or "")
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Saved to the game's guild roster, "
+        .. ns.Roster.NOTE_MAX .. " letters at most")
+    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    local function save()
+        if ns.Roster:SetNote(m.key, officer, strtrim(box:GetText() or "")) then
+            UI:CloseDialog()
+        else
+            UI:DialogError(dlg, "The game did not allow this note change")
+        end
+    end
+    box:SetScript("OnEnterPressed", save)
+    UI:DialogButton(dlg, "Save", save)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    box:SetFocus()
+    box:HighlightText()
+end
+UI._noteDialog = noteDialog
+
+editableNote = function(m, officer, row)
+    if not ns.Roster:CanEditNote(m.key, officer) then return row end
+    row.tip = "Click to edit the note"
+    row.onClick = function() noteDialog(m, officer) end
+    return row
+end
+
 fillDrawer = function(m)
     local changed = drawer.member == nil or drawer.member.key ~= m.key
     drawer.member = m
@@ -1189,14 +1236,14 @@ fillDrawer = function(m)
     S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
-    S.notes.data = { (m.note and m.note ~= "") and { nil, m.note } or dim("No public note") }
+    S.notes.data = { editableNote(m, false, (m.note and m.note ~= "") and { nil, m.note } or dim("No public note")) }
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
     off.data = {}
     if officer and ns.Ledger:Allowed("readnotes") then
         local text = m.officerNote ~= "" and m.officerNote or nil
-        off.data[1] = { "Officer note", text or (UI.Hex("dim") .. "None|r") }
+        off.data[1] = editableNote(m, true, { "Officer note", text or (UI.Hex("dim") .. "None|r") })
     end
     if officer then
         local main = ns.Ledger:MainOf(m.key)
@@ -1666,6 +1713,7 @@ local function build(container, toolbar)
         refresh()
     end)
     search:SetWidth(200)
+    page.search = search
 
     page.views = UI:Segment(toolbar, 130, { { "members", "Members" }, { "pugs", "Pugs" } }, showView)
     page.views:SetPoint("LEFT", search, "RIGHT", 10, 0)
@@ -1814,6 +1862,13 @@ function UI:ShowMember(key, focus)
         local scroll = drawer.scroll
         C_Timer.After(0, function() scroll:SetVerticalScroll(scroll:GetVerticalScrollRange() or 0) end)
     end
+end
+
+function UI:ShowPug(key)
+    UI:ShowPage("roster")
+    if not page then return end
+    showView("pugs")
+    if page.search then page.search:SetText((key:gsub("%-.*$", ""))) end
 end
 
 function UI:PickMain(altKey)

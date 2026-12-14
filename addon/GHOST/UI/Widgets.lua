@@ -369,14 +369,6 @@ function UI.MemberName(key)
     return name or (key and key:gsub("%-.*$", "")) or "?"
 end
 
-function UI.ColoredName(key)
-    local name = UI.MemberName(key)
-    local _, class = nameClass(key)
-    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    if not c then return name end
-    return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
-end
-
 function UI.LogSentence(line, plain)
     local name = plain and UI.MemberName or UI.ColoredName
     local d = line.d or {}
@@ -429,6 +421,109 @@ function UI.ColoredName(key)
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
+
+function UI.NameItems(key)
+    if type(key) ~= "string" or key == "" then return {} end
+    local items = {}
+    local m = ns.Roster and ns.Roster:Get(key)
+    local st = ns.Ledger and ns.Ledger:State()
+    if m and not m.left then
+        items[#items + 1] = { "Go to profile", function() UI:ShowMember(key) end }
+    elseif st and st.pugs and st.pugs[key] then
+        items[#items + 1] = { "Show in pugs", function() UI:ShowPug(key) end }
+    end
+    if key ~= ns:PlayerKey() then
+        local name = UI.MemberName(key)
+        items[#items + 1] = { "Whisper", function() if ns.ChatFrame_SendTell then ns.ChatFrame_SendTell(name) end end }
+        items[#items + 1] = { "Invite to group", function()
+            if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
+        end }
+    end
+    return items
+end
+
+function UI:NameMenu(owner, key, extra)
+    local items = { { UI.MemberName(key), nil, title = true } }
+    for _, item in ipairs(extra or {}) do items[#items + 1] = item end
+    for _, item in ipairs(UI.NameItems(key)) do items[#items + 1] = item end
+    if #items > 1 then UI:Menu(owner, items) end
+end
+
+function UI.NameClick(frame, keyOf)
+    frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    frame.ghostNameKey = keyOf
+    if frame.ghostNameHooked then return end
+    frame.ghostNameHooked = true
+    local click = frame:GetScript("OnClick")
+    frame:SetScript("OnClick", function(self, button, ...)
+        local key = button == "RightButton" and self.ghostNameKey and self.ghostNameKey(self)
+        if key then return UI:NameMenu(self, key) end
+        if click then return click(self, button, ...) end
+    end)
+end
+
+local function nameRowClick(self, button)
+    if button == "RightButton" then
+        if self.nameKey then UI:NameMenu(self, self.nameKey) end
+        return
+    end
+    if self.click then self.click(self, button) end
+end
+
+function UI.NameRow(r, click, key, hasTip)
+    r.click, r.nameKey = click, key
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", nameRowClick)
+    r:EnableMouse(click ~= nil or key ~= nil or hasTip and true or false)
+end
+
+function UI.NameMouse(frame, keyOf)
+    frame:EnableMouse(true)
+    frame:HookScript("OnMouseUp", function(self, button)
+        local key = button == "RightButton" and keyOf(self)
+        if key then UI:NameMenu(self, key) end
+    end)
+end
+
+function UI.NameLink(key, text)
+    if not key then return text or "" end
+    return "|Hghostname:" .. key .. "|h" .. (text or UI.ColoredName(key)) .. "|h"
+end
+
+function UI.TeamLink(id, text)
+    if not id then return text or "" end
+    return "|Hghostteam:" .. id .. "|h" .. text .. "|h"
+end
+
+function UI.EventLink(evId, text)
+    if not evId then return text or "" end
+    return "|Hghostevent:" .. evId .. "|h" .. text .. "|h"
+end
+
+local function nameLinkClick(self, link, _, button)
+    if type(link) ~= "string" then return end
+    local team = link:match("^ghostteam:(.+)$")
+    if team then return UI:ShowTeam(team) end
+    local evId = link:match("^ghostevent:(.+)$")
+    if evId then
+        local ev = UI.NightOf and UI.NightOf(evId)
+        if ev then UI:OpenEvent(ev) end
+        return
+    end
+    local key = link:match("^ghostname:(.+)$")
+    if not key then return end
+    if button == "RightButton" then return UI:NameMenu(self, key) end
+    local m = ns.Roster and ns.Roster:Get(key)
+    if m and not m.left then UI:ShowMember(key) else UI:NameMenu(self, key) end
+end
+
+function UI.NameLinks(frame)
+    if frame.ghostNameLinks or not frame.SetHyperlinksEnabled then return end
+    frame.ghostNameLinks = true
+    frame:SetHyperlinksEnabled(true)
+    frame:SetScript("OnHyperlinkClick", nameLinkClick)
+end
+UI._nameLinkClick = nameLinkClick
 
 UI.ICON_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
 UI.ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"

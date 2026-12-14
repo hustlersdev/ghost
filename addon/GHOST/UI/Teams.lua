@@ -842,7 +842,7 @@ local function memberRow(i)
     row:SetScript("OnLeave", GameTooltip_Hide)
     row:SetScript("OnClick", function(self)
         local team = Ledger:State().teams[selectedTeam]
-        if not team or not Ledger:RunsTeam(team.id) then return end
+        if not team or not Ledger:RunsTeam(team.id) then return UI:NameMenu(self, self.key) end
         local key, items = self.key, { { UI.MemberName(self.key), nil, title = true } }
         local status = {}
         for _, s in ipairs({ "active", "reserve", "bench" }) do
@@ -877,13 +877,7 @@ local function memberRow(i)
                 end)
             end }
         end
-        if key ~= me() then
-            local name = UI.MemberName(key)
-            items[#items + 1] = { "Whisper", function() if ChatFrame_SendTell then ChatFrame_SendTell(name) end end }
-            items[#items + 1] = { "Invite", function()
-                if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
-            end }
-        end
+        for _, item in ipairs(UI.NameItems(key)) do items[#items + 1] = item end
         UI:Menu(self, items)
     end)
     memberRows[i] = row
@@ -1813,3 +1807,11 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "teams", label = "Teams", order = 30, build = build })
+
+function UI:ShowTeam(id)
+    if not ns.Ledger:State().teams[id] then return end
+    selectedTeam = id
+    confirmLeave = false
+    UI:ShowPage("teams")
+    if refresh then refresh() end
+end

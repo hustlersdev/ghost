@@ -767,6 +767,19 @@ function Client:MakeEnv()
     end
     env.GuildRoster = requestRoster
     env.CanViewOfficerNote = function() return client.officer end
+    env.CanEditPublicNote = function() return client.officer and true or false end
+    env.CanEditOfficerNote = function() return client.officer and true or false end
+    local function setNote(field)
+        return function(index, text)
+            local m = rosterRows()[index]
+            if not m then return end
+            if field == "officerNote" and not client.officer then return end
+            if field == "note" and not client.officer and m ~= client:GuildRow() then return end
+            m[field] = text
+        end
+    end
+    env.GuildRosterSetPublicNote = setNote("note")
+    env.GuildRosterSetOfficerNote = setNote("officerNote")
     local function blocked() error("GHOST has been blocked from an action only available to the Blizzard UI", 2) end
     local function rankStep(name, by)
         if not client.officer or not client.guild then return end

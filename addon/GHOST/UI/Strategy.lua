@@ -78,7 +78,7 @@ local function mentionRank(m, team)
     return 1
 end
 
-function UI.StrategyColour(text, teamId)
+function UI.StrategyColour(text, teamId, links)
     local byName = {}
     if ns.Roster then
         local team = teamId and (Ledger():State().teams or {})[teamId]
@@ -100,7 +100,8 @@ function UI.StrategyColour(text, teamId)
         local m = key and ns.Roster:Get(key)
         local c = m and m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
         if not c then return nil end
-        return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, word)
+        local coloured = string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, word)
+        return links and UI.NameLink(key, coloured) or coloured
     end))
 end
 
@@ -157,6 +158,7 @@ function UI.NewStrategyPanel(parent, onResize)
         col.edit:SetPoint("RIGHT")
         col.edit:SetHeight(EDIT_HEIGHT)
         col.field = f[1]
+        UI.NameLinks(col)
         p.cols[i] = col
     end
     p.by = UI:Text(p, "GameFontDisableSmall")
@@ -205,7 +207,7 @@ function UI.NewStrategyPanel(parent, onResize)
             col.text:SetShown(not editing)
             col.edit:SetShown(editing)
             if text then
-                col.text:SetText(UI.StrategyColour(text, p.team))
+                col.text:SetText(UI.StrategyColour(text, p.team, true))
                 UI.Tint(col.text, "body")
             else
                 col.text:SetText("Nothing yet")

@@ -242,7 +242,7 @@ local function setupRow(row)
             drawer:Open()
         end
         refresh()
-    end)
+    end)    UI.NameClick(row, function(self) return self.item and self.item.to end)
 end
 
 local function fillRow(row, item)
@@ -361,6 +361,7 @@ local function buildDrawer()
         drawer.rows[label] = v
         above = l
     end
+    UI.NameLinks(c)
 
     drawer.rollsBar = UI:SectionBar(c, "Rolls")
     drawer.rollsBar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -16)
@@ -431,15 +432,15 @@ function UI.FillLootDrawer(item)
     drawer.name:SetTextColor(r, g, b)
     drawer.sub:SetText(dateText(item.at) .. (item.zone and (", " .. item.zone) or ""))
     local rows = drawer.rows
-    rows.Winner:SetText(UI.MemberName(item.to))
-    rows.Winner:SetTextColor(UI.ClassColor(item.to))
+    rows.Winner:SetText(UI.NameLink(item.to))
     rows.Reason:SetText(reasonText(item) .. (item.n and item.n > 0 and (", " .. item.n .. " rolled") or ""))
     rows.Boss:SetText(item.boss or "–")
     rows.Raid:SetText(item.zone or "–")
-    rows.Night:SetText(eventName(item) or (UI.Hex("dim") .. "None recorded|r"))
+    local night = eventName(item)
+    rows.Night:SetText(night and UI.EventLink(item.ev, night) or (UI.Hex("dim") .. "None recorded|r"))
     local team = item.team and Ledger():State().teams[item.team]
-    rows.Team:SetText(team and team.name or (UI.Hex("dim") .. "None|r"))
-    rows["Loot master"]:SetText(UI.MemberName(item.by))
+    rows.Team:SetText(team and UI.TeamLink(item.team, team.name) or (UI.Hex("dim") .. "None|r"))
+    rows["Loot master"]:SetText(UI.NameLink(item.by))
     rows.Rule:SetText(ruleText(item.team))
     local lines = {}
     for _, e in ipairs(item.edits or {}) do
@@ -653,7 +654,7 @@ local function fillSession()
             row.button:SetShown(mine or false)
             row.button:SetText("Award")
             row.button:SetScript("OnClick", function() Roll:Award(r.key) end)
-            row:SetScript("OnClick", nil)
+            UI.NameRow(row, nil, r.key)
         end
     end
     local shown = math.min(SESSION_ROWS, math.max(2, #waiting, #ranked))

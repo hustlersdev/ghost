@@ -149,7 +149,7 @@ local function showList(s, rows, empty)
             fs:SetTextColor(c[1], c[2], c[3])
         end
         line.tip = row.tip
-        line:SetScript("OnClick", row.click)
+        UI.NameRow(line, row.click, row.name, true)
         line:Show()
     end
     for i = #rows + 1, #(list.lines or {}) do list.lines[i]:Hide() end
@@ -216,6 +216,7 @@ local function activityRows()
             local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
                 or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
             items[#items + 1] = { at = run.start, team = team and team.name,
+                click = ev and function() UI:OpenEvent(ev) end or nil,
                 what = (ev and ev.name or "Raid night") ..
                     (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
@@ -227,7 +228,8 @@ local function activityRows()
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
         rows[i] = { cells = { shortDate(item.at), item.what, item.team or "" },
-            colors = { [3] = { 0.85, 0.85, 0.85 } }, click = item.click }
+            colors = { [3] = { 0.85, 0.85, 0.85 } }, name = item.key,
+            click = item.click or (item.key and function() UI:ShowMember(item.key) end) or nil }
     end
     return rows
 end

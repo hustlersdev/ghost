@@ -400,7 +400,7 @@ local function fillPlan()
     if not plan then return end
     for _, col in ipairs(planSide.cols) do
         local text = Pad():PlanText(n, col.field)
-        col.text:SetText(text and UI.StrategyColour(text, n.team) or "Nothing yet")
+        col.text:SetText(text and UI.StrategyColour(text, n.team, true) or "Nothing yet")
         UI.Tint(col.text, text and "body" or "dim")
     end
     planSide.title:SetText(n.plan and teamName(n.team) or "No team")
@@ -858,6 +858,7 @@ local function build(container)
     raids:SetPoint("TOPRIGHT", -6, -4)
     planSide.raids = raids
     planSide.cols = {}
+    UI.NameLinks(planSide)
     local prev
     for i, f in ipairs({ { "strat", "Strategy" }, { "assign", "Assignments" }, { "note", "Notes" } }) do
         local col = {}

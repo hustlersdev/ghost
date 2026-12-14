@@ -18,6 +18,10 @@ local function dateText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
+local function nameRow(r, line)
+    UI.NameRow(r, line.click, line.name, line.tip ~= nil)
+end
+
 local function lineList(parent)
     local scroll = UI:Scroll(parent, 400)
     scroll.rows = {}
@@ -49,9 +53,8 @@ local function lineList(parent)
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
-            r:SetScript("OnClick", line.click)
+            nameRow(r, line)
             UI.LineTip(r, line.tip)
-            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -162,9 +165,8 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                     btn:SetScript("OnClick", spec[2])
                 end
             end
-            r:SetScript("OnClick", line.click)
+            nameRow(r, line)
             UI.LineTip(r, line.tip)
-            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #items + 1, #self.rows do self.rows[i]:Hide() end
@@ -297,7 +299,7 @@ local function logLines(limit)
                 else
                     local when = UI.LogTime(line.t)
                     out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
-                        plain = when .. "  " .. plain, tip = plain }
+                        plain = when .. "  " .. plain, tip = plain, name = line.a }
                 end
             end
         end
@@ -375,9 +377,8 @@ local function panel(parent, title, buttonText, onButton)
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
-            r:SetScript("OnClick", line.click)
+            nameRow(r, line)
             UI.LineTip(r, line.tip)
-            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -563,7 +564,7 @@ end
 
 local function memberLine(m)
     local cr, cg, cb = UI.ClassColor(m.key)
-    return { cells = {
+    return { name = m.key, cells = {
         at = UI.Hex("dim") .. dateText(m.at) .. "|r",
         name = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255, m.name),
         cls = UI.ClassIcon((ns.Roster:Get(m.key) or {}).class, 16),
@@ -615,7 +616,8 @@ refresh = function()
             if #mem >= fits(memRoom) then break end
             local cr, cg, cb = UI.ClassColor(m.key)
             mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r %s%s|r", cr * 255, cg * 255,
-                cb * 255, m.name, UI.Hex("dim"), m.kind), value = UI.Hex("dim") .. dateText(m.at) .. "|r" }
+                cb * 255, m.name, UI.Hex("dim"), m.kind), value = UI.Hex("dim") .. dateText(m.at) .. "|r",
+                name = m.key }
         end
         d.members:Fill(mem, tostring(#membership()), "Nothing yet")
         local rec = {}
@@ -634,7 +636,7 @@ refresh = function()
                 if Ledger():IsOfficerKey(m.key) then
                     local cr, cg, cb = UI.ClassColor(m.key)
                     sync[#sync + 1] = { text = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255,
-                        UI.MemberName(m.key)), value = UI.Hex("muted") .. "Not set up|r" }
+                        UI.MemberName(m.key)), value = UI.Hex("muted") .. "Not set up|r", name = m.key }
                 end
             end
             local stale = (GetServerTime() - seen) > 86400

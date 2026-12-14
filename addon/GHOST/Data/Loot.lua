@@ -241,7 +241,9 @@ function Loot:Recent(since)
         local how = (item.how == "won" or item.how == "roll") and item.roll and ("won with " .. item.roll)
             or (item.how == "de" and "disenchanted") or nil
         local team = item.team and ns.Ledger:State().teams[item.team]
-        out[#out + 1] = { at = item.at, team = team and team.name,
+        local id = item.id
+        out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
+            click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
             what = itemText .. ", " .. who .. (how and (", " .. how) or "") }
     end
     return out

@@ -161,6 +161,7 @@ function UI.BuildPugs(parent, newTable)
         local last = p.runs[1]
         return {
             buttons = buttons,
+            name = p.key,
             click = last and function() UI:OpenEventId(last.ev) end or nil,
             tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or ""),
             cells = {
