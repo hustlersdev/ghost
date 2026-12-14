@@ -97,7 +97,7 @@ local function levelOf(id)
 end
 
 local function matches(hay, text)
-    for word in text:gmatch("%S+") do
+    for word in text:gmatch("[^,%s]+") do
         if not hay:find(word, 1, true) then return false end
     end
     return true
@@ -862,7 +862,7 @@ local function fillShared(index)
     for _, entry in ipairs(index) do
         local hay = ""
         if query ~= "" then
-            hay = searchText(entry.id)
+            hay = searchText(entry.id) .. " " .. entry.prof:lower()
             for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
         end
         if matches(hay, query) then
@@ -1175,9 +1175,10 @@ function UI:OpenCrafts(key, prof)
     self:ShowPage("crafting")
     if not search then return end
     if library then setLibrary(false) end
-    profFilter = prof
-    query = UI.MemberName(key):lower()
-    search:SetText(UI.MemberName(key))
+    profFilter = nil
+    local text = UI.MemberName(key) .. (prof and (", " .. prof) or "")
+    query = text:lower()
+    search:SetText(text)
     scroll:SetVerticalScroll(0)
     refresh()
 end
