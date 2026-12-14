@@ -201,12 +201,17 @@ local function teamName(id)
     return team and team.name or "Team"
 end
 
-local function movePlans(notes, teamId)
-    local name = teamName(teamId)
+local function takenText(notes, teamId, verb)
     local taken = 0
     for _, n in ipairs(notes) do
-        if Pad()._hasContent(Pad():Plan(teamId, n.plan)) then taken = taken + 1 end
+        if Pad()._hasContent(Pad():Plan(teamId, n.plan or n.boss)) then taken = taken + 1 end
     end
+    if taken == 0 then return "" end
+    return "|n" .. teamName(teamId) .. " already has " .. (taken == 1 and "a plan" or (taken .. " plans")) ..
+        " for " .. (#notes == 1 and "this boss" or "these bosses") .. ". " .. verb .. " parts replace its parts."
+end
+
+local function movePlans(notes, teamId)
     local function go()
         local last
         for _, n in ipairs(notes) do last = Pad():MovePlan(n, teamId) or last end
@@ -214,36 +219,87 @@ local function movePlans(notes, teamId)
         refresh()
     end
     local what = #notes == 1 and notes[1].title or (#notes .. " plans")
-    local text = "Move " .. what .. " from " .. teamName(notes[1].team) .. " to " .. name .. "?"
-    if taken > 0 then
-        text = text .. "|n" .. name .. " already has " .. (taken == 1 and "a plan" or (taken .. " plans")) ..
-            " for " .. (#notes == 1 and "this boss" or "these bosses") .. ". Moved parts replace its parts."
-    end
-    UI:Confirm("Move plan", text, "Move", go)
+    local text = "Move " .. what .. " from " .. teamName(notes[1].team) .. " to " .. teamName(teamId) .. "?"
+    UI:Confirm("Move plan", text .. takenText(notes, teamId, "Moved"), "Move", go)
 end
 
-local function moveItems(note)
-    local targets = Pad():MoveTargets(note)
-    if not Pad()._hasContent(note) or #targets == 0 then return {} end
-    local one, all = {}, {}
-    local same = Pad():PlansLike(note)
-    for _, t in ipairs(targets) do
-        one[#one + 1] = { t.name, function() movePlans({ note }, t.id) end }
-        all[#all + 1] = { t.name, function() movePlans(same, t.id) end }
+local function copyPlans(notes, teamId)
+    local function go()
+        local last
+        for _, n in ipairs(notes) do last = Pad():CopyPlan(n, teamId) or last end
+        if last then pick = last.id end
+        refresh()
     end
-    local items = { { "Move to team", sub = one } }
-    if #same > 1 then
-        local raid = note.plan:match("^(.-)|") or "raid"
-        items[#items + 1] = { "Move all " .. #same .. " " .. raid .. " plans", sub = all }
+    local what = #notes == 1 and notes[1].title or (#notes .. " plans")
+    local text = "Copy " .. what .. " to " .. teamName(teamId) .. "?"
+    local taken = takenText(notes, teamId, "Copied")
+    if taken == "" then return go() end
+    UI:Confirm("Copy plan", text .. taken, "Copy", go)
+end
+
+local function assignDraft(note, teamId)
+    local function go()
+        local plan = Pad():AssignDraft(note, teamId)
+        if plan then pick = plan.id end
+        refresh()
     end
+    local text = "Make " .. note.title .. " the " .. teamName(teamId) .. " plan for this boss?"
+    UI:Confirm("Add to team", text .. takenText({ note }, teamId, "Added"), "Add", go)
+end
+
+local function unassign(note)
+    UI:Confirm("Take off team", "Move " .. note.title .. " from " .. teamName(note.team) ..
+        " to My notes?|nThe team's plan for this boss is cleared.", "Move", function()
+        local copy = Pad():Unassign(note)
+        if copy then pick = copy.id end
+        refresh()
+    end)
+end
+
+local function copyTargets(note)
+    local out = {}
+    for id, team in pairs(ns.Ledger:State().teams) do
+        if Pad():MayCopyPlan(note, id) then out[#out + 1] = { id = id, name = team.name or "Team" } end
+    end
+    table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+    return out
+end
+
+local function teamItems(targets, fn)
+    local out = {}
+    for _, t in ipairs(targets) do out[#out + 1] = { t.name, function() fn(t.id) end } end
+    return out
+end
+
+local function planItems(note)
+    if not Pad()._hasContent(note) then return {} end
+    local items = {}
+    local moves, copies = Pad():MoveTargets(note), copyTargets(note)
+    if #moves > 0 then
+        items[#items + 1] = { "Move to team", sub = teamItems(moves, function(id) movePlans({ note }, id) end) }
+    end
+    if #copies > 0 then
+        items[#items + 1] = { "Copy to team", sub = teamItems(copies, function(id) copyPlans({ note }, id) end) }
+    end
+    items[#items + 1] = { "Copy to My notes", function()
+        local copy = Pad():CopyToMine(note)
+        if copy then pick = copy.id end
+        refresh()
+    end }
+    if Pad():MayEdit(note) then items[#items + 1] = { "Move to My notes", function() unassign(note) end } end
     return items
+end
+
+local function draftItems(note)
+    local targets = copyTargets(note)
+    if #targets == 0 or not Pad()._hasContent(note) then return {} end
+    return { { "Add to team plan", sub = teamItems(targets, function(id) assignDraft(note, id) end) } }
 end
 
 local function noteMenu(row, note)
     local items = { { note.title, nil, title = true } }
-    if note.plan then
-        for _, item in ipairs(moveItems(note)) do items[#items + 1] = item end
-    end
+    local extra = note.plan and planItems(note) or Pad():IsDraft(note) and draftItems(note) or {}
+    for _, item in ipairs(extra) do items[#items + 1] = item end
     items[#items + 1] = { pins()[note.id] and "Unpin" or "Pin to screen",
         function() UI:PinNote(note.id, not pins()[note.id]) end }
     if pins()[note.id] then
@@ -320,7 +376,7 @@ local function fillList()
                     row:ClearAllPoints()
                     row:SetPoint("TOPLEFT", 0, -y)
                     y = y + ROW_HEIGHT
-                    local who = note.plan and teamName(note.team)
+                    local who = note.plan and teamName(note.team) or Pad():IsDraft(note) and "No team"
                         or note.owner ~= me() and UI.MemberName(note.owner) or nil
                     row.text:SetText((pins()[note.id] and "|cffffd100•|r " or "") .. note.title ..
                         (who and (" |cff808080" .. who .. "|r") or ""))
@@ -337,17 +393,18 @@ end
 
 local function fillPlan()
     local n = current()
-    local plan = n and n.plan and true or false
+    local plan = n and (n.plan or n.boss) and true or false
     planSide:SetShown(plan)
     board:SetPoint("BOTTOMRIGHT", plan and planSide or tray, plan and "BOTTOMLEFT" or "TOPRIGHT", plan and -6 or 0,
         plan and 0 or 4)
     if not plan then return end
     for _, col in ipairs(planSide.cols) do
         local text = Pad():PlanText(n, col.field)
-        col.text:SetText(text and UI.StrategyColour(text) or "Nothing yet")
+        col.text:SetText(text and UI.StrategyColour(text, n.team) or "Nothing yet")
         UI.Tint(col.text, text and "body" or "dim")
     end
-    planSide.title:SetText(teamName(n.team))
+    planSide.title:SetText(n.plan and teamName(n.team) or "No team")
+    planSide.raids:SetShown(n.plan ~= nil)
 end
 
 local function fillHeader()
@@ -357,8 +414,19 @@ local function fillHeader()
     header.titleText:SetShown(n ~= nil and not own)
     if n then
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
-        header.titleText:SetText(n.title .. ", " .. (n.plan and teamName(n.team) or UI.MemberName(n.owner)))
+        header.titleText:SetText(n.plan and n.title or (n.title .. ", " .. UI.MemberName(n.owner)))
     end
+    local draft = Pad():IsDraft(n)
+    local mayTeam = draft and #copyTargets(n) > 0 or (n and n.plan and Pad():MayEdit(n)) or false
+    header.team:SetShown(mayTeam and Pad()._hasContent(n))
+    header.teamLabel:SetShown(header.team:IsShown())
+    header.teamLabel:ClearAllPoints()
+    if draft then
+        header.teamLabel:SetPoint("LEFT", header.shareLabel, "RIGHT", 10, 0)
+    else
+        header.teamLabel:SetPoint("LEFT", header.titleText, "RIGHT", 10, 0)
+    end
+    if header.team:IsShown() then header.team:SetValue(n.plan and n.team or "none") end
     local mayShare = own and ns.Ledger:Allowed("sharenotes")
     header.share:SetShown(mayShare)
     header.share:SetChecked(n and n.share == "guild" or false)
@@ -369,9 +437,12 @@ local function fillHeader()
             if (ns.Ledger:TeamRole(id) == "leader" or ns.Ledger:TeamRole(id) == "officer") then mayPush = true end
         end
     end
+    if draft then mayPush = false end
     header.push:SetShown(mayPush and true or false)
     header.pushLabel:SetShown(mayPush and true or false)
     if mayPush then header.push:SetValue(n.team or "none") end
+    header.pin:ClearAllPoints()
+    header.pin:SetPoint("LEFT", header.team:IsShown() and header.team or header.push, "RIGHT", 8, 0)
     header.pin:SetShown(n ~= nil)
     header.pin:SetText(n and pins()[n.id] and "Unpin" or "Pin")
     local pin = n and pins()[n.id]
@@ -568,11 +639,32 @@ local function build(container)
     header.pushLabel = UI:Text(header, "GameFontHighlightSmall", "Push to")
     header.pushLabel:SetPoint("LEFT", header.shareLabel, "RIGHT", 10, 0)
     header.push:SetPoint("LEFT", header.pushLabel, "RIGHT", 4, 0)
+    header.teamLabel = UI:Text(header, "GameFontHighlightSmall", "Team")
+    header.team = UI:Dropdown(header, 104, function()
+        local n = current()
+        local out = { { "none", "No team" } }
+        if n and n.plan then out[#out + 1] = { n.team, teamName(n.team) } end
+        for _, t in ipairs(n and (n.plan and Pad():MoveTargets(n) or copyTargets(n)) or {}) do
+            out[#out + 1] = { t.id, t.name }
+        end
+        return out
+    end, function(v)
+        local n = current()
+        if not n then return end
+        if n.plan and v == "none" then
+            unassign(n)
+        elseif n.plan and v ~= n.team then
+            movePlans({ n }, v)
+        elseif not n.plan and v ~= "none" then
+            assignDraft(n, v)
+        end
+        fillHeader()
+    end)
+    header.team:SetPoint("LEFT", header.teamLabel, "RIGHT", 4, 0)
     header.pin = UI:Button(header, "Pin", 60, function()
         if current() then UI:PinNote(current().id, not pins()[current().id]) end
     end)
     header.pin:SetHeight(22)
-    header.pin:SetPoint("LEFT", header.push, "RIGHT", 8, 0)
     local op = CreateFrame("Slider", nil, header)
     op:SetSize(56, 14)
     op:SetOrientation("HORIZONTAL")
@@ -759,11 +851,12 @@ local function build(container)
     UI.Card(planSide)
     planSide.title = UI:Text(planSide, "GameFontNormal")
     planSide.title:SetPoint("TOPLEFT", 8, -8)
-    local raids = UI:FlatButton(planSide, "Edit on Raids", 100, function()
+    local raids = UI:FlatButton(planSide, "Go to boss", 100, function()
         local n = current()
         if n and n.plan and UI.OpenPlan then UI:OpenPlan(n.team, n.plan) end
     end)
     raids:SetPoint("TOPRIGHT", -6, -4)
+    planSide.raids = raids
     planSide.cols = {}
     local prev
     for i, f in ipairs({ { "strat", "Strategy" }, { "assign", "Assignments" }, { "note", "Notes" } }) do

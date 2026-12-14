@@ -182,7 +182,7 @@ describe("Journal", function()
         inside(c, "Onyxia's Lair")
         local UI, L = c.ns.UI, c.ns.Ledger
         local me = c.ns:PlayerKey()
-        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = me }))
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
         UI:Toggle("loot")
         local view
         for _, f in ipairs(c.frames) do
@@ -236,6 +236,15 @@ describe("Journal", function()
         assert.is_true(view:IsVisible())
         assert.are.equal("Onyxia", select(2, view:Picked()))
 
+        view:OpenBoss("Onyxia's Lair", nil)
+        local link
+        for _, r in ipairs(view.rows) do
+            if r.plan:IsShown() then link = r.plan end
+        end
+        assert.are.equal("Open plan", link:GetText())
+        link.scripts.OnClick(link, "LeftButton")
+        assert.is_false(view:IsVisible())
+
         assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)
     end)
@@ -254,6 +263,9 @@ describe("Journal", function()
             return out
         end
         assert.are.same({ "Alt", "Core" }, names(gm))
+        assert.are.equal("t2", gm.ns.UI.StrategyTeam(10))
+        assert.are.same({ { "t1", "Core" } }, gm.ns.UI.StrategyTeams(20))
+        assert.are.same({}, gm.ns.UI.StrategyTeams(40))
         assert.are.same({}, names(ann))
         assert.is_nil(ann.ns.UI.StrategyTeam())
         assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
@@ -267,5 +279,26 @@ describe("Journal", function()
         world:Advance(10)
         assert.are.same({ "Alt", "Core" }, names(ann))
         assert.are.equal("t1", ann.ns.UI.StrategyTeam())
+    end)
+    it("colours a plan's names by the team's slotted member first, then mains, then anyone", function()
+        local world = helpers.world()
+        world:AddMember(helpers.GUILD, { name = "Vegas Jacksyn-Realm", class = "WARRIOR" })
+        world:AddMember(helpers.GUILD, { name = "Vegas Arcane-Realm", class = "MAGE" })
+        world:AddMember(helpers.GUILD, { name = "Tsiana Ebonguard-Realm", class = "PALADIN" })
+        world:AddMember(helpers.GUILD, { name = "Tsiana Aaa-Realm", class = "MAGE" })
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        c.env.RAID_CLASS_COLORS = { WARRIOR = { r = 1, g = 0, b = 0 }, MAGE = { r = 0, g = 0, b = 1 },
+            PALADIN = { r = 0, g = 1, b = 0 } }
+        world:Advance(30)
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Tsiana Ebonguard-Realm", op = "add" }))
+        assert.is_true(L:Add("alt.set", { m = "Vegas Arcane-Realm", main = "Vegas Jacksyn-Realm" }))
+        world:Advance(5)
+        local red, blue, green = "|cffff0000", "|cff0000ff", "|cff00ff00"
+        assert.are.equal("@" .. red .. "Vegas|r: MT", UI.StrategyColour("@Vegas: MT"))
+        assert.are.equal("@" .. blue .. "Tsiana|r: adds", UI.StrategyColour("@Tsiana: adds"))
+        assert.are.equal("@" .. green .. "Tsiana|r: adds", UI.StrategyColour("@Tsiana: adds", "t1"))
+        assert.are.same({}, c.errors)
     end)
 end)
