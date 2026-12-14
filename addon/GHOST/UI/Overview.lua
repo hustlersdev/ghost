@@ -106,13 +106,8 @@ local function lineButton(list, i, cols)
         fs:SetWordWrap(false)
         line.cells[n] = fs
     end
+    UI.NameLinks(line)
     line:SetScript("OnEnter", function(self)
-        if self.link then
-            ns.TipOwner(self)
-            GameTooltip:SetHyperlink(self.link)
-            GameTooltip:Show()
-            return
-        end
         if not self.tip then return end
         ns.TipOwner(self)
         for n, text in ipairs(self.tip) do
@@ -156,7 +151,6 @@ local function showList(s, rows, empty)
             fs:SetTextColor(c[1], c[2], c[3])
         end
         line.tip = row.tip
-        line.link = row.link
         UI.NameRow(line, row.click, row.name, true)
         line:Show()
     end
@@ -236,7 +230,7 @@ local function activityRows()
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
         rows[i] = { cells = { shortDate(item.at), item.what, item.team or "" },
-            colors = { [3] = { 0.85, 0.85, 0.85 } }, name = item.key, tip = item.tip, link = item.link,
+            colors = { [3] = { 0.85, 0.85, 0.85 } }, name = item.key, tip = item.tip,
             click = item.click or (item.key and function() UI:ShowMember(item.key) end) or nil }
     end
     return rows

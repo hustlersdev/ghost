@@ -802,14 +802,9 @@ local function buildDrawer()
 end
 
 local function rowTip(self)
-    if not self.link and not self.tip then return end
+    if not self.tip then return end
     ns.TipOwner(self)
-    if self.link then
-        GameTooltip:SetHyperlink(self.link)
-        if self.tip then GameTooltip:AddLine(self.tip, 0.6, 0.6, 0.6, true) end
-    else
-        GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
-    end
+    GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
     GameTooltip:Show()
 end
 
@@ -836,6 +831,8 @@ local function placeRows(s)
             local hover = r.hit:CreateTexture(nil, "HIGHLIGHT")
             hover:SetAllPoints()
             hover:SetColorTexture(1, 1, 1, 0.06)
+            r.value:SetParent(r.hit)
+            UI.NameLinks(r.hit)
             r.hit:SetScript("OnEnter", rowTip)
             r.hit:SetScript("OnClick", rowClick)
             r.hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -1131,7 +1128,8 @@ local function wishRows(m)
     for _, raid in ipairs(order) do
         for i, id in ipairs(lists[raid]) do
             local name, link = GetItemInfo(id)
-            rows[#rows + 1] = { i == 1 and raid or "", link or name or ("Item " .. id), link = "item:" .. id }
+            rows[#rows + 1] = { i == 1 and raid or "", link or UI.ItemLink(id, name or ("Item " .. id)),
+                link = "item:" .. id }
         end
     end
     if #rows == 0 then
@@ -1287,7 +1285,8 @@ local function lootRows(m)
             local ev = item.ev and st.events[item.ev]
             local team = item.team and st.teams[item.team]
             local where = item.boss or (ev and ev.name) or (team and team.name) or item.zone
-            rows[#rows + 1] = { dateText(item.at), (link or name or ("Item " .. item.item)) .. "|n" ..
+            local shown = link or UI.ItemLink(item.item, name or ("Item " .. item.item))
+            rows[#rows + 1] = { dateText(item.at), shown .. "|n" ..
                 UI.Hex("dim") .. lootHow(item) .. (where and (", " .. where) or "") .. "|r",
                 link = "item:" .. item.item, tip = "Click to open in loot history",
                 onClick = function() UI:OpenLoot(item.id) end }

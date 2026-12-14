@@ -500,8 +500,64 @@ function UI.EventLink(evId, text)
     return "|Hghostevent:" .. evId .. "|h" .. text .. "|h"
 end
 
-local function nameLinkClick(self, link, _, button)
+function UI.ItemLink(id, text)
+    if not id then return text or "" end
+    return "|Hitem:" .. id .. "|h" .. text .. "|h"
+end
+
+function UI.NameTooltip(frame, key)
+    local m = ns.Roster and ns.Roster:Get(key)
+    if m and not m.left and UI.MemberTooltip then return UI.MemberTooltip(frame, m) end
+    ns.TipOwner(frame)
+    GameTooltip:AddLine(UI.ColoredName and UI.ColoredName(key) or key)
+    local pug = ns.Ledger and ns.Ledger:State().pugs[key]
+    if pug then
+        local class = pug.class and UI.ClassText and UI.ClassText(pug.class) or nil
+        local spec = pug.spec or pug.auto
+        if spec and pug.class and UI.SpecText then class = UI.SpecText(pug.class, spec) end
+        GameTooltip:AddLine("Pug" .. (class and (", " .. class) or ""), 1, 1, 1)
+        local runs = 0
+        for _ in pairs(pug.runs or {}) do runs = runs + 1 end
+        if runs > 0 then
+            GameTooltip:AddLine(runs .. (runs == 1 and " run" or " runs") .. " with the guild", 1, 1, 1)
+        end
+        if pug.note and pug.note ~= "" then GameTooltip:AddLine(pug.note, 0.8, 0.8, 0.8, true) end
+    elseif m then
+        GameTooltip:AddLine("Left the guild", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine("Not in the guild", 0.6, 0.6, 0.6)
+    end
+    GameTooltip:Show()
+end
+
+local function linkEnter(self, link)
     if type(link) ~= "string" then return end
+    local key = link:match("^ghostname:(.+)$")
+    if key then return UI.NameTooltip(self, key) end
+    if link:match("^item:%d+") then
+        ns.TipOwner(self)
+        GameTooltip:SetHyperlink(link)
+        GameTooltip:Show()
+    end
+end
+
+local function linkLeave(self)
+    local enter = self:GetScript("OnEnter")
+    if enter and self:IsMouseOver() then return enter(self) end
+    GameTooltip_Hide()
+end
+
+local function nameLinkClick(self, link, text, button)
+    if type(link) ~= "string" then return end
+    if link:match("^item:%d+") then
+        if IsShiftKeyDown() and HandleModifiedItemClick then
+            local _, full = GetItemInfo(link)
+            return HandleModifiedItemClick(full or text)
+        end
+        local click = self:GetScript("OnClick")
+        if click then return click(self, button) end
+        return
+    end
     local team = link:match("^ghostteam:(.+)$")
     if team then return UI:ShowTeam(team) end
     local evId = link:match("^ghostevent:(.+)$")
@@ -522,6 +578,8 @@ function UI.NameLinks(frame)
     frame.ghostNameLinks = true
     frame:SetHyperlinksEnabled(true)
     frame:SetScript("OnHyperlinkClick", nameLinkClick)
+    frame:SetScript("OnHyperlinkEnter", linkEnter)
+    frame:SetScript("OnHyperlinkLeave", linkLeave)
 end
 UI._nameLinkClick = nameLinkClick
 
