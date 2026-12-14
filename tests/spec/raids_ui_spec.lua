@@ -71,6 +71,30 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps a gap between the tabs and the Loot history filter", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        local make, filter, anchor = UI.Dropdown, nil, nil
+        UI.Dropdown = function(...)
+            local d = make(...)
+            local setPoint = d.SetPoint
+            d.SetPoint = function(self, ...)
+                if not filter then filter, anchor = self, { ... } end
+                return setPoint(self, ...)
+            end
+            return d
+        end
+        UI:Toggle("loot")
+        UI.Dropdown = make
+        click(shownButton(c, "Loot history"))
+        assert.are.equal("all", filter.value)
+        assert.are.equal("LEFT", anchor[1])
+        assert.are.equal(shownButton(c, "Loot history"):GetParent(), anchor[2])
+        assert.are.equal("RIGHT", anchor[3])
+        assert.are.equal(12, anchor[4])
+        assert.are.same({}, c.errors)
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
