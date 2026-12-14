@@ -270,7 +270,9 @@ function Self:SuggestSpec()
     local held = L:State().roles[key]
     if held and held.spec then return end
     local spec, points = self:TalentSpec()
-    if spec and points >= Self.SPEC_MIN_POINTS then L:Add("spec.set", { m = key, spec = spec }) end
+    if spec and points >= Self.SPEC_MIN_POINTS and not (held and held.auto == spec) then
+        L:Add("spec.set", { m = key, spec = spec, auto = true })
+    end
 end
 
 local pending

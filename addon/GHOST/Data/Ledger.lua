@@ -281,7 +281,7 @@ local FIELDS = {
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
-    ["spec.set"] = { m = { "key", req = true }, spec = { str, 16, req = true } },
+    ["spec.set"] = { m = { "key", req = true }, spec = { str, 16, req = true }, auto = { "bool" } },
     ["run.start"] = { ev = { str, 48, req = true }, late = { "bool" } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
     ["run.kill"] = { ev = { str, 48, req = true }, boss = { str, 40, req = true } },
@@ -324,7 +324,7 @@ local FIELDS = {
     ["invite.pug"] = { url = { str, 120, req = true } },
     ["rank"] = { r = { "ranks", req = true } },
     ["pug"] = { op = { str, 8, req = true }, m = { "key", req = true }, ev = { str, 64 }, class = { str, 12 },
-        role = { str, 8 }, note = { str, 200 } },
+        role = { str, 8 }, note = { str, 200 }, spec = { str, 16 }, auto = { "bool" } },
 }
 
 function Ledger._discordInvite(url)
@@ -1041,6 +1041,18 @@ APPLY["pug"] = function(state, e, isOfficer)
         run.role = d.role
         logLine(state, e, (eventInfo(state, d.ev)), "set the role of {m} to " .. d.role)
         return true
+    elseif d.op == "spec" then
+        if not p or not SPEC_NAMES[d.spec or ""] then return false end
+        if d.auto then
+            p.auto = d.spec
+            return true
+        end
+        if not (isOfficer(e.a) or (d.ev and p.runs[d.ev] and mayRun(state, d.ev, e.a, isOfficer))) then
+            return false
+        end
+        p.spec = d.spec
+        logLine(state, e, nil, "set the main spec of {m} to " .. d.spec)
+        return true
     elseif d.op == "note" then
         if not p or not isOfficer(e.a) then return false end
         p.note, p.noteBy, p.noteAt = d.note, e.a, e.t
@@ -1072,8 +1084,14 @@ end
 
 APPLY["spec.set"] = function(state, e, isOfficer)
     local d = e.d
-    if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     if not SPEC_NAMES[d.spec] then return false end
+    if d.auto then
+        local held = state.roles[d.m] or {}
+        state.roles[d.m] = held
+        held.auto, held.autoBy = d.spec, e.a
+        return true
+    end
+    if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     local held = state.roles[d.m] or {}
     state.roles[d.m] = held
     held.spec = d.spec
@@ -2502,6 +2520,7 @@ function Ledger:Pugs()
             end
             table.sort(runs, function(x, y) return x.at > y.at end)
             out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
+                spec = p.spec or p.auto, specAuto = p.spec == nil and p.auto ~= nil,
                 runs = runs, last = runs[1] and runs[1].at or 0 }
         end
     end

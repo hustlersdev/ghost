@@ -1213,20 +1213,25 @@ end
 
 function UI.SpecOf(key)
     local roles = UI.RoleOf(key)
-    return roles and roles.spec or nil
+    if not roles then return nil end
+    if roles.spec then return roles.spec, false end
+    if roles.auto then return roles.auto, true end
+    return nil
 end
 
-function UI.SpecMenuItems(key, class, write)
-    local current = UI.SpecOf(key)
-    local hint = key == ns:PlayerKey() and ns.Self and ns.Self.TalentSpec and ns.Self:TalentSpec() or nil
+function UI.SpecMenu(class, current, detected, pick)
     local items = {}
     for _, spec in ipairs(UI.CLASS_SPECS[class or ""] or {}) do
         local label = UI.SpecText(class, spec)
-        if spec == hint then label = label .. " " .. UI.Hex("muted") .. "(talents)|r" end
-        items[#items + 1] = { label, function() write("spec.set", { m = key, spec = spec }) end,
-            checked = current == spec }
+        if spec == detected then label = label .. " " .. UI.Hex("muted") .. "(detected)|r" end
+        items[#items + 1] = { label, function() pick(spec) end, checked = current == spec }
     end
     return items
+end
+
+function UI.SpecMenuItems(key, class, write)
+    local roles = UI.RoleOf(key) or {}
+    return UI.SpecMenu(class, roles.spec, roles.auto, function(spec) write("spec.set", { m = key, spec = spec }) end)
 end
 
 local columns = {}

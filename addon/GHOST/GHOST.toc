@@ -22,6 +22,7 @@ Inbox.lua
 Sync\Codec.lua
 Sync\Comm.lua
 Data\Self.lua
+Data\Inspect.lua
 Data\Roster.lua
 Data\Ledger.lua
 Data\Bridge.lua
