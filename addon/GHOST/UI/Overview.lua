@@ -270,8 +270,12 @@ local BULLET = "\226\128\162"
 local MIDDOT = "\194\183"
 local MACRO_BYTES = 255
 
+function UI._motdText(text)
+    return (tostring(text or ""):gsub("[\r\n]+", " "):gsub("||", "|"))
+end
+
 function UI._motdMacro(text)
-    local line = "/gmotd " .. (tostring(text or ""):gsub("[\r\n]+", " "))
+    local line = "/gmotd " .. UI._motdText(text)
     if #line > MACRO_BYTES then line = (line:sub(1, MACRO_BYTES):gsub("[\192-\255][\128-\191]*$", "")) end
     return line
 end
@@ -293,12 +297,19 @@ local function motdDialog()
     local dlg = UI:Dialog("Message of the day", 460, 150)
     local box = UI:EditBox(dlg.body, nil, 396)
     box:SetPoint("TOP", -11, -14)
+    local function rule(example, text) return "|cffffd100" .. example .. "|r   " .. text end
     local info = UI:InfoIcon(dlg.body, "How the Overview lays out the message", {
-        "A || or " .. BULLET .. " or " .. MIDDOT .. " starts a new row, so each part reads on its own line.",
-        "Label: text puts a short label (up to 3 words) in its own column, like Loot: soft reserve.",
-        "A part that ends in a colon, like Raids:, shows as a heading.",
-        "A link alone in its part shows its site name, such as Discord, with a Copy button.",
-        "Day names and times stand out, with a zone word after them: Sat 6:00p-9:00p Server.",
+        " ",
+        rule("||   " .. BULLET .. "   " .. MIDDOT, "start a new row"),
+        " ",
+        rule("Loot: soft reserve", "a short label (up to 3 words) gets its own column"),
+        " ",
+        rule("Raids:", "a part that ends in a colon becomes a heading"),
+        " ",
+        rule("discord.gg/abc", "a link alone shows its site name and a Copy button"),
+        " ",
+        rule("Sat 6:00p-9:00p Server", "days and times stand out"),
+        " ",
         "|cff999999Original on the bar shows the exact text as the game holds it.|r",
     })
     info:SetPoint("LEFT", box, "RIGHT", 6, 0)
@@ -351,7 +362,8 @@ local function motdDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
     local function update()
         local text = box:GetText() or ""
-        count:SetText(select(2, text:gsub("[^\128-\191]", "")) .. " / " .. MOTD_LETTERS)
+        local letters = select(2, UI._motdText(text):gsub("[^\128-\191]", ""))
+        count:SetText((letters > MOTD_LETTERS and "|cffff4040" .. letters .. "|r" or letters) .. " / " .. MOTD_LETTERS)
         if motdSecure and motdSecure:IsShown() and not InCombatLockdown() then
             motdSecure:SetAttribute("macrotext", UI._motdMacro(text))
         end
