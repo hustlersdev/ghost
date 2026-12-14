@@ -149,6 +149,40 @@ describe("Scratchpad", function()
         assert.are.equal(1, #got.strokes)
         assert.are.equal(1, #gm.ns.Scratchpad:Lists().plans)
     end)
+
+    it("moves a team's boss plans to another team for everyone, and hides plans with nothing in them", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local lea = helpers.client({ name = "Lea", rankIndex = 4 }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 4 }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Small", size = 10, leader = "Lea-Realm" }))
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t2", name = "Big", size = 20, leader = "Gm-Realm" }))
+        world:Advance(30)
+        local P = gm.ns.Scratchpad
+        local a = P:Plan("t1", "Hyjal Summit|Bandalar", true)
+        P:SetPlanText(a, "strat", "Spread out")
+        P:AddStroke(a, 2, { 0, 0, 500, 500 })
+        local b = P:Plan("t1", "Hyjal Summit|Amethrax", true)
+        P:SetPlanText(b, "note", "Hold cooldowns")
+        P:Plan("t1", "Barrow Deeps|Amethrax", true)
+        assert.are.equal(2, #P:Lists().plans)
+        assert.are.equal(2, #P:PlansLike(a))
+        assert.is_nil(lea.ns.Scratchpad:MovePlan(lea.ns.Scratchpad:Plan("t1", "Hyjal Summit|Bandalar", true), "t2"))
+        assert.are.same({ "Big" }, { P:MoveTargets(a)[1].name })
+        for _, n in ipairs(P:PlansLike(a)) do assert.is_truthy(P:MovePlan(n, "t2")) end
+        world:Advance(10)
+        for _, c in ipairs({ gm, lea, bob }) do
+            local S = c.ns.Scratchpad
+            assert.are.equal("Spread out", (S:PlanText(S:Plan("t2", "Hyjal Summit|Bandalar"), "strat")))
+            assert.are.equal(1, #S:Plan("t2", "Hyjal Summit|Bandalar").strokes)
+            assert.are.equal("Hold cooldowns", (S:PlanText(S:Plan("t2", "Hyjal Summit|Amethrax"), "note")))
+            assert.is_false(S._hasContent(S:Plan("t1", "Hyjal Summit|Bandalar")))
+        end
+        local teams = {}
+        for _, n in ipairs(P:Lists().plans) do teams[n.team] = (teams[n.team] or 0) + 1 end
+        assert.are.same({ t2 = 2 }, teams)
+    end)
 end)
 
 describe("Location", function()
