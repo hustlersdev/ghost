@@ -426,9 +426,10 @@ function UI.FillLootDrawer(item)
     rows.Reason:SetText(reasonText(item) .. (item.n and item.n > 0 and (", " .. item.n .. " rolled") or ""))
     rows.Boss:SetText(item.boss or "–")
     rows.Raid:SetText(item.zone or "–")
-    rows.Night:SetText(eventName(item) or (UI.Hex("dim") .. "None recorded|r"))
+    local night = eventName(item)
+    rows.Night:SetText(night and UI.EventLink(item.ev, night) or (UI.Hex("dim") .. "None recorded|r"))
     local team = item.team and Ledger():State().teams[item.team]
-    rows.Team:SetText(team and team.name or (UI.Hex("dim") .. "None|r"))
+    rows.Team:SetText(team and UI.TeamLink(item.team, team.name) or (UI.Hex("dim") .. "None|r"))
     rows["Loot master"]:SetText(UI.NameLink(item.by))
     rows.Rule:SetText(ruleText(item.team))
     local lines = {}

@@ -964,7 +964,19 @@ local function generalRows(m)
             onClick = can and function(hit) specPicker(hit, m) end or nil }
     end
     local teams = teamText(m.key)
-    if teams ~= "" then rows[#rows + 1] = { "Teams", teams } end
+    if teams ~= "" then
+        rows[#rows + 1] = { "Teams", teams, tip = "Click to open the team", onClick = function(hit)
+            local ids = {}
+            for id, t in pairs(ns.Ledger:State().teams or {}) do
+                if t.members[m.key] then ids[#ids + 1] = { id, t.name } end
+            end
+            table.sort(ids, function(a, b) return a[2] < b[2] end)
+            if #ids == 1 then return UI:ShowTeam(ids[1][1]) end
+            local items = { { "Open team", nil, title = true } }
+            for _, t in ipairs(ids) do items[#items + 1] = { t[2], function() UI:ShowTeam(t[1]) end } end
+            UI:Menu(hit, items)
+        end }
+    end
     local main = L:MainOf(m.key)
     if main then
         rows[#rows + 1] = { "Alt of", UI.MemberName(main) }
@@ -1029,6 +1041,8 @@ local function nightOf(evId)
     end
     return nil
 end
+
+UI.NightOf = nightOf
 
 local function nightTitle(ev, evId)
     local teamId = ev and ev.team or evId:match("^(.-)@")

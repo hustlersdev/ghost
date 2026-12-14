@@ -87,4 +87,23 @@ describe("Name links", function()
         assert.are.equal("roster", UI:GetCurrentPage())
         assert.are.same({}, c.errors)
     end)
+    it("opens a team from a team link and from the Roster drawer's Teams line", function()
+        local c, world, key = setup()
+        local UI, L = c.ns.UI, c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = key, op = "add" }))
+        local owner = c.env.CreateFrame("Frame", nil, c.env.UIParent)
+        UI._nameLinkClick(owner, "ghostteam:t1", "Core", "LeftButton")
+        assert.are.equal("teams", UI:GetCurrentPage())
+        UI:ShowMember(key)
+        world:Advance(1)
+        local hit
+        for _, r in ipairs(UI._drawerSection("general").rows) do
+            if r.hit:IsShown() and (r.value:GetText() or "") == "Core" then hit = r.hit end
+        end
+        assert.is_truthy(hit and hit.onClick)
+        hit.scripts.OnClick(hit, "LeftButton")
+        assert.are.equal("teams", UI:GetCurrentPage())
+        assert.are.same({}, c.errors)
+    end)
 end)

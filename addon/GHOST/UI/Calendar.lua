@@ -947,7 +947,9 @@ local function fillEvent(ev)
     panel.dayEvent:Hide()
     panel.dayAway:Hide()
     panel.title:SetPoint("TOPLEFT", (panel.back:GetWidth() or 48) + 6, -2)
-    panel.title:SetText(eventTitle(ev))
+    local titleTeam = not ev.game and teamName(ev.team)
+    panel.title:SetText(titleTeam and ((ev.night and (ev.raid or "Raid night") or ev.name) .. ", " ..
+        UI.TeamLink(ev.team, titleTeam)) or eventTitle(ev))
     local facts = { dayTitle(days), clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60)
         .. (ev.cap and ("   " .. ev.cap .. " spots") or "") }
     if ev.cancelled then facts[#facts + 1] = UI.Bad() .. "Cancelled|r" end
@@ -955,7 +957,7 @@ local function fillEvent(ev)
     if locked and not ev.cancelled then facts[#facts + 1] = "Signups locked" end
     local held = (Ledger:State().answers[ev.id] or {})[me()]
     if held and held.by and held.by ~= me() and held.ans == "absent" then
-        facts[#facts + 1] = UI.Bad() .. "Marked absent by " .. UI.MemberName(held.by) .. "|r"
+        facts[#facts + 1] = UI.Bad() .. "Marked absent by |r" .. UI.NameLink(held.by)
     end
     local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
     if where == "discord" then
@@ -1683,6 +1685,7 @@ local function build(container, toolbar)
 
     panel = UI:CreateDrawer(page, PANEL_WIDTH)
     local c = panel.content
+    UI.NameLinks(c)
     panel.title = UI:Text(c, "GameFontNormalLarge")
     panel.title:SetPoint("TOPLEFT", 0, -2)
     panel.title:SetPoint("RIGHT", -28, 0)

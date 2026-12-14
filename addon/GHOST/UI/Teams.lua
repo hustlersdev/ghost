@@ -1811,3 +1811,11 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "teams", label = "Teams", order = 30, build = build })
+
+function UI:ShowTeam(id)
+    if not ns.Ledger:State().teams[id] then return end
+    selectedTeam = id
+    confirmLeave = false
+    UI:ShowPage("teams")
+    if refresh then refresh() end
+end

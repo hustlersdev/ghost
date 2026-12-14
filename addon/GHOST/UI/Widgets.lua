@@ -490,8 +490,27 @@ function UI.NameLink(key, text)
     return "|Hghostname:" .. key .. "|h" .. (text or UI.ColoredName(key)) .. "|h"
 end
 
+function UI.TeamLink(id, text)
+    if not id then return text or "" end
+    return "|Hghostteam:" .. id .. "|h" .. text .. "|h"
+end
+
+function UI.EventLink(evId, text)
+    if not evId then return text or "" end
+    return "|Hghostevent:" .. evId .. "|h" .. text .. "|h"
+end
+
 local function nameLinkClick(self, link, _, button)
-    local key = type(link) == "string" and link:match("^ghostname:(.+)$")
+    if type(link) ~= "string" then return end
+    local team = link:match("^ghostteam:(.+)$")
+    if team then return UI:ShowTeam(team) end
+    local evId = link:match("^ghostevent:(.+)$")
+    if evId then
+        local ev = UI.NightOf and UI.NightOf(evId)
+        if ev then UI:OpenEvent(ev) end
+        return
+    end
+    local key = link:match("^ghostname:(.+)$")
     if not key then return end
     if button == "RightButton" then return UI:NameMenu(self, key) end
     local m = ns.Roster and ns.Roster:Get(key)
