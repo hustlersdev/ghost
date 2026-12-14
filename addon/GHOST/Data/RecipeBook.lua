@@ -31,7 +31,8 @@ function RecipeBook._parse(data)
     local npc = {}
     for i, line in ipairs(lines(data.npc)) do
         local f = split(line, "|")
-        npc[i] = { name = f[1], side = f[2] ~= "" and f[2] or nil, area = tonumber(f[3]) }
+        npc[i] = { name = f[1], side = f[2] ~= "" and f[2] or nil, area = tonumber(f[3]), map = tonumber(f[4]),
+            x = tonumber(f[5]), y = tonumber(f[6]) }
     end
     local quest = {}
     for i, line in ipairs(data.quest or {}) do
@@ -147,22 +148,38 @@ local function npcLine(book, index, mine)
     local where = areaName(n.area)
     if where then text = text .. ", " .. where end
     if n.side and mine and n.side ~= mine then text = text .. " (" .. SIDE[n.side] .. ")" end
-    return text, n.side
+    local point = n.map and n.x and { map = n.map, x = n.x / 100, y = n.y / 100, title = n.name } or nil
+    return text, n.side, point
 end
 
-local function npcList(book, args, mine, limit)
-    local out = {}
+local function hereMap()
+    if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
+    local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+    return ok and map or nil
+end
+
+local function npcItems(book, args, mine)
+    local out, here = {}, hereMap()
     for _, index in ipairs(split(args, ".")) do
-        local text, side = npcLine(book, index, mine)
-        if text then out[#out + 1] = { text = text, other = side and mine and side ~= mine } end
+        local text, side, point = npcLine(book, index, mine)
+        if text then
+            out[#out + 1] = { text = text, other = side and mine and side ~= mine or false, point = point,
+                here = point and here and point.map == here or false }
+        end
     end
     table.sort(out, function(a, b)
         if a.other ~= b.other then return not a.other end
+        if a.here ~= b.here then return a.here end
         return a.text < b.text
     end)
+    return out
+end
+
+local function npcList(book, args, mine, limit)
+    local out = npcItems(book, args, mine)
     local texts = {}
     for i = 1, math.min(#out, limit or #out) do texts[i] = out[i].text end
-    return texts, #out
+    return texts, #out, out[1] and out[1].point
 end
 
 local function repText(rep)
@@ -189,26 +206,39 @@ end
 function RecipeBook:Where(entry)
     local book, mine = self:Load(), myside()
     local out = {}
-    local function add(kind, text) out[#out + 1] = { kind = kind, text = text } end
+    local function add(kind, text, point) out[#out + 1] = { kind = kind, text = text, point = point } end
     for _, t in ipairs(tokens(entry.source)) do
         local k, a = t.kind, t.args
         if k == "T" then
-            local cost = money(a)
-            add("Trainer", "Any " .. entry.prof .. " trainer" .. (cost and (", " .. cost) or ""))
+            local price, who = a:match("^([^@]*)@?(.*)$")
+            local cost = money(price)
+            local items = who ~= "" and npcItems(book, who, mine) or {}
+            local own = {}
+            for _, item in ipairs(items) do
+                if not item.other then own[#own + 1] = item end
+            end
+            if #own == 0 then
+                add("Trainer", "Any " .. entry.prof .. " trainer" .. (cost and (", " .. cost) or ""))
+            else
+                for i = 1, math.min(#own, 4) do
+                    add("Trainer", own[i].text .. (cost and (", " .. cost) or ""), own[i].point)
+                end
+                if #own > 4 then add("Trainer", "And " .. (#own - 4) .. " more trainers") end
+            end
         elseif k == "V" then
-            local texts, n = npcList(book, a, mine, 4)
-            for _, text in ipairs(texts) do add("Vendor", text) end
-            if n > #texts then add("Vendor", "And " .. (n - #texts) .. " more vendors") end
+            local items = npcItems(book, a, mine)
+            for i = 1, math.min(#items, 4) do add("Vendor", items[i].text, items[i].point) end
+            if #items > 4 then add("Vendor", "And " .. (#items - 4) .. " more vendors") end
         elseif k == "B" or k == "S" then
             local who, inst = a:match("^([^@]*)@?([^@]*)")
-            local texts = npcList(book, who, mine, 3)
+            local texts, _, point = npcList(book, who, mine, 3)
             local place = instanceName(tonumber(inst))
             local text = table.concat(texts, "; ")
             if place and not text:find(place, 1, true) then text = text .. " in " .. place end
-            if text ~= "" then add("Drop", text) end
+            if text ~= "" then add("Drop", text, point) end
         elseif k == "C" then
-            local texts = npcList(book, a, mine, 3)
-            if #texts > 0 then add("Drop", table.concat(texts, "; ")) end
+            local texts, _, point = npcList(book, a, mine, 3)
+            if #texts > 0 then add("Drop", table.concat(texts, "; "), point) end
         elseif k == "W" then
             local lo, hi = a:match("^(%d*)%.(%d*)$")
             add("Drop", "World drop" .. ((lo and lo ~= "") and (", mobs level " .. lo .. " to " .. hi) or ""))
