@@ -740,12 +740,22 @@ function Client:MakeEnv()
     env.SlashCmdList.GUILD_PROMOTE = function(name) rankStep(name, -1) end
     env.SlashCmdList.GUILD_DEMOTE = function(name) rankStep(name, 1) end
     env.SLASH_GUILD_PROMOTE1, env.SLASH_GUILD_DEMOTE1 = "/gpromote", "/gdemote"
+    env.GetGuildRosterMOTD = function() return client.guild and world:Guild(client.guild).motd or "" end
+    env.CanEditMOTD = function() return client.officer and true or false end
+    env.GuildSetMOTD = blocked
+    env.SlashCmdList.GUILD_MOTD = function(text)
+        if not client.officer or not client.guild then return end
+        world:Guild(client.guild).motd = text
+        client:Fire("GUILD_MOTD", text)
+    end
+    env.SLASH_GUILD_MOTD1 = "/gmotd"
     env.C_GuildInfo = {
         GuildRoster = requestRoster,
         CanViewOfficerNote = function() return client.officer end,
         CanEditOfficerNote = function() return client.officer end,
         Promote = blocked,
         Demote = blocked,
+        SetMOTD = blocked,
     }
 
     env.C_AddOns = {
