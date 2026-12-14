@@ -266,6 +266,8 @@ end
 local EN_DASH = "\226\128\147"
 
 local MOTD_LETTERS = 128
+local BULLET = "\226\128\162"
+local MIDDOT = "\194\183"
 local MACRO_BYTES = 255
 
 function UI._motdMacro(text)
@@ -289,8 +291,17 @@ end
 
 local function motdDialog()
     local dlg = UI:Dialog("Message of the day", 460, 150)
-    local box = UI:EditBox(dlg.body, nil, 420)
-    box:SetPoint("TOP", 0, -14)
+    local box = UI:EditBox(dlg.body, nil, 396)
+    box:SetPoint("TOP", -11, -14)
+    local info = UI:InfoIcon(dlg.body, "How the Overview lays out the message", {
+        "A || or " .. BULLET .. " or " .. MIDDOT .. " starts a new row, so each part reads on its own line.",
+        "Label: text puts a short label (up to 3 words) in its own column, like Loot: soft reserve.",
+        "A part that ends in a colon, like Raids:, shows as a heading.",
+        "A link alone in its part shows its site name, such as Discord, with a Copy button.",
+        "Day names and times stand out, with a zone word after them: Sat 6:00p-9:00p Server.",
+        "|cff999999Original on the bar shows the exact text as the game holds it.|r",
+    })
+    info:SetPoint("LEFT", box, "RIGHT", 6, 0)
     box:SetMaxLetters(MOTD_LETTERS)
     box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
     local count = UI:Text(dlg.body, "GameFontDisableSmall")
