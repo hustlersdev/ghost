@@ -42,4 +42,51 @@ describe("Overview", function()
         assert.is_nil(shown(c, "^Setup not finished$"))
         assert.are.same({}, c.errors)
     end)
+
+    it("sets the message of the day with one secure /gmotd click on Save, and only for those allowed", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 2, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        world:Guild(off.guild).motd = "Raid at eight"
+        ann.ns.UI:ShowPage("overview")
+        world:Advance(1)
+        assert.is_false(ann.ns.UI._motdEdit:IsShown())
+        off.ns.UI:ShowPage("overview")
+        world:Advance(1)
+        assert.is_true(off.ns.UI._motdEdit:IsShown())
+        local box, save = off.ns.UI._motdDialog()
+        assert.are.equal("Raid at eight", box:GetText())
+        box:SetText("Raid at nine; bring [flasks]")
+        save.scripts.OnEnter(save)
+        local secure
+        for _, f in ipairs(off.frames) do
+            if f.template == "SecureActionButtonTemplate" then secure = f end
+        end
+        assert.is_true(secure:IsShown())
+        assert.are.equal("macro", secure:GetAttribute("type"))
+        assert.are.equal("/gmotd Raid at nine; bring [flasks]", secure:GetAttribute("macrotext"))
+        off:ClickSecure(secure)
+        assert.are.equal("Raid at nine; bring [flasks]", world:Guild(off.guild).motd)
+        assert.is_false(secure:IsShown())
+        save.scripts.OnEnter(save)
+        off:StartEncounter()
+        assert.is_false(secure:IsShown())
+        off:EndEncounter(true)
+        assert.are.same({}, off.errors)
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("keeps the /gmotd macro on one line and inside the game's macro size", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false, allowMissing = true },
+            helpers.world())
+        local UI = c.ns.UI
+        assert.are.equal("/gmotd a b", UI._motdMacro("a\nb"))
+        assert.are.equal("/gmotd ", UI._motdMacro(""))
+        assert.are.equal(255, #UI._motdMacro(string.rep("x", 400)))
+        local long = UI._motdMacro(string.rep("\195\169", 200))
+        assert.is_true(#long <= 255)
+        assert.is_nil(long:find("[\192-\255]$"))
+    end)
 end)

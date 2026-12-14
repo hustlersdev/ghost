@@ -1,5 +1,6 @@
 local ADDON, ns = ...
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
+local CanEditMOTD = ns.CanEditMOTD
 local UI = ns.UI
 
 local LINE_HEIGHT = 28
@@ -264,6 +265,95 @@ end
 
 local EN_DASH = "\226\128\147"
 
+local MOTD_LETTERS = 128
+local MACRO_BYTES = 255
+
+function UI._motdMacro(text)
+    local line = "/gmotd " .. (tostring(text or ""):gsub("[\r\n]+", " "))
+    if #line > MACRO_BYTES then line = (line:sub(1, MACRO_BYTES):gsub("[\192-\255][\128-\191]*$", "")) end
+    return line
+end
+
+local motdSecure
+local function motdLetGo()
+    if not motdSecure or InCombatLockdown() then return end
+    motdSecure:Hide()
+    motdSecure:ClearAllPoints()
+end
+
+local function motdTip(anchor, text)
+    ns.TipOwner(anchor)
+    GameTooltip:SetText(text, 1, 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+local function motdDialog()
+    local dlg = UI:Dialog("Message of the day", 460, 150)
+    local box = UI:EditBox(dlg.body, nil, 420)
+    box:SetPoint("TOP", 0, -14)
+    box:SetMaxLetters(MOTD_LETTERS)
+    box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
+    local count = UI:Text(dlg.body, "GameFontDisableSmall")
+    count:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -6)
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Save sets it through the game's /gmotd command")
+    hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -6)
+    local save
+    local function cover(self)
+        if InCombatLockdown() then return motdTip(self, "The message can change once combat ends") end
+        if not motdSecure then
+            motdSecure = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+            motdSecure:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+            motdSecure:SetAttribute("useOnKeyDown", false)
+            motdSecure:SetAttribute("type", "macro")
+            motdSecure:SetScript("OnLeave", function()
+                GameTooltip:Hide()
+                motdLetGo()
+            end)
+            motdSecure:SetScript("PostClick", function(_, _, down)
+                if down then return end
+                GameTooltip:Hide()
+                motdLetGo()
+                UI:CloseDialog()
+                if C_Timer then C_Timer.After(1, function() refresh() end) end
+            end)
+        end
+        motdSecure:SetAttribute("macrotext", UI._motdMacro(box:GetText()))
+        motdSecure:SetFrameStrata(self:GetFrameStrata())
+        motdSecure:SetFrameLevel(self:GetFrameLevel() + 10)
+        local left, bottom, width, height = self:GetRect()
+        if not left then return end
+        local scale = self:GetEffectiveScale() / motdSecure:GetEffectiveScale()
+        motdSecure:ClearAllPoints()
+        motdSecure:SetSize(width * scale, height * scale)
+        motdSecure:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+        motdSecure:Show()
+        motdTip(motdSecure, "Set the guild's message of the day")
+    end
+    save = UI:DialogButton(dlg, "Save", function()
+        ns:Print("Save missed the click. Move the mouse off it and back on, then click again.")
+    end)
+    save:SetScript("OnEnter", function(self)
+        local ok, err = pcall(cover, self)
+        if not ok then ns:Print("Save could not get ready: " .. tostring(err)) end
+    end)
+    save:SetScript("OnLeave", GameTooltip_Hide)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    local function update()
+        local text = box:GetText() or ""
+        count:SetText(select(2, text:gsub("[^\128-\191]", "")) .. " / " .. MOTD_LETTERS)
+        if motdSecure and motdSecure:IsShown() and not InCombatLockdown() then
+            motdSecure:SetAttribute("macrotext", UI._motdMacro(text))
+        end
+    end
+    box:HookScript("OnTextChanged", update)
+    dlg.body:HookScript("OnHide", motdLetGo)
+    update()
+    box:SetFocus()
+    box:HighlightText()
+    return box, save
+end
+UI._motdDialog = motdDialog
+
 local function rawShown(key)
     ns.char = ns.char or {}
     return type(ns.char.guildTextRaw) == "table" and ns.char.guildTextRaw[key] == true
@@ -435,6 +525,10 @@ refresh = function()
     m.rows:SetShown(not motdRaw)
     m.toggle:SetShown(m.text ~= "")
     m.toggle:SetOn(motdRaw)
+    local editable = CanEditMOTD and CanEditMOTD() and true or false
+    m.edit:SetShown(editable)
+    m.toggle:ClearAllPoints()
+    m.toggle:SetPoint("RIGHT", editable and -57 or -3, 0)
     local motdHeight
     if motdRaw then
         local measure = m.measure
@@ -592,6 +686,11 @@ local function build(container)
     page.motd.rows = CreateFrame("Frame", nil, page.motd.body)
     page.motd.rows:SetPoint("TOPLEFT")
     page.motd.toggle = rawToggle(page.motd, "motd")
+    page.motd.edit = UI:FlatButton(page.motd.bar, "Edit", 50, function() motdDialog() end)
+    page.motd.edit:SetHeight(18)
+    page.motd.edit:SetPoint("RIGHT", -3, 0)
+    page.motd.edit:Hide()
+    UI._motdEdit = page.motd.edit
     page.motd.measure = UI:Text(page.motd.body, "GameFontHighlightMedium")
     page.motd.measure:SetJustifyH("LEFT")
     page.motd.measure:SetWordWrap(true)
@@ -786,6 +885,12 @@ local function build(container)
     ns.RegisterCallback(page, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(page, "ROLL_CHANGED", refresh)
     ns:On("GUILD_MOTD", function() refresh() end)
+    ns:On("PLAYER_REGEN_DISABLED", function()
+        if motdSecure then
+            motdSecure:Hide()
+            motdSecure:ClearAllPoints()
+        end
+    end)
     refresh()
 end
 
