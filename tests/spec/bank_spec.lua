@@ -1,7 +1,7 @@
 local helpers = require("helpers")
 
-local function vaultClient(world, tabs, logs)
-    return helpers.client({ name = "Tester", globals = {
+local function vaultClient(world, tabs, logs, extra)
+    local opts = { name = "Tester", globals = {
         GetNumGuildBankTabs = function() return #tabs end,
         GetGuildBankItemLink = function(tab, slot)
             local s = tabs[tab] and tabs[tab][slot]
@@ -18,7 +18,28 @@ local function vaultClient(world, tabs, logs)
         GetGuildBankTransaction = function(tab, i) return unpack(logs[tab][i]) end,
         GetNumGuildBankMoneyTransactions = function() return 1 end,
         GetGuildBankMoneyTransaction = function() return "deposit", "Vegas", 500, 0, 0, 1, 0 end,
-    } }, world)
+    } }
+    for k, v in pairs(extra or {}) do opts[k] = v end
+    return helpers.client(opts, world)
+end
+
+local function texts(c)
+    local out = {}
+    for _, f in ipairs(c.frames) do
+        local t = f.IsVisible and f:IsVisible() and f.GetText and f:GetText()
+        if type(t) == "string" then out[#out + 1] = t end
+    end
+    return table.concat(out, "\n")
+end
+
+local function click(c, label)
+    for _, f in ipairs(c.frames) do
+        if f.GetText and f:GetText() == label and f.IsVisible and f:IsVisible() and f.scripts and f.scripts.OnClick then
+            f.scripts.OnClick(f, "LeftButton")
+            return true
+        end
+    end
+    return false
 end
 
 describe("Bank", function()
@@ -41,6 +62,75 @@ describe("Bank", function()
         assert.are.equal("Magic", seen.log[2].who)
         assert.are.equal(-3, seen.log[2].n)
         assert.are.same({}, c.errors)
+    end)
+
+    it("ties each note to its own log line even when the line's time moves on a later read", function()
+        local B = helpers.client({ name = "Tester" }).ns.Bank
+        local log = {
+            { at = 10000, id = 1234, n = 1, who = "Ann" },
+            { at = 10500, id = 1234, n = 1, who = "Ann" },
+            { at = 20000, gold = -500, who = "Bob" },
+        }
+        local notes = {
+            a = { id = "a", at = 10400, who = "Ann", item = 1234, n = 1, text = "second" },
+            b = { id = "b", at = 19000, who = "Bob", item = 0, n = -500, text = "repairs" },
+            c = { id = "c", at = 10000, who = "Cat", item = 1234, n = 1, text = "someone else" },
+        }
+        local hit = B._matchNotes(log, notes)
+        assert.is_nil(hit[log[1]])
+        assert.are.equal("second", hit[log[2]].text)
+        assert.are.equal("repairs", hit[log[3]].text)
+    end)
+
+    it("shows who made each log change and a bank manager's note beside it", function()
+        local world = helpers.world()
+        local logs = { { { "withdraw", "Magic", "|Hitem:1234::|h[Item]|h", 3, 1, nil, 0, 0, 0, 2 } } }
+        local c = vaultClient(world, { { [1] = { 1234, 20 } } }, logs,
+            { rankIndex = 0, skipUI = false, allowMissing = true })
+        world:Advance(30)
+        c:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(10)
+        c.ns.UI:ShowPage("bank")
+        world:Advance(1)
+        assert.is_true(click(c, "Log"))
+        world:Advance(1)
+        local all = texts(c)
+        assert.truthy(all:find("Who", 1, true))
+        assert.truthy(all:find("Magic", 1, true))
+        assert.truthy(all:find("Vegas", 1, true))
+        local line = c.ns.Bank:Contents().log[1].id and c.ns.Bank:Contents().log[1] or c.ns.Bank:Contents().log[2]
+        local item, n = c.ns.Bank._lineValue(line)
+        assert.is_true(c.ns.Ledger:Add("bank.note", { id = "x1", at = line.at, who = line.who, item = item, n = n,
+            text = "Raid pots for Hyjal" }))
+        world:Advance(1)
+        all = texts(c)
+        assert.truthy(all:find("Raid pots for Hyjal", 1, true))
+        assert.truthy(all:find("Edit", 1, true))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("folds the requests drawer until a request comes in, and flashes the Bank tab for officers", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:ShowPage("overview")
+        ann.ns.UI:ShowPage("overview")
+        gm.ns.UI:ShowPage("bank")
+        world:Advance(2)
+        assert.falsy(texts(gm):find("No requests", 1, true))
+        gm.ns.UI:ShowPage("overview")
+        assert.is_true(ann.ns.Ledger:Add("bank.req", { id = "b1", items = "7076:2" }))
+        world:Advance(10)
+        assert.is_true(gm.ns.UI:TabAlert("bank"))
+        assert.is_false(ann.ns.UI:TabAlert("bank"))
+        gm.ns.UI:ShowPage("bank")
+        world:Advance(2)
+        assert.is_false(gm.ns.UI:TabAlert("bank"))
+        assert.truthy(texts(gm):find("Requests (1)", 1, true))
+        assert.truthy(texts(gm):find("Approve", 1, true))
+        assert.are.same({}, gm.errors)
+        assert.are.same({}, ann.errors)
     end)
 
     it("keeps a tab the server has not sent yet", function()

@@ -844,6 +844,23 @@ describe("Ledger", function()
         assert.is_nil(L._replay(list, isOfficer).bankReqs.b2)
     end)
 
+    it("lets bank managers add, edit and remove a note on a bank log line", function()
+        local line = { id = "n1", at = 5000, who = "Ann", item = 13444, n = -3, text = "For Hyjal" }
+        local list = { entry("Ann-Realm", 100, "bank.note", line) }
+        assert.is_nil(L._replay(list, isOfficer).bankNotes.n1)
+        list = { entry("Off-Realm", 100, "bank.note", line) }
+        local note = L._replay(list, isOfficer).bankNotes.n1
+        assert.are.same({ "For Hyjal", "Off-Realm", 13444, -3 }, { note.text, note.by, note.item, note.n })
+        list[#list + 1] = entry("Gm-Realm", 101, "bank.note", { id = "n1", text = "For Hyjal, night 2" })
+        list[#list + 1] = entry("Ann-Realm", 102, "bank.note", { id = "n1", text = "Mine now" })
+        note = L._replay(list, isOfficer).bankNotes.n1
+        assert.are.same({ "For Hyjal, night 2", "Gm-Realm", 5000 }, { note.text, note.by, note.at })
+        list[#list + 1] = entry("Off-Realm", 103, "bank.note", { id = "n1" })
+        assert.is_nil(L._replay(list, isOfficer).bankNotes.n1)
+        list = { entry("Off-Realm", 100, "bank.note", { id = "n2", text = "No line" }) }
+        assert.is_nil(L._replay(list, isOfficer).bankNotes.n2)
+    end)
+
     describe("attendance", function()
         local DAY = 86400
         local at = 20000 * DAY + 20 * 3600

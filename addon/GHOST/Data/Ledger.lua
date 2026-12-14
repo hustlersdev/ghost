@@ -299,6 +299,8 @@ local FIELDS = {
         note = { str, 120 } },
     ["bank.req"] = { id = { str, 24, req = true }, items = { str, 200, req = true }, note = { str, 120 } },
     ["bank.step"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, why = { str, 120 } },
+    ["bank.note"] = { id = { str, 24, req = true }, at = { int, 0 }, who = { str, 48 }, item = { int, 0 },
+        n = { int, -1e12, 1e12 }, text = { str, 120 } },
     ["link"] = { code = { str, 8, req = true } },
     ["pub.set"] = { cid = { str, 32, req = true }, hook = { str, 20, req = true } },
     ["post.set"] = { ev = { str, 64, req = true }, msg = { str, 20, req = true }, hook = { str, 20, req = true } },
@@ -437,7 +439,7 @@ end
 local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
-        crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
+        crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {} }
@@ -830,6 +832,7 @@ Ledger.ACTIONS = {
     { "readnotes", "Read officer notes", "officer" },
     { "writenotes", "Write officer notes", "officer" },
     { "recruit", "Post recruitment", "officer raider" },
+    { "bank", "Manage bank", "officer" },
 }
 local ACTION_DEFAULT = {}
 for _, a in ipairs(Ledger.ACTIONS) do
@@ -1339,16 +1342,40 @@ local BANK_STEPS = {
     fill = { from = "approved", to = "filled", officer = true, text = "filled a bank request" },
 }
 
-APPLY["bank.step"] = function(state, e, isOfficer)
+APPLY["bank.step"] = function(state, e)
     local r = state.bankReqs[e.d.id]
     local step = BANK_STEPS[e.d.op]
     if not r or not step or r.status ~= step.from then return false end
     if step.requester and r.by ~= e.a then return false end
-    if step.officer and (not isOfficer(e.a) or (e.d.op ~= "fill" and r.by == e.a)) then return false end
+    if step.officer and (not Ledger._allowed(state, "bank", e.a) or (e.d.op ~= "fill" and r.by == e.a)) then
+        return false
+    end
     r.status = step.to
     r.changed, r.officer = e.t, step.officer and e.a or r.officer
     r.why = e.d.why or r.why
     logLine(state, e, nil, step.text)
+    return true
+end
+
+APPLY["bank.note"] = function(state, e)
+    local d = e.d
+    if not Ledger._allowed(state, "bank", e.a) then return false end
+    local note = state.bankNotes[d.id]
+    if not d.text then
+        if not note then return false end
+        state.bankNotes[d.id] = nil
+        logLine(state, e, nil, "removed a note from the bank log")
+        return true
+    end
+    if note then
+        note.text, note.by, note.t = d.text, e.a, e.t
+        logLine(state, e, nil, "edited a note in the bank log")
+        return true
+    end
+    if not d.at or not d.n or d.n == 0 then return false end
+    state.bankNotes[d.id] = { id = d.id, at = d.at, who = d.who, item = d.item or 0, n = d.n, text = d.text,
+        by = e.a, t = e.t }
+    logLine(state, e, nil, "added a note to the bank log")
     return true
 end
 
@@ -2386,6 +2413,10 @@ function Ledger:BankRequests()
     for _, r in pairs(self:State().bankReqs) do out[#out + 1] = r end
     table.sort(out, function(x, y) return x.n > y.n end)
     return out
+end
+
+function Ledger:BankNotes()
+    return self:State().bankNotes
 end
 
 function Ledger:DeathrollGames()
