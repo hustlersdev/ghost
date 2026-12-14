@@ -264,9 +264,19 @@ function Pad._hasContent(note)
     return false
 end
 
+function Pad.Fits(boss, teamId)
+    local raid = type(boss) == "string" and boss:match("^(.-)|")
+    local team = teamId and ns.Ledger:State().teams[teamId]
+    if not team then return false end
+    for _, r in ipairs(ns.RAIDS or {}) do
+        if r.name == raid then return not team.size or team.size == r.size end
+    end
+    return true
+end
+
 function Pad:MayMovePlan(note, teamId)
     return note ~= nil and note.plan ~= nil and teamId ~= nil and teamId ~= note.team and self:MayEdit(note)
-        and mayEditPlan(teamId, ns:PlayerKey())
+        and mayEditPlan(teamId, ns:PlayerKey()) and Pad.Fits(note.plan, teamId)
 end
 
 function Pad:MoveTargets(note)
@@ -310,6 +320,7 @@ end
 function Pad:MayCopyPlan(note, teamId)
     local boss = note and (note.plan or note.boss)
     return boss ~= nil and teamId ~= nil and teamId ~= note.team and mayEditPlan(teamId, ns:PlayerKey())
+        and Pad.Fits(boss, teamId)
 end
 
 function Pad:CopyPlan(note, teamId)
