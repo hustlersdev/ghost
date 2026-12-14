@@ -1137,6 +1137,24 @@ function UI.SetWaypoint(point)
     else
         ns:Print("No waypoint on that map")
     end
+    UI.ShowOnMap(point)
+end
+
+function UI.ShowOnMap(point)
+    if not point or (InCombatLockdown and InCombatLockdown()) then return end
+    local map = WorldMapFrame
+    if C_Map and C_Map.OpenWorldMap then
+        pcall(C_Map.OpenWorldMap, point.map)
+    elseif ToggleWorldMap and not (map and map:IsShown()) then
+        pcall(ToggleWorldMap)
+    end
+    local api = OpenMapAPI
+    if not (api and api.WorldFromMap and api.ShowWorld and api.Showing and C_Timer) then return end
+    C_Timer.After(0.1, function()
+        if api.Showing() ~= "stitched" then return end
+        local ok, u, v = pcall(api.WorldFromMap, point.map, point.x, point.y)
+        if ok and u and v then pcall(api.ShowWorld, u, v) end
+    end)
 end
 
 function UI.ProfessionText(name, skill)

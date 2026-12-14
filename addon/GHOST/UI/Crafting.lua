@@ -459,7 +459,7 @@ local function row(i, lib)
                 ns.TipOwner(self)
                 GameTooltip:AddLine("Find")
                 local title = self.point and self.point.title or "it"
-                GameTooltip:AddLine("Set a map waypoint on " .. title, 1, 1, 1, true)
+                GameTooltip:AddLine("Open the map at " .. title .. " and set a waypoint there", 1, 1, 1, true)
                 GameTooltip:Show()
             end)
             r.find:HookScript("OnLeave", GameTooltip_Hide)

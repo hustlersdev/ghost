@@ -89,6 +89,27 @@ describe("RecipeBook trainers", function()
     end)
 end)
 
+describe("Find on the map", function()
+    it("opens the game map on the spot and glides OpenMap there", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(5)
+        local opened, glide = nil, nil
+        c.env.C_Map = c.env.C_Map or {}
+        c.env.C_Map.OpenWorldMap = function(map) opened = map end
+        c.env.OpenMapAPI = {
+            Showing = function() return "stitched" end,
+            WorldFromMap = function(map, x, y) return map + x, y end,
+            ShowWorld = function(u, v) glide = { u, v } end,
+        }
+        c.ns.UI.ShowOnMap({ map = 1426, x = 0.5, y = 0.25, title = "Thamner Pol" })
+        world:Advance(1)
+        assert.are.equal(1426, opened)
+        assert.are.same({ 1426.5, 0.25 }, glide)
+        assert.are.same({}, c.errors)
+    end)
+end)
+
 describe("Recipe library page", function()
     it("lists every recipe, filters by search, sorts and marks guild crafters", function()
         local world = helpers.world()
