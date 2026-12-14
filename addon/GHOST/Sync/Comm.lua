@@ -207,7 +207,7 @@ Comm.GROUP = {
     ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true, ROLL_ASK = true,
     DR_STATE = true, DR_ACT = true, DR_WATCH = true,
     SR_STATE = true, SR_PICK = true, SR_END = true, SR_ASK = true,
-    SWAP_REQ = true,
+    SWAP_REQ = true, PUG_INFO = true,
 }
 
 Comm.heardInGuild = {}

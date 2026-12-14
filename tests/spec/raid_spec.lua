@@ -39,6 +39,47 @@ describe("Raid invites", function()
 end)
 
 describe("Pug records", function()
+    it("stores the spec and professions a pug's own GHOST reports in the raid", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, group = 1 }, world)
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", online = true })
+        world:Advance(30)
+        c.ns.Roster:Scan()
+        c.env.C_PartyInfo = { InviteUnit = function() end, ConvertToRaid = function() end }
+        local rows = { { "Gm", "WARRIOR" }, { "Ann", "PRIEST" }, { "Pri-Other", "PRIEST" } }
+        c.env.GetNumGroupMembers = function() return #rows end
+        c.env.GetRaidRosterInfo = function(i)
+            local r = rows[i]
+            return r[1], 0, 1, 60, r[2], r[2], "", true, false, r[3], false, "NONE"
+        end
+        local L = c.ns.Ledger
+        local function tell(from, payload)
+            c.ns.Comm:Receive(helpers.envelope(c, "PUG_INFO", payload), "RAID", from)
+        end
+        tell("Pri-Other", { spec = "Shadow", prof = "Alchemy 300,Herbalism 280" })
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal", at = L:Now() + 60, len = 180 }))
+        local ev = L:Events(math.floor(L:Now() / L.DAY), 2)[1]
+        assert.is_true(c.ns.Raid:Start(ev))
+        world:Advance(60)
+        local p = L:State().pugs["Pri-Other"]
+        assert.are.equal("Shadow", p.auto)
+        assert.are.equal("Alchemy 300,Herbalism 280", p.prof)
+        tell("Ann-Realm", { spec = "Holy" })
+        tell("Pri-Other", { spec = "Frostfire", prof = "<b>" })
+        tell("Pri-Other", { spec = "Shadow", prof = "Alchemy 301,Herbalism 285" })
+        world:Advance(60)
+        assert.are.equal("Alchemy 300,Herbalism 280", L:State().pugs["Pri-Other"].prof)
+        assert.are.equal("Shadow", L:State().pugs["Pri-Other"].auto)
+        assert.is_true(L:Add("pug", { op = "spec", m = "Pri-Other", ev = ev.id, spec = "Holy" }))
+        tell("Pri-Other", { spec = "Discipline" })
+        world:Advance(60)
+        local pug = L:Pugs()[1]
+        assert.are.equal("Holy", pug.spec)
+        assert.is_false(pug.specAuto)
+        assert.is_nil(L:State().roles["Ann-Realm"])
+        assert.are.same({}, c.errors)
+    end)
+
     it("writes each pug once per run with class and a guessed role, and skips guild members", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, group = 1 }, world)

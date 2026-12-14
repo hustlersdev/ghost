@@ -726,6 +726,32 @@ describe("Ledger", function()
             assert.are.equal("Holy", s.roles["Bob-Realm"].spec)
             assert.are.equal("Off-Realm", s.roles["Bob-Realm"].specBy)
             assert.is_true(L._relayable({ k = "spec.set", a = "Ann-Realm", d = { m = "Ann-Realm" } }))
+            local auto = L._replay({
+                entry("Ann-Realm", 20, "spec.set", { m = "Ann-Realm", spec = "Feral", auto = true }),
+                entry("Off-Realm", 21, "spec.set", { m = "Ann-Realm", spec = "Balance", auto = true }),
+            }, isOfficer)
+            assert.are.equal("Feral", auto.roles["Ann-Realm"].auto)
+        end)
+
+        it("goes back to the detected spec, and reads a main role from a spec", function()
+            local s = L._replay({
+                entry("Ann-Realm", 10, "spec.set", { m = "Ann-Realm", spec = "Shadow", auto = true }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Holy" }),
+                entry("Bob-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "detected" }),
+            }, isOfficer)
+            assert.are.equal("Holy", s.roles["Ann-Realm"].spec)
+            s = L._replay({
+                entry("Ann-Realm", 10, "spec.set", { m = "Ann-Realm", spec = "Shadow", auto = true }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Holy" }),
+                entry("Ann-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "detected" }),
+            }, isOfficer)
+            assert.is_nil(s.roles["Ann-Realm"].spec)
+            assert.are.equal("Shadow", s.roles["Ann-Realm"].auto)
+            assert.are.equal("tank", L.SpecRole("WARRIOR", "Protection"))
+            assert.are.equal("ranged", L.SpecRole("PRIEST", "Shadow"))
+            assert.are.equal("melee", L.SpecRole("ROGUE", "Combat"))
+            assert.is_nil(L.SpecRole("DRUID", "Feral"))
+            assert.is_nil(L.SpecRole("WARRIOR", "detected"))
         end)
     end)
 
@@ -1421,6 +1447,40 @@ describe("Ledger between clients", function()
         opts.seed = opts.seed or #name * 101
         return (helpers.client(opts, world))
     end
+
+    it("keeps trial reasons and pug notes among officers, and strips them from members", function()
+        local gm = login("Gm", { rankIndex = 0, officer = true })
+        local ann = login("Ann", { rankIndex = 5 })
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("trial", { m = "Ann-Realm", op = "start", why = "Watch the loot" }))
+        world:Advance(10)
+        local id = gm.ns.Ledger._id({ a = "Gm-Realm", s = gm.ns:GuildData().ledger.seq })
+        assert.are.equal("Watch the loot", gm.ns:GuildData().ledger.entries[id].d.why)
+        local held = ann.ns:GuildData().ledger.entries[id]
+        assert.is_not_nil(held)
+        assert.is_nil(held.d.why)
+        assert.is_true(held.r)
+        assert.is_nil(ann.ns.Ledger:State().trials["Ann-Realm"].why)
+
+        local two = login("Two", { rankIndex = 1, officer = true })
+        world:Advance(120)
+        local got = two.ns:GuildData().ledger.entries[id]
+        assert.is_not_nil(got)
+        assert.are.equal("Watch the loot", got.d.why)
+        assert.is_nil(got.r)
+
+        local entries = ann.ns:GuildData().ledger.entries
+        entries[id] = { a = "Gm-Realm", s = held.s, t = held.t, k = "trial",
+            d = { m = "Ann-Realm", op = "start", why = "Watch the loot" } }
+        assert.are.equal(1, ann.ns.Ledger._purgePrivate(entries))
+        assert.is_nil(entries[id].d.why)
+        assert.are.equal(0, ann.ns.Ledger._purgePrivate(entries))
+        local note = { a = "Gm-Realm", s = 9, t = 9, k = "pug", d = { op = "note", m = "Pug-Other", note = "Rude" } }
+        local cut = ann.ns.Ledger._redact(note)
+        assert.is_nil(cut.d.note)
+        assert.are.equal("Rude", note.d.note)
+        assert.is_true(cut.r)
+    end)
 
     it("spreads an officer's team to members online and to one who logs in later", function()
         local gm = login("Gm", { rankIndex = 0 })
