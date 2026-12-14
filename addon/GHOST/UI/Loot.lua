@@ -8,6 +8,7 @@ local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 20
 local BAR_ROOM = 16
 local DRAWER_WIDTH = 300
+local DETAIL_ROW = 20
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -351,47 +352,89 @@ end
 local function buildDrawer()
     drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
     local c = drawer.content
-    drawer.icon = c:CreateTexture(nil, "ARTWORK")
-    drawer.icon:SetSize(36, 36)
-    drawer.icon:SetPoint("TOPLEFT", 0, -2)
+    local iconButton = CreateFrame("Button", nil, c)
+    iconButton:SetSize(36, 36)
+    iconButton:SetPoint("TOPLEFT", 0, -2)
+    iconButton:SetScript("OnEnter", function(self)
+        local item = selected and Ledger():State().loot[selected]
+        if not item then return end
+        ns.TipOwner(self)
+        GameTooltip:SetHyperlink("item:" .. item.item)
+        GameTooltip:Show()
+    end)
+    iconButton:SetScript("OnLeave", GameTooltip_Hide)
+    iconButton:SetScript("OnClick", function()
+        local item = selected and Ledger():State().loot[selected]
+        if item and IsShiftKeyDown() and HandleModifiedItemClick then
+            local _, link = GetItemInfo(item.item)
+            if link then HandleModifiedItemClick(link) end
+        end
+    end)
+    drawer.icon = iconButton:CreateTexture(nil, "ARTWORK")
+    drawer.icon:SetAllPoints()
     drawer.name = UI:Text(c, "GameFontNormalLarge")
-    drawer.name:SetPoint("TOPLEFT", drawer.icon, "TOPRIGHT", 8, 0)
+    drawer.name:SetPoint("TOPLEFT", iconButton, "TOPRIGHT", 8, 0)
     drawer.name:SetPoint("RIGHT", -24, 0)
     drawer.name:SetWordWrap(true)
     drawer.sub = UI:Text(c, "GameFontHighlightSmall")
     drawer.sub:SetPoint("TOPLEFT", drawer.name, "BOTTOMLEFT", 0, -4)
     drawer.sub:SetPoint("RIGHT")
 
-    drawer.rows = {}
-    local above = drawer.icon
-    for i, label in ipairs({ "Winner", "Reason", "Boss", "Raid", "Night", "Team", "Loot master", "Rule" }) do
-        local l = UI:Text(c, "GameFontNormal", label)
-        l:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, i == 1 and -16 or -6)
-        l:SetWidth(96)
-        local v = UI:Text(c, "GameFontHighlight")
-        v:SetPoint("LEFT", l, "RIGHT", 4, 0)
-        v:SetPoint("RIGHT", c, "RIGHT")
-        v:SetWordWrap(false)
-        drawer.rows[label] = v
-        above = l
+    local details = CreateFrame("Frame", nil, c)
+    details:SetPoint("TOPLEFT", iconButton, "BOTTOMLEFT", -10, -12)
+    details:SetPoint("RIGHT", drawer, "RIGHT")
+    local well = details:CreateTexture(nil, "BACKGROUND")
+    well:SetAllPoints()
+    well:SetColorTexture(0, 0, 0, 0.4)
+    for _, point in ipairs({ "TOP", "BOTTOM" }) do
+        local rule = details:CreateTexture(nil, "BORDER")
+        rule:SetPoint(point .. "LEFT")
+        rule:SetPoint(point .. "RIGHT")
+        rule:SetHeight(1)
+        rule:SetColorTexture(0, 0, 0, 1)
     end
+    drawer.rows = {}
+    local labels = { "Winner", "Reason", "Boss", "Raid", "Night", "Team", "Loot master", "Rule" }
+    for i, label in ipairs(labels) do
+        local row = CreateFrame("Frame", nil, details)
+        row:SetHeight(DETAIL_ROW)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * DETAIL_ROW)
+        row:SetPoint("RIGHT")
+        if i % 2 == 0 then
+            local stripe = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+            stripe:SetAllPoints()
+            stripe:SetColorTexture(1, 1, 1, 0.04)
+        end
+        local l = UI:Text(row, "GameFontNormal", label)
+        l:SetPoint("LEFT", 10, 0)
+        l:SetWidth(96)
+        l:SetJustifyH("LEFT")
+        local v = UI:Text(row, "GameFontHighlight")
+        v:SetPoint("LEFT", l, "RIGHT", 4, 0)
+        v:SetPoint("RIGHT", -12, 0)
+        v:SetJustifyH("LEFT")
+        v:SetWordWrap(false)
+        UI.NameLinks(row)
+        drawer.rows[label] = v
+    end
+    details:SetHeight(#labels * DETAIL_ROW)
     UI.NameLinks(c)
 
     drawer.rollsBar = UI:SectionBar(c, "Rolls")
-    drawer.rollsBar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -16)
-    drawer.rollsBar:SetPoint("RIGHT", c, "RIGHT")
+    drawer.rollsBar:SetPoint("TOPLEFT", details, "BOTTOMLEFT", 0, -12)
+    drawer.rollsBar:SetPoint("RIGHT", drawer, "RIGHT")
     drawer.rolls = UI:Text(c, "GameFontHighlightSmall")
-    drawer.rolls:SetPoint("TOPLEFT", drawer.rollsBar, "BOTTOMLEFT", 4, -6)
+    drawer.rolls:SetPoint("TOPLEFT", drawer.rollsBar, "BOTTOMLEFT", 12, -6)
     drawer.rolls:SetPoint("RIGHT", c, "RIGHT")
     drawer.rolls:SetJustifyH("LEFT")
     drawer.rolls:SetJustifyV("TOP")
     drawer.rolls:SetSpacing(3)
 
     drawer.editsBar = UI:SectionBar(c, "Edits")
-    drawer.editsBar:SetPoint("TOPLEFT", drawer.rolls, "BOTTOMLEFT", -4, -12)
-    drawer.editsBar:SetPoint("RIGHT", c, "RIGHT")
+    drawer.editsBar:SetPoint("TOPLEFT", drawer.rolls, "BOTTOMLEFT", -12, -12)
+    drawer.editsBar:SetPoint("RIGHT", drawer, "RIGHT")
     drawer.edits = UI:Text(c, "GameFontHighlightSmall")
-    drawer.edits:SetPoint("TOPLEFT", drawer.editsBar, "BOTTOMLEFT", 4, -6)
+    drawer.edits:SetPoint("TOPLEFT", drawer.editsBar, "BOTTOMLEFT", 12, -6)
     drawer.edits:SetPoint("RIGHT", c, "RIGHT")
     drawer.edits:SetJustifyV("TOP")
     drawer.edits:SetSpacing(3)
