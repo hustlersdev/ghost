@@ -236,6 +236,15 @@ describe("Journal", function()
         assert.is_true(view:IsVisible())
         assert.are.equal("Onyxia", select(2, view:Picked()))
 
+        view:OpenBoss("Onyxia's Lair", nil)
+        local link
+        for _, r in ipairs(view.rows) do
+            if r.plan:IsShown() then link = r.plan end
+        end
+        assert.are.equal("Open plan", link:GetText())
+        link.scripts.OnClick(link, "LeftButton")
+        assert.is_false(view:IsVisible())
+
         assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)
     end)

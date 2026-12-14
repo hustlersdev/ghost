@@ -289,6 +289,9 @@ function UI.BuildJournal(parent)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
+        r.plan = UI:FlatButton(r, "Open plan", 90)
+        r.plan:SetHeight(18)
+        r.plan:SetPoint("RIGHT", -6, 0)
         r.typeText = UI:Text(r, "GameFontDisable")
         r.typeText:SetJustifyH("LEFT")
         r.typeText:SetWordWrap(false)
@@ -328,6 +331,7 @@ function UI.BuildJournal(parent)
         h.slot:SetText("")
         h.typeText:SetText("")
         h.itemId = nil
+        h.plan:Hide()
         h.box:SetShown(onFold ~= nil)
         h.box:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up"
             or "Interface\\Buttons\\UI-MinusButton-Up")
@@ -337,12 +341,27 @@ function UI.BuildJournal(parent)
         h.text:SetText(UI.Hex("gold") .. text .. "|r" .. UI.Hex("dim") .. " (" .. count .. ")|r")
         h:SetScript("OnClick", onFold)
         h:Show()
+        return h
+    end
+
+    local function planLink(h, team, raid, bossName)
+        local key = UI.StrategyKey(raid, bossName)
+        local has = UI.HasStrategy(team, key)
+        if not has and not ns.Ledger:MayEditStrategy(team) then return end
+        h.plan:SetText(has and "Open plan" or "New plan")
+        h.plan:SetScript("OnClick", function()
+            local note = ns.Scratchpad:Plan(team, key, true)
+            if note and UI.OpenNote then UI:OpenNote(note.id) end
+        end)
+        h.plan:Show()
+        h.text:SetPoint("RIGHT", h.plan, "LEFT", -8, 0)
     end
 
     local function itemRow(n, k, it, raid)
         local r = row(n)
         r.head:Hide()
         r.box:Hide()
+        r.plan:Hide()
         r:SetScript("OnClick", itemClick)
         r.stripe:SetShown(k % 2 == 0)
         local text, icon, slot, itemType = itemParts(it)
@@ -480,12 +499,13 @@ function UI.BuildJournal(parent)
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
-                headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss, #g.items,
-                    folded,
+                local h = headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss,
+                    #g.items, folded,
                     folding and function()
                         setFolded(picked, g.boss, not folded)
                         view:Refresh()
                     end or nil)
+                if folding and team and raid then planLink(h, team, picked, g.boss) end
                 total = total + #g.items
                 for k, it in ipairs(folded and {} or g.items) do
                     if searching and n >= SEARCH_ROWS then

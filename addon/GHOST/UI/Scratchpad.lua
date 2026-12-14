@@ -851,7 +851,7 @@ local function build(container)
     UI.Card(planSide)
     planSide.title = UI:Text(planSide, "GameFontNormal")
     planSide.title:SetPoint("TOPLEFT", 8, -8)
-    local raids = UI:FlatButton(planSide, "Edit on Raids", 100, function()
+    local raids = UI:FlatButton(planSide, "Go to boss", 100, function()
         local n = current()
         if n and n.plan and UI.OpenPlan then UI:OpenPlan(n.team, n.plan) end
     end)
