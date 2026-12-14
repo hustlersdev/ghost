@@ -272,6 +272,32 @@ function UI.BuildJournal(parent)
     hItem:SetPoint("LEFT", 8, 0)
     view.hSlot = UI:Text(head, "GameFontNormal", "Slot")
     view.hType = UI:Text(head, "GameFontNormal", "Type")
+    view.only = {}
+    local function filterButton(label, field, col)
+        local b = CreateFrame("Button", nil, head)
+        b:SetPoint("TOPLEFT", label, "TOPLEFT", -4, 2)
+        b:SetPoint("BOTTOM", head, "BOTTOM")
+        b:SetWidth(col - 4)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        UI.Shade(hl, "hover")
+        b:SetScript("OnClick", function(self)
+            local items = { { "All", function()
+                view.only[field] = nil
+                view:Refresh()
+            end, checked = view.only[field] == nil } }
+            for _, v in ipairs(view.values and view.values[field] or {}) do
+                items[#items + 1] = { v, function()
+                    view.only[field] = v
+                    view:Refresh()
+                end, checked = view.only[field] == v }
+            end
+            UI:Menu(self, items)
+        end)
+        return b
+    end
+    view.slotFilter = filterButton(view.hSlot, "slot", SLOT_WIDTH)
+    view.typeFilter = filterButton(view.hType, "type", TYPE_WIDTH)
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT")
@@ -323,9 +349,12 @@ function UI.BuildJournal(parent)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
-        r.plan = UI:FlatButton(r, "Open plan", 90)
-        r.plan:SetHeight(18)
-        r.plan:SetPoint("RIGHT", -6, 0)
+        r.plan = CreateFrame("Button", nil, r)
+        r.plan:SetHeight(ROW_HEIGHT)
+        r.plan.label = UI:Text(r.plan, "GameFontHighlightSmall")
+        r.plan.label:SetPoint("LEFT")
+        r.plan:SetScript("OnEnter", function(self) self.label:SetAlpha(0.7) end)
+        r.plan:SetScript("OnLeave", function(self) self.label:SetAlpha(1) end)
         r.typeText = UI:Text(r, "GameFontDisable")
         r.typeText:SetJustifyH("LEFT")
         r.typeText:SetWordWrap(false)
@@ -382,13 +411,15 @@ function UI.BuildJournal(parent)
         local key = UI.StrategyKey(raid, bossName)
         local has = UI.HasStrategy(team, key)
         if not has and not ns.Ledger:MayEditStrategy(team) then return end
-        h.plan:SetText(has and "Open plan" or "New plan")
+        h.plan.label:SetText(has and (UI.Hex("gold") .. "Plan|r") or (UI.Hex("dim") .. "+ Plan|r"))
+        h.plan:SetWidth((h.plan.label:GetStringWidth() or 30) + 4)
+        h.plan:ClearAllPoints()
+        h.plan:SetPoint("LEFT", h.text, "LEFT", math.ceil(h.text:GetStringWidth() or 0) + 10, 0)
         h.plan:SetScript("OnClick", function()
             local note = ns.Scratchpad:Plan(team, key, true)
             if note and UI.OpenNote then UI:OpenNote(note.id) end
         end)
         h.plan:Show()
-        h.text:SetPoint("RIGHT", h.plan, "LEFT", -8, 0)
     end
 
     local function itemRow(n, k, it, raid)
@@ -526,6 +557,33 @@ function UI.BuildJournal(parent)
         for k, p in pairs(self.panels) do
             if k ~= key or not team then p:Hide() end
         end
+        local values, seenValue = { slot = {}, type = {} }, { slot = {}, type = {} }
+        local only = self.only
+        local filtered = {}
+        for _, g in ipairs(groups) do
+            local keep = {}
+            for _, it in ipairs(g.items) do
+                local _, _, slot, itemType = itemParts(it)
+                for field, v in pairs({ slot = slot, type = itemType }) do
+                    if v ~= "" and not seenValue[field][v] then
+                        seenValue[field][v] = true
+                        values[field][#values[field] + 1] = v
+                    end
+                end
+                if (not only.slot or only.slot == slot) and (not only.type or only.type == itemType) then
+                    keep[#keep + 1] = it
+                end
+            end
+            if #keep > 0 or not (only.slot or only.type) then
+                filtered[#filtered + 1] = { boss = g.boss, instance = g.instance, items = keep }
+            end
+        end
+        table.sort(values.slot)
+        table.sort(values.type)
+        self.values = values
+        self.hSlot:SetText(only.slot and (UI.Hex("body") .. only.slot .. "|r") or "Slot")
+        self.hType:SetText(only.type and (UI.Hex("body") .. only.type .. "|r") or "Type")
+        groups = filtered
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         local cut = 0
         for _, g in ipairs(groups) do

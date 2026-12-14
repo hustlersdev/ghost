@@ -241,7 +241,34 @@ describe("Journal", function()
         for _, r in ipairs(view.rows) do
             if r.plan:IsShown() then link = r.plan end
         end
-        assert.are.equal("Open plan", link:GetText())
+        assert.is_truthy(link.label:GetText():find("Plan", 1, true))
+        c.ns.GetItemInfo = function(id)
+            if id == 278932 then
+                return "Undertow Legplates", nil, 4, 60, 60, "Armor", "Plate", 1, "INVTYPE_LEGS", 1
+            end
+        end
+        c.env.INVTYPE_LEGS = "Legs"
+        view:OpenBoss("Barrow Deeps", nil)
+        local function shownItems()
+            local count = 0
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId then count = count + 1 end
+            end
+            return count
+        end
+        local all = shownItems()
+        view.slotFilter.scripts.OnClick(view.slotFilter, "LeftButton")
+        local legs
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Legs" then legs = item end
+        end
+        legs.args[2]()
+        assert.are.equal(1, shownItems())
+        assert.are.equal("Legs", view.hSlot:GetText():match("Legs"))
+        view.slotFilter.scripts.OnClick(view.slotFilter, "LeftButton")
+        c.lastMenu[1].args[2]()
+        assert.are.equal(all, shownItems())
+        view:OpenBoss("Onyxia's Lair", nil)
         link.scripts.OnClick(link, "LeftButton")
         assert.is_false(view:IsVisible())
 
