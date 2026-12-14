@@ -46,4 +46,5 @@ ns.API_NAMES = {
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
     "GetTalentTabInfo",
+    "UiMapPoint", "C_SuperTrack", "TomTom",
 }

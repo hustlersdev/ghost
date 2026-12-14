@@ -46,6 +46,7 @@ local wow_read_globals = {
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
     "GetTalentTabInfo",
+    "UiMapPoint", "C_SuperTrack", "TomTom",
 }
 
 files["addon/GHOST/"] = {

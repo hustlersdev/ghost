@@ -1068,6 +1068,34 @@ function UI:ProfessionPicker(parent, profs, onPick)
     return seg
 end
 
+function UI.SetWaypoint(point)
+    if not point then return end
+    if InCombatLockdown and InCombatLockdown() then
+        ns:Print("Waypoints wait until combat ends")
+        return
+    end
+    local set = false
+    if C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and UiMapPoint then
+        local ok, can = pcall(C_Map.CanSetUserWaypointOnMap, point.map)
+        if ok and can then
+            set = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(point.map, point.x, point.y))
+            if set and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+            end
+        end
+    end
+    if TomTom and TomTom.AddWaypoint then
+        local ok = pcall(TomTom.AddWaypoint, TomTom, point.map, point.x, point.y,
+            { title = point.title, from = "GHOST" })
+        set = set or ok
+    end
+    if set then
+        ns:Print("Map waypoint set on " .. (point.title or "the map"))
+    else
+        ns:Print("No waypoint on that map")
+    end
+end
+
 function UI.ProfessionText(name, skill)
     local icon = UI.PROFESSION_ICONS[name] or "INV_Misc_QuestionMark"
     return "|TInterface\\Icons\\" .. icon .. ":14:14:0:0|t " .. tostring(name) .. (skill and (" " .. skill) or "")

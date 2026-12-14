@@ -37,8 +37,25 @@ local function npc(i)
     local s = data.sources[i]
     if not s then return nil end
     local place = s.places and s.places[1] or {}
+    for _, p in ipairs(s.places or {}) do
+        if p.map and (p.pins or p.areaWaypoints) then
+            place = p
+            break
+        end
+    end
     local side = s.side == "Alliance" and "A" or s.side == "Horde" and "H" or ""
-    npcLines[#npcLines + 1] = table.concat({ clean(s.name), side, place.area or "" }, "|")
+    local x, y = "", ""
+    if place.map and place.pins and place.pins[2] then
+        x, y = place.pins[1], place.pins[2]
+    elseif place.map and place.areaWaypoints and place.areaWaypoints[2] then
+        x, y = place.areaWaypoints[1] * 100, place.areaWaypoints[2] * 100
+    end
+    if x ~= "" then x, y = ("%.1f"):format(x), ("%.1f"):format(y) end
+    local fields = { clean(s.name), side, place.area or "" }
+    if x ~= "" then
+        fields[4], fields[5], fields[6] = place.map, x, y
+    end
+    npcLines[#npcLines + 1] = table.concat(fields, "|")
     npcIndex[i] = #npcLines
     return #npcLines
 end
@@ -70,10 +87,13 @@ end
 
 local function sourceTokens(recipe, facts)
     local out = {}
-    for _, kind in ipairs(recipe.source or {}) do
-        if kind == "trainer" then out[#out + 1] = "T:" .. (recipe.cost or "") end
-    end
     facts = facts or {}
+    for _, kind in ipairs(recipe.source or {}) do
+        if kind == "trainer" then
+            local who = facts.trainers and #facts.trainers > 0 and ("@" .. npcs(facts.trainers)) or ""
+            out[#out + 1] = "T:" .. (recipe.cost or "") .. who
+        end
+    end
     if facts.vendors and #facts.vendors > 0 then out[#out + 1] = "V:" .. npcs(facts.vendors, 8) end
     for _, drop in ipairs(facts.drops or {}) do
         local c = drop.category
@@ -133,7 +153,17 @@ local function group(tokens)
         end
     end
     parts[#parts + 1] = line
-    groupLines[#groupLines + 1] = table.concat(parts, "\n")
+    local wrapped = {}
+    for _, part in ipairs(parts) do
+        while #part > 110 do
+            local head = part:sub(1, 110):match("^.*%.")
+            if not head then break end
+            wrapped[#wrapped + 1] = head
+            part = "~" .. part:sub(#head + 1)
+        end
+        wrapped[#wrapped + 1] = part
+    end
+    groupLines[#groupLines + 1] = table.concat(wrapped, "\n")
     groupIndex[tokens] = #groupLines
     return #groupLines
 end
