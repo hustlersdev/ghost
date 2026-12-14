@@ -250,6 +250,7 @@ local FIELDS = {
         nocap = { "bool" }, noshort = { "bool" } },
     ["event.cancel"] = { id = { str, 24, req = true } },
     ["event.delete"] = { id = { str, 24, req = true } },
+    ["wcl.set"] = { ev = { str, 64, req = true }, url = { str, 160 } },
     ["answer"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ans = { str, 8, req = true },
         why = { str, 120 }, eta = { int, 0, 1439 }, thru = { int, 0 } },
     ["review"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ok = { "bool" } },
@@ -883,6 +884,46 @@ local function mayRun(state, evId, key, isOfficer)
     if teamId and runsTeam(state, teamId, key) then return true end
     if ev and ev.by == key then return true end
     return isOfficer(key)
+end
+
+function Ledger._logUrl(text)
+    if type(text) ~= "string" then return nil end
+    local s = text:gsub("^%s+", ""):gsub("%s+$", "")
+    if s == "" or s:find("[%s|\"'<>]") then return nil end
+    if not s:lower():find("^https?://") then s = "https://" .. s end
+    local host = s:match("^[Hh][Tt][Tt][Pp][Ss]?://([^/?#:]+)")
+    if not host then return nil end
+    host = host:lower()
+    if host ~= "warcraftlogs.com" and not host:find("^[%w%-%.]+%.warcraftlogs%.com$") then return nil end
+    if #s > 160 then return nil end
+    return s
+end
+
+local function maySetLogs(state, evId, key, isOfficer)
+    local _, at = eventInfo(state, evId)
+    if not at then return false end
+    if mayRun(state, evId, key, isOfficer) then return true end
+    local n = state.nightSet[evId]
+    return n ~= nil and n.rl == key
+end
+
+APPLY["wcl.set"] = function(state, e, isOfficer)
+    local d = e.d
+    if not maySetLogs(state, d.ev, e.a, isOfficer) then return false end
+    local teamId, _, ev = eventInfo(state, d.ev)
+    local what = ev and ("the event " .. (ev.name or "")) or "a night of {team}"
+    state.wcl = state.wcl or {}
+    if d.url == nil then
+        if not state.wcl[d.ev] then return false end
+        state.wcl[d.ev] = nil
+        logLine(state, e, teamId, "removed the Warcraft Logs link of " .. what)
+        return true
+    end
+    local url = Ledger._logUrl(d.url)
+    if not url then return false end
+    state.wcl[d.ev] = { url = url, by = e.a, t = e.t }
+    logLine(state, e, teamId, "set the Warcraft Logs link of " .. what)
+    return true
 end
 
 APPLY["run.start"] = function(state, e, isOfficer)
@@ -2233,6 +2274,17 @@ end
 
 function Ledger:NightSet(evId)
     return self:State().nightSet[evId] or { bench = {}, pull = {} }
+end
+
+function Ledger:LogLink(evId)
+    local wcl = self:State().wcl
+    return wcl and wcl[evId] or nil
+end
+
+function Ledger:MaySetLogs(evId, key)
+    local st = self:State()
+    key = key or ns:PlayerKey()
+    return maySetLogs(st, evId, key, function(k) return self:IsOfficerKey(k) end)
 end
 
 function Ledger:Fills(evId)
