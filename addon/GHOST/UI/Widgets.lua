@@ -1809,6 +1809,10 @@ function UI:FoldColumn(column, o)
         end)
         c.grip = grip
     end
+    function c:SetFolded(folded)
+        store("folds")[o.key] = folded and true or nil
+        self:Apply()
+    end
     columns[#columns + 1] = c
     UI.Flush(column, o.side == "right" and "RIGHT" or "LEFT")
     c:Apply()

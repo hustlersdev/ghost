@@ -39,7 +39,7 @@ local library, libProf, libSelected, libShown = false, nil, nil, {}
 local libButton, craftHead, libHead, search
 local NONE = {}
 local query, profFilter, requestFilter = "", nil, "moving"
-local confirmCancel, selected, drawer, openRequest
+local confirmCancel, selected, drawer, openRequest, reqFold, lastMine
 local refresh
 
 local function Ledger() return ns.Ledger end
@@ -1004,8 +1004,41 @@ local function fillShared(index)
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
 end
 
+local function knowsRecipe(id)
+    for _, ids in pairs(ns.char and ns.char.recipes or {}) do
+        for _, x in ipairs(ids) do
+            if x == id then return true end
+        end
+    end
+    return false
+end
+
+local function mineToDo()
+    local key, n = me(), 0
+    if not (ns.Ledger and Ledger().Crafts and key) then return 0 end
+    for _, c in ipairs(Ledger():Crafts()) do
+        if c.status == "open" and c.by ~= key and (c.to == key or (not c.to and knowsRecipe(c.item))) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+local function updateAlert()
+    if not UI.SetTabAlert then return end
+    UI:SetTabAlert("crafting", mineToDo() > 0)
+end
+
+local function foldForMine()
+    local n = mineToDo()
+    if reqFold and (lastMine == nil or (n > 0) ~= (lastMine > 0)) then reqFold:SetFolded(n == 0) end
+    lastMine = n
+end
+
 refresh = function()
+    updateAlert()
     if not page or not page:IsVisible() then return end
+    foldForMine()
     updateHeaders()
     local index, byId, without = ns.Crafting:Index()
     if library then fillLibrary(byId) else fillShared(index) end
@@ -1212,8 +1245,8 @@ local function build(container)
     reqBar:SetPoint("TOPLEFT", 15, 0)
     topBar:SetPoint("TOPLEFT", reqScroll, "BOTTOMLEFT", -4, -8)
     reqScroll.side = side
-    UI:FoldColumn(side, { key = "crafting.requests", label = "Requests", width = REQUESTS_WIDTH, side = "right",
-        hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
+    reqFold = UI:FoldColumn(side, { key = "crafting.requests", label = "Requests", width = REQUESTS_WIDTH,
+        side = "right", hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
 
     local head = CreateFrame("Frame", nil, page)
     head:SetHeight(20)
@@ -1266,6 +1299,10 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "crafting", label = "Crafting", order = 60, build = build })
+
+local alertOwner = {}
+ns.RegisterCallback(alertOwner, "LEDGER_UPDATED", updateAlert)
+ns.RegisterCallback(alertOwner, "RECIPES_CHANGED", updateAlert)
 
 function UI:OpenCrafts(key, prof)
     self:ShowPage("crafting")

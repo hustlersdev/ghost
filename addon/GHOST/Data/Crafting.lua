@@ -432,9 +432,9 @@ function Crafting:TellWaiting(sessionStart)
     local nowTime = GetServerTime and GetServerTime() or time()
     local missed, live = self:Waiting(L:Crafts(), me, ns.char.craftTold, sessionStart, nowTime)
     if ns.char.craftNotice == false then return end
-    for i = 1, math.min(#live, Crafting.TOLD_MAX) do ns:Print(Crafting._detail(live[i], me)) end
+    for i = 1, math.min(#live, Crafting.TOLD_MAX) do ns:FakeWhisper(Crafting._detail(live[i], me)) end
     if #live > Crafting.TOLD_MAX then
-        ns:Print((#live - Crafting.TOLD_MAX) .. " more craft requests on the Crafting page.")
+        ns:FakeWhisper((#live - Crafting.TOLD_MAX) .. " more craft requests on the Crafting page.")
     end
     if #missed == 0 then return end
     local parts = {}
@@ -449,7 +449,7 @@ function Crafting:TellWaiting(sessionStart)
     if #missed > Crafting.TOLD_MAX then parts[#parts + 1] = (#missed - Crafting.TOLD_MAX) .. " more" end
     local head = #missed == 1 and "A craft request came in while offline: "
         or (#missed .. " craft requests came in while offline: ")
-    ns:Print(head .. table.concat(parts, "; ") .. ". The Crafting page has them.")
+    ns:FakeWhisper(head .. table.concat(parts, "; ") .. ". The Crafting page has them.")
 end
 
 Crafting.SCAN_DELAY = 1
