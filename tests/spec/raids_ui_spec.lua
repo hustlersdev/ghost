@@ -129,6 +129,34 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("finds a night's loot by the night's own date, and Dec 1 only on Dec 1", function()
+        local c, world = guildClient()
+        world.step = 1800
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        local day = math.floor(L:Now() / L.DAY)
+        local _, m = L._civil(day)
+        while select(3, L._civil(day)) ~= 1 or select(2, L._civil(day)) ~= m do day = day + 1 end
+        local start = day * L.DAY + 23 * 3600
+        world:Advance(start - L:Now() - 1200)
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Ony", at = start, len = 120 }))
+        world:Advance(1200 + 3 * 3600)
+        assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = me, ev = "e1" }))
+        world:Advance(9 * L.DAY - 4 * 3600)
+        assert.is_true(L:Add("event.create", { id = "e2", name = "Ony", at = L:Now() + 600, len = 120 }))
+        world:Advance(1200)
+        assert.is_true(L:Add("loot.add", { id = "b", item = 16797, to = me, ev = "e2" }))
+        assert.are.equal(10, select(3, L._civil(math.floor(L:EventAt("e2") / L.DAY))))
+        c.ns.UI:Toggle("loot")
+        c.ns.UI:OpenNightLoot("e1")
+        local list
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostCount") then list = f end
+        end
+        assert.are.equal(1, list.ghostCount)
+        assert.are.same({}, c.errors)
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")

@@ -116,17 +116,33 @@ local function rolledOn(item, key)
     return item.rolls and item.rolls:find(key .. ",", 1, true) ~= nil
 end
 
+local function isMonth(short)
+    for _, m in ipairs(UI.MONTHS) do
+        if m:sub(1, 3):lower() == short then return true end
+    end
+    return false
+end
+
 local function matches(item)
     if filter == "mine" and item.to ~= me() and not rolledOn(item, me()) then return false end
     if filter == "events" and (item.team or not item.ev) then return false end
     if filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then return false end
     if query == "" then return true end
+    local day = dateText((item.ev and Ledger():EventAt(item.ev)) or item.at):lower()
+    local rest = query
+    for month, d in query:gmatch("(%a+) (%d+)") do
+        local short = month:sub(1, 3)
+        if isMonth(short) then
+            if day ~= short .. " " .. tonumber(d) then return false end
+            rest = rest:gsub(month .. " " .. d, " ", 1)
+        end
+    end
     local name = itemInfo(item.item)
     local rollers = {}
     for _, r in ipairs(Ledger()._rollsOf(item.rolls)) do rollers[#rollers + 1] = UI.MemberName(r.key) end
     local hay = table.concat({ name, UI.ItemWords(item.item), UI.MemberName(item.to), item.boss or "",
-        item.zone or "", table.concat(rollers, " "), dateText(item.at) }, " "):lower()
-    for word in query:gmatch("%S+") do
+        item.zone or "", table.concat(rollers, " "), day }, " "):lower()
+    for word in rest:gmatch("%S+") do
         if not hay:find(word, 1, true) then return false end
     end
     return true
