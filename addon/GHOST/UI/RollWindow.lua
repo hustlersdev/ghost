@@ -89,7 +89,7 @@ local function row(i)
 end
 
 local function build()
-    frame = CreateFrame("Frame", "GHOSTRollFrame", UIParent, "BasicFrameTemplateWithInset")
+    frame = UI.Adopt(CreateFrame("Frame", "GHOSTRollFrame", UIParent, "BasicFrameTemplateWithInset"))
     frame:SetSize(WIDTH, 300)
     frame:SetFrameStrata("HIGH")
     frame:SetClampedToScreen(true)
@@ -107,7 +107,7 @@ local function build()
     else
         frame:SetPoint("CENTER", UIParent, "CENTER", 300, 60)
     end
-    frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.title = frame:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
     frame.title:SetPoint("TOP", 0, -5)
     frame.title:SetPoint("LEFT", 30, 0)
     frame.title:SetPoint("RIGHT", -50, 0)
@@ -144,7 +144,7 @@ local function build()
     else
         mini:SetPoint("TOPRIGHT", -24, -2)
     end
-    local dash = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local dash = mini:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
     dash:SetPoint("CENTER", 0, 3)
     dash:SetText("_")
     local miniHl = mini:CreateTexture(nil, "HIGHLIGHT")

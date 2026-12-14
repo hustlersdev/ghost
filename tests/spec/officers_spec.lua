@@ -49,6 +49,68 @@ describe("Officers page", function()
         assert.are.equal("ranged", needs[3].role)
     end)
 
+    it("reads old per-row needs as open slots that any listed option can fill", function()
+        local c = gm()
+        local UI = c.ns.UI
+        local slots, options = UI.ParseRecruit("2:healer:PRIEST:Holy;1:tank:any:any")
+        assert.are.equal(3, slots)
+        assert.are.equal(2, #options)
+        assert.are.equal("slots:3;1:healer:PRIEST:Holy;1:tank:any:any", UI.JoinRecruit(slots, options))
+        slots, options = UI.ParseRecruit("slots:1;1:healer:PRIEST:Holy;1:ranged:DRUID:Balance;1:melee:any:any")
+        assert.are.equal(1, slots)
+        assert.are.equal(3, #options)
+        assert.are.equal("Holy Priest", UI.RecruitOptionText(options[1]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        assert.are.equal("Any melee", UI.RecruitOptionText(options[3]))
+        assert.are.equal(3, #UI.ParseNeeds("slots:1;1:healer:PRIEST:Holy;1:ranged:DRUID:Balance;1:melee:any:any"))
+    end)
+
+    it("shows the open slots and the options on Overview, the status and guild listings", function()
+        local c = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("recruit.set", { on = true, open = false,
+            needs = "slots:3;1:healer:PRIEST:Holy;1:melee:any:any" }))
+        assert.are.equal("Open, 3 slots", UI.RecruitingStatus():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        local lines = UI.RecruitingLines()
+        assert.are.equal("3", lines[1][2])
+        assert.truthy(lines[2][1]:find("Any of"))
+        assert.truthy(lines[2][2]:find("Holy"))
+        assert.are.equal("Any melee", lines[3][2])
+        c.ns.Lfg:Guilds()["Hostiles"] = { at = L:Now(), from = "Gm-Realm",
+            d = { open = false, needs = "slots:1;1:tank:any:any;1:melee:any:any" } }
+        assert.are.equal("Hostiles, 1 slot: Any tank / Any melee", UI.GuildListingLines()[1].text)
+        c.ns.Lfg:Guilds()["Hostiles"].d.needs = "2:tank:any:any"
+        assert.are.equal("Hostiles, 2 slots: Any tank", UI.GuildListingLines()[1].text)
+    end)
+
+    it("saves the open slots and options from the editor", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        UI:ShowOfficersTab("recruit")
+        world:Advance(1)
+        local function click(label)
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "Button" and f:GetText() == label and f:IsVisible() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+        end
+        assert.is_true(click("Specific needs"))
+        assert.is_true(click("Add option"))
+        assert.is_true(click("Add option"))
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetText() == "1" then
+                f:SetText("3")
+                f.scripts.OnTextChanged(f)
+            end
+        end
+        assert.is_true(click("Save"))
+        local r = L:State().recruiting
+        assert.are.equal("slots:3;1:melee:any:any;1:melee:any:any", r.needs)
+        assert.is_false(r.open)
+        assert.are.same({}, c.errors)
+    end)
+
     it("keeps an unsaved recruiting edit when the tab is left and opened again", function()
         local c, world = gm()
         local UI = c.ns.UI

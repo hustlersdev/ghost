@@ -250,7 +250,27 @@ function Frame:IsVisible()
     return true
 end
 function Frame:CreateFontString(name, layer, template)
-    return newFrame(self.client, "FontString", name, self, template, layer)
+    local fs = newFrame(self.client, "FontString", name, self, template, layer)
+    local info = debug.getinfo(2, "Sl")
+    fs.createdAt = info and (info.source .. ":" .. tostring(info.currentline)) or "?"
+    local obj = type(template) == "string" and self.client.env and rawget(self.client.env, template)
+    if type(obj) == "table" and obj.isFont then fs.fontObject = obj end
+    return fs
+end
+function Frame:SetFontObject(obj)
+    if type(obj) == "string" then obj = self.client.env and rawget(self.client.env, obj) end
+    self.fontObject = obj
+    self.ownFont = nil
+end
+function Frame:GetFontObject() return self.fontObject end
+function Frame:SetFont(path, size, flags)
+    self.ownFont = { path, size, flags or "" }
+    return true
+end
+function Frame:GetFont()
+    if self.ownFont then return unpack(self.ownFont) end
+    if self.fontObject then return self.fontObject:GetFont() end
+    return nil
 end
 local function checkSublevel(owner, fn, sublevel)
     if sublevel ~= nil and (type(sublevel) ~= "number" or sublevel < -8 or sublevel > 7) then
@@ -542,6 +562,39 @@ function Client:MakeEnv()
 
     env.CreateFrame = function(frameType, name, parent, template)
         return newFrame(client, frameType, name, parent, template)
+    end
+    local Font = {}
+    Font.__index = Font
+    function Font:GetName() return self.name end
+    function Font:GetObjectType() return "Font" end
+    function Font:SetFont(path, size, flags)
+        self.font = { path, size, flags or "" }
+        return true
+    end
+    function Font:GetFont() return unpack(self.font) end
+    function Font:SetTextColor(r, g, b) self.color = { r, g, b } end
+    function Font:GetTextColor() return unpack(self.color) end
+    function Font:SetShadowOffset(x, y) self.shadow = { x, y } end
+    function Font:CopyFontObject(src)
+        if type(src) == "string" then src = rawget(env, src) end
+        self.font = { src:GetFont() }
+        self.color = { src:GetTextColor() }
+    end
+    env.CreateFont = function(name)
+        local f = setmetatable({ name = name, isFont = true, font = { "Fonts\\FRIZQT__.TTF", 12, "" },
+            color = { 1, 1, 1 } }, Font)
+        if name then env[name] = f end
+        return f
+    end
+    for name, spec in pairs({ GameFontNormal = { 12, { 1, 0.82, 0 } }, GameFontNormalSmall = { 10, { 1, 0.82, 0 } },
+        GameFontNormalLarge = { 16, { 1, 0.82, 0 } }, GameFontHighlight = { 12, { 1, 1, 1 } },
+        GameFontHighlightSmall = { 10, { 1, 1, 1 } }, GameFontHighlightMedium = { 14, { 1, 1, 1 } },
+        GameFontDisable = { 12, { 0.5, 0.5, 0.5 } }, GameFontDisableSmall = { 10, { 0.5, 0.5, 0.5 } },
+        GameFontDisableLarge = { 16, { 0.5, 0.5, 0.5 } }, GameFontRedSmall = { 10, { 1, 0.1, 0.1 } },
+        ChatFontNormal = { 14, { 1, 1, 1 } } }) do
+        local f = env.CreateFont(name)
+        f:SetFont("Fonts\\FRIZQT__.TTF", spec[1], "")
+        f:SetTextColor(spec[2][1], spec[2][2], spec[2][3])
     end
     env.UISpecialFrames = {}
     env.RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }

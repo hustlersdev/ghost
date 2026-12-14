@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local function placeholder(page)
-    local text = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
+    local text = page:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableLarge"))
     text:SetPoint("CENTER")
     text:SetText("Coming soon")
 end

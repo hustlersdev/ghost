@@ -424,18 +424,18 @@ local function buildDrawer()
     drawer.icon:SetPoint("TOPLEFT", 0, -2)
     drawer.icon:SetTexture(CLASS_ICONS)
 
-    drawer.name = c:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    drawer.name = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalLarge"))
     drawer.name:SetPoint("TOPLEFT", drawer.icon, "TOPRIGHT", 8, 0)
     drawer.name:SetPoint("RIGHT", -24, 0)
     drawer.name:SetJustifyH("LEFT")
     drawer.name:SetWordWrap(false)
 
-    drawer.sub = c:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    drawer.sub = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlight"))
     drawer.sub:SetPoint("TOPLEFT", drawer.name, "BOTTOMLEFT", 0, -4)
     drawer.sub:SetPoint("RIGHT")
     drawer.sub:SetJustifyH("LEFT")
 
-    drawer.status = c:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    drawer.status = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
     drawer.status:SetPoint("TOPLEFT", drawer.sub, "BOTTOMLEFT", 0, -3)
     drawer.status:SetPoint("RIGHT")
     drawer.status:SetJustifyH("LEFT")
@@ -508,7 +508,7 @@ local function buildDrawer()
     off.controls:SetWidth(BOX_WIDTH - 2 * INSET)
     local ctl = off.controls
 
-    off.altCheck = CreateFrame("CheckButton", nil, ctl, "UICheckButtonTemplate")
+    off.altCheck = UI.Adopt(CreateFrame("CheckButton", nil, ctl, "UICheckButtonTemplate"))
     off.altCheck:SetSize(24, 24)
     off.altCheck:SetPoint("TOPLEFT", -4, 0)
     off.altLabel = UI:Text(ctl, "GameFontHighlight", "Alt character")
@@ -530,7 +530,7 @@ local function buildDrawer()
 
     off.noteFrame = CreateFrame("Frame", nil, ctl)
     off.noteFrame:SetSize(BOX_WIDTH - 2 * INSET, 14)
-    off.note = off.noteFrame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    off.note = off.noteFrame:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
     off.note:SetPoint("TOPLEFT")
     off.note:SetPoint("RIGHT")
     off.note:SetJustifyH("LEFT")
@@ -772,9 +772,9 @@ local function placeRows(s)
     for i, row in ipairs(s.data) do
         local r = s.rows[i]
         if not r then
-            r = { label = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
-                value = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
-                note = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
+            r = { label = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
+                value = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
+                note = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
                 hit = CreateFrame("Button", nil, box) }
             r.stripe = r.hit:CreateTexture(nil, "BACKGROUND")
             r.stripe:SetAllPoints()
@@ -1342,7 +1342,7 @@ local function setupRow(row)
     row.inner:SetPoint("BOTTOMRIGHT", -BAR_ROOM, 0)
     row.cells = {}
     for _, col in ipairs(COLUMNS) do
-        local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        local fs = row:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlight"))
         fs:SetWordWrap(false)
         fs:SetJustifyH(col.center and "CENTER" or "LEFT")
         row.cells[col.key] = fs
@@ -1499,7 +1499,7 @@ local function buildHeader()
         h.bar = bar
         h.key, h.col = col.key, col
 
-        h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        h.text = h:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormal"))
         h.text:SetWordWrap(false)
         h.text:SetJustifyH(col.center and "CENTER" or "LEFT")
         h.text:SetPoint("LEFT", 4, 0)
@@ -1512,7 +1512,7 @@ local function buildHeader()
         h.arrow:SetPoint("LEFT", h.text, "LEFT", 0, 0)
         h.arrow:Hide()
 
-        h.order = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        h.order = h:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalSmall"))
         h.order:SetPoint("LEFT", h.arrow, "RIGHT", 1, -3)
         h.order:Hide()
 
@@ -1645,7 +1645,7 @@ local function build(container, toolbar)
     end)
     page.views.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
 
-    local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    local hide = UI.Adopt(CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate"))
     hide:SetSize(24, 24)
     hide:SetPoint("LEFT", page.views, "RIGHT", 10, 0)
     hide:SetChecked(ns.char and ns.char.hideOffline or false)
@@ -1669,7 +1669,7 @@ local function build(container, toolbar)
     teams:SetPoint("LEFT", hideLabel, "RIGHT", 12, 0)
     teams:SetValue(false)
 
-    local inactive = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    local inactive = UI.Adopt(CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate"))
     inactive:SetSize(24, 24)
     inactive:SetPoint("LEFT", hideLabel, "RIGHT", 10, 0)
     inactive:SetChecked(false)
@@ -1740,7 +1740,7 @@ local function build(container, toolbar)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
     UI.ListBar(scrollBox, bar, ROW_HEIGHT)
 
-    emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
+    emptyText = page:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableLarge"))
     emptyText:SetPoint("CENTER")
     emptyText:Hide()
     rosterParts = { header, scrollBox, bar }
