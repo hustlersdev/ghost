@@ -36,7 +36,7 @@ function Ledger._role(role, class)
     if role == "damage" then return DPS_KIND[class or ""] or "damage" end
     return role
 end
-local MARKS = { present = true, late = true, absent = true, bench = true }
+local MARKS = { present = true, late = true, absent = true, bench = true, out = true }
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -949,7 +949,8 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     end
     state.marks[d.ev] = state.marks[d.ev] or {}
     state.marks[d.ev][d.m] = d.mark
-    logLine(state, e, (eventInfo(state, d.ev)), "marked {m} " .. d.mark)
+    logLine(state, e, (eventInfo(state, d.ev)),
+        d.mark == "out" and "removed {m} from the attendance" or ("marked {m} " .. d.mark))
     return true
 end
 
@@ -1549,10 +1550,11 @@ function Ledger._marks(state, evId)
     for key, f in pairs(state.fills[evId] or {}) do
         if f.st == "given" then keys[key] = true end
     end
+    for key in pairs(state.marks[evId] or {}) do keys[key] = true end
     local out = {}
     for key in pairs(keys) do
         local seen = run.seen[key]
-        local mark, excused
+        local mark
         if seen then
             mark = seen <= Ledger.LATE_GRACE and "present" or "late"
         elseif (team and team.members[key] == "bench") or (night and night.bench[key]) then
@@ -1561,16 +1563,16 @@ function Ledger._marks(state, evId)
             mark = nil
         else
             mark = "absent"
-            local ans, _, src = Ledger._answerFor(state, evObj, key)
-            local review = Ledger._reviewFor(state, evId, key, src)
-            excused = (ans == "absent" or ans == "late") and review and review.ok or false
         end
         local fixed = state.marks[evId] and state.marks[evId][key]
-        if fixed then
-            mark = fixed
-            if fixed ~= "absent" then excused = nil end
+        if fixed then mark = fixed ~= "out" and fixed or nil end
+        local excused
+        if mark == "absent" then
+            local ans, _, src = Ledger._answerFor(state, evObj, key)
+            local review = Ledger._reviewFor(state, evId, key, src)
+            excused = (ans == "absent" or ans == "late") and review and review.ok or nil
         end
-        if mark then out[key] = { mark = mark, excused = excused or nil } end
+        if mark then out[key] = { mark = mark, excused = excused } end
     end
     return out
 end
