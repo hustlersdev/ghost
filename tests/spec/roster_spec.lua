@@ -264,7 +264,7 @@ describe("Roster", function()
     describe("the guild event log", function()
         local H = 3600
 
-        it("reads joins, leaves and removals with their times, and skips invites", function()
+        it("reads joins, leaves and removals with their times, and who invited each new member", function()
             local events = R._readEventLog({
                 { "invite", "Ann", "Cid", nil, 0, 0, 0, 2 },
                 { "join", "Cid", nil, nil, 0, 0, 0, 2 },
@@ -273,10 +273,57 @@ describe("Roster", function()
                 { "promote", "Ann", "Cid", "Officer", 0, 0, 0, 1 },
             }, "Realm", 10000000)
             assert.are.same({
-                { kind = "joined", key = "Cid-Realm", at = 10000000 - 2 * H },
+                { kind = "joined", key = "Cid-Realm", by = "Ann-Realm", at = 10000000 - 2 * H },
                 { kind = "left", key = "Bob-Realm", at = 10000000 - 24 * H },
                 { kind = "removed", key = "Dee-Realm", by = "Ann-Realm", at = 10000000 - 30 * 24 * H },
             }, events)
+        end)
+
+        it("takes the latest invite before a join, and none after it", function()
+            local events = R._readEventLog({
+                { "invite", "Ann", "Cid", nil, 0, 0, 5, 0 },
+                { "invite", "Bob", "Cid", nil, 0, 0, 1, 0 },
+                { "join", "Cid", nil, nil, 0, 0, 1, 0 },
+                { "join", "Dee", nil, nil, 0, 0, 3, 0 },
+                { "invite", "Ann", "Dee", nil, 0, 0, 1, 0 },
+            }, "Realm", 10000000)
+            assert.are.equal("Bob-Realm", events[1].by)
+            assert.is_nil(events[2].by)
+        end)
+
+        it("fills in the inviter on a join already kept", function()
+            local kept = { { kind = "joined", key = "Cid-Realm", at = 1000 * H } }
+            assert.is_true(R._mergeEvents(kept, { { kind = "joined", key = "Cid-Realm", by = "Ann-Realm",
+                at = 1000 * H } }))
+            assert.are.equal("Ann-Realm", kept[1].by)
+        end)
+
+        it("records an invite from the inviter at once, and from an officer after a wait", function()
+            local events = { { kind = "joined", key = "Cid-Realm", by = "Me-Realm", at = 1000 },
+                { kind = "joined", key = "Dee-Realm", by = "Ann-Realm", at = 1000 },
+                { kind = "joined", key = "Old-Realm", by = "Ann-Realm", at = 1000 } }
+            local members = { ["Cid-Realm"] = {}, ["Dee-Realm"] = {}, ["Old-Realm"] = { left = true } }
+            local none = function() return nil end
+            local mine = R._inviterWrites(events, members, none, "Me-Realm", false, 1100)
+            assert.are.same({ { "inviter", { m = "Cid-Realm", by = "Me-Realm", at = 1000 } } }, mine)
+            assert.are.equal(1, #R._inviterWrites(events, members, none, "Me-Realm", true, 1100))
+            assert.are.equal(2, #R._inviterWrites(events, members, none, "Me-Realm", true, 1000 + 2 * H))
+            local known = function() return "Me-Realm", 1000 end
+            assert.are.equal(0, #R._inviterWrites(events, members, known, "Me-Realm", false, 1100))
+        end)
+
+        it("lets a guildmate relay an inviter's own record, but holds one written for someone else", function()
+            local L = helpers.client({ login = false }):Load().ns.Ledger
+            local d = { m = "Cid-Realm", by = "Ann-Realm" }
+            assert.is_true(L._relayable({ a = "Ann-Realm", k = "inviter", d = d }))
+            assert.is_false(L._relayable({ a = "Bob-Realm", k = "inviter", d = d }))
+        end)
+
+        it("spots the guild join line", function()
+            _G.ERR_GUILD_JOIN_S = "%s has joined the guild."
+            assert.is_true(R._isJoinLine("Cid has joined the guild."))
+            assert.is_false(R._isJoinLine("Cid has left the guild."))
+            _G.ERR_GUILD_JOIN_S = nil
         end)
 
         it("keeps an event once when the log is read again an hour later", function()
@@ -302,6 +349,20 @@ describe("Roster", function()
             assert.are.equal("left", events[2].kind)
             c.ns.UI:Toggle("overview")
             world:Advance(1)
+            assert.are.same({}, c.errors)
+        end)
+
+        it("shares who invited a member through the ledger when the inviter reads the log", function()
+            local world = helpers.world()
+            world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
+            world:Guild(helpers.GUILD).events = { { "invite", "Me", "Ann", nil, 0, 0, 0, 1 },
+                { "join", "Ann", nil, nil, 0, 0, 0, 1 } }
+            local c = helpers.client({ name = "Me", skipUI = false, allowMissing = true }, world)
+            local other = helpers.client({ name = "Bob", allowMissing = true }, world)
+            world:Advance(5)
+            assert.are.equal("Me-Realm", c.ns.Ledger:InviterOf("Ann-Realm"))
+            assert.are.equal("Me-Realm", other.ns.Ledger:InviterOf("Ann-Realm"))
+            assert.are.equal("Me-Realm", other.ns.Roster:InviterOf("Ann-Realm"))
             assert.are.same({}, c.errors)
         end)
     end)
