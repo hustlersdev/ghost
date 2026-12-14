@@ -44,6 +44,10 @@ for _, specs in pairs(Ledger.CLASS_SPECS) do
     for _, spec in ipairs(specs) do SPEC_NAMES[spec] = true end
 end
 
+function Ledger.IsSpec(spec)
+    return SPEC_NAMES[spec or ""] == true
+end
+
 function Ledger._role(role, class)
     if role == "damage" then return DPS_KIND[class or ""] or "damage" end
     return role
@@ -318,7 +322,7 @@ local FIELDS = {
     ["invite.set"] = { url = { str, 120, req = true } },
     ["rank"] = { r = { "ranks", req = true } },
     ["pug"] = { op = { str, 8, req = true }, m = { "key", req = true }, ev = { str, 64 }, class = { str, 12 },
-        role = { str, 8 }, note = { str, 200 }, spec = { str, 16 }, auto = { "bool" } },
+        role = { str, 8 }, note = { str, 200 }, spec = { str, 16 }, auto = { "bool" }, prof = { str, 120 } },
 }
 
 function Ledger._discordInvite(url)
@@ -992,6 +996,7 @@ APPLY["pug"] = function(state, e, isOfficer)
     elseif d.op == "spec" then
         if not p or not SPEC_NAMES[d.spec or ""] then return false end
         if d.auto then
+            if not (d.ev and p.runs[d.ev] and mayRun(state, d.ev, e.a, isOfficer)) then return false end
             p.auto = d.spec
             return true
         end
@@ -1000,6 +1005,12 @@ APPLY["pug"] = function(state, e, isOfficer)
         end
         p.spec = d.spec
         logLine(state, e, nil, "set the main spec of {m} to " .. d.spec)
+        return true
+    elseif d.op == "prof" then
+        if not p or not d.prof or not (d.ev and p.runs[d.ev] and mayRun(state, d.ev, e.a, isOfficer)) then
+            return false
+        end
+        p.prof = d.prof
         return true
     elseif d.op == "note" then
         if not p or not isOfficer(e.a) then return false end
@@ -2405,7 +2416,7 @@ function Ledger:Pugs()
             end
             table.sort(runs, function(x, y) return x.at > y.at end)
             out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
-                spec = p.spec or p.auto, specAuto = p.spec == nil and p.auto ~= nil,
+                spec = p.spec or p.auto, specAuto = p.spec == nil and p.auto ~= nil, prof = p.prof,
                 runs = runs, last = runs[1] and runs[1].at or 0 }
         end
     end

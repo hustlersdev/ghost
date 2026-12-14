@@ -43,6 +43,14 @@ end
 local function historyTip(p)
     local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") ..
         (p.spec and (", " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")) or "") }
+    if p.prof then
+        local profs = {}
+        for part in p.prof:gmatch("[^,]+") do
+            local name, skill = part:match("^(.-)%s*(%d*)$")
+            profs[#profs + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
+        end
+        lines[#lines + 1] = table.concat(profs, ", ")
+    end
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
             lines[#lines + 1] = UI.Hex("muted") .. (#p.runs - MAX_RUNS_SHOWN) .. " older raids|r"
