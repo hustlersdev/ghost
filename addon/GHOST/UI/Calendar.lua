@@ -1343,8 +1343,9 @@ local function fillEvent(ev)
 end
 
 local function headArt(raid)
-    local art = raid and raid ~= "" and ns.Art and ns.Art.Raid(raid)
-    local shown = UI.CoverArt(panel.art, art and (art.lore or art.bg), art and art.lore and "lore" or "bg", 0.35)
+    local banner, region
+    if raid and raid ~= "" and ns.Art then banner, region = ns.Art.Banner(raid) end
+    local shown = UI.CoverArt(panel.art, banner, region, 0.4)
     panel.artFade:SetShown(shown)
 end
 

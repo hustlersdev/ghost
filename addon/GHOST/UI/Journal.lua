@@ -154,9 +154,9 @@ function UI.BuildJournal(parent)
             b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
             b.fade:SetAllPoints()
             UI.ArtFade(b.fade)
-            local raidArt = ns.Art and ns.Art.Raid(inst.name)
-            b.fade:SetShown(UI.CoverArt(b.art, raidArt and (raidArt.button or raidArt.lore),
-                raidArt and raidArt.button and "button" or "lore", 0.4))
+            local thumb, region
+            if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
+            b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
             b.name = UI:Text(b, "GameFontNormal", inst.name)
             b.name:SetPoint("TOPLEFT", 8, -5)
             b.name:SetPoint("RIGHT", -4, 0)
@@ -233,6 +233,17 @@ function UI.BuildJournal(parent)
     view.face:SetSize(84, 42)
     view.face:SetPoint("TOPLEFT", 0, -2)
     view.face:Hide()
+    view.model = CreateFrame("PlayerModel", nil, main)
+    view.model:SetSize(60, 42)
+    view.model:SetPoint("TOPLEFT", 2, -2)
+    view.model:SetScript("OnModelLoaded", function(self) self:SetPortraitZoom(1) end)
+    view.model:SetScript("OnShow", function(self)
+        if self.display then
+            self:SetDisplayInfo(self.display)
+            self:SetPortraitZoom(1)
+        end
+    end)
+    view.model:Hide()
     view.title = UI:Text(main, "GameFontNormalLarge")
     view.title:SetPoint("TOPLEFT", 4, -4)
     view.here = UI:Text(main, "GameFontHighlight")
@@ -625,9 +636,9 @@ function UI.BuildJournal(parent)
     end
 
     function view:ShowArt(name, bossName)
-        local raidArt = name and ns.Art and ns.Art.Raid(name)
-        local shown = UI.CoverArt(self.banner, raidArt and (raidArt.lore or raidArt.bg),
-            raidArt and raidArt.lore and "lore" or "bg", 0.35)
+        local banner, region
+        if name and ns.Art then banner, region = ns.Art.Banner(name) end
+        local shown = UI.CoverArt(self.banner, banner, region, 0.4)
         self.bannerFade:SetShown(shown)
         local names = { bossName }
         for _, raid in ipairs(bossName and ns.RAIDS or {}) do
@@ -636,9 +647,19 @@ function UI.BuildJournal(parent)
             end
         end
         local face = bossName and ns.Art and ns.Art.Boss(name, names)
-        local hasFace = UI.CoverArt(self.face, face, "boss")
+        local hasFace = UI.CoverArt(self.face, face, ns.Art and ns.Art.PORTRAIT)
+        local display = bossName and not hasFace and ns.Art and ns.Art.Model(name, names) or nil
+        if display ~= self.model.display then
+            self.model.display = display
+            self.model:ClearModel()
+            if display then
+                self.model:SetDisplayInfo(display)
+                self.model:SetPortraitZoom(1)
+            end
+        end
+        self.model:SetShown(display ~= nil)
         self.title:ClearAllPoints()
-        self.title:SetPoint("TOPLEFT", hasFace and 88 or 4, -4)
+        self.title:SetPoint("TOPLEFT", hasFace and 88 or display and 68 or 4, -4)
     end
 
     local last = here

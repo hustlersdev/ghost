@@ -8,6 +8,31 @@ local FALLBACK = { lore = "UI-EJ-LOREBG-", button = "UI-EJ-DUNGEONBUTTON-", bg =
 
 local instances, scanned, memo = {}, false, {}
 
+Art.LORE = { 0, 390 / 512, 0, 213 / 256, 390 / 213 }
+Art.BUTTON = { 0, 174 / 256, 0, 95 / 128, 174 / 95 }
+Art.BACKGROUND = { 0, 800 / 1024, 0, 422 / 512, 800 / 422 }
+Art.PORTRAIT = { 0, 1, 0, 1, 2 }
+
+local SCREENS = {
+    barrowdeeps = { 7963774, { 0, 1, 0.16, 0.84, 2.61 } },
+    hyjalsummit = { 7963778, { 0, 1, 0.16, 0.84, 2.61 } },
+    onyxiaslair = { 131863, { 0, 1, 0.24, 1, 1.754 } },
+}
+
+local MODELS = {
+    barrowdeeps = {
+        amethrax = 144670, chillhowl = 141938, eldertangleclaw = 145087, khaliththedreadspinner = 144154,
+        wellofsorrow = 144287, ravusanddarlissa = 105317, dellynarsongwood = 142070, sonyadarkhallow = 142071,
+    },
+    hyjalsummit = {
+        bandalar = 136071, ancientofdecay = 137771, timelostbattalion = 136165, sylvestrisdusksong = 140306,
+        oldgloomlurker = 140148, gharalistheabyssal = 138177, kathristhehaunted = 136184,
+        anarachillwind = 136065, elderminderel = 138023, trackerstillwind = 136167, councilofthorns = 136168,
+        nythusthedreambound = 137726, thewildking = 139660,
+    },
+    onyxiaslair = { onyxia = 8570 },
+}
+
 local function key(name)
     local text = tostring(name or ""):lower():gsub("\226\128\153", "'"):gsub("&", " and ")
     return (text:gsub("[^%a%d]", ""))
@@ -131,16 +156,45 @@ function Art.Boss(raid, names)
     return remember("boss:" .. key(raid) .. ":" .. key(names[1]), function() return bossArt(raid, names) end)
 end
 
+function Art.Banner(name)
+    local art = Art.Raid(name)
+    if art and art.lore then return art.lore, Art.LORE end
+    local screen = SCREENS[key(name)]
+    if screen then return screen[1], screen[2] end
+    if art and art.bg then return art.bg, Art.BACKGROUND end
+    return nil
+end
+
+function Art.Thumb(name)
+    local art = Art.Raid(name)
+    if art and art.button then return art.button, Art.BUTTON end
+    return Art.Banner(name)
+end
+
+function Art.Model(raid, names)
+    if type(names) ~= "table" then names = { names } end
+    local models = MODELS[key(raid)] or {}
+    for _, n in ipairs(names) do
+        if models[key(n)] then return models[key(n)] end
+    end
+    return nil
+end
+
 function Art.Report()
     local lines = {}
     for _, raid in ipairs(ns.RAIDS or {}) do
         local art = Art.Raid(raid.name)
         local faces = 0
+        local models = 0
         for _, boss in ipairs(raid.bosses) do
-            if Art.Boss(raid.name, boss) then faces = faces + 1 end
+            if Art.Boss(raid.name, boss) then
+                faces = faces + 1
+            elseif Art.Model(raid.name, boss) then
+                models = models + 1
+            end
         end
-        lines[#lines + 1] = raid.name .. ": " .. (art and "raid art" or "no raid art") .. ", "
-            .. faces .. " of " .. #raid.bosses .. " boss portraits"
+        lines[#lines + 1] = raid.name .. ": " .. (art and "journal art" or "loading screen art") .. ", "
+            .. faces .. " boss portraits, " .. models .. " boss models"
     end
     return lines
 end

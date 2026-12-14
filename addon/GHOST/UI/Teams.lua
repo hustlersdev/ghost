@@ -107,7 +107,7 @@ end
 
 local function bannerArt(raid)
     if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not ns.Art then return nil end
-    return ns.Art.Raid(raid)
+    return ns.Art.Banner(raid)
 end
 
 local EFFECTS = {
@@ -1119,8 +1119,8 @@ local function fillDetail(state)
     local raid = bannerRaid(team)
     local c = BANNERS[raid] or PLAIN_BANNER
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
-    local art = bannerArt(raid)
-    UI.CoverArt(detail.bannerArt, art and (art.lore or art.bg), art and art.lore and "lore" or "bg", 0.35)
+    local art, region = bannerArt(raid)
+    UI.CoverArt(detail.bannerArt, art, region, 0.4)
 
     local keys = {}
     local active = 0
