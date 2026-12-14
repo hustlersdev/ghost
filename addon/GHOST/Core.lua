@@ -58,7 +58,7 @@ end
 function ns:FakeWhisper(text)
     local info = ChatTypeInfo and ChatTypeInfo.WHISPER
     local r, g, b = info and info.r or 1, info and info.g or 0.5, info and info.b or 1
-    local line = "[GHOST] whispers: " .. text
+    local line = "GHOST whispers: " .. text
     local sent = false
     if ChatFrame_ContainsMessageGroup then
         for i = 1, NUM_CHAT_WINDOWS or 10 do
