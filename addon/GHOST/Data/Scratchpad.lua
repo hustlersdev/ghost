@@ -70,10 +70,27 @@ local function clampInt(v, lo, hi)
     return v
 end
 
-local function cleanPlan(n, out)
-    if type(n.plan) ~= "string" or isSecret(n.plan) or not n.plan:find("|", 1, true) or not out.team then
-        return nil
+local function bossKey(v)
+    return type(v) == "string" and not isSecret(v) and v:find("|", 1, true) and v:sub(1, 80) or nil
+end
+
+local function cleanDraft(n, out)
+    out.boss = bossKey(n.boss)
+    if not out.boss then return out end
+    out.parts = {}
+    local parts = type(n.parts) == "table" and n.parts or {}
+    for _, name in ipairs(Pad.PLAN_PARTS) do
+        local part = parts[name]
+        if name ~= "board" and type(part) == "table" and type(part.t) == "string" and not isSecret(part.t)
+            and part.t ~= "" then
+            out.parts[name] = { t = part.t:sub(1, Pad.PLAN_TEXT), at = clampInt(part.at, 0, 2 ^ 31) }
+        end
     end
+    return out
+end
+
+local function cleanPlan(n, out)
+    if not bossKey(n.plan) or not out.team then return nil end
     out.plan = n.plan:sub(1, 80)
     out.share = nil
     out.parts = {}
@@ -120,7 +137,7 @@ function Pad._clean(n)
         if type(m) == "table" then out.marks[i] = { x = clampInt(m.x, 0, 1000), y = clampInt(m.y, 0, 1000) } end
     end
     if n.plan ~= nil then return cleanPlan(n, out) end
-    return out
+    return cleanDraft(n, out)
 end
 
 local function hash(text, seed)
@@ -261,28 +278,78 @@ function Pad:MoveTargets(note)
     return out
 end
 
-function Pad:MovePlan(note, teamId)
-    if not self:MayMovePlan(note, teamId) or not Pad._hasContent(note) then return nil end
-    local target = self:Plan(teamId, note.plan, true)
-    if not target then return nil end
+local function boardOf(note)
+    return { strokes = note.strokes, labels = note.labels, marks = note.marks }
+end
+
+local function fillPlan(target, note)
     local at, by = now(), ns:PlayerKey()
-    for _, name in ipairs(Pad.PLAN_PARTS) do
-        local part = note.parts[name]
-        if name == "board" then
-            if part or Pad._hasContent({ strokes = note.strokes, labels = note.labels, marks = note.marks }) then
-                local copy = Pad._clean({ id = "x", owner = by, strokes = note.strokes, labels = note.labels,
-                    marks = note.marks })
-                target.strokes, target.labels, target.marks, target.undo = copy.strokes, copy.labels, copy.marks, nil
-            end
-        elseif part and part.t then
-            target.parts[name] = { t = part.t, at = at, by = by }
-        end
-        if part then note.parts[name] = { at = at, by = by } end
+    if Pad._hasContent(boardOf(note)) then
+        local copy = Pad._clean({ id = "x", owner = by, strokes = note.strokes, labels = note.labels,
+            marks = note.marks })
+        target.strokes, target.labels, target.marks, target.undo = copy.strokes, copy.labels, copy.marks, nil
+        target.parts.board = { at = at, by = by }
     end
+    for _, name in ipairs(Pad.PLAN_PARTS) do
+        local part = note.parts and note.parts[name]
+        if name ~= "board" and part and part.t then target.parts[name] = { t = part.t, at = at, by = by } end
+    end
+end
+
+local function emptyPlan(note)
+    local at, by = now(), ns:PlayerKey()
+    for name in pairs(note.parts) do note.parts[name] = { at = at, by = by } end
     note.strokes, note.labels, note.marks, note.undo = {}, {}, {}, nil
-    self:Save(target)
-    self:Save(note)
+    Pad:Save(note)
+end
+
+function Pad:IsDraft(note)
+    return note ~= nil and note.boss ~= nil and not note.plan and self:IsMine(note)
+end
+
+function Pad:MayCopyPlan(note, teamId)
+    local boss = note and (note.plan or note.boss)
+    return boss ~= nil and teamId ~= nil and teamId ~= note.team and mayEditPlan(teamId, ns:PlayerKey())
+end
+
+function Pad:CopyPlan(note, teamId)
+    if not self:MayCopyPlan(note, teamId) or not Pad._hasContent(note) then return nil end
+    local target = self:Plan(teamId, note.plan or note.boss, true)
+    if not target then return nil end
+    fillPlan(target, note)
+    self:Save(target, false, true)
     return target
+end
+
+function Pad:MovePlan(note, teamId)
+    if not self:MayMovePlan(note, teamId) then return nil end
+    local target = self:CopyPlan(note, teamId)
+    if target then emptyPlan(note) end
+    return target
+end
+
+function Pad:AssignDraft(note, teamId)
+    if not self:IsDraft(note) then return nil end
+    local target = self:CopyPlan(note, teamId)
+    if target then self:Delete(note) end
+    return target
+end
+
+function Pad:CopyToMine(note)
+    if not note or not note.plan or not Pad._hasContent(note) then return nil end
+    local copy = Pad._clean({ id = ns.Ledger:NewId("n"), owner = ns:PlayerKey(), title = note.title, at = now(),
+        boss = note.plan, parts = note.parts, strokes = note.strokes, labels = note.labels, marks = note.marks })
+    if not copy then return nil end
+    mine()[copy.id] = copy
+    ns:Fire("SCRATCH_CHANGED", copy.id)
+    return copy
+end
+
+function Pad:Unassign(note)
+    if not note or not note.plan or not self:MayEdit(note) then return nil end
+    local copy = self:CopyToMine(note)
+    if copy then emptyPlan(note) end
+    return copy
 end
 
 function Pad:PlansLike(note)
@@ -354,13 +421,14 @@ local function sendWhenIdle(id)
         end
         local n = mine()[id] or theirs()[id]
         if not n or not (n.plan or n.share or n.team) then return end
-        flying[id] = send(n, function()
+        flying[id] = true
+        if not send(n, function()
             flying[id] = nil
             if again[id] then
                 again[id] = nil
                 sendWhenIdle(id)
             end
-        end) or nil
+        end) then flying[id] = nil end
     end)
 end
 

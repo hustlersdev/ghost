@@ -178,4 +178,51 @@ describe("Widgets and Scratchpad", function()
         assert.are.equal("Onyxia", Pad:Get(note.id).title)
         assert.are.same({}, c.errors)
     end)
+
+    it("moves a plan off its team into My notes and back from the list's menu", function()
+        local c, world = guildClient()
+        local L, Pad = c.ns.Ledger, c.ns.Scratchpad
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Small", size = 10, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.create", { id = "t2", name = "Big", size = 20, leader = "Gm-Realm" }))
+        world:Advance(5)
+        local plan = Pad:Plan("t1", "Hyjal Summit|Bandalar", true)
+        Pad:SetPlanText(plan, "assign", "Tanks: Gm")
+        c.ns.UI:Toggle("scratchpad")
+        c.ns.UI:OpenNote(plan.id)
+        local function row(prefix)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                local text = f.frameType == "Button" and f.text and f:IsVisible() and f.text:GetText() or ""
+                if text:find(prefix, 1, true) and f.scripts.OnClick then return f end
+            end
+        end
+        local function menu(prefix)
+            local r = row(prefix)
+            r.scripts.OnClick(r, "RightButton")
+            local out = {}
+            for _, item in ipairs(c.lastMenu) do out[item.text] = item end
+            return out
+        end
+        local items = menu("Bandalar |cff808080Small")
+        for _, name in ipairs({ "Move to team", "Copy to team", "Copy to My notes", "Move to My notes" }) do
+            assert.is_truthy(items[name], name)
+        end
+        items["Move to My notes"].args[1]()
+        local yes = shownButton(c, "Move")
+        yes.scripts.OnClick(yes, "LeftButton")
+        assert.is_false(Pad._hasContent(Pad:Plan("t1", "Hyjal Summit|Bandalar")))
+        local draft = Pad:Lists().mine[1]
+        assert.is_true(Pad:IsDraft(draft))
+        items = menu("Bandalar |cff808080No team")
+        local big
+        for _, sub in ipairs(items["Add to team plan"].items) do
+            if sub.text == "Big" then big = sub end
+        end
+        big.args[1]()
+        yes = shownButton(c, "Add")
+        yes.scripts.OnClick(yes, "LeftButton")
+        assert.are.equal("Tanks: Gm", (Pad:PlanText(Pad:Plan("t2", "Hyjal Summit|Bandalar"), "assign")))
+        assert.is_nil(Pad:Get(draft.id))
+        assert.are.same({}, c.errors)
+    end)
 end)
