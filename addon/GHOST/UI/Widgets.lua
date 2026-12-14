@@ -802,6 +802,10 @@ local function cropArt(tex)
     end
 end
 
+function UI.ArtFade(tex)
+    UI.Gradient(tex, "HORIZONTAL", 0, 0, 0, 0.9, 0, 0, 0, 0.2)
+end
+
 function UI.CoverArt(tex, art, kind, focus)
     tex.artKind, tex.artFocus = kind, focus or 0.5
     if not tex.artHooked then
