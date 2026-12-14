@@ -34,7 +34,7 @@ local LIB_COLUMNS = {
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
 local rows, cards, libRows = {}, {}, {}
 local library, libProf, libSelected, libShown = false, nil, nil, {}
-local libButton, libProfPick, craftHead, libHead
+local libButton, libProfPick, craftHead, libHead, search
 local NONE = {}
 local query, profFilter, requestFilter = "", nil, "moving"
 local confirmCancel, selected, drawer, openRequest
@@ -97,7 +97,7 @@ local function levelOf(id)
 end
 
 local function matches(hay, text)
-    for word in text:gmatch("%S+") do
+    for word in text:gmatch("[^,%s]+") do
         if not hay:find(word, 1, true) then return false end
     end
     return true
@@ -658,9 +658,7 @@ local function fillProfessions(index)
     if key ~= profKey then
         profKey = key
         if profBar.seg then profBar.seg:Hide() end
-        local choices = { { "", "All" } }
-        for _, prof in ipairs(profs) do choices[#choices + 1] = { prof, prof } end
-        profBar.seg = UI:Segment(profBar, 60, choices, function(v)
+        profBar.seg = UI:ProfessionPicker(profBar, profs, function(v)
             profFilter = v ~= "" and v or nil
             refresh()
         end)
@@ -860,21 +858,22 @@ end
 
 local function fillShared(index)
     fillProfessions(index)
-    local shown = {}
+    local shown, lit = {}, {}
     for _, entry in ipairs(index) do
-        if not profFilter or entry.prof == profFilter then
-            local name = thingInfo(entry.id)
-            local hay = ""
-            if query ~= "" then
-                hay = searchText(entry.id)
-                for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
-            end
-            if matches(hay, query) then
-                entry.name = name
+        local hay = ""
+        if query ~= "" then
+            hay = searchText(entry.id) .. " " .. entry.prof:lower()
+            for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
+        end
+        if matches(hay, query) then
+            lit[entry.prof] = true
+            if not profFilter or entry.prof == profFilter then
+                entry.name = thingInfo(entry.id)
                 shown[#shown + 1] = entry
             end
         end
     end
+    profBar.seg:SetLit(lit)
     sortEntries(shown)
     for _, r in ipairs(libRows) do r:Hide() end
     for i, entry in ipairs(shown) do
@@ -1030,7 +1029,7 @@ end
 
 local function build(container)
     page = container
-    local search = UI:CreateSearchBox(page, "Search items and crafters", function(text)
+    search = UI:CreateSearchBox(page, "Search items and crafters", function(text)
         query = text
         refresh()
     end)
@@ -1171,3 +1170,15 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "crafting", label = "Crafting", order = 60, build = build })
+
+function UI:OpenCrafts(key, prof)
+    self:ShowPage("crafting")
+    if not search then return end
+    if library then setLibrary(false) end
+    profFilter = nil
+    local text = UI.MemberName(key) .. (prof and (", " .. prof) or "")
+    query = text:lower()
+    search:SetText(text)
+    scroll:SetVerticalScroll(0)
+    refresh()
+end

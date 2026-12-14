@@ -1000,8 +1000,73 @@ UI.PROFESSION_ICONS = {
     Engineering = "Trade_Engineering", Herbalism = "Spell_Nature_NatureTouchGrow",
     Leatherworking = "INV_Misc_ArmorKit_17", Mining = "Trade_Mining", Skinning = "INV_Misc_Pelt_Wolf_01",
     Tailoring = "Trade_Tailoring", Cooking = "INV_Misc_Food_15", ["First Aid"] = "Spell_Holy_SealOfSacrifice",
-    Fishing = "Trade_Fishing",
+    Fishing = "Trade_Fishing", Poisons = "Trade_BrewPoison",
 }
+
+function UI:ProfessionPicker(parent, profs, onPick)
+    local seg = CreateFrame("Frame", nil, parent)
+    seg:SetHeight(24)
+    seg.buttons = {}
+    local well = seg:CreateTexture(nil, "BACKGROUND")
+    well:SetAllPoints()
+    well:SetColorTexture(0, 0, 0, 0.4)
+    local all = UI:FlatButton(seg, "All", 40, function() onPick("") end)
+    all:SetHeight(20)
+    all.value = ""
+    seg.buttons[1] = all
+    for _, prof in ipairs(profs) do
+        local b = UI:FlatButton(seg, "", 22, function() onPick(prof) end)
+        b:SetSize(22, 20)
+        b.value = prof
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", 2, -2)
+        b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.icon:SetTexture("Interface\\Icons\\" .. (UI.PROFESSION_ICONS[prof] or "INV_Misc_QuestionMark"))
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local setOn = b.SetOn
+        function b:SetOn(on)
+            setOn(self, on)
+            local bright = on or self.lit
+            self.icon:SetDesaturated(not bright)
+            self.icon:SetAlpha(on and 1 or (self.lit and 0.85 or 0.45))
+        end
+        b:SetOn(false)
+        b:SetScript("OnEnter", function(self)
+            self.icon:SetAlpha(1)
+            ns.TipOwner(self)
+            GameTooltip:SetText(prof)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function(self)
+            GameTooltip_Hide()
+            self:SetOn(self.on)
+        end)
+        seg.buttons[#seg.buttons + 1] = b
+    end
+    function seg:Place()
+        local x = 2
+        for _, b in ipairs(self.buttons) do
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + b:GetWidth() + 2
+        end
+        self:SetWidth(x)
+    end
+    seg:Place()
+    seg.ghostPlace = seg.Place
+    function seg:SetSelected(value)
+        for _, b in ipairs(self.buttons) do b:SetOn(b.value == value) end
+    end
+    function seg:SetLit(lit)
+        for _, b in ipairs(self.buttons) do
+            if b.icon then
+                b.lit = lit[b.value] and true or false
+                b:SetOn(b.on)
+            end
+        end
+    end
+    return seg
+end
 
 function UI.ProfessionText(name, skill)
     local icon = UI.PROFESSION_ICONS[name] or "INV_Misc_QuestionMark"

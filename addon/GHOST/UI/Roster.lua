@@ -951,7 +951,8 @@ local function generalRows(m)
         if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, ", ") } end
     end
     for i, p in ipairs(m.professions or {}) do
-        rows[#rows + 1] = { i == 1 and "Professions" or "", UI.ProfessionText(p.name, p.skill) }
+        rows[#rows + 1] = { i == 1 and "Professions" or "", UI.ProfessionText(p.name, p.skill),
+            tip = "Show these recipes on the Crafting page", onClick = function() UI:OpenCrafts(m.key, p.name) end }
     end
     local crafts = L:CraftPoints()[m.key] or 0
     if crafts > 0 then rows[#rows + 1] = { "Crafts received", tostring(crafts) } end
