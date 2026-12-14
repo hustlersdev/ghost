@@ -658,9 +658,7 @@ local function fillProfessions(index)
     if key ~= profKey then
         profKey = key
         if profBar.seg then profBar.seg:Hide() end
-        local choices = { { "", "All" } }
-        for _, prof in ipairs(profs) do choices[#choices + 1] = { prof, prof } end
-        profBar.seg = UI:Segment(profBar, 60, choices, function(v)
+        profBar.seg = UI:ProfessionPicker(profBar, profs, function(v)
             profFilter = v ~= "" and v or nil
             refresh()
         end)
