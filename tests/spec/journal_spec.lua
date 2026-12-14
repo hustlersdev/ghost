@@ -182,7 +182,7 @@ describe("Journal", function()
         inside(c, "Onyxia's Lair")
         local UI, L = c.ns.UI, c.ns.Ledger
         local me = c.ns:PlayerKey()
-        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = me }))
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
         UI:Toggle("loot")
         local view
         for _, f in ipairs(c.frames) do
@@ -254,6 +254,9 @@ describe("Journal", function()
             return out
         end
         assert.are.same({ "Alt", "Core" }, names(gm))
+        assert.are.equal("t2", gm.ns.UI.StrategyTeam(10))
+        assert.are.same({ { "t1", "Core" } }, gm.ns.UI.StrategyTeams(20))
+        assert.are.same({}, gm.ns.UI.StrategyTeams(40))
         assert.are.same({}, names(ann))
         assert.is_nil(ann.ns.UI.StrategyTeam())
         assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))

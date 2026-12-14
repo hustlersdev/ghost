@@ -34,22 +34,23 @@ function UI.StrategyKey(raid, boss) return raid .. "|" .. boss end
 
 local FILL_DAYS = 7
 
-function UI.StrategyTeams()
+function UI.StrategyTeams(size)
     local L, me = Ledger(), ns:PlayerKey()
     local fills = L:FillTeams(me, L:Now() - FILL_DAYS * L.DAY)
     local out = {}
     for id, team in pairs(L:State().teams or {}) do
         local slotted = team.leader == me or team.officers[me] or team.members[me]
-        if slotted or fills[id] or L:MayEditStrategy(id, me) then out[#out + 1] = { id, team.name or id } end
+        local fits = not size or not team.size or team.size == size
+        if fits and (slotted or fills[id] or L:MayEditStrategy(id, me)) then out[#out + 1] = { id, team.name or id } end
     end
     table.sort(out, function(a, b) return a[2] < b[2] end)
     return out
 end
 
-function UI.StrategyTeam()
+function UI.StrategyTeam(size)
     local teams = Ledger():State().teams or {}
     local me = ns:PlayerKey()
-    local list = UI.StrategyTeams()
+    local list = UI.StrategyTeams(size)
     local picked = char().stratTeam
     for _, t in ipairs(list) do
         if t[1] == picked then return picked end

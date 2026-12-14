@@ -220,7 +220,7 @@ function UI.BuildJournal(parent)
     view.sub:SetJustifyH("LEFT")
     view.foldAll = UI:FlatButton(main, "Fold all", 80)
     view.foldAll:SetPoint("TOPRIGHT", -4, -14)
-    view.team = UI:Dropdown(main, 160, UI.StrategyTeams, function(id)
+    view.team = UI:Dropdown(main, 160, function() return UI.StrategyTeams(view.size) end, function(id)
         UI.SetStrategyTeam(id)
         view:Refresh()
     end)
@@ -409,7 +409,9 @@ function UI.BuildJournal(parent)
 
     function view:Refresh()
         here = J().Current()
-        local team = UI.StrategyTeam()
+        local shown = picked and J().Find(picked)
+        self.size = shown and shown.kind == "raid" and shown.size or nil
+        local team = UI.StrategyTeam(self.size)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
