@@ -1626,7 +1626,7 @@ local function build(container)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -28, 0)
+    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -20, 0)
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
     detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
