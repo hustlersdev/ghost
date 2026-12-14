@@ -48,6 +48,7 @@ function UI:FlatButton(parent, text, width, onClick)
     local edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
     edge:SetAllPoints()
     edge:SetColorTexture(0, 0, 0, 1)
+    b.edge = edge
     b.face = b:CreateTexture(nil, "BACKGROUND", nil, 1)
     b.face:SetPoint("TOPLEFT", 1, -1)
     b.face:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -56,6 +57,7 @@ function UI:FlatButton(parent, text, width, onClick)
     shine:SetPoint("TOPRIGHT", -1, -1)
     shine:SetHeight(1)
     shine:SetColorTexture(1, 1, 1, 0.08)
+    b.shine = shine
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(b.face)
     hl:SetColorTexture(1, 1, 1, 0.06)
@@ -65,6 +67,11 @@ function UI:FlatButton(parent, text, width, onClick)
     function b:GetText() return self.label:GetText() end
     function b:SetOn(on)
         self.on = on and true or false
+        if self.quiet then
+            if on then self.label:SetTextColor(1, 0.82, 0) else self.label:SetTextColor(0.62, 0.6, 0.56) end
+            if self.underline then self.underline:SetShown(self.on) end
+            return
+        end
         if on then
             UI.Gradient(self.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
             self.label:SetTextColor(1, 1, 1)
@@ -83,6 +90,25 @@ function UI:FlatButton(parent, text, width, onClick)
     b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(1, 1, 1) end end)
     b:SetScript("OnLeave", function(self) self:SetOn(self.on) end)
     if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+function UI.Quiet(b, toggle)
+    b.quiet = true
+    b.edge:Hide()
+    b.face:Hide()
+    b.shine:Hide()
+    b.label:SetFontObject(UI.Font("GameFontHighlightSmall"))
+    if toggle then
+        b.underline = b:CreateTexture(nil, "ARTWORK")
+        b.underline:SetHeight(1)
+        b.underline:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
+        b.underline:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
+        b.underline:SetColorTexture(1, 0.82, 0, 0.7)
+    end
+    b.minWidth = 0
+    b:SetText(b:GetText())
+    b:SetOn(b.on)
     return b
 end
 
@@ -505,6 +531,30 @@ function UI.ItemLink(id, text)
     return "|Hitem:" .. id .. "|h" .. text .. "|h"
 end
 
+function UI.PlayerTipLines(key)
+    local L = ns.Ledger
+    if not L or not key then return end
+    local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
+    local got, counted = L:Attendance(key)
+    if counted > 0 then
+        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " ..
+            counted, gold.r, gold.g, gold.b, 1, 1, 1)
+    end
+    local names = {}
+    for _, team in pairs(L:State().teams or {}) do
+        local role = team.members and team.members[key]
+        if role then
+            names[#names + 1] = team.name .. ((role == "bench" or role == "reserve") and
+                (UI.Hex("dim") .. " (" .. role .. ")|r") or "")
+        end
+    end
+    table.sort(names)
+    if #names > 0 then
+        GameTooltip:AddDoubleLine(#names == 1 and "Team" or "Teams", table.concat(names, ", "), gold.r, gold.g,
+            gold.b, 1, 1, 1)
+    end
+end
+
 function UI.NameTooltip(frame, key)
     local m = ns.Roster and ns.Roster:Get(key)
     if m and not m.left and UI.MemberTooltip then return UI.MemberTooltip(frame, m) end
@@ -521,6 +571,7 @@ function UI.NameTooltip(frame, key)
         if runs > 0 then
             GameTooltip:AddLine(runs .. (runs == 1 and " run" or " runs") .. " with the guild", 1, 1, 1)
         end
+        UI.PlayerTipLines(key)
         if pug.note and pug.note ~= "" then GameTooltip:AddLine(pug.note, 0.8, 0.8, 0.8, true) end
     elseif m then
         GameTooltip:AddLine("Left the guild", 0.6, 0.6, 0.6)

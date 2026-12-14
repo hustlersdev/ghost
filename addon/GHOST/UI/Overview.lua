@@ -6,6 +6,7 @@ local UI = ns.UI
 local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
 local RECRUIT_LABEL = 76
+local SECTION_PARCHMENT = 0.42
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
@@ -465,9 +466,12 @@ local function rawToggle(s, key)
         refresh()
     end)
     seg.well:Hide()
-    seg.pad, seg.gap = 0, 4
+    seg.pad, seg.gap = 0, 0
     seg:SetHeight(18)
-    for _, b in ipairs(seg.buttons) do b:SetHeight(18) end
+    for _, b in ipairs(seg.buttons) do
+        UI.Quiet(b, true)
+        b:SetHeight(18)
+    end
     seg:Place()
     seg:SetPoint("RIGHT", -3, 0)
     seg.buttons[2]:HookScript("OnEnter", function(self)
@@ -521,6 +525,8 @@ local function fillTexts()
     end
     p:ClearAllPoints()
     p:SetPoint("TOPLEFT", 0, main:IsShown() and -24 or 0)
+    main.stripe:Hide()
+    p.stripe:SetShown(main:IsShown())
     p:SetPoint("RIGHT")
     page.discord.rowCount = (main:IsShown() and 1 or 0) + (p:IsShown() and 1 or 0)
     page.discord:SetShown(page.discord.rowCount > 0)
@@ -574,7 +580,7 @@ refresh = function()
     local editable = CanEditMOTD and CanEditMOTD() and true or false
     m.edit:SetShown(editable)
     m.toggle:ClearAllPoints()
-    m.toggle:SetPoint("RIGHT", editable and -57 or -3, 0)
+    if editable then m.toggle:SetPoint("RIGHT", m.edit, "LEFT", -2, 0) else m.toggle:SetPoint("RIGHT", -3, 0) end
     local motdHeight
     if motdRaw then
         local measure = m.measure
@@ -627,7 +633,12 @@ refresh = function()
     page.recruit.bar.right:SetText(UI.RecruitingStatus())
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.recruit.edit:SetShown(officer)
-    page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
+    page.recruit.bar.right:ClearAllPoints()
+    if officer then
+        page.recruit.bar.right:SetPoint("RIGHT", page.recruit.edit, "LEFT", -4, 0)
+    else
+        page.recruit.bar.right:SetPoint("RIGHT", -8, 0)
+    end
     local recruitHeight = recY + 4
     local left = { page.motd, page.info, page.recruit }
     if page.discord:IsShown() then table.insert(left, 2, page.discord) end
@@ -736,7 +747,7 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
-    UI.Parchment(page.motd)
+    UI.Parchment(page.motd, SECTION_PARCHMENT)
     page.motd.box = textBox(page.motd.body, false)
     page.motd.box:SetFontObject(UI.Font("GameFontHighlightMedium"))
     page.motd.box:SetTextColor(1, 0.91, 0.66)
@@ -746,6 +757,7 @@ local function build(container)
     page.motd.rows:SetPoint("TOPLEFT")
     page.motd.toggle = rawToggle(page.motd, "motd")
     page.motd.edit = UI:FlatButton(page.motd.bar, "Edit", 50, function() motdDialog() end)
+    UI.Quiet(page.motd.edit)
     page.motd.edit:SetHeight(18)
     page.motd.edit:SetPoint("RIGHT", -3, 0)
     page.motd.edit:Hide()
@@ -758,17 +770,21 @@ local function build(container)
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
     page.discord = section(page.left, "Discord")
-    UI.Parchment(page.discord)
+    UI.Parchment(page.discord, SECTION_PARCHMENT)
     local function inviteRow(label, title, fallback)
         local row = CreateFrame("Frame", nil, page.discord.body)
         row:SetHeight(24)
+        row.stripe = row:CreateTexture(nil, "BACKGROUND")
+        row.stripe:SetAllPoints()
+        UI.Shade(row.stripe, "stripe")
+        row.stripe:Hide()
         row.label = UI:Text(row, "GameFontNormal", label)
         row.label:SetPoint("LEFT", 8, 0)
         row.label:SetWidth(64)
         row.label:SetJustifyH("LEFT")
         row.link = UI:Text(row, "GameFontHighlight")
         row.link:SetPoint("LEFT", 8, 0)
-        row.link:SetPoint("RIGHT", -96, 0)
+        row.link:SetPoint("RIGHT", -76, 0)
         row.link:SetWordWrap(false)
         row.copy = UI:FlatButton(row, "Copy link", 80, function()
             if row.url then
@@ -777,7 +793,8 @@ local function build(container)
                 fallback()
             end
         end)
-        row.copy:SetHeight(20)
+        UI.Quiet(row.copy)
+        row.copy:SetHeight(18)
         row.copy:SetPoint("RIGHT", -4, 0)
         return row
     end
@@ -791,7 +808,7 @@ local function build(container)
     page.discord:Hide()
 
     page.info = section(page.left, "Guild information")
-    UI.Parchment(page.info)
+    UI.Parchment(page.info, SECTION_PARCHMENT)
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")
@@ -810,6 +827,7 @@ local function build(container)
     page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
     page.recruit.edit = UI:FlatButton(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
+    UI.Quiet(page.recruit.edit)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 

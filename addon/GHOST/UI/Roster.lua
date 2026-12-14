@@ -275,6 +275,7 @@ function UI.MemberTooltip(frame, m)
     if m.online and m.zone then GameTooltip:AddLine(m.zone, 1, 1, 1) end
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
+    UI.PlayerTipLines(m.key)
     if m.note and m.note ~= "" then GameTooltip:AddLine(m.note, 0.8, 0.8, 0.8, true) end
     if m.officerNote and m.officerNote ~= "" and ns.Ledger:Allowed("readnotes") then
         GameTooltip:AddLine(m.officerNote, 1, 0.6, 0.2, true)
@@ -336,6 +337,7 @@ local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
 local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
+local EDGE_LEFT, EDGE_RIGHT = 10, 12
 
 local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
 local CanGuildDemote = _G.CanGuildDemote or (C_GuildInfo and C_GuildInfo.CanGuildDemote)
@@ -913,7 +915,7 @@ local function placeRows(s)
 end
 
 local function fitWidth()
-    local inner = drawerWidth - 24
+    local inner = drawerWidth - 24 + EDGE_LEFT + EDGE_RIGHT
     columns = drawerWidth >= DRAWER_ONE_COLUMN and 2 or 1
     local outer = columns == 2 and math.floor((inner - COLUMN_GAP) / 2) or inner
     local gearHome = columns == 2 and drawer.left.content or drawer.right.content
@@ -926,17 +928,18 @@ local function fitWidth()
     drawer.leftCard:ClearAllPoints()
     if columns == 2 then
         gear.bar:ClearAllPoints()
-        gear.bar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
+        gear.bar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -EDGE_LEFT, -10)
         gear.bar:SetWidth(outer)
         drawer.leftCard:SetPoint("TOPLEFT", gear.bar, "BOTTOMLEFT", 0, 0)
-        drawer.leftCard:SetPoint("BOTTOMLEFT", 0, 0)
+        drawer.leftCard:SetPoint("BOTTOMLEFT", -EDGE_LEFT, 0)
         drawer.leftCard:SetWidth(outer)
     end
     drawer.views:ClearAllPoints()
-    drawer.views:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", columns == 2 and (outer + COLUMN_GAP) or 0, -10)
+    drawer.views:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT",
+        (columns == 2 and (outer + COLUMN_GAP) or 0) - EDGE_LEFT, -10)
     drawer.right:ClearAllPoints()
     drawer.right:SetPoint("TOPLEFT", drawer.views, "BOTTOMLEFT", 0, -8)
-    drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
+    drawer.right:SetPoint("BOTTOMRIGHT", EDGE_RIGHT, 0)
     drawer.outer = outer
     drawer.views:SetWidth(outer)
     local each = (outer - (#drawer.views.buttons - 1) * drawer.views.gap) / #drawer.views.buttons

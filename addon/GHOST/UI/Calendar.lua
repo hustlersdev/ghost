@@ -1901,10 +1901,10 @@ local function build(container, toolbar)
     panel.dayAway:Hide()
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
-    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
+    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", -10, -40)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
-    panel.scroll:SetPoint("BOTTOMRIGHT", -24, 34)
     panel.scroll:EdgeToEdge(24, 34)
+    panel.scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 46)
     panel.list = panel.scroll.content
 
     local open = panel.Open
