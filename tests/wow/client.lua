@@ -321,9 +321,10 @@ local function anchorCheck(frame, relative)
         error("Action[SetPoint] failed because [Cannot anchor protected frames to regions]", 3)
     end
 end
-function Frame:SetPoint(_, relative)
+function Frame:SetPoint(point, relative, ...)
     if type(relative) == "table" then anchorCheck(self, relative) end
     self.anchored = true
+    self.lastPoint = { point, relative, ... }
 end
 function Frame:SetAllPoints(relative)
     anchorCheck(self, relative or self.parent)

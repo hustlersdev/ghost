@@ -325,4 +325,24 @@ describe("Roster drawer", function()
         assert.are.equal("item:18832", gear.rows[2].hit.link)
         assert.are.same({}, c.errors)
     end)
+
+    it("lines each General value up with its own label", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        local sec = UI._drawerSection("general")
+        local checked = 0
+        for _, r in ipairs(sec.rows) do
+            if r.hit:IsShown() then
+                local point = r.value.lastPoint
+                local relative = point[2]
+                if type(relative) ~= "table" then relative = r.value:GetParent() end
+                assert.are.equal(sec.box, relative)
+                checked = checked + 1
+            end
+        end
+        assert.is_true(checked > 0)
+        assert.are.same({}, c.errors)
+    end)
 end)

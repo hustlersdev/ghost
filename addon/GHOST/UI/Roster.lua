@@ -872,10 +872,10 @@ local function placeRows(s)
             r.label:SetText(UI.Hex("dim") .. row[1] .. "|r")
             r.label:ClearAllPoints()
             r.label:SetPoint("TOPLEFT", INSET, -y)
-            r.value:SetPoint("TOPLEFT", INSET + LABEL_WIDTH + 6, -y)
+            r.value:SetPoint("TOPLEFT", box, "TOPLEFT", INSET + LABEL_WIDTH + 6, -y)
             r.value:SetWidth(width - 2 * INSET - LABEL_WIDTH - 6 - noteWidth)
         else
-            r.value:SetPoint("TOPLEFT", INSET, -y)
+            r.value:SetPoint("TOPLEFT", box, "TOPLEFT", INSET, -y)
             r.value:SetWidth(width - 2 * INSET - noteWidth)
         end
         r.value:SetText(row[2])
