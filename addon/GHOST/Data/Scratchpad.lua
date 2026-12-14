@@ -363,19 +363,6 @@ function Pad:Unassign(note)
     return copy
 end
 
-function Pad:PlansLike(note)
-    local out = {}
-    local raid = note and note.plan and note.plan:match("^(.-)|")
-    if not raid then return out end
-    for _, n in pairs(theirs()) do
-        if n.plan and n.team == note.team and n.plan:match("^(.-)|") == raid and Pad._hasContent(n) then
-            out[#out + 1] = n
-        end
-    end
-    table.sort(out, function(a, b) return a.title < b.title end)
-    return out
-end
-
 local function deleted(id)
     local st = ns.Ledger and ns.Ledger:State()
     return st and st.notesDeleted and st.notesDeleted[id]

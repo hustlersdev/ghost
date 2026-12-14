@@ -274,22 +274,12 @@ end
 local function planItems(note)
     if not Pad()._hasContent(note) then return {} end
     local items = {}
-    local same = Pad():PlansLike(note)
-    local raid = note.plan:match("^(.-)|") or "raid"
     local moves, copies = Pad():MoveTargets(note), copyTargets(note)
     if #moves > 0 then
         items[#items + 1] = { "Move to team", sub = teamItems(moves, function(id) movePlans({ note }, id) end) }
     end
     if #copies > 0 then
         items[#items + 1] = { "Copy to team", sub = teamItems(copies, function(id) copyPlans({ note }, id) end) }
-    end
-    if #same > 1 and #moves > 0 then
-        items[#items + 1] = { "Move all " .. #same .. " " .. raid .. " plans",
-            sub = teamItems(moves, function(id) movePlans(same, id) end) }
-    end
-    if #same > 1 and #copies > 0 then
-        items[#items + 1] = { "Copy all " .. #same .. " " .. raid .. " plans",
-            sub = teamItems(copies, function(id) copyPlans(same, id) end) }
     end
     items[#items + 1] = { "Copy to My notes", function()
         local copy = Pad():CopyToMine(note)

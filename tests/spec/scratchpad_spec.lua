@@ -167,10 +167,9 @@ describe("Scratchpad", function()
         P:SetPlanText(b, "note", "Hold cooldowns")
         P:Plan("t1", "Barrow Deeps|Amethrax", true)
         assert.are.equal(2, #P:Lists().plans)
-        assert.are.equal(2, #P:PlansLike(a))
         assert.is_nil(lea.ns.Scratchpad:MovePlan(lea.ns.Scratchpad:Plan("t1", "Hyjal Summit|Bandalar", true), "t2"))
         assert.are.same({ "Big" }, { P:MoveTargets(a)[1].name })
-        for _, n in ipairs(P:PlansLike(a)) do assert.is_truthy(P:MovePlan(n, "t2")) end
+        for _, n in ipairs({ a, b }) do assert.is_truthy(P:MovePlan(n, "t2")) end
         world:Advance(10)
         for _, c in ipairs({ gm, lea, bob }) do
             local S = c.ns.Scratchpad
