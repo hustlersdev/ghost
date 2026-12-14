@@ -290,11 +290,31 @@ describe("Ledger", function()
             assert.are.equal("kept", L._replay(list, isOfficer).trials["New-Realm"].st)
         end)
 
+        it("is not started for a new member unless the guild turns trials on", function()
+            local world = helpers.world()
+            local one = helpers.client({ name = "One", rankIndex = 1 }, world)
+            world:Advance(200)
+            helpers.client({ name = "Newbie", rankIndex = 5 }, world)
+            world:Advance(200)
+            assert.is_nil(one.ns.Ledger:State().trials["Newbie-Realm"])
+        end)
+
+        it("can be taken off the list by an officer", function()
+            local list = {
+                entry("Off-Realm", 10, "trial", { m = "New-Realm", op = "start" }),
+                entry("Off-Realm", 11, "trial", { m = "New-Realm", op = "remove" }),
+            }
+            assert.is_nil(L._replay(list, isOfficer).trials["New-Realm"])
+        end)
+
         it("is started once for a new member with two officers online, after their copies have caught up", function()
             local world = helpers.world()
+            local gm = helpers.client({ name = "Gm", rankIndex = 0, seed = 555 }, world)
             local one = helpers.client({ name = "One", rankIndex = 1 }, world)
             local two = helpers.client({ name = "Two", rankIndex = 1, seed = 777 }, world)
             world:Advance(200)
+            assert.is_true(gm.ns.Ledger:Add("guild.set", { trialJoin = 1 }))
+            world:Advance(30)
             helpers.client({ name = "Newbie", rankIndex = 5 }, world)
             world:Advance(200)
             for _, c in ipairs({ one, two }) do

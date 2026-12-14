@@ -1165,6 +1165,10 @@ APPLY["trial"] = function(state, e, isOfficer)
         if not t or t.st ~= "declined" then return false end
         t.st = "kept"
         logLine(state, e, nil, "kept {m} on as a member")
+    elseif d.op == "remove" then
+        if not t or (t.st ~= "running" and t.st ~= "declined") then return false end
+        state.trials[d.m] = nil
+        logLine(state, e, nil, "took {m} off the trial list")
     else
         return false
     end

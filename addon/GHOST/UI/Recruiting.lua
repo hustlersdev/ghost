@@ -522,6 +522,10 @@ local function dayText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
+local function sponsorOf(x)
+    return x.t.sponsor or (ns.Roster and ns.Roster:InviterOf(x.key))
+end
+
 local function reasonDialog(key, t, op)
     local dlg = UI:Dialog((op == "extend" and "Extend trial, " or "Decline trial, ") .. UI.MemberName(key), 420,
         op == "extend" and 220 or 200)
@@ -580,7 +584,7 @@ function UI.BuildTrials(parent, newTable)
         name = function(x) return UI.MemberName(x.key):lower() end,
         since = function(x) return x.t.start end,
         review = function(x) return x.t.st == "declined" and math.huge or x.t.review end,
-        sponsor = function(x) return x.t.sponsor and UI.MemberName(x.t.sponsor):lower() or nil end,
+        sponsor = function(x) return sponsorOf(x) and UI.MemberName(sponsorOf(x)):lower() or nil end,
         filled = function(x) return -ns.Trials:FilledIn(x.key, x.t.start) end,
         chat = function(x) return -ns.Trials:ChatLines(x.key) end,
     }, function(a, b)
@@ -602,8 +606,10 @@ function UI.BuildTrials(parent, newTable)
             note = "Extended, " .. (t.ext[#t.ext].why or "")
         end
         local buttons
+        local remove = { "Remove", function() UI.Write("trial", { m = key, op = "remove" }) end }
         if t.st == "running" then
             buttons = {
+                remove,
                 { "Decline", function() reasonDialog(key, t, "decline") end },
                 { "Extend", function() reasonDialog(key, t, "extend") end },
                 { "Approve", function()
@@ -612,14 +618,14 @@ function UI.BuildTrials(parent, newTable)
                 end },
             }
         else
-            buttons = { { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
+            buttons = { remove, { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
         return { tip = note ~= "" and note or nil, buttons = buttons, cells = {
             name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
             since = dayText(t.start),
             review = t.st == "declined" and (UI.Bad() .. "Declined|r") or
                 (due and (UI.Hex("warn") .. "Due " .. dayText(t.review) .. "|r") or dayText(t.review)),
-            sponsor = t.sponsor and UI.MemberName(t.sponsor) or (UI.Hex("muted") .. "None|r"),
+            sponsor = sponsorOf(x) and UI.MemberName(sponsorOf(x)) or (UI.Hex("muted") .. "None|r"),
             filled = tostring(ns.Trials:FilledIn(key, t.start)),
             chat = tostring(ns.Trials:ChatLines(key)),
             note = UI.Hex("dim") .. note .. "|r",
