@@ -228,8 +228,19 @@ function Loot:LastBoss()
     return nil
 end
 
+local function pugAward(item)
+    if item.how == "de" or item.how == "bank" or type(item.to) ~= "string" then return false end
+    local L = ns.Ledger
+    if L.IsPug and L:IsPug(item.to) then return true end
+    local Roster = ns.Roster
+    return Roster ~= nil and #Roster:GetMembers() > 0 and not L.InGuild(item.to)
+end
+
+local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
+
 function Loot:Recent(since)
     local out = {}
+    local pugRuns, pugOrder = {}, {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.at < since then break end
         local name, _, quality = ns.GetItemInfo(item.item)
@@ -244,10 +255,36 @@ function Loot:Recent(since)
         local roll = (item.how == "won" or item.how == "roll") and item.roll
         local team = item.team and ns.Ledger:State().teams[item.team]
         local id = item.id
-        out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
-            click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
-            what = itemText .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
+        if pugAward(item) then
+            local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
+            local run = pugRuns[runKey]
+            if not run then
+                run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0, id = id,
+                    tip = { "Loot awarded to pugs" } }
+                pugRuns[runKey] = run
+                pugOrder[#pugOrder + 1] = run
+            end
+            run.items = run.items + 1
+            if not run.pugs[item.to] then
+                run.pugs[item.to] = true
+                run.pugCount = run.pugCount + 1
+            end
+            run.tip[#run.tip + 1] = itemText .. " " .. who
+        else
+            out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
+                click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
+                what = itemText .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
+        end
     end
+    local UI = ns.UI
+    for _, run in ipairs(pugOrder) do
+        local id = run.id
+        out[#out + 1] = { at = run.at, team = run.team, tip = run.tip,
+            click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
+            what = plural(run.items, "piece", "pieces") .. (run.items == 1 and " dropped and was" or
+                " dropped and were") .. " awarded to " .. plural(run.pugCount, "pug", "pugs") }
+    end
+    table.sort(out, function(x, y) return x.at > y.at end)
     return out
 end
 

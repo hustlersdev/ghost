@@ -229,7 +229,7 @@ local function activityRows()
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
         rows[i] = { cells = { shortDate(item.at), item.what, item.team or "" },
-            colors = { [3] = { 0.85, 0.85, 0.85 } }, name = item.key,
+            colors = { [3] = { 0.85, 0.85, 0.85 } }, name = item.key, tip = item.tip,
             click = item.click or (item.key and function() UI:ShowMember(item.key) end) or nil }
     end
     return rows
