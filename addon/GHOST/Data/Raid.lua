@@ -58,6 +58,12 @@ end
 
 local pugTried = {}
 local reported = {}
+Raid.REPORT_WAIT_MIN = 5
+Raid.REPORT_WAIT_MAX = 45
+
+local function profNames(prof)
+    return (prof or ""):gsub("%s*%d+", "")
+end
 
 function Raid._reportFrom(payload)
     if type(payload) ~= "table" then return nil end
@@ -84,7 +90,7 @@ local function flushReports()
             if r.spec and p.auto ~= r.spec then
                 list[#list + 1] = { "pug", { op = "spec", m = key, ev = ev, spec = r.spec, auto = true } }
             end
-            if r.prof and p.prof ~= r.prof then
+            if r.prof and profNames(p.prof) ~= profNames(r.prof) then
                 list[#list + 1] = { "pug", { op = "prof", m = key, ev = ev, prof = r.prof } }
             end
         end
@@ -98,7 +104,18 @@ local function onReport(payload, sender)
     local r = Raid._reportFrom(payload)
     if not r then return end
     reported[key] = r
-    flushReports()
+    Raid.ScheduleReports()
+end
+
+local reportsWaiting = false
+function Raid.ScheduleReports()
+    if reportsWaiting then return end
+    reportsWaiting = true
+    local wait = Raid.REPORT_WAIT_MIN + math.random() * (Raid.REPORT_WAIT_MAX - Raid.REPORT_WAIT_MIN)
+    C_Timer.After(wait, function()
+        reportsWaiting = false
+        flushReports()
+    end)
 end
 
 local function isPug(key)
@@ -120,7 +137,7 @@ local function notePugs(id, keys, info)
         end
     end
     if #list > 0 then ns.Ledger:AddMany(list) end
-    if next(reported) then flushReports() end
+    if next(reported) then Raid.ScheduleReports() end
 end
 
 function Raid:NotePugs(id, keys)
