@@ -1417,6 +1417,27 @@ describe("Ledger between clients", function()
         assert.are.same({}, bob.errors)
     end)
 
+    it("lets an officer's Sync now fill a change an online member missed", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        local ann = login("Ann")
+        world:Advance(30)
+        local heard = ann.prefixes.GHOST
+        ann.prefixes.GHOST = nil
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Ann-Realm" }))
+        world:Advance(5)
+        ann.prefixes.GHOST = heard
+        world:Advance(90)
+        assert.is_nil(ann.ns.Ledger:State().teams.t1)
+        assert.is_true(gm.ns.Ledger:SyncNow())
+        assert.is_false(gm.ns.Ledger:SyncNow())
+        assert.is_true(gm.ns.Ledger:SyncWait() > 0)
+        world:Advance(40)
+        assert.are.equal("Core", ann.ns.Ledger:State().teams.t1.name)
+        assert.are.equal(0, gm.ns.Ledger:SyncWait())
+        assert.are.same({}, gm.errors)
+        assert.are.same({}, ann.errors)
+    end)
+
     it("marks an entry relayed by someone else as provisional until its author sends it", function()
         local gm = login("Gm", { rankIndex = 0 })
         local ann = login("Ann")
