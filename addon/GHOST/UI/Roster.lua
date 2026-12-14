@@ -1008,7 +1008,7 @@ local function officerItems(m)
     local trial = ns.Ledger:State().trials[m.key]
     if not trial or trial.st == "approved" or trial.st == "kept" then
         items[#items + 1] = { "Start trial", function()
-            UI.Write("trial", { m = m.key, op = "start" })
+            UI.Write("trial", { m = m.key, op = "start", sponsor = ns.Roster:InviterOf(m.key) })
         end }
     end
     return items

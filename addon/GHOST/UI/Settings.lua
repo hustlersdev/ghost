@@ -559,7 +559,7 @@ end, make = function(parent)
     return holder
 end })
 UI:AddSetting("guild", "Members", { kind = "check", label = "Join as trial", tip = "New members start a trial",
-    get = function() return ns.Ledger and (ns.Ledger:State().trialJoin or 1) == 1 end,
+    get = function() return ns.Ledger and (ns.Ledger:State().trialJoin or 0) == 1 end,
     set = function(v)
         if not ns.Ledger:Add("guild.set", { trialJoin = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })

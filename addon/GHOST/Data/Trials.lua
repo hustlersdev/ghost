@@ -69,14 +69,14 @@ function Trials:_onJoins()
     local guild = ns:GuildData()
     for key, m in pairs(guild and guild.members or {}) do
         if not m.left and m.joinedAt and now - m.joinedAt < Trials.RECENT_JOIN and not st.trials[key]
-            and not waiting[key] and (sponsorOf(st, m, key) or (st.trialJoin or 1) == 1) then
+            and not waiting[key] and (sponsorOf(st, m, key) or (st.trialJoin or 0) == 1) then
             waiting[key] = true
             C_Timer.After(Trials.WRITE_MIN + math.random() * (Trials.WRITE_MAX - Trials.WRITE_MIN), function()
                 waiting[key] = nil
                 local state = L:State()
                 if state.trials[key] or not L:IsOfficerKey(ns:PlayerKey()) then return end
-                local sponsor = sponsorOf(state, m, key)
-                if sponsor or (state.trialJoin or 1) == 1 then
+                local sponsor = sponsorOf(state, m, key) or ns.Roster:InviterOf(key)
+                if sponsorOf(state, m, key) or (state.trialJoin or 0) == 1 then
                     L:Add("trial", { m = key, op = "start", sponsor = sponsor })
                 end
             end)
