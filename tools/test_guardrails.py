@@ -4,7 +4,9 @@ import guardrails as g
 
 TOC = "## Interface: 16001\n## Title: GHOST\n## Version: 0.1.0-alpha.6\n"
 SETTINGS = ('UI:AddSetting("about", "Credits", { kind = "text", label = "Font", value = "EUI Highway" })\n'
-            'local CHANGES = {\n    { v = "0.1.0-alpha.6", added = {} },\n}\n')
+            'local CHANGE_TYPES = { { "Added", "Good" }, { "Fixed", "Mid" } }\n'
+            'local CHANGE_AREAS = { "Roster", "Sync" }\n'
+            'local CHANGES = {\n    { v = "0.1.0-alpha.6", { "Added", "Roster", "Zone column" } },\n}\n')
 
 
 def repo(extra=None, tags=(), eol=None, drop=()):
@@ -115,6 +117,29 @@ class Version(unittest.TestCase):
     def test_tags_have_no_leading_v(self):
         self.assertEqual([], g.check_version(repo(tags=["0.1.0-alpha.6"])))
         self.assertTrue(g.check_version(repo(tags=["v0.1.0-alpha.6"])))
+
+
+class Changelog(unittest.TestCase):
+    def check(self, line):
+        return g.check_changelog(repo({"addon/GHOST/UI/Settings.lua": SETTINGS.replace(
+            '{ "Added", "Roster", "Zone column" }', line)}))
+
+    def test_a_typed_and_categorised_line_passes(self):
+        self.assertEqual([], self.check('{ "Fixed", "Sync", "Slow catch-up" }'))
+
+    def test_an_unknown_type_or_category_fails(self):
+        self.assertTrue(self.check('{ "Tweaked", "Sync", "Slow catch-up" }'))
+        self.assertTrue(self.check('{ "Fixed", "Lobby", "Slow catch-up" }'))
+
+    def test_a_line_without_a_category_fails(self):
+        self.assertTrue(self.check('{ "Fixed", "Slow catch-up" }'))
+
+    def test_the_old_lists_fail(self):
+        self.assertTrue(self.check('added = { "Zone column" }'))
+
+    def test_missing_lists_fail(self):
+        r = repo({"addon/GHOST/UI/Settings.lua": SETTINGS.replace("CHANGE_AREAS", "AREAS")})
+        self.assertTrue(g.check_changelog(r))
 
 
 class Channels(unittest.TestCase):
