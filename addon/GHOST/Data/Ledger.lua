@@ -267,7 +267,7 @@ local FIELDS = {
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
-    ["run.start"] = { ev = { str, 48, req = true } },
+    ["run.start"] = { ev = { str, 48, req = true }, late = { "bool" } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
     ["run.kill"] = { ev = { str, 48, req = true }, boss = { str, 40, req = true } },
     ["run.done"] = { ev = { str, 48, req = true } },
@@ -887,7 +887,7 @@ APPLY["run.start"] = function(state, e, isOfficer)
     if e.t < at - startWindow(state) then return false end
     local change = state.nights[d.ev]
     if (ev and ev.cancelled) or (change and change.cancel) then return false end
-    state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {} }
+    state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {}, late = d.late or nil }
     logLine(state, e, teamId, "started the night for {team}")
     return true
 end
@@ -1570,6 +1570,27 @@ function Ledger._marks(state, evId)
     return out
 end
 
+Ledger.LOOT_SLACK = 1800
+
+function Ledger._lootSeen(state, ev)
+    local lo, hi = ev.at - Ledger.LOOT_SLACK, ev.at + (ev.len or 180) * 60 + Ledger.LOOT_SLACK
+    local out = {}
+    local function note(key)
+        if type(key) == "string" and key ~= "" and #key <= 64 then out[key] = 0 end
+    end
+    for _, item in pairs(state.loot) do
+        local ours = item.ev == ev.id or (not item.ev and item.at >= lo and item.at < hi
+            and not (ev.raid and item.zone and item.zone ~= ev.raid))
+        if ours then
+            note(item.by)
+            if item.how ~= "bank" then note(item.to) end
+            for _, ed in ipairs(item.edits or {}) do note(ed.from) end
+            for _, r in ipairs(Ledger._rollsOf(item.rolls)) do note(r.key) end
+        end
+    end
+    return out
+end
+
 function Ledger._attendance(state, key, teamId)
     local attended, counted = 0, 0
     for evId in pairs(state.runs) do
@@ -2215,6 +2236,15 @@ end
 
 function Ledger:Run(evId)
     return self:State().runs[evId]
+end
+
+function Ledger:LootSeen(ev)
+    return Ledger._lootSeen(self:State(), ev)
+end
+
+function Ledger:CanRecord(ev)
+    return self:MayRun(ev.id) and not self:Run(ev.id) and not ev.cancelled
+        and self:Now() >= ev.at + (ev.len or 180) * 60
 end
 
 local markCache = setmetatable({}, { __mode = "k" })

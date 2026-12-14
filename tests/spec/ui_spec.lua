@@ -1097,6 +1097,44 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("records attendance for a past night that was never started, from its loot", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Bob-Realm", op = "add" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 600, len = 60,
+            team = "t1" }))
+        world:Advance(1200)
+        assert.is_true(L:Add("loot.add", { id = "l1", item = 1, to = "Ann-Realm", rolls = "Pug-Other,ms,5,0" }))
+        world:Advance(3600)
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY) - 1, 2)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function shown(label)
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then return f end
+            end
+        end
+        assert.is_nil(shown("Cancel event"))
+        local record = shown("Record attendance")
+        assert.is_not_nil(record)
+        record.scripts.OnClick(record, "LeftButton")
+        assert.is_true(L:Run("e1").late)
+        local marks = L:Marks("e1")
+        assert.are.equal("present", marks["Ann-Realm"].mark)
+        assert.are.equal("present", marks["Pug-Other"].mark)
+        assert.are.equal("absent", marks["Bob-Realm"].mark)
+        assert.is_nil(shown("Record attendance"))
+        assert.is_not_nil(shown("Done"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
