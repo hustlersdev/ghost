@@ -732,6 +732,27 @@ describe("Ledger", function()
             }, isOfficer)
             assert.are.equal("Feral", auto.roles["Ann-Realm"].auto)
         end)
+
+        it("goes back to the detected spec, and reads a main role from a spec", function()
+            local s = L._replay({
+                entry("Ann-Realm", 10, "spec.set", { m = "Ann-Realm", spec = "Shadow", auto = true }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Holy" }),
+                entry("Bob-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "detected" }),
+            }, isOfficer)
+            assert.are.equal("Holy", s.roles["Ann-Realm"].spec)
+            s = L._replay({
+                entry("Ann-Realm", 10, "spec.set", { m = "Ann-Realm", spec = "Shadow", auto = true }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Holy" }),
+                entry("Ann-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "detected" }),
+            }, isOfficer)
+            assert.is_nil(s.roles["Ann-Realm"].spec)
+            assert.are.equal("Shadow", s.roles["Ann-Realm"].auto)
+            assert.are.equal("tank", L.SpecRole("WARRIOR", "Protection"))
+            assert.are.equal("ranged", L.SpecRole("PRIEST", "Shadow"))
+            assert.are.equal("melee", L.SpecRole("ROGUE", "Combat"))
+            assert.is_nil(L.SpecRole("DRUID", "Feral"))
+            assert.is_nil(L.SpecRole("WARRIOR", "detected"))
+        end)
     end)
 
     describe("loot", function()
