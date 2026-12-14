@@ -681,6 +681,18 @@ local function createFooter()
     local version = footer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     version:SetPoint("LEFT", bauble, "RIGHT", 4, 0)
     frame.version = version
+    local syncNow = UI:FlatButton(footer, "Sync now", 70, function() ns:SyncNow() end)
+    syncNow:SetHeight(16)
+    syncNow:SetPoint("LEFT", version, "RIGHT", 8, 0)
+    syncNow:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Sync now")
+        GameTooltip:AddLine("Online guildmates fetch any guild record changes they missed", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    syncNow:SetScript("OnLeave", GameTooltip_Hide)
+    syncNow:Hide()
+    footer.syncNow = syncNow
     local function showStatus()
         local comm = ns.Comm
         local held = comm and comm.IsHeld and comm:IsHeld()
@@ -720,6 +732,9 @@ local function createFooter()
         if light then version:SetPoint("LEFT", bauble, "RIGHT", 4, 0) else version:SetPoint("LEFT", 10, 0) end
         version:SetText(table.concat(parts, " · ")) -- guardrails-allow: spacer-dot by Parker: footer
         footer.when = when
+        local L2 = ns.Ledger
+        syncNow:SetShown(guild and L2 ~= nil and L2:IsOfficerKey(ns:PlayerKey()) or false)
+        syncNow:SetEnabled(L2 == nil or L2:SyncWait() == 0)
         footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
     local since = 0

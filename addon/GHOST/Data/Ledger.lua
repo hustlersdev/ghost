@@ -22,6 +22,7 @@ Ledger.SUMMARY_DELAY_MIN = 6
 Ledger.SUMMARY_DELAY_MAX = 18
 Ledger.SUMMARY_TRIES = 20
 Ledger.CATCHUP_WAIT = 60
+Ledger.PUSH_WAIT = 30
 Ledger.MAX_AWAY_DAYS = 92
 Ledger.RANKS_PER_ENTRY = 25
 Ledger.MAX_BLOCKED = 60
@@ -2120,7 +2121,7 @@ local function onSummary(payload, sender)
     end
     local sum = Ledger._cleanSummary(payload.sum)
     if Ledger._behind(Ledger._summary(led.entries), sum) then
-        Ledger:CatchUp()
+        Ledger:CatchUp(payload.push == 1 and Ledger:IsOfficerKey(sender))
     else
         local fresh = false
         for _, k in ipairs(Ledger._differs(led.entries, sum)) do
@@ -2200,12 +2201,27 @@ function Ledger:Status()
     return out
 end
 
-function Ledger:SendSummary()
+function Ledger:SendSummary(push)
     local led = store()
     if not led then return false end
     local blocked = Ledger._blocked(led.entries)
     local payload = { sum = Ledger._summary(led.entries), pv = #blocked > 0 and blocked or nil }
+    if push then payload.push = 1 end
     ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")
+    return true
+end
+
+local pushedAt
+function Ledger:SyncWait()
+    if not pushedAt then return 0 end
+    return math.max(0, math.ceil(Ledger.PUSH_WAIT - (GetTime() - pushedAt)))
+end
+
+function Ledger:SyncNow()
+    if self:SyncWait() > 0 then return false end
+    if not self:SendSummary(self:IsOfficerKey(ns:PlayerKey())) then return false end
+    pushedAt = GetTime()
+    lastCatchUp = pushedAt
     return true
 end
 

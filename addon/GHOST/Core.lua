@@ -255,6 +255,21 @@ function ns:PrintStatus()
     for _, line in ipairs(self:StatusLines()) do self:Print(line) end
 end
 
+function ns:SyncNow()
+    local L = self.Ledger
+    if not L or not (IsInGuild and IsInGuild()) then
+        self:Print("Not in a guild")
+        return false
+    end
+    if L:SyncNow() then
+        self:Print("Sync sent, online guildmates catch up in a few seconds")
+        return true
+    end
+    local wait = L:SyncWait()
+    self:Print(wait > 0 and ("Sync sent already, again in " .. wait .. "s") or "No guild data yet")
+    return false
+end
+
 SLASH_GHOST1 = "/ghost"
 SlashCmdList.GHOST = function(text)
     local raw = strtrim(text or "")
@@ -274,6 +289,8 @@ SlashCmdList.GHOST = function(text)
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
     elseif cmd == "status" then
         ns:PrintStatus()
+    elseif cmd == "sync" then
+        ns:SyncNow()
     elseif cmd == "debug" then
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
