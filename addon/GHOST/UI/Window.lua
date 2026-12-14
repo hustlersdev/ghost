@@ -116,6 +116,45 @@ local function selectTab(tab, selected)
     if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
 end
 
+local ALERT_GLOW = "Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight"
+
+local function pulse(self, elapsed)
+    self.clock = (self.clock or 0) + elapsed
+    self.glow:SetAlpha(0.45 + 0.45 * math.sin(self.clock * 4))
+end
+
+local function applyAlert(def)
+    local tab = def.tab
+    if not tab then return end
+    local on = def.alert and def.key ~= current
+    if on and not tab.alert then
+        local f = CreateFrame("Frame", nil, tab)
+        f:SetAllPoints()
+        f.glow = f:CreateTexture(nil, "OVERLAY")
+        f.glow:SetTexture(ALERT_GLOW)
+        f.glow:SetBlendMode("ADD")
+        f.glow:SetVertexColor(1, 0.55, 0.1)
+        f.glow:SetPoint("TOPLEFT", 4, -4)
+        f.glow:SetPoint("BOTTOMRIGHT", -4, 0)
+        tab.alert = f
+    end
+    if not tab.alert then return end
+    tab.alert:SetShown(on)
+    tab.alert:SetScript("OnUpdate", on and pulse or nil)
+end
+
+function UI:SetTabAlert(key, on)
+    local def = pages[key]
+    if not def then return end
+    def.alert = on and true or nil
+    applyAlert(def)
+end
+
+function UI:TabAlert(key)
+    local def = pages[key]
+    return def ~= nil and def.tab ~= nil and def.tab.alert ~= nil and def.tab.alert:IsShown()
+end
+
 local function createTab(def)
     tabCount = tabCount + 1
     local tab = CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate")
@@ -171,6 +210,7 @@ function UI:LayoutTabs()
             end
             selectTab(tab, def.key == current)
         end
+        applyAlert(def)
     end
     fitTabs()
 end
