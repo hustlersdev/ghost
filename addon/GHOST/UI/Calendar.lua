@@ -697,6 +697,7 @@ local function showLines(lines)
         line.bar:SetShown(l.heading or false)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
         line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
+        line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
         line.text:SetText(l[1])
         line.text:SetFontObject(l.heading and "GameFontNormal" or "GameFontHighlight")
         if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
@@ -1036,18 +1037,16 @@ local function fillEvent(ev)
     end
     local marks = Ledger:Marks(ev.id)
     if marks and over then
-        if editing == ev.id then
-            lines[#lines + 1] = { "Add attendees", "Add", heading = true, onClick = function(line)
-                attendeeMenu(line, ev, marks)
-            end }
-        end
+        local adding = editing == ev.id and function(line) attendeeMenu(line, ev, marks) end or nil
         local byMark = { present = {}, late = {}, bench = {}, absent = {} }
         for key, m in pairs(marks) do table.insert(byMark[m.mark], { key = key, excused = m.excused }) end
         for _, mark in ipairs({ "present", "late", "bench", "absent" }) do
             local list = byMark[mark]
             if #list > 0 then
                 table.sort(list, function(x, y) return UI.MemberName(x.key) < UI.MemberName(y.key) end)
-                lines[#lines + 1] = { MARK_TEXT[mark] .. ", " .. #list, heading = true }
+                lines[#lines + 1] = { MARK_TEXT[mark] .. ", " .. #list, adding and "+ Add attendees", heading = true,
+                    onClick = adding }
+                adding = nil
                 for _, item in ipairs(list) do
                     local key = item.key
                     lines[#lines + 1] = {
@@ -1060,6 +1059,9 @@ local function fillEvent(ev)
                     }
                 end
             end
+        end
+        if adding then
+            lines[#lines + 1] = { "Nobody marked", "+ Add attendees", heading = true, onClick = adding }
         end
         showLines(lines)
         return

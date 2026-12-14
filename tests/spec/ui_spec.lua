@@ -1226,14 +1226,22 @@ describe("UI", function()
         end
         local picked
         c.ns.UI.PickMembers = function(_, o) picked = o end
-        local add = line("Add attendees")
+        local function addLine()
+            for _, f in ipairs(c.frames) do
+                if type(f.right) == "table" and f.right.GetText and f.right:GetText() == "+ Add attendees"
+                    and f:IsShown() and f.scripts.OnClick then
+                    return f
+                end
+            end
+        end
+        local add = addLine()
         add.scripts.OnClick(add, "LeftButton")
         choose("Guild members")
         assert.is_true(picked.exclude({ key = "Ann-Realm" }))
         assert.is_false(picked.exclude({ key = "Cid-Realm" }))
         assert.is_nil(picked.onPick({ "Cid-Realm" }))
         assert.are.equal("present", L:Marks("e1")["Cid-Realm"].mark)
-        add = line("Add attendees")
+        add = addLine()
         add.scripts.OnClick(add, "LeftButton")
         choose("Pug by name")
         local box
