@@ -487,6 +487,43 @@ describe("Ledger", function()
             assert.is_nil(s.reviews["t1@2026-12-08@1200"]["Ann-Realm"])
         end)
 
+        it("lets staff mark a known absence with a verdict that the member's own Absent keeps", function()
+            local list = setup()
+            local ev = "t1@2026-12-08@1200"
+            list[#list + 1] = entry("Bob-Realm", 100, "answer", { ev = ev, m = "Ann-Realm", ans = "absent" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.answers[ev])
+            list[#list] = entry("Lea-Realm", 100, "answer", { ev = ev, m = "Ann-Realm", ans = "absent",
+                why = "Told the leader" })
+            list[#list + 1] = entry("Lea-Realm", 101, "review", { ev = ev, m = "Ann-Realm" })
+            s = L._replay(list, isOfficer)
+            local night = L._nights(s, "t1", tuesday, 1)[1]
+            local ans, a = L._answerFor(s, night, "Ann-Realm")
+            assert.are.equal("absent", ans)
+            assert.are.equal("Lea-Realm", a.by)
+            assert.is_false(s.reviews[ev]["Ann-Realm"].ok)
+            local marked
+            for _, line in ipairs(s.log) do
+                if line.a == "Lea-Realm" and line.text == "marked {m} absent" then marked = true end
+            end
+            assert.is_true(marked)
+            list[#list + 1] = entry("Ann-Realm", 102, "answer", { ev = ev, m = "Ann-Realm", ans = "absent",
+                why = "Work" })
+            s = L._replay(list, isOfficer)
+            assert.is_false(s.reviews[ev]["Ann-Realm"].ok)
+            assert.are.equal("Work", s.answers[ev]["Ann-Realm"].why)
+            list[#list + 1] = entry("Ann-Realm", 103, "answer", { ev = ev, m = "Ann-Realm", ans = "absent",
+                why = "Work again" })
+            s = L._replay(list, isOfficer)
+            assert.is_nil(s.reviews[ev]["Ann-Realm"])
+            list[#list + 1] = entry("Gm-Realm", 104, "answer", { ev = ev, m = "Ann-Realm", ans = "absent" })
+            list[#list + 1] = entry("Gm-Realm", 105, "review", { ev = ev, m = "Ann-Realm", ok = true })
+            list[#list + 1] = entry("Ann-Realm", 106, "answer", { ev = ev, m = "Ann-Realm", ans = "going" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("going", (L._answerFor(s, night, "Ann-Realm")))
+            assert.is_nil(s.reviews[ev]["Ann-Realm"])
+        end)
+
         it("excuses every night an approved absence covers", function()
             local list = setup()
             list[#list + 1] = entry("Ann-Realm", 100, "answer", { ev = "t1@2026-12-08@1200", m = "Ann-Realm",
@@ -817,6 +854,25 @@ describe("Ledger", function()
             assert.is_nil(L._replay(list, isOfficer).runs.e1.done)
             list[#list + 1] = entry("Lea-Realm", at + 4 * 3600 + 1, "run.done", { ev = "e1" })
             assert.are.equal(at + 4 * 3600 + 1, L._replay(list, isOfficer).runs.e1.done)
+        end)
+
+        it("counts an absence an officer marked ahead of time in attendance and DKP", function()
+            local list = night()
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "loot.rule", { rule = "dkp" })
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { dkpKill = 0, dkpExcused = 2,
+                dkpAbsent = -10 })
+            list[#list + 1] = entry("Lea-Realm", at - 3600, "answer", { ev = "e1", m = "Bob-Realm", ans = "absent" })
+            list[#list + 1] = entry("Lea-Realm", at - 3599, "review", { ev = "e1", m = "Bob-Realm", ok = true })
+            list[#list + 1] = entry("Gm-Realm", at - 3000, "answer", { ev = "e1", m = "Ann-Realm", ans = "absent" })
+            list[#list + 1] = entry("Gm-Realm", at - 2999, "review", { ev = "e1", m = "Ann-Realm" })
+            list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            local s = L._replay(list, isOfficer)
+            local marks = L._marks(s, "e1")
+            assert.are.same({ mark = "absent", excused = true }, marks["Bob-Realm"])
+            assert.are.same({ mark = "absent" }, marks["Ann-Realm"])
+            local pts = L._dkp(s)
+            assert.are.equal(2, pts["Bob-Realm"])
+            assert.are.equal(-10, pts["Ann-Realm"])
         end)
 
         it("takes soft reserves from the team's members, as many as allowed, until the night starts", function()

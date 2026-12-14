@@ -1046,6 +1046,55 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("lets an officer mark a member a known absence, excused or not, from the night's list", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local today = math.floor(L:Now() / L.DAY)
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Bob-Realm", op = "add" }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180 } } }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(night)
+        local function click(match)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                local label = f.text and f.text.GetText and f.text:GetText() or (f.GetText and f:GetText())
+                if type(label) == "string" and label:find(match, 1, true) and f.scripts and f.scripts.OnClick
+                    and f:IsShown() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+        end
+        local function pick(text)
+            for _, item in ipairs(c.lastMenu or {}) do
+                if item.text == text then
+                    item.args[1]()
+                    return true
+                end
+            end
+        end
+        assert.is_true(click(c.ns.UI.MemberName("Bob-Realm")))
+        assert.is_true(pick("Absent, not excused"))
+        assert.is_true(click("Post"))
+        local ans, a = L:AnswerFor(night, "Bob-Realm")
+        assert.are.equal("absent", ans)
+        assert.are.equal(c.ns:PlayerKey(), a.by)
+        assert.is_false(L:State().reviews[night.id]["Bob-Realm"].ok)
+        c.ns.UI:OpenEvent(night)
+        assert.is_true(click(c.ns.UI.MemberName("Bob-Realm")))
+        assert.is_true(pick("Mark excused"))
+        assert.is_true(L:State().reviews[night.id]["Bob-Realm"].ok)
+        assert.are.same({}, c.errors)
+    end)
+
     it("gives drawers a parchment background by default and follows the Drawers setting", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("calendar")

@@ -310,15 +310,25 @@ local function sourceOf(answer, key)
     end
 end
 
-local function reasonDialog(ev, ans, member)
+local function reasonDialog(ev, ans, member, excused)
     local late = ans == "late"
+    local other = member and member ~= me()
     local WIDTH = 420
-    local dlg = UI:Dialog((late and "Late, " or "Absent, ") .. eventTitle(ev), WIDTH, 230)
+    local dlg = UI:Dialog((late and "Late, " or "Absent, ") .. (other and UI.MemberName(member) or eventTitle(ev)),
+        WIDTH, 230)
     local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), WIDTH - 28)
     form:SetPoint("TOPLEFT")
+    local ok = excused and true or false
+    if other then
+        local verdict = UI:Dropdown(nil, 150, { { true, "Excused" }, { false, "Not excused" } },
+            function(v) ok = v end)
+        verdict:SetValue(ok)
+        form:AddRow("Excuse", verdict, "Counts toward attendance and DKP")
+    end
     local why = UI:EditBox(nil, nil, 250)
     why:SetMaxLetters(120)
-    form:AddRow("Reason", why, "Seen by the team's leader and officers")
+    form:AddRow("Reason", why, other and "Optional, seen by the team's leader and officers"
+        or "Seen by the team's leader and officers")
 
     local pick
     if late then
@@ -354,14 +364,23 @@ local function reasonDialog(ev, ans, member)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")
-        if reason == "" then return UI:DialogError(dlg, "Reason needed") end
-        local data = { ev = ev.id, m = member or me(), ans = ans, why = reason }
+        if reason == "" and not other then return UI:DialogError(dlg, "Reason needed") end
+        local data = { ev = ev.id, m = member or me(), ans = ans, why = reason ~= "" and reason or nil }
         if late then
             data.eta = pick
         elseif pick > ev.at then
             data.thru = math.floor(pick / Ledger.DAY) * Ledger.DAY + Ledger.DAY - 1
         end
-        if add("answer", data) then
+        local posted
+        if other then
+            forget()
+            local review = { ev = ev.id, m = member, ok = ok or nil }
+            posted = Ledger:AddMany({ { "answer", data }, { "review", review } }) == 2
+            if not posted then ns:Print("Not allowed") end
+        else
+            posted = add("answer", data)
+        end
+        if posted then
             UI:CloseDialog()
             refresh()
         else
@@ -575,7 +594,7 @@ local function queueDialog()
             fill()
         end)
         c.yes:SetPoint("RIGHT", -36, 0)
-        c.no = UI:IconButton(c, UI.ICON_NO, 20, "Decline", function()
+        c.no = UI:IconButton(c, UI.ICON_NO, 20, "Mark not excused", function()
             add("review", { ev = c.item.ev.id, m = c.item.key })
             fill()
         end)
@@ -593,8 +612,10 @@ local function queueDialog()
             c.who:SetText(UI.MemberName(item.key) .. ", " .. ANSWER_TEXT[item.answer.ans] .. ", " ..
                 shortName(item.ev) .. " " .. dayTitle(dayOf(item.ev.at)))
             c.who:SetTextColor(UI.ClassColor(item.key))
-            c.why:SetText(item.answer.why or "")
-            c.state:SetText(item.review and (item.review.ok and "Excused" or "Declined") or "")
+            local by = item.answer.by and item.answer.by ~= item.key and not item.answer.away
+                and ("Marked by " .. UI.MemberName(item.answer.by)) or nil
+            c.why:SetText(by and (item.answer.why and (by .. ", " .. item.answer.why) or by) or item.answer.why or "")
+            c.state:SetText(item.review and (item.review.ok and "Excused" or "Not excused") or "")
             c.state:SetShown(item.review ~= nil)
             c.yes:SetShown(item.review == nil)
             c.no:SetShown(item.review == nil)
@@ -635,7 +656,7 @@ local function panelLine(i)
     line.right:SetPoint("RIGHT", -6, 0)
     line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Mark excused")
     line.yes:SetPoint("RIGHT", -24, 0)
-    line.no = UI:IconButton(line, UI.ICON_NO, 16, "Decline")
+    line.no = UI:IconButton(line, UI.ICON_NO, 16, "Mark not excused")
     line.no:SetPoint("RIGHT", -2, 0)
     local hl = line:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -780,6 +801,9 @@ local function fillEvent(ev)
     local locked = Ledger:Now() >= ev.at
     if locked and not ev.cancelled then facts[#facts + 1] = "Signups locked" end
     local held = (Ledger:State().answers[ev.id] or {})[me()]
+    if held and held.by and held.by ~= me() and held.ans == "absent" then
+        facts[#facts + 1] = UI.Bad() .. "Marked absent by " .. UI.MemberName(held.by) .. "|r"
+    end
     local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
     if where == "discord" then
         facts[#facts + 1] = UI.Good() .. "On Discord|r"
@@ -1040,10 +1064,39 @@ local function fillEvent(ev)
             end
         end
     end
-    local function nightMenu(key, ans)
-        if not runs or not team or locked then return nil end
+    local function absenceItems(items, key, ans, item)
+        if ans == "absent" and item.a then
+            local review = reviews[key] or Ledger._reviewFor(Ledger:State(), ev.id, key, item.src)
+            local reviewEv = item.src or ev.id
+            if not (review and review.ok) then
+                items[#items + 1] = { "Mark excused", function()
+                    add("review", { ev = reviewEv, m = key, ok = true })
+                end }
+            end
+            if not (review and not review.ok) then
+                items[#items + 1] = { "Mark not excused", function() add("review", { ev = reviewEv, m = key }) end }
+            end
+            items[#items + 1] = { "Remove absence", function()
+                if item.a.away then
+                    add("answer", { ev = ev.id, m = key, ans = "going" })
+                else
+                    add("answer", { ev = item.src or ev.id, m = key, ans = "clear" })
+                end
+            end }
+        elseif ans ~= "absent" then
+            items[#items + 1] = { "Absent, excused", function() reasonDialog(ev, "absent", key, true) end }
+            items[#items + 1] = { "Absent, not excused", function() reasonDialog(ev, "absent", key, false) end }
+        end
+    end
+    local function nightMenu(key, ans, item)
+        if not runs or not team or over or ev.cancelled then return nil end
         return function(line)
             local items = { { UI.MemberName(key), nil, title = true } }
+            absenceItems(items, key, ans, item)
+            if locked then
+                if #items > 1 then UI:Menu(line, items) end
+                return
+            end
             if ans == "bench" and nightSet.bench[key] then
                 items[#items + 1] = { "Remove from bench", function()
                     add("night.set", { ev = ev.id, op = "unbench", m = key })
@@ -1079,7 +1132,7 @@ local function fillEvent(ev)
                 local review = reviews[item.key] or Ledger._reviewFor(Ledger:State(), ev.id, item.key, item.src)
                 local pending = (ans == "absent" or ans == "late") and item.a and not review
                 if (ans == "absent" or ans == "late") and item.a then
-                    right = review and (review.ok and "Excused" or "Declined") or "Excuse pending"
+                    right = review and (review.ok and "Excused" or "Not excused") or "Excuse pending"
                 end
                 local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
                 if item.a and item.a.why and (item.key == me() or Ledger:Allowed("reasons", nil, ev.team)) then
@@ -1096,7 +1149,9 @@ local function fillEvent(ev)
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, nodot = true, color = { UI.ClassColor(item.key) },
                     review = (runs and pending) and { ev = item.src or ev.id, key = item.key } or nil,
-                    onClick = nightMenu(item.key, ans) }
+                    tip = item.a and item.a.by and item.a.by ~= item.key and ans == "absent"
+                        and { "Marked absent by " .. UI.MemberName(item.a.by), item.a.why } or nil,
+                    onClick = nightMenu(item.key, ans, item) }
             end
         end
     end
