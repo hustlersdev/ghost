@@ -1,6 +1,6 @@
 local helpers = require("helpers")
 
-describe("Roster drawer tabs", function()
+describe("Roster drawer", function()
     local function shown(c, pattern)
         for _, f in ipairs(c.frames) do
             local text = (tostring(f:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""))
@@ -51,17 +51,16 @@ describe("Roster drawer tabs", function()
         return c, world, key
     end
 
-    it("shows a member's attendance on its own tab and changes a mark from there", function()
+    it("shows a member's attendance beside the gear and changes a mark from there", function()
         local c, world, key = setup()
         local L, UI = c.ns.Ledger, c.ns.UI
         UI:ShowMember(key)
         world:Advance(1)
         assert.is_truthy(shown(c, "^Gear$"))
-        local tab = button(c, "Attendance")
-        tab.scripts.OnClick(tab, "LeftButton")
-        world:Advance(1)
-        assert.is_nil(shown(c, "^Gear$"))
         assert.is_truthy(shown(c, "^Raid nights$"))
+        local width, columns = UI._drawerLayout()
+        assert.are.equal(600, width)
+        assert.are.equal(2, columns)
         assert.is_truthy(shown(c, "^Hyjal, Core$"))
         assert.is_nil(shown(c, "^Onyxia, Core$"))
         assert.are.equal("absent", L:Marks("e1")[key].mark)
@@ -89,7 +88,7 @@ describe("Roster drawer tabs", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("lists every item a member won on the Loot tab", function()
+    it("lists every item a member received under the gear", function()
         local c, world, key = setup()
         local L, UI = c.ns.Ledger, c.ns.UI
         for i = 1, 10 do
@@ -98,10 +97,7 @@ describe("Roster drawer tabs", function()
         end
         UI:ShowMember(key)
         world:Advance(1)
-        local tab = button(c, "Loot")
-        tab.scripts.OnClick(tab, "LeftButton")
-        world:Advance(1)
-        assert.is_truthy(shown(c, "^Loot won$"))
+        assert.is_truthy(shown(c, "^Loot received$"))
         local n = 0
         for _, f in ipairs(c.frames) do
             local text = f.frameType == "FontString" and tostring(f:GetText() or "") or ""
@@ -110,7 +106,27 @@ describe("Roster drawer tabs", function()
             end
         end
         assert.are.equal(10, n)
-        assert.is_nil(shown(c, "^Raid nights$"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("resizes the drawer by its grip, one column when narrow, and resets on double-click", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        UI._setDrawerWidth(400, true)
+        local width, columns = UI._drawerLayout()
+        assert.are.equal(400, width)
+        assert.are.equal(1, columns)
+        assert.are.equal(400, c.ns.char.sizes["roster.drawer"])
+        UI._setDrawerWidth(10, true)
+        assert.are.equal(300, (UI._drawerLayout()))
+        UI.ClearSize("roster.drawer")
+        UI._setDrawerWidth(600)
+        width, columns = UI._drawerLayout()
+        assert.are.equal(600, width)
+        assert.are.equal(2, columns)
+        assert.is_nil(c.ns.char.sizes["roster.drawer"])
         assert.are.same({}, c.errors)
     end)
 

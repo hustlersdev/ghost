@@ -7,7 +7,8 @@ local UI = ns.UI
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 22
 local BAR_ROOM = 16
-local DRAWER_WIDTH = 300
+local DRAWER_WIDTH = 600
+local DRAWER_MIN, DRAWER_ONE_COLUMN = 300, 520
 local DASH = "–"
 
 local teamCache = setmetatable({}, { __mode = "k" })
@@ -281,24 +282,24 @@ local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
-local SECTIONS = { { "general", tab = "profile" }, { "gear", "Gear", tab = "profile" },
-    { "officer", "Officer", tab = "profile" }, { "attsum", tab = "att" }, { "raids", "Raid nights", tab = "att" },
-    { "loot", "Loot won", tab = "loot" } }
-local TABS = { { "profile", "Profile" }, { "att", "Attendance" }, { "loot", "Loot" } }
+local SECTIONS = { { "general", col = 2 }, { "gear", "Gear", col = 1 }, { "loot", "Loot received", col = 1 },
+    { "attsum", "Attendance", col = 2 }, { "raids", "Raid nights", col = 2 }, { "officer", "Officer", col = 2 } }
 local PLAIN = { general = true, officer = true, attsum = true }
-local tab = "profile"
+local COLUMN_GAP = 12
+local drawerWidth = DRAWER_WIDTH
+local columns = 2
 local PICKS = 5
 
 function showCoveredHeaders(show)
     if page and page.recs then
-        page.recs:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", show and 0 or -DRAWER_WIDTH, 0)
+        page.recs:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", show and 0 or -drawerWidth, 0)
     end
     for _, h in ipairs(headers) do
         local col = h.col
         if col.hidden then
             h:Hide()
-        elseif col.width and col.right and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
-            h:SetShown(show)
+        elseif col.width and col.right then
+            h:SetShown(show or col.right + col.width + 16 >= drawerWidth + 24)
         end
     end
 end
@@ -306,7 +307,8 @@ end
 local layoutDrawer, fillDrawer
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
-local BOX_WIDTH = DRAWER_WIDTH - 24
+local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - 20 - COLUMN_GAP) / 2)
+local bodyWidth = 0
 local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
@@ -396,7 +398,22 @@ if ns.AddMessageEventFilter then
 end
 
 local function buildDrawer()
-    drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
+    drawerWidth = UI.Size("roster.drawer") or DRAWER_WIDTH
+    drawer = UI:CreateDrawer(page, drawerWidth)
+    drawer.grip = UI:Grip(drawer, "x", function() return -drawer:GetWidth() end, function(v)
+        UI._setDrawerWidth(-v, true)
+    end, function()
+        UI.ClearSize("roster.drawer")
+        UI._setDrawerWidth(DRAWER_WIDTH)
+    end)
+    drawer.grip:SetPoint("TOPLEFT", -2, 0)
+    drawer.grip:SetPoint("BOTTOMLEFT", -2, 0)
+    drawer.grip:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    drawer.grip:HookScript("OnLeave", GameTooltip_Hide)
     local c = drawer.content
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
@@ -426,23 +443,14 @@ local function buildDrawer()
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
 
-    drawer.tabs = UI:Segment(c, BOX_WIDTH, TABS, function(v)
-        tab = v
-        drawer.tabs:SetSelected(v)
-        drawer.scroll:SetVerticalScroll(0)
-        layoutDrawer()
-    end)
-    drawer.tabs:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -8)
-    drawer.tabs:SetSelected(tab)
-
     drawer.scroll = UI:Scroll(c, BOX_WIDTH)
-    drawer.scroll:SetPoint("TOPLEFT", drawer.tabs, "BOTTOMLEFT", 0, -8)
+    drawer.scroll:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
     drawer.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.UnderBar(drawer.scroll, BAR_GUTTER)
     local body = drawer.scroll.content
     body:HookScript("OnSizeChanged", function(self)
         local w = math.floor((self:GetWidth() or 0) + 0.5)
-        if w > 0 and w ~= BOX_WIDTH and drawer:IsShown() then layoutDrawer() end
+        if w > 0 and w ~= bodyWidth and drawer:IsShown() then layoutDrawer() end
     end)
     drawer.sections = {}
     for _, sec in ipairs(SECTIONS) do
@@ -455,7 +463,7 @@ local function buildDrawer()
         box:SetWidth(BOX_WIDTH)
         UI.Card(box)
         drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
-            tab = sec.tab }
+            col = sec.col }
     end
 
     local nights = drawer.sections.raids
@@ -824,34 +832,49 @@ end
 
 local function fitWidth()
     local w = math.floor((drawer.scroll.content:GetWidth() or 0) + 0.5)
-    if w <= 0 or w == BOX_WIDTH then return end
-    BOX_WIDTH = w
-    for _, s in pairs(drawer.sections) do
-        if s.bar then s.bar:SetWidth(w) end
-        s.box:SetWidth(w)
-        if s.controls then s.controls:SetWidth(w - 2 * INSET) end
+    if w <= 0 then return end
+    bodyWidth = w
+    columns = drawerWidth >= DRAWER_ONE_COLUMN and 2 or 1
+    local colW = columns == 2 and math.floor((w - COLUMN_GAP) / 2) or w
+    if colW == BOX_WIDTH then return end
+    BOX_WIDTH = colW
+    for _, sec in pairs(drawer.sections) do
+        if sec.bar then sec.bar:SetWidth(colW) end
+        sec.box:SetWidth(colW)
+        if sec.controls then sec.controls:SetWidth(colW - 2 * INSET) end
     end
-    drawer.sections.officer.noteFrame:SetWidth(w - 2 * INSET)
+    drawer.sections.officer.noteFrame:SetWidth(colW - 2 * INSET)
 end
+
+local ONE_COLUMN = { "general", "gear", "loot", "attsum", "raids", "officer" }
 
 layoutDrawer = function()
     fitWidth()
-    local y = 0
-    for _, sec in ipairs(SECTIONS) do
-        local s = drawer.sections[sec[1]]
-        local shown = s.shown ~= false and s.tab == tab
+    local ys = { 0, 0 }
+    local order = {}
+    if columns == 2 then
+        for _, sec in ipairs(SECTIONS) do order[#order + 1] = sec[1] end
+    else
+        order = ONE_COLUMN
+    end
+    for _, key in ipairs(order) do
+        local s = drawer.sections[key]
+        local col = columns == 2 and s.col or 1
+        local x = col == 2 and (BOX_WIDTH + COLUMN_GAP) or 0
+        local y = ys[col]
+        local shown = s.shown ~= false
         if s.bar then s.bar:SetShown(shown) end
         local open = shown and not (s.bar and s.bar:IsFolded())
         s.box:SetShown(open)
         if shown then
             if s.bar then
                 s.bar:ClearAllPoints()
-                s.bar:SetPoint("TOPLEFT", 0, -y)
+                s.bar:SetPoint("TOPLEFT", x, -y)
                 y = y + 22
             end
             if open then
                 s.box:ClearAllPoints()
-                s.box:SetPoint("TOPLEFT", 0, -y)
+                s.box:SetPoint("TOPLEFT", x, -y)
                 local h = placeRows(s)
                 if s.controls then
                     s.controls:ClearAllPoints()
@@ -863,9 +886,25 @@ layoutDrawer = function()
             end
             y = y + 8
         end
+        ys[col] = y
     end
-    drawer.scroll:Fit(y)
+    drawer.scroll:Fit(math.max(ys[1], ys[2]))
 end
+
+function UI._setDrawerWidth(w, save)
+    if not drawer then return end
+    local room = page:GetWidth() or 0
+    local most = room > 0 and math.max(DRAWER_MIN, math.floor(room - 200)) or 2000
+    w = math.max(DRAWER_MIN, math.min(most, math.floor(w)))
+    if save then UI.Size("roster.drawer", w) end
+    drawerWidth = w
+    drawer:SetWidth(w)
+    if drawer:IsOpen() then
+        showCoveredHeaders(false)
+        layoutDrawer()
+    end
+end
+UI._drawerLayout = function() return drawerWidth, columns, BOX_WIDTH end
 
 local function dateText(at)
     local L = ns.Ledger
@@ -880,7 +919,6 @@ local function generalRows(m)
     local rows = {}
     local teams = teamText(m.key)
     if teams ~= "" then rows[#rows + 1] = { "Teams", teams } end
-    if m.ilvl then rows[#rows + 1] = { "Item level", string.format("%.1f", m.ilvl) } end
     local main = L:MainOf(m.key)
     if main then
         rows[#rows + 1] = { "Alt of", UI.MemberName(main) }
@@ -900,6 +938,16 @@ local function generalRows(m)
     return rows
 end
 
+local function pieceLevel(link)
+    local getLevel = C_Item and C_Item.GetDetailedItemLevelInfo or GetDetailedItemLevelInfo
+    if getLevel then
+        local ok, level = pcall(getLevel, link)
+        if ok and type(level) == "number" and level > 0 then return level end
+    end
+    local level = select(4, GetItemInfo(link))
+    return type(level) == "number" and level > 0 and level or nil
+end
+
 local function gearRows(m)
     local gear = m.gear
     if not gear or not next(gear) then return { dim("No report yet, needs GHOST on that character") } end
@@ -910,7 +958,10 @@ local function gearRows(m)
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
             local mark = ENCHANTABLE[slot] and ("|T" .. (enchant > 0 and UI.ICON_YES or UI.ICON_NO) .. ":14:14|t")
                 or nil
-            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = mark, link = link }
+            local level = pieceLevel(link)
+            local note = (mark and level) and (mark .. " " .. UI.Hex("dim") .. level .. "|r")
+                or mark or (level and (UI.Hex("dim") .. level .. "|r"))
+            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = note, link = link }
         end
     end
     return rows
@@ -1085,10 +1136,10 @@ fillDrawer = function(m)
     local S = drawer.sections
     S.general.data = generalRows(m)
     S.gear.data = gearRows(m)
+    S.gear.bar.right:SetText(m.ilvl and ("Item level " .. string.format("%.1f", m.ilvl)) or "")
     S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
-    drawer.tabs:SetSelected(tab)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
@@ -1687,7 +1738,6 @@ function UI:ShowMember(key, focus)
     if listView ~= "members" then showView("members") end
     selected = key
     local bar = drawer.sections.officer.bar
-    if focus == "rank" then tab = "profile" end
     if focus == "rank" and bar:IsFolded() then bar:GetScript("OnClick")(bar) end
     fillDrawer(m)
     drawer:Open()
