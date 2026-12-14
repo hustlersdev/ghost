@@ -324,7 +324,7 @@ function Loot:Recent(since)
         local UI = ns.UI
         local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
         local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-        local itemText = name or ("Item " .. item.item)
+        local itemText = "[" .. (name or ("Item " .. item.item)) .. "]"
         if q and q.hex then itemText = q.hex .. itemText .. "|r" end
         local dim = UI and UI.Hex and UI.Hex("dim") or ""
         local close = dim ~= "" and "|r" or ""

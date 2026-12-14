@@ -216,6 +216,7 @@ function UI.BuildReserves(parent)
         r.remove:SetPoint("RIGHT", -4, 0)
         r:SetScript("OnEnter", showTip)
         r:SetScript("OnLeave", GameTooltip_Hide)
+        r:SetScript("OnClick", function(self) UI.LinkToChat(self.itemId) end)
         UI:ApplyFonts(r)
         view.rows[i] = r
         return r

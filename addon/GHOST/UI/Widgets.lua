@@ -679,7 +679,33 @@ end
 
 function UI.ItemLink(id, text)
     if not id then return text or "" end
+    text = text or ("Item " .. id)
+    if not text:find("[", 1, true) then text = "[" .. text .. "]" end
     return "|Hitem:" .. id .. "|h" .. text .. "|h"
+end
+
+local function spellLink(id)
+    if C_Spell and C_Spell.GetSpellLink then return C_Spell.GetSpellLink(id) end
+    if GetSpellLink then return GetSpellLink(id) end
+end
+
+function UI.LinkToChat(id)
+    if not id or id == 0 or not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    if id < 0 then
+        local link = spellLink(-id)
+        if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        return true
+    end
+    local _, link = ns.GetItemInfo(id)
+    if link then
+        if HandleModifiedItemClick then HandleModifiedItemClick(link) end
+    elseif C_Timer then
+        C_Timer.After(0.2, function()
+            local _, later = ns.GetItemInfo(id)
+            if later and HandleModifiedItemClick then HandleModifiedItemClick(later) end
+        end)
+    end
+    return true
 end
 
 function UI.PlayerTipLines(key)
@@ -749,13 +775,10 @@ local function linkLeave(self)
     GameTooltip_Hide()
 end
 
-local function nameLinkClick(self, link, text, button)
+local function nameLinkClick(self, link, _, button)
     if type(link) ~= "string" then return end
     if link:match("^item:%d+") then
-        if IsShiftKeyDown() and HandleModifiedItemClick then
-            local _, full = GetItemInfo(link)
-            return HandleModifiedItemClick(full or text)
-        end
+        if UI.LinkToChat(tonumber(link:match("^item:(%d+)"))) then return end
         local click = self:GetScript("OnClick")
         if click then return click(self, button) end
         return

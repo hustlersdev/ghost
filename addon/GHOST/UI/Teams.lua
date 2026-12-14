@@ -954,6 +954,7 @@ local function lootRow(i)
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     row:SetScript("OnClick", function(self)
+        if UI.LinkToChat(self.itemId) then return end
         if self.lootId and UI.OpenLoot then UI:OpenLoot(self.lootId) end
     end)
     lootRows[i] = row

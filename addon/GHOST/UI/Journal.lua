@@ -57,9 +57,7 @@ local function showTip(self)
 end
 
 local function itemClick(self)
-    if not self.itemId then return end
-    local _, link = ns.GetItemInfo(self.itemId)
-    if link and HandleModifiedItemClick then HandleModifiedItemClick(link) end
+    UI.LinkToChat(self.itemId)
 end
 
 local function actionRoom(raid)

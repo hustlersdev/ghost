@@ -226,6 +226,18 @@ describe("Recent loot", function()
         assert.are.equal(1, #out)
         assert.is_truthy(out[1].what:find(" awarded to ", 1, true))
         assert.is_truthy(out[1].what:find("roll 88", 1, true))
+        assert.is_truthy(out[1].what:find("[", 1, true))
+    end)
+
+    it("links an item to chat on shift-click and ignores plain clicks", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local sent = {}
+        gm.env.HandleModifiedItemClick = function(link) sent[#sent + 1] = link end
+        gm.env.IsShiftKeyDown = function() return false end
+        assert.is_false(gm.ns.UI.LinkToChat(17076))
+        gm.env.IsShiftKeyDown = function() return true end
+        assert.is_true(gm.ns.UI.LinkToChat(17076))
+        assert.is_true(#sent <= 1)
     end)
 
     it("folds a night's pug awards into one line with a short tooltip", function()

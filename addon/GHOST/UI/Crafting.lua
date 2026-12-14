@@ -537,7 +537,7 @@ local function row(i, lib)
     r.request:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnClick", function(self)
         local entry = self.entry
-        if not entry then return end
+        if not entry or UI.LinkToChat(entry.id) then return end
         if entry.spell then
             if libSelected == entry.spell and drawer:IsOpen() then return drawer:Close() end
             libSelected = entry.spell
@@ -584,6 +584,7 @@ local function card(i)
         GameTooltip:Show()
     end)
     head:SetScript("OnLeave", GameTooltip_Hide)
+    head:SetScript("OnClick", function() UI.LinkToChat(c.craft and c.craft.item) end)
     c.lines = {}
     local above = head
     for _, label in ipairs(CARD_LINES) do

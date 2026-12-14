@@ -251,6 +251,7 @@ local function row(i)
     r.noteButton:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnEnter", showTip)
     r:SetScript("OnLeave", GameTooltip_Hide)
+    r:SetScript("OnClick", function(self) UI.LinkToChat(self.itemId) end)
     UI.NameClick(r, function(self) return self.who end)
     rows[i] = r
     return r

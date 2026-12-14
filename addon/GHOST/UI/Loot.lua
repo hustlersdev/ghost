@@ -372,10 +372,7 @@ local function buildDrawer()
     iconButton:SetScript("OnLeave", GameTooltip_Hide)
     iconButton:SetScript("OnClick", function()
         local item = selected and Ledger():State().loot[selected]
-        if item and IsShiftKeyDown() and HandleModifiedItemClick then
-            local _, link = GetItemInfo(item.item)
-            if link then HandleModifiedItemClick(link) end
-        end
+        if item then UI.LinkToChat(item.item) end
     end)
     drawer.icon = iconButton:CreateTexture(nil, "ARTWORK")
     drawer.icon:SetAllPoints()
