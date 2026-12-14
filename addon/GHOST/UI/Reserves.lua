@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
-local WISH_MAX = 15
+local WISH_MAX = ns.Ledger and ns.Ledger.WISH_MAX or 15
 
 local function Ledger() return ns.Ledger end
 local function me() return ns:PlayerKey() end
@@ -20,6 +20,42 @@ function UI.Wished(raid, id)
     return nil
 end
 
+local function sameList(a, b)
+    a, b = a or {}, b or {}
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+function UI.ShareWishes()
+    local L = Ledger()
+    local key = me()
+    if not L or not key then return 0 end
+    local shared = L:Wishes(key)
+    local list = {}
+    for raid, ids in pairs(char().wish) do
+        if not sameList(ids, shared[raid]) then
+            list[#list + 1] = { "wish", { raid = raid, items = table.concat(ids, ",") } }
+        end
+    end
+    for raid in pairs(shared) do
+        if not char().wish[raid] then list[#list + 1] = { "wish", { raid = raid, items = "" } } end
+    end
+    if #list == 0 then return 0 end
+    return L:AddMany(list)
+end
+
+local shareToken = 0
+local function shareSoon()
+    shareToken = shareToken + 1
+    local token = shareToken
+    C_Timer.After(5, function()
+        if token == shareToken then UI.ShareWishes() end
+    end)
+end
+
 function UI.ToggleWish(raid, id)
     local w = char().wish
     w[raid] = w[raid] or {}
@@ -29,7 +65,24 @@ function UI.ToggleWish(raid, id)
     elseif #w[raid] < WISH_MAX then
         w[raid][#w[raid] + 1] = id
     end
+    if #w[raid] == 0 then w[raid] = nil end
+    shareSoon()
 end
+
+ns:On("PLAYER_LOGIN", function()
+    C_Timer.After(90, function()
+        local L = Ledger()
+        local key = me()
+        if L and key and not next(char().wish) then
+            for raid, ids in pairs(L:Wishes(key)) do
+                local copy = {}
+                for i, id in ipairs(ids) do copy[i] = id end
+                char().wish[raid] = copy
+            end
+        end
+        UI.ShareWishes()
+    end)
+end)
 
 function UI.ReserveNights(raid)
     local L = Ledger()

@@ -113,6 +113,7 @@ local function selectTab(tab, selected)
     elseif not selected and PanelTemplates_DeselectTab then
         PanelTemplates_DeselectTab(tab)
     end
+    UI.Adopt(tab)
     if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
 end
 

@@ -77,7 +77,7 @@ describe("Roster drawer", function()
         assert.are.equal("late", L:Marks("e1")[key].mark)
         assert.is_truthy(shown(c, "Late"))
 
-        local add = button(c, "Add to a night")
+        local add = button(c, "Add to event")
         assert.is_truthy(add)
         add.scripts.OnClick(add, "LeftButton")
         local label
@@ -160,8 +160,8 @@ describe("Roster drawer", function()
         setNotes("", "")
         UI:ShowMember(key)
         world:Advance(1)
-        assert.is_truthy(shown(c, "^No public note"))
-        assert.is_truthy(shown(c, "^None"))
+        assert.is_truthy(shown(c, "^No guild note"))
+        assert.is_truthy(shown(c, "^No officer note"))
         assert.are.same({}, c.errors)
     end)
 
@@ -243,7 +243,7 @@ describe("Roster drawer", function()
                 if r.hit:IsShown() and (r.value:GetText() or ""):find(pattern) then return r.hit end
             end
         end
-        local hit = noteHit("notes", "No public note")
+        local hit = noteHit("notes", "No guild note")
         assert.is_truthy(hit and hit.onClick)
         hit.scripts.OnClick(hit, "LeftButton")
         local box
@@ -263,6 +263,66 @@ describe("Roster drawer", function()
         world:Advance(1)
         assert.is_truthy(shown(c, "^Tank alt$"))
         assert.is_truthy(shown(c, "^Promote soon$"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("switches notes to GHOST notes, edits them with the Edit button and keeps officer notes among officers",
+        function()
+        local c, world, key = setup()
+        local UI, L = c.ns.UI, c.ns.Ledger
+        UI:ShowMember(key)
+        world:Advance(1)
+        local notes = UI._drawerSection("notes")
+        for _, b in ipairs(notes.tabs.buttons) do
+            if b.value == "ghost" then b.scripts.OnClick(b, "LeftButton") end
+        end
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^No GHOST note"))
+        assert.is_true(notes.edit:IsShown())
+        notes.edit.scripts.OnClick(notes.edit, "LeftButton")
+        local box
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() then box = f end
+        end
+        box:SetText("Raid leader on Fridays")
+        button(c, "Save").scripts.OnClick(button(c, "Save"), "LeftButton")
+        world:Advance(1)
+        assert.are.equal("Raid leader on Fridays", L:MemberNote(key).text)
+        assert.is_truthy(shown(c, "^Raid leader on Fridays$"))
+
+        assert.is_true(L:Add("onote", { m = key, text = "Watch loot rolls" }))
+        local onote = UI._drawerSection("onote")
+        for _, b in ipairs(onote.tabs.buttons) do
+            if b.value == "ghost" then b.scripts.OnClick(b, "LeftButton") end
+        end
+        world:Advance(30)
+        assert.is_truthy(shown(c, "^Watch loot rolls$"))
+        assert.is_true(L._isPrivate({ k = "onote", d = { m = key, text = "x" } }))
+        assert.is_false(L._isPrivate({ k = "mnote", d = { m = key, text = "x" } }))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("shows a member's shared wishlist under the Wishlist tab beside Gear", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        local ann
+        for _, cl in ipairs(world.clients) do
+            if cl.ns:PlayerKey() == key then ann = cl end
+        end
+        assert.is_true(ann.ns.Ledger:Add("wish", { raid = "Hyjal Summit", items = "19019,18832" }))
+        world:Advance(30)
+        assert.are.same({ 19019, 18832 }, c.ns.Ledger:Wishes(key)["Hyjal Summit"])
+        UI:ShowMember(key)
+        world:Advance(1)
+        local gear = UI._drawerSection("gear")
+        assert.is_false(gear.bar:IsFolded())
+        for _, b in ipairs(gear.tabs.buttons) do
+            if b.value == "wish" then b.scripts.OnClick(b, "LeftButton") end
+        end
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Hyjal Summit"))
+        assert.are.equal("item:19019", gear.rows[1].hit.link)
+        assert.are.equal("item:18832", gear.rows[2].hit.link)
         assert.are.same({}, c.errors)
     end)
 end)

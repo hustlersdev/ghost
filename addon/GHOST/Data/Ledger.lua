@@ -317,6 +317,9 @@ local FIELDS = {
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
+    ["mnote"] = { m = { "key", req = true }, text = { str, 200 } },
+    ["onote"] = { m = { "key", req = true }, text = { str, 200 } },
+    ["wish"] = { raid = { str, 24, req = true }, items = { str, 120 } },
     ["recruit.set"] = { on = { "bool" }, open = { "bool" }, needs = { str, 400 }, nights = { str, 120 },
         pub = { "bool" } },
     ["rec"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 48 }, class = { str, 12 },
@@ -449,7 +452,7 @@ function Ledger._clean(entry)
     return { a = a, s = s, t = t, k = k, d = clean, r = entry.r and true or nil }
 end
 
-Ledger.PRIVATE = { pug = { "note" }, trial = { "why" } }
+Ledger.PRIVATE = { pug = { "note" }, trial = { "why" }, onote = { "text" } }
 
 function Ledger._redact(e)
     local fields = Ledger.PRIVATE[e.k]
@@ -490,7 +493,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {} }
+        posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -1432,6 +1435,34 @@ APPLY["inviter"] = function(state, e, isOfficer)
     return true
 end
 
+APPLY["mnote"] = function(state, e, isOfficer)
+    local d = e.d
+    if d.m ~= e.a and not isOfficer(e.a) then return false end
+    state.mnotes[d.m] = d.text and { text = d.text, by = e.a, at = e.t } or nil
+    if d.m ~= e.a then logLine(state, e, nil, d.text and "wrote a note on {m}" or "cleared the note on {m}") end
+    return true
+end
+
+APPLY["onote"] = function(state, e, isOfficer)
+    local d = e.d
+    if not isOfficer(e.a) then return false end
+    state.onotes[d.m] = (d.text or e.r) and { text = d.text, by = e.a, at = e.t } or nil
+    logLine(state, e, nil, (d.text or e.r) and "wrote an officer note on {m}" or "cleared the officer note on {m}")
+    return true
+end
+
+Ledger.WISH_MAX = 15
+APPLY["wish"] = function(state, e)
+    local d = e.d
+    local ids = {}
+    for id in (d.items or ""):gmatch("%d+") do
+        if #ids < Ledger.WISH_MAX then ids[#ids + 1] = tonumber(id) end
+    end
+    state.wishes[e.a] = state.wishes[e.a] or {}
+    state.wishes[e.a][d.raid] = #ids > 0 and ids or nil
+    return true
+end
+
 APPLY["note.del"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or state.notesDeleted[e.d.id] then return false end
     state.notesDeleted[e.d.id] = true
@@ -1642,7 +1673,7 @@ end
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
     reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
     ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
-    ["spec.set"] = true }
+    ["spec.set"] = true, wish = true, mnote = true }
 
 function Ledger._relayable(e)
     if e.k == "inviter" then return e.d.by == e.a end
@@ -2854,6 +2885,9 @@ function Ledger:RolesOf(key)
 end
 
 function Ledger:DKP() return Ledger._dkp(self:State()) end
+function Ledger:MemberNote(key) return self:State().mnotes[key] end
+function Ledger:OfficerNote(key) return self:State().onotes[key] end
+function Ledger:Wishes(key) return self:State().wishes[key] or {} end
 function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
 function Ledger:Publisher() return self:State().publisher end
 function Ledger:Reservers(evId, itemId)

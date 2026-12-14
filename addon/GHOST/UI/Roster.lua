@@ -300,13 +300,16 @@ local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
-local SECTIONS = { { "gear", "Gear", col = 1 }, { "general", view = "general" },
-    { "notes", "Notes", view = "general" }, { "officer", "Officer", view = "general" }, { "attsum", view = "att" },
-    { "raids", "Raid nights", view = "att" },
+local SECTIONS = { { "gear", "", col = 1, fixed = true }, { "general", view = "general" },
+    { "notes", "Notes", view = "general" }, { "onote", "Officer note", view = "general" },
+    { "officer", "Officer", view = "general" }, { "attsum", view = "att" }, { "raids", "Raid nights", view = "att" },
     { "loot", view = "loot" } }
+local GEAR_TABS = { { "gear", "Gear" }, { "wish", "Wishlist" } }
+local NOTE_TABS = { { "ghost", "GHOST" }, { "blizz", "Blizzard" } }
+local gearTab = "gear"
 local VIEWS = { { "general", "General" }, { "att", "Attendance" }, { "loot", "Loot" } }
 local drawerView = "general"
-local PLAIN = { general = true, officer = true, attsum = true, notes = true }
+local PLAIN = { general = true, officer = true, attsum = true, notes = true, onote = true }
 local COLUMN_GAP = 4
 local drawerWidth = DRAWER_WIDTH
 local columns = 2
@@ -326,7 +329,7 @@ function showCoveredHeaders(show)
     end
 end
 
-local layoutDrawer, fillDrawer, editableNote
+local layoutDrawer, fillDrawer, noteEdit
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
 local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
@@ -464,27 +467,28 @@ local function buildDrawer()
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
 
-    drawer.left = UI:Scroll(c, BOX_WIDTH)
-    drawer.left:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
-    drawer.left:SetPoint("BOTTOMLEFT", 0, 0)
-    drawer.left:SetWidth(BOX_WIDTH + BAR_GUTTER)
-    UI.UnderBar(drawer.left, BAR_GUTTER, true)
+    drawer.leftCard = CreateFrame("Frame", nil, c)
+    UI.Card(drawer.leftCard)
+    drawer.left = UI:Scroll(drawer.leftCard, BOX_WIDTH)
+    drawer.left:SetPoint("TOPLEFT", 0, -2)
+    drawer.left:SetPoint("BOTTOMRIGHT", 0, 2)
+    UI.UnderBar(drawer.left, BAR_GUTTER)
     drawer.right = UI:Scroll(c, BOX_WIDTH)
     drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
-    UI.UnderBar(drawer.right, BAR_GUTTER, true)
+    UI.UnderBar(drawer.right, BAR_GUTTER)
     drawer.scroll = drawer.right
     local body = drawer.right.content
     drawer.sections = {}
     for _, sec in ipairs(SECTIONS) do
         local bar
         if sec[2] then
-            bar = UI:SectionBar(sec.col == 1 and drawer.left.content or body, sec[2], "roster.drawer." .. sec[1],
-                function() layoutDrawer() end)
+            local fold = not sec.fixed and ("roster.drawer." .. sec[1]) or nil
+            bar = UI:SectionBar(sec.col == 1 and c or body, sec[2], fold, function() layoutDrawer() end)
             bar:SetWidth(BOX_WIDTH)
         end
         local box = CreateFrame("Frame", nil, sec.col == 1 and drawer.left.content or body)
         box:SetWidth(BOX_WIDTH)
-        UI.Card(box)
+        if not sec.fixed then UI.Card(box) end
         drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
             col = sec.col or 2, view = sec.view }
     end
@@ -496,10 +500,38 @@ local function buildDrawer()
     end)
     drawer.views:SetSelected(drawerView)
 
+    local gear = drawer.sections.gear
+    gear.bar:SetHeight(26)
+    gear.tabs = UI:Segment(gear.bar, 160, GEAR_TABS, function(v)
+        gearTab = v
+        gear.tabs:SetSelected(v)
+        drawer.left:SetVerticalScroll(0)
+        if drawer.member then fillDrawer(drawer.member) end
+    end)
+    gear.tabs:SetPoint("LEFT", 2, 0)
+    gear.tabs:SetSelected(gearTab)
+
+    for _, id in ipairs({ "notes", "onote" }) do
+        local s = drawer.sections[id]
+        s.tabs = UI:Segment(s.bar, 110, NOTE_TABS, function(v)
+            ns.char = ns.char or {}
+            ns.char.noteTabs = ns.char.noteTabs or {}
+            ns.char.noteTabs[id] = v
+            if drawer.member then fillDrawer(drawer.member) end
+        end)
+        s.tabs:SetHeight(20)
+        s.tabs:SetPoint("RIGHT", -2, 0)
+        s.edit = UI:FlatButton(s.bar, "Edit", 38, function()
+            if s.onEdit then s.onEdit() end
+        end)
+        s.edit:SetHeight(18)
+        s.edit:SetPoint("RIGHT", s.tabs, "LEFT", -6, 0)
+    end
+
     local nights = drawer.sections.raids
     nights.controls = CreateFrame("Frame", nil, nights.box)
     nights.controls:SetWidth(BOX_WIDTH - 2 * INSET)
-    nights.add = UI:Button(nights.controls, "Add to a night", 130, function(self)
+    nights.add = UI:Button(nights.controls, "Add to event", 130, function(self)
         local m = drawer.member
         if not m then return end
         local items = { { "Add " .. (m.name or m.key) .. " to", nil, title = true } }
@@ -785,14 +817,18 @@ local function rowClick(self, button)
     if self.onClick then self.onClick(self, button) end
 end
 
+local MARK_COLUMN = 50
+
 local function placeRows(s)
     local box, y = s.box, s.striped and 4 or 8
+    local width = s.width or BOX_WIDTH
     for i, row in ipairs(s.data) do
         local r = s.rows[i]
         if not r then
             r = { label = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
                 value = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
                 note = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
+                mark = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlightSmall")),
                 hit = CreateFrame("Button", nil, box) }
             r.stripe = r.hit:CreateTexture(nil, "BACKGROUND")
             r.stripe:SetAllPoints()
@@ -819,21 +855,31 @@ local function placeRows(s)
         local noteWidth = 0
         r.note:SetText(row.note or "")
         r.note:SetShown(row.note ~= nil)
-        if row.note then
+        r.mark:SetText(row.mark or "")
+        r.mark:SetShown(s.markColumn and row.mark ~= nil or false)
+        if s.markColumn then
             r.note:ClearAllPoints()
             r.note:SetPoint("TOPRIGHT", -INSET, -y)
+            r.note:SetWidth(26)
+            r.mark:ClearAllPoints()
+            r.mark:SetPoint("TOPRIGHT", -(INSET + 30), -y + 1)
+            noteWidth = MARK_COLUMN
+        elseif row.note then
+            r.note:ClearAllPoints()
+            r.note:SetPoint("TOPRIGHT", -INSET, -y)
+            r.note:SetWidth(0)
             noteWidth = (r.note:GetStringWidth() or 0) + 6
         end
-        r.value:SetWordWrap(row.note == nil)
+        r.value:SetWordWrap(row.note == nil and not s.markColumn)
         if row[1] then
             r.label:SetText(UI.Hex("dim") .. row[1] .. "|r")
             r.label:ClearAllPoints()
             r.label:SetPoint("TOPLEFT", INSET, -y)
             r.value:SetPoint("TOPLEFT", INSET + LABEL_WIDTH + 6, -y)
-            r.value:SetWidth(BOX_WIDTH - 2 * INSET - LABEL_WIDTH - 6 - noteWidth)
+            r.value:SetWidth(width - 2 * INSET - LABEL_WIDTH - 6 - noteWidth)
         else
             r.value:SetPoint("TOPLEFT", INSET, -y)
-            r.value:SetWidth(BOX_WIDTH - 2 * INSET - noteWidth)
+            r.value:SetWidth(width - 2 * INSET - noteWidth)
         end
         r.value:SetText(row[2])
         local h = math.max(row[1] and (r.label:GetStringHeight() or 0) or 0, r.value:GetStringHeight() or 0)
@@ -855,6 +901,7 @@ local function placeRows(s)
         s.rows[i].label:Hide()
         s.rows[i].value:Hide()
         s.rows[i].note:Hide()
+        s.rows[i].mark:Hide()
         s.rows[i].hit:Hide()
     end
     return y + (s.striped and 0 or 3)
@@ -868,49 +915,67 @@ local function fitWidth()
     local gear = drawer.sections.gear
     if gear.box:GetParent() ~= gearHome then
         gear.box:SetParent(gearHome)
-        gear.bar:SetParent(gearHome)
+        gear.bar:SetParent(columns == 2 and drawer.content or drawer.right.content)
     end
-    drawer.left:SetShown(columns == 2)
-    drawer.left:SetWidth(outer)
+    drawer.leftCard:SetShown(columns == 2)
+    drawer.leftCard:ClearAllPoints()
+    if columns == 2 then
+        gear.bar:ClearAllPoints()
+        gear.bar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
+        gear.bar:SetWidth(outer)
+        drawer.leftCard:SetPoint("TOPLEFT", gear.bar, "BOTTOMLEFT", 0, 0)
+        drawer.leftCard:SetPoint("BOTTOMLEFT", 0, 0)
+        drawer.leftCard:SetWidth(outer)
+    end
     drawer.views:ClearAllPoints()
     drawer.views:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", columns == 2 and (outer + COLUMN_GAP) or 0, -10)
     drawer.right:ClearAllPoints()
     drawer.right:SetPoint("TOPLEFT", drawer.views, "BOTTOMLEFT", 0, -8)
     drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
-    local colW = outer - BAR_GUTTER
-    if colW == BOX_WIDTH and drawer.views.fitted then return end
-    drawer.views.fitted = true
-    BOX_WIDTH = colW
-    drawer.left.content:SetWidth(colW)
-    drawer.right.content:SetWidth(colW)
-    for _, sec in pairs(drawer.sections) do
-        if sec.bar then sec.bar:SetWidth(colW) end
-        sec.box:SetWidth(colW)
-        if sec.controls then sec.controls:SetWidth(colW - 2 * INSET) end
-    end
-    drawer.sections.officer.noteFrame:SetWidth(colW - 2 * INSET)
-    drawer.views:SetWidth(colW)
-    local each = (colW - 4 - (#drawer.views.buttons - 1) * 2) / #drawer.views.buttons
+    drawer.outer = outer
+    drawer.views:SetWidth(outer)
+    local each = (outer - 4 - (#drawer.views.buttons - 1) * 2) / #drawer.views.buttons
     for _, b in ipairs(drawer.views.buttons) do b:SetWidth(each) end
     drawer.views:Place()
 end
 
-layoutDrawer = function()
-    fitWidth()
+local function columnOf(s)
+    return columns == 2 and s.col or 2
+end
+
+local function setWidths(col, w)
+    for _, s in pairs(drawer.sections) do
+        if columnOf(s) == col then
+            s.width = w
+            if s.bar and not (s == drawer.sections.gear and columns == 2) then s.bar:SetWidth(w) end
+            s.box:SetWidth(w)
+            if s.controls then s.controls:SetWidth(w - 2 * INSET) end
+        end
+    end
+    if col == 2 then
+        BOX_WIDTH = w
+        drawer.sections.officer.noteFrame:SetWidth(w - 2 * INSET)
+    end
+end
+
+local function stack(widths)
+    setWidths(1, widths[1])
+    setWidths(2, widths[2])
     local ys = { 0, 0 }
     for _, sec in ipairs(SECTIONS) do
         local s = drawer.sections[sec[1]]
-        local col = columns == 2 and s.col or 2
+        local col = columnOf(s)
         local y = ys[col]
         local shown = s.shown ~= false and (not s.view or s.view == drawerView)
+        local floating = s == drawer.sections.gear and columns == 2
         if s.bar then s.bar:SetShown(shown) end
         local open = shown and not (s.bar and s.bar:IsFolded())
         s.box:SetShown(open)
         if shown then
-            if s.bar then
+            if s.bar and not floating then
                 s.bar:ClearAllPoints()
                 s.bar:SetPoint("TOPLEFT", 0, -y)
-                y = y + 22
+                y = y + s.bar:GetHeight()
             end
             if open then
                 s.box:ClearAllPoints()
@@ -924,10 +989,29 @@ layoutDrawer = function()
                 s.box:SetHeight(h)
                 y = y + h
             end
-            y = y + 8
+            y = y + (floating and 0 or 8)
         end
         ys[col] = y
     end
+    return ys
+end
+
+local function overflows(scroll, h)
+    local room = scroll:GetHeight() or 0
+    return room > 0 and h > room + 0.5
+end
+
+layoutDrawer = function()
+    fitWidth()
+    local outer = drawer.outer
+    local ys = stack({ outer, outer })
+    local leftOver = columns == 2 and overflows(drawer.left, ys[1])
+    local rightOver = overflows(drawer.right, ys[2])
+    if leftOver or rightOver then
+        ys = stack({ outer - (leftOver and BAR_GUTTER or 0), outer - (rightOver and BAR_GUTTER or 0) })
+    end
+    drawer.left.content:SetWidth(drawer.sections.gear.width or outer)
+    drawer.right.content:SetWidth(BOX_WIDTH)
     drawer.left:Fit(ys[1])
     drawer.right:Fit(ys[2])
 end
@@ -1020,10 +1104,40 @@ local function gearRows(m)
             local mark = ENCHANTABLE[slot] and ("|T" .. (enchant > 0 and UI.ICON_YES or UI.ICON_NO) .. ":14:14|t")
                 or nil
             local level = pieceLevel(link)
-            local note = (mark and level) and (mark .. " " .. UI.Hex("dim") .. level .. "|r")
-                or mark or (level and (UI.Hex("dim") .. level .. "|r"))
-            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = note, link = link }
+            rows[#rows + 1] = { SLOT_NAMES[slot], link, mark = mark, link = link,
+                note = UI.Hex("dim") .. (level and tostring(level) or "") .. "|r" }
         end
+    end
+    return rows
+end
+
+local function wishRows(m)
+    local own = m.key == ns:PlayerKey()
+    local lists = own and ns.char and ns.char.wish or ns.Ledger:Wishes(m.key)
+    local order, seen = {}, {}
+    for _, raid in ipairs(ns.RAIDS or {}) do
+        if lists[raid.name] then
+            order[#order + 1] = raid.name
+            seen[raid.name] = true
+        end
+    end
+    local rest = {}
+    for name in pairs(lists) do
+        if not seen[name] then rest[#rest + 1] = name end
+    end
+    table.sort(rest)
+    for _, name in ipairs(rest) do order[#order + 1] = name end
+    local rows = {}
+    for _, raid in ipairs(order) do
+        for i, id in ipairs(lists[raid]) do
+            local name, link = GetItemInfo(id)
+            rows[#rows + 1] = { i == 1 and raid or "", link or name or ("Item " .. id), link = "item:" .. id }
+        end
+    end
+    if #rows == 0 then
+        local row = dim("Nothing on the wishlist yet")
+        row.tip = own and "Star drops on the Journal to add them" or nil
+        rows[1] = row
     end
     return rows
 end
@@ -1183,22 +1297,40 @@ local function lootRows(m)
     return rows
 end
 
-local function noteDialog(m, officer)
-    local title = (officer and "Officer note, " or "Public note, ") .. UI.MemberName(m.key)
-    local dlg = UI:Dialog(title, 360, 136)
-    local box = UI:EditBox(dlg.body, nil, 320)
-    box:SetMaxLetters(ns.Roster.NOTE_MAX)
+local GHOST_NOTE_MAX = 200
+
+local function ghostNote(m, officer)
+    local n = officer and ns.Ledger:OfficerNote(m.key) or ns.Ledger:MemberNote(m.key)
+    return n and n.text and n or nil
+end
+
+local function noteDialog(m, officer, ghost)
+    local title = (ghost and "GHOST " or "") .. (officer and "officer note, " or "note, ") .. UI.MemberName(m.key)
+    title = title:sub(1, 1):upper() .. title:sub(2)
+    local most = ghost and GHOST_NOTE_MAX or ns.Roster.NOTE_MAX
+    local dlg = UI:Dialog(title, 420, 136)
+    local box = UI:EditBox(dlg.body, nil, 380)
+    box:SetMaxLetters(most)
     box:SetPoint("TOP", 0, -14)
-    box:SetText((officer and m.officerNote or m.note) or "")
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Saved to the game's guild roster, "
-        .. ns.Roster.NOTE_MAX .. " letters at most")
+    local held = ghost and ghostNote(m, officer)
+    box:SetText((ghost and (held and held.text)) or (not ghost and (officer and m.officerNote or m.note)) or "")
+    local where = ghost and ("Shared through GHOST with " .. (officer and "officers" or "the guild"))
+        or "Saved to the game's guild roster"
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", where .. ", " .. most .. " letters at most")
     hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
     UI:ApplyFonts(dlg.body)
     local function save()
-        if ns.Roster:SetNote(m.key, officer, strtrim(box:GetText() or "")) then
+        local text = strtrim(box:GetText() or "")
+        local ok
+        if ghost then
+            ok = ns.Ledger:Add(officer and "onote" or "mnote", { m = m.key, text = text ~= "" and text or nil })
+        else
+            ok = ns.Roster:SetNote(m.key, officer, text)
+        end
+        if ok then
             UI:CloseDialog()
         else
-            UI:DialogError(dlg, "The game did not allow this note change")
+            UI:DialogError(dlg, ghost and "The note could not be saved" or "The game did not allow this note change")
         end
     end
     box:SetScript("OnEnterPressed", save)
@@ -1209,11 +1341,37 @@ local function noteDialog(m, officer)
 end
 UI._noteDialog = noteDialog
 
-editableNote = function(m, officer, row)
-    if not ns.Roster:CanEditNote(m.key, officer) then return row end
-    row.tip = "Click to edit the note"
-    row.onClick = function() noteDialog(m, officer) end
-    return row
+local function noteTab(id)
+    local tabs = ns.char and ns.char.noteTabs
+    return tabs and tabs[id] or "blizz"
+end
+
+noteEdit = function(m, officer)
+    local id = officer and "onote" or "notes"
+    local s = drawer.sections[id]
+    local tab = noteTab(id)
+    s.tabs:SetSelected(tab)
+    local me = ns:PlayerKey()
+    local isOfficer = ns.Ledger:IsOfficerKey(me)
+    local text, can, tip
+    if tab == "ghost" then
+        local n = ghostNote(m, officer)
+        text = n and n.text
+        can = isOfficer or (not officer and m.key == me)
+        tip = n and ("Written by " .. UI.MemberName(n.by) .. ", " .. dateText(n.at)) or nil
+    else
+        text = officer and m.officerNote or m.note
+        can = ns.Roster:CanEditNote(m.key, officer)
+    end
+    local empty = tab == "ghost" and (officer and "No GHOST officer note" or "No GHOST note")
+        or (officer and "No officer note" or "No guild note")
+    local row = (text and text ~= "") and { nil, text } or dim(empty)
+    local edit = can and function() noteDialog(m, officer, tab == "ghost") end or nil
+    row.tip = tip or (can and "Click to edit the note" or nil)
+    row.onClick = edit
+    s.onEdit = edit
+    s.edit:SetShown(can and true or false)
+    s.data = { row }
 end
 
 fillDrawer = function(m)
@@ -1231,20 +1389,20 @@ fillDrawer = function(m)
     drawer.status:SetText(status)
     local S = drawer.sections
     S.general.data = generalRows(m)
-    S.gear.data = gearRows(m)
-    S.gear.bar.right:SetText(m.ilvl and ("Item level " .. string.format("%.1f", m.ilvl)) or "")
+    S.gear.tabs:SetSelected(gearTab)
+    S.gear.markColumn = gearTab == "gear"
+    S.gear.data = gearTab == "gear" and gearRows(m) or wishRows(m)
+    S.gear.bar.right:SetText(gearTab == "gear" and m.ilvl and ("Item level " .. string.format("%.1f", m.ilvl)) or "")
     S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
-    S.notes.data = { editableNote(m, false, (m.note and m.note ~= "") and { nil, m.note } or dim("No public note")) }
+    noteEdit(m, false)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
     off.data = {}
-    if officer and ns.Ledger:Allowed("readnotes") then
-        local text = m.officerNote ~= "" and m.officerNote or nil
-        off.data[1] = editableNote(m, true, { "Officer note", text or (UI.Hex("dim") .. "None|r") })
-    end
+    S.onote.shown = officer and ns.Ledger:Allowed("readnotes") and true or false
+    if S.onote.shown then noteEdit(m, true) end
     if officer then
         local main = ns.Ledger:MainOf(m.key)
         off.isMain = #ns.Ledger:AltsOf(m.key) > 0
@@ -1837,6 +1995,9 @@ local function build(container, toolbar)
     ns.RegisterCallback(owner, "ROSTER_UPDATED", refresh)
     ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(owner, "LOOK_CHANGED", refresh)
+    ns:On("GET_ITEM_INFO_RECEIVED", UI.Settled(function()
+        if drawer and drawer:IsOpen() and drawer.member then fillDrawer(drawer.member) end
+    end, 0.5))
     refresh()
 end
 
