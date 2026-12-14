@@ -79,6 +79,10 @@ local function notePugs(id, keys, info)
     if #list > 0 then ns.Ledger:AddMany(list) end
 end
 
+function Raid:NotePugs(id, keys)
+    notePugs(id, keys, {})
+end
+
 function Raid:Active()
     local Ledger = ns.Ledger
     local now, out = Ledger:Now(), {}

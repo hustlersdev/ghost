@@ -1588,7 +1588,13 @@ local function build(container, toolbar)
         local seen = Ledger:LootSeen(ev)
         local n = 0
         for _ in pairs(seen) do n = n + 1 end
-        if n > 0 then add("run.seen", { ev = ev.id, seen = seen }) end
+        if n > 0 then
+            add("run.seen", { ev = ev.id, seen = seen })
+            local keys = {}
+            for key in pairs(seen) do keys[#keys + 1] = key end
+            table.sort(keys)
+            if ns.Raid then ns.Raid:NotePugs(ev.id, keys) end
+        end
         ns:Print("Attendance recorded, " .. n .. " found in the loot of " .. eventTitle(ev)
             .. ", the rest marked Absent until changed")
         editing = ev.id
