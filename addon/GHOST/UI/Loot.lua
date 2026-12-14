@@ -883,6 +883,17 @@ function UI:OpenNightLoot(evId)
     if refresh then refresh() end
 end
 
+function UI:OpenPugLoot(at)
+    filter = "pugs"
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("history") end
+    if at then
+        query = dateText(at):lower()
+        if page and page.searchBox then page.searchBox:SetText(dateText(at)) end
+    end
+    if refresh then refresh() end
+end
+
 function UI:OpenLoot(id)
     self:ShowPage("loot")
     if page and page.showTab then page.showTab("history") end

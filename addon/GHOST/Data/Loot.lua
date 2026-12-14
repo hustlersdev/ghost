@@ -263,7 +263,8 @@ function Loot:Recent(since)
             local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
             local run = pugRuns[runKey]
             if not run then
-                run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0, id = id,
+                run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0,
+                    night = (item.ev and ns.Ledger:EventAt(item.ev)) or item.at,
                     tip = { "Loot awarded to pugs" } }
                 pugRuns[runKey] = run
                 pugOrder[#pugOrder + 1] = run
@@ -286,9 +287,9 @@ function Loot:Recent(since)
     end
     local UI = ns.UI
     for _, run in ipairs(pugOrder) do
-        local id = run.id
+        local night = run.night
         out[#out + 1] = { at = run.at, team = run.team, tip = run.tip,
-            click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
+            click = UI and UI.OpenPugLoot and function() UI:OpenPugLoot(night) end or nil,
             what = plural(run.items, "piece", "pieces") .. (run.items == 1 and " dropped and was" or
                 " dropped and were") .. " awarded to " .. plural(run.pugCount, "pug", "pugs") }
     end
