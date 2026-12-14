@@ -312,6 +312,13 @@ describe("Roster", function()
             assert.are.equal(0, #R._inviterWrites(events, members, known, "Me-Realm", false, 1100))
         end)
 
+        it("lets a guildmate relay an inviter's own record, but holds one written for someone else", function()
+            local L = helpers.client({ login = false }):Load().ns.Ledger
+            local d = { m = "Cid-Realm", by = "Ann-Realm" }
+            assert.is_true(L._relayable({ a = "Ann-Realm", k = "inviter", d = d }))
+            assert.is_false(L._relayable({ a = "Bob-Realm", k = "inviter", d = d }))
+        end)
+
         it("spots the guild join line", function()
             _G.ERR_GUILD_JOIN_S = "%s has joined the guild."
             assert.is_true(R._isJoinLine("Cid has joined the guild."))

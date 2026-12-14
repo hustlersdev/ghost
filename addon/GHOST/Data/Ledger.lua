@@ -1446,10 +1446,10 @@ end
 
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
     reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
-    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
-    inviter = true }
+    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true }
 
 function Ledger._relayable(e)
+    if e.k == "inviter" then return e.d.by == e.a end
     return RELAYABLE[e.k] == true and (e.d.m == nil or e.d.m == e.a)
 end
 
