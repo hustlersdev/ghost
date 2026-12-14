@@ -1169,7 +1169,7 @@ end
 
 Ledger.LOOT_RULES = { msos = true, dkp = true, sr = true }
 Ledger.DKP_DEFAULTS = { dkpKill = 10, dkpPresent = 0, dkpLate = 0, dkpExcused = 0, dkpAbsent = 0 }
-Ledger.LOOT_HOW = { looted = true, won = true, de = true, bank = true, lm = true }
+Ledger.LOOT_HOW = { looted = true, won = true, de = true, bank = true, lm = true, group = true }
 Ledger.LOOT_SPEC = { ms = true, os = true, sr = true }
 
 local function mayRecordLoot(state, evId, key, isOfficer)
@@ -1623,7 +1623,9 @@ end
 function Ledger._plusCounts(state, evId)
     local out = {}
     for _, item in pairs(state.loot) do
-        if item.ev == evId and item.how == "won" and item.spec == "ms" then out[item.to] = (out[item.to] or 0) + 1 end
+        if item.ev == evId and (item.how == "won" or item.how == "group") and item.spec == "ms" then
+            out[item.to] = (out[item.to] or 0) + 1
+        end
     end
     return out
 end
