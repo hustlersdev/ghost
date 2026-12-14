@@ -376,18 +376,34 @@ local function fillTexts()
     i.box:SetText(info)
     i.empty:SetShown(info == "")
     i.empty:SetText("None")
-    local invite = ns.Ledger:State().discordInvite
+    local state = ns.Ledger:State()
+    local invite, pug = state.discordInvite, state.pugInvite
     local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
-    page.discord.url = invite and invite.url
-    page.discord.link:SetText(invite and invite.url or "No invite link yet")
-    if invite then page.discord.link:SetTextColor(1, 1, 1) else page.discord.link:SetTextColor(0.5, 0.5, 0.5) end
-    page.discord.copy:SetText(setter and "Set link" or "Copy link")
     local inMotd = false
     if invite and invite.url then
         local core = invite.url:lower():gsub("^https?://", ""):gsub("^www%.", "")
         inMotd = motd:lower():find(core, 1, true) ~= nil
     end
-    page.discord:SetShown((invite ~= nil and not inMotd) or setter)
+    local main = page.discord.main
+    main.url = invite and invite.url
+    main.link:SetText(invite and invite.url or "No invite link yet")
+    if invite then main.link:SetTextColor(1, 1, 1) else main.link:SetTextColor(0.5, 0.5, 0.5) end
+    main.copy:SetText(setter and "Set link" or "Copy link")
+    main:SetShown((invite ~= nil and not inMotd) or (setter and not pug))
+    local p = page.discord.pug
+    p.url = pug and pug.url
+    p.link:SetText(pug and pug.url or "")
+    p:SetShown(pug ~= nil)
+    local labels = pug ~= nil and main:IsShown()
+    for _, row in ipairs({ main, p }) do
+        row.label:SetShown(labels)
+        row.link:SetPoint("LEFT", labels and 76 or 8, 0)
+    end
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", 0, main:IsShown() and -24 or 0)
+    p:SetPoint("RIGHT")
+    page.discord.rowCount = (main:IsShown() and 1 or 0) + (p:IsShown() and 1 or 0)
+    page.discord:SetShown(page.discord.rowCount > 0)
 end
 
 local function nextRaid()
@@ -480,7 +496,8 @@ refresh = function()
     local recruitHeight = #recLines * 24 + 4
     local left = { page.motd, page.info, page.recruit }
     if page.discord:IsShown() then table.insert(left, 2, page.discord) end
-    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = 26, [page.recruit] = recruitHeight })
+    local discordHeight = 24 * (page.discord.rowCount or 1) + 2
+    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = discordHeight, [page.recruit] = recruitHeight })
     local comingFixed = {}
     local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
     if both and UI.Size("overview.coming") then
@@ -600,20 +617,35 @@ local function build(container)
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
     page.discord = section(page.left, "Discord")
-    page.discord.link = UI:Text(page.discord.body, "GameFontHighlight")
-    page.discord.link:SetPoint("LEFT", 8, 0)
-    page.discord.link:SetPoint("RIGHT", -96, 0)
-    page.discord.link:SetWordWrap(false)
-    page.discord.copy = UI:FlatButton(page.discord.body, "Copy link", 80, function()
-        if page.discord.url then
-            linkDialog(page.discord.url, "Discord invite")
-        else
-            UI:ShowPage("settings")
-            UI:ShowSettings("guild")
-        end
+    local function inviteRow(label, title, fallback)
+        local row = CreateFrame("Frame", nil, page.discord.body)
+        row:SetHeight(24)
+        row.label = UI:Text(row, "GameFontNormal", label)
+        row.label:SetPoint("LEFT", 8, 0)
+        row.label:SetWidth(64)
+        row.label:SetJustifyH("LEFT")
+        row.link = UI:Text(row, "GameFontHighlight")
+        row.link:SetPoint("LEFT", 8, 0)
+        row.link:SetPoint("RIGHT", -96, 0)
+        row.link:SetWordWrap(false)
+        row.copy = UI:FlatButton(row, "Copy link", 80, function()
+            if row.url then
+                linkDialog(row.url, title)
+            elseif fallback then
+                fallback()
+            end
+        end)
+        row.copy:SetHeight(20)
+        row.copy:SetPoint("RIGHT", -4, 0)
+        return row
+    end
+    page.discord.main = inviteRow("Guild", "Discord invite", function()
+        UI:ShowPage("settings")
+        UI:ShowSettings("guild")
     end)
-    page.discord.copy:SetHeight(20)
-    page.discord.copy:SetPoint("RIGHT", -4, 0)
+    page.discord.main:SetPoint("TOPLEFT")
+    page.discord.main:SetPoint("RIGHT")
+    page.discord.pug = inviteRow("Pug raids", "Pug raid Discord invite")
     page.discord:Hide()
 
     page.info = section(page.left, "Guild information")

@@ -302,6 +302,7 @@ local FIELDS = {
     ["post.set"] = { ev = { str, 64, req = true }, msg = { str, 20, req = true }, hook = { str, 20, req = true } },
     ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
     ["invite.set"] = { url = { str, 120, req = true } },
+    ["invite.pug"] = { url = { str, 120, req = true } },
     ["rank"] = { r = { "ranks", req = true } },
     ["pug"] = { op = { str, 8, req = true }, m = { "key", req = true }, ev = { str, 64 }, class = { str, 12 },
         role = { str, 8 }, note = { str, 200 } },
@@ -719,18 +720,23 @@ APPLY["post.set"] = function(state, e, isOfficer)
     return true
 end
 
-APPLY["invite.set"] = function(state, e, isOfficer)
-    if not isOfficer(e.a) then return false end
-    if e.d.url == "none" then
-        state.discordInvite = nil
-    elseif Ledger._discordInvite(e.d.url) then
-        state.discordInvite = { url = e.d.url, at = e.t, by = e.a }
-    else
-        return false
+local function inviteApply(field, what)
+    return function(state, e, isOfficer)
+        if not isOfficer(e.a) then return false end
+        if e.d.url == "none" then
+            state[field] = nil
+        elseif Ledger._discordInvite(e.d.url) then
+            state[field] = { url = e.d.url, at = e.t, by = e.a }
+        else
+            return false
+        end
+        logLine(state, e, nil, (state[field] and "set the " or "cleared the ") .. what)
+        return true
     end
-    logLine(state, e, nil, state.discordInvite and "set the Discord invite" or "cleared the Discord invite")
-    return true
 end
+
+APPLY["invite.set"] = inviteApply("discordInvite", "Discord invite")
+APPLY["invite.pug"] = inviteApply("pugInvite", "pug raid Discord invite")
 
 APPLY["disc.id"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or not Ledger._snowflake(e.d.id) and e.d.id ~= "none" then return false end
