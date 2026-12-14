@@ -654,6 +654,11 @@ describe("Ledger", function()
             assert.are.equal("Holy", s.roles["Bob-Realm"].spec)
             assert.are.equal("Off-Realm", s.roles["Bob-Realm"].specBy)
             assert.is_true(L._relayable({ k = "spec.set", a = "Ann-Realm", d = { m = "Ann-Realm" } }))
+            local auto = L._replay({
+                entry("Ann-Realm", 20, "spec.set", { m = "Ann-Realm", spec = "Feral", auto = true }),
+                entry("Off-Realm", 21, "spec.set", { m = "Ann-Realm", spec = "Balance", auto = true }),
+            }, isOfficer)
+            assert.are.equal("Feral", auto.roles["Ann-Realm"].auto)
         end)
     end)
 

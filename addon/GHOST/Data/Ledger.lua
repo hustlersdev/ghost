@@ -1034,6 +1034,7 @@ APPLY["spec.set"] = function(state, e, isOfficer)
     local d = e.d
     if not SPEC_NAMES[d.spec] then return false end
     if d.auto then
+        if d.m ~= e.a then return false end
         local held = state.roles[d.m] or {}
         state.roles[d.m] = held
         held.auto, held.autoBy = d.spec, e.a
