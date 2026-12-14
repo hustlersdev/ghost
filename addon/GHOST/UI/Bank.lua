@@ -628,3 +628,8 @@ UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
 local alertOwner = {}
 ns.RegisterCallback(alertOwner, "LEDGER_UPDATED", updateAlert)
 ns.RegisterCallback(alertOwner, "ROSTER_UPDATED", updateAlert)
+
+function UI:ShowBankRequests()
+    self:ShowPage("bank")
+    if drawer and not drawer:IsOpen() then drawer:Open() end
+end

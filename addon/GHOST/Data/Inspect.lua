@@ -29,8 +29,6 @@ local function units()
     elseif IsInGroup and IsInGroup() then
         for i = 1, n - 1 do out[#out + 1] = "party" .. i end
     end
-    out[#out + 1] = "target"
-    out[#out + 1] = "mouseover"
     return out
 end
 
@@ -39,10 +37,19 @@ function Inspect._wanted(key)
     local st = L:State()
     if L.InGuild(key) then
         local held = st.roles[key]
-        return not (held and held.spec)
+        return not (held and held.spec) and not Inspect._reportsOwn(key)
     end
     local p = st.pugs[key]
     return p ~= nil and p.spec == nil
+end
+
+Inspect.SELF_SPEC_VERSION = "0.16.0"
+
+function Inspect._reportsOwn(key)
+    local m = ns.Roster and ns.Roster:Get(ns:SameKey(key))
+    local ver = m and m.ghostVersion
+    if type(ver) ~= "string" then return false end
+    return ns.Comm.CompareVersions(ver, Inspect.SELF_SPEC_VERSION) >= 0
 end
 
 function Inspect.Record(key, spec)

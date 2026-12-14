@@ -44,6 +44,15 @@ local SPEC_NAMES = {}
 for _, specs in pairs(Ledger.CLASS_SPECS) do
     for _, spec in ipairs(specs) do SPEC_NAMES[spec] = true end
 end
+Ledger.DETECTED = "detected"
+
+local SPEC_ROLE = { Protection = "tank", Holy = "healer", Discipline = "healer", Restoration = "healer",
+    Balance = "ranged", Elemental = "ranged", Shadow = "ranged", Enhancement = "melee", Retribution = "melee" }
+
+function Ledger.SpecRole(class, spec)
+    if not SPEC_NAMES[spec or ""] or spec == "Feral" then return nil end
+    return SPEC_ROLE[spec] or DPS_KIND[class or ""]
+end
 
 function Ledger._role(role, class)
     if role == "damage" then return DPS_KIND[class or ""] or "damage" end
@@ -1042,13 +1051,20 @@ APPLY["pug"] = function(state, e, isOfficer)
         logLine(state, e, (eventInfo(state, d.ev)), "set the role of {m} to " .. d.role)
         return true
     elseif d.op == "spec" then
-        if not p or not SPEC_NAMES[d.spec or ""] then return false end
+        local clear = d.spec == Ledger.DETECTED and not d.auto
+        if not p or not (SPEC_NAMES[d.spec or ""] or clear) then return false end
         if d.auto then
             p.auto = d.spec
             return true
         end
         if not (isOfficer(e.a) or (d.ev and p.runs[d.ev] and mayRun(state, d.ev, e.a, isOfficer))) then
             return false
+        end
+        if clear then
+            if not p.spec then return false end
+            p.spec = nil
+            logLine(state, e, nil, "set the main spec of {m} back to detected")
+            return true
         end
         p.spec = d.spec
         logLine(state, e, nil, "set the main spec of {m} to " .. d.spec)
@@ -1084,7 +1100,8 @@ end
 
 APPLY["spec.set"] = function(state, e, isOfficer)
     local d = e.d
-    if not SPEC_NAMES[d.spec] then return false end
+    local clear = d.spec == Ledger.DETECTED and not d.auto
+    if not SPEC_NAMES[d.spec] and not clear then return false end
     if d.auto then
         local held = state.roles[d.m] or {}
         state.roles[d.m] = held
@@ -1094,6 +1111,12 @@ APPLY["spec.set"] = function(state, e, isOfficer)
     if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
     local held = state.roles[d.m] or {}
     state.roles[d.m] = held
+    if clear then
+        if not held.spec then return false end
+        held.spec, held.specBy = nil, e.a
+        if d.m ~= e.a then logLine(state, e, nil, "set the main spec of {m} back to detected") end
+        return true
+    end
     held.spec = d.spec
     held.specBy = e.a
     if d.m ~= e.a then logLine(state, e, nil, "set the main spec of {m}") end
@@ -2408,6 +2431,12 @@ function Ledger:LogLink(evId)
     return wcl and wcl[evId] or nil
 end
 
+function Ledger:MayRun(evId, key)
+    key = key or ns:PlayerKey()
+    local officer = function(k) return self:IsOfficerKey(k) end
+    return evId ~= nil and (officer(key) or mayRun(self:State(), evId, key, officer))
+end
+
 function Ledger:MaySetLogs(evId, key)
     local st = self:State()
     key = key or ns:PlayerKey()
@@ -2557,6 +2586,15 @@ function Ledger:DeathrollGames()
     for _, g in pairs(self:State().deathroll) do out[#out + 1] = g end
     table.sort(out, function(x, y) return x.at > y.at end)
     return out
+end
+
+function Ledger._trialsOnJoin(st)
+    if st.trialJoin ~= nil then return st.trialJoin == 1 end
+    return next(st.trials) ~= nil
+end
+
+function Ledger:TrialsOnJoin()
+    return Ledger._trialsOnJoin(self:State())
 end
 
 function Ledger:InviterOf(key)

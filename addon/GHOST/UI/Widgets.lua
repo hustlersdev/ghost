@@ -1226,12 +1226,21 @@ function UI.SpecMenu(class, current, detected, pick)
         if spec == detected then label = label .. " " .. UI.Hex("muted") .. "(detected)|r" end
         items[#items + 1] = { label, function() pick(spec) end, checked = current == spec }
     end
+    if current and #items > 0 then
+        items[#items + 1] = { detected and ("Use detected, " .. detected) or "Use detected", function()
+            pick(ns.Ledger.DETECTED)
+        end }
+    end
     return items
 end
 
 function UI.SpecMenuItems(key, class, write)
     local roles = UI.RoleOf(key) or {}
-    return UI.SpecMenu(class, roles.spec, roles.auto, function(spec) write("spec.set", { m = key, spec = spec }) end)
+    return UI.SpecMenu(class, roles.spec, roles.auto, function(spec)
+        write("spec.set", { m = key, spec = spec })
+        local role = not roles.main and ns.Ledger.SpecRole(class, spec)
+        if role then write("role.set", { m = key, main = role }) end
+    end)
 end
 
 local columns = {}

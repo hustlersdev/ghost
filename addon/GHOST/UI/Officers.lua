@@ -183,21 +183,30 @@ local function waiting()
     local L = Ledger()
     local st = L:State()
     local now = L:Now()
-    local excuses = 0
+    local excuses, fills = 0, 0
+    local soonest = {}
+    local function note(which, evId)
+        local at = L:EventAt(evId)
+        local held = soonest[which]
+        if at and (not held or at < held.at) then soonest[which] = { id = evId, at = at } end
+    end
     for evId, answers in pairs(st.answers) do
         local at = L:EventAt(evId)
         if not at or at >= now - L.DAY then
             for key, a in pairs(answers) do
                 if (a.ans == "absent" or a.ans == "late") and not (st.reviews[evId] and st.reviews[evId][key]) then
                     excuses = excuses + 1
+                    note("excuse", evId)
                 end
             end
         end
     end
-    local fills = 0
-    for _, asks in pairs(st.fills or {}) do
+    for evId, asks in pairs(st.fills or {}) do
         for _, f in pairs(asks) do
-            if f.st == "asked" then fills = fills + 1 end
+            if f.st == "asked" then
+                fills = fills + 1
+                note("fill", evId)
+            end
         end
     end
     local bankWaiting, bankApproved = 0, 0
@@ -211,13 +220,20 @@ local function waiting()
     end
     local go = function(key) return function() UI:ShowPage(key) end end
     local otab = function(key) return function() UI:ShowOfficersTab(key) end end
+    local event = function(which)
+        return function()
+            local ev = soonest[which]
+            if ev then UI:OpenEvent(ev) else UI:ShowPage("calendar") end
+        end
+    end
+    local requests = function() UI:ShowBankRequests() end
     return {
         { text = "Trials to review", n = ns.Trials:Due(), click = otab("trials") },
         { text = "Recommended recruits", n = UI.WaitingRecommendations(), click = otab("recommended") },
-        { text = "Absences", n = excuses, click = go("calendar") },
-        { text = "Fill-in requests", n = fills, click = go("calendar") },
-        { text = "Bank requests", n = bankWaiting, click = go("bank") },
-        { text = "Bank withdrawals", n = bankApproved, click = go("bank") },
+        { text = "Absences", n = excuses, click = event("excuse") },
+        { text = "Fill-in requests", n = fills, click = event("fill") },
+        { text = "Bank requests", n = bankWaiting, click = requests },
+        { text = "Bank withdrawals", n = bankApproved, click = requests },
         { text = "Craft requests", n = crafts, click = go("crafting") },
         ns.Bridge and ns.Bridge:LastSeen() and { text = "Changes for Discord", n = ns.Bridge:PendingCount() } or nil,
     }

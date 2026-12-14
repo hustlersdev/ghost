@@ -340,19 +340,12 @@ local function motdDialog()
         motdSecure:Show()
         motdTip(motdSecure, "Set the guild's message of the day")
     end
-    save = UI:DialogButton(dlg, "Save", function(self)
-        local function where(f)
-            if not f then return "none" end
-            return string.format("%s %s level %s at %s,%s size %sx%s", f:IsShown() and "shown" or "hidden",
-                tostring(f:GetFrameStrata()), tostring(f:GetFrameLevel()), tostring(f:GetLeft()), tostring(f:GetTop()),
-                tostring(f:GetWidth()), tostring(f:GetHeight()))
-        end
-        ns:Print("Save missed the click. Move the mouse off it and back on, then click again. Button: " ..
-            where(self) .. ". Secure: " .. where(motdSecure) .. ".")
+    save = UI:DialogButton(dlg, "Save", function()
+        ns:Print("Save missed the click. Move the mouse off it and back on, then click again.")
     end)
     save:SetScript("OnEnter", function(self)
-        local ok, err = pcall(cover, self)
-        if not ok then ns:Print("Save could not get ready: " .. tostring(err)) end
+        local ok = pcall(cover, self)
+        if not ok then ns:Print("Save could not get ready. Close the window and try again.") end
     end)
     save:SetScript("OnLeave", GameTooltip_Hide)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)

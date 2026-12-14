@@ -456,6 +456,26 @@ local function logLine(ev)
     end }
 end
 
+local function raidLinks(ev)
+    local out = {}
+    if ev.game then return out end
+    if ev.team and ev.raid and ev.raid ~= "" then
+        out[#out + 1] = { "Plans: " .. ev.raid, "Open", heading = true,
+            onClick = function() UI:OpenRaidPlans(ev.team, ev.raid) end,
+            tip = { "Plans", "Opens the team's boss plans for this raid" } }
+    end
+    local n = 0
+    for _, item in pairs(Ledger:State().loot) do
+        if item.ev == ev.id then n = n + 1 end
+    end
+    if n > 0 then
+        out[#out + 1] = { "Loot: " .. n .. (n == 1 and " item" or " items"), "Open", heading = true,
+            onClick = function() UI:OpenNightLoot(ev.id) end,
+            tip = { "Loot", "Shows the loot awarded this night" } }
+    end
+    return out
+end
+
 local function checkBox(checked, onClick)
     local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     cb:SetSize(24, 24)
@@ -1084,6 +1104,7 @@ local function fillEvent(ev)
     local lines = {}
     local logs = logLine(ev)
     if logs then lines[#lines + 1] = logs end
+    for _, line in ipairs(raidLinks(ev)) do lines[#lines + 1] = line end
 
     local team = ev.team and Ledger:State().teams[ev.team]
     if runs and team then
@@ -1875,6 +1896,11 @@ local function build(container, toolbar)
     ns.RegisterCallback(memo, "ROSTER_UPDATED", forget)
     ns.RegisterCallback(page, "BRIDGE_UPDATED", refresh)
     refresh()
+end
+
+function UI:OpenEventId(evId)
+    local at = evId and ns.Ledger:EventAt(evId)
+    if at then self:OpenEvent({ id = evId, at = at }) end
 end
 
 function UI:OpenEvent(ev)

@@ -312,6 +312,21 @@ describe("Roster", function()
             assert.are.equal(0, #R._inviterWrites(events, members, known, "Me-Realm", false, 1100))
         end)
 
+        it("waits a random moment and checks again before an officer records someone else's invite", function()
+            local world = helpers.world()
+            local c = helpers.client({ name = "Off", rankIndex = 1 }, world)
+            helpers.client({ name = "Cid", rankIndex = 5 }, world)
+            world:Advance(60)
+            local Rc, L = c.ns.Roster, c.ns.Ledger
+            local guild = c.ns:GuildData()
+            local at = L:Now() - 2 * H
+            table.insert(guild.events, { kind = "joined", key = "Cid-Realm", by = "Ann-Realm", at = at })
+            Rc:RecordInviters(guild)
+            assert.is_nil(L:InviterOf("Cid-Realm"))
+            world:Advance(Rc.INVITER_DELAY_MAX + 1)
+            assert.are.equal("Ann-Realm", (L:InviterOf("Cid-Realm")))
+        end)
+
         it("lets a guildmate relay an inviter's own record, but holds one written for someone else", function()
             local L = helpers.client({ login = false }):Load().ns.Ledger
             local d = { m = "Cid-Realm", by = "Ann-Realm" }

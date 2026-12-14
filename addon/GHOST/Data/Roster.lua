@@ -703,13 +703,37 @@ function Roster._inviterWrites(events, members, inviterOf, me, officer, nowTime)
     return out
 end
 
+Roster.INVITER_DELAY_MIN = 5
+Roster.INVITER_DELAY_MAX = 45
+
+local inviterPending
+
+local function inviterWrites(guild, officer)
+    local L, me = ns.Ledger, ns:PlayerKey()
+    if not L or not me or not guild.events then return {}, me end
+    return Roster._inviterWrites(guild.events, guild.members, function(key) return L:InviterOf(key) end,
+        me, officer and L:IsOfficerKey(me), now()), me
+end
+
 function Roster:RecordInviters(guild)
     local L = ns.Ledger
-    local me = ns:PlayerKey()
-    if not L or not me or not guild.events then return end
-    local writes = Roster._inviterWrites(guild.events, guild.members, function(key) return L:InviterOf(key) end,
-        me, L:IsOfficerKey(me), now())
-    if #writes > 0 then L:AddMany(writes) end
+    local writes, me = inviterWrites(guild, true)
+    if #writes == 0 then return end
+    local own, others = {}, false
+    for _, w in ipairs(writes) do
+        if w[2].by == me then own[#own + 1] = w else others = true end
+    end
+    if #own > 0 then L:AddMany(own) end
+    if not others or inviterPending then return end
+    inviterPending = true
+    local span = Roster.INVITER_DELAY_MAX - Roster.INVITER_DELAY_MIN
+    C_Timer.After(Roster.INVITER_DELAY_MIN + math.random() * span, function()
+        inviterPending = nil
+        local g = store()
+        if not g then return end
+        local later = inviterWrites(g, true)
+        if #later > 0 then L:AddMany(later) end
+    end)
 end
 
 function Roster:OnInit()

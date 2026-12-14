@@ -218,7 +218,10 @@ describe("Roster drawer", function()
         local L, Inspect = c.ns.Ledger, c.ns.Inspect
         assert.is_true(L:Add("pug", { op = "seen", ev = "e1", m = "Zed-Other", class = "PRIEST" }))
         local env = c.env
-        local who = { target = { key, "WARRIOR", "g-ann" } }
+        local who = { party1 = { key, "WARRIOR", "g-ann" } }
+        env.IsInRaid = function() return false end
+        env.IsInGroup = function() return true end
+        env.GetNumGroupMembers = function() return 2 end
         local trees = { WARRIOR = { 31, 20, 0 }, PRIEST = { 0, 0, 31 } }
         local asked, cleared = {}, 0
         env.UnitExists = function(u) return who[u] ~= nil end
@@ -237,14 +240,14 @@ describe("Roster drawer", function()
             return "Tree", "icon", trees[class][i], "bg"
         end
         Inspect:Next()
-        assert.are.same({ "target" }, asked)
+        assert.are.same({ "party1" }, asked)
         c:Fire("INSPECT_READY", "g-ann")
         assert.are.equal(1, cleared)
         assert.are.equal("Arms", L:State().roles[key].auto)
         Inspect:Next()
         assert.are.equal(1, #asked)
 
-        who.target = { "Zed-Other", "PRIEST", "g-zed" }
+        who.party1 = { "Zed-Other", "PRIEST", "g-zed" }
         class = "PRIEST"
         world:Advance(10)
         Inspect:Next()
@@ -259,6 +262,14 @@ describe("Roster drawer", function()
         assert.is_true(L:Add("spec.set", { m = key, spec = "Protection" }))
         assert.is_false(Inspect._wanted(key))
         assert.are.equal("Protection", (c.ns.UI.SpecOf(key)))
+        assert.is_true(L:Add("spec.set", { m = key, spec = "detected" }))
+        assert.are.equal("Arms", (c.ns.UI.SpecOf(key)))
+        assert.is_true(L:Add("pug", { op = "spec", m = "Zed-Other", ev = "e1", spec = "detected" }))
+        assert.are.equal("Shadow", L:Pugs()[1].spec)
+        assert.are.equal("tank", L.SpecRole("WARRIOR", "Protection"))
+        assert.are.equal("ranged", L.SpecRole("PRIEST", "Shadow"))
+        assert.is_nil(L.SpecRole("DRUID", "Feral"))
+        assert.is_nil(L.SpecRole("WARRIOR", "detected"))
         assert.are.same({}, c.errors)
     end)
 

@@ -66,9 +66,18 @@ local function pugSpecText(p)
     return UI.SpecText(p.class, p.spec, 12)
 end
 
+local function mayEdit(p)
+    local L = Ledger()
+    for _, run in ipairs(p.runs) do
+        if L:MayRun(run.ev) then return true end
+    end
+    return false
+end
+
 local function roleMenu(owner, p)
     local items = {}
-    if p.class and UI.CLASS_SPECS[p.class] then
+    local L = Ledger()
+    if p.class and UI.CLASS_SPECS[p.class] and L:MayRun(p.runs[1] and p.runs[1].ev) then
         local spec = Ledger():State().pugs[p.key]
         items[#items + 1] = { "Main spec", sub = UI.SpecMenu(p.class, spec and spec.spec, spec and spec.auto,
             function(v) UI.Write("pug", { op = "spec", m = p.key, ev = p.runs[1] and p.runs[1].ev, spec = v }) end) }
@@ -76,13 +85,15 @@ local function roleMenu(owner, p)
     items[#items + 1] = { "Role filled", nil, title = true }
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then break end
-        local sub = {}
-        for _, role in ipairs(ROLE_ORDER) do
-            sub[#sub + 1] = { UI.ROLE_TEXT[role], function()
-                UI.Write("pug", { op = "role", m = p.key, ev = run.ev, role = role })
-            end, checked = run.role == role }
+        if L:MayRun(run.ev) then
+            local sub = {}
+            for _, role in ipairs(ROLE_ORDER) do
+                sub[#sub + 1] = { UI.ROLE_TEXT[role], function()
+                    UI.Write("pug", { op = "role", m = p.key, ev = run.ev, role = role })
+                end, checked = run.role == role }
+            end
+            items[#items + 1] = { runTitle(run), sub = sub }
         end
-        items[#items + 1] = { runTitle(run), sub = sub }
     end
     UI:Menu(owner, items)
 end
@@ -138,11 +149,12 @@ function UI.BuildPugs(parent, newTable)
         if Ledger():IsOfficerKey(ns:PlayerKey()) then
             buttons[#buttons + 1] = { "Note", function() UI:PugNoteDialog(p) end }
         end
-        buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end }
+        if mayEdit(p) then buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end } end
         local last = p.runs[1]
         return {
             buttons = buttons,
-            tip = historyTip(p),
+            click = last and function() UI:OpenEventId(last.ev) end or nil,
+            tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or ""),
             cells = {
                 name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
                 roles = UI.PugRolesText(p), last = last and runTitle(last) or "",

@@ -98,7 +98,7 @@ local function guildSummary()
     local rank = st.officerRank or (ns.Ledger and ns.Ledger.DEFAULT_OFFICER_RANK) or 1
     local quality = st.lootRule and st.lootRule.quality or 4
     local qualities = { [2] = "Uncommon and up", [3] = "Rare and up", [4] = "Epic and up", [5] = "Legendary only" }
-    local trials = (st.trialJoin or 0) == 1
+    local trials = ns.Ledger and ns.Ledger:TrialsOnJoin() or false
     return {
         { "Officers", "Guild Master to " .. (rankNames()[rank] or ("rank " .. rank)) },
         { "Loot recorded", qualities[quality] or "Epic and up" },

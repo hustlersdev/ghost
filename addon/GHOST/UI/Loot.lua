@@ -119,7 +119,12 @@ end
 local function matches(item)
     if filter == "mine" and item.to ~= me() and not rolledOn(item, me()) then return false end
     if filter == "events" and (item.team or not item.ev) then return false end
-    if filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then return false end
+    local night = filter:match("^ev:(.+)$")
+    if night then
+        if item.ev ~= night then return false end
+    elseif filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then
+        return false
+    end
     if query == "" then return true end
     local name = itemInfo(item.item)
     local rollers = {}
@@ -138,6 +143,11 @@ local function filterChoices()
     for id, team in pairs(Ledger():State().teams) do teams[#teams + 1] = { id, team.name } end
     table.sort(teams, function(a, b) return a[2] < b[2] end)
     for _, t in ipairs(teams) do out[#out + 1] = t end
+    local night = filter:match("^ev:(.+)$")
+    if night then
+        local at = Ledger():EventAt(night)
+        out[#out + 1] = { filter, at and ("Night of " .. dateText(at)) or "One night" }
+    end
     return out
 end
 
@@ -829,6 +839,20 @@ function UI:OpenPlan(teamId, key)
     self:ShowPage("loot")
     if page and page.showTab then page.showTab("journal") end
     if page and page.journal then page.journal:OpenBoss(raid, bossName) end
+end
+
+function UI:OpenRaidPlans(teamId, raid)
+    if teamId then UI.SetStrategyTeam(teamId) end
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("journal") end
+    if page and page.journal then page.journal:OpenBoss(raid, nil) end
+end
+
+function UI:OpenNightLoot(evId)
+    filter = "ev:" .. evId
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("history") end
+    if refresh then refresh() end
 end
 
 function UI:OpenLoot(id)
