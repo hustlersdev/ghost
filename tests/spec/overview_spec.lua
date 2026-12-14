@@ -105,6 +105,7 @@ describe("Overview", function()
             helpers.world())
         local UI = c.ns.UI
         assert.are.equal("/gmotd a b", UI._motdMacro("a\nb"))
+        assert.are.equal("/gmotd Raids | Sat 8pm", UI._motdMacro("Raids || Sat 8pm"))
         assert.are.equal("/gmotd ", UI._motdMacro(""))
         assert.are.equal(255, #UI._motdMacro(string.rep("x", 400)))
         local long = UI._motdMacro(string.rep("\195\169", 200))
