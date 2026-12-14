@@ -33,7 +33,7 @@ local function groupKeys()
     if IsInRaid and IsInRaid() then
         for i = 1, n do
             local name, _, _, _, _, class, _, _, _, raidRole, _, combat = GetRaidRosterInfo(i)
-            local key = name and ns:NameKey(name)
+            local key = name ~= UNKNOWNOBJECT and ns:NameKey(name)
             if key then
                 out[#out + 1] = key
                 info[key] = { class = class, role = guessRole(class, raidRole, combat) }
@@ -44,7 +44,7 @@ local function groupKeys()
         for i = 1, n - 1 do
             local unit = "party" .. i
             local name, realm = UnitName(unit)
-            local key = name and ns:NameKey(name, realm ~= "" and realm or nil)
+            local key = name ~= UNKNOWNOBJECT and ns:NameKey(name, realm ~= "" and realm or nil)
             if key then
                 out[#out + 1] = key
                 local class = UnitClass and select(2, UnitClass(unit))
@@ -61,14 +61,14 @@ local pugTried = {}
 local function isPug(key)
     local Roster = ns.Roster
     if not Roster or key == ns:PlayerKey() or #Roster:GetMembers() == 0 then return false end
-    local m = Roster:Get(key)
-    return m == nil or m.left == true
+    return not ns.Ledger.InGuild(key)
 end
 
 local function notePugs(id, keys, info)
     local pugs = ns.Ledger:State().pugs
     local list = {}
-    for _, key in ipairs(keys) do
+    for _, raw in ipairs(keys) do
+        local key = ns:SameKey(raw)
         local tag = id .. "|" .. key
         if not pugTried[tag] and not (pugs[key] and pugs[key].runs[id]) and isPug(key) then
             pugTried[tag] = true

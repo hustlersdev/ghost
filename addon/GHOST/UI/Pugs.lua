@@ -33,9 +33,10 @@ function UI.PugRolesText(p)
     end
     local parts = {}
     for _, role in ipairs(ROLE_ORDER) do
-        if counts[role] then parts[#parts + 1] = UI.ROLE_TEXT[role] .. " " .. counts[role] end
+        local n = counts[role]
+        if n then parts[#parts + 1] = UI.ROLE_TEXT[role] .. (n > 1 and (" (" .. n .. ")") or "") end
     end
-    if unset > 0 then parts[#parts + 1] = UI.Hex("muted") .. "Not set " .. unset .. "|r" end
+    if #parts == 0 and unset > 0 then return UI.Hex("muted") .. "Not set|r" end
     return table.concat(parts, ", ")
 end
 
