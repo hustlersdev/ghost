@@ -123,10 +123,21 @@ local function isMonth(short)
     return false
 end
 
+local BUILT_IN = { all = true, mine = true, events = true, pugs = true }
+
+local function lostToPugs()
+    local n = 0
+    for _, item in pairs(Ledger():State().loot) do
+        if ns.Loot.IsPugAward(item) then n = n + 1 end
+    end
+    return n
+end
+
 local function matches(item)
     if filter == "mine" and item.to ~= me() and not rolledOn(item, me()) then return false end
     if filter == "events" and (item.team or not item.ev) then return false end
-    if filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then return false end
+    if filter == "pugs" and not ns.Loot.IsPugAward(item) then return false end
+    if not BUILT_IN[filter] and item.team ~= filter then return false end
     if query == "" then return true end
     local day = dateText((item.ev and Ledger():EventAt(item.ev)) or item.at):lower()
     local rest = query
@@ -150,6 +161,8 @@ end
 
 local function filterChoices()
     local out = { { "all", "All loot" }, { "mine", "Mine" }, { "events", "Guild events" } }
+    local pugs = lostToPugs()
+    if pugs > 0 or filter == "pugs" then out[#out + 1] = { "pugs", "Lost to pugs (" .. pugs .. ")" } end
     local teams = {}
     for id, team in pairs(Ledger():State().teams) do teams[#teams + 1] = { id, team.name } end
     table.sort(teams, function(a, b) return a[2] < b[2] end)

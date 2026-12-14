@@ -195,3 +195,35 @@ describe("Raid attendance", function()
     end)
 end)
 
+
+describe("Recent loot", function()
+    local function recent(items, pugs)
+        local ns = helpers.client({ login = false }):Load().ns
+        ns.Ledger.Loot = function() return items end
+        ns.Ledger.IsPug = function(_, key) return pugs[key] == true end
+        return ns.Loot:Recent(0), ns
+    end
+
+    it("says who an item went to", function()
+        local out = recent({ { id = "a", item = 17076, to = "Ann-Realm", at = 50, how = "won", roll = 88 } }, {})
+        assert.are.equal(1, #out)
+        assert.is_truthy(out[1].what:find(" awarded to ", 1, true))
+        assert.is_truthy(out[1].what:find("roll 88", 1, true))
+    end)
+
+    it("folds a night's pug awards into one line with a short tooltip", function()
+        local items = {}
+        for i = 1, 7 do
+            items[i] = { id = "p" .. i, item = 100 + i, to = i % 2 == 0 and "Pug-Other" or "Zed-Other",
+                at = 100 - i, ev = "e1" }
+        end
+        items[8] = { id = "m", item = 99, to = "Ann-Realm", at = 10, ev = "e1" }
+        local out, ns = recent(items, { ["Pug-Other"] = true, ["Zed-Other"] = true })
+        assert.are.equal(2, #out)
+        assert.are.equal("7 pieces dropped and were awarded to 2 pugs", out[1].what)
+        assert.are.equal(7, #out[1].tip)
+        assert.are.equal("& more...", out[1].tip[7])
+        assert.is_true(ns.Loot.IsPugAward(items[1]))
+        assert.is_false(ns.Loot.IsPugAward(items[8]))
+    end)
+end)

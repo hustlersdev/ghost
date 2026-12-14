@@ -236,6 +236,10 @@ local function pugAward(item)
     return Roster ~= nil and #Roster:GetMembers() > 0 and not L.InGuild(item.to)
 end
 
+Loot.IsPugAward = pugAward
+
+local TIP_ITEMS = 5
+
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
 function Loot:Recent(since)
@@ -269,7 +273,11 @@ function Loot:Recent(since)
                 run.pugs[item.to] = true
                 run.pugCount = run.pugCount + 1
             end
-            run.tip[#run.tip + 1] = itemText .. " " .. who
+            if run.items <= TIP_ITEMS then
+                run.tip[#run.tip + 1] = itemText .. " " .. who
+            elseif run.items == TIP_ITEMS + 1 then
+                run.tip[#run.tip + 1] = "& more..."
+            end
         else
             out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
                 click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
