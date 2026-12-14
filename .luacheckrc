@@ -42,7 +42,7 @@ local wow_read_globals = {
     "Menu",
     "QueryGuildEventLog", "GetNumGuildEvents", "GetGuildEventInfo",
     "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
-    "ChatFrame_AddMessageEventFilter", "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS",
+    "ChatFrame_AddMessageEventFilter", "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS", "ERR_GUILD_JOIN_S",
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
 }

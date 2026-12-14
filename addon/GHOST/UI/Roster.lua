@@ -844,6 +844,8 @@ local function generalRows(m)
     local crafts = L:CraftPoints()[m.key] or 0
     if crafts > 0 then rows[#rows + 1] = { "Crafts received", tostring(crafts) } end
     if m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
+    local inviter = ns.Roster:InviterOf(m.key)
+    if inviter then rows[#rows + 1] = { "Invited by", UI.MemberName(inviter) } end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
     if linked then rows[#rows + 1] = { "Discord", linked } end
     return rows
