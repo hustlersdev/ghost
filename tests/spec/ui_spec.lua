@@ -1013,6 +1013,28 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows the raid's art in a raid event's drawer, none on other events or days", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        local function artShown()
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "Texture" and f.texture == 7963778 and f:IsVisible() then return true end
+            end
+            return false
+        end
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal Summit pug", at = L:Now() + 600, len = 60 }))
+        assert.is_true(L:Add("event.create", { id = "e2", name = "Meeting", at = L:Now() + 600, len = 60 }))
+        local found = {}
+        for _, ev in ipairs(L:Events(math.floor(L:Now() / L.DAY) - 1, 3)) do found[ev.id] = ev end
+        c.ns.UI:OpenEvent(found.e1)
+        assert.is_true(artShown())
+        c.ns.UI:OpenEvent(found.e2)
+        assert.is_false(artShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("lets a member off the team request a signup for its night", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)

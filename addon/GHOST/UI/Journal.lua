@@ -10,6 +10,9 @@ local TYPE_WIDTH = 100
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 26
 local RESERVE_WIDTH = 72
+local ART_HEIGHT = 84
+local BOSS_ART_HEIGHT = 132
+local MODEL_WIDTH = 190
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function J() return ns.Journal end
@@ -210,6 +213,21 @@ function UI.BuildJournal(parent)
     local main = CreateFrame("Frame", nil, view)
     main:SetPoint("TOPLEFT", bosses, "TOPRIGHT", 10, 0)
     main:SetPoint("BOTTOMRIGHT")
+    view.artBox = CreateFrame("Frame", nil, main)
+    view.artBox:SetPoint("TOPLEFT")
+    view.artBox:SetPoint("TOPRIGHT")
+    view.artBox:SetHeight(ART_HEIGHT)
+    view.art = UI.RaidArtwork(main, view.artBox, 1)
+    view.artRule = view.artBox:CreateTexture(nil, "BORDER")
+    view.artRule:SetPoint("BOTTOMLEFT")
+    view.artRule:SetPoint("BOTTOMRIGHT")
+    view.artRule:SetHeight(1)
+    UI.Shade(view.artRule, "rule")
+    view.model = CreateFrame("PlayerModel", nil, view.artBox)
+    view.model:SetPoint("TOPRIGHT", 0, -1)
+    view.model:SetPoint("BOTTOMRIGHT", 0, 1)
+    view.model:SetWidth(MODEL_WIDTH)
+    view.model:Hide()
     view.title = UI:Text(main, "GameFontNormalLarge")
     view.title:SetPoint("TOPLEFT", 4, -4)
     view.here = UI:Text(main, "GameFontHighlight")
@@ -407,6 +425,46 @@ function UI.BuildJournal(parent)
         self:Refresh()
     end
 
+    local function placeHeader(raid, page)
+        local height = page and BOSS_ART_HEIGHT or ART_HEIGHT
+        local art = view.art:Set(raid, main:GetWidth(), height)
+        view.artBox:SetHeight(height)
+        view.artBox:SetShown(art)
+        local display = art and page and ns.BossModel(raid, boss) or nil
+        view.model:SetShown(display ~= nil)
+        if display ~= view.display then
+            view.display = display
+            view.model:ClearModel()
+            if display then view.model:SetDisplayInfo(display) end
+        end
+        view.title:SetPoint("TOPLEFT", art and 12 or 4, art and -12 or -4)
+        view.foldAll:ClearAllPoints()
+        view.team:ClearAllPoints()
+        view.teamLabel:ClearAllPoints()
+        if art then
+            view.foldAll:SetPoint("BOTTOMRIGHT", view.artBox, "BOTTOMRIGHT", -8, 8)
+            view.teamLabel:SetPoint("BOTTOMLEFT", view.artBox, "BOTTOMLEFT", 12, 16)
+            view.team:SetPoint("LEFT", view.teamLabel, "RIGHT", 8, 0)
+        else
+            view.foldAll:SetPoint("TOPRIGHT", -4, -14)
+            view.team:SetPoint("TOPRIGHT", -4, -14)
+            view.teamLabel:SetPoint("RIGHT", view.team, "LEFT", -8, 0)
+        end
+        view.sub:SetPoint("RIGHT", display and -MODEL_WIDTH or (page and not art and -260) or -100, 0)
+        local top = art and height + 6 or 46
+        head:ClearAllPoints()
+        head:SetPoint("TOPLEFT", 0, -top)
+        head:SetPoint("TOPRIGHT", 0, -top)
+        return page and top or top + 22
+    end
+
+    view.model:SetScript("OnShow", function(self)
+        if view.display then self:SetDisplayInfo(view.display) end
+    end)
+    main:SetScript("OnSizeChanged", function(_, width)
+        if view.art.tex:IsShown() then view.art:Set(picked, width, view.artBox:GetHeight()) end
+    end)
+
     function view:Refresh()
         here = J().Current()
         local team = UI.StrategyTeam()
@@ -537,13 +595,13 @@ function UI.BuildJournal(parent)
             self.rows[i]:SetPoint("RIGHT")
         end
         head:SetShown(not page)
+        local listTop = placeHeader(raid, page)
         scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, page and -46 or -68)
+        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, -listTop)
         scroll:SetPoint("BOTTOMRIGHT")
         self.team:SetShown(page and team ~= nil)
         self.teamLabel:SetShown(page and team ~= nil)
         if page and team then self.team:SetValue(team) end
-        self.sub:SetPoint("RIGHT", page and -260 or -100, 0)
         scroll:Fit(top + n * ROW_HEIGHT)
         local room = actionRoom(raid)
         if searching then

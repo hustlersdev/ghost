@@ -758,6 +758,28 @@ function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     end
 end
 
+local ArtMethods = {}
+function ArtMethods:Set(name, width, height)
+    local art = ns.RaidArt(name)
+    local shown = art ~= nil and self.tex:SetTexture(art.file) ~= false
+    if shown then self.tex:SetTexCoord(ns.RaidArtCrop(art, width, height)) end
+    self.tex:SetShown(shown)
+    self.shade:SetShown(shown)
+    return shown
+end
+
+function UI.RaidArtwork(parent, region, sublevel)
+    local art = setmetatable({}, { __index = ArtMethods })
+    art.tex = parent:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    art.tex:SetAllPoints(region)
+    art.shade = parent:CreateTexture(nil, "BACKGROUND", nil, sublevel + 1)
+    art.shade:SetAllPoints(region)
+    UI.Gradient(art.shade, "HORIZONTAL", 0, 0, 0, 0.85, 0, 0, 0, 0.35)
+    art.tex:Hide()
+    art.shade:Hide()
+    return art
+end
+
 function UI:SectionBar(parent, title, foldKey, onFold)
     local bar = CreateFrame("Button", nil, parent)
     bar:SetHeight(22)

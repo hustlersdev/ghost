@@ -26,6 +26,7 @@ Data\Roster.lua
 Data\Ledger.lua
 Data\Bridge.lua
 Data\Raids.lua
+Data\RaidArt.lua
 Data\RaidLoot.lua
 Data\Journal.lua
 Data\Raid.lua

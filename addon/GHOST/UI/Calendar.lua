@@ -1177,10 +1177,15 @@ local function fillPanel()
         for _, ev in ipairs(Ledger:Events(view.picked - 1, 3)) do
             if ev.id == view.event then found = ev end
         end
-        if found then return fillEvent(found) end
+        if found then
+            fillEvent(found)
+            panel.art:Set(ns.RaidArt(found.raid) and found.raid or found.name, PANEL_WIDTH, panel.head:GetHeight())
+            return
+        end
         view.event = nil
     end
     fillDay(view.picked)
+    panel.art:Set(nil)
 end
 
 local function firstShownDay()
@@ -1540,6 +1545,7 @@ local function build(container, toolbar)
     panel.head:SetPoint("TOPLEFT", 2, 0)
     panel.head:SetPoint("TOPRIGHT")
     UI.Paint(panel.head, "hd", 0.85)
+    panel.art = UI.RaidArtwork(panel, panel.head, 3)
     panel.headRule = panel:CreateTexture(nil, "BORDER")
     panel.headRule:SetPoint("TOPLEFT", panel.head, "BOTTOMLEFT")
     panel.headRule:SetPoint("TOPRIGHT", panel.head, "BOTTOMRIGHT")

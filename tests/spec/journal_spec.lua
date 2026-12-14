@@ -23,6 +23,51 @@ describe("Journal", function()
         assert.are.equal("Elder Minderel", list[2].bosses[9])
     end)
 
+    it("has art for every raid and a model for every boss", function()
+        local c = client()
+        for _, raid in ipairs(c.ns.Journal.Instances()) do
+            assert.is_not_nil(c.ns.RaidArt(raid.name), raid.name)
+            for _, boss in ipairs(raid.bosses) do
+                assert.is_number(c.ns.BossModel(raid.name, boss), boss)
+            end
+        end
+        assert.are.equal(c.ns.RAID_ART["Hyjal Summit"], c.ns.RaidArt("Hyjal Summit pug night"))
+        assert.is_nil(c.ns.RaidArt("Guild meeting"))
+        assert.is_nil(c.ns.RaidArt(nil))
+    end)
+
+    it("crops raid art to the space without stretching it", function()
+        local c = client()
+        for _, art in pairs(c.ns.RAID_ART) do
+            for _, size in ipairs({ { 700, 132 }, { 300, 100 }, { 100, 100 } }) do
+                local l, r, t, b = c.ns.RaidArtCrop(art, size[1], size[2])
+                assert.is_true(l >= art.left and r <= art.right + 1e-6)
+                assert.is_true(t >= art.top and b <= art.bottom + 1e-6)
+                local whole = art.aspect * (art.bottom - art.top) / (art.right - art.left)
+                assert.is_true(math.abs(whole * (r - l) / (b - t) - size[1] / size[2]) < 1e-6)
+            end
+        end
+    end)
+
+    it("shows the raid's art, and the boss's model on its own page only", function()
+        local c = client()
+        c.ns.UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do if rawget(f, "ghostJournal") then view = f end end
+        view:Open("Hyjal Summit")
+        assert.are.equal(7963778, view.art.tex:GetTexture())
+        assert.is_true(view.art.tex:IsShown())
+        assert.is_false(view.model:IsShown())
+        view:OpenBoss("Barrow Deeps", "Chillhowl")
+        assert.are.equal(7963774, view.art.tex:GetTexture())
+        assert.is_true(view.model:IsShown())
+        assert.are.equal(141938, view.display)
+        view:SetQuery("plate")
+        assert.is_false(view.art.tex:IsShown())
+        assert.is_false(view.model:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("finds drops by item, boss, instance and short name", function()
         local c = client()
         local J = c.ns.Journal
