@@ -24,6 +24,8 @@ ns.API_NAMES = {
     "GetCraftInfo", "GetCraftItemLink", "GetCraftRecipeLink", "C_TradeSkillUI", "GetSpellInfo",
     "ChatEdit_InsertLink", "GetCurrentKeyBoardFocus", "RandomRoll", "C_RandomRoll", "SendChatMessage", "IsInGroup",
     "GetItemCount", "UnitClass", "LOOT_ITEM", "LOOT_ITEM_SELF", "LOOT_ITEM_MULTIPLE", "LOOT_ITEM_SELF_MULTIPLE",
+    "LOOT_ROLL_ROLLED_NEED", "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "LOOT_ROLL_ROLLED_GREED", "LOOT_ROLL_WON",
+    "LOOT_ROLL_YOU_WON",
     "GetItemInfo", "GetLootMethod", "UnitIsUnit", "GetInstanceInfo", "GetRealZoneText", "CanEditMOTD",
     "CanEditGuildInfo", "GetGuildRosterMOTD", "GetGuildInfoText", "GuildSetMOTD", "SetGuildInfoText",
     "IsShiftKeyDown", "GetGuildLogoInfo", "IsInRaid", "GetRaidRosterInfo", "UnitIsGroupLeader", "UnitIsGroupAssistant",

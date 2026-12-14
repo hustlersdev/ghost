@@ -75,11 +75,18 @@ local function reasonText(item)
         local spec = item.spec == "os" and ", OS" or (item.spec == "sr" and ", SR" or "")
         return item.roll and ("Won with " .. item.roll .. spec) or ("Won" .. spec)
     end
+    if item.how == "group" then
+        if not item.spec then return "Won on a group roll" end
+        local kind = item.spec == "os" and "Greed" or "Need"
+        return item.roll and (kind .. " roll " .. item.roll) or (kind .. " roll")
+    end
     if item.how == "de" then return "Disenchanted" end
     if item.how == "bank" then return "Guild bank" end
     if item.how == "lm" then return "Awarded by LM" end
     return "Looted"
 end
+
+UI.LootReason = reasonText
 
 local function dateText(at)
     local _, m, d = Ledger()._civil(math.floor(at / Ledger().DAY))

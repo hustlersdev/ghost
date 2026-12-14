@@ -1272,6 +1272,7 @@ end
 local HOW_TEXT = { de = "Disenchanted", bank = "Guild bank", lm = "Awarded by LM" }
 
 local function lootHow(item)
+    if UI.LootReason then return UI.LootReason(item) end
     if item.how == "won" then
         local spec = item.spec == "os" and ", OS" or (item.spec == "sr" and ", SR" or "")
         return (item.roll and ("Won with " .. item.roll) or "Won") .. spec

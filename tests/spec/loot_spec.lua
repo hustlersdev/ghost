@@ -107,6 +107,23 @@ describe("Loot in a raid", function()
         for _, item in pairs(off.ns.Ledger:State().loot) do rolls[item.to] = item.roll end
         assert.are.same({ ["Ann-Realm"] = 90, ["Bob-Realm"] = 40 }, rolls)
     end)
+
+    it("records a Need or Greed group roll win with the winning roll and everyone's rolls", function()
+        local Loot = off.ns.Loot
+        assert.is_true(Loot:GroupRoll("Need Roll - 87 for " .. LINK .. " by Ann"))
+        assert.is_true(Loot:GroupRoll("Greed Roll - 99 for " .. LINK .. " by Bob"))
+        assert.is_true(Loot:GroupRoll("Ann won: " .. LINK))
+        assert.is_false(Loot:GroupRoll("Ann receives loot: " .. LINK .. "."))
+        assert.is_truthy(Loot:Record("Ann-Realm", LINK))
+        local item
+        for _, it in pairs(off.ns.Ledger:State().loot) do item = it end
+        assert.are.same({ "group", 87, "ms", 2 }, { item.how, item.roll, item.spec, item.n })
+        assert.are.equal(2, #off.ns.Ledger._rollsOf(item.rolls))
+        assert.is_true(Loot:GroupRoll("Greed Roll - 12 for " .. LINK .. " by You"))
+        assert.is_true(Loot:GroupRoll("You won: " .. LINK))
+        assert.are.same({ "os", 12 }, { Loot.pending[17076][1].spec, Loot.pending[17076][1].roll })
+        assert.are.equal("Off-Realm", Loot.pending[17076][1].to)
+    end)
 end)
 
 describe("Layers", function()

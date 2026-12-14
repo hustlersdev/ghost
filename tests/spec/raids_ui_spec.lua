@@ -157,6 +157,13 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("names a group roll Need or Greed only when the roll was seen", function()
+        local reason = guildClient().ns.UI.LootReason
+        assert.are.equal("Need roll 87", reason({ how = "group", spec = "ms", roll = 87 }))
+        assert.are.equal("Greed roll 12", reason({ how = "group", spec = "os", roll = 12 }))
+        assert.are.equal("Won on a group roll", reason({ how = "group" }))
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")

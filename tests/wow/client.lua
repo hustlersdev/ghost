@@ -602,6 +602,10 @@ function Client:MakeEnv()
     env.UNKNOWNOBJECT = "Unknown"
     env.CLOSE = "Close"
     env.LOOT_ITEM = "%s receives loot: %s."
+    env.LOOT_ROLL_ROLLED_NEED = "Need Roll - %d for %s by %s"
+    env.LOOT_ROLL_ROLLED_GREED = "Greed Roll - %d for %s by %s"
+    env.LOOT_ROLL_WON = "%s won: %s"
+    env.LOOT_ROLL_YOU_WON = "You won: %s"
     env.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
     env.GetItemInfo = nil
     env.C_Item = env.C_Item or {}
