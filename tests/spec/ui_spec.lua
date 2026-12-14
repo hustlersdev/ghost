@@ -1319,6 +1319,59 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("adds a Warcraft Logs link to a night and shows it in a box to copy", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 600, len = 60,
+            team = "t1" }))
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 2)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function logLine(right)
+            for _, f in ipairs(c.frames) do
+                local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                if type(text) == "string" and text:find("^Warcraft Logs: ") and f:IsShown()
+                    and f.right:GetText() == right then
+                    return f, text
+                end
+            end
+        end
+        local function lastBox()
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "EditBox" and f:IsShown() and f.scripts.OnEnterPressed then return f end
+            end
+        end
+        local line = logLine("Add")
+        assert.is_not_nil(line)
+        line.scripts.OnClick(line, "LeftButton")
+        local box = lastBox()
+        box:SetText("example.com/reports/abc")
+        box.scripts.OnEnterPressed(box)
+        assert.is_nil(L:LogLink("e1"))
+        box:SetText("  fresh.warcraftlogs.com/reports/aBc123XyZ#fight=3  ")
+        box.scripts.OnEnterPressed(box)
+        assert.are.equal("https://fresh.warcraftlogs.com/reports/aBc123XyZ#fight=3", L:LogLink("e1").url)
+        c.ns.UI:OpenEvent(ev)
+        local text
+        line, text = logLine("Copy")
+        assert.are.equal("Warcraft Logs: report aBc123XyZ", text)
+        line.scripts.OnClick(line, "LeftButton")
+        local copy
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Copy link" then copy = item end
+        end
+        copy.args[#copy.args]()
+        assert.are.equal("https://fresh.warcraftlogs.com/reports/aBc123XyZ#fight=3", lastBox():GetText())
+        assert.are.same({}, c.errors)
+    end)
+
     it("opens the loot rules and reads the rule back in plain words", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("loot")

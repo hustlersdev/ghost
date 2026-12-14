@@ -392,6 +392,70 @@ local function reasonDialog(ev, ans, member, excused)
     why:SetFocus()
 end
 
+local WCL_SITE = "Warcraft Logs"
+
+local function logLabel(url)
+    local code = url:match("/reports/([%w]+)")
+    if code then return "report " .. code end
+    return (url:gsub("^%a+://", ""))
+end
+
+local function logDialog(ev)
+    local link = Ledger:LogLink(ev.id)
+    local dlg = UI:Dialog(link and "Change " .. WCL_SITE .. " link" or "Add " .. WCL_SITE .. " link", 420, 150)
+    local box = UI:EditBox(dlg.body, nil, 380)
+    box:SetMaxLetters(160)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText(link and link.url or "")
+    UI.Hint(box, "warcraftlogs.com/reports/...")
+    local note = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+V pastes a report link from the site")
+    note:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    UI:DialogError(dlg, "")
+    local function save()
+        local text = strtrim(box:GetText() or "")
+        if text == "" then return UI:DialogError(dlg, "Link needed") end
+        local url = Ledger._logUrl(text)
+        if not url then return UI:DialogError(dlg, "Needs a warcraftlogs.com link") end
+        if add("wcl.set", { ev = ev.id, url = url }) then
+            UI:CloseDialog()
+            refresh()
+        else
+            UI:DialogError(dlg, "Not saved")
+        end
+    end
+    box:SetScript("OnEnterPressed", save)
+    UI:DialogButton(dlg, "Save", save)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    box:SetFocus()
+end
+
+local function copyLog(url)
+    UI:CopyLink(url, "Copy " .. WCL_SITE .. " link")
+end
+
+local function logLine(ev)
+    if ev.game then return nil end
+    local link = Ledger:LogLink(ev.id)
+    local may = Ledger:MaySetLogs(ev.id)
+    if not link and not may then return nil end
+    local text = WCL_SITE .. ": " .. (link and logLabel(link.url) or "–")
+    if not may then
+        return { text, "Copy", heading = true, onClick = function() copyLog(link.url) end,
+            tip = { WCL_SITE, "Shows the link to copy into a browser" } }
+    end
+    return { text, link and "Copy" or "Add", heading = true, onClick = function(line)
+        if not link then return logDialog(ev) end
+        UI:Menu(line, { { WCL_SITE, nil, title = true },
+            { "Copy link", function() copyLog(link.url) end },
+            { "Change link", function() logDialog(ev) end },
+            { "Remove link", function()
+                add("wcl.set", { ev = ev.id })
+                refresh()
+            end } })
+    end }
+end
+
 local function checkBox(checked, onClick)
     local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
     cb:SetSize(24, 24)
@@ -1017,6 +1081,8 @@ local function fillEvent(ev)
     end
     local reviews = Ledger:State().reviews[ev.id] or {}
     local lines = {}
+    local logs = logLine(ev)
+    if logs then lines[#lines + 1] = logs end
 
     local team = ev.team and Ledger:State().teams[ev.team]
     if runs and team then

@@ -292,6 +292,26 @@ function UI:DialogError(dlg, text)
     dlg.error:SetText(text or "")
 end
 
+function UI:CopyLink(url, title, hint)
+    local dlg = UI:Dialog(title or "Copy link", 380, 136)
+    local box = UI:EditBox(dlg.body, nil, 340)
+    box:SetMaxLetters(0)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText(url)
+    box:SetCursorPosition(0)
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
+    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    box:SetScript("OnEscapePressed", function() UI:CloseDialog() end)
+    box:SetScript("OnEnterPressed", function() UI:CloseDialog() end)
+    box:SetFocus()
+    box:HighlightText()
+    local note = UI:Text(dlg.body, "GameFontDisableSmall", hint or "Ctrl+C copies, paste in a browser")
+    note:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    return dlg
+end
+
 function UI.Clock(minutes)
     local h, m = math.floor(minutes / 60) % 24, minutes % 60
     if ns.char and ns.char.clock24 then return string.format("%02d:%02d", h, m) end
