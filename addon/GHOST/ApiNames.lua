@@ -46,6 +46,5 @@ ns.API_NAMES = {
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
     "UiMapPoint", "C_SuperTrack", "TomTom",
-    "GetTalentTabInfo", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "CheckInteractDistance",
-    "UnitIsConnected", "UnitIsPlayer", "UnitExists", "InspectFrame",
+    "GetTalentTabInfo",
 }
