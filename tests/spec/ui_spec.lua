@@ -1643,21 +1643,79 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("sets the chosen font on text a page makes as the window first opens, before the next frame", function()
+    it("moves text made from a game font onto the chosen font before the next frame", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
         local UI = c.ns.UI
         UI:Build()
-        local fonts = {}
+        local fs
         UI:RegisterPage({ key = "fontprobe", label = "Probe", outsideGuild = true, order = -1,
             build = function(page)
                 UI.frame:HookScript("OnShow", function()
-                    local fs = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-                    fs.GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end
-                    fs.SetFont = function(_, path) fonts[#fonts + 1] = path end
+                    fs = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+                    fs:SetTextColor(0.2, 0.4, 0.6)
                 end)
             end })
         UI:Toggle("fontprobe")
-        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", fonts[#fonts])
+        assert.are.equal("GHOSTFontGameFontHighlight", fs:GetFontObject():GetName())
+        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", (fs:GetFont()))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("gives every line of text GHOST makes the chosen font as it is made, also rows added later", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false, allowMissing = true },
+            world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            UI:ShowPage(key)
+            world:Advance(1)
+        end
+        for _, tab in ipairs({ "dash", "recruit", "trials", "recommended", "pugs" }) do
+            UI:ShowOfficersTab(tab)
+            world:Advance(1)
+        end
+        UI:ShowOfficersTab("recruit")
+        local clicked = 0
+        for _, label in ipairs({ "Specific needs", "Add option", "Add option" }) do
+            for _, f in ipairs(gm.frames) do
+                if f.frameType == "Button" and f:GetText() == label and f:IsVisible() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    clicked = clicked + 1
+                    break
+                end
+            end
+        end
+        assert.are.equal(3, clicked)
+        local wrong = {}
+        for _, f in ipairs(gm.frames) do
+            local own = (f.createdAt or ""):find("GHOST") and not f.createdAt:find("/Libs/")
+            if f.frameType == "FontString" and own and not tostring(f.template):find("^GHOSTFont") then
+                wrong[#wrong + 1] = f.createdAt .. " " .. tostring(f.template)
+            end
+            if f.frameType == "EditBox" and f.fontObject and not f.fontObject.name:find("^GHOSTFont") then
+                wrong[#wrong + 1] = "edit box " .. f.fontObject.name
+            end
+        end
+        assert.are.same({}, wrong)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("changes the font of text already on screen when the look changes, keeping colours set by the page", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        UI:Build()
+        local plain = UI:Text(UI.frame, "GameFontHighlight", "Plain")
+        local gold = UI:Text(UI.frame, "GameFontHighlight", "Gold")
+        gold:SetTextColor(1, 0.8, 0)
+        UI.SavedLook().font = "friz"
+        UI:ApplyLook()
+        assert.are.equal("Fonts\\FRIZQT__.TTF", (plain:GetFont()))
+        assert.are.equal("Fonts\\FRIZQT__.TTF", (gold:GetFont()))
+        UI.SavedLook().font = "expressway"
+        UI:ApplyLook()
+        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", (plain:GetFont()))
         assert.are.same({}, c.errors)
     end)
 end)

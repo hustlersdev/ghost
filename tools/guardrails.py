@@ -523,6 +523,24 @@ def check_menu_fonts(repo):
                     out.append(problem)
     return out
 
+FONT_CALL = re.compile(r":(CreateFontString|Set(Normal|Highlight|Disabled)?FontObject)\(")
+FONT_TEMPLATES = re.compile(r"UICheckButtonTemplate|UIPanelButtonTemplate|InputBoxTemplate|SearchBoxTemplate|"
+                            r"ButtonFrameTemplate|BasicFrameTemplate|PanelTabButtonTemplate")
+
+
+def check_font_objects(repo):
+    """Text gets GHOST's font as it is made, so a new row never draws in the game font first."""
+    out = []
+    for p in addon_lua(repo):
+        for ln, code, strings, whole in lua_lines(repo.text(p) or ""):
+            if allowed(whole, "font_objects"):
+                continue
+            if FONT_CALL.search(code) and "UI.Font(" not in code:
+                out.append(f"{p}:{ln}: text made or restyled from a game font; pass UI.Font(<template>)")
+            if "CreateFrame(" in code and any(FONT_TEMPLATES.search(x) for x in strings) and "UI.Adopt(" not in code:
+                out.append(f"{p}:{ln}: a template frame with its own text; wrap it as UI.Adopt(CreateFrame(...))")
+    return out
+
 KIND_LABEL = re.compile(r"""["']Kind["']""")
 
 
@@ -643,7 +661,7 @@ def check_identities(base, head):
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version, check_changelog,
           check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars,
-          check_tooltips, check_comments]
+          check_tooltips, check_comments, check_font_objects]
 
 
 def run(repo):

@@ -203,6 +203,23 @@ class MenuFonts(unittest.TestCase):
         self.assertEqual([], self.lua('UI:ApplyFonts(frame)\n'))
 
 
+class FontObjects(unittest.TestCase):
+    def lua(self, code):
+        return g.check_font_objects(repo({"addon/GHOST/UI/Thing.lua": code}))
+
+    def test_game_fonts_and_bare_template_frames_fail(self):
+        self.assertTrue(self.lua('local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")\n'))
+        self.assertTrue(self.lua('box:SetFontObject("ChatFontNormal")\n'))
+        self.assertTrue(self.lua('local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")\n'))
+
+    def test_ghost_fonts_and_adopted_frames_pass(self):
+        self.assertEqual([], self.lua('local fs = row:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlight"))\n'
+                                      'box:SetFontObject(UI.Font("ChatFontNormal"))\n'
+                                      'local c = UI.Adopt(CreateFrame("CheckButton", nil, f,\n'
+                                      '    "UICheckButtonTemplate"))\n'
+                                      'local s = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")\n'))
+
+
 class KindLabel(unittest.TestCase):
     def lua(self, code):
         return g.check_kind_label(repo({"addon/GHOST/UI/Thing.lua": code}))

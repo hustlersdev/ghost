@@ -457,7 +457,7 @@ local function logLine(ev)
 end
 
 local function checkBox(checked, onClick)
-    local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     cb:SetSize(24, 24)
     cb:SetChecked(checked)
     if onClick then cb:SetScript("OnClick", onClick) end
@@ -763,10 +763,11 @@ local function showLines(lines)
         line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
         line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
         line.text:SetText(l[1])
-        line.text:SetFontObject(l.heading and "GameFontNormal" or "GameFontHighlight")
+        line.text:SetFontObject(UI.Font(l.heading and "GameFontNormal" or "GameFontHighlight"))
         if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
         line.right:SetText(l[2] or "")
-        line.right:SetFontObject(l.heading and l.onClick and "GameFontNormalSmall" or "GameFontHighlightSmall")
+        line.right:SetFontObject(UI.Font(l.heading and l.onClick and "GameFontNormalSmall"
+            or "GameFontHighlightSmall"))
         local dotted = not l.nodot and (l.ans ~= nil or l.dot ~= nil)
         line.dot:SetShown(dotted)
         if not l.heading and not dotted then line.text:SetPoint("LEFT", 8, 0) end
