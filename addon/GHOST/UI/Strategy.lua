@@ -34,22 +34,23 @@ function UI.StrategyKey(raid, boss) return raid .. "|" .. boss end
 
 local FILL_DAYS = 7
 
-function UI.StrategyTeams()
+function UI.StrategyTeams(size)
     local L, me = Ledger(), ns:PlayerKey()
     local fills = L:FillTeams(me, L:Now() - FILL_DAYS * L.DAY)
     local out = {}
     for id, team in pairs(L:State().teams or {}) do
         local slotted = team.leader == me or team.officers[me] or team.members[me]
-        if slotted or fills[id] or L:MayEditStrategy(id, me) then out[#out + 1] = { id, team.name or id } end
+        local fits = not size or not team.size or team.size == size
+        if fits and (slotted or fills[id] or L:MayEditStrategy(id, me)) then out[#out + 1] = { id, team.name or id } end
     end
     table.sort(out, function(a, b) return a[2] < b[2] end)
     return out
 end
 
-function UI.StrategyTeam()
+function UI.StrategyTeam(size)
     local teams = Ledger():State().teams or {}
     local me = ns:PlayerKey()
-    local list = UI.StrategyTeams()
+    local list = UI.StrategyTeams(size)
     local picked = char().stratTeam
     for _, t in ipairs(list) do
         if t[1] == picked then return picked end
@@ -70,12 +71,28 @@ end
 
 local function escape(text) return (text:gsub("|", "||")) end
 
-function UI.StrategyColour(text)
+local function mentionRank(m, team)
+    local key = m.key
+    if team and (team.leader == key or team.officers[key] or team.members[key]) then return 3 end
+    if not Ledger():MainOf(key) and not m.mainKey then return 2 end
+    return 1
+end
+
+function UI.StrategyColour(text, teamId)
     local byName = {}
     if ns.Roster then
+        local team = teamId and (Ledger():State().teams or {})[teamId]
+        local best = {}
         for _, m in ipairs(ns.Roster:GetMembers()) do
             local first = (m.name or m.key):match("^[^%s%-]+")
-            if first and #first >= 3 then byName[first:lower()] = m.key end
+            if first and #first >= 3 then
+                first = first:lower()
+                local rank = mentionRank(m, team)
+                local cur = best[first]
+                if not cur or rank > cur or (rank == cur and m.key < byName[first]) then
+                    best[first], byName[first] = rank, m.key
+                end
+            end
         end
     end
     return (escape(text):gsub("[^%s%p]+", function(word)
@@ -188,7 +205,7 @@ function UI.NewStrategyPanel(parent, onResize)
             col.text:SetShown(not editing)
             col.edit:SetShown(editing)
             if text then
-                col.text:SetText(UI.StrategyColour(text))
+                col.text:SetText(UI.StrategyColour(text, p.team))
                 UI.Tint(col.text, "body")
             else
                 col.text:SetText("Nothing yet")
