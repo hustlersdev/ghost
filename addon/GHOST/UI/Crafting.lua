@@ -23,13 +23,15 @@ local COLUMNS = {
     { key = "crafters", label = "Crafters", left = 490 },
 }
 local LIB_COLUMNS = {
-    { key = "item", label = "Item", left = 6, width = 206, pad = 20 },
-    { key = "skill", label = "Skill", left = 216, width = 44 },
-    { key = "slot", label = "Slot or type", left = 264, width = 90 },
-    { key = "prof", label = "Profession", left = 358, width = 96 },
-    { key = "source", label = "Source", left = 458, width = 104 },
-    { key = "crafters", label = "Crafters", left = 566 },
+    { key = "item", label = "Item", left = 6, width = 196, pad = 20 },
+    { key = "skill", label = "Skill", left = 206, width = 40 },
+    { key = "slot", label = "Slot or type", left = 250, width = 84 },
+    { key = "prof", label = "Profession", left = 338, width = 90 },
+    { key = "source", label = "Source", left = 432, width = 76 },
+    { key = "from", label = "Where", left = 512, width = 236 },
+    { key = "crafters", label = "Crafters", left = 752 },
 }
+local FIND_WIDTH = 40
 
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
 local rows, cards, libRows = {}, {}, {}
@@ -446,8 +448,22 @@ local function row(i, lib)
         fs:SetWordWrap(false)
         fs:SetJustifyH("LEFT")
         fs:SetPoint("LEFT", col.left + (col.key == "item" and 20 or 0), 0)
-        if col.width then fs:SetWidth(col.width - (col.key == "item" and 22 or 4)) else fs:SetPoint("RIGHT", -82, 0) end
+        local trim = col.key == "item" and 22 or col.key == "from" and FIND_WIDTH + 8 or 4
+        if col.width then fs:SetWidth(col.width - trim) else fs:SetPoint("RIGHT", -82, 0) end
         r.cells[col.key] = fs
+        if col.key == "from" then
+            r.find = UI:FlatButton(r, "Find", FIND_WIDTH, function(self) UI.SetWaypoint(self.point) end)
+            r.find:SetHeight(18)
+            r.find:SetPoint("LEFT", col.left + col.width - FIND_WIDTH - 6, 0)
+            r.find:SetScript("OnEnter", function(self)
+                ns.TipOwner(self)
+                GameTooltip:AddLine("Find")
+                local title = self.point and self.point.title or "it"
+                GameTooltip:AddLine("Set a map waypoint on " .. title, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            r.find:HookScript("OnLeave", GameTooltip_Hide)
+        end
     end
     r:SetScript("OnEnter", function(self)
         if not self.entry then return end
@@ -679,6 +695,13 @@ local SORT_VALUE = {
     prof = function(entry) return entry.prof:lower() end,
     skill = function(entry) return entry.skill end,
     source = function(entry) return ns.RecipeBook.Kinds(entry):lower() end,
+    from = function(entry)
+        if not entry.fromKey then
+            local first = ns.RecipeBook:Where(entry)[1]
+            entry.fromKey = first and first.text:lower() or ""
+        end
+        return entry.fromKey
+    end,
     crafters = function(entry)
         local first = sortedCrafters(entry.crafters)[1]
         return first and UI.MemberName(first):lower() or nil
@@ -817,6 +840,19 @@ local function renderLibrary()
             r.cells.slot:SetText((slotOf(entry.id)))
             r.cells.prof:SetText(entry.prof)
             r.cells.source:SetText(ns.RecipeBook.Kinds(entry))
+            local where = ns.RecipeBook:Where(entry)
+            local best = where[1]
+            for _, w in ipairs(where) do
+                if w.point then
+                    best = w
+                    break
+                end
+            end
+            local more = #where - 1
+            r.cells.from:SetText((best and best.text or "")
+                .. (more > 0 and (UI.Hex("dim") .. "  +" .. more .. "|r") or ""))
+            r.find.point = best and best.point
+            r.find:SetShown(best and best.point ~= nil or false)
             local names = {}
             for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
             r.cells.crafters:SetText(table.concat(names, ", "))
@@ -926,7 +962,7 @@ end
 
 local function setLibrary(on)
     library = on
-    libButton:SetOn(on)
+    libButton:SetText(on and "Guild recipes" or "Recipe library")
     craftHead:SetShown(not on)
     libHead:SetShown(on)
     profBar:SetShown(not on)
@@ -1050,13 +1086,19 @@ local function build(container)
     libProfPick:SetPoint("LEFT", search, "RIGHT", 12, 0)
     libProfPick:SetValue("")
     libProfPick:Hide()
-    libButton = UI:FlatButton(page.toolbar, "Recipe library", 110, function() setLibrary(not library) end)
+    libButton = UI:Button(page.toolbar, "Recipe library", 120, function() setLibrary(not library) end)
     libButton:SetHeight(22)
     libButton:SetPoint("RIGHT", -10, 0)
     libButton:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
-        GameTooltip:AddLine("Recipe library")
-        GameTooltip:AddLine("Every recipe in the game, where to get it and which guild members know it", 1, 1, 1, true)
+        if library then
+            GameTooltip:AddLine("Guild recipes")
+            GameTooltip:AddLine("Back to the recipes guild members have shared", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Recipe library")
+            GameTooltip:AddLine("Every recipe in the game, where to get it and which guild members know it", 1, 1, 1,
+                true)
+        end
         GameTooltip:Show()
     end)
     libButton:SetScript("OnLeave", GameTooltip_Hide)

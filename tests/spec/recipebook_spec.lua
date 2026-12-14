@@ -55,6 +55,40 @@ describe("RecipeBook", function()
     end)
 end)
 
+describe("RecipeBook trainers", function()
+    it("rejoins a source list wrapped over several lines", function()
+        local R = book().ns.RecipeBook
+        local parsed = R._parse({
+            source = "T:100@1.2.\n~3.4\n+V:5",
+            professions = { Cooking = "100,1,200,,,1" },
+        })
+        assert.are.equal("T:100@1.2.3.4;V:5", parsed.bySpell[100].source)
+    end)
+
+    it("names the trainers on the player's side with a map point, and keeps the old line without them", function()
+        local R = book().ns.RecipeBook
+        local parsed = R._parse({
+            npc = "Trainer Horde|H|1|1411|47.2|52.6\nTrainer Ally|A|14|1426|40|40\nTrainer Both||12",
+            source = "T:100@1.2.3\nT:200",
+            professions = { Cooking = "100,1,200,,,1\n101,5,201,,,2" },
+        })
+        R.book = parsed
+        local where = R:Where(parsed.bySpell[100])
+        assert.are.equal(2, #where)
+        assert.are.equal("Trainer", where[1].kind)
+        local names = where[1].text .. where[2].text
+        assert.truthy(names:find("Trainer Horde", 1, true))
+        assert.truthy(names:find("Trainer Both", 1, true))
+        assert.falsy(names:find("Trainer Ally", 1, true))
+        local own = where[1].text:find("Trainer Horde", 1, true) and where[1] or where[2]
+        assert.are.equal(1411, own.point.map)
+        assert.are.equal("Trainer Horde", own.point.title)
+        assert.is_true(math.abs(own.point.x - 0.472) < 1e-9 and math.abs(own.point.y - 0.526) < 1e-9)
+        assert.truthy(own.text:find("1s", 1, true))
+        assert.are.equal("Any Cooking trainer, 2s", R:Where(parsed.bySpell[101])[1].text)
+    end)
+end)
+
 describe("Recipe library page", function()
     it("lists every recipe, filters by search, sorts and marks guild crafters", function()
         local world = helpers.world()
