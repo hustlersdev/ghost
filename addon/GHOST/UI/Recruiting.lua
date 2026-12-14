@@ -831,10 +831,11 @@ function UI:ListingDialog()
         for k in pairs(saved) do saved[k] = nil end
         for k, v in pairs(l) do saved[k] = v end
         if l.on then
-            ns.Lfg:Join()
+            ns.Lfg:Update()
             C_Timer.After(2, function() ns.Lfg:Announce() end)
         elseif was then
             ns.Lfg:Retract()
+            C_Timer.After(ns.Lfg.LEAVE_DELAY, function() ns.Lfg:Update() end)
         end
         UI:CloseDialog()
         ns:Fire("LFG_UPDATED")
