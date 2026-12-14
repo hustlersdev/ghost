@@ -546,6 +546,7 @@ function Client:MakeEnv()
     env.UISpecialFrames = {}
     env.RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
     env.LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior" }
+    env.UNKNOWNOBJECT = "Unknown"
     env.CLOSE = "Close"
     env.LOOT_ITEM = "%s receives loot: %s."
     env.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"

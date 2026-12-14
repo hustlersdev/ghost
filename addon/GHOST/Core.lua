@@ -147,10 +147,22 @@ end
 
 function ns:NameKey(name, realm)
     if type(name) ~= "string" or name == "" then return nil end
-    if realm == nil then realm = self:Realm() end
+    local own = self:Realm()
+    if realm == nil then realm = own end
+    if not own then
+        if type(realm) == "string" and realm ~= "" and not name:find("[%s%-]") then return name .. " " .. realm end
+        local first, last = name:match("^([^%s%-]+)%-([^%s%-]+)$")
+        if first then return first .. " " .. last end
+        return (name:gsub("%-.*$", ""))
+    end
     if not realm or realm == "" then return (name:gsub("%-.*$", "")) end
     if name:find("-", 1, true) then return name end
     return name .. "-" .. realm
+end
+
+function ns:SameKey(key)
+    if type(key) ~= "string" or self:Realm() then return key end
+    return self:NameKey(key, false) or key
 end
 
 function ns:PlayerKey()
