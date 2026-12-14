@@ -6,6 +6,7 @@ local UI = ns.UI
 local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
 local RECRUIT_LABEL = 76
+local SECTION_PARCHMENT = 0.42
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
@@ -746,7 +747,7 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
-    UI.Parchment(page.motd)
+    UI.Parchment(page.motd, SECTION_PARCHMENT)
     page.motd.box = textBox(page.motd.body, false)
     page.motd.box:SetFontObject(UI.Font("GameFontHighlightMedium"))
     page.motd.box:SetTextColor(1, 0.91, 0.66)
@@ -769,13 +770,13 @@ local function build(container)
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
     page.discord = section(page.left, "Discord")
-    UI.Parchment(page.discord)
+    UI.Parchment(page.discord, SECTION_PARCHMENT)
     local function inviteRow(label, title, fallback)
         local row = CreateFrame("Frame", nil, page.discord.body)
         row:SetHeight(24)
         row.stripe = row:CreateTexture(nil, "BACKGROUND")
         row.stripe:SetAllPoints()
-        row.stripe:SetColorTexture(1, 1, 1, 0.04)
+        UI.Shade(row.stripe, "stripe")
         row.stripe:Hide()
         row.label = UI:Text(row, "GameFontNormal", label)
         row.label:SetPoint("LEFT", 8, 0)
@@ -807,7 +808,7 @@ local function build(container)
     page.discord:Hide()
 
     page.info = section(page.left, "Guild information")
-    UI.Parchment(page.info)
+    UI.Parchment(page.info, SECTION_PARCHMENT)
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")

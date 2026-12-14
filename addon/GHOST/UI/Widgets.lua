@@ -531,6 +531,30 @@ function UI.ItemLink(id, text)
     return "|Hitem:" .. id .. "|h" .. text .. "|h"
 end
 
+function UI.PlayerTipLines(key)
+    local L = ns.Ledger
+    if not L or not key then return end
+    local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
+    local got, counted = L:Attendance(key)
+    if counted > 0 then
+        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " ..
+            counted, gold.r, gold.g, gold.b, 1, 1, 1)
+    end
+    local names = {}
+    for _, team in pairs(L:State().teams or {}) do
+        local role = team.members and team.members[key]
+        if role then
+            names[#names + 1] = team.name .. ((role == "bench" or role == "reserve") and
+                (UI.Hex("dim") .. " (" .. role .. ")|r") or "")
+        end
+    end
+    table.sort(names)
+    if #names > 0 then
+        GameTooltip:AddDoubleLine(#names == 1 and "Team" or "Teams", table.concat(names, ", "), gold.r, gold.g,
+            gold.b, 1, 1, 1)
+    end
+end
+
 function UI.NameTooltip(frame, key)
     local m = ns.Roster and ns.Roster:Get(key)
     if m and not m.left and UI.MemberTooltip then return UI.MemberTooltip(frame, m) end
@@ -547,6 +571,7 @@ function UI.NameTooltip(frame, key)
         if runs > 0 then
             GameTooltip:AddLine(runs .. (runs == 1 and " run" or " runs") .. " with the guild", 1, 1, 1)
         end
+        UI.PlayerTipLines(key)
         if pug.note and pug.note ~= "" then GameTooltip:AddLine(pug.note, 0.8, 0.8, 0.8, true) end
     elseif m then
         GameTooltip:AddLine("Left the guild", 0.6, 0.6, 0.6)
