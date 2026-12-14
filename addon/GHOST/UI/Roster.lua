@@ -499,6 +499,12 @@ local function buildDrawer()
         layoutDrawer()
     end)
     drawer.views:SetSelected(drawerView)
+    local function flat(seg)
+        seg.well:Hide()
+        seg.pad, seg.gap = 0, 4
+        seg:Place()
+    end
+    flat(drawer.views)
 
     local gear = drawer.sections.gear
     gear.bar:SetHeight(26)
@@ -508,7 +514,8 @@ local function buildDrawer()
         drawer.left:SetVerticalScroll(0)
         if drawer.member then fillDrawer(drawer.member) end
     end)
-    gear.tabs:SetPoint("LEFT", 2, 0)
+    flat(gear.tabs)
+    gear.tabs:SetPoint("LEFT", 4, 0)
     gear.tabs:SetSelected(gearTab)
 
     for _, id in ipairs({ "notes", "onote" }) do
@@ -519,8 +526,9 @@ local function buildDrawer()
             ns.char.noteTabs[id] = v
             if drawer.member then fillDrawer(drawer.member) end
         end)
+        flat(s.tabs)
         s.tabs:SetHeight(20)
-        s.tabs:SetPoint("RIGHT", -2, 0)
+        s.tabs:SetPoint("RIGHT", -4, 0)
         s.edit = UI:FlatButton(s.bar, "Edit", 38, function()
             if s.onEdit then s.onEdit() end
         end)
@@ -931,8 +939,11 @@ local function fitWidth()
     drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
     drawer.outer = outer
     drawer.views:SetWidth(outer)
-    local each = (outer - 4 - (#drawer.views.buttons - 1) * 2) / #drawer.views.buttons
-    for _, b in ipairs(drawer.views.buttons) do b:SetWidth(each) end
+    local each = (outer - (#drawer.views.buttons - 1) * drawer.views.gap) / #drawer.views.buttons
+    for _, b in ipairs(drawer.views.buttons) do
+        b.minWidth = each
+        b:SetWidth(each)
+    end
     drawer.views:Place()
 end
 
@@ -1026,7 +1037,8 @@ function UI._setDrawerWidth(w, save)
         layoutDrawer()
     end
 end
-UI._drawerLayout = function() return drawerWidth, columns, BOX_WIDTH end
+UI._drawerLayout = function() return drawerWidth, columns, BOX_WIDTH, drawer.outer end
+UI._drawerViews = function() return drawer.views end
 
 local function dateText(at)
     local L = ns.Ledger

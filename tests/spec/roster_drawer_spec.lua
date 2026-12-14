@@ -345,4 +345,20 @@ describe("Roster drawer", function()
         assert.is_true(checked > 0)
         assert.are.same({}, c.errors)
     end)
+
+    it("spreads General, Attendance and Loot across the right column with no dark well", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        local views = UI._drawerViews()
+        local total = 0
+        for _, b in ipairs(views.buttons) do total = total + b:GetWidth() end
+        total = total + (#views.buttons - 1) * views.gap
+        local _, _, _, outer = UI._drawerLayout()
+        assert.is_true(math.abs(total - outer) < 0.01)
+        assert.is_false(views.well:IsShown())
+        assert.is_false(UI._drawerSection("gear").tabs.well:IsShown())
+        assert.are.same({}, c.errors)
+    end)
 end)
