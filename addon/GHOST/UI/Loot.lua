@@ -141,6 +141,55 @@ local function filterChoices()
     return out
 end
 
+local function teamChoices(item)
+    local st = Ledger():State()
+    local officer = Ledger():IsOfficerKey(me())
+    if not officer and item.team and not Ledger():RunsTeam(item.team) then return {} end
+    local out = {}
+    for id, team in pairs(st.teams) do
+        if officer or Ledger():RunsTeam(id) then out[#out + 1] = { id, team.name } end
+    end
+    table.sort(out, function(a, b) return a[2] < b[2] end)
+    return out
+end
+
+local function sameRaid(item)
+    local day = math.floor(Ledger():GuildTime(item.at) / Ledger().DAY)
+    local out = {}
+    for _, other in pairs(Ledger():State().loot) do
+        if other.zone == item.zone and math.floor(Ledger():GuildTime(other.at) / Ledger().DAY) == day then
+            out[#out + 1] = other
+        end
+    end
+    return out
+end
+
+local function setTeam(items, teamId)
+    local list = {}
+    for _, it in ipairs(items) do
+        if it.team ~= teamId then list[#list + 1] = { "loot.team", { id = it.id, team = teamId } } end
+    end
+    if #list > 0 and Ledger():AddMany(list) < #list then ns:Print("Not allowed") end
+end
+
+local function teamMenu(anchor, item)
+    local choices = teamChoices(item)
+    local items = { { "Team for this award", nil, title = true } }
+    for _, t in ipairs(choices) do
+        items[#items + 1] = { t[2], function() setTeam({ item }, t[1]) end, checked = item.team == t[1] }
+    end
+    if item.team then items[#items + 1] = { "No team", function() setTeam({ item }, nil) end } end
+    local raid = item.zone and sameRaid(item) or {}
+    if #raid > 1 then
+        local sub = {}
+        for _, t in ipairs(choices) do
+            sub[#sub + 1] = { t[2], function() setTeam(raid, t[1]) end }
+        end
+        items[#items + 1] = { "Whole raid that day, " .. #raid .. " awards", sub = sub }
+    end
+    UI:Menu(anchor, items)
+end
+
 local function setupRow(row)
     row:SetHeight(ROW_HEIGHT)
     local hover = row:CreateTexture(nil, "HIGHLIGHT")
@@ -291,7 +340,7 @@ local function buildDrawer()
 
     drawer.rows = {}
     local above = drawer.icon
-    for i, label in ipairs({ "Winner", "Reason", "Boss", "Raid", "Night", "Loot master", "Rule" }) do
+    for i, label in ipairs({ "Winner", "Reason", "Boss", "Raid", "Night", "Team", "Loot master", "Rule" }) do
         local l = UI:Text(c, "GameFontNormal", label)
         l:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, i == 1 and -16 or -6)
         l:SetWidth(96)
@@ -332,6 +381,11 @@ local function buildDrawer()
         if item then UI:CopyText("Copy item history", UI.LootText(item)) end
     end)
     drawer.copy:SetPoint("LEFT", drawer.edit, "RIGHT", 6, 0)
+    drawer.team = UI:Button(c, "Set team", 110, function(self)
+        local item = selected and Ledger():State().loot[selected]
+        if item then teamMenu(self, item) end
+    end)
+    drawer.team:SetPoint("BOTTOMLEFT", drawer.edit, "TOPLEFT", 0, 6)
 
     drawer.onClose = function()
         selected = nil
@@ -373,6 +427,8 @@ function UI.FillLootDrawer(item)
     rows.Boss:SetText(item.boss or "–")
     rows.Raid:SetText(item.zone or "–")
     rows.Night:SetText(eventName(item) or (UI.Hex("dim") .. "None recorded|r"))
+    local team = item.team and Ledger():State().teams[item.team]
+    rows.Team:SetText(team and team.name or (UI.Hex("dim") .. "None|r"))
     rows["Loot master"]:SetText(UI.MemberName(item.by))
     rows.Rule:SetText(ruleText(item.team))
     local lines = {}
@@ -383,6 +439,7 @@ function UI.FillLootDrawer(item)
     drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or (UI.Hex("dim") .. "None|r"))
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
     drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
+    drawer.team:SetShown(#teamChoices(item) > 0)
     local rolls = {}
     for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
     if #rolls == 0 then
@@ -679,8 +736,11 @@ local function build(container, toolbar)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    filterButton:SetPoint("LEFT", page.tabs, "RIGHT", 12, 0)
+    countText:SetPoint("LEFT", filterButton, "RIGHT", 12, 0)
     countText:SetPoint("RIGHT", page.rule, "LEFT", -12, 0)
-    filterButton:SetPoint("RIGHT", countText, "LEFT", -12, 0)
+    countText:SetJustifyH("RIGHT")
+    countText:SetWordWrap(false)
 
     local header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT")
