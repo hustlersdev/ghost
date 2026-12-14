@@ -385,14 +385,7 @@ local function buildDrawer()
     details:SetPoint("RIGHT", drawer, "RIGHT")
     local well = details:CreateTexture(nil, "BACKGROUND")
     well:SetAllPoints()
-    well:SetColorTexture(0, 0, 0, 0.4)
-    for _, point in ipairs({ "TOP", "BOTTOM" }) do
-        local rule = details:CreateTexture(nil, "BORDER")
-        rule:SetPoint(point .. "LEFT")
-        rule:SetPoint(point .. "RIGHT")
-        rule:SetHeight(1)
-        rule:SetColorTexture(0, 0, 0, 1)
-    end
+    UI.Shade(well, "well")
     drawer.rows = {}
     local labels = { "Winner", "Reason", "Boss", "Raid", "Night", "Team", "Loot master", "Rule" }
     for i, label in ipairs(labels) do
@@ -403,7 +396,7 @@ local function buildDrawer()
         if i % 2 == 0 then
             local stripe = row:CreateTexture(nil, "BACKGROUND", nil, 1)
             stripe:SetAllPoints()
-            stripe:SetColorTexture(1, 1, 1, 0.04)
+            UI.Shade(stripe, "stripe")
         end
         local l = UI:Text(row, "GameFontNormal", label)
         l:SetPoint("LEFT", 10, 0)

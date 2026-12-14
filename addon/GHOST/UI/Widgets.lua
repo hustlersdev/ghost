@@ -48,6 +48,7 @@ function UI:FlatButton(parent, text, width, onClick)
     local edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
     edge:SetAllPoints()
     edge:SetColorTexture(0, 0, 0, 1)
+    b.edge = edge
     b.face = b:CreateTexture(nil, "BACKGROUND", nil, 1)
     b.face:SetPoint("TOPLEFT", 1, -1)
     b.face:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -56,6 +57,7 @@ function UI:FlatButton(parent, text, width, onClick)
     shine:SetPoint("TOPRIGHT", -1, -1)
     shine:SetHeight(1)
     shine:SetColorTexture(1, 1, 1, 0.08)
+    b.shine = shine
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(b.face)
     hl:SetColorTexture(1, 1, 1, 0.06)
@@ -65,6 +67,11 @@ function UI:FlatButton(parent, text, width, onClick)
     function b:GetText() return self.label:GetText() end
     function b:SetOn(on)
         self.on = on and true or false
+        if self.quiet then
+            if on then self.label:SetTextColor(1, 0.82, 0) else self.label:SetTextColor(0.62, 0.6, 0.56) end
+            if self.underline then self.underline:SetShown(self.on) end
+            return
+        end
         if on then
             UI.Gradient(self.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
             self.label:SetTextColor(1, 1, 1)
@@ -83,6 +90,25 @@ function UI:FlatButton(parent, text, width, onClick)
     b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(1, 1, 1) end end)
     b:SetScript("OnLeave", function(self) self:SetOn(self.on) end)
     if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+function UI.Quiet(b, toggle)
+    b.quiet = true
+    b.edge:Hide()
+    b.face:Hide()
+    b.shine:Hide()
+    b.label:SetFontObject(UI.Font("GameFontHighlightSmall"))
+    if toggle then
+        b.underline = b:CreateTexture(nil, "ARTWORK")
+        b.underline:SetHeight(1)
+        b.underline:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
+        b.underline:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
+        b.underline:SetColorTexture(1, 0.82, 0, 0.7)
+    end
+    b.minWidth = 0
+    b:SetText(b:GetText())
+    b:SetOn(b.on)
     return b
 end
 
