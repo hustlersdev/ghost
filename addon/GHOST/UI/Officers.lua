@@ -229,7 +229,8 @@ local function membership()
         local cls = m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class] or ""
         local name = m.name or m.key
         if m.joinedAt then
-            out[#out + 1] = { at = m.joinedAt, kind = "joined", key = m.key, name = name, cls = cls, gone = m.left }
+            out[#out + 1] = { at = m.joinedAt, kind = "joined", key = m.key, name = name, cls = cls, gone = m.left,
+                by = ns.Roster:InviterOf(m.key) }
         end
         if m.left and m.leftAt then
             out[#out + 1] = { at = m.leftAt, kind = "left", key = m.key, name = name, cls = cls, gone = true }
@@ -497,12 +498,13 @@ local function build(container)
     members.table = columnTable(members, {
         { key = "at", label = "Date", width = 80 }, { key = "name", label = "Name", width = 170 },
         { key = "cls", label = "Class", width = 100 }, { key = "kind", label = "Change", width = 90 },
-        { key = "now", label = "Now" },
+        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status" },
     }, {
         at = function(m) return -m.at end,
         name = function(m) return m.name:lower() end,
         cls = function(m) return m.cls ~= "" and m.cls:lower() or nil end,
         kind = function(m) return m.kind end,
+        by = function(m) return m.by and m.by:lower() or nil end,
         now = function(m) return m.gone and 1 or 0 end,
     }, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
@@ -550,6 +552,7 @@ local function memberLine(m)
         name = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255, m.name),
         cls = m.cls,
         kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
+        by = m.by and UI.ColoredName(m.by) or "",
         now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
     } }
 end

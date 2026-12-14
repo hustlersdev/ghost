@@ -88,6 +88,22 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows who invited each new member, with their status", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
+        c.ns.Roster:RequestRoster()
+        world:Advance(5)
+        assert.is_true(L:Add("inviter", { m = "Ann-Realm", by = "Gm-Realm", at = L:Now() }))
+        UI:ShowOfficersTab("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Invited by$"))
+        assert.is_truthy(shown(c, "^Status$"))
+        assert.is_nil(shown(c, "^Now$"))
+        assert.is_truthy(shown(c, "Gm|r$"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("lists pugs with their raids, roles and officer note, and saves a note from the row", function()
         local c, world = gm()
         local L, UI = c.ns.Ledger, c.ns.UI
