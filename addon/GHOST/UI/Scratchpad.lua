@@ -344,7 +344,7 @@ local function fillPlan()
     if not plan then return end
     for _, col in ipairs(planSide.cols) do
         local text = Pad():PlanText(n, col.field)
-        col.text:SetText(text and UI.StrategyColour(text) or "Nothing yet")
+        col.text:SetText(text and UI.StrategyColour(text, n.team) or "Nothing yet")
         UI.Tint(col.text, text and "body" or "dim")
     end
     planSide.title:SetText(teamName(n.team))
