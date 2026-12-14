@@ -10,6 +10,7 @@ Self.REQUEST_COOLDOWN = 30
 Self.ANSWER_DELAY_MIN = 2
 Self.ANSWER_DELAY_MAX = 8
 Self.ANSWER_COOLDOWN = 120
+Self.SPEC_MIN_POINTS = 11
 
 Self.SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 
@@ -238,6 +239,40 @@ function Self:Send(target, onlyIfChanged)
     end
 end
 
+function Self._talentSpec(specs, read)
+    if not specs or not read then return nil, 0 end
+    local best, most, tie = nil, 0, false
+    for i = 1, #specs do
+        local ok, a, _, c, _, e = pcall(read, i)
+        local points = ok and (type(a) == "number" and e or c) or nil
+        if type(points) == "number" and not isSecret(points) then
+            if points > most then
+                best, most, tie = specs[i], points, false
+            elseif points == most and points > 0 then
+                tie = true
+            end
+        end
+    end
+    if tie then return nil, most end
+    return best, most
+end
+
+function Self:TalentSpec()
+    local _, class = UnitClass("player")
+    local spec, points = Self._talentSpec(ns.Ledger.CLASS_SPECS[class or ""], GetTalentTabInfo)
+    return spec, points
+end
+
+function Self:SuggestSpec()
+    local key = self:Key()
+    local L = ns.Ledger
+    if not key or not IsInGuild() or not L then return end
+    local held = L:State().roles[key]
+    if held and held.spec then return end
+    local spec, points = self:TalentSpec()
+    if spec and points >= Self.SPEC_MIN_POINTS then L:Add("spec.set", { m = key, spec = spec }) end
+end
+
 local pending
 function Self:Schedule(delay, onlyIfChanged)
     if pending then return end
@@ -246,6 +281,7 @@ function Self:Schedule(delay, onlyIfChanged)
         pending = false
         Self:RecordCharacter()
         Self:Send(nil, onlyIfChanged)
+        Self:SuggestSpec()
     end)
 end
 
@@ -279,7 +315,8 @@ function Self:OnLogin()
     self:Schedule(math.random(Self.LOGIN_DELAY_MIN, Self.LOGIN_DELAY_MAX))
 
     local wait = { SKILL_LINES_CHANGED = Self.SKILL_DEBOUNCE }
-    for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do
+    for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED",
+        "CHARACTER_POINTS_CHANGED" }) do
         if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
             ns:On(event, function() Self:Schedule(wait[event] or Self.DEBOUNCE, true) end)
         end

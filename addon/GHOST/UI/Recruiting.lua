@@ -5,21 +5,11 @@ local UI = ns.UI
 
 local function Ledger() return ns.Ledger end
 
-UI.CLASS_SPECS = {
-    WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },
-    HUNTER = { "Beast Mastery", "Marksmanship", "Survival" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
-    PRIEST = { "Discipline", "Holy", "Shadow" }, SHAMAN = { "Elemental", "Enhancement", "Restoration" },
-    MAGE = { "Arcane", "Fire", "Frost" }, WARLOCK = { "Affliction", "Demonology", "Destruction" },
-    DRUID = { "Balance", "Feral", "Restoration" },
-}
-local CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local CLASS_ORDER = UI.CLASS_ORDER
 local PROFESSIONS = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism", "Leatherworking",
     "Mining", "Skinning", "Tailoring" }
 
-local function className(class)
-    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or
-        (class:sub(1, 1) .. class:sub(2):lower())
-end
+local className = UI.ClassName
 
 local RANGED_SPECS = { Balance = true, Elemental = true, Shadow = true }
 local function needRole(role, class, spec)
@@ -194,7 +184,7 @@ function UI.BuildRecruitEditor(parent)
             local n = draft.options[r.index]
             for _, class in ipairs(CLASS_ORDER) do
                 for _, role in ipairs(UI.CLASS_ROLES[class]) do
-                    if role == (n and n.role) then out[#out + 1] = { class, className(class) } end
+                    if role == (n and n.role) then out[#out + 1] = { class, UI.ClassText(class) } end
                 end
             end
             return out
@@ -336,7 +326,7 @@ function UI:RecommendDialog()
     local spec
     local class = UI:Dropdown(nil, 156, function()
         local out = {}
-        for _, c in ipairs(CLASS_ORDER) do out[#out + 1] = { c, className(c) } end
+        for _, c in ipairs(CLASS_ORDER) do out[#out + 1] = { c, UI.ClassText(c) } end
         return out
     end, function(v)
         pick.class, pick.spec = v, nil
@@ -352,7 +342,7 @@ function UI:RecommendDialog()
     who:AddRow("Class", class)
     spec = UI:Dropdown(nil, 156, function()
         local out = {}
-        for _, sp in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { sp, sp } end
+        for _, sp in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { sp, UI.SpecText(pick.class, sp) } end
         return out
     end, function(v) pick.spec = v end)
     spec.text:SetText("|cff777777Pick a class first|r")
@@ -528,7 +518,8 @@ function UI.RosterRecommendations(page, onHeight)
                 local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
                 local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name)
                     or r.name
-                local parts = { (r.lvl or "?") .. " " .. (r.spec and (r.spec .. " ") or "") .. className(cls) }
+                local parts = { (r.lvl or "?") .. " " .. UI.ClassIcon(cls) ..
+                    (r.spec and (" " .. UI.SpecText(cls, r.spec)) or "") }
                 for _, w in ipairs(wants) do parts[#parts + 1] = w end
                 parts[#parts + 1] = "by " .. UI.MemberName(r.by)
                 row.text:SetText(name .. " |cffa0a0a0" .. table.concat(parts, ", ") .. "|r")
@@ -726,7 +717,7 @@ function UI.BuildRecommended(parent, newTable)
             } or nil,
             cells = {
                 name = name, lvl = tostring(r.lvl or "?"),
-                class = (r.spec and (r.spec .. " ") or "") .. className(cls),
+                class = UI.ClassIcon(cls, 16) .. (r.spec and (" " .. UI.SpecText(cls, r.spec)) or ""),
                 by = UI.MemberName(r.by), at = r.at and dayText(r.at) or "",
                 st = r.st == "waiting" and "Waiting" or (r.st == "invited" and UI.Good() .. "Invited|r" or
                     UI.Hex("muted") .. "Declined|r"),
@@ -813,7 +804,7 @@ function UI:ListingDialog()
     if l.role then role:SetValue(l.role) else role.text:SetText("Role") end
     local spec = UI:Dropdown(body, 140, function()
         local out = {}
-        for _, s in ipairs(UI.CLASS_SPECS[class] or {}) do out[#out + 1] = { s, s } end
+        for _, s in ipairs(UI.CLASS_SPECS[class] or {}) do out[#out + 1] = { s, UI.SpecText(class, s) } end
         return out
     end, function(v) l.spec = v; update() end)
     spec:SetPoint("LEFT", role, "RIGHT", 10, 0)

@@ -58,6 +58,27 @@ describe("Self", function()
         end)
     end)
 
+    describe("_talentSpec", function()
+        local specs = { "Balance", "Feral", "Restoration" }
+        it("picks the tree with the most points from either return shape", function()
+            local classic = { 5, 31, 15 }
+            assert.are.same({ "Feral", 31 }, { Self._talentSpec(specs, function(i)
+                return "Tree", "icon", classic[i], "bg"
+            end) })
+            local cata = { 0, 2, 41 }
+            assert.are.same({ "Restoration", 41 }, { Self._talentSpec(specs, function(i)
+                return 280 + i, "Tree", "about", 136096, cata[i], "bg"
+            end) })
+        end)
+
+        it("gives nothing on a tie, with no points or without the game function", function()
+            assert.is_nil((Self._talentSpec(specs, function(i) return "T", "i", i == 3 and 0 or 20 end)))
+            assert.is_nil((Self._talentSpec(specs, function() return "T", "i", 0 end)))
+            assert.is_nil((Self._talentSpec(specs, nil)))
+            assert.is_nil((Self._talentSpec(specs, function() error("no talents") end)))
+        end)
+    end)
+
     describe("_recordCharacter and _linksFor", function()
         it("makes the first character the main and keeps it", function()
             local db = {}

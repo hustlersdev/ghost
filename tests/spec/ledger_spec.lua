@@ -703,6 +703,22 @@ describe("Ledger", function()
             assert.are.equal("tank", s.roles["Bob-Realm"].main)
             assert.are.equal("Off-Realm", s.roles["Bob-Realm"].by)
         end)
+
+        it("keeps a main spec beside the main role, set by the member or an officer", function()
+            local list = {
+                entry("Ann-Realm", 10, "role.set", { m = "Ann-Realm", main = "tank" }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Feral" }),
+                entry("Bob-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "Balance" }),
+                entry("Off-Realm", 13, "spec.set", { m = "Bob-Realm", spec = "Holy" }),
+                entry("Off-Realm", 14, "spec.set", { m = "Bob-Realm", spec = "Frostfire" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.are.equal("tank", s.roles["Ann-Realm"].main)
+            assert.are.equal("Feral", s.roles["Ann-Realm"].spec)
+            assert.are.equal("Holy", s.roles["Bob-Realm"].spec)
+            assert.are.equal("Off-Realm", s.roles["Bob-Realm"].specBy)
+            assert.is_true(L._relayable({ k = "spec.set", a = "Ann-Realm", d = { m = "Ann-Realm" } }))
+        end)
     end)
 
     describe("loot", function()

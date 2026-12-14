@@ -45,6 +45,7 @@ local wow_read_globals = {
     "ChatFrame_AddMessageEventFilter", "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS", "ERR_GUILD_JOIN_S",
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
+    "GetTalentTabInfo",
 }
 
 files["addon/GHOST/"] = {

@@ -44,8 +44,9 @@ end
 local COLUMNS = {
     { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
     { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
-    { key = "class", label = "Class",       tip = "Character class",        width = 62 },
+    { key = "class", label = "Class",       tip = "Character class",        width = 40,  center = true },
     { key = "role",  label = "Main role",   tip = "Tank, healer, melee or ranged", width = 78 },
+    { key = "spec",  label = "MS",          tip = "Main spec, one of the class talent trees", width = 100 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true,
       shown = anyMember("ilvl") },
@@ -138,6 +139,7 @@ local SORT_VALUE = {
     name  = function(m) return (m.name or m.key or ""):lower() end,
     class = function(m) return className(m.class):lower() end,
     role  = function(m) local r = UI.RoleOf(m.key) return r and ns.Ledger._role(r.main, m.class) or "zz" end,
+    spec  = function(m) return (UI.SpecOf(m.key) or "~"):lower() end,
     rank  = function(m) return m.rankIndex or 99 end,
     level = function(m) return m.level or 0 end,
     gear  = function(m) return m.ilvl or -1 end,
@@ -203,6 +205,18 @@ local function rolePicker(owner, m)
     UI:Menu(owner, items)
 end
 
+local function specPicker(owner, m)
+    local items = { { "Main spec", nil, title = true } }
+    for _, item in ipairs(UI.SpecMenuItems(m.key, m.class, UI.Write)) do items[#items + 1] = item end
+    UI:Menu(owner, items)
+end
+
+local function specText(m)
+    local spec = UI.SpecOf(m.key)
+    if spec then return UI.SpecText(m.class, spec, 12) end
+    return UI.Hex("muted") .. "Pick spec|r"
+end
+
 local function cycleSort(key)
     for i, s in ipairs(sorts) do
         if s.key == key then
@@ -232,7 +246,7 @@ end
 
 local function matches(m)
     if query == "" then return true end
-    local fields = { m.name, className(m.class), m.rank, m.zone, m.note }
+    local fields = { m.name, className(m.class), m.rank, m.zone, m.note, UI.SpecOf(m.key) }
     for _, field in ipairs(fields) do
         if type(field) == "string" and field:lower():find(query, 1, true) then return true end
     end
@@ -253,7 +267,9 @@ function UI.MemberTooltip(frame, m)
     GameTooltip:AddLine(m.name or m.key, classColor(m.class))
     local guild = GetGuildInfo("player")
     if guild then GameTooltip:AddLine("<" .. guild .. "> " .. (m.rank or ""), 1, 1, 1) end
-    GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. className(m.class), 1, 1, 1)
+    GameTooltip:AddLine("Level " .. tostring(m.level or "?") .. " " .. UI.ClassText(m.class), 1, 1, 1)
+    local spec = UI.SpecOf(m.key)
+    if spec then GameTooltip:AddLine("Main spec: " .. UI.SpecText(m.class, spec), 1, 1, 1) end
     if m.online and m.zone then GameTooltip:AddLine(m.zone, 1, 1, 1) end
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     GameTooltip:AddDoubleLine("Item level", ilvlText(m), gold.r, gold.g, gold.b, 1, 1, 1)
@@ -940,6 +956,11 @@ local function dim(text) return { nil, UI.Hex("dim") .. text .. "|r" } end
 local function generalRows(m)
     local L = ns.Ledger
     local rows = {}
+    if UI.CLASS_SPECS[m.class or ""] then
+        local can = canSetRoles(m)
+        rows[#rows + 1] = { "Main spec", specText(m), tip = can and "Pick the main spec" or nil,
+            onClick = can and function(hit) specPicker(hit, m) end or nil }
+    end
     local teams = teamText(m.key)
     if teams ~= "" then rows[#rows + 1] = { "Teams", teams } end
     local main = L:MainOf(m.key)
@@ -1366,30 +1387,36 @@ local function setupRow(row)
 
     row:SetScript("OnEnter", tooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local cell = row.cells.role
-    local pick = CreateFrame("Button", nil, row)
-    pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
-    pick:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 0, 0)
-    pick:SetHeight(ROW_HEIGHT)
-    pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    pick:SetScript("OnClick", function(self, button)
-        local m = row.member
-        if m and button == "LeftButton" and canSetRoles(m) then
-            rolePicker(self, m)
-        else
-            onRowClick(row, button)
-        end
-    end)
-    pick:SetScript("OnEnter", function()
-        local m = row.member
-        if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then cell:SetText(row.roleText .. ARROW) end
-        tooltip(row)
-    end)
-    pick:SetScript("OnLeave", function()
-        local m = row.member
-        if m and m.key ~= ns:PlayerKey() then cell:SetText(row.roleText) end
-        GameTooltip:Hide()
-    end)
+    local function picker(key, open)
+        local cell = row.cells[key]
+        local pick = CreateFrame("Button", nil, row)
+        pick:SetPoint("TOPLEFT", cell, "TOPLEFT", -4, 0)
+        pick:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", 0, 0)
+        pick:SetHeight(ROW_HEIGHT)
+        pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        pick:SetScript("OnClick", function(self, button)
+            local m = row.member
+            if m and button == "LeftButton" and canSetRoles(m) then
+                open(self, m)
+            else
+                onRowClick(row, button)
+            end
+        end)
+        pick:SetScript("OnEnter", function()
+            local m = row.member
+            if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then cell:SetText(row.pickText[key] .. ARROW) end
+            tooltip(row)
+        end)
+        pick:SetScript("OnLeave", function()
+            local m = row.member
+            if m and m.key ~= ns:PlayerKey() then cell:SetText(row.pickText[key]) end
+            GameTooltip:Hide()
+        end)
+        return pick
+    end
+    row.pickText = {}
+    picker("role", rolePicker)
+    picker("spec", specPicker)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", onRowClick)
 
@@ -1402,7 +1429,7 @@ local function fillRow(row, m)
     local c = row.cells
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
-    c.class:SetText(className(m.class))
+    c.class:SetText(UI.ClassIcon(m.class, 16))
     local roles = UI.RoleOf(m.key) or {}
     local main = roles.main and ns.Ledger._role(roles.main, m.class)
     if main == "damage" then
@@ -1415,6 +1442,9 @@ local function fillRow(row, m)
     local arrow = mine and ARROW or ""
     c.role:SetText(row.roleText .. arrow)
     if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
+    row.pickText.role = row.roleText
+    row.pickText.spec = specText(m)
+    c.spec:SetText(row.pickText.spec .. arrow)
     c.rank:SetText(m.rank or DASH)
     c.level:SetText(m.level and tostring(m.level) or DASH)
     c.gear:SetText(ilvlText(m))
