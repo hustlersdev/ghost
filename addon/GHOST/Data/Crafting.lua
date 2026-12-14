@@ -117,6 +117,13 @@ local function readMats(T, recipeID)
     return Crafting._cleanMats(mats)
 end
 
+function Crafting:SchematicMats(spell)
+    local T = C_TradeSkillUI
+    if not (T and T.GetRecipeSchematic) or type(spell) ~= "number" then return nil end
+    local ok, mats = pcall(readMats, T, spell)
+    return ok and mats or nil
+end
+
 local function readRetail()
     local T = C_TradeSkillUI
     if not (T and T.GetAllRecipeIDs and T.GetRecipeInfo) then return nil, nil, "no C_TradeSkillUI" end

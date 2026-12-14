@@ -42,4 +42,5 @@ ns.API_NAMES = {
     "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "ChatFrame_AddMessageEventFilter", "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS",
     "UnitGroupRolesAssigned",
+    "C_Reputation", "GetFactionInfoByID",
 }
