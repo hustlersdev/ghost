@@ -326,55 +326,103 @@ local function pickDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
-requestDialog = function(id)
+requestDialog = function(id, keep)
     local _, byId = ns.Crafting:Index()
     local entry = id and byId[id]
     if not entry then return pickDialog() end
-    local WIDTH, PAD = 400, 28
+    keep = keep or {}
+    local WIDTH, PAD = 420, 28
     local dlg = UI:Dialog("New craft request", WIDTH, 300)
     local body = dlg.body
 
-    local thing = thingHead(body)
-    thing:SetPoint("TOPLEFT", 4, -2)
+    local top = CreateFrame("Frame", nil, body)
+    top:SetPoint("TOPLEFT", 0, 0)
+    top:SetPoint("RIGHT")
+    top:SetHeight(48)
+    UI.Card(top)
+    UI.Parchment(top, 0.42)
+    local thing = thingHead(top)
+    thing:SetPoint("TOPLEFT", 6, -6)
     thing:SetPoint("RIGHT", -70, 0)
-    local change = UI:FlatButton(body, "Change", 60, pickDialog)
+    local change = UI:FlatButton(top, "Change", 60, pickDialog)
+    UI.Quiet(change)
     change:SetHeight(20)
-    change:SetPoint("TOPRIGHT", 0, -8)
+    change:SetPoint("RIGHT", -6, 0)
+
+    local mats = keep.mats or "req"
+    local ask = keep.ask or ""
+    local knows = {}
+    for _, k in ipairs(entry.crafters) do knows[k] = true end
+    local note = UI:EditBox(nil, nil, 214)
+
+    local send = UI:Panel(body, "Send to", WIDTH - PAD)
+    send:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -8)
+    UI.Parchment(send, 0.3)
+    local crafter = UI:FlatButton(nil, "", 220, nil)
+    crafter:SetHeight(20)
+    local function pick()
+        local state = { mats = mats, ask = ask, note = note:GetText() or "", direct = true }
+        UI:PickMembers({ title = "Ask a crafter", single = true, action = "Ask",
+            exclude = function(m) return not knows[m.key] or m.key == me() end,
+            onPick = function(keys)
+                state.ask = keys[1] or state.ask
+                requestDialog(id, state)
+            end,
+            onCancel = function() requestDialog(id, state) end })
+    end
+    local direct = keep.direct or ask ~= ""
+    local seg
+    local function showMode()
+        seg:SetSelected(direct and "direct" or "open")
+        if not direct then
+            crafter:SetText("Every crafter who knows it")
+            crafter.label:SetTextColor(0.75, 0.75, 0.75)
+        elseif ask ~= "" then
+            crafter:SetText(UI.MemberName(ask) .. (online(ask) and "" or ", offline"))
+            crafter.label:SetTextColor(UI.ClassColor(ask))
+        else
+            crafter:SetText("Pick a crafter")
+            crafter.label:SetTextColor(1, 0.82, 0)
+        end
+    end
+    seg = UI:Segment(body, 220, { { "open", "Open to the guild" }, { "direct", "One crafter" } }, function(v)
+        direct = v == "direct"
+        if not direct then ask = "" end
+        showMode()
+        if direct and ask == "" then pick() end
+    end)
+    crafter:SetScript("OnClick", function()
+        direct = true
+        pick()
+    end)
+    send:AddRow("Request", seg, "Open requests reach every crafter who knows it; a direct one reaches one crafter")
+    send:AddRow("Crafter", crafter, "Pick a crafter by name")
+    showMode()
 
     local matBar = UI:SectionBar(body, "Materials")
-    matBar:SetPoint("TOPLEFT", 0, -46)
+    matBar:SetPoint("TOPLEFT", send, "BOTTOMLEFT", 0, -8)
     matBar:SetPoint("RIGHT")
     local matList = materialList(body)
-    matList:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, -2)
+    matList:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, 0)
     matList:SetPoint("RIGHT")
+    UI.Parchment(matList, 0.3)
 
-    local form = UI:Panel(body, "Request", WIDTH - PAD)
-    form:SetPoint("TOPLEFT", matList, "BOTTOMLEFT", 0, -10)
+    local form = UI:Panel(body, "Details", WIDTH - PAD)
+    form:SetPoint("TOPLEFT", matList, "BOTTOMLEFT", 0, -8)
+    UI.Parchment(form, 0.3)
     local who = UI:Text(form, "GameFontHighlightSmall", "")
     who:SetWidth(240)
     who:SetJustifyH("RIGHT")
     who:SetWordWrap(false)
     form:AddRow("Crafters", who)
-    local mats = "req"
     local matsPick = UI:Dropdown(nil, 220, function()
         return { { "req", MATS.req }, { "crafter", MATS.crafter }, { "talk", MATS.talk } }
     end, function(v) mats = v end)
     matsPick:SetValue(mats)
     form:AddRow("Provided by", matsPick, "Who brings the materials")
-    local ask = ""
-    local askPick = UI:Dropdown(nil, 220, function()
-        local out = { { "", "Any crafter" } }
-        for _, k in ipairs(sortedCrafters(entry.crafters)) do
-            local name = UI.MemberName(k)
-            if k ~= me() then out[#out + 1] = { k, online(k) and name or (name .. " (offline)") } end
-        end
-        return out
-    end, function(v) ask = v end)
-    askPick:SetValue(ask)
-    form:AddRow("Ask", askPick, "Online crafters get a whisper, offline ones a notice at login")
-    local note = UI:EditBox(nil, nil, 214)
     note:SetMaxLetters(120)
     UI.Hint(note, "A tip or how many")
+    if keep.note and keep.note ~= "" then note:SetText(keep.note) end
     form:AddRow("Note", note)
 
     dlg.craftBody = body
@@ -384,17 +432,18 @@ requestDialog = function(id)
         for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
         who:SetText(table.concat(names, ", "))
         matList:Fill(id)
-        dlg:SetSize(WIDTH, 34 + 46 + 24 + matList:GetHeight() + 10 + form:GetHeight() + 52)
+        dlg:SetSize(WIDTH, 34 + 48 + 8 + send:GetHeight() + 8 + 22 + matList:GetHeight() + 8 + form:GetHeight()
+            + 52)
         UI:ApplyFonts(matList)
     end
     openRequest = dlg
     dlg.fillCraft()
 
     UI:DialogButton(dlg, "Post", function()
+        if direct and ask == "" then return UI:DialogError(dlg, "Pick a crafter, or send it open to the guild") end
         local text = strtrim(note:GetText() or "")
         if Ledger():Add("craft.add", { id = Ledger():NewId("c"), item = id, name = (thingInfo(id)), prof = entry.prof,
-            mats = mats, note = text ~= "" and text or nil, to = ask ~= "" and ask or nil }) then
-            ns.Crafting:WhisperRequest(id, (thingInfo(id)), mats, text, ask ~= "" and ask or nil)
+            mats = mats, note = text ~= "" and text or nil, to = direct and ask ~= "" and ask or nil }) then
             UI:CloseDialog()
         end
     end)
