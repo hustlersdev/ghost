@@ -1686,6 +1686,26 @@ local function store(name)
     return ns.char[name]
 end
 
+local GRIP_DOTS, GRIP_STEP = 5, 5
+
+local function gripDots(grip, axis)
+    local dots = {}
+    for i = 1, GRIP_DOTS do
+        local d = grip:CreateTexture(nil, "OVERLAY")
+        d:SetSize(2, 2)
+        local off = (i - (GRIP_DOTS + 1) / 2) * GRIP_STEP
+        if axis == "y" then d:SetPoint("CENTER", off, 0) else d:SetPoint("CENTER", 0, off) end
+        dots[i] = d
+    end
+    local function lit(on)
+        for _, d in ipairs(dots) do
+            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.55) end
+        end
+    end
+    lit(false)
+    return lit
+end
+
 function UI:FoldColumn(column, o)
     local inner = o.side == "right" and "LEFT" or "RIGHT"
     local strip = CreateFrame("Button", nil, column)
@@ -1771,30 +1791,17 @@ function UI:FoldColumn(column, o)
         grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
         grip:SetWidth(6)
         grip:EnableMouse(true)
-        local line = grip:CreateTexture(nil, "OVERLAY")
-        line:SetPoint("TOP")
-        line:SetPoint("BOTTOM")
-        line:SetWidth(2)
-        line:SetColorTexture(1, 0.82, 0, 0)
-        local knob = grip:CreateTexture(nil, "OVERLAY", nil, 1)
-        knob:SetSize(2, 28)
-        knob:SetPoint("CENTER")
-        knob:SetColorTexture(1, 0.82, 0, 0.9)
-        knob:Hide()
+        local lit = gripDots(grip, "x")
         local lastClick = 0
         grip:SetScript("OnEnter", function(self)
-            line:SetColorTexture(1, 0.82, 0, 0.15)
-            knob:Show()
+            lit(true)
             ns.TipOwner(self)
             GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
             GameTooltip:Show()
         end)
         grip:SetScript("OnLeave", function()
             GameTooltip_Hide()
-            if not grip.dragging then
-                line:SetColorTexture(1, 0.82, 0, 0)
-                knob:Hide()
-            end
+            if not grip.dragging then lit(false) end
         end)
         grip:SetScript("OnMouseDown", function()
             local now = GetTime and GetTime() or 0
@@ -1821,8 +1828,7 @@ function UI:FoldColumn(column, o)
         grip:SetScript("OnMouseUp", function()
             grip.dragging = false
             grip:SetScript("OnUpdate", nil)
-            line:SetColorTexture(1, 0.82, 0, 0)
-            knob:SetShown(grip:IsMouseOver())
+            lit(grip:IsMouseOver())
             c:Apply()
         end)
         c.grip = grip
@@ -1859,36 +1865,17 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
-    local line = grip:CreateTexture(nil, "OVERLAY")
-    if axis == "y" then
-        line:SetPoint("LEFT")
-        line:SetPoint("RIGHT")
-        line:SetHeight(2)
-    else
-        line:SetPoint("TOP")
-        line:SetPoint("BOTTOM")
-        line:SetWidth(2)
-    end
-    line:SetColorTexture(1, 0.82, 0, 0)
-    local knob = grip:CreateTexture(nil, "OVERLAY", nil, 1)
-    if axis == "y" then knob:SetSize(28, 2) else knob:SetSize(2, 28) end
-    knob:SetPoint("CENTER")
-    knob:SetColorTexture(1, 0.82, 0, 0.9)
-    knob:Hide()
+    local lit = gripDots(grip, axis)
     local lastClick = 0
     grip:SetScript("OnEnter", function(self)
-        line:SetColorTexture(1, 0.82, 0, 0.15)
-        knob:Show()
+        lit(true)
         ns.TipOwner(self)
         GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", function()
         GameTooltip_Hide()
-        if not grip.dragging then
-            line:SetColorTexture(1, 0.82, 0, 0)
-            knob:Hide()
-        end
+        if not grip.dragging then lit(false) end
     end)
     grip:SetScript("OnMouseDown", function()
         local now = GetTime and GetTime() or 0
@@ -1911,8 +1898,7 @@ function UI:Grip(parent, axis, get, set, reset)
     grip:SetScript("OnMouseUp", function()
         grip.dragging = false
         grip:SetScript("OnUpdate", nil)
-        line:SetColorTexture(1, 0.82, 0, 0)
-        knob:SetShown(grip:IsMouseOver())
+        lit(grip:IsMouseOver())
     end)
     return grip
 end
