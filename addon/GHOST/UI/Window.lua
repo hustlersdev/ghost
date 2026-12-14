@@ -83,11 +83,11 @@ function UI:ShowPage(key)
     def.page:Show()
     def.page.toolbar:Show()
     current = def.key
+    self:LayoutTabs()
+    if not frame:IsShown() then frame:Show() end
     UI:ApplyFonts(def.page)
     UI:ApplyFonts(def.page.toolbar)
     UI:QueueFonts()
-    self:LayoutTabs()
-    if not frame:IsShown() then frame:Show() end
 end
 
 function UI:GetCurrentPage()
@@ -869,7 +869,15 @@ local function refreshAccess()
     end
 end
 
+local function preloadFont()
+    local probe = UIParent:CreateFontString(nil, "BACKGROUND")
+    probe:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
+    probe:SetAlpha(0)
+    if probe:SetFont(expressway(), 12, "") then probe:SetText("GHOST") end
+end
+
 function UI:OnInit()
+    preloadFont()
     ns:On("PLAYER_GUILD_UPDATE", refreshAccess)
     ns.RegisterCallback(self, "ROSTER_UPDATED", refreshAccess)
     ns.RegisterCallback(self, "LEDGER_UPDATED", refreshAccess)

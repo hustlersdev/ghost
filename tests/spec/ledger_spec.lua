@@ -487,6 +487,43 @@ describe("Ledger", function()
             assert.is_nil(s.reviews["t1@2026-12-08@1200"]["Ann-Realm"])
         end)
 
+        it("lets staff mark a known absence with a verdict that the member's own Absent keeps", function()
+            local list = setup()
+            local ev = "t1@2026-12-08@1200"
+            list[#list + 1] = entry("Bob-Realm", 100, "answer", { ev = ev, m = "Ann-Realm", ans = "absent" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.answers[ev])
+            list[#list] = entry("Lea-Realm", 100, "answer", { ev = ev, m = "Ann-Realm", ans = "absent",
+                why = "Told the leader" })
+            list[#list + 1] = entry("Lea-Realm", 101, "review", { ev = ev, m = "Ann-Realm" })
+            s = L._replay(list, isOfficer)
+            local night = L._nights(s, "t1", tuesday, 1)[1]
+            local ans, a = L._answerFor(s, night, "Ann-Realm")
+            assert.are.equal("absent", ans)
+            assert.are.equal("Lea-Realm", a.by)
+            assert.is_false(s.reviews[ev]["Ann-Realm"].ok)
+            local marked
+            for _, line in ipairs(s.log) do
+                if line.a == "Lea-Realm" and line.text == "marked {m} absent" then marked = true end
+            end
+            assert.is_true(marked)
+            list[#list + 1] = entry("Ann-Realm", 102, "answer", { ev = ev, m = "Ann-Realm", ans = "absent",
+                why = "Work" })
+            s = L._replay(list, isOfficer)
+            assert.is_false(s.reviews[ev]["Ann-Realm"].ok)
+            assert.are.equal("Work", s.answers[ev]["Ann-Realm"].why)
+            list[#list + 1] = entry("Ann-Realm", 103, "answer", { ev = ev, m = "Ann-Realm", ans = "absent",
+                why = "Work again" })
+            s = L._replay(list, isOfficer)
+            assert.is_nil(s.reviews[ev]["Ann-Realm"])
+            list[#list + 1] = entry("Gm-Realm", 104, "answer", { ev = ev, m = "Ann-Realm", ans = "absent" })
+            list[#list + 1] = entry("Gm-Realm", 105, "review", { ev = ev, m = "Ann-Realm", ok = true })
+            list[#list + 1] = entry("Ann-Realm", 106, "answer", { ev = ev, m = "Ann-Realm", ans = "going" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("going", (L._answerFor(s, night, "Ann-Realm")))
+            assert.is_nil(s.reviews[ev]["Ann-Realm"])
+        end)
+
         it("excuses every night an approved absence covers", function()
             local list = setup()
             list[#list + 1] = entry("Ann-Realm", 100, "answer", { ev = "t1@2026-12-08@1200", m = "Ann-Realm",
@@ -819,6 +856,48 @@ describe("Ledger", function()
             assert.are.equal(at + 4 * 3600 + 1, L._replay(list, isOfficer).runs.e1.done)
         end)
 
+        it("counts an absence an officer marked ahead of time in attendance and DKP", function()
+            local list = night()
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "loot.rule", { rule = "dkp" })
+            list[#list + 1] = entry("Gm-Realm", at - 8 * DAY, "guild.set", { dkpKill = 0, dkpExcused = 2,
+                dkpAbsent = -10 })
+            list[#list + 1] = entry("Lea-Realm", at - 3600, "answer", { ev = "e1", m = "Bob-Realm", ans = "absent" })
+            list[#list + 1] = entry("Lea-Realm", at - 3599, "review", { ev = "e1", m = "Bob-Realm", ok = true })
+            list[#list + 1] = entry("Gm-Realm", at - 3000, "answer", { ev = "e1", m = "Ann-Realm", ans = "absent" })
+            list[#list + 1] = entry("Gm-Realm", at - 2999, "review", { ev = "e1", m = "Ann-Realm" })
+            list[#list + 1] = entry("Lea-Realm", at - 600, "run.start", { ev = "e1" })
+            local s = L._replay(list, isOfficer)
+            local marks = L._marks(s, "e1")
+            assert.are.same({ mark = "absent", excused = true }, marks["Bob-Realm"])
+            assert.are.same({ mark = "absent" }, marks["Ann-Realm"])
+            local pts = L._dkp(s)
+            assert.are.equal(2, pts["Bob-Realm"])
+            assert.are.equal(-10, pts["Ann-Realm"])
+        end)
+
+        it("records a night afterwards from its loot, marking the rest absent until changed", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at + 600, "loot.add", { id = "l1", item = 1, to = "Ann-Realm",
+                rolls = "Ann-Realm,ms,90,0;Pug-Other,ms,12,0" })
+            list[#list + 1] = entry("Lea-Realm", at + 9000, "loot.add", { id = "l2", item = 2, to = "Lea-Realm",
+                how = "bank" })
+            list[#list + 1] = entry("Lea-Realm", at + 9 * 3600, "loot.add", { id = "l3", item = 3, to = "Bob-Realm" })
+            local st = L._replay(list, isOfficer)
+            local ev = { id = "e1", team = "t1", at = at, len = 180 }
+            local seen = L._lootSeen(st, ev)
+            assert.are.same({ ["Ann-Realm"] = 0, ["Pug-Other"] = 0, ["Lea-Realm"] = 0 }, seen)
+            list[#list + 1] = entry("Lea-Realm", at + DAY, "run.start", { ev = "e1", late = true })
+            list[#list + 1] = entry("Lea-Realm", at + DAY + 1, "run.seen", { ev = "e1", seen = seen })
+            st = L._replay(list, isOfficer)
+            assert.is_true(st.runs.e1.late)
+            local marks = L._marks(st, "e1")
+            assert.are.equal("present", marks["Ann-Realm"].mark)
+            assert.are.equal("present", marks["Pug-Other"].mark)
+            assert.are.equal("absent", marks["Bob-Realm"].mark)
+            assert.are.equal("bench", marks["Dan-Realm"].mark)
+            assert.is_true(marks["Cat-Realm"].excused)
+        end)
+
         it("takes soft reserves from the team's members, as many as allowed, until the night starts", function()
             local list = night()
             list[#list + 1] = entry("Lea-Realm", at - 5 * DAY, "reserve", { ev = "e1", items = "17076" })
@@ -836,6 +915,44 @@ describe("Ledger", function()
             assert.is_nil(s.reserves.e1["Cat-Realm"])
             list[#list + 1] = entry("Ann-Realm", at - 600, "reserve", { ev = "e1" })
             assert.is_nil(L._replay(list, isOfficer).reserves.e1["Ann-Realm"])
+        end)
+
+        it("records pugs by the run's leaders, roles by leaders or officers, and notes by officers only", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - 600, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"])
+            list[#list + 1] = entry("Lea-Realm", at - 500, "run.start", { ev = "e1" })
+            list[#list + 1] = entry("Ann-Realm", at + 60, "pug", { op = "seen", ev = "e1", m = "Zed-Other",
+                class = "MAGE", role = "ranged" })
+            list[#list + 1] = entry("Lea-Realm", at + 60, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", role = "bogus" })
+            list[#list + 1] = entry("Gm-Realm", at + 61, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", role = "tank" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.pugs["Zed-Other"])
+            assert.are.equal("PRIEST", s.pugs["Pug-Other"].class)
+            assert.is_nil(s.pugs["Pug-Other"].runs.e1.role)
+            list[#list + 1] = entry("Ann-Realm", at + 120, "pug", { op = "role", ev = "e1", m = "Pug-Other",
+                role = "healer" })
+            list[#list + 1] = entry("Lea-Realm", at + 121, "pug", { op = "role", ev = "e1", m = "Pug-Other",
+                role = "damage" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"].runs.e1.role)
+            list[#list + 1] = entry("Lea-Realm", at + 122, "pug", { op = "role", ev = "e1", m = "Pug-Other",
+                role = "healer" })
+            list[#list + 1] = entry("Lea-Realm", at + 123, "pug", { op = "note", m = "Pug-Other", note = "Great" })
+            list[#list + 1] = entry("Off-Realm", at + 124, "pug", { op = "note", m = "Zed-Other", note = "Who" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("healer", s.pugs["Pug-Other"].runs.e1.role)
+            assert.is_nil(s.pugs["Pug-Other"].note)
+            assert.is_nil(s.pugs["Zed-Other"])
+            list[#list + 1] = entry("Off-Realm", at + 125, "pug", { op = "note", m = "Pug-Other",
+                note = "Strong healer, invite back" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("Strong healer, invite back", s.pugs["Pug-Other"].note)
+            assert.are.equal("Off-Realm", s.pugs["Pug-Other"].noteBy)
+            list[#list + 1] = entry("Off-Realm", at + 126, "pug", { op = "note", m = "Pug-Other" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"].note)
         end)
 
         it("takes a team's Discord role only as an id", function()

@@ -11,7 +11,7 @@ ns.RAIDS = {
         { "Elder Minderel", "Elder Minderei" },
         "Tracker Stillwind", "Council of Thorns",
         { "Nythus the Dreambound", "Nythus the Dreadbound" },
-        "The Wild King",
+        { "The Wild King", "Valdrus Blackthorne" },
     } },
     { name = "Onyxia's Lair", size = 40, short = "Ony", bosses = { "Onyxia" } },
 }

@@ -87,4 +87,36 @@ describe("Officers page", function()
         assert.is_truthy(shown(c, "^No trials$"))
         assert.are.same({}, c.errors)
     end)
+
+    it("lists pugs with their raids, roles and officer note, and saves a note from the row", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal", at = L:Now() + 60, len = 180 }))
+        assert.is_true(L:Add("run.start", { ev = "e1" }))
+        assert.is_true(L:Add("pug", { op = "seen", ev = "e1", m = "Zed-Other", class = "PRIEST" }))
+        assert.is_true(L:Add("pug", { op = "role", ev = "e1", m = "Zed-Other", role = "healer" }))
+        UI:ShowOfficersTab("pugs")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Healer 1$"))
+        assert.is_truthy(shown(c, "^Hyjal, "))
+        local note
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Note" and f:IsVisible() then note = f end
+        end
+        assert.is_truthy(note)
+        note.scripts.OnClick(note, "LeftButton")
+        local box
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f.label and f.label:GetText() == "Officers only" then
+                box = f
+            end
+        end
+        assert.is_truthy(box)
+        box:SetText("Solid healer")
+        box.scripts.OnEnterPressed(box)
+        world:Advance(1)
+        assert.are.equal("Solid healer", L:State().pugs["Zed-Other"].note)
+        assert.is_truthy(shown(c, "^Solid healer$"))
+        assert.are.same({}, c.errors)
+    end)
 end)

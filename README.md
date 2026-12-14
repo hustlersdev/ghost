@@ -13,4 +13,8 @@ in `docs/`.
 GHOST takes ideas from [GuildOS](https://github.com/danielcosta42/GuildOS) by danielcosta42 and shares no code
 with it.
 
+The Crafting page's recipe library is built from the recipe data of
+[What's Training?](https://github.com/fusionpit/WhatsTraining) by Sveng, under the MIT License
+(`addon/GHOST/Data/RecipeBookData-LICENSE.txt`).
+
 The licence is MIT.

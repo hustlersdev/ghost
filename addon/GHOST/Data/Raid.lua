@@ -6,6 +6,7 @@ local Raid = ns:NewModule("Raid")
 Raid.LOOK_EVERY = 60
 Raid.SEND_EVERY = 600
 Raid.LOOK_DELAY = 3
+Raid.AUTO_MIN = 3
 
 local seen = {}
 local dirty = {}
@@ -16,25 +17,70 @@ local function nameOf(key)
     return (ns.UI and ns.UI.MemberName and ns.UI.MemberName(key)) or key
 end
 
+local SOLO_ROLE = { ROGUE = "melee", HUNTER = "ranged", MAGE = "ranged", WARLOCK = "ranged" }
+
+local function guessRole(class, raidRole, combat)
+    if combat == "TANK" or raidRole == "MAINTANK" then return "tank" end
+    if combat == "HEALER" then return "healer" end
+    return SOLO_ROLE[class or ""]
+end
+Raid._guessRole = guessRole
+
 local function groupKeys()
-    local out = {}
+    local out, info = {}, {}
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
-    if n == 0 then return out end
+    if n == 0 then return out, info end
     if IsInRaid and IsInRaid() then
         for i = 1, n do
-            local name = GetRaidRosterInfo(i)
+            local name, _, _, _, _, class, _, _, _, raidRole, _, combat = GetRaidRosterInfo(i)
             local key = name and ns:NameKey(name)
-            if key then out[#out + 1] = key end
+            if key then
+                out[#out + 1] = key
+                info[key] = { class = class, role = guessRole(class, raidRole, combat) }
+            end
         end
     else
         out[#out + 1] = ns:PlayerKey()
         for i = 1, n - 1 do
-            local name, realm = UnitName("party" .. i)
+            local unit = "party" .. i
+            local name, realm = UnitName(unit)
             local key = name and ns:NameKey(name, realm ~= "" and realm or nil)
-            if key then out[#out + 1] = key end
+            if key then
+                out[#out + 1] = key
+                local class = UnitClass and select(2, UnitClass(unit))
+                local combat = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+                info[key] = { class = class, role = guessRole(class, nil, combat) }
+            end
         end
     end
-    return out
+    return out, info
+end
+
+local pugTried = {}
+
+local function isPug(key)
+    local Roster = ns.Roster
+    if not Roster or key == ns:PlayerKey() or #Roster:GetMembers() == 0 then return false end
+    local m = Roster:Get(key)
+    return m == nil or m.left == true
+end
+
+local function notePugs(id, keys, info)
+    local pugs = ns.Ledger:State().pugs
+    local list = {}
+    for _, key in ipairs(keys) do
+        local tag = id .. "|" .. key
+        if not pugTried[tag] and not (pugs[key] and pugs[key].runs[id]) and isPug(key) then
+            pugTried[tag] = true
+            local i = info[key] or {}
+            list[#list + 1] = { "pug", { op = "seen", ev = id, m = key, class = i.class, role = i.role } }
+        end
+    end
+    if #list > 0 then ns.Ledger:AddMany(list) end
+end
+
+function Raid:NotePugs(id, keys)
+    notePugs(id, keys, {})
 end
 
 function Raid:Active()
@@ -56,8 +102,10 @@ function Raid:Look(force)
     local grouped = IsInGroup and IsInGroup()
     if not grouped and not (force and next(dirty)) then return end
     local now = Ledger:Now()
-    local keys = grouped and groupKeys() or {}
+    local keys, info = {}, {}
+    if grouped then keys, info = groupKeys() end
     local fighting = not force and InCombatLockdown and InCombatLockdown()
+    if grouped and not fighting then self:AutoStart(keys) end
     for _, item in ipairs(self:Active()) do
         local id = item.ev.id
         seen[id] = seen[id] or {}
@@ -69,6 +117,7 @@ function Raid:Look(force)
                 dirty[id] = true
             end
         end
+        if not fighting and #keys > 0 then notePugs(id, keys, info) end
         if dirty[id] and not fighting and (force or now - (lastSent[id] or 0) >= Raid.SEND_EVERY) then
             local news, any = {}, false
             for key, at in pairs(seen[id]) do
@@ -86,14 +135,52 @@ function Raid:Look(force)
     end
 end
 
-function Raid:Start(ev)
+function Raid:Begin(ev)
     if not ns.Ledger:Add("run.start", { ev = ev.id }) then return false end
     C_Timer.After(1, function()
         Raid:Look(true)
         Raid:CheckCombatLog()
     end)
+    return true
+end
+
+function Raid:Start(ev)
+    if not self:Begin(ev) then return false end
     Raid:Invite(ev)
     return true
+end
+
+function Raid:Expected(ev)
+    local Ledger = ns.Ledger
+    local out = {}
+    local team = ev.team and Ledger:State().teams[ev.team]
+    for key in pairs(team and team.members or {}) do out[key] = true end
+    for key in pairs(Ledger:State().answers[ev.id] or {}) do
+        local ans = Ledger:AnswerFor(ev, key)
+        if ans == "going" or ans == "late" then out[key] = true end
+    end
+    return out
+end
+
+function Raid:AutoStart(keys)
+    local Ledger = ns.Ledger
+    if #self:Active() > 0 then return nil end
+    local me, best, most = ns:PlayerKey(), nil, 0
+    for _, ev in ipairs(Ledger:Events(math.floor(Ledger:Now() / Ledger.DAY) - 1, 2)) do
+        if Ledger:CanStart(ev) then
+            local want, count = self:Expected(ev), 0
+            for _, key in ipairs(keys) do
+                if key ~= me and want[key] then count = count + 1 end
+            end
+            if count >= Raid.AUTO_MIN and count > most then best, most = ev, count end
+        end
+    end
+    if best and self:Begin(best) then
+        ns:Print("Raid formed, attendance on for " .. (ns.UI and ns.UI.EventTitle and ns.UI.EventTitle(best)
+            or best.name or best.raid or "tonight"))
+        return best
+    end
+    return nil
 end
 
 function Raid:InviteGoing(ev)

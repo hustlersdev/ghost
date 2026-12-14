@@ -43,6 +43,8 @@ local wow_read_globals = {
     "QueryGuildEventLog", "GetNumGuildEvents", "GetGuildEventInfo",
     "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "ChatFrame_AddMessageEventFilter", "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS",
+    "UnitGroupRolesAssigned",
+    "C_Reputation", "GetFactionInfoByID",
 }
 
 files["addon/GHOST/"] = {

@@ -37,3 +37,49 @@ describe("Raid invites", function()
         assert.are.same({}, c.errors)
     end)
 end)
+
+describe("Pug records", function()
+    it("writes each pug once per run with class and a guessed role, and skips guild members", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, group = 1 }, world)
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", online = true })
+        world:Advance(30)
+        c.ns.Roster:Scan()
+        c.env.C_PartyInfo = { InviteUnit = function() end, ConvertToRaid = function() end }
+        local rows = {
+            { "Gm", "WARRIOR" }, { "Ann", "PRIEST" }, { "Rog-Other", "ROGUE" }, { "Tnk-Other", "WARRIOR", "MAINTANK" },
+            { "Pri-Other", "PRIEST" },
+        }
+        c.env.GetNumGroupMembers = function() return #rows end
+        c.env.GetRaidRosterInfo = function(i)
+            local r = rows[i]
+            return r[1], 0, 1, 60, r[2], r[2], "", true, false, r[3], false, "NONE"
+        end
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal", at = L:Now() + 60, len = 180 }))
+        local ev = L:Events(math.floor(L:Now() / L.DAY), 2)[1]
+        assert.is_true(c.ns.Raid:Start(ev))
+        world:Advance(5)
+        local pugs = L:State().pugs
+        assert.is_nil(pugs["Ann-Realm"])
+        assert.is_nil(pugs["Gm-Realm"])
+        assert.are.equal("melee", pugs["Rog-Other"].runs.e1.role)
+        assert.are.equal("tank", pugs["Tnk-Other"].runs.e1.role)
+        assert.are.equal("PRIEST", pugs["Pri-Other"].class)
+        assert.is_nil(pugs["Pri-Other"].runs.e1.role)
+        local function count()
+            local n = 0
+            for _, e in pairs(c.ns:GuildData().ledger.entries) do
+                if e.k == "pug" then n = n + 1 end
+            end
+            return n
+        end
+        assert.are.equal(3, count())
+        c.ns.Raid:Look(true)
+        assert.are.equal(3, count())
+        local list = L:Pugs()
+        assert.are.equal(3, #list)
+        assert.are.equal("Hyjal", list[1].runs[1].name)
+        assert.are.same({}, c.errors)
+    end)
+end)

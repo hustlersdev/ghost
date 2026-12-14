@@ -39,7 +39,8 @@ ns.RAID_LOOT = {
             { 279309, "Plans: Forest Defender's Axe" }, { 279310, "Plans: Greenhammer" },
             { 279311, "Plans: Evergreen Shield" }, { 279313, "Plans: Heavy Thorium Gauntlets" },
             { 279314, "Plans: Azerothium Legplates" }, { 279321, "Schematic: SAF-T Ultra Precision Scope" },
-            { 279322, "Schematic: Hyper Deluxe Sniper Rifle Mk XVII" } },
+            { 279322, "Schematic: Hyper Deluxe Sniper Rifle Mk XVII" },
+            { 279307, "Pattern: Wild Leather Armor Kit" }, { 279308, "Plans: Ironwood Blade", "?" } },
     },
     ["Hyjal Summit"] = {
         ["Bandalar"] = {
@@ -60,7 +61,7 @@ ns.RAID_LOOT = {
             { 278251, "Blightbark Hauberk" }, { 278253, "Fallen Grove Sabatons" }, { 278270, "Decayer's Drape" },
             { 278511, "Kaldorei Resistance Leggings" }, { 279484, "Shawl of the Seventh Vision" },
             { 279485, "Gloves of Unbound Thought" }, { 279486, "Dynastic Breastplate" },
-            { 272403, "Valiant's Waistguard", "?" },
+            { 272403, "Valiant's Waistguard" },
             { 278497, "Cord of Ancient Burden" } },
         ["Time-Lost Battalion"] = {
             { 278218, "Rumination" }, { 278260, "Wraithfang Knives" }, { 278269, "Basaltus' Seal" },
@@ -113,7 +114,8 @@ ns.RAID_LOOT = {
             { 278320, "Waistband of Ala'ro" }, { 278480, "Foreststalker Treads" },
             { 278541, "Vest of Unshackled Beasts" }, { 278542, "Dreamsap Wristguards" },
             { 278222, "Beastbreaker" }, { 278315, "Helm of the Unbreakable" }, { 278501, "Blackthorne Boots" },
-            { 278314, "Chain of the Dark Elder", "?" }, { 278316, "Froststride Sabatons", "?" } },
+            { 278321, "Snowdrift Bindings" }, { 278322, "Bearclaw Bracers" }, { 278544, "Wildfang Chainmail" },
+            { 278314, "Chain of the Dark Elder" }, { 278316, "Froststride Sabatons", "?" } },
         ["Anara Chillwind"] = {
             { 278221, "Eventide Blade" }, { 278304, "Prism of Duality" }, { 278299, "Robe of Veiled Stars" },
             { 278300, "Astral Bindings" }, { 278301, "Phasewalkers" }, { 278302, "Crown of the Crescent Hunt" },
@@ -121,7 +123,8 @@ ns.RAID_LOOT = {
             { 278307, "Starshaper Vestments" }, { 278309, "Starfall Leggings" },
             { 278310, "Gauntlets of Lunar Resolve" }, { 278311, "Ring of Last Light" },
             { 278500, "Convergence Plate" }, { 278524, "Moon Guard Warhelm" },
-            { 278538, "Oath of Elune" }, { 278308, "Moonsplitter Cord", "?" } },
+            { 278538, "Oath of Elune" }, { 279487, "Shoulders of the First Priestess" },
+            { 278308, "Moonsplitter Cord", "?" } },
         ["Tracker Stillwind"] = {
             { 278224, "Yjn'raathma, Sword of the Still Wind" }, { 278390, "Godhunter Grips" },
             { 278412, "Cloak of the Unerring" }, { 279040, "Corrupted Boots of the Warden" },
@@ -131,7 +134,9 @@ ns.RAID_LOOT = {
             { 278411, "Legplates of Predatory Instinct", "?" }, { 278502, "Stillwind's Bindings", "?" } },
         ["Council of Thorns"] = {
             { 278443, "Leggings of Ancient Council" }, { 278456, "Rootbinder's Boots" },
-            { 279488, "Nightsaber Leggings" },
+            { 279488, "Nightsaber Leggings" }, { 278457, "Starsong Circlet" },
+            { 278454, "Astralthorn Dagger" }, { 278407, "Gloves of Flourishing Grace" }, { 278409, "Ashleaf Treads" },
+            { 278447, "Sacred Glade Talwar" },
             { 278455, "Footwraps of Serenity", "?" }, { 278506, "Ring of Root and Star", "?" },
             { 279490, "Vanguard Greathelm", "?" } },
         ["Nythus the Dreambound"] = {
@@ -141,7 +146,9 @@ ns.RAID_LOOT = {
         ["The Wild King"] = {
             { 278477, "Sorlandris, Branch of a Thousand Shapes" }, { 280213, "Darkened Apotheosis Signet" },
             { 279024, "Corrupted Chestguard of the Warden" }, { 279025, "Corrupted Chestguard of the Sentinel" },
-            { 279026, "Corrupted Chestguard of the Harbinger" },
+            { 279026, "Corrupted Chestguard of the Harbinger" }, { 278427, "Worldspine Maul" },
+            { 280207, "Amalgamation Splitter" }, { 291869, "Wild God's Blessing" }, { 278481, "Final Bloom Spaulders" },
+            { 279482, "Mantle of Malignant Ascension" },
             { 278488, "Thaloruun, Crown of the Wild King", "?" } },
         ["Trash"] = {
             { 279513, "Dream's Divide" }, { 279514, "Springtide Sash" }, { 279515, "Howling Peak Helm" },

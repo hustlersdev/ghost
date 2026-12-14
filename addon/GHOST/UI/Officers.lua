@@ -3,8 +3,8 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 18
 local TABS = { { "dash", "Dashboard" }, { "log", "Log" }, { "members", "Members" }, { "trials", "Trials" },
-    { "recruit", "Recruiting" }, { "recommended", "Recommended" }, { "lfg", "LFG" } }
-local SEARCHED = { log = true, members = true, trials = true, recommended = true, lfg = true }
+    { "recruit", "Recruiting" }, { "recommended", "Recommended" }, { "pugs", "Pugs" }, { "lfg", "LFG" } }
+local SEARCHED = { log = true, members = true, trials = true, recommended = true, pugs = true, lfg = true }
 
 local page, tabSeg, search, views = nil, nil, nil, {}
 local tab, query, logTeam, memberKind = "dash", "", "all", "all"
@@ -241,7 +241,7 @@ end
 
 local LOG_KINDS = {
     { "teams", "Teams", { "^team%." } },
-    { "raids", "Raids and events", { "^night", "^event%.", "^answer$", "^review$", "^run%.", "^fill$" } },
+    { "raids", "Raids and events", { "^night", "^event%.", "^answer$", "^review$", "^run%.", "^fill$", "^pug$" } },
     { "loot", "Loot", { "^loot%.", "^reserve$" } },
     { "members", "Members", { "^alt%.", "^role", "^away%.", "^rank$" } },
     { "recruiting", "Recruiting", { "^trial", "^rec", "^recruit" } },
@@ -514,6 +514,7 @@ local function build(container)
     views.trials = UI.BuildTrials(body, columnTable)
     views.recruit = UI.BuildRecruitEditor(body)
     views.recommended = UI.BuildRecommended(body, columnTable)
+    views.pugs = UI.BuildPugs(body, columnTable)
     local lfg = CreateFrame("Frame", nil, body)
     lfg:SetAllPoints()
     local lfgBar = UI:SectionBar(lfg, "Looking for guild")
@@ -671,6 +672,8 @@ refresh = function()
         views.trials:Refresh(query)
     elseif tab == "recommended" then
         views.recommended:Refresh(query)
+    elseif tab == "pugs" then
+        views.pugs:Refresh(query)
     elseif tab == "recruit" then
         if views.recruit.dirty then views.recruit:Fill() else views.recruit:Load() end
     end

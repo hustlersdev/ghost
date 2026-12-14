@@ -198,7 +198,7 @@ describe("SoftRes", function()
             for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
         end
         table.sort(unsure)
-        assert.are.same({ 272403, 278308, 278314, 278316, 278395, 278411, 278441, 278455, 278461, 278488, 278498,
+        assert.are.same({ 278308, 278316, 278395, 278411, 278441, 278455, 278461, 278488, 278498,
             278502, 278506, 279490 }, unsure)
         for raid, bosses in pairs(ns.RAID_LOOT) do
             local seen = {}

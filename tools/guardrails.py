@@ -246,6 +246,39 @@ def check_version(repo):
     return out
 
 
+def _lua_list(text, name):
+    at = text.find(f"local {name} = {{")
+    if at < 0:
+        return None
+    end = text.find("\nlocal ", at + 1)
+    return text[at:end if end > 0 else len(text)]
+
+
+def check_changelog(repo):
+    """Every changelog line has a type and a category from the lists beside it, and the type leads."""
+    text = repo.text(SETTINGS) or ""
+    block = _lua_list(text, "CHANGES")
+    if block is None:
+        return []
+    types_src, areas_src = _lua_list(text, "CHANGE_TYPES"), _lua_list(text, "CHANGE_AREAS")
+    if types_src is None or areas_src is None:
+        return [f"{SETTINGS}: the changelog needs CHANGE_TYPES and CHANGE_AREAS lists"]
+    types = set(re.findall(r'\{\s*"([^"]+)"', types_src))
+    areas = set(re.findall(r'"([^"]+)"', areas_src))
+    out = []
+    if re.search(r"\b(added|changed|fixed|removed)\s*=", block):
+        out.append(f"{SETTINGS}: changelog lines are {{ type, category, text }}, not added/fixed/removed lists")
+    entries = re.findall(r'\{\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"', block)
+    if len(entries) != len(re.findall(r'\{\s*"', block)):
+        out.append(f"{SETTINGS}: every changelog line is {{ type, category, text }}")
+    for kind, area in entries:
+        if kind not in types:
+            out.append(f"{SETTINGS}: changelog type {kind!r} is not one of {', '.join(sorted(types))}")
+        if area not in areas:
+            out.append(f"{SETTINGS}: changelog category {area!r} is not one of {', '.join(sorted(areas))}")
+    return out
+
+
 def check_events(repo):
     """Events go through ns:On, which skips ones the client lacks, never a raw RegisterEvent."""
     out = []
@@ -608,7 +641,7 @@ def check_identities(base, head):
 
 
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
-          check_fonts, check_version,
+          check_fonts, check_version, check_changelog,
           check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars,
           check_tooltips, check_comments]
 

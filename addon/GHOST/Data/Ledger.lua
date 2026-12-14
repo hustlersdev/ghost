@@ -267,7 +267,7 @@ local FIELDS = {
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
-    ["run.start"] = { ev = { str, 48, req = true } },
+    ["run.start"] = { ev = { str, 48, req = true }, late = { "bool" } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
     ["run.kill"] = { ev = { str, 48, req = true }, boss = { str, 40, req = true } },
     ["run.done"] = { ev = { str, 48, req = true } },
@@ -303,6 +303,8 @@ local FIELDS = {
     ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
     ["invite.set"] = { url = { str, 120, req = true } },
     ["rank"] = { r = { "ranks", req = true } },
+    ["pug"] = { op = { str, 8, req = true }, m = { "key", req = true }, ev = { str, 64 }, class = { str, 12 },
+        role = { str, 8 }, note = { str, 200 } },
 }
 
 function Ledger._discordInvite(url)
@@ -435,7 +437,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {}, ranks = {} }
+        posts = {}, discIds = {}, ranks = {}, pugs = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -654,15 +656,20 @@ APPLY["answer"] = function(state, e, isOfficer)
     if d.m ~= e.a and not staff then return false end
     if d.m == e.a and not staff and e.t >= at then return false end
     state.answers[d.ev] = state.answers[d.ev] or {}
+    local prev = state.answers[d.ev][d.m]
+    local keep = prev and prev.by ~= d.m and d.m == e.a and prev.ans == d.ans
     if d.ans == "clear" then
         state.answers[d.ev][d.m] = nil
     else
         state.answers[d.ev][d.m] = { ans = d.ans, why = d.why, eta = d.eta, thru = d.thru, by = e.a, at = e.t,
             seq = e.s }
     end
-    if state.reviews[d.ev] then state.reviews[d.ev][d.m] = nil end
+    if state.reviews[d.ev] and not keep then state.reviews[d.ev][d.m] = nil end
     local text = d.ans == "absent" and "posted an absence" or (d.ans == "late" and "posted a late arrival" or nil)
-    if d.m ~= e.a then text = d.ans == "clear" and "removed the answer of {m}" or ("set {m} to " .. d.ans) end
+    if d.m ~= e.a then
+        text = d.ans == "clear" and "removed the answer of {m}" or (d.ans == "absent" and "marked {m} absent")
+            or ("set {m} to " .. d.ans)
+    end
     logLine(state, e, teamId, text)
     return true
 end
@@ -885,7 +892,7 @@ APPLY["run.start"] = function(state, e, isOfficer)
     if e.t < at - startWindow(state) then return false end
     local change = state.nights[d.ev]
     if (ev and ev.cancelled) or (change and change.cancel) then return false end
-    state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {} }
+    state.runs[d.ev] = { by = e.a, at = e.t, start = at, seen = {}, late = d.late or nil }
     logLine(state, e, teamId, "started the night for {team}")
     return true
 end
@@ -944,6 +951,34 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     state.marks[d.ev][d.m] = d.mark
     logLine(state, e, (eventInfo(state, d.ev)), "marked {m} " .. d.mark)
     return true
+end
+
+local PUG_ROLES = { tank = true, healer = true, melee = true, ranged = true }
+APPLY["pug"] = function(state, e, isOfficer)
+    local d = e.d
+    local p = state.pugs[d.m]
+    if d.op == "seen" then
+        if not d.ev or not state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        if p and p.runs[d.ev] then return false end
+        p = p or { runs = {} }
+        state.pugs[d.m] = p
+        p.class = d.class or p.class
+        p.runs[d.ev] = { role = PUG_ROLES[d.role or ""] and d.role or nil, by = e.a }
+        return true
+    elseif d.op == "role" then
+        local run = p and d.ev and p.runs[d.ev]
+        if not run or not PUG_ROLES[d.role or ""] then return false end
+        if not (mayRun(state, d.ev, e.a, isOfficer) or isOfficer(e.a)) then return false end
+        run.role = d.role
+        logLine(state, e, (eventInfo(state, d.ev)), "set the role of {m} to " .. d.role)
+        return true
+    elseif d.op == "note" then
+        if not p or not isOfficer(e.a) then return false end
+        p.note, p.noteBy, p.noteAt = d.note, e.a, e.t
+        logLine(state, e, nil, d.note and "wrote a pug note on {m}" or "cleared the pug note on {m}")
+        return true
+    end
+    return false
 end
 
 local function leadsTeamOf(state, a, m)
@@ -1536,6 +1571,27 @@ function Ledger._marks(state, evId)
             if fixed ~= "absent" then excused = nil end
         end
         if mark then out[key] = { mark = mark, excused = excused or nil } end
+    end
+    return out
+end
+
+Ledger.LOOT_SLACK = 1800
+
+function Ledger._lootSeen(state, ev)
+    local lo, hi = ev.at - Ledger.LOOT_SLACK, ev.at + (ev.len or 180) * 60 + Ledger.LOOT_SLACK
+    local out = {}
+    local function note(key)
+        if type(key) == "string" and key ~= "" and #key <= 64 then out[key] = 0 end
+    end
+    for _, item in pairs(state.loot) do
+        local ours = item.ev == ev.id or (not item.ev and item.at >= lo and item.at < hi
+            and not (ev.raid and item.zone and item.zone ~= ev.raid))
+        if ours then
+            note(item.by)
+            if item.how ~= "bank" then note(item.to) end
+            for _, ed in ipairs(item.edits or {}) do note(ed.from) end
+            for _, r in ipairs(Ledger._rollsOf(item.rolls)) do note(r.key) end
+        end
     end
     return out
 end
@@ -2187,6 +2243,15 @@ function Ledger:Run(evId)
     return self:State().runs[evId]
 end
 
+function Ledger:LootSeen(ev)
+    return Ledger._lootSeen(self:State(), ev)
+end
+
+function Ledger:CanRecord(ev)
+    return self:MayRun(ev.id) and not self:Run(ev.id) and not ev.cancelled
+        and self:Now() >= ev.at + (ev.len or 180) * 60
+end
+
 local markCache = setmetatable({}, { __mode = "k" })
 
 function Ledger:Marks(evId)
@@ -2243,6 +2308,38 @@ function Ledger:FillTeams(key, since)
         end
     end
     return out
+end
+
+function Ledger:Pugs()
+    local st = self:State()
+    local out = {}
+    for key, p in pairs(st.pugs) do
+        local runs = {}
+        for evId, r in pairs(p.runs) do
+            local teamId, at, ev = eventInfo(st, evId)
+            local team = teamId and st.teams[teamId]
+            local raid
+            if not ev and teamId and at then
+                for _, night in ipairs(Ledger._nights(st, teamId, math.floor(at / Ledger.DAY), 1)) do
+                    if night.id == evId then raid = night.raid end
+                end
+            end
+            runs[#runs + 1] = { ev = evId, at = at or 0, role = r.role, team = teamId,
+                name = (ev and ev.name) or raid or (team and team.name) or nil }
+        end
+        table.sort(runs, function(x, y) return x.at > y.at end)
+        out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
+            runs = runs, last = runs[1] and runs[1].at or 0 }
+    end
+    table.sort(out, function(x, y)
+        if x.last ~= y.last then return x.last > y.last end
+        return x.key < y.key
+    end)
+    return out
+end
+
+function Ledger:IsPug(key)
+    return self:State().pugs[key] ~= nil
 end
 
 function Ledger:EventAt(evId)

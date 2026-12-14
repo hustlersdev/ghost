@@ -125,6 +125,7 @@ local function eventTitle(ev)
     if ev.night then return (ev.raid or "Raid night") .. (team and (", " .. team) or "") end
     return ev.name .. (team and (", " .. team) or "")
 end
+UI.EventTitle = eventTitle
 
 local function clockOf(at)
     local t = Ledger:GuildTime(at)
@@ -310,15 +311,25 @@ local function sourceOf(answer, key)
     end
 end
 
-local function reasonDialog(ev, ans, member)
+local function reasonDialog(ev, ans, member, excused)
     local late = ans == "late"
+    local other = member and member ~= me()
     local WIDTH = 420
-    local dlg = UI:Dialog((late and "Late, " or "Absent, ") .. eventTitle(ev), WIDTH, 230)
+    local dlg = UI:Dialog((late and "Late, " or "Absent, ") .. (other and UI.MemberName(member) or eventTitle(ev)),
+        WIDTH, 230)
     local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), WIDTH - 28)
     form:SetPoint("TOPLEFT")
+    local ok = excused and true or false
+    if other then
+        local verdict = UI:Dropdown(nil, 150, { { true, "Excused" }, { false, "Not excused" } },
+            function(v) ok = v end)
+        verdict:SetValue(ok)
+        form:AddRow("Excuse", verdict, "Counts toward attendance and DKP")
+    end
     local why = UI:EditBox(nil, nil, 250)
     why:SetMaxLetters(120)
-    form:AddRow("Reason", why, "Seen by the team's leader and officers")
+    form:AddRow("Reason", why, other and "Optional, seen by the team's leader and officers"
+        or "Seen by the team's leader and officers")
 
     local pick
     if late then
@@ -354,14 +365,23 @@ local function reasonDialog(ev, ans, member)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Post", function()
         local reason = strtrim(why:GetText() or "")
-        if reason == "" then return UI:DialogError(dlg, "Reason needed") end
-        local data = { ev = ev.id, m = member or me(), ans = ans, why = reason }
+        if reason == "" and not other then return UI:DialogError(dlg, "Reason needed") end
+        local data = { ev = ev.id, m = member or me(), ans = ans, why = reason ~= "" and reason or nil }
         if late then
             data.eta = pick
         elseif pick > ev.at then
             data.thru = math.floor(pick / Ledger.DAY) * Ledger.DAY + Ledger.DAY - 1
         end
-        if add("answer", data) then
+        local posted
+        if other then
+            forget()
+            local review = { ev = ev.id, m = member, ok = ok or nil }
+            posted = Ledger:AddMany({ { "answer", data }, { "review", review } }) == 2
+            if not posted then ns:Print("Not allowed") end
+        else
+            posted = add("answer", data)
+        end
+        if posted then
             UI:CloseDialog()
             refresh()
         else
@@ -575,7 +595,7 @@ local function queueDialog()
             fill()
         end)
         c.yes:SetPoint("RIGHT", -36, 0)
-        c.no = UI:IconButton(c, UI.ICON_NO, 20, "Decline", function()
+        c.no = UI:IconButton(c, UI.ICON_NO, 20, "Mark not excused", function()
             add("review", { ev = c.item.ev.id, m = c.item.key })
             fill()
         end)
@@ -593,8 +613,10 @@ local function queueDialog()
             c.who:SetText(UI.MemberName(item.key) .. ", " .. ANSWER_TEXT[item.answer.ans] .. ", " ..
                 shortName(item.ev) .. " " .. dayTitle(dayOf(item.ev.at)))
             c.who:SetTextColor(UI.ClassColor(item.key))
-            c.why:SetText(item.answer.why or "")
-            c.state:SetText(item.review and (item.review.ok and "Excused" or "Declined") or "")
+            local by = item.answer.by and item.answer.by ~= item.key and not item.answer.away
+                and ("Marked by " .. UI.MemberName(item.answer.by)) or nil
+            c.why:SetText(by and (item.answer.why and (by .. ", " .. item.answer.why) or by) or item.answer.why or "")
+            c.state:SetText(item.review and (item.review.ok and "Excused" or "Not excused") or "")
             c.state:SetShown(item.review ~= nil)
             c.yes:SetShown(item.review == nil)
             c.no:SetShown(item.review == nil)
@@ -635,7 +657,7 @@ local function panelLine(i)
     line.right:SetPoint("RIGHT", -6, 0)
     line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Mark excused")
     line.yes:SetPoint("RIGHT", -24, 0)
-    line.no = UI:IconButton(line, UI.ICON_NO, 16, "Decline")
+    line.no = UI:IconButton(line, UI.ICON_NO, 16, "Mark not excused")
     line.no:SetPoint("RIGHT", -2, 0)
     local hl = line:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -780,6 +802,9 @@ local function fillEvent(ev)
     local locked = Ledger:Now() >= ev.at
     if locked and not ev.cancelled then facts[#facts + 1] = "Signups locked" end
     local held = (Ledger:State().answers[ev.id] or {})[me()]
+    if held and held.by and held.by ~= me() and held.ans == "absent" then
+        facts[#facts + 1] = UI.Bad() .. "Marked absent by " .. UI.MemberName(held.by) .. "|r"
+    end
     local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
     if where == "discord" then
         facts[#facts + 1] = UI.Good() .. "On Discord|r"
@@ -848,7 +873,14 @@ local function fillEvent(ev)
             b:Hide()
         end
     end
-    panel.cancelEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
+    local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
+    panel.cancelEvent:SetShown(runs and not ev.cancelled and not over and not Ledger:Run(ev.id))
+    panel.deleteEvent:ClearAllPoints()
+    if panel.cancelEvent:IsShown() then
+        panel.deleteEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
+    else
+        panel.deleteEvent:SetPoint("BOTTOMRIGHT", 0, 0)
+    end
     panel.editEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
     panel.deleteEvent:SetShown(runs and not Ledger:Run(ev.id))
     panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, ev.cancelled and -16 or -46)
@@ -857,6 +889,7 @@ local function fillEvent(ev)
     local mayRun = Ledger:MayRun(ev.id)
     local ended = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     panel.startEvent:SetShown(Ledger:CanStart(ev))
+    panel.recordMarks:SetShown(Ledger:CanRecord(ev))
     panel.invite:SetShown(mayRun and run ~= nil and not ended)
     panel.inviteAll:SetShown(mayRun and not ended and not ev.cancelled and (run ~= nil or Ledger:CanStart(ev)))
     panel.editMarks:SetShown(mayRun and run ~= nil and ended)
@@ -871,8 +904,9 @@ local function fillEvent(ev)
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
         local sub = panel.sub:GetText() or ""
-        panel.sub:SetText(sub .. (ended and ", Started " or ", In progress since ") .. clockOf(run.at)
-            .. (run.done and ", Attendance confirmed" or ""))
+        local when = run.late and ", Recorded afterwards" or
+            ((ended and ", Started " or ", In progress since ") .. clockOf(run.at))
+        panel.sub:SetText(sub .. when .. (run.done and ", Attendance confirmed" or ""))
     end
     panel.back:Show()
 
@@ -923,7 +957,6 @@ local function fillEvent(ev)
         lines[#lines + 1] = { table.concat(parts, ", "), wrap = true }
     end
     local marks = Ledger:Marks(ev.id)
-    local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     if marks and over then
         local byMark = { present = {}, late = {}, bench = {}, absent = {} }
         for key, m in pairs(marks) do table.insert(byMark[m.mark], { key = key, excused = m.excused }) end
@@ -1040,10 +1073,39 @@ local function fillEvent(ev)
             end
         end
     end
-    local function nightMenu(key, ans)
-        if not runs or not team or locked then return nil end
+    local function absenceItems(items, key, ans, item)
+        if ans == "absent" and item.a then
+            local review = reviews[key] or Ledger._reviewFor(Ledger:State(), ev.id, key, item.src)
+            local reviewEv = item.src or ev.id
+            if not (review and review.ok) then
+                items[#items + 1] = { "Mark excused", function()
+                    add("review", { ev = reviewEv, m = key, ok = true })
+                end }
+            end
+            if not (review and not review.ok) then
+                items[#items + 1] = { "Mark not excused", function() add("review", { ev = reviewEv, m = key }) end }
+            end
+            items[#items + 1] = { "Remove absence", function()
+                if item.a.away then
+                    add("answer", { ev = ev.id, m = key, ans = "going" })
+                else
+                    add("answer", { ev = item.src or ev.id, m = key, ans = "clear" })
+                end
+            end }
+        elseif ans ~= "absent" then
+            items[#items + 1] = { "Absent, excused", function() reasonDialog(ev, "absent", key, true) end }
+            items[#items + 1] = { "Absent, not excused", function() reasonDialog(ev, "absent", key, false) end }
+        end
+    end
+    local function nightMenu(key, ans, item)
+        if not runs or not team or over or ev.cancelled then return nil end
         return function(line)
             local items = { { UI.MemberName(key), nil, title = true } }
+            absenceItems(items, key, ans, item)
+            if locked then
+                if #items > 1 then UI:Menu(line, items) end
+                return
+            end
             if ans == "bench" and nightSet.bench[key] then
                 items[#items + 1] = { "Remove from bench", function()
                     add("night.set", { ev = ev.id, op = "unbench", m = key })
@@ -1079,7 +1141,7 @@ local function fillEvent(ev)
                 local review = reviews[item.key] or Ledger._reviewFor(Ledger:State(), ev.id, item.key, item.src)
                 local pending = (ans == "absent" or ans == "late") and item.a and not review
                 if (ans == "absent" or ans == "late") and item.a then
-                    right = review and (review.ok and "Excused" or "Declined") or "Excuse pending"
+                    right = review and (review.ok and "Excused" or "Not excused") or "Excuse pending"
                 end
                 local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
                 if item.a and item.a.why and (item.key == me() or Ledger:Allowed("reasons", nil, ev.team)) then
@@ -1096,7 +1158,9 @@ local function fillEvent(ev)
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, nodot = true, color = { UI.ClassColor(item.key) },
                     review = (runs and pending) and { ev = item.src or ev.id, key = item.key } or nil,
-                    onClick = nightMenu(item.key, ans) }
+                    tip = item.a and item.a.by and item.a.by ~= item.key and ans == "absent"
+                        and { "Marked absent by " .. UI.MemberName(item.a.by), item.a.why } or nil,
+                    onClick = nightMenu(item.key, ans, item) }
             end
         end
     end
@@ -1573,6 +1637,27 @@ local function build(container, toolbar)
     panel.startEvent:SetPoint("BOTTOMLEFT", 0, 0)
     buttonTip(panel.startEvent, "Notes attendance and records loot for this event, turns the combat log on in "
         .. "the raid and invites those going")
+    panel.recordMarks = UI:Button(c, "Record attendance", 140, function()
+        local ev = current()
+        if not ev or not add("run.start", { ev = ev.id, late = true }) then return end
+        local seen = Ledger:LootSeen(ev)
+        local n = 0
+        for _ in pairs(seen) do n = n + 1 end
+        if n > 0 then
+            add("run.seen", { ev = ev.id, seen = seen })
+            local keys = {}
+            for key in pairs(seen) do keys[#keys + 1] = key end
+            table.sort(keys)
+            if ns.Raid then ns.Raid:NotePugs(ev.id, keys) end
+        end
+        ns:Print("Attendance recorded, " .. n .. " found in the loot of " .. eventTitle(ev)
+            .. ", the rest marked Absent until changed")
+        editing = ev.id
+        refresh()
+    end)
+    panel.recordMarks:SetPoint("BOTTOMLEFT", 0, 0)
+    buttonTip(panel.recordMarks, "For a night that was never started: marks Present everyone who rolled, won or "
+        .. "recorded loot during it, and opens Edit attendance for the rest")
     panel.invite = UI:Button(c, "Invite Going", 110, function()
         local ev = current()
         if ev then ns.Raid:InviteGoing(ev) end
@@ -1601,7 +1686,7 @@ local function build(container, toolbar)
     end)
     panel.reserve:SetPoint("BOTTOMRIGHT", -24, 0)
     panel.eventOnly = { panel.back, panel.cancelEvent, panel.deleteEvent, panel.editEvent, panel.startEvent,
-        panel.invite, panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
+        panel.recordMarks, panel.invite, panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
     for _, b in ipairs(panel.answerButtons) do panel.eventOnly[#panel.eventOnly + 1] = b end
     panel.dayEvent = UI:FlatButton(c, "+ Event", 70, function() eventDialog(view.picked or todayDays()) end)
     panel.dayEvent:SetPoint("BOTTOMLEFT", 0, 0)

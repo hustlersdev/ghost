@@ -162,4 +162,36 @@ describe("Raid attendance", function()
         assert.is_nil(sent[2].data.seen["Ann-Realm"])
         assert.is_not_nil(sent[2].data.seen["Bob-Realm"])
     end)
+
+    it("starts the night once the raid forms with enough of its team, without inviting", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, group = 1 }, world)
+        world:Advance(40)
+        local L = off.ns.Ledger
+        local invited = 0
+        off.env.C_PartyInfo = { InviteUnit = function() invited = invited + 1 end, ConvertToRaid = function() end }
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Off-Realm" }))
+        for _, m in ipairs({ "Ann-Realm", "Bob-Realm", "Cat-Realm" }) do
+            assert.is_true(L:Add("team.member", { id = "t1", m = m, op = "add" }))
+        end
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 7200, len = 180,
+            team = "t1" }))
+        local names = { "Off", "Ann", "Bob" }
+        off.env.GetNumGroupMembers = function() return #names end
+        off.env.GetRaidRosterInfo = function(i) return names[i] end
+        names[4] = "Cat"
+        off.ns.Raid:Look(false)
+        assert.is_nil(L:Run("e1"))
+        names[4] = nil
+        world:Advance(7200 - 600)
+        off.ns.Raid:Look(false)
+        assert.is_nil(L:Run("e1"))
+        names[4] = "Cat"
+        off.ns.Raid:Look(false)
+        assert.is_not_nil(L:Run("e1"))
+        assert.are.equal(0, invited)
+        assert.is_not_nil(L:Run("e1").seen["Ann-Realm"])
+        assert.are.same({}, off.errors)
+    end)
 end)
+
