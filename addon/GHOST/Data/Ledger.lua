@@ -446,7 +446,27 @@ function Ledger._clean(entry)
         if value == nil and spec.req then return nil end
         clean[field] = value
     end
-    return { a = a, s = s, t = t, k = k, d = clean }
+    return { a = a, s = s, t = t, k = k, d = clean, r = entry.r and true or nil }
+end
+
+Ledger.PRIVATE = { pug = { "note" }, trial = { "why" } }
+
+function Ledger._redact(e)
+    local fields = Ledger.PRIVATE[e.k]
+    if not fields or type(e.d) ~= "table" then return e end
+    local cut
+    for _, f in ipairs(fields) do
+        if e.d[f] ~= nil then cut = true end
+    end
+    if not cut then return e end
+    local d = {}
+    for k, v in pairs(e.d) do d[k] = v end
+    for _, f in ipairs(fields) do d[f] = nil end
+    return { a = e.a, s = e.s, t = e.t, k = e.k, d = d, r = true, prov = e.prov }
+end
+
+function Ledger._isPrivate(e)
+    return Ledger._redact(e) ~= e
 end
 
 function Ledger._reclean(entries)
@@ -1986,6 +2006,14 @@ local function rankOf(key)
     return member.rankIndex
 end
 
+local function officerKnown()
+    local me = ns:PlayerKey()
+    local rank = me and rankOf(me)
+    if rank == nil then return nil end
+    return rank <= (Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK)
+end
+Ledger._officerKnown = officerKnown
+
 local function ranksNow()
     local guild = ns:GuildData()
     local members = guild and guild.members or {}
@@ -2035,16 +2063,28 @@ function Ledger:Store(entry, direct)
     local clean = Ledger._clean(entry)
     if not clean then return false end
     if clean.t > self:Now() + Ledger.MAX_FUTURE then return false end
+    local officer = officerKnown()
+    if officer == false then clean = Ledger._redact(clean) end
     local id = Ledger._id(clean)
     local held = led.entries[id]
     if held then
+        if held.r and not clean.r then
+            clean.prov = held.prov and not direct or nil
+            led.entries[id] = clean
+            self:Changed()
+            return true
+        end
         if held.prov and direct then
+            if clean.r and not held.r then
+                clean.d, clean.r = held.d, nil
+            end
             led.entries[id] = clean
             self:Changed()
             return true
         end
         return false
     end
+    if clean.r and officer then self:AskOfficerText() end
     if not direct then
         clean.prov = true
         if not clean.x and not Ledger._relayable(clean) then self:AskAuthors() end
@@ -2056,8 +2096,14 @@ function Ledger:Store(entry, direct)
 end
 
 local function wire(e)
+    local w = Ledger._redact(e)
+    return { a = w.a, s = w.s, t = w.t, k = w.k, d = w.d, r = w.r and 1 or nil }
+end
+
+local function fullWire(e)
     return { a = e.a, s = e.s, t = e.t, k = e.k, d = e.d }
 end
+
 
 Ledger.SEQ_EPOCH = 1750000000
 
@@ -2110,6 +2156,7 @@ function Ledger:AddMany(list)
         end
     end
     if #batch > 0 then ns.Comm:Send("LEDGER", { e = batch }, "GUILD", nil, "NORMAL") end
+    self:SendOfficerText(kept)
     return #kept, results
 end
 
@@ -2409,7 +2456,129 @@ function Ledger:SyncNow()
     if not self:SendSummary(self:IsOfficerKey(ns:PlayerKey())) then return false end
     pushedAt = GetTime()
     lastCatchUp = pushedAt
+    self:AskOfficerText(true)
     return true
+end
+
+Ledger.OFFICER_ASK_WAIT = 10
+Ledger.OFFICER_ANSWER_MIN = 1
+Ledger.OFFICER_ANSWER_MAX = 6
+Ledger.OFFICER_RESEND = 60
+
+local officerSent = {}
+local officerAskTimer
+
+function Ledger:SendOfficerText(entries)
+    if officerKnown() ~= true then return end
+    local batch = {}
+    for _, e in ipairs(entries) do
+        if not e.r and not e.prov and Ledger._isPrivate(e) then
+            local id = Ledger._id(e)
+            officerSent[id] = GetTime()
+            batch[#batch + 1] = fullWire(e)
+            if #batch >= Ledger.MAX_BATCH then
+                ns.Comm:Send("LEDGER_O", { e = batch }, "OFFICER", nil, "BULK")
+                batch = {}
+            end
+        end
+    end
+    if #batch > 0 then ns.Comm:Send("LEDGER_O", { e = batch }, "OFFICER", nil, "BULK") end
+end
+
+function Ledger._hiddenIds(entries, cap)
+    local out = {}
+    for id, e in pairs(entries) do
+        if e.r then out[#out + 1] = id end
+    end
+    table.sort(out)
+    while #out > cap do table.remove(out) end
+    return out
+end
+
+Ledger.OFFICER_RETRY = 60
+Ledger.OFFICER_TRIES = 3
+
+local officerTries = 0
+
+function Ledger:AskOfficerText(now, retry)
+    if officerAskTimer then return end
+    if not retry then officerTries = 0 end
+    officerAskTimer = true
+    C_Timer.After(now and 1 or Ledger.OFFICER_ASK_WAIT, function()
+        officerAskTimer = nil
+        local led = store()
+        if not led or officerKnown() ~= true then return end
+        local ids = Ledger._hiddenIds(led.entries, Ledger.MAX_BLOCKED)
+        if #ids == 0 then return end
+        ns.Comm:Send("LEDGER_OASK", { ids = ids }, "OFFICER", nil, "BULK")
+        officerTries = officerTries + 1
+        if officerTries < Ledger.OFFICER_TRIES then
+            C_Timer.After(Ledger.OFFICER_RETRY, function() Ledger:AskOfficerText(true, true) end)
+        end
+    end)
+end
+
+local function fromOfficer(sender)
+    return type(sender) == "string" and officerKnown() == true and Ledger:IsOfficerKey(sender)
+end
+
+local function onOfficerEntries(payload, sender)
+    if type(payload.e) ~= "table" or not fromOfficer(sender) then return end
+    local led = store()
+    if not led then return end
+    local rank = rankOf(sender)
+    local officerRank = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
+    for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
+        local e = payload.e[i]
+        if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
+            officerSent[e.a .. "#" .. e.s] = GetTime()
+            Ledger:Store(e, e.a == sender or Ledger._vouched(e, rank, officerRank))
+        end
+    end
+end
+
+local function onOfficerAsk(payload, sender)
+    if type(payload.ids) ~= "table" or not fromOfficer(sender) then return end
+    local want = {}
+    for i = 1, math.min(#payload.ids, Ledger.MAX_BLOCKED) do
+        if type(payload.ids[i]) == "string" then want[#want + 1] = payload.ids[i] end
+    end
+    if #want == 0 then return end
+    local asked = GetTime()
+    local span = Ledger.OFFICER_ANSWER_MAX - Ledger.OFFICER_ANSWER_MIN
+    C_Timer.After(Ledger.OFFICER_ANSWER_MIN + math.random() * span, function()
+        local led = store()
+        if not led then return end
+        local list = {}
+        for _, id in ipairs(want) do
+            local e = led.entries[id]
+            local last = officerSent[id]
+            if e and not (last and (last >= asked or GetTime() - last < Ledger.OFFICER_RESEND)) then
+                list[#list + 1] = e
+            end
+        end
+        Ledger:SendOfficerText(list)
+    end)
+end
+
+function Ledger._purgePrivate(entries)
+    local n = 0
+    for id, e in pairs(entries) do
+        local cut = Ledger._redact(e)
+        if cut ~= e then
+            entries[id] = cut
+            n = n + 1
+        end
+    end
+    return n
+end
+
+function Ledger:PurgePrivate()
+    local led = store()
+    if not led or officerKnown() ~= false then return 0 end
+    local n = Ledger._purgePrivate(led.entries)
+    if n > 0 then self:Changed() end
+    return n
 end
 
 function Ledger:Events(fromDays, count)
@@ -2769,6 +2938,8 @@ end
 function Ledger:OnInit()
     ns.Comm:Register("LEDGER", onEntries)
     ns.Comm:Register("LEDGER_SUM", onSummary)
+    ns.Comm:Register("LEDGER_O", onOfficerEntries)
+    ns.Comm:Register("LEDGER_OASK", onOfficerAsk)
     local ranks = {}
     ns.RegisterCallback(self, "ROSTER_UPDATED", function()
         local g = ns:GuildData()
@@ -2791,6 +2962,12 @@ function Ledger:OnInit()
         if changed then
             self:Changed()
             self:RecordRanks()
+            local officer = officerKnown()
+            if officer == false then
+                self:PurgePrivate()
+            elseif officer then
+                self:AskOfficerText()
+            end
         end
     end)
 end
