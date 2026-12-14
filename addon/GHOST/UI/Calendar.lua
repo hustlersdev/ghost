@@ -1386,6 +1386,10 @@ local function cellLine(cell, i)
     line:SetHeight(LINE_HEIGHT)
     line:SetPoint("TOPLEFT", 4, -HEADER_HEIGHT - (i - 1) * LINE_HEIGHT)
     line:SetPoint("RIGHT", -2, 0)
+    line.strip = line:CreateTexture(nil, "BACKGROUND")
+    line.strip:SetPoint("TOPLEFT", -2, 0)
+    line.strip:SetPoint("BOTTOMRIGHT", 0, 1)
+    line.strip:SetColorTexture(0, 0, 0, 0.55)
     line.dot = line:CreateTexture(nil, "ARTWORK")
     line.dot:SetSize(7, 7)
     line.dot:SetPoint("LEFT", 0, 0)
@@ -1443,10 +1447,11 @@ end
 local function buildCell(i)
     local cell = CreateFrame("Button", nil, grid)
     cell.lines = {}
-    local bg = cell:CreateTexture(nil, "BACKGROUND")
+    local bg = cell:CreateTexture(nil, "BACKGROUND", nil, -7)
     bg:SetAllPoints()
     UI.Paint(bg, "card")
     cell.bg = bg
+    UI.Parchment(cell, 0.24)
     cell.today = cell:CreateTexture(nil, "BACKGROUND", nil, 1)
     cell.today:SetAllPoints()
     UI.Gradient(cell.today, "VERTICAL", 1, 0.82, 0.3, 0.04, 1, 0.82, 0.3, 0.16)
@@ -1561,6 +1566,7 @@ local function fillGrid()
                 (team and (" |cffa0a0a0" .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or 1)
             if ev.game then setDot(line.dot, nil, GAME_COLOR[ev.game]) else setDot(line.dot, (Ledger:AnswerFor(ev))) end
+            line.strip:Show()
             line:Show()
         end
         if shown < #list then
@@ -1569,6 +1575,7 @@ local function fillGrid()
             line.text:SetText((#list - shown) .. " more")
             line.text:SetAlpha(0.7)
             line.dot:SetVertexColor(0, 0, 0, 0)
+            line.strip:Hide()
             line:Show()
             shown = shown + 1
         end
