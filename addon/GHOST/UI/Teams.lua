@@ -862,6 +862,8 @@ local function memberRow(i)
             end, checked = main == role }
         end
         items[#items + 1] = { "Main role (guild-wide)", sub = roles }
+        local specs = UI.SpecMenuItems(key, m and m.class, add)
+        if #specs > 0 then items[#items + 1] = { "Main spec (guild-wide)", sub = specs } end
         if team.leader == me() and key ~= me() then
             local promoted = team.officers[key]
             items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()
@@ -1299,8 +1301,7 @@ local function fillDetail(state)
             row.cells.status:SetTextColor(0.6, 0.6, 0.6)
         end
         local m = ns.Roster:Get(key)
-        local cls = m and m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]
-        row.cells.class:SetText(cls or DASH)
+        row.cells.class:SetText(m and m.class and UI.ClassIcon(m.class) or DASH)
         row.cells.class:SetTextColor(1, 1, 1)
         local ilvl = m and m.ilvl
         row.cells.gear:SetText(ilvl and tostring(math.floor(ilvl)) or DASH)
