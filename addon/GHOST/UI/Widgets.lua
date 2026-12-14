@@ -485,6 +485,27 @@ function UI.NameMouse(frame, keyOf)
     end)
 end
 
+function UI.NameLink(key, text)
+    if not key then return text or "" end
+    return "|Hghostname:" .. key .. "|h" .. (text or UI.ColoredName(key)) .. "|h"
+end
+
+local function nameLinkClick(self, link, _, button)
+    local key = type(link) == "string" and link:match("^ghostname:(.+)$")
+    if not key then return end
+    if button == "RightButton" then return UI:NameMenu(self, key) end
+    local m = ns.Roster and ns.Roster:Get(key)
+    if m and not m.left then UI:ShowMember(key) else UI:NameMenu(self, key) end
+end
+
+function UI.NameLinks(frame)
+    if frame.ghostNameLinks or not frame.SetHyperlinksEnabled then return end
+    frame.ghostNameLinks = true
+    frame:SetHyperlinksEnabled(true)
+    frame:SetScript("OnHyperlinkClick", nameLinkClick)
+end
+UI._nameLinkClick = nameLinkClick
+
 UI.ICON_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
 UI.ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 UI.ICON_WAIT = "Interface\\RaidFrame\\ReadyCheck-Waiting"

@@ -296,7 +296,8 @@ describe("Crafting on Forever", function()
         assert.is_false(r == 1 and g == 1 and b == 1)
         local member = c.ns.Roster:Get(key)
         if not member.online then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
-        assert.are.equal(string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, member.name),
+        assert.are.equal("|Hghostname:" .. key .. "|h" ..
+            string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, member.name) .. "|h",
             cells[101].crafters:GetText())
         for _, f in ipairs(c.frames) do
             if f.ghostTarget and f:IsVisible() then search = f end

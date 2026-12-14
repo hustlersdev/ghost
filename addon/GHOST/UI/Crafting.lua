@@ -442,6 +442,7 @@ local function row(i, lib)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(16, 16)
     r.icon:SetPoint("LEFT", columns[1].left, 0)
+    UI.NameLinks(r)
     r.cells = {}
     for _, col in ipairs(columns) do
         local fs = UI:Text(r, "GameFontHighlight")
@@ -855,7 +856,9 @@ local function renderLibrary()
             r.find.point = best and best.point
             r.find:SetShown(best and best.point ~= nil or false)
             local names = {}
-            for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
+            for _, k in ipairs(sortedCrafters(entry.crafters)) do
+                names[#names + 1] = UI.NameLink(k, crafterName(k))
+            end
             r.cells.crafters:SetText(table.concat(names, ", "))
             r.request:SetShown(#entry.crafters > 0)
             r.stripe:SetShown(i % 2 == 0)
@@ -924,7 +927,9 @@ local function fillShared(index)
         r.cells.slot:SetText((slotOf(entry.id)))
         r.cells.prof:SetText(entry.prof)
         local names = {}
-        for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
+        for _, k in ipairs(sortedCrafters(entry.crafters)) do
+            names[#names + 1] = UI.NameLink(k, crafterName(k))
+        end
         r.cells.crafters:SetText(table.concat(names, ", "))
         r.stripe:SetShown(i % 2 == 0)
         r.selected:SetShown(entry.id == selected)
