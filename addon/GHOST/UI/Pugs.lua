@@ -142,6 +142,7 @@ function UI.BuildPugs(parent, newTable)
         local last = p.runs[1]
         return {
             buttons = buttons,
+            name = p.key,
             tip = historyTip(p),
             cells = {
                 name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),

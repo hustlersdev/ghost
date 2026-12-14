@@ -1699,6 +1699,7 @@ local function build(container, toolbar)
         refresh()
     end)
     search:SetWidth(200)
+    page.search = search
 
     page.views = UI:Segment(toolbar, 130, { { "members", "Members" }, { "pugs", "Pugs" } }, showView)
     page.views:SetPoint("LEFT", search, "RIGHT", 10, 0)
@@ -1847,6 +1848,13 @@ function UI:ShowMember(key, focus)
         local scroll = drawer.scroll
         C_Timer.After(0, function() scroll:SetVerticalScroll(scroll:GetVerticalScrollRange() or 0) end)
     end
+end
+
+function UI:ShowPug(key)
+    UI:ShowPage("roster")
+    if not page then return end
+    showView("pugs")
+    if page.search then page.search:SetText((key:gsub("%-.*$", ""))) end
 end
 
 function UI:PickMain(altKey)

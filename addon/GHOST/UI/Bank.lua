@@ -245,6 +245,7 @@ local function row(i)
     r.noteButton:SetPoint("RIGHT", -4, 0)
     r:SetScript("OnEnter", showTip)
     r:SetScript("OnLeave", GameTooltip_Hide)
+    UI.NameClick(r, function(self) return self.who end)
     rows[i] = r
     return r
 end
@@ -298,7 +299,7 @@ local function fillContents(bank)
     for i, it in ipairs(shown) do
         local r = row(i)
         layout(r)
-        r.itemId, r.note, r.line = it.id, nil, nil
+        r.itemId, r.note, r.line, r.who = it.id, nil, nil, nil
         local name, cr, cg, cb, icon = itemInfo(it.id)
         r.icon:SetTexture(icon)
         r.icon:Show()
@@ -339,6 +340,7 @@ local function fillLog(bank)
         local r = row(i)
         layout(r)
         r.itemId, r.line, r.note = l.id, l, notes[l]
+        r.who = l.who and (ns:NameKey(l.who) or l.who) or nil
         r.request:Hide()
         r.noteButton:SetShown(canNote)
         r.noteButton:SetText(r.note and "Edit" or "Note")
@@ -379,6 +381,7 @@ local function card(i)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
+    UI.NameMouse(c, function(self) return self.by end)
     local head = CreateFrame("Frame", nil, c)
     head:SetHeight(20)
     head:SetPoint("TOPLEFT")
@@ -477,6 +480,7 @@ local function fillRequests()
         f:SetPoint("TOPLEFT", 0, -y)
         y = y + f:GetHeight() + 6
         f.number:SetText("#" .. r.n)
+        f.by = r.by
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
         f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))

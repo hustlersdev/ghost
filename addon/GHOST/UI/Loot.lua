@@ -232,7 +232,7 @@ local function setupRow(row)
             drawer:Open()
         end
         refresh()
-    end)
+    end)    UI.NameClick(row, function(self) return self.item and self.item.to end)
 end
 
 local function fillRow(row, item)
@@ -643,7 +643,7 @@ local function fillSession()
             row.button:SetShown(mine or false)
             row.button:SetText("Award")
             row.button:SetScript("OnClick", function() Roll:Award(r.key) end)
-            row:SetScript("OnClick", nil)
+            UI.NameRow(row, nil, r.key)
         end
     end
     local shown = math.min(SESSION_ROWS, math.max(2, #waiting, #ranked))

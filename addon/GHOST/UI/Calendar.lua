@@ -638,6 +638,7 @@ local function queueDialog()
         c.why:SetPoint("TOPLEFT", c.who, "BOTTOMLEFT", 0, -4)
         c.why:SetPoint("RIGHT", -140, 0)
         c.why:SetWordWrap(false)
+        UI.NameMouse(c, function(self) return self.item and self.item.key end)
         c.remove = UI:FlatButton(c, "Remove", 56, function()
             local item = c.item
             UI:Confirm("Remove absence", "Remove " .. UI.MemberName(item.key) .. "'s " ..
@@ -773,8 +774,7 @@ local function showLines(lines)
         if not l.heading and not dotted then line.text:SetPoint("LEFT", 8, 0) end
         setDot(line.dot, l.ans, l.dot)
         line.tip = l.tip
-        line:SetScript("OnClick", l.onClick)
-        line:EnableMouse(l.onClick ~= nil or l.tip ~= nil)
+        UI.NameRow(line, l.onClick, l.name, l.tip ~= nil)
         line.yes:SetShown(l.review ~= nil)
         line.no:SetShown(l.review ~= nil)
         line.right:SetShown(l.review == nil)
@@ -838,7 +838,7 @@ local function fillDay(days)
             local note = noteVisible(a.key, a.entry) and a.entry.note or nil
             local mayRemove = a.key == me() or Ledger:IsOfficerKey(me())
             lines[#lines + 1] = { UI.MemberName(a.key) .. (note and (", " .. note) or ""),
-                mayRemove and "Remove" or nil, color = { UI.ClassColor(a.key) },
+                mayRemove and "Remove" or nil, color = { UI.ClassColor(a.key) }, name = a.key,
                 onClick = mayRemove and function()
                     add("away.remove", { id = a.entry.id, m = a.key ~= me() and a.key or nil })
                 end or nil }
@@ -1127,7 +1127,7 @@ local function fillEvent(ev)
                     lines[#lines + 1] = {
                         UI.RoleIcon((UI.RoleOf(key) or {}).main, 12) .. " " .. UI.MemberName(key),
                         mark == "absent" and (item.excused and "Excused" or "Not excused") or nil,
-                        ans = MARK_DOT[mark], nodot = true, color = { UI.ClassColor(key) },
+                        ans = MARK_DOT[mark], nodot = true, color = { UI.ClassColor(key) }, name = key,
                         onClick = (editing == ev.id) and function(line)
                             markMenu(line, ev, key, mark, item.excused)
                         end or nil,
@@ -1153,7 +1153,7 @@ local function fillEvent(ev)
     end
     if team then
         local rl = nightSet.rl or team.leader
-        lines[#lines + 1] = { roleLine("Raid leader", rl), runs and "Change" or nil,
+        lines[#lines + 1] = { roleLine("Raid leader", rl), runs and "Change" or nil, name = rl,
             heading = true, onClick = runs and function(line)
                 local items = { { "Raid leader", nil, title = true } }
                 for _, k in ipairs(leadership()) do
@@ -1164,7 +1164,7 @@ local function fillEvent(ev)
                 UI:Menu(line, items)
             end or nil }
         local lm = nightSet.lm or team.lm or team.leader
-        lines[#lines + 1] = { roleLine("Loot master", lm), runs and "Change" or nil,
+        lines[#lines + 1] = { roleLine("Loot master", lm), runs and "Change" or nil, name = lm,
             heading = true, onClick = runs and function(line)
                 local items = { { "Loot master", nil, title = true } }
                 local seated = {}
@@ -1187,7 +1187,7 @@ local function fillEvent(ev)
         local de = nightSet.de
         if de == nil then de = team.de end
         de = de or nil
-        lines[#lines + 1] = { roleLine("Disenchanter", de), runs and "Change" or nil,
+        lines[#lines + 1] = { roleLine("Disenchanter", de), runs and "Change" or nil, name = de,
             heading = true, onClick = runs and function(line)
                 local items = { { "Disenchanter", nil, title = true } }
                 local pool = {}
@@ -1219,7 +1219,7 @@ local function fillEvent(ev)
             lines[#lines + 1] = { "Signup requests, " .. #asked, heading = true }
             for _, key in ipairs(asked) do
                 lines[#lines + 1] = { UI.MemberName(key) .. (fills[key].note and (", " .. fills[key].note) or ""),
-                    "Approve or decline", color = { UI.ClassColor(key) }, onClick = function(line)
+                    "Approve or decline", color = { UI.ClassColor(key) }, name = key, onClick = function(line)
                         UI:Menu(line, { { UI.MemberName(key), nil, title = true },
                             { "Approve", function() add("fill", { ev = ev.id, op = "give", m = key }) end },
                             { "Decline", function() add("fill", { ev = ev.id, op = "decline", m = key }) end } })
@@ -1311,6 +1311,7 @@ local function fillEvent(ev)
                 end
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, nodot = true, color = { UI.ClassColor(item.key) },
+                    name = item.key,
                     review = (runs and pending) and { ev = item.src or ev.id, key = item.key } or nil,
                     tip = item.a and item.a.by and item.a.by ~= item.key and ans == "absent"
                         and { "Marked absent by " .. UI.MemberName(item.a.by), item.a.why } or nil,

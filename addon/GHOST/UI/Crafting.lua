@@ -511,6 +511,7 @@ local function card(i)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
+    UI.NameMouse(c, function(self) return self.by end)
     local head = CreateFrame("Button", nil, c)
     head:SetHeight(20)
     head:SetPoint("TOPLEFT")
@@ -601,7 +602,7 @@ local function fillRequests(byId)
     local y = 0
     for i, c in ipairs(shown) do
         local f = card(i)
-        f.craft, f.id = c, c.id
+        f.craft, f.id, f.by = c, c.id, c.by
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", 0, -y)
         y = y + f:GetHeight() + 6
@@ -1041,6 +1042,7 @@ local function buildDrawer()
                 end)
                 l.whisper:SetHeight(18)
                 l.whisper:SetPoint("RIGHT", -4, 0)
+                UI.NameMouse(l, function(self) return self.key end)
                 self.who[i] = l
             end
             local key = keys[i]

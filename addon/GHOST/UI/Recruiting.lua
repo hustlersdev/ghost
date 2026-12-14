@@ -660,7 +660,7 @@ function UI.BuildTrials(parent, newTable)
         else
             buttons = { remove, { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
-        return { tip = note ~= "" and note or nil, buttons = buttons, cells = {
+        return { tip = note ~= "" and note or nil, buttons = buttons, name = key, cells = {
             name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
             since = dayText(t.start),
             review = t.st == "declined" and (UI.Bad() .. "Declined|r") or
@@ -723,6 +723,7 @@ function UI.BuildRecommended(parent, newTable)
         local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
         local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name) or r.name
         return {
+            name = r.name,
             buttons = r.st == "waiting" and {
                 { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
                 { "Invite", function() invite(r) end },

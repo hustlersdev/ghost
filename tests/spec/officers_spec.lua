@@ -74,7 +74,8 @@ describe("Officers page", function()
         assert.are.equal("3", lines[1][2])
         assert.truthy(lines[2][1]:find("Any of"))
         assert.truthy(lines[2][2]:find("Holy"))
-        assert.are.equal("Any melee", lines[3][2])
+        assert.truthy(lines[3][2]:find("^|T.-|t Any melee$"))
+        assert.truthy(lines[2][2]:find("Spell_Holy_HolyBolt", 1, true))
         c.ns.Lfg:Guilds()["Hostiles"] = { at = L:Now(), from = "Gm-Realm",
             d = { open = false, needs = "slots:1;1:tank:any:any;1:melee:any:any" } }
         assert.are.equal("Hostiles, 1 slot: Any tank / Any melee", UI.GuildListingLines()[1].text)
