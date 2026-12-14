@@ -8,6 +8,12 @@ local ROW_HEIGHT = 20
 local REQUESTS_WIDTH = 350
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
+local REQ_W, TAB_W, COUNT_W, GAP = 80, 130, 70, 4
+local TAB_RIGHT = REQ_W + GAP
+local COUNT_RIGHT = TAB_RIGHT + TAB_W + GAP
+local ITEM_RIGHT = COUNT_RIGHT + COUNT_W + GAP
+local BAR_ROOM = 22
 local STATUS = { waiting = "Waiting", approved = "Approved", declined = "Declined", cancelled = "Cancelled",
     filled = "Filled" }
 local function statusColour(status)
@@ -259,14 +265,15 @@ local function layout(r)
     if view == "contents" then
         r.icon:SetPoint("LEFT", 6, 0)
         r.a:SetPoint("LEFT", 26, 0)
-        r.a:SetWidth(300)
-        r.b:SetPoint("LEFT", 330, 0)
-        r.b:SetWidth(60)
-        r.b:SetJustifyH("RIGHT")
-        r.c:SetPoint("LEFT", 404, 0)
+        r.a:SetPoint("RIGHT", r, "RIGHT", -ITEM_RIGHT, 0)
+        r.b:SetPoint("RIGHT", r, "RIGHT", -COUNT_RIGHT, 0)
+        r.b:SetWidth(COUNT_W)
+        r.b:SetJustifyH("CENTER")
+        r.c:SetPoint("LEFT", 6, 0)
         r.c:SetWidth(1)
-        r.d:SetPoint("LEFT", 404, 0)
-        r.d:SetWidth(160)
+        r.d:SetPoint("RIGHT", r, "RIGHT", -TAB_RIGHT, 0)
+        r.d:SetWidth(TAB_W)
+        r.d:SetJustifyH("CENTER")
         r.e:Hide()
         r.noteButton:Hide()
     else
@@ -274,6 +281,7 @@ local function layout(r)
         r.c:SetWidth(48)
         r.d:SetPoint("LEFT", 58, 0)
         r.d:SetWidth(100)
+        r.d:SetJustifyH("LEFT")
         r.icon:SetPoint("LEFT", 162, 0)
         r.a:SetPoint("LEFT", 182, 0)
         r.a:SetWidth(190)
@@ -355,7 +363,8 @@ local function fillLog(bank)
             r.a:SetTextColor(cr, cg, cb)
             r.b:SetText((l.n > 0 and "+" or "") .. l.n)
         else
-            r.icon:Hide()
+            r.icon:SetTexture(COIN)
+            r.icon:Show()
             r.a:SetText("Gold")
             r.a:SetTextColor(1, 0.82, 0)
             r.b:SetText((l.gold > 0 and "+" or "-") .. money(l.gold))
@@ -598,12 +607,20 @@ local function build(container)
     for i = 1, 5 do cols[i] = UI:Text(head, "GameFontHighlightSmall") end
     sortHead = CreateFrame("Frame", nil, head)
     sortHead:SetAllPoints()
-    contentSort:Header(sortHead, { key = "item", label = "Item", left = 26, width = 300 }, refresh)
-    contentSort:Header(sortHead, { key = "count", label = "Count", left = 330, width = 64, justify = "RIGHT" },
-        refresh)
-    contentSort:Header(sortHead, { key = "tab", label = "Bank tab", left = 404, width = 160 }, refresh)
+    contentSort:Header(sortHead, { key = "item", label = "Item", left = 26, right = ITEM_RIGHT + BAR_ROOM }, refresh)
+    local function rightHeader(key, label, right, width)
+        local h = contentSort:Header(sortHead, { key = key, label = label, left = 0, width = width }, refresh)
+        h:ClearAllPoints()
+        h:SetPoint("TOP")
+        h:SetPoint("BOTTOM")
+        h:SetPoint("RIGHT", sortHead, "RIGHT", -(right + BAR_ROOM), 0)
+        h.text:ClearAllPoints()
+        h.text:SetPoint("CENTER", -5, 0)
+    end
+    rightHeader("count", "Count", COUNT_RIGHT, COUNT_W)
+    rightHeader("tab", "Bank tab", TAB_RIGHT, TAB_W)
     headCount = UI:Text(head, "GameFontDisableSmall")
-    headCount:SetPoint("RIGHT", -24, 0)
+    headCount:SetPoint("CENTER", head, "RIGHT", -(REQ_W / 2 + BAR_ROOM), 0)
     scroll = UI:Scroll(page, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT", drawer, "BOTTOMLEFT", -8, 4)
