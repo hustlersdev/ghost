@@ -697,6 +697,7 @@ local function showLines(lines)
         line.bar:SetShown(l.heading or false)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
         line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
+        line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
         line.text:SetText(l[1])
         line.text:SetFontObject(l.heading and "GameFontNormal" or "GameFontHighlight")
         if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
@@ -788,6 +789,84 @@ local function fillDay(days)
     else
         panel.dayAway:SetPoint("BOTTOMLEFT", 0, 0)
     end
+end
+
+local function markMenu(line, ev, key, mark, excused)
+    local items = { { UI.MemberName(key), nil, title = true } }
+    for _, m in ipairs({ "present", "late", "bench" }) do
+        items[#items + 1] = { MARK_TEXT[m], function()
+            add("run.mark", { ev = ev.id, m = key, mark = m })
+        end, checked = m == mark }
+    end
+    for _, ok in ipairs({ true, false }) do
+        items[#items + 1] = { ok and "Absent, excused" or "Absent, not excused", function()
+            local list = { { "run.mark", { ev = ev.id, m = key, mark = "absent" } } }
+            local ans, a, src = Ledger:AnswerFor(ev, key)
+            local hasExcuse = a and (ans == "absent" or ans == "late")
+            if ok and not hasExcuse then
+                list[#list + 1] = { "answer", { ev = ev.id, m = key, ans = "absent" } }
+            end
+            if hasExcuse or ok then
+                list[#list + 1] = { "review", { ev = hasExcuse and src or ev.id, m = key, ok = ok or nil } }
+            end
+            forget()
+            if Ledger:AddMany(list) < #list then ns:Print("Not allowed") end
+        end, checked = mark == "absent" and (excused and true or false) == ok }
+    end
+    items[#items + 1] = { "Remove from this night", function()
+        add("run.mark", { ev = ev.id, m = key, mark = "out" })
+    end }
+    UI:Menu(line, items)
+end
+
+local function addAttendees(ev, keys)
+    local seen = {}
+    for _, key in ipairs(keys) do seen[key] = 0 end
+    if not add("run.seen", { ev = ev.id, seen = seen }) then return "Not allowed" end
+    for _, key in ipairs(keys) do
+        local fixed = Ledger:State().marks[ev.id] and Ledger:State().marks[ev.id][key]
+        if fixed then add("run.mark", { ev = ev.id, m = key, mark = "present" }) end
+    end
+    if ns.Raid then ns.Raid:NotePugs(ev.id, keys) end
+end
+
+local function pugDialog(ev, marks)
+    local WIDTH = 360
+    local dlg = UI:Dialog("Add a pug, " .. eventTitle(ev), WIDTH, 150)
+    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), WIDTH - 28)
+    form:SetPoint("TOPLEFT")
+    local name = UI:EditBox(nil, nil, 200)
+    name:SetMaxLetters(48)
+    form:AddRow("Name", name, "As it shows in game, Present until changed")
+    UI:FitDialog(dlg, form)
+    UI:DialogError(dlg, "")
+    local function save()
+        local key = ns:NameKey(strtrim(name:GetText() or ""))
+        if not key or #key < 2 then return UI:DialogError(dlg, "Name needed") end
+        if marks[key] then return UI:DialogError(dlg, "Already listed") end
+        local err = addAttendees(ev, { key })
+        if err then return UI:DialogError(dlg, err) end
+        UI:CloseDialog()
+    end
+    name:SetScript("OnEnterPressed", save)
+    UI:DialogButton(dlg, "Add", save)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    name:SetFocus()
+end
+
+local function attendeeMenu(line, ev, marks)
+    UI:Menu(line, {
+        { "Add attendees", nil, title = true },
+        { "Guild members", function()
+            UI:PickMembers({ title = "Add attendees, " .. eventTitle(ev), action = "Add",
+                exclude = function(m) return marks[m.key] ~= nil end,
+                status = function(order)
+                    return #order > 0 and (#order .. " picked, Present until changed") or nil
+                end,
+                onPick = function(keys) return addAttendees(ev, keys) end })
+        end },
+        { "Pug by name", function() pugDialog(ev, marks) end },
+    })
 end
 
 local function fillEvent(ev)
@@ -958,13 +1037,16 @@ local function fillEvent(ev)
     end
     local marks = Ledger:Marks(ev.id)
     if marks and over then
+        local adding = editing == ev.id and function(line) attendeeMenu(line, ev, marks) end or nil
         local byMark = { present = {}, late = {}, bench = {}, absent = {} }
         for key, m in pairs(marks) do table.insert(byMark[m.mark], { key = key, excused = m.excused }) end
         for _, mark in ipairs({ "present", "late", "bench", "absent" }) do
             local list = byMark[mark]
             if #list > 0 then
                 table.sort(list, function(x, y) return UI.MemberName(x.key) < UI.MemberName(y.key) end)
-                lines[#lines + 1] = { MARK_TEXT[mark] .. ", " .. #list, heading = true }
+                lines[#lines + 1] = { MARK_TEXT[mark] .. ", " .. #list, adding and "+ Add attendees", heading = true,
+                    onClick = adding }
+                adding = nil
                 for _, item in ipairs(list) do
                     local key = item.key
                     lines[#lines + 1] = {
@@ -972,17 +1054,14 @@ local function fillEvent(ev)
                         mark == "absent" and (item.excused and "Excused" or "Not excused") or nil,
                         ans = MARK_DOT[mark], nodot = true, color = { UI.ClassColor(key) },
                         onClick = (editing == ev.id) and function(line)
-                            local items = { { UI.MemberName(key), nil, title = true } }
-                            for _, m in ipairs({ "present", "late", "bench", "absent" }) do
-                                items[#items + 1] = { MARK_TEXT[m], function()
-                                    add("run.mark", { ev = ev.id, m = key, mark = m })
-                                end, checked = m == mark }
-                            end
-                            UI:Menu(line, items)
+                            markMenu(line, ev, key, mark, item.excused)
                         end or nil,
                     }
                 end
             end
+        end
+        if adding then
+            lines[#lines + 1] = { "Nobody marked", "+ Add attendees", heading = true, onClick = adding }
         end
         showLines(lines)
         return
