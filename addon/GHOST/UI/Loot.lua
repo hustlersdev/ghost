@@ -678,7 +678,7 @@ local function build(container, toolbar)
         { "reserves", "Soft reserves" } }, showTab)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
-    countText = toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    countText = toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
     countText:SetPoint("RIGHT", page.rule, "LEFT", -12, 0)
     filterButton:SetPoint("RIGHT", countText, "LEFT", -12, 0)
 
@@ -724,7 +724,7 @@ local function build(container, toolbar)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
     UI.ListBar(scrollBox, bar, ROW_HEIGHT)
 
-    emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
+    emptyText = page:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableLarge"))
     emptyText:SetPoint("CENTER")
     for _, f in ipairs({ header, scrollBox, bar, emptyText, filterButton, countText }) do
         history[#history + 1] = f

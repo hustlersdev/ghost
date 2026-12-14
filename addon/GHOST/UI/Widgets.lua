@@ -27,7 +27,7 @@ UI.FitButton = fitButton
 UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 
 function UI:Button(parent, text, width, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    local b = UI.Adopt(CreateFrame("Button", nil, parent, "UIPanelButtonTemplate"))
     b:SetSize(width or 100, 22)
     b.minWidth = width or 100
     local setText = b.SetText
@@ -59,7 +59,7 @@ function UI:FlatButton(parent, text, width, onClick)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(b.face)
     hl:SetColorTexture(1, 1, 1, 0.06)
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label = b:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
     b.label:SetPoint("CENTER")
     if b.SetFontString then b:SetFontString(b.label) end
     function b:GetText() return self.label:GetText() end
@@ -87,15 +87,15 @@ function UI:FlatButton(parent, text, width, onClick)
 end
 
 function UI:EditBox(parent, label, width, numeric)
-    local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    local box = UI.Adopt(CreateFrame("EditBox", nil, parent, "InputBoxTemplate"))
     box:SetSize(width or 120, 20)
     box:SetAutoFocus(false)
-    box:SetFontObject("ChatFontNormal")
+    box:SetFontObject(UI.Font("ChatFontNormal"))
     if numeric then box:SetNumeric(true) end
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEnterPressed", box.ClearFocus)
     if label then
-        box.label = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        box.label = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalSmall"))
         box.label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 2)
         box.label:SetText(label)
     end
@@ -103,7 +103,7 @@ function UI:EditBox(parent, label, width, numeric)
 end
 
 function UI.Hint(box, text)
-    local hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local hint = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
     hint:SetPoint("LEFT", 2, 0)
     hint:SetPoint("RIGHT", -2, 0)
     hint:SetJustifyH("LEFT")
@@ -121,7 +121,7 @@ function UI.Hint(box, text)
 end
 
 function UI:Text(parent, template, text)
-    local fs = parent:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
+    local fs = parent:CreateFontString(nil, "ARTWORK", UI.Font(template))
     fs:SetJustifyH("LEFT")
     if text then fs:SetText(text) end
     return fs
@@ -183,7 +183,7 @@ end
 local dialog
 function UI:Dialog(title, width, height)
     if not dialog then
-        dialog = CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset")
+        dialog = UI.Adopt(CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset"))
         dialog:SetFrameStrata("DIALOG")
         dialog:SetToplevel(true)
         dialog:EnableMouse(true)
@@ -191,7 +191,7 @@ function UI:Dialog(title, width, height)
         dialog:RegisterForDrag("LeftButton")
         dialog:SetScript("OnDragStart", dialog.StartMoving)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
-        dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
         dialog.title:SetPoint("TOP", 0, -5)
         local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
         local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
@@ -286,7 +286,7 @@ end
 
 function UI:DialogError(dlg, text)
     if not dlg.error then
-        dlg.error = dlg:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
+        dlg.error = dlg:CreateFontString(nil, "OVERLAY", UI.Font("GameFontRedSmall"))
         dlg.error:SetPoint("BOTTOM", 0, 36)
     end
     dlg.error:SetText(text or "")

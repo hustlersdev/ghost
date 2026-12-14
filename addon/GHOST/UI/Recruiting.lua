@@ -37,34 +37,48 @@ function UI.ParseNeeds(text)
     return out
 end
 
-function UI.JoinNeeds(needs)
-    local parts = {}
-    for _, n in ipairs(needs) do
-        parts[#parts + 1] = string.format("%d:%s:%s:%s", n.count or 1, n.role or "damage", n.class or "any",
-            n.spec or "any")
+UI.MAX_SLOTS, UI.MAX_OPTIONS = 40, 10
+
+function UI.ParseRecruit(text)
+    local options = UI.ParseNeeds(text)
+    local slots = tonumber(tostring(text or ""):match("^slots:(%d+)"))
+    if not slots then
+        slots = 0
+        for _, n in ipairs(options) do slots = slots + (n.count or 1) end
+    end
+    if #options > 0 then slots = math.max(1, slots) end
+    for _, n in ipairs(options) do n.count = 1 end
+    return math.min(UI.MAX_SLOTS, slots), options
+end
+
+function UI.JoinRecruit(slots, options)
+    local parts = { "slots:" .. math.max(1, math.min(UI.MAX_SLOTS, slots or 1)) }
+    for _, n in ipairs(options) do
+        parts[#parts + 1] = string.format("1:%s:%s:%s", n.role or "damage", n.class or "any", n.spec or "any")
     end
     return table.concat(parts, ";")
 end
 
-local function needText(n)
-    local who = UI.ROLE_TEXT[n.role] or n.role
-    if n.class ~= "any" then
-        local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[n.class]
-        local name = className(n.class)
-        if c then name = string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) end
-        who = who .. ", " .. (n.spec ~= "any" and (n.spec .. " ") or "") .. name
-    end
-    return n.count .. " " .. who
+local function optionText(n)
+    local role = UI.ROLE_TEXT[n.role] or n.role
+    if n.class == "any" then return "Any " .. role:lower() end
+    local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[n.class]
+    local name = className(n.class)
+    if c then name = string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) end
+    return (n.spec ~= "any" and n.spec or role) .. " " .. name
+end
+UI.RecruitOptionText = optionText
+
+local function slotsText(slots)
+    return slots .. (slots == 1 and " slot" or " slots")
 end
 
 function UI.RecruitingStatus()
     local r = Ledger() and Ledger():State().recruiting
     if not r or not r.on then return "|cff808080Closed|r" end
-    local wanted = 0
-    if not r.open then
-        for _, n in ipairs(UI.ParseNeeds(r.needs)) do wanted = wanted + (n.count or 0) end
-    end
-    return UI.Good() .. (wanted > 0 and ("Open, " .. wanted .. " wanted") or "Open") .. "|r"
+    local slots = 0
+    if not r.open then slots = UI.ParseRecruit(r.needs) end
+    return UI.Good() .. (slots > 0 and ("Open, " .. slotsText(slots)) or "Open") .. "|r"
 end
 
 function UI.RaidNightsText()
@@ -98,11 +112,16 @@ function UI.RecruitingLines()
     local r = Ledger() and Ledger():State().recruiting
     if not r or not r.on then return { { UI.Hex("muted") .. "Not recruiting|r" } } end
     local lines = {}
-    local needs = not r.open and UI.ParseNeeds(r.needs) or {}
-    if #needs == 0 then
-        lines[1] = { UI.Hex("dim") .. "Looking for|r", "Any role, any class" }
+    local slots, options = 0, {}
+    if not r.open then slots, options = UI.ParseRecruit(r.needs) end
+    if slots > 0 then lines[1] = { UI.Hex("dim") .. "Open slots|r", tostring(slots) } end
+    if #options == 0 then
+        lines[#lines + 1] = { UI.Hex("dim") .. "Looking for|r", "Any role, any class" }
     else
-        for _, n in ipairs(needs) do lines[#lines + 1] = { needText(n) } end
+        local head = #options == 1 and "Looking for" or "Any of"
+        for i, n in ipairs(options) do
+            lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. head .. "|r") or "", optionText(n) }
+        end
     end
     local nights = UI.RaidNightsText() or (UI.Hex("muted") .. "No team nights|r")
     lines[#lines + 1] = { UI.Hex("dim") .. "Raid nights|r", nights }
@@ -117,11 +136,11 @@ function UI.BuildRecruitEditor(parent)
     bar:SetPoint("TOPRIGHT")
     local draft
 
-    local on = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    local on = UI.Adopt(CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate"))
     on:SetSize(24, 24)
     on:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 4, -6)
     UI:Text(f, "GameFontHighlight", "Recruiting"):SetPoint("LEFT", on, "RIGHT", 2, 0)
-    local pub = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    local pub = UI.Adopt(CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate"))
     pub:SetSize(24, 24)
     pub:SetPoint("LEFT", on, "RIGHT", 120, 0)
     UI:Text(f, "GameFontHighlight", "List publicly"):SetPoint("LEFT", pub, "RIGHT", 2, 0)
@@ -132,29 +151,36 @@ function UI.BuildRecruitEditor(parent)
     end)
     kind:SetPoint("TOPLEFT", on, "BOTTOMLEFT", 0, -8)
 
+    local slotsLabel = UI:Text(f, "GameFontNormal", "Open slots")
+    slotsLabel:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -14)
+    local slotsBox = UI:EditBox(f, nil, 36, true)
+    slotsBox:SetPoint("LEFT", slotsLabel, "RIGHT", 10, 0)
+    local slotsHint = UI:Text(f, "GameFontDisableSmall", "Any option below can fill a slot")
+    slotsHint:SetPoint("LEFT", slotsBox, "RIGHT", 10, 0)
+    slotsBox:SetScript("OnTextChanged", function(self)
+        if not draft then return end
+        local n = math.max(1, math.min(UI.MAX_SLOTS, tonumber(self:GetText()) or 1))
+        if n ~= draft.slots then
+            draft.slots = n
+            f:Changed()
+        end
+    end)
+    local optionsLabel = UI:Text(f, "GameFontNormal", "Options")
+    optionsLabel:SetPoint("TOPLEFT", slotsLabel, "BOTTOMLEFT", 0, -16)
+    local optionsHint = UI:Text(f, "GameFontDisableSmall", "None listed takes any role and class")
+    optionsHint:SetPoint("LEFT", optionsLabel, "RIGHT", 10, 0)
+
     local rows = {}
     local function needRow(i)
         local r = rows[i]
         if r then return r end
         r = CreateFrame("Frame", nil, f)
         r:SetSize(560, 24)
-        r:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10 - (i - 1) * 28)
-        r.count = UI:EditBox(r, nil, 36, true)
-        r.count:SetPoint("LEFT")
-        r.count:SetScript("OnTextChanged", function(self)
-            local n = draft.needs[r.index]
-            if n then
-                local count = math.max(1, math.min(40, tonumber(self:GetText()) or 1))
-                if count ~= n.count then
-                    n.count = count
-                    f:Changed()
-                end
-            end
-        end)
+        r:SetPoint("TOPLEFT", optionsLabel, "BOTTOMLEFT", 0, -8 - (i - 1) * 28)
         r.role = UI:Dropdown(r, 100, function()
             return { { "tank", "Tank" }, { "healer", "Healer" }, { "melee", "Melee" }, { "ranged", "Ranged" } }
         end, function(v)
-            local n = draft.needs[r.index]
+            local n = draft.options[r.index]
             n.role = v
             local ok = n.class == "any"
             for _, role in ipairs(UI.CLASS_ROLES[n.class] or {}) do if role == v then ok = true end end
@@ -162,10 +188,10 @@ function UI.BuildRecruitEditor(parent)
             f:Changed()
             f:Fill()
         end)
-        r.role:SetPoint("LEFT", r.count, "RIGHT", 8, 0)
+        r.role:SetPoint("LEFT")
         r.class = UI:Dropdown(r, 120, function()
             local out = { { "any", "Any class" } }
-            local n = draft.needs[r.index]
+            local n = draft.options[r.index]
             for _, class in ipairs(CLASS_ORDER) do
                 for _, role in ipairs(UI.CLASS_ROLES[class]) do
                     if role == (n and n.role) then out[#out + 1] = { class, className(class) } end
@@ -173,7 +199,7 @@ function UI.BuildRecruitEditor(parent)
             end
             return out
         end, function(v)
-            local n = draft.needs[r.index]
+            local n = draft.options[r.index]
             n.class, n.spec = v, "any"
             f:Changed()
             f:Fill()
@@ -181,16 +207,16 @@ function UI.BuildRecruitEditor(parent)
         r.class:SetPoint("LEFT", r.role, "RIGHT", 8, 0)
         r.spec = UI:Dropdown(r, 130, function()
             local out = { { "any", "Any spec" } }
-            local n = draft.needs[r.index]
-            for _, s in ipairs(UI.CLASS_SPECS[n and n.class] or {}) do out[#out + 1] = { s, s } end
+            local n = draft.options[r.index]
+            for _, sp in ipairs(UI.CLASS_SPECS[n and n.class] or {}) do out[#out + 1] = { sp, sp } end
             return out
         end, function(v)
-            draft.needs[r.index].spec = v
+            draft.options[r.index].spec = v
             f:Changed()
         end)
         r.spec:SetPoint("LEFT", r.class, "RIGHT", 8, 0)
         r.remove = UI:Button(r, "–", 24, function()
-            table.remove(draft.needs, r.index)
+            table.remove(draft.options, r.index)
             f:Changed()
             f:Fill()
         end)
@@ -198,9 +224,9 @@ function UI.BuildRecruitEditor(parent)
         rows[i] = r
         return r
     end
-    local add = UI:Button(f, "Add need", 90, function()
-        if #draft.needs < 8 then
-            draft.needs[#draft.needs + 1] = { count = 1, role = "melee", class = "any", spec = "any" }
+    local add = UI:Button(f, "Add option", 90, function()
+        if #draft.options < UI.MAX_OPTIONS then
+            draft.options[#draft.options + 1] = { count = 1, role = "melee", class = "any", spec = "any" }
             f:Changed()
             f:Fill()
         end
@@ -211,9 +237,12 @@ function UI.BuildRecruitEditor(parent)
     local nightsHint = UI:Text(f, "GameFontDisableSmall", "From the teams' schedules")
     local status = UI:Text(f, "GameFontHighlight")
     local opened
+    local function needsText()
+        return UI.JoinRecruit(draft.slots, draft.options)
+    end
     local save = UI:Button(f, "Save", 90, function()
         local form = { on = on:GetChecked() and true or false, open = draft.open,
-            needs = UI.JoinNeeds(draft.needs), pub = pub:GetChecked() and true or false }
+            needs = needsText(), pub = pub:GetChecked() and true or false }
         local r = Ledger():State().recruiting or {}
         local held = { on = r.on or false, open = r.open ~= false, needs = r.needs or "", pub = r.pub or false }
         local data = {}
@@ -238,35 +267,43 @@ function UI.BuildRecruitEditor(parent)
 
     function f:Load()
         local r = Ledger():State().recruiting or {}
-        draft = { open = r.open ~= false, needs = UI.ParseNeeds(r.needs) }
+        local slots, options = UI.ParseRecruit(r.needs)
+        draft = { open = r.open ~= false, slots = math.max(1, slots), options = options }
         on:SetChecked(r.on or false)
         pub:SetChecked(r.pub or false)
         if self.dirty then status:SetText("") end
         self.dirty = false
         self:Fill()
-        opened = { on = r.on or false, open = draft.open, needs = UI.JoinNeeds(draft.needs), pub = r.pub or false }
+        opened = { on = r.on or false, open = draft.open, needs = needsText(), pub = r.pub or false }
     end
 
     function f:Fill()
         kind:SetSelected(draft.open and "open" or "needs")
-        local shown = draft.open and 0 or #draft.needs
+        local needs = not draft.open
+        for _, w in ipairs({ slotsLabel, slotsBox, slotsHint, optionsLabel, optionsHint, add }) do w:SetShown(needs) end
+        if needs and tonumber(slotsBox:GetText()) ~= draft.slots then slotsBox:SetText(tostring(draft.slots)) end
+        local shown = needs and #draft.options or 0
+        optionsHint:SetShown(needs and shown == 0)
         for i = 1, math.max(#rows, shown) do
             local r = needRow(i)
-            local n = draft.needs[i]
+            local n = draft.options[i]
             r:SetShown(i <= shown)
             if i <= shown then
                 r.index = i
-                r.count:SetText(tostring(n.count))
                 r.role:SetValue(n.role)
                 r.class:SetValue(n.class)
                 r.spec:SetValue(n.spec)
             end
         end
-        add:SetShown(not draft.open)
+        add:SetEnabled(shown < UI.MAX_OPTIONS)
         add:ClearAllPoints()
-        add:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10 - shown * 28)
+        add:SetPoint("TOPLEFT", optionsLabel, "BOTTOMLEFT", 0, -8 - shown * 28)
         nightsLabel:ClearAllPoints()
-        nightsLabel:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10 - shown * 28 - (draft.open and 0 or 34))
+        if needs then
+            nightsLabel:SetPoint("TOPLEFT", add, "BOTTOMLEFT", 0, -14)
+        else
+            nightsLabel:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -10)
+        end
         nights:ClearAllPoints()
         nights:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", 0, -6)
         nights:SetText(UI.RaidNightsText() or (UI.Hex("muted") .. "No team nights yet|r"))
@@ -329,7 +366,7 @@ function UI:RecommendDialog()
     local line = CreateFrame("Frame")
     local checks = {}
     for i, k in ipairs({ { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" } }) do
-        local cb = CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate")
+        local cb = UI.Adopt(CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate"))
         cb:SetSize(24, 24)
         cb:SetPoint("LEFT", 6 + (i - 1) * 106, 0)
         UI:Text(line, "GameFontHighlight", k[2]):SetPoint("LEFT", cb, "RIGHT", 2, 0)
@@ -544,7 +581,7 @@ local function reasonDialog(key, t, op)
     why:SetPoint("TOPLEFT", 4, op == "extend" and -76 or -18)
     local whisper
     if op == "decline" then
-        whisper = CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate")
+        whisper = UI.Adopt(CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate"))
         whisper:SetSize(24, 24)
         whisper:SetPoint("TOPLEFT", why, "BOTTOMLEFT", -4, -8)
         whisper:SetChecked(true)
@@ -756,7 +793,7 @@ function UI:ListingDialog()
     end
     local function update() preview:SetText(UI.ListingText(current(), UnitName and UnitName("player") or "")) end
 
-    local on = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+    local on = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
     on:SetSize(24, 24)
     on:SetPoint("TOPLEFT", 0, 0)
     on:SetChecked(l.on)
@@ -781,7 +818,7 @@ function UI:ListingDialog()
     local picked = {}
     for _, n in ipairs(l.nights) do picked[tonumber(n)] = true end
     for i, day in ipairs(WEEKDAYS) do
-        local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        local cb = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
         cb:SetSize(22, 22)
         cb:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", (i - 1) * 66, -2)
         cb:SetChecked(picked[i] or false)
@@ -803,7 +840,7 @@ function UI:ListingDialog()
     local wanted = {}
     for _, w in ipairs(l.wants) do wanted[w] = true end
     for i, w in ipairs(WANTS) do
-        local cb = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        local cb = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
         cb:SetSize(22, 22)
         cb:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", -4 + (i - 1) * 110, -10)
         cb:SetChecked(wanted[w[1]] or false)
@@ -848,9 +885,11 @@ function UI.GuildListingLines()
         local d = g.d
         local text = name .. ", " .. (d.open and "any role" or "")
         if not d.open then
-            local needs = {}
-            for _, n in ipairs(UI.ParseNeeds(d.needs)) do needs[#needs + 1] = needText(n) end
-            text = text .. table.concat(needs, ", ")
+            local slots, options = UI.ParseRecruit(d.needs)
+            local names = {}
+            for _, n in ipairs(options) do names[#names + 1] = optionText(n) end
+            text = text .. slotsText(math.max(1, slots)) .. (#names > 0 and (": " .. table.concat(names, " / "))
+                or ", any role")
         end
         if d.nights and d.nights ~= "" then text = text .. ", " .. d.nights .. ", guild's time" end
         lines[#lines + 1] = { text = text, from = g.from, name = name, detail = text:sub(#name + 4) }

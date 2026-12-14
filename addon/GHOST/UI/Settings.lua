@@ -689,7 +689,7 @@ local function accessTable(parent, rows, get, set, footText)
         name:SetJustifyH("LEFT")
         name:SetWordWrap(false)
         for i, c in ipairs(cols) do
-            local cb = CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate")
+            local cb = UI.Adopt(CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate"))
             cb:SetSize(22, 22)
             cb:SetPoint("TOPLEFT", cellX(i) + (COL_W - 4 - 22) / 2, y + 2)
             cb:SetChecked(get(r[1], c[1]))
@@ -1098,7 +1098,7 @@ end
 
 local function control(row, panel)
     if row.kind == "check" then
-        local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+        local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
         cb:SetSize(24, 24)
         cb:SetChecked(row.get())
         cb:SetScript("OnClick", function(self)

@@ -233,7 +233,7 @@ end
 
 local function textBox(parent, multi)
     local box = CreateFrame("EditBox", nil, parent)
-    box:SetFontObject("GameFontHighlight")
+    box:SetFontObject(UI.Font("GameFontHighlight"))
     box:SetAutoFocus(false)
     box:SetMultiLine(true)
     box:SetTextInsets(8, 8, 6, 6)
@@ -585,7 +585,7 @@ local function build(container)
 
     page.motd = section(page.left, "Message of the day")
     page.motd.box = textBox(page.motd.body, false)
-    page.motd.box:SetFontObject("GameFontHighlightMedium")
+    page.motd.box:SetFontObject(UI.Font("GameFontHighlightMedium"))
     page.motd.box:SetTextColor(1, 0.91, 0.66)
     page.motd.box:SetPoint("TOPLEFT")
     page.motd.box:SetPoint("RIGHT")

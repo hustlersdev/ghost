@@ -129,7 +129,7 @@ local function layerPanel(parent)
     if not (guildReady() and L and L.Settings) then return nil end
     local cfg = L.Settings()
     local panel = UI:Panel(parent, "Layers", PANEL_WIDTH)
-    local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     cb:SetSize(24, 24)
     cb:SetChecked(cfg.host and cfg.accept)
     cb:SetScript("OnClick", function(self)
