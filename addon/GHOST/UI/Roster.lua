@@ -282,10 +282,13 @@ local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
-local SECTIONS = { { "general", col = 2 }, { "gear", "Gear", col = 1 }, { "loot", "Loot received", col = 1 },
-    { "attsum", "Attendance", col = 2 }, { "raids", "Raid nights", col = 2 }, { "officer", "Officer", col = 2 } }
+local SECTIONS = { { "gear", "Gear", col = 1 }, { "general", view = "general" },
+    { "officer", "Officer", view = "general" }, { "attsum", view = "att" }, { "raids", "Raid nights", view = "att" },
+    { "loot", view = "loot" } }
+local VIEWS = { { "general", "General" }, { "att", "Attendance" }, { "loot", "Loot" } }
+local drawerView = "general"
 local PLAIN = { general = true, officer = true, attsum = true }
-local COLUMN_GAP = 12
+local COLUMN_GAP = 4
 local drawerWidth = DRAWER_WIDTH
 local columns = 2
 local PICKS = 5
@@ -307,8 +310,7 @@ end
 local layoutDrawer, fillDrawer
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
-local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - 20 - COLUMN_GAP) / 2)
-local bodyWidth = 0
+local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
 local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
@@ -443,28 +445,37 @@ local function buildDrawer()
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
 
-    drawer.scroll = UI:Scroll(c, BOX_WIDTH)
-    drawer.scroll:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
-    drawer.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
-    UI.UnderBar(drawer.scroll, BAR_GUTTER)
-    local body = drawer.scroll.content
-    body:HookScript("OnSizeChanged", function(self)
-        local w = math.floor((self:GetWidth() or 0) + 0.5)
-        if w > 0 and w ~= bodyWidth and drawer:IsShown() then layoutDrawer() end
-    end)
+    drawer.left = UI:Scroll(c, BOX_WIDTH)
+    drawer.left:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
+    drawer.left:SetPoint("BOTTOMLEFT", 0, 0)
+    drawer.left:SetWidth(BOX_WIDTH + BAR_GUTTER)
+    UI.UnderBar(drawer.left, BAR_GUTTER, true)
+    drawer.right = UI:Scroll(c, BOX_WIDTH)
+    drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
+    UI.UnderBar(drawer.right, BAR_GUTTER, true)
+    drawer.scroll = drawer.right
+    local body = drawer.right.content
     drawer.sections = {}
     for _, sec in ipairs(SECTIONS) do
         local bar
         if sec[2] then
-            bar = UI:SectionBar(body, sec[2], "roster.drawer." .. sec[1], function() layoutDrawer() end)
+            bar = UI:SectionBar(sec.col == 1 and drawer.left.content or body, sec[2], "roster.drawer." .. sec[1],
+                function() layoutDrawer() end)
             bar:SetWidth(BOX_WIDTH)
         end
-        local box = CreateFrame("Frame", nil, body)
+        local box = CreateFrame("Frame", nil, sec.col == 1 and drawer.left.content or body)
         box:SetWidth(BOX_WIDTH)
         UI.Card(box)
         drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
-            col = sec.col }
+            col = sec.col or 2, view = sec.view }
     end
+    drawer.views = UI:Segment(c, BOX_WIDTH, VIEWS, function(v)
+        drawerView = v
+        drawer.views:SetSelected(v)
+        drawer.right:SetVerticalScroll(0)
+        layoutDrawer()
+    end)
+    drawer.views:SetSelected(drawerView)
 
     local nights = drawer.sections.raids
     nights.controls = CreateFrame("Frame", nil, nights.box)
@@ -831,50 +842,60 @@ local function placeRows(s)
 end
 
 local function fitWidth()
-    local w = math.floor((drawer.scroll.content:GetWidth() or 0) + 0.5)
-    if w <= 0 then return end
-    bodyWidth = w
+    local inner = drawerWidth - 24
     columns = drawerWidth >= DRAWER_ONE_COLUMN and 2 or 1
-    local colW = columns == 2 and math.floor((w - COLUMN_GAP) / 2) or w
-    if colW == BOX_WIDTH then return end
+    local outer = columns == 2 and math.floor((inner - COLUMN_GAP) / 2) or inner
+    local gearHome = columns == 2 and drawer.left.content or drawer.right.content
+    local gear = drawer.sections.gear
+    if gear.box:GetParent() ~= gearHome then
+        gear.box:SetParent(gearHome)
+        gear.bar:SetParent(gearHome)
+    end
+    drawer.left:SetShown(columns == 2)
+    drawer.left:SetWidth(outer)
+    drawer.views:ClearAllPoints()
+    drawer.views:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", columns == 2 and (outer + COLUMN_GAP) or 0, -10)
+    drawer.right:ClearAllPoints()
+    drawer.right:SetPoint("TOPLEFT", drawer.views, "BOTTOMLEFT", 0, -8)
+    drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
+    local colW = outer - BAR_GUTTER
+    if colW == BOX_WIDTH and drawer.views.fitted then return end
+    drawer.views.fitted = true
     BOX_WIDTH = colW
+    drawer.left.content:SetWidth(colW)
+    drawer.right.content:SetWidth(colW)
     for _, sec in pairs(drawer.sections) do
         if sec.bar then sec.bar:SetWidth(colW) end
         sec.box:SetWidth(colW)
         if sec.controls then sec.controls:SetWidth(colW - 2 * INSET) end
     end
     drawer.sections.officer.noteFrame:SetWidth(colW - 2 * INSET)
+    drawer.views:SetWidth(colW)
+    local each = (colW - 4 - (#drawer.views.buttons - 1) * 2) / #drawer.views.buttons
+    for _, b in ipairs(drawer.views.buttons) do b:SetWidth(each) end
+    drawer.views:Place()
 end
-
-local ONE_COLUMN = { "general", "gear", "loot", "attsum", "raids", "officer" }
 
 layoutDrawer = function()
     fitWidth()
     local ys = { 0, 0 }
-    local order = {}
-    if columns == 2 then
-        for _, sec in ipairs(SECTIONS) do order[#order + 1] = sec[1] end
-    else
-        order = ONE_COLUMN
-    end
-    for _, key in ipairs(order) do
-        local s = drawer.sections[key]
-        local col = columns == 2 and s.col or 1
-        local x = col == 2 and (BOX_WIDTH + COLUMN_GAP) or 0
+    for _, sec in ipairs(SECTIONS) do
+        local s = drawer.sections[sec[1]]
+        local col = columns == 2 and s.col or 2
         local y = ys[col]
-        local shown = s.shown ~= false
+        local shown = s.shown ~= false and (not s.view or s.view == drawerView)
         if s.bar then s.bar:SetShown(shown) end
         local open = shown and not (s.bar and s.bar:IsFolded())
         s.box:SetShown(open)
         if shown then
             if s.bar then
                 s.bar:ClearAllPoints()
-                s.bar:SetPoint("TOPLEFT", x, -y)
+                s.bar:SetPoint("TOPLEFT", 0, -y)
                 y = y + 22
             end
             if open then
                 s.box:ClearAllPoints()
-                s.box:SetPoint("TOPLEFT", x, -y)
+                s.box:SetPoint("TOPLEFT", 0, -y)
                 local h = placeRows(s)
                 if s.controls then
                     s.controls:ClearAllPoints()
@@ -888,7 +909,8 @@ layoutDrawer = function()
         end
         ys[col] = y
     end
-    drawer.scroll:Fit(math.max(ys[1], ys[2]))
+    drawer.left:Fit(ys[1])
+    drawer.right:Fit(ys[2])
 end
 
 function UI._setDrawerWidth(w, save)
@@ -1738,6 +1760,10 @@ function UI:ShowMember(key, focus)
     if listView ~= "members" then showView("members") end
     selected = key
     local bar = drawer.sections.officer.bar
+    if focus == "rank" then
+        drawerView = "general"
+        drawer.views:SetSelected(drawerView)
+    end
     if focus == "rank" and bar:IsFolded() then bar:GetScript("OnClick")(bar) end
     fillDrawer(m)
     drawer:Open()
