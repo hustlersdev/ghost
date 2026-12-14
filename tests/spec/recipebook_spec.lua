@@ -56,6 +56,15 @@ describe("RecipeBook", function()
 end)
 
 describe("RecipeBook trainers", function()
+    it("rejoins a source list wrapped over several lines", function()
+        local R = book().ns.RecipeBook
+        local parsed = R._parse({
+            source = "T:100@1.2.\n~3.4\n+V:5",
+            professions = { Cooking = "100,1,200,,,1" },
+        })
+        assert.are.equal("T:100@1.2.3.4;V:5", parsed.bySpell[100].source)
+    end)
+
     it("names the trainers on the player's side with a map point, and keeps the old line without them", function()
         local R = book().ns.RecipeBook
         local parsed = R._parse({

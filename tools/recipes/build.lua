@@ -153,7 +153,17 @@ local function group(tokens)
         end
     end
     parts[#parts + 1] = line
-    groupLines[#groupLines + 1] = table.concat(parts, "\n")
+    local wrapped = {}
+    for _, part in ipairs(parts) do
+        while #part > 110 do
+            local head = part:sub(1, 110):match("^.*%.")
+            if not head then break end
+            wrapped[#wrapped + 1] = head
+            part = "~" .. part:sub(#head + 1)
+        end
+        wrapped[#wrapped + 1] = part
+    end
+    groupLines[#groupLines + 1] = table.concat(wrapped, "\n")
     groupIndex[tokens] = #groupLines
     return #groupLines
 end

@@ -43,6 +43,8 @@ function RecipeBook._parse(data)
     for _, line in ipairs(lines(data.source)) do
         if line:sub(1, 1) == "+" and #groups > 0 then
             groups[#groups] = groups[#groups] .. ";" .. line:sub(2)
+        elseif line:sub(1, 1) == "~" and #groups > 0 then
+            groups[#groups] = groups[#groups] .. line:sub(2)
         else
             groups[#groups + 1] = line
         end
