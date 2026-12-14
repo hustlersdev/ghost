@@ -303,6 +303,8 @@ local FIELDS = {
     ["disc.id"] = { m = { "key", req = true }, id = { str, 20, req = true } },
     ["invite.set"] = { url = { str, 120, req = true } },
     ["rank"] = { r = { "ranks", req = true } },
+    ["pug"] = { op = { str, 8, req = true }, m = { "key", req = true }, ev = { str, 64 }, class = { str, 12 },
+        role = { str, 8 }, note = { str, 200 } },
 }
 
 function Ledger._discordInvite(url)
@@ -435,7 +437,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {}, ranks = {} }
+        posts = {}, discIds = {}, ranks = {}, pugs = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -949,6 +951,34 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     state.marks[d.ev][d.m] = d.mark
     logLine(state, e, (eventInfo(state, d.ev)), "marked {m} " .. d.mark)
     return true
+end
+
+local PUG_ROLES = { tank = true, healer = true, melee = true, ranged = true }
+APPLY["pug"] = function(state, e, isOfficer)
+    local d = e.d
+    local p = state.pugs[d.m]
+    if d.op == "seen" then
+        if not d.ev or not state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        if p and p.runs[d.ev] then return false end
+        p = p or { runs = {} }
+        state.pugs[d.m] = p
+        p.class = d.class or p.class
+        p.runs[d.ev] = { role = PUG_ROLES[d.role or ""] and d.role or nil, by = e.a }
+        return true
+    elseif d.op == "role" then
+        local run = p and d.ev and p.runs[d.ev]
+        if not run or not PUG_ROLES[d.role or ""] then return false end
+        if not (mayRun(state, d.ev, e.a, isOfficer) or isOfficer(e.a)) then return false end
+        run.role = d.role
+        logLine(state, e, (eventInfo(state, d.ev)), "set the role of {m} to " .. d.role)
+        return true
+    elseif d.op == "note" then
+        if not p or not isOfficer(e.a) then return false end
+        p.note, p.noteBy, p.noteAt = d.note, e.a, e.t
+        logLine(state, e, nil, d.note and "wrote a pug note on {m}" or "cleared the pug note on {m}")
+        return true
+    end
+    return false
 end
 
 local function leadsTeamOf(state, a, m)
@@ -2248,6 +2278,38 @@ function Ledger:FillTeams(key, since)
         end
     end
     return out
+end
+
+function Ledger:Pugs()
+    local st = self:State()
+    local out = {}
+    for key, p in pairs(st.pugs) do
+        local runs = {}
+        for evId, r in pairs(p.runs) do
+            local teamId, at, ev = eventInfo(st, evId)
+            local team = teamId and st.teams[teamId]
+            local raid
+            if not ev and teamId and at then
+                for _, night in ipairs(Ledger._nights(st, teamId, math.floor(at / Ledger.DAY), 1)) do
+                    if night.id == evId then raid = night.raid end
+                end
+            end
+            runs[#runs + 1] = { ev = evId, at = at or 0, role = r.role, team = teamId,
+                name = (ev and ev.name) or raid or (team and team.name) or nil }
+        end
+        table.sort(runs, function(x, y) return x.at > y.at end)
+        out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
+            runs = runs, last = runs[1] and runs[1].at or 0 }
+    end
+    table.sort(out, function(x, y)
+        if x.last ~= y.last then return x.last > y.last end
+        return x.key < y.key
+    end)
+    return out
+end
+
+function Ledger:IsPug(key)
+    return self:State().pugs[key] ~= nil
 end
 
 function Ledger:EventAt(evId)

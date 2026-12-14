@@ -16,25 +16,66 @@ local function nameOf(key)
     return (ns.UI and ns.UI.MemberName and ns.UI.MemberName(key)) or key
 end
 
+local SOLO_ROLE = { ROGUE = "melee", HUNTER = "ranged", MAGE = "ranged", WARLOCK = "ranged" }
+
+local function guessRole(class, raidRole, combat)
+    if combat == "TANK" or raidRole == "MAINTANK" then return "tank" end
+    if combat == "HEALER" then return "healer" end
+    return SOLO_ROLE[class or ""]
+end
+Raid._guessRole = guessRole
+
 local function groupKeys()
-    local out = {}
+    local out, info = {}, {}
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
-    if n == 0 then return out end
+    if n == 0 then return out, info end
     if IsInRaid and IsInRaid() then
         for i = 1, n do
-            local name = GetRaidRosterInfo(i)
+            local name, _, _, _, _, class, _, _, _, raidRole, _, combat = GetRaidRosterInfo(i)
             local key = name and ns:NameKey(name)
-            if key then out[#out + 1] = key end
+            if key then
+                out[#out + 1] = key
+                info[key] = { class = class, role = guessRole(class, raidRole, combat) }
+            end
         end
     else
         out[#out + 1] = ns:PlayerKey()
         for i = 1, n - 1 do
-            local name, realm = UnitName("party" .. i)
+            local unit = "party" .. i
+            local name, realm = UnitName(unit)
             local key = name and ns:NameKey(name, realm ~= "" and realm or nil)
-            if key then out[#out + 1] = key end
+            if key then
+                out[#out + 1] = key
+                local class = UnitClass and select(2, UnitClass(unit))
+                local combat = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+                info[key] = { class = class, role = guessRole(class, nil, combat) }
+            end
         end
     end
-    return out
+    return out, info
+end
+
+local pugTried = {}
+
+local function isPug(key)
+    local Roster = ns.Roster
+    if not Roster or key == ns:PlayerKey() or #Roster:GetMembers() == 0 then return false end
+    local m = Roster:Get(key)
+    return m == nil or m.left == true
+end
+
+local function notePugs(id, keys, info)
+    local pugs = ns.Ledger:State().pugs
+    local list = {}
+    for _, key in ipairs(keys) do
+        local tag = id .. "|" .. key
+        if not pugTried[tag] and not (pugs[key] and pugs[key].runs[id]) and isPug(key) then
+            pugTried[tag] = true
+            local i = info[key] or {}
+            list[#list + 1] = { "pug", { op = "seen", ev = id, m = key, class = i.class, role = i.role } }
+        end
+    end
+    if #list > 0 then ns.Ledger:AddMany(list) end
 end
 
 function Raid:Active()
@@ -56,7 +97,8 @@ function Raid:Look(force)
     local grouped = IsInGroup and IsInGroup()
     if not grouped and not (force and next(dirty)) then return end
     local now = Ledger:Now()
-    local keys = grouped and groupKeys() or {}
+    local keys, info = {}, {}
+    if grouped then keys, info = groupKeys() end
     local fighting = not force and InCombatLockdown and InCombatLockdown()
     for _, item in ipairs(self:Active()) do
         local id = item.ev.id
@@ -69,6 +111,7 @@ function Raid:Look(force)
                 dirty[id] = true
             end
         end
+        if not fighting and #keys > 0 then notePugs(id, keys, info) end
         if dirty[id] and not fighting and (force or now - (lastSent[id] or 0) >= Raid.SEND_EVERY) then
             local news, any = {}, false
             for key, at in pairs(seen[id]) do
