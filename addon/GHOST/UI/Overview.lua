@@ -872,6 +872,7 @@ local function build(container)
 
     page.fillOutside = function()
         local l = ns.Lfg and ns.Lfg:Listing()
+        if ns.Lfg then ns.Lfg:Browse() end
         local guilds = UI.GuildListingLines()
         local s = ns.Roll and ns.Roll.session
         local sig = { l and l.on and table.concat({ l.role or "", l.spec or "", table.concat(l.nights, ","),
