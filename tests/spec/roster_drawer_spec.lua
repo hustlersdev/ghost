@@ -140,6 +140,31 @@ describe("Roster drawer", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows the public note under Notes and the officer note in the Officer section", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        local function setNotes(note, officerNote)
+            for _, gm in ipairs(world:Guild(c.guild).members) do
+                if gm.name == key then gm.note, gm.officerNote = note, officerNote end
+            end
+            c.ns.Roster:RequestRoster()
+            world:Advance(30)
+        end
+        setNotes("Tank alt, ask first", "Promote after Hyjal")
+        UI:ShowMember(key)
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Notes$"))
+        assert.is_truthy(shown(c, "^Tank alt, ask first$"))
+        assert.is_truthy(shown(c, "^Officer note"))
+        assert.is_truthy(shown(c, "^Promote after Hyjal$"))
+        setNotes("", "")
+        UI:ShowMember(key)
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^No public note"))
+        assert.is_truthy(shown(c, "^None"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("switches the Roster list to past pugs and back", function()
         local c, world, key = setup()
         local L, UI = c.ns.Ledger, c.ns.UI

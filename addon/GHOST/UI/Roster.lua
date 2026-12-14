@@ -283,11 +283,12 @@ local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
 local SECTIONS = { { "gear", "Gear", col = 1 }, { "general", view = "general" },
-    { "officer", "Officer", view = "general" }, { "attsum", view = "att" }, { "raids", "Raid nights", view = "att" },
+    { "notes", "Notes", view = "general" }, { "officer", "Officer", view = "general" }, { "attsum", view = "att" },
+    { "raids", "Raid nights", view = "att" },
     { "loot", view = "loot" } }
 local VIEWS = { { "general", "General" }, { "att", "Attendance" }, { "loot", "Loot" } }
 local drawerView = "general"
-local PLAIN = { general = true, officer = true, attsum = true }
+local PLAIN = { general = true, officer = true, attsum = true, notes = true }
 local COLUMN_GAP = 4
 local drawerWidth = DRAWER_WIDTH
 local columns = 2
@@ -1162,10 +1163,15 @@ fillDrawer = function(m)
     S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
+    S.notes.data = { (m.note and m.note ~= "") and { nil, m.note } or dim("No public note") }
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
     off.data = {}
+    if officer and ns.Ledger:Allowed("readnotes") then
+        local text = m.officerNote ~= "" and m.officerNote or nil
+        off.data[1] = { "Officer note", text or (UI.Hex("dim") .. "None|r") }
+    end
     if officer then
         local main = ns.Ledger:MainOf(m.key)
         off.isMain = #ns.Ledger:AltsOf(m.key) > 0
