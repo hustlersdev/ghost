@@ -10,7 +10,7 @@ local function texts(c)
 end
 
 describe("UX style", function()
-    it("draws a confirm's Keep flat and its action red", function()
+    it("draws a confirm's Keep as a secondary button and its action as the primary", function()
         local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("overview")
         local dlg = c.ns.UI:Confirm("Close lobby", "Close lobby #1?", "Close lobby", function() end)
@@ -18,8 +18,10 @@ describe("UX style", function()
         for _, b in ipairs(dlg.buttons) do
             if b:GetText() == "Keep" then keep = b elseif b:GetText() == "Close lobby" then action = b end
         end
-        assert.is_not_nil(keep.face, "Keep is a flat button")
-        assert.is_nil(action.face, "the action stays a red button")
+        assert.are.equal("secondary", keep.kind)
+        assert.are.equal("primary", action.kind)
+        assert.is_true(c.ns.UI.IsDangerLabel("Delete event"))
+        assert.is_false(c.ns.UI.IsDangerLabel("Save"))
         assert.is_true(c.ns.UI.IsQuietLabel("Cancel"))
         assert.is_true(c.ns.UI.IsQuietLabel("Keep lobby"))
         assert.is_false(c.ns.UI.IsQuietLabel("Save"))

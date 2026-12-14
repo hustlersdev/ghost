@@ -699,6 +699,7 @@ function UI:ApplyLook()
     frame:SetScale((look.scale or 100) / 100)
     if UI.ApplyDialogLook then UI:ApplyDialogLook() end
     for drawer in pairs(drawers) do UI.ApplyDrawerLook(drawer) end
+    if UI.RestyleButtons then UI.RestyleButtons() end
     UI:ApplyFonts(frame)
 end
 

@@ -196,6 +196,17 @@ lookChoice("Theme", "Theme", "theme", function()
     return UI.THEMES
 end, "Colours of the window, bars and tables", "classic", true)
 lookChoice("Theme", "Drawers", "drawer", UI.DRAWER_STYLES, "Background of the side drawers", "parchment")
+for _, r in ipairs(UI.BUTTON_ROLES) do
+    local role, field = r[1], "btn_" .. r[1]
+    UI:AddSetting("appearance", "Buttons", { kind = "choice", label = r[2],
+        tip = "Square, Blizzard rounded, or EllesmereUI when it is installed",
+        choices = function() return UI.ButtonSkins() end,
+        get = function() return UI.ButtonSkinFor(role) end,
+        set = function(v)
+            look()[field] = v ~= UI.ButtonSkinDefault(role) and v or nil
+            applyLook()
+        end })
+end
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
     get = function() return look().stripes ~= false end,
     set = function(v) look().stripes = v and nil or false; applyLook() end })

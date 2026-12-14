@@ -519,12 +519,9 @@ local function awayDialog(days)
         local b = UI:Button(week, label:sub(1, 2), 25)
         b:SetHeight(20)
         b:SetPoint("LEFT", (i - 1) * 26, 0)
+        UI.ButtonStyle(b, nil)
         local function show()
-            local fs = b:GetFontString()
-            if picked[i] then b:LockHighlight() else b:UnlockHighlight() end
-            if fs then
-                if picked[i] then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.6, 0.6, 0.6) end
-            end
+            b:SetOn(picked[i])
         end
         b:SetScript("OnClick", function()
             picked[i] = not picked[i] or nil
@@ -1002,9 +999,7 @@ local function fillEvent(ev)
             local st = fill and fill.st
             b:SetShown(i == 1 and not ev.cancelled)
             if i == 1 then
-                b:UnlockHighlight()
-                local fs = b:GetFontString()
-                if fs then UI.Tint(fs, "gold") end
+                UI.ButtonStyle(b, st == "asked" and "danger" or "primary")
                 b:SetText(st == "asked" and "Cancel request" or (st == "declined" and "Request declined")
                     or "Request signup")
                 UI.FitButton(b)
@@ -1015,14 +1010,8 @@ local function fillEvent(ev)
             end
         elseif ans and not ev.cancelled then
             b:SetText((ans == "going" and waiting) and ANSWER_TEXT.reserve or ANSWER_TEXT[ans])
-            local fs = b:GetFontString()
-            if mine == ans then
-                b:LockHighlight()
-                if fs then fs:SetTextColor(1, 0.82, 0) end
-            else
-                b:UnlockHighlight()
-                if fs then fs:SetTextColor(0.6, 0.6, 0.6) end
-            end
+            UI.ButtonStyle(b, nil)
+            b:SetOn(mine == ans)
             b:SetEnabled(not locked)
             b:SetScript("OnClick", function()
                 if mine == ans and own then

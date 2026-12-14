@@ -26,78 +26,229 @@ UI.FitButton = fitButton
 
 UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 
-function UI:Button(parent, text, width, onClick)
-    local b = UI.Adopt(CreateFrame("Button", nil, parent, "UIPanelButtonTemplate"))
-    b:SetSize(width or 100, 22)
-    b.minWidth = width or 100
-    local setText = b.SetText
-    b.SetText = function(self, t)
-        setText(self, t)
-        fitButton(self)
+UI.BUTTON_STYLES = {
+    primary = { edge = { 0.42, 0.32, 0.10 }, top = { 0.30, 0.22, 0.07 }, bottom = { 0.18, 0.13, 0.04 },
+        text = { 1, 0.82, 0 } },
+    secondary = { edge = { 0, 0, 0 }, top = { 0.16, 0.15, 0.13 }, bottom = { 0.10, 0.09, 0.08 },
+        text = { 0.86, 0.84, 0.8 } },
+    danger = { edge = { 0.42, 0.12, 0.08 }, top = { 0.30, 0.08, 0.05 }, bottom = { 0.18, 0.04, 0.03 },
+        text = { 1, 0.5, 0.42 } },
+}
+
+UI.BUTTON_ROLES = { { "primary", "Main actions" }, { "secondary", "Other actions" }, { "danger", "Destructive" },
+    { "toggle", "Toggles and tabs" } }
+local SKIN_DEFAULT = { primary = "blizzard", secondary = "blizzard", danger = "blizzard", toggle = "square" }
+local BLIZZ = "Interface\\Buttons\\UI-Panel-Button-"
+local BLIZZ_TEXT = { primary = { 1, 0.82, 0 }, secondary = { 0.92, 0.92, 0.92 }, danger = { 1, 0.55, 0.45 } }
+local BLIZZ_TINT = { primary = { 1, 1, 1 }, secondary = { 0.75, 0.75, 0.75 }, danger = { 0.75, 0.42, 0.36 } }
+
+function UI.ButtonSkins()
+    local out = { { "square", "Square" }, { "blizzard", "Blizzard" } }
+    if UI.EUI() then out[#out + 1] = { "eui", "EllesmereUI" } end
+    return out
+end
+
+function UI.ButtonSkinDefault(role)
+    if UI.Synced and UI.Synced() then return "eui" end
+    return SKIN_DEFAULT[role] or "square"
+end
+
+function UI.ButtonSkinFor(role)
+    local saved = ns.char and ns.char.look and ns.char.look["btn_" .. role]
+    if saved == "eui" and not UI.EUI() then saved = nil end
+    return saved or UI.ButtonSkinDefault(role)
+end
+
+local DANGER = { "^Delete", "^Remove", "^Cancel event", "^Kick", "^Disband", "^Reset", "^Clear", "^Leave" }
+function UI.IsDangerLabel(text)
+    if type(text) ~= "string" then return false end
+    for _, pattern in ipairs(DANGER) do
+        if text:find(pattern) then return true end
     end
-    b.ghostFit = fitButton
-    b:SetText(text)
-    if onClick then b:SetScript("OnClick", onClick) end
+    return false
+end
+
+local skinned = setmetatable({}, { __mode = "k" })
+
+local function slices(b)
+    if b.slices then return b.slices end
+    local l = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    local m = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    local r = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    l:SetPoint("TOPLEFT")
+    l:SetPoint("BOTTOMLEFT")
+    l:SetWidth(12)
+    r:SetPoint("TOPRIGHT")
+    r:SetPoint("BOTTOMRIGHT")
+    r:SetWidth(12)
+    m:SetPoint("TOPLEFT", l, "TOPRIGHT")
+    m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+    l:SetTexCoord(0, 0.09375, 0, 0.6875)
+    m:SetTexCoord(0.09375, 0.53125, 0, 0.6875)
+    r:SetTexCoord(0.53125, 0.625, 0, 0.6875)
+    b.slices = { l, m, r }
+    return b.slices
+end
+
+local function blizzState(b)
+    if not b.slices then return end
+    local state = not b:IsEnabled() and "Disabled" or ((b.down or b.on) and "Down" or "Up")
+    for _, t in ipairs(b.slices) do t:SetTexture(BLIZZ .. state) end
+end
+
+local function paintButton(b)
+    if b.quiet then
+        if b.on then b.label:SetTextColor(1, 0.82, 0) else b.label:SetTextColor(0.62, 0.6, 0.56) end
+        if b.underline then b.underline:SetShown(b.on) end
+        return
+    end
+    local role = b.kind or "toggle"
+    local skin = UI.ButtonSkinFor(role)
+    b.skin = skin
+    local blizz = skin == "blizzard"
+    b.edge:SetShown(not blizz)
+    b.face:SetShown(not blizz)
+    b.shine:SetShown(not blizz)
+    if blizz then
+        for _, t in ipairs(slices(b)) do t:Show() end
+        blizzState(b)
+        local tint = BLIZZ_TINT[role] or BLIZZ_TINT.secondary
+        for _, t in ipairs(b.slices) do
+            t:SetDesaturated(role == "secondary" or (role == "toggle" and not b.on))
+            t:SetVertexColor(tint[1], tint[2], tint[3])
+        end
+        b.hl:ClearAllPoints()
+        b.hl:SetAllPoints()
+        b.hl:SetTexture(BLIZZ .. "Highlight")
+        b.hl:SetTexCoord(0, 0.625, 0, 0.6875)
+        b.hl:SetBlendMode("ADD")
+        local c = role == "toggle" and (b.on and { 1, 1, 1 } or { 0.7, 0.7, 0.7 }) or BLIZZ_TEXT[role]
+        b.label:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    if b.slices then for _, t in ipairs(b.slices) do t:Hide() end end
+    b.hl:ClearAllPoints()
+    b.hl:SetAllPoints(b.face)
+    b.hl:SetTexCoord(0, 1, 0, 1)
+    b.hl:SetColorTexture(1, 1, 1, 0.06)
+    local accent = UI.Palette().gold
+    if skin == "eui" then
+        local edge = role == "danger" and { 0.8, 0.25, 0.2 } or accent
+        b.edge:SetColorTexture(edge[1], edge[2], edge[3], role == "secondary" and 0.5 or 1)
+        if b.on or role == "primary" then
+            UI.Gradient(b.face, "VERTICAL", accent[1] * 0.18, accent[2] * 0.18, accent[3] * 0.18, 1,
+                accent[1] * 0.3, accent[2] * 0.3, accent[3] * 0.3, 1)
+        else
+            UI.Gradient(b.face, "VERTICAL", 0.05, 0.05, 0.05, 1, 0.09, 0.09, 0.09, 1)
+        end
+        local c = role == "danger" and { 1, 0.45, 0.4 } or ((role == "primary" or b.on) and accent)
+            or (role == "toggle" and { 0.6, 0.6, 0.6 }) or { 0.9, 0.9, 0.9 }
+        b.label:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    local style = UI.BUTTON_STYLES[role]
+    if style then
+        local e, t, d, c = style.edge, style.top, style.bottom, style.text
+        b.edge:SetColorTexture(e[1], e[2], e[3], 1)
+        UI.Gradient(b.face, "VERTICAL", d[1], d[2], d[3], 1, t[1], t[2], t[3], 1)
+        b.label:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    b.edge:SetColorTexture(0, 0, 0, 1)
+    if b.on then
+        UI.Gradient(b.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
+        b.label:SetTextColor(1, 1, 1)
+    else
+        UI.Gradient(b.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
+        b.label:SetTextColor(0.6, 0.6, 0.6)
+    end
+end
+
+function UI.ButtonStyle(b, kind)
+    b.kind = kind
+    paintButton(b)
     return b
+end
+
+function UI.RestyleButtons()
+    for b in pairs(skinned) do paintButton(b) end
+end
+
+function UI:Button(parent, text, width, onClick)
+    local b = UI:FlatButton(parent, text, width or 100, onClick)
+    b:SetHeight(22)
+    return UI.ButtonStyle(b, UI.IsDangerLabel(text) and "danger" or "primary")
 end
 
 function UI:FlatButton(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(width or 80, 22)
     b.minWidth = width or 80
-    local edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
-    edge:SetAllPoints()
-    edge:SetColorTexture(0, 0, 0, 1)
-    b.edge = edge
+    b.edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    b.edge:SetAllPoints()
     b.face = b:CreateTexture(nil, "BACKGROUND", nil, 1)
     b.face:SetPoint("TOPLEFT", 1, -1)
     b.face:SetPoint("BOTTOMRIGHT", -1, 1)
-    local shine = b:CreateTexture(nil, "BORDER")
-    shine:SetPoint("TOPLEFT", 1, -1)
-    shine:SetPoint("TOPRIGHT", -1, -1)
-    shine:SetHeight(1)
-    shine:SetColorTexture(1, 1, 1, 0.08)
-    b.shine = shine
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(b.face)
-    hl:SetColorTexture(1, 1, 1, 0.06)
+    b.shine = b:CreateTexture(nil, "BORDER")
+    b.shine:SetPoint("TOPLEFT", 1, -1)
+    b.shine:SetPoint("TOPRIGHT", -1, -1)
+    b.shine:SetHeight(1)
+    b.shine:SetColorTexture(1, 1, 1, 0.08)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
     b.label = b:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
     b.label:SetPoint("CENTER")
     if b.SetFontString then b:SetFontString(b.label) end
     function b:GetText() return self.label:GetText() end
     function b:SetOn(on)
         self.on = on and true or false
-        if self.quiet then
-            if on then self.label:SetTextColor(1, 0.82, 0) else self.label:SetTextColor(0.62, 0.6, 0.56) end
-            if self.underline then self.underline:SetShown(self.on) end
-            return
-        end
-        if on then
-            UI.Gradient(self.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
-            self.label:SetTextColor(1, 1, 1)
-        else
-            UI.Gradient(self.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
-            self.label:SetTextColor(0.6, 0.6, 0.6)
-        end
+        paintButton(self)
     end
     b.SetText = function(self, t)
         self.label:SetText(t)
         fitButton(self)
     end
     b.ghostFit = fitButton
+    b.kind = UI.IsDangerLabel(text) and "danger" or "secondary"
+    skinned[b] = true
     b:SetText(text)
     b:SetOn(false)
-    b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(1, 1, 1) end end)
-    b:SetScript("OnLeave", function(self) self:SetOn(self.on) end)
+    b:SetScript("OnEnable", function(self)
+        self.label:SetAlpha(1)
+        self.face:SetAlpha(1)
+        blizzState(self)
+    end)
+    b:SetScript("OnDisable", function(self)
+        self.label:SetAlpha(0.4)
+        self.face:SetAlpha(0.5)
+        blizzState(self)
+    end)
+    b:SetScript("OnMouseDown", function(self)
+        if not self:IsEnabled() then return end
+        self.down = true
+        blizzState(self)
+    end)
+    b:SetScript("OnMouseUp", function(self)
+        self.down = nil
+        blizzState(self)
+    end)
+    b:SetScript("OnEnter", function(self)
+        if not self.on and self:IsEnabled() and self.skin ~= "blizzard" and not self.kind then
+            self.label:SetTextColor(1, 1, 1)
+        end
+    end)
+    b:SetScript("OnLeave", function(self) paintButton(self) end)
     if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
 
 function UI.Quiet(b, toggle)
     b.quiet = true
+    b.kind = nil
     b.edge:Hide()
     b.face:Hide()
     b.shine:Hide()
+    if b.slices then for _, t in ipairs(b.slices) do t:Hide() end end
+    b.hl:SetColorTexture(1, 1, 1, 0)
     b.label:SetFontObject(UI.Font("GameFontHighlightSmall"))
     if toggle then
         b.underline = b:CreateTexture(nil, "ARTWORK")
@@ -1132,6 +1283,7 @@ function UI:Segment(parent, width, choices, onPick)
     local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
         local b = UI:FlatButton(seg, c[2], w, function() onPick(c[1]) end)
+        UI.ButtonStyle(b, nil)
         b:SetHeight(20)
         b.value = c[1]
         seg.buttons[i] = b

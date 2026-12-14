@@ -469,14 +469,14 @@ describe("UI", function()
         end
         gm.ns.UI:ShowPage("teams")
         world:Advance(1)
-        local function find(text, from)
+        local function find(text, from, button)
             for i = #gm.frames, from or 1, -1 do
                 local f = gm.frames[i]
-                if f.GetText and f:GetText() == text then return f end
+                if (not button or f.frameType == "Button") and f.GetText and f:GetText() == text then return f end
             end
         end
         local mark = #gm.frames
-        local open = find("Add member")
+        local open = find("Add member", nil, true)
         open.scripts.OnClick(open, "LeftButton")
         local function rowOf(name)
             for i = #gm.frames, mark + 1, -1 do
@@ -516,7 +516,7 @@ describe("UI", function()
         rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
         search:SetText("")
         if search.scripts.OnTextChanged then search.scripts.OnTextChanged(search, true) end
-        local add = find("Add 3", mark + 1)
+        local add = find("Add 3", mark + 1, true)
         assert.is_truthy(add)
         add.scripts.OnClick(add, "LeftButton")
         local team = L:State().teams.t1
@@ -528,28 +528,28 @@ describe("UI", function()
         assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
 
         world:Advance(1)
-        local settings = find("Team settings")
+        local settings = find("Team settings", nil, true)
         settings.scripts.OnClick(settings, "LeftButton")
         mark = #gm.frames
-        local pickOfficers = find("Pick members")
+        local pickOfficers = find("Pick members", nil, true)
         pickOfficers.scripts.OnClick(pickOfficers, "LeftButton")
         assert.is_nil(rowOf("Cat"))
         for _, n in ipairs({ "Ann", "Eve" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
-        local make = find("Make officer 2", mark + 1)
+        local make = find("Make officer 2", mark + 1, true)
         make.scripts.OnClick(make, "LeftButton")
         team = L:State().teams.t1
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
 
         world:Advance(1)
-        settings = find("Team settings")
+        settings = find("Team settings", nil, true)
         settings.scripts.OnClick(settings, "LeftButton")
         mark = #gm.frames
-        local pass = find("Pick a member")
+        local pass = find("Pick a member", nil, true)
         pass.scripts.OnClick(pass, "LeftButton")
         assert.is_nil(rowOf("Cat"))
         rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
-        local passLead = find("Pass lead", mark + 1)
+        local passLead = find("Pass lead", mark + 1, true)
         passLead.scripts.OnClick(passLead, "LeftButton")
         team = L:State().teams.t1
         assert.are.equal("Dan-Realm", team.leader)
