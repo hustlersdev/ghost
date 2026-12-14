@@ -119,18 +119,13 @@ end
 local function matches(item)
     if filter == "mine" and item.to ~= me() and not rolledOn(item, me()) then return false end
     if filter == "events" and (item.team or not item.ev) then return false end
-    local night = filter:match("^ev:(.+)$")
-    if night then
-        if item.ev ~= night then return false end
-    elseif filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then
-        return false
-    end
+    if filter ~= "all" and filter ~= "mine" and filter ~= "events" and item.team ~= filter then return false end
     if query == "" then return true end
     local name = itemInfo(item.item)
     local rollers = {}
     for _, r in ipairs(Ledger()._rollsOf(item.rolls)) do rollers[#rollers + 1] = UI.MemberName(r.key) end
     local hay = table.concat({ name, UI.ItemWords(item.item), UI.MemberName(item.to), item.boss or "",
-        item.zone or "", table.concat(rollers, " ") }, " "):lower()
+        item.zone or "", table.concat(rollers, " "), dateText(item.at) }, " "):lower()
     for word in query:gmatch("%S+") do
         if not hay:find(word, 1, true) then return false end
     end
@@ -143,11 +138,6 @@ local function filterChoices()
     for id, team in pairs(Ledger():State().teams) do teams[#teams + 1] = { id, team.name } end
     table.sort(teams, function(a, b) return a[2] < b[2] end)
     for _, t in ipairs(teams) do out[#out + 1] = t end
-    local night = filter:match("^ev:(.+)$")
-    if night then
-        local at = Ledger():EventAt(night)
-        out[#out + 1] = { filter, at and ("Night of " .. dateText(at)) or "One night" }
-    end
     return out
 end
 
@@ -850,9 +840,17 @@ function UI:OpenRaidPlans(teamId, raid)
 end
 
 function UI:OpenNightLoot(evId)
-    filter = "ev:" .. evId
+    local st = Ledger():State()
+    local ev = st.events[evId]
+    local teamId = ev and ev.team or evId:match("^(.-)@")
+    filter = (teamId and st.teams[teamId]) and teamId or "events"
     self:ShowPage("loot")
     if page and page.showTab then page.showTab("history") end
+    local at = Ledger():EventAt(evId)
+    if at then
+        query = dateText(at):lower()
+        if page and page.searchBox then page.searchBox:SetText(dateText(at)) end
+    end
     if refresh then refresh() end
 end
 

@@ -103,6 +103,32 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("opens a night's loot as the team filter and the night's date in the search box", function()
+        local c = guildClient()
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Ony", at = L:Now() + 600, len = 60, team = "t1" }))
+        assert.is_true(L:Add("event.create", { id = "e2", name = "Fun", at = L:Now() + 600, len = 60 }))
+        c.ns.UI:Toggle("loot")
+        c.ns.UI:OpenNightLoot("e1")
+        local drop, box
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "value") == "t1" and f:IsVisible() then drop = f end
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetText() ~= "" then box = f end
+        end
+        assert.is_not_nil(drop)
+        local _, m, d = L._civil(math.floor((L:Now() + 600) / L.DAY))
+        assert.are.equal(c.ns.UI.MONTHS[m]:sub(1, 3) .. " " .. d, box:GetText())
+        c.ns.UI:OpenNightLoot("e2")
+        local events
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "value") == "events" and f:IsVisible() then events = f end
+        end
+        assert.is_not_nil(events)
+        assert.are.same({}, c.errors)
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
