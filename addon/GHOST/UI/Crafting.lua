@@ -1017,7 +1017,8 @@ local function mineToDo()
     local key, n = me(), 0
     if not (ns.Ledger and Ledger().Crafts and key) then return 0 end
     for _, c in ipairs(Ledger():Crafts()) do
-        if c.status == "open" and c.by ~= key and (c.to == key or (not c.to and knowsRecipe(c.item))) then
+        local forMe = c.to == key or (not c.to and knowsRecipe(c.item))
+        if c.status == "open" and c.by ~= key and c.declined ~= key and forMe then
             n = n + 1
         end
     end
