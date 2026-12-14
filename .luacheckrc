@@ -48,6 +48,8 @@ local wow_read_globals = {
     "UiMapPoint", "C_SuperTrack", "TomTom",
     "GetTalentTabInfo", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "CheckInteractDistance",
     "UnitIsConnected", "UnitIsPlayer", "UnitExists", "InspectFrame",
+    "EJ_GetNumTiers", "EJ_SelectTier", "EJ_GetCurrentTier", "EJ_GetInstanceByIndex", "EJ_SelectInstance",
+    "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "EncounterJournal",
 }
 
 files["addon/GHOST/"] = {

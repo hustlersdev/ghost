@@ -1342,6 +1342,12 @@ local function fillEvent(ev)
     showLines(lines)
 end
 
+local function headArt(raid)
+    local art = raid and raid ~= "" and ns.Art and ns.Art.Raid(raid)
+    local shown = UI.CoverArt(panel.art, art and (art.lore or art.bg), art and art.lore and "lore" or "bg", 0.35)
+    panel.artFade:SetShown(shown)
+end
+
 local function fillPanel()
     if not view.picked then
         panel:Close()
@@ -1352,10 +1358,14 @@ local function fillPanel()
         for _, ev in ipairs(Ledger:Events(view.picked - 1, 3)) do
             if ev.id == view.event then found = ev end
         end
-        if found then return fillEvent(found) end
+        if found then
+            fillEvent(found)
+            return headArt(found.raid)
+        end
         view.event = nil
     end
     fillDay(view.picked)
+    headArt(nil)
 end
 
 local function firstShownDay()
@@ -1715,6 +1725,14 @@ local function build(container, toolbar)
     panel.head:SetPoint("TOPLEFT", 2, 0)
     panel.head:SetPoint("TOPRIGHT")
     UI.Paint(panel.head, "hd", 0.85)
+    panel.art = panel:CreateTexture(nil, "BACKGROUND", nil, 3)
+    panel.art:SetAllPoints(panel.head)
+    panel.art:SetAlpha(0.7)
+    panel.art:Hide()
+    panel.artFade = panel:CreateTexture(nil, "BACKGROUND", nil, 4)
+    panel.artFade:SetAllPoints(panel.head)
+    UI.Gradient(panel.artFade, "HORIZONTAL", 0, 0, 0, 0.88, 0, 0, 0, 0.2)
+    panel.artFade:Hide()
     panel.headRule = panel:CreateTexture(nil, "BORDER")
     panel.headRule:SetPoint("TOPLEFT", panel.head, "BOTTOMLEFT")
     panel.headRule:SetPoint("TOPRIGHT", panel.head, "BOTTOMRIGHT")

@@ -148,6 +148,15 @@ function UI.BuildJournal(parent)
             b:SetPoint("TOPLEFT", 0, -y)
             b:SetPoint("RIGHT")
             y = y + 40
+            b.art = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+            b.art:SetAllPoints()
+            b.art:SetAlpha(0.75)
+            b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+            b.fade:SetAllPoints()
+            UI.Gradient(b.fade, "HORIZONTAL", 0, 0, 0, 0.9, 0, 0, 0, 0.15)
+            local raidArt = ns.Art and ns.Art.Raid(inst.name)
+            b.fade:SetShown(UI.CoverArt(b.art, raidArt and (raidArt.button or raidArt.lore),
+                raidArt and raidArt.button and "button" or "lore", 0.4))
             b.name = UI:Text(b, "GameFontNormal", inst.name)
             b.name:SetPoint("TOPLEFT", 8, -5)
             b.name:SetPoint("RIGHT", -4, 0)
@@ -210,6 +219,20 @@ function UI.BuildJournal(parent)
     local main = CreateFrame("Frame", nil, view)
     main:SetPoint("TOPLEFT", bosses, "TOPRIGHT", 10, 0)
     main:SetPoint("BOTTOMRIGHT")
+    view.banner = main:CreateTexture(nil, "BACKGROUND", nil, -2)
+    view.banner:SetPoint("TOPLEFT")
+    view.banner:SetPoint("TOPRIGHT")
+    view.banner:SetHeight(44)
+    view.banner:SetAlpha(0.8)
+    view.bannerFade = main:CreateTexture(nil, "BACKGROUND", nil, -1)
+    view.bannerFade:SetAllPoints(view.banner)
+    UI.Gradient(view.bannerFade, "HORIZONTAL", 0, 0, 0, 0.92, 0, 0, 0, 0.25)
+    view.bannerFade:Hide()
+    view.banner:Hide()
+    view.face = main:CreateTexture(nil, "ARTWORK")
+    view.face:SetSize(84, 42)
+    view.face:SetPoint("TOPLEFT", 0, -2)
+    view.face:Hide()
     view.title = UI:Text(main, "GameFontNormalLarge")
     view.title:SetPoint("TOPLEFT", 4, -4)
     view.here = UI:Text(main, "GameFontHighlight")
@@ -598,6 +621,24 @@ function UI.BuildJournal(parent)
         end
         self.empty:SetShown(n == 0)
         self.empty:SetText(searching and "No matches" or "No drops known yet")
+        self:ShowArt(not searching and picked or nil, not searching and boss or nil)
+    end
+
+    function view:ShowArt(name, bossName)
+        local raidArt = name and ns.Art and ns.Art.Raid(name)
+        local shown = UI.CoverArt(self.banner, raidArt and (raidArt.lore or raidArt.bg),
+            raidArt and raidArt.lore and "lore" or "bg", 0.35)
+        self.bannerFade:SetShown(shown)
+        local names = { bossName }
+        for _, raid in ipairs(bossName and ns.RAIDS or {}) do
+            for _, entry in ipairs(raid.name == name and raid.bosses or {}) do
+                if type(entry) == "table" and entry[1] == bossName then names = entry end
+            end
+        end
+        local face = bossName and ns.Art and ns.Art.Boss(name, names)
+        local hasFace = UI.CoverArt(self.face, face, "boss")
+        self.title:ClearAllPoints()
+        self.title:SetPoint("TOPLEFT", hasFace and 88 or 4, -4)
     end
 
     local last = here

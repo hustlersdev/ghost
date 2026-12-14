@@ -778,6 +778,50 @@ function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     end
 end
 
+local ART_SIZES = {
+    lore = { 512, 256, 390, 213 },
+    button = { 256, 128, 174, 95 },
+    bg = { 1024, 512, 800, 422 },
+    boss = { 128, 64, 128, 64 },
+}
+
+local function cropArt(tex)
+    local size = ART_SIZES[tex.artKind]
+    local w, h = tex:GetWidth(), tex:GetHeight()
+    if not size or not w or not h or w <= 0 or h <= 0 then return end
+    local u, v = size[3] / size[1], size[4] / size[2]
+    local want, have = w / h, size[3] / size[4]
+    if want >= have then
+        local span = v * have / want
+        local top = math.max(0, math.min(v - span, v * tex.artFocus - span / 2))
+        tex:SetTexCoord(0, u, top, top + span)
+    else
+        local span = u * want / have
+        local left = math.max(0, math.min(u - span, u * tex.artFocus - span / 2))
+        tex:SetTexCoord(left, left + span, 0, v)
+    end
+end
+
+function UI.CoverArt(tex, art, kind, focus)
+    tex.artKind, tex.artFocus = kind, focus or 0.5
+    if not tex.artHooked then
+        tex.artHooked = true
+        local owner = tex:GetParent()
+        if owner and owner.HookScript then
+            owner:HookScript("OnSizeChanged", function()
+                if tex:IsShown() then cropArt(tex) end
+            end)
+        end
+    end
+    if not art or tex:SetTexture(art) == false then
+        tex:Hide()
+        return false
+    end
+    cropArt(tex)
+    tex:Show()
+    return true
+end
+
 function UI:SectionBar(parent, title, foldKey, onFold)
     local bar = CreateFrame("Button", nil, parent)
     bar:SetHeight(22)

@@ -310,6 +310,8 @@ SlashCmdList.GHOST = function(text)
         local missing = ns:MissingApi()
         ns:Print(#missing == 0 and "Every game function GHOST uses is here"
             or ("Missing on this client, " .. table.concat(missing, ", ")))
+    elseif cmd == "art" then
+        for _, line in ipairs(ns.Art and ns.Art.Report() or {}) do ns:Print(line) end
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then

@@ -106,10 +106,8 @@ local function bannerRaid(team)
 end
 
 local function bannerArt(raid)
-    if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not GetFileIDFromPath then return nil end
-    local path = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-" .. raid:gsub("[^%a%d]", "")
-    if not GetFileIDFromPath(path) then return nil end
-    return path
+    if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not ns.Art then return nil end
+    return ns.Art.Raid(raid)
 end
 
 local EFFECTS = {
@@ -1122,8 +1120,7 @@ local function fillDetail(state)
     local c = BANNERS[raid] or PLAIN_BANNER
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
     local art = bannerArt(raid)
-    detail.bannerArt:SetShown(art ~= nil)
-    if art and detail.bannerArt:SetTexture(art) == false then detail.bannerArt:Hide() end
+    UI.CoverArt(detail.bannerArt, art and (art.lore or art.bg), art and art.lore and "lore" or "bg", 0.35)
 
     local keys = {}
     local active = 0
@@ -1528,7 +1525,6 @@ local function build(container)
     detail.bannerBg:SetAllPoints()
     detail.bannerArt = banner:CreateTexture(nil, "BACKGROUND", nil, -1)
     detail.bannerArt:SetAllPoints()
-    detail.bannerArt:SetTexCoord(0, 0.68, 0.24, 0.44)
     detail.bannerArt:Hide()
     local shade = banner:CreateTexture(nil, "BACKGROUND", nil, 0)
     shade:SetAllPoints()
