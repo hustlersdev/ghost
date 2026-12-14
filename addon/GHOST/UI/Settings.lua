@@ -1203,13 +1203,16 @@ function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
     for _, p in ipairs(cat and cat.panels or {}) do
         if p.title == panelTitle then
             local panel = UI:Panel(parent, p.title, width or PANEL_WIDTH)
+            panel.live = {}
             for _, row in ipairs(p.rows) do
                 if (row.show and not row.show()) or (keep and not keep[row.label]) then -- luacheck: ignore 542
                 elseif row.kind == "frame" then
                     local f = row.make(panel)
                     panel:AddFrame(f, f:GetHeight())
                 else
-                    panel:AddRow(row.label, control(row, panel), tipOf(row))
+                    local ctrl = control(row, panel)
+                    panel.live[#panel.live + 1] = { row, ctrl }
+                    panel:AddRow(row.label, ctrl, tipOf(row))
                 end
             end
             return panel
@@ -1217,6 +1220,8 @@ function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
     end
     return nil
 end
+
+UI.RefreshSettingsPanel = refreshValues
 
 local function layout(holder)
     local width = scroll:GetWidth() or 0
