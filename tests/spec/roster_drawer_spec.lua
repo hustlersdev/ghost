@@ -1,0 +1,137 @@
+local helpers = require("helpers")
+
+describe("Roster drawer tabs", function()
+    local function shown(c, pattern)
+        for _, f in ipairs(c.frames) do
+            local text = (tostring(f:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""))
+            if f.frameType == "FontString" and text:find(pattern) and f:IsVisible() then return f end
+        end
+    end
+
+    local function button(c, label)
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsVisible() then return f end
+        end
+    end
+
+    local function hitFor(c, pattern)
+        local sec = c.ns.UI._drawerSection("raids")
+        for _, r in ipairs(sec.rows) do
+            if r.hit:IsShown() and (r.value:GetText() or ""):find(pattern) then return r.hit end
+        end
+    end
+
+    local function choose(c, label)
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == label then return item.args[#item.args]() end
+        end
+        error("no menu item " .. label)
+    end
+
+    local function setup()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 3 }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        local L = c.ns.Ledger
+        local key = ann:FullName()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = key, op = "add" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal", at = L:Now() + 60, len = 60, team = "t1" }))
+        assert.is_true(L:Add("event.create", { id = "e2", name = "Onyxia", at = L:Now() + 7200, len = 60,
+            team = "t1" }))
+        world:Advance(120)
+        assert.is_true(L:Add("run.start", { ev = "e1" }))
+        world:Advance(7300)
+        assert.is_true(L:Add("run.start", { ev = "e2" }))
+        assert.is_true(L:Add("run.mark", { ev = "e2", m = key, mark = "out" }))
+        world:Advance(3600)
+        return c, world, key
+    end
+
+    it("shows a member's attendance on its own tab and changes a mark from there", function()
+        local c, world, key = setup()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Gear$"))
+        local tab = button(c, "Attendance")
+        tab.scripts.OnClick(tab, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(shown(c, "^Gear$"))
+        assert.is_truthy(shown(c, "^Raid nights$"))
+        assert.is_truthy(shown(c, "^Hyjal, Core$"))
+        assert.is_nil(shown(c, "^Onyxia, Core$"))
+        assert.are.equal("absent", L:Marks("e1")[key].mark)
+        local hit = hitFor(c, "^Hyjal, Core$")
+        assert.is_truthy(hit)
+        hit.scripts.OnClick(hit, "LeftButton")
+        choose(c, "Late")
+        world:Advance(1)
+        assert.are.equal("late", L:Marks("e1")[key].mark)
+        assert.is_truthy(shown(c, "Late"))
+
+        local add = button(c, "Add to a night")
+        assert.is_truthy(add)
+        add.scripts.OnClick(add, "LeftButton")
+        local label
+        for _, item in ipairs(c.lastMenu) do
+            if type(item.text) == "string" and item.text:find("Onyxia, Core$") then label = item.text end
+        end
+        assert.is_truthy(label)
+        choose(c, label)
+        world:Advance(1)
+        assert.are.equal("present", L:Marks("e2")[key].mark)
+        assert.is_truthy(shown(c, "^Onyxia, Core$"))
+        assert.is_nil(button(c, "Add to a night"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("lists every item a member won on the Loot tab", function()
+        local c, world, key = setup()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        for i = 1, 10 do
+            assert.is_true(L:Add("loot.add", { id = "l" .. i, item = 16700 + i, to = key, ev = "e1", how = "won",
+                roll = 40 + i, boss = "Azgalor" }))
+        end
+        UI:ShowMember(key)
+        world:Advance(1)
+        local tab = button(c, "Loot")
+        tab.scripts.OnClick(tab, "LeftButton")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Loot won$"))
+        local n = 0
+        for _, f in ipairs(c.frames) do
+            local text = f.frameType == "FontString" and tostring(f:GetText() or "") or ""
+            if text:find("Won with %d+, Azgalor") and f:IsVisible() then
+                n = n + 1
+            end
+        end
+        assert.are.equal(10, n)
+        assert.is_nil(shown(c, "^Raid nights$"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("switches the Roster list to past pugs and back", function()
+        local c, world, key = setup()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("pug", { op = "seen", ev = "e1", m = "Zed-Other", class = "PRIEST" }))
+        UI:Toggle("roster")
+        world:Advance(1)
+        local pugs = button(c, "Pugs")
+        pugs.scripts.OnClick(pugs, "LeftButton")
+        world:Advance(1)
+        assert.are.equal("pugs", (UI._rosterView()))
+        assert.is_truthy(shown(c, "^Pugs in guild raids$"))
+        assert.is_truthy(shown(c, "Zed"))
+        assert.is_nil(shown(c, "^Online only$"))
+        UI:ShowMember(key)
+        world:Advance(1)
+        assert.are.equal("members", (UI._rosterView()))
+        assert.is_nil(shown(c, "^Pugs in guild raids$"))
+        assert.is_truthy(shown(c, "^Online only$"))
+        assert.are.same({}, c.errors)
+    end)
+end)

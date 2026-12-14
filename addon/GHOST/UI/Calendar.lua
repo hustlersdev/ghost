@@ -817,6 +817,10 @@ local function markMenu(line, ev, key, mark, excused)
     end }
     UI:Menu(line, items)
 end
+UI.MarkMenu = function(...)
+    Ledger = Ledger or ns.Ledger
+    return markMenu(...)
+end
 
 local function addAttendees(ev, keys)
     local seen = {}
@@ -827,6 +831,10 @@ local function addAttendees(ev, keys)
         if fixed then add("run.mark", { ev = ev.id, m = key, mark = "present" }) end
     end
     if ns.Raid then ns.Raid:NotePugs(ev.id, keys) end
+end
+UI.AddAttendees = function(...)
+    Ledger = Ledger or ns.Ledger
+    return addAttendees(...)
 end
 
 local function pugDialog(ev, marks)

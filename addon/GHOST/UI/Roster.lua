@@ -281,8 +281,12 @@ local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
-local SECTIONS = { { "general" }, { "gear", "Gear" }, { "raids", "Raids" }, { "loot", "Loot won" },
-    { "officer", "Officer" } }
+local SECTIONS = { { "general", tab = "profile" }, { "gear", "Gear", tab = "profile" },
+    { "officer", "Officer", tab = "profile" }, { "attsum", tab = "att" }, { "raids", "Raid nights", tab = "att" },
+    { "loot", "Loot won", tab = "loot" } }
+local TABS = { { "profile", "Profile" }, { "att", "Attendance" }, { "loot", "Loot" } }
+local PLAIN = { general = true, officer = true, attsum = true }
+local tab = "profile"
 local PICKS = 5
 
 function showCoveredHeaders(show)
@@ -422,8 +426,17 @@ local function buildDrawer()
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
 
+    drawer.tabs = UI:Segment(c, BOX_WIDTH, TABS, function(v)
+        tab = v
+        drawer.tabs:SetSelected(v)
+        drawer.scroll:SetVerticalScroll(0)
+        layoutDrawer()
+    end)
+    drawer.tabs:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -8)
+    drawer.tabs:SetSelected(tab)
+
     drawer.scroll = UI:Scroll(c, BOX_WIDTH)
-    drawer.scroll:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
+    drawer.scroll:SetPoint("TOPLEFT", drawer.tabs, "BOTTOMLEFT", 0, -8)
     drawer.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.UnderBar(drawer.scroll, BAR_GUTTER)
     local body = drawer.scroll.content
@@ -441,8 +454,33 @@ local function buildDrawer()
         local box = CreateFrame("Frame", nil, body)
         box:SetWidth(BOX_WIDTH)
         UI.Card(box)
-        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = sec[1] ~= "general"
-            and sec[1] ~= "officer" }
+        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
+            tab = sec.tab }
+    end
+
+    local nights = drawer.sections.raids
+    nights.controls = CreateFrame("Frame", nil, nights.box)
+    nights.controls:SetWidth(BOX_WIDTH - 2 * INSET)
+    nights.add = UI:Button(nights.controls, "Add to a night", 130, function(self)
+        local m = drawer.member
+        if not m then return end
+        local items = { { "Add " .. (m.name or m.key) .. " to", nil, title = true } }
+        for _, n in ipairs(UI._missedNights(m.key)) do
+            items[#items + 1] = { n.label, function()
+                local err = UI.AddAttendees and UI.AddAttendees(n.ev, { m.key })
+                if err then ns:Print(err) end
+            end }
+        end
+        UI:Menu(self, items)
+    end)
+    nights.add:SetPoint("TOPLEFT", -INSET + 8, 0)
+    function nights:Place()
+        local m = drawer.member
+        local can = m ~= nil and #UI._missedNights(m.key) > 0
+        self.add:SetShown(can)
+        self.controls:SetShown(can)
+        self.controls:SetHeight(can and 24 or 1)
+        return can and 24 or 0
     end
 
     local off = drawer.sections.officer
@@ -694,10 +732,19 @@ local function buildDrawer()
 end
 
 local function rowTip(self)
-    if not self.link then return end
+    if not self.link and not self.tip then return end
     ns.TipOwner(self)
-    GameTooltip:SetHyperlink(self.link)
+    if self.link then
+        GameTooltip:SetHyperlink(self.link)
+        if self.tip then GameTooltip:AddLine(self.tip, 0.6, 0.6, 0.6, true) end
+    else
+        GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+    end
     GameTooltip:Show()
+end
+
+local function rowClick(self, button)
+    if self.onClick then self.onClick(self, button) end
 end
 
 local function placeRows(s)
@@ -716,6 +763,8 @@ local function placeRows(s)
             hover:SetAllPoints()
             hover:SetColorTexture(1, 1, 1, 0.06)
             r.hit:SetScript("OnEnter", rowTip)
+            r.hit:SetScript("OnClick", rowClick)
+            r.hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             r.hit:SetScript("OnLeave", GameTooltip_Hide)
             r.label:SetJustifyH("LEFT")
             r.label:SetJustifyV("TOP")
@@ -757,7 +806,9 @@ local function placeRows(s)
         r.hit:SetPoint("RIGHT", -2, 0)
         r.hit:SetHeight(h + 2 * pad)
         r.hit.link = row.link
-        r.hit:EnableMouse(row.link ~= nil)
+        r.hit.tip = row.tip
+        r.hit.onClick = row.onClick
+        r.hit:EnableMouse(row.link ~= nil or row.tip ~= nil or row.onClick ~= nil)
         r.stripe:SetShown(s.striped and i % 2 == 1 or false)
         r.hit:Show()
         y = y + h + (s.striped and 10 or 5)
@@ -788,7 +839,7 @@ layoutDrawer = function()
     local y = 0
     for _, sec in ipairs(SECTIONS) do
         local s = drawer.sections[sec[1]]
-        local shown = s.shown ~= false
+        local shown = s.shown ~= false and s.tab == tab
         if s.bar then s.bar:SetShown(shown) end
         local open = shown and not (s.bar and s.bar:IsFolded())
         s.box:SetShown(open)
@@ -865,36 +916,153 @@ local function gearRows(m)
     return rows
 end
 
-local function raidRows(m)
+local MISSED = 12
+
+local function nightOf(evId)
+    local L = ns.Ledger
+    local st = L:State()
+    if st.events[evId] then return st.events[evId] end
+    local at = L:EventAt(evId)
+    if not at then return nil end
+    for _, ev in ipairs(L:Events(math.floor(at / L.DAY), 1)) do
+        if ev.id == evId then return ev end
+    end
+    return nil
+end
+
+local function nightTitle(ev, evId)
+    local teamId = ev and ev.team or evId:match("^(.-)@")
+    local team = teamId and ns.Ledger:State().teams[teamId]
+    local name = ev and (ev.night and (ev.raid or "Raid night") or ev.name) or "Raid night"
+    return name .. (team and (", " .. team.name) or "")
+end
+
+local function mayFix(evId)
+    local L = ns.Ledger
+    if L:MayRun(evId) then return true end
+    local ev = L:State().events[evId]
+    local teamId = ev and ev.team or evId:match("^(.-)@")
+    return L:Allowed("fixatt", nil, teamId)
+end
+
+local function pastRuns()
+    local L = ns.Ledger
+    local now = L:Now()
+    local runs = {}
+    for evId, run in pairs(L:State().runs) do
+        if run.start and run.start <= now then runs[#runs + 1] = { id = evId, at = run.start } end
+    end
+    table.sort(runs, function(a, b) return a.at > b.at end)
+    return runs
+end
+
+function UI._missedNights(key)
+    local L = ns.Ledger
+    local out = {}
+    for _, r in ipairs(pastRuns()) do
+        if not (L:Marks(r.id) or {})[key] and L:MayRun(r.id) then
+            local ev = nightOf(r.id)
+            if ev then
+                out[#out + 1] = { ev = ev, at = r.at, label = dateText(r.at) .. ", " .. nightTitle(ev, r.id) }
+                if #out >= MISSED then break end
+            end
+        end
+    end
+    return out
+end
+
+local MARK_LABEL = { present = "Present", late = "|cffffd100Late|r", bench = "Bench" }
+
+local function markText(mark)
+    if mark.mark == "absent" then return mark.excused and "Excused" or (UI.Bad() .. "Absent|r") end
+    return MARK_LABEL[mark.mark] or mark.mark
+end
+
+local function attSummaryRows(m)
     local L = ns.Ledger
     local got, counted = L:Attendance(m.key)
-    if counted == 0 then return { dim("No raid nights yet") } end
-    local rows = { { "Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted } }
-    local runs = {}
-    for evId, run in pairs(L:State().runs) do runs[#runs + 1] = { id = evId, at = run.start } end
-    table.sort(runs, function(a, b) return a.at > b.at end)
-    local shown = 0
-    for _, r in ipairs(runs) do
+    if counted == 0 and #pastRuns() == 0 then return { dim("No raid nights yet") } end
+    local rows = { { "Attendance", counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of "
+        .. counted) or DASH } }
+    local tally = { late = 0, bench = 0, absent = 0, excused = 0 }
+    local teams = {}
+    for _, r in ipairs(pastRuns()) do
         local mark = (L:Marks(r.id) or {})[m.key]
         if mark then
-            shown = shown + 1
-            local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
-                or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
-            rows[#rows + 1] = { dateText(r.at), text }
-            if shown >= 6 then break end
+            if mark.mark == "absent" and mark.excused then
+                tally.excused = tally.excused + 1
+            elseif tally[mark.mark] then
+                tally[mark.mark] = tally[mark.mark] + 1
+            end
+            local ev = L:State().events[r.id]
+            local teamId = ev and ev.team or r.id:match("^(.-)@")
+            if teamId and L:State().teams[teamId] then teams[teamId] = true end
+        end
+    end
+    if tally.late > 0 then rows[#rows + 1] = { "Late", tostring(tally.late) } end
+    if tally.bench > 0 then rows[#rows + 1] = { "Bench", tostring(tally.bench) } end
+    if tally.absent + tally.excused > 0 then
+        rows[#rows + 1] = { "Absent", tally.absent .. (tally.excused > 0 and (", " .. tally.excused .. " excused")
+            or "") }
+    end
+    local ids = {}
+    for teamId in pairs(teams) do ids[#ids + 1] = teamId end
+    if #ids > 1 then
+        table.sort(ids, function(a, b) return L:State().teams[a].name < L:State().teams[b].name end)
+        for _, teamId in ipairs(ids) do
+            local a, n = L:Attendance(m.key, teamId)
+            rows[#rows + 1] = { L:State().teams[teamId].name, n > 0 and (math.floor(a / n * 100 + 0.5) .. "%, " ..
+                a .. " of " .. n) or DASH }
         end
     end
     return rows
 end
 
+local function raidRows(m)
+    local L = ns.Ledger
+    local rows = {}
+    for _, r in ipairs(pastRuns()) do
+        local mark = (L:Marks(r.id) or {})[m.key]
+        if mark then
+            local ev = nightOf(r.id)
+            local row = { dateText(r.at), nightTitle(ev, r.id), note = markText(mark) }
+            if ev and mayFix(r.id) and UI.MarkMenu then
+                row.tip = "Click to change the mark"
+                row.onClick = function(hit) UI.MarkMenu(hit, ev, m.key, mark.mark, mark.excused) end
+            elseif ev then
+                row.tip = "Click to open the night"
+                row.onClick = function() UI:OpenEvent(ev) end
+            end
+            rows[#rows + 1] = row
+        end
+    end
+    if #rows == 0 then rows[1] = dim("Not on any raid night yet") end
+    return rows
+end
+
+local HOW_TEXT = { de = "Disenchanted", bank = "Guild bank", lm = "Awarded by LM" }
+
+local function lootHow(item)
+    if item.how == "won" then
+        local spec = item.spec == "os" and ", OS" or (item.spec == "sr" and ", SR" or "")
+        return (item.roll and ("Won with " .. item.roll) or "Won") .. spec
+    end
+    return HOW_TEXT[item.how] or "Looted"
+end
+
 local function lootRows(m)
+    local st = ns.Ledger:State()
     local rows = {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.to == m.key then
             local name, link = GetItemInfo(item.item)
-            rows[#rows + 1] = { dateText(item.at), (link or name or ("Item " .. item.item)) ..
-                (item.how == "won" and item.roll and (", " .. item.roll) or ""), link = "item:" .. item.item }
-            if #rows >= 8 then break end
+            local ev = item.ev and st.events[item.ev]
+            local team = item.team and st.teams[item.team]
+            local where = item.boss or (ev and ev.name) or (team and team.name) or item.zone
+            rows[#rows + 1] = { dateText(item.at), (link or name or ("Item " .. item.item)) .. "|n" ..
+                UI.Hex("dim") .. lootHow(item) .. (where and (", " .. where) or "") .. "|r",
+                link = "item:" .. item.item, tip = "Click to open in loot history",
+                onClick = function() UI:OpenLoot(item.id) end }
         end
     end
     if #rows == 0 then rows[1] = dim("Nothing won yet") end
@@ -917,8 +1085,10 @@ fillDrawer = function(m)
     local S = drawer.sections
     S.general.data = generalRows(m)
     S.gear.data = gearRows(m)
+    S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
+    drawer.tabs:SetSelected(tab)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
@@ -1050,6 +1220,7 @@ local function memberMenu(row)
 end
 UI._memberMenu = memberMenu
 UI._officerControls = function() return drawer and drawer.sections.officer end
+UI._drawerSection = function(key) return drawer and drawer.sections[key] end
 function UI._rosterColumns()
     layoutColumns()
     local out = {}
@@ -1214,6 +1385,8 @@ local function updateHeaders()
 end
 
 local refresh
+local listView = "members"
+local pugView, rosterParts, viewTools
 
 local function headerTooltip(h)
     ns.TipOwner(h)
@@ -1303,6 +1476,10 @@ refresh = function()
         return
     end
     dirty = false
+    if listView == "pugs" then
+        if pugView then pugView:Refresh(query) end
+        return
+    end
     placeColumns()
 
     local roster = ns.Roster
@@ -1340,17 +1517,55 @@ local function closeDrawer()
     if drawer and drawer:IsOpen() then drawer:Close() end
 end
 
+local function showView(v)
+    listView = v
+    page.views:SetSelected(v)
+    local pugs = v == "pugs"
+    if pugs then
+        closeDrawer()
+        if not pugView then
+            pugView = UI.BuildPugs(page, UI.OfficerTable)
+            pugView:ClearAllPoints()
+            pugView:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+            pugView:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 0)
+        end
+        pugView:Refresh(query)
+    end
+    if pugView then pugView:SetShown(pugs) end
+    for _, f in ipairs(rosterParts) do f:SetShown(not pugs) end
+    if page.recs then page.recs:SetShown(not pugs) end
+    emptyText:SetShown(false)
+    viewTools()
+    if not pugs then refresh() end
+end
+UI._rosterView = function(v)
+    if v then showView(v) end
+    return listView, pugView
+end
+
 local function build(container, toolbar)
     page = container
 
     local search = UI:CreateSearchBox(page, "Search members", function(text)
         query = text
+        if listView == "pugs" and pugView then return pugView:Refresh(query) end
         refresh()
     end)
+    search:SetWidth(200)
+
+    page.views = UI:Segment(toolbar, 130, { { "members", "Members" }, { "pugs", "Pugs" } }, showView)
+    page.views:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    page.views:SetSelected(listView)
+    page.views.buttons[2]:HookScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Players from outside the guild who joined guild raids", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    page.views.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
 
     local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
     hide:SetSize(24, 24)
-    hide:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    hide:SetPoint("LEFT", page.views, "RIGHT", 10, 0)
     hide:SetChecked(ns.char and ns.char.hideOffline or false)
     local hideLabel = UI:Text(toolbar, "GameFontHighlight", "Online only")
     hideLabel:SetPoint("LEFT", hide, "RIGHT", 2, 0)
@@ -1396,8 +1611,13 @@ local function build(container, toolbar)
     page.online = UI:Text(toolbar, "GameFontDisable")
     local function officerTools()
         local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
-        inactive:SetShown(officer)
-        inactiveLabel:SetShown(officer)
+        local members = listView == "members"
+        hide:SetShown(members)
+        hideLabel:SetShown(members)
+        teams:SetShown(members)
+        page.online:SetShown(members)
+        inactive:SetShown(officer and members)
+        inactiveLabel:SetShown(officer and members)
         if not officer and inactiveOnly then
             inactiveOnly = false
             inactive:SetChecked(false)
@@ -1409,6 +1629,7 @@ local function build(container, toolbar)
         page.online:ClearAllPoints()
         page.online:SetPoint("RIGHT", officer and invite or recommend, "LEFT", -12, 0)
     end
+    viewTools = officerTools
     page:HookScript("OnShow", officerTools)
     officerTools()
 
@@ -1440,6 +1661,7 @@ local function build(container, toolbar)
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
     emptyText:Hide()
+    rosterParts = { header, scrollBox, bar }
 
     buildDrawer()
 
@@ -1462,8 +1684,10 @@ function UI:ShowMember(key, focus)
     UI:ShowPage("roster")
     local m = ns.Roster:Get(key)
     if not m or not drawer then return end
+    if listView ~= "members" then showView("members") end
     selected = key
     local bar = drawer.sections.officer.bar
+    if focus == "rank" then tab = "profile" end
     if focus == "rank" and bar:IsFolded() then bar:GetScript("OnClick")(bar) end
     fillDrawer(m)
     drawer:Open()
