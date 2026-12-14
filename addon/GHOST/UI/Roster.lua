@@ -7,7 +7,8 @@ local UI = ns.UI
 local ROW_HEIGHT = 22
 local HEADER_HEIGHT = 22
 local BAR_ROOM = 16
-local DRAWER_WIDTH = 300
+local DRAWER_WIDTH = 600
+local DRAWER_MIN, DRAWER_ONE_COLUMN = 300, 520
 local DASH = "–"
 
 local teamCache = setmetatable({}, { __mode = "k" })
@@ -281,20 +282,27 @@ local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
-local SECTIONS = { { "general" }, { "gear", "Gear" }, { "raids", "Raids" }, { "loot", "Loot won" },
-    { "officer", "Officer" } }
+local SECTIONS = { { "gear", "Gear", col = 1 }, { "general", view = "general" },
+    { "officer", "Officer", view = "general" }, { "attsum", view = "att" }, { "raids", "Raid nights", view = "att" },
+    { "loot", view = "loot" } }
+local VIEWS = { { "general", "General" }, { "att", "Attendance" }, { "loot", "Loot" } }
+local drawerView = "general"
+local PLAIN = { general = true, officer = true, attsum = true }
+local COLUMN_GAP = 4
+local drawerWidth = DRAWER_WIDTH
+local columns = 2
 local PICKS = 5
 
 function showCoveredHeaders(show)
     if page and page.recs then
-        page.recs:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", show and 0 or -DRAWER_WIDTH, 0)
+        page.recs:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", show and 0 or -drawerWidth, 0)
     end
     for _, h in ipairs(headers) do
         local col = h.col
         if col.hidden then
             h:Hide()
-        elseif col.width and col.right and col.right + col.width + 16 < DRAWER_WIDTH + 24 then
-            h:SetShown(show)
+        elseif col.width and col.right then
+            h:SetShown(show or col.right + col.width + 16 >= drawerWidth + 24)
         end
     end
 end
@@ -302,7 +310,7 @@ end
 local layoutDrawer, fillDrawer
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
-local BOX_WIDTH = DRAWER_WIDTH - 24
+local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
 local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
@@ -392,7 +400,22 @@ if ns.AddMessageEventFilter then
 end
 
 local function buildDrawer()
-    drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
+    drawerWidth = UI.Size("roster.drawer") or DRAWER_WIDTH
+    drawer = UI:CreateDrawer(page, drawerWidth)
+    drawer.grip = UI:Grip(drawer, "x", function() return -drawer:GetWidth() end, function(v)
+        UI._setDrawerWidth(-v, true)
+    end, function()
+        UI.ClearSize("roster.drawer")
+        UI._setDrawerWidth(DRAWER_WIDTH)
+    end)
+    drawer.grip:SetPoint("TOPLEFT", -2, 0)
+    drawer.grip:SetPoint("BOTTOMLEFT", -2, 0)
+    drawer.grip:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    drawer.grip:HookScript("OnLeave", GameTooltip_Hide)
     local c = drawer.content
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
@@ -422,27 +445,61 @@ local function buildDrawer()
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
 
-    drawer.scroll = UI:Scroll(c, BOX_WIDTH)
-    drawer.scroll:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
-    drawer.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
-    UI.UnderBar(drawer.scroll, BAR_GUTTER)
-    local body = drawer.scroll.content
-    body:HookScript("OnSizeChanged", function(self)
-        local w = math.floor((self:GetWidth() or 0) + 0.5)
-        if w > 0 and w ~= BOX_WIDTH and drawer:IsShown() then layoutDrawer() end
-    end)
+    drawer.left = UI:Scroll(c, BOX_WIDTH)
+    drawer.left:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", 0, -10)
+    drawer.left:SetPoint("BOTTOMLEFT", 0, 0)
+    drawer.left:SetWidth(BOX_WIDTH + BAR_GUTTER)
+    UI.UnderBar(drawer.left, BAR_GUTTER, true)
+    drawer.right = UI:Scroll(c, BOX_WIDTH)
+    drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
+    UI.UnderBar(drawer.right, BAR_GUTTER, true)
+    drawer.scroll = drawer.right
+    local body = drawer.right.content
     drawer.sections = {}
     for _, sec in ipairs(SECTIONS) do
         local bar
         if sec[2] then
-            bar = UI:SectionBar(body, sec[2], "roster.drawer." .. sec[1], function() layoutDrawer() end)
+            bar = UI:SectionBar(sec.col == 1 and drawer.left.content or body, sec[2], "roster.drawer." .. sec[1],
+                function() layoutDrawer() end)
             bar:SetWidth(BOX_WIDTH)
         end
-        local box = CreateFrame("Frame", nil, body)
+        local box = CreateFrame("Frame", nil, sec.col == 1 and drawer.left.content or body)
         box:SetWidth(BOX_WIDTH)
         UI.Card(box)
-        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = sec[1] ~= "general"
-            and sec[1] ~= "officer" }
+        drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
+            col = sec.col or 2, view = sec.view }
+    end
+    drawer.views = UI:Segment(c, BOX_WIDTH, VIEWS, function(v)
+        drawerView = v
+        drawer.views:SetSelected(v)
+        drawer.right:SetVerticalScroll(0)
+        layoutDrawer()
+    end)
+    drawer.views:SetSelected(drawerView)
+
+    local nights = drawer.sections.raids
+    nights.controls = CreateFrame("Frame", nil, nights.box)
+    nights.controls:SetWidth(BOX_WIDTH - 2 * INSET)
+    nights.add = UI:Button(nights.controls, "Add to a night", 130, function(self)
+        local m = drawer.member
+        if not m then return end
+        local items = { { "Add " .. (m.name or m.key) .. " to", nil, title = true } }
+        for _, n in ipairs(UI._missedNights(m.key)) do
+            items[#items + 1] = { n.label, function()
+                local err = UI.AddAttendees and UI.AddAttendees(n.ev, { m.key })
+                if err then ns:Print(err) end
+            end }
+        end
+        UI:Menu(self, items)
+    end)
+    nights.add:SetPoint("TOPLEFT", -INSET + 8, 0)
+    function nights:Place()
+        local m = drawer.member
+        local can = m ~= nil and #UI._missedNights(m.key) > 0
+        self.add:SetShown(can)
+        self.controls:SetShown(can)
+        self.controls:SetHeight(can and 24 or 1)
+        return can and 24 or 0
     end
 
     local off = drawer.sections.officer
@@ -694,10 +751,19 @@ local function buildDrawer()
 end
 
 local function rowTip(self)
-    if not self.link then return end
+    if not self.link and not self.tip then return end
     ns.TipOwner(self)
-    GameTooltip:SetHyperlink(self.link)
+    if self.link then
+        GameTooltip:SetHyperlink(self.link)
+        if self.tip then GameTooltip:AddLine(self.tip, 0.6, 0.6, 0.6, true) end
+    else
+        GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+    end
     GameTooltip:Show()
+end
+
+local function rowClick(self, button)
+    if self.onClick then self.onClick(self, button) end
 end
 
 local function placeRows(s)
@@ -716,6 +782,8 @@ local function placeRows(s)
             hover:SetAllPoints()
             hover:SetColorTexture(1, 1, 1, 0.06)
             r.hit:SetScript("OnEnter", rowTip)
+            r.hit:SetScript("OnClick", rowClick)
+            r.hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             r.hit:SetScript("OnLeave", GameTooltip_Hide)
             r.label:SetJustifyH("LEFT")
             r.label:SetJustifyV("TOP")
@@ -757,7 +825,9 @@ local function placeRows(s)
         r.hit:SetPoint("RIGHT", -2, 0)
         r.hit:SetHeight(h + 2 * pad)
         r.hit.link = row.link
-        r.hit:EnableMouse(row.link ~= nil)
+        r.hit.tip = row.tip
+        r.hit.onClick = row.onClick
+        r.hit:EnableMouse(row.link ~= nil or row.tip ~= nil or row.onClick ~= nil)
         r.stripe:SetShown(s.striped and i % 2 == 1 or false)
         r.hit:Show()
         y = y + h + (s.striped and 10 or 5)
@@ -772,23 +842,48 @@ local function placeRows(s)
 end
 
 local function fitWidth()
-    local w = math.floor((drawer.scroll.content:GetWidth() or 0) + 0.5)
-    if w <= 0 or w == BOX_WIDTH then return end
-    BOX_WIDTH = w
-    for _, s in pairs(drawer.sections) do
-        if s.bar then s.bar:SetWidth(w) end
-        s.box:SetWidth(w)
-        if s.controls then s.controls:SetWidth(w - 2 * INSET) end
+    local inner = drawerWidth - 24
+    columns = drawerWidth >= DRAWER_ONE_COLUMN and 2 or 1
+    local outer = columns == 2 and math.floor((inner - COLUMN_GAP) / 2) or inner
+    local gearHome = columns == 2 and drawer.left.content or drawer.right.content
+    local gear = drawer.sections.gear
+    if gear.box:GetParent() ~= gearHome then
+        gear.box:SetParent(gearHome)
+        gear.bar:SetParent(gearHome)
     end
-    drawer.sections.officer.noteFrame:SetWidth(w - 2 * INSET)
+    drawer.left:SetShown(columns == 2)
+    drawer.left:SetWidth(outer)
+    drawer.views:ClearAllPoints()
+    drawer.views:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", columns == 2 and (outer + COLUMN_GAP) or 0, -10)
+    drawer.right:ClearAllPoints()
+    drawer.right:SetPoint("TOPLEFT", drawer.views, "BOTTOMLEFT", 0, -8)
+    drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
+    local colW = outer - BAR_GUTTER
+    if colW == BOX_WIDTH and drawer.views.fitted then return end
+    drawer.views.fitted = true
+    BOX_WIDTH = colW
+    drawer.left.content:SetWidth(colW)
+    drawer.right.content:SetWidth(colW)
+    for _, sec in pairs(drawer.sections) do
+        if sec.bar then sec.bar:SetWidth(colW) end
+        sec.box:SetWidth(colW)
+        if sec.controls then sec.controls:SetWidth(colW - 2 * INSET) end
+    end
+    drawer.sections.officer.noteFrame:SetWidth(colW - 2 * INSET)
+    drawer.views:SetWidth(colW)
+    local each = (colW - 4 - (#drawer.views.buttons - 1) * 2) / #drawer.views.buttons
+    for _, b in ipairs(drawer.views.buttons) do b:SetWidth(each) end
+    drawer.views:Place()
 end
 
 layoutDrawer = function()
     fitWidth()
-    local y = 0
+    local ys = { 0, 0 }
     for _, sec in ipairs(SECTIONS) do
         local s = drawer.sections[sec[1]]
-        local shown = s.shown ~= false
+        local col = columns == 2 and s.col or 2
+        local y = ys[col]
+        local shown = s.shown ~= false and (not s.view or s.view == drawerView)
         if s.bar then s.bar:SetShown(shown) end
         local open = shown and not (s.bar and s.bar:IsFolded())
         s.box:SetShown(open)
@@ -812,9 +907,26 @@ layoutDrawer = function()
             end
             y = y + 8
         end
+        ys[col] = y
     end
-    drawer.scroll:Fit(y)
+    drawer.left:Fit(ys[1])
+    drawer.right:Fit(ys[2])
 end
+
+function UI._setDrawerWidth(w, save)
+    if not drawer then return end
+    local room = page:GetWidth() or 0
+    local most = room > 0 and math.max(DRAWER_MIN, math.floor(room - 200)) or 2000
+    w = math.max(DRAWER_MIN, math.min(most, math.floor(w)))
+    if save then UI.Size("roster.drawer", w) end
+    drawerWidth = w
+    drawer:SetWidth(w)
+    if drawer:IsOpen() then
+        showCoveredHeaders(false)
+        layoutDrawer()
+    end
+end
+UI._drawerLayout = function() return drawerWidth, columns, BOX_WIDTH end
 
 local function dateText(at)
     local L = ns.Ledger
@@ -829,7 +941,6 @@ local function generalRows(m)
     local rows = {}
     local teams = teamText(m.key)
     if teams ~= "" then rows[#rows + 1] = { "Teams", teams } end
-    if m.ilvl then rows[#rows + 1] = { "Item level", string.format("%.1f", m.ilvl) } end
     local main = L:MainOf(m.key)
     if main then
         rows[#rows + 1] = { "Alt of", UI.MemberName(main) }
@@ -849,6 +960,16 @@ local function generalRows(m)
     return rows
 end
 
+local function pieceLevel(link)
+    local getLevel = C_Item and C_Item.GetDetailedItemLevelInfo or GetDetailedItemLevelInfo
+    if getLevel then
+        local ok, level = pcall(getLevel, link)
+        if ok and type(level) == "number" and level > 0 then return level end
+    end
+    local level = select(4, GetItemInfo(link))
+    return type(level) == "number" and level > 0 and level or nil
+end
+
 local function gearRows(m)
     local gear = m.gear
     if not gear or not next(gear) then return { dim("No report yet, needs GHOST on that character") } end
@@ -859,7 +980,112 @@ local function gearRows(m)
             local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
             local mark = ENCHANTABLE[slot] and ("|T" .. (enchant > 0 and UI.ICON_YES or UI.ICON_NO) .. ":14:14|t")
                 or nil
-            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = mark, link = link }
+            local level = pieceLevel(link)
+            local note = (mark and level) and (mark .. " " .. UI.Hex("dim") .. level .. "|r")
+                or mark or (level and (UI.Hex("dim") .. level .. "|r"))
+            rows[#rows + 1] = { SLOT_NAMES[slot], link, note = note, link = link }
+        end
+    end
+    return rows
+end
+
+local MISSED = 12
+
+local function nightOf(evId)
+    local L = ns.Ledger
+    local st = L:State()
+    if st.events[evId] then return st.events[evId] end
+    local at = L:EventAt(evId)
+    if not at then return nil end
+    for _, ev in ipairs(L:Events(math.floor(at / L.DAY), 1)) do
+        if ev.id == evId then return ev end
+    end
+    return nil
+end
+
+local function nightTitle(ev, evId)
+    local teamId = ev and ev.team or evId:match("^(.-)@")
+    local team = teamId and ns.Ledger:State().teams[teamId]
+    local name = ev and (ev.night and (ev.raid or "Raid night") or ev.name) or "Raid night"
+    return name .. (team and (", " .. team.name) or "")
+end
+
+local function mayFix(evId)
+    local L = ns.Ledger
+    if L:MayRun(evId) then return true end
+    local ev = L:State().events[evId]
+    local teamId = ev and ev.team or evId:match("^(.-)@")
+    return L:Allowed("fixatt", nil, teamId)
+end
+
+local function pastRuns()
+    local L = ns.Ledger
+    local now = L:Now()
+    local runs = {}
+    for evId, run in pairs(L:State().runs) do
+        if run.start and run.start <= now then runs[#runs + 1] = { id = evId, at = run.start } end
+    end
+    table.sort(runs, function(a, b) return a.at > b.at end)
+    return runs
+end
+
+function UI._missedNights(key)
+    local L = ns.Ledger
+    local out = {}
+    for _, r in ipairs(pastRuns()) do
+        if not (L:Marks(r.id) or {})[key] and L:MayRun(r.id) then
+            local ev = nightOf(r.id)
+            if ev then
+                out[#out + 1] = { ev = ev, at = r.at, label = dateText(r.at) .. ", " .. nightTitle(ev, r.id) }
+                if #out >= MISSED then break end
+            end
+        end
+    end
+    return out
+end
+
+local MARK_LABEL = { present = "Present", late = "|cffffd100Late|r", bench = "Bench" }
+
+local function markText(mark)
+    if mark.mark == "absent" then return mark.excused and "Excused" or (UI.Bad() .. "Absent|r") end
+    return MARK_LABEL[mark.mark] or mark.mark
+end
+
+local function attSummaryRows(m)
+    local L = ns.Ledger
+    local got, counted = L:Attendance(m.key)
+    if counted == 0 and #pastRuns() == 0 then return { dim("No raid nights yet") } end
+    local rows = { { "Attendance", counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of "
+        .. counted) or DASH } }
+    local tally = { late = 0, bench = 0, absent = 0, excused = 0 }
+    local teams = {}
+    for _, r in ipairs(pastRuns()) do
+        local mark = (L:Marks(r.id) or {})[m.key]
+        if mark then
+            if mark.mark == "absent" and mark.excused then
+                tally.excused = tally.excused + 1
+            elseif tally[mark.mark] then
+                tally[mark.mark] = tally[mark.mark] + 1
+            end
+            local ev = L:State().events[r.id]
+            local teamId = ev and ev.team or r.id:match("^(.-)@")
+            if teamId and L:State().teams[teamId] then teams[teamId] = true end
+        end
+    end
+    if tally.late > 0 then rows[#rows + 1] = { "Late", tostring(tally.late) } end
+    if tally.bench > 0 then rows[#rows + 1] = { "Bench", tostring(tally.bench) } end
+    if tally.absent + tally.excused > 0 then
+        rows[#rows + 1] = { "Absent", tally.absent .. (tally.excused > 0 and (", " .. tally.excused .. " excused")
+            or "") }
+    end
+    local ids = {}
+    for teamId in pairs(teams) do ids[#ids + 1] = teamId end
+    if #ids > 1 then
+        table.sort(ids, function(a, b) return L:State().teams[a].name < L:State().teams[b].name end)
+        for _, teamId in ipairs(ids) do
+            local a, n = L:Attendance(m.key, teamId)
+            rows[#rows + 1] = { L:State().teams[teamId].name, n > 0 and (math.floor(a / n * 100 + 0.5) .. "%, " ..
+                a .. " of " .. n) or DASH }
         end
     end
     return rows
@@ -867,34 +1093,49 @@ end
 
 local function raidRows(m)
     local L = ns.Ledger
-    local got, counted = L:Attendance(m.key)
-    if counted == 0 then return { dim("No raid nights yet") } end
-    local rows = { { "Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted } }
-    local runs = {}
-    for evId, run in pairs(L:State().runs) do runs[#runs + 1] = { id = evId, at = run.start } end
-    table.sort(runs, function(a, b) return a.at > b.at end)
-    local shown = 0
-    for _, r in ipairs(runs) do
+    local rows = {}
+    for _, r in ipairs(pastRuns()) do
         local mark = (L:Marks(r.id) or {})[m.key]
         if mark then
-            shown = shown + 1
-            local text = mark.mark == "absent" and (mark.excused and "Excused" or UI.Bad() .. "Absent|r")
-                or (mark.mark == "late" and "|cffffd100Late|r" or (mark.mark == "bench" and "Bench" or "Present"))
-            rows[#rows + 1] = { dateText(r.at), text }
-            if shown >= 6 then break end
+            local ev = nightOf(r.id)
+            local row = { dateText(r.at), nightTitle(ev, r.id), note = markText(mark) }
+            if ev and mayFix(r.id) and UI.MarkMenu then
+                row.tip = "Click to change the mark"
+                row.onClick = function(hit) UI.MarkMenu(hit, ev, m.key, mark.mark, mark.excused) end
+            elseif ev then
+                row.tip = "Click to open the night"
+                row.onClick = function() UI:OpenEvent(ev) end
+            end
+            rows[#rows + 1] = row
         end
     end
+    if #rows == 0 then rows[1] = dim("Not on any raid night yet") end
     return rows
 end
 
+local HOW_TEXT = { de = "Disenchanted", bank = "Guild bank", lm = "Awarded by LM" }
+
+local function lootHow(item)
+    if item.how == "won" then
+        local spec = item.spec == "os" and ", OS" or (item.spec == "sr" and ", SR" or "")
+        return (item.roll and ("Won with " .. item.roll) or "Won") .. spec
+    end
+    return HOW_TEXT[item.how] or "Looted"
+end
+
 local function lootRows(m)
+    local st = ns.Ledger:State()
     local rows = {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.to == m.key then
             local name, link = GetItemInfo(item.item)
-            rows[#rows + 1] = { dateText(item.at), (link or name or ("Item " .. item.item)) ..
-                (item.how == "won" and item.roll and (", " .. item.roll) or ""), link = "item:" .. item.item }
-            if #rows >= 8 then break end
+            local ev = item.ev and st.events[item.ev]
+            local team = item.team and st.teams[item.team]
+            local where = item.boss or (ev and ev.name) or (team and team.name) or item.zone
+            rows[#rows + 1] = { dateText(item.at), (link or name or ("Item " .. item.item)) .. "|n" ..
+                UI.Hex("dim") .. lootHow(item) .. (where and (", " .. where) or "") .. "|r",
+                link = "item:" .. item.item, tip = "Click to open in loot history",
+                onClick = function() UI:OpenLoot(item.id) end }
         end
     end
     if #rows == 0 then rows[1] = dim("Nothing won yet") end
@@ -917,6 +1158,8 @@ fillDrawer = function(m)
     local S = drawer.sections
     S.general.data = generalRows(m)
     S.gear.data = gearRows(m)
+    S.gear.bar.right:SetText(m.ilvl and ("Item level " .. string.format("%.1f", m.ilvl)) or "")
+    S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
@@ -1050,6 +1293,7 @@ local function memberMenu(row)
 end
 UI._memberMenu = memberMenu
 UI._officerControls = function() return drawer and drawer.sections.officer end
+UI._drawerSection = function(key) return drawer and drawer.sections[key] end
 function UI._rosterColumns()
     layoutColumns()
     local out = {}
@@ -1214,6 +1458,8 @@ local function updateHeaders()
 end
 
 local refresh
+local listView = "members"
+local pugView, rosterParts, viewTools
 
 local function headerTooltip(h)
     ns.TipOwner(h)
@@ -1303,6 +1549,10 @@ refresh = function()
         return
     end
     dirty = false
+    if listView == "pugs" then
+        if pugView then pugView:Refresh(query) end
+        return
+    end
     placeColumns()
 
     local roster = ns.Roster
@@ -1340,17 +1590,55 @@ local function closeDrawer()
     if drawer and drawer:IsOpen() then drawer:Close() end
 end
 
+local function showView(v)
+    listView = v
+    page.views:SetSelected(v)
+    local pugs = v == "pugs"
+    if pugs then
+        closeDrawer()
+        if not pugView then
+            pugView = UI.BuildPugs(page, UI.OfficerTable)
+            pugView:ClearAllPoints()
+            pugView:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+            pugView:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 0)
+        end
+        pugView:Refresh(query)
+    end
+    if pugView then pugView:SetShown(pugs) end
+    for _, f in ipairs(rosterParts) do f:SetShown(not pugs) end
+    if page.recs then page.recs:SetShown(not pugs) end
+    emptyText:SetShown(false)
+    viewTools()
+    if not pugs then refresh() end
+end
+UI._rosterView = function(v)
+    if v then showView(v) end
+    return listView, pugView
+end
+
 local function build(container, toolbar)
     page = container
 
     local search = UI:CreateSearchBox(page, "Search members", function(text)
         query = text
+        if listView == "pugs" and pugView then return pugView:Refresh(query) end
         refresh()
     end)
+    search:SetWidth(200)
+
+    page.views = UI:Segment(toolbar, 130, { { "members", "Members" }, { "pugs", "Pugs" } }, showView)
+    page.views:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    page.views:SetSelected(listView)
+    page.views.buttons[2]:HookScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Players from outside the guild who joined guild raids", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    page.views.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
 
     local hide = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
     hide:SetSize(24, 24)
-    hide:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    hide:SetPoint("LEFT", page.views, "RIGHT", 10, 0)
     hide:SetChecked(ns.char and ns.char.hideOffline or false)
     local hideLabel = UI:Text(toolbar, "GameFontHighlight", "Online only")
     hideLabel:SetPoint("LEFT", hide, "RIGHT", 2, 0)
@@ -1396,8 +1684,13 @@ local function build(container, toolbar)
     page.online = UI:Text(toolbar, "GameFontDisable")
     local function officerTools()
         local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
-        inactive:SetShown(officer)
-        inactiveLabel:SetShown(officer)
+        local members = listView == "members"
+        hide:SetShown(members)
+        hideLabel:SetShown(members)
+        teams:SetShown(members)
+        page.online:SetShown(members)
+        inactive:SetShown(officer and members)
+        inactiveLabel:SetShown(officer and members)
         if not officer and inactiveOnly then
             inactiveOnly = false
             inactive:SetChecked(false)
@@ -1409,6 +1702,7 @@ local function build(container, toolbar)
         page.online:ClearAllPoints()
         page.online:SetPoint("RIGHT", officer and invite or recommend, "LEFT", -12, 0)
     end
+    viewTools = officerTools
     page:HookScript("OnShow", officerTools)
     officerTools()
 
@@ -1440,6 +1734,7 @@ local function build(container, toolbar)
     emptyText = page:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
     emptyText:SetPoint("CENTER")
     emptyText:Hide()
+    rosterParts = { header, scrollBox, bar }
 
     buildDrawer()
 
@@ -1462,8 +1757,13 @@ function UI:ShowMember(key, focus)
     UI:ShowPage("roster")
     local m = ns.Roster:Get(key)
     if not m or not drawer then return end
+    if listView ~= "members" then showView("members") end
     selected = key
     local bar = drawer.sections.officer.bar
+    if focus == "rank" then
+        drawerView = "general"
+        drawer.views:SetSelected(drawerView)
+    end
     if focus == "rank" and bar:IsFolded() then bar:GetScript("OnClick")(bar) end
     fillDrawer(m)
     drawer:Open()

@@ -36,7 +36,7 @@ function Ledger._role(role, class)
     if role == "damage" then return DPS_KIND[class or ""] or "damage" end
     return role
 end
-local MARKS = { present = true, late = true, absent = true, bench = true }
+local MARKS = { present = true, late = true, absent = true, bench = true, out = true }
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -277,6 +277,7 @@ local FIELDS = {
         spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 }, cost = { int, 0, 100000 } },
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true },
         how = { str, 8 } },
+    ["loot.team"] = { id = { str, 24, req = true }, team = { str, 24 } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
         name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 }, to = { "key" } },
@@ -949,7 +950,8 @@ APPLY["run.mark"] = function(state, e, isOfficer)
     end
     state.marks[d.ev] = state.marks[d.ev] or {}
     state.marks[d.ev][d.m] = d.mark
-    logLine(state, e, (eventInfo(state, d.ev)), "marked {m} " .. d.mark)
+    logLine(state, e, (eventInfo(state, d.ev)),
+        d.mark == "out" and "removed {m} from the attendance" or ("marked {m} " .. d.mark))
     return true
 end
 
@@ -1047,6 +1049,20 @@ APPLY["loot.edit"] = function(state, e, isOfficer)
     item.to = e.d.to
     if how then item.how = how end
     logLine(state, e, item.team, moved and "moved an award to {to}" or "changed what became of an award")
+    return true
+end
+
+APPLY["loot.team"] = function(state, e, isOfficer)
+    local item = state.loot[e.d.id]
+    local to = e.d.team
+    if not item or item.team == to or (to and not state.teams[to]) then return false end
+    if not isOfficer(e.a) then
+        if to and not runsTeam(state, to, e.a) then return false end
+        if item.team and not runsTeam(state, item.team, e.a) then return false end
+    end
+    local was = item.team
+    item.team = to
+    logLine(state, e, to or was, to and "moved an award to {team}" or "took an award off its team")
     return true
 end
 
@@ -1549,10 +1565,11 @@ function Ledger._marks(state, evId)
     for key, f in pairs(state.fills[evId] or {}) do
         if f.st == "given" then keys[key] = true end
     end
+    for key in pairs(state.marks[evId] or {}) do keys[key] = true end
     local out = {}
     for key in pairs(keys) do
         local seen = run.seen[key]
-        local mark, excused
+        local mark
         if seen then
             mark = seen <= Ledger.LATE_GRACE and "present" or "late"
         elseif (team and team.members[key] == "bench") or (night and night.bench[key]) then
@@ -1561,16 +1578,16 @@ function Ledger._marks(state, evId)
             mark = nil
         else
             mark = "absent"
-            local ans, _, src = Ledger._answerFor(state, evObj, key)
-            local review = Ledger._reviewFor(state, evId, key, src)
-            excused = (ans == "absent" or ans == "late") and review and review.ok or false
         end
         local fixed = state.marks[evId] and state.marks[evId][key]
-        if fixed then
-            mark = fixed
-            if fixed ~= "absent" then excused = nil end
+        if fixed then mark = fixed ~= "out" and fixed or nil end
+        local excused
+        if mark == "absent" then
+            local ans, _, src = Ledger._answerFor(state, evObj, key)
+            local review = Ledger._reviewFor(state, evId, key, src)
+            excused = (ans == "absent" or ans == "late") and review and review.ok or nil
         end
-        if mark then out[key] = { mark = mark, excused = excused or nil } end
+        if mark then out[key] = { mark = mark, excused = excused } end
     end
     return out
 end

@@ -1186,6 +1186,85 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("adds guild members and pugs to a past night's attendance and marks them", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 600, len = 60,
+            team = "t1" }))
+        world:Advance(5400)
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY) - 1, 2)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function button(label)
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then return f end
+            end
+        end
+        local record = button("Record attendance")
+        record.scripts.OnClick(record, "LeftButton")
+        local function line(label)
+            for _, f in ipairs(c.frames) do
+                local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                if type(text) == "string" and (text == label or text:sub(-#label - 1) == " " .. label) and f:IsShown()
+                    and f.scripts.OnClick then
+                    return f
+                end
+            end
+        end
+        local function choose(label)
+            for _, item in ipairs(c.lastMenu) do
+                if item.text == label then return item.args[#item.args]() end
+            end
+            error("no menu item " .. label)
+        end
+        local picked
+        c.ns.UI.PickMembers = function(_, o) picked = o end
+        local add = line("Add attendees")
+        add.scripts.OnClick(add, "LeftButton")
+        choose("Guild members")
+        assert.is_true(picked.exclude({ key = "Ann-Realm" }))
+        assert.is_false(picked.exclude({ key = "Cid-Realm" }))
+        assert.is_nil(picked.onPick({ "Cid-Realm" }))
+        assert.are.equal("present", L:Marks("e1")["Cid-Realm"].mark)
+        add = line("Add attendees")
+        add.scripts.OnClick(add, "LeftButton")
+        choose("Pug by name")
+        local box
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.frameType == "EditBox" and f.scripts.OnEnterPressed and f:IsShown() then
+                box = f
+                break
+            end
+        end
+        box:SetText("Wanderer-Other")
+        box.scripts.OnEnterPressed(box)
+        assert.are.equal("present", L:Marks("e1")["Wanderer-Other"].mark)
+        assert.is_not_nil(L:State().pugs["Wanderer-Other"].runs.e1)
+        c.ns.UI:OpenEvent(ev)
+        local cid = line(c.ns.UI.MemberName("Cid-Realm"))
+        cid.scripts.OnClick(cid, "LeftButton")
+        choose("Absent, excused")
+        assert.are.same({ mark = "absent", excused = true }, L:Marks("e1")["Cid-Realm"])
+        c.ns.UI:OpenEvent(ev)
+        cid = line(c.ns.UI.MemberName("Cid-Realm"))
+        cid.scripts.OnClick(cid, "LeftButton")
+        choose("Absent, not excused")
+        assert.are.same({ mark = "absent" }, L:Marks("e1")["Cid-Realm"])
+        choose("Remove from this night")
+        assert.is_nil(L:Marks("e1")["Cid-Realm"])
+        assert.is_nil(picked.onPick({ "Cid-Realm" }))
+        assert.are.equal("present", L:Marks("e1")["Cid-Realm"].mark)
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
