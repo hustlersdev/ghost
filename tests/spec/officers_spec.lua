@@ -97,7 +97,7 @@ describe("Officers page", function()
         assert.is_true(L:Add("pug", { op = "role", ev = "e1", m = "Zed-Other", role = "healer" }))
         UI:ShowOfficersTab("pugs")
         world:Advance(1)
-        assert.is_truthy(shown(c, "^Healer 1$"))
+        assert.is_truthy(shown(c, "^Healer$"))
         assert.is_truthy(shown(c, "^Hyjal, "))
         local note
         for _, f in ipairs(c.frames) do
@@ -118,5 +118,12 @@ describe("Officers page", function()
         assert.are.equal("Solid healer", L:State().pugs["Zed-Other"].note)
         assert.is_truthy(shown(c, "^Solid healer$"))
         assert.are.same({}, c.errors)
+    end)
+
+    it("counts a pug's roles only when a role repeats", function()
+        local UI = gm().ns.UI
+        local runs = { { role = "tank" }, { role = "tank" }, { role = "healer" }, {} }
+        assert.are.equal(UI.ROLE_TEXT.tank .. " (2), " .. UI.ROLE_TEXT.healer, UI.PugRolesText({ runs = runs }))
+        assert.is_truthy(UI.PugRolesText({ runs = { {} } }):find("Not set|r", 1, true))
     end)
 end)

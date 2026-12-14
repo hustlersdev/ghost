@@ -946,7 +946,8 @@ APPLY["run.seen"] = function(state, e, isOfficer)
     local d = e.d
     local run = state.runs[d.ev]
     if not run or not mayRun(state, d.ev, e.a, isOfficer) then return false end
-    for key, minute in pairs(d.seen) do
+    for raw, minute in pairs(d.seen) do
+        local key = ns:SameKey(raw)
         if not run.seen[key] or minute < run.seen[key] then run.seen[key] = minute end
     end
     return true
@@ -968,12 +969,13 @@ end
 local PUG_ROLES = { tank = true, healer = true, melee = true, ranged = true }
 APPLY["pug"] = function(state, e, isOfficer)
     local d = e.d
-    local p = state.pugs[d.m]
+    local m = ns:SameKey(d.m)
+    local p = state.pugs[m]
     if d.op == "seen" then
         if not d.ev or not state.runs[d.ev] or not mayRun(state, d.ev, e.a, isOfficer) then return false end
         if p and p.runs[d.ev] then return false end
         p = p or { runs = {} }
-        state.pugs[d.m] = p
+        state.pugs[m] = p
         p.class = d.class or p.class
         p.runs[d.ev] = { role = PUG_ROLES[d.role or ""] and d.role or nil, by = e.a }
         return true
@@ -2371,26 +2373,39 @@ function Ledger:FillTeams(key, since)
     return out
 end
 
+function Ledger.InGuild(key)
+    local Roster = ns.Roster
+    if not Roster or type(key) ~= "string" then return false end
+    local m = Roster:Get(ns:SameKey(key))
+    return m ~= nil and not m.left
+end
+
+local function shownPug(key)
+    return key ~= UNKNOWNOBJECT and key ~= "Unknown" and not Ledger.InGuild(key)
+end
+
 function Ledger:Pugs()
     local st = self:State()
     local out = {}
     for key, p in pairs(st.pugs) do
-        local runs = {}
-        for evId, r in pairs(p.runs) do
-            local teamId, at, ev = eventInfo(st, evId)
-            local team = teamId and st.teams[teamId]
-            local raid
-            if not ev and teamId and at then
-                for _, night in ipairs(Ledger._nights(st, teamId, math.floor(at / Ledger.DAY), 1)) do
-                    if night.id == evId then raid = night.raid end
+        if shownPug(key) then
+            local runs = {}
+            for evId, r in pairs(p.runs) do
+                local teamId, at, ev = eventInfo(st, evId)
+                local team = teamId and st.teams[teamId]
+                local raid
+                if not ev and teamId and at then
+                    for _, night in ipairs(Ledger._nights(st, teamId, math.floor(at / Ledger.DAY), 1)) do
+                        if night.id == evId then raid = night.raid end
+                    end
                 end
+                runs[#runs + 1] = { ev = evId, at = at or 0, role = r.role, team = teamId,
+                    name = (ev and ev.name) or raid or (team and team.name) or nil }
             end
-            runs[#runs + 1] = { ev = evId, at = at or 0, role = r.role, team = teamId,
-                name = (ev and ev.name) or raid or (team and team.name) or nil }
+            table.sort(runs, function(x, y) return x.at > y.at end)
+            out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
+                runs = runs, last = runs[1] and runs[1].at or 0 }
         end
-        table.sort(runs, function(x, y) return x.at > y.at end)
-        out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
-            runs = runs, last = runs[1] and runs[1].at or 0 }
     end
     table.sort(out, function(x, y)
         if x.last ~= y.last then return x.last > y.last end
@@ -2400,7 +2415,8 @@ function Ledger:Pugs()
 end
 
 function Ledger:IsPug(key)
-    return self:State().pugs[key] ~= nil
+    key = ns:SameKey(key)
+    return self:State().pugs[key] ~= nil and shownPug(key)
 end
 
 function Ledger:EventAt(evId)

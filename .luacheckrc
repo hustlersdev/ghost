@@ -27,7 +27,7 @@ local wow_read_globals = {
     "PanelTemplates_TabResize", "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab",
     "SetPortraitToTexture", "GetCursorPosition", "PlaySound", "SOUNDKIT",
     "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView", "CreateDataProvider",
-    "C_XMLUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "CLOSE",
+    "C_XMLUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "UNKNOWNOBJECT", "CLOSE",
 
     "C_EventUtils", "C_AddOns", "GetAddOnMetadata",
 
