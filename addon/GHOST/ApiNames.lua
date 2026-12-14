@@ -48,4 +48,5 @@ ns.API_NAMES = {
     "GetTalentTabInfo", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "CheckInteractDistance",
     "UnitIsConnected", "UnitIsPlayer", "UnitExists", "InspectFrame",
     "UiMapPoint", "C_SuperTrack", "TomTom",
+    "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
 }

@@ -665,6 +665,46 @@ function Roster:Scan()
     end
 end
 
+Roster.NOTE_MAX = 31
+
+local function canCall(fn)
+    if not fn then return false end
+    local ok, can = pcall(fn)
+    return ok and not isSecret(can) and can and true or false
+end
+
+function Roster:CanEditNote(key, officer)
+    if officer then
+        if not GuildRosterSetOfficerNote then return false end
+        return canCall((C_GuildInfo and C_GuildInfo.CanEditOfficerNote) or CanEditOfficerNote)
+    end
+    if not GuildRosterSetPublicNote then return false end
+    return key == ns:PlayerKey() or canCall((C_GuildInfo and C_GuildInfo.CanEditPublicNote) or CanEditPublicNote)
+end
+
+function Roster:SetNote(key, officer, text)
+    if not self:CanEditNote(key, officer) then return false end
+    text = tostring(text or ""):gsub("[\r\n]", " ")
+    text = text:sub(1, Roster.NOTE_MAX)
+    local total = GetNumGuildMembers()
+    if type(total) ~= "number" then return false end
+    local realm = ns:Realm()
+    for i = 1, total do
+        local row = Roster._rowFromRoster(realm, GetGuildRosterInfo(i))
+        if row and row.key == key then
+            local ok = pcall(officer and GuildRosterSetOfficerNote or GuildRosterSetPublicNote, i, text)
+            if not ok then return false end
+            local guild = store()
+            if guild and guild.members[key] and not officer then guild.members[key].note = text end
+            if live[key] and officer then live[key].officerNote = text end
+            self:Changed()
+            self:RequestRoster()
+            return true
+        end
+    end
+    return false
+end
+
 function Roster:RequestEventLog()
     if IsInGuild() and QueryGuildEventLog then QueryGuildEventLog() end
 end

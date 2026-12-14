@@ -48,6 +48,7 @@ local wow_read_globals = {
     "GetTalentTabInfo", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "CheckInteractDistance",
     "UnitIsConnected", "UnitIsPlayer", "UnitExists", "InspectFrame",
     "UiMapPoint", "C_SuperTrack", "TomTom",
+    "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
 }
 
 files["addon/GHOST/"] = {

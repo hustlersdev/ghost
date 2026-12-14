@@ -326,7 +326,7 @@ function showCoveredHeaders(show)
     end
 end
 
-local layoutDrawer, fillDrawer
+local layoutDrawer, fillDrawer, editableNote
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
 local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
@@ -1169,6 +1169,39 @@ local function lootRows(m)
     return rows
 end
 
+local function noteDialog(m, officer)
+    local title = (officer and "Officer note, " or "Public note, ") .. UI.MemberName(m.key)
+    local dlg = UI:Dialog(title, 360, 136)
+    local box = UI:EditBox(dlg.body, nil, 320)
+    box:SetMaxLetters(ns.Roster.NOTE_MAX)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText((officer and m.officerNote or m.note) or "")
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Saved to the game's guild roster, "
+        .. ns.Roster.NOTE_MAX .. " letters at most")
+    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    local function save()
+        if ns.Roster:SetNote(m.key, officer, strtrim(box:GetText() or "")) then
+            UI:CloseDialog()
+        else
+            UI:DialogError(dlg, "The game did not allow this note change")
+        end
+    end
+    box:SetScript("OnEnterPressed", save)
+    UI:DialogButton(dlg, "Save", save)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    box:SetFocus()
+    box:HighlightText()
+end
+UI._noteDialog = noteDialog
+
+editableNote = function(m, officer, row)
+    if not ns.Roster:CanEditNote(m.key, officer) then return row end
+    row.tip = "Click to edit the note"
+    row.onClick = function() noteDialog(m, officer) end
+    return row
+end
+
 fillDrawer = function(m)
     local changed = drawer.member == nil or drawer.member.key ~= m.key
     drawer.member = m
@@ -1189,14 +1222,14 @@ fillDrawer = function(m)
     S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
     S.loot.data = lootRows(m)
-    S.notes.data = { (m.note and m.note ~= "") and { nil, m.note } or dim("No public note") }
+    S.notes.data = { editableNote(m, false, (m.note and m.note ~= "") and { nil, m.note } or dim("No public note")) }
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
     off.shown = officer
     off.data = {}
     if officer and ns.Ledger:Allowed("readnotes") then
         local text = m.officerNote ~= "" and m.officerNote or nil
-        off.data[1] = { "Officer note", text or (UI.Hex("dim") .. "None|r") }
+        off.data[1] = editableNote(m, true, { "Officer note", text or (UI.Hex("dim") .. "None|r") })
     end
     if officer then
         local main = ns.Ledger:MainOf(m.key)
