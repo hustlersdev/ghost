@@ -366,8 +366,7 @@ function Crafting:CanCraft(key, id)
     return false
 end
 
-Crafting.WHISPER_MAX = 8
-Crafting.WHISPER_MATS = { req = "mats from requester", crafter = "crafter's mats", talk = "mats to discuss" }
+Crafting.MATS_TEXT = { req = "mats from requester", crafter = "crafter's mats", talk = "mats to discuss" }
 
 function Crafting._requestLink(id, name)
     local link
@@ -378,40 +377,6 @@ function Crafting._requestLink(id, name)
     end
     if type(link) == "string" and link ~= "" and not isSecret(link) then return link end
     return "[" .. (name or (id > 0 and ("Item " .. id) or ("Spell " .. -id))) .. "]"
-end
-
-function Crafting._requestText(link, mats, note)
-    local text = "[GHOST] Craft request: " .. link .. ", " .. (Crafting.WHISPER_MATS[mats] or "mats to discuss")
-    if note and note ~= "" then text = text .. ". Note: " .. note end
-    return text
-end
-
-function Crafting:WhisperRequest(id, name, mats, note, crafter)
-    local me = ns:PlayerKey()
-    local _, byId = self:Index()
-    local entry = byId[id]
-    local targets = {}
-    local function add(key)
-        local m = ns.Roster and ns.Roster:Get(key)
-        if key ~= me and m and m.online and not m.left and #targets < Crafting.WHISPER_MAX then
-            targets[#targets + 1] = key
-        end
-    end
-    if crafter then
-        if self:CanCraft(crafter, id) then add(crafter) end
-    elseif entry then
-        local keys = {}
-        for _, k in ipairs(entry.crafters) do keys[#keys + 1] = k end
-        table.sort(keys)
-        for _, k in ipairs(keys) do add(k) end
-    end
-    if #targets == 0 then return targets end
-    local text = Crafting._requestText(Crafting._requestLink(id, name), mats, note)
-    for _, key in ipairs(targets) do
-        local m = ns.Roster:Get(key)
-        ns.Comm:Say(text, "WHISPER", (m and m.name) or (key:gsub("%-.*$", "")))
-    end
-    return targets
 end
 
 Crafting.TOLD_DAYS = 14
@@ -427,20 +392,36 @@ local function knowsOwn(id)
 end
 
 function Crafting:Waiting(crafts, me, told, sessionStart, nowTime)
-    local out, open = {}, {}
+    local missed, live, open = {}, {}, {}
     for _, c in ipairs(crafts) do
         if c.status == "open" or c.status == "claimed" then open[c.id] = true end
         local mine = c.to == me or (not c.to and knowsOwn(c.item))
         if c.status == "open" and c.by ~= me and not told[c.id] and mine then
             told[c.id] = true
-            if c.at < sessionStart and c.at >= nowTime - Crafting.TOLD_DAYS * 86400 then out[#out + 1] = c end
+            if c.at >= nowTime - Crafting.TOLD_DAYS * 86400 then
+                local list = c.at < sessionStart and missed or live
+                list[#list + 1] = c
+            end
         end
     end
     for id in pairs(told) do
         if not open[id] then told[id] = nil end
     end
-    table.sort(out, function(x, y) return x.at < y.at end)
-    return out
+    table.sort(missed, function(x, y) return x.at < y.at end)
+    table.sort(live, function(x, y) return x.at < y.at end)
+    return missed, live
+end
+
+local function requesterName(c)
+    local who = ns.Roster and ns.Roster:Get(c.by)
+    return (who and who.name) or c.by
+end
+
+function Crafting._detail(c, me)
+    local text = "Craft request from " .. requesterName(c) .. ": " .. Crafting._requestLink(c.item, c.name) .. ", "
+        .. (Crafting.MATS_TEXT[c.mats] or Crafting.MATS_TEXT.talk)
+    if c.note and c.note ~= "" then text = text .. ". Note: " .. c.note end
+    return text .. (c.to == me and ". Asked by name." or ". Open to the guild.")
 end
 
 function Crafting:TellWaiting(sessionStart)
@@ -449,20 +430,26 @@ function Crafting:TellWaiting(sessionStart)
     if not (L and L.Crafts and ns.char and me) then return end
     ns.char.craftTold = type(ns.char.craftTold) == "table" and ns.char.craftTold or {}
     local nowTime = GetServerTime and GetServerTime() or time()
-    local list = self:Waiting(L:Crafts(), me, ns.char.craftTold, sessionStart, nowTime)
-    if #list == 0 or ns.char.craftNotice == false then return end
+    local missed, live = self:Waiting(L:Crafts(), me, ns.char.craftTold, sessionStart, nowTime)
+    if ns.char.craftNotice == false then return end
+    for i = 1, math.min(#live, Crafting.TOLD_MAX) do ns:Print(Crafting._detail(live[i], me)) end
+    if #live > Crafting.TOLD_MAX then
+        ns:Print((#live - Crafting.TOLD_MAX) .. " more craft requests on the Crafting page.")
+    end
+    if #missed == 0 then return end
     local parts = {}
-    for i = 1, math.min(#list, Crafting.TOLD_MAX) do
-        local c = list[i]
-        local who = ns.Roster and ns.Roster:Get(c.by)
-        local text = Crafting._requestLink(c.item, c.name) .. " for " .. ((who and who.name) or c.by)
+    for i = 1, math.min(#missed, Crafting.TOLD_MAX) do
+        local c = missed[i]
+        local text = Crafting._requestLink(c.item, c.name) .. " for " .. requesterName(c) .. ", "
+            .. (Crafting.MATS_TEXT[c.mats] or Crafting.MATS_TEXT.talk)
+        if c.note and c.note ~= "" then text = text .. " (" .. c.note .. ")" end
         if c.to == me then text = text .. " (asked by name)" end
         parts[#parts + 1] = text
     end
-    if #list > Crafting.TOLD_MAX then parts[#parts + 1] = (#list - Crafting.TOLD_MAX) .. " more" end
-    local head = #list == 1 and "A craft request came in while offline: "
-        or (#list .. " craft requests came in while offline: ")
-    ns:Print(head .. table.concat(parts, ", ") .. ". The Crafting page has them.")
+    if #missed > Crafting.TOLD_MAX then parts[#parts + 1] = (#missed - Crafting.TOLD_MAX) .. " more" end
+    local head = #missed == 1 and "A craft request came in while offline: "
+        or (#missed .. " craft requests came in while offline: ")
+    ns:Print(head .. table.concat(parts, "; ") .. ". The Crafting page has them.")
 end
 
 Crafting.SCAN_DELAY = 1
@@ -478,7 +465,10 @@ local function readTradeSkill()
 end
 
 function Crafting:OnInit()
-    ns.RegisterCallback(Crafting, "RECIPES_CHANGED", function() Crafting.indexed = nil end)
+    ns.RegisterCallback(Crafting, "RECIPES_CHANGED", function()
+        Crafting.indexed = nil
+        if Crafting.onRecipes then Crafting.onRecipes() end
+    end)
     ns.Comm:Register("MATS", onMats)
     ns.Comm:Register("MATS_REQ", onAsk)
     local pending, scanned = {}, {}
@@ -527,19 +517,22 @@ function Crafting:HintUnshared()
 end
 
 Crafting.TELL_DELAY = 20
+Crafting.TELL_SOON = 2
 
 function Crafting:OnLogin()
     local sessionStart = GetServerTime and GetServerTime() or time()
-    local waiting = false
+    local waiting, ready = false, false
     local function later()
         if waiting then return end
         waiting = true
-        C_Timer.After(Crafting.TELL_DELAY, function()
+        C_Timer.After(ready and Crafting.TELL_SOON or Crafting.TELL_DELAY, function()
             waiting = false
+            ready = true
             Crafting:TellWaiting(sessionStart)
         end)
     end
     ns.RegisterCallback(Crafting, "LEDGER_UPDATED", later)
+    Crafting.onRecipes = later
     later()
     C_Timer.After(Crafting.HINT_DELAY, function() Crafting:HintUnshared() end)
 end
