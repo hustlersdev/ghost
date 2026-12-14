@@ -280,7 +280,7 @@ function Loot:Recent(since)
                 run.tip[#run.tip + 1] = "& more..."
             end
         else
-            out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
+            out[#out + 1] = { at = item.at, team = team and team.name, key = item.to, link = "item:" .. item.item,
                 click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
                 what = itemText .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
         end
