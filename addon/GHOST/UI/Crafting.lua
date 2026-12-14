@@ -36,7 +36,7 @@ local FIND_WIDTH = 40
 local page, list, scroll, headerCount, profBar, withoutText, reqScroll, reqFilter, topText
 local rows, cards, libRows = {}, {}, {}
 local library, libProf, libSelected, libShown = false, nil, nil, {}
-local libButton, libProfPick, craftHead, libHead, search
+local libButton, craftHead, libHead, search
 local NONE = {}
 local query, profFilter, requestFilter = "", nil, "moving"
 local confirmCancel, selected, drawer, openRequest
@@ -117,7 +117,7 @@ end
 
 local function crafterName(key)
     local r, g, b = UI.ClassColor(key)
-    if not online(key) then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
+    if not online(key) then r, g, b = 0.5, 0.5, 0.5 end
     return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
 end
 
@@ -460,7 +460,7 @@ local function row(i, lib)
                 ns.TipOwner(self)
                 GameTooltip:AddLine("Find")
                 local title = self.point and self.point.title or "it"
-                GameTooltip:AddLine("Set a map waypoint on " .. title, 1, 1, 1, true)
+                GameTooltip:AddLine("Open the map at " .. title .. " and set a waypoint there", 1, 1, 1, true)
                 GameTooltip:Show()
             end)
             r.find:HookScript("OnLeave", GameTooltip_Hide)
@@ -662,6 +662,27 @@ local function fillRequests(byId)
 end
 
 local profKey
+local function showPicker(profs, current)
+    local key = (library and "L|" or "G|") .. table.concat(profs, "|")
+    if key ~= profKey then
+        profKey = key
+        if profBar.seg then profBar.seg:Hide() end
+        profBar.seg = UI:ProfessionPicker(profBar, profs, function(v)
+            if library then
+                libProf = v ~= "" and v or nil
+                scroll:SetVerticalScroll(0)
+            else
+                profFilter = v ~= "" and v or nil
+            end
+            refresh()
+        end)
+        profBar.seg:SetPoint("LEFT")
+        if UI.ApplyFonts then UI:ApplyFonts(profBar.seg) end
+        profBar.seg:Place()
+    end
+    profBar.seg:SetSelected(current or "")
+end
+
 local function fillProfessions(index)
     local profs, seen = {}, {}
     for _, entry in ipairs(index) do
@@ -672,19 +693,7 @@ local function fillProfessions(index)
     end
     table.sort(profs)
     if profFilter and not seen[profFilter] then profFilter = nil end
-    local key = table.concat(profs, "|")
-    if key ~= profKey then
-        profKey = key
-        if profBar.seg then profBar.seg:Hide() end
-        profBar.seg = UI:ProfessionPicker(profBar, profs, function(v)
-            profFilter = v ~= "" and v or nil
-            refresh()
-        end)
-        profBar.seg:SetPoint("LEFT")
-        if UI.ApplyFonts then UI:ApplyFonts(profBar.seg) end
-        profBar.seg:Place()
-    end
-    profBar.seg:SetSelected(profFilter or "")
+    showPicker(profs, profFilter)
 end
 
 local SORT_VALUE = {
@@ -872,20 +881,23 @@ local function renderLibrary()
 end
 
 local function fillLibrary(byId)
-    local shown = {}
+    showPicker(ns.RecipeBook:Professions(), libProf)
+    local shown, lit = {}, {}
     for _, entry in ipairs(ns.RecipeBook:Entries()) do
         local held = byId[entry.id]
         entry.crafters = held and held.crafters or NONE
-        if not libProf or entry.prof == libProf then
-            libraryName(entry)
-            local hay = ""
-            if query ~= "" then
-                hay = libraryHay(entry)
-                for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
-            end
-            if matches(hay, query) then shown[#shown + 1] = entry end
+        libraryName(entry)
+        local hay = ""
+        if query ~= "" then
+            hay = libraryHay(entry)
+            for _, k in ipairs(entry.crafters) do hay = hay .. " " .. UI.MemberName(k):lower() end
+        end
+        if matches(hay, query) then
+            lit[entry.prof] = true
+            if not libProf or entry.prof == libProf then shown[#shown + 1] = entry end
         end
     end
+    profBar.seg:SetLit(lit)
     sortEntries(shown)
     libShown = shown
     for _, r in ipairs(rows) do r:Hide() end
@@ -971,8 +983,6 @@ local function setLibrary(on)
     libButton:SetText(on and "Guild recipes" or "Recipe library")
     craftHead:SetShown(not on)
     libHead:SetShown(on)
-    profBar:SetShown(not on)
-    libProfPick:SetShown(on)
     sorts, headers = on and libSorts or craftSorts, on and libHeaders or craftHeaders
     if drawer:IsOpen() then drawer:Close() end
     scroll:SetVerticalScroll(0)
@@ -1081,18 +1091,6 @@ local function build(container)
     profBar:SetHeight(24)
     profBar:SetPoint("LEFT", search, "RIGHT", 12, 0)
     profBar:SetPoint("RIGHT", -260, 0)
-    libProfPick = UI:Dropdown(page.toolbar, 170, function()
-        local choices = { { "", "All professions" } }
-        for _, prof in ipairs(ns.RecipeBook:Professions()) do choices[#choices + 1] = { prof, prof } end
-        return choices
-    end, function(v)
-        libProf = v ~= "" and v or nil
-        scroll:SetVerticalScroll(0)
-        refresh()
-    end)
-    libProfPick:SetPoint("LEFT", search, "RIGHT", 12, 0)
-    libProfPick:SetValue("")
-    libProfPick:Hide()
     libButton = UI:Button(page.toolbar, "Recipe library", 120, function() setLibrary(not library) end)
     libButton:SetHeight(22)
     libButton:SetPoint("RIGHT", -10, 0)
@@ -1187,7 +1185,7 @@ local function build(container)
     countFrame:SetAllPoints(head)
     countFrame:SetFrameLevel(head:GetFrameLevel() + 3)
     headerCount = UI:Text(countFrame, "GameFontDisableSmall")
-    headerCount:SetPoint("RIGHT", -24, 0)
+    headerCount:SetPoint("CENTER", countFrame, "RIGHT", -63, 0)
     scroll = UI:Scroll(page, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT", side, "BOTTOMLEFT", -8, 0)
