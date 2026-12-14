@@ -13,11 +13,7 @@ local function dayText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
-local function className(class)
-    if not class then return "" end
-    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or
-        (class:sub(1, 1) .. class:sub(2):lower())
-end
+local className = UI.ClassName
 
 local function pugName(p)
     local name = p.key:gsub("%-.*$", "")
@@ -44,7 +40,7 @@ function UI.PugRolesText(p)
 end
 
 local function historyTip(p)
-    local lines = { pugName(p) .. (p.class and (" " .. className(p.class)) or "") }
+    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") }
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
             lines[#lines + 1] = UI.Hex("muted") .. (#p.runs - MAX_RUNS_SHOWN) .. " older raids|r"
@@ -106,7 +102,7 @@ function UI.BuildPugs(parent, newTable)
     bar:SetPoint("TOPRIGHT")
     bar.right:SetText("Added when a raid is started in GHOST")
     f.table = newTable(f, {
-        { key = "name", label = "Name", width = 150 }, { key = "class", label = "Class", width = 80 },
+        { key = "name", label = "Name", width = 150 }, { key = "class", label = "Class", width = 44 },
         { key = "runs", label = "Raids", width = 50 }, { key = "roles", label = "Roles", width = 150 },
         { key = "last", label = "Last raid", width = 170 }, { key = "note", label = "Officer note" },
     }, {
@@ -133,7 +129,7 @@ function UI.BuildPugs(parent, newTable)
             buttons = buttons,
             tip = historyTip(p),
             cells = {
-                name = pugName(p), class = className(p.class), runs = tostring(#p.runs),
+                name = pugName(p), class = UI.ClassIcon(p.class, 16), runs = tostring(#p.runs),
                 roles = UI.PugRolesText(p), last = last and runTitle(last) or "",
                 note = p.note or "",
             },

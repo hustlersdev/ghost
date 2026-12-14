@@ -226,7 +226,7 @@ end
 local function membership()
     local out = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers(true) or {}) do
-        local cls = m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class] or ""
+        local cls = UI.ClassName(m.class)
         local name = m.name or m.key
         if m.joinedAt then
             out[#out + 1] = { at = m.joinedAt, kind = "joined", key = m.key, name = name, cls = cls, gone = m.left }
@@ -548,7 +548,7 @@ local function memberLine(m)
     return { cells = {
         at = UI.Hex("dim") .. dateText(m.at) .. "|r",
         name = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255, m.name),
-        cls = m.cls,
+        cls = UI.ClassIcon((ns.Roster:Get(m.key) or {}).class, 16),
         kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
         now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
     } }

@@ -32,6 +32,18 @@ local ROLES = { tank = true, healer = true, melee = true, ranged = true, damage 
 local DPS_KIND = { WARRIOR = "melee", ROGUE = "melee", PALADIN = "melee", HUNTER = "ranged", MAGE = "ranged",
     WARLOCK = "ranged", PRIEST = "ranged" }
 
+Ledger.CLASS_SPECS = {
+    WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },
+    HUNTER = { "Beast Mastery", "Marksmanship", "Survival" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
+    PRIEST = { "Discipline", "Holy", "Shadow" }, SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+    MAGE = { "Arcane", "Fire", "Frost" }, WARLOCK = { "Affliction", "Demonology", "Destruction" },
+    DRUID = { "Balance", "Feral", "Restoration" },
+}
+local SPEC_NAMES = {}
+for _, specs in pairs(Ledger.CLASS_SPECS) do
+    for _, spec in ipairs(specs) do SPEC_NAMES[spec] = true end
+end
+
 function Ledger._role(role, class)
     if role == "damage" then return DPS_KIND[class or ""] or "damage" end
     return role
@@ -267,6 +279,7 @@ local FIELDS = {
     ["trial"] = { m = { "key", req = true }, op = { str, 8, req = true }, sponsor = { "key" }, days = { int, 1, 60 },
         why = { str, 160 } },
     ["role.set"] = { m = { "key", req = true }, main = { str, 8 }, off = { str, 8 } },
+    ["spec.set"] = { m = { "key", req = true }, spec = { str, 16, req = true } },
     ["run.start"] = { ev = { str, 48, req = true }, late = { "bool" } },
     ["run.seen"] = { ev = { str, 48, req = true }, seen = { "seen", req = true } },
     ["run.kill"] = { ev = { str, 48, req = true }, boss = { str, 40, req = true } },
@@ -1003,6 +1016,18 @@ APPLY["role.set"] = function(state, e, isOfficer)
     return true
 end
 
+APPLY["spec.set"] = function(state, e, isOfficer)
+    local d = e.d
+    if d.m ~= e.a and not isOfficer(e.a) and not leadsTeamOf(state, e.a, d.m) then return false end
+    if not SPEC_NAMES[d.spec] then return false end
+    local held = state.roles[d.m] or {}
+    state.roles[d.m] = held
+    held.spec = d.spec
+    held.specBy = e.a
+    if d.m ~= e.a then logLine(state, e, nil, "set the main spec of {m}") end
+    return true
+end
+
 APPLY["away.remove"] = function(state, e, isOfficer)
     local m = e.d.m or e.a
     if m ~= e.a and not isOfficer(e.a) then return false end
@@ -1452,7 +1477,8 @@ end
 
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
     reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
-    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true }
+    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
+    ["spec.set"] = true }
 
 function Ledger._relayable(e)
     return RELAYABLE[e.k] == true and (e.d.m == nil or e.d.m == e.a)

@@ -336,7 +336,7 @@ UI:AddSetting("profile", "Characters", { kind = "frame", label = nil, make = fun
         local c = ns.db.characters[key]
         local line = UI:Text(holder, "GameFontHighlight")
         line:SetPoint("TOPLEFT", 10, -(i - 1) * 20)
-        local cls = c.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class] or c.class or ""
+        local cls = UI.ClassIcon(c.class)
         local mainMark = ns.db.main == key and "  |cffffd100Main|r" or ""
         local color = c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.class]
         local name = c.name or key

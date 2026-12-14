@@ -1093,6 +1093,94 @@ function UI.RoleOf(key)
     return roles and roles[key] or nil
 end
 
+UI.CLASS_SPECS = ns.Ledger.CLASS_SPECS
+UI.CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local CLASS_TEXTURE = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+local CLASS_COORDS = {
+    WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.49609375, 0, 0.25 }, ROGUE = { 0.49609375, 0.7421875, 0, 0.25 },
+    DRUID = { 0.7421875, 0.98828125, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 },
+    SHAMAN = { 0.25, 0.49609375, 0.25, 0.5 }, PRIEST = { 0.49609375, 0.7421875, 0.25, 0.5 },
+    WARLOCK = { 0.7421875, 0.98828125, 0.25, 0.5 }, PALADIN = { 0, 0.25, 0.5, 0.75 },
+}
+local SPEC_ICONS = {
+    WARRIOR = { Arms = "Ability_Warrior_SavageBlow", Fury = "Ability_Warrior_InnerRage",
+        Protection = "INV_Shield_06" },
+    PALADIN = { Holy = "Spell_Holy_HolyBolt", Protection = "Spell_Holy_DevotionAura",
+        Retribution = "Spell_Holy_AuraOfLight" },
+    HUNTER = { ["Beast Mastery"] = "Ability_Hunter_BeastTaming", Marksmanship = "Ability_Marksmanship",
+        Survival = "Ability_Hunter_SwiftStrike" },
+    ROGUE = { Assassination = "Ability_Rogue_Eviscerate", Combat = "Ability_BackStab", Subtlety = "Ability_Stealth" },
+    PRIEST = { Discipline = "Spell_Holy_WordFortitude", Holy = "Spell_Holy_HolyBolt",
+        Shadow = "Spell_Shadow_ShadowWordPain" },
+    SHAMAN = { Elemental = "Spell_Nature_Lightning", Enhancement = "Spell_Nature_LightningShield",
+        Restoration = "Spell_Nature_MagicImmunity" },
+    MAGE = { Arcane = "Spell_Holy_MagicalSentry", Fire = "Spell_Fire_FireBolt02", Frost = "Spell_Frost_FrostBolt02" },
+    WARLOCK = { Affliction = "Spell_Shadow_DeathCoil", Demonology = "Spell_Shadow_Metamorphosis",
+        Destruction = "Spell_Shadow_RainOfFire" },
+    DRUID = { Balance = "Spell_Nature_StarFall", Feral = "Ability_Racial_BearForm",
+        Restoration = "Spell_Nature_HealingTouch" },
+}
+
+function UI.ClassName(class)
+    if not class then return "" end
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or
+        (class:sub(1, 1) .. class:sub(2):lower())
+end
+
+function UI.ClassCoords(class)
+    return class and (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class] or CLASS_COORDS[class]) or nil
+end
+
+function UI.ClassIcon(class, size)
+    local c = UI.ClassCoords(class)
+    if not c then return "" end
+    size = size or 14
+    local function px(v) return math.floor(v * 256 + 0.5) end
+    return string.format("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t", CLASS_TEXTURE, size, size,
+        px(c[1]) + 3, px(c[2]) - 3, px(c[3]) + 3, px(c[4]) - 3)
+end
+
+function UI.ClassText(class, size)
+    if not class then return "" end
+    return UI.ClassIcon(class, size) .. " " .. UI.ClassName(class)
+end
+
+function UI.SpecTexture(class, spec)
+    local icon = class and spec and SPEC_ICONS[class] and SPEC_ICONS[class][spec]
+    return icon and ("Interface\\Icons\\" .. icon) or nil
+end
+
+function UI.SpecIcon(class, spec, size)
+    local tex = UI.SpecTexture(class, spec)
+    if not tex then return "" end
+    size = size or 14
+    return string.format("|T%s:%d:%d:0:0:64:64:5:59:5:59|t", tex, size, size)
+end
+
+function UI.SpecText(class, spec, size)
+    if not spec then return "" end
+    local icon = UI.SpecIcon(class, spec, size)
+    return icon ~= "" and (icon .. " " .. spec) or spec
+end
+
+function UI.SpecOf(key)
+    local roles = UI.RoleOf(key)
+    return roles and roles.spec or nil
+end
+
+function UI.SpecMenuItems(key, class, write)
+    local current = UI.SpecOf(key)
+    local hint = key == ns:PlayerKey() and ns.Self and ns.Self.TalentSpec and ns.Self:TalentSpec() or nil
+    local items = {}
+    for _, spec in ipairs(UI.CLASS_SPECS[class or ""] or {}) do
+        local label = UI.SpecText(class, spec)
+        if spec == hint then label = label .. " " .. UI.Hex("muted") .. "(talents)|r" end
+        items[#items + 1] = { label, function() write("spec.set", { m = key, spec = spec }) end,
+            checked = current == spec }
+    end
+    return items
+end
+
 local columns = {}
 
 local function store(name)

@@ -140,6 +140,47 @@ describe("Roster drawer", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("sets a member's main spec from the drawer and shows it in the MS column", function()
+        local c, world, key = setup()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        local sec = UI._drawerSection("general")
+        local hit
+        for _, r in ipairs(sec.rows) do
+            if r.hit:IsShown() and (r.value:GetText() or ""):find("Pick spec") then hit = r.hit end
+        end
+        assert.is_truthy(hit)
+        hit.scripts.OnClick(hit, "LeftButton")
+        local label
+        for _, item in ipairs(c.lastMenu) do
+            if type(item.text) == "string" and item.text:find("Fury$") then label = item.text end
+        end
+        assert.is_truthy(label)
+        assert.is_truthy(label:find("Ability_Warrior_InnerRage", 1, true))
+        choose(c, label)
+        world:Advance(1)
+        assert.are.equal("Fury", L:State().roles[key].spec)
+        assert.is_truthy(table.concat(UI._rosterColumns(), ","):find("role,spec", 1, true))
+        assert.is_truthy(shown(c, "^MS$"))
+        assert.is_truthy(shown(c, "Fury$"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("fills an unset main spec from the player's own talents", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Dru", class = "DRUID", rankIndex = 3 }, world)
+        world:Advance(30)
+        local points = { 0, 31, 20 }
+        c.env.GetTalentTabInfo = function(i) return "Tree", "icon", points[i], "bg" end
+        c.ns.Self:SuggestSpec()
+        local me = c.ns:PlayerKey()
+        assert.are.equal("Feral", c.ns.Ledger:State().roles[me].spec)
+        points = { 0, 0, 51 }
+        c.ns.Self:SuggestSpec()
+        assert.are.equal("Feral", c.ns.Ledger:State().roles[me].spec)
+    end)
+
     it("switches the Roster list to past pugs and back", function()
         local c, world, key = setup()
         local L, UI = c.ns.Ledger, c.ns.UI
