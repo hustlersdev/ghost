@@ -75,3 +75,4 @@ UI\Reminders.lua
 UI\Scratchpad.lua
 UI\Minimap.lua
 UI\GuildEntry.lua
+UI\GameOptions.lua

@@ -1493,6 +1493,42 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("lists GHOST in the game's AddOns options with the general settings and an open button", function()
+        local world = helpers.world()
+        local registered = {}
+        local settings = {
+            RegisterCanvasLayoutCategory = function(frame, name)
+                return { frame = frame, name = name }
+            end,
+            RegisterAddOnCategory = function(category) registered[#registered + 1] = category end,
+        }
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true,
+            globals = { Settings = settings } }, world)
+        world:Advance(30)
+        assert.are.equal(1, #registered)
+        assert.are.equal("GHOST", registered[1].name)
+        local canvas = registered[1].frame
+        canvas:Show()
+        canvas:Hide()
+        gm.ns.char.clock24 = true
+        canvas:Show()
+        local open, all
+        for _, f in ipairs(gm.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Open GHOST" then open = f end
+        end
+        assert.truthy(open)
+        open.scripts.OnClick(open, "LeftButton")
+        world:Advance(1)
+        assert.truthy(gm.ns.UI:GetCurrentPage())
+        for _, f in ipairs(gm.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "All settings" then all = f end
+        end
+        all.scripts.OnClick(all, "LeftButton")
+        world:Advance(1)
+        assert.are.equal("settings", gm.ns.UI:GetCurrentPage())
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens the roll window for a roll and clicks through it", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
