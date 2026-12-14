@@ -188,8 +188,8 @@ local function activityRows()
     local items = {}
     local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
     for _, e in ipairs(logged or {}) do
-        items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind
-            .. (e.by and (" by " .. UI.ColoredName(e.by)) or "") }
+        local by = e.by and ((e.kind == "joined" and ", invited by " or " by ") .. UI.ColoredName(e.by)) or ""
+        items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind .. by }
     end
     if ns.Roster and not logged then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do

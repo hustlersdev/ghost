@@ -287,6 +287,7 @@ local FIELDS = {
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
+    ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
     ["recruit.set"] = { on = { "bool" }, open = { "bool" }, needs = { str, 400 }, nights = { str, 120 },
         pub = { "bool" } },
     ["rec"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 48 }, class = { str, 12 },
@@ -437,7 +438,7 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0,
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {}, ranks = {}, pugs = {} }
+        posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {} }
 end
 
 local function teamRole(state, teamId, key)
@@ -1251,6 +1252,15 @@ APPLY["alt.set"] = function(state, e, isOfficer)
     return true
 end
 
+APPLY["inviter"] = function(state, e, isOfficer)
+    local d = e.d
+    if d.m == d.by or (e.a ~= d.by and not isOfficer(e.a)) then return false end
+    local old = state.inviters[d.m]
+    if old and (old.by == d.by or old.at >= d.at) then return false end
+    state.inviters[d.m] = { by = d.by, at = d.at }
+    return true
+end
+
 APPLY["note.del"] = function(state, e, isOfficer)
     if not isOfficer(e.a) or state.notesDeleted[e.d.id] then return false end
     state.notesDeleted[e.d.id] = true
@@ -1436,7 +1446,8 @@ end
 
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
     reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
-    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true }
+    ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
+    inviter = true }
 
 function Ledger._relayable(e)
     return RELAYABLE[e.k] == true and (e.d.m == nil or e.d.m == e.a)
@@ -2359,6 +2370,11 @@ function Ledger:DeathrollGames()
     for _, g in pairs(self:State().deathroll) do out[#out + 1] = g end
     table.sort(out, function(x, y) return x.at > y.at end)
     return out
+end
+
+function Ledger:InviterOf(key)
+    local inv = key and self:State().inviters[key]
+    return inv and inv.by, inv and inv.at
 end
 
 function Ledger:MainOf(key)

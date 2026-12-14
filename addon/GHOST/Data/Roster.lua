@@ -161,8 +161,20 @@ function Roster._lastOnlineSeconds(years, months, days, hours)
     return ((years or 0) * 365 + (months or 0) * 30 + (days or 0)) * 86400 + (hours or 0) * 3600
 end
 
+local function eventKey(name, realm)
+    return type(name) == "string" and not isSecret(name) and Roster._normalizeKey(name, realm) or nil
+end
+
 function Roster._readEventLog(entries, realm, nowTime)
-    local out = {}
+    local out, invites = {}, {}
+    for _, e in ipairs(entries) do
+        local who, by = e[1] == "invite" and eventKey(e[3], realm), eventKey(e[2], realm)
+        if who and by then
+            local at = nowTime - (Roster._lastOnlineSeconds(e[5], e[6], e[7], e[8]) or 0)
+            invites[who] = invites[who] or {}
+            table.insert(invites[who], { by = by, at = at })
+        end
+    end
     for _, e in ipairs(entries) do
         local kind, who, by
         if e[1] == "join" then
@@ -175,11 +187,28 @@ function Roster._readEventLog(entries, realm, nowTime)
         local key = kind and type(who) == "string" and not isSecret(who) and Roster._normalizeKey(who, realm)
         if key then
             local ago = Roster._lastOnlineSeconds(e[5], e[6], e[7], e[8]) or 0
-            out[#out + 1] = { kind = kind, key = key, at = nowTime - ago,
-                by = type(by) == "string" and not isSecret(by) and Roster._normalizeKey(by, realm) or nil }
+            local at = nowTime - ago
+            by = eventKey(by, realm)
+            if kind == "joined" then by = Roster._inviterBefore(invites[key], at) end
+            out[#out + 1] = { kind = kind, key = key, at = at, by = by }
         end
     end
     return out
+end
+
+function Roster._isJoinLine(msg)
+    local pattern = type(ERR_GUILD_JOIN_S) == "string" and ERR_GUILD_JOIN_S
+    if type(msg) ~= "string" or not pattern or isSecret(msg) then return false end
+    pattern = "^" .. pattern:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", ".+") .. "$"
+    return msg:match(pattern) ~= nil
+end
+
+function Roster._inviterBefore(list, at)
+    local best
+    for _, inv in ipairs(list or {}) do
+        if inv.at <= at + Roster.EVENT_SLACK and (not best or inv.at > best.at) then best = inv end
+    end
+    return best and best.by
 end
 
 Roster.EVENT_SLACK = 2 * 3600
@@ -192,6 +221,10 @@ function Roster._mergeEvents(kept, fresh)
         for _, k in ipairs(kept) do
             if k.kind == e.kind and k.key == e.key and math.abs(k.at - e.at) <= Roster.EVENT_SLACK then
                 seen = true
+                if e.by and k.by ~= e.by then
+                    k.by = e.by
+                    changed = true
+                end
                 break
             end
         end
@@ -383,6 +416,16 @@ function Roster:Events(since)
         if not since or e.at >= since then list[#list + 1] = e end
     end
     return list
+end
+
+function Roster:InviterOf(key)
+    local by = key and ns.Ledger and ns.Ledger:InviterOf(key)
+    if by then return by end
+    local guild = key and store()
+    for _, e in ipairs(guild and guild.events or {}) do
+        if e.kind == "joined" and e.key == key then return e.by end
+    end
+    return nil
 end
 
 function Roster:NameClass(key)
@@ -611,7 +654,10 @@ function Roster:Scan()
         end
     end
     live = newLive
-    if changed then self:Changed() end
+    if changed then
+        self:Changed()
+        self:RecordInviters(guild)
+    end
 
     if not helloSent then
         helloSent = true
@@ -636,6 +682,34 @@ function Roster:ReadEventLog()
     if not guild.eventLogAt then changed = true end
     guild.eventLogAt = now()
     if changed then self:Changed() end
+    self:RecordInviters(guild)
+end
+
+Roster.INVITER_WAIT = 600
+
+function Roster._inviterWrites(events, members, inviterOf, me, officer, nowTime)
+    local out, done = {}, {}
+    for _, e in ipairs(events) do
+        local m = members[e.key]
+        if e.kind == "joined" and e.by and not done[e.key] and m and not m.left then
+            done[e.key] = true
+            local by, at = inviterOf(e.key)
+            local stale = not by or (by ~= e.by and at < e.at - Roster.EVENT_SLACK)
+            if stale and (e.by == me or (officer and nowTime - e.at > Roster.INVITER_WAIT)) then
+                out[#out + 1] = { "inviter", { m = e.key, by = e.by, at = e.at } }
+            end
+        end
+    end
+    return out
+end
+
+function Roster:RecordInviters(guild)
+    local L = ns.Ledger
+    local me = ns:PlayerKey()
+    if not L or not me or not guild.events then return end
+    local writes = Roster._inviterWrites(guild.events, guild.members, function(key) return L:InviterOf(key) end,
+        me, L:IsOfficerKey(me), now())
+    if #writes > 0 then L:AddMany(writes) end
 end
 
 function Roster:OnInit()
@@ -662,6 +736,9 @@ function Roster:OnLogin()
         Roster:Changed()
     end)
     ns:On("GUILD_EVENT_LOG_UPDATE", function() Roster:ReadEventLog() end)
+    ns:On("CHAT_MSG_SYSTEM", function(_, msg)
+        if Roster._isJoinLine(msg) then C_Timer.After(2, function() Roster:RequestEventLog() end) end
+    end)
     self:RequestRoster()
     self:RequestEventLog()
     C_Timer.NewTicker(Roster.REFRESH, function() Roster:RequestRoster() end)
