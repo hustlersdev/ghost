@@ -277,6 +277,7 @@ local FIELDS = {
         spec = { str, 8 }, n = { int, 0, 80 }, rolls = { str, 1200 }, cost = { int, 0, 100000 } },
     ["loot.edit"] = { id = { str, 24, req = true }, to = { "key", req = true }, why = { str, 120, req = true },
         how = { str, 8 } },
+    ["loot.team"] = { id = { str, 24, req = true }, team = { str, 24 } },
     ["loot.rule"] = { team = { str, 24 }, rule = { str, 8 }, plusOne = { str, 8 }, quality = { int, 2, 5 } },
     ["craft.add"] = { id = { str, 24, req = true }, item = { int, -10000000, 10000000, req = true },
         name = { str, 64 }, prof = { str, 40 }, mats = { str, 8, req = true }, note = { str, 120 }, to = { "key" } },
@@ -1048,6 +1049,20 @@ APPLY["loot.edit"] = function(state, e, isOfficer)
     item.to = e.d.to
     if how then item.how = how end
     logLine(state, e, item.team, moved and "moved an award to {to}" or "changed what became of an award")
+    return true
+end
+
+APPLY["loot.team"] = function(state, e, isOfficer)
+    local item = state.loot[e.d.id]
+    local to = e.d.team
+    if not item or item.team == to or (to and not state.teams[to]) then return false end
+    if not isOfficer(e.a) then
+        if to and not runsTeam(state, to, e.a) then return false end
+        if item.team and not runsTeam(state, item.team, e.a) then return false end
+    end
+    local was = item.team
+    item.team = to
+    logLine(state, e, to or was, to and "moved an award to {team}" or "took an award off its team")
     return true
 end
 

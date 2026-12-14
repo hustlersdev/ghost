@@ -71,6 +71,38 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("puts an award, or the whole raid that day, on a team's loot history from the drawer", function()
+        local c = guildClient()
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
+        assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = me, zone = "Onyxia's Lair" }))
+        assert.is_true(L:Add("loot.add", { id = "b", item = 16797, to = me, zone = "Onyxia's Lair" }))
+        assert.is_true(L:Add("loot.add", { id = "c", item = 16798, to = me, zone = "Hyjal Summit" }))
+        c.ns.UI:Toggle("loot")
+        c.ns.UI:OpenLoot("a")
+        local set = shownButton(c, "Set team")
+        assert.is_not_nil(set)
+        click(set)
+        local whole
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Whole raid that day, 2 awards" then whole = item end
+        end
+        assert.is_not_nil(whole)
+        whole.items[1].args[#whole.items[1].args]()
+        local st = L:State()
+        assert.are.equal("t1", st.loot.a.team)
+        assert.are.equal("t1", st.loot.b.team)
+        assert.is_nil(st.loot.c.team)
+        click(set)
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "No team" then item.args[#item.args]() end
+        end
+        assert.is_nil(L:State().loot.a.team)
+        assert.are.equal("t1", L:State().loot.b.team)
+        assert.are.same({}, c.errors)
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
