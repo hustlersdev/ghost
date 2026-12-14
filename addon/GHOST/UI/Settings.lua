@@ -619,12 +619,12 @@ UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on
     set = function(v)
         if not ns.Ledger:Add("guild.set", { combatLog = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })
-UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
-    tip = "Shown on the Overview to copy, discord.gg link", make = function()
+local function inviteSetting(label, tip, field, kind)
+    UI:AddSetting("guild", "Discord", { kind = "control", label = label, tip = tip, make = function()
         local box = UI:EditBox(nil, nil, 200)
         box:SetMaxLetters(120)
         local function current()
-            local invite = ns.Ledger:State().discordInvite
+            local invite = ns.Ledger:State()[field]
             return invite and invite.url or ""
         end
         box:SetText(current())
@@ -637,8 +637,8 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
             if v:match("^discord") then v = "https://" .. v end
             if v == current() then return end
             if v == "" then
-                UI.Write("invite.set", { url = "none" })
-            elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add("invite.set", { url = v })) then
+                UI.Write(kind, { url = "none" })
+            elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add(kind, { url = v })) then
                 self:SetText(current())
             end
         end
@@ -649,6 +649,9 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
+end
+inviteSetting("Invite link", "Shown on the Overview to copy, discord.gg link", "discordInvite", "invite.set")
+inviteSetting("Pug raid invite", "Second server for pug raids, shown on the Overview", "pugInvite", "invite.pug")
 local PAGE_COLUMN_NAMES = { lead = "Team leader", raider = "Raider", member = "Member", trial = "Trial" }
 
 local function accessColumns()

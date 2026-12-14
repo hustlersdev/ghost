@@ -93,6 +93,21 @@ describe("Ledger", function()
         assert.is_nil(s.discordInvite)
     end)
 
+    it("keeps a separate pug raid invite beside the guild one", function()
+        local s = L._replay({
+            entry("Off-Realm", 1, "invite.set", { url = "https://discord.gg/guild" }),
+            entry("Off-Realm", 2, "invite.pug", { url = "https://discord.gg/pugs" }),
+            entry("Ann-Realm", 3, "invite.pug", { url = "https://discord.gg/mine" }),
+        }, isOfficer)
+        assert.are.equal("https://discord.gg/guild", s.discordInvite.url)
+        assert.are.equal("https://discord.gg/pugs", s.pugInvite.url)
+        s = L._replay({
+            entry("Off-Realm", 1, "invite.pug", { url = "https://discord.gg/pugs" }),
+            entry("Off-Realm", 2, "invite.pug", { url = "none" }),
+        }, isOfficer)
+        assert.is_nil(s.pugInvite)
+    end)
+
     describe("dates", function()
         it("turns days into civil dates and back", function()
             assert.are.equal(0, L._days(1970, 1, 1))
