@@ -9,6 +9,8 @@ Portrait.ROTATION = -0.35
 Portrait.ALPHA = 0.85
 
 local attached = {}
+local HANDS = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
+local raceProbe
 
 local function call(obj, method, ...)
     local fn = obj and obj[method]
@@ -26,15 +28,16 @@ end
 local function unitKey(unit)
     if not UnitName then return nil end
     local name, realm = UnitName(unit)
-    if type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
     if issecretvalue and issecretvalue(name) then return nil end
+    if type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
+    if UnitIsPlayer and not UnitIsPlayer(unit) then return nil end
     return ns:NameKey(name, realm ~= "" and realm or nil)
 end
 
 function Portrait._unitFor(key)
     if not key then return nil end
     if key == ns:PlayerKey() then return "player" end
-    local units = { "target", "mouseover", "focus" }
+    local units = { "target" }
     if IsInRaid and IsInRaid() then
         for i = 1, 40 do units[#units + 1] = "raid" .. i end
     else
@@ -64,16 +67,18 @@ end
 function Portrait._plan(m, canRace)
     if not m or not m.key or not Portrait.Enabled() then return nil end
     local unit = Portrait._unitFor(m.key)
-    if unit and ready(unit) then return { mode = "live", unit = unit } end
+    if unit and ready(unit) then return { mode = "live", unit = unit, sig = "live;" .. unit .. ";" .. m.key } end
     local own = m.key == ns:PlayerKey()
     if not own and not (canRace and m.race and m.sex) then return nil end
     local items = {}
     for slot, link in pairs(m.gear or {}) do
         local item = itemOf(link)
-        if item and slot ~= 4 and slot ~= 19 then items[#items + 1] = { slot = slot, item = item } end
+        if item and slot ~= 18 then items[#items + 1] = { slot = slot, item = item } end
     end
     table.sort(items, function(a, b) return a.slot < b.slot end)
-    return { mode = "dress", race = m.race, sex = m.sex, own = own, items = items }
+    local sig = { "dress", m.race or "", m.sex or "" }
+    for _, it in ipairs(items) do sig[#sig + 1] = it.slot .. "=" .. tostring(it.item) end
+    return { mode = "dress", race = m.race, sex = m.sex, own = own, items = items, sig = table.concat(sig, ";") }
 end
 
 local function frame(holder, kind)
@@ -83,7 +88,6 @@ local function frame(holder, kind)
     if not ok or not model then return nil end
     model:SetAllPoints(holder.view)
     model:SetFrameLevel(holder:GetFrameLevel() + 1)
-    call(model, "SetIgnoreParentAlpha", true)
     call(model, "SetKeepModelOnHide", false)
     model:Hide()
     holder[key] = model
@@ -114,8 +118,11 @@ end
 
 local function apply(holder, plan)
     if not plan then return clear(holder) end
+    if holder.plan and holder.plan.sig == plan.sig and holder:IsShown() then return end
     local model = frame(holder, plan.mode)
     if not model then return clear(holder) end
+    holder:Show()
+    model:Show()
     local other = holder[plan.mode == "live" and "dress" or "live"]
     if other then
         call(other, "ClearModel")
@@ -131,26 +138,46 @@ local function apply(holder, plan)
             call(model, "SetCustomRace", plan.race, plan.sex - 2)
         end
         call(model, "Undress")
-        for _, it in ipairs(plan.items) do call(model, "TryOn", it.item) end
+        for _, it in ipairs(plan.items) do call(model, "TryOn", it.item, HANDS[it.slot]) end
     end
     frameModel(model)
     holder.plan = plan
-    holder:Show()
-    model:Show()
 end
 
 local function canRace(holder)
-    local probe = holder.dress or frame(holder, "dress")
-    return probe ~= nil and type(probe.SetCustomRace) == "function"
+    if raceProbe == nil then
+        local probe = holder.dress or frame(holder, "dress")
+        raceProbe = probe ~= nil and type(probe.SetCustomRace) == "function"
+    end
+    return raceProbe
 end
+
+function Portrait._reset() raceProbe = nil end
 
 function Portrait.Update(drawer)
     local holder = attached[drawer]
     if not holder then return end
-    if not drawer:IsShown() or not Portrait.Enabled() or not drawer.member then return clear(holder) end
-    holder:SetFrameLevel(drawer:GetFrameLevel() + 1)
-    if drawer.content then drawer.content:SetFrameLevel(drawer:GetFrameLevel() + 4) end
-    if drawer.close then drawer.close:SetFrameLevel(drawer:GetFrameLevel() + 6) end
+    if not drawer:IsShown() or drawer.target == 0 or not Portrait.Enabled() or not drawer.member then
+        return clear(holder)
+    end
+    if (drawer.progress or 1) < 1 then
+        if not holder.waiting and C_Timer then
+            holder.waiting = true
+            C_Timer.After(0.05, function()
+                holder.waiting = nil
+                Portrait.Update(drawer)
+            end)
+        end
+        return
+    end
+    local base = drawer:GetFrameLevel()
+    holder:SetFrameLevel(base + 1)
+    for _, key in ipairs({ "live", "dress" }) do
+        if holder[key] then holder[key]:SetFrameLevel(base + 2) end
+    end
+    holder.shade:SetFrameLevel(base + 3)
+    if drawer.content then drawer.content:SetFrameLevel(base + 6) end
+    if drawer.close then drawer.close:SetFrameLevel(base + 8) end
     local m = drawer.member
     apply(holder, Portrait._plan(m, m.key ~= ns:PlayerKey() and canRace(holder)))
 end
@@ -181,6 +208,13 @@ function Portrait.Attach(drawer, height)
     attached[drawer] = holder
     drawer:HookScript("OnShow", function() Portrait.Update(drawer) end)
     drawer:HookScript("OnHide", function() clear(holder) end)
+    local close = drawer.Close
+    if type(close) == "function" then
+        drawer.Close = function(self, ...)
+            clear(holder)
+            return close(self, ...)
+        end
+    end
     return holder
 end
 
@@ -188,7 +222,8 @@ local function refreshAll(_, unit)
     for drawer, holder in pairs(attached) do
         if drawer:IsShown() and drawer.member then
             local plan = holder.plan
-            if not unit or not plan or plan.mode ~= "live" or plan.unit == unit or unit == "player" then
+            if not unit or not plan or plan.mode ~= "live" or plan.unit == unit then
+                if unit and plan and plan.unit == unit then holder.plan = nil end
                 Portrait.Update(drawer)
             end
         end
@@ -200,4 +235,5 @@ Portrait._refreshAll = refreshAll
 ns:On("UNIT_MODEL_CHANGED", refreshAll)
 ns:On("UNIT_PORTRAIT_UPDATE", refreshAll)
 ns:On("GROUP_ROSTER_UPDATE", function() refreshAll() end)
+ns:On("PLAYER_TARGET_CHANGED", function() refreshAll() end)
 ns.RegisterCallback(Portrait, "LOOK_CHANGED", function() refreshAll() end)

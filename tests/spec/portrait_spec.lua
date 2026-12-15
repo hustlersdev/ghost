@@ -131,4 +131,25 @@ describe("Character drawer portrait", function()
         local src = assert(io.open("addon/GHOST/UI/Setup.lua")):read("*a")
         assert.truthy(src:find('{ "appearance", "Portraits", only = { "3D portraits" } }', 1, true))
     end)
+    it("keeps the dressed model as it is when the drawer refills with nothing new", function()
+        local c, world, key, models = setup()
+        c.ns.UI:ShowMember(key)
+        world:Advance(1)
+        local dress = models.DressUpModel
+        c.ns:Fire("ROSTER_UPDATED")
+        c.ns:Fire("LEDGER_UPDATED")
+        c.ns.UI.Portrait._refreshAll(nil, "raid7")
+        world:Advance(1)
+        assert.are.equal(1, #called(dress, "Undress"))
+        assert.is_true(dress:IsShown())
+    end)
+
+    it("takes a relayed copy of the same report that adds race and sex", function()
+        local c = setup()
+        local R = c.ns.Roster
+        local old = { key = "X-Realm", updated = 10 }
+        local new = { key = "X-Realm", updated = 10, race = 4, sex = 3 }
+        assert.are.equal(new, R._merge(old, new, false, 100))
+        assert.is_nil(R._merge(new, { key = "X-Realm", updated = 10 }, false, 100))
+    end)
 end)

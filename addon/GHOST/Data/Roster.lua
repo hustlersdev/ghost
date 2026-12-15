@@ -112,9 +112,17 @@ function Roster._sanitize(report)
     return clean
 end
 
+local function addsLooks(existing, incoming)
+    return existing.updated == incoming.updated and incoming.race ~= nil and existing.race == nil
+end
+
 function Roster._merge(existing, incoming, direct, nowTime)
     if type(incoming) ~= "table" or type(incoming.updated) ~= "number" then return nil end
     if nowTime and incoming.updated > nowTime + Roster.MAX_FUTURE then return nil end
+    if existing and addsLooks(existing, incoming) then
+        incoming.relayed = existing.relayed and not direct or nil
+        return incoming
+    end
     if direct then
         if existing and not existing.relayed and existing.updated >= incoming.updated then return nil end
         incoming.relayed = nil

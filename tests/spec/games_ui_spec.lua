@@ -61,7 +61,13 @@ describe("Games page", function()
         open.scripts.OnClick(open, "LeftButton")
         world:Advance(1)
         assert.is_false(c.ns.Deathroll:Mine().tradeCheck)
-        assert.is_truthy(shownText(c, "no trade check"))
+        local off
+        for _, f in ipairs(c.frames) do
+            if f.label and f.value and f:IsVisible() and f.label:GetText() == "Trade check" then
+                off = f.value:GetText()
+            end
+        end
+        assert.truthy(tostring(off):find("Off"))
     end)
 
     it("shows the player's own record and recent games when no lobby is open", function()
@@ -85,7 +91,7 @@ describe("Games page", function()
         tab.scripts.OnClick(tab, "LeftButton")
         world:Advance(1)
         assert.is_truthy(shownText(c, "^Ranking$"))
-        assert.is_truthy(shownText(c, "^#1 of 2$"))
+        assert.is_truthy(shownText(c, "^#1 of 2, "))
         local debt
         for _, f in ipairs(c.frames) do
             if f.cells and f:IsVisible() and (f.cells[1]:GetText() or ""):find("owes") then debt = f end
@@ -101,6 +107,40 @@ describe("Games page", function()
         fn()
         world:Advance(1)
         assert.are.same({}, c.ns.Deathroll:Debts())
+        assert.are.same({}, c.errors)
+    end)
+    it("keeps the lobby list and New lobby off the Leaderboard tab when the column folds and unfolds", function()
+        local c, world = games()
+        local tab = visible(c, "Leaderboard")
+        tab.scripts.OnClick(tab, "LeftButton")
+        world:Advance(1)
+        local strip
+        for _, f in ipairs(c.frames) do
+            if f.scripts and f.scripts.OnClick and f:IsVisible() and f:GetWidth() == 15 then strip = f end
+        end
+        assert.is_truthy(strip)
+        strip.scripts.OnClick(strip, "LeftButton")
+        strip.scripts.OnClick(strip, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(visible(c, "New lobby"))
+        assert.is_truthy(shownText(c, "^Ranking$"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("tells the group one watched lobby when the page and the pop-out both show", function()
+        local c, world = games()
+        local DR = c.ns.Deathroll
+        local watched = {}
+        DR.Watch = function(_, lobby) watched[#watched + 1] = lobby and lobby.id or "" end
+        local lobby = DR:Open("pot", { norisk = true, open = 100 })
+        world:Advance(1)
+        local tab = visible(c, "Leaderboard")
+        tab.scripts.OnClick(tab, "LeftButton")
+        c.ns.UI:ToggleDeathroll(true)
+        world:Advance(1)
+        watched = {}
+        for _ = 1, 3 do c.ns:Fire("DEATHROLL_CHANGED") end
+        assert.are.same({ lobby.id, lobby.id, lobby.id }, watched)
         assert.are.same({}, c.errors)
     end)
 end)
