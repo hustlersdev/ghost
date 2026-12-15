@@ -397,4 +397,22 @@ describe("Roster drawer", function()
         assert.are.equal(nights.scroll.content, nights.rows[1].hit:GetParent())
         assert.are.same({}, c.errors)
     end)
+
+    it("hides the attendance summary and officer note on the Loot tab", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        local officerBar = UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
+        assert.is_true(UI._drawerSection("attsum").box:IsShown())
+        assert.is_true(UI._drawerSection("onote").box:IsShown())
+        local loot = button(c, "Loot")
+        loot.scripts.OnClick(loot, "LeftButton")
+        world:Advance(1)
+        assert.is_false(UI._drawerSection("attsum").box:IsShown())
+        assert.is_false(UI._drawerSection("onote").box:IsShown())
+        assert.is_false(UI._drawerSection("onote").bar:IsShown())
+        assert.are.same({}, c.errors)
+    end)
 end)

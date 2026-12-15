@@ -1034,6 +1034,14 @@ local function stack(widths)
             if s.bar then s.bar:SetShown(shown) end
             local open = shown and not (s.bar and s.bar:IsFolded())
             s.box:SetShown(open)
+            for _, sub in ipairs(SECTIONS) do
+                local child = drawer.sections[sub[1]]
+                if child.under == sec[1] then
+                    local on = open and visible(child)
+                    if child.bar then child.bar:SetShown(on) end
+                    child.box:SetShown(on)
+                end
+            end
             if shown then
                 if s.bar and not floating then
                     s.bar:ClearAllPoints()
@@ -1042,18 +1050,13 @@ local function stack(widths)
                 end
                 for _, sub in ipairs(SECTIONS) do
                     local child = drawer.sections[sub[1]]
-                    if child.under == sec[1] then
-                        local on = open and visible(child)
-                        if child.bar then child.bar:SetShown(on) end
-                        child.box:SetShown(on)
-                        if on then
-                            if child.bar then
-                                child.bar:ClearAllPoints()
-                                child.bar:SetPoint("TOPLEFT", 0, -y)
-                                y = y + child.bar:GetHeight()
-                            end
-                            y = y + placeBox(child, y)
+                    if child.under == sec[1] and open and visible(child) then
+                        if child.bar then
+                            child.bar:ClearAllPoints()
+                            child.bar:SetPoint("TOPLEFT", 0, -y)
+                            y = y + child.bar:GetHeight()
                         end
+                        y = y + placeBox(child, y)
                     end
                 end
                 if open then y = y + placeBox(s, y) end
