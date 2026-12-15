@@ -463,6 +463,7 @@ local function buildDrawer()
     drawer.rule:SetPoint("TOPLEFT", drawer.icon, "BOTTOMLEFT", 0, -14)
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
+    UI.Portrait.Attach(drawer)
 
     drawer.leftCard = CreateFrame("Frame", nil, c)
     UI.Card(drawer.leftCard)
@@ -1470,6 +1471,7 @@ fillDrawer = function(m)
     local a, n = ns.Ledger:Attendance(m.key)
     if n > 0 then status = status .. ", attendance " .. math.floor(a / n * 100 + 0.5) .. "%" end
     drawer.status:SetText(status)
+    UI.Portrait.Update(drawer)
     local S = drawer.sections
     S.general.data = generalRows(m)
     S.gear.tabs:SetSelected(gearTab)

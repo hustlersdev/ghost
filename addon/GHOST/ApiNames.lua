@@ -53,4 +53,5 @@ ns.API_NAMES = {
     "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "EncounterJournal",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
+    "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI",
 }

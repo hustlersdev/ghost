@@ -217,6 +217,13 @@ UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", ti
         look().anim = v and nil or false
         redraw()
     end })
+UI:AddSetting("appearance", "Portraits", { kind = "check", label = "3D portraits",
+    tip = "Animated character model behind the character drawer's title, off saves some performance",
+    get = function() return look().portrait ~= false end,
+    set = function(v)
+        look().portrait = v and nil or false
+        ns:Fire("LOOK_CHANGED")
+    end })
 UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = "How fast panels slide and fade",
     show = function() return look().anim ~= false end,
     choices = function()

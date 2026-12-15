@@ -1,0 +1,203 @@
+local ADDON, ns = ...
+local UI = ns.UI
+
+local Portrait = {}
+UI.Portrait = Portrait
+
+Portrait.HEIGHT = 64
+Portrait.ROTATION = -0.35
+Portrait.ALPHA = 0.85
+
+local attached = {}
+
+local function call(obj, method, ...)
+    local fn = obj and obj[method]
+    if type(fn) ~= "function" then return nil end
+    local ok, a = pcall(fn, obj, ...)
+    if ok then return a end
+    return nil
+end
+
+function Portrait.Enabled()
+    local look = UI.Look and UI.Look() or {}
+    return look.portrait ~= false
+end
+
+local function unitKey(unit)
+    if not UnitName then return nil end
+    local name, realm = UnitName(unit)
+    if type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
+    if issecretvalue and issecretvalue(name) then return nil end
+    return ns:NameKey(name, realm ~= "" and realm or nil)
+end
+
+function Portrait._unitFor(key)
+    if not key then return nil end
+    if key == ns:PlayerKey() then return "player" end
+    local units = { "target", "mouseover", "focus" }
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do units[#units + 1] = "raid" .. i end
+    else
+        for i = 1, 4 do units[#units + 1] = "party" .. i end
+    end
+    for _, unit in ipairs(units) do
+        if unitKey(unit) == key then return unit end
+    end
+    return nil
+end
+
+local function ready(unit)
+    if unit == "player" then return true end
+    if UnitIsConnected and not UnitIsConnected(unit) then return false end
+    if not UnitIsVisible or not UnitIsVisible(unit) then return false end
+    if IsUnitModelReadyForUI and not IsUnitModelReadyForUI(unit) then return false end
+    return true
+end
+
+local function itemOf(link)
+    if type(link) == "number" then return link end
+    if type(link) ~= "string" then return nil end
+    if link:find("|Hitem:", 1, true) then return link end
+    return tonumber(link)
+end
+
+function Portrait._plan(m, canRace)
+    if not m or not m.key or not Portrait.Enabled() then return nil end
+    local unit = Portrait._unitFor(m.key)
+    if unit and ready(unit) then return { mode = "live", unit = unit } end
+    local own = m.key == ns:PlayerKey()
+    if not own and not (canRace and m.race and m.sex) then return nil end
+    local items = {}
+    for slot, link in pairs(m.gear or {}) do
+        local item = itemOf(link)
+        if item and slot ~= 4 and slot ~= 19 then items[#items + 1] = { slot = slot, item = item } end
+    end
+    table.sort(items, function(a, b) return a.slot < b.slot end)
+    return { mode = "dress", race = m.race, sex = m.sex, own = own, items = items }
+end
+
+local function frame(holder, kind)
+    local key = kind == "live" and "live" or "dress"
+    if holder[key] then return holder[key] end
+    local ok, model = pcall(CreateFrame, kind == "live" and "PlayerModel" or "DressUpModel", nil, holder)
+    if not ok or not model then return nil end
+    model:SetAllPoints(holder.view)
+    model:SetFrameLevel(holder:GetFrameLevel() + 1)
+    call(model, "SetIgnoreParentAlpha", true)
+    call(model, "SetKeepModelOnHide", false)
+    model:Hide()
+    holder[key] = model
+    return model
+end
+
+local function frameModel(model)
+    call(model, "SetPortraitZoom", 1)
+    call(model, "SetCamDistanceScale", 1.6)
+    call(model, "SetPosition", 0, 0, 0)
+    call(model, "SetRotation", Portrait.ROTATION)
+    call(model, "SetModelAlpha", Portrait.ALPHA)
+    call(model, "SetAnimation", 0)
+    call(model, "SetPaused", false)
+end
+
+local function clear(holder)
+    for _, key in ipairs({ "live", "dress" }) do
+        local model = holder[key]
+        if model then
+            call(model, "ClearModel")
+            model:Hide()
+        end
+    end
+    holder.plan = nil
+    holder:Hide()
+end
+
+local function apply(holder, plan)
+    if not plan then return clear(holder) end
+    local model = frame(holder, plan.mode)
+    if not model then return clear(holder) end
+    local other = holder[plan.mode == "live" and "dress" or "live"]
+    if other then
+        call(other, "ClearModel")
+        other:Hide()
+    end
+    call(model, "ClearModel")
+    if plan.mode == "live" then
+        call(model, "SetUnit", plan.unit)
+    else
+        call(model, "SetUnit", "player")
+        if not plan.own then
+            if type(model.SetCustomRace) ~= "function" then return clear(holder) end
+            call(model, "SetCustomRace", plan.race, plan.sex - 2)
+        end
+        call(model, "Undress")
+        for _, it in ipairs(plan.items) do call(model, "TryOn", it.item) end
+    end
+    frameModel(model)
+    holder.plan = plan
+    holder:Show()
+    model:Show()
+end
+
+local function canRace(holder)
+    local probe = holder.dress or frame(holder, "dress")
+    return probe ~= nil and type(probe.SetCustomRace) == "function"
+end
+
+function Portrait.Update(drawer)
+    local holder = attached[drawer]
+    if not holder then return end
+    if not drawer:IsShown() or not Portrait.Enabled() or not drawer.member then return clear(holder) end
+    holder:SetFrameLevel(drawer:GetFrameLevel() + 1)
+    if drawer.content then drawer.content:SetFrameLevel(drawer:GetFrameLevel() + 4) end
+    if drawer.close then drawer.close:SetFrameLevel(drawer:GetFrameLevel() + 6) end
+    local m = drawer.member
+    apply(holder, Portrait._plan(m, m.key ~= ns:PlayerKey() and canRace(holder)))
+end
+
+function Portrait.Attach(drawer, height)
+    if attached[drawer] then return attached[drawer] end
+    local holder = CreateFrame("Frame", nil, drawer)
+    holder:SetPoint("TOPLEFT", 2, 0)
+    holder:SetPoint("TOPRIGHT", 0, 0)
+    holder:SetHeight(height or Portrait.HEIGHT)
+    if holder.SetClipsChildren then holder:SetClipsChildren(true) end
+    holder.view = CreateFrame("Frame", nil, holder)
+    holder.view:SetPoint("TOPRIGHT", 0, 0)
+    holder.view:SetPoint("BOTTOMRIGHT", 0, 0)
+    holder.view:SetPoint("LEFT", holder, "CENTER", -20, 0)
+    holder.shade = CreateFrame("Frame", nil, holder)
+    holder.shade:SetAllPoints()
+    holder.shade:SetFrameLevel(holder:GetFrameLevel() + 3)
+    local wash = holder.shade:CreateTexture(nil, "ARTWORK")
+    wash:SetAllPoints()
+    UI.Gradient(wash, "HORIZONTAL", 0, 0, 0, 0.85, 0, 0, 0, 0.05)
+    local floor = holder.shade:CreateTexture(nil, "ARTWORK", nil, 1)
+    floor:SetPoint("BOTTOMLEFT")
+    floor:SetPoint("BOTTOMRIGHT")
+    floor:SetHeight(18)
+    UI.Gradient(floor, "VERTICAL", 0, 0, 0, 0.6, 0, 0, 0, 0)
+    holder:Hide()
+    attached[drawer] = holder
+    drawer:HookScript("OnShow", function() Portrait.Update(drawer) end)
+    drawer:HookScript("OnHide", function() clear(holder) end)
+    return holder
+end
+
+local function refreshAll(_, unit)
+    for drawer, holder in pairs(attached) do
+        if drawer:IsShown() and drawer.member then
+            local plan = holder.plan
+            if not unit or not plan or plan.mode ~= "live" or plan.unit == unit or unit == "player" then
+                Portrait.Update(drawer)
+            end
+        end
+    end
+end
+
+Portrait._refreshAll = refreshAll
+
+ns:On("UNIT_MODEL_CHANGED", refreshAll)
+ns:On("UNIT_PORTRAIT_UPDATE", refreshAll)
+ns:On("GROUP_ROSTER_UPDATE", function() refreshAll() end)
+ns.RegisterCallback(Portrait, "LOOK_CHANGED", function() refreshAll() end)

@@ -57,6 +57,9 @@ function Roster._sanitize(report)
         ver = str(report.ver, 32),
     }
     if clean.class and not clean.class:find("^[A-Z_]+$") then clean.class = nil end
+    local race = num(report.race, 1, 99)
+    if race then clean.race = math.floor(race) end
+    if report.sex == 2 or report.sex == 3 then clean.sex = report.sex end
     if type(report.prof) == "table" then
         local list = {}
         for i = 1, math.min(#report.prof, 8) do
@@ -333,6 +336,8 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
         record.ghostVersion = report.ver
         record.ilvl = report.ilvl
         record.gear = report.gear
+        record.race = report.race
+        record.sex = report.sex
         record.mainKey = report.main
         record.discord = report.dc
         record.updated = report.updated

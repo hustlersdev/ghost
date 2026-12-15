@@ -51,6 +51,7 @@ local wow_read_globals = {
     "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "EncounterJournal",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
+    "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI",
 }
 
 files["addon/GHOST/"] = {
