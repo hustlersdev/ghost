@@ -202,7 +202,8 @@ function UI.BuildJournal(parent)
         y = y + 20
     end
     sideScroll:Fit(y)
-    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, hide = { sideBody } })
+    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, resizable = true,
+        min = 130, max = 300, hide = { sideBody } })
 
     local bosses = CreateFrame("Frame", nil, view)
     bosses:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
@@ -219,7 +220,8 @@ function UI.BuildJournal(parent)
     bossScroll:SetPoint("TOPLEFT", bossBar, "BOTTOMLEFT", 0, -4)
     bossScroll:SetPoint("BOTTOMRIGHT")
     bossScroll:EdgeToEdge(20, 0)
-    UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH, hide = { bossBody } })
+    UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH,
+        resizable = true, min = 140, max = 320, hide = { bossBody } })
     view.bossButtons = {}
     local function bossButton(i)
         local b = view.bossButtons[i]
