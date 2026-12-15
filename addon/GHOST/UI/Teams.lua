@@ -6,6 +6,7 @@ local Ledger
 
 local LIST_WIDTH = 200
 local ROW_HEIGHT = 18
+local LOOT_WHO_WIDTH, LOOT_HOW_WIDTH = 110, 84
 local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
 local DASH = "–"
 
@@ -932,16 +933,25 @@ local function lootRow(i)
         return fs
     end
     row.date = cell(8, 54, true)
-    row.item = cell(58, 0)
-    row.who = cell(0, 0)
-    row.how = cell(0, nil, true)
-    row:SetScript("OnSizeChanged", function(self, w)
-        w = w or self:GetWidth() or 400
-        self.item:SetPoint("RIGHT", self, "LEFT", 58 + (w - 58) * 0.5, 0)
-        self.who:SetPoint("LEFT", self, "LEFT", 62 + (w - 58) * 0.5, 0)
-        self.who:SetPoint("RIGHT", self, "LEFT", 58 + (w - 58) * 0.72, 0)
-        self.how:SetPoint("LEFT", self, "LEFT", 62 + (w - 58) * 0.72, 0)
-    end)
+    row.how = UI:Text(row, "GameFontDisable")
+    row.how:SetPoint("RIGHT", -4, 0)
+    row.how:SetWidth(LOOT_HOW_WIDTH)
+    row.how:SetJustifyH("LEFT")
+    row.how:SetWordWrap(false)
+    row.who = UI:Text(row, "GameFontHighlight")
+    row.who:SetWidth(LOOT_WHO_WIDTH)
+    row.who:SetJustifyH("LEFT")
+    row.who:SetWordWrap(false)
+    row.item = UI:Text(row, "GameFontHighlight")
+    row.item:SetPoint("LEFT", 58, 0)
+    row.item:SetPoint("RIGHT", row.who, "LEFT", -6, 0)
+    row.item:SetJustifyH("LEFT")
+    row.item:SetWordWrap(false)
+    function row:PlaceWho(hasHow)
+        self.who:ClearAllPoints()
+        self.who:SetPoint("RIGHT", self, "RIGHT", hasHow and -(LOOT_HOW_WIDTH + 10) or -4, 0)
+    end
+    row:PlaceWho(false)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
@@ -1383,9 +1393,10 @@ local function fillDetail(state)
         row.item:SetTextColor(qr, qg, qb)
         row.who:SetText(UI.MemberName(item.to))
         row.who:SetTextColor(cr, cg, cb)
-        row.how:SetText(UI.LootReason and UI.LootReason(item) or ((item.how == "won" or item.how == "roll")
-            and item.roll and ("Won with " .. item.roll) or (item.how == "de" and "Disenchanted" or "Looted")))
-        row:GetScript("OnSizeChanged")(row, detail.loot:GetWidth())
+        local how = (item.how == "won" or item.how == "roll") and item.roll and ("Won with " .. item.roll)
+            or (item.how == "de" and "Disenchanted") or ""
+        row.how:SetText(how)
+        row:PlaceWho(how ~= "")
         row.itemId, row.lootId = item.item, item.id
         row:Show()
     end
