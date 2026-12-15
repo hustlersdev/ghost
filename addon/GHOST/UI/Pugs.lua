@@ -13,11 +13,7 @@ local function dayText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
-local function className(class)
-    if not class then return "" end
-    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or
-        (class:sub(1, 1) .. class:sub(2):lower())
-end
+local className = UI.ClassName
 
 local function pugName(p)
     local name = p.key:gsub("%-.*$", "")
@@ -37,14 +33,24 @@ function UI.PugRolesText(p)
     end
     local parts = {}
     for _, role in ipairs(ROLE_ORDER) do
-        if counts[role] then parts[#parts + 1] = UI.ROLE_TEXT[role] .. " " .. counts[role] end
+        local n = counts[role]
+        if n then parts[#parts + 1] = UI.ROLE_TEXT[role] .. (n > 1 and (" (" .. n .. ")") or "") end
     end
-    if unset > 0 then parts[#parts + 1] = UI.Hex("muted") .. "Not set " .. unset .. "|r" end
+    if #parts == 0 and unset > 0 then return UI.Hex("muted") .. "Not set|r" end
     return table.concat(parts, ", ")
 end
 
 local function historyTip(p)
-    local lines = { pugName(p) .. (p.class and (" " .. className(p.class)) or "") }
+    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") ..
+        (p.spec and (", " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")) or "") }
+    if p.prof then
+        local profs = {}
+        for part in p.prof:gmatch("[^,]+") do
+            local name, skill = part:match("^(.-)%s*(%d*)$")
+            profs[#profs + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
+        end
+        lines[#lines + 1] = table.concat(profs, ", ")
+    end
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
             lines[#lines + 1] = UI.Hex("muted") .. (#p.runs - MAX_RUNS_SHOWN) .. " older raids|r"
@@ -63,17 +69,39 @@ local function historyTip(p)
     return table.concat(lines, "\n")
 end
 
+local function pugSpecText(p)
+    if not p.spec then return "" end
+    return UI.SpecText(p.class, p.spec, 12)
+end
+
+local function mayEdit(p)
+    local L = Ledger()
+    for _, run in ipairs(p.runs) do
+        if L:MayRun(run.ev) then return true end
+    end
+    return false
+end
+
 local function roleMenu(owner, p)
-    local items = { { "Role filled", nil, title = true } }
+    local items = {}
+    local L = Ledger()
+    if p.class and UI.CLASS_SPECS[p.class] and L:MayRun(p.runs[1] and p.runs[1].ev) then
+        local spec = Ledger():State().pugs[p.key]
+        items[#items + 1] = { "Main spec", sub = UI.SpecMenu(p.class, spec and spec.spec, spec and spec.auto,
+            function(v) UI.Write("pug", { op = "spec", m = p.key, ev = p.runs[1] and p.runs[1].ev, spec = v }) end) }
+    end
+    items[#items + 1] = { "Role filled", nil, title = true }
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then break end
-        local sub = {}
-        for _, role in ipairs(ROLE_ORDER) do
-            sub[#sub + 1] = { UI.ROLE_TEXT[role], function()
-                UI.Write("pug", { op = "role", m = p.key, ev = run.ev, role = role })
-            end, checked = run.role == role }
+        if L:MayRun(run.ev) then
+            local sub = {}
+            for _, role in ipairs(ROLE_ORDER) do
+                sub[#sub + 1] = { UI.ROLE_TEXT[role], function()
+                    UI.Write("pug", { op = "role", m = p.key, ev = run.ev, role = role })
+                end, checked = run.role == role }
+            end
+            items[#items + 1] = { runTitle(run), sub = sub }
         end
-        items[#items + 1] = { runTitle(run), sub = sub }
     end
     UI:Menu(owner, items)
 end
@@ -106,12 +134,14 @@ function UI.BuildPugs(parent, newTable)
     bar:SetPoint("TOPRIGHT")
     bar.right:SetText("Added when a raid is started in GHOST")
     f.table = newTable(f, {
-        { key = "name", label = "Name", width = 150 }, { key = "class", label = "Class", width = 80 },
+        { key = "name", label = "Name", width = 150 }, { key = "class", label = "Class", width = 44 },
+        { key = "spec", label = "MS", width = 100 },
         { key = "runs", label = "Raids", width = 50 }, { key = "roles", label = "Roles", width = 150 },
         { key = "last", label = "Last raid", width = 170 }, { key = "note", label = "Officer note" },
     }, {
         name = function(p) return p.key:lower() end,
         class = function(p) return className(p.class):lower() end,
+        spec = function(p) return p.spec and p.spec:lower() or nil end,
         runs = function(p) return -#p.runs end,
         last = function(p) return -p.last end,
         note = function(p) return p.note and p.note:lower() or nil end,
@@ -127,13 +157,15 @@ function UI.BuildPugs(parent, newTable)
         if Ledger():IsOfficerKey(ns:PlayerKey()) then
             buttons[#buttons + 1] = { "Note", function() UI:PugNoteDialog(p) end }
         end
-        buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end }
+        if mayEdit(p) then buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end } end
         local last = p.runs[1]
         return {
             buttons = buttons,
-            tip = historyTip(p),
+            name = p.key,
+            click = last and function() UI:OpenEventId(last.ev) end or nil,
+            tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or ""),
             cells = {
-                name = pugName(p), class = className(p.class), runs = tostring(#p.runs),
+                name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
                 roles = UI.PugRolesText(p), last = last and runTitle(last) or "",
                 note = p.note or "",
             },

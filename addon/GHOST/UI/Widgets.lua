@@ -26,76 +26,253 @@ UI.FitButton = fitButton
 
 UI.RULE_NAMES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 
-function UI:Button(parent, text, width, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(width or 100, 22)
-    b.minWidth = width or 100
-    local setText = b.SetText
-    b.SetText = function(self, t)
-        setText(self, t)
-        fitButton(self)
+UI.BUTTON_STYLES = {
+    primary = { edge = { 0.42, 0.32, 0.10 }, top = { 0.30, 0.22, 0.07 }, bottom = { 0.18, 0.13, 0.04 },
+        text = { 1, 0.82, 0 } },
+    secondary = { edge = { 0, 0, 0 }, top = { 0.16, 0.15, 0.13 }, bottom = { 0.10, 0.09, 0.08 },
+        text = { 0.86, 0.84, 0.8 } },
+    danger = { edge = { 0.42, 0.12, 0.08 }, top = { 0.30, 0.08, 0.05 }, bottom = { 0.18, 0.04, 0.03 },
+        text = { 1, 0.5, 0.42 } },
+}
+
+UI.BUTTON_ROLES = { { "primary", "Main actions" }, { "secondary", "Other actions" }, { "danger", "Destructive" },
+    { "toggle", "Toggles and tabs" } }
+local SKIN_DEFAULT = { primary = "blizzard", secondary = "blizzard", danger = "blizzard", toggle = "square" }
+local BLIZZ = "Interface\\Buttons\\UI-Panel-Button-"
+local BLIZZ_TEXT = { primary = { 1, 0.82, 0 }, secondary = { 0.92, 0.92, 0.92 }, danger = { 1, 0.55, 0.45 } }
+local BLIZZ_TINT = { primary = { 1, 1, 1 }, secondary = { 0.75, 0.75, 0.75 }, danger = { 0.75, 0.42, 0.36 } }
+
+function UI.ButtonSkins()
+    local out = { { "square", "Square" }, { "blizzard", "Blizzard" } }
+    if UI.EUI() then out[#out + 1] = { "eui", "EllesmereUI" } end
+    return out
+end
+
+function UI.ButtonSkinDefault(role)
+    if UI.Synced and UI.Synced() then return "eui" end
+    return SKIN_DEFAULT[role] or "square"
+end
+
+function UI.ButtonSkinFor(role)
+    local saved = ns.char and ns.char.look and ns.char.look["btn_" .. role]
+    if saved == "eui" and not UI.EUI() then saved = nil end
+    return saved or UI.ButtonSkinDefault(role)
+end
+
+local DANGER = { "^Delete", "^Remove", "^Cancel event", "^Kick", "^Disband", "^Reset", "^Clear", "^Leave" }
+function UI.IsDangerLabel(text)
+    if type(text) ~= "string" then return false end
+    for _, pattern in ipairs(DANGER) do
+        if text:find(pattern) then return true end
     end
-    b.ghostFit = fitButton
-    b:SetText(text)
-    if onClick then b:SetScript("OnClick", onClick) end
+    return false
+end
+
+local skinned = setmetatable({}, { __mode = "k" })
+
+local function slices(b)
+    if b.slices then return b.slices end
+    local l = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    local m = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    local r = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    l:SetPoint("TOPLEFT")
+    l:SetPoint("BOTTOMLEFT")
+    l:SetWidth(12)
+    r:SetPoint("TOPRIGHT")
+    r:SetPoint("BOTTOMRIGHT")
+    r:SetWidth(12)
+    m:SetPoint("TOPLEFT", l, "TOPRIGHT")
+    m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+    l:SetTexCoord(0, 0.09375, 0, 0.6875)
+    m:SetTexCoord(0.09375, 0.53125, 0, 0.6875)
+    r:SetTexCoord(0.53125, 0.625, 0, 0.6875)
+    b.slices = { l, m, r }
+    return b.slices
+end
+
+local function blizzState(b)
+    if not b.slices then return end
+    local state = not b:IsEnabled() and "Disabled" or ((b.down or b.on) and "Down" or "Up")
+    for _, t in ipairs(b.slices) do t:SetTexture(BLIZZ .. state) end
+end
+
+local function paintButton(b)
+    if b.quiet then
+        if b.on then b.label:SetTextColor(1, 0.82, 0) else b.label:SetTextColor(0.62, 0.6, 0.56) end
+        if b.underline then b.underline:SetShown(b.on) end
+        return
+    end
+    local role = b.kind or "toggle"
+    local skin = UI.ButtonSkinFor(role)
+    b.skin = skin
+    local blizz = skin == "blizzard"
+    b.edge:SetShown(not blizz)
+    b.face:SetShown(not blizz)
+    b.shine:SetShown(not blizz)
+    if blizz then
+        for _, t in ipairs(slices(b)) do t:Show() end
+        blizzState(b)
+        local tint = BLIZZ_TINT[role] or BLIZZ_TINT.secondary
+        for _, t in ipairs(b.slices) do
+            t:SetDesaturated(role == "secondary" or (role == "toggle" and not b.on))
+            t:SetVertexColor(tint[1], tint[2], tint[3])
+        end
+        b.hl:ClearAllPoints()
+        b.hl:SetAllPoints()
+        b.hl:SetTexture(BLIZZ .. "Highlight")
+        b.hl:SetTexCoord(0, 0.625, 0, 0.6875)
+        b.hl:SetBlendMode("ADD")
+        local c = role == "toggle" and (b.on and { 1, 1, 1 } or { 0.7, 0.7, 0.7 }) or BLIZZ_TEXT[role]
+        b.label:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    if b.slices then for _, t in ipairs(b.slices) do t:Hide() end end
+    b.hl:ClearAllPoints()
+    b.hl:SetAllPoints(b.face)
+    b.hl:SetTexCoord(0, 1, 0, 1)
+    b.hl:SetColorTexture(1, 1, 1, 0.06)
+    local accent = UI.Palette().gold
+    if skin == "eui" then
+        local edge = role == "danger" and { 0.8, 0.25, 0.2 } or accent
+        b.edge:SetColorTexture(edge[1], edge[2], edge[3], role == "secondary" and 0.5 or 1)
+        if b.on or role == "primary" then
+            UI.Gradient(b.face, "VERTICAL", accent[1] * 0.18, accent[2] * 0.18, accent[3] * 0.18, 1,
+                accent[1] * 0.3, accent[2] * 0.3, accent[3] * 0.3, 1)
+        else
+            UI.Gradient(b.face, "VERTICAL", 0.05, 0.05, 0.05, 1, 0.09, 0.09, 0.09, 1)
+        end
+        local c = role == "danger" and { 1, 0.45, 0.4 } or ((role == "primary" or b.on) and accent)
+            or (role == "toggle" and { 0.6, 0.6, 0.6 }) or { 0.9, 0.9, 0.9 }
+        b.label:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    local style = UI.BUTTON_STYLES[role]
+    if style then
+        local e, t, d, c = style.edge, style.top, style.bottom, style.text
+        b.edge:SetColorTexture(e[1], e[2], e[3], 1)
+        UI.Gradient(b.face, "VERTICAL", d[1], d[2], d[3], 1, t[1], t[2], t[3], 1)
+        b.label:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    b.edge:SetColorTexture(0, 0, 0, 1)
+    if b.on then
+        UI.Gradient(b.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
+        b.label:SetTextColor(1, 1, 1)
+    else
+        UI.Gradient(b.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
+        b.label:SetTextColor(0.6, 0.6, 0.6)
+    end
+end
+
+function UI.ButtonStyle(b, kind)
+    b.kind = kind
+    paintButton(b)
     return b
+end
+
+function UI.RestyleButtons()
+    for b in pairs(skinned) do paintButton(b) end
+end
+
+function UI:Button(parent, text, width, onClick)
+    local b = UI:FlatButton(parent, text, width or 100, onClick)
+    b:SetHeight(22)
+    return UI.ButtonStyle(b, UI.IsDangerLabel(text) and "danger" or "primary")
 end
 
 function UI:FlatButton(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(width or 80, 22)
     b.minWidth = width or 80
-    local edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
-    edge:SetAllPoints()
-    edge:SetColorTexture(0, 0, 0, 1)
+    b.edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    b.edge:SetAllPoints()
     b.face = b:CreateTexture(nil, "BACKGROUND", nil, 1)
     b.face:SetPoint("TOPLEFT", 1, -1)
     b.face:SetPoint("BOTTOMRIGHT", -1, 1)
-    local shine = b:CreateTexture(nil, "BORDER")
-    shine:SetPoint("TOPLEFT", 1, -1)
-    shine:SetPoint("TOPRIGHT", -1, -1)
-    shine:SetHeight(1)
-    shine:SetColorTexture(1, 1, 1, 0.08)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(b.face)
-    hl:SetColorTexture(1, 1, 1, 0.06)
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.shine = b:CreateTexture(nil, "BORDER")
+    b.shine:SetPoint("TOPLEFT", 1, -1)
+    b.shine:SetPoint("TOPRIGHT", -1, -1)
+    b.shine:SetHeight(1)
+    b.shine:SetColorTexture(1, 1, 1, 0.08)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.label = b:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
     b.label:SetPoint("CENTER")
     if b.SetFontString then b:SetFontString(b.label) end
     function b:GetText() return self.label:GetText() end
     function b:SetOn(on)
         self.on = on and true or false
-        if on then
-            UI.Gradient(self.face, "VERTICAL", 0.17, 0.15, 0.10, 1, 0.29, 0.25, 0.19, 1)
-            self.label:SetTextColor(1, 1, 1)
-        else
-            UI.Gradient(self.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
-            self.label:SetTextColor(0.6, 0.6, 0.6)
-        end
+        paintButton(self)
     end
     b.SetText = function(self, t)
         self.label:SetText(t)
         fitButton(self)
     end
     b.ghostFit = fitButton
+    b.kind = UI.IsDangerLabel(text) and "danger" or "secondary"
+    skinned[b] = true
     b:SetText(text)
     b:SetOn(false)
-    b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(1, 1, 1) end end)
-    b:SetScript("OnLeave", function(self) self:SetOn(self.on) end)
+    b:SetScript("OnEnable", function(self)
+        self.label:SetAlpha(1)
+        self.face:SetAlpha(1)
+        blizzState(self)
+    end)
+    b:SetScript("OnDisable", function(self)
+        self.label:SetAlpha(0.4)
+        self.face:SetAlpha(0.5)
+        blizzState(self)
+    end)
+    b:SetScript("OnMouseDown", function(self)
+        if not self:IsEnabled() then return end
+        self.down = true
+        blizzState(self)
+    end)
+    b:SetScript("OnMouseUp", function(self)
+        self.down = nil
+        blizzState(self)
+    end)
+    b:SetScript("OnEnter", function(self)
+        if not self.on and self:IsEnabled() and self.skin ~= "blizzard" and not self.kind then
+            self.label:SetTextColor(1, 1, 1)
+        end
+    end)
+    b:SetScript("OnLeave", function(self) paintButton(self) end)
     if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
 
+function UI.Quiet(b, toggle)
+    b.quiet = true
+    b.kind = nil
+    b.edge:Hide()
+    b.face:Hide()
+    b.shine:Hide()
+    if b.slices then for _, t in ipairs(b.slices) do t:Hide() end end
+    b.hl:SetColorTexture(1, 1, 1, 0)
+    b.label:SetFontObject(UI.Font("GameFontHighlightSmall"))
+    if toggle then
+        b.underline = b:CreateTexture(nil, "ARTWORK")
+        b.underline:SetHeight(1)
+        b.underline:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
+        b.underline:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
+        b.underline:SetColorTexture(1, 0.82, 0, 0.7)
+    end
+    b.minWidth = 0
+    b:SetText(b:GetText())
+    b:SetOn(b.on)
+    return b
+end
+
 function UI:EditBox(parent, label, width, numeric)
-    local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    local box = UI.Adopt(CreateFrame("EditBox", nil, parent, "InputBoxTemplate"))
     box:SetSize(width or 120, 20)
     box:SetAutoFocus(false)
-    box:SetFontObject("ChatFontNormal")
+    box:SetFontObject(UI.Font("ChatFontNormal"))
     if numeric then box:SetNumeric(true) end
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEnterPressed", box.ClearFocus)
     if label then
-        box.label = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        box.label = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalSmall"))
         box.label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 2)
         box.label:SetText(label)
     end
@@ -103,7 +280,7 @@ function UI:EditBox(parent, label, width, numeric)
 end
 
 function UI.Hint(box, text)
-    local hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local hint = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
     hint:SetPoint("LEFT", 2, 0)
     hint:SetPoint("RIGHT", -2, 0)
     hint:SetJustifyH("LEFT")
@@ -121,7 +298,7 @@ function UI.Hint(box, text)
 end
 
 function UI:Text(parent, template, text)
-    local fs = parent:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
+    local fs = parent:CreateFontString(nil, "ARTWORK", UI.Font(template))
     fs:SetJustifyH("LEFT")
     if text then fs:SetText(text) end
     return fs
@@ -183,7 +360,7 @@ end
 local dialog
 function UI:Dialog(title, width, height)
     if not dialog then
-        dialog = CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset")
+        dialog = UI.Adopt(CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset"))
         dialog:SetFrameStrata("DIALOG")
         dialog:SetToplevel(true)
         dialog:EnableMouse(true)
@@ -191,7 +368,7 @@ function UI:Dialog(title, width, height)
         dialog:RegisterForDrag("LeftButton")
         dialog:SetScript("OnDragStart", dialog.StartMoving)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
-        dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
         dialog.title:SetPoint("TOP", 0, -5)
         local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
         local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
@@ -286,10 +463,30 @@ end
 
 function UI:DialogError(dlg, text)
     if not dlg.error then
-        dlg.error = dlg:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
+        dlg.error = dlg:CreateFontString(nil, "OVERLAY", UI.Font("GameFontRedSmall"))
         dlg.error:SetPoint("BOTTOM", 0, 36)
     end
     dlg.error:SetText(text or "")
+end
+
+function UI:CopyLink(url, title, hint)
+    local dlg = UI:Dialog(title or "Copy link", 380, 136)
+    local box = UI:EditBox(dlg.body, nil, 340)
+    box:SetMaxLetters(0)
+    box:SetPoint("TOP", 0, -14)
+    box:SetText(url)
+    box:SetCursorPosition(0)
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
+    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    box:SetScript("OnEscapePressed", function() UI:CloseDialog() end)
+    box:SetScript("OnEnterPressed", function() UI:CloseDialog() end)
+    box:SetFocus()
+    box:HighlightText()
+    local note = UI:Text(dlg.body, "GameFontDisableSmall", hint or "Ctrl+C copies, paste in a browser")
+    note:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    UI:ApplyFonts(dlg.body)
+    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    return dlg
 end
 
 function UI.Clock(minutes)
@@ -349,14 +546,6 @@ function UI.MemberName(key)
     return name or (key and key:gsub("%-.*$", "")) or "?"
 end
 
-function UI.ColoredName(key)
-    local name = UI.MemberName(key)
-    local _, class = nameClass(key)
-    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    if not c then return name end
-    return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
-end
-
 function UI.LogSentence(line, plain)
     local name = plain and UI.MemberName or UI.ColoredName
     local d = line.d or {}
@@ -409,6 +598,215 @@ function UI.ColoredName(key)
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
+
+function UI.NameItems(key)
+    if type(key) ~= "string" or key == "" then return {} end
+    local items = {}
+    local m = ns.Roster and ns.Roster:Get(key)
+    local st = ns.Ledger and ns.Ledger:State()
+    if m and not m.left then
+        items[#items + 1] = { "Go to profile", function() UI:ShowMember(key) end }
+    elseif st and st.pugs and st.pugs[key] then
+        items[#items + 1] = { "Show in pugs", function() UI:ShowPug(key) end }
+    end
+    if key ~= ns:PlayerKey() then
+        local name = UI.MemberName(key)
+        items[#items + 1] = { "Whisper", function() if ns.ChatFrame_SendTell then ns.ChatFrame_SendTell(name) end end }
+        items[#items + 1] = { "Invite to group", function()
+            if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
+        end }
+    end
+    return items
+end
+
+function UI:NameMenu(owner, key, extra)
+    local items = { { UI.MemberName(key), nil, title = true } }
+    for _, item in ipairs(extra or {}) do items[#items + 1] = item end
+    for _, item in ipairs(UI.NameItems(key)) do items[#items + 1] = item end
+    if #items > 1 then UI:Menu(owner, items) end
+end
+
+function UI.NameClick(frame, keyOf)
+    frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    frame.ghostNameKey = keyOf
+    if frame.ghostNameHooked then return end
+    frame.ghostNameHooked = true
+    local click = frame:GetScript("OnClick")
+    frame:SetScript("OnClick", function(self, button, ...)
+        local key = button == "RightButton" and self.ghostNameKey and self.ghostNameKey(self)
+        if key then return UI:NameMenu(self, key) end
+        if click then return click(self, button, ...) end
+    end)
+end
+
+local function nameRowClick(self, button)
+    if button == "RightButton" then
+        if self.nameKey then UI:NameMenu(self, self.nameKey) end
+        return
+    end
+    if self.click then self.click(self, button) end
+end
+
+function UI.NameRow(r, click, key, hasTip)
+    r.click, r.nameKey = click, key
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", nameRowClick)
+    r:EnableMouse(click ~= nil or key ~= nil or hasTip and true or false)
+end
+
+function UI.NameMouse(frame, keyOf)
+    frame:EnableMouse(true)
+    frame:HookScript("OnMouseUp", function(self, button)
+        local key = button == "RightButton" and keyOf(self)
+        if key then UI:NameMenu(self, key) end
+    end)
+end
+
+function UI.NameLink(key, text)
+    if not key then return text or "" end
+    return "|Hghostname:" .. key .. "|h" .. (text or UI.ColoredName(key)) .. "|h"
+end
+
+function UI.TeamLink(id, text)
+    if not id then return text or "" end
+    return "|Hghostteam:" .. id .. "|h" .. text .. "|h"
+end
+
+function UI.EventLink(evId, text)
+    if not evId then return text or "" end
+    return "|Hghostevent:" .. evId .. "|h" .. text .. "|h"
+end
+
+function UI.ItemLink(id, text)
+    if not id then return text or "" end
+    text = text or ("Item " .. id)
+    if not text:find("[", 1, true) then text = "[" .. text .. "]" end
+    return "|Hitem:" .. id .. "|h" .. text .. "|h"
+end
+
+local function spellLink(id)
+    if C_Spell and C_Spell.GetSpellLink then return C_Spell.GetSpellLink(id) end
+    if GetSpellLink then return GetSpellLink(id) end
+end
+
+function UI.LinkToChat(id)
+    if not id or id == 0 or not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    if id < 0 then
+        local link = spellLink(-id)
+        if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        return true
+    end
+    local _, link = ns.GetItemInfo(id)
+    if link then
+        if HandleModifiedItemClick then HandleModifiedItemClick(link) end
+    elseif C_Timer then
+        C_Timer.After(0.2, function()
+            local _, later = ns.GetItemInfo(id)
+            if later and HandleModifiedItemClick then HandleModifiedItemClick(later) end
+        end)
+    end
+    return true
+end
+
+function UI.PlayerTipLines(key)
+    local L = ns.Ledger
+    if not L or not key then return end
+    local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
+    local got, counted = L:Attendance(key)
+    if counted > 0 then
+        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " ..
+            counted, gold.r, gold.g, gold.b, 1, 1, 1)
+    end
+    local names = {}
+    for _, team in pairs(L:State().teams or {}) do
+        local role = team.members and team.members[key]
+        if role then
+            names[#names + 1] = team.name .. ((role == "bench" or role == "reserve") and
+                (UI.Hex("dim") .. " (" .. role .. ")|r") or "")
+        end
+    end
+    table.sort(names)
+    if #names > 0 then
+        GameTooltip:AddDoubleLine(#names == 1 and "Team" or "Teams", table.concat(names, ", "), gold.r, gold.g,
+            gold.b, 1, 1, 1)
+    end
+end
+
+function UI.NameTooltip(frame, key)
+    local m = ns.Roster and ns.Roster:Get(key)
+    if m and not m.left and UI.MemberTooltip then return UI.MemberTooltip(frame, m) end
+    ns.TipOwner(frame)
+    GameTooltip:AddLine(UI.ColoredName and UI.ColoredName(key) or key)
+    local pug = ns.Ledger and ns.Ledger:State().pugs[key]
+    if pug then
+        local class = pug.class and UI.ClassText and UI.ClassText(pug.class) or nil
+        local spec = pug.spec or pug.auto
+        if spec and pug.class and UI.SpecText then class = UI.SpecText(pug.class, spec) end
+        GameTooltip:AddLine("Pug" .. (class and (", " .. class) or ""), 1, 1, 1)
+        local runs = 0
+        for _ in pairs(pug.runs or {}) do runs = runs + 1 end
+        if runs > 0 then
+            GameTooltip:AddLine(runs .. (runs == 1 and " run" or " runs") .. " with the guild", 1, 1, 1)
+        end
+        UI.PlayerTipLines(key)
+        if pug.note and pug.note ~= "" then GameTooltip:AddLine(pug.note, 0.8, 0.8, 0.8, true) end
+    elseif m then
+        GameTooltip:AddLine("Left the guild", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine("Not in the guild", 0.6, 0.6, 0.6)
+    end
+    GameTooltip:Show()
+end
+
+local function linkEnter(self, link)
+    if type(link) ~= "string" then return end
+    local key = link:match("^ghostname:(.+)$")
+    if key then return UI.NameTooltip(self, key) end
+    if link:match("^item:%d+") then
+        ns.TipOwner(self)
+        GameTooltip:SetHyperlink(link)
+        GameTooltip:Show()
+    end
+end
+
+local function linkLeave(self)
+    local enter = self:GetScript("OnEnter")
+    if enter and self:IsMouseOver() then return enter(self) end
+    GameTooltip_Hide()
+end
+
+local function nameLinkClick(self, link, _, button)
+    if type(link) ~= "string" then return end
+    if link:match("^item:%d+") then
+        if UI.LinkToChat(tonumber(link:match("^item:(%d+)"))) then return end
+        local click = self:GetScript("OnClick")
+        if click then return click(self, button) end
+        return
+    end
+    local team = link:match("^ghostteam:(.+)$")
+    if team then return UI:ShowTeam(team) end
+    local evId = link:match("^ghostevent:(.+)$")
+    if evId then
+        local ev = UI.NightOf and UI.NightOf(evId)
+        if ev then UI:OpenEvent(ev) end
+        return
+    end
+    local key = link:match("^ghostname:(.+)$")
+    if not key then return end
+    if button == "RightButton" then return UI:NameMenu(self, key) end
+    local m = ns.Roster and ns.Roster:Get(key)
+    if m and not m.left then UI:ShowMember(key) else UI:NameMenu(self, key) end
+end
+
+function UI.NameLinks(frame)
+    if frame.ghostNameLinks or not frame.SetHyperlinksEnabled then return end
+    frame.ghostNameLinks = true
+    frame:SetHyperlinksEnabled(true)
+    frame:SetScript("OnHyperlinkClick", nameLinkClick)
+    frame:SetScript("OnHyperlinkEnter", linkEnter)
+    frame:SetScript("OnHyperlinkLeave", linkLeave)
+end
+UI._nameLinkClick = nameLinkClick
 
 UI.ICON_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
 UI.ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
@@ -758,6 +1156,49 @@ function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     end
 end
 
+local function cropArt(tex)
+    local r = tex.artRegion
+    local w, h = tex:GetWidth(), tex:GetHeight()
+    if not r or not w or not h or w <= 0 or h <= 0 then return end
+    local left, right, top, bottom, have = r[1], r[2], r[3], r[4], r[5]
+    local want = w / h
+    if want >= have then
+        local full = bottom - top
+        local span = full * have / want
+        top = top + (full - span) * tex.artFocus
+        tex:SetTexCoord(left, right, top, top + span)
+    else
+        local full = right - left
+        local span = full * want / have
+        left = left + (full - span) / 2
+        tex:SetTexCoord(left, left + span, top, bottom)
+    end
+end
+
+function UI.ArtFade(tex)
+    UI.Gradient(tex, "HORIZONTAL", 0, 0, 0, 0.9, 0, 0, 0, 0.2)
+end
+
+function UI.CoverArt(tex, art, region, focus)
+    tex.artRegion, tex.artFocus = region, focus or 0.5
+    if not tex.artHooked then
+        tex.artHooked = true
+        local owner = tex:GetParent()
+        if owner and owner.HookScript then
+            owner:HookScript("OnSizeChanged", function()
+                if tex:IsShown() then cropArt(tex) end
+            end)
+        end
+    end
+    if not art or tex:SetTexture(art) == false then
+        tex:Hide()
+        return false
+    end
+    cropArt(tex)
+    tex:Show()
+    return true
+end
+
 function UI:SectionBar(parent, title, foldKey, onFold)
     local bar = CreateFrame("Button", nil, parent)
     bar:SetHeight(22)
@@ -839,6 +1280,21 @@ function UI.Card(f, inset)
     return fill
 end
 
+function UI.Parchment(f, alpha)
+    local tex = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    tex:SetPoint("TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", -1, 1)
+    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Parchment", "REPEAT", "REPEAT")
+    if tex.SetHorizTile then
+        tex:SetHorizTile(true)
+        tex:SetVertTile(true)
+    end
+    tex:SetVertexColor(1, 0.86, 0.62)
+    tex:SetAlpha(alpha or 0.16)
+    f.parchment = tex
+    return tex
+end
+
 function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetSize(width, 24)
@@ -846,21 +1302,25 @@ function UI:Segment(parent, width, choices, onPick)
     local well = seg:CreateTexture(nil, "BACKGROUND")
     well:SetAllPoints()
     well:SetColorTexture(0, 0, 0, 0.4)
+    seg.well = well
     local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
         local b = UI:FlatButton(seg, c[2], w, function() onPick(c[1]) end)
+        UI.ButtonStyle(b, nil)
         b:SetHeight(20)
         b.value = c[1]
         seg.buttons[i] = b
     end
     function seg:Place()
-        local x = 2
+        local pad, gap = self.pad or 2, self.gap or 2
+        local x = pad
         for _, b in ipairs(self.buttons) do
             b:ClearAllPoints()
             b:SetPoint("LEFT", x, 0)
-            x = x + b:GetWidth() + 2
+            x = x + b:GetWidth() + gap
         end
-        self:SetWidth(math.max(width, x))
+        local fit = x - gap + pad
+        self:SetWidth(self.pad and fit or math.max(width, fit))
     end
     seg:Place()
     seg.ghostPlace = seg.Place
@@ -905,8 +1365,30 @@ function UI.Glow(frame, on)
     frame.ghostGlow:SetShown(on and true or false)
 end
 
+function UI.BarTrack(bar, from, x1, y1, to, x2, y2)
+    local t = bar.ghostTrack
+    if not t then
+        t = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+        t:SetColorTexture(0.06, 0.05, 0.04, 0.94)
+        local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
+        edge:SetColorTexture(0.32, 0.26, 0.17, 0.55)
+        edge:SetWidth(1)
+        edge:SetPoint("TOPLEFT", t)
+        edge:SetPoint("BOTTOMLEFT", t)
+        bar.ghostTrack = t
+    end
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", from, from == bar and "TOPLEFT" or "TOPRIGHT", x1, y1)
+    t:SetPoint("BOTTOMRIGHT", to, "BOTTOMRIGHT", x2, y2)
+    return t
+end
+
 function UI.AutoBar(scroll)
     scroll.scrollBarHideable = true
+    if type(scroll.ScrollBar) == "table" then
+        local bar = scroll.ScrollBar
+        UI.BarTrack(bar, bar, -4, 16, bar, 4, -16)
+    end
     local function update(self)
         local bar = self.ScrollBar
         if type(bar) ~= "table" then return end
@@ -937,11 +1419,13 @@ function UI.UnderBar(scroll, room, fixed)
         bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", x, -16)
         bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", x, 16)
         bar:SetFrameLevel((scroll:GetFrameLevel() or 0) + 10)
+        UI.BarTrack(bar, scroll, -room, 0, scroll, 0, 0)
     end
     scroll:UpdateBar()
 end
 
 function UI.ListBar(box, bar, extent)
+    UI.BarTrack(bar, bar, -6, 0, box, 0, 0)
     local function update()
         local over
         if box.HasScrollableExtent then over = box:HasScrollableExtent() end
@@ -980,8 +1464,119 @@ UI.PROFESSION_ICONS = {
     Engineering = "Trade_Engineering", Herbalism = "Spell_Nature_NatureTouchGrow",
     Leatherworking = "INV_Misc_ArmorKit_17", Mining = "Trade_Mining", Skinning = "INV_Misc_Pelt_Wolf_01",
     Tailoring = "Trade_Tailoring", Cooking = "INV_Misc_Food_15", ["First Aid"] = "Spell_Holy_SealOfSacrifice",
-    Fishing = "Trade_Fishing",
+    Fishing = "Trade_Fishing", Poisons = "Trade_BrewPoison",
 }
+
+function UI:ProfessionPicker(parent, profs, onPick)
+    local seg = CreateFrame("Frame", nil, parent)
+    seg:SetHeight(24)
+    seg.buttons = {}
+    local well = seg:CreateTexture(nil, "BACKGROUND")
+    well:SetAllPoints()
+    well:SetColorTexture(0, 0, 0, 0.4)
+    local all = UI:FlatButton(seg, "All", 40, function() onPick("") end)
+    all:SetHeight(20)
+    all.value = ""
+    seg.buttons[1] = all
+    for _, prof in ipairs(profs) do
+        local b = UI:FlatButton(seg, "", 22, function() onPick(prof) end)
+        b:SetSize(22, 20)
+        b.value = prof
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", 2, -2)
+        b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.icon:SetTexture("Interface\\Icons\\" .. (UI.PROFESSION_ICONS[prof] or "INV_Misc_QuestionMark"))
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local setOn = b.SetOn
+        function b:SetOn(on)
+            setOn(self, on)
+            local bright = on or self.lit
+            self.icon:SetDesaturated(not bright)
+            self.icon:SetAlpha(on and 1 or (self.lit and 0.85 or 0.45))
+        end
+        b:SetOn(false)
+        b:SetScript("OnEnter", function(self)
+            self.icon:SetAlpha(1)
+            ns.TipOwner(self)
+            GameTooltip:SetText(prof)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function(self)
+            GameTooltip_Hide()
+            self:SetOn(self.on)
+        end)
+        seg.buttons[#seg.buttons + 1] = b
+    end
+    function seg:Place()
+        local x = 2
+        for _, b in ipairs(self.buttons) do
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + b:GetWidth() + 2
+        end
+        self:SetWidth(x)
+    end
+    seg:Place()
+    seg.ghostPlace = seg.Place
+    function seg:SetSelected(value)
+        for _, b in ipairs(self.buttons) do b:SetOn(b.value == value) end
+    end
+    function seg:SetLit(lit)
+        for _, b in ipairs(self.buttons) do
+            if b.icon then
+                b.lit = lit[b.value] and true or false
+                b:SetOn(b.on)
+            end
+        end
+    end
+    return seg
+end
+
+function UI.SetWaypoint(point)
+    if not point then return end
+    if InCombatLockdown and InCombatLockdown() then
+        ns:Print("Waypoints wait until combat ends")
+        return
+    end
+    local set = false
+    if C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and UiMapPoint then
+        local ok, can = pcall(C_Map.CanSetUserWaypointOnMap, point.map)
+        if ok and can then
+            set = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(point.map, point.x, point.y))
+            if set and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+            end
+        end
+    end
+    if TomTom and TomTom.AddWaypoint then
+        local ok = pcall(TomTom.AddWaypoint, TomTom, point.map, point.x, point.y,
+            { title = point.title, from = "GHOST" })
+        set = set or ok
+    end
+    if set then
+        ns:Print("Map waypoint set on " .. (point.title or "the map"))
+    else
+        ns:Print("No waypoint on that map")
+    end
+    UI.ShowOnMap(point)
+end
+
+function UI.ShowOnMap(point)
+    if not point or (InCombatLockdown and InCombatLockdown()) then return end
+    local map = WorldMapFrame
+    if C_Map and C_Map.OpenWorldMap then
+        pcall(C_Map.OpenWorldMap, point.map)
+    elseif ToggleWorldMap and not (map and map:IsShown()) then
+        pcall(ToggleWorldMap)
+    end
+    local api = OpenMapAPI
+    if not (api and api.WorldFromMap and api.ShowWorld and api.Showing and C_Timer) then return end
+    C_Timer.After(0.1, function()
+        if api.Showing() ~= "stitched" then return end
+        local ok, u, v = pcall(api.WorldFromMap, point.map, point.x, point.y)
+        if ok and u and v then pcall(api.ShowWorld, u, v) end
+    end)
+end
 
 function UI.ProfessionText(name, skill)
     local icon = UI.PROFESSION_ICONS[name] or "INV_Misc_QuestionMark"
@@ -1028,12 +1623,179 @@ function UI.RoleOf(key)
     return roles and roles[key] or nil
 end
 
+UI.CLASS_SPECS = ns.Ledger.CLASS_SPECS
+UI.CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local CLASS_TEXTURE = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+local CLASS_COORDS = {
+    WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.49609375, 0, 0.25 }, ROGUE = { 0.49609375, 0.7421875, 0, 0.25 },
+    DRUID = { 0.7421875, 0.98828125, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 },
+    SHAMAN = { 0.25, 0.49609375, 0.25, 0.5 }, PRIEST = { 0.49609375, 0.7421875, 0.25, 0.5 },
+    WARLOCK = { 0.7421875, 0.98828125, 0.25, 0.5 }, PALADIN = { 0, 0.25, 0.5, 0.75 },
+}
+local SPEC_ICONS = {
+    WARRIOR = { Arms = "Ability_Warrior_SavageBlow", Fury = "Ability_Warrior_InnerRage",
+        Protection = "INV_Shield_06" },
+    PALADIN = { Holy = "Spell_Holy_HolyBolt", Protection = "Spell_Holy_DevotionAura",
+        Retribution = "Spell_Holy_AuraOfLight" },
+    HUNTER = { ["Beast Mastery"] = "Ability_Hunter_BeastTaming", Marksmanship = "Ability_Marksmanship",
+        Survival = "Ability_Hunter_SwiftStrike" },
+    ROGUE = { Assassination = "Ability_Rogue_Eviscerate", Combat = "Ability_BackStab", Subtlety = "Ability_Stealth" },
+    PRIEST = { Discipline = "Spell_Holy_WordFortitude", Holy = "Spell_Holy_HolyBolt",
+        Shadow = "Spell_Shadow_ShadowWordPain" },
+    SHAMAN = { Elemental = "Spell_Nature_Lightning", Enhancement = "Spell_Nature_LightningShield",
+        Restoration = "Spell_Nature_MagicImmunity" },
+    MAGE = { Arcane = "Spell_Holy_MagicalSentry", Fire = "Spell_Fire_FireBolt02", Frost = "Spell_Frost_FrostBolt02" },
+    WARLOCK = { Affliction = "Spell_Shadow_DeathCoil", Demonology = "Spell_Shadow_Metamorphosis",
+        Destruction = "Spell_Shadow_RainOfFire" },
+    DRUID = { Balance = "Spell_Nature_StarFall", Feral = "Ability_Racial_BearForm",
+        Restoration = "Spell_Nature_HealingTouch" },
+}
+
+function UI.ClassName(class)
+    if not class then return "" end
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or
+        (class:sub(1, 1) .. class:sub(2):lower())
+end
+
+function UI.ClassCoords(class)
+    return class and (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class] or CLASS_COORDS[class]) or nil
+end
+
+function UI.ClassIcon(class, size)
+    local c = UI.ClassCoords(class)
+    if not c then return "" end
+    size = size or 14
+    local function px(v) return math.floor(v * 256 + 0.5) end
+    return string.format("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t", CLASS_TEXTURE, size, size,
+        px(c[1]) + 3, px(c[2]) - 3, px(c[3]) + 3, px(c[4]) - 3)
+end
+
+function UI.ClassText(class, size)
+    if not class then return "" end
+    return UI.ClassIcon(class, size) .. " " .. UI.ClassName(class)
+end
+
+function UI.SpecTexture(class, spec)
+    local icon = class and spec and SPEC_ICONS[class] and SPEC_ICONS[class][spec]
+    return icon and ("Interface\\Icons\\" .. icon) or nil
+end
+
+function UI.SpecIcon(class, spec, size)
+    local tex = UI.SpecTexture(class, spec)
+    if not tex then return "" end
+    size = size or 14
+    return string.format("|T%s:%d:%d:0:0:64:64:5:59:5:59|t", tex, size, size)
+end
+
+function UI.SpecText(class, spec, size)
+    if not spec then return "" end
+    local icon = UI.SpecIcon(class, spec, size)
+    return icon ~= "" and (icon .. " " .. spec) or spec
+end
+
+function UI.SpecOf(key)
+    local roles = UI.RoleOf(key)
+    if not roles then return nil end
+    if roles.spec then return roles.spec, false end
+    if roles.auto then return roles.auto, true end
+    return nil
+end
+
+function UI.SpecMenu(class, current, detected, pick)
+    local items = {}
+    for _, spec in ipairs(UI.CLASS_SPECS[class or ""] or {}) do
+        local label = UI.SpecText(class, spec)
+        if spec == detected then label = label .. " " .. UI.Hex("muted") .. "(detected)|r" end
+        items[#items + 1] = { label, function() pick(spec) end, checked = current == spec }
+    end
+    if current and #items > 0 then
+        items[#items + 1] = { detected and ("Use detected, " .. detected) or "Use detected", function()
+            pick(ns.Ledger.DETECTED)
+        end }
+    end
+    return items
+end
+
+function UI.SpecMenuItems(key, class, write)
+    local roles = UI.RoleOf(key) or {}
+    return UI.SpecMenu(class, roles.spec, roles.auto, function(spec)
+        write("spec.set", { m = key, spec = spec })
+        local role = not roles.main and ns.Ledger.SpecRole(class, spec)
+        if role then write("role.set", { m = key, main = role }) end
+    end)
+end
+
 local columns = {}
 
 local function store(name)
     ns.char = ns.char or {}
     ns.char[name] = ns.char[name] or {}
     return ns.char[name]
+end
+
+local GRIP_DOTS, GRIP_STEP = 5, 5
+
+local function gripDots(grip, axis)
+    local dots = {}
+    for i = 1, GRIP_DOTS do
+        local d = grip:CreateTexture(nil, "OVERLAY")
+        d:SetSize(2, 2)
+        local off = (i - (GRIP_DOTS + 1) / 2) * GRIP_STEP
+        if axis == "y" then d:SetPoint("CENTER", off, 0) else d:SetPoint("CENTER", 0, off) end
+        dots[i] = d
+    end
+    local function lit(on)
+        for _, d in ipairs(dots) do
+            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.55) end
+        end
+    end
+    lit(false)
+    return lit
+end
+
+local function spansWidth(region)
+    if not region.GetNumPoints then return false end
+    local left, right = false, false
+    for i = 1, region:GetNumPoints() or 0 do
+        local point = region:GetPoint(i)
+        if type(point) == "string" then
+            if point:find("LEFT") then left = true end
+            if point:find("RIGHT") then right = true end
+        end
+    end
+    return left and right
+end
+
+local function textWidth(fs)
+    if fs.GetUnboundedStringWidth then return fs:GetUnboundedStringWidth() or 0 end
+    return fs:GetStringWidth() or 0
+end
+
+function UI.FitWidth(frame)
+    local width = frame:GetWidth()
+    if not width or width <= 0 then return nil end
+    local slack
+    local function note(s) if not slack or s < slack then slack = s end end
+    local function visit(f)
+        for _, r in ipairs({ f:GetRegions() }) do
+            if type(r) == "table" and r.GetStringWidth and r:IsShown() and (r:GetText() or "") ~= "" and r.CanWordWrap
+                and not r:CanWordWrap() and spansWidth(r) then
+                note((r:GetWidth() or 0) - textWidth(r))
+            end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do
+            if type(child) == "table" and child:IsShown() then
+                local fs = child.GetFontString and child:GetFontString()
+                if type(fs) == "table" and fs.GetStringWidth and (fs:GetText() or "") ~= "" and spansWidth(child) then
+                    note((child:GetWidth() or 0) - textWidth(fs) - 20)
+                end
+                visit(child)
+            end
+        end
+    end
+    visit(frame)
+    if not slack then return nil end
+    return math.ceil(width - slack)
 end
 
 function UI:FoldColumn(column, o)
@@ -1068,7 +1830,17 @@ function UI:FoldColumn(column, o)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
-        return store("sizes")[o.key] or o.width
+        return store("sizes")[o.key] or self.fitWidth or o.width
+    end
+    function c:Fit()
+        if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        local w = UI.FitWidth(column)
+        if not w then return end
+        w = math.max(o.min or 100, math.min(o.max or 420, w))
+        if w == self.fitWidth and (column:GetWidth() or 0) == w then return end
+        self.fitWidth = w
+        column:SetWidth(w)
+        if o.onChange then o.onChange(w, false) end
     end
     function c:Apply()
         local folded = store("folds")[o.key] == true
@@ -1121,19 +1893,24 @@ function UI:FoldColumn(column, o)
         grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
         grip:SetWidth(6)
         grip:EnableMouse(true)
-        local line = grip:CreateTexture(nil, "OVERLAY")
-        line:SetPoint("TOP")
-        line:SetPoint("BOTTOM")
-        line:SetWidth(2)
-        line:SetColorTexture(1, 0.82, 0, 0)
+        local lit = gripDots(grip, "x")
         local lastClick = 0
-        grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
-        grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+        grip:SetScript("OnEnter", function(self)
+            lit(true)
+            ns.TipOwner(self)
+            GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        grip:SetScript("OnLeave", function()
+            GameTooltip_Hide()
+            if not grip.dragging then lit(false) end
+        end)
         grip:SetScript("OnMouseDown", function()
             local now = GetTime and GetTime() or 0
             if now - lastClick < 0.35 then
                 store("sizes")[o.key] = nil
                 c:Apply()
+                c:Fit()
                 lastClick = 0
                 return
             end
@@ -1154,14 +1931,23 @@ function UI:FoldColumn(column, o)
         grip:SetScript("OnMouseUp", function()
             grip.dragging = false
             grip:SetScript("OnUpdate", nil)
-            line:SetColorTexture(1, 0.82, 0, 0)
+            lit(grip:IsMouseOver())
             c:Apply()
         end)
         c.grip = grip
     end
+    function c:SetFolded(folded)
+        store("folds")[o.key] = folded and true or nil
+        self:Apply()
+    end
     columns[#columns + 1] = c
     UI.Flush(column, o.side == "right" and "RIGHT" or "LEFT")
     c:Apply()
+    if o.resizable then
+        column:HookScript("OnShow", function()
+            if C_Timer then C_Timer.After(0, function() c:Fit() end) else c:Fit() end
+        end)
+    end
     return c
 end
 
@@ -1187,20 +1973,18 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
-    local line = grip:CreateTexture(nil, "OVERLAY")
-    if axis == "y" then
-        line:SetPoint("LEFT")
-        line:SetPoint("RIGHT")
-        line:SetHeight(2)
-    else
-        line:SetPoint("TOP")
-        line:SetPoint("BOTTOM")
-        line:SetWidth(2)
-    end
-    line:SetColorTexture(1, 0.82, 0, 0)
+    local lit = gripDots(grip, axis)
     local lastClick = 0
-    grip:SetScript("OnEnter", function() line:SetColorTexture(1, 0.82, 0, 0.5) end)
-    grip:SetScript("OnLeave", function() if not grip.dragging then line:SetColorTexture(1, 0.82, 0, 0) end end)
+    grip:SetScript("OnEnter", function(self)
+        lit(true)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function()
+        GameTooltip_Hide()
+        if not grip.dragging then lit(false) end
+    end)
     grip:SetScript("OnMouseDown", function()
         local now = GetTime and GetTime() or 0
         if now - lastClick < 0.35 then
@@ -1222,7 +2006,7 @@ function UI:Grip(parent, axis, get, set, reset)
     grip:SetScript("OnMouseUp", function()
         grip.dragging = false
         grip:SetScript("OnUpdate", nil)
-        line:SetColorTexture(1, 0.82, 0, 0)
+        lit(grip:IsMouseOver())
     end)
     return grip
 end

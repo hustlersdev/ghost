@@ -18,6 +18,10 @@ local function dateText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
+local function nameRow(r, line)
+    UI.NameRow(r, line.click, line.name, line.tip ~= nil)
+end
+
 local function lineList(parent)
     local scroll = UI:Scroll(parent, 400)
     scroll.rows = {}
@@ -49,9 +53,8 @@ local function lineList(parent)
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
-            r:SetScript("OnClick", line.click)
+            nameRow(r, line)
             UI.LineTip(r, line.tip)
-            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -162,9 +165,8 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                     btn:SetScript("OnClick", spec[2])
                 end
             end
-            r:SetScript("OnClick", line.click)
+            nameRow(r, line)
             UI.LineTip(r, line.tip)
-            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #items + 1, #self.rows do self.rows[i]:Hide() end
@@ -183,21 +185,30 @@ local function waiting()
     local L = Ledger()
     local st = L:State()
     local now = L:Now()
-    local excuses = 0
+    local excuses, fills = 0, 0
+    local soonest = {}
+    local function note(which, evId)
+        local at = L:EventAt(evId)
+        local held = soonest[which]
+        if at and (not held or at < held.at) then soonest[which] = { id = evId, at = at } end
+    end
     for evId, answers in pairs(st.answers) do
         local at = L:EventAt(evId)
         if not at or at >= now - L.DAY then
             for key, a in pairs(answers) do
                 if (a.ans == "absent" or a.ans == "late") and not (st.reviews[evId] and st.reviews[evId][key]) then
                     excuses = excuses + 1
+                    note("excuse", evId)
                 end
             end
         end
     end
-    local fills = 0
-    for _, asks in pairs(st.fills or {}) do
+    for evId, asks in pairs(st.fills or {}) do
         for _, f in pairs(asks) do
-            if f.st == "asked" then fills = fills + 1 end
+            if f.st == "asked" then
+                fills = fills + 1
+                note("fill", evId)
+            end
         end
     end
     local bankWaiting, bankApproved = 0, 0
@@ -211,13 +222,20 @@ local function waiting()
     end
     local go = function(key) return function() UI:ShowPage(key) end end
     local otab = function(key) return function() UI:ShowOfficersTab(key) end end
+    local event = function(which)
+        return function()
+            local ev = soonest[which]
+            if ev then UI:OpenEvent(ev) else UI:ShowPage("calendar") end
+        end
+    end
+    local requests = function() UI:ShowBankRequests() end
     return {
         { text = "Trials to review", n = ns.Trials:Due(), click = otab("trials") },
         { text = "Recommended recruits", n = UI.WaitingRecommendations(), click = otab("recommended") },
-        { text = "Absences", n = excuses, click = go("calendar") },
-        { text = "Fill-in requests", n = fills, click = go("calendar") },
-        { text = "Bank requests", n = bankWaiting, click = go("bank") },
-        { text = "Bank withdrawals", n = bankApproved, click = go("bank") },
+        { text = "Absences", n = excuses, click = event("excuse") },
+        { text = "Fill-in requests", n = fills, click = event("fill") },
+        { text = "Bank requests", n = bankWaiting, click = requests },
+        { text = "Bank withdrawals", n = bankApproved, click = requests },
         { text = "Craft requests", n = crafts, click = go("crafting") },
         ns.Bridge and ns.Bridge:LastSeen() and { text = "Changes for Discord", n = ns.Bridge:PendingCount() } or nil,
     }
@@ -226,10 +244,11 @@ end
 local function membership()
     local out = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers(true) or {}) do
-        local cls = m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class] or ""
+        local cls = UI.ClassName(m.class)
         local name = m.name or m.key
         if m.joinedAt then
-            out[#out + 1] = { at = m.joinedAt, kind = "joined", key = m.key, name = name, cls = cls, gone = m.left }
+            out[#out + 1] = { at = m.joinedAt, kind = "joined", key = m.key, name = name, cls = cls, gone = m.left,
+                by = ns.Roster:InviterOf(m.key) }
         end
         if m.left and m.leftAt then
             out[#out + 1] = { at = m.leftAt, kind = "left", key = m.key, name = name, cls = cls, gone = true }
@@ -280,7 +299,7 @@ local function logLines(limit)
                 else
                     local when = UI.LogTime(line.t)
                     out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
-                        plain = when .. "  " .. plain, tip = plain }
+                        plain = when .. "  " .. plain, tip = plain, name = line.a }
                 end
             end
         end
@@ -305,7 +324,7 @@ function UI:CopyText(title, text)
     scroll:SetPoint("BOTTOMRIGHT", -24, 0)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
-    box:SetFontObject("GameFontHighlightSmall")
+    box:SetFontObject(UI.Font("GameFontHighlightSmall"))
     box:SetWidth(500)
     box:SetAutoFocus(false)
     box:SetText(text)
@@ -358,9 +377,8 @@ local function panel(parent, title, buttonText, onButton)
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
-            r:SetScript("OnClick", line.click)
+            nameRow(r, line)
             UI.LineTip(r, line.tip)
-            r:EnableMouse(line.click ~= nil or line.tip ~= nil)
             r:Show()
         end
         for i = #lines + 1, #self.rows do self.rows[i]:Hide() end
@@ -497,12 +515,13 @@ local function build(container)
     members.table = columnTable(members, {
         { key = "at", label = "Date", width = 80 }, { key = "name", label = "Name", width = 170 },
         { key = "cls", label = "Class", width = 100 }, { key = "kind", label = "Change", width = 90 },
-        { key = "now", label = "Now" },
+        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status" },
     }, {
         at = function(m) return -m.at end,
         name = function(m) return m.name:lower() end,
         cls = function(m) return m.cls ~= "" and m.cls:lower() or nil end,
         kind = function(m) return m.kind end,
+        by = function(m) return m.by and m.by:lower() or nil end,
         now = function(m) return m.gone and 1 or 0 end,
     }, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
@@ -545,23 +564,24 @@ end
 
 local function memberLine(m)
     local cr, cg, cb = UI.ClassColor(m.key)
-    return { cells = {
+    return { name = m.key, cells = {
         at = UI.Hex("dim") .. dateText(m.at) .. "|r",
         name = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255, m.name),
-        cls = m.cls,
+        cls = UI.ClassIcon((ns.Roster:Get(m.key) or {}).class, 16),
         kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
+        by = m.by and UI.ColoredName(m.by) or "",
         now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
     } }
 end
 
 local function placeToolbar()
-    search:SetShown(SEARCHED[tab] == true)
+    local on = SEARCHED[tab] == true
+    search:Show()
+    search:SetAlpha(on and 1 or 0.4)
+    search:EnableMouse(on)
+    if not on then search:ClearFocus() end
     tabSeg:ClearAllPoints()
-    if search:IsShown() then
-        tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    else
-        tabSeg:SetPoint("LEFT", page.toolbar, "LEFT", 8, 0)
-    end
+    tabSeg:SetPoint("LEFT", search, "RIGHT", 10, 0)
 end
 
 local function fits(room)
@@ -596,7 +616,8 @@ refresh = function()
             if #mem >= fits(memRoom) then break end
             local cr, cg, cb = UI.ClassColor(m.key)
             mem[#mem + 1] = { text = string.format("|cff%02x%02x%02x%s|r %s%s|r", cr * 255, cg * 255,
-                cb * 255, m.name, UI.Hex("dim"), m.kind), value = UI.Hex("dim") .. dateText(m.at) .. "|r" }
+                cb * 255, m.name, UI.Hex("dim"), m.kind), value = UI.Hex("dim") .. dateText(m.at) .. "|r",
+                name = m.key }
         end
         d.members:Fill(mem, tostring(#membership()), "Nothing yet")
         local rec = {}
@@ -615,7 +636,7 @@ refresh = function()
                 if Ledger():IsOfficerKey(m.key) then
                     local cr, cg, cb = UI.ClassColor(m.key)
                     sync[#sync + 1] = { text = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255,
-                        UI.MemberName(m.key)), value = UI.Hex("muted") .. "Not set up|r" }
+                        UI.MemberName(m.key)), value = UI.Hex("muted") .. "Not set up|r", name = m.key }
                 end
             end
             local stale = (GetServerTime() - seen) > 86400

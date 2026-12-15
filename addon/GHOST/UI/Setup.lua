@@ -98,7 +98,7 @@ local function guildSummary()
     local rank = st.officerRank or (ns.Ledger and ns.Ledger.DEFAULT_OFFICER_RANK) or 1
     local quality = st.lootRule and st.lootRule.quality or 4
     local qualities = { [2] = "Uncommon and up", [3] = "Rare and up", [4] = "Epic and up", [5] = "Legendary only" }
-    local trials = (st.trialJoin or 1) == 1
+    local trials = ns.Ledger and ns.Ledger:TrialsOnJoin() or false
     return {
         { "Officers", "Guild Master to " .. (rankNames()[rank] or ("rank " .. rank)) },
         { "Loot recorded", qualities[quality] or "Epic and up" },
@@ -129,7 +129,7 @@ local function layerPanel(parent)
     if not (guildReady() and L and L.Settings) then return nil end
     local cfg = L.Settings()
     local panel = UI:Panel(parent, "Layers", PANEL_WIDTH)
-    local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     cb:SetSize(24, 24)
     cb:SetChecked(cfg.host and cfg.accept)
     cb:SetScript("OnClick", function(self)

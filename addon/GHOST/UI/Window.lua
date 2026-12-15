@@ -113,12 +113,52 @@ local function selectTab(tab, selected)
     elseif not selected and PanelTemplates_DeselectTab then
         PanelTemplates_DeselectTab(tab)
     end
+    UI.Adopt(tab)
     if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
+end
+
+local ALERT_GLOW = "Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight"
+
+local function pulse(self, elapsed)
+    self.clock = (self.clock or 0) + elapsed
+    self.glow:SetAlpha(0.45 + 0.45 * math.sin(self.clock * 4))
+end
+
+local function applyAlert(def)
+    local tab = def.tab
+    if not tab then return end
+    local on = def.alert and def.key ~= current
+    if on and not tab.alert then
+        local f = CreateFrame("Frame", nil, tab)
+        f:SetAllPoints()
+        f.glow = f:CreateTexture(nil, "OVERLAY")
+        f.glow:SetTexture(ALERT_GLOW)
+        f.glow:SetBlendMode("ADD")
+        f.glow:SetVertexColor(1, 0.55, 0.1)
+        f.glow:SetPoint("TOPLEFT", 4, -4)
+        f.glow:SetPoint("BOTTOMRIGHT", -4, 0)
+        tab.alert = f
+    end
+    if not tab.alert then return end
+    tab.alert:SetShown(on)
+    tab.alert:SetScript("OnUpdate", on and pulse or nil)
+end
+
+function UI:SetTabAlert(key, on)
+    local def = pages[key]
+    if not def then return end
+    def.alert = on and true or nil
+    applyAlert(def)
+end
+
+function UI:TabAlert(key)
+    local def = pages[key]
+    return def ~= nil and def.tab ~= nil and def.tab.alert ~= nil and def.tab.alert:IsShown()
 end
 
 local function createTab(def)
     tabCount = tabCount + 1
-    local tab = CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate")
+    local tab = UI.Adopt(CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate"))
     tab:SetText(def.label)
     tab:SetScript("OnClick", function()
         playSound("IG_CHARACTER_INFO_TAB")
@@ -171,6 +211,7 @@ function UI:LayoutTabs()
             end
             selectTab(tab, def.key == current)
         end
+        applyAlert(def)
     end
     fitTabs()
 end
@@ -458,7 +499,98 @@ local function isHeading(region)
     return name:find("Normal") ~= nil
 end
 
+local ghostFonts, ghostFontOf = {}, setmetatable({}, { __mode = "k" })
+
+local function styleFont(obj, plan)
+    if obj.ghostPlan == plan.key then return end
+    obj.ghostPlan = plan.key
+    local base = obj.ghostBase
+    local path = (base[4] and plan.head or plan.body) or base[1]
+    local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
+    local scale = base[4] and plan.headSize or plan.bodySize
+    obj:SetFont(path, math.floor(size * scale + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    local c, own = base[5], TEMPLATE_COLOUR[base[4] and "head" or "body"]
+    if c[1] and near(c[1], c[2], c[3], own) then
+        local want = (base[4] and plan.headTint or (not base[4] and plan.bodyTint)) or own
+        obj:SetTextColor(want[1], want[2], want[3])
+    end
+    if plan.shadow then obj:SetShadowOffset(1, -1) else obj:SetShadowOffset(0, 0) end
+end
+
+function UI.Font(template)
+    template = template or "GameFontHighlight"
+    if ghostFonts[template] then return ghostFonts[template].ghostName end
+    if template:find("^GHOSTFont") then return template end
+    local name = "GHOSTFont" .. template
+    local obj = CreateFont(name)
+    local src = _G[template]
+    if type(src) == "table" and src.GetFont then obj:CopyFontObject(src) end
+    local path, size, flags = obj:GetFont()
+    obj.ghostName = name
+    obj.ghostBase = { path or "Fonts\\FRIZQT__.TTF", size or 12, flags or "", template:find("Normal") ~= nil,
+        { obj:GetTextColor() } }
+    ghostFonts[template] = obj
+    ghostFontOf[obj] = template
+    styleFont(obj, fontPlan())
+    return name
+end
+
+function UI.BodyFontPath()
+    return fontPlan().body or HIGHWAY
+end
+
+local function restyleFonts(plan)
+    for _, obj in pairs(ghostFonts) do styleFont(obj, plan) end
+end
+
+local STATES = { "Normal", "Highlight", "Disabled" }
+local function adopt(region)
+    if not region.GetFontObject or not region.SetFontObject then return false end
+    local obj = region:GetFontObject()
+    if type(obj) ~= "table" then return false end
+    if ghostFontOf[obj] then return true end
+    local name = obj.GetName and obj:GetName()
+    if not name then return false end
+    local r, g, b, a
+    if region.GetTextColor then r, g, b, a = region:GetTextColor() end
+    local or1, og1, ob1 = obj:GetTextColor()
+    region:SetFontObject(UI.Font(name))
+    if r and or1 and not near(r, g, b, { or1, og1, ob1 }) then region:SetTextColor(r, g, b, a) end
+    return true
+end
+
+local function adoptStates(button)
+    for _, state in ipairs(STATES) do
+        local get, set = button["Get" .. state .. "FontObject"], button["Set" .. state .. "FontObject"]
+        if type(get) == "function" and type(set) == "function" then
+            local obj = get(button)
+            local name = type(obj) == "table" and not ghostFontOf[obj] and obj.GetName and obj:GetName()
+            if name then set(button, UI.Font(name)) end
+        end
+    end
+end
+
+function UI.Adopt(root)
+    local function walk(f)
+        if type(f) ~= "table" then return end
+        local kind = f.GetObjectType and f:GetObjectType()
+        if kind == "EditBox" then adopt(f) end
+        if kind == "Button" or kind == "CheckButton" then adoptStates(f) end
+        if f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "FontString" then adopt(r) end
+            end
+        end
+        if f.GetChildren then
+            for _, child in ipairs({ f:GetChildren() }) do walk(child) end
+        end
+    end
+    walk(root)
+    return root
+end
+
 local function setFont(region, plan)
+    if adopt(region) then return end
     if not region.GetFont or not region.SetFont then return end
     if not region.ghostFont then
         local path, size, flags = region:GetFont()
@@ -480,6 +612,7 @@ end
 
 function UI:ApplyFonts(root)
     local plan = fontPlan()
+    restyleFonts(plan)
     local function walk(f)
         if not f or type(f) ~= "table" then return end
         if f.GetObjectType and f:GetObjectType() == "EditBox" then setFont(f, plan) end
@@ -566,6 +699,7 @@ function UI:ApplyLook()
     frame:SetScale((look.scale or 100) / 100)
     if UI.ApplyDialogLook then UI:ApplyDialogLook() end
     for drawer in pairs(drawers) do UI.ApplyDrawerLook(drawer) end
+    if UI.RestyleButtons then UI.RestyleButtons() end
     UI:ApplyFonts(frame)
 end
 
@@ -678,9 +812,21 @@ local function createFooter()
     local bauble = footer:CreateTexture(nil, "ARTWORK")
     bauble:SetSize(14, 14)
     bauble:SetPoint("LEFT", 10, 0)
-    local version = footer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    local version = footer:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
     version:SetPoint("LEFT", bauble, "RIGHT", 4, 0)
     frame.version = version
+    local syncNow = UI:FlatButton(footer, "Sync now", 70, function() ns:SyncNow() end)
+    syncNow:SetHeight(16)
+    syncNow:SetPoint("LEFT", version, "RIGHT", 8, 0)
+    syncNow:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Sync now")
+        GameTooltip:AddLine("Online guildmates fetch any guild record changes they missed", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    syncNow:SetScript("OnLeave", GameTooltip_Hide)
+    syncNow:Hide()
+    footer.syncNow = syncNow
     local function showStatus()
         local comm = ns.Comm
         local held = comm and comm.IsHeld and comm:IsHeld()
@@ -720,6 +866,9 @@ local function createFooter()
         if light then version:SetPoint("LEFT", bauble, "RIGHT", 4, 0) else version:SetPoint("LEFT", 10, 0) end
         version:SetText(table.concat(parts, " · ")) -- guardrails-allow: spacer-dot by Parker: footer
         footer.when = when
+        local L2 = ns.Ledger
+        syncNow:SetShown(guild and L2 ~= nil and L2:IsOfficerKey(ns:PlayerKey()) or false)
+        syncNow:SetEnabled(L2 == nil or L2:SyncWait() == 0)
         footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
     local since = 0
@@ -870,7 +1019,7 @@ local function refreshAccess()
 end
 
 local function preloadFont()
-    local probe = UIParent:CreateFontString(nil, "BACKGROUND")
+    local probe = UIParent:CreateFontString(nil, "BACKGROUND", UI.Font("GameFontHighlight"))
     probe:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
     probe:SetAlpha(0)
     if probe:SetFont(expressway(), 12, "") then probe:SetText("GHOST") end
@@ -1007,7 +1156,7 @@ function UI:CreateDrawer(page, width)
 end
 
 function UI:CreateSearchBox(page, hint, onChange)
-    local box = CreateFrame("EditBox", nil, page.toolbar, "SearchBoxTemplate")
+    local box = UI.Adopt(CreateFrame("EditBox", nil, page.toolbar, "SearchBoxTemplate"))
     box:SetSize(230, 20)
     box:SetPoint("LEFT", 8, 0)
     if type(box.Instructions) == "table" then box.Instructions:SetText(hint) end

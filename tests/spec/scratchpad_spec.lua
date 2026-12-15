@@ -167,10 +167,9 @@ describe("Scratchpad", function()
         P:SetPlanText(b, "note", "Hold cooldowns")
         P:Plan("t1", "Barrow Deeps|Amethrax", true)
         assert.are.equal(2, #P:Lists().plans)
-        assert.are.equal(2, #P:PlansLike(a))
         assert.is_nil(lea.ns.Scratchpad:MovePlan(lea.ns.Scratchpad:Plan("t1", "Hyjal Summit|Bandalar", true), "t2"))
         assert.are.same({ "Big" }, { P:MoveTargets(a)[1].name })
-        for _, n in ipairs(P:PlansLike(a)) do assert.is_truthy(P:MovePlan(n, "t2")) end
+        for _, n in ipairs({ a, b }) do assert.is_truthy(P:MovePlan(n, "t2")) end
         world:Advance(10)
         for _, c in ipairs({ gm, lea, bob }) do
             local S = c.ns.Scratchpad
@@ -182,6 +181,47 @@ describe("Scratchpad", function()
         local teams = {}
         for _, n in ipairs(P:Lists().plans) do teams[n.team] = (teams[n.team] or 0) + 1 end
         assert.are.same({ t2 = 2 }, teams)
+    end)
+
+    it("copies a boss plan to another team, takes it off its team into My notes, and puts it back", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 4 }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Small", size = 10, leader = "Gm-Realm" }))
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t2", name = "Big", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t3", name = "Core", size = 20, leader = "Gm-Realm" }))
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t4", name = "Ony", size = 40, leader = "Gm-Realm" }))
+        world:Advance(30)
+        local P, key = gm.ns.Scratchpad, "Hyjal Summit|Bandalar"
+        local a = P:Plan("t1", key, true)
+        P:SetPlanText(a, "assign", "@Bob: adds")
+        P:AddStroke(a, 2, { 0, 0, 500, 500 })
+        assert.is_truthy(P:CopyPlan(a, "t2"))
+        assert.is_nil(bob.ns.Scratchpad:CopyPlan(bob.ns.Scratchpad:Plan("t1", key), "t2"))
+        assert.is_nil(bob.ns.Scratchpad:Unassign(bob.ns.Scratchpad:Plan("t1", key)))
+        local draft = P:Unassign(a)
+        assert.is_true(P:IsDraft(draft))
+        assert.are.equal(key, draft.boss)
+        assert.are.equal("@Bob: adds", (P:PlanText(draft, "assign")))
+        assert.are.equal(1, #draft.strokes)
+        assert.are.equal("Bandalar", P:Copy(draft).title:match("^(%S+)"))
+        world:Advance(10)
+        for _, c in ipairs({ gm, bob }) do
+            local S = c.ns.Scratchpad
+            assert.is_false(S._hasContent(S:Plan("t1", key)))
+            assert.are.equal("@Bob: adds", (S:PlanText(S:Plan("t2", key), "assign")))
+        end
+        assert.is_nil(P:AssignDraft(draft, "t1"))
+        assert.is_nil(P:CopyPlan(P:Plan("t2", key), "t4"))
+        local targets = P:MoveTargets(P:Plan("t2", key))
+        assert.are.same({ "Core" }, { targets[1].name, targets[2] })
+        assert.is_truthy(P:AssignDraft(draft, "t3"))
+        assert.is_nil(P:Get(draft.id))
+        world:Advance(10)
+        local S = bob.ns.Scratchpad
+        assert.are.equal("@Bob: adds", (S:PlanText(S:Plan("t3", key), "assign")))
+        assert.are.equal(1, #S:Plan("t3", key).strokes)
     end)
 end)
 

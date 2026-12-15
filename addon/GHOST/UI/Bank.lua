@@ -5,9 +5,15 @@ local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 
 local ROW_HEIGHT = 20
-local REQUESTS_WIDTH = 330
+local REQUESTS_WIDTH = 350
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
+local REQ_W, TAB_W, COUNT_W, GAP = 80, 130, 70, 4
+local TAB_RIGHT = REQ_W + GAP
+local COUNT_RIGHT = TAB_RIGHT + TAB_W + GAP
+local ITEM_RIGHT = COUNT_RIGHT + COUNT_W + GAP
+local BAR_ROOM = 22
 local STATUS = { waiting = "Waiting", approved = "Approved", declined = "Declined", cancelled = "Cancelled",
     filled = "Filled" }
 local function statusColour(status)
@@ -19,6 +25,7 @@ local function statusColour(status)
 end
 
 local page, scroll, list, headCount, source, goldText, viewSeg, logFilter, reqScroll, cols, sortHead
+local drawer, reqButton, lastOpen
 local rows, cards = {}, {}
 local view, query, logKind = "contents", "", "all"
 local refresh
@@ -141,6 +148,71 @@ local function requestDialog(firstId)
     check()
 end
 
+local function mayNote()
+    return Ledger():Allowed("bank")
+end
+
+local function whoText(who)
+    if not who then return "–" end
+    return UI.ColoredName(ns:NameKey(who) or who)
+end
+
+local function lineSummary(l)
+    local item = l.id and (itemInfo(l.id)) or "Gold"
+    local change = l.id and ((l.n > 0 and "+" or "") .. l.n) or ((l.gold > 0 and "+" or "-") .. money(l.gold))
+    return dateText(l.at) .. ", " .. (l.who or "unknown") .. ", " .. item .. " " .. change
+end
+
+local function noteDialog(l, current)
+    local dlg = UI:Dialog("Bank log note", 440, 170)
+    local line = UI:Text(dlg.body, "GameFontHighlight", lineSummary(l))
+    line:SetPoint("TOPLEFT", 4, -2)
+    line:SetWidth(400)
+    line:SetWordWrap(false)
+    local box = UI:EditBox(dlg.body, "Note, shown to the guild", 400)
+    box:SetMaxLetters(120)
+    box:SetPoint("TOPLEFT", 4, -40)
+    box:SetText(current and current.text or "")
+    box:SetFocus()
+    local function send(text)
+        local item, n = ns.Bank._lineValue(l)
+        local data = current and { id = current.id, text = text }
+            or { id = Ledger():NewId("bn"), at = math.floor(l.at), who = l.who, item = item, n = n, text = text }
+        if not Ledger():Add("bank.note", data) then return UI:DialogError(dlg, "Not saved") end
+        UI:CloseDialog()
+    end
+    local function save()
+        local text = strtrim(box:GetText() or "")
+        if text == "" then
+            if current then return send(nil) end
+            return UI:CloseDialog()
+        end
+        if current and text == current.text then return UI:CloseDialog() end
+        send(text)
+    end
+    box:SetScript("OnEnterPressed", save)
+    UI:DialogButton(dlg, "Save", save)
+    if current then UI:DialogButton(dlg, "Remove", function() send(nil) end) end
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+end
+
+local function showTip(self)
+    if not self.itemId and not self.note then return end
+    ns.TipOwner(self)
+    if self.itemId then
+        GameTooltip:SetHyperlink("item:" .. self.itemId)
+    else
+        GameTooltip:SetText("Gold")
+    end
+    if self.note then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(self.note.text, 1, 1, 1, true)
+        GameTooltip:AddLine("Note by " .. UI.MemberName(self.note.by) .. ", " .. dateText(self.note.t), 0.6, 0.6,
+            0.6)
+    end
+    GameTooltip:Show()
+end
+
 local function row(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Button", nil, list)
@@ -165,16 +237,22 @@ local function row(i)
     r.c:SetWordWrap(false)
     r.d = UI:Text(r, "GameFontDisable")
     r.d:SetWordWrap(false)
+    r.e = UI:Text(r, "GameFontHighlightSmall")
+    r.e:SetWordWrap(false)
+    r.e:SetJustifyH("LEFT")
     r.request = UI:FlatButton(r, "Request", 70, function(self) requestDialog(self:GetParent().itemId) end)
     r.request:SetHeight(18)
     r.request:SetPoint("RIGHT", -4, 0)
-    r:SetScript("OnEnter", function(self)
-        if not self.itemId then return end
-        ns.TipOwner(self)
-        GameTooltip:SetHyperlink("item:" .. self.itemId)
-        GameTooltip:Show()
+    r.noteButton = UI:FlatButton(r, "Note", 54, function(self)
+        local p = self:GetParent()
+        noteDialog(p.line, p.note)
     end)
+    r.noteButton:SetHeight(18)
+    r.noteButton:SetPoint("RIGHT", -4, 0)
+    r:SetScript("OnEnter", showTip)
     r:SetScript("OnLeave", GameTooltip_Hide)
+    r:SetScript("OnClick", function(self) UI.LinkToChat(self.itemId) end)
+    UI.NameClick(r, function(self) return self.who end)
     rows[i] = r
     return r
 end
@@ -184,29 +262,37 @@ local function layout(r)
     r.a:ClearAllPoints()
     r.b:ClearAllPoints()
     r.c:ClearAllPoints()
+    r.d:ClearAllPoints()
+    r.e:ClearAllPoints()
     if view == "contents" then
         r.icon:SetPoint("LEFT", 6, 0)
         r.a:SetPoint("LEFT", 26, 0)
-        r.a:SetWidth(300)
-        r.b:SetPoint("LEFT", 330, 0)
-        r.b:SetWidth(60)
-        r.b:SetJustifyH("RIGHT")
-        r.c:SetPoint("LEFT", 404, 0)
+        r.a:SetPoint("RIGHT", r, "RIGHT", -ITEM_RIGHT, 0)
+        r.b:SetPoint("RIGHT", r, "RIGHT", -COUNT_RIGHT, 0)
+        r.b:SetWidth(COUNT_W)
+        r.b:SetJustifyH("CENTER")
+        r.c:SetPoint("LEFT", 6, 0)
         r.c:SetWidth(1)
-        r.d:ClearAllPoints()
-        r.d:SetPoint("LEFT", 404, 0)
-        r.d:SetWidth(160)
-        r.d:Show()
+        r.d:SetPoint("RIGHT", r, "RIGHT", -TAB_RIGHT, 0)
+        r.d:SetWidth(TAB_W)
+        r.d:SetJustifyH("CENTER")
+        r.e:Hide()
+        r.noteButton:Hide()
     else
         r.c:SetPoint("LEFT", 6, 0)
-        r.c:SetWidth(60)
-        r.icon:SetPoint("LEFT", 70, 0)
-        r.a:SetPoint("LEFT", 90, 0)
-        r.a:SetWidth(260)
-        r.b:SetPoint("LEFT", 356, 0)
+        r.c:SetWidth(48)
+        r.d:SetPoint("LEFT", 58, 0)
+        r.d:SetWidth(100)
+        r.d:SetJustifyH("LEFT")
+        r.icon:SetPoint("LEFT", 162, 0)
+        r.a:SetPoint("LEFT", 182, 0)
+        r.a:SetWidth(190)
+        r.b:SetPoint("LEFT", 376, 0)
         r.b:SetWidth(90)
         r.b:SetJustifyH("RIGHT")
-        r.d:Hide()
+        r.e:SetPoint("LEFT", 480, 0)
+        r.e:SetPoint("RIGHT", r, "RIGHT", mayNote() and -62 or -6, 0)
+        r.e:Show()
     end
 end
 
@@ -222,7 +308,7 @@ local function fillContents(bank)
     for i, it in ipairs(shown) do
         local r = row(i)
         layout(r)
-        r.itemId = it.id
+        r.itemId, r.note, r.line, r.who = it.id, nil, nil, nil
         local name, cr, cg, cb, icon = itemInfo(it.id)
         r.icon:SetTexture(icon)
         r.icon:Show()
@@ -232,6 +318,7 @@ local function fillContents(bank)
         r.b:SetTextColor(1, 1, 1)
         r.c:SetText("")
         r.d:SetText(it.tab)
+        r.d:SetTextColor(0.5, 0.5, 0.5)
         r.request:Show()
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
@@ -240,23 +327,37 @@ local function fillContents(bank)
         or "Open the guild bank to share it") or nil
 end
 
+local function matches(l, note)
+    if query == "" then return true end
+    local name = l.id and itemInfo(l.id) or "Gold"
+    for _, text in ipairs({ name, l.who or "", note and note.text or "" }) do
+        if text:lower():find(query, 1, true) then return true end
+    end
+    return false
+end
+
 local function fillLog(bank)
     local shown = {}
+    local notes = ns.Bank._matchNotes(bank.log, Ledger():BankNotes())
     for i = #(bank.log or {}), 1, -1 do
         local l = bank.log[i]
         local kind = (l.n or l.gold or 0) > 0 and "in" or "out"
-        if logKind == "all" or logKind == kind then
-            local name = l.id and itemInfo(l.id) or "Gold"
-            if query == "" or name:lower():find(query, 1, true) then shown[#shown + 1] = l end
-        end
+        if (logKind == "all" or logKind == kind) and matches(l, notes[l]) then shown[#shown + 1] = l end
     end
+    local canNote = mayNote()
     for i, l in ipairs(shown) do
         local r = row(i)
         layout(r)
-        r.itemId = l.id
+        r.itemId, r.line, r.note = l.id, l, notes[l]
+        r.who = l.who and (ns:NameKey(l.who) or l.who) or nil
         r.request:Hide()
-        r.c:SetTextColor(1, 1, 1)
-        r.c:SetText("|cffaaaaaa" .. dateText(l.at) .. (l.who and (", " .. l.who) or "") .. "|r")
+        r.noteButton:SetShown(canNote)
+        r.noteButton:SetText(r.note and "Edit" or "Note")
+        r.c:SetTextColor(0.67, 0.67, 0.67)
+        r.c:SetText(dateText(l.at))
+        r.d:SetTextColor(1, 1, 1)
+        r.d:SetText(whoText(l.who))
+        r.e:SetText(r.note and r.note.text or "")
         if l.id then
             local name, cr, cg, cb, icon = itemInfo(l.id)
             r.icon:SetTexture(icon)
@@ -265,7 +366,8 @@ local function fillLog(bank)
             r.a:SetTextColor(cr, cg, cb)
             r.b:SetText((l.n > 0 and "+" or "") .. l.n)
         else
-            r.icon:Hide()
+            r.icon:SetTexture(COIN)
+            r.icon:Show()
             r.a:SetText("Gold")
             r.a:SetTextColor(1, 0.82, 0)
             r.b:SetText((l.gold > 0 and "+" or "-") .. money(l.gold))
@@ -285,10 +387,11 @@ local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
 local function card(i)
     if cards[i] then return cards[i] end
     local c = CreateFrame("Frame", nil, reqScroll.content)
-    c:SetWidth(REQUESTS_WIDTH - 30)
+    c:SetWidth(REQUESTS_WIDTH - 54)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
+    UI.NameMouse(c, function(self) return self.by end)
     local head = CreateFrame("Frame", nil, c)
     head:SetHeight(20)
     head:SetPoint("TOPLEFT")
@@ -343,7 +446,7 @@ end
 
 local function actions(r)
     local out = {}
-    local officer = Ledger():IsOfficerKey(me())
+    local officer = Ledger():Allowed("bank")
     if r.status == "waiting" and officer and r.by ~= me() then
         out[#out + 1] = { "Approve", "approve" }
         out[#out + 1] = { "Decline", "decline" }
@@ -353,6 +456,21 @@ local function actions(r)
         out[#out + 1] = { "Cancel", "cancel" }
     end
     return out
+end
+
+local function openRequests()
+    local n, waiting = 0, 0
+    for _, r in pairs(Ledger():State().bankReqs) do
+        if r.status == "waiting" or r.status == "approved" then n = n + 1 end
+        if r.status == "waiting" then waiting = waiting + 1 end
+    end
+    return n, waiting
+end
+
+local function updateAlert()
+    if not ns.Ledger or not UI.SetTabAlert then return end
+    local n = openRequests()
+    UI:SetTabAlert("bank", n > 0 and Ledger():Allowed("bank"))
 end
 
 local function fillRequests()
@@ -372,6 +490,7 @@ local function fillRequests()
         f:SetPoint("TOPLEFT", 0, -y)
         y = y + f:GetHeight() + 6
         f.number:SetText("#" .. r.n)
+        f.by = r.by
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
         f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
@@ -391,6 +510,12 @@ local function fillRequests()
     for i = #shown + 1, #cards do cards[i]:Hide() end
     reqScroll.none:SetShown(#shown == 0)
     reqScroll:Fit(y)
+    local open = openRequests()
+    reqButton:SetText(open > 0 and ("Requests (" .. open .. ")") or "Requests")
+    if lastOpen == nil or (open > 0) ~= (lastOpen > 0) then
+        if open > 0 then drawer:Open() else drawer:Close() end
+    end
+    lastOpen = open
 end
 
 refresh = function()
@@ -401,27 +526,16 @@ refresh = function()
     contentSort:Update()
     if view == "contents" then
         count, empty = fillContents(bank)
-        for i = 1, 4 do cols[i]:SetText("") end
+        for i = 1, #cols do cols[i]:SetText("") end
     else
-        cols[4]:SetText("")
         count, empty = fillLog(bank)
-        cols[1]:SetText("Date")
-        cols[2]:SetText("Item")
-        cols[3]:SetText("Change")
+        local labels = { "Date", "Who", "Item", "Change", "Note" }
+        for i = 1, #cols do cols[i]:SetText(labels[i]) end
     end
-    cols[1]:ClearAllPoints()
-    cols[2]:ClearAllPoints()
-    cols[3]:ClearAllPoints()
-    cols[4]:ClearAllPoints()
-    if view == "contents" then
-        cols[1]:SetPoint("LEFT", 26, 0)
-        cols[2]:SetPoint("LEFT", 346, 0)
-        cols[3]:SetPoint("LEFT", 404, 0)
-        cols[4]:SetPoint("LEFT", 404, 0)
-    else
-        cols[1]:SetPoint("LEFT", 6, 0)
-        cols[2]:SetPoint("LEFT", 90, 0)
-        cols[3]:SetPoint("LEFT", 396, 0)
+    local lefts = view == "contents" and { 26, 346, 404, 404, 404 } or { 6, 58, 182, 424, 480 }
+    for i = 1, #cols do
+        cols[i]:ClearAllPoints()
+        cols[i]:SetPoint("LEFT", lefts[i], 0)
     end
     for i = count + 1, #rows do rows[i]:Hide() end
     scroll:Fit(count * ROW_HEIGHT)
@@ -439,6 +553,7 @@ refresh = function()
     viewSeg:SetSelected(view)
     logFilter:SetShown(view == "log" and Ledger():IsOfficerKey(me()))
     fillRequests()
+    updateAlert()
 end
 
 local function build(container)
@@ -460,25 +575,25 @@ local function build(container)
     end)
     logFilter:SetPoint("LEFT", viewSeg, "RIGHT", 10, 0)
     logFilter:SetValue(logKind)
-    goldText = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    goldText = page.toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlight"))
     goldText:SetPoint("RIGHT", -10, 0)
-    source = page.toolbar:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    source:SetPoint("RIGHT", goldText, "LEFT", -14, 0)
+    reqButton = UI:FlatButton(page.toolbar, "Requests", 110, function()
+        if drawer:IsOpen() then drawer:Close() else drawer:Open() end
+    end)
+    reqButton:SetHeight(20)
+    reqButton:SetPoint("RIGHT", goldText, "LEFT", -14, 0)
+    source = page.toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
+    source:SetPoint("RIGHT", reqButton, "LEFT", -14, 0)
 
-    local side = CreateFrame("Frame", nil, page)
-    side:SetPoint("TOPRIGHT", -4, -4)
-    side:SetPoint("BOTTOMRIGHT", -4, 4)
-    side:SetWidth(REQUESTS_WIDTH)
-    local sideBg = side:CreateTexture(nil, "BACKGROUND")
-    sideBg:SetAllPoints()
-    sideBg:SetColorTexture(0, 0, 0, 0.3)
+    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH)
+    local side = drawer.content
     local reqBar = UI:SectionBar(side, "Requests")
     reqBar:SetPoint("TOPLEFT")
-    reqBar:SetPoint("TOPRIGHT")
+    reqBar:SetPoint("TOPRIGHT", -24, 0)
     local newButton = UI:Button(reqBar, "New request", 100, function() requestDialog(nil) end)
     newButton:SetHeight(18)
     newButton:SetPoint("RIGHT", -3, 0)
-    reqScroll = UI:Scroll(side, REQUESTS_WIDTH - 30)
+    reqScroll = UI:Scroll(side, REQUESTS_WIDTH - 54)
     reqScroll:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 4, -6)
     reqScroll:SetPoint("BOTTOMRIGHT", -24, 6)
     reqScroll:EdgeToEdge(24, 6)
@@ -489,30 +604,41 @@ local function build(container)
     local head = CreateFrame("Frame", nil, page)
     head:SetHeight(20)
     head:SetPoint("TOPLEFT", 4, -4)
-    head:SetPoint("RIGHT", side, "LEFT", -8, 0)
+    head:SetPoint("RIGHT", drawer, "LEFT", -8, 0)
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
     UI.Paint(headBg, "th")
     cols = {}
-    for i = 1, 4 do cols[i] = UI:Text(head, "GameFontHighlightSmall") end
+    for i = 1, 5 do cols[i] = UI:Text(head, "GameFontHighlightSmall") end
     sortHead = CreateFrame("Frame", nil, head)
     sortHead:SetAllPoints()
-    contentSort:Header(sortHead, { key = "item", label = "Item", left = 26, width = 300 }, refresh)
-    contentSort:Header(sortHead, { key = "count", label = "Count", left = 330, width = 64, justify = "RIGHT" },
-        refresh)
-    contentSort:Header(sortHead, { key = "tab", label = "Bank tab", left = 404, width = 160 }, refresh)
+    contentSort:Header(sortHead, { key = "item", label = "Item", left = 26, right = ITEM_RIGHT + BAR_ROOM }, refresh)
+    local function rightHeader(key, label, right, width)
+        local h = contentSort:Header(sortHead, { key = key, label = label, left = 0, width = width }, refresh)
+        h:ClearAllPoints()
+        h:SetPoint("TOP")
+        h:SetPoint("BOTTOM")
+        h:SetPoint("RIGHT", sortHead, "RIGHT", -(right + BAR_ROOM), 0)
+        h.text:ClearAllPoints()
+        h.text:SetPoint("CENTER", -5, 0)
+    end
+    rightHeader("count", "Count", COUNT_RIGHT, COUNT_W)
+    rightHeader("tab", "Bank tab", TAB_RIGHT, TAB_W)
     headCount = UI:Text(head, "GameFontDisableSmall")
-    headCount:SetPoint("RIGHT", -24, 0)
+    headCount:SetPoint("CENTER", head, "RIGHT", -(REQ_W / 2 + BAR_ROOM), 0)
     scroll = UI:Scroll(page, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", side, "BOTTOMLEFT", -8, 0)
+    scroll:SetPoint("BOTTOMRIGHT", drawer, "BOTTOMLEFT", -8, 4)
     UI.UnderBar(scroll, 22, true)
     list = scroll.content
     scroll.none = UI:Text(list, "GameFontDisable", "")
     scroll.none:SetPoint("TOPLEFT", 8, -6)
     UI.Tint(scroll.none, "dim")
 
-    page:HookScript("OnShow", refresh)
+    page:HookScript("OnShow", function()
+        lastOpen = nil
+        refresh()
+    end)
     ns.RegisterCallback(page, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(page, "BANK_UPDATED", refresh)
     ns:On("GET_ITEM_INFO_RECEIVED", UI.Settled(function() refresh() end, 0.5))
@@ -520,3 +646,12 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "bank", label = "Bank", order = 70, build = build })
+
+local alertOwner = {}
+ns.RegisterCallback(alertOwner, "LEDGER_UPDATED", updateAlert)
+ns.RegisterCallback(alertOwner, "ROSTER_UPDATED", updateAlert)
+
+function UI:ShowBankRequests()
+    self:ShowPage("bank")
+    if drawer and not drawer:IsOpen() then drawer:Open() end
+end

@@ -250,7 +250,27 @@ function Frame:IsVisible()
     return true
 end
 function Frame:CreateFontString(name, layer, template)
-    return newFrame(self.client, "FontString", name, self, template, layer)
+    local fs = newFrame(self.client, "FontString", name, self, template, layer)
+    local info = debug.getinfo(2, "Sl")
+    fs.createdAt = info and (info.source .. ":" .. tostring(info.currentline)) or "?"
+    local obj = type(template) == "string" and self.client.env and rawget(self.client.env, template)
+    if type(obj) == "table" and obj.isFont then fs.fontObject = obj end
+    return fs
+end
+function Frame:SetFontObject(obj)
+    if type(obj) == "string" then obj = self.client.env and rawget(self.client.env, obj) end
+    self.fontObject = obj
+    self.ownFont = nil
+end
+function Frame:GetFontObject() return self.fontObject end
+function Frame:SetFont(path, size, flags)
+    self.ownFont = { path, size, flags or "" }
+    return true
+end
+function Frame:GetFont()
+    if self.ownFont then return unpack(self.ownFont) end
+    if self.fontObject then return self.fontObject:GetFont() end
+    return nil
 end
 local function checkSublevel(owner, fn, sublevel)
     if sublevel ~= nil and (type(sublevel) ~= "number" or sublevel < -8 or sublevel > 7) then
@@ -301,9 +321,10 @@ local function anchorCheck(frame, relative)
         error("Action[SetPoint] failed because [Cannot anchor protected frames to regions]", 3)
     end
 end
-function Frame:SetPoint(_, relative)
+function Frame:SetPoint(point, relative, ...)
     if type(relative) == "table" then anchorCheck(self, relative) end
     self.anchored = true
+    self.lastPoint = { point, relative, ... }
 end
 function Frame:SetAllPoints(relative)
     anchorCheck(self, relative or self.parent)
@@ -543,11 +564,49 @@ function Client:MakeEnv()
     env.CreateFrame = function(frameType, name, parent, template)
         return newFrame(client, frameType, name, parent, template)
     end
+    local Font = {}
+    Font.__index = Font
+    function Font:GetName() return self.name end
+    function Font:GetObjectType() return "Font" end
+    function Font:SetFont(path, size, flags)
+        self.font = { path, size, flags or "" }
+        return true
+    end
+    function Font:GetFont() return unpack(self.font) end
+    function Font:SetTextColor(r, g, b) self.color = { r, g, b } end
+    function Font:GetTextColor() return unpack(self.color) end
+    function Font:SetShadowOffset(x, y) self.shadow = { x, y } end
+    function Font:CopyFontObject(src)
+        if type(src) == "string" then src = rawget(env, src) end
+        self.font = { src:GetFont() }
+        self.color = { src:GetTextColor() }
+    end
+    env.CreateFont = function(name)
+        local f = setmetatable({ name = name, isFont = true, font = { "Fonts\\FRIZQT__.TTF", 12, "" },
+            color = { 1, 1, 1 } }, Font)
+        if name then env[name] = f end
+        return f
+    end
+    for name, spec in pairs({ GameFontNormal = { 12, { 1, 0.82, 0 } }, GameFontNormalSmall = { 10, { 1, 0.82, 0 } },
+        GameFontNormalLarge = { 16, { 1, 0.82, 0 } }, GameFontHighlight = { 12, { 1, 1, 1 } },
+        GameFontHighlightSmall = { 10, { 1, 1, 1 } }, GameFontHighlightMedium = { 14, { 1, 1, 1 } },
+        GameFontDisable = { 12, { 0.5, 0.5, 0.5 } }, GameFontDisableSmall = { 10, { 0.5, 0.5, 0.5 } },
+        GameFontDisableLarge = { 16, { 0.5, 0.5, 0.5 } }, GameFontRedSmall = { 10, { 1, 0.1, 0.1 } },
+        ChatFontNormal = { 14, { 1, 1, 1 } } }) do
+        local f = env.CreateFont(name)
+        f:SetFont("Fonts\\FRIZQT__.TTF", spec[1], "")
+        f:SetTextColor(spec[2][1], spec[2][2], spec[2][3])
+    end
     env.UISpecialFrames = {}
     env.RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
     env.LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior" }
+    env.UNKNOWNOBJECT = "Unknown"
     env.CLOSE = "Close"
     env.LOOT_ITEM = "%s receives loot: %s."
+    env.LOOT_ROLL_ROLLED_NEED = "Need Roll - %d for %s by %s"
+    env.LOOT_ROLL_ROLLED_GREED = "Greed Roll - %d for %s by %s"
+    env.LOOT_ROLL_WON = "%s won: %s"
+    env.LOOT_ROLL_YOU_WON = "You won: %s"
     env.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
     env.GetItemInfo = nil
     env.C_Item = env.C_Item or {}
@@ -713,6 +772,19 @@ function Client:MakeEnv()
     end
     env.GuildRoster = requestRoster
     env.CanViewOfficerNote = function() return client.officer end
+    env.CanEditPublicNote = function() return client.officer and true or false end
+    env.CanEditOfficerNote = function() return client.officer and true or false end
+    local function setNote(field)
+        return function(index, text)
+            local m = rosterRows()[index]
+            if not m then return end
+            if field == "officerNote" and not client.officer then return end
+            if field == "note" and not client.officer and m ~= client:GuildRow() then return end
+            m[field] = text
+        end
+    end
+    env.GuildRosterSetPublicNote = setNote("note")
+    env.GuildRosterSetOfficerNote = setNote("officerNote")
     local function blocked() error("GHOST has been blocked from an action only available to the Blizzard UI", 2) end
     local function rankStep(name, by)
         if not client.officer or not client.guild then return end
@@ -731,6 +803,7 @@ function Client:MakeEnv()
     end
     env.ERR_GUILD_PROMOTE_SSS = "%s has promoted %s to %s."
     env.ERR_GUILD_DEMOTE_SSS = "%s has demoted %s to %s."
+    env.ERR_GUILD_JOIN_S = "%s has joined the guild."
     env.GuildControlGetNumRanks = function() return client.guild and #world:Guild(client.guild).ranks or 0 end
     env.GuildControlGetRankName = function(i) return client.guild and world:Guild(client.guild).ranks[i] end
     env.CanGuildPromote = function() return client.officer and true or false end
@@ -739,12 +812,22 @@ function Client:MakeEnv()
     env.SlashCmdList.GUILD_PROMOTE = function(name) rankStep(name, -1) end
     env.SlashCmdList.GUILD_DEMOTE = function(name) rankStep(name, 1) end
     env.SLASH_GUILD_PROMOTE1, env.SLASH_GUILD_DEMOTE1 = "/gpromote", "/gdemote"
+    env.GetGuildRosterMOTD = function() return client.guild and world:Guild(client.guild).motd or "" end
+    env.CanEditMOTD = function() return client.officer and true or false end
+    env.GuildSetMOTD = blocked
+    env.SlashCmdList.GUILD_MOTD = function(text)
+        if not client.officer or not client.guild then return end
+        world:Guild(client.guild).motd = text
+        client:Fire("GUILD_MOTD", text)
+    end
+    env.SLASH_GUILD_MOTD1 = "/gmotd"
     env.C_GuildInfo = {
         GuildRoster = requestRoster,
         CanViewOfficerNote = function() return client.officer end,
         CanEditOfficerNote = function() return client.officer end,
         Promote = blocked,
         Demote = blocked,
+        SetMOTD = blocked,
     }
 
     env.C_AddOns = {

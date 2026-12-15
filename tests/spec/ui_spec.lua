@@ -22,6 +22,41 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("gives every scroll bar its own track so none floats over the rows", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            gm.ns.UI:Toggle(key)
+            world:Advance(1)
+            gm.ns.UI:Toggle(key)
+        end
+        local bars, bare = 0, {}
+        for _, f in ipairs(gm.frames) do
+            local bar = f.template == "UIPanelScrollFrameTemplate" and rawget(f, "ScrollBar")
+                or ((f.template == "MinimalScrollBar" or f.template == "WowTrimScrollBar") and f)
+            if bar then
+                bars = bars + 1
+                if not rawget(bar, "ghostTrack") then bare[#bare + 1] = tostring(f.template) end
+            end
+        end
+        assert.is_true(bars > 10)
+        assert.are.same({}, bare)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens a member's recipes on the Crafting page from the Roster", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.UI:OpenCrafts("Gm-Realm", "First Aid")
+        world:Advance(1)
+        gm.ns.UI:OpenCrafts("Gm-Realm")
+        world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("keeps the login summary and raid reminders out of chat until turned on", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -458,14 +493,14 @@ describe("UI", function()
         end
         gm.ns.UI:ShowPage("teams")
         world:Advance(1)
-        local function find(text, from)
+        local function find(text, from, button)
             for i = #gm.frames, from or 1, -1 do
                 local f = gm.frames[i]
-                if f.GetText and f:GetText() == text then return f end
+                if (not button or f.frameType == "Button") and f.GetText and f:GetText() == text then return f end
             end
         end
         local mark = #gm.frames
-        local open = find("Add member")
+        local open = find("Add member", nil, true)
         open.scripts.OnClick(open, "LeftButton")
         local function rowOf(name)
             for i = #gm.frames, mark + 1, -1 do
@@ -505,7 +540,7 @@ describe("UI", function()
         rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
         search:SetText("")
         if search.scripts.OnTextChanged then search.scripts.OnTextChanged(search, true) end
-        local add = find("Add 3", mark + 1)
+        local add = find("Add 3", mark + 1, true)
         assert.is_truthy(add)
         add.scripts.OnClick(add, "LeftButton")
         local team = L:State().teams.t1
@@ -517,28 +552,28 @@ describe("UI", function()
         assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
 
         world:Advance(1)
-        local settings = find("Team settings")
+        local settings = find("Team settings", nil, true)
         settings.scripts.OnClick(settings, "LeftButton")
         mark = #gm.frames
-        local pickOfficers = find("Pick members")
+        local pickOfficers = find("Pick members", nil, true)
         pickOfficers.scripts.OnClick(pickOfficers, "LeftButton")
         assert.is_nil(rowOf("Cat"))
         for _, n in ipairs({ "Ann", "Eve" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
-        local make = find("Make officer 2", mark + 1)
+        local make = find("Make officer 2", mark + 1, true)
         make.scripts.OnClick(make, "LeftButton")
         team = L:State().teams.t1
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
 
         world:Advance(1)
-        settings = find("Team settings")
+        settings = find("Team settings", nil, true)
         settings.scripts.OnClick(settings, "LeftButton")
         mark = #gm.frames
-        local pass = find("Pick a member")
+        local pass = find("Pick a member", nil, true)
         pass.scripts.OnClick(pass, "LeftButton")
         assert.is_nil(rowOf("Cat"))
         rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
-        local passLead = find("Pass lead", mark + 1)
+        local passLead = find("Pass lead", mark + 1, true)
         passLead.scripts.OnClick(passLead, "LeftButton")
         team = L:State().teams.t1
         assert.are.equal("Dan-Realm", team.leader)
@@ -635,6 +670,8 @@ describe("UI", function()
         world:Advance(30)
         local L = gm.ns.Ledger
         gm.ns.UI:ShowMember("Bob-Realm")
+        local officerBar = gm.ns.UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
         world:Advance(1)
         local function find(pred)
             for i = #gm.frames, 1, -1 do
@@ -815,6 +852,8 @@ describe("UI", function()
         world:Advance(30)
         off.ns.char.setup = "done"
         off.ns.UI:ShowMember(ann:FullName())
+        local officerBar = off.ns.UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
         world:Advance(1)
         local ctl = off.ns.UI._officerControls()
         assert.is_true(ctl.rankDrop:IsShown())
@@ -898,6 +937,8 @@ describe("UI", function()
         world:Advance(30)
         off.ns.char.setup = "done"
         off.ns.UI:ShowMember(gm:FullName())
+        local officerBar = off.ns.UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
         world:Advance(1)
         assert.is_nil(off.ns.UI._officerControls().rankList)
         assert.is_false(off.ns.UI._officerControls().rankDrop:IsShown())
@@ -1186,6 +1227,93 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("adds guild members and pugs to a past night's attendance and marks them", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 600, len = 60,
+            team = "t1" }))
+        world:Advance(5400)
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY) - 1, 2)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function button(label)
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then return f end
+            end
+        end
+        local record = button("Record attendance")
+        record.scripts.OnClick(record, "LeftButton")
+        local function line(label)
+            for _, f in ipairs(c.frames) do
+                local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                if type(text) == "string" and (text == label or text:sub(-#label - 1) == " " .. label) and f:IsShown()
+                    and f.scripts.OnClick then
+                    return f
+                end
+            end
+        end
+        local function choose(label)
+            for _, item in ipairs(c.lastMenu) do
+                if item.text == label then return item.args[#item.args]() end
+            end
+            error("no menu item " .. label)
+        end
+        local picked
+        c.ns.UI.PickMembers = function(_, o) picked = o end
+        local function addLine()
+            for _, f in ipairs(c.frames) do
+                if type(f.right) == "table" and f.right.GetText and f.right:GetText() == "+ Add attendees"
+                    and f:IsShown() and f.scripts.OnClick then
+                    return f
+                end
+            end
+        end
+        local add = addLine()
+        add.scripts.OnClick(add, "LeftButton")
+        choose("Guild members")
+        assert.is_true(picked.exclude({ key = "Ann-Realm" }))
+        assert.is_false(picked.exclude({ key = "Cid-Realm" }))
+        assert.is_nil(picked.onPick({ "Cid-Realm" }))
+        assert.are.equal("present", L:Marks("e1")["Cid-Realm"].mark)
+        add = addLine()
+        add.scripts.OnClick(add, "LeftButton")
+        choose("Pug by name")
+        local box
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.frameType == "EditBox" and f.scripts.OnEnterPressed and f:IsShown() then
+                box = f
+                break
+            end
+        end
+        box:SetText("Wanderer-Other")
+        box.scripts.OnEnterPressed(box)
+        assert.are.equal("present", L:Marks("e1")["Wanderer-Other"].mark)
+        assert.is_not_nil(L:State().pugs["Wanderer-Other"].runs.e1)
+        c.ns.UI:OpenEvent(ev)
+        local cid = line(c.ns.UI.MemberName("Cid-Realm"))
+        cid.scripts.OnClick(cid, "LeftButton")
+        choose("Absent, excused")
+        assert.are.same({ mark = "absent", excused = true }, L:Marks("e1")["Cid-Realm"])
+        c.ns.UI:OpenEvent(ev)
+        cid = line(c.ns.UI.MemberName("Cid-Realm"))
+        cid.scripts.OnClick(cid, "LeftButton")
+        choose("Absent, not excused")
+        assert.are.same({ mark = "absent" }, L:Marks("e1")["Cid-Realm"])
+        choose("Remove from this night")
+        assert.is_nil(L:Marks("e1")["Cid-Realm"])
+        assert.is_nil(picked.onPick({ "Cid-Realm" }))
+        assert.are.equal("present", L:Marks("e1")["Cid-Realm"].mark)
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -1229,6 +1357,59 @@ describe("UI", function()
                 assert.are.equal(120, ev.len)
             end
         end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("adds a Warcraft Logs link to a night and shows it in a box to copy", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 600, len = 60,
+            team = "t1" }))
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 2)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function logLine(right)
+            for _, f in ipairs(c.frames) do
+                local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                if type(text) == "string" and text:find("^Warcraft Logs: ") and f:IsShown()
+                    and f.right:GetText() == right then
+                    return f, text
+                end
+            end
+        end
+        local function lastBox()
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "EditBox" and f:IsShown() and f.scripts.OnEnterPressed then return f end
+            end
+        end
+        local line = logLine("Add")
+        assert.is_not_nil(line)
+        line.scripts.OnClick(line, "LeftButton")
+        local box = lastBox()
+        box:SetText("example.com/reports/abc")
+        box.scripts.OnEnterPressed(box)
+        assert.is_nil(L:LogLink("e1"))
+        box:SetText("  fresh.warcraftlogs.com/reports/aBc123XyZ#fight=3  ")
+        box.scripts.OnEnterPressed(box)
+        assert.are.equal("https://fresh.warcraftlogs.com/reports/aBc123XyZ#fight=3", L:LogLink("e1").url)
+        c.ns.UI:OpenEvent(ev)
+        local text
+        line, text = logLine("Copy")
+        assert.are.equal("Warcraft Logs: report aBc123XyZ", text)
+        line.scripts.OnClick(line, "LeftButton")
+        local copy
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Copy link" then copy = item end
+        end
+        copy.args[#copy.args]()
+        assert.are.equal("https://fresh.warcraftlogs.com/reports/aBc123XyZ#fight=3", lastBox():GetText())
         assert.are.same({}, c.errors)
     end)
 
@@ -1339,6 +1520,42 @@ describe("UI", function()
             "permissions", "about", "changelog", "general" }) do
             gm.ns.UI:ShowSettings(key)
         end
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("lists GHOST in the game's AddOns options with the general settings and an open button", function()
+        local world = helpers.world()
+        local registered = {}
+        local settings = {
+            RegisterCanvasLayoutCategory = function(frame, name)
+                return { frame = frame, name = name }
+            end,
+            RegisterAddOnCategory = function(category) registered[#registered + 1] = category end,
+        }
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true,
+            globals = { Settings = settings } }, world)
+        world:Advance(30)
+        assert.are.equal(1, #registered)
+        assert.are.equal("GHOST", registered[1].name)
+        local canvas = registered[1].frame
+        canvas:Show()
+        canvas:Hide()
+        gm.ns.char.clock24 = true
+        canvas:Show()
+        local open, all
+        for _, f in ipairs(gm.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Open GHOST" then open = f end
+        end
+        assert.truthy(open)
+        open.scripts.OnClick(open, "LeftButton")
+        world:Advance(1)
+        assert.truthy(gm.ns.UI:GetCurrentPage())
+        for _, f in ipairs(gm.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "All settings" then all = f end
+        end
+        all.scripts.OnClick(all, "LeftButton")
+        world:Advance(1)
+        assert.are.equal("settings", gm.ns.UI:GetCurrentPage())
         assert.are.same({}, gm.errors)
     end)
 
@@ -1492,21 +1709,79 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("sets the chosen font on text a page makes as the window first opens, before the next frame", function()
+    it("moves text made from a game font onto the chosen font before the next frame", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
         local UI = c.ns.UI
         UI:Build()
-        local fonts = {}
+        local fs
         UI:RegisterPage({ key = "fontprobe", label = "Probe", outsideGuild = true, order = -1,
             build = function(page)
                 UI.frame:HookScript("OnShow", function()
-                    local fs = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-                    fs.GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end
-                    fs.SetFont = function(_, path) fonts[#fonts + 1] = path end
+                    fs = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+                    fs:SetTextColor(0.2, 0.4, 0.6)
                 end)
             end })
         UI:Toggle("fontprobe")
-        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", fonts[#fonts])
+        assert.are.equal("GHOSTFontGameFontHighlight", fs:GetFontObject():GetName())
+        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", (fs:GetFont()))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("gives every line of text GHOST makes the chosen font as it is made, also rows added later", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false, allowMissing = true },
+            world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            UI:ShowPage(key)
+            world:Advance(1)
+        end
+        for _, tab in ipairs({ "dash", "recruit", "trials", "recommended", "pugs" }) do
+            UI:ShowOfficersTab(tab)
+            world:Advance(1)
+        end
+        UI:ShowOfficersTab("recruit")
+        local clicked = 0
+        for _, label in ipairs({ "Specific needs", "Add option", "Add option" }) do
+            for _, f in ipairs(gm.frames) do
+                if f.frameType == "Button" and f:GetText() == label and f:IsVisible() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    clicked = clicked + 1
+                    break
+                end
+            end
+        end
+        assert.are.equal(3, clicked)
+        local wrong = {}
+        for _, f in ipairs(gm.frames) do
+            local own = (f.createdAt or ""):find("GHOST") and not f.createdAt:find("/Libs/")
+            if f.frameType == "FontString" and own and not tostring(f.template):find("^GHOSTFont") then
+                wrong[#wrong + 1] = f.createdAt .. " " .. tostring(f.template)
+            end
+            if f.frameType == "EditBox" and f.fontObject and not f.fontObject.name:find("^GHOSTFont") then
+                wrong[#wrong + 1] = "edit box " .. f.fontObject.name
+            end
+        end
+        assert.are.same({}, wrong)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("changes the font of text already on screen when the look changes, keeping colours set by the page", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        UI:Build()
+        local plain = UI:Text(UI.frame, "GameFontHighlight", "Plain")
+        local gold = UI:Text(UI.frame, "GameFontHighlight", "Gold")
+        gold:SetTextColor(1, 0.8, 0)
+        UI.SavedLook().font = "friz"
+        UI:ApplyLook()
+        assert.are.equal("Fonts\\FRIZQT__.TTF", (plain:GetFont()))
+        assert.are.equal("Fonts\\FRIZQT__.TTF", (gold:GetFont()))
+        UI.SavedLook().font = "expressway"
+        UI:ApplyLook()
+        assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", (plain:GetFont()))
         assert.are.same({}, c.errors)
     end)
 end)

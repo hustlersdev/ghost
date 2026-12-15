@@ -1,0 +1,204 @@
+local ADDON, ns = ...
+
+local Art = {}
+ns.Art = Art
+
+local PATH = "Interface\\EncounterJournal\\"
+local FALLBACK = { lore = "UI-EJ-LOREBG-", button = "UI-EJ-DUNGEONBUTTON-", bg = "UI-EJ-BACKGROUND-" }
+
+local instances, scanned, memo = {}, false, {}
+
+Art.LORE = { 0, 390 / 512, 0, 213 / 256, 390 / 213 }
+Art.BUTTON = { 0, 174 / 256, 0, 95 / 128, 174 / 95 }
+Art.BACKGROUND = { 0, 800 / 1024, 0, 422 / 512, 800 / 422 }
+Art.PORTRAIT = { 0, 1, 0, 1, 2 }
+
+local SCREENS = {
+    barrowdeeps = { 7963774, { 0, 1, 0.16, 0.84, 2.61 } },
+    hyjalsummit = { 7963778, { 0, 1, 0.16, 0.84, 2.61 } },
+    onyxiaslair = { 131863, { 0, 1, 0.24, 1, 1.754 } },
+}
+
+local MODELS = {
+    barrowdeeps = {
+        amethrax = 144670, chillhowl = 141938, eldertangleclaw = 145087, khaliththedreadspinner = 144154,
+        wellofsorrow = 144287, ravusanddarlissa = 105317, dellynarsongwood = 142070, sonyadarkhallow = 142071,
+    },
+    hyjalsummit = {
+        bandalar = 136071, ancientofdecay = 137771, timelostbattalion = 136165, sylvestrisdusksong = 140306,
+        oldgloomlurker = 140148, gharalistheabyssal = 138177, kathristhehaunted = 136184,
+        anarachillwind = 136065, elderminderel = 138023, trackerstillwind = 136167, councilofthorns = 136168,
+        nythusthedreambound = 137726, thewildking = 139660,
+    },
+    onyxiaslair = { onyxia = 8570 },
+}
+
+local function key(name)
+    local text = tostring(name or ""):lower():gsub("\226\128\153", "'"):gsub("&", " and ")
+    return (text:gsub("[^%a%d]", ""))
+end
+Art.Key = key
+
+local function file(path)
+    if not GetFileIDFromPath then return nil end
+    local ok, id = pcall(GetFileIDFromPath, path)
+    return ok and id or nil
+end
+
+local function journalBusy()
+    local ej = _G.EncounterJournal
+    return ej ~= nil and ej.IsShown ~= nil and ej:IsShown()
+end
+
+local function readTier(raid)
+    local i = 1
+    while true do
+        local id, name, _, bg, button, lore = EJ_GetInstanceByIndex(i, raid)
+        if not id then return end
+        local k = key(name)
+        if not instances[k] then instances[k] = { id = id, bg = bg, button = button, lore = lore } end
+        i = i + 1
+    end
+end
+
+local function scan()
+    if scanned then return end
+    if not EJ_GetInstanceByIndex then
+        scanned = true
+        return
+    end
+    if journalBusy() then return end
+    scanned = true
+    local tiers = EJ_GetNumTiers and EJ_SelectTier and EJ_GetNumTiers() or 0
+    local was = tiers > 0 and EJ_GetCurrentTier and EJ_GetCurrentTier()
+    if tiers == 0 then
+        pcall(readTier, true)
+        pcall(readTier, false)
+        return
+    end
+    for t = 1, tiers do
+        if pcall(EJ_SelectTier, t) then
+            pcall(readTier, true)
+            pcall(readTier, false)
+        end
+    end
+    if was then pcall(EJ_SelectTier, was) end
+end
+
+local function readBosses(entry)
+    local out = {}
+    if EJ_SelectInstance then pcall(EJ_SelectInstance, entry.id) end
+    local j = 1
+    while true do
+        local ok, name, _, encounter = pcall(EJ_GetEncounterInfoByIndex, j, entry.id)
+        if not ok or not name then break end
+        local icon, display
+        if EJ_GetCreatureInfo and encounter then
+            local got, _, _, _, d, ic = pcall(EJ_GetCreatureInfo, 1, encounter)
+            if got then icon, display = ic, d end
+        end
+        out[key(name)] = { icon = icon, display = display }
+        j = j + 1
+    end
+    return out
+end
+
+local function bossesOf(entry)
+    if entry.bosses then return entry.bosses end
+    if not EJ_GetEncounterInfoByIndex or journalBusy() then return {} end
+    entry.bosses = readBosses(entry)
+    return entry.bosses
+end
+
+local function fallback(name, kind)
+    return file(PATH .. FALLBACK[kind] .. tostring(name or ""):gsub("[^%a%d]", ""))
+end
+
+local function remember(k, fn)
+    if memo[k] ~= nil then return memo[k] or nil end
+    local value = fn()
+    if scanned and not journalBusy() then memo[k] = value or false end
+    return value
+end
+
+local function raidArt(name)
+    local entry = instances[key(name)] or {}
+    local lore = entry.lore or fallback(name, "lore")
+    local button = entry.button or fallback(name, "button")
+    local bg = entry.bg or fallback(name, "bg")
+    if not (lore or button or bg) then return nil end
+    return { lore = lore, button = button, bg = bg }
+end
+
+function Art.Raid(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    scan()
+    return remember("raid:" .. key(name), function() return raidArt(name) end)
+end
+
+local function bossArt(raid, names)
+    local entry = type(raid) == "string" and instances[key(raid)]
+    local found = entry and bossesOf(entry) or {}
+    for _, n in ipairs(names) do
+        local hit = found[key(n)]
+        if hit and hit.icon then return hit.icon end
+    end
+    for _, n in ipairs(names) do
+        local id = file(PATH .. "UI-EJ-BOSS-" .. tostring(n):gsub("[^%a%d]", ""))
+        if id then return id end
+    end
+    return nil
+end
+
+function Art.Boss(raid, names)
+    if type(names) ~= "table" then names = { names } end
+    scan()
+    return remember("boss:" .. key(raid) .. ":" .. key(names[1]), function() return bossArt(raid, names) end)
+end
+
+function Art.Banner(name)
+    local art = Art.Raid(name)
+    if art and art.lore then return art.lore, Art.LORE end
+    local screen = SCREENS[key(name)]
+    if screen then return screen[1], screen[2] end
+    if art and art.bg then return art.bg, Art.BACKGROUND end
+    return nil
+end
+
+function Art.Thumb(name)
+    local art = Art.Raid(name)
+    if art and art.button then return art.button, Art.BUTTON end
+    return Art.Banner(name)
+end
+
+function Art.Model(raid, names)
+    if type(names) ~= "table" then names = { names } end
+    local models = MODELS[key(raid)] or {}
+    for _, n in ipairs(names) do
+        if models[key(n)] then return models[key(n)] end
+    end
+    return nil
+end
+
+function Art.Report()
+    local lines = {}
+    for _, raid in ipairs(ns.RAIDS or {}) do
+        local art = Art.Raid(raid.name)
+        local faces = 0
+        local models = 0
+        for _, boss in ipairs(raid.bosses) do
+            if Art.Boss(raid.name, boss) then
+                faces = faces + 1
+            elseif Art.Model(raid.name, boss) then
+                models = models + 1
+            end
+        end
+        lines[#lines + 1] = raid.name .. ": " .. (art and "journal art" or "loading screen art") .. ", "
+            .. faces .. " boss portraits, " .. models .. " boss models"
+    end
+    return lines
+end
+
+function Art.Reset()
+    instances, scanned, memo = {}, false, {}
+end

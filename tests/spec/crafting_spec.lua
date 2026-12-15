@@ -296,7 +296,8 @@ describe("Crafting on Forever", function()
         assert.is_false(r == 1 and g == 1 and b == 1)
         local member = c.ns.Roster:Get(key)
         if not member.online then r, g, b = (r + 0.6) / 2, (g + 0.6) / 2, (b + 0.6) / 2 end
-        assert.are.equal(string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, member.name),
+        assert.are.equal("|Hghostname:" .. key .. "|h" ..
+            string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, member.name) .. "|h",
             cells[101].crafters:GetText())
         for _, f in ipairs(c.frames) do
             if f.ghostTarget and f:IsVisible() then search = f end
@@ -311,7 +312,7 @@ describe("Crafting on Forever", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("whispers a new request to the picked crafter, or to every online crafter who knows it", function()
+    it("tells online crafters who know it, or only the named one, with the details, once", function()
         local smith = open()
         local world = smith.world
         local other = helpers.client({ name = "Anvil",
@@ -321,32 +322,89 @@ describe("Crafting on Forever", function()
         world:Advance(other.ns.Crafting.SCAN_DELAY + 5)
         local asker = helpers.client({ name = "Asker" }, world)
         world:Advance(120)
-        local function whispers()
+        local function notices(c)
             local out = {}
-            for _, line in ipairs(asker.chat) do
-                if line.chatType == "WHISPER" then out[#out + 1] = line.target .. ": " .. line.text end
+            for _, line in ipairs(c.printed) do
+                if line:find("Craft request from", 1, true) then out[#out + 1] = line end
             end
-            asker.chat = {}
+            c.printed = {}
             return out
         end
-        local Crafting = asker.ns.Crafting
-        assert.are.same({ "Anvil-Realm", "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "req", "Two please"))
-        assert.are.same({ "Anvil: [GHOST] Craft request: [Thing], mats from requester. Note: Two please",
-            "Tester: [GHOST] Craft request: [Thing], mats from requester. Note: Two please" }, whispers())
-        assert.are.same({ "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "crafter", "", "Tester-Realm"))
-        assert.are.same({ "Tester: [GHOST] Craft request: [Thing], crafter's mats" }, whispers())
-        other:Logout()
-        world:Advance(120)
-        assert.are.same({}, Crafting:WhisperRequest(3470, "Thing", "req", nil, "Anvil-Realm"))
-        assert.are.same({}, Crafting:WhisperRequest(3470, "Thing", "req", nil, "Asker-Realm"))
-        assert.are.same({}, smith.ns.Crafting:WhisperRequest(3470, "Thing", "req", nil))
-        assert.are.same({ "Tester-Realm" }, Crafting:WhisperRequest(3470, "Thing", "talk", nil))
-        whispers()
-        asker.ns.Ledger:Add("craft.add", { id = asker.ns.Ledger:NewId("c"), item = 3470, mats = "req" })
+        notices(smith)
+        notices(other)
+        local L = asker.ns.Ledger
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req",
+            note = "Two please" }))
         world:Advance(30)
+        local seen = notices(smith)
+        assert.are.equal(1, #seen)
+        assert.is_truthy(seen[1]:find("Craft request from Asker: [Thing], mats from requester. Note: Two please. "
+            .. "Open to the guild.", 1, true))
+        assert.are.equal(1, #notices(other))
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "crafter",
+            to = "Tester-Realm" }))
+        world:Advance(30)
+        seen = notices(smith)
+        assert.are.equal(1, #seen)
+        assert.is_truthy(seen[1]:find("crafter's mats. Asked by name.", 1, true))
+        assert.are.same({}, notices(other))
+        asker.ns.Ledger:Add("craft.add", { id = L:NewId("c"), item = 1234, name = "Other", mats = "req" })
+        world:Advance(30)
+        assert.are.same({}, notices(smith))
+        assert.are.same({}, notices(asker))
         for _, c in ipairs({ smith, other, asker }) do
             for _, line in ipairs(c.chat) do assert.are_not.equal("WHISPER", line.chatType) end
         end
+        assert.are.same({}, smith.errors)
+    end)
+
+    it("flashes the Crafting tab and opens the requests column for a request the player can make", function()
+        local world = helpers.world()
+        local smith = helpers.client({ name = "Tester", skipUI = false, allowMissing = true,
+            globals = { C_TradeSkillUI = tradeSkill("Blacksmithing", RECIPES) } }, world)
+        local asker = helpers.client({ name = "Asker", skipUI = false, allowMissing = true }, world)
+        world:Advance(smith.ns.Self.LOGIN_DELAY_MAX + 1)
+        smith:Fire("TRADE_SKILL_SHOW")
+        world:Advance(smith.ns.Crafting.SCAN_DELAY + 30)
+        smith.ns.UI:ShowPage("crafting")
+        world:Advance(2)
+        assert.is_true(smith.ns.char.folds["crafting.requests"])
+        smith.ns.UI:ShowPage("overview")
+        assert.is_false(smith.ns.UI:TabAlert("crafting"))
+        local L = asker.ns.Ledger
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 1234, name = "Other", mats = "req" }))
+        world:Advance(10)
+        assert.is_false(smith.ns.UI:TabAlert("crafting"))
+        assert.is_truthy(L:Add("craft.add", { id = L:NewId("c"), item = 3470, name = "Thing", mats = "req" }))
+        world:Advance(10)
+        assert.is_true(smith.ns.UI:TabAlert("crafting"))
+        assert.is_false(asker.ns.UI:TabAlert("crafting"))
+        smith.ns.UI:ShowPage("crafting")
+        world:Advance(2)
+        assert.is_false(smith.ns.UI:TabAlert("crafting"))
+        assert.is_nil(smith.ns.char.folds["crafting.requests"])
+        assert.are.same({}, smith.errors)
+        assert.are.same({}, asker.errors)
+    end)
+
+    it("stops flashing the Crafting tab once the named crafter declines", function()
+        local world = helpers.world()
+        local smith = helpers.client({ name = "Tester", skipUI = false, allowMissing = true,
+            globals = { C_TradeSkillUI = tradeSkill("Blacksmithing", RECIPES) } }, world)
+        local asker = helpers.client({ name = "Asker", skipUI = false, allowMissing = true }, world)
+        world:Advance(smith.ns.Self.LOGIN_DELAY_MAX + 1)
+        smith:Fire("TRADE_SKILL_SHOW")
+        world:Advance(smith.ns.Crafting.SCAN_DELAY + 30)
+        smith.ns.UI:ShowPage("overview")
+        local id = asker.ns.Ledger:NewId("c")
+        assert.is_truthy(asker.ns.Ledger:Add("craft.add",
+            { id = id, item = 3470, name = "Thing", mats = "req", to = smith.ns:PlayerKey() }))
+        world:Advance(10)
+        assert.is_true(smith.ns.UI:TabAlert("crafting"))
+        assert.is_truthy(smith.ns.Ledger:Add("craft.step", { id = id, op = "decline" }))
+        world:Advance(10)
+        assert.is_false(smith.ns.UI:TabAlert("crafting"))
+        assert.are.same({}, smith.errors)
     end)
 
     it("tells a crafter at login about requests posted while they were offline", function()
@@ -370,8 +428,8 @@ describe("Crafting on Forever", function()
         end
         assert.are.equal(1, #notices, table.concat(smith.printed, "\n"))
         assert.is_truthy(notices[1]:find("2 craft requests came in while offline", 1, true))
-        assert.is_truthy(notices[1]:find("[Thing] for Asker (asked by name)", 1, true))
-        assert.is_truthy(notices[1]:find("[Stone] for Asker", 1, true))
+        assert.is_truthy(notices[1]:find("[Thing] for Asker, mats from requester (asked by name)", 1, true))
+        assert.is_truthy(notices[1]:find("[Stone] for Asker, mats to discuss", 1, true))
         assert.is_nil(notices[1]:find("Other", 1, true))
         smith:Logout()
         world:Advance(10)

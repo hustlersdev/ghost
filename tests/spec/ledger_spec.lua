@@ -93,6 +93,21 @@ describe("Ledger", function()
         assert.is_nil(s.discordInvite)
     end)
 
+    it("keeps a separate pug raid invite beside the guild one", function()
+        local s = L._replay({
+            entry("Off-Realm", 1, "invite.set", { url = "https://discord.gg/guild" }),
+            entry("Off-Realm", 2, "invite.pug", { url = "https://discord.gg/pugs" }),
+            entry("Ann-Realm", 3, "invite.pug", { url = "https://discord.gg/mine" }),
+        }, isOfficer)
+        assert.are.equal("https://discord.gg/guild", s.discordInvite.url)
+        assert.are.equal("https://discord.gg/pugs", s.pugInvite.url)
+        s = L._replay({
+            entry("Off-Realm", 1, "invite.pug", { url = "https://discord.gg/pugs" }),
+            entry("Off-Realm", 2, "invite.pug", { url = "none" }),
+        }, isOfficer)
+        assert.is_nil(s.pugInvite)
+    end)
+
     describe("dates", function()
         it("turns days into civil dates and back", function()
             assert.are.equal(0, L._days(1970, 1, 1))
@@ -275,11 +290,39 @@ describe("Ledger", function()
             assert.are.equal("kept", L._replay(list, isOfficer).trials["New-Realm"].st)
         end)
 
+        it("is not started for a new member unless the guild turns trials on", function()
+            local world = helpers.world()
+            local one = helpers.client({ name = "One", rankIndex = 1 }, world)
+            world:Advance(200)
+            helpers.client({ name = "Newbie", rankIndex = 5 }, world)
+            world:Advance(200)
+            assert.is_nil(one.ns.Ledger:State().trials["Newbie-Realm"])
+        end)
+
+        it("can be taken off the list by an officer", function()
+            local list = {
+                entry("Off-Realm", 10, "trial", { m = "New-Realm", op = "start" }),
+                entry("Off-Realm", 11, "trial", { m = "New-Realm", op = "remove" }),
+            }
+            assert.is_nil(L._replay(list, isOfficer).trials["New-Realm"])
+        end)
+
+        it("starts on join by default only for a guild that already ran trials", function()
+            local start = entry("Off-Realm", 10, "trial", { m = "New-Realm", op = "start" })
+            assert.is_false(L._trialsOnJoin(L._replay({}, isOfficer)))
+            assert.is_true(L._trialsOnJoin(L._replay({ start }, isOfficer)))
+            local off = entry("Gm-Realm", 11, "guild.set", { trialJoin = 0 })
+            assert.is_false(L._trialsOnJoin(L._replay({ start, off }, function() return true end)))
+        end)
+
         it("is started once for a new member with two officers online, after their copies have caught up", function()
             local world = helpers.world()
+            local gm = helpers.client({ name = "Gm", rankIndex = 0, seed = 555 }, world)
             local one = helpers.client({ name = "One", rankIndex = 1 }, world)
             local two = helpers.client({ name = "Two", rankIndex = 1, seed = 777 }, world)
             world:Advance(200)
+            assert.is_true(gm.ns.Ledger:Add("guild.set", { trialJoin = 1 }))
+            world:Advance(30)
             helpers.client({ name = "Newbie", rankIndex = 5 }, world)
             world:Advance(200)
             for _, c in ipairs({ one, two }) do
@@ -378,6 +421,35 @@ describe("Ledger", function()
             end
             assert.is_true(seen["removed the answer of {m}"])
             assert.is_true(seen["removed time off for {m}"])
+        end)
+
+        it("keeps a Warcraft Logs link per event from its leaders only", function()
+            local list = setup()
+            local ev = "t1@2026-12-08@1200"
+            local url = "https://classic.warcraftlogs.com/reports/Ab12Cd34"
+            list[#list + 1] = entry("Ann-Realm", 20, "wcl.set", { ev = ev, url = url })
+            list[#list + 1] = entry("Lea-Realm", 21, "wcl.set", { ev = ev, url = "https://x.example/warcraftlogs.com" })
+            list[#list + 1] = entry("Lea-Realm", 22, "wcl.set", { ev = "e9", url = url })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil((s.wcl or {})[ev])
+            list[#list + 1] = entry("Lea-Realm", 23, "night.set", { ev = ev, op = "rl", m = "Lea-Realm" })
+            list[#list + 1] = entry("Lea-Realm", 24, "wcl.set", { ev = ev, url = "warcraftlogs.com/reports/Zz9" })
+            list[#list + 1] = entry("Lea-Realm", 25, "wcl.set", { ev = ev, url = url })
+            s = L._replay(list, isOfficer)
+            assert.are.equal(url, s.wcl[ev].url)
+            assert.are.equal("Lea-Realm", s.wcl[ev].by)
+            list[#list + 1] = entry("Gm-Realm", 26, "wcl.set", { ev = ev })
+            assert.is_nil(L._replay(list, isOfficer).wcl[ev])
+        end)
+
+        it("takes only warcraftlogs.com links", function()
+            assert.are.equal("https://warcraftlogs.com/reports/x", L._logUrl(" warcraftlogs.com/reports/x "))
+            assert.are.equal("http://vanilla.warcraftlogs.com/r", L._logUrl("http://vanilla.warcraftlogs.com/r"))
+            assert.is_nil(L._logUrl("https://warcraftlogs.com.evil.example/r"))
+            assert.is_nil(L._logUrl("https://notwarcraftlogs.com/r"))
+            assert.is_nil(L._logUrl("https://warcraftlogs.com/a b"))
+            assert.is_nil(L._logUrl("https://warcraftlogs.com/|cffff0000"))
+            assert.is_nil(L._logUrl(""))
         end)
 
         it("deletes a single night off the calendar, and one-off events only for those who may", function()
@@ -639,6 +711,48 @@ describe("Ledger", function()
             assert.are.equal("tank", s.roles["Bob-Realm"].main)
             assert.are.equal("Off-Realm", s.roles["Bob-Realm"].by)
         end)
+
+        it("keeps a main spec beside the main role, set by the member or an officer", function()
+            local list = {
+                entry("Ann-Realm", 10, "role.set", { m = "Ann-Realm", main = "tank" }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Feral" }),
+                entry("Bob-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "Balance" }),
+                entry("Off-Realm", 13, "spec.set", { m = "Bob-Realm", spec = "Holy" }),
+                entry("Off-Realm", 14, "spec.set", { m = "Bob-Realm", spec = "Frostfire" }),
+            }
+            local s = L._replay(list, isOfficer)
+            assert.are.equal("tank", s.roles["Ann-Realm"].main)
+            assert.are.equal("Feral", s.roles["Ann-Realm"].spec)
+            assert.are.equal("Holy", s.roles["Bob-Realm"].spec)
+            assert.are.equal("Off-Realm", s.roles["Bob-Realm"].specBy)
+            assert.is_true(L._relayable({ k = "spec.set", a = "Ann-Realm", d = { m = "Ann-Realm" } }))
+            local auto = L._replay({
+                entry("Ann-Realm", 20, "spec.set", { m = "Ann-Realm", spec = "Feral", auto = true }),
+                entry("Off-Realm", 21, "spec.set", { m = "Ann-Realm", spec = "Balance", auto = true }),
+            }, isOfficer)
+            assert.are.equal("Feral", auto.roles["Ann-Realm"].auto)
+        end)
+
+        it("goes back to the detected spec, and reads a main role from a spec", function()
+            local s = L._replay({
+                entry("Ann-Realm", 10, "spec.set", { m = "Ann-Realm", spec = "Shadow", auto = true }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Holy" }),
+                entry("Bob-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "detected" }),
+            }, isOfficer)
+            assert.are.equal("Holy", s.roles["Ann-Realm"].spec)
+            s = L._replay({
+                entry("Ann-Realm", 10, "spec.set", { m = "Ann-Realm", spec = "Shadow", auto = true }),
+                entry("Ann-Realm", 11, "spec.set", { m = "Ann-Realm", spec = "Holy" }),
+                entry("Ann-Realm", 12, "spec.set", { m = "Ann-Realm", spec = "detected" }),
+            }, isOfficer)
+            assert.is_nil(s.roles["Ann-Realm"].spec)
+            assert.are.equal("Shadow", s.roles["Ann-Realm"].auto)
+            assert.are.equal("tank", L.SpecRole("WARRIOR", "Protection"))
+            assert.are.equal("ranged", L.SpecRole("PRIEST", "Shadow"))
+            assert.are.equal("melee", L.SpecRole("ROGUE", "Combat"))
+            assert.is_nil(L.SpecRole("DRUID", "Feral"))
+            assert.is_nil(L.SpecRole("WARRIOR", "detected"))
+        end)
     end)
 
     describe("loot", function()
@@ -683,6 +797,24 @@ describe("Ledger", function()
             assert.are.equal("de", item.how)
             assert.are.equal(2, #item.edits)
             assert.are.equal("de", item.edits[2].how)
+        end)
+
+        it("moves an award onto a team's history, by officers or the team's leaders only", function()
+            local list = team()
+            list[#list + 1] = entry("Gm-Realm", 11, "team.create", { id = "t2", name = "Alt", size = 10,
+                leader = "Two-Realm" })
+            list[#list + 1] = entry("Off-Realm", 20, "loot.add", { id = "l1", item = 5, to = "Ann-Realm" })
+            list[#list + 1] = entry("Mem-Realm", 21, "loot.team", { id = "l1", team = "t1" })
+            list[#list + 1] = entry("Off-Realm", 22, "loot.team", { id = "l1", team = "nope" })
+            assert.is_nil(L._replay(list, isOfficer).loot.l1.team)
+            list[#list + 1] = entry("Lea-Realm", 23, "loot.team", { id = "l1", team = "t1" })
+            assert.are.equal("t1", L._replay(list, isOfficer).loot.l1.team)
+            list[#list + 1] = entry("Two-Realm", 24, "loot.team", { id = "l1", team = "t2" })
+            assert.are.equal("t1", L._replay(list, isOfficer).loot.l1.team)
+            list[#list + 1] = entry("Off-Realm", 25, "loot.team", { id = "l1", team = "t2" })
+            assert.are.equal("t2", L._replay(list, isOfficer).loot.l1.team)
+            list[#list + 1] = entry("Two-Realm", 26, "loot.team", { id = "l1" })
+            assert.is_nil(L._replay(list, isOfficer).loot.l1.team)
         end)
 
         it("lets a team's leaders and officers, and the Edit strategy row, edit the team's boss plans", function()
@@ -809,6 +941,23 @@ describe("Ledger", function()
         assert.are.same({ "filled", "Gm-Realm" }, { r.status, r.officer })
         list = { entry("Ann-Realm", 100, "bank.req", { id = "b2", items = "nothing" }) }
         assert.is_nil(L._replay(list, isOfficer).bankReqs.b2)
+    end)
+
+    it("lets bank managers add, edit and remove a note on a bank log line", function()
+        local line = { id = "n1", at = 5000, who = "Ann", item = 13444, n = -3, text = "For Hyjal" }
+        local list = { entry("Ann-Realm", 100, "bank.note", line) }
+        assert.is_nil(L._replay(list, isOfficer).bankNotes.n1)
+        list = { entry("Off-Realm", 100, "bank.note", line) }
+        local note = L._replay(list, isOfficer).bankNotes.n1
+        assert.are.same({ "For Hyjal", "Off-Realm", 13444, -3 }, { note.text, note.by, note.item, note.n })
+        list[#list + 1] = entry("Gm-Realm", 101, "bank.note", { id = "n1", text = "For Hyjal, night 2" })
+        list[#list + 1] = entry("Ann-Realm", 102, "bank.note", { id = "n1", text = "Mine now" })
+        note = L._replay(list, isOfficer).bankNotes.n1
+        assert.are.same({ "For Hyjal, night 2", "Gm-Realm", 5000 }, { note.text, note.by, note.at })
+        list[#list + 1] = entry("Off-Realm", 103, "bank.note", { id = "n1" })
+        assert.is_nil(L._replay(list, isOfficer).bankNotes.n1)
+        list = { entry("Off-Realm", 100, "bank.note", { id = "n2", text = "No line" }) }
+        assert.is_nil(L._replay(list, isOfficer).bankNotes.n2)
     end)
 
     describe("attendance", function()
@@ -1299,6 +1448,40 @@ describe("Ledger between clients", function()
         return (helpers.client(opts, world))
     end
 
+    it("keeps trial reasons and pug notes among officers, and strips them from members", function()
+        local gm = login("Gm", { rankIndex = 0, officer = true })
+        local ann = login("Ann", { rankIndex = 5 })
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("trial", { m = "Ann-Realm", op = "start", why = "Watch the loot" }))
+        world:Advance(10)
+        local id = gm.ns.Ledger._id({ a = "Gm-Realm", s = gm.ns:GuildData().ledger.seq })
+        assert.are.equal("Watch the loot", gm.ns:GuildData().ledger.entries[id].d.why)
+        local held = ann.ns:GuildData().ledger.entries[id]
+        assert.is_not_nil(held)
+        assert.is_nil(held.d.why)
+        assert.is_true(held.r)
+        assert.is_nil(ann.ns.Ledger:State().trials["Ann-Realm"].why)
+
+        local two = login("Two", { rankIndex = 1, officer = true })
+        world:Advance(120)
+        local got = two.ns:GuildData().ledger.entries[id]
+        assert.is_not_nil(got)
+        assert.are.equal("Watch the loot", got.d.why)
+        assert.is_nil(got.r)
+
+        local entries = ann.ns:GuildData().ledger.entries
+        entries[id] = { a = "Gm-Realm", s = held.s, t = held.t, k = "trial",
+            d = { m = "Ann-Realm", op = "start", why = "Watch the loot" } }
+        assert.are.equal(1, ann.ns.Ledger._purgePrivate(entries))
+        assert.is_nil(entries[id].d.why)
+        assert.are.equal(0, ann.ns.Ledger._purgePrivate(entries))
+        local note = { a = "Gm-Realm", s = 9, t = 9, k = "pug", d = { op = "note", m = "Pug-Other", note = "Rude" } }
+        local cut = ann.ns.Ledger._redact(note)
+        assert.is_nil(cut.d.note)
+        assert.are.equal("Rude", note.d.note)
+        assert.is_true(cut.r)
+    end)
+
     it("spreads an officer's team to members online and to one who logs in later", function()
         local gm = login("Gm", { rankIndex = 0 })
         local ann = login("Ann")
@@ -1316,6 +1499,27 @@ describe("Ledger between clients", function()
         assert.are.same({}, gm.errors)
         assert.are.same({}, ann.errors)
         assert.are.same({}, bob.errors)
+    end)
+
+    it("lets an officer's Sync now fill a change an online member missed", function()
+        local gm = login("Gm", { rankIndex = 0 })
+        local ann = login("Ann")
+        world:Advance(30)
+        local heard = ann.prefixes.GHOST
+        ann.prefixes.GHOST = nil
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Ann-Realm" }))
+        world:Advance(5)
+        ann.prefixes.GHOST = heard
+        world:Advance(90)
+        assert.is_nil(ann.ns.Ledger:State().teams.t1)
+        assert.is_true(gm.ns.Ledger:SyncNow())
+        assert.is_false(gm.ns.Ledger:SyncNow())
+        assert.is_true(gm.ns.Ledger:SyncWait() > 0)
+        world:Advance(40)
+        assert.are.equal("Core", ann.ns.Ledger:State().teams.t1.name)
+        assert.are.equal(0, gm.ns.Ledger:SyncWait())
+        assert.are.same({}, gm.errors)
+        assert.are.same({}, ann.errors)
     end)
 
     it("marks an entry relayed by someone else as provisional until its author sends it", function()

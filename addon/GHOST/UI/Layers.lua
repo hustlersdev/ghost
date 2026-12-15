@@ -59,7 +59,7 @@ local function column(i)
     c.bar = UI:SectionBar(c, "")
     c.bar:SetPoint("TOPLEFT", 1, -1)
     c.bar:SetPoint("TOPRIGHT", -1, -1)
-    c.bar.right:SetFontObject("GameFontDisableSmall")
+    c.bar.right:SetFontObject(UI.Font("GameFontDisableSmall"))
     c.swap = UI:Button(c, "Swap here", 100, function(self)
         if L():Swap(self.layer) then refresh() end
     end)
@@ -113,8 +113,10 @@ local function fillColumn(c, layer, keys)
             r.zone:SetPoint("LEFT", r.name, "RIGHT", 6, 0)
             r.zone:SetJustifyH("RIGHT")
             r.zone:SetWordWrap(false)
+            UI.NameMouse(r, function(self) return self.key end)
             c.rows[i] = r
         end
+        r.key = key
         local m = L().members[key]
         r.name:SetText(role(key) .. coloured(key))
         r.zone:SetText(m and m.z or "")
@@ -272,7 +274,7 @@ local function buildHosting()
     for _, o in ipairs({ { "host", "Host swaps", "Invite guildmates asking for this layer, paused while in a group" },
         { "accept", "Accept host invites", "Guild hosts only" }, { "leave", "Leave group after", "Once moved" },
         { "combat", "Pause in combat", "No hosting while fighting" } }) do
-        local cb = CreateFrame("CheckButton", nil, hostSec.body, "UICheckButtonTemplate")
+        local cb = UI.Adopt(CreateFrame("CheckButton", nil, hostSec.body, "UICheckButtonTemplate"))
         cb:SetSize(22, 22)
         cb:SetPoint("TOPLEFT", 4, -y)
         cb.field = o[1]

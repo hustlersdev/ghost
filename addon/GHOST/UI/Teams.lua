@@ -6,10 +6,12 @@ local Ledger
 
 local LIST_WIDTH = 200
 local ROW_HEIGHT = 18
+local LOOT_WHO_WIDTH, LOOT_HOW_WIDTH = 110, 84
 local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
 local DASH = "–"
 
 local page, list, detail
+local listFold
 local listRows, memberRows, requestRows, logRows, lootRows, classChips = {}, {}, {}, {}, {}, {}
 local lowerView = "loot"
 local selectedTeam, confirmLeave
@@ -106,10 +108,8 @@ local function bannerRaid(team)
 end
 
 local function bannerArt(raid)
-    if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not GetFileIDFromPath then return nil end
-    local path = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-" .. raid:gsub("[^%a%d]", "")
-    if not GetFileIDFromPath(path) then return nil end
-    return path
+    if type(raid) ~= "string" or raid == "" or BANNERS[raid] or not ns.Art then return nil end
+    return ns.Art.Banner(raid)
 end
 
 local EFFECTS = {
@@ -779,18 +779,20 @@ local function fillList(state)
     end
     for i = #teams + 1, #listRows do listRows[i]:Hide() end
     list.empty:SetShown(#teams == 0)
+    if listFold then listFold:Fit() end
     list.empty:SetText(searchText ~= "" and "No match" or "No teams yet")
     list.newTeam:SetShown(Ledger:IsOfficerKey(me()))
 end
 
 local MEMBERS_WIDTH = 425
 local MEMBERS_BAR = 22
+local MEMBER_STATUS_WIDTH = 80
 local MEMBER_COLUMNS = {
-    { key = "name",   label = "Name",        left = 6, right = 292 },
-    { key = "role",   label = "Role",        right = 258, width = 32, justify = "CENTER" },
-    { key = "others", label = "Other teams", right = 172, width = 82 },
-    { key = "status", label = "Status",      right = 84, width = 86 },
-    { key = "gear",   label = "Gear",        right = 46, width = 34, justify = "RIGHT" },
+    { key = "name",   label = "Name",        left = 6, right = 278 },
+    { key = "role",   label = "Role",        right = 248, width = 28, justify = "CENTER" },
+    { key = "others", label = "Other teams", right = 166, width = 80 },
+    { key = "status", label = "Status",      right = 84, width = MEMBER_STATUS_WIDTH, justify = "CENTER" },
+    { key = "gear",   label = "Gear",        right = 46, width = 36, justify = "CENTER" },
     { key = "att",    label = "Att.",        right = 4, width = 40, justify = "RIGHT" },
     { key = "class", hidden = true },
 }
@@ -826,7 +828,7 @@ local function memberRow(i)
     end
     row.light = row:CreateTexture(nil, "ARTWORK")
     row.light:SetSize(8, 8)
-    row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -5, 0)
+    row.light:SetPoint("RIGHT", row.cells.status, "CENTER", -24, 0)
     row.light:SetTexture("Interface\\Buttons\\WHITE8X8")
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
@@ -844,7 +846,7 @@ local function memberRow(i)
     row:SetScript("OnLeave", GameTooltip_Hide)
     row:SetScript("OnClick", function(self)
         local team = Ledger:State().teams[selectedTeam]
-        if not team or not Ledger:RunsTeam(team.id) then return end
+        if not team or not Ledger:RunsTeam(team.id) then return UI:NameMenu(self, self.key) end
         local key, items = self.key, { { UI.MemberName(self.key), nil, title = true } }
         local status = {}
         for _, s in ipairs({ "active", "reserve", "bench" }) do
@@ -862,6 +864,8 @@ local function memberRow(i)
             end, checked = main == role }
         end
         items[#items + 1] = { "Main role (guild-wide)", sub = roles }
+        local specs = UI.SpecMenuItems(key, m and m.class, add)
+        if #specs > 0 then items[#items + 1] = { "Main spec (guild-wide)", sub = specs } end
         if team.leader == me() and key ~= me() then
             local promoted = team.officers[key]
             items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()
@@ -877,13 +881,7 @@ local function memberRow(i)
                 end)
             end }
         end
-        if key ~= me() then
-            local name = UI.MemberName(key)
-            items[#items + 1] = { "Whisper", function() if ChatFrame_SendTell then ChatFrame_SendTell(name) end end }
-            items[#items + 1] = { "Invite", function()
-                if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name) end
-            end }
-        end
+        for _, item in ipairs(UI.NameItems(key)) do items[#items + 1] = item end
         UI:Menu(self, items)
     end)
     memberRows[i] = row
@@ -938,16 +936,25 @@ local function lootRow(i)
         return fs
     end
     row.date = cell(8, 54, true)
-    row.item = cell(58, 0)
-    row.who = cell(0, 0)
-    row.how = cell(0, nil, true)
-    row:SetScript("OnSizeChanged", function(self, w)
-        w = w or self:GetWidth() or 400
-        self.item:SetPoint("RIGHT", self, "LEFT", 58 + (w - 58) * 0.5, 0)
-        self.who:SetPoint("LEFT", self, "LEFT", 62 + (w - 58) * 0.5, 0)
-        self.who:SetPoint("RIGHT", self, "LEFT", 58 + (w - 58) * 0.72, 0)
-        self.how:SetPoint("LEFT", self, "LEFT", 62 + (w - 58) * 0.72, 0)
-    end)
+    row.how = UI:Text(row, "GameFontDisable")
+    row.how:SetPoint("RIGHT", -4, 0)
+    row.how:SetWidth(LOOT_HOW_WIDTH)
+    row.how:SetJustifyH("LEFT")
+    row.how:SetWordWrap(false)
+    row.who = UI:Text(row, "GameFontHighlight")
+    row.who:SetWidth(LOOT_WHO_WIDTH)
+    row.who:SetJustifyH("LEFT")
+    row.who:SetWordWrap(false)
+    row.item = UI:Text(row, "GameFontHighlight")
+    row.item:SetPoint("LEFT", 58, 0)
+    row.item:SetPoint("RIGHT", row.who, "LEFT", -6, 0)
+    row.item:SetJustifyH("LEFT")
+    row.item:SetWordWrap(false)
+    function row:PlaceWho(hasHow)
+        self.who:ClearAllPoints()
+        self.who:SetPoint("RIGHT", self, "RIGHT", hasHow and -(LOOT_HOW_WIDTH + 10) or -4, 0)
+    end
+    row:PlaceWho(false)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
@@ -960,6 +967,7 @@ local function lootRow(i)
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     row:SetScript("OnClick", function(self)
+        if UI.LinkToChat(self.itemId) then return end
         if self.lootId and UI.OpenLoot then UI:OpenLoot(self.lootId) end
     end)
     lootRows[i] = row
@@ -1079,12 +1087,11 @@ local function teamsOf(state, key, except)
     return names
 end
 
+local ROLE_RANK = { tank = 1, healer = 2, melee = 3, ranged = 4 }
+
 local memberSort = UI.NewSort({
     name = function(key) return UI.MemberName(key):lower() end,
-    role = function(key)
-        local order = { tank = 1, healer = 2, melee = 3, ranged = 4 }
-        return order[UI.MainRole(key) or ""]
-    end,
+    role = function(key) return ROLE_RANK[UI.MainRole(key) or ""] end,
     status = function(key)
         local m = ns.Roster and ns.Roster:Get(key)
         if m and m.online then return 0 end
@@ -1103,6 +1110,8 @@ local memberSort = UI.NewSort({
         return counted > 0 and -(attended / counted) or nil
     end,
 }, function(a, b)
+    local ra, rb = ROLE_RANK[UI.MainRole(a) or ""] or 9, ROLE_RANK[UI.MainRole(b) or ""] or 9
+    if ra ~= rb then return ra < rb end
     local na, nb = UI.MemberName(a), UI.MemberName(b)
     if na ~= nb then return na < nb end
     return a < b
@@ -1119,9 +1128,8 @@ local function fillDetail(state)
     local raid = bannerRaid(team)
     local c = BANNERS[raid] or PLAIN_BANNER
     gradient(detail.bannerBg, "HORIZONTAL", c[1], c[2], c[3], 1, c[4], c[5], c[6], 1)
-    local art = bannerArt(raid)
-    detail.bannerArt:SetShown(art ~= nil)
-    if art and detail.bannerArt:SetTexture(art) == false then detail.bannerArt:Hide() end
+    local art, region = bannerArt(raid)
+    UI.CoverArt(detail.bannerArt, art, region, 0.4)
 
     local keys = {}
     local active = 0
@@ -1293,14 +1301,15 @@ local function fillDetail(state)
         row.role = role
         local out = benchedOn[key]
         row.cells.status:SetText(STANDING[standing] .. (out and (" |cffffd100Benched " .. out .. "|r") or ""))
+        local statusWidth = math.min(row.cells.status:GetStringWidth() or 0, MEMBER_STATUS_WIDTH)
+        row.light:SetPoint("RIGHT", row.cells.status, "CENTER", -math.floor(statusWidth / 2) - 3, 0)
         if standing == "active" then
             row.cells.status:SetTextColor(1, 1, 1)
         else
             row.cells.status:SetTextColor(0.6, 0.6, 0.6)
         end
         local m = ns.Roster:Get(key)
-        local cls = m and m.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[m.class]
-        row.cells.class:SetText(cls or DASH)
+        row.cells.class:SetText(m and m.class and UI.ClassIcon(m.class) or DASH)
         row.cells.class:SetTextColor(1, 1, 1)
         local ilvl = m and m.ilvl
         row.cells.gear:SetText(ilvl and tostring(math.floor(ilvl)) or DASH)
@@ -1389,9 +1398,10 @@ local function fillDetail(state)
         row.item:SetTextColor(qr, qg, qb)
         row.who:SetText(UI.MemberName(item.to))
         row.who:SetTextColor(cr, cg, cb)
-        row.how:SetText((item.how == "won" or item.how == "roll") and item.roll and ("Won with " .. item.roll)
-            or (item.how == "de" and "Disenchanted" or "Looted"))
-        row:GetScript("OnSizeChanged")(row, detail.loot:GetWidth())
+        local how = (item.how == "won" or item.how == "roll") and item.roll and ("Won with " .. item.roll)
+            or (item.how == "de" and "Disenchanted") or ""
+        row.how:SetText(how)
+        row:PlaceWho(how ~= "")
         row.itemId, row.lootId = item.item, item.id
         row:Show()
     end
@@ -1509,7 +1519,7 @@ local function build(container)
     list:SetPoint("BOTTOMRIGHT", -15, 40)
     list.newTeam:SetPoint("LEFT", 6, 0)
     list.newTeam:SetPoint("RIGHT", -20, 0)
-    UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
+    listFold = UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
         min = 150, max = 360, hide = { listBar, list, list.newTeam } })
 
     page.none = UI:Text(page, "GameFontDisableLarge", "No team picked")
@@ -1527,7 +1537,6 @@ local function build(container)
     detail.bannerBg:SetAllPoints()
     detail.bannerArt = banner:CreateTexture(nil, "BACKGROUND", nil, -1)
     detail.bannerArt:SetAllPoints()
-    detail.bannerArt:SetTexCoord(0, 0.68, 0.24, 0.44)
     detail.bannerArt:Hide()
     local shade = banner:CreateTexture(nil, "BACKGROUND", nil, 0)
     shade:SetAllPoints()
@@ -1635,7 +1644,7 @@ local function build(container)
     local reqBar = UI:SectionBar(detail, "Requirements", "teams.req", relayout)
     detail.reqBar = reqBar
     reqBar:SetPoint("TOPLEFT", detail.grid, "TOPLEFT")
-    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -28, 0)
+    reqBar:SetPoint("RIGHT", detail.main, "CENTER", -20, 0)
     detail.req = CreateFrame("Frame", nil, detail)
     detail.req:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 0, -2)
     detail.req:SetPoint("RIGHT", reqBar, "RIGHT")
@@ -1691,13 +1700,16 @@ local function build(container)
     for _, col in ipairs(MEMBER_COLUMNS) do
         if not col.hidden then
             local h = memberSort:Header(head, { key = col.key, label = col.label, left = 0, width = 10,
-                justify = col.justify == "RIGHT" and "RIGHT" or nil }, function() refresh() end)
+                justify = col.justify }, function() refresh() end)
             h:ClearAllPoints()
             h:SetPoint("TOP")
             h:SetPoint("BOTTOM")
             if col.left then
                 h:SetPoint("LEFT", head, "LEFT", col.left - 4, 0)
                 h:SetPoint("RIGHT", head, "RIGHT", -col.right, 0)
+            elseif col.justify == "CENTER" then
+                h:SetPoint("RIGHT", head, "RIGHT", -col.right, 0)
+                h:SetWidth(col.width)
             else
                 h:SetPoint("RIGHT", head, "RIGHT", -col.right + 4, 0)
                 h:SetWidth(col.width + 4)
@@ -1816,3 +1828,11 @@ local function build(container)
 end
 
 UI:RegisterPage({ key = "teams", label = "Teams", order = 30, build = build })
+
+function UI:ShowTeam(id)
+    if not ns.Ledger:State().teams[id] then return end
+    selectedTeam = id
+    confirmLeave = false
+    UI:ShowPage("teams")
+    if refresh then refresh() end
+end

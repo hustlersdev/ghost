@@ -10,7 +10,7 @@ local function texts(c)
 end
 
 describe("UX style", function()
-    it("draws a confirm's Keep flat and its action red", function()
+    it("draws a confirm's Keep as a secondary button and its action as the primary", function()
         local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("overview")
         local dlg = c.ns.UI:Confirm("Close lobby", "Close lobby #1?", "Close lobby", function() end)
@@ -18,8 +18,10 @@ describe("UX style", function()
         for _, b in ipairs(dlg.buttons) do
             if b:GetText() == "Keep" then keep = b elseif b:GetText() == "Close lobby" then action = b end
         end
-        assert.is_not_nil(keep.face, "Keep is a flat button")
-        assert.is_nil(action.face, "the action stays a red button")
+        assert.are.equal("secondary", keep.kind)
+        assert.are.equal("primary", action.kind)
+        assert.is_true(c.ns.UI.IsDangerLabel("Delete event"))
+        assert.is_false(c.ns.UI.IsDangerLabel("Save"))
         assert.is_true(c.ns.UI.IsQuietLabel("Cancel"))
         assert.is_true(c.ns.UI.IsQuietLabel("Keep lobby"))
         assert.is_false(c.ns.UI.IsQuietLabel("Save"))
@@ -54,5 +56,32 @@ describe("UX style", function()
         assert.falsy(all:find("Bank character", 1, true))
         assert.falsy(all:find("No bank character", 1, true))
         assert.are.same({}, c.errors)
+    end)
+end)
+
+describe("Side list widths", function()
+    local function fs(width, text, points)
+        return {
+            GetStringWidth = function() return text end, GetText = function() return "x" end,
+            IsShown = function() return true end, CanWordWrap = function() return false end,
+            GetWidth = function() return width end, GetNumPoints = function() return #points end,
+            GetPoint = function(_, i) return points[i] end,
+        }
+    end
+    local function frame(width, regions, children)
+        return {
+            GetWidth = function() return width end, IsShown = function() return true end,
+            GetRegions = function() return unpack(regions) end,
+            GetChildren = function() return unpack(children or {}) end,
+        }
+    end
+
+    it("fits a list to its widest single-line text that stretches with it", function()
+        local ns = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }).ns
+        local row = frame(180, { fs(164, 120, { "TOPLEFT", "RIGHT" }), fs(164, 60, { "TOPLEFT", "RIGHT" }),
+            fs(40, 90, { "LEFT" }) })
+        local column = frame(200, {}, { row })
+        assert.are.equal(156, ns.UI.FitWidth(column))
+        assert.is_nil(ns.UI.FitWidth(frame(200, {}, {})))
     end)
 end)

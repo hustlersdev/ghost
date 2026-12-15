@@ -49,6 +49,69 @@ describe("Officers page", function()
         assert.are.equal("ranged", needs[3].role)
     end)
 
+    it("reads old per-row needs as open slots that any listed option can fill", function()
+        local c = gm()
+        local UI = c.ns.UI
+        local slots, options = UI.ParseRecruit("2:healer:PRIEST:Holy;1:tank:any:any")
+        assert.are.equal(3, slots)
+        assert.are.equal(2, #options)
+        assert.are.equal("slots:3;1:healer:PRIEST:Holy;1:tank:any:any", UI.JoinRecruit(slots, options))
+        slots, options = UI.ParseRecruit("slots:1;1:healer:PRIEST:Holy;1:ranged:DRUID:Balance;1:melee:any:any")
+        assert.are.equal(1, slots)
+        assert.are.equal(3, #options)
+        assert.are.equal("Holy Priest", UI.RecruitOptionText(options[1]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        assert.are.equal("Any melee", UI.RecruitOptionText(options[3]))
+        assert.are.equal(3, #UI.ParseNeeds("slots:1;1:healer:PRIEST:Holy;1:ranged:DRUID:Balance;1:melee:any:any"))
+    end)
+
+    it("shows the open slots and the options on Overview, the status and guild listings", function()
+        local c = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("recruit.set", { on = true, open = false,
+            needs = "slots:3;1:healer:PRIEST:Holy;1:melee:any:any" }))
+        assert.are.equal("Open, 3 slots", UI.RecruitingStatus():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        local lines = UI.RecruitingLines()
+        assert.are.equal("3", lines[1][2])
+        assert.truthy(lines[2][1]:find("Any of"))
+        assert.truthy(lines[2][2]:find("Holy"))
+        assert.truthy(lines[3][2]:find("^|T.-|t Any melee$"))
+        assert.truthy(lines[2][2]:find("Spell_Holy_HolyBolt", 1, true))
+        c.ns.Lfg:Guilds()["Hostiles"] = { at = L:Now(), from = "Gm-Realm",
+            d = { open = false, needs = "slots:1;1:tank:any:any;1:melee:any:any" } }
+        assert.are.equal("Hostiles, 1 slot: Any tank / Any melee", UI.GuildListingLines()[1].text)
+        c.ns.Lfg:Guilds()["Hostiles"].d.needs = "2:tank:any:any"
+        assert.are.equal("Hostiles, 2 slots: Any tank", UI.GuildListingLines()[1].text)
+    end)
+
+    it("saves the open slots and options from the editor", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        UI:ShowOfficersTab("recruit")
+        world:Advance(1)
+        local function click(label)
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "Button" and f:GetText() == label and f:IsVisible() then
+                    f.scripts.OnClick(f, "LeftButton")
+                    return true
+                end
+            end
+        end
+        assert.is_true(click("Specific needs"))
+        assert.is_true(click("Add option"))
+        assert.is_true(click("Add option"))
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetText() == "1" then
+                f:SetText("3")
+                f.scripts.OnTextChanged(f)
+            end
+        end
+        assert.is_true(click("Save"))
+        local r = L:State().recruiting
+        assert.are.equal("slots:3;1:melee:any:any;1:melee:any:any", r.needs)
+        assert.is_false(r.open)
+        assert.are.same({}, c.errors)
+    end)
+
     it("keeps an unsaved recruiting edit when the tab is left and opened again", function()
         local c, world = gm()
         local UI = c.ns.UI
@@ -88,6 +151,49 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows who invited each new member, and that inviter as a trial's sponsor", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
+        c.ns.Roster:RequestRoster()
+        world:Advance(5)
+        assert.is_true(L:Add("inviter", { m = "Ann-Realm", by = "Gm-Realm", at = L:Now() }))
+        UI:ShowOfficersTab("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Invited by$"))
+        assert.is_truthy(shown(c, "^Status$"))
+        assert.is_nil(shown(c, "^Now$"))
+        assert.is_truthy(shown(c, "Gm|r$"))
+        assert.is_true(L:Add("trial", { m = "Ann-Realm", op = "start" }))
+        UI:ShowOfficersTab("trials")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Gm$"))
+        local remove
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Remove" and f:IsVisible() then remove = f end
+        end
+        assert.is_truthy(remove)
+        remove.scripts.OnClick(remove, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(L:State().trials["Ann-Realm"])
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps the search box in place on every tab", function()
+        local c, world = gm()
+        local function box()
+            for _, f in ipairs(c.frames) do
+                if f.frameType == "EditBox" and f:IsVisible() and f:GetWidth() == 160 then return f end
+            end
+        end
+        for _, tab in ipairs({ "dash", "members", "recruit", "trials" }) do
+            c.ns.UI:ShowOfficersTab(tab)
+            world:Advance(1)
+            assert.is_truthy(box(), tab)
+        end
+        assert.are.same({}, c.errors)
+    end)
+
     it("lists pugs with their raids, roles and officer note, and saves a note from the row", function()
         local c, world = gm()
         local L, UI = c.ns.Ledger, c.ns.UI
@@ -97,7 +203,7 @@ describe("Officers page", function()
         assert.is_true(L:Add("pug", { op = "role", ev = "e1", m = "Zed-Other", role = "healer" }))
         UI:ShowOfficersTab("pugs")
         world:Advance(1)
-        assert.is_truthy(shown(c, "^Healer 1$"))
+        assert.is_truthy(shown(c, "^Healer$"))
         assert.is_truthy(shown(c, "^Hyjal, "))
         local note
         for _, f in ipairs(c.frames) do
@@ -118,5 +224,12 @@ describe("Officers page", function()
         assert.are.equal("Solid healer", L:State().pugs["Zed-Other"].note)
         assert.is_truthy(shown(c, "^Solid healer$"))
         assert.are.same({}, c.errors)
+    end)
+
+    it("counts a pug's roles only when a role repeats", function()
+        local UI = gm().ns.UI
+        local runs = { { role = "tank" }, { role = "tank" }, { role = "healer" }, {} }
+        assert.are.equal(UI.ROLE_TEXT.tank .. " (2), " .. UI.ROLE_TEXT.healer, UI.PugRolesText({ runs = runs }))
+        assert.is_truthy(UI.PugRolesText({ runs = { {} } }):find("Not set|r", 1, true))
     end)
 end)

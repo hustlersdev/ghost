@@ -128,8 +128,8 @@ UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on"
     set = function(v) char().weekMon = v == "mon" or nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
-charCheck("general", "Crafting", "Missed requests", "craftNotice", "Requests posted while offline, in chat at login",
-    true)
+charCheck("general", "Crafting", "Craft requests", "craftNotice",
+    "New and missed requests for recipes this character knows, in chat", true)
 charCheck("general", "Crafting", "Recipe reminder", "recipeHintOn",
     "Chat line once when a profession's recipes are unshared", true)
 
@@ -196,6 +196,17 @@ lookChoice("Theme", "Theme", "theme", function()
     return UI.THEMES
 end, "Colours of the window, bars and tables", "classic", true)
 lookChoice("Theme", "Drawers", "drawer", UI.DRAWER_STYLES, "Background of the side drawers", "parchment")
+for _, r in ipairs(UI.BUTTON_ROLES) do
+    local role, field = r[1], "btn_" .. r[1]
+    UI:AddSetting("appearance", "Buttons", { kind = "choice", label = r[2],
+        tip = "Square, Blizzard rounded, or EllesmereUI when it is installed",
+        choices = function() return UI.ButtonSkins() end,
+        get = function() return UI.ButtonSkinFor(role) end,
+        set = function(v)
+            look()[field] = v ~= UI.ButtonSkinDefault(role) and v or nil
+            applyLook()
+        end })
+end
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
     get = function() return look().stripes ~= false end,
     set = function(v) look().stripes = v and nil or false; applyLook() end })
@@ -336,7 +347,7 @@ UI:AddSetting("profile", "Characters", { kind = "frame", label = nil, make = fun
         local c = ns.db.characters[key]
         local line = UI:Text(holder, "GameFontHighlight")
         line:SetPoint("TOPLEFT", 10, -(i - 1) * 20)
-        local cls = c.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class] or c.class or ""
+        local cls = UI.ClassIcon(c.class)
         local mainMark = ns.db.main == key and "  |cffffd100Main|r" or ""
         local color = c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.class]
         local name = c.name or key
@@ -559,7 +570,7 @@ end, make = function(parent)
     return holder
 end })
 UI:AddSetting("guild", "Members", { kind = "check", label = "Join as trial", tip = "New members start a trial",
-    get = function() return ns.Ledger and (ns.Ledger:State().trialJoin or 1) == 1 end,
+    get = function() return ns.Ledger and ns.Ledger:TrialsOnJoin() or false end,
     set = function(v)
         if not ns.Ledger:Add("guild.set", { trialJoin = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })
@@ -619,12 +630,12 @@ UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on
     set = function(v)
         if not ns.Ledger:Add("guild.set", { combatLog = v and 1 or 0 }) then ns:Print("Guild Master only") end
     end })
-UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
-    tip = "Shown on the Overview to copy, discord.gg link", make = function()
+local function inviteSetting(label, tip, field, kind)
+    UI:AddSetting("guild", "Discord", { kind = "control", label = label, tip = tip, make = function()
         local box = UI:EditBox(nil, nil, 200)
         box:SetMaxLetters(120)
         local function current()
-            local invite = ns.Ledger:State().discordInvite
+            local invite = ns.Ledger:State()[field]
             return invite and invite.url or ""
         end
         box:SetText(current())
@@ -637,8 +648,8 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
             if v:match("^discord") then v = "https://" .. v end
             if v == current() then return end
             if v == "" then
-                UI.Write("invite.set", { url = "none" })
-            elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add("invite.set", { url = v })) then
+                UI.Write(kind, { url = "none" })
+            elseif not (ns.Ledger._discordInvite(v) and ns.Ledger:Add(kind, { url = v })) then
                 self:SetText(current())
             end
         end
@@ -649,6 +660,9 @@ UI:AddSetting("guild", "Discord", { kind = "control", label = "Invite link",
         box:SetScript("OnEditFocusLost", save)
         return box
     end })
+end
+inviteSetting("Invite link", "Shown on the Overview to copy, discord.gg link", "discordInvite", "invite.set")
+inviteSetting("Pug raid invite", "Second server for pug raids, shown on the Overview", "pugInvite", "invite.pug")
 local PAGE_COLUMN_NAMES = { lead = "Team leader", raider = "Raider", member = "Member", trial = "Trial" }
 
 local function accessColumns()
@@ -689,7 +703,7 @@ local function accessTable(parent, rows, get, set, footText)
         name:SetJustifyH("LEFT")
         name:SetWordWrap(false)
         for i, c in ipairs(cols) do
-            local cb = CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate")
+            local cb = UI.Adopt(CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate"))
             cb:SetSize(22, 22)
             cb:SetPoint("TOPLEFT", cellX(i) + (COL_W - 4 - 22) / 2, y + 2)
             cb:SetChecked(get(r[1], c[1]))
@@ -785,6 +799,37 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.16.0",
+        { "Added", "Crafting", "Craft requests open to the guild or to one picked crafter, in a new request window" },
+        { "Added", "Crafting", "Crafters hear of requests as a GHOST whisper in their whisper colour, never a pop-up" },
+        { "Added", "Crafting", "Crafting tab flashes while a request waits that the player can make or was asked for" },
+        { "Added", "Crafting", "Recipe library: where to learn each recipe, and Find sets a map waypoint" },
+        { "Added", "Crafting", "Comma-separated search terms, and Roster professions open their recipes" },
+        { "Added", "Roster", "Main spec per character from each player's own talents, with class and spec icons" },
+        { "Added", "Roster", "Wider character drawer: Gear, General, Attendance, Loot and a shared wishlist" },
+        { "Added", "Roster", "Right-click any member name for Go to profile, Whisper and Invite" },
+        { "Added", "Officers", "Who invited each member, shown on the Members tab" },
+        { "Added", "Officers", "Pugs who run GHOST report their spec and professions to the raid" },
+        { "Added", "Calendar", "Warcraft Logs link on events and raid nights" },
+        { "Added", "Calendar", "Add attendees missed on a past night from Edit attendance" },
+        { "Added", "Raids", "Official raid and boss art on the Raids page and raid nights" },
+        { "Added", "Raids", "Plan link beside each boss, Slot and Type filters, and more Hyjal drops" },
+        { "Added", "Scratchpad", "Copy boss plans to a team or to My notes" },
+        { "Added", "Loot", "Need and Greed group loot wins recorded in Loot history" },
+        { "Added", "Loot", "Shift-click links items to chat from Crafting, the Journal and loot histories" },
+        { "Added", "Bank", "Bank log shows who and takes notes; requests drawer and tab alert for officers" },
+        { "Added", "Overview", "Pug raid Discord invite, and a (?) explaining the message of the day layout" },
+        { "Added", "Overview", "One Recent activity row per night for loot awarded to pugs" },
+        { "Added", "Settings", "Button styles by role: Square, Blizzard or EllesmereUI, in Appearance" },
+        { "Added", "Settings", "GHOST in the game's Options > AddOns" },
+        { "Changed", "General", "Scroll bars sit on their own track; resize grips always show a dotted handle" },
+        { "Changed", "General", "Resizable side lists open at the narrowest width that clips nothing" },
+        { "Changed", "General", "Tooltips show only over item and player names, not whole rows" },
+        { "Changed", "Teams", "Members sort tanks, healers, melee, ranged, with Status and Gear centred" },
+        { "Changed", "Chat", "GHOST's LFG channel is joined only when needed and never takes /1" },
+        { "Changed", "Officers", "Trial reasons and pug officer notes stay among officers" },
+        { "Fixed", "General", "Text appearing in the game font before GHOST's own" },
+        { "Fixed", "Teams", "Loot history columns jumping while the list is resized" } },
     { v = "0.15.0",
         { "Added", "Calendar", "Officers mark a member's known absence on a night, excused or not excused" },
         { "Added", "Officers", "Pugs tab: every pug in guild raids with raids, roles filled and an officer note" },
@@ -1098,7 +1143,7 @@ end
 
 local function control(row, panel)
     if row.kind == "check" then
-        local cb = CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate")
+        local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
         cb:SetSize(24, 24)
         cb:SetChecked(row.get())
         cb:SetScript("OnClick", function(self)
@@ -1200,13 +1245,16 @@ function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
     for _, p in ipairs(cat and cat.panels or {}) do
         if p.title == panelTitle then
             local panel = UI:Panel(parent, p.title, width or PANEL_WIDTH)
+            panel.live = {}
             for _, row in ipairs(p.rows) do
                 if (row.show and not row.show()) or (keep and not keep[row.label]) then -- luacheck: ignore 542
                 elseif row.kind == "frame" then
                     local f = row.make(panel)
                     panel:AddFrame(f, f:GetHeight())
                 else
-                    panel:AddRow(row.label, control(row, panel), tipOf(row))
+                    local ctrl = control(row, panel)
+                    panel.live[#panel.live + 1] = { row, ctrl }
+                    panel:AddRow(row.label, ctrl, tipOf(row))
                 end
             end
             return panel
@@ -1214,6 +1262,8 @@ function UI:SettingsPanel(parent, catKey, panelTitle, width, only)
     end
     return nil
 end
+
+UI.RefreshSettingsPanel = refreshValues
 
 local function layout(holder)
     local width = scroll:GetWidth() or 0

@@ -107,6 +107,23 @@ describe("Loot in a raid", function()
         for _, item in pairs(off.ns.Ledger:State().loot) do rolls[item.to] = item.roll end
         assert.are.same({ ["Ann-Realm"] = 90, ["Bob-Realm"] = 40 }, rolls)
     end)
+
+    it("records a Need or Greed group roll win with the winning roll and everyone's rolls", function()
+        local Loot = off.ns.Loot
+        assert.is_true(Loot:GroupRoll("Need Roll - 87 for " .. LINK .. " by Ann"))
+        assert.is_true(Loot:GroupRoll("Greed Roll - 99 for " .. LINK .. " by Bob"))
+        assert.is_true(Loot:GroupRoll("Ann won: " .. LINK))
+        assert.is_false(Loot:GroupRoll("Ann receives loot: " .. LINK .. "."))
+        assert.is_truthy(Loot:Record("Ann-Realm", LINK))
+        local item
+        for _, it in pairs(off.ns.Ledger:State().loot) do item = it end
+        assert.are.same({ "group", 87, "ms", 2 }, { item.how, item.roll, item.spec, item.n })
+        assert.are.equal(2, #off.ns.Ledger._rollsOf(item.rolls))
+        assert.is_true(Loot:GroupRoll("Greed Roll - 12 for " .. LINK .. " by You"))
+        assert.is_true(Loot:GroupRoll("You won: " .. LINK))
+        assert.are.same({ "os", 12 }, { Loot.pending[17076][1].spec, Loot.pending[17076][1].roll })
+        assert.are.equal("Off-Realm", Loot.pending[17076][1].to)
+    end)
 end)
 
 describe("Layers", function()
@@ -195,3 +212,47 @@ describe("Raid attendance", function()
     end)
 end)
 
+
+describe("Recent loot", function()
+    local function recent(items, pugs)
+        local ns = helpers.client({ login = false }):Load().ns
+        ns.Ledger.Loot = function() return items end
+        ns.Ledger.IsPug = function(_, key) return pugs[key] == true end
+        return ns.Loot:Recent(0), ns
+    end
+
+    it("says who an item went to", function()
+        local out = recent({ { id = "a", item = 17076, to = "Ann-Realm", at = 50, how = "won", roll = 88 } }, {})
+        assert.are.equal(1, #out)
+        assert.is_truthy(out[1].what:find(" awarded to ", 1, true))
+        assert.is_truthy(out[1].what:find("roll 88", 1, true))
+        assert.is_truthy(out[1].what:find("[", 1, true))
+    end)
+
+    it("links an item to chat on shift-click and ignores plain clicks", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local sent = {}
+        gm.env.HandleModifiedItemClick = function(link) sent[#sent + 1] = link end
+        gm.env.IsShiftKeyDown = function() return false end
+        assert.is_false(gm.ns.UI.LinkToChat(17076))
+        gm.env.IsShiftKeyDown = function() return true end
+        assert.is_true(gm.ns.UI.LinkToChat(17076))
+        assert.is_true(#sent <= 1)
+    end)
+
+    it("folds a night's pug awards into one line with a short tooltip", function()
+        local items = {}
+        for i = 1, 7 do
+            items[i] = { id = "p" .. i, item = 100 + i, to = i % 2 == 0 and "Pug-Other" or "Zed-Other",
+                at = 100 - i, ev = "e1" }
+        end
+        items[8] = { id = "m", item = 99, to = "Ann-Realm", at = 10, ev = "e1" }
+        local out, ns = recent(items, { ["Pug-Other"] = true, ["Zed-Other"] = true })
+        assert.are.equal(2, #out)
+        assert.are.equal("7 pieces dropped and were awarded to 2 pugs", out[1].what)
+        assert.are.equal(7, #out[1].tip)
+        assert.are.equal("& more...", out[1].tip[7])
+        assert.is_true(ns.Loot.IsPugAward(items[1]))
+        assert.is_false(ns.Loot.IsPugAward(items[8]))
+    end)
+end)

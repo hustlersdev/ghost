@@ -1,9 +1,12 @@
 local ADDON, ns = ...
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
+local CanEditMOTD = ns.CanEditMOTD
 local UI = ns.UI
 
 local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
+local RECRUIT_LABEL = 76
+local SECTION_PARCHMENT = 0.42
 local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
@@ -104,6 +107,7 @@ local function lineButton(list, i, cols)
         fs:SetWordWrap(false)
         line.cells[n] = fs
     end
+    UI.NameLinks(line)
     line:SetScript("OnEnter", function(self)
         if not self.tip then return end
         ns.TipOwner(self)
@@ -148,7 +152,7 @@ local function showList(s, rows, empty)
             fs:SetTextColor(c[1], c[2], c[3])
         end
         line.tip = row.tip
-        line:SetScript("OnClick", row.click)
+        UI.NameRow(line, row.click, row.name, true)
         line:Show()
     end
     for i = #rows + 1, #(list.lines or {}) do list.lines[i]:Hide() end
@@ -188,8 +192,8 @@ local function activityRows()
     local items = {}
     local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
     for _, e in ipairs(logged or {}) do
-        items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind
-            .. (e.by and (" by " .. UI.ColoredName(e.by)) or "") }
+        local by = e.by and ((e.kind == "joined" and ", invited by " or " by ") .. UI.ColoredName(e.by)) or ""
+        items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind .. by }
     end
     if ns.Roster and not logged then
         for _, m in ipairs(ns.Roster:GetMembers(true)) do
@@ -215,6 +219,7 @@ local function activityRows()
             local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
                 or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
             items[#items + 1] = { at = run.start, team = team and team.name,
+                click = ev and function() UI:OpenEvent(ev) end or nil,
                 what = (ev and ev.name or "Raid night") ..
                     (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
@@ -226,14 +231,15 @@ local function activityRows()
     for i = 1, math.min(#items, ACTIVITY_MAX) do
         local item = items[i]
         rows[i] = { cells = { shortDate(item.at), item.what, item.team or "" },
-            colors = { [3] = { 0.85, 0.85, 0.85 } }, click = item.click }
+            colors = { [3] = { 0.85, 0.85, 0.85 } }, name = item.key, tip = item.tip,
+            click = item.click or (item.key and function() UI:ShowMember(item.key) end) or nil }
     end
     return rows
 end
 
 local function textBox(parent, multi)
     local box = CreateFrame("EditBox", nil, parent)
-    box:SetFontObject("GameFontHighlight")
+    box:SetFontObject(UI.Font("GameFontHighlight"))
     box:SetAutoFocus(false)
     box:SetMultiLine(true)
     box:SetTextInsets(8, 8, 6, 6)
@@ -263,6 +269,118 @@ local function linkDialog(url, title)
 end
 
 local EN_DASH = "\226\128\147"
+
+local MOTD_LETTERS = 128
+local BULLET = "\226\128\162"
+local MIDDOT = "\194\183"
+local MACRO_BYTES = 255
+
+function UI._motdText(text)
+    return (tostring(text or ""):gsub("[\r\n]+", " "):gsub("||", "|"))
+end
+
+function UI._motdMacro(text)
+    local line = "/gmotd " .. UI._motdText(text)
+    if #line > MACRO_BYTES then line = (line:sub(1, MACRO_BYTES):gsub("[\192-\255][\128-\191]*$", "")) end
+    return line
+end
+
+local motdSecure
+local function motdLetGo()
+    if not motdSecure or InCombatLockdown() then return end
+    motdSecure:Hide()
+    motdSecure:ClearAllPoints()
+end
+
+local function motdTip(anchor, text)
+    ns.TipOwner(anchor)
+    GameTooltip:SetText(text, 1, 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+local function motdDialog()
+    local dlg = UI:Dialog("Message of the day", 460, 150)
+    local box = UI:EditBox(dlg.body, nil, 396)
+    box:SetPoint("TOP", -11, -14)
+    local function rule(example, text) return "|cffffd100" .. example .. "|r   " .. text end
+    local info = UI:InfoIcon(dlg.body, "How the Overview lays out the message", {
+        " ",
+        rule("||   " .. BULLET .. "   " .. MIDDOT, "start a new row"),
+        " ",
+        rule("Loot: soft reserve", "a short label (up to 3 words) gets its own column"),
+        " ",
+        rule("Raids:", "a part that ends in a colon becomes a heading"),
+        " ",
+        rule("discord.gg/abc", "a link alone shows its site name and a Copy button"),
+        " ",
+        rule("Sat 6:00p-9:00p Server", "days and times stand out"),
+        " ",
+        "|cff999999Original on the bar shows the exact text as the game holds it.|r",
+    })
+    info:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    box:SetMaxLetters(MOTD_LETTERS)
+    box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
+    local count = UI:Text(dlg.body, "GameFontDisableSmall")
+    count:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -6)
+    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Save sets it through the game's /gmotd command")
+    hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -6)
+    local save
+    local function cover(self)
+        if InCombatLockdown() then return motdTip(self, "The message can change once combat ends") end
+        if not motdSecure then
+            motdSecure = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+            motdSecure:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+            motdSecure:SetAttribute("useOnKeyDown", false)
+            motdSecure:SetAttribute("type", "macro")
+            motdSecure:SetScript("OnLeave", function()
+                GameTooltip:Hide()
+                motdLetGo()
+            end)
+            motdSecure:SetScript("PostClick", function(_, _, down)
+                if down then return end
+                GameTooltip:Hide()
+                motdLetGo()
+                UI:CloseDialog()
+                if C_Timer then C_Timer.After(1, function() refresh() end) end
+            end)
+        end
+        motdSecure:SetAttribute("macrotext", UI._motdMacro(box:GetText()))
+        motdSecure:SetFrameStrata("FULLSCREEN_DIALOG")
+        motdSecure:SetFrameLevel(100)
+        local left, bottom, width, height = self:GetRect()
+        if not left then return end
+        local scale = self:GetEffectiveScale() / motdSecure:GetEffectiveScale()
+        motdSecure:ClearAllPoints()
+        motdSecure:SetSize(width * scale, height * scale)
+        motdSecure:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+        motdSecure:Show()
+        motdTip(motdSecure, "Set the guild's message of the day")
+    end
+    save = UI:DialogButton(dlg, "Save", function()
+        ns:Print("Save missed the click. Move the mouse off it and back on, then click again.")
+    end)
+    save:SetScript("OnEnter", function(self)
+        local ok = pcall(cover, self)
+        if not ok then ns:Print("Save could not get ready. Close the window and try again.") end
+    end)
+    save:SetScript("OnLeave", GameTooltip_Hide)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    local function update()
+        local text = box:GetText() or ""
+        local letters = select(2, UI._motdText(text):gsub("[^\128-\191]", ""))
+        count:SetText((letters > MOTD_LETTERS and "|cffff4040" .. letters .. "|r" or letters) .. " / " .. MOTD_LETTERS)
+        if motdSecure and motdSecure:IsShown() and not InCombatLockdown() then
+            motdSecure:SetAttribute("macrotext", UI._motdMacro(text))
+        end
+    end
+    box:HookScript("OnTextChanged", update)
+    dlg.body:HookScript("OnHide", motdLetGo)
+    update()
+    box:SetFocus()
+    box:HighlightText()
+    return box, save
+end
+UI._motdDialog = motdDialog
 
 local function rawShown(key)
     ns.char = ns.char or {}
@@ -347,8 +465,14 @@ local function rawToggle(s, key)
         ns.char.guildTextRaw[key] = v == "raw" or nil
         refresh()
     end)
-    seg:SetHeight(20)
-    for _, b in ipairs(seg.buttons) do b:SetHeight(16) end
+    seg.well:Hide()
+    seg.pad, seg.gap = 0, 0
+    seg:SetHeight(18)
+    for _, b in ipairs(seg.buttons) do
+        UI.Quiet(b, true)
+        b:SetHeight(18)
+    end
+    seg:Place()
     seg:SetPoint("RIGHT", -3, 0)
     seg.buttons[2]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
@@ -376,18 +500,36 @@ local function fillTexts()
     i.box:SetText(info)
     i.empty:SetShown(info == "")
     i.empty:SetText("None")
-    local invite = ns.Ledger:State().discordInvite
+    local state = ns.Ledger:State()
+    local invite, pug = state.discordInvite, state.pugInvite
     local setter = not invite and ns.Ledger:IsOfficerKey(ns:PlayerKey())
-    page.discord.url = invite and invite.url
-    page.discord.link:SetText(invite and invite.url or "No invite link yet")
-    if invite then page.discord.link:SetTextColor(1, 1, 1) else page.discord.link:SetTextColor(0.5, 0.5, 0.5) end
-    page.discord.copy:SetText(setter and "Set link" or "Copy link")
     local inMotd = false
     if invite and invite.url then
         local core = invite.url:lower():gsub("^https?://", ""):gsub("^www%.", "")
         inMotd = motd:lower():find(core, 1, true) ~= nil
     end
-    page.discord:SetShown((invite ~= nil and not inMotd) or setter)
+    local main = page.discord.main
+    main.url = invite and invite.url
+    main.link:SetText(invite and invite.url or "No invite link yet")
+    if invite then main.link:SetTextColor(1, 1, 1) else main.link:SetTextColor(0.5, 0.5, 0.5) end
+    main.copy:SetText(setter and "Set link" or "Copy link")
+    main:SetShown((invite ~= nil and not inMotd) or (setter and not pug))
+    local p = page.discord.pug
+    p.url = pug and pug.url
+    p.link:SetText(pug and pug.url or "")
+    p:SetShown(pug ~= nil)
+    local labels = pug ~= nil and main:IsShown()
+    for _, row in ipairs({ main, p }) do
+        row.label:SetShown(labels)
+        row.link:SetPoint("LEFT", labels and 76 or 8, 0)
+    end
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", 0, main:IsShown() and -24 or 0)
+    main.stripe:Hide()
+    p.stripe:SetShown(main:IsShown())
+    p:SetPoint("RIGHT")
+    page.discord.rowCount = (main:IsShown() and 1 or 0) + (p:IsShown() and 1 or 0)
+    page.discord:SetShown(page.discord.rowCount > 0)
 end
 
 local function nextRaid()
@@ -435,6 +577,10 @@ refresh = function()
     m.rows:SetShown(not motdRaw)
     m.toggle:SetShown(m.text ~= "")
     m.toggle:SetOn(motdRaw)
+    local editable = CanEditMOTD and CanEditMOTD() and true or false
+    m.edit:SetShown(editable)
+    m.toggle:ClearAllPoints()
+    if editable then m.toggle:SetPoint("RIGHT", m.edit, "LEFT", -2, 0) else m.toggle:SetPoint("RIGHT", -3, 0) end
     local motdHeight
     if motdRaw then
         local measure = m.measure
@@ -450,37 +596,54 @@ refresh = function()
         motdHeight = math.max(28, math.min(260, layoutRows(m.rows, m.parsed, width, true) + 4))
         m.rows:SetHeight(motdHeight)
     end
-    local recLines = UI.RecruitingLines()
+    local recLines = UI.RecruitingLines(true)
+    local recWidth = math.max(120, page.left:GetWidth() or LEFT_WIDTH)
+    local recY = 0
     for i, l in ipairs(recLines) do
         local row = page.recruit.rows[i]
         if not row then
             row = CreateFrame("Frame", nil, page.recruit.body)
-            row:SetHeight(24)
-            row:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
-            row:SetPoint("RIGHT")
             row.stripe = row:CreateTexture(nil, "BACKGROUND")
             row.stripe:SetAllPoints()
             row.stripe:SetColorTexture(1, 1, 1, 0.03)
             row.stripe:SetShown(i % 2 == 0)
             row.left = UI:Text(row, "GameFontHighlight")
-            row.left:SetPoint("LEFT", 8, 0)
+            row.left:SetPoint("TOPLEFT", 8, -6)
+            row.left:SetWidth(RECRUIT_LABEL)
+            row.left:SetJustifyH("LEFT")
             row.right = UI:Text(row, "GameFontHighlight")
-            row.right:SetPoint("RIGHT", -8, 0)
+            row.right:SetPoint("TOPLEFT", 8 + RECRUIT_LABEL + 6, -6)
+            row.right:SetJustifyH("LEFT")
+            row.right:SetWordWrap(true)
             page.recruit.rows[i] = row
         end
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -recY)
+        row:SetPoint("RIGHT")
         row.left:SetText(l[1])
+        row.right:SetWidth(recWidth - RECRUIT_LABEL - 22)
         row.right:SetText(l[2] or "")
+        local h = math.max(24, math.ceil(math.max(row.right:GetStringHeight() or 0,
+            row.left:GetStringHeight() or 0)) + 12)
+        row:SetHeight(h)
         row:Show()
+        recY = recY + h
     end
     for i = #recLines + 1, #page.recruit.rows do page.recruit.rows[i]:Hide() end
     page.recruit.bar.right:SetText(UI.RecruitingStatus())
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     page.recruit.edit:SetShown(officer)
-    page.recruit.bar.right:SetPoint("RIGHT", officer and -60 or -8, 0)
-    local recruitHeight = #recLines * 24 + 4
+    page.recruit.bar.right:ClearAllPoints()
+    if officer then
+        page.recruit.bar.right:SetPoint("RIGHT", page.recruit.edit, "LEFT", -4, 0)
+    else
+        page.recruit.bar.right:SetPoint("RIGHT", -8, 0)
+    end
+    local recruitHeight = recY + 4
     local left = { page.motd, page.info, page.recruit }
     if page.discord:IsShown() then table.insert(left, 2, page.discord) end
-    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = 26, [page.recruit] = recruitHeight })
+    local discordHeight = 24 * (page.discord.rowCount or 1) + 2
+    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = discordHeight, [page.recruit] = recruitHeight })
     local comingFixed = {}
     local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
     if both and UI.Size("overview.coming") then
@@ -584,14 +747,21 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
+    UI.Parchment(page.motd, SECTION_PARCHMENT)
     page.motd.box = textBox(page.motd.body, false)
-    page.motd.box:SetFontObject("GameFontHighlightMedium")
+    page.motd.box:SetFontObject(UI.Font("GameFontHighlightMedium"))
     page.motd.box:SetTextColor(1, 0.91, 0.66)
     page.motd.box:SetPoint("TOPLEFT")
     page.motd.box:SetPoint("RIGHT")
     page.motd.rows = CreateFrame("Frame", nil, page.motd.body)
     page.motd.rows:SetPoint("TOPLEFT")
     page.motd.toggle = rawToggle(page.motd, "motd")
+    page.motd.edit = UI:FlatButton(page.motd.bar, "Edit", 50, function() motdDialog() end)
+    UI.Quiet(page.motd.edit)
+    page.motd.edit:SetHeight(18)
+    page.motd.edit:SetPoint("RIGHT", -3, 0)
+    page.motd.edit:Hide()
+    UI._motdEdit = page.motd.edit
     page.motd.measure = UI:Text(page.motd.body, "GameFontHighlightMedium")
     page.motd.measure:SetJustifyH("LEFT")
     page.motd.measure:SetWordWrap(true)
@@ -600,23 +770,45 @@ local function build(container)
     page.motd.empty:SetPoint("TOPLEFT", 6, -4)
 
     page.discord = section(page.left, "Discord")
-    page.discord.link = UI:Text(page.discord.body, "GameFontHighlight")
-    page.discord.link:SetPoint("LEFT", 8, 0)
-    page.discord.link:SetPoint("RIGHT", -96, 0)
-    page.discord.link:SetWordWrap(false)
-    page.discord.copy = UI:FlatButton(page.discord.body, "Copy link", 80, function()
-        if page.discord.url then
-            linkDialog(page.discord.url, "Discord invite")
-        else
-            UI:ShowPage("settings")
-            UI:ShowSettings("guild")
-        end
+    UI.Parchment(page.discord, SECTION_PARCHMENT)
+    local function inviteRow(label, title, fallback)
+        local row = CreateFrame("Frame", nil, page.discord.body)
+        row:SetHeight(24)
+        row.stripe = row:CreateTexture(nil, "BACKGROUND")
+        row.stripe:SetAllPoints()
+        UI.Shade(row.stripe, "stripe")
+        row.stripe:Hide()
+        row.label = UI:Text(row, "GameFontNormal", label)
+        row.label:SetPoint("LEFT", 8, 0)
+        row.label:SetWidth(64)
+        row.label:SetJustifyH("LEFT")
+        row.link = UI:Text(row, "GameFontHighlight")
+        row.link:SetPoint("LEFT", 8, 0)
+        row.link:SetPoint("RIGHT", -76, 0)
+        row.link:SetWordWrap(false)
+        row.copy = UI:FlatButton(row, "Copy link", 80, function()
+            if row.url then
+                linkDialog(row.url, title)
+            elseif fallback then
+                fallback()
+            end
+        end)
+        UI.Quiet(row.copy)
+        row.copy:SetHeight(18)
+        row.copy:SetPoint("RIGHT", -4, 0)
+        return row
+    end
+    page.discord.main = inviteRow("Guild", "Discord invite", function()
+        UI:ShowPage("settings")
+        UI:ShowSettings("guild")
     end)
-    page.discord.copy:SetHeight(20)
-    page.discord.copy:SetPoint("RIGHT", -4, 0)
+    page.discord.main:SetPoint("TOPLEFT")
+    page.discord.main:SetPoint("RIGHT")
+    page.discord.pug = inviteRow("Pug raids", "Pug raid Discord invite")
     page.discord:Hide()
 
     page.info = section(page.left, "Guild information")
+    UI.Parchment(page.info, SECTION_PARCHMENT)
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true)
     page.info.box:SetPoint("TOPLEFT")
@@ -635,6 +827,7 @@ local function build(container)
     page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
     page.recruit.edit = UI:FlatButton(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
+    UI.Quiet(page.recruit.edit)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
@@ -723,6 +916,7 @@ local function build(container)
 
     page.fillOutside = function()
         local l = ns.Lfg and ns.Lfg:Listing()
+        if ns.Lfg then ns.Lfg:Browse() end
         local guilds = UI.GuildListingLines()
         local s = ns.Roll and ns.Roll.session
         local sig = { l and l.on and table.concat({ l.role or "", l.spec or "", table.concat(l.nights, ","),
@@ -786,6 +980,12 @@ local function build(container)
     ns.RegisterCallback(page, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(page, "ROLL_CHANGED", refresh)
     ns:On("GUILD_MOTD", function() refresh() end)
+    ns:On("PLAYER_REGEN_DISABLED", function()
+        if motdSecure then
+            motdSecure:Hide()
+            motdSecure:ClearAllPoints()
+        end
+    end)
     refresh()
 end
 

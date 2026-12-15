@@ -71,6 +71,99 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("puts an award, or the whole raid that day, on a team's loot history from the drawer", function()
+        local c = guildClient()
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
+        assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = me, zone = "Onyxia's Lair" }))
+        assert.is_true(L:Add("loot.add", { id = "b", item = 16797, to = me, zone = "Onyxia's Lair" }))
+        assert.is_true(L:Add("loot.add", { id = "c", item = 16798, to = me, zone = "Hyjal Summit" }))
+        c.ns.UI:Toggle("loot")
+        c.ns.UI:OpenLoot("a")
+        local set = shownButton(c, "Set team")
+        assert.is_not_nil(set)
+        click(set)
+        local whole
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Whole raid that day, 2 awards" then whole = item end
+        end
+        assert.is_not_nil(whole)
+        whole.items[1].args[#whole.items[1].args]()
+        local st = L:State()
+        assert.are.equal("t1", st.loot.a.team)
+        assert.are.equal("t1", st.loot.b.team)
+        assert.is_nil(st.loot.c.team)
+        click(set)
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "No team" then item.args[#item.args]() end
+        end
+        assert.is_nil(L:State().loot.a.team)
+        assert.are.equal("t1", L:State().loot.b.team)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("opens a night's loot as the team filter and the night's date in the search box", function()
+        local c = guildClient()
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Ony", at = L:Now() + 600, len = 60, team = "t1" }))
+        assert.is_true(L:Add("event.create", { id = "e2", name = "Fun", at = L:Now() + 600, len = 60 }))
+        c.ns.UI:Toggle("loot")
+        c.ns.UI:OpenNightLoot("e1")
+        local drop, box
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "value") == "t1" and f:IsVisible() then drop = f end
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetText() ~= "" then box = f end
+        end
+        assert.is_not_nil(drop)
+        local _, m, d = L._civil(math.floor((L:Now() + 600) / L.DAY))
+        assert.are.equal(c.ns.UI.MONTHS[m]:sub(1, 3) .. " " .. d, box:GetText())
+        c.ns.UI:OpenNightLoot("e2")
+        local events
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "value") == "events" and f:IsVisible() then events = f end
+        end
+        assert.is_not_nil(events)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("finds a night's loot by the night's own date, and Dec 1 only on Dec 1", function()
+        local c, world = guildClient()
+        world.step = 1800
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        local day = math.floor(L:Now() / L.DAY)
+        local _, m = L._civil(day)
+        while select(3, L._civil(day)) ~= 1 or select(2, L._civil(day)) ~= m do day = day + 1 end
+        local start = day * L.DAY + 23 * 3600
+        world:Advance(start - L:Now() - 1200)
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Ony", at = start, len = 120 }))
+        world:Advance(1200 + 3 * 3600)
+        assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = me, ev = "e1" }))
+        world:Advance(9 * L.DAY - 4 * 3600)
+        assert.is_true(L:Add("event.create", { id = "e2", name = "Ony", at = L:Now() + 600, len = 120 }))
+        world:Advance(1200)
+        assert.is_true(L:Add("loot.add", { id = "b", item = 16797, to = me, ev = "e2" }))
+        assert.are.equal(10, select(3, L._civil(math.floor(L:EventAt("e2") / L.DAY))))
+        c.ns.UI:Toggle("loot")
+        c.ns.UI:OpenNightLoot("e1")
+        local list
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostCount") then list = f end
+        end
+        assert.are.equal(1, list.ghostCount)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("names a group roll Need or Greed only when the roll was seen", function()
+        local reason = guildClient().ns.UI.LootReason
+        assert.are.equal("Need roll 87", reason({ how = "group", spec = "ms", roll = 87 }))
+        assert.are.equal("Greed roll 12", reason({ how = "group", spec = "os", roll = 12 }))
+        assert.are.equal("Won on a group roll", reason({ how = "group" }))
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
@@ -176,6 +269,53 @@ describe("Widgets and Scratchpad", function()
         box:SetText("Onyxia")
         box.scripts.OnEditFocusLost(box)
         assert.are.equal("Onyxia", Pad:Get(note.id).title)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("moves a plan off its team into My notes and back from the list's menu", function()
+        local c, world = guildClient()
+        local L, Pad = c.ns.Ledger, c.ns.Scratchpad
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Small", size = 10, leader = "Gm-Realm" }))
+        assert.is_true(L:Add("team.create", { id = "t2", name = "Big", size = 20, leader = "Gm-Realm" }))
+        world:Advance(5)
+        local plan = Pad:Plan("t1", "Hyjal Summit|Bandalar", true)
+        Pad:SetPlanText(plan, "assign", "Tanks: Gm")
+        c.ns.UI:Toggle("scratchpad")
+        c.ns.UI:OpenNote(plan.id)
+        local function row(prefix)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                local text = f.frameType == "Button" and f.text and f:IsVisible() and f.text:GetText() or ""
+                if text:find(prefix, 1, true) and f.scripts.OnClick then return f end
+            end
+        end
+        local function menu(prefix)
+            local r = row(prefix)
+            r.scripts.OnClick(r, "RightButton")
+            local out = {}
+            for _, item in ipairs(c.lastMenu) do out[item.text] = item end
+            return out
+        end
+        local items = menu("Bandalar |cff808080Small")
+        for _, name in ipairs({ "Move to team", "Copy to team", "Copy to My notes", "Move to My notes" }) do
+            assert.is_truthy(items[name], name)
+        end
+        items["Move to My notes"].args[1]()
+        local yes = shownButton(c, "Move")
+        yes.scripts.OnClick(yes, "LeftButton")
+        assert.is_false(Pad._hasContent(Pad:Plan("t1", "Hyjal Summit|Bandalar")))
+        local draft = Pad:Lists().mine[1]
+        assert.is_true(Pad:IsDraft(draft))
+        items = menu("Bandalar |cff808080No team")
+        local big
+        for _, sub in ipairs(items["Add to team plan"].items) do
+            if sub.text == "Big" then big = sub end
+        end
+        big.args[1]()
+        yes = shownButton(c, "Add")
+        yes.scripts.OnClick(yes, "LeftButton")
+        assert.are.equal("Tanks: Gm", (Pad:PlanText(Pad:Plan("t2", "Hyjal Summit|Bandalar"), "assign")))
+        assert.is_nil(Pad:Get(draft.id))
         assert.are.same({}, c.errors)
     end)
 end)

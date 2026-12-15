@@ -55,6 +55,23 @@ function ns:Print(...)
     DEFAULT_CHAT_FRAME:AddMessage(GOLD .. "GHOST|r " .. table.concat(parts, ", "))
 end
 
+function ns:FakeWhisper(text)
+    local info = ChatTypeInfo and ChatTypeInfo.WHISPER
+    local r, g, b = info and info.r or 1, info and info.g or 0.5, info and info.b or 1
+    local line = "GHOST whispers: " .. text
+    local sent = false
+    if ChatFrame_ContainsMessageGroup then
+        for i = 1, NUM_CHAT_WINDOWS or 10 do
+            local frame = _G["ChatFrame" .. i]
+            if frame and frame.AddMessage and ChatFrame_ContainsMessageGroup(frame, "WHISPER") then
+                frame:AddMessage(line, r, g, b)
+                sent = true
+            end
+        end
+    end
+    if not sent then DEFAULT_CHAT_FRAME:AddMessage(line, r, g, b) end
+end
+
 ns.callbacks = LibStub("CallbackHandler-1.0"):New(ns)
 
 function ns:Fire(message, ...)
@@ -147,10 +164,22 @@ end
 
 function ns:NameKey(name, realm)
     if type(name) ~= "string" or name == "" then return nil end
-    if realm == nil then realm = self:Realm() end
+    local own = self:Realm()
+    if realm == nil then realm = own end
+    if not own then
+        if type(realm) == "string" and realm ~= "" and not name:find("[%s%-]") then return name .. " " .. realm end
+        local first, last = name:match("^([^%s%-]+)%-([^%s%-]+)$")
+        if first then return first .. " " .. last end
+        return (name:gsub("%-.*$", ""))
+    end
     if not realm or realm == "" then return (name:gsub("%-.*$", "")) end
     if name:find("-", 1, true) then return name end
     return name .. "-" .. realm
+end
+
+function ns:SameKey(key)
+    if type(key) ~= "string" or self:Realm() then return key end
+    return self:NameKey(key, false) or key
 end
 
 function ns:PlayerKey()
@@ -255,6 +284,21 @@ function ns:PrintStatus()
     for _, line in ipairs(self:StatusLines()) do self:Print(line) end
 end
 
+function ns:SyncNow()
+    local L = self.Ledger
+    if not L or not (IsInGuild and IsInGuild()) then
+        self:Print("Not in a guild")
+        return false
+    end
+    if L:SyncNow() then
+        self:Print("Sync sent, online guildmates catch up in a few seconds")
+        return true
+    end
+    local wait = L:SyncWait()
+    self:Print(wait > 0 and ("Sync sent already, again in " .. wait .. "s") or "No guild data yet")
+    return false
+end
+
 SLASH_GHOST1 = "/ghost"
 SlashCmdList.GHOST = function(text)
     local raw = strtrim(text or "")
@@ -274,6 +318,8 @@ SlashCmdList.GHOST = function(text)
         ns:Print("Version " .. ns.version, "Protocol " .. ns.protocol)
     elseif cmd == "status" then
         ns:PrintStatus()
+    elseif cmd == "sync" then
+        ns:SyncNow()
     elseif cmd == "debug" then
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))
@@ -281,6 +327,8 @@ SlashCmdList.GHOST = function(text)
         local missing = ns:MissingApi()
         ns:Print(#missing == 0 and "Every game function GHOST uses is here"
             or ("Missing on this client, " .. table.concat(missing, ", ")))
+    elseif cmd == "art" then
+        for _, line in ipairs(ns.Art and ns.Art.Report() or {}) do ns:Print(line) end
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then

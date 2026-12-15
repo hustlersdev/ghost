@@ -19,13 +19,28 @@ local function char()
     return ns.char
 end
 
+local partsOf = {}
 local function itemParts(it)
+    local hit = partsOf[it.id]
+    if hit then return hit[1], hit[2], hit[3], hit[4] end
     local name, link, quality, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
     if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(it.id) end
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
     local text = link or name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
     if not link and quality == nil then text = UI.Hex("body") .. text .. "|r" end
+    if link and icon then partsOf[it.id] = { text, icon, slot, subType or "" } end
     return text, icon or QUESTION, slot, subType or ""
+end
+
+local held = {}
+local function reserveInfo(raid)
+    local hit = held[raid]
+    if not hit then
+        hit = { {}, 0, {} }
+        if UI.HeldReserves then hit = { UI.HeldReserves(raid) } end
+        held[raid] = hit
+    end
+    return hit[1], hit[2], hit[3]
 end
 
 function UI.ItemWords(id)
@@ -42,14 +57,12 @@ local function showTip(self)
 end
 
 local function itemClick(self)
-    if not self.itemId then return end
-    local _, link = ns.GetItemInfo(self.itemId)
-    if link and HandleModifiedItemClick then HandleModifiedItemClick(link) end
+    UI.LinkToChat(self.itemId)
 end
 
 local function actionRoom(raid)
     if not raid then return 4 end
-    local reserving = UI.ReserveNights and #UI.ReserveNights(raid) > 0
+    local reserving = UI.HeldReserves and #select(3, reserveInfo(raid)) > 0
     return STAR_ROOM + (reserving and (RESERVE_WIDTH + 4) or 0)
 end
 
@@ -148,6 +161,15 @@ function UI.BuildJournal(parent)
             b:SetPoint("TOPLEFT", 0, -y)
             b:SetPoint("RIGHT")
             y = y + 40
+            b.art = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+            b.art:SetAllPoints()
+            b.art:SetAlpha(0.75)
+            b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+            b.fade:SetAllPoints()
+            UI.ArtFade(b.fade)
+            local thumb, region
+            if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
+            b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
             b.name = UI:Text(b, "GameFontNormal", inst.name)
             b.name:SetPoint("TOPLEFT", 8, -5)
             b.name:SetPoint("RIGHT", -4, 0)
@@ -210,6 +232,31 @@ function UI.BuildJournal(parent)
     local main = CreateFrame("Frame", nil, view)
     main:SetPoint("TOPLEFT", bosses, "TOPRIGHT", 10, 0)
     main:SetPoint("BOTTOMRIGHT")
+    view.banner = main:CreateTexture(nil, "BACKGROUND", nil, -2)
+    view.banner:SetPoint("TOPLEFT")
+    view.banner:SetPoint("TOPRIGHT")
+    view.banner:SetHeight(44)
+    view.banner:SetAlpha(0.8)
+    view.bannerFade = main:CreateTexture(nil, "BACKGROUND", nil, -1)
+    view.bannerFade:SetAllPoints(view.banner)
+    UI.ArtFade(view.bannerFade)
+    view.bannerFade:Hide()
+    view.banner:Hide()
+    view.face = main:CreateTexture(nil, "ARTWORK")
+    view.face:SetSize(84, 42)
+    view.face:SetPoint("TOPLEFT", 0, -2)
+    view.face:Hide()
+    view.model = CreateFrame("PlayerModel", nil, main)
+    view.model:SetSize(60, 42)
+    view.model:SetPoint("TOPLEFT", 2, -2)
+    view.model:SetScript("OnModelLoaded", function(self) self:SetPortraitZoom(1) end)
+    view.model:SetScript("OnShow", function(self)
+        if self.display then
+            self:SetDisplayInfo(self.display)
+            self:SetPortraitZoom(1)
+        end
+    end)
+    view.model:Hide()
     view.title = UI:Text(main, "GameFontNormalLarge")
     view.title:SetPoint("TOPLEFT", 4, -4)
     view.here = UI:Text(main, "GameFontHighlight")
@@ -220,7 +267,7 @@ function UI.BuildJournal(parent)
     view.sub:SetJustifyH("LEFT")
     view.foldAll = UI:FlatButton(main, "Fold all", 80)
     view.foldAll:SetPoint("TOPRIGHT", -4, -14)
-    view.team = UI:Dropdown(main, 160, UI.StrategyTeams, function(id)
+    view.team = UI:Dropdown(main, 160, function() return UI.StrategyTeams(view.size) end, function(id)
         UI.SetStrategyTeam(id)
         view:Refresh()
     end)
@@ -238,6 +285,32 @@ function UI.BuildJournal(parent)
     hItem:SetPoint("LEFT", 8, 0)
     view.hSlot = UI:Text(head, "GameFontNormal", "Slot")
     view.hType = UI:Text(head, "GameFontNormal", "Type")
+    view.only = {}
+    local function filterButton(label, field, col)
+        local b = CreateFrame("Button", nil, head)
+        b:SetPoint("TOPLEFT", label, "TOPLEFT", -4, 2)
+        b:SetPoint("BOTTOM", head, "BOTTOM")
+        b:SetWidth(col - 4)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        UI.Shade(hl, "hover")
+        b:SetScript("OnClick", function(self)
+            local items = { { "All", function()
+                view.only[field] = nil
+                view:Refresh()
+            end, checked = view.only[field] == nil } }
+            for _, v in ipairs(view.values and view.values[field] or {}) do
+                items[#items + 1] = { v, function()
+                    view.only[field] = v
+                    view:Refresh()
+                end, checked = view.only[field] == v }
+            end
+            UI:Menu(self, items)
+        end)
+        return b
+    end
+    view.slotFilter = filterButton(view.hSlot, "slot", SLOT_WIDTH)
+    view.typeFilter = filterButton(view.hType, "type", TYPE_WIDTH)
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT")
@@ -287,8 +360,15 @@ function UI.BuildJournal(parent)
         r.want = starButton(r)
         r.want:SetPoint("RIGHT", -6, 0)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
+        UI.ButtonStyle(r.reserve, nil)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
+        r.plan = CreateFrame("Button", nil, r)
+        r.plan:SetHeight(ROW_HEIGHT)
+        r.plan.label = UI:Text(r.plan, "GameFontHighlightSmall")
+        r.plan.label:SetPoint("LEFT")
+        r.plan:SetScript("OnEnter", function(self) self.label:SetAlpha(0.7) end)
+        r.plan:SetScript("OnLeave", function(self) self.label:SetAlpha(1) end)
         r.typeText = UI:Text(r, "GameFontDisable")
         r.typeText:SetJustifyH("LEFT")
         r.typeText:SetWordWrap(false)
@@ -328,6 +408,7 @@ function UI.BuildJournal(parent)
         h.slot:SetText("")
         h.typeText:SetText("")
         h.itemId = nil
+        h.plan:Hide()
         h.box:SetShown(onFold ~= nil)
         h.box:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up"
             or "Interface\\Buttons\\UI-MinusButton-Up")
@@ -337,12 +418,29 @@ function UI.BuildJournal(parent)
         h.text:SetText(UI.Hex("gold") .. text .. "|r" .. UI.Hex("dim") .. " (" .. count .. ")|r")
         h:SetScript("OnClick", onFold)
         h:Show()
+        return h
+    end
+
+    local function planLink(h, team, raid, bossName)
+        local key = UI.StrategyKey(raid, bossName)
+        local has = UI.HasStrategy(team, key)
+        if not has and not ns.Ledger:MayEditStrategy(team) then return end
+        h.plan.label:SetText(has and (UI.Hex("gold") .. "Plan|r") or (UI.Hex("dim") .. "+ Plan|r"))
+        h.plan:SetWidth((h.plan.label:GetStringWidth() or 30) + 4)
+        h.plan:ClearAllPoints()
+        h.plan:SetPoint("LEFT", h.text, "LEFT", math.ceil(h.text:GetStringWidth() or 0) + 10, 0)
+        h.plan:SetScript("OnClick", function()
+            local note = ns.Scratchpad:Plan(team, key, true)
+            if note and UI.OpenNote then UI:OpenNote(note.id) end
+        end)
+        h.plan:Show()
     end
 
     local function itemRow(n, k, it, raid)
         local r = row(n)
         r.head:Hide()
         r.box:Hide()
+        r.plan:Hide()
         r:SetScript("OnClick", itemClick)
         r.stripe:SetShown(k % 2 == 0)
         local text, icon, slot, itemType = itemParts(it)
@@ -362,16 +460,16 @@ function UI.BuildJournal(parent)
                 view:Refresh()
             end)
         end
-        local held, allowed, nights = {}, 0, {}
-        if wish and UI.HeldReserves then held, allowed, nights = UI.HeldReserves(raid) end
+        local mine, allowed, nights = {}, 0, {}
+        if wish then mine, allowed, nights = reserveInfo(raid) end
         r.reserve:SetShown(#nights > 0)
         if #nights > 0 then
             local isHeld = false
-            for _, id in ipairs(held) do
+            for _, id in ipairs(mine) do
                 if id == it.id then isHeld = true end
             end
             r.reserve:SetOn(isHeld)
-            r.reserve:SetEnabled(isHeld or #held < allowed)
+            r.reserve:SetEnabled(isHeld or #mine < allowed)
             r.reserve:SetScript("OnClick", function()
                 UI.ToggleReserve(raid, it.id)
                 view:Refresh()
@@ -408,8 +506,11 @@ function UI.BuildJournal(parent)
     end
 
     function view:Refresh()
+        held = {}
         here = J().Current()
-        local team = UI.StrategyTeam()
+        local shown = picked and J().Find(picked)
+        self.size = shown and shown.kind == "raid" and shown.size or nil
+        local team = UI.StrategyTeam(self.size)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
@@ -471,6 +572,33 @@ function UI.BuildJournal(parent)
         for k, p in pairs(self.panels) do
             if k ~= key or not team then p:Hide() end
         end
+        local values, seenValue = { slot = {}, type = {} }, { slot = {}, type = {} }
+        local only = self.only
+        local filtered = {}
+        for _, g in ipairs(groups) do
+            local keep = {}
+            for _, it in ipairs(g.items) do
+                local _, _, slot, itemType = itemParts(it)
+                for field, v in pairs({ slot = slot, type = itemType }) do
+                    if v ~= "" and not seenValue[field][v] then
+                        seenValue[field][v] = true
+                        values[field][#values[field] + 1] = v
+                    end
+                end
+                if (not only.slot or only.slot == slot) and (not only.type or only.type == itemType) then
+                    keep[#keep + 1] = it
+                end
+            end
+            if #keep > 0 or not (only.slot or only.type) then
+                filtered[#filtered + 1] = { boss = g.boss, instance = g.instance, items = keep }
+            end
+        end
+        table.sort(values.slot)
+        table.sort(values.type)
+        self.values = values
+        self.hSlot:SetText(only.slot and (UI.Hex("body") .. only.slot .. "|r") or "Slot")
+        self.hType:SetText(only.type and (UI.Hex("body") .. only.type .. "|r") or "Type")
+        groups = filtered
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         local cut = 0
         for _, g in ipairs(groups) do
@@ -478,12 +606,13 @@ function UI.BuildJournal(parent)
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
-                headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss, #g.items,
-                    folded,
+                local h = headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss,
+                    #g.items, folded,
                     folding and function()
                         setFolded(picked, g.boss, not folded)
                         view:Refresh()
                     end or nil)
+                if folding and team and raid then planLink(h, team, picked, g.boss) end
                 total = total + #g.items
                 for k, it in ipairs(folded and {} or g.items) do
                     if searching and n >= SEARCH_ROWS then
@@ -576,6 +705,34 @@ function UI.BuildJournal(parent)
         end
         self.empty:SetShown(n == 0)
         self.empty:SetText(searching and "No matches" or "No drops known yet")
+        self:ShowArt(not searching and picked or nil, not searching and boss or nil)
+    end
+
+    function view:ShowArt(name, bossName)
+        local banner, region
+        if name and ns.Art then banner, region = ns.Art.Banner(name) end
+        local shown = UI.CoverArt(self.banner, banner, region, 0.4)
+        self.bannerFade:SetShown(shown)
+        local names = { bossName }
+        for _, raid in ipairs(bossName and ns.RAIDS or {}) do
+            for _, entry in ipairs(raid.name == name and raid.bosses or {}) do
+                if type(entry) == "table" and entry[1] == bossName then names = entry end
+            end
+        end
+        local face = bossName and ns.Art and ns.Art.Boss(name, names)
+        local hasFace = UI.CoverArt(self.face, face, ns.Art and ns.Art.PORTRAIT)
+        local display = bossName and not hasFace and ns.Art and ns.Art.Model(name, names) or nil
+        if display ~= self.model.display then
+            self.model.display = display
+            self.model:ClearModel()
+            if display then
+                self.model:SetDisplayInfo(display)
+                self.model:SetPortraitZoom(1)
+            end
+        end
+        self.model:SetShown(display ~= nil)
+        self.title:ClearAllPoints()
+        self.title:SetPoint("TOPLEFT", hasFace and 88 or display and 68 or 4, -4)
     end
 
     local last = here

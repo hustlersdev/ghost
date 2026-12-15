@@ -157,8 +157,17 @@ function Loot:_backup(key, link)
                 return
             end
         end
-        Ledger:Add("loot.add", { id = Ledger:NewId("l"), item = id, to = key, ev = ev.id, zone = zone, boss = boss,
-            how = "looted" })
+        local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev.id, zone = zone, boss = boss,
+            how = "looted" }
+        local line = Loot.pending and Loot.pending[id]
+        for i, a in ipairs(line or {}) do
+            if a.to == key and a.how == "group" then
+                data.how, data.roll, data.spec, data.n, data.rolls = a.how, a.roll, a.spec, a.n, a.rolls
+                table.remove(line, i)
+                break
+            end
+        end
+        Ledger:Add("loot.add", data)
     end)
     return true
 end
@@ -210,7 +219,71 @@ function Loot:IndexOf(item)
     return nil
 end
 
+local rollPatterns
+local groupRolls = {}
+
+local function whoKey(name)
+    local own = type(LOOT_ROLL_YOU_WON) == "string" and LOOT_ROLL_YOU_WON:match("^%S+")
+    if name == own then return ns:PlayerKey() end
+    return ns:NameKey(name)
+end
+
+function Loot._groupLine(text)
+    if type(text) ~= "string" or isSecret(text) then return nil end
+    if not rollPatterns then
+        rollPatterns = {}
+        for _, x in ipairs({
+            { LOOT_ROLL_ROLLED_NEED_ROLE_BONUS, "need" }, { LOOT_ROLL_ROLLED_NEED, "need" },
+            { LOOT_ROLL_ROLLED_GREED, "greed" }, { LOOT_ROLL_WON, "won" }, { LOOT_ROLL_YOU_WON, "youwon" },
+        }) do
+            local p = type(x[1]) == "string" and not x[1]:find("$", 1, true) and Loot._pattern(x[1])
+            if p then rollPatterns[#rollPatterns + 1] = { p, x[2] } end
+        end
+    end
+    for _, x in ipairs(rollPatterns) do
+        local a, b, c = text:match(x[1])
+        if a then
+            if x[2] == "won" then return "won", whoKey(a), b end
+            if x[2] == "youwon" then return "won", ns:PlayerKey(), a end
+            return x[2], whoKey(c), b, tonumber(a)
+        end
+    end
+    return nil
+end
+
+function Loot:GroupRoll(text)
+    local kind, key, link, roll = Loot._groupLine(text)
+    if not kind or not key then return false end
+    local id = Loot._itemOf(link)
+    if not id then return false end
+    local now = ns.Ledger:Now()
+    local held = groupRolls[id]
+    if not held or now - held.at > Loot.BOSS_WINDOW then
+        held = { at = now, rolls = {} }
+        groupRolls[id] = held
+    end
+    if kind ~= "won" then
+        held.rolls[#held.rolls + 1] = { key = key, spec = kind == "need" and "ms" or "os", roll = roll }
+        return true
+    end
+    groupRolls[id] = nil
+    local mine
+    local parts = {}
+    for _, r in ipairs(held.rolls) do
+        if r.key == key and not mine then mine = r end
+        if #parts < 25 then parts[#parts + 1] = r.key .. "," .. r.spec .. "," .. r.roll .. ",0" end
+    end
+    self.pending = self.pending or {}
+    local line = self.pending[id] or {}
+    self.pending[id] = line
+    line[#line + 1] = { to = key, how = "group", roll = mine and mine.roll, spec = mine and mine.spec,
+        n = #held.rolls > 0 and math.min(#held.rolls, 80) or nil,
+        rolls = #parts > 0 and table.concat(parts, ";") or nil }
+    return true
+end
+
 local function onLoot(_, text, _, _, _, name2)
+    if Loot:GroupRoll(text) then return end
     local key, link = Loot._parse(text)
     if not key and type(name2) == "string" and name2 ~= "" and not isSecret(name2) then
         key = ns:NameKey(name2)
@@ -228,22 +301,74 @@ function Loot:LastBoss()
     return nil
 end
 
+local function pugAward(item)
+    if item.how == "de" or item.how == "bank" or type(item.to) ~= "string" then return false end
+    local L = ns.Ledger
+    if L.IsPug and L:IsPug(item.to) then return true end
+    local Roster = ns.Roster
+    return Roster ~= nil and #Roster:GetMembers() > 0 and not L.InGuild(item.to)
+end
+
+Loot.IsPugAward = pugAward
+
+local TIP_ITEMS = 5
+
+local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
+
 function Loot:Recent(since)
     local out = {}
+    local pugRuns, pugOrder = {}, {}
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.at < since then break end
         local name, _, quality = ns.GetItemInfo(item.item)
         local UI = ns.UI
         local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
         local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-        local itemText = name or ("Item " .. item.item)
+        local itemText = "[" .. (name or ("Item " .. item.item)) .. "]"
         if q and q.hex then itemText = q.hex .. itemText .. "|r" end
-        local how = (item.how == "won" or item.how == "roll") and item.roll and ("won with " .. item.roll)
-            or (item.how == "de" and "disenchanted") or nil
+        local dim = UI and UI.Hex and UI.Hex("dim") or ""
+        local close = dim ~= "" and "|r" or ""
+        local verb = item.how == "de" and " disenchanted by " or " awarded to "
+        local roll = (item.how == "won" or item.how == "roll" or item.how == "group") and item.roll
         local team = item.team and ns.Ledger:State().teams[item.team]
-        out[#out + 1] = { at = item.at, team = team and team.name,
-            what = itemText .. ", " .. who .. (how and (", " .. how) or "") }
+        local id = item.id
+        if pugAward(item) then
+            local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
+            local run = pugRuns[runKey]
+            if not run then
+                run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0,
+                    night = (item.ev and ns.Ledger:EventAt(item.ev)) or item.at,
+                    tip = { "Loot awarded to pugs" } }
+                pugRuns[runKey] = run
+                pugOrder[#pugOrder + 1] = run
+            end
+            run.items = run.items + 1
+            if not run.pugs[item.to] then
+                run.pugs[item.to] = true
+                run.pugCount = run.pugCount + 1
+            end
+            if run.items <= TIP_ITEMS then
+                run.tip[#run.tip + 1] = itemText .. " " .. who
+            elseif run.items == TIP_ITEMS + 1 then
+                run.tip[#run.tip + 1] = "& more..."
+            end
+        else
+            local linked = UI and UI.ItemLink and UI.ItemLink(item.item, itemText) or itemText
+            if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
+            out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
+                click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
+                what = linked .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
+        end
     end
+    local UI = ns.UI
+    for _, run in ipairs(pugOrder) do
+        local night = run.night
+        out[#out + 1] = { at = run.at, team = run.team, tip = run.tip,
+            click = UI and UI.OpenPugLoot and function() UI:OpenPugLoot(night) end or nil,
+            what = plural(run.items, "piece", "pieces") .. (run.items == 1 and " dropped and was" or
+                " dropped and were") .. " awarded to " .. plural(run.pugCount, "pug", "pugs") }
+    end
+    table.sort(out, function(x, y) return x.at > y.at end)
     return out
 end
 

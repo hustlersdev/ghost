@@ -336,6 +336,38 @@ function Bank:VaultChanged()
     end)
 end
 
+Bank.NOTE_SLACK = 2 * 3600
+
+function Bank._lineValue(l)
+    return l.id or 0, l.n or l.gold or 0
+end
+
+function Bank._matchNotes(log, notes)
+    local list = {}
+    for _, note in pairs(notes or {}) do list[#list + 1] = note end
+    table.sort(list, function(x, y)
+        if x.at ~= y.at then return x.at < y.at end
+        return x.id < y.id
+    end)
+    local out, taken = {}, {}
+    for _, note in ipairs(list) do
+        local best, gap
+        for i, l in ipairs(log or {}) do
+            local item, n = Bank._lineValue(l)
+            local d = math.abs((l.at or 0) - note.at)
+            if not taken[i] and item == note.item and n == note.n and l.who == note.who and d <= Bank.NOTE_SLACK
+                and (not gap or d < gap) then
+                best, gap = i, d
+            end
+        end
+        if best then
+            taken[best] = true
+            out[log[best]] = note
+        end
+    end
+    return out
+end
+
 function Bank:Contents()
     return store() or { items = {}, log = {} }
 end
