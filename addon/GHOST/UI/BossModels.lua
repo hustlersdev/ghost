@@ -2,6 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 UI.BOSS_MODELS_LIVE = 4
+UI.BOSS_MODEL_DISTANCE = 1.6
 
 local pool, failed = {}, {}
 local LOAD_WAIT = 1.5
@@ -34,7 +35,7 @@ local LOAD_TRIES = 2
 
 local function frame(m)
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
-    if m.SetCamDistanceScale then m:SetCamDistanceScale(1) end
+    if m.SetCamDistanceScale then m:SetCamDistanceScale(UI.BOSS_MODEL_DISTANCE) end
     if m.SetPosition then m:SetPosition(0, 0, 0) end
     m:SetFacing(m.ghostFacing or 0)
 end
