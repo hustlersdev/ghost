@@ -4,6 +4,8 @@ local DR = ns:NewModule("Deathroll")
 
 DR.DEFAULT_MULT = 1000
 DR.lobbies = {}
+DR.watching = ""
+DR.MAX_ROLL = 1000000
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -31,7 +33,8 @@ function DR._new(host, n, kind, opts)
     if not opts.norisk then open = math.max(2, math.floor((opts.bet or 0) / 10000) * (opts.mult or DR.DEFAULT_MULT)) end
     return {
         id = host .. "#" .. n, n = n, host = host, kind = kind, norisk = opts.norisk and true or nil,
-        bet = opts.norisk and 0 or (opts.bet or 0), open = math.max(2, open or 1000), seats = { host },
+        bet = opts.norisk and 0 or (opts.bet or 0), open = math.min(DR.MAX_ROLL, math.max(2, open or 1000)),
+        seats = { host },
         paid = {}, state = "open", rolls = {}, out = {}, watchers = {}, at = opts.at,
         tradeCheck = opts.tradeCheck ~= false,
     }

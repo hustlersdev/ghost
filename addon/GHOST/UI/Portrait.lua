@@ -161,7 +161,7 @@ function Portrait.Update(drawer)
         return clear(holder)
     end
     if (drawer.progress or 1) < 1 then
-        if not holder.waiting and C_Timer then
+        if not holder.waiting and C_Timer and drawer:IsVisible() then
             holder.waiting = true
             C_Timer.After(0.05, function()
                 holder.waiting = nil
@@ -208,6 +208,14 @@ function Portrait.Attach(drawer, height)
     attached[drawer] = holder
     drawer:HookScript("OnShow", function() Portrait.Update(drawer) end)
     drawer:HookScript("OnHide", function() clear(holder) end)
+    local open = drawer.Open
+    if type(open) == "function" then
+        drawer.Open = function(self, ...)
+            local r = open(self, ...)
+            Portrait.Update(self)
+            return r
+        end
+    end
     local close = drawer.Close
     if type(close) == "function" then
         drawer.Close = function(self, ...)
@@ -218,7 +226,13 @@ function Portrait.Attach(drawer, height)
     return holder
 end
 
+local function watched(unit)
+    return unit == nil or unit == "player" or unit == "target" or unit:find("^party%d") ~= nil
+        or unit:find("^raid%d") ~= nil
+end
+
 local function refreshAll(_, unit)
+    if not watched(unit) then return end
     for drawer, holder in pairs(attached) do
         if drawer:IsShown() and drawer.member then
             local plan = holder.plan

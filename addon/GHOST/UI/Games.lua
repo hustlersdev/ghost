@@ -14,7 +14,7 @@ local COL_GAP = 10
 local SIDE_GAP = 16
 local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local STATE = { open = "Open", playing = "Playing", done = "Done", closed = "Closed" }
-local MAX_ROLL = 1000000
+local MAX_ROLL = ns.Deathroll and ns.Deathroll.MAX_ROLL or 1000000
 
 local panels = {}
 local refreshAll
@@ -732,7 +732,13 @@ local function newPanel(parent, compact)
         b.title:SetText("Deathroll #" .. lobby.n)
         b.facts:SetText(D.KindText(lobby) .. ", " .. stateText(lobby) .. ", " .. stakeText(lobby))
         b:Actions(self:Actions(lobby))
-        local terms = { { "Host", colorName(lobby.host) } }
+        local terms = {}
+        if lobby.state == "done" then
+            for _, d in ipairs(D._debts(lobby)) do
+                terms[#terms + 1] = { "Payout", nameOf(d.from) .. " to " .. colorName(d.to) .. ", " .. gold(d.amount) }
+            end
+        end
+        terms[#terms + 1] = { "Host", colorName(lobby.host) }
         if not lobby.norisk then
             terms[#terms + 1] = { lobby.kind == "duel" and "Bet" or "Buy-in", gold(lobby.bet) }
         end
@@ -742,11 +748,6 @@ local function newPanel(parent, compact)
             terms[#terms + 1] = { "Trade check", lobby.tradeCheck and "On" or (UI.Hex("warn") .. "Off|r") }
         end
         terms[#terms + 1] = { "Joining", lobby.locked and "Locked" or ("Open, !drjoin " .. lobby.n) }
-        if lobby.state == "done" then
-            for _, d in ipairs(D._debts(lobby)) do
-                terms[#terms + 1] = { "Payout", nameOf(d.from) .. " to " .. colorName(d.to) .. ", " .. gold(d.amount) }
-            end
-        end
         for i, r in ipairs(lv.termRows) do
             local t = terms[i]
             r:SetShown(t ~= nil)
@@ -777,8 +778,11 @@ local function newPanel(parent, compact)
             r.bar.title:SetText("Result")
             r.bar.right:SetText("")
             r.text:SetText("Won by " .. colorName(lobby.winner))
-            local n = #D._debts(lobby)
-            r.sub:SetText(n > 0 and "Payouts under Terms" or dim(lobby.norisk and "No gold" or "Nothing owed"))
+            local pays = {}
+            for _, d in ipairs(D._debts(lobby)) do
+                pays[#pays + 1] = nameOf(d.from) .. " pays " .. nameOf(d.to) .. " " .. gold(d.amount)
+            end
+            r.sub:SetText(#pays > 0 and table.concat(pays, ", ") or dim(lobby.norisk and "No gold" or "Nothing owed"))
         else
             r.bar.title:SetText("Turn")
             r.bar.right:SetText("")

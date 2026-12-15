@@ -149,7 +149,11 @@ describe("Character drawer portrait", function()
         local R = c.ns.Roster
         local old = { key = "X-Realm", updated = 10 }
         local new = { key = "X-Realm", updated = 10, race = 4, sex = 3 }
-        assert.are.equal(new, R._merge(old, new, false, 100))
-        assert.is_nil(R._merge(new, { key = "X-Realm", updated = 10 }, false, 100))
+        local kept = R._merge(old, new, false, 100)
+        assert.are.equal(old, kept)
+        assert.are.same({ 4, 3 }, { kept.race, kept.sex })
+        assert.is_nil(R._merge(kept, { key = "X-Realm", updated = 10 }, false, 100))
+        local direct = { key = "X-Realm", updated = 10, race = 4, sex = 2 }
+        assert.are.equal(direct, R._merge({ key = "X-Realm", updated = 10, relayed = true }, direct, true, 100))
     end)
 end)

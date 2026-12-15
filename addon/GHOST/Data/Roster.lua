@@ -120,8 +120,12 @@ function Roster._merge(existing, incoming, direct, nowTime)
     if type(incoming) ~= "table" or type(incoming.updated) ~= "number" then return nil end
     if nowTime and incoming.updated > nowTime + Roster.MAX_FUTURE then return nil end
     if existing and addsLooks(existing, incoming) then
-        incoming.relayed = existing.relayed and not direct or nil
-        return incoming
+        if direct then
+            incoming.relayed = nil
+            return incoming
+        end
+        existing.race, existing.sex = incoming.race, incoming.sex
+        return existing
     end
     if direct then
         if existing and not existing.relayed and existing.updated >= incoming.updated then return nil end
