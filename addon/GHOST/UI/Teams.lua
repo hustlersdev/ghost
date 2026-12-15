@@ -334,7 +334,7 @@ local function nightRow(night, onRemove)
     local row = CreateFrame("Frame")
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
-    UI.Shade(row.stripe, "stripe")
+    UI.Shade(row.stripe, "band")
     local wd, start = night.wd or 7, night.start or 20 * 60
     if night.wd then wd, start = Ledger:NightInGuildTime(wd, start) end
     row.night = { wd = wd, start = start, len = night.len or 180, raid = night.raid or "" }

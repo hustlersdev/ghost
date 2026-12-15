@@ -1258,7 +1258,7 @@ function Panel:AddRow(label, control, tip)
     if #self.rows % 2 == 1 then
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
-        UI.Shade(stripe, "stripe")
+        UI.Shade(stripe, "band")
     end
     row.label = UI:Text(row, "GameFontNormal", label)
     row.label:SetPoint("LEFT", 9, 0)
@@ -1570,7 +1570,8 @@ function UI:Segment(parent, width, choices, onPick)
     return seg
 end
 
-local SHADES = { stripe = { 1, 1, 1, 0.04 }, hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
+local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
+    hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
     well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
