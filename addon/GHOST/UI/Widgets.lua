@@ -579,9 +579,13 @@ end
 
 function UI:CopyLink(url, title, hint)
     local dlg = UI:Dialog(title or "Copy link", 380, 136)
-    local box = UI:EditBox(dlg.body, nil, 340)
+    local form = UI:Panel(dlg.body, "Link", 352)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(260)
+    local box = UI:EditBox(nil, nil, 260)
     box:SetMaxLetters(0)
-    box:SetPoint("TOP", 0, -14)
+    form:AddRow("Address", box)
+    form:AddNote(hint or "Ctrl+C copies, paste in a browser")
     box:SetText(url)
     box:SetCursorPosition(0)
     box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
@@ -590,10 +594,9 @@ function UI:CopyLink(url, title, hint)
     box:SetScript("OnEnterPressed", function() UI:CloseDialog() end)
     box:SetFocus()
     box:HighlightText()
-    local note = UI:Text(dlg.body, "GameFontDisableSmall", hint or "Ctrl+C copies, paste in a browser")
-    note:SetPoint("TOP", box, "BOTTOM", 0, -8)
     UI:ApplyFonts(dlg.body)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
     return dlg
 end
 
@@ -1314,6 +1317,15 @@ function Panel:AddFrame(frame, height)
     self.used = self.used + height
     self:SetHeight(self.used + 4)
     return frame
+end
+
+function Panel:AddNote(text)
+    local f = CreateFrame("Frame")
+    f.text = UI:Text(f, "GameFontDisableSmall", text)
+    f.text:SetPoint("LEFT", 9, 0)
+    f.text:SetPoint("RIGHT", -9, 0)
+    f.text:SetWordWrap(false)
+    return self:AddFrame(f, 22)
 end
 
 function Panel:Stretch(height)
