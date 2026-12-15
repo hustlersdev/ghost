@@ -959,13 +959,12 @@ local function lootRow(i)
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
-    row:SetScript("OnEnter", function(self)
+    UI.ItemHover(row, function(self)
         if not self.itemId then return end
         ns.TipOwner(self)
         GameTooltip:SetHyperlink("item:" .. self.itemId)
         GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    end, row.item)
     row:SetScript("OnClick", function(self)
         if UI.LinkToChat(self.itemId) then return end
         if self.lootId and UI.OpenLoot then UI:OpenLoot(self.lootId) end

@@ -472,6 +472,16 @@ local function tipWhere(entry)
     if #where > 5 then GameTooltip:AddLine("And " .. (#where - 5) .. " more in the details", 0.6, 0.6, 0.6) end
 end
 
+local function entryTip(self)
+    if not self.entry then return end
+    ns.TipOwner(self)
+    local id = self.entry.id
+    if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
+    tipMaterials(id)
+    tipWhere(self.entry)
+    GameTooltip:Show()
+end
+
 local function row(i, lib)
     local pool, columns = lib and libRows or rows, lib and LIB_COLUMNS or COLUMNS
     if pool[i] then return pool[i] end
@@ -515,16 +525,7 @@ local function row(i, lib)
             r.find:HookScript("OnLeave", GameTooltip_Hide)
         end
     end
-    r:SetScript("OnEnter", function(self)
-        if not self.entry then return end
-        ns.TipOwner(self)
-        local id = self.entry.id
-        if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
-        tipMaterials(id)
-        tipWhere(self.entry)
-        GameTooltip:Show()
-    end)
-    r:SetScript("OnLeave", GameTooltip_Hide)
+    UI.ItemHover(r, entryTip, r.icon, r.cells.item)
     r.selected = r:CreateTexture(nil, "BORDER")
     r.selected:SetAllPoints()
     UI.Shade(r.selected, "selected")
@@ -575,15 +576,14 @@ local function card(i)
     c.item:SetPoint("LEFT", c.number, "RIGHT", 6, 0)
     c.item:SetPoint("RIGHT", -6, 0)
     c.item:SetWordWrap(false)
-    head:SetScript("OnEnter", function(self)
+    UI.ItemHover(head, function(self)
         local id = c.craft and c.craft.item
         if not id then return end
         ns.TipOwner(self)
         if id > 0 then GameTooltip:SetHyperlink("item:" .. id) else GameTooltip:SetHyperlink("spell:" .. -id) end
         tipMaterials(id)
         GameTooltip:Show()
-    end)
-    head:SetScript("OnLeave", GameTooltip_Hide)
+    end, c.item)
     head:SetScript("OnClick", function() UI.LinkToChat(c.craft and c.craft.item) end)
     c.lines = {}
     local above = head
@@ -1282,7 +1282,7 @@ local function build(container)
     scroll:HookScript("OnSizeChanged", renderLibrary)
 
     buildDrawer()
-    showThing = row(1):GetScript("OnEnter")
+    showThing = entryTip
     local waiting = false
     ns:On("GET_ITEM_INFO_RECEIVED", function()
         if waiting then return end

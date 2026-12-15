@@ -689,6 +689,53 @@ local function spellLink(id)
     if GetSpellLink then return GetSpellLink(id) end
 end
 
+local function rectHas(region, x, y, textOnly)
+    if type(region) ~= "table" or not region.GetRect or not region:IsShown() then return false end
+    local l, b, w, h = region:GetRect()
+    if not l then return false end
+    if textOnly then
+        local sw = math.min(region:GetStringWidth() or 0, w)
+        local just = region.GetJustifyH and region:GetJustifyH()
+        if just == "RIGHT" then l = l + w - sw elseif just == "CENTER" then l = l + (w - sw) / 2 end
+        w = sw
+    end
+    return x >= l and x <= l + w and y >= b and y <= b + h
+end
+
+function UI.ItemHover(row, show, ...)
+    local parts = { ... }
+    local on = false
+    local function check(self)
+        if not GetCursorPosition then return end
+        local scale = self:GetEffectiveScale() or 1
+        local x, y = GetCursorPosition()
+        x, y = x / scale, y / scale
+        local over = false
+        for _, part in ipairs(parts) do
+            if rectHas(part, x, y, part.GetStringWidth ~= nil) then
+                over = true
+                break
+            end
+        end
+        if over ~= on then
+            on = over
+            if over then show(self) else GameTooltip_Hide() end
+        end
+    end
+    row:HookScript("OnEnter", function(self)
+        on = false
+        self:SetScript("OnUpdate", check)
+        check(self)
+    end)
+    row:HookScript("OnLeave", function(self)
+        self:SetScript("OnUpdate", nil)
+        if on then
+            on = false
+            GameTooltip_Hide()
+        end
+    end)
+end
+
 function UI.LinkToChat(id)
     if not id or id == 0 or not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
     if id < 0 then
