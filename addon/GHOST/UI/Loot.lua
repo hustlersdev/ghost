@@ -54,7 +54,7 @@ local function edges(region, parent, col, inset)
     end
 end
 
-local page, scrollBox, drawer, countText, emptyText, filterButton, sorter
+local page, scrollBox, drawer, countText, emptyText, filterButton, sorter, session
 local query, filter, selected = "", "all", nil
 local refresh
 local owner = {}
@@ -359,7 +359,10 @@ editAwardDialog = function(item, state)
 end
 
 local function buildDrawer()
-    drawer = UI:CreateDrawer(page, DRAWER_WIDTH)
+    drawer = UI:CreateDrawer(page, DRAWER_WIDTH, { key = "loot.drawer", min = 260, max = 460,
+        onResize = function(w)
+            if session and session:IsShown() and drawer:IsOpen() then session:SetPoint("TOPRIGHT", -(w + 6), 0) end
+        end })
     local c = drawer.content
     local iconButton = CreateFrame("Button", nil, c)
     iconButton:SetSize(36, 36)
@@ -586,7 +589,6 @@ local function ruleDialog()
 end
 
 local SESSION_ROWS = 6
-local session
 
 local function owns(key, itemId)
     for _, item in pairs(Ledger():State().loot) do
@@ -663,7 +665,7 @@ local function fillSession()
         session:Hide()
         return 0
     end
-    session:SetPoint("TOPRIGHT", drawer:IsOpen() and -(DRAWER_WIDTH + 6) or -16, 0)
+    session:SetPoint("TOPRIGHT", drawer:IsOpen() and -(drawer:GetWidth() + 6) or -16, 0)
     session:Show()
     local now = Ledger():Now()
     session.listBar.right:SetText(#waiting > 0 and tostring(#waiting) or "")

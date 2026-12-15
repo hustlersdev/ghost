@@ -558,7 +558,6 @@ local CARD_LINES = { "Status", "Asked by", "Crafter", "Materials", "Note" }
 local function card(i)
     if cards[i] then return cards[i] end
     local c = CreateFrame("Frame", nil, reqScroll.content)
-    c:SetWidth(REQUESTS_WIDTH - 30)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
@@ -656,6 +655,7 @@ local function fillRequests(byId)
         f.craft, f.id, f.by = c, c.id, c.by
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", 0, -y)
+        f:SetPoint("RIGHT", reqScroll.content, "RIGHT")
         y = y + f:GetHeight() + 6
         f.number:SetText("#" .. c.n)
         local name, r, g, b = thingInfo(c.item)
@@ -1075,7 +1075,7 @@ end
 
 local CRAFTER_LINES = 12
 local function buildDrawer()
-    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH)
+    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH, { key = "crafting.drawer", min = 280, max = 480 })
     local c = drawer.content
     drawer.thing = thingHead(c)
     drawer.thing:SetPoint("TOPLEFT", 0, -2)
@@ -1214,13 +1214,13 @@ local function build(container)
     local sideBg = side:CreateTexture(nil, "BACKGROUND")
     sideBg:SetAllPoints()
     sideBg:SetColorTexture(0, 0, 0, 0.3)
-    local reqBar = UI:SectionBar(side, "Craft requests")
+    local reqBar = UI:SectionBar(side, "Requests")
     reqBar:SetPoint("TOPLEFT")
     reqBar:SetPoint("TOPRIGHT")
     local newButton = UI:Button(reqBar, "New request", 100, function() requestDialog(nil) end)
     newButton:SetHeight(18)
     newButton:SetPoint("RIGHT", -3, 0)
-    reqFilter = UI:Dropdown(side, REQUESTS_WIDTH - 12, function()
+    reqFilter = UI:Dropdown(side, REQUESTS_WIDTH - 27, function()
         return { { "moving", "Open" }, { "mine", "Mine" }, { "can", "Can craft now" },
             { "done", "Completed" } }
     end, function(v)
@@ -1228,12 +1228,14 @@ local function build(container)
         refresh()
     end)
     reqFilter:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 6, -6)
+    reqFilter:SetPoint("RIGHT", side, "RIGHT", -6, 0)
     reqFilter:SetValue(requestFilter)
 
     local topBar = UI:SectionBar(side, "Top crafters")
     topBar:SetPoint("RIGHT")
     topText = UI:Text(side, "GameFontHighlightSmall")
     topText:SetPoint("TOPLEFT", topBar, "BOTTOMLEFT", 8, -6)
+    topText:SetPoint("RIGHT", side, "RIGHT", -8, 0)
     topText:SetJustifyH("LEFT")
     topText:SetSpacing(2)
 
@@ -1241,6 +1243,9 @@ local function build(container)
     reqScroll:SetPoint("TOPLEFT", reqFilter, "BOTTOMLEFT", -2, -8)
     reqScroll:SetPoint("RIGHT", side, "RIGHT", -24, 0)
     reqScroll:SetHeight(24)
+    reqScroll:HookScript("OnSizeChanged", function(self, w)
+        if w and w > 0 then self.content:SetWidth(w) end
+    end)
     reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
     UI.Tint(reqScroll.none, "dim")
@@ -1248,7 +1253,8 @@ local function build(container)
     topBar:SetPoint("TOPLEFT", reqScroll, "BOTTOMLEFT", -4, -8)
     reqScroll.side = side
     reqFold = UI:FoldColumn(side, { key = "crafting.requests", label = "Requests", width = REQUESTS_WIDTH,
-        side = "right", hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
+        side = "right", resizable = true, min = 220, max = 420,
+        hide = { reqBar, reqFilter, topBar, topText, reqScroll } })
 
     local head = CreateFrame("Frame", nil, page)
     head:SetHeight(20)

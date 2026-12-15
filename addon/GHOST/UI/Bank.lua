@@ -403,7 +403,6 @@ local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
 local function card(i)
     if cards[i] then return cards[i] end
     local c = CreateFrame("Frame", nil, reqScroll.content)
-    c:SetWidth(REQUESTS_WIDTH - 54)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
@@ -504,6 +503,7 @@ local function fillRequests()
         place(f, #r.items)
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", 0, -y)
+        f:SetPoint("RIGHT", reqScroll.content, "RIGHT")
         y = y + f:GetHeight() + 6
         f.number:SetText("#" .. r.n)
         f.by = r.by
@@ -601,7 +601,7 @@ local function build(container)
     source = page.toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
     source:SetPoint("RIGHT", reqButton, "LEFT", -14, 0)
 
-    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH)
+    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH, { key = "bank.requests", min = 260, max = 480 })
     local side = drawer.content
     local reqBar = UI:SectionBar(side, "Requests")
     reqBar:SetPoint("TOPLEFT")

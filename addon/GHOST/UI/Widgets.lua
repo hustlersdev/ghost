@@ -2074,6 +2074,7 @@ function UI:FoldColumn(column, o)
         local folds = store("folds")
         folds[o.key] = not folds[o.key] or nil
         c:Apply()
+        c:Fit()
     end)
     strip:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
@@ -2134,6 +2135,7 @@ function UI:FoldColumn(column, o)
     function c:SetFolded(folded)
         store("folds")[o.key] = folded and true or nil
         self:Apply()
+        self:Fit()
     end
     columns[#columns + 1] = c
     UI.Flush(column, o.side == "right" and "RIGHT" or "LEFT")

@@ -346,6 +346,7 @@ local function fillList()
         if bar:IsShown() then
             bar:ClearAllPoints()
             bar:SetPoint("TOPLEFT", 0, -y)
+            bar:SetPoint("RIGHT", list.content, "RIGHT")
             y = y + 24
             if not bar:IsFolded() then
                 for _, note in ipairs(notes) do
@@ -375,6 +376,7 @@ local function fillList()
                     end)
                     row:ClearAllPoints()
                     row:SetPoint("TOPLEFT", 0, -y)
+                    row:SetPoint("RIGHT", list.content, "RIGHT")
                     y = y + ROW_HEIGHT
                     local who = note.plan and teamName(note.team) or Pad():IsDraft(note) and "No team"
                         or note.owner ~= me() and UI.MemberName(note.owner) or nil
@@ -591,9 +593,12 @@ local function build(container)
     listCol:SetWidth(218)
     list = UI:Scroll(listCol, 196)
     list:SetPoint("TOPLEFT")
-    list:SetPoint("BOTTOMLEFT")
-    list:SetWidth(200)
-    UI:FoldColumn(listCol, { key = "notes.list", label = "Notes", width = 218, hide = { list } })
+    list:SetPoint("BOTTOMRIGHT", -18, 0)
+    list:HookScript("OnSizeChanged", function(self, w)
+        if w and w > 0 then self.content:SetWidth(w) end
+    end)
+    UI:FoldColumn(listCol, { key = "notes.list", label = "Notes", width = 218, hide = { list }, resizable = true,
+        min = 180, max = 380 })
 
     header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT", listCol, "TOPRIGHT", 10, 0)

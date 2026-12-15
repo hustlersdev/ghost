@@ -409,7 +409,7 @@ local function build(container)
     unknownSec = section("unknown", "Not reported")
     recentSec = section("recent", "Recent swaps")
     UI:FoldColumn(side, { key = "layers.side", label = "Layers", width = SIDE_WIDTH, side = "right",
-        hide = { sideBody } })
+        resizable = true, min = 220, max = 400, hide = { sideBody } })
 
     scroll = CreateFrame("ScrollFrame", nil, page)
     scroll:SetPoint("TOPLEFT", 4, -4)

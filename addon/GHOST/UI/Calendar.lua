@@ -1717,7 +1717,7 @@ local function build(container, toolbar)
     grid:SetPoint("TOPLEFT", 4, -4)
     grid:SetPoint("BOTTOMRIGHT", -4, 4)
     page.fitGrid = function(open)
-        grid:SetPoint("BOTTOMRIGHT", open and -(PANEL_WIDTH + 4) or -4, 4)
+        grid:SetPoint("BOTTOMRIGHT", open and -((panel and panel:GetWidth() or PANEL_WIDTH) + 4) or -4, 4)
     end
     for i, label in ipairs(UI.WEEKDAYS_SHORT) do
         local head = UI:Text(grid, "GameFontNormalSmall", label)
@@ -1736,7 +1736,8 @@ local function build(container, toolbar)
         refresh()
     end)
 
-    panel = UI:CreateDrawer(page, PANEL_WIDTH)
+    panel = UI:CreateDrawer(page, PANEL_WIDTH, { key = "calendar.panel", min = 280, max = 440,
+        onResize = function() if panel and panel:IsOpen() then page.fitGrid(true) end end })
     local c = panel.content
     UI.NameLinks(c)
     panel.title = UI:Text(c, "GameFontNormalLarge")
