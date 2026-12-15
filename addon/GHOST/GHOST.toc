@@ -58,6 +58,7 @@ UI\Overview.lua
 UI\Loot.lua
 UI\Reserves.lua
 UI\Strategy.lua
+UI\BossModels.lua
 UI\Journal.lua
 UI\RollWindow.lua
 UI\Crafting.lua

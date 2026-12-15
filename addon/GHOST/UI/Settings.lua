@@ -227,6 +227,14 @@ UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = 
     get = function() return look().speed or "normal" end,
     set = function(v) look().speed = v ~= "normal" and v or nil end })
 
+UI:AddSetting("appearance", "Motion", { kind = "check", label = "Boss models",
+    tip = "Animated 3D bosses on the Raids page, at most " .. UI.BOSS_MODELS_LIVE .. " at once",
+    get = function() return look().bossModels ~= false end,
+    set = function(v)
+        look().bossModels = v and nil or false
+        if UI.RefreshLootPage then UI.RefreshLootPage() end
+    end })
+
 UI:AddSetting("appearance", "Window", { kind = "slider", label = "Background", min = 20, max = 100, step = 5,
     suffix = "%", enabled = own,
     tip = function() return UI.Synced() and "Set by EllesmereUI" or "Text stays solid" end,

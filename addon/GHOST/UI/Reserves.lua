@@ -2,6 +2,12 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
+local ACTIONS = 64
+local STATUS_WIDTH = 130
+local DROPS_WIDTH = 48
+local SLOT_WIDTH = 80
+local BOSS_WIDTH = 170
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local WISH_MAX = ns.Ledger and ns.Ledger.WISH_MAX or 15
 
 local function Ledger() return ns.Ledger end
@@ -137,6 +143,26 @@ local function itemText(id, fallback)
     return link or name or fallback or ns.RaidItemName(id) or ("Item " .. id)
 end
 
+local function itemBits(id)
+    local _, _, _, _, _, _, _, _, equipLoc, icon = ns.GetItemInfo(id)
+    if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(id) end
+    local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
+    return icon or QUESTION, slot
+end
+
+local bossOf = {}
+local function bossFor(raid, id)
+    local map = bossOf[raid]
+    if not map then
+        map = {}
+        for _, g in ipairs(ns.Journal and ns.Journal.Drops(raid) or {}) do
+            for _, it in ipairs(g[2]) do map[it.id] = map[it.id] or g[1] end
+        end
+        bossOf[raid] = map
+    end
+    return map[id]
+end
+
 local function dayText(ev)
     local L = Ledger()
     local days = math.floor(ev.at / L.DAY)
@@ -174,8 +200,33 @@ function UI.BuildReserves(parent)
     view.sub:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -4)
     view.sub:SetPoint("RIGHT", -4, 0)
     view.sub:SetJustifyH("LEFT")
+    local head = CreateFrame("Frame", nil, view)
+    head:SetPoint("TOPLEFT", 0, -46)
+    head:SetPoint("TOPRIGHT", 0, -46)
+    head:SetHeight(20)
+    local headBg = head:CreateTexture(nil, "BACKGROUND")
+    headBg:SetAllPoints()
+    UI.Paint(headBg, "th")
+    local function label(text, right, width, justify)
+        local fs = UI:Text(head, "GameFontNormal", text)
+        if right then
+            fs:SetPoint("RIGHT", -right, 0)
+            fs:SetWidth(width)
+            fs:SetJustifyH(justify or "LEFT")
+        else
+            fs:SetPoint("LEFT", 8, 0)
+        end
+        return fs
+    end
+    label("Item")
+    local gutter = 22
+    label("Boss", gutter + ACTIONS + STATUS_WIDTH + DROPS_WIDTH + SLOT_WIDTH, BOSS_WIDTH - 4)
+    label("Slot", gutter + ACTIONS + STATUS_WIDTH + DROPS_WIDTH, SLOT_WIDTH - 4)
+    label("Drops", gutter + ACTIONS + STATUS_WIDTH, DROPS_WIDTH - 4, "CENTER")
+    label("Status", gutter + ACTIONS, STATUS_WIDTH - 4, "RIGHT")
+    view.head = head
     local scroll = UI:Scroll(view, 400)
-    scroll:SetPoint("TOPLEFT", 0, -46)
+    scroll:SetPoint("TOPLEFT", 0, -68)
     scroll:SetPoint("BOTTOMRIGHT")
     UI.UnderBar(scroll, 22, true)
     view.scroll = scroll
@@ -200,30 +251,59 @@ function UI.BuildReserves(parent)
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.Shade(hl, "hover")
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(18, 18)
+        r.icon:SetPoint("LEFT", 6, 0)
         r.text = UI:Text(r, "GameFontHighlight")
-        r.text:SetPoint("LEFT", 8, 0)
-        r.text:SetPoint("RIGHT", -260, 0)
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
-        r.right = UI:Text(r, "GameFontHighlightSmall")
-        r.right:SetPoint("RIGHT", -60, 0)
-        r.right:SetJustifyH("RIGHT")
+        local function cell(right, width, justify, font)
+            local fs = UI:Text(r, font or "GameFontDisable")
+            fs:SetPoint("RIGHT", -right, 0)
+            fs:SetWidth(width - 4)
+            fs:SetJustifyH(justify)
+            fs:SetWordWrap(false)
+            return fs
+        end
+        r.boss = cell(ACTIONS + STATUS_WIDTH + DROPS_WIDTH + SLOT_WIDTH, BOSS_WIDTH, "LEFT")
+        r.slot = cell(ACTIONS + STATUS_WIDTH + DROPS_WIDTH, SLOT_WIDTH, "LEFT")
+        r.drops = cell(ACTIONS + STATUS_WIDTH, DROPS_WIDTH, "CENTER", "GameFontHighlight")
+        r.right = cell(ACTIONS, STATUS_WIDTH, "RIGHT", "GameFontHighlightSmall")
         r.up = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up", 16, "Higher")
         r.up:SetPoint("RIGHT", -38, 0)
         r.down = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up", 16, "Lower")
         r.down:SetPoint("RIGHT", -22, 0)
         r.remove = UI:IconButton(r, UI.ICON_NO, 14, "Take off")
         r.remove:SetPoint("RIGHT", -4, 0)
-        UI.ItemHover(r, showTip, r.text)
+        UI.ItemHover(r, showTip, r.icon, r.text)
         r:SetScript("OnClick", function(self) UI.LinkToChat(self.itemId) end)
         UI:ApplyFonts(r)
         view.rows[i] = r
         return r
     end
 
-    local function plain(r, text, right)
+    local function plain(r, text, right, raid, id)
         r.head:Hide()
-        r.itemId = nil
+        r.itemId = id
+        r.icon:SetShown(id ~= nil)
+        r.text:ClearAllPoints()
+        if id then
+            local icon, slot = itemBits(id)
+            r.icon:SetTexture(icon)
+            r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+            r.slot:SetText(slot)
+            r.boss:SetText(bossFor(raid, id) or "")
+            local dropped = ns.Loot and ns.Loot:DropCount(id) or 0
+            r.drops:SetText(dropped > 0 and tostring(dropped) or "")
+        else
+            r.text:SetPoint("LEFT", 8, 0)
+            r.slot:SetText("")
+            r.boss:SetText("")
+            r.drops:SetText("")
+        end
+        r.right:SetWidth(id and STATUS_WIDTH - 4 or 360)
+        r.text:SetPoint("RIGHT", id and -(ACTIONS + STATUS_WIDTH + DROPS_WIDTH + SLOT_WIDTH + BOSS_WIDTH) or
+            -(ACTIONS + STATUS_WIDTH), 0)
         r.text:SetText(text)
         r.right:SetText(right or "")
         r.up:Hide()
@@ -232,6 +312,7 @@ function UI.BuildReserves(parent)
     end
 
     function view:Refresh()
+        bossOf = {}
         local n, any = 0, false
         local wishes = char().wish
         for _, raid in ipairs(ns.RAIDS or {}) do
@@ -260,8 +341,7 @@ function UI.BuildReserves(parent)
                         r.stripe:SetShown(k % 2 == 0)
                         local id = held[k]
                         if id then
-                            plain(r, itemText(id), "Reserve " .. k .. " of " .. allowed)
-                            r.itemId = id
+                            plain(r, itemText(id), "Reserve " .. k .. " of " .. allowed, name, id)
                             r.remove:Show()
                             r.remove:SetScript("OnClick", function()
                                 UI.ToggleReserve(name, id)
@@ -278,8 +358,7 @@ function UI.BuildReserves(parent)
                     n = n + 1
                     local r = row(n)
                     r.stripe:SetShown(i % 2 == 0)
-                    plain(r, i .. ". " .. itemText(id), "Wishlist")
-                    r.itemId = id
+                    plain(r, i .. ". " .. itemText(id), "Wishlist", name, id)
                     r.up:Show()
                     r.down:Show()
                     r.remove:Show()
@@ -303,6 +382,7 @@ function UI.BuildReserves(parent)
         end
         for i = n + 1, #self.rows do self.rows[i]:Hide() end
         scroll:Fit(n * ROW_HEIGHT)
+        self.head:SetShown(any)
         self.empty:SetShown(not any)
         local loose = #UI.ReserveNights("")
         self.sub:SetText("Reserve and wishlist drops on the Journal, most wanted first" ..
