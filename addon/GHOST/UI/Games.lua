@@ -1,15 +1,18 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local CARD_HEIGHT = 78
-local ROW_HEIGHT = 18
-local STATE = { open = "Open", playing = "Mid-round", done = "Done", closed = "Closed" }
-local function stateColour(state)
-    if state == "open" then return UI.Good() end
-    if state == "playing" then return UI.Mid() end
-    if state == "done" then return UI.Hex("gold") end
-    return UI.Hex("muted")
-end
+local CARD_HEIGHT = 74
+local ROW = 20
+local HEAD = 20
+local BAR = 22
+local LIST_WIDTH = 230
+local STRIP = 15
+local BANNER = 64
+local ROUND = 66
+local GAP = 8
+local SIDE_GAP = 16
+local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+local STATE = { open = "Open", playing = "Playing", done = "Done", closed = "Closed" }
 
 local panels = {}
 
@@ -17,15 +20,42 @@ local function DR() return ns.Deathroll end
 local function me() return ns:PlayerKey() end
 
 local function gold(copper)
-    return math.floor((copper or 0) / 10000) .. "g"
+    local g = math.floor((copper or 0) / 10000)
+    local text = tostring(g)
+    while true do
+        local n
+        text, n = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+        if n == 0 then break end
+    end
+    return text .. "g"
+end
+
+local function number(n)
+    local text = tostring(n or 0)
+    while true do
+        local k
+        text, k = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+        if k == 0 then break end
+    end
+    return text
+end
+
+local function stateText(lobby)
+    local s = lobby.state
+    local text = STATE[s] or s
+    if s == "playing" then text = "Round " .. (lobby.round or 1) end
+    if s == "open" and lobby.locked then text = "Locked" end
+    if s == "open" or s == "playing" then
+        return (s == "open" and not lobby.locked and UI.Good() or UI.Mid()) .. text .. "|r"
+    end
+    if s == "done" then return UI.Hex("gold") .. text .. "|r" end
+    return UI.Hex("muted") .. text .. "|r"
 end
 
 local function stakeText(lobby)
     if lobby.norisk then return "No gold" end
-    if lobby.kind == "duel" then return "Bet " .. gold(lobby.bet) end
-    local pot = 0
-    for _, v in pairs(lobby.paid or {}) do pot = pot + (tonumber(v) or 0) end
-    return "Pot " .. gold(pot) .. ", buy-in " .. gold(lobby.bet)
+    if lobby.kind == "duel" then return gold(lobby.bet) .. " bet" end
+    return gold(DR()._pot(lobby)) .. " pot"
 end
 
 local function nameOf(key)
@@ -33,13 +63,12 @@ local function nameOf(key)
 end
 
 local function colorName(key)
-    local r, g, b = UI.ClassColor(key)
-    if not (ns.Roster and ns.Roster:Get(key)) and UnitClass then
-        local _, token = UnitClass((key:gsub("%-.*$", "")))
-        local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-        if c then r, g, b = c.r, c.g, c.b end
-    end
-    return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, nameOf(key))
+    if not key then return "?" end
+    if ns.Roster and ns.Roster:Get(key) then return UI.ColoredName(key) end
+    local token = UnitClass and select(2, UnitClass((key:gsub("%-.*$", ""))))
+    local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if c and c.colorStr then return "|c" .. c.colorStr .. nameOf(key) .. "|r" end
+    return UI.ColoredName(key)
 end
 
 local function count(t)
@@ -48,194 +77,475 @@ local function count(t)
     return n
 end
 
-local function newPanel(parent)
-    local P = { tab = "lobbies", pick = nil, cards = {}, seatRows = {}, rollRows = {}, boardRows = {} }
-    panels[#panels + 1] = P
+local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
-    P.left = CreateFrame("Frame", nil, parent)
-    P.left:SetPoint("TOPLEFT", 4, -4)
-    P.left:SetPoint("BOTTOMLEFT", 4, 4)
-    P.left:SetWidth(220)
-    local leftBg = P.left:CreateTexture(nil, "BACKGROUND")
-    leftBg:SetAllPoints()
-    leftBg:SetColorTexture(0, 0, 0, 0.3)
-    P.right = CreateFrame("Frame", nil, parent)
-    P.right:SetPoint("TOPLEFT", P.left, "TOPRIGHT", 8, 0)
-    P.right:SetPoint("BOTTOMRIGHT", -4, 4)
+local function well(frame)
+    local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    tex:SetAllPoints()
+    UI.Shade(tex, "well")
+    return tex
+end
 
-    P.newButton = UI:Button(P.left, "New lobby", 200, function()
-        P.pick = "new"
-        P:Refresh()
+local function tip(frame, title, line)
+    frame:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText(title, 1, 1, 1)
+        if line then GameTooltip:AddLine(line, nil, nil, nil, true) end
+        GameTooltip:Show()
     end)
-    P.newButton:SetPoint("TOP", 0, -6)
-    P.list = UI:Scroll(P.left, 196)
-    P.list:SetPoint("TOPLEFT", 4, -34)
-    P.list:SetPoint("BOTTOMRIGHT", -22, 4)
-    P.list:EdgeToEdge(22, 4)
-    P.list.none = UI:Text(P.list.content, "GameFontDisable", "No lobbies")
-    P.list.none:SetPoint("TOPLEFT", 6, -4)
+    frame:SetScript("OnLeave", GameTooltip_Hide)
+end
 
-    local lobbyFrame = CreateFrame("Frame", nil, P.right)
-    lobbyFrame:SetAllPoints()
-    P.lobbyFrame = lobbyFrame
-    P.title = UI:Text(lobbyFrame, "GameFontNormalLarge")
-    P.title:SetPoint("TOPLEFT", 6, -4)
-    P.terms = UI:Text(lobbyFrame, "GameFontHighlightSmall")
-    P.terms:SetPoint("TOPLEFT", P.title, "BOTTOMLEFT", 0, -4)
-    local seatsBar = UI:SectionBar(lobbyFrame, "Seats")
-    seatsBar:SetPoint("TOPLEFT", P.terms, "BOTTOMLEFT", -6, -8)
-    seatsBar:SetPoint("RIGHT", lobbyFrame, "CENTER", -4, 0)
-    P.seatsBar = seatsBar
-    P.seats = CreateFrame("Frame", nil, lobbyFrame)
-    P.seats:SetPoint("TOPLEFT", seatsBar, "BOTTOMLEFT", 0, -2)
-    P.seats:SetPoint("RIGHT", seatsBar, "RIGHT")
-    P.seats:SetHeight(1)
-    P.watchers = UI:Text(lobbyFrame, "GameFontDisableSmall")
-    P.watchers:SetPoint("TOPLEFT", P.seats, "BOTTOMLEFT", 6, -4)
-    P.watchers:SetPoint("RIGHT", seatsBar, "RIGHT")
-    P.watchers:SetWordWrap(true)
-    P.round = UI:Text(lobbyFrame, "GameFontNormal")
-    P.round:SetPoint("TOPLEFT", P.watchers, "BOTTOMLEFT", 0, -10)
-    P.round:SetPoint("RIGHT", seatsBar, "RIGHT")
-    P.controls = CreateFrame("Frame", nil, lobbyFrame)
-    P.controls:SetHeight(24)
-    P.controls:SetPoint("TOPLEFT", P.round, "BOTTOMLEFT", -2, -8)
-    P.controls:SetPoint("RIGHT", seatsBar, "RIGHT")
-    P.buttons = {}
-    for i = 1, 4 do
-        local b = UI:Button(P.controls, "", 70)
-        b:SetHeight(22)
-        if i == 1 then b:SetPoint("LEFT") else b:SetPoint("LEFT", P.buttons[i - 1], "RIGHT", 4, 0) end
-        P.buttons[i] = b
+local function newTable(parent, cols)
+    local t = CreateFrame("Frame", nil, parent)
+    well(t)
+    t.cols = cols
+    local head = CreateFrame("Frame", nil, t)
+    head:SetHeight(HEAD)
+    head:SetPoint("TOPLEFT")
+    head:SetPoint("TOPRIGHT")
+    local band = head:CreateTexture(nil, "BACKGROUND")
+    band:SetAllPoints()
+    UI.Paint(band, "th")
+    t.head = head
+    local flex = #cols
+    for i, c in ipairs(cols) do
+        if not c.width then flex = i end
     end
-    local rollsBar = UI:SectionBar(lobbyFrame, "Rolls")
-    rollsBar:SetPoint("TOPLEFT", lobbyFrame, "TOP", 4, -44)
-    rollsBar:SetPoint("RIGHT")
-    P.rolls = UI:Scroll(lobbyFrame, 200)
-    P.rolls:SetPoint("TOPLEFT", rollsBar, "BOTTOMLEFT", 0, -2)
-    P.rolls:SetPoint("BOTTOMRIGHT", -22, 0)
-    P.rolls:EdgeToEdge(22, 0)
-    P.rolls.none = UI:Text(P.rolls.content, "GameFontDisable", "No rolls yet")
-    P.rolls.none:SetPoint("TOPLEFT", 6, -4)
+    t.flex = flex
+    function t:Place(region, i, owner)
+        local c = self.cols[i]
+        local before, after = 0, 0
+        for j = 1, i - 1 do before = before + (self.cols[j].width or 0) end
+        for j = i + 1, #self.cols do after = after + (self.cols[j].width or 0) end
+        region:ClearAllPoints()
+        if i < self.flex then
+            region:SetPoint("LEFT", owner, "LEFT", before + 6, 0)
+            region:SetWidth(c.width - 8)
+        elseif i > self.flex then
+            region:SetPoint("RIGHT", owner, "RIGHT", -(after + 6), 0)
+            region:SetWidth(c.width - 8)
+        else
+            region:SetPoint("LEFT", owner, "LEFT", before + 6, 0)
+            region:SetPoint("RIGHT", owner, "RIGHT", -(after + 6), 0)
+        end
+        region:SetJustifyH(c.justify or "LEFT")
+    end
+    t.labels = {}
+    for i, c in ipairs(cols) do
+        local fs = UI:Text(head, "GameFontHighlightSmall", c.label)
+        fs:SetWordWrap(false)
+        t:Place(fs, i, head)
+        t.labels[i] = fs
+    end
+    t.scroll = UI:Scroll(t, 200)
+    t.scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+    t.scroll:SetPoint("BOTTOMRIGHT")
+    UI.UnderBar(t.scroll, 16)
+    head:SetPoint("TOPRIGHT", 0, 0)
+    t.none = UI:Text(t.scroll.content, "GameFontDisable")
+    t.none:SetPoint("TOPLEFT", 6, -6)
+    t.rows = {}
+    function t:Fill(data, empty)
+        local content = self.scroll.content
+        for i, d in ipairs(data) do
+            local r = self.rows[i]
+            if not r then
+                r = CreateFrame("Button", nil, content)
+                r:SetHeight(ROW)
+                r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+                r:SetPoint("RIGHT")
+                r.stripe = r:CreateTexture(nil, "BACKGROUND")
+                r.stripe:SetAllPoints()
+                UI.Shade(r.stripe, "stripe")
+                r.sel = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+                r.sel:SetAllPoints()
+                UI.Shade(r.sel, "selected")
+                UI.RowFill(r.sel)
+                r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+                r.hl:SetAllPoints()
+                UI.Shade(r.hl, "hover")
+                r.cells = {}
+                for j in ipairs(self.cols) do
+                    local fs = UI:Text(r, "GameFontHighlight")
+                    fs:SetWordWrap(false)
+                    self:Place(fs, j, r)
+                    r.cells[j] = fs
+                end
+                r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+                r:SetScript("OnClick", function(self, button)
+                    if self.click then self.click(self, button) end
+                end)
+                r:SetScript("OnEnter", function(self)
+                    if not self.tip then return end
+                    ns.TipOwner(self)
+                    self.tip(GameTooltip)
+                    GameTooltip:Show()
+                end)
+                r:SetScript("OnLeave", GameTooltip_Hide)
+                self.rows[i] = r
+            end
+            for j, fs in ipairs(r.cells) do fs:SetText(d[j] or "") end
+            r.stripe:SetShown(i % 2 == 0)
+            r.sel:SetShown(d.on == true)
+            r.click, r.tip = d.click, d.tip
+            r:EnableMouse(d.click ~= nil or d.tip ~= nil)
+            r:Show()
+        end
+        for i = #data + 1, #self.rows do self.rows[i]:Hide() end
+        self.none:SetText(empty or "")
+        self.none:SetShown(#data == 0)
+        self.scroll:Fit(#data * ROW)
+    end
+    function t:Height(rows)
+        return HEAD + 2 + math.max(1, rows) * ROW + 4
+    end
+    return t
+end
 
-    local form = CreateFrame("Frame", nil, P.right)
-    form:SetAllPoints()
-    P.form = form
-    local fp = UI:Panel(form, "New lobby", 400)
-    fp:SetPoint("TOP", 0, -24)
+local function section(parent, title)
+    local s = CreateFrame("Frame", nil, parent)
+    s.bar = UI:SectionBar(s, title)
+    s.bar:SetPoint("TOPLEFT")
+    s.bar:SetPoint("TOPRIGHT")
+    s.body = CreateFrame("Frame", nil, s)
+    s.body:SetPoint("TOPLEFT", s.bar, "BOTTOMLEFT", 0, -2)
+    s.body:SetPoint("BOTTOMRIGHT")
+    return s
+end
+
+local function banner(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetHeight(BANNER)
+    b:SetPoint("TOPLEFT")
+    b:SetPoint("TOPRIGHT")
+    local bg = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+    bg:SetAllPoints()
+    UI.Paint(bg, "bar")
+    UI.Parchment(b, 0.1)
+    local edge = b:CreateTexture(nil, "BORDER")
+    edge:SetPoint("BOTTOMLEFT")
+    edge:SetPoint("BOTTOMRIGHT")
+    edge:SetHeight(1)
+    UI.Shade(edge, "rule")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(36, 36)
+    b.icon:SetPoint("LEFT", 12, 0)
+    b.icon:SetTexture(SKULL)
+    b.title = UI:Text(b, "GameFontNormalHuge")
+    b.title:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 10, 2)
+    UI.Accent(b.title)
+    b.title:SetWordWrap(false)
+    b.facts = UI:Text(b, "GameFontHighlight")
+    b.facts:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -5)
+    b.facts:SetWordWrap(false)
+    b.facts:SetJustifyH("LEFT")
+    b.tag = CreateFrame("Frame", nil, b)
+    b.tag:SetSize(96, 24)
+    b.tag:SetPoint("TOPRIGHT", -10, -8)
+    well(b.tag)
+    b.tag.text = UI:Text(b.tag, "GameFontNormal")
+    b.tag.text:SetPoint("CENTER")
+    b.buttons = {}
+    function b:Actions(acts)
+        for i = 1, math.max(#acts, #self.buttons) do
+            local a, btn = acts[i], self.buttons[i]
+            if a and not btn then
+                btn = UI:Button(self, "", 60)
+                self.buttons[i] = btn
+            end
+            if btn then
+                btn:SetShown(a ~= nil)
+                if a then
+                    btn:SetText(a[1])
+                    UI.ButtonStyle(btn, a.kind or (UI.IsDangerLabel(a[1]) and "danger" or "primary"))
+                    btn:SetScript("OnClick", a[2])
+                    btn:SetEnabled(a[3] ~= false)
+                    btn.tipText = a.tip
+                    if not btn.ghostTipped then
+                        btn.ghostTipped = true
+                        btn:HookScript("OnEnter", function(s)
+                            if not s.tipText then return end
+                            ns.TipOwner(s)
+                            GameTooltip:SetText(s.tipText, 1, 1, 1)
+                            GameTooltip:Show()
+                        end)
+                        btn:HookScript("OnLeave", GameTooltip_Hide)
+                    end
+                end
+            end
+        end
+        self.count = #acts
+        self:Place()
+    end
+    function b:Place()
+        local low = (self:GetHeight() or BANNER) < 60
+        local prev
+        for i = self.count or 0, 1, -1 do
+            local btn = self.buttons[i]
+            btn:ClearAllPoints()
+            if prev then
+                btn:SetPoint("RIGHT", prev, "LEFT", -6, 0)
+            elseif low then
+                btn:SetPoint("RIGHT", self.tag, "LEFT", -8, 0)
+            else
+                btn:SetPoint("BOTTOMRIGHT", -10, 8)
+            end
+            prev = btn
+        end
+        self.tag:ClearAllPoints()
+        if low then self.tag:SetPoint("RIGHT", -10, 0) else self.tag:SetPoint("TOPRIGHT", -10, -8) end
+        self.facts:SetPoint("RIGHT", (low and prev) or self.tag, "LEFT", -12, 0)
+        self.title:SetPoint("RIGHT", (low and prev) or self.tag, "LEFT", -12, 0)
+    end
+    return b
+end
+
+local function newLobbyDialog(P)
+    local WIDTH = 360
+    local dlg = UI:Dialog("New lobby", WIDTH, 260)
+    local form = UI:Panel(dlg.body, "Deathroll", WIDTH - 28)
+    form:SetPoint("TOPLEFT")
     local opts = { kind = "pot", norisk = false, bet = 5, mult = 1000, open = 1000, check = true, announce = true }
-    local kindSeg = UI:Segment(nil, 200, { { "pot", "Deathpot" }, { "duel", "1v1" } }, function(v)
+    local where = (IsInRaid and IsInRaid() and "raid") or (IsInGroup and IsInGroup() and "party") or nil
+    local kindSeg
+    kindSeg = UI:Segment(nil, 180, { { "pot", "Deathpot" }, { "duel", "1v1" } }, function(v)
         opts.kind = v
-        P.kindSeg:SetSelected(v)
+        kindSeg:SetSelected(v)
+        P.applyForm()
     end)
-    P.kindSeg = kindSeg
     kindSeg:SetSelected("pot")
-    fp:AddRow("Game", kindSeg)
+    form:AddRow("Game", kindSeg, "Deathpot, everyone buys in to one pot; 1v1, two players, loser pays the bet")
     local norisk = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     norisk:SetSize(24, 24)
-    fp:AddRow("No-risk", norisk, "No gold, winner only")
-    local bet = UI:EditBox(nil, nil, 60, true)
+    form:AddRow("No-risk", norisk, "No gold, the winner is recorded and nothing else")
+    local bet = UI:EditBox(nil, nil, 70, true)
     bet:SetMaxLetters(5)
     bet:SetText("5")
-    bet:SetScript("OnTextChanged", function(self) opts.bet = tonumber(self:GetText()) or 0 end)
-    local betRow = fp:AddRow("Gold", bet, "Buy-in or bet")
-    local mult = UI:EditBox(nil, nil, 60, true)
+    local betRow = form:AddRow("Buy-in", bet, "Gold each player puts in")
+    local mult = UI:EditBox(nil, nil, 70, true)
     mult:SetMaxLetters(5)
     mult:SetText("1000")
-    mult:SetScript("OnTextChanged", function(self) opts.mult = tonumber(self:GetText()) or 1000 end)
-    local multRow = fp:AddRow("Multiplier", mult, "Gold x multiplier, opening roll")
-    local open = UI:EditBox(nil, nil, 60, true)
+    local multRow = form:AddRow("Multiplier", mult, "Gold times the multiplier is the opening roll")
+    local open = UI:EditBox(nil, nil, 70, true)
     open:SetMaxLetters(6)
     open:SetText("1000")
-    open:SetScript("OnTextChanged", function(self) opts.open = tonumber(self:GetText()) or 1000 end)
-    local openRow = fp:AddRow("Opening", open, "No-risk only")
+    local openRow = form:AddRow("Opening roll", open, "The first roll is 1 to this number")
+    local check = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
+    check:SetSize(24, 24)
+    check:SetChecked(true)
+    local checkRow = form:AddRow("Trade check", check, "Off lets players away from the host buy in without a trade")
+    local announce = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
+    announce:SetSize(24, 24)
+    announce:SetChecked(where ~= nil)
+    opts.announce = where ~= nil
+    local announceRow
+    if where then
+        announceRow = form:AddRow("Announce", announce, "Posts the lobby in " .. where .. " chat with !drjoin")
+    end
+    local opening = UI:Text(form, "GameFontHighlight")
+    form:AddRow("Opens at", opening)
     local function usable(row, box, on)
         row:SetAlpha(on and 1 or 0.4)
         box:EnableMouse(on)
-        box:EnableKeyboard(on)
-        if not on then box:ClearFocus() end
+        if box.EnableKeyboard then box:EnableKeyboard(on) end
+        if not on and box.ClearFocus then box:ClearFocus() end
     end
-    local function applyRisk()
+    function P.applyForm()
+        opts.bet = tonumber(bet:GetText()) or 0
+        opts.mult = tonumber(mult:GetText()) or 1000
+        opts.open = tonumber(open:GetText()) or 1000
         usable(betRow, bet, not opts.norisk)
         usable(multRow, mult, not opts.norisk)
         usable(openRow, open, opts.norisk)
+        usable(checkRow, check, opts.kind == "pot" and not opts.norisk)
+        betRow.label:SetText(opts.kind == "duel" and "Bet" or "Buy-in")
+        local first = opts.norisk and opts.open or math.max(2, math.floor(opts.bet) * opts.mult)
+        opening:SetText("1-" .. number(first))
     end
+    for _, box in ipairs({ bet, mult, open }) do box:SetScript("OnTextChanged", function() P.applyForm() end) end
     norisk:SetScript("OnClick", function(self)
         opts.norisk = self:GetChecked() and true or false
-        applyRisk()
+        P.applyForm()
     end)
-    applyRisk()
-    local announce = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
-    announce:SetSize(24, 24)
-    announce:SetChecked(true)
+    check:SetScript("OnClick", function(self) opts.check = self:GetChecked() and true or false end)
     announce:SetScript("OnClick", function(self) opts.announce = self:GetChecked() and true or false end)
-    P.announceRow = fp:AddRow("Announce", announce)
-    P.announceBox = announce
-    local go = UI:Button(nil, "Open lobby", 120, function()
-        local lobby = DR():Open(opts.kind, { norisk = opts.norisk, bet = math.floor((opts.bet or 0) * 10000),
-            mult = opts.mult, open = opts.open, announce = opts.announce })
+    if announceRow then announceRow.label:SetText("Announce in " .. where) end
+    P.applyForm()
+    UI:FitDialog(dlg, form)
+    UI:DialogError(dlg, "")
+    UI:DialogButton(dlg, "Open lobby", function()
+        if DR():Mine() then return UI:DialogError(dlg, "Already in a lobby") end
+        if not opts.norisk and opts.bet < 1 then return UI:DialogError(dlg, "Gold needed") end
+        local lobby = DR():Open(opts.kind, { norisk = opts.norisk, bet = math.floor(opts.bet * 10000),
+            mult = opts.mult, open = opts.open, announce = opts.announce,
+            tradeCheck = not (opts.kind == "pot" and not opts.norisk and not opts.check) })
         if lobby then
+            UI:CloseDialog()
             P.pick = lobby.id
             P:Refresh()
         end
     end)
-    fp:AddRow("", go)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    P.dialog = dlg
+    return dlg
+end
 
-    local board = CreateFrame("Frame", nil, P.right)
-    board:SetAllPoints()
-    P.board = board
-    P.recordTitle = UI:Text(board, "GameFontNormalLarge")
-    P.recordTitle:SetPoint("TOPLEFT", 6, -4)
-    P.record = UI:Text(board, "GameFontHighlight")
-    P.record:SetPoint("TOPLEFT", P.recordTitle, "BOTTOMLEFT", 0, -8)
-    P.record:SetPoint("RIGHT", -6, 0)
-    P.record:SetJustifyH("LEFT")
-    P.record:SetSpacing(3)
-    local debtsBar = UI:SectionBar(board, "Open debts")
-    debtsBar:SetPoint("TOPLEFT", P.record, "BOTTOMLEFT", -6, -12)
-    debtsBar:SetPoint("RIGHT")
-    P.debts = UI:Text(board, "GameFontHighlightSmall")
-    P.debts:SetPoint("TOPLEFT", debtsBar, "BOTTOMLEFT", 6, -6)
-    P.debts:SetPoint("RIGHT", -6, 0)
-    P.debts:SetJustifyH("LEFT")
-    P.debts:SetSpacing(3)
-    local gamesBar = UI:SectionBar(board, "Games")
-    gamesBar:SetPoint("TOPLEFT", P.debts, "BOTTOMLEFT", -6, -12)
-    gamesBar:SetPoint("RIGHT")
-    P.games = UI:Text(board, "GameFontHighlightSmall")
-    P.games:SetPoint("TOPLEFT", gamesBar, "BOTTOMLEFT", 6, -6)
-    P.games:SetPoint("RIGHT", -6, 0)
-    P.games:SetJustifyH("LEFT")
-    P.games:SetSpacing(3)
-    P.sortBy = "net"
+local function newPanel(parent, compact)
+    local P = { tab = "lobbies", pick = nil, cards = {}, compact = compact, sortBy = "net" }
+    panels[#panels + 1] = P
+    local fold = not compact
+    local edge = fold and STRIP or 0
 
-    function P:Refresh()
-        if not parent:IsVisible() then return end
-        if self.tab == "board" then return self:FillBoard() end
-        self.board:Hide()
-        self.newButton:Show()
-        local lobbies = {}
-        for _, lobby in ipairs(DR():List()) do
-            if lobby.state ~= "closed" then lobbies[#lobbies + 1] = lobby end
-        end
-        local picked = DR().lobbies[self.pick or ""]
-        if picked and picked.state == "closed" then self.pick = "new" end
-        if self.pick ~= "new" and not DR().lobbies[self.pick or ""] then
-            local mine = DR():Mine()
-            self.pick = mine and mine.id or (lobbies[1] and lobbies[1].id) or "new"
-        end
-        self:FillCards(lobbies)
-        local lobby = DR().lobbies[self.pick or ""]
-        self.form:SetShown(self.pick == "new")
-        self.lobbyFrame:SetShown(lobby ~= nil)
-        if lobby then self:FillLobby(lobby) end
-        if self.pick == "new" then
-            local where = (IsInRaid and IsInRaid() and "raid chat") or (IsInGroup and IsInGroup() and "party chat")
-            self.announceBox:SetShown(where ~= nil)
-            self.announceRow.label:SetText(where and ("Announce, " .. where) or "Announce, in a party or raid")
-        end
-        DR():Watch(lobby)
+    P.left = CreateFrame("Frame", nil, parent)
+    P.left:SetPoint("TOPLEFT", 4, -4)
+    P.left:SetPoint("BOTTOMLEFT", 4, 4)
+    P.left:SetWidth(compact and 196 or LIST_WIDTH)
+    well(P.left)
+    P.listBar = UI:SectionBar(P.left, "Lobbies")
+    P.listBar:SetPoint("TOPLEFT")
+    P.listBar:SetPoint("TOPRIGHT", -edge, 0)
+    P.newButton = UI:Button(P.left, "New lobby", 120, function() newLobbyDialog(P) end)
+    P.newButton:SetPoint("BOTTOMLEFT", 8, 8)
+    P.newButton:SetPoint("RIGHT", -(edge + 8), 0)
+    tip(P.newButton, "New lobby", "A Deathpot or a 1v1, for gold or no-risk")
+    P.list = UI:Scroll(P.left, LIST_WIDTH)
+    P.list:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 0, -4)
+    P.list:SetPoint("BOTTOMRIGHT", -edge, 38)
+    UI.UnderBar(P.list, 16)
+    P.list.none = UI:Text(P.list.content, "GameFontDisable", "No lobbies open")
+    P.list.none:SetPoint("TOP", 0, -16)
+    P.ranking = newTable(P.left, { { label = "#", width = 30 }, { label = "Name" },
+        { label = "W-L", width = 46, justify = "RIGHT" }, { label = "Net", width = 56, justify = "RIGHT" } })
+    P.ranking:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 0, -2)
+    P.ranking:SetPoint("BOTTOMRIGHT", -edge, 0)
+    P.ranking:Hide()
+    if fold then
+        P.fold = UI:FoldColumn(P.left, { key = "games.lobbies", label = "Lobbies", width = LIST_WIDTH,
+            resizable = true, min = 190, max = 360, hide = { P.listBar, P.list, P.newButton, P.ranking } })
     end
+
+    P.right = CreateFrame("Frame", nil, parent)
+    P.right:SetPoint("TOPLEFT", P.left, "TOPRIGHT", GAP, 0)
+    P.right:SetPoint("BOTTOMRIGHT", -4, 4)
+
+    local lv = CreateFrame("Frame", nil, P.right)
+    lv:SetAllPoints()
+    P.lv = lv
+    lv.banner = banner(lv)
+    lv.round = section(lv, "Round")
+    lv.round.text = UI:Text(lv.round.body, "GameFontNormalLarge")
+    lv.round.text:SetPoint("TOPLEFT", 12, -10)
+    lv.round.text:SetWordWrap(false)
+    lv.round.sub = UI:Text(lv.round.body, "GameFontHighlightSmall")
+    lv.round.sub:SetPoint("TOPLEFT", lv.round.text, "BOTTOMLEFT", 0, -4)
+    lv.round.sub:SetWordWrap(false)
+    lv.round.roll = UI:Button(lv.round.body, "Roll", 110)
+    lv.round.roll:SetHeight(28)
+    lv.round.roll:SetPoint("RIGHT", -10, 0)
+    lv.round.text:SetPoint("RIGHT", lv.round.roll, "LEFT", -10, 0)
+    lv.round.sub:SetPoint("RIGHT", lv.round.roll, "LEFT", -10, 0)
+    well(lv.round.body)
+    lv.players = section(lv, "Players")
+    lv.seats = newTable(lv.players.body, { { label = "Name" }, { label = "Stake", width = 70, justify = "RIGHT" },
+        { label = "Status", width = 84, justify = "RIGHT" } })
+    lv.seats:SetPoint("TOPLEFT")
+    lv.seats:SetPoint("BOTTOMRIGHT", 0, 22)
+    lv.watchers = UI:Text(lv.players.body, "GameFontDisableSmall")
+    lv.watchers:SetPoint("BOTTOMLEFT", 8, 5)
+    lv.watchers:SetPoint("RIGHT", -8, 0)
+    lv.watchers:SetWordWrap(false)
+    lv.watchers:SetJustifyH("LEFT")
+    local foot = lv.players.body:CreateTexture(nil, "BACKGROUND", nil, -8)
+    foot:SetPoint("BOTTOMLEFT")
+    foot:SetPoint("BOTTOMRIGHT")
+    foot:SetHeight(22)
+    UI.Shade(foot, "well")
+    lv.rolls = section(lv, "Rolls")
+    lv.rollList = newTable(lv.rolls.body, { { label = "Rd", width = 34 }, { label = "Player" },
+        { label = "Range", width = 80, justify = "RIGHT" }, { label = "Roll", width = 62, justify = "RIGHT" } })
+    lv.rollList:SetAllPoints()
+
+    local rv = CreateFrame("Frame", nil, P.right)
+    rv:SetAllPoints()
+    P.rv = rv
+    rv.banner = banner(rv)
+    rv.record = section(rv, "Record")
+    well(rv.record.body)
+    rv.tiles = {}
+    local TILES = { { "games", "Games" }, { "wins", "Wins" }, { "losses", "Losses" }, { "net", "Net" },
+        { "won", "Gold won" }, { "lost", "Gold lost" }, { "best", "Biggest win" }, { "debt", "Owed" } }
+    for i, t in ipairs(TILES) do
+        local tile = CreateFrame("Frame", nil, rv.record.body)
+        tile.key = t[1]
+        tile.value = UI:Text(tile, "GameFontHighlightLarge")
+        tile.value:SetPoint("TOPLEFT", 10, -6)
+        tile.label = UI:Text(tile, "GameFontDisableSmall", t[2])
+        tile.label:SetPoint("TOPLEFT", tile.value, "BOTTOMLEFT", 0, -3)
+        rv.tiles[i] = tile
+    end
+    rv.debts = section(rv, "Open debts")
+    rv.debtList = newTable(rv.debts.body, { { label = "Debt" }, { label = "Game", width = 54 },
+        { label = "Amount", width = 70, justify = "RIGHT" } })
+    rv.debtList:SetAllPoints()
+    rv.games = section(rv, "Games")
+    rv.gameList = newTable(rv.games.body, { { label = "When", width = 112 }, { label = "Game" },
+        { label = "Stake", width = 70, justify = "RIGHT" }, { label = "Result", width = 110, justify = "RIGHT" } })
+    rv.gameList:SetAllPoints()
+
+    function P:Layout()
+        local w = self.right:GetWidth() or 0
+        if w <= 0 then return end
+        local narrow = compact or w < 560
+        local lvb = lv.banner
+        lvb:SetHeight(narrow and 52 or BANNER)
+        rv.banner:SetHeight(narrow and 52 or BANNER)
+        for _, s in ipairs({ lv.round, lv.players, lv.rolls }) do s:ClearAllPoints() end
+        lv.round:SetPoint("TOPLEFT", lvb, "BOTTOMLEFT", 0, -GAP)
+        lv.round:SetPoint("RIGHT", lv, "RIGHT")
+        lv.round:SetHeight(ROUND)
+        lvb:Place()
+        rv.banner:Place()
+        if w < 520 then
+            local seats = lv.seats:Height(#(self.lobby and self.lobby.seats or {})) + BAR + 26
+            local room = (lv:GetHeight() or 0) - lvb:GetHeight() - ROUND - 3 * GAP - BAR - ROW * 3
+            lv.players:SetPoint("TOPLEFT", lv.round, "BOTTOMLEFT", 0, -GAP)
+            lv.players:SetPoint("RIGHT", lv, "RIGHT")
+            lv.players:SetHeight(math.max(BAR + 26 + HEAD + ROW, math.min(seats, room)))
+            lv.rolls:SetPoint("TOPLEFT", lv.players, "BOTTOMLEFT", 0, -GAP)
+            lv.rolls:SetPoint("BOTTOMRIGHT")
+        else
+            local split = math.floor((w - SIDE_GAP) * 0.55)
+            lv.players:SetPoint("TOPLEFT", lv.round, "BOTTOMLEFT", 0, -GAP)
+            lv.players:SetPoint("BOTTOMLEFT", lv, "BOTTOMLEFT")
+            lv.players:SetWidth(split)
+            lv.rolls:SetPoint("TOPLEFT", lv.round, "BOTTOMLEFT", split + SIDE_GAP, -GAP)
+            lv.rolls:SetPoint("BOTTOMRIGHT")
+        end
+        local cols = narrow and 4 or 8
+        if not narrow and w < 760 then cols = 4 end
+        local tw = math.floor(w / cols)
+        for i, tile in ipairs(rv.tiles) do
+            local row, col = math.floor((i - 1) / cols), (i - 1) % cols
+            tile:ClearAllPoints()
+            tile:SetPoint("TOPLEFT", col * tw, -row * 42 - 2)
+            tile:SetSize(tw, 42)
+        end
+        local rows = math.ceil(#rv.tiles / cols)
+        rv.record:ClearAllPoints()
+        rv.record:SetPoint("TOPLEFT", rv.banner, "BOTTOMLEFT", 0, -GAP)
+        rv.record:SetPoint("RIGHT")
+        rv.record:SetHeight(BAR + 2 + rows * 42 + 6)
+        local debts = self.debtCount or 0
+        rv.debts:ClearAllPoints()
+        rv.debts:SetPoint("TOPLEFT", rv.record, "BOTTOMLEFT", 0, -GAP)
+        rv.debts:SetPoint("RIGHT")
+        rv.debts:SetHeight(BAR + 2 + rv.debtList:Height(math.min(4, debts)))
+        rv.games:ClearAllPoints()
+        rv.games:SetPoint("TOPLEFT", rv.debts, "BOTTOMLEFT", 0, -GAP)
+        rv.games:SetPoint("BOTTOMRIGHT")
+    end
+    P.right:SetScript("OnSizeChanged", function() P:Layout() end)
 
     function P:Matches(lobby)
         local q = self.query or ""
@@ -246,41 +556,84 @@ local function newPanel(parent)
         return nameOf(lobby.host):lower():find(q, 1, true) ~= nil
     end
 
-    function P:FillCards(all)
-        local lobbies = {}
-        for _, lobby in ipairs(all) do
-            if self:Matches(lobby) then lobbies[#lobbies + 1] = lobby end
+    function P:Refresh()
+        if not parent:IsVisible() then return end
+        local board = self.tab == "board"
+        self.listBar.title:SetText(board and "Ranking" or "Lobbies")
+        local folded = self.fold and self.fold.folded
+        self.list:SetShown(not board and not folded)
+        self.newButton:SetShown(not board and not folded)
+        self.ranking:SetShown(board and not folded)
+        if board then
+            self.lv:Hide()
+            self.lobby = nil
+            DR():Watch(nil)
+            return self:FillBoard()
         end
-        local y = 0
+        local lobbies = {}
+        for _, lobby in ipairs(DR():List()) do
+            if lobby.state ~= "closed" and self:Matches(lobby) then lobbies[#lobbies + 1] = lobby end
+        end
+        local lobby = DR().lobbies[self.pick or ""]
+        if not lobby or lobby.state == "closed" then
+            local mine = DR():Mine()
+            lobby = mine or lobbies[1]
+            self.pick = lobby and lobby.id
+        end
+        self.lobby = lobby
+        self:FillCards(lobbies)
+        self.listBar.right:SetText(#lobbies > 0 and tostring(#lobbies) or "")
+        self.lv:SetShown(lobby ~= nil)
+        self.rv:SetShown(lobby == nil)
+        if lobby then
+            self:FillLobby(lobby)
+        else
+            self:FillRecord(me(), true)
+        end
+        self:Layout()
+        DR():Watch(lobby)
+    end
+
+    function P:FillCards(lobbies)
+        local y = 4
         for i, lobby in ipairs(lobbies) do
             local c = self.cards[i]
             if not c then
                 c = CreateFrame("Button", nil, self.list.content)
-                c:SetSize(190, CARD_HEIGHT)
-                local bg = c:CreateTexture(nil, "BACKGROUND")
-                bg:SetAllPoints()
-                bg:SetColorTexture(0, 0, 0, 0.4)
-                c.sel = c:CreateTexture(nil, "BORDER")
+                c:SetHeight(CARD_HEIGHT)
+                UI.Card(c)
+                c.sel = c:CreateTexture(nil, "BACKGROUND", nil, -6)
                 c.sel:SetAllPoints()
-                c.sel:SetColorTexture(1, 0.82, 0, 0.12)
-                local hl = c:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetAllPoints()
-                hl:SetColorTexture(1, 1, 1, 0.05)
+                UI.Shade(c.sel, "selected")
+                c.hl = c:CreateTexture(nil, "HIGHLIGHT")
+                c.hl:SetAllPoints()
+                UI.Shade(c.hl, "hover")
                 c.num = UI:Text(c, "GameFontNormalHuge")
-                c.num:SetPoint("TOPLEFT", 6, -6)
-                c.l1 = UI:Text(c, "GameFontHighlightSmall")
-                c.l1:SetPoint("TOPLEFT", 46, -6)
-                c.l1:SetPoint("RIGHT", -4, 0)
-                c.l2 = UI:Text(c, "GameFontHighlightSmall")
-                c.l2:SetPoint("TOPLEFT", c.l1, "BOTTOMLEFT", 0, -4)
-                c.l2:SetPoint("RIGHT", -4, 0)
-                c.l3 = UI:Text(c, "GameFontHighlightSmall")
-                c.l3:SetPoint("TOPLEFT", c.l2, "BOTTOMLEFT", 0, -4)
-                c.l3:SetPoint("RIGHT", -4, 0)
-                c.l4 = UI:Text(c, "GameFontDisableSmall")
-                c.l4:SetPoint("TOPLEFT", c.l3, "BOTTOMLEFT", 0, -4)
-                c.l4:SetPoint("RIGHT", -4, 0)
-                for _, fs in ipairs({ c.l1, c.l2, c.l3, c.l4 }) do fs:SetWordWrap(false) end
+                c.num:SetPoint("TOPLEFT", 8, -8)
+                UI.Accent(c.num)
+                c.kind = UI:Text(c, "GameFontNormal")
+                c.kind:SetPoint("TOPLEFT", 46, -8)
+                c.state = UI:Text(c, "GameFontHighlightSmall")
+                c.state:SetPoint("TOPRIGHT", -8, -9)
+                c.kind:SetPoint("RIGHT", c.state, "LEFT", -6, 0)
+                c.host = UI:Text(c, "GameFontHighlightSmall")
+                c.host:SetPoint("TOPLEFT", c.kind, "BOTTOMLEFT", 0, -4)
+                c.stake = UI:Text(c, "GameFontNormalSmall")
+                c.stake:SetPoint("TOPRIGHT", c.state, "BOTTOMRIGHT", 0, -5)
+                c.host:SetPoint("RIGHT", c.stake, "LEFT", -6, 0)
+                c.who = UI:Text(c, "GameFontHighlightSmall")
+                c.who:SetPoint("TOPLEFT", 8, -42)
+                c.who:SetPoint("RIGHT", -8, 0)
+                c.foot = UI:Text(c, "GameFontDisableSmall")
+                c.foot:SetPoint("TOPLEFT", c.who, "BOTTOMLEFT", 0, -4)
+                c.tag = UI:Text(c, "GameFontNormalSmall")
+                c.tag:SetPoint("RIGHT", -8, 0)
+                c.tag:SetPoint("TOP", c.foot, "TOP")
+                c.foot:SetPoint("RIGHT", c.tag, "LEFT", -6, 0)
+                for _, fs in ipairs({ c.kind, c.host, c.who, c.foot }) do
+                    fs:SetWordWrap(false)
+                    fs:SetJustifyH("LEFT")
+                end
                 c:SetScript("OnClick", function(btn)
                     self.pick = btn.id
                     self:Refresh()
@@ -289,20 +642,23 @@ local function newPanel(parent)
             end
             c.id = lobby.id
             c:ClearAllPoints()
-            c:SetPoint("TOPLEFT", 0, -y)
-            y = y + CARD_HEIGHT + 4
-            c.num:SetText(lobby.n)
-            c.l1:SetText(DR().KindText(lobby) .. ", " .. stateColour(lobby.state) .. (STATE[lobby.state] or lobby.state)
-                .. "|r")
-            c.l2:SetText(stakeText(lobby) .. ", host " .. colorName(lobby.host))
+            c:SetPoint("TOPLEFT", 6, -y)
+            c:SetPoint("RIGHT", -6, 0)
+            y = y + CARD_HEIGHT + 6
+            c.num:SetText("#" .. lobby.n)
+            c.kind:SetText(DR().KindText(lobby))
+            c.state:SetText(stateText(lobby))
+            c.host:SetText(dim("Host ") .. colorName(lobby.host))
+            c.stake:SetText(stakeText(lobby))
             local names = {}
             for _, k in ipairs(lobby.seats) do
-                if k ~= lobby.host then names[#names + 1] = nameOf(k) end
+                if k ~= lobby.host then names[#names + 1] = colorName(k) end
             end
-            c.l3:SetText(#names > 0 and ("With " .. table.concat(names, ", ")) or "Waiting for players")
-            local tag = ns.Deathroll._seated(lobby, me()) and ", |cffffd100seated|r" or
-                ((lobby.watchers or {})[me()] and ", watching" or "")
-            c.l4:SetText(#lobby.seats .. " seated, " .. count(lobby.watchers) .. " watching" .. tag)
+            c.who:SetText(#names > 0 and table.concat(names, dim(", ")) or dim("Waiting for players"))
+            local watching = count(lobby.watchers)
+            c.foot:SetText(#lobby.seats .. " seated" .. (watching > 0 and (", " .. watching .. " watching") or ""))
+            local mine = DR()._seated(lobby, me())
+            c.tag:SetText(mine and "Playing" or ((lobby.watchers or {})[me()] and dim("Watching") or ""))
             c.sel:SetShown(self.pick == lobby.id)
             c:Show()
         end
@@ -311,230 +667,282 @@ local function newPanel(parent)
         self.list:Fit(y)
     end
 
+    function P:Actions(lobby)
+        local D = DR()
+        local acts = {}
+        local host = lobby.host == me()
+        local seated = D._seated(lobby, me())
+        if host then
+            if lobby.state == "open" then
+                acts[#acts + 1] = { "Start", function() D:Start(lobby.id) end, D._ready(lobby),
+                    tip = D._ready(lobby) and "First roll goes to " .. nameOf(lobby.seats[1])
+                        or (lobby.kind == "pot" and not lobby.norisk and "Every player buys in first"
+                        or "Two players needed") }
+                if lobby.kind ~= "duel" then
+                    acts[#acts + 1] = { lobby.locked and "Unlock" or "Lock", function() D:Lock(lobby.id) end,
+                        kind = "secondary", tip = lobby.locked and "Open to new players" or "No new players" }
+                end
+            elseif lobby.state == "done" then
+                acts[#acts + 1] = { "Play again", function() D:Again(lobby.id) end }
+            end
+            acts[#acts + 1] = { "Close", function()
+                UI:Confirm("Close lobby", "Close Deathroll #" .. lobby.n ..
+                    "?|nPlayers who bought in are owed their gold back.", "Close lobby",
+                    function() D:Close(lobby.id) end)
+            end, kind = "danger" }
+        elseif lobby.state == "open" and not seated then
+            local busy = D:Mine()
+            acts[#acts + 1] = { "Join", function() D:Join(lobby) end, busy == nil and not lobby.locked,
+                tip = lobby.locked and "Locked" or (busy and ("Playing in #" .. busy.n)) or nil }
+        elseif lobby.state == "open" and seated and not (lobby.paid or {})[me()] then
+            acts[#acts + 1] = { "Leave", function() D:Leave(lobby) end, kind = "secondary" }
+        end
+        return acts
+    end
+
     function P:FillLobby(lobby)
         local D = DR()
         local host = lobby.host == me()
-        self.title:SetText("Deathroll #" .. lobby.n .. ", " .. D.KindText(lobby))
-        self.terms:SetText("Host " .. colorName(lobby.host) .. ", " .. stakeText(lobby) .. ", opens 1-" ..
-            lobby.open .. (lobby.locked and ", Locked" or "") ..
-            ((not lobby.tradeCheck and lobby.kind == "pot" and not lobby.norisk) and ", No trade check" or ""))
+        local b = lv.banner
+        b.title:SetText("Deathroll #" .. lobby.n)
+        local facts = { D.KindText(lobby), "host " .. colorName(lobby.host) }
+        if not lobby.norisk then
+            facts[#facts + 1] = (lobby.kind == "duel" and "bet " or "buy-in ") .. gold(lobby.bet)
+        end
+        facts[#facts + 1] = "opens 1-" .. number(lobby.open)
+        if not lobby.tradeCheck and lobby.kind == "pot" and not lobby.norisk then
+            facts[#facts + 1] = UI.Bad() .. "no trade check|r"
+        end
+        b.facts:SetText(table.concat(facts, ", "))
+        b.tag.text:SetText(stateText(lobby))
+        b:Actions(self:Actions(lobby))
+
         local current = D._current(lobby)
+        local r = lv.round
+        r.roll:Hide()
+        if lobby.state == "playing" then
+            r.bar.title:SetText("Round " .. (lobby.round or 1))
+            r.bar.right:SetText(#(lobby.alive or {}) .. " left")
+            if current == me() then
+                r.text:SetText("Roll 1-" .. number(lobby.max))
+                r.sub:SetText("Rolls through the game's /roll")
+                r.roll:SetText("Roll")
+                r.roll:SetScript("OnClick", function() D:Roll(lobby) end)
+                r.roll:Show()
+            else
+                r.text:SetText(colorName(current) .. " rolls 1-" .. number(lobby.max))
+                r.sub:SetText(dim("Waiting on the roll"))
+            end
+        elseif lobby.state == "done" then
+            r.bar.title:SetText("Result")
+            r.bar.right:SetText("")
+            r.text:SetText("Won by " .. colorName(lobby.winner))
+            local debts = {}
+            for _, d in ipairs(D._debts(lobby)) do
+                debts[#debts + 1] = nameOf(d.from) .. " pays " .. nameOf(d.to) .. " " .. gold(d.amount)
+            end
+            r.sub:SetText(#debts > 0 and table.concat(debts, ", ") or dim(lobby.norisk and "No gold" or "Nothing owed"))
+        else
+            r.bar.title:SetText("Round")
+            r.bar.right:SetText("")
+            local ready = D._ready(lobby)
+            local short = #lobby.seats < 2 and "Waiting for players" or "Waiting for buy-ins"
+            r.text:SetText(ready and "Ready to start" or short)
+            if lobby.kind == "pot" and not lobby.norisk then
+                local paid = count(lobby.paid)
+                r.sub:SetText(paid .. " of " .. #lobby.seats .. " bought in, trade " .. gold(lobby.bet) ..
+                    " to " .. nameOf(lobby.host))
+            elseif lobby.kind == "duel" then
+                r.sub:SetText(#lobby.seats .. " of 2 seats taken")
+            else
+                r.sub:SetText(#lobby.seats .. " seated, " .. (host and "start when ready" or "the host starts"))
+            end
+        end
+
         local alive = {}
         for _, k in ipairs(lobby.alive or {}) do alive[k] = true end
-        for i, key in ipairs(lobby.seats) do
-            local r = self.seatRows[i]
-            if not r then
-                r = CreateFrame("Button", nil, self.seats)
-                r:SetHeight(ROW_HEIGHT)
-                r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-                r:SetPoint("RIGHT")
-                local hl = r:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetAllPoints()
-                hl:SetColorTexture(1, 1, 1, 0.05)
-                r.name = UI:Text(r, "GameFontHighlight")
-                r.name:SetPoint("LEFT", 6, 0)
-                r.state = UI:Text(r, "GameFontHighlightSmall")
-                r.state:SetPoint("RIGHT", -6, 0)
-                r:RegisterForClicks("RightButtonUp")
-                self.seatRows[i] = r
-            end
-            r.name:SetText((current == key and "|TInterface\\ChatFrame\\ChatFrameExpandArrow:12|t " or "") ..
-                colorName(key) .. (key == lobby.host and " |cffffd100Host|r" or ""))
+        local rows = {}
+        for _, key in ipairs(lobby.seats) do
             local s
             if lobby.state == "playing" or lobby.state == "done" then
-                s = lobby.winner == key and UI.Good() .. "Won|r" or (alive[key] and "In" or UI.Hex("muted") .. "Out|r")
+                s = lobby.winner == key and (UI.Good() .. "Won|r") or (alive[key] and "In" or dim("Out"))
+                if current == key then s = UI.Hex("gold") .. "Rolling|r" end
             elseif lobby.kind == "pot" and not lobby.norisk then
-                s = lobby.paid[key] and (UI.Good() .. "Paid " .. gold(lobby.paid[key]) .. "|r") or
-                    ((lobby.trading or {})[key] and "|cffffd100Trading|r" or UI.Hex("muted") .. "Not in yet|r")
+                s = lobby.paid[key] and (UI.Good() .. "Bought in|r") or
+                    ((lobby.trading or {})[key] and UI.Mid() .. "Trading|r" or dim("Not in yet"))
             else
                 s = "Seated"
             end
-            r.state:SetText(s)
-            r:SetScript("OnClick", function(btn)
-                if not host or key == lobby.host then return end
-                local items = { { nameOf(key), nil, title = true } }
-                if lobby.state == "open" and lobby.kind == "pot" and not lobby.norisk and not lobby.paid[key] then
-                    items[#items + 1] = { "Mark in", function() D:MarkPaid(lobby.id, key) end }
+            local stake = lobby.norisk and dim("None") or (lobby.kind == "duel" and gold(lobby.bet)
+                or ((lobby.paid or {})[key] and gold(lobby.paid[key]) or dim("0g")))
+            local row = { colorName(key) .. (key == lobby.host and (" " .. dim("host")) or ""), stake, s,
+                on = current == key }
+            if host and key ~= lobby.host then
+                row.click = function(btn, button)
+                    if button ~= "RightButton" then return end
+                    local items = { { nameOf(key), nil, title = true } }
+                    if lobby.state == "open" and lobby.kind == "pot" and not lobby.norisk and not lobby.paid[key] then
+                        items[#items + 1] = { "Mark in", function() D:MarkPaid(lobby.id, key) end }
+                    end
+                    items[#items + 1] = { "Remove", function()
+                        UI:Confirm("Remove player", "Remove " .. nameOf(key) .. " from the lobby?" ..
+                            (lobby.paid[key] and "|nTheir buy-in is owed back." or ""),
+                            "Remove", function() D:Remove(lobby.id, key) end)
+                    end }
+                    UI:Menu(btn, items)
                 end
-                items[#items + 1] = { "Remove", function()
-                    UI:Confirm("Remove player", "Remove " .. nameOf(key) .. " from the lobby?" ..
-                        (lobby.paid[key] and "|nTheir buy-in is owed back." or ""),
-                        "Remove", function() D:Remove(lobby.id, key) end)
-                end }
-                UI:Menu(btn, items)
-            end)
-            r:Show()
+                row.tip = function(tt)
+                    tt:SetText(nameOf(key), 1, 1, 1)
+                    tt:AddLine("Right-click to mark in or remove", nil, nil, nil, true)
+                end
+            end
+            rows[#rows + 1] = row
         end
-        for i = #lobby.seats + 1, #self.seatRows do self.seatRows[i]:Hide() end
-        self.seats:SetHeight(math.max(1, #lobby.seats * ROW_HEIGHT))
+        lv.seats:Fill(rows, "Nobody seated")
+        lv.players.bar.right:SetText(#lobby.seats .. (lobby.kind == "duel" and " of 2" or " seated"))
         local watching = {}
         for k in pairs(lobby.watchers or {}) do
-            if not D._seated(lobby, k) then watching[#watching + 1] = nameOf(k) end
+            if not D._seated(lobby, k) then watching[#watching + 1] = colorName(k) end
         end
         table.sort(watching)
-        self.watchers:SetText(#watching > 0 and ("Watching, " .. table.concat(watching, ", ")) or "")
-        if lobby.state == "playing" then
-            self.round:SetText("Round " .. lobby.round .. ", " .. nameOf(current) .. " rolls 1-" .. lobby.max)
-        elseif lobby.state == "done" then
-            self.round:SetText("Won by " .. nameOf(lobby.winner))
-        elseif lobby.state == "closed" then
-            self.round:SetText("Closed")
-        else
-            self.round:SetText(#lobby.seats .. " seated, waiting to start")
-        end
-
-        local acts = {}
-        local seated = D._seated(lobby, me())
-        if lobby.state == "playing" and current == me() then
-            acts[#acts + 1] = { "Roll 1-" .. lobby.max, function() D:Roll(lobby) end }
-        end
-        if host then
-            if lobby.state == "open" then
-                acts[#acts + 1] = { "Start", function() D:Start(lobby.id) end, D._ready(lobby) }
-                acts[#acts + 1] = { lobby.locked and "Unlock" or "Lock", function() D:Lock(lobby.id) end }
-            elseif lobby.state == "done" then
-                acts[#acts + 1] = { "Again", function() D:Again(lobby.id) end }
-            end
-            if lobby.state ~= "closed" then
-                acts[#acts + 1] = { "Close", function()
-                    UI:Confirm("Close lobby", "Close Deathroll #" .. lobby.n ..
-                        "?|nPlayers who bought in are owed their gold back.", "Close lobby",
-                        function() D:Close(lobby.id) end)
-                end }
-            end
-        elseif lobby.state == "open" and not seated and not lobby.locked then
-            acts[#acts + 1] = { "Join", function() D:Join(lobby) end, D:Mine() == nil }
-        elseif lobby.state == "open" and seated and not (lobby.paid or {})[me()] then
-            acts[#acts + 1] = { "Leave", function() D:Leave(lobby) end }
-        end
-        for i, b in ipairs(self.buttons) do
-            local a = acts[i]
-            b:SetShown(a ~= nil)
-            if a then
-                b:SetText(a[1])
-                b:SetWidth(math.max(60, (b:GetFontString() and b:GetFontString():GetStringWidth() or 40) + 20))
-                b:SetScript("OnClick", a[2])
-                b:SetEnabled(a[3] ~= false)
-            end
-        end
+        lv.watchers:SetText(#watching > 0 and (dim("Watching ") .. table.concat(watching, dim(", ")))
+            or dim("Nobody watching"))
 
         local rolls = lobby.rolls or {}
-        for i = 1, #rolls do
-            local roll = rolls[#rolls - i + 1]
-            local r = self.rollRows[i]
-            if not r then
-                r = UI:Text(self.rolls.content, "GameFontHighlightSmall")
-                r:SetPoint("TOPLEFT", 6, -(i - 1) * ROW_HEIGHT)
-                r:SetPoint("RIGHT", -4, 0)
-                r:SetJustifyH("LEFT")
-                self.rollRows[i] = r
-            end
-            r:SetText("|cffaaaaaaR" .. roll.round .. "|r  " .. colorName(roll.key) .. ", " ..
-                (roll.roll == 1 and UI.Bad() or "") .. roll.roll .. (roll.roll == 1 and "|r" or "") ..
-                " |cffaaaaaa(1-" .. roll.max .. ")|r")
-            r:Show()
+        local list = {}
+        for i = #rolls, 1, -1 do
+            local roll = rolls[i]
+            local out = roll.roll == 1
+            list[#list + 1] = { dim(roll.round), colorName(roll.key), dim("1-" .. number(roll.max)),
+                out and (UI.Bad() .. "1, out|r") or number(roll.roll) }
         end
-        for i = #rolls + 1, #self.rollRows do self.rollRows[i]:Hide() end
-        self.rolls.none:SetShown(#rolls == 0)
-        self.rolls:Fit(#rolls * ROW_HEIGHT)
+        lv.rollList:Fill(list, lobby.state == "open" and "Rolls show here once the game starts" or "No rolls yet")
+        lv.rolls.bar.right:SetText(#rolls > 0 and (#rolls .. " rolls") or "")
     end
 
-    function P:FillBoard()
-        self.form:Hide()
-        self.lobbyFrame:Hide()
-        self.newButton:Hide()
-        self.board:Show()
-        for _, c in ipairs(self.cards) do c:Hide() end
-        self.list.none:Hide()
+    function P:Standings()
         local list = DR()._standings(DR():Games())
-        local key = self.sortBy
-        local field = key == "wins" and "wins" or (key == "won" and "won" or "net")
+        local field = self.sortBy == "wins" and "wins" or (self.sortBy == "won" and "won" or "net")
         table.sort(list, function(a, b)
             if a[field] ~= b[field] then return a[field] > b[field] end
             return a.key < b.key
         end)
+        return list, field
+    end
+
+    function P:FillBoard()
+        local list, field = self:Standings()
         local myPlace
         for i, r in ipairs(list) do
             if r.key == me() then myPlace = i end
         end
-        local shown = {}
         local q = self.query or ""
-        if q ~= "" then
-            for i, r in ipairs(list) do
-                if nameOf(r.key):lower():find(q, 1, true) and #shown < 20 then shown[#shown + 1] = { i, r } end
-            end
-        else
-            for i = 1, math.min(10, #list) do shown[#shown + 1] = { i, list[i] } end
-            if myPlace and myPlace > 10 then shown[#shown + 1] = { myPlace, list[myPlace] } end
+        local shown = {}
+        for i, r in ipairs(list) do
+            if q == "" or nameOf(r.key):lower():find(q, 1, true) then shown[#shown + 1] = { i, r } end
         end
-        for i, item in ipairs(shown) do
-            local row = self.boardRows[i]
-            if not row then
-                row = CreateFrame("Button", nil, self.list.content)
-                row:SetSize(190, ROW_HEIGHT)
-                row.lit = row:CreateTexture(nil, "BACKGROUND")
-                row.lit:SetAllPoints()
-                row.lit:SetColorTexture(1, 0.82, 0, 0.12)
-                local hl = row:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetAllPoints()
-                hl:SetColorTexture(1, 1, 1, 0.05)
-                row.text = UI:Text(row, "GameFontHighlightSmall")
-                row.text:SetPoint("LEFT", 4, 0)
-                row.value = UI:Text(row, "GameFontHighlightSmall")
-                row.value:SetPoint("RIGHT", -4, 0)
-                row:SetScript("OnClick", function(btn)
-                    self.boardPick = btn.key
-                    self:FillBoard()
-                end)
-                self.boardRows[i] = row
-            end
-            local r = item[2]
-            row.key = r.key
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT - (item[1] > 10 and 6 or 0))
-            row.text:SetText("#" .. item[1] .. " " .. colorName(r.key) .. " |cffaaaaaa" .. r.wins .. "-" ..
-                (r.games - r.wins) .. "|r")
-            row.value:SetText(field == "wins" and tostring(r.wins) or gold(r[field]))
-            row.lit:SetShown(r.key == me())
-            row:Show()
-        end
-        for i = #shown + 1, #self.boardRows do self.boardRows[i]:Hide() end
-        self.list:Fit(#shown * ROW_HEIGHT + 8)
-        self.list.none:SetShown(#shown == 0)
-        self.list.none:SetText("No games yet")
-
         local pick = self.boardPick or me()
-        local rec
-        for _, r in ipairs(list) do
-            if r.key == pick then rec = r end
+        local rows = {}
+        for _, item in ipairs(shown) do
+            local i, r = item[1], item[2]
+            rows[#rows + 1] = { dim("#" .. i), colorName(r.key), r.wins .. "-" .. (r.games - r.wins),
+                field == "wins" and tostring(r.wins) or gold(r[field]), on = r.key == pick,
+                click = function()
+                    self.boardPick = r.key
+                    self:Refresh()
+                end }
         end
-        self.recordTitle:SetText(nameOf(pick) .. (myPlace and pick == me() and (", #" .. myPlace .. " of " .. #list)
-            or ""))
-        if rec then
-            self.record:SetText(string.format(
-                "Games %d, Wins %d, Losses %d\nWon %s, Lost %s, Net %s\nBiggest win %s", rec.games, rec.wins,
-                rec.games - rec.wins, gold(rec.won), gold(rec.lost), gold(rec.net), gold(rec.best)))
+        self.ranking.labels[4]:SetText(field == "wins" and "Wins" or (field == "won" and "Won" or "Net"))
+        self.ranking:Fill(rows, q ~= "" and "Nobody found" or "No games yet")
+        self.listBar.right:SetText(#list > 0 and (myPlace and ("#" .. myPlace .. " of " .. #list) or #list) or "")
+        self.rv:Show()
+        self:FillRecord(pick, false)
+        self:Layout()
+    end
+
+    function P:FillRecord(key, home)
+        local list = self:Standings()
+        local rec, place
+        for i, r in ipairs(list) do
+            if r.key == key then rec, place = r, i end
+        end
+        local b = rv.banner
+        b:Actions({})
+        if home then
+            b.title:SetText("Deathroll")
+            local inGroup = IsInGroup and IsInGroup()
+            b.facts:SetText(inGroup and "No lobby open in the group" or "Play in a party or raid, or open a lobby")
+            b.tag.text:SetText(place and ("#" .. place .. " of " .. #list) or dim("Unranked"))
         else
-            self.record:SetText("No games yet")
+            b.title:SetText(colorName(key))
+            b.facts:SetText(rec and (rec.wins .. " wins, " .. (rec.games - rec.wins) .. " losses, net " ..
+                gold(rec.net)) or "No games yet")
+            b.tag.text:SetText(place and ("#" .. place .. " of " .. #list) or dim("Unranked"))
         end
+        rv.record.bar.title:SetText(home and "Own record" or "Record")
+        local values = rec and { games = rec.games, wins = rec.wins, losses = rec.games - rec.wins,
+            net = rec.net, won = rec.won, lost = rec.lost, best = rec.best } or {}
+        local owed = 0
         local debts = {}
         for _, d in ipairs(DR():Debts()) do
-            if d.from == pick or d.to == pick then
-                debts[#debts + 1] = nameOf(d.from) .. " owes " .. nameOf(d.to) .. " " .. gold(d.amount) ..
-                    ", " .. (ns.Ledger and ns.Ledger._civil and "#" .. (d.game.n or "?") or "")
+            if d.from == key or d.to == key then
+                if d.from == key then owed = owed + (d.amount or 0) end
+                local row = { colorName(d.from) .. dim(" owes ") .. colorName(d.to),
+                    dim("#" .. (d.game.n or "?")), gold(d.amount) }
+                if d.to == me() and IsInGuild and IsInGuild() then
+                    row.click = function(btn)
+                        UI:Menu(btn, { { "Owed by " .. nameOf(d.from), nil, title = true },
+                            { "Mark paid", function() UI.Write("dr.paid", { id = d.game.id, i = d.index }) end } })
+                    end
+                    row.tip = function(tt)
+                        tt:SetText("Paid by mail?", 1, 1, 1)
+                        tt:AddLine("Click to mark it paid", nil, nil, nil, true)
+                    end
+                end
+                debts[#debts + 1] = row
             end
         end
-        self.debts:SetText(#debts > 0 and table.concat(debts, "\n") or "None")
+        values.debt = owed
+        for _, tile in ipairs(rv.tiles) do
+            local v = values[tile.key] or 0
+            local text
+            if tile.key == "games" or tile.key == "wins" or tile.key == "losses" then
+                text = tostring(v)
+            elseif tile.key == "net" then
+                text = (v > 0 and UI.Good() or (v < 0 and UI.Bad() or "")) .. gold(v) .. (v ~= 0 and "|r" or "")
+            else
+                text = gold(v)
+            end
+            tile.value:SetText(text)
+        end
+        self.debtCount = #debts
+        rv.debtList:Fill(debts, "None")
+        rv.debts.bar.right:SetText(#debts > 0 and tostring(#debts) or "")
         local games = {}
         for _, g in ipairs(DR():Games()) do
-            if tostring(g.players):find(pick, 1, true) then
-                local winner = tostring(g.players):match("^[^,]+")
-                games[#games + 1] = "#" .. (g.n or "?") .. ", " .. (g.kind == "duel" and "1v1" or "Pot") ..
-                    (g.norisk and ", no-risk" or (", " .. gold(g.pot))) .. ", won by " .. nameOf(winner)
-                if #games >= 12 then break end
+            local players = {}
+            for k in tostring(g.players or ""):gmatch("[^,]+") do players[#players + 1] = k end
+            local inIt
+            for _, k in ipairs(players) do
+                if k == key then inIt = true end
+            end
+            if inIt then
+                local won = players[1] == key
+                local result = won and (UI.Good() .. "Won|r") or ("Lost to " .. colorName(players[1]))
+                local when = g.at and ns.Ledger and ns.Ledger._civil and UI.LogTime(g.at) or ""
+                games[#games + 1] = { dim(when), "#" .. (g.n or "?") .. " " ..
+                    (g.kind == "duel" and "1v1" or "Deathpot") .. dim(", " .. #players .. " players"),
+                    g.norisk and dim("No-risk") or gold(g.pot), result,
+                    tip = function(tt)
+                        local names = {}
+                        for i, k in ipairs(players) do names[#names + 1] = i .. ". " .. nameOf(k) end
+                        tt:SetText("Deathroll #" .. (g.n or "?"), 1, 1, 1)
+                        tt:AddLine(table.concat(names, "|n"), nil, nil, nil, true)
+                    end }
             end
         end
-        self.games:SetText(#games > 0 and table.concat(games, "\n") or "None")
+        rv.gameList:Fill(games, "No games yet")
+        rv.games.bar.right:SetText(#games > 0 and tostring(#games) or "")
     end
 
     return P
@@ -544,7 +952,7 @@ local function refreshAll()
     for _, P in ipairs(panels) do P:Refresh() end
 end
 
-local function addTabs(P, holder, x)
+local function addTabs(P, holder)
     local seg = UI:Segment(holder, 180, { { "lobbies", "Lobbies" }, { "board", "Leaderboard" } }, function(v)
         P.tab = v
         P.tabSeg:SetSelected(v)
@@ -562,91 +970,28 @@ local function addTabs(P, holder, x)
     P.sortPick:SetValue("net")
     P.sortPick:SetPoint("LEFT", seg, "RIGHT", 8, 0)
     P.sortPick:Hide()
-    return seg, x
-end
-
-local function gamesColumn(container)
-    local col = CreateFrame("Frame", nil, container)
-    col:SetPoint("TOPLEFT", 4, -4)
-    col:SetPoint("BOTTOMLEFT", 4, 4)
-    local bg = col:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.3)
-    local list = CreateFrame("Frame", nil, col)
-    list:SetPoint("TOPLEFT")
-    list:SetPoint("BOTTOMRIGHT", -15, 0)
-    local function gameRow(i, title, line, on)
-        local r = CreateFrame("Button", nil, list)
-        r:SetHeight(40)
-        r:SetPoint("TOPLEFT", 0, -(i - 1) * 40)
-        r:SetPoint("RIGHT")
-        local sel = r:CreateTexture(nil, "BACKGROUND")
-        sel:SetAllPoints()
-        if on then UI.Gradient(sel, "HORIZONTAL", 0.93, 0.77, 0.25, 0.2, 0.93, 0.77, 0.25, 0.03)
-        else sel:SetColorTexture(0, 0, 0, 0) end
-        local rule = r:CreateTexture(nil, "BORDER")
-        rule:SetPoint("BOTTOMLEFT")
-        rule:SetPoint("BOTTOMRIGHT")
-        rule:SetHeight(1)
-        rule:SetColorTexture(0, 0, 0, 0.55)
-        local name = UI:Text(r, "GameFontHighlight", title)
-        name:SetPoint("TOPLEFT", 10, -6)
-        if not on then name:SetTextColor(0.55, 0.55, 0.55) end
-        local sub = UI:Text(r, "GameFontDisableSmall", line)
-        sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
-        return r
-    end
-    gameRow(1, "Deathroll", "Party, raid, bets", true)
-    gameRow(2, "More games", "Later", false)
-    ns.char = ns.char or {}
-    ns.char.folds = ns.char.folds or {}
-    ns.char.folds["games.list"] = true
-    local fold
-    fold = UI:FoldColumn(col, { key = "games.list", label = "Games", width = 170, hide = { list },
-        onChange = function(_, folded)
-            if folded or not fold then return end
-            C_Timer.After(15, function()
-                ns.char.folds["games.list"] = true
-                fold:Apply()
-            end)
-        end })
-    local holder = CreateFrame("Frame", nil, container)
-    holder:SetPoint("TOPLEFT", col, "TOPRIGHT", 4, 4)
-    holder:SetPoint("BOTTOMRIGHT")
-    return holder
+    return seg
 end
 
 local function build(container)
-    local P = newPanel(gamesColumn(container))
+    local P = newPanel(container, false)
     local search = UI:CreateSearchBox(container, "Search players", function(text)
         P.query = text
         P:Refresh()
     end)
-    local title = UI:Text(container.toolbar, "GameFontNormalLarge",
-        "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:18:18|t Deathroll")
+    local title = UI:Text(container.toolbar, "GameFontNormalLarge", "|T" .. SKULL .. ":18:18|t Deathroll")
     title:SetPoint("LEFT", search, "RIGHT", 14, 0)
     UI.Accent(title)
     local seg = addTabs(P, container.toolbar)
     seg:SetPoint("LEFT", title, "RIGHT", 14, 0)
-    local dice = container.toolbar:CreateTexture(nil, "ARTWORK")
-    dice:SetSize(28, 28)
-    dice:SetPoint("RIGHT", -10, 0)
-    dice:SetTexture("Interface\\Buttons\\UI-GroupLoot-Dice-Up")
     local pop = UI:FlatButton(container.toolbar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleDeathroll(true)
     end)
     UI.FitButton(pop)
-    pop:SetPoint("RIGHT", dice, "LEFT", -8, 0)
-    pop:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText("Pop out", 1, 1, 1)
-        GameTooltip:AddLine("Deathroll in a small window of its own, also /dr or a key binding", 0.85, 0.85, 0.85,
-            true)
-        GameTooltip:Show()
-    end)
-    pop:SetScript("OnLeave", GameTooltip_Hide)
+    pop:SetPoint("RIGHT", -8, 0)
+    tip(pop, "Pop out", "Deathroll in a small window of its own, also /dr or a key binding")
     container:HookScript("OnShow", function() P:Refresh() end)
     P:Refresh()
 end
@@ -657,13 +1002,13 @@ local window
 function UI:ToggleDeathroll(show)
     if not window then
         window = UI.Adopt(CreateFrame("Frame", "GHOSTDeathrollFrame", UIParent, "BasicFrameTemplateWithInset"))
-        window:SetSize(640, 420)
+        window:SetSize(820, 480)
         window:SetFrameStrata("HIGH")
         window:SetClampedToScreen(true)
         window:EnableMouse(true)
         window:SetMovable(true)
         window:SetResizable(true)
-        if window.SetResizeBounds then window:SetResizeBounds(560, 360, 1000, 800) end
+        if window.SetResizeBounds then window:SetResizeBounds(720, 420, 1200, 900) end
         window:RegisterForDrag("LeftButton")
         window:SetScript("OnDragStart", window.StartMoving)
         window:SetScript("OnDragStop", function(self)
@@ -686,15 +1031,15 @@ function UI:ToggleDeathroll(show)
         fill:SetPoint("BOTTOMRIGHT", -4, 4)
         UI.Paint(fill, "bg")
         local top = CreateFrame("Frame", nil, window)
-        top:SetPoint("TOPLEFT", 8, -28)
-        top:SetPoint("TOPRIGHT", -8, -28)
+        top:SetPoint("TOPLEFT", 10, -28)
+        top:SetPoint("TOPRIGHT", -10, -28)
         top:SetHeight(26)
         local body = CreateFrame("Frame", nil, window)
-        body:SetPoint("TOPLEFT", 6, -58)
-        body:SetPoint("BOTTOMRIGHT", -6, 18)
-        local P = newPanel(body)
+        body:SetPoint("TOPLEFT", 6, -56)
+        body:SetPoint("BOTTOMRIGHT", -6, 16)
+        local P = newPanel(body, true)
         local seg = addTabs(P, top)
-        seg:SetPoint("CENTER", -60, 0)
+        seg:SetPoint("LEFT", 0, 0)
         local grip = CreateFrame("Button", nil, window)
         grip:SetSize(14, 14)
         grip:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -706,11 +1051,12 @@ function UI:ToggleDeathroll(show)
             ns.char.drSize = { window:GetWidth(), window:GetHeight() }
         end)
         grip:SetScript("OnDoubleClick", function()
-            window:SetSize(640, 420)
+            window:SetSize(820, 480)
             window:ClearAllPoints()
             window:SetPoint("CENTER", 0, 80)
             if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
+        tip(grip, "Drag to resize, double-click to reset")
         local hub = UI:FlatButton(top, "Guild Hub", 80, function()
             window:Hide()
             UI:ShowPage("games")

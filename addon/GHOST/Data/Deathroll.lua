@@ -33,7 +33,7 @@ function DR._new(host, n, kind, opts)
         id = host .. "#" .. n, n = n, host = host, kind = kind, norisk = opts.norisk and true or nil,
         bet = opts.norisk and 0 or (opts.bet or 0), open = math.max(2, open or 1000), seats = { host },
         paid = {}, state = "open", rolls = {}, out = {}, watchers = {}, at = opts.at,
-        tradeCheck = true,
+        tradeCheck = opts.tradeCheck ~= false,
     }
 end
 

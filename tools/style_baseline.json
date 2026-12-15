@@ -14,9 +14,6 @@
   "addon/GHOST/UI/Floaters.lua": {
     "colour": 2
   },
-  "addon/GHOST/UI/Games.lua": {
-    "colour": 19
-  },
   "addon/GHOST/UI/Layers.lua": {
     "colour": 10
   },
