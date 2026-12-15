@@ -8,7 +8,8 @@ on:
     paths:
       - ".pkgmeta"
       - ".github/workflows/release.yml"
-      - "addon/GHOST/GHOST.toc"
+      - "addon/**"
+      - "tools/check_zip.py"
 
 permissions:
   contents: read
@@ -32,6 +33,9 @@ jobs:
         with:
           args: -d
 
+      - name: Check the zip fits CurseForge's layout rules
+        run: python3 tools/check_zip.py ".release/*.zip"
+
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -51,6 +55,13 @@ jobs:
           toc=$(sed -n 's/^## Version:[[:space:]]*//p' addon/GHOST/GHOST.toc | tr -d '\r')
           [ "$toc" = "$GITHUB_REF_NAME" ] || {
             echo "::error::Tag $GITHUB_REF_NAME does not match the TOC version $toc."; exit 1; }
+
+      - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        with:
+          args: -d
+
+      - name: Check the zip fits CurseForge's layout rules before any upload
+        run: python3 tools/check_zip.py ".release/*.zip"
 
       - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
         env:
