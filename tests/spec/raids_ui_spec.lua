@@ -207,6 +207,19 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("files drops recorded under a boss's title with the boss itself", function()
+        local c = guildClient()
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("loot.add", { id = "t1", item = 278210, to = c.ns:PlayerKey(), zone = "Hyjal Summit",
+            boss = "Bandalar, Summit Guardian" }))
+        local bosses = {}
+        for _, g in ipairs(c.ns.RaidLoot("Hyjal Summit")) do bosses[g[1]] = (bosses[g[1]] or 0) + 1 end
+        assert.is_nil(bosses["Bandalar, Summit Guardian"])
+        assert.are.equal(1, bosses.Bandalar)
+        assert.are.equal("Elder Minderel", c.ns.BossName("Hyjal Summit", "Elder Minderei, the Ancient"))
+        assert.are.equal("Someone Else", c.ns.BossName("Hyjal Summit", "Someone Else"))
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
