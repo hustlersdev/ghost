@@ -670,6 +670,8 @@ describe("UI", function()
         world:Advance(30)
         local L = gm.ns.Ledger
         gm.ns.UI:ShowMember("Bob-Realm")
+        local officerBar = gm.ns.UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
         world:Advance(1)
         local function find(pred)
             for i = #gm.frames, 1, -1 do
@@ -850,6 +852,8 @@ describe("UI", function()
         world:Advance(30)
         off.ns.char.setup = "done"
         off.ns.UI:ShowMember(ann:FullName())
+        local officerBar = off.ns.UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
         world:Advance(1)
         local ctl = off.ns.UI._officerControls()
         assert.is_true(ctl.rankDrop:IsShown())
@@ -933,6 +937,8 @@ describe("UI", function()
         world:Advance(30)
         off.ns.char.setup = "done"
         off.ns.UI:ShowMember(gm:FullName())
+        local officerBar = off.ns.UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
         world:Advance(1)
         assert.is_nil(off.ns.UI._officerControls().rankList)
         assert.is_false(off.ns.UI._officerControls().rankDrop:IsShown())

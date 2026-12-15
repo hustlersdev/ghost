@@ -28,6 +28,11 @@ describe("Roster drawer", function()
         error("no menu item " .. label)
     end
 
+    local function openOfficer(c)
+        local bar = c.ns.UI._drawerSection("officer").bar
+        if bar:IsFolded() then bar.scripts.OnClick(bar, "LeftButton") end
+    end
+
     local function setup()
         local world = helpers.world()
         local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
@@ -57,12 +62,8 @@ describe("Roster drawer", function()
         UI:ShowMember(key)
         world:Advance(1)
         assert.is_truthy(shown(c, "^Gear$"))
-        assert.is_nil(shown(c, "^Raid nights$"))
-        local att = button(c, "Attendance")
-        att.scripts.OnClick(att, "LeftButton")
-        world:Advance(1)
-        assert.is_truthy(shown(c, "^Gear$"))
-        assert.is_truthy(shown(c, "^Raid nights$"))
+        assert.is_nil(button(c, "Attendance"))
+        assert.is_truthy(shown(c, "^Attendance$"))
         local width, columns = UI._drawerLayout()
         assert.are.equal(600, width)
         assert.are.equal(2, columns)
@@ -107,7 +108,7 @@ describe("Roster drawer", function()
         loot.scripts.OnClick(loot, "LeftButton")
         world:Advance(1)
         assert.is_truthy(shown(c, "^Gear$"))
-        assert.is_nil(shown(c, "^Raid nights$"))
+        assert.is_nil(shown(c, "^Attendance$"))
         local n = 0
         for _, f in ipairs(c.frames) do
             local text = f.frameType == "FontString" and tostring(f:GetText() or "") or ""
@@ -155,6 +156,9 @@ describe("Roster drawer", function()
         world:Advance(1)
         assert.is_truthy(shown(c, "^Notes$"))
         assert.is_truthy(shown(c, "^Tank alt, ask first$"))
+        assert.is_true(UI._drawerSection("officer").bar:IsFolded())
+        assert.is_nil(shown(c, "^Officer note"))
+        openOfficer(c)
         assert.is_truthy(shown(c, "^Officer note"))
         assert.is_truthy(shown(c, "^Promote after Hyjal$"))
         setNotes("", "")
@@ -261,6 +265,7 @@ describe("Roster drawer", function()
         assert.are.equal("Promote soon", row.officerNote)
         UI:ShowMember(key)
         world:Advance(1)
+        openOfficer(c)
         assert.is_truthy(shown(c, "^Tank alt$"))
         assert.is_truthy(shown(c, "^Promote soon$"))
         assert.are.same({}, c.errors)
@@ -291,6 +296,7 @@ describe("Roster drawer", function()
         assert.is_truthy(shown(c, "^Raid leader on Fridays$"))
 
         assert.is_true(L:Add("onote", { m = key, text = "Watch loot rolls" }))
+        openOfficer(c)
         local onote = UI._drawerSection("onote")
         for _, b in ipairs(onote.tabs.buttons) do
             if b.value == "ghost" then b.scripts.OnClick(b, "LeftButton") end
@@ -356,9 +362,39 @@ describe("Roster drawer", function()
         for _, b in ipairs(views.buttons) do total = total + b:GetWidth() end
         total = total + (#views.buttons - 1) * views.gap
         local _, _, _, outer = UI._drawerLayout()
-        assert.is_true(math.abs(total - outer) < 0.01)
+        assert.is_true(math.abs(total - (outer - 8)) < 0.01)
         assert.is_false(views.well:IsShown())
         assert.is_false(UI._drawerSection("gear").tabs.well:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps Attendance under General, hides it without nights and scrolls past ten lines", function()
+        local c, world, key = setup()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        local bob = helpers.client({ name = "Bob", rankIndex = 3 }, world)
+        world:Advance(30)
+        c.ns.Roster:RequestRoster()
+        world:Advance(30)
+        UI:ShowMember(bob:FullName())
+        world:Advance(1)
+        local nights = UI._drawerSection("raids")
+        assert.is_false(nights.bar:IsShown())
+        for i = 3, 14 do
+            assert.is_true(L:Add("event.create", { id = "x" .. i, name = "Night " .. i, at = L:Now() + 60 * i,
+                len = 15, team = "t1" }))
+        end
+        for i = 3, 14 do
+            world:Advance(60)
+            assert.is_true(L:Add("run.start", { ev = "x" .. i }))
+            assert.is_true(L:Add("run.mark", { ev = "x" .. i, m = key, mark = "present" }))
+        end
+        world:Advance(1200)
+        UI:ShowMember(key)
+        world:Advance(1)
+        assert.is_true(nights.bar:IsShown())
+        assert.is_true(#nights.data > 10)
+        assert.are.equal(nights.rowTops[11], nights.scroll:GetHeight())
+        assert.are.equal(nights.scroll.content, nights.rows[1].hit:GetParent())
         assert.are.same({}, c.errors)
     end)
 end)
