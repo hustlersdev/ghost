@@ -1365,8 +1365,30 @@ function UI.Glow(frame, on)
     frame.ghostGlow:SetShown(on and true or false)
 end
 
+function UI.BarTrack(bar, from, x1, y1, to, x2, y2)
+    local t = bar.ghostTrack
+    if not t then
+        t = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+        t:SetColorTexture(0.06, 0.05, 0.04, 0.94)
+        local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
+        edge:SetColorTexture(0.32, 0.26, 0.17, 0.55)
+        edge:SetWidth(1)
+        edge:SetPoint("TOPLEFT", t)
+        edge:SetPoint("BOTTOMLEFT", t)
+        bar.ghostTrack = t
+    end
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", from, from == bar and "TOPLEFT" or "TOPRIGHT", x1, y1)
+    t:SetPoint("BOTTOMRIGHT", to, "BOTTOMRIGHT", x2, y2)
+    return t
+end
+
 function UI.AutoBar(scroll)
     scroll.scrollBarHideable = true
+    if type(scroll.ScrollBar) == "table" then
+        local bar = scroll.ScrollBar
+        UI.BarTrack(bar, bar, -4, 16, bar, 4, -16)
+    end
     local function update(self)
         local bar = self.ScrollBar
         if type(bar) ~= "table" then return end
@@ -1397,11 +1419,13 @@ function UI.UnderBar(scroll, room, fixed)
         bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", x, -16)
         bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", x, 16)
         bar:SetFrameLevel((scroll:GetFrameLevel() or 0) + 10)
+        UI.BarTrack(bar, scroll, -room, 0, scroll, 0, 0)
     end
     scroll:UpdateBar()
 end
 
 function UI.ListBar(box, bar, extent)
+    UI.BarTrack(bar, bar, -6, 0, box, 0, 0)
     local function update()
         local over
         if box.HasScrollableExtent then over = box:HasScrollableExtent() end

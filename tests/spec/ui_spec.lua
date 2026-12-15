@@ -22,6 +22,30 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("gives every scroll bar its own track so none floats over the rows", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
+            "layers", "officers", "scratchpad", "settings" }) do
+            gm.ns.UI:Toggle(key)
+            world:Advance(1)
+            gm.ns.UI:Toggle(key)
+        end
+        local bars, bare = 0, {}
+        for _, f in ipairs(gm.frames) do
+            local bar = f.template == "UIPanelScrollFrameTemplate" and rawget(f, "ScrollBar")
+                or ((f.template == "MinimalScrollBar" or f.template == "WowTrimScrollBar") and f)
+            if bar then
+                bars = bars + 1
+                if not rawget(bar, "ghostTrack") then bare[#bare + 1] = tostring(f.template) end
+            end
+        end
+        assert.is_true(bars > 10)
+        assert.are.same({}, bare)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens a member's recipes on the Crafting page from the Roster", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
