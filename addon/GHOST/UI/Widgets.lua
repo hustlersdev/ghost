@@ -263,17 +263,49 @@ function UI.Quiet(b, toggle)
     return b
 end
 
+function UI.Field(f)
+    if f.ghostField then return f end
+    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    fill:SetAllPoints()
+    fill:SetColorTexture(0, 0, 0, 0.5)
+    local edge = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    edge:SetPoint("TOPLEFT")
+    edge:SetPoint("TOPRIGHT")
+    edge:SetHeight(1)
+    edge:SetColorTexture(0, 0, 0, 0.9)
+    local line = f:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    f.ghostField = { fill = fill, edge = edge, line = line }
+    return f
+end
+
 function UI:EditBox(parent, label, width, numeric)
     local box = UI.Adopt(CreateFrame("EditBox", nil, parent, "InputBoxTemplate"))
-    box:SetSize(width or 120, 20)
+    for _, key in ipairs({ "Left", "Middle", "Right" }) do
+        local art = box[key]
+        if type(art) == "table" and art.Hide then art:Hide() end
+    end
+    UI.Field(box)
+    box:SetSize(width or 120, 22)
     box:SetAutoFocus(false)
     box:SetFontObject(UI.Font("ChatFontNormal"))
-    if numeric then box:SetNumeric(true) end
+    if box.SetTextInsets then box:SetTextInsets(6, 6, 0, 0) end
+    if numeric then
+        box:SetNumeric(true)
+        box.ghostNumber = true
+    end
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEnterPressed", box.ClearFocus)
+    box:HookScript("OnEditFocusGained", function(self) self.ghostField.line:SetColorTexture(1, 0.82, 0, 1) end)
+    box:HookScript("OnEditFocusLost", function(self)
+        self.ghostField.line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    end)
     if label then
         box.label = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalSmall"))
-        box.label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 2)
+        box.label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 3)
         box.label:SetText(label)
     end
     return box
@@ -281,8 +313,8 @@ end
 
 function UI.Hint(box, text)
     local hint = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
-    hint:SetPoint("LEFT", 2, 0)
-    hint:SetPoint("RIGHT", -2, 0)
+    hint:SetPoint("LEFT", 6, 0)
+    hint:SetPoint("RIGHT", -6, 0)
     hint:SetJustifyH("LEFT")
     hint:SetWordWrap(false)
     hint:SetText(text)
@@ -357,7 +389,39 @@ function UI:Menu(owner, items)
     ToggleDropDownMenu(1, nil, legacyMenu, owner, 0, 0)
 end
 
+UI.DIALOG_PAD, UI.DIALOG_HEAD, UI.DIALOG_FOOT, UI.SECTION_GAP = 12, 34, 52, 12
+
 local dialog
+local function dialogChrome(d)
+    local inset = type(d.Inset) == "table" and d.Inset.CreateTexture and d.Inset or d
+    local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 6)
+    if inset == d then
+        fill:SetPoint("TOPLEFT", 4, -24)
+        fill:SetPoint("BOTTOMRIGHT", -4, 4)
+    else
+        fill:SetPoint("TOPLEFT", 2, -2)
+        fill:SetPoint("BOTTOMRIGHT", -2, 2)
+    end
+    d.fill = fill
+    d.grain = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
+    d.grain:SetAllPoints(fill)
+    d.foot = d:CreateTexture(nil, "BORDER", nil, 1)
+    d.foot:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT")
+    d.foot:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+    d.foot:SetHeight(UI.DIALOG_FOOT - 12)
+    UI.Paint(d.foot, "bar", 0.55)
+    local rule = d:CreateTexture(nil, "BORDER", nil, 2)
+    rule:SetPoint("BOTTOMLEFT", d.foot, "TOPLEFT")
+    rule:SetPoint("BOTTOMRIGHT", d.foot, "TOPRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    local lip = d:CreateTexture(nil, "BORDER", nil, 2)
+    lip:SetPoint("TOPLEFT", d.foot, "TOPLEFT")
+    lip:SetPoint("TOPRIGHT", d.foot, "TOPRIGHT")
+    lip:SetHeight(1)
+    lip:SetColorTexture(1, 1, 1, 0.06)
+end
+
 function UI:Dialog(title, width, height)
     if not dialog then
         dialog = UI.Adopt(CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset"))
@@ -365,21 +429,14 @@ function UI:Dialog(title, width, height)
         dialog:SetToplevel(true)
         dialog:EnableMouse(true)
         dialog:SetMovable(true)
+        dialog:SetClampedToScreen(true)
         dialog:RegisterForDrag("LeftButton")
         dialog:SetScript("OnDragStart", dialog.StartMoving)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
-        dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
+        dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontNormal"))
         dialog.title:SetPoint("TOP", 0, -5)
-        local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
-        local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
-        if inset == dialog then
-            fill:SetPoint("TOPLEFT", 4, -24)
-            fill:SetPoint("BOTTOMRIGHT", -4, 4)
-        else
-            fill:SetPoint("TOPLEFT", 2, -2)
-            fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        end
-        dialog.fill = fill
+        UI.Accent(dialog.title)
+        dialogChrome(dialog)
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then
@@ -387,10 +444,13 @@ function UI:Dialog(title, width, height)
         dialog.body:SetParent(nil)
     end
     if dialog.error then dialog.error:SetText("") end
+    local pad = UI.DIALOG_PAD
     dialog.body = CreateFrame("Frame", nil, dialog)
-    dialog.body:SetPoint("TOPLEFT", 14, -34)
-    dialog.body:SetPoint("BOTTOMRIGHT", -14, 40)
+    dialog.body:SetPoint("TOPLEFT", pad + 2, -UI.DIALOG_HEAD)
+    dialog.body:SetPoint("BOTTOMRIGHT", -(pad + 2), 40)
     dialog.buttons = {}
+    dialog.left = nil
+    dialog.errorRoom = nil
     dialog:SetSize(width, height)
     dialog:ClearAllPoints()
     dialog:SetPoint("CENTER", UI.frame or UIParent, "CENTER")
@@ -405,6 +465,21 @@ function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
     local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
+    local choices = UI.TextureChoices and UI.TextureChoices() or {}
+    local key = UI.Look and UI.Look().tex or "parchment"
+    local tex
+    for _, v in ipairs(choices) do
+        if v[1] == key then tex = v[3] end
+    end
+    if key ~= "none" and not tex and choices[1] then tex = choices[1][3] end
+    if tex then
+        dialog.grain:SetTexture(tex, "REPEAT", "REPEAT")
+        if dialog.grain.SetHorizTile then
+            dialog.grain:SetHorizTile(true)
+            dialog.grain:SetVertTile(true)
+        end
+    end
+    dialog.grain:SetShown(tex ~= nil)
 end
 
 local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
@@ -413,39 +488,67 @@ function UI.IsQuietLabel(text)
     return QUIET[text] or text:find("^Keep ") ~= nil
 end
 
-function UI:DialogButton(dlg, text, onClick, quiet)
-    if quiet == nil then quiet = UI.IsQuietLabel(text) end
-    local b = quiet and self:FlatButton(dlg.body, text, 90, onClick) or self:Button(dlg.body, text, 90, onClick)
-    dlg.buttons[#dlg.buttons + 1] = b
-    local gap, total = 6, 0
-    for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
+local function placeDialogButtons(dlg)
+    local gap, width = 8, 96
+    for _, btn in ipairs(dlg.buttons) do
+        btn.minWidth = 0
+        UI.FitButton(btn)
+        width = math.max(width, btn:GetWidth())
+    end
+    local total = #dlg.buttons * (width + gap) - gap
     for i, btn in ipairs(dlg.buttons) do
+        btn:SetWidth(width)
+        btn.minWidth = width
         btn:ClearAllPoints()
         if i == 1 then
-            btn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", (total - gap) / 2, 10)
+            btn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", total / 2, 13)
         else
             btn:SetPoint("RIGHT", dlg.buttons[i - 1], "LEFT", -gap, 0)
         end
     end
+    if dlg.left then
+        dlg.left:ClearAllPoints()
+        dlg.left:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", UI.DIALOG_PAD + 2, 13)
+    end
+end
+
+function UI:DialogButton(dlg, text, onClick, quiet)
+    if quiet == nil then quiet = UI.IsQuietLabel(text) end
+    local b = quiet and self:FlatButton(dlg.body, text, 96, onClick) or self:Button(dlg.body, text, 96, onClick)
+    dlg.buttons[#dlg.buttons + 1] = b
+    placeDialogButtons(dlg)
+    return b
+end
+
+function UI:DialogDanger(dlg, text, onClick)
+    local b = self:FlatButton(dlg.body, text, 96, onClick)
+    UI.ButtonStyle(b, "danger")
+    dlg.left = b
+    placeDialogButtons(dlg)
     return b
 end
 
 function UI:FitDialog(dlg, form, extra)
     local need = form.NeededWidth and form:NeededWidth()
-    local width = math.max((need or form:GetWidth()) + 28, (dlg.title:GetStringWidth() or 0) + 70, 280)
-    if need then form:SetWidth(width - 28) end
-    dlg:SetSize(width, 34 + form:GetHeight() + 52 + (extra or 0))
+    local buttons = 0
+    for _, b in ipairs(dlg.buttons or {}) do buttons = buttons + b:GetWidth() + 8 end
+    if dlg.left then buttons = buttons + 2 * (dlg.left:GetWidth() + 12) end
+    local side = 2 * (UI.DIALOG_PAD + 2)
+    local width = math.max((need or form:GetWidth()) + side, (dlg.title:GetStringWidth() or 0) + 70,
+        buttons + side, 300)
+    if need then form:SetWidth(width - side) end
+    dlg:SetSize(width, UI.DIALOG_HEAD + form:GetHeight() + UI.DIALOG_FOOT + (extra or 0) + (dlg.errorRoom and 14 or 0))
 end
 
 function UI:FitDialogHeight(dlg, bodyHeight, extra)
-    dlg:SetHeight(34 + math.ceil(bodyHeight) + 52 + (extra or 0))
+    dlg:SetHeight(UI.DIALOG_HEAD + math.ceil(bodyHeight) + UI.DIALOG_FOOT + (extra or 0) + (dlg.errorRoom and 14 or 0))
 end
 
 function UI:Confirm(title, text, action, onYes, keep)
-    local dlg = self:Dialog(title, 340, 120)
+    local dlg = self:Dialog(title, 360, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
-    line:SetPoint("TOP", 0, -4)
-    line:SetWidth(300)
+    line:SetPoint("TOP", 0, -6)
+    line:SetWidth(320)
     line:SetJustifyH("CENTER")
     line:SetSpacing(3)
     self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end, true)
@@ -453,7 +556,7 @@ function UI:Confirm(title, text, action, onYes, keep)
         self:CloseDialog()
         onYes()
     end)
-    dlg:SetHeight(34 + (line:GetStringHeight() or 14) + 8 + 52)
+    dlg:SetHeight(UI.DIALOG_HEAD + (line:GetStringHeight() or 14) + 14 + UI.DIALOG_FOOT)
     return dlg
 end
 
@@ -464,7 +567,12 @@ end
 function UI:DialogError(dlg, text)
     if not dlg.error then
         dlg.error = dlg:CreateFontString(nil, "OVERLAY", UI.Font("GameFontRedSmall"))
-        dlg.error:SetPoint("BOTTOM", 0, 36)
+    end
+    dlg.error:ClearAllPoints()
+    dlg.error:SetPoint("BOTTOM", dlg, "BOTTOM", 0, UI.DIALOG_FOOT - 6)
+    if text and text ~= "" and not dlg.errorRoom then
+        dlg.errorRoom = true
+        dlg:SetHeight(dlg:GetHeight() + 14)
     end
     dlg.error:SetText(text or "")
 end
@@ -899,21 +1007,14 @@ function UI:Dropdown(parent, width, choices, onPick)
     end
     local d = CreateFrame("Button", nil, parent)
     d:SetSize(width or 160, 22)
-    local bg = d:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.55)
-    local line = d:CreateTexture(nil, "BORDER")
-    line:SetPoint("BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT")
-    line:SetHeight(1)
-    line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    UI.Field(d)
     d.text = UI:Text(d, "GameFontHighlight")
     d.text:SetPoint("LEFT", 6, 0)
-    d.text:SetPoint("RIGHT", -18, 0)
+    d.text:SetPoint("RIGHT", -20, 0)
     d.text:SetWordWrap(false)
     local arrow = d:CreateTexture(nil, "ARTWORK")
     arrow:SetSize(12, 12)
-    arrow:SetPoint("RIGHT", -4, 0)
+    arrow:SetPoint("RIGHT", -5, 0)
     arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     arrow:SetRotation(-math.pi / 2)
     d:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
@@ -1124,36 +1225,65 @@ function UI:DatePicker(parent, width, label, onPick)
 end
 
 local Panel = {}
+local ROW, HEAD = 26, 23
+
+local function isField(c)
+    if type(c) ~= "table" or not c.GetObjectType then return false end
+    if c.ghostNumber or c.quiet then return false end
+    return c.ghostField ~= nil or c.kind ~= nil
+end
+
+local function sizeField(panel, c)
+    if panel.fieldWidth and isField(c) then
+        c.minWidth = panel.fieldWidth
+        c:SetWidth(panel.fieldWidth)
+    end
+end
+
+function Panel:SetFieldWidth(w)
+    self.fieldWidth = w
+    for _, row in ipairs(self.rows) do
+        if row.control then sizeField(self, row.control) end
+    end
+end
 
 function Panel:AddRow(label, control, tip)
     local row = CreateFrame("Frame", nil, self)
-    row:SetHeight(26)
-    row:SetPoint("TOPLEFT", 0, -self.used)
-    row:SetPoint("RIGHT")
+    row:SetHeight(ROW)
+    row:SetPoint("TOPLEFT", 1, -self.used)
+    row:SetPoint("RIGHT", -1, 0)
     if #self.rows % 2 == 1 then
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
-        stripe:SetColorTexture(1, 1, 1, 0.03)
+        UI.Shade(stripe, "stripe")
     end
     row.label = UI:Text(row, "GameFontNormal", label)
-    row.label:SetPoint("LEFT", 10, 0)
+    row.label:SetPoint("LEFT", 9, 0)
+    row.label:SetWordWrap(false)
     row.control = control
     if control then
         control:SetParent(row)
         control:ClearAllPoints()
-        control:SetPoint("RIGHT", -8, 0)
+        control:SetPoint("RIGHT", -9, 0)
+        sizeField(self, control)
+        if control.IsObjectType and control:IsObjectType("FontString") then
+            control:SetJustifyH("RIGHT")
+            control:SetWordWrap(false)
+            control:SetPoint("LEFT", row.label, "RIGHT", 12, 0)
+        end
     end
     if tip then
         row:EnableMouse(true)
         row:SetScript("OnEnter", function(self)
             ns.TipOwner(self)
-            GameTooltip:SetText(tip, 1, 1, 1)
+            GameTooltip:SetText(label, 1, 1, 1)
+            GameTooltip:AddLine(tip, 1, 0.82, 0, true)
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", GameTooltip_Hide)
     end
     self.rows[#self.rows + 1] = row
-    self.used = self.used + 26
+    self.used = self.used + ROW
     self:SetHeight(self.used + 4)
     return row
 end
@@ -1168,7 +1298,7 @@ function Panel:NeededWidth()
             cw = c:IsObjectType("FontString") and c:GetStringWidth() or c:GetWidth()
             if not cw or cw <= 0 then return nil end
         end
-        need = math.max(need, 10 + (row.label:GetStringWidth() or 0) + 20 + cw + 8)
+        need = math.max(need, 10 + (row.label:GetStringWidth() or 0) + 20 + cw + 10)
     end
     return math.ceil(need)
 end
@@ -1178,20 +1308,24 @@ function Panel:AddFrame(frame, height)
     self.frames[#self.frames + 1] = frame
     frame:SetParent(self)
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", 0, -self.used)
-    frame:SetPoint("RIGHT")
+    frame:SetPoint("TOPLEFT", 1, -self.used)
+    frame:SetPoint("RIGHT", -1, 0)
     frame:SetHeight(height)
     self.used = self.used + height
     self:SetHeight(self.used + 4)
     return frame
 end
 
+function Panel:Stretch(height)
+    self:SetHeight(math.max(self.used + 4, math.floor(height)))
+end
+
 function Panel:Reset()
     for _, row in ipairs(self.rows) do row:Hide() end
     for _, f in ipairs(self.frames or {}) do f:Hide() end
     self.frames = {}
-    self.rows, self.used = {}, 24
-    self:SetHeight(28)
+    self.rows, self.used = {}, HEAD
+    self:SetHeight(HEAD + 4)
 end
 
 function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
@@ -1300,17 +1434,31 @@ function UI:Panel(parent, title, width)
     for k, v in pairs(Panel) do p[k] = v end
     p:SetWidth(width or 460)
     UI.Card(p)
+    UI.Parchment(p, 0.1)
     local head = p:CreateTexture(nil, "BORDER")
-    head:SetPoint("TOPLEFT")
-    head:SetPoint("TOPRIGHT")
-    head:SetHeight(22)
+    head:SetPoint("TOPLEFT", 1, -1)
+    head:SetPoint("TOPRIGHT", -1, -1)
+    head:SetHeight(HEAD - 2)
     UI.Paint(head, "bar")
+    local rule = p:CreateTexture(nil, "BORDER", nil, 1)
+    rule:SetPoint("TOPLEFT", head, "BOTTOMLEFT")
+    rule:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    p.head = head
     p.title = UI:Text(p, "GameFontNormal", title)
     UI.Accent(p.title)
-    p.title:SetPoint("TOPLEFT", 8, -5)
-    p.rows, p.used = {}, 24
-    p:SetHeight(28)
+    p.title:SetPoint("LEFT", head, "LEFT", 8, 0)
+    p.rows, p.used = {}, HEAD
+    p:SetHeight(HEAD + 4)
     return p
+end
+
+function UI.PanelButton(panel, text, onClick)
+    local b = UI:FlatButton(panel, text, 60, onClick)
+    b:SetHeight(18)
+    b:SetPoint("RIGHT", panel.head, "RIGHT", -3, 0)
+    return b
 end
 
 function UI.Card(f, inset)
