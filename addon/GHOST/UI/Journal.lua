@@ -378,8 +378,7 @@ function UI.BuildJournal(parent)
         r.text = UI:Text(r, "GameFontHighlight")
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
-        r:SetScript("OnEnter", showTip)
-        r:SetScript("OnLeave", GameTooltip_Hide)
+        UI.ItemHover(r, showTip, r.icon, r.text)
         UI:ApplyFonts(r)
         view.rows[i] = r
         return r

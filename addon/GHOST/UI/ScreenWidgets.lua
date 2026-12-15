@@ -214,14 +214,13 @@ local function fill(def)
                 if self.data.answer then return answerMenu(self) end
                 if button == "RightButton" then rollMenu(self) end
             end)
-            r:SetScript("OnEnter", function(self)
+            UI.ItemHover(r, function(self)
                 if self.data and self.data.item and self.data.item.link then
                     ns.TipOwner(self)
                     GameTooltip:SetHyperlink(self.data.item.link)
                     GameTooltip:Show()
                 end
-            end)
-            r:SetScript("OnLeave", GameTooltip_Hide)
+            end, r.text)
             f.rows[i] = r
         end
         local isTable = type(line) == "table"

@@ -85,3 +85,35 @@ describe("Side list widths", function()
         assert.is_nil(ns.UI.FitWidth(frame(200, {}, {})))
     end)
 end)
+
+describe("Item tooltips", function()
+    it("show only while the mouse is over the item icon or the item name text", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local scripts, shown, hidden = {}, 0, 0
+        local row = {
+            HookScript = function(_, k, fn) scripts[k] = fn end,
+            SetScript = function(_, k, fn) scripts[k] = fn end,
+            GetEffectiveScale = function() return 1 end,
+        }
+        local icon = { GetRect = function() return 0, 0, 16, 16 end, IsShown = function() return true end }
+        local name = { GetRect = function() return 20, 0, 300, 16 end, IsShown = function() return true end,
+            GetStringWidth = function() return 80 end, GetJustifyH = function() return "LEFT" end }
+        local cx = 200
+        gm.env.GetCursorPosition = function() return cx, 8 end
+        gm.env.GameTooltip_Hide = function() hidden = hidden + 1 end
+        gm.ns.UI.ItemHover(row, function() shown = shown + 1 end, icon, name)
+        scripts.OnEnter(row)
+        assert.are.equal(0, shown)
+        cx = 60
+        scripts.OnUpdate(row)
+        assert.are.equal(1, shown)
+        cx = 8
+        scripts.OnUpdate(row)
+        assert.are.equal(1, shown)
+        cx = 250
+        scripts.OnUpdate(row)
+        assert.are.equal(1, hidden)
+        scripts.OnLeave(row)
+        assert.is_nil(scripts.OnUpdate)
+    end)
+end)
