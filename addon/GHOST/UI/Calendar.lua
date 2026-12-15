@@ -498,10 +498,15 @@ local function checkBox(checked, onClick)
     return cb
 end
 
-local function awayDialog(days)
+local function forTitle(who)
+    return (who and who ~= me()) and ("Set time off, " .. UI.MemberName(who)) or "Set time off"
+end
+
+local awayDialog
+awayDialog = function(days, who)
     local DAY, GAP = 24, 2
     local FIELD = 7 * DAY + 6 * GAP
-    local dlg = UI:Dialog("Set time off", 360, 260)
+    local dlg = UI:Dialog(forTitle(who), 360, 260)
     local first = math.max(days, todayDays())
     local fromValue, toValue = first, first
     local form = UI:Panel(dlg.body, "Time off", 300)
@@ -528,6 +533,19 @@ local function awayDialog(days)
     note:SetMaxLetters(120)
     UI.Hint(note, "Reason on the Absent posts")
     local officersOnly = checkBox(false)
+    local forKey = who or me()
+    local forPick
+    if Ledger:IsOfficerKey(me()) then
+        forPick = UI:FlatButton(nil, UI.MemberName(forKey), FIELD, function()
+            UI:PickMembers({
+                title = "Set time off for",
+                action = "Pick",
+                single = true,
+                onPick = function(keys) awayDialog(days, keys[1] or forKey) end,
+                onCancel = function() awayDialog(days, forKey) end,
+            })
+        end)
+    end
 
     local picked = {}
     local week = CreateFrame("Frame")
@@ -561,6 +579,7 @@ local function awayDialog(days)
 
     layout = function()
         form:Reset()
+        if forPick then form:AddRow("For", forPick, "Officers can set time off for any member") end
         form:AddRow("From", fromPick)
         form:AddRow("To", toPick, "Three months at most")
         form:AddRow("Note", note, "Also the reason on the Absent posts")
@@ -588,7 +607,11 @@ local function awayDialog(days)
         local data = { id = Ledger:NewId("a"), from = f * Ledger.DAY, to = t * Ledger.DAY + Ledger.DAY - 1,
             note = text ~= "" and text or nil, officers = officersOnly:GetChecked() or nil,
             days = #wds > 0 and wds or nil, every = #wds > 0 and every or nil, post = true }
-        if not add("away.set", data) then return UI:DialogError(dlg, "Not saved") end
+        local kind = "away.set"
+        if forKey ~= me() then
+            kind, data.m = "away.for", forKey
+        end
+        if not add(kind, data) then return UI:DialogError(dlg, "Not saved") end
         UI:CloseDialog()
         refresh()
     end)
