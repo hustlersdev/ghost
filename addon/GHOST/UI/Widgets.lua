@@ -1753,6 +1753,51 @@ local function gripDots(grip, axis)
     return lit
 end
 
+local function spansWidth(region)
+    if not region.GetNumPoints then return false end
+    local left, right = false, false
+    for i = 1, region:GetNumPoints() or 0 do
+        local point = region:GetPoint(i)
+        if type(point) == "string" then
+            if point:find("LEFT") then left = true end
+            if point:find("RIGHT") then right = true end
+        end
+    end
+    return left and right
+end
+
+local function textWidth(fs)
+    if fs.GetUnboundedStringWidth then return fs:GetUnboundedStringWidth() or 0 end
+    return fs:GetStringWidth() or 0
+end
+
+function UI.FitWidth(frame)
+    local width = frame:GetWidth()
+    if not width or width <= 0 then return nil end
+    local slack
+    local function note(s) if not slack or s < slack then slack = s end end
+    local function visit(f)
+        for _, r in ipairs({ f:GetRegions() }) do
+            if type(r) == "table" and r.GetStringWidth and r:IsShown() and (r:GetText() or "") ~= "" and r.CanWordWrap
+                and not r:CanWordWrap() and spansWidth(r) then
+                note((r:GetWidth() or 0) - textWidth(r))
+            end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do
+            if type(child) == "table" and child:IsShown() then
+                local fs = child.GetFontString and child:GetFontString()
+                if type(fs) == "table" and fs.GetStringWidth and (fs:GetText() or "") ~= "" and spansWidth(child) then
+                    note((child:GetWidth() or 0) - textWidth(fs) - 20)
+                end
+                visit(child)
+            end
+        end
+    end
+    visit(frame)
+    if not slack then return nil end
+    return math.ceil(width - slack)
+end
+
 function UI:FoldColumn(column, o)
     local inner = o.side == "right" and "LEFT" or "RIGHT"
     local strip = CreateFrame("Button", nil, column)
@@ -1785,7 +1830,17 @@ function UI:FoldColumn(column, o)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
-        return store("sizes")[o.key] or o.width
+        return store("sizes")[o.key] or self.fitWidth or o.width
+    end
+    function c:Fit()
+        if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        local w = UI.FitWidth(column)
+        if not w then return end
+        w = math.max(o.min or 100, math.min(o.max or 420, w))
+        if w == self.fitWidth and (column:GetWidth() or 0) == w then return end
+        self.fitWidth = w
+        column:SetWidth(w)
+        if o.onChange then o.onChange(w, false) end
     end
     function c:Apply()
         local folded = store("folds")[o.key] == true
@@ -1855,6 +1910,7 @@ function UI:FoldColumn(column, o)
             if now - lastClick < 0.35 then
                 store("sizes")[o.key] = nil
                 c:Apply()
+                c:Fit()
                 lastClick = 0
                 return
             end
@@ -1887,6 +1943,11 @@ function UI:FoldColumn(column, o)
     columns[#columns + 1] = c
     UI.Flush(column, o.side == "right" and "RIGHT" or "LEFT")
     c:Apply()
+    if o.resizable then
+        column:HookScript("OnShow", function()
+            if C_Timer then C_Timer.After(0, function() c:Fit() end) else c:Fit() end
+        end)
+    end
     return c
 end
 

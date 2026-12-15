@@ -11,6 +11,7 @@ local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
 local DASH = "–"
 
 local page, list, detail
+local listFold
 local listRows, memberRows, requestRows, logRows, lootRows, classChips = {}, {}, {}, {}, {}, {}
 local lowerView = "loot"
 local selectedTeam, confirmLeave
@@ -778,6 +779,7 @@ local function fillList(state)
     end
     for i = #teams + 1, #listRows do listRows[i]:Hide() end
     list.empty:SetShown(#teams == 0)
+    if listFold then listFold:Fit() end
     list.empty:SetText(searchText ~= "" and "No match" or "No teams yet")
     list.newTeam:SetShown(Ledger:IsOfficerKey(me()))
 end
@@ -1517,7 +1519,7 @@ local function build(container)
     list:SetPoint("BOTTOMRIGHT", -15, 40)
     list.newTeam:SetPoint("LEFT", 6, 0)
     list.newTeam:SetPoint("RIGHT", -20, 0)
-    UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
+    listFold = UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
         min = 150, max = 360, hide = { listBar, list, list.newTeam } })
 
     page.none = UI:Text(page, "GameFontDisableLarge", "No team picked")

@@ -58,3 +58,30 @@ describe("UX style", function()
         assert.are.same({}, c.errors)
     end)
 end)
+
+describe("Side list widths", function()
+    local function fs(width, text, points)
+        return {
+            GetStringWidth = function() return text end, GetText = function() return "x" end,
+            IsShown = function() return true end, CanWordWrap = function() return false end,
+            GetWidth = function() return width end, GetNumPoints = function() return #points end,
+            GetPoint = function(_, i) return points[i] end,
+        }
+    end
+    local function frame(width, regions, children)
+        return {
+            GetWidth = function() return width end, IsShown = function() return true end,
+            GetRegions = function() return unpack(regions) end,
+            GetChildren = function() return unpack(children or {}) end,
+        }
+    end
+
+    it("fits a list to its widest single-line text that stretches with it", function()
+        local ns = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }).ns
+        local row = frame(180, { fs(164, 120, { "TOPLEFT", "RIGHT" }), fs(164, 60, { "TOPLEFT", "RIGHT" }),
+            fs(40, 90, { "LEFT" }) })
+        local column = frame(200, {}, { row })
+        assert.are.equal(156, ns.UI.FitWidth(column))
+        assert.is_nil(ns.UI.FitWidth(frame(200, {}, {})))
+    end)
+end)
