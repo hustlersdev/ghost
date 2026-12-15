@@ -842,8 +842,8 @@ local function showLines(lines)
         line.text:SetJustifyH("LEFT")
         line.bar:SetShown(l.heading or false)
         line.well:SetShown(not l.heading)
-        local next = lines[i + 1]
-        line.rule:SetShown(l.heading or next == nil or next.heading or false)
+        local nextLine = lines[i + 1]
+        line.rule:SetShown(l.heading or nextLine == nil or nextLine.heading or false)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
         line.field:SetShown(l.field ~= nil)
         line.field:SetText(l.field or "")
