@@ -780,6 +780,12 @@ local function panelLine(i)
     line.stripe:SetAllPoints()
     UI.Shade(line.stripe, "band")
     UI.RowFill(line.stripe)
+    line.rule = line:CreateTexture(nil, "BORDER")
+    line.rule:SetPoint("BOTTOMLEFT")
+    line.rule:SetPoint("BOTTOMRIGHT")
+    line.rule:SetHeight(1)
+    UI.Shade(line.rule, "rule")
+    UI.RowFill(line.rule)
     line.field = UI:Text(line, "GameFontNormal")
     line.field:SetPoint("LEFT", 8, 0)
     line.field:SetWidth(FIELD_LABEL)
@@ -825,7 +831,7 @@ local function showLines(lines)
     local y, row = 0, 0
     for i, l in ipairs(lines) do
         local line = panelLine(i)
-        if l.heading and i > 1 then y = y + 8 end
+        if l.heading and i > 1 then y = y + 12 end
         row = l.heading and 0 or row + 1
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT", 0, -y)
@@ -836,6 +842,8 @@ local function showLines(lines)
         line.text:SetJustifyH("LEFT")
         line.bar:SetShown(l.heading or false)
         line.well:SetShown(not l.heading)
+        local next = lines[i + 1]
+        line.rule:SetShown(l.heading or next == nil or next.heading or false)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
         line.field:SetShown(l.field ~= nil)
         line.field:SetText(l.field or "")
@@ -1968,6 +1976,16 @@ local function build(container, toolbar)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
     panel.scroll:EdgeToEdge(24, 34)
     panel.scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 46)
+    panel.foot = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
+    panel.foot:SetPoint("BOTTOMLEFT", 2, 0)
+    panel.foot:SetPoint("BOTTOMRIGHT")
+    panel.foot:SetHeight(44)
+    UI.Paint(panel.foot, "hd", 0.85)
+    panel.footRule = panel:CreateTexture(nil, "BORDER")
+    panel.footRule:SetPoint("BOTTOMLEFT", panel.foot, "TOPLEFT")
+    panel.footRule:SetPoint("BOTTOMRIGHT", panel.foot, "TOPRIGHT")
+    panel.footRule:SetHeight(1)
+    UI.Shade(panel.footRule, "rule")
     panel.list = panel.scroll.content
 
     local open = panel.Open

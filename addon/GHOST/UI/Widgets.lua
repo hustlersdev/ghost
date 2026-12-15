@@ -32,14 +32,14 @@ UI.BUTTON_STYLES = {
     secondary = { edge = { 0, 0, 0 }, top = { 0.16, 0.15, 0.13 }, bottom = { 0.10, 0.09, 0.08 },
         text = { 0.86, 0.84, 0.8 } },
     danger = { edge = { 0.42, 0.12, 0.08 }, top = { 0.30, 0.08, 0.05 }, bottom = { 0.18, 0.04, 0.03 },
-        text = { 1, 0.5, 0.42 } },
+        text = { 1, 0.88, 0.8 } },
 }
 
 UI.BUTTON_ROLES = { { "primary", "Main actions" }, { "secondary", "Other actions" }, { "danger", "Destructive" },
     { "toggle", "Toggles and tabs" } }
 local SKIN_DEFAULT = { primary = "blizzard", secondary = "blizzard", danger = "blizzard", toggle = "square" }
 local BLIZZ = "Interface\\Buttons\\UI-Panel-Button-"
-local BLIZZ_TEXT = { primary = { 1, 0.82, 0 }, secondary = { 0.92, 0.92, 0.92 }, danger = { 1, 0.55, 0.45 } }
+local BLIZZ_TEXT = { primary = { 1, 0.82, 0 }, secondary = { 0.92, 0.92, 0.92 }, danger = { 1, 0.9, 0.82 } }
 local BLIZZ_TINT = { primary = { 1, 1, 1 }, secondary = { 0.75, 0.75, 0.75 }, danger = { 0.75, 0.42, 0.36 } }
 
 function UI.ButtonSkins()
@@ -1611,9 +1611,9 @@ function UI.BarTrack(bar, from, x1, y1, to, x2, y2)
     local t = bar.ghostTrack
     if not t then
         t = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
-        t:SetColorTexture(0.06, 0.05, 0.04, 0.94)
+        t:SetColorTexture(0.16, 0.13, 0.09, 0.55)
         local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
-        edge:SetColorTexture(0.32, 0.26, 0.17, 0.55)
+        edge:SetColorTexture(0.45, 0.36, 0.16, 0.5)
         edge:SetWidth(1)
         edge:SetPoint("TOPLEFT", t)
         edge:SetPoint("BOTTOMLEFT", t)
