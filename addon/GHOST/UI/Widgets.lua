@@ -1974,24 +1974,11 @@ local function store(name)
     return ns.char[name]
 end
 
-local GRIP_DOTS, GRIP_STEP = 5, 5
+local GRIP_DOTS, GRIP_STEP = 5, 4
 
 local function gripDots(grip, axis, shift)
     local dots = {}
     shift = shift or 0
-    local long = GRIP_DOTS * GRIP_STEP + 8
-    local tab = grip:CreateTexture(nil, "ARTWORK")
-    local edge = grip:CreateTexture(nil, "BORDER")
-    if axis == "y" then
-        tab:SetSize(long, 6)
-        tab:SetPoint("CENTER", shift, 0)
-    else
-        tab:SetSize(6, long)
-        tab:SetPoint("CENTER", 0, shift)
-    end
-    tab:SetColorTexture(0.05, 0.04, 0.03, 0.9)
-    edge:SetPoint("TOPLEFT", tab, "TOPLEFT", -1, 1)
-    edge:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 1, -1)
     for i = 1, GRIP_DOTS do
         local d = grip:CreateTexture(nil, "OVERLAY")
         d:SetSize(2, 2)
@@ -2000,9 +1987,8 @@ local function gripDots(grip, axis, shift)
         dots[i] = d
     end
     local function lit(on)
-        edge:SetColorTexture(1, 0.82, 0, on and 0.9 or 0.35)
         for _, d in ipairs(dots) do
-            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.9, 0.8, 0.6, 0.85) end
+            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.7) end
         end
     end
     lit(false)
