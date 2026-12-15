@@ -319,11 +319,15 @@ local function hourChoices()
     return out
 end
 
-local NIGHT_COLUMNS = { { "Day", 9, 110 }, { "Starts", 127, 144 }, { "Length", 279, 92 }, { "Raid", 379, 0 } }
+local function nightColumns()
+    local starts = (ns.char and ns.char.clock24) and 91 or 144
+    local length = 127 + starts + 10
+    return { { "Day", 9, 110 }, { "Starts", 127, starts }, { "Length", length, 92 }, { "Raid", length + 102, 0 } }
+end
 
 local function nightHeader()
     local head = CreateFrame("Frame")
-    for _, col in ipairs(NIGHT_COLUMNS) do
+    for _, col in ipairs(nightColumns()) do
         local label = UI:Text(head, "GameFontDisableSmall", col[1])
         label:SetPoint("BOTTOMLEFT", col[2], 2)
     end
@@ -343,15 +347,16 @@ local function nightRow(night, onRemove)
         for i, label in ipairs(UI.WEEKDAYS) do out[#out + 1] = { i, label } end
         return out
     end
+    local cols = nightColumns()
     local parts = {
-        UI:Dropdown(row, NIGHT_COLUMNS[1][3], weekdays, function(v) row.night.wd = v end),
+        UI:Dropdown(row, cols[1][3], weekdays, function(v) row.night.wd = v end),
         UI:TimePicker(row, function(v) row.night.start = v end),
-        UI:Dropdown(row, NIGHT_COLUMNS[3][3], hourChoices, function(v) row.night.len = v end),
+        UI:Dropdown(row, cols[3][3], hourChoices, function(v) row.night.len = v end),
         UI.RaidBox(row, 120, row.night.raid, function(v) row.night.raid = v end),
     }
     local values = { row.night.wd, row.night.start, row.night.len }
     for i, d in ipairs(parts) do
-        d:SetPoint("LEFT", NIGHT_COLUMNS[i][2], 0)
+        d:SetPoint("LEFT", cols[i][2], 0)
         if values[i] ~= nil then d:SetValue(values[i]) end
     end
     if not parts[3].text:GetText() or parts[3].text:GetText() == "" then
@@ -369,6 +374,39 @@ local function numberBox(value)
     box:SetText(tostring(value or 0))
     box:SetJustifyH("CENTER")
     return box
+end
+
+local function pairRow(panel, striped, cells)
+    local row = CreateFrame("Frame")
+    if striped then
+        local stripe = row:CreateTexture(nil, "BACKGROUND")
+        stripe:SetAllPoints()
+        UI.Shade(stripe, "band")
+    end
+    local half = (panel:GetWidth() - 2) / 2
+    for i, cell in ipairs(cells) do
+        local x = (i - 1) * half
+        local label = UI:Text(row, "GameFontNormal", cell[1])
+        label:SetPoint("LEFT", x + 8, 0)
+        cell[2]:SetParent(row)
+        cell[2]:ClearAllPoints()
+        cell[2]:SetPoint("RIGHT", row, "LEFT", x + half - 10, 0)
+        if cell[3] then
+            local hit = CreateFrame("Frame", nil, row)
+            hit:SetPoint("LEFT", x, 0)
+            hit:SetSize(half - 60, 26)
+            hit:EnableMouse(true)
+            hit:SetScript("OnEnter", function(self)
+                ns.TipOwner(self)
+                GameTooltip:SetText(cell[1], 1, 1, 1)
+                GameTooltip:AddLine(cell[3], 1, 0.82, 0, true)
+                GameTooltip:Show()
+            end)
+            hit:SetScript("OnLeave", GameTooltip_Hide)
+        end
+    end
+    panel:AddFrame(row, 26)
+    return row
 end
 
 local function settingsDialog(team)
@@ -524,19 +562,15 @@ local function settingsDialog(team)
 
     local reqPanel = UI:Panel(body, "Requirements", COL)
     reqPanel:SetPoint("TOPLEFT", lootPanel, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
-    reqPanel:SetFieldWidth(FIELD)
     local tanks, healers = numberBox(team.tanks), numberBox(team.healers)
     local melee, ranged = numberBox(team.melee), numberBox(team.ranged)
-    reqPanel:AddRow("Tanks wanted", tanks)
-    reqPanel:AddRow("Healers wanted", healers)
-    reqPanel:AddRow("Melee wanted", melee)
-    reqPanel:AddRow("Ranged wanted", ranged)
     local gear = numberBox(team.minGear)
     gear:SetMaxLetters(3)
-    reqPanel:AddRow("Minimum item level", gear, "Average item level a member needs, 0 for none")
+    pairRow(reqPanel, false, { { "Tanks", tanks, "Tanks wanted" }, { "Healers", healers, "Healers wanted" } })
+    pairRow(reqPanel, true, { { "Melee", melee, "Melee damage wanted" }, { "Ranged", ranged, "Ranged damage wanted" } })
+    pairRow(reqPanel, false, { { "Min item level", gear, "Average item level a member needs, 0 for none" } })
 
     local pagePanel = UI:Panel(body, "Page", COL)
-    pagePanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
     pagePanel:SetFieldWidth(FIELD)
     local bannerValue = team.banner or "auto"
     local bannerPick = UI:Dropdown(nil, FIELD, function() return bannerChoices(team.banner) end,
@@ -575,12 +609,25 @@ local function settingsDialog(team)
         local gap = UI.SECTION_GAP
         teamPanel:Stretch(0)
         reqPanel:Stretch(0)
-        local leftHeight = teamPanel:GetHeight() + gap + pagePanel:GetHeight()
+        pagePanel:Stretch(0)
+        local leftHeight = teamPanel:GetHeight()
         local rightHeight = lootPanel:GetHeight() + gap + reqPanel:GetHeight()
-        if leftHeight < rightHeight then
-            teamPanel:Stretch(teamPanel:GetHeight() + rightHeight - leftHeight)
+        local pageHeight = gap + pagePanel:GetHeight()
+        local pageLeft = math.abs(leftHeight + pageHeight - rightHeight)
+            <= math.abs(rightHeight + pageHeight - leftHeight)
+        pagePanel:ClearAllPoints()
+        if pageLeft then
+            pagePanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -gap)
+            leftHeight = leftHeight + gap + pagePanel:GetHeight()
         else
-            reqPanel:Stretch(reqPanel:GetHeight() + leftHeight - rightHeight)
+            pagePanel:SetPoint("TOPLEFT", reqPanel, "BOTTOMLEFT", 0, -gap)
+            rightHeight = rightHeight + gap + pagePanel:GetHeight()
+        end
+        local leftLast, rightLast = pageLeft and pagePanel or teamPanel, pageLeft and reqPanel or pagePanel
+        if leftHeight < rightHeight then
+            leftLast:Stretch(leftLast:GetHeight() + rightHeight - leftHeight)
+        else
+            rightLast:Stretch(rightLast:GetHeight() + leftHeight - rightHeight)
         end
         local top = math.max(leftHeight, rightHeight)
         nightsPanel:ClearAllPoints()
