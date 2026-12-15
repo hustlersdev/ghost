@@ -54,6 +54,7 @@ local function playerSummary()
     local layers = ns.Layers and ns.Layers.Settings and ns.Layers.Settings()
     rows[#rows + 1] = { "Layer swaps", (layers and layers.host) and "Helping guildmates" or dim("Off") }
     rows[#rows + 1] = { "Theme", choiceName(UI.THEMES or {}, look.theme, "classic") }
+    rows[#rows + 1] = { "3D portraits", look.portrait == false and dim("Off") or "On" }
     local lead = c.remind or 0
     rows[#rows + 1] = { "Reminders", lead > 0 and (choiceName({ { 15, "15 minutes" }, { 30, "30 minutes" },
         { 60, "1 hour" } }, lead) .. " before") or dim("Off") }
@@ -150,7 +151,8 @@ local PLAYER_STEPS = {
     end, panels = { { "profile", "Characters" }, { make = rolePanel }, { make = layerPanel } },
         note = "Gear, professions, alts, map dot, shared with the guild" },
     { title = "Look", panels = { { "appearance", "Theme", only = { "Theme" } },
-        { "appearance", "Size", only = { "Window scale" } } }, note = "More in Settings, Appearance" },
+        { "appearance", "Size", only = { "Window scale" } }, { "appearance", "Portraits", only = { "3D portraits" } } },
+        note = "More in Settings, Appearance" },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
     { title = "Ready", panels = { { title = "Summary", rows = playerSummary } }, note = "All changeable in Settings" },
 }

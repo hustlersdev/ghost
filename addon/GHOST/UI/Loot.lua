@@ -15,11 +15,13 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local COLUMNS = {
     { key = "date",   label = "Date",   width = 64 },
     { key = "item",   label = "Item" },
+    { key = "drop",   label = "Drop",   width = 50, center = true },
     { key = "to",     label = "Received", width = 130 },
     { key = "reason", label = "Reason", width = 130 },
     { key = "rolls",  label = "Rolls",  width = 50 },
-    { key = "boss",   label = "Boss",   width = 130 },
-    { key = "raid",   label = "Raid",   width = 120 },
+    { key = "team",   label = "Team",   width = 100 },
+    { key = "boss",   label = "Boss",   width = 120 },
+    { key = "raid",   label = "Raid",   width = 110 },
 }
 
 do
@@ -88,6 +90,13 @@ end
 
 UI.LootReason = reasonText
 
+function UI.DropText(item)
+    local nth = ns.Loot:DropNumber(item.id)
+    if not nth then return "–" end
+    local total = ns.Loot:DropCount(item.item)
+    return "#" .. nth .. " of " .. total
+end
+
 local function dateText(at)
     local _, m, d = Ledger()._civil(math.floor(at / Ledger().DAY))
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
@@ -111,8 +120,13 @@ end
 local SORT_VALUE = {
     date = function(item) return item.at end,
     item = function(item) return (itemInfo(item.item)):lower() end,
+    drop = function(item) return ns.Loot:DropNumber(item.id) end,
     to = function(item) return UI.MemberName(item.to):lower() end,
     reason = function(item) return reasonText(item):lower() end,
+    team = function(item)
+        local team = item.team and Ledger():State().teams[item.team]
+        return team and team.name:lower() or nil
+    end,
     boss = function(item) return item.boss and item.boss:lower() or nil end,
     raid = function(item)
         local raid = item.zone or eventName(item)
@@ -247,6 +261,7 @@ local function setupRow(row)
         local fs = UI:Text(row, "GameFontHighlight")
         fs:SetWordWrap(false)
         edges(fs, row.inner, col, col.key == "item" and 22 or 4)
+        if col.center then fs:SetJustifyH("CENTER") end
         row.cells[col.key] = fs
     end
     row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -274,12 +289,17 @@ local function fillRow(row, item)
     c.date:SetText(dateText(item.at))
     c.item:SetText(UI.ItemLink(item.item, name))
     c.item:SetTextColor(r, g, b)
+    local nth = ns.Loot:DropNumber(item.id)
+    c.drop:SetText(nth and ("#" .. nth) or "–")
+    UI.Tint(c.drop, "body")
     row.icon:SetTexture(icon)
     c.to:SetText(UI.NameLink(item.to, UI.MemberName(item.to)))
     c.to:SetTextColor(UI.ClassColor(item.to))
     c.reason:SetText(reasonText(item))
     local rolls = type(item.rolls) == "string" and #Ledger()._rollsOf(item.rolls) or 0
     c.rolls:SetText(rolls > 0 and tostring(rolls) or "–")
+    local team = item.team and Ledger():State().teams[item.team]
+    c.team:SetText(team and UI.TeamLink(item.team, team.name) or "–")
     c.boss:SetText(item.boss or "–")
     c.raid:SetText(item.zone or eventName(item) or "–")
     row.stripe:SetShown(item.rowIndex % 2 == 0 and not (ns.char and ns.char.look and ns.char.look.stripes == false))
@@ -396,7 +416,7 @@ local function buildDrawer()
     well:SetAllPoints()
     UI.Shade(well, "well")
     drawer.rows = {}
-    local labels = { "Winner", "Reason", "Boss", "Raid", "Night", "Team", "Loot master", "Rule" }
+    local labels = { "Winner", "Reason", "Drop", "Boss", "Raid", "Night", "Team", "Loot master", "Rule" }
     for i, label in ipairs(labels) do
         local row = CreateFrame("Frame", nil, details)
         row:SetHeight(DETAIL_ROW)
@@ -493,6 +513,7 @@ function UI.FillLootDrawer(item)
     local rows = drawer.rows
     rows.Winner:SetText(UI.NameLink(item.to))
     rows.Reason:SetText(reasonText(item) .. (item.n and item.n > 0 and (", " .. item.n .. " rolled") or ""))
+    rows.Drop:SetText(UI.DropText(item))
     rows.Boss:SetText(item.boss or "–")
     rows.Raid:SetText(item.zone or "–")
     local night = eventName(item)
@@ -793,7 +814,11 @@ local function build(container, toolbar)
         page.tabs:SetSelected(v)
         if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
         for _, f in ipairs(history) do f:SetShown(v == "history") end
-        page.searchBox:SetShown(v ~= "reserves")
+        local searched = v ~= "reserves"
+        page.searchBox:Show()
+        page.searchBox:SetAlpha(searched and 1 or 0.4)
+        page.searchBox:EnableMouse(searched)
+        if not searched then page.searchBox:ClearFocus() end
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
         page.tabs:ClearAllPoints()
@@ -827,7 +852,8 @@ local function build(container, toolbar)
     end)
     for _, col in ipairs(COLUMNS) do
         if SORT_VALUE[col.key] then
-            local h = sorter:Header(header, { key = col.key, label = col.label, left = 0, width = 10 }, refresh)
+            local h = sorter:Header(header, { key = col.key, label = col.label, left = 0, width = 10,
+                justify = col.center and "CENTER" or nil }, refresh)
             h:ClearAllPoints()
             h:SetHeight(HEADER_HEIGHT)
             edges(h, header, col, 0)

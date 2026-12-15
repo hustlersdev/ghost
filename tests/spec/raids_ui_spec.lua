@@ -164,6 +164,49 @@ describe("Raids page", function()
         assert.are.equal("Won on a group roll", reason({ how = "group" }))
     end)
 
+    it("numbers each drop of an item for the guild and counts them on the Journal and reserves", function()
+        local c, world = guildClient()
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("loot.add", { id = "z1", item = 278614, to = me, zone = "Barrow Deeps",
+            boss = "Amethrax" }))
+        world:Advance(60)
+        assert.is_true(L:Add("loot.add", { id = "a2", item = 278614, to = me, how = "de" }))
+        world:Advance(60)
+        assert.is_true(L:Add("loot.add", { id = "m3", item = 278658, to = me }))
+        local Loot = c.ns.Loot
+        assert.are.equal(1, Loot:DropNumber("z1"))
+        assert.are.equal(2, Loot:DropNumber("a2"))
+        assert.are.equal(1, Loot:DropNumber("m3"))
+        assert.are.equal(2, Loot:DropCount(278614))
+        assert.are.equal(0, Loot:DropCount(278662))
+        local text = c.ns.UI.DropText(L:State().loot.a2)
+        assert.are.equal("#2 of 2", text)
+        c.ns.UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        local counts = {}
+        for _, r in ipairs(view.rows) do
+            if r:IsShown() and r.itemId then counts[r.itemId] = r.drops:GetText() end
+        end
+        assert.are.equal("2", counts[278614])
+        assert.are.equal("1", counts[278658])
+        assert.are.equal("", counts[278662])
+        c.ns.UI.ToggleWish("Barrow Deeps", 278614)
+        click(shownButton(c, "Soft reserves"))
+        local row
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "itemId") == 278614 and rawget(f, "boss") and f:IsShown() then row = f end
+        end
+        assert.is_not_nil(row)
+        assert.are.equal("Amethrax", row.boss:GetText())
+        assert.are.equal("2", row.drops:GetText())
+        assert.are.same({}, c.errors)
+    end)
+
     it("titles a boss's page with the boss", function()
         local c = guildClient()
         c.ns.UI:OpenPlan(nil, "Barrow Deeps|Amethrax")

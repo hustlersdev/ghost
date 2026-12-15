@@ -5,8 +5,17 @@ local ROW_HEIGHT = 22
 local SEARCH_ROWS = 150
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
-local SLOT_WIDTH = 110
-local TYPE_WIDTH = 100
+local SLOT_WIDTH = 80
+local TYPE_WIDTH = 106
+local DROPS_WIDTH = 42
+local ITEM_MIN = 160
+local ITEM_WIDTH = 250
+local ITEM_MAX = 330
+local GAP = 10
+local CARD_MIN_W = 150
+local CARD_MAX_W = 440
+local CARD_MIN_H = 7 * 22
+local CARD_MAX_H = 13 * 22
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 26
 local RESERVE_WIDTH = 72
@@ -193,7 +202,8 @@ function UI.BuildJournal(parent)
         y = y + 20
     end
     sideScroll:Fit(y)
-    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, hide = { sideBody } })
+    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, resizable = true,
+        min = 130, max = 300, hide = { sideBody } })
 
     local bosses = CreateFrame("Frame", nil, view)
     bosses:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
@@ -210,7 +220,8 @@ function UI.BuildJournal(parent)
     bossScroll:SetPoint("TOPLEFT", bossBar, "BOTTOMLEFT", 0, -4)
     bossScroll:SetPoint("BOTTOMRIGHT")
     bossScroll:EdgeToEdge(20, 0)
-    UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH, hide = { bossBody } })
+    UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH,
+        resizable = true, min = 140, max = 320, hide = { bossBody } })
     view.bossButtons = {}
     local function bossButton(i)
         local b = view.bossButtons[i]
@@ -242,21 +253,6 @@ function UI.BuildJournal(parent)
     UI.ArtFade(view.bannerFade)
     view.bannerFade:Hide()
     view.banner:Hide()
-    view.face = main:CreateTexture(nil, "ARTWORK")
-    view.face:SetSize(84, 42)
-    view.face:SetPoint("TOPLEFT", 0, -2)
-    view.face:Hide()
-    view.model = CreateFrame("PlayerModel", nil, main)
-    view.model:SetSize(60, 42)
-    view.model:SetPoint("TOPLEFT", 2, -2)
-    view.model:SetScript("OnModelLoaded", function(self) self:SetPortraitZoom(1) end)
-    view.model:SetScript("OnShow", function(self)
-        if self.display then
-            self:SetDisplayInfo(self.display)
-            self:SetPortraitZoom(1)
-        end
-    end)
-    view.model:Hide()
     view.title = UI:Text(main, "GameFontNormalLarge")
     view.title:SetPoint("TOPLEFT", 4, -4)
     view.here = UI:Text(main, "GameFontHighlight")
@@ -285,6 +281,19 @@ function UI.BuildJournal(parent)
     hItem:SetPoint("LEFT", 8, 0)
     view.hSlot = UI:Text(head, "GameFontNormal", "Slot")
     view.hType = UI:Text(head, "GameFontNormal", "Type")
+    view.hDrops = UI:Text(head, "GameFontNormal", "Drops")
+    view.hDrops:SetWidth(DROPS_WIDTH - 4)
+    view.hDrops:SetJustifyH("CENTER")
+    local dropsTip = CreateFrame("Frame", nil, head)
+    dropsTip:SetAllPoints(view.hDrops)
+    dropsTip:EnableMouse(true)
+    dropsTip:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Drops")
+        GameTooltip:AddLine("Times it dropped for the guild", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    dropsTip:SetScript("OnLeave", GameTooltip_Hide)
     view.only = {}
     local function filterButton(label, field, col)
         local b = CreateFrame("Button", nil, head)
@@ -317,6 +326,28 @@ function UI.BuildJournal(parent)
     scroll:EdgeToEdge(20, 0)
     view.scroll = scroll
     view.rows = {}
+    view.cards = {}
+    local pageHead = CreateFrame("Frame", nil, scroll.content)
+    pageHead:SetHeight(20)
+    local pageHeadBg = pageHead:CreateTexture(nil, "BACKGROUND")
+    pageHeadBg:SetAllPoints()
+    UI.Paint(pageHeadBg, "th")
+    local pageItem = UI:Text(pageHead, "GameFontNormal", "Item")
+    pageItem:SetPoint("LEFT", 8, 0)
+    pageHead.labels = { pageHead, UI:Text(pageHead, "GameFontNormal", "Slot"),
+        UI:Text(pageHead, "GameFontNormal", "Type"), UI:Text(pageHead, "GameFontNormal", "Drops") }
+    pageHead.labels[4]:SetWidth(DROPS_WIDTH - 4)
+    pageHead.labels[4]:SetJustifyH("CENTER")
+    pageHead:Hide()
+    local function card(i)
+        local c = view.cards[i]
+        if not c then
+            c = UI:BossCard(scroll.content)
+            view.cards[i] = c
+        end
+        c:Show()
+        return c
+    end
     ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
@@ -348,9 +379,10 @@ function UI.BuildJournal(parent)
         r.head = r:CreateTexture(nil, "BACKGROUND")
         r.head:SetAllPoints()
         UI.Paint(r.head, "bar")
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        UI.Shade(hl, "hover")
+        r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+        r.hl:SetAllPoints()
+        UI.Shade(r.hl, "hover")
+        UI.RowFill(r.head)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(18, 18)
         r.icon:SetPoint("LEFT", 6, 0)
@@ -375,6 +407,9 @@ function UI.BuildJournal(parent)
         r.slot = UI:Text(r, "GameFontDisable")
         r.slot:SetJustifyH("LEFT")
         r.slot:SetWordWrap(false)
+        r.drops = UI:Text(r, "GameFontHighlight")
+        r.drops:SetJustifyH("CENTER")
+        r.drops:SetWordWrap(false)
         r.text = UI:Text(r, "GameFontHighlight")
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
@@ -386,15 +421,18 @@ function UI.BuildJournal(parent)
 
     local function placeColumns(r, raid)
         local right = actionRoom(raid)
+        r.drops:ClearAllPoints()
+        r.drops:SetPoint("RIGHT", -right, 0)
+        r.drops:SetWidth(DROPS_WIDTH - 4)
         r.typeText:ClearAllPoints()
-        r.typeText:SetPoint("RIGHT", -right, 0)
+        r.typeText:SetPoint("RIGHT", -(right + DROPS_WIDTH), 0)
         r.typeText:SetWidth(TYPE_WIDTH - 4)
         r.slot:ClearAllPoints()
-        r.slot:SetPoint("RIGHT", -(right + TYPE_WIDTH), 0)
+        r.slot:SetPoint("RIGHT", -(right + DROPS_WIDTH + TYPE_WIDTH), 0)
         r.slot:SetWidth(SLOT_WIDTH - 4)
         r.text:ClearAllPoints()
         r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-        r.text:SetPoint("RIGHT", -(right + TYPE_WIDTH + SLOT_WIDTH), 0)
+        r.text:SetPoint("RIGHT", -(right + DROPS_WIDTH + TYPE_WIDTH + SLOT_WIDTH), 0)
     end
 
     local function headingRow(n, text, count, folded, onFold)
@@ -406,6 +444,7 @@ function UI.BuildJournal(parent)
         h.reserve:Hide()
         h.slot:SetText("")
         h.typeText:SetText("")
+        h.drops:SetText("")
         h.itemId = nil
         h.plan:Hide()
         h.box:SetShown(onFold ~= nil)
@@ -449,6 +488,8 @@ function UI.BuildJournal(parent)
         r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. ", unconfirmed|r") or ""))
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
+        local dropped = ns.Loot and ns.Loot:DropCount(it.id) or 0
+        r.drops:SetText(dropped > 0 and tostring(dropped) or "")
         local wish = raid ~= nil
         placeColumns(r, raid)
         r.want:SetShown(wish)
@@ -600,6 +641,8 @@ function UI.BuildJournal(parent)
         groups = filtered
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         local cut = 0
+        local sections = {}
+        local cardsUsed = 0
         for _, g in ipairs(groups) do
             if (searching and n < SEARCH_ROWS) or (not searching and (boss == nil or g.boss == boss)) then
                 local folded = folding and isFolded(picked, g.boss)
@@ -613,6 +656,7 @@ function UI.BuildJournal(parent)
                     end or nil)
                 if folding and team and raid then planLink(h, team, picked, g.boss) end
                 total = total + #g.items
+                local section = { head = n, first = n + 1, last = n }
                 for k, it in ipairs(folded and {} or g.items) do
                     if searching and n >= SEARCH_ROWS then
                         cut = cut + 1
@@ -621,6 +665,14 @@ function UI.BuildJournal(parent)
                         itemRow(n, k, it, searching and isRaid(g.instance) or raid)
                     end
                 end
+                section.last = n
+                if not searching and not folded and picked then
+                    cardsUsed = cardsUsed + 1
+                    section.card = card(cardsUsed)
+                    section.card:Fill(picked, g.boss ~= "Trash" and g.boss ~= "Boss unknown" and g.boss or nil,
+                        (g.boss == "Trash" or g.boss == "Boss unknown") and picked or page and boss or g.boss)
+                end
+                sections[#sections + 1] = section
             elseif searching then
                 cut = cut + #g.items
             end
@@ -628,7 +680,9 @@ function UI.BuildJournal(parent)
         if cut > 0 then
             n = n + 1
             headingRow(n, "More matches, narrowed by a longer search", cut)
+            sections[#sections + 1] = { head = n, first = n + 1, last = n }
         end
+        for i = cardsUsed + 1, #self.cards do self.cards[i]:Hide() end
         self.foldAll:SetShown(folding)
         self.foldAll:SetText(allFolded and "Open all" or "Fold all")
         self.foldAll:SetScript("OnClick", function()
@@ -641,6 +695,7 @@ function UI.BuildJournal(parent)
             if n == 0 then
                 n = 1
                 headingRow(n, "Loot", 0)
+                sections[1] = { head = 1, first = 2, last = 1 }
             end
             top = 6
             self.planBar:SetPoint("TOPLEFT", 0, -top)
@@ -659,11 +714,6 @@ function UI.BuildJournal(parent)
                 top = top + 30
             end
         end
-        for i = 1, n do
-            self.rows[i]:ClearAllPoints()
-            self.rows[i]:SetPoint("TOPLEFT", 0, -(top + (i - 1) * ROW_HEIGHT))
-            self.rows[i]:SetPoint("RIGHT")
-        end
         head:SetShown(not page)
         scroll:ClearAllPoints()
         scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, page and -46 or -68)
@@ -672,15 +722,12 @@ function UI.BuildJournal(parent)
         self.teamLabel:SetShown(page and team ~= nil)
         if page and team then self.team:SetValue(team) end
         self.sub:SetPoint("RIGHT", page and -260 or -100, 0)
-        scroll:Fit(top + n * ROW_HEIGHT)
         local room = actionRoom(raid)
         if searching then
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
-        self.hType:ClearAllPoints()
-        self.hType:SetPoint("LEFT", head, "RIGHT", -(room + TYPE_WIDTH), 0)
-        self.hSlot:ClearAllPoints()
-        self.hSlot:SetPoint("LEFT", head, "RIGHT", -(room + TYPE_WIDTH + SLOT_WIDTH), 0)
+        self.layout = { top = top, room = room, sections = sections, page = page, cards = cardsUsed > 0 }
+        self:Place()
 
         if searching then
             local places = {}
@@ -707,31 +754,136 @@ function UI.BuildJournal(parent)
         self:ShowArt(not searching and picked or nil, not searching and boss or nil)
     end
 
-    function view:ShowArt(name, bossName)
+    local function band(r, full)
+        for _, tex in ipairs({ r.stripe, r.hl }) do
+            if full then
+                UI.RowFill(tex)
+            else
+                tex:ClearAllPoints()
+                tex:SetAllPoints()
+            end
+        end
+    end
+
+    function view:Place()
+        local L = self.layout
+        if not L then return end
+        local width = scroll.content:GetWidth() or 0
+        if width < 10 then width = 600 end
+        local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
+        local spare = width - listW - GAP
+        local withCards = L.cards and spare >= CARD_MIN_W
+        if withCards then
+            local grow = math.min(ITEM_WIDTH - ITEM_MIN, spare - CARD_MIN_W)
+            spare = spare - grow
+            if spare > CARD_MAX_W then grow = grow + math.min(ITEM_MAX - ITEM_WIDTH, spare - CARD_MAX_W) end
+            listW = listW + grow
+        end
+        local listRight = withCards and listW or width
+        self.withCards = withCards
+        local bottom = L.top
+        for _, sec in ipairs(L.sections) do
+            local h = self.rows[sec.head]
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", 0, -bottom)
+            h:SetWidth(width)
+            band(h, true)
+            bottom = bottom + ROW_HEIGHT
+            if L.page then
+                pageHead:ClearAllPoints()
+                pageHead:SetPoint("TOPLEFT", 0, -bottom)
+                pageHead:SetWidth(listRight)
+                pageHead:Show()
+                bottom = bottom + 20
+            end
+            local top = bottom
+            for i = sec.first, sec.last do
+                local r = self.rows[i]
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 0, -bottom)
+                r:SetWidth(listRight)
+                band(r, not withCards)
+                bottom = bottom + ROW_HEIGHT
+            end
+            local c = sec.card
+            if c and withCards then
+                local cap = math.max(CARD_MIN_H, math.min(CARD_MAX_H, (width - listRight - GAP) * 1.2))
+                local tall = math.max(CARD_MIN_H, math.min(bottom - top, cap))
+                if L.page then tall = math.max(tall, math.min(CARD_MAX_H, bottom - top)) end
+                c:ClearAllPoints()
+                c:SetPoint("TOPLEFT", listRight + GAP, -top)
+                c:SetPoint("RIGHT", scroll.content, "RIGHT")
+                c:SetHeight(tall)
+                c:Show()
+                c:Settle()
+                sec.cardTop, sec.cardHeight = top, tall
+                bottom = math.max(bottom, top + tall)
+            elseif c then
+                c:Hide()
+                sec.cardTop = nil
+            end
+        end
+        if not L.page then pageHead:Hide() end
+        local room = L.room
+        for _, set in ipairs({ { head, self.hSlot, self.hType, self.hDrops }, pageHead.labels }) do
+            local function put(label, offset)
+                label:ClearAllPoints()
+                label:SetPoint("LEFT", set[1], "LEFT", listRight - offset + 4, 0)
+            end
+            put(set[4], room + DROPS_WIDTH)
+            put(set[3], room + DROPS_WIDTH + TYPE_WIDTH)
+            put(set[2], room + DROPS_WIDTH + TYPE_WIDTH + SLOT_WIDTH)
+        end
+        scroll:Fit(bottom)
+        self:Live()
+    end
+
+    function view:Live()
+        local L = self.layout
+        if not L then return end
+        local top = scroll:GetVerticalScroll() or 0
+        local tall = scroll:GetHeight() or 0
+        if tall <= 0 then tall = 600 end
+        local wanted = {}
+        for _, sec in ipairs(L.sections) do
+            local c = sec.card
+            if c and sec.cardTop and c:IsShown() then
+                if sec.cardTop >= top - 1 and sec.cardTop + sec.cardHeight <= top + tall + 1 then
+                    wanted[#wanted + 1] = c
+                else
+                    c:Detach()
+                end
+            end
+        end
+        for _, c in ipairs(wanted) do c:Attach() end
+    end
+
+    scroll:HookScript("OnVerticalScroll", function() view:Live() end)
+    local placing = false
+    local function replace()
+        if placing or not view.layout then return end
+        placing = true
+        C_Timer.After(0, function()
+            placing = false
+            if view:IsVisible() then view:Place() end
+        end)
+    end
+    scroll:HookScript("OnSizeChanged", replace)
+    local lastWidth
+    scroll.content:HookScript("OnSizeChanged", function(_, w)
+        if w ~= lastWidth then
+            lastWidth = w
+            replace()
+        end
+    end)
+
+    function view:ShowArt(name)
         local banner, region
         if name and ns.Art then banner, region = ns.Art.Banner(name) end
         local shown = UI.CoverArt(self.banner, banner, region, 0.4)
         self.bannerFade:SetShown(shown)
-        local names = { bossName }
-        for _, raid in ipairs(bossName and ns.RAIDS or {}) do
-            for _, entry in ipairs(raid.name == name and raid.bosses or {}) do
-                if type(entry) == "table" and entry[1] == bossName then names = entry end
-            end
-        end
-        local face = bossName and ns.Art and ns.Art.Boss(name, names)
-        local hasFace = UI.CoverArt(self.face, face, ns.Art and ns.Art.PORTRAIT)
-        local display = bossName and not hasFace and ns.Art and ns.Art.Model(name, names) or nil
-        if display ~= self.model.display then
-            self.model.display = display
-            self.model:ClearModel()
-            if display then
-                self.model:SetDisplayInfo(display)
-                self.model:SetPortraitZoom(1)
-            end
-        end
-        self.model:SetShown(display ~= nil)
         self.title:ClearAllPoints()
-        self.title:SetPoint("TOPLEFT", hasFace and 88 or display and 68 or 4, -4)
+        self.title:SetPoint("TOPLEFT", 4, -4)
     end
 
     local last = here

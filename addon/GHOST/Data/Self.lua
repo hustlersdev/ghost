@@ -31,6 +31,8 @@ function Self._assemble(raw)
         ver = raw.version,
         updated = raw.time,
     }
+    if type(raw.race) == "number" and raw.race > 0 then report.race = math.floor(raw.race) end
+    if raw.sex == 2 or raw.sex == 3 then report.sex = raw.sex end
     if type(raw.ilvl) == "number" and raw.ilvl > 0 then
         report.ilvl = math.floor(raw.ilvl * 10 + 0.5) / 10
     end
@@ -205,6 +207,8 @@ function Self:Build()
         ilvl = readItemLevel(gear),
         professions = professions,
         gear = gear,
+        race = UnitRace and select(3, UnitRace("player")),
+        sex = UnitSex and UnitSex("player"),
         version = ns.version,
         mainKey = mainKey,
         alts = alts,

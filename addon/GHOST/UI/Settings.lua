@@ -217,6 +217,13 @@ UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", ti
         look().anim = v and nil or false
         redraw()
     end })
+UI:AddSetting("appearance", "Portraits", { kind = "check", label = "3D portraits",
+    tip = "Animated character model behind the character drawer's title, off saves some performance",
+    get = function() return look().portrait ~= false end,
+    set = function(v)
+        look().portrait = v and nil or false
+        ns:Fire("LOOK_CHANGED")
+    end })
 UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = "How fast panels slide and fade",
     show = function() return look().anim ~= false end,
     choices = function()
@@ -226,6 +233,14 @@ UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = 
     end,
     get = function() return look().speed or "normal" end,
     set = function(v) look().speed = v ~= "normal" and v or nil end })
+
+UI:AddSetting("appearance", "Motion", { kind = "check", label = "Boss models",
+    tip = "Animated 3D bosses on the Raids page, at most " .. UI.BOSS_MODELS_LIVE .. " at once",
+    get = function() return look().bossModels ~= false end,
+    set = function(v)
+        look().bossModels = v and nil or false
+        if UI.RefreshLootPage then UI.RefreshLootPage() end
+    end })
 
 UI:AddSetting("appearance", "Window", { kind = "slider", label = "Background", min = 20, max = 100, step = 5,
     suffix = "%", enabled = own,
