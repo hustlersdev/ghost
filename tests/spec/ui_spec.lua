@@ -1377,9 +1377,10 @@ describe("UI", function()
         local function logLine(right)
             for _, f in ipairs(c.frames) do
                 local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
-                if type(text) == "string" and text:find("^Warcraft Logs: ") and f:IsShown()
+                local field = type(f.field) == "table" and f.field.GetText and f.field:GetText()
+                if type(text) == "string" and field == "Warcraft Logs" and f:IsShown()
                     and f.right:GetText() == right then
-                    return f, text
+                    return f, field .. ": " .. text
                 end
             end
         end

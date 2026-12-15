@@ -453,12 +453,12 @@ local function logLine(ev)
     local link = Ledger:LogLink(ev.id)
     local may = Ledger:MaySetLogs(ev.id)
     if not link and not may then return nil end
-    local text = WCL_SITE .. ": " .. (link and logLabel(link.url) or "–")
+    local text = link and logLabel(link.url) or "–"
     if not may then
-        return { text, "Copy", heading = true, onClick = function() copyLog(link.url) end,
+        return { text, "Copy", field = WCL_SITE, onClick = function() copyLog(link.url) end,
             tip = { WCL_SITE, "Shows the link to copy into a browser" } }
     end
-    return { text, link and "Copy" or "Add", heading = true, onClick = function(line)
+    return { text, link and "Copy" or "Add", field = WCL_SITE, onClick = function(line)
         if not link then return logDialog(ev) end
         UI:Menu(line, { { WCL_SITE, nil, title = true },
             { "Copy link", function() copyLog(link.url) end },
@@ -474,7 +474,7 @@ local function raidLinks(ev)
     local out = {}
     if ev.game then return out end
     if ev.team and ev.raid and ev.raid ~= "" then
-        out[#out + 1] = { "Plans: " .. ev.raid, "Open", heading = true,
+        out[#out + 1] = { ev.raid, "Open", field = "Plans",
             onClick = function() UI:OpenRaidPlans(ev.team, ev.raid) end,
             tip = { "Plans", "Opens the team's boss plans for this raid" } }
     end
@@ -483,7 +483,7 @@ local function raidLinks(ev)
         if item.ev == ev.id then n = n + 1 end
     end
     if n > 0 then
-        out[#out + 1] = { "Loot: " .. n .. (n == 1 and " item" or " items"), "Open", heading = true,
+        out[#out + 1] = { n .. (n == 1 and " item" or " items"), "Open", field = "Loot",
             onClick = function() UI:OpenNightLoot(ev.id) end,
             tip = { "Loot", "Shows the loot awarded this night" } }
     end
@@ -759,6 +759,8 @@ local function queueDialog()
 end
 
 local panelLines = {}
+local FIELD_LABEL = 96
+
 local function panelLine(i)
     local line = panelLines[i]
     if line then return line end
@@ -770,9 +772,19 @@ local function panelLine(i)
     line.bar:SetAllPoints()
     UI.Paint(line.bar, "bar")
     UI.RowFill(line.bar)
+    line.well = line:CreateTexture(nil, "BACKGROUND", nil, -1)
+    line.well:SetAllPoints()
+    UI.Shade(line.well, "well")
+    UI.RowFill(line.well)
     line.stripe = line:CreateTexture(nil, "BACKGROUND")
     line.stripe:SetAllPoints()
-    UI.Shade(line.stripe, "stripe")
+    UI.Shade(line.stripe, "band")
+    UI.RowFill(line.stripe)
+    line.field = UI:Text(line, "GameFontNormal")
+    line.field:SetPoint("LEFT", 8, 0)
+    line.field:SetWidth(FIELD_LABEL)
+    line.field:SetJustifyH("LEFT")
+    line.field:SetWordWrap(false)
     line.dot = line:CreateTexture(nil, "ARTWORK")
     line.dot:SetSize(8, 8)
     line.dot:SetPoint("LEFT", 4, 0)
@@ -823,18 +835,22 @@ local function showLines(lines)
         line.text:SetWordWrap(l.wrap or false)
         line.text:SetJustifyH("LEFT")
         line.bar:SetShown(l.heading or false)
+        line.well:SetShown(not l.heading)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
+        line.field:SetShown(l.field ~= nil)
+        line.field:SetText(l.field or "")
         line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
         line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
         line.text:SetText(l[1])
         line.text:SetFontObject(UI.Font(l.heading and "GameFontNormal" or "GameFontHighlight"))
         if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
         line.right:SetText(l[2] or "")
-        line.right:SetFontObject(UI.Font(l.heading and l.onClick and "GameFontNormalSmall"
+        line.right:SetFontObject(UI.Font((l.heading or l.field) and l.onClick and "GameFontNormalSmall"
             or "GameFontHighlightSmall"))
         local dotted = not l.nodot and (l.ans ~= nil or l.dot ~= nil)
         line.dot:SetShown(dotted)
         if not l.heading and not dotted then line.text:SetPoint("LEFT", 8, 0) end
+        if l.field then line.text:SetPoint("LEFT", 8 + FIELD_LABEL + 6, 0) end
         setDot(line.dot, l.ans, l.dot)
         line.tip = l.tip
         UI.NameRow(line, l.onClick, l.name, l.tip ~= nil)
@@ -1141,9 +1157,13 @@ local function fillEvent(ev)
     end
     local reviews = Ledger:State().reviews[ev.id] or {}
     local lines = {}
+    local night = raidLinks(ev)
     local logs = logLine(ev)
-    if logs then lines[#lines + 1] = logs end
-    for _, line in ipairs(raidLinks(ev)) do lines[#lines + 1] = line end
+    if logs then night[#night + 1] = logs end
+    if #night > 0 then
+        lines[#lines + 1] = { "Night", heading = true }
+        for _, line in ipairs(night) do lines[#lines + 1] = line end
+    end
 
     local team = ev.team and Ledger:State().teams[ev.team]
     if runs and team then
@@ -1202,8 +1222,8 @@ local function fillEvent(ev)
         return
     end
     local nightSet = Ledger:NightSet(ev.id)
-    local function roleLine(label, who)
-        return label .. ": " .. (who and UI.ColoredName(who) or "–")
+    local function roleLine(who)
+        return who and UI.ColoredName(who) or "–"
     end
     local function leadership()
         local pool = { team.leader }
@@ -1212,9 +1232,10 @@ local function fillEvent(ev)
         return pool
     end
     if team then
+        lines[#lines + 1] = { "Roles", heading = true }
         local rl = nightSet.rl or team.leader
-        lines[#lines + 1] = { roleLine("Raid leader", rl), runs and "Change" or nil, name = rl,
-            heading = true, onClick = runs and function(line)
+        lines[#lines + 1] = { roleLine(rl), runs and "Change" or nil, name = rl,
+            field = "Raid leader", onClick = runs and function(line)
                 local items = { { "Raid leader", nil, title = true } }
                 for _, k in ipairs(leadership()) do
                     items[#items + 1] = { UI.MemberName(k), function()
@@ -1224,8 +1245,8 @@ local function fillEvent(ev)
                 UI:Menu(line, items)
             end or nil }
         local lm = nightSet.lm or team.lm or team.leader
-        lines[#lines + 1] = { roleLine("Loot master", lm), runs and "Change" or nil, name = lm,
-            heading = true, onClick = runs and function(line)
+        lines[#lines + 1] = { roleLine(lm), runs and "Change" or nil, name = lm,
+            field = "Loot master", onClick = runs and function(line)
                 local items = { { "Loot master", nil, title = true } }
                 local seated = {}
                 for k, standing in pairs(team.members) do
@@ -1247,8 +1268,8 @@ local function fillEvent(ev)
         local de = nightSet.de
         if de == nil then de = team.de end
         de = de or nil
-        lines[#lines + 1] = { roleLine("Disenchanter", de), runs and "Change" or nil, name = de,
-            heading = true, onClick = runs and function(line)
+        lines[#lines + 1] = { roleLine(de), runs and "Change" or nil, name = de,
+            field = "Disenchanter", onClick = runs and function(line)
                 local items = { { "Disenchanter", nil, title = true } }
                 local pool = {}
                 for k, standing in pairs(team.members) do
