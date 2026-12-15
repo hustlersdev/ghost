@@ -104,7 +104,26 @@ local function bannerRaid(team)
     for _, b in ipairs(BANNER_PRESETS) do
         if b[1] ~= "auto" and b[1] == team.banner then return b[1] == "plain" and "Plain" or b[2] end
     end
+    if type(team.banner) == "string" and team.banner ~= "" and team.banner ~= "auto" then return team.banner end
     return team.nights and team.nights[1] and team.nights[1].raid
+end
+
+local function bannerChoices(current)
+    local out = { BANNER_PRESETS[1] }
+    local listed = {}
+    for _, name in ipairs(UI.KnownRaids and UI.KnownRaids() or {}) do
+        if #name <= 16 and not BANNERS[name] then
+            listed[name] = true
+            out[#out + 1] = { name, name .. " art" }
+        end
+    end
+    if type(current) == "string" and #current > 0 and not listed[current] then
+        local preset = false
+        for _, b in ipairs(BANNER_PRESETS) do if b[1] == current then preset = true end end
+        if not preset then out[#out + 1] = { current, current .. " art" } end
+    end
+    for i = 2, #BANNER_PRESETS do out[#out + 1] = BANNER_PRESETS[i] end
+    return out
 end
 
 local function bannerArt(raid)
@@ -520,7 +539,8 @@ local function settingsDialog(team)
     pagePanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
     pagePanel:SetFieldWidth(FIELD)
     local bannerValue = team.banner or "auto"
-    local bannerPick = UI:Dropdown(nil, FIELD, function() return BANNER_PRESETS end, function(v) bannerValue = v end)
+    local bannerPick = UI:Dropdown(nil, FIELD, function() return bannerChoices(team.banner) end,
+        function(v) bannerValue = v end)
     bannerPick:SetValue(bannerValue)
     pagePanel:AddRow("Banner", bannerPick, "Art or colour at the top of the team")
     local note = UI:EditBox(nil, nil, FIELD)

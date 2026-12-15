@@ -2046,13 +2046,6 @@ function UI:FoldColumn(column, o)
     strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetWidth(15)
-    local bg = strip:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    if inner == "RIGHT" then
-        UI.Gradient(bg, "HORIZONTAL", 0.106, 0.098, 0.082, 1, 0.18, 0.165, 0.137, 1)
-    else
-        UI.Gradient(bg, "HORIZONTAL", 0.18, 0.165, 0.137, 1, 0.106, 0.098, 0.082, 1)
-    end
     local rule = strip:CreateTexture(nil, "BORDER")
     rule:SetPoint("TOP" .. inner)
     rule:SetPoint("BOTTOM" .. inner)
@@ -2065,10 +2058,15 @@ function UI:FoldColumn(column, o)
     bevel:SetColorTexture(1, 1, 1, 0.06)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.07)
+    hl:SetColorTexture(1, 0.82, 0, 0.06)
     local arrow = strip:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(22, 22)
+    arrow:SetSize(12, 12)
     arrow:SetPoint("CENTER", 0, 0)
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    local function tint(on)
+        if on then arrow:SetVertexColor(1, 0.82, 0, 1) else arrow:SetVertexColor(0.85, 0.75, 0.55, 0.8) end
+    end
+    tint(false)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
@@ -2112,8 +2110,7 @@ function UI:FoldColumn(column, o)
         end
         if not folded then self.foldHidden = {} end
         local outward = (inner == "RIGHT") == folded
-        arrow:SetTexture(outward and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
-            or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
+        arrow:SetRotation(outward and 0 or math.pi)
         if self.grip then self.grip:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
@@ -2124,11 +2121,15 @@ function UI:FoldColumn(column, o)
         c:Fit()
     end)
     strip:SetScript("OnEnter", function(self)
+        tint(true)
         ns.TipOwner(self)
         GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
         GameTooltip:Show()
     end)
-    strip:SetScript("OnLeave", GameTooltip_Hide)
+    strip:SetScript("OnLeave", function()
+        tint(false)
+        GameTooltip_Hide()
+    end)
 
     if o.resizable then
         local grip = CreateFrame("Frame", nil, column)
