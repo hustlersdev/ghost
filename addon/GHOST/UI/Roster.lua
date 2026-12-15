@@ -302,13 +302,14 @@ local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 
 local ENCHANTABLE = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [9] = true, [10] = true,
     [15] = true, [16] = true }
 local SECTIONS = { { "gear", "", col = 1, fixed = true }, { "general", view = "general" },
-    { "notes", "Notes", view = "general" }, { "onote", "Officer note", view = "general" },
-    { "officer", "Officer", view = "general" }, { "attsum", view = "att" }, { "raids", "Raid nights", view = "att" },
-    { "loot", view = "loot" } }
+    { "notes", "Notes", view = "general" }, { "raids", "Attendance", view = "general" },
+    { "attsum", view = "general", under = "raids" }, { "officer", "Officer", view = "general", closed = true },
+    { "onote", "Officer note", view = "general", under = "officer", fixed = true }, { "loot", view = "loot" } }
+local ATTENDANCE_LINES = 10
 local GEAR_TABS = { { "gear", "Gear" }, { "wish", "Wishlist" } }
 local NOTE_TABS = { { "ghost", "GHOST" }, { "blizz", "Blizzard" } }
 local gearTab = "gear"
-local VIEWS = { { "general", "General" }, { "att", "Attendance" }, { "loot", "Loot" } }
+local VIEWS = { { "general", "General" }, { "loot", "Loot" } }
 local drawerView = "general"
 local PLAIN = { general = true, officer = true, attsum = true, notes = true, onote = true }
 local COLUMN_GAP = 4
@@ -475,6 +476,16 @@ local function buildDrawer()
     drawer.scroll = drawer.right
     local body = drawer.right.content
     drawer.sections = {}
+    ns.char = ns.char or {}
+    ns.char.folds = ns.char.folds or {}
+    ns.char.foldsSeeded = ns.char.foldsSeeded or {}
+    for _, sec in ipairs(SECTIONS) do
+        local key = "roster.drawer." .. sec[1]
+        if sec.closed and not ns.char.foldsSeeded[key] then
+            ns.char.foldsSeeded[key] = true
+            ns.char.folds[key] = true
+        end
+    end
     for _, sec in ipairs(SECTIONS) do
         local bar
         if sec[2] then
@@ -484,11 +495,18 @@ local function buildDrawer()
         end
         local box = CreateFrame("Frame", nil, sec.col == 1 and drawer.left.content or body)
         box:SetWidth(BOX_WIDTH)
-        if not sec.fixed then UI.Card(box) end
+        if not sec.fixed and not sec.under then UI.Card(box) end
         drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
-            col = sec.col or 2, view = sec.view }
+            col = sec.col or 2, view = sec.view, under = sec.under }
     end
-    drawer.views = UI:Segment(c, BOX_WIDTH, VIEWS, function(v)
+    local nightList = drawer.sections.raids
+    nightList.scroll = UI:Scroll(nightList.box, BOX_WIDTH)
+    nightList.scroll:SetPoint("TOPLEFT")
+    UI.UnderBar(nightList.scroll, BAR_GUTTER)
+    nightList.rowParent = nightList.scroll.content
+    drawer.viewBar = UI:SectionBar(c, "", nil)
+    drawer.viewBar:SetHeight(26)
+    drawer.views = UI:Segment(drawer.viewBar, BOX_WIDTH, VIEWS, function(v)
         drawerView = v
         drawer.views:SetSelected(v)
         drawer.right:SetVerticalScroll(0)
@@ -501,6 +519,7 @@ local function buildDrawer()
         seg:Place()
     end
     flat(drawer.views)
+    drawer.views:SetPoint("LEFT", 4, 0)
 
     local gear = drawer.sections.gear
     gear.bar:SetHeight(26)
@@ -819,7 +838,10 @@ end
 local MARK_COLUMN = 50
 
 local function placeRows(s)
-    local box, y = s.box, s.striped and 4 or 8
+    local box, y = s.rowParent or s.box, s.striped and 4 or 8
+    local gap = s.rowGap or (s.striped and 10 or 5)
+    local pad = s.striped and math.min(4, math.floor(gap / 2)) or 0
+    s.rowTops = {}
     local width = s.width or BOX_WIDTH
     for i, row in ipairs(s.data) do
         local r = s.rows[i]
@@ -885,7 +907,7 @@ local function placeRows(s)
         r.value:SetText(row[2])
         local h = math.max(row[1] and (r.label:GetStringHeight() or 0) or 0, r.value:GetStringHeight() or 0)
         h = math.max(h, 12)
-        local pad = s.striped and 4 or 0
+        s.rowTops[i] = y - pad
         r.hit:ClearAllPoints()
         r.hit:SetPoint("TOPLEFT", 2, -(y - pad))
         r.hit:SetPoint("RIGHT", -2, 0)
@@ -896,7 +918,7 @@ local function placeRows(s)
         r.hit:EnableMouse(row.link ~= nil or row.tip ~= nil or row.onClick ~= nil)
         r.stripe:SetShown(s.striped and i % 2 == 1 or false)
         r.hit:Show()
-        y = y + h + (s.striped and 10 or 5)
+        y = y + h + gap
     end
     for i = #s.data + 1, #s.rows do
         s.rows[i].label:Hide()
@@ -928,15 +950,17 @@ local function fitWidth()
         drawer.leftCard:SetPoint("BOTTOMLEFT", -EDGE_LEFT, 0)
         drawer.leftCard:SetWidth(outer)
     end
-    drawer.views:ClearAllPoints()
-    drawer.views:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT",
+    drawer.viewBar:ClearAllPoints()
+    drawer.viewBar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT",
         (columns == 2 and (outer + COLUMN_GAP) or 0) - EDGE_LEFT, -10)
+    drawer.viewBar:SetWidth(outer)
     drawer.right:ClearAllPoints()
-    drawer.right:SetPoint("TOPLEFT", drawer.views, "BOTTOMLEFT", 0, -8)
+    drawer.right:SetPoint("TOPLEFT", drawer.viewBar, "BOTTOMLEFT", 0, -6)
     drawer.right:SetPoint("BOTTOMRIGHT", EDGE_RIGHT, 0)
     drawer.outer = outer
-    drawer.views:SetWidth(outer)
-    local each = (outer - (#drawer.views.buttons - 1) * drawer.views.gap) / #drawer.views.buttons
+    local inside = outer - 8
+    drawer.views:SetWidth(inside)
+    local each = (inside - (#drawer.views.buttons - 1) * drawer.views.gap) / #drawer.views.buttons
     for _, b in ipairs(drawer.views.buttons) do
         b.minWidth = each
         b:SetWidth(each)
@@ -963,40 +987,80 @@ local function setWidths(col, w)
     end
 end
 
+local function placeBox(s, y)
+    s.box:ClearAllPoints()
+    s.box:SetPoint("TOPLEFT", 0, -y)
+    local h
+    if s.scroll then
+        local width = s.width
+        h = placeRows(s)
+        local over = #s.data > ATTENDANCE_LINES
+        if over then
+            s.width = width - BAR_GUTTER
+            h = placeRows(s)
+            s.width = width
+        end
+        local seen = over and s.rowTops[ATTENDANCE_LINES + 1] or h
+        s.scroll:SetSize(width, seen)
+        s.scroll.content:SetWidth(over and (width - BAR_GUTTER) or width)
+        s.scroll:Fit(h)
+        h = seen
+    else
+        h = placeRows(s)
+    end
+    if s.controls then
+        s.controls:ClearAllPoints()
+        s.controls:SetPoint("TOPLEFT", INSET, -(#s.data > 0 and h or 8))
+        h = (#s.data > 0 and h or 8) + s:Place() + 6
+    end
+    s.box:SetHeight(h)
+    return h
+end
+
 local function stack(widths)
     setWidths(1, widths[1])
     setWidths(2, widths[2])
     local ys = { 0, 0 }
+    local function visible(s)
+        return s.shown ~= false and (not s.view or s.view == drawerView)
+    end
     for _, sec in ipairs(SECTIONS) do
         local s = drawer.sections[sec[1]]
-        local col = columnOf(s)
-        local y = ys[col]
-        local shown = s.shown ~= false and (not s.view or s.view == drawerView)
-        local floating = s == drawer.sections.gear and columns == 2
-        if s.bar then s.bar:SetShown(shown) end
-        local open = shown and not (s.bar and s.bar:IsFolded())
-        s.box:SetShown(open)
-        if shown then
-            if s.bar and not floating then
-                s.bar:ClearAllPoints()
-                s.bar:SetPoint("TOPLEFT", 0, -y)
-                y = y + s.bar:GetHeight()
-            end
-            if open then
-                s.box:ClearAllPoints()
-                s.box:SetPoint("TOPLEFT", 0, -y)
-                local h = placeRows(s)
-                if s.controls then
-                    s.controls:ClearAllPoints()
-                    s.controls:SetPoint("TOPLEFT", INSET, -(#s.data > 0 and h or 8))
-                    h = (#s.data > 0 and h or 8) + s:Place() + 6
+        if not s.under then
+            local col = columnOf(s)
+            local y = ys[col]
+            local shown = visible(s)
+            local floating = s == drawer.sections.gear and columns == 2
+            if s.bar then s.bar:SetShown(shown) end
+            local open = shown and not (s.bar and s.bar:IsFolded())
+            s.box:SetShown(open)
+            if shown then
+                if s.bar and not floating then
+                    s.bar:ClearAllPoints()
+                    s.bar:SetPoint("TOPLEFT", 0, -y)
+                    y = y + s.bar:GetHeight()
                 end
-                s.box:SetHeight(h)
-                y = y + h
+                for _, sub in ipairs(SECTIONS) do
+                    local child = drawer.sections[sub[1]]
+                    if child.under == sec[1] then
+                        local on = open and visible(child)
+                        if child.bar then child.bar:SetShown(on) end
+                        child.box:SetShown(on)
+                        if on then
+                            if child.bar then
+                                child.bar:ClearAllPoints()
+                                child.bar:SetPoint("TOPLEFT", 0, -y)
+                                y = y + child.bar:GetHeight()
+                            end
+                            y = y + placeBox(child, y)
+                        end
+                    end
+                end
+                if open then y = y + placeBox(s, y) end
+                y = y + (floating and 0 or 8)
             end
-            y = y + (floating and 0 or 8)
+            ys[col] = y
         end
-        ys[col] = y
     end
     return ys
 end
@@ -1009,7 +1073,14 @@ end
 layoutDrawer = function()
     fitWidth()
     local outer = drawer.outer
+    local gear = drawer.sections.gear
+    gear.rowGap = nil
     local ys = stack({ outer, outer })
+    if columns == 2 and gearTab == "gear" and overflows(drawer.left, ys[1]) and #gear.data > 0 then
+        local room = drawer.left:GetHeight() - 8
+        gear.rowGap = math.max(2, math.floor((room - #gear.data * 12) / #gear.data))
+        ys = stack({ outer, outer })
+    end
     local leftOver = columns == 2 and overflows(drawer.left, ys[1])
     local rightOver = overflows(drawer.right, ys[2])
     if leftOver or rightOver then
@@ -1404,6 +1475,8 @@ fillDrawer = function(m)
     S.gear.bar.right:SetText(gearTab == "gear" and m.ilvl and ("Item level " .. string.format("%.1f", m.ilvl)) or "")
     S.attsum.data = attSummaryRows(m)
     S.raids.data = raidRows(m)
+    local first = S.raids.data[1]
+    S.raids.shown = #S.raids.data > 1 or (first ~= nil and (first[1] ~= nil or first.onClick ~= nil))
     S.loot.data = lootRows(m)
     noteEdit(m, false)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
