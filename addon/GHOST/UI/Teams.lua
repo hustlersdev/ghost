@@ -784,12 +784,13 @@ end
 
 local MEMBERS_WIDTH = 425
 local MEMBERS_BAR = 22
+local MEMBER_STATUS_WIDTH = 80
 local MEMBER_COLUMNS = {
-    { key = "name",   label = "Name",        left = 6, right = 292 },
-    { key = "role",   label = "Role",        right = 258, width = 32, justify = "CENTER" },
-    { key = "others", label = "Other teams", right = 172, width = 82 },
-    { key = "status", label = "Status",      right = 84, width = 86 },
-    { key = "gear",   label = "Gear",        right = 46, width = 34, justify = "RIGHT" },
+    { key = "name",   label = "Name",        left = 6, right = 278 },
+    { key = "role",   label = "Role",        right = 248, width = 28, justify = "CENTER" },
+    { key = "others", label = "Other teams", right = 166, width = 80 },
+    { key = "status", label = "Status",      right = 84, width = MEMBER_STATUS_WIDTH, justify = "CENTER" },
+    { key = "gear",   label = "Gear",        right = 46, width = 36, justify = "CENTER" },
     { key = "att",    label = "Att.",        right = 4, width = 40, justify = "RIGHT" },
     { key = "class", hidden = true },
 }
@@ -825,7 +826,7 @@ local function memberRow(i)
     end
     row.light = row:CreateTexture(nil, "ARTWORK")
     row.light:SetSize(8, 8)
-    row.light:SetPoint("RIGHT", row.cells.status, "LEFT", -5, 0)
+    row.light:SetPoint("RIGHT", row.cells.status, "CENTER", -24, 0)
     row.light:SetTexture("Interface\\Buttons\\WHITE8X8")
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
@@ -1298,6 +1299,8 @@ local function fillDetail(state)
         row.role = role
         local out = benchedOn[key]
         row.cells.status:SetText(STANDING[standing] .. (out and (" |cffffd100Benched " .. out .. "|r") or ""))
+        local statusWidth = math.min(row.cells.status:GetStringWidth() or 0, MEMBER_STATUS_WIDTH)
+        row.light:SetPoint("RIGHT", row.cells.status, "CENTER", -math.floor(statusWidth / 2) - 3, 0)
         if standing == "active" then
             row.cells.status:SetTextColor(1, 1, 1)
         else
@@ -1695,13 +1698,16 @@ local function build(container)
     for _, col in ipairs(MEMBER_COLUMNS) do
         if not col.hidden then
             local h = memberSort:Header(head, { key = col.key, label = col.label, left = 0, width = 10,
-                justify = col.justify == "RIGHT" and "RIGHT" or nil }, function() refresh() end)
+                justify = col.justify }, function() refresh() end)
             h:ClearAllPoints()
             h:SetPoint("TOP")
             h:SetPoint("BOTTOM")
             if col.left then
                 h:SetPoint("LEFT", head, "LEFT", col.left - 4, 0)
                 h:SetPoint("RIGHT", head, "RIGHT", -col.right, 0)
+            elseif col.justify == "CENTER" then
+                h:SetPoint("RIGHT", head, "RIGHT", -col.right, 0)
+                h:SetWidth(col.width)
             else
                 h:SetPoint("RIGHT", head, "RIGHT", -col.right + 4, 0)
                 h:SetWidth(col.width + 4)

@@ -90,6 +90,9 @@ function Sort:Header(head, col, onChange)
     if col.justify == "RIGHT" then
         h.arrow:SetPoint("RIGHT", -4, 0)
         h.text:SetPoint("RIGHT", h.arrow, "LEFT", -2, 0)
+    elseif col.justify == "CENTER" then
+        h.text:SetPoint("CENTER")
+        h.arrow:SetPoint("LEFT", h.text, "RIGHT", 2, 0)
     else
         h.text:SetPoint("LEFT", 4, 0)
         h.arrow:SetPoint("LEFT", h.text, "RIGHT", 2, 0)
