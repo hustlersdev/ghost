@@ -3,7 +3,7 @@ local UI = ns.UI
 
 local ROW_HEIGHT = 22
 local ACTIONS = 64
-local STATUS_WIDTH = 130
+local ITEM_WIDTH = 280
 local DROPS_WIDTH = 48
 local SLOT_WIDTH = 80
 local BOSS_WIDTH = 170
@@ -207,23 +207,19 @@ function UI.BuildReserves(parent)
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
     UI.Paint(headBg, "th")
-    local function label(text, right, width, justify)
+    local function label(text, left, width, justify)
         local fs = UI:Text(head, "GameFontNormal", text)
-        if right then
-            fs:SetPoint("RIGHT", -right, 0)
-            fs:SetWidth(width)
-            fs:SetJustifyH(justify or "LEFT")
-        else
-            fs:SetPoint("LEFT", 8, 0)
-        end
+        fs:SetPoint("LEFT", left, 0)
+        if width then fs:SetWidth(width) end
+        fs:SetJustifyH(justify or "LEFT")
         return fs
     end
-    label("Item")
-    local gutter = 22
-    label("Boss", gutter + ACTIONS + STATUS_WIDTH + DROPS_WIDTH + SLOT_WIDTH, BOSS_WIDTH - 4)
-    label("Slot", gutter + ACTIONS + STATUS_WIDTH + DROPS_WIDTH, SLOT_WIDTH - 4)
-    label("Drops", gutter + ACTIONS + STATUS_WIDTH, DROPS_WIDTH - 4, "CENTER")
-    label("Status", gutter + ACTIONS, STATUS_WIDTH - 4, "RIGHT")
+    local x = 30 + ITEM_WIDTH
+    label("Item", 8)
+    label("Boss", x, BOSS_WIDTH - 4)
+    label("Slot", x + BOSS_WIDTH, SLOT_WIDTH - 4)
+    label("Drops", x + BOSS_WIDTH + SLOT_WIDTH, DROPS_WIDTH - 4, "CENTER")
+    label("Status", x + BOSS_WIDTH + SLOT_WIDTH + DROPS_WIDTH + 6)
     view.head = head
     local scroll = UI:Scroll(view, 400)
     scroll:SetPoint("TOPLEFT", 0, -68)
@@ -257,18 +253,20 @@ function UI.BuildReserves(parent)
         r.text = UI:Text(r, "GameFontHighlight")
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
-        local function cell(right, width, justify, font)
+        local function cell(left, width, justify, font)
             local fs = UI:Text(r, font or "GameFontDisable")
-            fs:SetPoint("RIGHT", -right, 0)
+            fs:SetPoint("LEFT", left, 0)
             fs:SetWidth(width - 4)
             fs:SetJustifyH(justify)
             fs:SetWordWrap(false)
             return fs
         end
-        r.boss = cell(ACTIONS + STATUS_WIDTH + DROPS_WIDTH + SLOT_WIDTH, BOSS_WIDTH, "LEFT")
-        r.slot = cell(ACTIONS + STATUS_WIDTH + DROPS_WIDTH, SLOT_WIDTH, "LEFT")
-        r.drops = cell(ACTIONS + STATUS_WIDTH, DROPS_WIDTH, "CENTER", "GameFontHighlight")
-        r.right = cell(ACTIONS, STATUS_WIDTH, "RIGHT", "GameFontHighlightSmall")
+        local at = 30 + ITEM_WIDTH
+        r.boss = cell(at, BOSS_WIDTH, "LEFT")
+        r.slot = cell(at + BOSS_WIDTH, SLOT_WIDTH, "LEFT")
+        r.drops = cell(at + BOSS_WIDTH + SLOT_WIDTH, DROPS_WIDTH, "CENTER", "GameFontHighlight")
+        r.right = UI:Text(r, "GameFontHighlightSmall")
+        r.right:SetWordWrap(false)
         r.up = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up", 16, "Higher")
         r.up:SetPoint("RIGHT", -38, 0)
         r.down = UI:IconButton(r, "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up", 16, "Lower")
@@ -283,6 +281,7 @@ function UI.BuildReserves(parent)
     end
 
     local function plain(r, text, right, raid, id)
+        r.text:SetText(text)
         r.head:Hide()
         r.itemId = id
         r.icon:SetShown(id ~= nil)
@@ -301,10 +300,17 @@ function UI.BuildReserves(parent)
             r.boss:SetText("")
             r.drops:SetText("")
         end
-        r.right:SetWidth(id and STATUS_WIDTH - 4 or 360)
-        r.text:SetPoint("RIGHT", id and -(ACTIONS + STATUS_WIDTH + DROPS_WIDTH + SLOT_WIDTH + BOSS_WIDTH) or
-            -(ACTIONS + STATUS_WIDTH), 0)
-        r.text:SetText(text)
+        r.right:ClearAllPoints()
+        r.right:SetPoint("RIGHT", -ACTIONS, 0)
+        if id then
+            r.right:SetPoint("LEFT", 36 + ITEM_WIDTH + BOSS_WIDTH + SLOT_WIDTH + DROPS_WIDTH, 0)
+            r.right:SetJustifyH("LEFT")
+            r.text:SetWidth(ITEM_WIDTH - 4)
+        else
+            r.right:SetPoint("LEFT", r.text, "RIGHT", 8, 0)
+            r.right:SetJustifyH("RIGHT")
+            r.text:SetWidth(math.min(420, (r.text:GetStringWidth() or 0) + 4))
+        end
         r.right:SetText(right or "")
         r.up:Hide()
         r.down:Hide()

@@ -30,6 +30,8 @@ local function hasModel(m)
     return ok and type(id) == "number" and id > 0
 end
 
+local LOAD_TRIES = 2
+
 local function frame(m)
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
     if m.SetCamDistanceScale then m:SetCamDistanceScale(1) end
@@ -116,7 +118,7 @@ function Card:Settle()
     local live = m ~= nil and m.ghostLoaded == true
     local face = not (self.display and (live or self.waiting)) and self.portrait
     self.face:SetShown(UI.CoverArt(self.face, face or nil, ns.Art and ns.Art.PORTRAIT) and true or false)
-    local h = math.max(32, math.min((self:GetHeight() or 0) - 20, 110))
+    local h = math.max(32, math.min((self:GetHeight() or 0) - 20, 110, ((self:GetWidth() or 0) - 20) / 2))
     self.face:SetSize(h * 2, h)
     local named = not self.display and not face
     self.name:SetText(named and (self.label or self.raid or "") or "")
@@ -134,15 +136,23 @@ function Card:Attach()
     m:SetPoint("TOPLEFT", 2, -2)
     m:SetPoint("BOTTOMRIGHT", -2, 2)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
-    m.display = self.display
     m:ClearModel()
     m:Show()
+    m.display = self.display
     m:SetDisplayInfo(self.display)
     frame(m)
     self.waiting = true
     local display = self.display
-    C_Timer.After(LOAD_WAIT, function()
-        if m.ghostCard ~= self or m.display ~= display then return end
+    m.ghostToken = (m.ghostToken or 0) + 1
+    local token = m.ghostToken
+    local tries = 0
+    local function check()
+        if m.ghostCard ~= self or m.ghostToken ~= token then return end
+        tries = tries + 1
+        if not hasModel(m) and tries < LOAD_TRIES then
+            C_Timer.After(LOAD_WAIT, check)
+            return
+        end
         self.waiting = nil
         if not hasModel(m) then
             failed[display] = true
@@ -150,7 +160,8 @@ function Card:Attach()
             self:Detach()
         end
         self:Settle()
-    end)
+    end
+    C_Timer.After(LOAD_WAIT, check)
     self:Settle()
     return true
 end
@@ -175,7 +186,7 @@ function UI:BossCard(parent)
     UI.Shade(bg, "well")
     card.art = card:CreateTexture(nil, "BACKGROUND", nil, -3)
     card.art:SetAllPoints()
-    card.art:SetAlpha(0.55)
+    card.art:SetAlpha(0.4)
     card.fade = card:CreateTexture(nil, "BACKGROUND", nil, -2)
     card.fade:SetAllPoints()
     UI.ArtFade(card.fade)

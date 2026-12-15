@@ -181,8 +181,7 @@ describe("Raids page", function()
         assert.are.equal(2, Loot:DropCount(278614))
         assert.are.equal(0, Loot:DropCount(278662))
         local text = c.ns.UI.DropText(L:State().loot.a2)
-        assert.is_truthy(text:find("^#2"))
-        assert.is_truthy(text:find("dropped 2 times", 1, true))
+        assert.are.equal("#2 of 2", text)
         c.ns.UI:Toggle("loot")
         local view
         for _, f in ipairs(c.frames) do

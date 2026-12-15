@@ -19,9 +19,9 @@ local COLUMNS = {
     { key = "to",     label = "Received", width = 130 },
     { key = "reason", label = "Reason", width = 130 },
     { key = "rolls",  label = "Rolls",  width = 50 },
-    { key = "team",   label = "Team",   width = 120 },
-    { key = "boss",   label = "Boss",   width = 130 },
-    { key = "raid",   label = "Raid",   width = 120 },
+    { key = "team",   label = "Team",   width = 100 },
+    { key = "boss",   label = "Boss",   width = 120 },
+    { key = "raid",   label = "Raid",   width = 110 },
 }
 
 do
@@ -94,7 +94,7 @@ function UI.DropText(item)
     local nth = ns.Loot:DropNumber(item.id)
     if not nth then return "–" end
     local total = ns.Loot:DropCount(item.item)
-    return "#" .. nth .. UI.Hex("dim") .. ", dropped " .. total .. (total == 1 and " time" or " times") .. "|r"
+    return "#" .. nth .. " of " .. total
 end
 
 local function dateText(at)
@@ -291,7 +291,7 @@ local function fillRow(row, item)
     c.item:SetTextColor(r, g, b)
     local nth = ns.Loot:DropNumber(item.id)
     c.drop:SetText(nth and ("#" .. nth) or "–")
-    UI.Tint(c.drop, nth == 1 and "dim" or "body")
+    UI.Tint(c.drop, "body")
     row.icon:SetTexture(icon)
     c.to:SetText(UI.NameLink(item.to, UI.MemberName(item.to)))
     c.to:SetTextColor(UI.ClassColor(item.to))
