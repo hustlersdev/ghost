@@ -1074,6 +1074,10 @@ local function strataAbove(region)
 end
 
 function Drawer:Open()
+    if self.key then
+        if UI.Size(self.key) then self:SetDrawerWidth(UI.Size(self.key)) end
+        self:QueueFit()
+    end
     self.target = 1
     self:SetFrameStrata(strataAbove(self:GetParent()))
     self:SetFrameLevel(highestLevel(self:GetParent(), self) + 5)
@@ -1209,6 +1213,7 @@ function UI:CreateDrawer(page, width, o)
     drawer.progress, drawer.target = 0, 0
     drawer:Hide()
     placeDrawer(drawer)
+    if o.key and UI.Size(o.key) then drawer:SetDrawerWidth(UI.Size(o.key)) end
     return drawer
 end
 

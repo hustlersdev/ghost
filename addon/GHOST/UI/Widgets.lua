@@ -291,7 +291,7 @@ function UI:EditBox(parent, label, width, numeric)
     UI.Field(box)
     box:SetSize(width or 120, 22)
     box:SetAutoFocus(false)
-    box:SetFontObject(UI.Font("ChatFontNormal"))
+    box:SetFontObject(UI.Font("GameFontHighlight"))
     if box.SetTextInsets then box:SetTextInsets(6, 6, 0, 0) end
     if numeric then
         box:SetNumeric(true)
@@ -405,17 +405,17 @@ local function dialogChrome(d)
     d.fill = fill
     d.grain = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
     d.grain:SetAllPoints(fill)
-    d.foot = d:CreateTexture(nil, "BORDER", nil, 1)
+    d.foot = inset:CreateTexture(nil, "BORDER", nil, 1)
     d.foot:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT")
     d.foot:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
     d.foot:SetHeight(UI.DIALOG_FOOT - 12)
     UI.Paint(d.foot, "bar", 0.55)
-    local rule = d:CreateTexture(nil, "BORDER", nil, 2)
+    local rule = inset:CreateTexture(nil, "BORDER", nil, 2)
     rule:SetPoint("BOTTOMLEFT", d.foot, "TOPLEFT")
     rule:SetPoint("BOTTOMRIGHT", d.foot, "TOPRIGHT")
     rule:SetHeight(1)
     rule:SetColorTexture(0, 0, 0, 1)
-    local lip = d:CreateTexture(nil, "BORDER", nil, 2)
+    local lip = inset:CreateTexture(nil, "BORDER", nil, 2)
     lip:SetPoint("TOPLEFT", d.foot, "TOPLEFT")
     lip:SetPoint("TOPRIGHT", d.foot, "TOPRIGHT")
     lip:SetHeight(1)
@@ -1267,13 +1267,23 @@ function Panel:AddRow(label, control, tip)
     if control then
         control:SetParent(row)
         control:ClearAllPoints()
-        control:SetPoint("RIGHT", -9, 0)
-        sizeField(self, control)
-        if control.IsObjectType and control:IsObjectType("FontString") then
-            control:SetJustifyH("RIGHT")
-            control:SetWordWrap(false)
-            control:SetPoint("LEFT", row.label, "RIGHT", 12, 0)
+        local text = control.IsObjectType and control:IsObjectType("FontString")
+        if self.fieldWidth then
+            control:SetPoint("LEFT", row, "RIGHT", -(9 + self.fieldWidth) + (text and 6 or 0), 0)
+            if text then
+                control:SetPoint("RIGHT", -9, 0)
+                control:SetJustifyH("LEFT")
+                control:SetWordWrap(false)
+            end
+        else
+            control:SetPoint("RIGHT", -9, 0)
+            if text then
+                control:SetJustifyH("RIGHT")
+                control:SetWordWrap(false)
+                control:SetPoint("LEFT", row.label, "RIGHT", 12, 0)
+            end
         end
+        sizeField(self, control)
     end
     if tip then
         row:EnableMouse(true)
@@ -1298,7 +1308,14 @@ function Panel:NeededWidth()
         local c = row.control
         local cw = 0
         if c then
-            cw = c:IsObjectType("FontString") and c:GetStringWidth() or c:GetWidth()
+            if c:IsObjectType("FontString") then
+                cw = c.GetUnboundedStringWidth and c:GetUnboundedStringWidth() or c:GetStringWidth()
+            else
+                cw = c:GetWidth()
+            end
+            if self.fieldWidth and cw and cw > 0 then
+                cw = math.max(cw + (c:IsObjectType("FontString") and 6 or 0), self.fieldWidth)
+            end
             if not cw or cw <= 0 then return nil end
         end
         need = math.max(need, 10 + (row.label:GetStringWidth() or 0) + 20 + cw + 10)
@@ -1942,18 +1959,33 @@ end
 
 local GRIP_DOTS, GRIP_STEP = 5, 5
 
-local function gripDots(grip, axis)
+local function gripDots(grip, axis, shift)
     local dots = {}
+    shift = shift or 0
+    local long = GRIP_DOTS * GRIP_STEP + 8
+    local tab = grip:CreateTexture(nil, "ARTWORK")
+    local edge = grip:CreateTexture(nil, "BORDER")
+    if axis == "y" then
+        tab:SetSize(long, 6)
+        tab:SetPoint("CENTER", shift, 0)
+    else
+        tab:SetSize(6, long)
+        tab:SetPoint("CENTER", 0, shift)
+    end
+    tab:SetColorTexture(0.05, 0.04, 0.03, 0.9)
+    edge:SetPoint("TOPLEFT", tab, "TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 1, -1)
     for i = 1, GRIP_DOTS do
         local d = grip:CreateTexture(nil, "OVERLAY")
         d:SetSize(2, 2)
         local off = (i - (GRIP_DOTS + 1) / 2) * GRIP_STEP
-        if axis == "y" then d:SetPoint("CENTER", off, 0) else d:SetPoint("CENTER", 0, off) end
+        if axis == "y" then d:SetPoint("CENTER", off + shift, 0) else d:SetPoint("CENTER", 0, off + shift) end
         dots[i] = d
     end
     local function lit(on)
+        edge:SetColorTexture(1, 0.82, 0, on and 0.9 or 0.35)
         for _, d in ipairs(dots) do
-            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.55) end
+            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.9, 0.8, 0.6, 0.85) end
         end
     end
     lit(false)
@@ -2101,7 +2133,7 @@ function UI:FoldColumn(column, o)
         grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
         grip:SetWidth(6)
         grip:EnableMouse(true)
-        local lit = gripDots(grip, "x")
+        local lit = gripDots(grip, "x", -48)
         local lastClick = 0
         grip:SetScript("OnEnter", function(self)
             lit(true)

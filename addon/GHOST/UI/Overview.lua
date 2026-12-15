@@ -253,25 +253,8 @@ local function textBox(parent, multi)
 end
 
 local function linkDialog(url, title)
-    local dlg = UI:Dialog(title or "Copy link", 380, 136)
-    local form = UI:Panel(dlg.body, "Link", 352)
-    form:SetPoint("TOPLEFT")
-    form:SetFieldWidth(260)
-    local box = UI:EditBox(nil, nil, 260)
-    box:SetText(url)
-    box:SetCursorPosition(0)
-    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
-    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    form:AddRow("Address", box)
     local where = url:lower():find("discord") and "paste in a browser or Discord" or "paste in a browser"
-    local line = CreateFrame("Frame")
-    form:AddFrame(line, 24)
-    UI:Text(line, "GameFontDisableSmall", "Ctrl+C copies, " .. where):SetPoint("LEFT", 9, 0)
-    box:SetFocus()
-    box:HighlightText()
-    UI:ApplyFonts(dlg.body)
-    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
-    UI:FitDialog(dlg, form)
+    UI:CopyLink(url, title, "Ctrl+C copies, " .. where)
 end
 
 local EN_DASH = "\226\128\147"

@@ -422,10 +422,12 @@ local function card(i)
         l:SetWidth(60)
         local v = UI:Text(c, "GameFontHighlightSmall")
         v:SetPoint("TOPLEFT", l, "TOPRIGHT", 4, 0)
-        v:SetPoint("RIGHT", c, "RIGHT", -6, 0)
         v:SetWordWrap(false)
         c.lines[label], c.labels[label] = v, l
     end
+    c:SetScript("OnSizeChanged", function(self, w)
+        for _, v in pairs(self.lines) do v:SetWidth(math.max(20, (w or 0) - 76)) end
+    end)
     c.buttons = {}
     for j = 1, 2 do
         local b = UI:Button(c, "", 80)
@@ -526,6 +528,7 @@ local function fillRequests()
     for i = #shown + 1, #cards do cards[i]:Hide() end
     reqScroll.none:SetShown(#shown == 0)
     reqScroll:Fit(y)
+    if drawer and drawer:IsOpen() then drawer:QueueFit() end
     local open = openRequests()
     reqButton:SetText(open > 0 and ("Requests (" .. open .. ")") or "Requests")
     if lastOpen == nil or (open > 0) ~= (lastOpen > 0) then

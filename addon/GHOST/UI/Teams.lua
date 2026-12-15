@@ -196,7 +196,7 @@ end
 UI.BuffCasters = buffCasters
 
 local function newTeamDialog()
-    local FIELD = 200
+    local FIELD = 170
     local dlg = UI:Dialog("New team", 380, 170)
     local form = UI:Panel(dlg.body, "Team", 352)
     form:SetPoint("TOPLEFT")
@@ -363,12 +363,12 @@ local function settingsDialog(team)
     teamPanel:SetPoint("TOPLEFT")
     teamPanel:SetFieldWidth(FIELD)
     local name = UI:EditBox(nil, nil, FIELD)
-    name:SetMaxLetters(24)
+    name:SetMaxLetters(32)
     name:SetText(team.name)
     local sizeValue = team.size
     local size = UI:Dropdown(nil, 120, function()
         local out = {}
-        for _, n in ipairs({ 5, 10, 20, 25, 40 }) do out[#out + 1] = { n, n .. " players" } end
+        for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " players" } end
         return out
     end, function(v) sizeValue = v end)
     size:SetValue(team.size)
@@ -438,6 +438,7 @@ local function settingsDialog(team)
             removeOfficer.text:SetText("Pick an officer")
             teamPanel:AddRow("Remove officer", removeOfficer, "They stay on the team as a member")
         end
+        teamPanel:AddNote("Lead and officer changes apply at once")
     end
 
     local nightsPanel = UI:Panel(body, "Raid nights", COL * 2 + GAP)

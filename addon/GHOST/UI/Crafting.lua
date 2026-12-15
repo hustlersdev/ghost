@@ -591,12 +591,14 @@ local function card(i)
         l:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == head and 6 or 0, -3)
         l:SetWidth(68)
         local v = UI:Text(c, "GameFontHighlightSmall")
-        v:SetPoint("LEFT", l, "RIGHT", 4, 0)
-        v:SetPoint("RIGHT", c, "RIGHT", -6, 0)
+        v:SetPoint("TOPLEFT", l, "TOPRIGHT", 4, 0)
         v:SetWordWrap(false)
         c.lines[label] = v
         above = l
     end
+    c:SetScript("OnSizeChanged", function(self, w)
+        for _, v in pairs(self.lines) do v:SetWidth(math.max(20, (w or 0) - 84)) end
+    end)
     c.buttons = {}
     for j = 1, 2 do
         local b = UI:Button(c, "", 80)
@@ -698,6 +700,7 @@ local function fillRequests(byId)
     local room = (reqScroll.side:GetHeight() or 0) - 70 - 130
     reqScroll:SetHeight(math.max(24, math.min(y, math.max(24, room))))
     reqScroll:Fit(y)
+    if reqFold then reqFold:Fit() end
 
     local points, top = Ledger():CraftPoints(), {}
     for key, n in pairs(points) do top[#top + 1] = { key, n } end
@@ -1241,11 +1244,9 @@ local function build(container)
 
     reqScroll = UI:Scroll(side, REQUESTS_WIDTH - 30)
     reqScroll:SetPoint("TOPLEFT", reqFilter, "BOTTOMLEFT", -2, -8)
-    reqScroll:SetPoint("RIGHT", side, "RIGHT", -24, 0)
+    reqScroll:SetPoint("RIGHT", side, "RIGHT", -2, 0)
     reqScroll:SetHeight(24)
-    reqScroll:HookScript("OnSizeChanged", function(self, w)
-        if w and w > 0 then self.content:SetWidth(w) end
-    end)
+    UI.UnderBar(reqScroll, 22)
     reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
     UI.Tint(reqScroll.none, "dim")

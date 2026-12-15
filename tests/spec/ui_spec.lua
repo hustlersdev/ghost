@@ -126,7 +126,7 @@ describe("UI", function()
             while page and not (page.key and page.toolbar) do page = page.parent end
             if page then lists[page.key] = (lists[page.key] or 0) + 1 end
         end
-        assert.are.same({ overview = 2, calendar = 1, crafting = 1, bank = 2, officers = 6 }, lists)
+        assert.are.same({ overview = 2, calendar = 1, crafting = 2, bank = 2, officers = 6 }, lists)
         assert.are.same({}, gm.errors)
     end)
 
