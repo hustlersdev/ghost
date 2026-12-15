@@ -196,15 +196,17 @@ end
 UI.BuffCasters = buffCasters
 
 local function newTeamDialog()
-    local WIDTH = 380
-    local dlg = UI:Dialog("New team", WIDTH, 170)
-    local form = UI:Panel(dlg.body, "Team", WIDTH - 28)
+    local FIELD = 200
+    local dlg = UI:Dialog("New team", 380, 170)
+    local form = UI:Panel(dlg.body, "Team", 352)
     form:SetPoint("TOPLEFT")
-    local name = UI:EditBox(nil, nil, 200)
+    form:SetFieldWidth(FIELD)
+    local name = UI:EditBox(nil, nil, FIELD)
     name:SetMaxLetters(32)
+    UI.Hint(name, "Shown in the team list")
     form:AddRow("Name", name)
     local sizeValue = 20
-    local size = UI:Dropdown(nil, 120, function()
+    local size = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " players" } end
         return out
@@ -1579,17 +1581,19 @@ local function build(container)
         local team = Ledger:State().teams[selectedTeam]
         if not team then return end
         local dlg = UI:Dialog("Pinned note, " .. team.name, 460, 140)
-        local form = UI:Panel(dlg.body, "Shown at the top of the team", 432)
+        local form = UI:Panel(dlg.body, "Team page", 412)
         form:SetPoint("TOPLEFT")
-        local box = UI:EditBox(nil, nil, 320)
+        form:SetFieldWidth(300)
+        local box = UI:EditBox(nil, nil, 300)
         box:SetMaxLetters(200)
         box:SetText(team.note or "")
-        form:AddRow("Note", box)
-        UI:FitDialog(dlg, form)
+        UI.Hint(box, "Shown at the top of the team")
+        form:AddRow("Pinned note", box, "Shown at the top of the team")
         UI:DialogButton(dlg, "Save", function()
             if add("team.set", { id = team.id, note = clearable(box:GetText()) }) then UI:CloseDialog() end
         end)
         UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+        UI:FitDialog(dlg, form)
     end)
 
     detail.settings = UI:Button(banner, "Team settings", 110, function()

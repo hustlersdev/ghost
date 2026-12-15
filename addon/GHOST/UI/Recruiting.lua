@@ -330,56 +330,62 @@ function UI.BuildRecruitEditor(parent)
 end
 
 function UI:RecommendDialog()
-    local dlg = UI:Dialog("Recommend Invite", 360, 300)
+    local COL, FIELD = 320, 170
+    local dlg = UI:Dialog("Recommend Invite", COL + 2 * (UI.DIALOG_PAD + 2), 300)
     local body = dlg.body
     local pick = { class = nil, spec = nil, p1 = "N/A", p2 = "N/A" }
+    local muted = UI.Hex("muted")
 
-    local who = UI:Panel(body, "Character", 332)
+    local who = UI:Panel(body, "Character", COL)
     who:SetPoint("TOPLEFT")
-    local first = UI:EditBox(nil, nil, 150)
+    who:SetFieldWidth(FIELD)
+    local first = UI:EditBox(nil, nil, FIELD)
+    UI.Hint(first, "Required")
     who:AddRow("First name", first, "Required")
-    local last = UI:EditBox(nil, nil, 150)
+    local last = UI:EditBox(nil, nil, FIELD)
+    UI.Hint(last, "Required")
     who:AddRow("Last name", last, "Required")
     local spec
-    local class = UI:Dropdown(nil, 156, function()
+    local class = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, c in ipairs(CLASS_ORDER) do out[#out + 1] = { c, UI.ClassText(c) } end
         return out
     end, function(v)
         pick.class, pick.spec = v, nil
         spec:SetValue(nil)
-        spec.text:SetText("|cff777777Pick a class first|r")
+        spec.text:SetText(muted .. "Pick a class first|r")
         local firstSpec = (UI.CLASS_SPECS[v] or {})[1]
         if firstSpec then
             pick.spec = firstSpec
             spec:SetValue(firstSpec)
         end
     end)
-    class.text:SetText("|cff777777Pick|r")
+    class.text:SetText(muted .. "Pick|r")
     who:AddRow("Class", class)
-    spec = UI:Dropdown(nil, 156, function()
+    spec = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, sp in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { sp, UI.SpecText(pick.class, sp) } end
         return out
     end, function(v) pick.spec = v end)
-    spec.text:SetText("|cff777777Pick a class first|r")
+    spec.text:SetText(muted .. "Pick a class first|r")
     who:AddRow("Main spec", spec)
     local level = UI:EditBox(nil, nil, 40, true)
     level:SetMaxLetters(2)
+    level:SetJustifyH("CENTER")
     who:AddRow("Level", level, "1 to 60")
 
-    local wants = UI:Panel(body, "Interested in", 332)
-    wants:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -8)
+    local wants = UI:Panel(body, "Interested in", COL)
+    wants:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    wants:SetFieldWidth(FIELD)
     local line = CreateFrame("Frame")
     local checks = {}
     for i, k in ipairs({ { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" } }) do
         local cb = UI.Adopt(CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate"))
         cb:SetSize(24, 24)
-        cb:SetPoint("LEFT", 6 + (i - 1) * 106, 0)
+        cb:SetPoint("LEFT", 5 + (i - 1) * 104, 0)
         UI:Text(line, "GameFontHighlight", k[2]):SetPoint("LEFT", cb, "RIGHT", 2, 0)
         checks[k[1]] = cb
     end
-    wants:AddFrame(line, 28)
     local function profChoices(other)
         return function()
             local out = { { "N/A", "N/A" } }
@@ -389,25 +395,28 @@ function UI:RecommendDialog()
             return out
         end
     end
-    local profs = CreateFrame("Frame")
-    local p1 = UI:Dropdown(profs, 150, profChoices("p2"), function(v) pick.p1 = v end)
-    p1:SetPoint("LEFT", 10, 0)
+    local p1 = UI:Dropdown(nil, FIELD, profChoices("p2"), function(v) pick.p1 = v end)
     p1:SetValue("N/A")
-    local p2 = UI:Dropdown(profs, 150, profChoices("p1"), function(v) pick.p2 = v end)
-    p2:SetPoint("RIGHT", -8, 0)
+    local p2 = UI:Dropdown(nil, FIELD, profChoices("p1"), function(v) pick.p2 = v end)
     p2:SetValue("N/A")
-    wants:AddFrame(profs, 28)
 
     local note = UI:Text(body, "GameFontDisableSmall", "Officers review, credited to " ..
         (UnitName and UnitName("player") or "the recommender") .. " if invited")
 
     local function fit()
         local crafting = checks.craft:GetChecked() and true or false
-        profs:SetShown(crafting)
-        wants:SetHeight(crafting and (24 + 28 + 28 + 4) or (24 + 28 + 4))
+        wants:Reset()
+        wants:AddFrame(line, 30)
+        line:Show()
+        if crafting then
+            wants:AddRow("Profession 1", p1)
+            wants:AddRow("Profession 2", p2)
+        end
+        p1:SetShown(crafting)
+        p2:SetShown(crafting)
         note:ClearAllPoints()
         note:SetPoint("TOPLEFT", wants, "BOTTOMLEFT", 2, -8)
-        dlg:SetHeight(34 + who:GetHeight() + 8 + wants:GetHeight() + 30 + 44)
+        UI:FitDialogHeight(dlg, who:GetHeight() + UI.SECTION_GAP + wants:GetHeight() + 8 + 12)
     end
     checks.craft:HookScript("OnClick", fit)
     fit()
@@ -465,7 +474,9 @@ function UI:InvitePlayer()
     local dlg = UI:Dialog("Invite a player", 300, 120)
     local form = UI:Panel(dlg.body, "Character", 272)
     form:SetPoint("TOPLEFT")
-    local box = UI:EditBox(nil, nil, 170)
+    form:SetFieldWidth(190)
+    local box = UI:EditBox(nil, nil, 190)
+    UI.Hint(box, "Character name")
     form:AddRow("Name", box, "The character's first name, as /ginvite takes it")
     box:SetFocus()
     local function send()
@@ -572,33 +583,38 @@ local function sponsorOf(x)
 end
 
 local function reasonDialog(key, t, op)
+    local FIELD = 240
     local dlg = UI:Dialog((op == "extend" and "Extend trial, " or "Decline trial, ") .. UI.MemberName(key), 420,
         op == "extend" and 220 or 200)
+    local form = UI:Panel(dlg.body, "Trial", 392)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
     local days = 7
     local dateLine
     if op == "extend" then
         local seg
-        seg = UI:Segment(dlg.body, 300, { { 7, "1 week" }, { 14, "2 weeks" }, { 30, "30 days" } }, function(v)
+        seg = UI:Segment(nil, FIELD, { { 7, "1 week" }, { 14, "2 weeks" }, { 30, "30 days" } }, function(v)
             days = v
             seg:SetSelected(v)
-            dateLine:SetText("New review, " .. dayText(t.review + days * Ledger().DAY))
+            dateLine:SetText(dayText(t.review + days * Ledger().DAY))
         end)
-        seg:SetPoint("TOPLEFT", 4, -4)
         seg:SetSelected(days)
-        dateLine = UI:Text(dlg.body, "GameFontHighlight", "New review, " .. dayText(t.review + days * Ledger().DAY))
-        dateLine:SetPoint("TOPLEFT", seg, "BOTTOMLEFT", 0, -10)
+        form:AddRow("Extend by", seg)
+        dateLine = UI:Text(form, "GameFontHighlight", dayText(t.review + days * Ledger().DAY))
+        form:AddRow("New review", dateLine)
     end
-    local why = UI:EditBox(dlg.body, "Reason", 380)
+    local why = UI:EditBox(nil, nil, FIELD)
     why:SetMaxLetters(160)
-    why:SetPoint("TOPLEFT", 4, op == "extend" and -76 or -18)
+    UI.Hint(why, "Kept in the trial log")
+    form:AddRow("Reason", why, "Required")
     local whisper
     if op == "decline" then
-        whisper = UI.Adopt(CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate"))
+        whisper = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
         whisper:SetSize(24, 24)
-        whisper:SetPoint("TOPLEFT", why, "BOTTOMLEFT", -4, -8)
         whisper:SetChecked(true)
-        UI:Text(dlg.body, "GameFontHighlight", "Whisper the reason"):SetPoint("LEFT", whisper, "RIGHT", 2, 0)
+        form:AddRow("Whisper the reason", whisper)
     end
+    UI:FitDialog(dlg, form)
     UI:DialogButton(dlg, op == "extend" and "Extend" or "Decline", function()
         local text = strtrim(why:GetText() or "")
         if text == "" then return UI:DialogError(dlg, "Reason needed") end
@@ -798,7 +814,8 @@ function UI:ListingDialog()
     for k, v in pairs(saved) do l[k] = v end
     l.nights, l.wants = { unpack(saved.nights or {}) }, { unpack(saved.wants or {}) }
     local class = UnitClass and select(2, UnitClass("player")) or "WARRIOR"
-    local dlg = UI:Dialog("Looking for guild", 520, 400)
+    local COL, FIELD = 440, 240
+    local dlg = UI:Dialog("Looking for guild", COL + 2 * (UI.DIALOG_PAD + 2), 400)
     local body = dlg.body
     local preview
     local function current()
@@ -808,75 +825,90 @@ function UI:ListingDialog()
     end
     local function update() preview:SetText(UI.ListingText(current(), UnitName and UnitName("player") or "")) end
 
-    local on = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
+    local form = UI:Panel(body, "Listing", COL)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    local on = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     on:SetSize(24, 24)
-    on:SetPoint("TOPLEFT", 0, 0)
     on:SetChecked(l.on)
-    UI:Text(body, "GameFontHighlight", "Listed, recruiters on this realm see it"):SetPoint("LEFT", on, "RIGHT", 2, 0)
-    local role = UI:Dropdown(body, 120, function()
+    form:AddRow("Listed", on, "Recruiters on this realm see it")
+    local muted = UI.Hex("muted")
+    local role = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, r in ipairs(UI.CLASS_ROLES[class] or {}) do out[#out + 1] = { r, UI.ROLE_TEXT[r] } end
         return out
     end, function(v) l.role = v; update() end)
-    role:SetPoint("TOPLEFT", on, "BOTTOMLEFT", 4, -10)
-    if l.role then role:SetValue(l.role) else role.text:SetText("Role") end
-    local spec = UI:Dropdown(body, 140, function()
+    if l.role then role:SetValue(l.role) else role.text:SetText(muted .. "Pick|r") end
+    form:AddRow("Role", role)
+    local spec = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, s in ipairs(UI.CLASS_SPECS[class] or {}) do out[#out + 1] = { s, UI.SpecText(class, s) } end
         return out
     end, function(v) l.spec = v; update() end)
-    spec:SetPoint("LEFT", role, "RIGHT", 10, 0)
-    if l.spec then spec:SetValue(l.spec) else spec.text:SetText("Main spec") end
-
-    local nightsLabel = UI:Text(body, "GameFontNormal", "Raid nights")
-    nightsLabel:SetPoint("TOPLEFT", role, "BOTTOMLEFT", 0, -12)
-    local picked = {}
-    for _, n in ipairs(l.nights) do picked[tonumber(n)] = true end
-    for i, day in ipairs(WEEKDAYS) do
-        local cb = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", (i - 1) * 66, -2)
-        cb:SetChecked(picked[i] or false)
-        UI:Text(body, "GameFontHighlightSmall", day):SetPoint("LEFT", cb, "RIGHT", 0, 0)
-        cb:SetScript("OnClick", function(self)
-            picked[i] = self:GetChecked() or nil
-            l.nights = {}
-            for d = 1, 7 do if picked[d] then l.nights[#l.nights + 1] = d end end
-            update()
-        end)
-    end
-    local hours = UI:EditBox(body, "Raid hours, server time", 200)
-    hours:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", 4, -46)
+    if l.spec then spec:SetValue(l.spec) else spec.text:SetText(muted .. "Pick|r") end
+    form:AddRow("Main spec", spec)
+    local hours = UI:EditBox(nil, nil, FIELD)
     hours:SetText(l.hours or "")
     hours:SetScript("OnTextChanged", function(self) l.hours = self:GetText(); update() end)
-    local pace = UI:Segment(body, 240, PACES, function(v) l.pace = v; update() end)
-    pace:SetPoint("LEFT", hours, "RIGHT", 16, 0)
+    UI.Hint(hours, "Server time, 8pm to 11pm")
+    form:AddRow("Raid hours", hours, "Server time")
+    local pace = UI:Segment(nil, FIELD, PACES, function(v) l.pace = v; update() end)
     pace:SetSelected(l.pace)
-    local wanted = {}
-    for _, w in ipairs(l.wants) do wanted[w] = true end
-    for i, w in ipairs(WANTS) do
-        local cb = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", -4 + (i - 1) * 110, -10)
-        cb:SetChecked(wanted[w[1]] or false)
-        UI:Text(body, "GameFontHighlightSmall", w[2]):SetPoint("LEFT", cb, "RIGHT", 0, 0)
-        cb:SetScript("OnClick", function(self)
-            wanted[w[1]] = self:GetChecked() or nil
-            l.wants = {}
-            for _, x in ipairs(WANTS) do if wanted[x[1]] then l.wants[#l.wants + 1] = x[1] end end
-            update()
-        end)
-    end
-    local note = UI:EditBox(body, "Note", 460)
+    form:AddRow("Pace", pace)
+    local note = UI:EditBox(nil, nil, FIELD)
     note:SetMaxLetters(100)
-    note:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", 0, -52)
     note:SetText(l.note or "")
     note:SetScript("OnTextChanged", function(self) l.note = self:GetText(); update() end)
-    preview = UI:Text(body, "GameFontHighlightSmall")
-    preview:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-    preview:SetPoint("RIGHT", -4, 0)
+    UI.Hint(note, "A line for recruiters")
+    form:AddRow("Note", note)
+
+    local function checkLine(panel, list, step, isOn, onClick)
+        local line = CreateFrame("Frame")
+        panel:AddFrame(line, 30)
+        for i, item in ipairs(list) do
+            local cb = UI.Adopt(CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate"))
+            cb:SetSize(22, 22)
+            cb:SetPoint("LEFT", 6 + (i - 1) * step, 0)
+            cb:SetChecked(isOn(i, item) or false)
+            UI:Text(line, "GameFontHighlightSmall", type(item) == "table" and item[2] or item)
+                :SetPoint("LEFT", cb, "RIGHT", 0, 0)
+            cb:SetScript("OnClick", function(self) onClick(i, item, self:GetChecked()) end)
+        end
+    end
+
+    local nights = UI:Panel(body, "Raid nights", COL)
+    nights:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local picked = {}
+    for _, n in ipairs(l.nights) do picked[tonumber(n)] = true end
+    checkLine(nights, WEEKDAYS, 61, function(i) return picked[i] end, function(i, _, checked)
+        picked[i] = checked or nil
+        l.nights = {}
+        for d = 1, 7 do if picked[d] then l.nights[#l.nights + 1] = d end end
+        update()
+    end)
+
+    local wants = UI:Panel(body, "Interested in", COL)
+    wants:SetPoint("TOPLEFT", nights, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local wanted = {}
+    for _, w in ipairs(l.wants) do wanted[w] = true end
+    checkLine(wants, WANTS, 107, function(_, w) return wanted[w[1]] end, function(_, w, checked)
+        wanted[w[1]] = checked or nil
+        l.wants = {}
+        for _, x in ipairs(WANTS) do if wanted[x[1]] then l.wants[#l.wants + 1] = x[1] end end
+        update()
+    end)
+
+    local shown = UI:Panel(body, "Preview", COL)
+    shown:SetPoint("TOPLEFT", wants, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local holder = CreateFrame("Frame")
+    shown:AddFrame(holder, 40)
+    preview = UI:Text(holder, "GameFontHighlightSmall")
+    preview:SetPoint("TOPLEFT", 9, -7)
+    preview:SetPoint("RIGHT", -9, 0)
     preview:SetJustifyH("LEFT")
     update()
+    local gap = UI.SECTION_GAP
+    UI:FitDialogHeight(dlg, form:GetHeight() + nights:GetHeight() + wants:GetHeight() + shown:GetHeight() + 3 * gap)
     UI:DialogButton(dlg, "Save", function()
         local was = saved.on
         l.on = on:GetChecked() and true or false

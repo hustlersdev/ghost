@@ -3,6 +3,7 @@ local UI = ns.UI
 
 local WIDTH = 400
 local PANEL_WIDTH = WIDTH - 28
+local FIELD = 170
 
 local function char()
     ns.char = ns.char or {}
@@ -21,7 +22,7 @@ local function guildDone()
     return ns.Ledger and ns.Ledger:State().guildSetup ~= nil
 end
 
-local function dim(text) return "|cff9d9d9d" .. text .. "|r" end
+local function dim(text) return UI.Hex("muted") .. text .. "|r" end
 
 local function choiceName(list, value, default)
     for _, v in ipairs(type(list) == "function" and list() or list) do
@@ -118,7 +119,7 @@ local function rolePanel(parent)
         choices[#choices + 1] = { role, UI.ROLE_TEXT[role] }
     end
     local panel = UI:Panel(parent, "Role", PANEL_WIDTH)
-    local d = UI:Dropdown(nil, 150, choices, function(v) ns.Ledger:Add("role.set", { m = key, main = v }) end)
+    local d = UI:Dropdown(nil, FIELD, choices, function(v) ns.Ledger:Add("role.set", { m = key, main = v }) end)
     d:SetValue(UI.MainRole and UI.MainRole(key) or nil)
     panel:AddRow("Main role", d, "Read by teams, raid buffs and recruiting")
     return panel
@@ -166,11 +167,7 @@ local GUILD_STEPS = {
 local function factsPanel(parent, def)
     local panel = UI:Panel(parent, def.title, PANEL_WIDTH)
     for _, r in ipairs(def.rows()) do
-        local value = UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. ", " .. r[3]) or r[2])
-        value:SetWordWrap(false)
-        value:SetWidth(PANEL_WIDTH - 120)
-        value:SetJustifyH("RIGHT")
-        panel:AddRow(r[1], value)
+        panel:AddRow(r[1], UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. ", " .. r[3]) or r[2]))
     end
     return panel
 end
@@ -179,15 +176,15 @@ local run
 
 local function showStep(steps, i, onDone)
     local step = steps[i]
-    local dlg = UI:Dialog(step.title .. "  |cff9d9d9d" .. i .. " / " .. #steps .. "|r", WIDTH, 200)
+    local dlg = UI:Dialog(step.title .. "  " .. UI.Hex("dim") .. i .. " / " .. #steps .. "|r", WIDTH, 200)
     local body = dlg.body
     local y = 0
     if step.intro then
         local t = UI:Text(body, "GameFontHighlight", step.intro())
-        t:SetPoint("TOPLEFT", 2, 0)
-        t:SetPoint("RIGHT", -2, 0)
+        t:SetPoint("TOPLEFT", 1, -2)
+        t:SetPoint("RIGHT", -1, 0)
         t:SetJustifyH("LEFT")
-        y = 22
+        y = 24
     end
     for _, p in ipairs(step.panels) do
         local panel
@@ -199,18 +196,21 @@ local function showStep(steps, i, onDone)
             panel = UI:SettingsPanel(body, p[1], p[2], PANEL_WIDTH, p.only)
         end
         if panel then
+            panel:SetFieldWidth(FIELD)
             panel:SetPoint("TOPLEFT", 0, -y)
-            y = y + panel:GetHeight() + 8
+            y = y + panel:GetHeight() + UI.SECTION_GAP
         end
     end
     if step.note then
         local t = UI:Text(body, "GameFontDisableSmall", step.note)
-        t:SetPoint("TOPLEFT", 2, -y)
-        t:SetPoint("RIGHT", -2, 0)
+        t:SetPoint("TOPLEFT", 1, -y)
+        t:SetPoint("RIGHT", -1, 0)
         t:SetJustifyH("LEFT")
-        y = y + 16
+        y = y + 14
+    else
+        y = y - UI.SECTION_GAP
     end
-    dlg:SetHeight(34 + y + 44)
+    UI:FitDialogHeight(dlg, y)
     local last = i == #steps
     UI:DialogButton(dlg, last and "Finish" or "Next", function()
         if last then
@@ -223,12 +223,10 @@ local function showStep(steps, i, onDone)
     if i > 1 then
         UI:DialogButton(dlg, "Back", function() showStep(steps, i - 1, onDone) end)
     else
-        local skip = UI:FlatButton(body, "Later", 80, function()
+        UI:DialogButton(dlg, "Later", function()
             UI:CloseDialog()
             onDone(false)
         end)
-        skip:ClearAllPoints()
-        skip:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", 12, 10)
     end
 end
 

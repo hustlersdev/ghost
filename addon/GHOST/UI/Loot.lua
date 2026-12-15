@@ -291,10 +291,11 @@ local RESULTS = { { "player", "A player" }, { "de", "Disenchanted" }, { "bank", 
 
 editAwardDialog = function(item, state)
     state = state or { to = item.to, why = "", how = "player" }
-    local WIDTH = 400
-    local dlg = UI:Dialog("Edit award", WIDTH, 220)
-    local form = UI:Panel(dlg.body, "Award", WIDTH - 28)
+    local FIELD = 200
+    local dlg = UI:Dialog("Edit award", 400, 220)
+    local form = UI:Panel(dlg.body, "Award", 372)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
     local name, _, r, g, b = itemInfo(item.item)
     local itemText = UI:Text(form, "GameFontHighlight", name)
     itemText:SetTextColor(r, g, b)
@@ -304,7 +305,7 @@ editAwardDialog = function(item, state)
     now:SetTextColor(UI.ClassColor(item.to))
     form:AddRow("Now", now)
 
-    local why = UI:EditBox(nil, nil, 200)
+    local why = UI:EditBox(nil, nil, FIELD)
     local save
     local function reopen()
         state.why = why:GetText() or ""
@@ -312,7 +313,7 @@ editAwardDialog = function(item, state)
     end
     local takesResult = Ledger().LOOT_EDIT_HOW
     if takesResult then
-        local result = UI:Dropdown(nil, 200, RESULTS, function(v)
+        local result = UI:Dropdown(nil, FIELD, RESULTS, function(v)
             state.how = v
             reopen()
         end)
@@ -320,7 +321,7 @@ editAwardDialog = function(item, state)
         form:AddRow("Result", result)
     end
     if state.how == "player" then
-        local who = UI:FlatButton(nil, UI.MemberName(state.to), 200, function()
+        local who = UI:FlatButton(nil, UI.MemberName(state.to), FIELD, function()
             state.why = why:GetText() or ""
             UI:PickMembers({ title = "Award to", single = true,
                 onPick = function(keys)
@@ -334,8 +335,8 @@ editAwardDialog = function(item, state)
     end
     why:SetMaxLetters(120)
     why:SetText(state.why or "")
+    UI.Hint(why, "Why it changed")
     form:AddRow("Reason", why, "Needed to save")
-    UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     local saveButton = UI:DialogButton(dlg, "Save", function()
         local data = { id = item.id, to = state.to, why = strtrim(why:GetText() or "") }
@@ -347,6 +348,7 @@ editAwardDialog = function(item, state)
         end
     end)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
     save = function()
         local changed = state.to ~= item.to or (takesResult and state.how ~= "player")
             or (takesResult and item.how ~= "won" and state.how == "player")
@@ -528,16 +530,17 @@ local RULE_TEXT = {
 local RULE_SHORT = { msos = "MS > OS", msos1 = "MS > OS +1", sr = "Soft reserve", dkp = "DKP" }
 
 local function ruleDialog()
-    local WIDTH = 400
-    local dlg = UI:Dialog("Guild loot rule", WIDTH, 260)
-    local form = UI:Panel(dlg.body, "Guild rule", WIDTH - 28)
+    local COL, FIELD, GAP = 372, 190, UI.SECTION_GAP
+    local dlg = UI:Dialog("Guild loot rule", COL + 2 * (UI.DIALOG_PAD + 2), 260)
+    local form = UI:Panel(dlg.body, "Guild rule", COL)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
     local st = Ledger():State().lootRule
     local rule, quality = st.rule, st.quality
     if rule == "msos" and st.plusOne == "on" then rule = "msos1" end
     local inUseName = RULE_SHORT[rule] or "MS > OS"
     local explain
-    local rulePick = UI:Dropdown(nil, 190, function()
+    local rulePick = UI:Dropdown(nil, FIELD, function()
         return { { "msos", "MS > OS" }, { "msos1", "MS > OS +1" }, { "sr", "Soft reserve" },
             { "dkp", "DKP, bids spend points" } }
     end,
@@ -547,26 +550,26 @@ local function ruleDialog()
         end)
     rulePick:SetValue(rule)
     form:AddRow("Loot system", rulePick)
-    local qPick = UI:Dropdown(nil, 190, function() return QUALITY_CHOICES end, function(v) quality = v end)
+    local qPick = UI:Dropdown(nil, FIELD, function() return QUALITY_CHOICES end, function(v) quality = v end)
     qPick:SetValue(quality)
     form:AddRow("Record loot", qPick, "Lowest quality kept in loot history")
+    form:AddRow("In use", UI:Text(form, "GameFontHighlight",
+        inUseName .. UI.Hex("dim") .. ", teams may set their own|r"))
 
-    local box = CreateFrame("Frame", nil, dlg.body)
-    box:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -8)
-    box:SetPoint("RIGHT", form, "RIGHT")
-    local bg = box:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.3)
+    local how = UI:Panel(dlg.body, "How it works", COL)
+    how:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -GAP)
+    local box = CreateFrame("Frame")
     local text = UI:Text(box, "GameFontHighlight")
-    text:SetPoint("TOPLEFT", 10, -8)
-    text:SetPoint("RIGHT", -10, 0)
+    text:SetPoint("TOPLEFT", 9, -8)
+    text:SetWidth(COL - 20)
+    text:SetJustifyH("LEFT")
     text:SetSpacing(4)
-    local inUse = UI:Text(dlg.body, "GameFontDisableSmall", "In use, " .. inUseName .. ", teams may set their own")
-    inUse:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -8)
     explain = function()
         text:SetText(RULE_TEXT[rule] or RULE_TEXT.msos)
-        box:SetHeight(16 + math.max(1, math.ceil((text:GetStringHeight() or 14) / 18)) * 18)
-        dlg:SetHeight(34 + form:GetHeight() + 8 + box:GetHeight() + 26 + 46)
+        how:Reset()
+        how:AddFrame(box, 16 + math.max(1, math.ceil((text:GetStringHeight() or 14) / 18)) * 18)
+        box:Show()
+        UI:FitDialogHeight(dlg, form:GetHeight() + GAP + how:GetHeight())
     end
     explain()
     UI:DialogError(dlg, "")

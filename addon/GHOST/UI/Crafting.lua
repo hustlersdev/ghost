@@ -250,19 +250,20 @@ end
 local requestDialog
 
 local function pickDialog()
-    local WIDTH, LINE = 400, 20
-    local dlg = UI:Dialog("New craft request", WIDTH, 420)
-    local box = UI:EditBox(dlg.body, nil, WIDTH - 40)
-    box:SetPoint("TOPLEFT", 6, -4)
+    local COL, LINE, ROWS = 420, 20, 14
+    local dlg = UI:Dialog("New craft request", COL + 2 * (UI.DIALOG_PAD + 2), 420)
+    local panel = UI:Panel(dlg.body, "Recipes", COL)
+    panel:SetPoint("TOPLEFT")
+    local count = UI:Text(panel, "GameFontHighlightSmall")
+    count:SetPoint("RIGHT", panel.head, "RIGHT", -8, 0)
+    local strip = CreateFrame("Frame")
+    panel:AddFrame(strip, 34)
+    local box = UI:EditBox(strip, nil, COL - 20)
+    box:SetPoint("LEFT", 9, 0)
+    box:SetPoint("RIGHT", -9, 0)
     box:SetMaxLetters(64)
     box.ghostTarget = true
     UI.Hint(box, "Search recipes, or shift-click an item")
-    local found = UI:Scroll(dlg.body, WIDTH - 54)
-    found:SetPoint("TOPLEFT", 0, -32)
-    found:SetPoint("BOTTOMRIGHT", 0, 4)
-    UI.UnderBar(found, 24, true)
-    found.none = UI:Text(found.content, "GameFontDisable", "No known recipe matches")
-    found.none:SetPoint("TOPLEFT", 6, -4)
     local lines, all = {}, {}
     for _, entry in ipairs((ns.Crafting:Index())) do
         local name, r, g, b, icon = thingInfo(entry.id)
@@ -274,6 +275,14 @@ local function pickDialog()
         if x.name ~= y.name then return x.name < y.name end
         return x.id < y.id
     end)
+    local holder = CreateFrame("Frame")
+    panel:AddFrame(holder, math.max(1, math.min(#all, ROWS)) * LINE)
+    local found = UI:Scroll(holder, COL - 2)
+    found:SetPoint("TOPLEFT")
+    found:SetPoint("BOTTOMRIGHT")
+    UI.UnderBar(found, 24)
+    found.none = UI:Text(found.content, "GameFontDisable", "No known recipe matches")
+    found.none:SetPoint("LEFT", found.content, "TOPLEFT", 9, -LINE / 2)
     local function line(i)
         if lines[i] then return lines[i] end
         local l = CreateFrame("Button", nil, found.content)
@@ -290,9 +299,9 @@ local function pickDialog()
         UI.Shade(hl, "hover")
         l.icon = l:CreateTexture(nil, "ARTWORK")
         l.icon:SetSize(16, 16)
-        l.icon:SetPoint("LEFT", 6, 0)
+        l.icon:SetPoint("LEFT", 9, 0)
         l.prof = UI:Text(l, "GameFontDisableSmall")
-        l.prof:SetPoint("RIGHT", -6, 0)
+        l.prof:SetPoint("RIGHT", -9, 0)
         l.name = UI:Text(l, "GameFontHighlight")
         l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0)
         l.name:SetPoint("RIGHT", l.prof, "LEFT", -8, 0)
@@ -318,12 +327,13 @@ local function pickDialog()
         for i = n + 1, #lines do lines[i]:Hide() end
         found.none:SetShown(n == 0)
         found:Fit(n * LINE)
+        count:SetText(n < #all and (n .. " of " .. #all) or (#all .. " recipes"))
         UI:ApplyFonts(found.content)
     end
     box:HookScript("OnTextChanged", fill)
     fill()
-    UI:FitDialogHeight(dlg, 32 + math.max(1, math.min(#all, 14)) * LINE + 4)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, panel)
 end
 
 requestDialog = function(id, keep)
@@ -331,35 +341,29 @@ requestDialog = function(id, keep)
     local entry = id and byId[id]
     if not entry then return pickDialog() end
     keep = keep or {}
-    local WIDTH, PAD = 420, 28
-    local dlg = UI:Dialog("New craft request", WIDTH, 300)
+    local COL, FIELD, GAP = 400, 220, UI.SECTION_GAP
+    local dlg = UI:Dialog("New craft request", COL + 2 * (UI.DIALOG_PAD + 2), 300)
     local body = dlg.body
 
-    local top = CreateFrame("Frame", nil, body)
-    top:SetPoint("TOPLEFT", 0, 0)
-    top:SetPoint("RIGHT")
-    top:SetHeight(48)
-    UI.Card(top)
-    UI.Parchment(top, 0.42)
+    local craft = UI:Panel(body, "Craft", COL)
+    craft:SetPoint("TOPLEFT")
+    UI.PanelButton(craft, "Change", pickDialog)
+    local top = CreateFrame("Frame")
+    craft:AddFrame(top, 48)
     local thing = thingHead(top)
-    thing:SetPoint("TOPLEFT", 6, -6)
-    thing:SetPoint("RIGHT", -70, 0)
-    local change = UI:FlatButton(top, "Change", 60, pickDialog)
-    UI.Quiet(change)
-    change:SetHeight(20)
-    change:SetPoint("RIGHT", -6, 0)
+    thing:SetPoint("LEFT", 9, 0)
+    thing:SetPoint("RIGHT", -9, 0)
 
     local mats = keep.mats or "req"
     local ask = keep.ask or ""
     local knows = {}
     for _, k in ipairs(entry.crafters) do knows[k] = true end
-    local note = UI:EditBox(nil, nil, 214)
+    local note = UI:EditBox(nil, nil, FIELD)
 
-    local send = UI:Panel(body, "Send to", WIDTH - PAD)
-    send:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -8)
-    UI.Parchment(send, 0.3)
-    local crafter = UI:FlatButton(nil, "", 220, nil)
-    crafter:SetHeight(20)
+    local send = UI:Panel(body, "Send to", COL)
+    send:SetPoint("TOPLEFT", craft, "BOTTOMLEFT", 0, -GAP)
+    send:SetFieldWidth(FIELD)
+    local crafter = UI:FlatButton(nil, "", FIELD, nil)
     local function pick()
         local state = { mats = mats, ask = ask, note = note:GetText() or "", direct = true }
         UI:PickMembers({ title = "Ask a crafter", single = true, action = "Ask",
@@ -385,7 +389,7 @@ requestDialog = function(id, keep)
             crafter.label:SetTextColor(1, 0.82, 0)
         end
     end
-    seg = UI:Segment(body, 220, { { "open", "Open to the guild" }, { "direct", "One crafter" } }, function(v)
+    seg = UI:Segment(body, FIELD, { { "open", "Open to the guild" }, { "direct", "One crafter" } }, function(v)
         direct = v == "direct"
         if not direct then ask = "" end
         showMode()
@@ -399,23 +403,16 @@ requestDialog = function(id, keep)
     send:AddRow("Crafter", crafter, "Pick a crafter by name")
     showMode()
 
-    local matBar = UI:SectionBar(body, "Materials")
-    matBar:SetPoint("TOPLEFT", send, "BOTTOMLEFT", 0, -8)
-    matBar:SetPoint("RIGHT")
+    local matPanel = UI:Panel(body, "Materials", COL)
+    matPanel:SetPoint("TOPLEFT", send, "BOTTOMLEFT", 0, -GAP)
     local matList = materialList(body)
-    matList:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, 0)
-    matList:SetPoint("RIGHT")
-    UI.Parchment(matList, 0.3)
 
-    local form = UI:Panel(body, "Details", WIDTH - PAD)
-    form:SetPoint("TOPLEFT", matList, "BOTTOMLEFT", 0, -8)
-    UI.Parchment(form, 0.3)
+    local form = UI:Panel(body, "Details", COL)
+    form:SetPoint("TOPLEFT", matPanel, "BOTTOMLEFT", 0, -GAP)
+    form:SetFieldWidth(FIELD)
     local who = UI:Text(form, "GameFontHighlightSmall", "")
-    who:SetWidth(240)
-    who:SetJustifyH("RIGHT")
-    who:SetWordWrap(false)
     form:AddRow("Crafters", who)
-    local matsPick = UI:Dropdown(nil, 220, function()
+    local matsPick = UI:Dropdown(nil, FIELD, function()
         return { { "req", MATS.req }, { "crafter", MATS.crafter }, { "talk", MATS.talk } }
     end, function(v) mats = v end)
     matsPick:SetValue(mats)
@@ -432,8 +429,11 @@ requestDialog = function(id, keep)
         for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
         who:SetText(table.concat(names, ", "))
         matList:Fill(id)
-        dlg:SetSize(WIDTH, 34 + 48 + 8 + send:GetHeight() + 8 + 22 + matList:GetHeight() + 8 + form:GetHeight()
-            + 52)
+        matPanel:Reset()
+        matPanel:AddFrame(matList, matList:GetHeight())
+        matList:Show()
+        UI:FitDialogHeight(dlg, craft:GetHeight() + send:GetHeight() + matPanel:GetHeight() + form:GetHeight()
+            + 3 * GAP)
         UI:ApplyFonts(matList)
     end
     openRequest = dlg

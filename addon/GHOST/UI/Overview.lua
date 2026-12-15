@@ -254,18 +254,24 @@ end
 
 local function linkDialog(url, title)
     local dlg = UI:Dialog(title or "Copy link", 380, 136)
-    local box = UI:EditBox(dlg.body, nil, 340)
-    box:SetPoint("TOP", 0, -14)
+    local form = UI:Panel(dlg.body, "Link", 352)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(260)
+    local box = UI:EditBox(nil, nil, 260)
     box:SetText(url)
+    box:SetCursorPosition(0)
     box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
     box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    form:AddRow("Address", box)
+    local where = url:lower():find("discord") and "paste in a browser or Discord" or "paste in a browser"
+    local line = CreateFrame("Frame")
+    form:AddFrame(line, 24)
+    UI:Text(line, "GameFontDisableSmall", "Ctrl+C copies, " .. where):SetPoint("LEFT", 9, 0)
     box:SetFocus()
     box:HighlightText()
-    local where = url:lower():find("discord") and "paste in a browser or Discord" or "paste in a browser"
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies, " .. where)
-    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
     UI:ApplyFonts(dlg.body)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
 end
 
 local EN_DASH = "\226\128\147"
@@ -300,10 +306,33 @@ end
 
 local function motdDialog()
     local dlg = UI:Dialog("Message of the day", 460, 150)
-    local box = UI:EditBox(dlg.body, nil, 396)
-    box:SetPoint("TOP", -11, -14)
-    local function rule(example, text) return "|cffffd100" .. example .. "|r   " .. text end
-    local info = UI:InfoIcon(dlg.body, "How the Overview lays out the message", {
+    local form = UI:Panel(dlg.body, "Message", 432)
+    form:SetPoint("TOPLEFT")
+    local holder = CreateFrame("Frame")
+    form:AddFrame(holder, 70)
+    local well = UI.Field(CreateFrame("Frame", nil, holder))
+    well:SetPoint("TOPLEFT", 9, -9)
+    well:SetPoint("BOTTOMRIGHT", -9, 0)
+    well:EnableMouse(true)
+    local box = CreateFrame("EditBox", nil, well)
+    box:SetPoint("TOPLEFT")
+    box:SetPoint("BOTTOMRIGHT")
+    box:SetWidth(412)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject(UI.Font("ChatFontNormal"))
+    box:SetTextInsets(6, 6, 5, 5)
+    box:SetScript("OnEscapePressed", box.ClearFocus)
+    box:SetScript("OnEnterPressed", box.ClearFocus)
+    box:HookScript("OnEditFocusGained", function() well.ghostField.line:SetColorTexture(1, 0.82, 0, 1) end)
+    box:HookScript("OnEditFocusLost", function() well.ghostField.line:SetColorTexture(0.45, 0.36, 0.16, 1) end)
+    box:SetScript("OnTextChanged", function(self, user)
+        local text = self:GetText() or ""
+        if user and text:find("[\r\n]") then self:SetText((text:gsub("[\r\n]+$", ""):gsub("[\r\n]+", " "))) end
+    end)
+    well:SetScript("OnMouseDown", function() box:SetFocus() end)
+    local function rule(example, text) return UI.Hex("gold") .. example .. "|r   " .. text end
+    local info = UI:InfoIcon(form, "How the Overview lays out the message", {
         " ",
         rule("||   " .. BULLET .. "   " .. MIDDOT, "start a new row"),
         " ",
@@ -315,15 +344,21 @@ local function motdDialog()
         " ",
         rule("Sat 6:00p-9:00p Server", "days and times stand out"),
         " ",
-        "|cff999999Original on the bar shows the exact text as the game holds it.|r",
+        UI.Hex("muted") .. "Original on the bar shows the exact text as the game holds it.|r",
     })
-    info:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    info:SetPoint("LEFT", form.title, "RIGHT", 6, 0)
     box:SetMaxLetters(MOTD_LETTERS)
     box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
-    local count = UI:Text(dlg.body, "GameFontDisableSmall")
-    count:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -6)
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Save sets it through the game's /gmotd command")
-    hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -6)
+    UI.Hint(box, "Raid times, Discord link, rules")
+    box.hint:ClearAllPoints()
+    box.hint:SetPoint("TOPLEFT", 6, -5)
+    box.hint:SetPoint("RIGHT", -6, 0)
+    local count = UI:Text(form, "GameFontHighlightSmall")
+    count:SetPoint("RIGHT", form.head, "RIGHT", -8, 0)
+    local line = CreateFrame("Frame")
+    form:AddFrame(line, 24)
+    UI:Text(line, "GameFontDisableSmall", "Save sets it through the game's /gmotd command"):SetPoint("LEFT", 9, 0)
+    UI:FitDialog(dlg, form)
     local save
     local function cover(self)
         if InCombatLockdown() then return motdTip(self, "The message can change once combat ends") end
@@ -368,7 +403,7 @@ local function motdDialog()
     local function update()
         local text = box:GetText() or ""
         local letters = select(2, UI._motdText(text):gsub("[^\128-\191]", ""))
-        count:SetText((letters > MOTD_LETTERS and "|cffff4040" .. letters .. "|r" or letters) .. " / " .. MOTD_LETTERS)
+        count:SetText((letters > MOTD_LETTERS and UI.Bad() .. letters .. "|r" or letters) .. " / " .. MOTD_LETTERS)
         if motdSecure and motdSecure:IsShown() and not InCombatLockdown() then
             motdSecure:SetAttribute("macrotext", UI._motdMacro(text))
         end

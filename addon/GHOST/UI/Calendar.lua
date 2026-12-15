@@ -163,22 +163,25 @@ local function buttonTip(b, text)
 end
 
 local function eventDialog(days, ev)
-    local WIDTH = 420
+    local FIELD = 190
     local night = ev and ev.night
     local dlg = UI:Dialog(not ev and "New event" or night and ("Change night, " .. teamName(ev.team))
-        or "Edit event", WIDTH, 300)
-    local form = UI:Panel(dlg.body, night and "Raid night" or "Event", WIDTH - 28)
+        or "Edit event", 360, 300)
+    local form = UI:Panel(dlg.body, night and "Raid night" or "Event", 300)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
 
     local name, short
     if not night then
-        name = UI:EditBox(nil, nil, 220)
+        name = UI:EditBox(nil, nil, FIELD)
         name:SetMaxLetters(32)
         name:SetText(ev and ev.name or "")
+        UI.Hint(name, "Shown on the calendar")
         form:AddRow("Name", name)
-        short = UI:EditBox(nil, nil, 70)
+        short = UI:EditBox(nil, nil, FIELD)
         short:SetMaxLetters(6)
         short:SetText(ev and ev.short or "")
+        UI.Hint(short, "Six letters at most")
         form:AddRow("Short name", short, "Calendar cells, six letters at most")
     end
 
@@ -187,7 +190,7 @@ local function eventDialog(days, ev)
         form:AddRow("Day", UI:Text(form, "GameFontHighlight", dayTitle(day)),
             "Same day, weekly nights in Team settings")
     else
-        local dayPick = UI:DatePicker(nil, 160, dayLabel, function(v) day = v end)
+        local dayPick = UI:DatePicker(nil, FIELD, dayLabel, function(v) day = v end)
         dayPick.mondayFirst = mondayFirst
         dayPick:SetRange(math.min(day, todayDays()), todayDays() + 90)
         dayPick:SetValue(day)
@@ -200,7 +203,7 @@ local function eventDialog(days, ev)
     form:AddRow("Starts", startPick)
 
     local length = ev and ev.len or 180
-    local lengthPick = UI:Dropdown(nil, 120, function()
+    local lengthPick = UI:Dropdown(nil, FIELD, function()
         local out, seen = {}, false
         for m = 30, 6 * 60, 30 do
             if m == length then seen = true end
@@ -217,7 +220,8 @@ local function eventDialog(days, ev)
 
     local raid
     if night then
-        raid = UI.RaidBox(nil, 190, ev.raid or "", function() end)
+        raid = UI.RaidBox(nil, FIELD, ev.raid or "", function() end)
+        UI.Hint(raid, "Any raid")
         form:AddRow("Raid", raid, "Blank for any raid")
     end
 
@@ -227,7 +231,7 @@ local function eventDialog(days, ev)
         if ev then
             form:AddRow("For", UI:Text(form, "GameFontHighlight", ev.team and teamName(ev.team) or "Whole guild"))
         else
-            local forPick = UI:Dropdown(nil, 160, function()
+            local forPick = UI:Dropdown(nil, FIELD, function()
                 local out = { { "", "Whole guild" } }
                 local officer = Ledger:IsOfficerKey(me())
                 for id, team in pairs(Ledger:State().teams) do
@@ -238,7 +242,7 @@ local function eventDialog(days, ev)
             forPick:SetValue(teamId)
             form:AddRow("For", forPick, "A team's event starts its members as Going")
         end
-        local capPick = UI:Dropdown(nil, 120, function()
+        local capPick = UI:Dropdown(nil, FIELD, function()
             local out = { { 0, "No limit" } }
             for _, n in ipairs({ 5, 10, 15, 20, 25, 40 }) do out[#out + 1] = { n, n .. " spots" } end
             return out
@@ -314,20 +318,22 @@ end
 local function reasonDialog(ev, ans, member, excused)
     local late = ans == "late"
     local other = member and member ~= me()
-    local WIDTH = 420
+    local FIELD = 220
     local dlg = UI:Dialog((late and "Late, " or "Absent, ") .. (other and UI.MemberName(member) or eventTitle(ev)),
-        WIDTH, 230)
-    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), WIDTH - 28)
+        360, 230)
+    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), 300)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
     local ok = excused and true or false
     if other then
-        local verdict = UI:Dropdown(nil, 150, { { true, "Excused" }, { false, "Not excused" } },
+        local verdict = UI:Dropdown(nil, FIELD, { { true, "Excused" }, { false, "Not excused" } },
             function(v) ok = v end)
         verdict:SetValue(ok)
         form:AddRow("Excuse", verdict, "Counts toward attendance and DKP")
     end
-    local why = UI:EditBox(nil, nil, 250)
+    local why = UI:EditBox(nil, nil, FIELD)
     why:SetMaxLetters(120)
+    UI.Hint(why, other and "Optional" or "Seen by leaders and officers")
     form:AddRow("Reason", why, other and "Optional, seen by the team's leader and officers"
         or "Seen by the team's leader and officers")
 
@@ -335,7 +341,7 @@ local function reasonDialog(ev, ans, member, excused)
     if late then
         local start = math.floor((Ledger:GuildTime(ev.at) % Ledger.DAY) / 60)
         pick = (start + 30) % 1440
-        local arrive = UI:Dropdown(nil, 150, function()
+        local arrive = UI:Dropdown(nil, FIELD, function()
             local out = {}
             for _, m in ipairs({ 15, 30, 45, 60, 90, 120 }) do
                 local at = (start + m) % 1440
@@ -350,7 +356,7 @@ local function reasonDialog(ev, ans, member, excused)
         local index, first = {}, dayOf(ev.at)
         for i, x in ipairs(nights) do index[dayOf(x.at)] = { i, x.at } end
         pick = ev.at
-        local through = UI:DatePicker(nil, 220, function(d)
+        local through = UI:DatePicker(nil, FIELD, function(d)
             local n = index[d] and index[d][1] or 1
             return n == 1 and "This night only" or (dayTitle(d) .. ", " .. n .. " nights")
         end, function(d) pick = index[d] and index[d][2] or ev.at end)
@@ -402,14 +408,22 @@ end
 
 local function logDialog(ev)
     local link = Ledger:LogLink(ev.id)
-    local dlg = UI:Dialog(link and "Change " .. WCL_SITE .. " link" or "Add " .. WCL_SITE .. " link", 420, 150)
-    local box = UI:EditBox(dlg.body, nil, 380)
+    local FIELD = 280
+    local dlg = UI:Dialog(link and "Change " .. WCL_SITE .. " link" or "Add " .. WCL_SITE .. " link", 360, 150)
+    local form = UI:Panel(dlg.body, "Report", 300)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    local box = UI:EditBox(nil, nil, FIELD)
     box:SetMaxLetters(160)
-    box:SetPoint("TOP", 0, -14)
     box:SetText(link and link.url or "")
     UI.Hint(box, "warcraftlogs.com/reports/...")
-    local note = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+V pastes a report link from the site")
-    note:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    form:AddRow("Link", box, "The report's address on the site")
+    form:SetWidth(form:NeededWidth() or 300)
+    local foot = CreateFrame("Frame")
+    form:AddFrame(foot, 24)
+    local note = UI:Text(foot, "GameFontDisableSmall", "Ctrl+V pastes a report link from the site")
+    note:SetPoint("LEFT", 9, 0)
+    UI:FitDialog(dlg, form)
     UI:ApplyFonts(dlg.body)
     UI:DialogError(dlg, "")
     local function save()
@@ -485,18 +499,20 @@ local function checkBox(checked, onClick)
 end
 
 local function awayDialog(days)
-    local WIDTH = 330
-    local dlg = UI:Dialog("Set time off", WIDTH, 260)
+    local DAY, GAP = 24, 2
+    local FIELD = 7 * DAY + 6 * GAP
+    local dlg = UI:Dialog("Set time off", 360, 260)
     local first = math.max(days, todayDays())
     local fromValue, toValue = first, first
-    local form = UI:Panel(dlg.body, "Time off", WIDTH - 28)
+    local form = UI:Panel(dlg.body, "Time off", 300)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
 
-    local toPick = UI:DatePicker(nil, 170, function(d)
+    local toPick = UI:DatePicker(nil, FIELD, function(d)
         return d == fromValue and "Same day" or (dayLabel(d) .. ", " .. (d - fromValue + 1) .. " days")
     end, function(v) toValue = v end)
     toPick.mondayFirst = mondayFirst
-    local fromPick = UI:DatePicker(nil, 170, dayLabel, function(v)
+    local fromPick = UI:DatePicker(nil, FIELD, dayLabel, function(v)
         fromValue = v
         if toValue < v or toValue > v + Ledger.MAX_AWAY_DAYS then toValue = v end
         toPick:SetRange(v, v + Ledger.MAX_AWAY_DAYS)
@@ -508,17 +524,18 @@ local function awayDialog(days)
     toPick:SetRange(fromValue, fromValue + Ledger.MAX_AWAY_DAYS)
     toPick:SetValue(toValue)
 
-    local note = UI:EditBox(nil, nil, 170)
+    local note = UI:EditBox(nil, nil, FIELD)
     note:SetMaxLetters(120)
+    UI.Hint(note, "Reason on the Absent posts")
     local officersOnly = checkBox(false)
 
     local picked = {}
     local week = CreateFrame("Frame")
-    week:SetSize(7 * 26, 22)
+    week:SetSize(FIELD, 22)
     for i, label in ipairs(UI.WEEKDAYS_SHORT) do
-        local b = UI:Button(week, label:sub(1, 2), 25)
+        local b = UI:Button(week, label:sub(1, 2), DAY)
         b:SetHeight(20)
-        b:SetPoint("LEFT", (i - 1) * 26, 0)
+        b:SetPoint("LEFT", (i - 1) * (DAY + GAP), 0)
         UI.ButtonStyle(b, nil)
         local function show()
             b:SetOn(picked[i])
@@ -530,7 +547,7 @@ local function awayDialog(days)
         show()
     end
     local every = 1
-    local everyPick = UI:Dropdown(nil, 160, function()
+    local everyPick = UI:Dropdown(nil, FIELD, function()
         return { { 1, "Every week" }, { 2, "Every other week" } }
     end, function(v) every = v end)
     everyPick:SetValue(every)
@@ -547,7 +564,7 @@ local function awayDialog(days)
         form:AddRow("From", fromPick)
         form:AddRow("To", toPick, "Three months at most")
         form:AddRow("Note", note, "Also the reason on the Absent posts")
-        form:AddRow("Private note (officers eyes only)", officersOnly, "Hidden from everyone but officers")
+        form:AddRow("Officers only", officersOnly, "The note stays hidden from everyone but officers")
         form:AddRow("Repeating", repeatBox, "Only some weekdays in the stretch")
         if repeating then
             form:AddRow("On", week)
@@ -630,27 +647,33 @@ end
 
 local function queueDialog()
     local items = reviewable()
-    local CARD, GAP = 42, 4
+    local CARD, GAP, COL = 42, 2, 460
     local listHeight = math.max(1, math.min(#items, 7)) * (CARD + GAP)
-    local dlg = UI:Dialog("Absences", 440, 34 + listHeight + 52)
-    local scroll = UI:Scroll(dlg.body, 380)
-    scroll:SetPoint("TOPLEFT")
-    scroll:SetPoint("BOTTOMRIGHT", -24, 0)
+    local dlg = UI:Dialog("Absences", COL + 2 * (UI.DIALOG_PAD + 2), 300)
+    local list = UI:Panel(dlg.body, "Late and absent", COL)
+    list:SetPoint("TOPLEFT")
+    local holder = CreateFrame("Frame")
+    list:AddFrame(holder, listHeight + GAP)
+    UI:FitDialogHeight(dlg, list:GetHeight())
+    local scroll = UI:Scroll(holder, COL - 2)
+    scroll:SetPoint("TOPLEFT", 0, -GAP)
+    scroll:EdgeToEdge(24, 0)
     local content = scroll.content
     local none = UI:Text(content, "GameFontDisable", "Nothing to review")
     UI.Tint(none, "dim")
-    none:SetPoint("TOPLEFT", 6, -6)
+    none:SetPoint("TOPLEFT", 9, -(CARD - 14) / 2)
     local cards = {}
     local fill
     local function card(i)
         if cards[i] then return cards[i] end
         local c = CreateFrame("Frame", nil, content)
-        c:SetSize(380, CARD)
+        c:SetHeight(CARD)
         c:SetPoint("TOPLEFT", 0, -(i - 1) * (CARD + GAP))
+        c:SetPoint("RIGHT")
         c.bg = c:CreateTexture(nil, "BACKGROUND")
         c.bg:SetAllPoints()
         c.who = UI:Text(c, "GameFontHighlight")
-        c.who:SetPoint("TOPLEFT", 6, -4)
+        c.who:SetPoint("TOPLEFT", 9, -5)
         c.why = UI:Text(c, "GameFontHighlightSmall")
         c.why:SetPoint("TOPLEFT", c.who, "BOTTOMLEFT", 0, -4)
         c.why:SetPoint("RIGHT", -140, 0)
@@ -671,7 +694,7 @@ local function queueDialog()
         end)
         c.remove:SetPoint("RIGHT", -70, 0)
         c.state = UI:Text(c, "GameFontDisableSmall")
-        c.state:SetPoint("RIGHT", -8, 0)
+        c.state:SetPoint("RIGHT", -9, 0)
         c.yes = UI:IconButton(c, UI.ICON_YES, 20, "Mark excused", function()
             add("review", { ev = c.item.ev.id, m = c.item.key, ok = true })
             fill()
@@ -681,7 +704,7 @@ local function queueDialog()
             add("review", { ev = c.item.ev.id, m = c.item.key })
             fill()
         end)
-        c.no:SetPoint("RIGHT", -8, 0)
+        c.no:SetPoint("RIGHT", -9, 0)
         cards[i] = c
         return c
     end
@@ -921,12 +944,14 @@ UI.AddAttendees = function(...)
 end
 
 local function pugDialog(ev, marks)
-    local WIDTH = 360
-    local dlg = UI:Dialog("Add a pug, " .. eventTitle(ev), WIDTH, 150)
-    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), WIDTH - 28)
+    local FIELD = 200
+    local dlg = UI:Dialog("Add a pug, " .. eventTitle(ev), 360, 150)
+    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. ", " .. clockOf(ev.at), 300)
     form:SetPoint("TOPLEFT")
-    local name = UI:EditBox(nil, nil, 200)
+    form:SetFieldWidth(FIELD)
+    local name = UI:EditBox(nil, nil, FIELD)
     name:SetMaxLetters(48)
+    UI.Hint(name, "Name or Name-Realm")
     form:AddRow("Name", name, "As it shows in game, Present until changed")
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
@@ -1784,14 +1809,20 @@ local function build(container, toolbar)
         local _, dayKey = evId:match("^(.-)@(.-)@")
         local yy, mm, dd = tostring(dayKey):match("(%d+)-(%d+)-(%d+)")
         local wd = yy and Ledger._weekday(Ledger._days(tonumber(yy), tonumber(mm), tonumber(dd)))
-        local dlg = UI:Dialog("Delete raid night", 340, 120)
-        local line = UI:Text(dlg.body, "GameFontHighlight", "Only this night, or this night every week?")
-        line:SetPoint("TOPLEFT", 4, -4)
-        line:SetPoint("RIGHT", -4, 0)
-        line:SetJustifyH("LEFT")
+        local dlg = UI:Dialog("Delete raid night", 360, 120)
+        local msg = CreateFrame("Frame", nil, dlg.body)
+        msg:SetPoint("TOPLEFT")
+        local line = UI:Text(msg, "GameFontHighlight", "Only this night, or this night every week?")
+        line:SetPoint("TOP", 0, -6)
+        line:SetJustifyH("CENTER")
+        msg:SetSize(math.ceil(line:GetStringWidth() or 0), math.ceil(line:GetStringHeight() or 14) + 14)
+        UI:DialogButton(dlg, "This night", function()
+            UI:CloseDialog()
+            if add("night.change", { id = evId, del = true }) then gone() end
+        end)
         UI:DialogButton(dlg, "Keep", function() UI:CloseDialog() end)
         if team and wd and Ledger:RunsTeam(teamId) then
-            UI:DialogButton(dlg, "Every week", function()
+            UI:DialogDanger(dlg, "Every week", function()
                 UI:CloseDialog()
                 local keep = {}
                 for _, n in ipairs(team.nights or {}) do
@@ -1800,10 +1831,8 @@ local function build(container, toolbar)
                 if add("team.set", { id = teamId, nights = keep }) then gone() end
             end)
         end
-        UI:DialogButton(dlg, "This night", function()
-            UI:CloseDialog()
-            if add("night.change", { id = evId, del = true }) then gone() end
-        end)
+        UI:FitDialog(dlg, msg)
+        msg:SetPoint("TOPRIGHT")
     end)
     panel.deleteEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
     panel.deleteEvent:SetScript("OnEnter", function(self)
