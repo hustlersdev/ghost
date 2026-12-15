@@ -404,7 +404,8 @@ local function settingsDialog(team)
     table.sort(officerNames)
     teamPanel:AddRow("Officers", UI:Text(teamPanel, #officerNames > 0 and "GameFontHighlight" or "GameFontDisable",
         #officerNames > 0 and table.concat(officerNames, ", ") or "None yet"),
-        "Team officers approve requests, add and remove members and can run loot")
+        "Team officers approve requests, add and remove members and can run loot"
+        .. (#officerNames > 2 and ("|n" .. table.concat(officerNames, ", ")) or ""))
     if isLeader then
         local function reopen()
             UI:CloseDialog()
@@ -504,6 +505,7 @@ local function settingsDialog(team)
 
     local reqPanel = UI:Panel(body, "Requirements", COL)
     reqPanel:SetPoint("TOPLEFT", lootPanel, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    reqPanel:SetFieldWidth(FIELD)
     local tanks, healers = numberBox(team.tanks), numberBox(team.healers)
     local melee, ranged = numberBox(team.melee), numberBox(team.ranged)
     reqPanel:AddRow("Tanks wanted", tanks)

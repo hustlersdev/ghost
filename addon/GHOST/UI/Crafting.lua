@@ -585,16 +585,14 @@ local function card(i)
     end, c.item)
     head:SetScript("OnClick", function() UI.LinkToChat(c.craft and c.craft.item) end)
     c.lines = {}
-    local above = head
-    for _, label in ipairs(CARD_LINES) do
+    for k, label in ipairs(CARD_LINES) do
         local l = UI:Text(c, "GameFontDisableSmall", label)
-        l:SetPoint("TOPLEFT", above, "BOTTOMLEFT", above == head and 6 or 0, -3)
+        l:SetPoint("TOPLEFT", c, "TOPLEFT", 6, -(23 + (k - 1) * 15))
         l:SetWidth(68)
         local v = UI:Text(c, "GameFontHighlightSmall")
         v:SetPoint("TOPLEFT", l, "TOPRIGHT", 4, 0)
         v:SetWordWrap(false)
         c.lines[label] = v
-        above = l
     end
     c:SetScript("OnSizeChanged", function(self, w)
         for _, v in pairs(self.lines) do v:SetWidth(math.max(20, (w or 0) - 84)) end
@@ -606,7 +604,7 @@ local function card(i)
         if j == 1 then b:SetPoint("BOTTOMRIGHT", -6, 6) else b:SetPoint("RIGHT", c.buttons[1], "LEFT", -4, 0) end
         c.buttons[j] = b
     end
-    c:SetHeight(20 + #CARD_LINES * 15 + 34)
+    c:SetHeight(23 + #CARD_LINES * 15 + 32)
     cards[i] = c
     return c
 end

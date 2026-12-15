@@ -528,7 +528,6 @@ local function fillRequests()
     for i = #shown + 1, #cards do cards[i]:Hide() end
     reqScroll.none:SetShown(#shown == 0)
     reqScroll:Fit(y)
-    if drawer and drawer:IsOpen() then drawer:QueueFit() end
     local open = openRequests()
     reqButton:SetText(open > 0 and ("Requests (" .. open .. ")") or "Requests")
     if lastOpen == nil or (open > 0) ~= (lastOpen > 0) then

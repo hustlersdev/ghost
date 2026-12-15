@@ -1074,7 +1074,7 @@ local function strataAbove(region)
 end
 
 function Drawer:Open()
-    if self.key then
+    if self.key and not self:IsOpen() then
         if UI.Size(self.key) then self:SetDrawerWidth(UI.Size(self.key)) end
         self:QueueFit()
     end

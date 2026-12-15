@@ -1269,7 +1269,20 @@ function Panel:AddRow(label, control, tip)
         control:ClearAllPoints()
         local text = control.IsObjectType and control:IsObjectType("FontString")
         if self.fieldWidth then
-            control:SetPoint("LEFT", row, "RIGHT", -(9 + self.fieldWidth) + (text and 6 or 0), 0)
+            local wide
+            if text then
+                wide = ((control.GetUnboundedStringWidth and control:GetUnboundedStringWidth()
+                    or control:GetStringWidth() or 0) + 6) > self.fieldWidth
+            else
+                wide = not isField(control) and (control:GetWidth() or 0) > self.fieldWidth
+            end
+            if wide and text then
+                control:SetPoint("LEFT", row.label, "RIGHT", 20, 0)
+            elseif wide then
+                control:SetPoint("RIGHT", -9, 0)
+            else
+                control:SetPoint("LEFT", row, "RIGHT", -(9 + self.fieldWidth) + (text and 6 or 0), 0)
+            end
             if text then
                 control:SetPoint("RIGHT", -9, 0)
                 control:SetJustifyH("LEFT")
