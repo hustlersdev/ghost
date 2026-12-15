@@ -1388,6 +1388,10 @@ function UI.Shade(tex, kind)
     if kind == "stripe" or kind == "hover" then UI.RowFill(tex) end
 end
 
+function UI.Fade(tex, dir, from, to)
+    UI.Gradient(tex, dir, 0, 0, 0, from, 0, 0, 0, to)
+end
+
 function UI.RowFill(tex)
     local row = tex:GetParent()
     local list = row and row:GetParent()
