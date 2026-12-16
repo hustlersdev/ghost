@@ -219,12 +219,28 @@ function UI:FolderOpen(key)
     return self:OpenFolder() == key
 end
 
+UI.FOLDER_IDLE = 20
+local browseToken = 0
+
 function UI:SetFolderOpen(key, open)
     ns.char = ns.char or {}
     if open then
         ns.char.folder = key
     elseif self:OpenFolder() == key then
         ns.char.folder = false
+    end
+    browseToken = browseToken + 1
+    local token = browseToken
+    local home = current and pages[current] and folderOf(pages[current]) or nil
+    if home and self:OpenFolder() ~= home and C_Timer then
+        C_Timer.After(UI.FOLDER_IDLE, function()
+            if token ~= browseToken then return end
+            local now = current and pages[current] and folderOf(pages[current]) or nil
+            if now and self:OpenFolder() ~= now then
+                ns.char.folder = now
+                self:LayoutTabs()
+            end
+        end)
     end
     self:LayoutTabs()
 end
@@ -241,6 +257,14 @@ local function folderTab(key)
         UI:SetFolderOpen(key, not UI:FolderOpen(key))
     end)
     tab.folder = key
+    local function relabel(hover)
+        tab.hover = hover
+        for _, def in ipairs(UI.FOLDERS) do
+            if def.key == key then tab:SetText(UI.FolderLabel(def, UI:FolderOpen(key), hover)) end
+        end
+    end
+    tab:HookScript("OnEnter", function() relabel(true) end)
+    tab:HookScript("OnLeave", function() relabel(false) end)
     local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
     for _, r in ipairs({ tab:GetRegions() }) do
         if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
@@ -254,13 +278,14 @@ local function folderTab(key)
     return f
 end
 
-function UI.FolderLabel(folder, open)
+function UI.FolderLabel(folder, open, hover)
     local lead = {}
     for _, i in ipairs(folder.lead or {}) do lead[i] = true end
     local out = {}
+    local gold, white = UI.Hex("gold"), "|cffffffff"
     for i = 1, #folder.label do
         local ch = folder.label:sub(i, i)
-        out[#out + 1] = lead[i] and (UI.Hex("gold") .. ch .. "|r") or ch
+        out[#out + 1] = ((hover or lead[i]) and gold or white) .. ch .. "|r"
     end
     local arrow = open and (" |T" .. FOLDER_ARROW .. ":12:12:0:-1:16:16:16:0:0:16|t")
         or (" |T" .. FOLDER_ARROW .. ":12:12:0:-1|t")
@@ -322,9 +347,9 @@ function UI:LayoutTabs()
             for _, def in ipairs(members) do
                 if def.key == current then inside = true end
             end
-            f.tab:SetText(UI.FolderLabel(folder, open))
+            f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover))
             left(f.tab)
-            selectTab(f.tab, inside)
+            selectTab(f.tab, inside or open)
             f.tab:Enable()
             if open then
                 for _, def in ipairs(members) do place(def) end
