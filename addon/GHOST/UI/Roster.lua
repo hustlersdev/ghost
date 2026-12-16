@@ -82,12 +82,13 @@ local function layoutColumns(avail)
             if not col.fixed then grow = grow + col.base end
         end
     end
-    local extra = math.max(0, (avail or 0) - total)
+    local extra = (avail or 0) > 0 and (avail - total) or 0
     local left = 0
     for _, col in ipairs(COLUMNS) do
         col.left, col.right = nil, nil
         if not col.hidden then
-            col.width = col.base + (col.fixed and 0 or math.floor(extra * col.base / grow))
+            col.width = col.fixed and col.base or math.max(math.floor(col.base * 0.6),
+                col.base + math.floor(extra * col.base / grow))
             col.left = left
             left = left + col.width
         end
