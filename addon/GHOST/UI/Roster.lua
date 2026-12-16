@@ -50,13 +50,13 @@ end
 local COLUMNS = {
     { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
     { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
-    { key = "class", label = "Class",       tip = "Character class",        width = 40,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 40,  center = true, fixed = true },
     { key = "role",  label = "Main role",   tip = "Tank, healer, melee or ranged", width = 78 },
     { key = "spec",  label = "MS",          tip = "Main spec from the class talent trees", width = 100 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true,
       shown = anyMember("ilvl") },
-    { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
+    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 96 },
     { key = "zone",  label = "Zone",        tip = "Where the member is now", width = 116,
       shown = anyMember("zone") },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
@@ -68,49 +68,40 @@ local COLUMNS = {
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
-local function layoutColumns()
-    local flex
-    local left = 0
-    local sig = {}
+local listWidth = 0
+
+local function layoutColumns(avail)
+    avail = avail or listWidth
+    local sig, total, grow = {}, 0, 0
     for _, col in ipairs(COLUMNS) do
         col.hidden = col.shown ~= nil and not col.shown() or nil
-        col.left, col.right = nil, nil
-        if not col.hidden then sig[#sig + 1] = col.key end
-    end
-    for i, col in ipairs(COLUMNS) do
-        if not col.width then
-            flex = i
-            break
-        end
+        col.base = col.base or col.width
         if not col.hidden then
+            sig[#sig + 1] = col.key
+            total = total + col.base
+            if not col.fixed then grow = grow + col.base end
+        end
+    end
+    local extra = math.max(0, (avail or 0) - total)
+    local left = 0
+    for _, col in ipairs(COLUMNS) do
+        col.left, col.right = nil, nil
+        if not col.hidden then
+            col.width = col.base + (col.fixed and 0 or math.floor(extra * col.base / grow))
             col.left = left
             left = left + col.width
         end
     end
-    local right = 0
-    for i = #COLUMNS, flex + 1, -1 do
-        local col = COLUMNS[i]
-        if not col.hidden then
-            col.right = right
-            right = right + col.width
-        end
+    for _, col in ipairs(COLUMNS) do
+        if not col.hidden and (avail or 0) > 0 then col.right = math.max(left, avail) - col.left - col.width end
     end
-    COLUMNS[flex].left, COLUMNS[flex].right = left, right
+    sig[#sig + 1] = math.floor(extra)
     return table.concat(sig, ",")
 end
 
 local function edges(region, parent, col, leftInset, rightInset)
-    if col.right then
-        if col.width then
-            region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + leftInset, 0)
-        else
-            region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
-        end
-        region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
-    else
-        region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
-        region:SetPoint("RIGHT", parent, "LEFT", col.left + col.width - rightInset, 0)
-    end
+    region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
+    region:SetPoint("RIGHT", parent, "LEFT", col.left + col.width - rightInset, 0)
 end
 
 local function placeInColumn(region, parent, col, rightInset)
@@ -331,7 +322,7 @@ function showCoveredHeaders(show)
         local col = h.col
         if col.hidden then
             h:Hide()
-        elseif col.width and col.right then
+        elseif col.right then
             h:SetShown(show or col.right + col.width + 16 >= drawerWidth + 24)
         end
     end
@@ -2055,7 +2046,12 @@ local function build(container, toolbar)
     officerTools()
 
     local header = buildHeader()
+    listWidth = header:GetWidth() or 0
     placeColumns()
+    header:SetScript("OnSizeChanged", function(_, w)
+        listWidth = w or 0
+        placeColumns()
+    end)
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
