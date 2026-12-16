@@ -63,7 +63,6 @@ ns.DUNGEON_DATA = {
     },
     ["Shadowfang Keep"] = {
         { "Rethilgore", { 5254, 273456, 273457 } },
-        { "Fel Steed", { 932, 6341 } },
         { "Razorclaw the Butcher", { 1292, 6226, 6633, 273096 } },
         { "Baron Silverlaine", { 6321, 6323, 273637 } },
         { "Commander Springvale", { 3191, 6320, 273105, 273643 } },
@@ -72,7 +71,7 @@ ns.DUNGEON_DATA = {
         { "Wolf Master Nandos", { 3748, 6314, 273647 } },
         { "Archmage Arugal", { 6220, 6324, 6392, 5442 } },
         { "Deathsworn Captain", { 6641, 6642 } },
-        { "Trash", { 1318, 1484, 1935, 1974, 2205, 2292, 2807, 3194 } },
+        { "Trash", { 1318, 1484, 1935, 1974, 2205, 2292, 2807, 3194, 932, 6341 } },
     },
     ["Blackfathom Deeps"] = {
         { "Ghamoo-Ra", { 6907, 6908, 273839, 253940, 253946 } },
@@ -335,8 +334,7 @@ ns.DUNGEON_DATA = {
         { "Trash", DM_TRASH },
     },
     ["Scholomance"] = {
-        { "Blood Steward of Kirtonos", { 13523 } },
-        { "Kirtonos the Herald", { 13955, 13956, 13957, 13960, 13967, 13969, 13983, 14024, 16734 } },
+        { "Kirtonos the Herald", { 13523, 13955, 13956, 13957, 13960, 13967, 13969, 13983, 14024, 16734 } },
         { "Jandice Barov", { 14541, 14545, 14548, 16701, 18689, 18690, 22394, 13725 } },
         { "Rattlegore", { 14528, 14531, 14537, 14538, 14539, 16711, 18686, 18782, 13873 } },
         { "Marduk Blackpool", { 14576, 18692, 276069, 276071 } },

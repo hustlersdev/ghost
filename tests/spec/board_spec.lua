@@ -146,6 +146,9 @@ describe("LFG board", function()
         assert.are.equal("Scarlet Commander Mograine & High Inquisitor Whitemane", cath[1][1])
         assert.are.equal(cath[1][1], c.ns.BossName("Scarlet Monastery Cathedral", "High Inquisitor Whitemane"))
         assert.is_nil(c.ns.DUNGEON_DATA)
+        local scholo = c.ns.Dungeon("Scholomance")
+        for _, boss in ipairs(scholo.bosses) do assert.are_not.equal("Blood Steward of Kirtonos", boss) end
+        assert.are.equal("Kirtonos the Herald", scholo.bosses[1])
     end)
 
     it("learns dungeon drops missing from the library and shares them", function()
