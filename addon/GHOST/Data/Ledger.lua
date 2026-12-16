@@ -264,6 +264,7 @@ local FIELDS = {
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
+    ["team.colead"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
     ["team.member"] = { id = { str, 24, req = true }, m = { "key", req = true }, op = { str, 8, req = true },
         status = { str, 8 } },
     ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, del = { "bool" },
@@ -499,10 +500,14 @@ local function newState()
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {} }
 end
 
+local function leads(team, key)
+    return key ~= nil and (team.leader == key or (team.coleads ~= nil and team.coleads[key] == true))
+end
+
 local function teamRole(state, teamId, key)
     local team = state.teams[teamId]
     if not team then return nil end
-    if team.leader == key then return "leader" end
+    if leads(team, key) then return "leader" end
     if team.officers[key] then return "officer" end
     if team.members[key] then return "member" end
     return nil
@@ -515,7 +520,7 @@ end
 
 local function leadsAnyTeam(state, key)
     for _, team in pairs(state.teams) do
-        if team.leader == key or team.officers[key] then return true end
+        if leads(team, key) or team.officers[key] then return true end
     end
     return false
 end
@@ -560,7 +565,7 @@ APPLY["team.set"] = function(state, e)
     local d, team = e.d, state.teams[e.d.id]
     if not team or not runsTeam(state, d.id, e.a) then return false end
     if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
-    if (d.name or d.size) and team.leader ~= e.a then return false end
+    if (d.name or d.size) and not leads(team, e.a) then return false end
     for _, field in ipairs({ "lm", "de" }) do
         if d[field] and d[field] ~= "none" and team.members[d[field]] ~= "active" then return false end
     end
@@ -594,6 +599,9 @@ APPLY["team.lead"] = function(state, e)
     if not team or team.leader ~= e.a or not team.officers[e.d.to] then return false end
     team.officers[e.d.to] = nil
     team.officers[e.a] = true
+    team.coleads = team.coleads or {}
+    team.coleads[e.d.to] = nil
+    team.coleads[e.a] = true
     team.leader = e.d.to
     logLine(state, e, e.d.id, "passed the lead of {team} to {to}")
     return true
@@ -601,9 +609,22 @@ end
 
 APPLY["team.officer"] = function(state, e)
     local team, m = state.teams[e.d.id], e.d.m
-    if not team or team.leader ~= e.a or not team.members[m] or m == team.leader then return false end
+    if not team or not leads(team, e.a) or not team.members[m] or m == team.leader then return false end
+    if not e.d.on and m ~= e.a and leads(team, m) and team.leader ~= e.a then return false end
     team.officers[m] = e.d.on or nil
+    if not e.d.on and team.coleads then team.coleads[m] = nil end
     logLine(state, e, e.d.id, e.d.on and "made {m} an officer of {team}" or "removed {m} as an officer of {team}")
+    return true
+end
+
+APPLY["team.colead"] = function(state, e)
+    local team, m = state.teams[e.d.id], e.d.m
+    if not team or not leads(team, e.a) or not team.members[m] or m == team.leader then return false end
+    if not e.d.on and m ~= e.a and team.leader ~= e.a then return false end
+    team.coleads = team.coleads or {}
+    team.coleads[m] = e.d.on or nil
+    if e.d.on then team.officers[m] = true end
+    logLine(state, e, e.d.id, e.d.on and "made {m} a co-leader of {team}" or "removed {m} as a co-leader of {team}")
     return true
 end
 
@@ -629,10 +650,12 @@ APPLY["team.member"] = function(state, e)
         logLine(state, e, d.id, "declined the application of {m} to {team}")
     elseif op == "remove" then
         if not team.members[m] or m == team.leader then return false end
-        if m ~= e.a and not (team.leader == e.a or (team.officers[e.a] and not team.officers[m])) then
+        if m ~= e.a and not (leads(team, e.a) or (team.officers[e.a] and not team.officers[m])) then
             return false
         end
+        if m ~= e.a and team.coleads and team.coleads[m] and team.leader ~= e.a then return false end
         team.members[m], team.officers[m] = nil, nil
+        if team.coleads then team.coleads[m] = nil end
         logLine(state, e, d.id, m == e.a and "left {team}" or "removed {m} from {team}")
     elseif op == "status" then
         if not runsTeam(state, d.id, e.a) or not team.members[m] or not STANDINGS[d.status] then return false end
@@ -938,7 +961,7 @@ function Ledger._allowed(state, act, key, teamId)
     local cols, plainOfficer = Ledger._pageColumns(state, key, isOfficer(key))
     if plainOfficer then return Ledger._actAllowed(state, act, "officer") end
     for _, col in ipairs(cols) do
-        local counts = col ~= "lead" or not teamId or (state.teams[teamId] and state.teams[teamId].leader == key)
+        local counts = col ~= "lead" or not teamId or (state.teams[teamId] and leads(state.teams[teamId], key))
         if counts and Ledger._actAllowed(state, act, col) then return true end
     end
     return false
@@ -2932,13 +2955,13 @@ function Ledger._pageColumns(st, key, officer)
         return out, #out == 0
     end
     local t = st.trials[key]
-    local onTeam, leads = false, false
+    local onTeam, leading = false, false
     for _, team in pairs(st.teams) do
-        if team.leader == key then leads = true end
+        if leads(team, key) then leading = true end
         if team.members[key] then onTeam = true end
     end
     local out = { (t and (t.st == "running" or t.st == "declined")) and "trial" or onTeam and "raider" or "member" }
-    if leads then out[#out + 1] = "lead" end
+    if leading then out[#out + 1] = "lead" end
     return out, false
 end
 
@@ -2968,6 +2991,17 @@ end
 
 function Ledger:TeamRole(teamId, key)
     return teamRole(self:State(), teamId, key or ns:PlayerKey())
+end
+
+function Ledger:IsCoLeader(teamId, key)
+    local team = self:State().teams[teamId]
+    key = key or ns:PlayerKey()
+    return team ~= nil and team.leader ~= key and leads(team, key)
+end
+
+function Ledger:LeadsTeam(teamId, key)
+    local team = self:State().teams[teamId]
+    return team ~= nil and leads(team, key or ns:PlayerKey())
 end
 
 function Ledger:RunsTeam(teamId, key)
