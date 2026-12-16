@@ -49,6 +49,7 @@ local wow_read_globals = {
     "GetTalentTabInfo",
     "EJ_GetNumTiers", "EJ_SelectTier", "EJ_GetCurrentTier", "EJ_GetInstanceByIndex", "EJ_SelectInstance",
     "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "EncounterJournal",
+    "EJ_GetEncounterInfo", "EJ_GetSectionInfo", "C_EncounterJournal",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",

@@ -828,7 +828,7 @@ function UI.BuildJournal(parent)
             if sec.top and sec.top <= at + ROW_HEIGHT then now = sec end
         end
         local name = now and now.boss
-        local key = tostring(picked) .. "|" .. tostring(name)
+        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page)
         if key ~= viewer.key then
             viewer.key = key
             local real = name ~= "Trash" and name ~= "Boss unknown" and name or nil
