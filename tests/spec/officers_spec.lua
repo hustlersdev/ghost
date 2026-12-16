@@ -69,7 +69,7 @@ describe("Officers page", function()
         local L, UI = c.ns.Ledger, c.ns.UI
         assert.is_true(L:Add("recruit.set", { on = true, open = false,
             needs = "slots:3;1:healer:PRIEST:Holy;1:melee:any:any" }))
-        assert.are.equal("Open · 3 slots", UI.RecruitingStatus():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        assert.are.equal("3 open slots", UI.RecruitingStatus():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
         local lines = UI.RecruitingLines()
         assert.are.equal("3", lines[1][2])
         assert.truthy(lines[2][1]:find("Any of"))
@@ -78,9 +78,9 @@ describe("Officers page", function()
         assert.truthy(lines[2][2]:find("Spell_Holy_HolyBolt", 1, true))
         c.ns.Lfg:Guilds()["Hostiles"] = { at = L:Now(), from = "Gm-Realm",
             d = { open = false, needs = "slots:1;1:tank:any:any;1:melee:any:any" } }
-        assert.are.equal("Hostiles · 1 slot: Any tank / Any melee", UI.GuildListingLines()[1].text)
+        assert.are.equal("Hostiles\n1 slot for any of\nAny tank\nAny melee", UI.GuildListingLines()[1].text)
         c.ns.Lfg:Guilds()["Hostiles"].d.needs = "2:tank:any:any"
-        assert.are.equal("Hostiles · 2 slots: Any tank", UI.GuildListingLines()[1].text)
+        assert.are.equal("Hostiles\n2 slots\nAny tank", UI.GuildListingLines()[1].text)
     end)
 
     it("saves the open slots and options from the editor", function()
@@ -204,7 +204,7 @@ describe("Officers page", function()
         UI:ShowOfficersTab("pugs")
         world:Advance(1)
         assert.is_truthy(shown(c, "^Healer$"))
-        assert.is_truthy(shown(c, "^Hyjal · "))
+        assert.is_truthy(shown(c, "^Hyjal on "))
         local note
         for _, f in ipairs(c.frames) do
             if f.frameType == "Button" and f.GetText and f:GetText() == "Note" and f:IsVisible() then note = f end
@@ -229,7 +229,8 @@ describe("Officers page", function()
     it("counts a pug's roles only when a role repeats", function()
         local UI = gm().ns.UI
         local runs = { { role = "tank" }, { role = "tank" }, { role = "healer" }, {} }
-        assert.are.equal(UI.ROLE_TEXT.tank .. " (2) · " .. UI.ROLE_TEXT.healer, UI.PugRolesText({ runs = runs }))
+        local text = UI.PugRolesText({ runs = runs }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        assert.are.equal(UI.ROLE_TEXT.tank .. " (2)  +1", text)
         assert.is_truthy(UI.PugRolesText({ runs = { {} } }):find("Not set|r", 1, true))
     end)
 end)

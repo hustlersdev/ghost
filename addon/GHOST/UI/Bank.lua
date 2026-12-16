@@ -398,7 +398,7 @@ local function fillLog(bank)
 end
 
 local CLOSED_SHOWN = 20
-local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
+local CARD_LINES = { "Status", "Asked by", "Date", "Items", "Note", "Officer" }
 
 local function card(i)
     if cards[i] then return cards[i] end
@@ -510,7 +510,8 @@ local function fillRequests()
         f.number:SetText("#" .. r.n)
         f.by = r.by
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
-        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. " · " .. dateText(r.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(r.by))
+        f.lines.Date:SetText(dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
@@ -563,8 +564,8 @@ refresh = function()
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
     if bank.at then
-        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank · " .. UI.MemberName(bank.by))) ..
-            " · updated " .. dateText(bank.at))
+        source:SetText((bank.src == "vault" and "Guild vault updated " or ("Shared by " .. UI.MemberName(bank.by) ..
+            " on ")) .. dateText(bank.at))
     else
         source:SetText("Not shared yet")
     end

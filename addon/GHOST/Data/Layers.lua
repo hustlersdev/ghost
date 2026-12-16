@@ -107,7 +107,7 @@ local function saw(unit)
     if s and was and layer ~= was and s.step ~= "done" then Layers:_swapStep("moved") end
 end
 
-local STEP_TEXT = { asking = "Asking host", invited = "Invited", joined = "In the group · waiting to move",
+local STEP_TEXT = { asking = "Asking host", invited = "Invited", joined = "Waiting in the group to move",
     moved = "Moved", done = "Done", failed = "No swap" }
 Layers.STEP_TEXT = STEP_TEXT
 

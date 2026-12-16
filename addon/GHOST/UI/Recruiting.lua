@@ -74,10 +74,10 @@ function UI.RecruitingStatus()
     if not r or not r.on then return "|cff808080Closed|r" end
     local slots = 0
     if not r.open then slots = UI.ParseRecruit(r.needs) end
-    return UI.Good() .. (slots > 0 and ("Open · " .. slotsText(slots)) or "Open") .. "|r"
+    return UI.Good() .. (slots > 0 and (slots .. " open " .. (slots == 1 and "slot" or "slots")) or "Open") .. "|r"
 end
 
-function UI.RaidNightsText()
+function UI.RaidNightsSlots()
     local st = Ledger() and Ledger():State()
     if not st then return nil end
     local slots, order = {}, {}
@@ -101,7 +101,12 @@ function UI.RaidNightsText()
         parts[#parts + 1] = table.concat(days, "/") .. " " .. UI.Clock(slot.start) .. "-" ..
             UI.Clock((slot.start + slot.len) % 1440)
     end
-    return table.concat(parts, " · ")
+    return parts
+end
+
+function UI.RaidNightsText()
+    local slots = UI.RaidNightsSlots()
+    return slots and table.concat(slots, "\n") or nil
 end
 
 function UI.RecruitingLines(joined)
@@ -113,19 +118,16 @@ function UI.RecruitingLines(joined)
     if slots > 0 and not joined then lines[1] = { UI.Hex("dim") .. "Open slots|r", tostring(slots) } end
     if #options == 0 then
         lines[#lines + 1] = { UI.Hex("dim") .. "Looking for|r", "Any role and class" }
-    elseif joined then
-        local texts = {}
-        for i, n in ipairs(options) do texts[i] = optionText(n, true) end
-        lines[#lines + 1] = { UI.Hex("dim") .. (#options == 1 and "Looking for" or "Any of") .. "|r",
-            table.concat(texts, " · ") }
     else
         local head = #options == 1 and "Looking for" or "Any of"
         for i, n in ipairs(options) do
             lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. head .. "|r") or "", optionText(n, true) }
         end
     end
-    local nights = UI.RaidNightsText() or (UI.Hex("muted") .. "No team nights|r")
-    lines[#lines + 1] = { UI.Hex("dim") .. "Raid nights|r", nights }
+    local nights = UI.RaidNightsSlots() or { UI.Hex("muted") .. "No team nights|r" }
+    for i, n in ipairs(nights) do
+        lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. "Raid nights|r") or "", n }
+    end
     return lines
 end
 
@@ -400,8 +402,8 @@ function UI:RecommendDialog()
     local p2 = UI:Dropdown(nil, FIELD, profChoices("p1"), function(v) pick.p2 = v end)
     p2:SetValue("N/A")
 
-    local note = UI:Text(body, "GameFontDisableSmall", "Officers review · credited to " ..
-        (UnitName and UnitName("player") or "the recommender") .. " if invited")
+    local note = UI:Text(body, "GameFontDisableSmall", "Officers review it and credit " ..
+        (UnitName and UnitName("player") or "the recommender") .. " on invite")
 
     local function fit()
         local crafting = checks.craft:GetChecked() and true or false
@@ -546,11 +548,12 @@ function UI.RosterRecommendations(page, onHeight)
                 local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
                 local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name)
                     or r.name
-                local parts = { (r.lvl or "?") .. " " .. UI.ClassIcon(cls) ..
-                    (r.spec and (" " .. UI.SpecText(cls, r.spec)) or "") }
-                for _, w in ipairs(wants) do parts[#parts + 1] = w end
-                parts[#parts + 1] = "by " .. UI.MemberName(r.by)
-                row.text:SetText(name .. " |cffa0a0a0" .. table.concat(parts, " · ") .. "|r")
+                row.text:SetText(name .. " |cffa0a0a0" .. (r.lvl or "?") .. " " .. UI.ClassIcon(cls) ..
+                    (r.spec and (" " .. UI.SpecText(cls, r.spec)) or "") .. "|r")
+                local tip = { r.name, "Recommended by " .. UI.MemberName(r.by) }
+                for _, w in ipairs(wants) do tip[#tip + 1] = "Wants " .. w end
+                row:EnableMouse(true)
+                UI.LineTip(row, table.concat(tip, "\n"))
                 row.invite:SetScript("OnClick", function() invite(r) end)
                 row.decline:SetScript("OnClick", function() UI.Write("rec", { id = r.id, op = "decline" }) end)
             end
@@ -584,7 +587,7 @@ end
 
 local function reasonDialog(key, t, op)
     local FIELD = 240
-    local dlg = UI:Dialog((op == "extend" and "Extend trial · " or "Decline trial · ") .. UI.MemberName(key), 420,
+    local dlg = UI:Dialog((op == "extend" and "Extend trial for " or "Decline trial for ") .. UI.MemberName(key), 420,
         op == "extend" and 220 or 200)
     local form = UI:Panel(dlg.body, "Trial", 392)
     form:SetPoint("TOPLEFT")
@@ -660,11 +663,12 @@ function UI.BuildTrials(parent, newTable)
     local function line(x)
         local key, t = x.key, x.t
         local due = t.st == "running" and t.review <= now()
-        local note = ""
+        local note, tip = "", nil
         if t.st == "declined" then
-            note = (t.why or "") .. (t.endBy and (" · " .. UI.MemberName(t.endBy)) or "")
+            note = t.why or ""
+            tip = "Declined: " .. note .. (t.endBy and ("\nBy: " .. UI.MemberName(t.endBy)) or "")
         elseif #t.ext > 0 then
-            note = "Extended · " .. (t.ext[#t.ext].why or "")
+            note = "Extended: " .. (t.ext[#t.ext].why or "")
         end
         local buttons
         local remove = { "Remove", function() UI.Write("trial", { m = key, op = "remove" }) end }
@@ -681,7 +685,7 @@ function UI.BuildTrials(parent, newTable)
         else
             buttons = { remove, { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
-        return { tip = note ~= "" and note or nil, buttons = buttons, name = key, cells = {
+        return { tip = tip or (note ~= "" and note or nil), buttons = buttons, name = key, cells = {
             name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
             since = dayText(t.start),
             review = t.st == "declined" and (UI.Bad() .. "Declined|r") or
@@ -732,19 +736,29 @@ function UI.BuildRecommended(parent, newTable)
     f.table:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
     f.table:SetPoint("BOTTOMRIGHT")
 
-    local function wantsText(r)
+    local function wantsList(r)
         local wants = {}
         if r.raid then wants[#wants + 1] = "Raiding" end
         if r.pvp then wants[#wants + 1] = "PvP" end
-        if r.craft then wants[#wants + 1] = (r.p1 or "Crafting") .. (r.p2 and (" / " .. r.p2) or "") end
-        return table.concat(wants, " · ")
+        if r.craft then
+            wants[#wants + 1] = r.p1 or "Crafting"
+            if r.p2 then wants[#wants + 1] = r.p2 end
+        end
+        return wants
+    end
+    local function wantsText(r)
+        local wants = wantsList(r)
+        if #wants <= 1 then return wants[1] or "" end
+        return wants[1] .. UI.Hex("dim") .. " +" .. (#wants - 1) .. "|r"
     end
     local function line(r)
         local cls = r.class or "WARRIOR"
         local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
         local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name) or r.name
+        local wants = wantsList(r)
         return {
             name = r.name,
+            tip = #wants > 1 and ("Wants\n" .. table.concat(wants, "\n")) or nil,
             buttons = r.st == "waiting" and {
                 { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
                 { "Invite", function() invite(r) end },
@@ -763,7 +777,7 @@ function UI.BuildRecommended(parent, newTable)
         local items = {}
         for _, r in ipairs(UI.Recommendations()) do
             local hay = (r.name .. " " .. className(r.class or "WARRIOR") .. " " .. (r.spec or "") .. " " ..
-                wantsText(r) .. " " .. UI.MemberName(r.by)):lower()
+                table.concat(wantsList(r), " ") .. " " .. UI.MemberName(r.by)):lower()
             if not query or query == "" or hay:find(query, 1, true) then items[#items + 1] = r end
         end
         self.table:Fill(items, line, "No recommendations")
@@ -778,26 +792,35 @@ local WANTS = { { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" }
 local function listText(csv, names, sep)
     local out = {}
     for v in tostring(csv or ""):gmatch("[^,]+") do out[#out + 1] = names[tonumber(v) or v] or v end
-    return table.concat(out, sep or " · ")
+    return table.concat(out, sep or "/")
 end
 
 local WANT_NAMES, PACE_NAMES = {}, {}
 for _, w in ipairs(WANTS) do WANT_NAMES[w[1]] = w[2] end
 for _, p in ipairs(PACES) do PACE_NAMES[p[1]] = p[2] end
 
-function UI.ListingText(d, name)
-    local parts = { name or "", (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "") }
+function UI.ListingHead(d, name)
+    local who = (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "")
+    return (name or "") .. (who ~= "" and (" " .. UI.Hex("dim") .. who .. "|r") or "")
+end
+
+function UI.ListingFacts(d)
+    local facts = {}
     if d.role then
-        parts[#parts + 1] = (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" (" .. d.spec .. ")") or "")
+        facts[#facts + 1] = "Role: " .. (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" (" .. d.spec .. ")") or "")
     end
-    if d.nights and d.nights ~= "" then parts[#parts + 1] = listText(d.nights, WEEKDAYS, "/") end
-    if d.hours and d.hours ~= "" then parts[#parts + 1] = d.hours end
-    if d.pace then parts[#parts + 1] = PACE_NAMES[d.pace] or d.pace end
-    if d.wants and d.wants ~= "" then parts[#parts + 1] = listText(d.wants, WANT_NAMES, "/") end
-    if d.note and d.note ~= "" then parts[#parts + 1] = "\"" .. d.note .. "\"" end
-    local out = {}
-    for _, p in ipairs(parts) do if p ~= "" then out[#out + 1] = p end end
-    return table.concat(out, " · ")
+    if d.nights and d.nights ~= "" then facts[#facts + 1] = "Nights: " .. listText(d.nights, WEEKDAYS) end
+    if d.hours and d.hours ~= "" then facts[#facts + 1] = "Hours: " .. d.hours end
+    if d.pace then facts[#facts + 1] = "Pace: " .. (PACE_NAMES[d.pace] or d.pace) end
+    if d.wants and d.wants ~= "" then facts[#facts + 1] = "Interested in: " .. listText(d.wants, WANT_NAMES) end
+    if d.note and d.note ~= "" then facts[#facts + 1] = "Note: \"" .. d.note .. "\"" end
+    return facts
+end
+
+function UI.ListingText(d, name)
+    local lines = { UI.ListingHead(d, name) }
+    for _, f in ipairs(UI.ListingFacts(d)) do lines[#lines + 1] = f end
+    return table.concat(lines, "\n")
 end
 
 function UI.ListingParts(d)
@@ -903,7 +926,7 @@ function UI:ListingDialog()
     local shown = UI:Panel(body, "Preview", COL)
     shown:SetPoint("TOPLEFT", wants, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
     local holder = CreateFrame("Frame")
-    shown:AddFrame(holder, 40)
+    shown:AddFrame(holder, 100)
     preview = UI:Text(holder, "GameFontHighlightSmall")
     preview:SetPoint("TOPLEFT", 9, -7)
     preview:SetPoint("RIGHT", -9, 0)
@@ -936,13 +959,12 @@ function UI.GuildListingLines()
         local facts = { "Any role" }
         if not d.open then
             local slots, options = UI.ParseRecruit(d.needs)
-            local names = {}
-            for _, n in ipairs(options) do names[#names + 1] = optionText(n) end
-            facts[1] = slotsText(math.max(1, slots)) .. ": " .. (#names > 0 and table.concat(names, " / ")
-                or "Any role")
+            facts[1] = slotsText(math.max(1, slots)) .. (#options > 1 and " for any of" or "")
+            for _, n in ipairs(options) do facts[#facts + 1] = optionText(n) end
+            if #options == 0 then facts[#facts + 1] = "Any role" end
         end
         if d.nights and d.nights ~= "" then facts[#facts + 1] = "Raid nights: " .. d.nights .. " (guild's time)" end
-        lines[#lines + 1] = { text = name .. " · " .. table.concat(facts, " · "), from = g.from, name = name,
+        lines[#lines + 1] = { text = name .. "\n" .. table.concat(facts, "\n"), from = g.from, name = name,
             detail = table.concat(facts, "|n") }
     end
     table.sort(lines, function(a, b) return a.text < b.text end)
@@ -965,9 +987,9 @@ function UI.PlayerListingLines(query)
         local text = UI.ListingText(p.d, UI.MemberName(key))
         if not query or query == "" or text:lower():find(query, 1, true) then
             local recent = Ledger():Now() - p.at < 900
-            lines[#lines + 1] = { text = text, fit = #fits,
-                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, " · ") .. "|r")
- or "No nights fit",
+            lines[#lines + 1] = { text = UI.ListingHead(p.d, UI.MemberName(key)), fit = #fits, tip = text,
+                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, "/") .. "|r")
+                    or "No nights fit",
                 click = function(row)
                     local items = { { UI.MemberName(key), nil, title = true },
                         { "Whisper", function()

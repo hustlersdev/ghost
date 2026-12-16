@@ -585,7 +585,7 @@ function UI:CopyLink(url, title, hint)
     local box = UI:EditBox(nil, nil, 260)
     box:SetMaxLetters(0)
     form:AddRow("Address", box)
-    form:AddNote(hint or "Ctrl+C copies · paste in a browser")
+    form:AddNote(hint or "Ctrl+C copies it for a browser")
     box:SetText(url)
     box:SetCursorPosition(0)
     box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
@@ -692,7 +692,7 @@ function UI.LogTime(at)
     local L = ns.Ledger
     local t = L.GuildTime and L:GuildTime(at) or at
     local _, m, d = L._civil(math.floor(t / L.DAY))
-    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. " · " .. UI.Clock((t % L.DAY) / 60)
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. " " .. UI.Clock((t % L.DAY) / 60)
 end
 
 function UI.ClassColor(key)
@@ -872,8 +872,8 @@ function UI.PlayerTipLines(key)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     local got, counted = L:Attendance(key)
     if counted > 0 then
-        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "% · " .. got .. " of " ..
-            counted, gold.r, gold.g, gold.b, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "% (" .. got .. " of " ..
+            counted .. ")", gold.r, gold.g, gold.b, 1, 1, 1)
     end
     local names = {}
     for _, team in pairs(L:State().teams or {}) do
