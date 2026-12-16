@@ -206,6 +206,7 @@ UI.FOLDER_OF = {
     crafting = "share", bank = "share",
     lfg = "tools", scratchpad = "tools", layers = "tools", games = "tools",
 }
+UI.FOLDER_TINT = { 0.6, 0.68, 0.78 }
 local FOLDER_ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 
 function UI:OpenFolder()
@@ -240,6 +241,13 @@ local function folderTab(key)
         UI:SetFolderOpen(key, not UI:FolderOpen(key))
     end)
     tab.folder = key
+    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
+    for _, r in ipairs({ tab:GetRegions() }) do
+        if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
+            r:SetVertexColor(unpack(UI.FOLDER_TINT))
+        end
+    end
+    tab.tinted = true
     f = { key = key, tab = tab }
     folders[key] = f
     UI:ApplyFonts(tab)
@@ -316,7 +324,7 @@ function UI:LayoutTabs()
             end
             f.tab:SetText(UI.FolderLabel(folder, open))
             left(f.tab)
-            selectTab(f.tab, inside and not open)
+            selectTab(f.tab, inside)
             f.tab:Enable()
             if open then
                 for _, def in ipairs(members) do place(def) end
