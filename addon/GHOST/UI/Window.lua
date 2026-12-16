@@ -291,12 +291,19 @@ UI.PALETTES = {
         th2 = "1d232c", card1 = "212833", card2 = "151a22", hd1 = "262d38", hd2 = "141820", gold = "ecc440" }),
     midnight = palette({ frame = "12121c", bg = "0b0b12", bar1 = "25233a", bar2 = "16152a", th1 = "2a2840",
         th2 = "18172a", card1 = "1c1b2e", card2 = "12111f", hd1 = "1f1d33", hd2 = "0f0e1c", gold = "ecc440" }),
+    bloodmoon = palette({ frame = "1c1012", bg = "120a0b", bar1 = "3a2226", bar2 = "2a1518", th1 = "40282c",
+        th2 = "2a1719", card1 = "2e1b1e", card2 = "1f1113", hd1 = "331d20", hd2 = "1c0e10", gold = "ecc440" }),
+    greenhouse = palette({ frame = "111a14", bg = "0a120c", bar1 = "233a29", bar2 = "152a1a", th1 = "28402e",
+        th2 = "172a1c", card1 = "1b2e20", card2 = "111f15", hd1 = "1d3323", hd2 = "0e1c12", gold = "ecc440" }),
+    ocean = palette({ frame = "101820", bg = "0a0f15", bar1 = "21324a", bar2 = "141f30", th1 = "263850",
+        th2 = "162232", card1 = "1a2738", card2 = "111a26", hd1 = "1c2b3f", hd2 = "0e1622", gold = "ecc440" }),
     contrast = palette({ frame = "000000", bg = "000000", bar1 = "2a2a2a", bar2 = "161616", th1 = "2e2e2e",
         th2 = "1a1a1a", card1 = "1c1c1c", card2 = "101010", hd1 = "222222", hd2 = "0a0a0a", gold = "ffd100" }),
     ellesmere = palette({ frame = "121212", bg = "0e0e0e", bar1 = "1d1d1d", bar2 = "171717", th1 = "1f1f1f",
         th2 = "191919", card1 = "181818", card2 = "151515", hd1 = "181818", hd2 = "141414", gold = "0cd29d" }),
 }
 UI.THEMES = { { "classic", "Classic" }, { "slate", "Slate" }, { "midnight", "Midnight" },
+    { "bloodmoon", "Bloodmoon" }, { "greenhouse", "Greenhouse" }, { "ocean", "Ocean" },
     { "contrast", "High contrast" } }
 UI.BORDERS = { { "default", "Default" }, { "thin", "Thin" }, { "gold", "Gold" }, { "none", "None" },
     { "custom", "Custom" } }
