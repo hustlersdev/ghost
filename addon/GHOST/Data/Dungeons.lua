@@ -2,7 +2,7 @@ local ADDON, ns = ...
 
 ns.DUNGEONS = {
     { name = "Ragefire Chasm", min = 13, max = 18, zone = "Orgrimmar" },
-    { name = "Hall of Thanes", min = 13, max = 18, zone = "Ironforge", new = true },
+    { name = "The Hall of Thanes", min = 13, max = 18, zone = "Ironforge", new = true },
     { name = "Ruins of Lordaeron", min = 15, max = 20, zone = "Tirisfal Glades", new = true },
     { name = "Wailing Caverns", min = 17, max = 24, zone = "The Barrens" },
     { name = "The Deadmines", min = 17, max = 26, zone = "Westfall" },
@@ -33,7 +33,7 @@ ns.DUNGEONS = {
     { name = "Dire Maul North", min = 56, max = 60, zone = "Feralas" },
     { name = "Dire Maul West", min = 56, max = 60, zone = "Feralas" },
     { name = "Scholomance", min = 58, max = 60, zone = "Western Plaguelands" },
-    { name = "Shaper's Terrace", min = 58, max = 60, zone = "Un'Goro Crater", new = true },
+    { name = "The Shaper's Terrace", min = 58, max = 60, zone = "Un'Goro Crater", new = true },
     { name = "Stratholme Main Gate", min = 58, max = 60, zone = "Eastern Plaguelands" },
     { name = "Stratholme Service Gate", min = 58, max = 60, zone = "Eastern Plaguelands" },
     { name = "Upper Blackrock Spire", min = 59, max = 60, zone = "Blackrock Mountain" },
@@ -46,7 +46,23 @@ for _, d in ipairs(ns.DUNGEONS) do
     d.size = 5
     d.level = d.min .. "-" .. d.max
     d.bosses = d.bosses or {}
+    local loot = {}
+    for _, group in ipairs((ns.DUNGEON_DATA or {})[d.name] or {}) do
+        local boss, items = group[1], {}
+        for i, id in ipairs(group[2]) do items[i] = { id } end
+        loot[boss] = items
+        if boss ~= "Trash" then
+            local names = { boss }
+            for part in boss:gmatch("[^&]+") do
+                part = part:match("^%s*(.-)%s*$")
+                if part ~= boss then names[#names + 1] = part end
+            end
+            d.bosses[#d.bosses + 1] = #names > 1 and names or boss
+        end
+    end
+    ns.DUNGEON_LOOT[d.name] = loot
 end
+ns.DUNGEON_DATA = nil
 
 function ns.Dungeon(nameOrKey)
     for _, d in ipairs(ns.DUNGEONS) do

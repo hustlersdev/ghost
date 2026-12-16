@@ -44,6 +44,10 @@ function Journal.Find(name)
     for _, inst in ipairs(Journal.Instances()) do
         if plain(inst.name) == want then return inst end
     end
+    local bare = want:gsub("^the ", "")
+    for _, inst in ipairs(Journal.Instances()) do
+        if (plain(inst.name):gsub("^the ", "")) == bare then return inst end
+    end
     return nil
 end
 

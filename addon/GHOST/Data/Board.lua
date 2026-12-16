@@ -142,6 +142,44 @@ function Board.Count(dkey)
     return #Board.Entries(dkey)
 end
 
+Board.SEEN_QUALITY = 2
+
+local function inDungeon()
+    if not (IsInInstance and GetInstanceInfo) then return nil end
+    local inside, kind = IsInInstance()
+    if not inside or kind ~= "party" then return nil end
+    local inst = ns.Journal and ns.Journal.Find((GetInstanceInfo()))
+    return inst and ns.Dungeon(inst.name) and inst.name or nil
+end
+
+local function listed(zone, id)
+    for _, items in pairs(ns.DUNGEON_LOOT[zone] or {}) do
+        for _, it in ipairs(items) do
+            if it[1] == id then return true end
+        end
+    end
+    local seen = L():Seen(zone)
+    return seen ~= nil and seen[id] ~= nil
+end
+
+function Board.NoteDrop(key, link)
+    local zone = inDungeon()
+    local Loot = ns.Loot
+    if not (zone and key and Loot) then return false end
+    local mine = key == ns:PlayerKey()
+    if not mine and not (UnitIsGroupLeader and UnitIsGroupLeader("player")) then return false end
+    local id, quality = Loot._itemOf(link)
+    if not id or (quality or 0) < Board.SEEN_QUALITY or listed(zone, id) then return false end
+    local boss = Loot:LastBoss()
+    return L():Add("seen", { zone = zone, item = id, boss = boss and boss:sub(1, 40) or nil })
+end
+
+ns:On("CHAT_MSG_LOOT", function(_, text)
+    if not (ns.Loot and ns.Ledger) then return end
+    local key, link = ns.Loot._parse(text)
+    if key and link then Board.NoteDrop(key, link) end
+end)
+
 ns:On("PLAYER_LOGIN", function()
     if not C_Timer then return end
     C_Timer.After(95, function()

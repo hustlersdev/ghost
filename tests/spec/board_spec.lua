@@ -121,4 +121,46 @@ describe("LFG board", function()
         assert.is_truthy((hub:GetText() or ""):find("|cff%x+G|ruild |cff%x+H|rub"))
         assert.are.same({}, c.errors)
     end)
+
+    it("carries loot for every dungeon grouped by boss with trash last", function()
+        local c = setup()
+        for _, d in ipairs(c.ns.DUNGEONS) do
+            local groups = c.ns.RaidLoot(d.name)
+            assert.is_true(#groups >= 2, d.name)
+            assert.is_true(#d.bosses >= 1, d.name)
+            for i, g in ipairs(groups) do
+                if g[1] == "Trash" then assert.are.equal(#groups, i, d.name) end
+            end
+        end
+        local cath = c.ns.RaidLoot("Scarlet Monastery Cathedral")
+        assert.are.equal("Scarlet Commander Mograine & High Inquisitor Whitemane", cath[1][1])
+        assert.are.equal(cath[1][1], c.ns.BossName("Scarlet Monastery Cathedral", "High Inquisitor Whitemane"))
+        assert.is_nil(c.ns.DUNGEON_DATA)
+    end)
+
+    it("learns dungeon drops missing from the library and shares them", function()
+        local c, ann, world = setup()
+        ann.env.IsInInstance = function() return true, "party" end
+        ann.env.GetInstanceInfo = function() return "The Deadmines" end
+        ann:Fire("CHAT_MSG_LOOT", "You receive loot: |cff0070dd|Hitem:99901::::|h[Odd Find]|h|r.")
+        ann:Fire("CHAT_MSG_LOOT", "You receive loot: |cff0070dd|Hitem:872::::|h[Rockslicer]|h|r.")
+        ann:Fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:2589::::|h[Linen Cloth]|h|r.")
+        ann:Fire("CHAT_MSG_LOOT", "Bob receives loot: |cff0070dd|Hitem:99902::::|h[Other]|h|r.")
+        world:Advance(30)
+        local seen = c.ns.Ledger:Seen("The Deadmines")
+        assert.is_truthy(seen[99901])
+        assert.is_nil(seen[872])
+        assert.is_nil(seen[2589])
+        assert.is_nil(seen[99902])
+        local found
+        for _, g in ipairs(c.ns.RaidLoot("The Deadmines")) do
+            for _, it in ipairs(g[2]) do
+                if it.id == 99901 then found = g[1] end
+            end
+        end
+        assert.are.equal("Trash", found)
+        assert.is_false(ann.ns.Board.NoteDrop(ann:FullName(), "|cff0070dd|Hitem:99901::::|h[Odd Find]|h|r"))
+        assert.are.same({}, c.errors)
+        assert.are.same({}, ann.errors)
+    end)
 end)
