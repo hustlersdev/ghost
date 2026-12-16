@@ -50,7 +50,7 @@ local wow_read_globals = {
     "EJ_GetNumTiers", "EJ_SelectTier", "EJ_GetCurrentTier", "EJ_GetInstanceByIndex", "EJ_SelectInstance",
     "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "EncounterJournal",
     "EJ_GetNumLoot", "EJ_GetLootInfoByIndex", "C_EncounterJournal", "EJ_SelectEncounter", "EJ_SetLootFilter",
-    "EJ_ResetLootFilter",
+    "EJ_ResetLootFilter", "EJ_GetInstanceInfo", "LoadAddOn",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",

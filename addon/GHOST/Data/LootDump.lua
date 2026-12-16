@@ -88,15 +88,39 @@ local function readTier(out, raid)
     local i = 1
     while EJ_GetInstanceByIndex do
         local ok, id, name = pcall(EJ_GetInstanceByIndex, i, raid)
+        if ok and id and not name and EJ_GetInstanceInfo then name = select(2, pcall(EJ_GetInstanceInfo, id)) end
         if not ok or not id then return end
         readInstance(out, id, name, raid)
         i = i + 1
     end
 end
 
+Dump.ID_MAX = 3000
+
+local function loadJournal()
+    local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+    if load and not EncounterJournal then pcall(load, "Blizzard_EncounterJournal") end
+end
+
+local function scanIds(out)
+    if not EJ_GetInstanceInfo then return 0 end
+    local found = 0
+    for id = 1, Dump.ID_MAX do
+        local ok, name, _, _, _, _, _, _, _, _, _, _, isRaid = pcall(EJ_GetInstanceInfo, id)
+        if ok and type(name) == "string" and name ~= "" then
+            found = found + 1
+            readInstance(out, id, name, isRaid and true or false)
+        end
+    end
+    return found
+end
+
 function Dump.Scan(out)
     out = out or {}
-    if not EJ_GetInstanceByIndex then return out, false end
+    loadJournal()
+    if not EJ_GetInstanceByIndex and not EJ_GetInstanceInfo then return out, false end
+    local before = 0
+    for _ in pairs(out) do before = before + 1 end
     local tiers = EJ_GetNumTiers and EJ_SelectTier and EJ_GetNumTiers() or 0
     local was = tiers > 0 and EJ_GetCurrentTier and EJ_GetCurrentTier()
     if tiers == 0 then
@@ -109,6 +133,10 @@ function Dump.Scan(out)
             readTier(out, true)
         end
     end
+    local listed = 0
+    for _ in pairs(out) do listed = listed + 1 end
+    Dump.tiers, Dump.listed = tiers, listed - before
+    if listed == before then Dump.byId = scanIds(out) end
     if was then pcall(EJ_SelectTier, was) end
     return out, true
 end
@@ -142,5 +170,7 @@ function Dump.Run(pass)
         return
     end
     ns.db.lootDump.items = items
+    ns.db.lootDump.tiers, ns.db.lootDump.listed, ns.db.lootDump.byId = Dump.tiers, Dump.listed, Dump.byId
     ns:Print(("Adventure Guide read: %d places, %d items. Type /reload to save it"):format(places, items))
+    ns:Print(("Tiers %d, listed %d, found by id %d"):format(Dump.tiers or 0, Dump.listed or 0, Dump.byId or 0))
 end
