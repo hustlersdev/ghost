@@ -365,7 +365,7 @@ function UI:LayoutTabs()
             left(f.tab)
             selectTab(f.tab, false)
             if open then f.tab:LockHighlight() else f.tab:UnlockHighlight() end
-            UI.FolderMark(f.tab, inside and not open)
+            UI.FolderMark(f.tab, inside)
             f.tab:Enable()
             if open then
                 for _, def in ipairs(members) do place(def) end
