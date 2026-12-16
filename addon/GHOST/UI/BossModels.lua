@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 UI.BOSS_MODELS_LIVE = 4
-UI.BOSS_MODEL_DISTANCE = 1.6
+UI.BOSS_MODEL_DISTANCE = 2
 
 local pool, failed = {}, {}
 local LOAD_WAIT = 1.5
@@ -102,6 +102,9 @@ local Card = {}
 function Card:Fill(raid, bossName, label)
     self.raid, self.boss, self.label = raid, bossName, label or bossName
     local names = UI.BossNames(raid, bossName)
+    self.real = bossName ~= nil
+    self.abilities = self.real and ns.Art and ns.Art.Abilities and ns.Art.Abilities(raid, names) or nil
+    self:ShowNotes()
     local banner, region
     if ns.Art then banner, region = ns.Art.Banner(raid) end
     self.fade:SetShown(UI.CoverArt(self.art, banner, region, 0.4))
@@ -114,16 +117,137 @@ function Card:Fill(raid, bossName, label)
     self:Settle()
 end
 
+local function notesWanted()
+    ns.char = ns.char or {}
+    return ns.char.bossNotes == true
+end
+
+function Card:ShowNotes()
+    self.notes = self.real and notesWanted()
+    self.toggle:SetShown(self.real and true or false)
+    self.toggle:SetOn(self.notes)
+end
+
+function Card:Stage()
+    local tall = self:GetHeight() or 0
+    if self.notes then tall = math.max(150, math.floor(tall * 0.45)) end
+    return tall
+end
+
+function Card:Frame(m)
+    local tall = self:Stage()
+    local w = math.max(40, (self:GetWidth() or 0) - 8)
+    local h = math.max(40, tall - 36)
+    local side = math.min(w, h)
+    m:ClearAllPoints()
+    m:SetPoint("CENTER", self, "TOP", 0, -(tall + 28) / 2)
+    m:SetSize(side, math.min(h, side * 1.35))
+end
+
+local NOTE_ROW = 20
+
+local function noteTip(self)
+    local a = self.ability
+    if not a then return end
+    ns.TipOwner(self)
+    GameTooltip:SetText(a.title, 1, 0.82, 0)
+    if a.text and a.text ~= "" then GameTooltip:AddLine(a.text, 1, 1, 1, true) end
+    GameTooltip:Show()
+end
+
+function Card:Notes()
+    local box = self.noteBox
+    if not box then
+        box = CreateFrame("Frame", nil, self)
+        box.bar = UI:SectionBar(box, "Abilities")
+        box.bar:SetPoint("TOPLEFT")
+        box.bar:SetPoint("TOPRIGHT")
+        box.scroll = UI:Scroll(box, 200)
+        box.scroll:SetPoint("TOPLEFT", box.bar, "BOTTOMLEFT", 0, -4)
+        box.scroll:SetPoint("BOTTOMRIGHT")
+        box.scroll:EdgeToEdge(20, 0)
+        box.empty = UI:Text(box.scroll.content, "GameFontDisable", "The game's journal has no abilities for this boss")
+        box.empty:SetPoint("TOPLEFT", 10, -6)
+        box.empty:SetPoint("RIGHT", -10, 0)
+        box.empty:SetJustifyH("LEFT")
+        box.rows = {}
+        self.noteBox = box
+    end
+    return box
+end
+
+local function noteRow(box, i)
+    local r = box.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, box.scroll.content)
+    r:SetHeight(NOTE_ROW)
+    r.stripe = r:CreateTexture(nil, "BACKGROUND")
+    r.stripe:SetAllPoints()
+    UI.Shade(r.stripe, "stripe")
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetAllPoints()
+    UI.Shade(r.hl, "hover")
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(16, 16)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.title = UI:Text(r, "GameFontHighlight")
+    r.title:SetJustifyH("LEFT")
+    r.title:SetWordWrap(false)
+    r:SetScript("OnEnter", noteTip)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    UI:ApplyFonts(r)
+    box.rows[i] = r
+    return r
+end
+
+function Card:FillNotes()
+    if not self.notes then
+        if self.noteBox then self.noteBox:Hide() end
+        return
+    end
+    local box = self:Notes()
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", 0, -self:Stage())
+    box:SetPoint("BOTTOMRIGHT")
+    box:Show()
+    local list = self.abilities or {}
+    for i, a in ipairs(list) do
+        local r = noteRow(box, i)
+        local indent = 8 + math.min(a.depth or 0, 3) * 12
+        r.ability = a
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * NOTE_ROW)
+        r:SetPoint("RIGHT")
+        r.stripe:SetShown(i % 2 == 0)
+        r.icon:ClearAllPoints()
+        r.icon:SetPoint("LEFT", indent, 0)
+        r.icon:SetTexture(a.icon)
+        r.icon:SetShown(a.icon ~= nil)
+        r.title:ClearAllPoints()
+        r.title:SetPoint("LEFT", indent + (a.icon and 20 or 0), 0)
+        r.title:SetPoint("RIGHT", -8, 0)
+        r.title:SetText(a.title)
+        if (a.depth or 0) == 0 then UI.Accent(r.title) else UI.Tint(r.title, "body") end
+        r:Show()
+    end
+    for i = #list + 1, #box.rows do box.rows[i]:Hide() end
+    box.empty:SetShown(#list == 0)
+    box.bar.right:SetText(#list > 0 and tostring(#list) or "")
+    box.scroll:Fit(#list == 0 and 30 or #list * NOTE_ROW)
+end
+
 function Card:Settle()
     local m = self.model
+    if m then self:Frame(m) end
     local live = m ~= nil and m.ghostLoaded == true
     local face = not (self.display and (live or self.waiting)) and self.portrait
     self.face:SetShown(UI.CoverArt(self.face, face or nil, ns.Art and ns.Art.PORTRAIT) and true or false)
-    local h = math.max(32, math.min((self:GetHeight() or 0) - 20, 110, ((self:GetWidth() or 0) - 20) / 2))
+    local h = math.max(32, math.min(self:Stage() - 40, 110, ((self:GetWidth() or 0) - 20) / 2))
     self.face:SetSize(h * 2, h)
-    local named = not self.display and not face
-    self.name:SetText(named and (self.label or self.raid or "") or "")
-    self.name:SetShown(named)
+    self.face:ClearAllPoints()
+    self.face:SetPoint("CENTER", self, "TOP", 0, -(self:Stage() + 28) / 2)
+    self:FillNotes()
+    self.name:SetText(self.label or self.raid or "")
 end
 
 function Card:Attach()
@@ -133,9 +257,7 @@ function Card:Attach()
     self.model, m.ghostCard = m, self
     m.ghostLoaded, m.ghostName, m.ghostFacing = nil, self.label, 0
     m:SetParent(self)
-    m:ClearAllPoints()
-    m:SetPoint("TOPLEFT", 2, -2)
-    m:SetPoint("BOTTOMRIGHT", -2, 2)
+    self:Frame(m)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
     m:ClearModel()
     m:Show()
@@ -193,11 +315,19 @@ function UI:BossCard(parent)
     UI.ArtFade(card.fade)
     UI.Card(card)
     card.face = card:CreateTexture(nil, "ARTWORK")
-    card.face:SetPoint("CENTER")
+    card.face:SetPoint("CENTER", 0, -10)
     card.face:Hide()
     card.name = UI:Text(card, "GameFontNormalLarge")
-    card.name:SetPoint("BOTTOMLEFT", 10, 8)
-    card.name:SetPoint("RIGHT", -10, 0)
+    card.name:SetPoint("TOPLEFT", 10, -8)
+    card.toggle = UI:FlatButton(card, "Abilities", 80, function()
+        ns.char = ns.char or {}
+        ns.char.bossNotes = not notesWanted() or nil
+        card:ShowNotes()
+        card:Settle()
+    end)
+    card.toggle:SetPoint("TOPRIGHT", -6, -6)
+    card.toggle:Hide()
+    card.name:SetPoint("RIGHT", card.toggle, "LEFT", -6, 0)
     card.name:SetJustifyH("LEFT")
     card.name:SetWordWrap(false)
     UI.Accent(card.name)

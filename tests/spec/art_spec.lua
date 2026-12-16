@@ -33,8 +33,24 @@ local function journal(calls)
         EJ_GetCreatureInfo = function(_, encounter)
             return 1, "", "", 0, FACES[encounter]
         end,
+        EJ_GetEncounterInfo = function(encounter)
+            if encounter == 801 then return "Amethrax", "", 801, 5000 end
+            return "", "", encounter, 0
+        end,
+        C_EncounterJournal = { GetSectionInfo = function(id)
+            return ({
+                [5000] = { title = "Stage One", description = "", firstChildSectionID = 5001,
+                    siblingSectionID = 5003 },
+                [5001] = { title = "Crystal Spike", description = "Spikes erupt.$bullet;Move out.", abilityIcon = 42,
+                    siblingSectionID = 5002 },
+                [5002] = { title = "Gleam", description = "Blinds nearby players." },
+                [5003] = { title = "Stage Two", description = "Shatters." },
+            })[id]
+        end },
     }
 end
+
+local function click(f) f.scripts.OnClick(f, "LeftButton") end
 
 local function client(globals)
     local world = helpers.world()
@@ -57,7 +73,8 @@ describe("Raid art", function()
         assert.are.equal(7011, Art.Boss("Onyxia's Lair", { "Onyxia" }))
         assert.is_nil(Art.Boss("Barrow Deeps", "Chillhowl"))
         assert.is_nil(Art.Raid("Hyjal Summit"))
-        assert.are.equal("Barrow Deeps: journal art, 2 boss portraits, 6 boss models", Art.Report()[1])
+        assert.are.equal("Barrow Deeps: journal art, 2 boss portraits, 6 boss models, 1 with abilities",
+            Art.Report()[1])
         assert.are.equal(9003, (Art.Banner("Barrow Deeps")))
         assert.are.equal(9002, (Art.Thumb("Barrow Deeps")))
         assert.are.equal(7963778, (Art.Banner("Hyjal Summit")))
@@ -87,36 +104,38 @@ describe("Raid art", function()
         end
     end
 
-    local function liveCards(view)
-        local out = {}
-        for _, card in ipairs(view.cards) do
-            if card:IsShown() and card.model then out[#out + 1] = card end
-        end
-        return out
+    local function wide(view)
+        view.scroll:GetParent():SetWidth(1100)
+        view.scroll.content:SetWidth(620)
+        view.scroll:SetHeight(400)
     end
 
-    it("shows the raid's art on the Journal and a boss card beside each boss's drops", function()
+    it("shows the raid's art on the Journal and one boss viewer beside the drops", function()
         local c = client(journal({}))
         local view = journalView(c)
-        view.scroll.content:SetWidth(900)
+        wide(view)
         view:Open("Barrow Deeps")
         assert.is_true(view.banner:IsShown())
         assert.are.equal(9003, view.banner.texture)
-        assert.is_true(view.withCards)
-        local amethrax = view.cards[1]
-        assert.are.equal("Amethrax", amethrax.boss)
-        assert.are.equal(9003, amethrax.art.texture)
-        assert.are.equal(144670, amethrax.display)
-        assert.are.equal(144670, amethrax.model.display)
-        assert.are.equal(7001, amethrax.portrait)
-        assert.is_false(amethrax.face:IsShown())
-        view:OpenBoss("Barrow Deeps", "Chillhowl")
-        assert.are.equal("Chillhowl", view.cards[1].boss)
-        assert.are.equal(141938, view.cards[1].model.display)
-        assert.is_false(view.cards[2]:IsShown())
+        assert.is_true(view.withViewer)
+        local viewer = view.viewer
+        assert.is_true(viewer:IsShown())
+        assert.are.equal("Amethrax", viewer.boss)
+        assert.are.equal(9003, viewer.art.texture)
+        assert.are.equal(144670, viewer.model.display)
+        assert.are.equal(7001, viewer.portrait)
+        assert.are.equal("Amethrax", viewer.name:GetText())
+        view.scroll:SetVerticalScroll(12 * 22)
+        view:Live()
+        assert.are.equal("Chillhowl", viewer.boss)
+        assert.are.equal(141938, viewer.model.display)
+        assert.are.equal(1, c.ns.UI.BossModelsInUse())
+        view:OpenBoss("Barrow Deeps", "Khalith the Dreadspinner")
+        assert.are.equal("Khalith the Dreadspinner", viewer.boss)
         view:SetQuery("ony")
         assert.is_false(view.banner:IsShown())
-        assert.are.equal(0, #liveCards(view))
+        assert.is_false(viewer:IsShown())
+        assert.are.equal(0, c.ns.UI.BossModelsInUse())
         local arts = 0
         for _, b in ipairs(view.instanceButtons) do
             if b.art:IsShown() then arts = arts + 1 end
@@ -125,60 +144,72 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("keeps at most four boss models alive and frees them off screen", function()
-        local c = client()
-        local view = journalView(c)
-        view.scroll.content:SetWidth(900)
-        view.scroll:SetHeight(5000)
-        view:Open("Hyjal Summit")
-        assert.are.equal(c.ns.UI.BOSS_MODELS_LIVE, #liveCards(view))
-        assert.are.equal(4, c.ns.UI.BossModelsInUse())
-        view.scroll:SetHeight(320)
-        view:Live()
-        assert.are.equal(1, #liveCards(view))
-        assert.are.same({}, c.errors)
-    end)
-
     it("shows the boss's portrait, then the raid's art and name, when a model will not load", function()
         local c = client(journal({}))
         local view = journalView(c)
-        view.scroll.content:SetWidth(900)
+        wide(view)
         view:OpenBoss("Barrow Deeps", "Amethrax")
-        local card = view.cards[1]
-        assert.are.equal(144670, card.model.display)
+        local viewer = view.viewer
+        assert.are.equal(144670, viewer.model.display)
         c.world:Advance(4)
-        assert.is_nil(card.model)
+        assert.is_nil(viewer.model)
         assert.is_true(c.ns.UI.BossModelFailed(144670))
-        assert.is_true(card.face:IsShown())
-        assert.are.equal(7001, card.face.texture)
+        assert.is_true(viewer.face:IsShown())
+        assert.are.equal(7001, viewer.face.texture)
         view:OpenBoss("Barrow Deeps", "Chillhowl")
-        card = view.cards[1]
-        card.model:RunScript("OnModelLoaded")
+        viewer.model:RunScript("OnModelLoaded")
         c.world:Advance(2)
-        assert.are.equal(141938, card.model.display)
-        assert.is_false(card.face:IsShown())
+        assert.are.equal(141938, viewer.model.display)
+        assert.is_false(viewer.face:IsShown())
         view:OpenBoss("Barrow Deeps", "Trash")
-        assert.is_nil(view.cards[1].model)
-        assert.are.equal("Barrow Deeps", view.cards[1].name:GetText())
+        assert.is_nil(viewer.model)
+        assert.are.equal("Trash", viewer.name:GetText())
         assert.are.same({}, c.errors)
     end)
 
-    it("turns boss models off from Settings and drops the cards on a narrow page", function()
+    it("lists a boss's abilities from the game's journal behind an Abilities toggle, with the model kept", function()
+        local c = client(journal({}))
+        local Art = c.ns.Art
+        local list = Art.Abilities("Barrow Deeps", "Amethrax")
+        assert.are.equal(4, #list)
+        assert.are.same({ "Stage One", "Crystal Spike", "Gleam", "Stage Two" },
+            { list[1].title, list[2].title, list[3].title, list[4].title })
+        assert.are.equal(1, list[2].depth)
+        assert.are.equal("Spikes erupt.- Move out.", list[2].text)
+        assert.is_nil(Art.Abilities("Barrow Deeps", "Ravus and Darlissa"))
+        local view = journalView(c)
+        wide(view)
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        local viewer = view.viewer
+        assert.is_true(viewer.toggle:IsShown())
+        assert.is_nil(viewer.noteBox)
+        click(viewer.toggle)
+        assert.is_true(viewer.noteBox:IsShown())
+        assert.are.equal("Crystal Spike", viewer.noteBox.rows[2].title:GetText())
+        assert.are.equal(144670, viewer.model.display)
+        viewer.noteBox.rows[2]:RunScript("OnEnter")
+        click(viewer.toggle)
+        assert.is_false(viewer.noteBox:IsShown())
+        view:OpenBoss("Barrow Deeps", "Trash")
+        assert.is_false(viewer.toggle:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("hides the viewer when boss models are off or the page is narrow", function()
         local c = client()
         local view = journalView(c)
-        view.scroll.content:SetWidth(900)
+        wide(view)
         view:OpenBoss("Onyxia's Lair", "Onyxia")
-        assert.are.equal(8570, view.cards[1].model.display)
+        assert.are.equal(8570, view.viewer.model.display)
         c.ns.UI.SavedLook().bossModels = false
         view:Refresh()
-        assert.is_nil(view.cards[1].model)
+        assert.is_false(view.viewer:IsShown())
         assert.are.equal(0, c.ns.UI.BossModelsInUse())
-        assert.are.equal(131863, view.cards[1].art.texture)
         c.ns.UI.SavedLook().bossModels = nil
-        view.scroll.content:SetWidth(500)
+        view.scroll:GetParent():SetWidth(560)
         view:Refresh()
-        assert.is_false(view.withCards)
-        assert.is_false(view.cards[1]:IsShown())
+        assert.is_false(view.withViewer)
+        assert.is_false(view.viewer:IsShown())
         assert.are.same({}, c.errors)
     end)
 
