@@ -585,7 +585,7 @@ function UI:CopyLink(url, title, hint)
     local box = UI:EditBox(nil, nil, 260)
     box:SetMaxLetters(0)
     form:AddRow("Address", box)
-    form:AddNote(hint or "Ctrl+C copies, paste in a browser")
+    form:AddNote(hint or "Ctrl+C copies · paste in a browser")
     box:SetText(url)
     box:SetCursorPosition(0)
     box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
@@ -692,7 +692,7 @@ function UI.LogTime(at)
     local L = ns.Ledger
     local t = L.GuildTime and L:GuildTime(at) or at
     local _, m, d = L._civil(math.floor(t / L.DAY))
-    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. ", " .. UI.Clock((t % L.DAY) / 60)
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. " · " .. UI.Clock((t % L.DAY) / 60)
 end
 
 function UI.ClassColor(key)
@@ -872,7 +872,7 @@ function UI.PlayerTipLines(key)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     local got, counted = L:Attendance(key)
     if counted > 0 then
-        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " ..
+        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "% · " .. got .. " of " ..
             counted, gold.r, gold.g, gold.b, 1, 1, 1)
     end
     local names = {}
@@ -884,9 +884,9 @@ function UI.PlayerTipLines(key)
         end
     end
     table.sort(names)
-    if #names > 0 then
-        GameTooltip:AddDoubleLine(#names == 1 and "Team" or "Teams", table.concat(names, ", "), gold.r, gold.g,
-            gold.b, 1, 1, 1)
+    for i, name in ipairs(names) do
+        local label = i > 1 and " " or (#names == 1 and "Team" or "Teams")
+        GameTooltip:AddDoubleLine(label, name, gold.r, gold.g, gold.b, 1, 1, 1)
     end
 end
 
@@ -900,7 +900,8 @@ function UI.NameTooltip(frame, key)
         local class = pug.class and UI.ClassText and UI.ClassText(pug.class) or nil
         local spec = pug.spec or pug.auto
         if spec and pug.class and UI.SpecText then class = UI.SpecText(pug.class, spec) end
-        GameTooltip:AddLine("Pug" .. (class and (", " .. class) or ""), 1, 1, 1)
+        GameTooltip:AddLine("Pug", 1, 1, 1)
+        if class then GameTooltip:AddLine(class, 1, 1, 1) end
         local runs = 0
         for _ in pairs(pug.runs or {}) do runs = runs + 1 end
         if runs > 0 then
@@ -1949,7 +1950,7 @@ function UI.SpecMenu(class, current, detected, pick)
         items[#items + 1] = { label, function() pick(spec) end, checked = current == spec }
     end
     if current and #items > 0 then
-        items[#items + 1] = { detected and ("Use detected, " .. detected) or "Use detected", function()
+        items[#items + 1] = { detected and ("Use detected (" .. detected .. ")") or "Use detected", function()
             pick(ns.Ledger.DETECTED)
         end }
     end
@@ -2141,7 +2142,8 @@ function UI:FoldColumn(column, o)
         grip:SetScript("OnEnter", function(self)
             lit(true)
             ns.TipOwner(self)
-            GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+            GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+            GameTooltip:AddLine("Double-click to reset", 1, 1, 1)
             GameTooltip:Show()
         end)
         grip:SetScript("OnLeave", function()
@@ -2222,7 +2224,8 @@ function UI:Grip(parent, axis, get, set, reset)
     grip:SetScript("OnEnter", function(self)
         lit(true)
         ns.TipOwner(self)
-        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+        GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+        GameTooltip:AddLine("Double-click to reset", 1, 1, 1)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", function()

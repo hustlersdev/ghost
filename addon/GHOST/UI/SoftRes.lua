@@ -13,7 +13,7 @@ local function lootMenu(owner, raid, onPick)
     local items = { { raid, nil, title = true } }
     for _, entry in ipairs(ns.RaidLoot and ns.RaidLoot(raid) or {}) do
         local boss, list = entry[1], entry[2]
-        items[#items + 1] = { boss .. ", " .. #list, function()
+        items[#items + 1] = { boss .. " (" .. #list .. ")", function()
             local picks = { { boss, nil, title = true } }
             for _, it in ipairs(list) do
                 local name = it.name or (ns.GetItemInfo and ns.GetItemInfo(it.id)) or ("Item " .. it.id)

@@ -25,7 +25,7 @@ local function teamNote(key)
         if t.members and t.members[key] then names[#names + 1] = t.name end
     end
     table.sort(names)
-    return #names > 0 and ("on " .. table.concat(names, ", ")) or ""
+    return #names > 0 and ("on " .. table.concat(names, " · ")) or ""
 end
 
 function UI:PickMembers(o)

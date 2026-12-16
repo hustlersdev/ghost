@@ -23,7 +23,7 @@ local function pugName(p)
 end
 
 local function runTitle(run)
-    return (run.name or "Raid") .. ", " .. dayText(run.at)
+    return (run.name or "Raid") .. " · " .. dayText(run.at)
 end
 
 function UI.PugRolesText(p)
@@ -37,19 +37,19 @@ function UI.PugRolesText(p)
         if n then parts[#parts + 1] = UI.ROLE_TEXT[role] .. (n > 1 and (" (" .. n .. ")") or "") end
     end
     if #parts == 0 and unset > 0 then return UI.Hex("muted") .. "Not set|r" end
-    return table.concat(parts, ", ")
+    return table.concat(parts, " · ")
 end
 
 local function historyTip(p)
-    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") ..
-        (p.spec and (", " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")) or "") }
+    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") }
+    if p.spec then
+        lines[#lines + 1] = "Spec: " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")
+    end
     if p.prof then
-        local profs = {}
         for part in p.prof:gmatch("[^,]+") do
             local name, skill = part:match("^(.-)%s*(%d*)$")
-            profs[#profs + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
+            lines[#lines + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
         end
-        lines[#lines + 1] = table.concat(profs, ", ")
     end
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
@@ -57,13 +57,13 @@ local function historyTip(p)
             break
         end
         local role = run.role and UI.ROLE_TEXT[run.role] or (UI.Hex("muted") .. "Role not set|r")
-        lines[#lines + 1] = runTitle(run) .. ", " .. role
+        lines[#lines + 1] = runTitle(run) .. " · " .. role
     end
     if p.note then
         lines[#lines + 1] = " "
         lines[#lines + 1] = UI.Hex("gold") .. "Officer note|r " .. p.note
         if p.noteBy then
-            lines[#lines + 1] = UI.Hex("muted") .. UI.MemberName(p.noteBy) .. ", " .. dayText(p.noteAt or 0) .. "|r"
+            lines[#lines + 1] = UI.Hex("muted") .. UI.MemberName(p.noteBy) .. " · " .. dayText(p.noteAt or 0) .. "|r"
         end
     end
     return table.concat(lines, "\n")
@@ -107,7 +107,8 @@ local function roleMenu(owner, p)
 end
 
 function UI:PugNoteDialog(p)
-    local dlg = UI:Dialog("Officer note, " .. p.key:gsub("%-.*$", ""), 440, 150)
+    local dlg = UI:Dialog("Officer note · " .. p.key:gsub("%-.*$", ""), 440, 150)
+
     local form = UI:Panel(dlg.body, "Pug", 412)
     form:SetPoint("TOPLEFT")
     form:SetFieldWidth(300)

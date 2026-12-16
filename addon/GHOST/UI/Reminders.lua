@@ -28,7 +28,7 @@ function UI.RaidText(ev)
     local _, m, d = Ledger._civil(days)
     return table.concat({ ev.raid or ev.name or "Raid night", team and team.name or nil,
         UI.WEEKDAYS[Ledger._weekday(days)]:sub(1, 3) .. " " .. UI.MONTHS[m]:sub(1, 3) .. " " .. d,
-        UI.Clock((at % Ledger.DAY) / 60) }, ", ")
+        UI.Clock((at % Ledger.DAY) / 60) }, " · ")
 end
 
 function UI:CheckReminders()
@@ -44,7 +44,8 @@ function UI:CheckReminders()
             local text = UI.RaidText(ev) .. ", starts in " .. mins .. " min"
             ns:Print(text)
             if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then
-                RaidNotice_AddMessage(RaidWarningFrame, "GHOST, " .. text, ChatTypeInfo.RAID_WARNING)
+                local shown = "GHOST · " .. UI.RaidText(ev) .. " · starts in " .. mins .. " min"
+                RaidNotice_AddMessage(RaidWarningFrame, shown, ChatTypeInfo.RAID_WARNING)
             end
             if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
         end

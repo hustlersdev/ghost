@@ -47,9 +47,9 @@ local function playerSummary()
     local role = UI.RoleOf and UI.RoleOf(me()) or nil
     local mainText = main and (main.name or ns.db.main) or dim("Not picked")
     local mainRole = role and role.main and UI.MainRole and UI.MainRole(me())
-    if mainRole then mainText = mainText .. ", " .. (UI.ROLE_TEXT[mainRole] or mainRole) end
+    if mainRole then mainText = mainText .. " · " .. (UI.ROLE_TEXT[mainRole] or mainRole) end
     rows[#rows + 1] = { "Main", mainText }
-    rows[#rows + 1] = { "Shared", "Gear, professions, alts" }
+    rows[#rows + 1] = { "Shared", "Gear · professions · alts" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
     local layers = ns.Layers and ns.Layers.Settings and ns.Layers.Settings()
     rows[#rows + 1] = { "Layer swaps", (layers and layers.host) and "Helping guildmates" or dim("Off") }
@@ -89,9 +89,9 @@ local function foundRows()
     for _ in pairs(rankNames()) do ranks = ranks + 1 end
     return {
         { "Guild Master", gm and UI.MemberName(gm.key) or dim("Not seen") },
-        { "Members", members .. ", " .. running .. " with GHOST" },
-        { "Ranks", ranks > 0 and (ranks .. ", from the game") or "From the game" },
-        { "Teams", teams > 0 and tostring(teams) or dim("None yet, Teams page") },
+        { "Members", members .. " · " .. running .. " with GHOST" },
+        { "Ranks", ranks > 0 and (ranks .. " from the game") or "From the game" },
+        { "Teams", teams > 0 and tostring(teams) or dim("None yet · Teams page") },
     }
 end
 
@@ -140,27 +140,27 @@ local function layerPanel(parent)
         if L.Reshare then L:Reshare() end
         ns:Fire("LAYERS_CHANGED")
     end)
-    panel:AddRow("Help guildmates swap layers", cb, "Invite guildmates to this layer, accept their invites")
+    panel:AddRow("Help guildmates swap layers", cb, "Invite guildmates to this layer and accept their invites")
     return panel
 end
 
 local PLAYER_STEPS = {
     { title = "Welcome to GHOST", intro = function()
         return (GetGuildInfo and GetGuildInfo("player") or "Guild") ..
-            ", roster, calendar, loot, crafting, bank, scratchpad"
+            " · roster · calendar · loot · crafting · bank · scratchpad"
     end, panels = { { "profile", "Characters" }, { make = rolePanel }, { make = layerPanel } },
-        note = "Gear, professions, alts, map dot, shared with the guild" },
+        note = "Shared with the guild: gear · professions · alts · map dot" },
     { title = "Look", panels = { { "appearance", "Theme", only = { "Theme" } },
         { "appearance", "Size", only = { "Window scale" } }, { "appearance", "Portraits", only = { "3D portraits" } } },
-        note = "More in Settings, Appearance" },
+        note = "More in Settings > Appearance" },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
     { title = "Ready", panels = { { title = "Summary", rows = playerSummary } }, note = "All changeable in Settings" },
 }
 
 local GUILD_STEPS = {
     { title = "Guild setup", intro = function()
-        return (GetGuildInfo and GetGuildInfo("player") or "Guild") .. ", first GHOST install"
-    end, panels = { { title = "Guild", rows = foundRows } }, note = "Guild Master only, all changeable in Settings" },
+        return (GetGuildInfo and GetGuildInfo("player") or "Guild") .. " · first GHOST install"
+    end, panels = { { title = "Guild", rows = foundRows } }, note = "Guild Master only · all changeable in Settings" },
     { title = "Officers", panels = { { "guild", "Officer ranks" }, { "guild", "Time" } } },
     { title = "Guild rules", panels = { { "guild", "Loot" }, { "guild", "Members" } } },
     { title = "Ready", panels = { { title = "Summary", rows = guildSummary } } },
@@ -169,7 +169,8 @@ local GUILD_STEPS = {
 local function factsPanel(parent, def)
     local panel = UI:Panel(parent, def.title, PANEL_WIDTH)
     for _, r in ipairs(def.rows()) do
-        panel:AddRow(r[1], UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. ", " .. r[3]) or r[2]))
+        panel:AddRow(r[1], UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. " · " .. r[3]) or r[2]))
+
     end
     return panel
 end
@@ -281,4 +282,5 @@ hooksecurefunc(UI, "ShowPage", function()
 end)
 
 UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again", show = isGuildMaster,
-    tip = "Guild Master, officer ranks, rules", run = function() UI:RunGuildSetup() end })
+    tip = "Guild Master · officer ranks · rules", run
+ = function() UI:RunGuildSetup() end })

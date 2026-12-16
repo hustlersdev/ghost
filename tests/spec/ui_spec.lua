@@ -224,8 +224,8 @@ describe("UI", function()
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsVisible() then seen[text] = true end
         end
-        assert.is_true(seen["2/10 Active, 1 Standby, 1 Bench"])
-        assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
+        assert.is_true(seen["2/10 Active · 1 Standby · 1 Bench"])
+        assert.is_true(seen["2/10 filled · |cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
         local logs
         for _, f in ipairs(gm.frames) do
@@ -549,7 +549,7 @@ describe("UI", function()
         assert.are.equal("reserve", team.members["Dan-Realm"])
         assert.is_nil(team.members["Cat-Realm"])
         world:Advance(1)
-        assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
+        assert.is_truthy(find("5/5 Active · 1 Standby · 0 Bench"))
 
         world:Advance(1)
         local settings = find("Team settings", nil, true)
@@ -692,7 +692,7 @@ describe("UI", function()
         box:SetText("gm")
         box.scripts.OnTextChanged(box, true)
         local pick = find(function(f) return f.parent == check.parent and type(f:GetText()) == "string"
-            and f:GetText():match("^Gm,")
+            and f:GetText():match("^Gm.-· ")
             and f.scripts.OnClick and f:IsShown() end)
         assert.is_not_nil(pick)
         pick.scripts.OnClick(pick, "LeftButton")

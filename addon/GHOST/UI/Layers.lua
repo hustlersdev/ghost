@@ -80,7 +80,7 @@ end
 
 local function fillColumn(c, layer, keys)
     local mine = layer == L().mine
-    c.bar.title:SetText("Layer " .. short(layer) .. (mine and (", " .. UI.Good() .. "here|r") or ""))
+    c.bar.title:SetText("Layer " .. short(layer) .. (mine and (" · " .. UI.Good() .. "here|r") or ""))
     c.bar.right:SetText(#keys .. " online")
     for _, t in ipairs(c.edge) do
         if mine then t:SetColorTexture(0.84, 0.71, 0.38, 0.9) else t:SetColorTexture(0, 0, 0, 1) end
@@ -91,7 +91,7 @@ local function fillColumn(c, layer, keys)
     local running = L().swap and L().swap.step ~= "done" and L().swap.step ~= "failed"
     c.swap:SetEnabled(#hosts > 0 and not running)
     c.swap.tip = running and "Swap running" or (#hosts == 0 and "No host on this layer")
-        or ("Host, " .. UI.MemberName(hosts[1]))
+        or ("Host: " .. UI.MemberName(hosts[1]))
     c.swap:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:SetText(self.tip)
@@ -201,7 +201,7 @@ local function lines(s, list, startY)
     return y
 end
 
-local SWAP_STEPS = { "Asking hosts", "Invited", "Accepted, phasing", "Moved, left group" }
+local SWAP_STEPS = { "Asking hosts", "Invited", "Accepted · phasing", "Moved · left group" }
 local STEP_INDEX = { asking = 1, invited = 2, joined = 3, moved = 4, done = 5 }
 
 local swapSec, hostSec, unknownSec, recentSec
@@ -229,7 +229,7 @@ local function fillSwap()
         for i, text in ipairs(SWAP_STEPS) do
             local colour = i < at and UI.Good() or (i == at and UI.Hex("gold") or DIM)
             local mark = i < at and "+ " or (i == at and "> " or "- ")
-            list[#list + 1] = { colour .. mark .. text .. (i == 1 and (", " .. UI.MemberName(s.host)) or "") .. "|r" }
+            list[#list + 1] = { colour .. mark .. text .. "|r", i == 1 and UI.MemberName(s.host) or nil }
         end
     end
     local y = lines(swapSec, list)
@@ -260,18 +260,18 @@ end
 
 local function fillHosting()
     local cfg = L().Settings()
-    local status = not cfg.host and (DIM .. "Off|r") or (L().Grouped() and (UI.Mid() .. "Paused, in a group|r")
+    local status = not cfg.host and (DIM .. "Off|r") or (L().Grouped() and (UI.Mid() .. "Paused · in a group|r")
         or (UI.Good() .. "On|r"))
     hostSec.bar.right:SetText(status)
     for _, cb in ipairs(hostSec.checks) do cb:SetChecked(cfg[cb.field] == true) end
-    hostSec.count:SetText("Hosted, " .. L():HostedCount() .. " of " .. L().HOST_LIMIT .. " per " ..
+    hostSec.count:SetText("Hosted: " .. L():HostedCount() .. " of " .. L().HOST_LIMIT .. " per " ..
         math.floor(L().HOST_WINDOW / 60) .. " min")
 end
 
 local function buildHosting()
     hostSec.checks = {}
     local y = 2
-    for _, o in ipairs({ { "host", "Host swaps", "Invite guildmates asking for this layer, paused while in a group" },
+    for _, o in ipairs({ { "host", "Host swaps", "Invite guildmates asking for this layer|nPaused while in a group" },
         { "accept", "Accept host invites", "Guild hosts only" }, { "leave", "Leave group after", "Once moved" },
         { "combat", "Pause in combat", "No hosting while fighting" } }) do
         local cb = UI.Adopt(CreateFrame("CheckButton", nil, hostSec.body, "UICheckButtonTemplate"))
@@ -342,15 +342,15 @@ refresh = function()
     page.hint:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -(tallest + 12))
     page.hint:SetPoint("RIGHT", scroll, "RIGHT", -4, 0)
     page.hint:SetText("Other layers show as members with GHOST target creatures." ..
-        (quiet > 0 and ("|n" .. quiet .. " online without GHOST, never placed on a layer.") or ""))
+        (quiet > 0 and ("|n" .. quiet .. " online without GHOST are never placed on a layer.") or ""))
     page.hint:SetShown(#layers > 0 and #layers < 3)
 
     local mine = L().members[me()]
     if L().mine then
-        header:SetText("Layer " .. short(L().mine) .. ", " .. (mine and mine.z or GetRealZoneText and
+        header:SetText("Layer " .. short(L().mine) .. " · " .. (mine and mine.z or GetRealZoneText and
             GetRealZoneText() or ""))
         local seen = ago(mine and mine.at)
-        headerNote:SetText("From targeted creatures" .. (seen ~= "" and (", " .. seen) or ""))
+        headerNote:SetText("From targeted creatures" .. (seen ~= "" and (" · " .. seen) or ""))
     else
         header:SetText("Layer not known")
         headerNote:SetText("Target any creature")
@@ -370,7 +370,7 @@ refresh = function()
     list = {}
     for _, w in ipairs(L().swaps) do
         list[#list + 1] = { (w.ok and "" or UI.Bad()) .. UI.MemberName(w.who or me()) .. " " .. DIM ..
-            short(w.from) .. " > " .. short(w.to) .. ", " .. UI.MemberName(w.host) .. "|r", clock(w.at) }
+            short(w.from) .. " > " .. short(w.to) .. " · " .. UI.MemberName(w.host) .. "|r", clock(w.at) }
     end
     if #list == 0 then list[1] = { DIM .. "None yet|r" } end
     recentSec.bar.right:SetText(tostring(#L().swaps))
@@ -426,7 +426,7 @@ local function build(container)
         local max = math.max(0, holder:GetWidth() - self:GetWidth())
         self:SetHorizontalScroll(math.max(0, math.min(max, self:GetHorizontalScroll() - delta * 60)))
     end)
-    page.empty = UI:Text(page, "GameFontDisable", "No layers seen yet, target any creature")
+    page.empty = UI:Text(page, "GameFontDisable", "No layers seen yet · target any creature")
     page.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 10, -10)
     UI.Tint(page.empty, "dim")
     page.hint = UI:Text(page, "GameFontDisable")
