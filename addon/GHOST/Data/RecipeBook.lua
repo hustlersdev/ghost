@@ -107,7 +107,8 @@ function RecipeBook.Kinds(entry)
     for _, label in ipairs(KIND_ORDER) do
         if seen[label] then out[#out + 1] = label end
     end
-    entry.kinds = #out > 0 and table.concat(out, ", ") or "Starter"
+    for i = 2, #out do out[i] = out[i]:lower() end
+    entry.kinds = #out > 0 and table.concat(out, " or ") or "Starter"
     return entry.kinds
 end
 
@@ -148,7 +149,7 @@ local function npcLine(book, index, mine)
     if not n then return nil end
     local text = n.name
     local where = areaName(n.area)
-    if where then text = text .. ", " .. where end
+    if where then text = text .. " in " .. where end
     if n.side and mine and n.side ~= mine then text = text .. " (" .. SIDE[n.side] .. ")" end
     local point = n.map and n.x and { map = n.map, x = n.x / 100, y = n.y / 100, title = n.name } or nil
     return text, n.side, point
@@ -220,10 +221,10 @@ function RecipeBook:Where(entry)
                 if not item.other then own[#own + 1] = item end
             end
             if #own == 0 then
-                add("Trainer", "Any " .. entry.prof .. " trainer" .. (cost and (", " .. cost) or ""))
+                add("Trainer", "Any " .. entry.prof .. " trainer" .. (cost and (" (" .. cost .. ")") or ""))
             else
                 for i = 1, math.min(#own, 4) do
-                    add("Trainer", own[i].text .. (cost and (", " .. cost) or ""), own[i].point)
+                    add("Trainer", own[i].text .. (cost and (" (" .. cost .. ")") or ""), own[i].point)
                 end
                 if #own > 4 then add("Trainer", "And " .. (#own - 4) .. " more trainers") end
             end
@@ -243,17 +244,17 @@ function RecipeBook:Where(entry)
             if #texts > 0 then add("Drop", table.concat(texts, "; "), point) end
         elseif k == "W" then
             local lo, hi = a:match("^(%d*)%.(%d*)$")
-            add("Drop", "World drop" .. ((lo and lo ~= "") and (", mobs level " .. lo .. " to " .. hi) or ""))
+            add("Drop", "World drop" .. ((lo and lo ~= "") and (" (mobs level " .. lo .. " to " .. hi .. ")") or ""))
         elseif k == "Z" then
             local area, lo, hi = a:match("^(%d*)%.(%d*)%.(%d*)$")
             local where = areaName(tonumber(area)) or "One zone"
-            add("Drop", where .. ((lo and lo ~= "") and (", mobs level " .. lo .. " to " .. hi) or ""))
+            add("Drop", where .. ((lo and lo ~= "") and (" (mobs level " .. lo .. " to " .. hi .. ")") or ""))
         elseif k == "Q" then
             local q = book.quest[tonumber(a) or 0]
             if q then
-                local text = q.name .. (q.level and (", level " .. q.level) or "")
+                local text = q.name .. (q.level and (" (level " .. q.level .. ")") or "")
                 local where = areaName(q.area)
-                if where then text = text .. ", " .. where end
+                if where then text = text .. " in " .. where end
                 if q.side and q.side ~= mine then text = text .. " (" .. SIDE[q.side] .. ")" end
                 add("Quest", text)
             end

@@ -44,7 +44,7 @@ local function whenText(at)
     at = Ledger:GuildTime(at)
     local days = math.floor(at / Ledger.DAY) - Ledger:GuildDay(Ledger:Now())
     local day = days == 0 and "Today" or (days == 1 and "Tomorrow" or ("In " .. days .. " days"))
-    return day .. ", " .. UI.Clock((at % Ledger.DAY) / 60)
+    return day .. " at " .. UI.Clock((at % Ledger.DAY) / 60)
 end
 
 local function itemInfo(id)
@@ -67,10 +67,13 @@ local WIDGETS = {
         if not ev then return { muted("None planned") } end
         local team = L():State().teams[ev.team]
         local ans = L():AnswerFor(ev)
-        local answer = { ans and ("Answer, " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans))
-            or (UI.Hex("gold") .. "No answer yet, click to answer|r"), answer = ev }
-        return { (ev.raid or ev.name or "Raid night") .. (team and (", " .. team.name) or ""), whenText(ev.at),
-            answer }
+        local answer = { ans and ("Answer: " .. (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans))
+            or (UI.Hex("gold") .. "No answer yet: click to answer|r"), answer = ev }
+        local out = { ev.raid or ev.name or "Raid night" }
+        if team then out[#out + 1] = "Team: " .. team.name end
+        out[#out + 1] = whenText(ev.at)
+        out[#out + 1] = answer
+        return out
     end },
     { key = "counts", label = "Next raid counts", tip = "Going, late and absent for the next raid", w = 200,
         lines = function()
@@ -80,8 +83,8 @@ local WIDGETS = {
         for _, a in pairs(L():State().answers[ev.id] or {}) do
             if n[a.ans] then n[a.ans] = n[a.ans] + 1 end
         end
-        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r, " .. UI.Mid() .. "Late " .. n.late ..
-            "|r, " .. UI.Bad() .. "Absent " .. (n.absent + n.notgoing) .. "|r" }
+        return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r", UI.Mid() .. "Late " .. n.late .. "|r",
+            UI.Bad() .. "Absent " .. (n.absent + n.notgoing) .. "|r" }
     end },
     { key = "online", label = "Online", tip = "Guildmates online now", w = 180, lines = function()
         local names = {}
@@ -98,7 +101,7 @@ local WIDGETS = {
         lines = function()
         local out = {}
         for _, item in ipairs(L():Loot()) do
-            out[#out + 1] = itemName(item.item) .. ", " .. colored(item.to)
+            out[#out + 1] = itemName(item.item) .. " to " .. colored(item.to)
             if #out >= (cfg().lootRows or 5) then break end
         end
         if #out == 0 then out[1] = muted("Nothing yet") end
@@ -108,7 +111,7 @@ local WIDGETS = {
         lines = function()
         local got, counted = L():Attendance(me())
         if counted == 0 then return { muted("No nights yet") } end
-        return { math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " .. counted }
+        return { math.floor(got / counted * 100 + 0.5) .. "% (" .. got .. " of " .. counted .. ")" }
     end },
     { key = "feed", label = "Guild feed", tip = "Joins and epic loot from the last week", w = 240, lines = function()
         local Ledger = L()
@@ -123,7 +126,7 @@ local WIDGETS = {
             if item.at < since then break end
             local _, quality = itemInfo(item.item)
             if (quality or 4) >= 4 then
-                items[#items + 1] = { at = item.at, text = colored(item.to) .. ", " .. itemName(item.item) }
+                items[#items + 1] = { at = item.at, text = colored(item.to) .. " won " .. itemName(item.item) }
             end
         end
         table.sort(items, function(a, b) return a.at > b.at end)
@@ -140,7 +143,7 @@ local WIDGETS = {
             local name = GetItemInfo and GetItemInfo(id)
             if name and name:find("Flask", 1, true) then flasks = flasks + n end
         end
-        return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks, " .. flasks }
+        return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks: " .. flasks }
     end },
     { key = "toroll", label = "Loot to roll", tip = "Items waiting for the loot master to roll off", w = 240,
         lines = function()

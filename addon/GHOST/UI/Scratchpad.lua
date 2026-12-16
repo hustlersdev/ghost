@@ -346,6 +346,7 @@ local function fillList()
         if bar:IsShown() then
             bar:ClearAllPoints()
             bar:SetPoint("TOPLEFT", 0, -y)
+            bar:SetPoint("RIGHT", list.content, "RIGHT")
             y = y + 24
             if not bar:IsFolded() then
                 for _, note in ipairs(notes) do
@@ -375,6 +376,7 @@ local function fillList()
                     end)
                     row:ClearAllPoints()
                     row:SetPoint("TOPLEFT", 0, -y)
+                    row:SetPoint("RIGHT", list.content, "RIGHT")
                     y = y + ROW_HEIGHT
                     local who = note.plan and teamName(note.team) or Pad():IsDraft(note) and "No team"
                         or note.owner ~= me() and UI.MemberName(note.owner) or nil
@@ -414,7 +416,7 @@ local function fillHeader()
     header.titleText:SetShown(n ~= nil and not own)
     if n then
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
-        header.titleText:SetText(n.plan and n.title or (n.title .. ", " .. UI.MemberName(n.owner)))
+        header.titleText:SetText(n.plan and n.title or (n.title .. " by " .. UI.MemberName(n.owner)))
     end
     local draft = Pad():IsDraft(n)
     local mayTeam = draft and #copyTargets(n) > 0 or (n and n.plan and Pad():MayEdit(n)) or false
@@ -591,9 +593,12 @@ local function build(container)
     listCol:SetWidth(218)
     list = UI:Scroll(listCol, 196)
     list:SetPoint("TOPLEFT")
-    list:SetPoint("BOTTOMLEFT")
-    list:SetWidth(200)
-    UI:FoldColumn(listCol, { key = "notes.list", label = "Notes", width = 218, hide = { list } })
+    list:SetPoint("BOTTOMRIGHT", -18, 0)
+    list:HookScript("OnSizeChanged", function(self, w)
+        if w and w > 0 then self.content:SetWidth(w) end
+    end)
+    UI:FoldColumn(listCol, { key = "notes.list", label = "Notes", width = 218, hide = { list }, resizable = true,
+        min = 180, max = 380 })
 
     header = CreateFrame("Frame", nil, page)
     header:SetPoint("TOPLEFT", listCol, "TOPRIGHT", 10, 0)
@@ -835,7 +840,7 @@ local function build(container)
     local boardBg = board:CreateTexture(nil, "BACKGROUND")
     boardBg:SetAllPoints()
     boardBg:SetColorTexture(0.03, 0.03, 0.03, 0.9)
-    board.none = UI:Text(board, "GameFontDisable", "No note, New note to start")
+    board.none = UI:Text(board, "GameFontDisable", "No note yet|nNew note starts one")
     board.none:SetPoint("CENTER")
     board:RegisterForClicks("LeftButtonUp")
     board:SetScript("OnMouseDown", onBoardDown)

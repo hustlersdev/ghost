@@ -2,8 +2,8 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW = 20
-local COLUMNS = { { "Level", 26, 34, "level" }, { "Name", 64, 150, "name" }, { "Role", 220, 82, "role" },
-    { "Rank", 308, 96, "rank" } }
+local COLUMNS = { { "Level", 33, 34, "level" }, { "Name", 71, 150, "name" }, { "Role", 227, 82, "role" },
+    { "Rank", 315, 96, "rank" } }
 local ROLE_ORDER = { tank = 1, healer = 2, melee = 3, ranged = 4, damage = 5 }
 local SORT_VALUE = {
     level = function(m) return m.level or 0 end,
@@ -17,7 +17,7 @@ local sort = UI.NewSort(SORT_VALUE, function(x, y)
     return x.key < y.key
 end)
 local onlineOnly = false
-local WIDTH = 460
+local WIDTH, VISIBLE = 480, 14
 
 local function teamNote(key)
     local names = {}
@@ -25,7 +25,7 @@ local function teamNote(key)
         if t.members and t.members[key] then names[#names + 1] = t.name end
     end
     table.sort(names)
-    return #names > 0 and ("on " .. table.concat(names, ", ")) or ""
+    return #names > 0 and ("on " .. names[1] .. (#names > 1 and (" +" .. (#names - 1)) or "")) or ""
 end
 
 function UI:PickMembers(o)
@@ -34,21 +34,29 @@ function UI:PickMembers(o)
     local body = dlg.body
     local picked, order = {}, {}
 
-    local search = UI:EditBox(dlg.body, nil, WIDTH - 150)
-    search:SetPoint("TOPLEFT", 6, -4)
-    local hint = UI:Text(search, "GameFontDisable", "Search names")
-    hint:SetPoint("LEFT", 2, 0)
-    local online = UI.Adopt(CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate"))
-    online:SetSize(24, 24)
-    online:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    online:SetChecked(onlineOnly)
-    local onlineLabel = UI:Text(dlg.body, "GameFontHighlight", "Online only")
-    onlineLabel:SetPoint("LEFT", online, "RIGHT", 2, 0)
+    local panel = UI:Panel(body, "Members", WIDTH - 2 * (UI.DIALOG_PAD + 2))
+    panel:SetPoint("TOPLEFT")
+    local note = UI:Text(panel, "GameFontHighlightSmall", "")
+    note:SetPoint("LEFT", panel.title, "RIGHT", 12, 0)
+    note:SetPoint("RIGHT", panel.head, "RIGHT", -8, 0)
+    note:SetJustifyH("RIGHT")
+    note:SetWordWrap(false)
 
-    local head = CreateFrame("Frame", nil, dlg.body)
-    head:SetHeight(18)
-    head:SetPoint("TOPLEFT", 0, -30)
-    head:SetPoint("RIGHT", -24, 0)
+    local strip = CreateFrame("Frame")
+    panel:AddFrame(strip, 34)
+    local onlineLabel = UI:Text(strip, "GameFontHighlight", "Online only")
+    onlineLabel:SetPoint("RIGHT", -9, 0)
+    local online = UI.Adopt(CreateFrame("CheckButton", nil, strip, "UICheckButtonTemplate"))
+    online:SetSize(24, 24)
+    online:SetPoint("RIGHT", onlineLabel, "LEFT", -2, 0)
+    online:SetChecked(onlineOnly)
+    local search = UI:EditBox(strip, nil, 200)
+    search:SetPoint("LEFT", 9, 0)
+    search:SetPoint("RIGHT", online, "LEFT", -12, 0)
+    UI.Hint(search, "Search names")
+
+    local head = CreateFrame("Frame")
+    panel:AddFrame(head, 18)
     local band = head:CreateTexture(nil, "BACKGROUND")
     band:SetAllPoints()
     UI.Paint(band, "th")
@@ -64,18 +72,18 @@ function UI:PickMembers(o)
     rule:SetHeight(1)
     UI.Shade(rule, "rule")
 
-    local scroll = UI:Scroll(dlg.body, WIDTH - 54)
-    scroll:SetPoint("TOPLEFT", 0, -50)
-    scroll:SetPoint("BOTTOMRIGHT", -24, 18)
-    if UI.UnderBar then
-        scroll:SetPoint("BOTTOMRIGHT", 0, 18)
-        UI.UnderBar(scroll, 24, true)
+    local total = 0
+    for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+        if not (o.exclude and o.exclude(m)) then total = total + 1 end
     end
-    local note = UI:Text(dlg.body, "GameFontHighlightSmall", "")
-    note:SetPoint("BOTTOMLEFT", 4, 2)
-    note:SetPoint("RIGHT", -4, 0)
-    note:SetJustifyH("LEFT")
-    note:SetWordWrap(false)
+    local holder = CreateFrame("Frame")
+    panel:AddFrame(holder, math.max(6, math.min(VISIBLE, total)) * ROW)
+    local scroll = UI:Scroll(holder, panel:GetWidth() - 2)
+    scroll:SetPoint("TOPLEFT")
+    scroll:SetPoint("BOTTOMRIGHT")
+    UI.UnderBar(scroll, 24)
+    local empty = UI:Text(scroll.content, "GameFontDisable", "No members match")
+    empty:SetPoint("LEFT", scroll.content, "TOPLEFT", 9, -ROW / 2)
     local rows = {}
 
     local function cell(r, i, font)
@@ -109,7 +117,7 @@ function UI:PickMembers(o)
         end
         r.box = r:CreateTexture(nil, "ARTWORK")
         r.box:SetSize(18, 18)
-        r.box:SetPoint("LEFT", 2, 0)
+        r.box:SetPoint("LEFT", 9, 0)
         r.tick = r:CreateTexture(nil, "OVERLAY")
         r.tick:SetAllPoints(r.box)
         if single then
@@ -121,7 +129,7 @@ function UI:PickMembers(o)
             r.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
             r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
         end
-        r.level = cell(r, 1, "GameFontHighlightSmall")
+        r.lvl = cell(r, 1, "GameFontHighlightSmall")
         r.name = cell(r, 2, "GameFontHighlight")
         r.note = UI:Text(r, "GameFontDisableSmall")
         r.note:SetPoint("RIGHT", r, "LEFT", COLUMNS[3][2] - 4, 0)
@@ -166,7 +174,6 @@ function UI:PickMembers(o)
 
     fill = function()
         local text = string.lower(strtrim(search:GetText() or ""))
-        hint:SetShown(text == "")
         local found = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
             if not (o.exclude and o.exclude(m)) and (not onlineOnly or m.online)
@@ -184,8 +191,8 @@ function UI:PickMembers(o)
         for i, m in ipairs(found) do
             local r = row(i)
             local alpha = m.online and 1 or 0.6
-            r.level:SetText(m.level or "")
-            r.level:SetAlpha(alpha)
+            r.lvl:SetText(m.level or "")
+            r.lvl:SetAlpha(alpha)
             r.name:SetText(m.name or m.key)
             r.note:SetText(teamNote(m.key))
             r.note:SetPoint("LEFT", r.name, "LEFT", math.min(r.name:GetStringWidth() or 0, COLUMNS[2][3]) + 6, 0)
@@ -204,6 +211,7 @@ function UI:PickMembers(o)
             r:Show()
         end
         for i = #found + 1, #rows do rows[i]:Hide() end
+        empty:SetShown(#found == 0)
         scroll:Fit(#found * ROW)
         sort:Update()
         summary()
@@ -226,6 +234,7 @@ function UI:PickMembers(o)
         if o.onCancel then o.onCancel() end
     end)
     fill()
+    UI:FitDialog(dlg, panel)
     search:SetFocus()
     return dlg
 end

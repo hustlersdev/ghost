@@ -12,7 +12,7 @@ local DRAWER_MIN, DRAWER_ONE_COLUMN = 300, 520
 local DASH = "–"
 
 local teamCache = setmetatable({}, { __mode = "k" })
-local function teamText(key)
+local function teamList(key)
     local st = ns.Ledger:State()
     local held = teamCache[st]
     if not held then
@@ -23,13 +23,19 @@ local function teamText(key)
                 table.insert(held[k], t.name)
             end
         end
-        for k, names in pairs(held) do
-            table.sort(names)
-            held[k] = table.concat(names, ", ")
-        end
+        for _, names in pairs(held) do table.sort(names) end
         teamCache[st] = held
     end
-    return held[key] or ""
+    return held[key] or {}
+end
+
+local function teamText(key)
+    return table.concat(teamList(key), "|n")
+end
+
+local function teamCell(key)
+    local names = teamList(key)
+    return #names > 1 and (#names .. " teams") or names[1] or ""
 end
 
 local function anyMember(field)
@@ -44,17 +50,17 @@ end
 local COLUMNS = {
     { key = "level", label = "Level",       tip = "Character level",        width = 42,  center = true },
     { key = "name",  label = "Name",        tip = "Character name",         width = 128 },
-    { key = "class", label = "Class",       tip = "Character class",        width = 40,  center = true },
+    { key = "class", label = "Class",       tip = "Character class",        width = 40,  center = true, fixed = true },
     { key = "role",  label = "Main role",   tip = "Tank, healer, melee or ranged", width = 78 },
-    { key = "spec",  label = "MS",          tip = "Main spec, one of the class talent trees", width = 100 },
+    { key = "spec",  label = "MS",          tip = "Main spec from the class talent trees", width = 100 },
     { key = "rank",  label = "Rank",        tip = "Guild rank",             width = 92 },
     { key = "gear",  label = "Gear",        tip = "Average item level",     width = 42,  center = true,
       shown = anyMember("ilvl") },
-    { key = "team",  label = "Teams",       tip = "Raid teams the member is on" },
+    { key = "team",  label = "Teams",       tip = "Raid teams the member is on", width = 96 },
     { key = "zone",  label = "Zone",        tip = "Where the member is now", width = 116,
       shown = anyMember("zone") },
     { key = "att",   label = "Att.",        tip = "Attendance over every recorded night", width = 46, center = true },
-    { key = "pts",   label = "Pts",         tip = "DKP, kills and attendance less loot", width = 42,
+    { key = "pts",   label = "Pts",         tip = "DKP: kills and attendance less loot", width = 42,
       center = true, shown = function() return ns.Ledger:GuildUsesDKP() end },
     { key = "dc",    label = "Discord",     tip = "Discord account link",   width = 76,  center = true,
       shown = anyMember("discord") },
@@ -62,49 +68,40 @@ local COLUMNS = {
     { key = "last",  label = "Last online", tip = "Last time online",       width = 92 },
 }
 
-local function layoutColumns()
-    local flex
-    local left = 0
-    local sig = {}
+local listWidth = 0
+
+local function layoutColumns(avail)
+    avail = avail or listWidth
+    local sig, total, grow = {}, 0, 0
     for _, col in ipairs(COLUMNS) do
         col.hidden = col.shown ~= nil and not col.shown() or nil
-        col.left, col.right = nil, nil
-        if not col.hidden then sig[#sig + 1] = col.key end
-    end
-    for i, col in ipairs(COLUMNS) do
-        if not col.width then
-            flex = i
-            break
-        end
+        col.base = col.base or col.width
         if not col.hidden then
+            sig[#sig + 1] = col.key
+            total = total + col.base
+            if not col.fixed then grow = grow + col.base end
+        end
+    end
+    local extra = math.max(0, (avail or 0) - total)
+    local left = 0
+    for _, col in ipairs(COLUMNS) do
+        col.left, col.right = nil, nil
+        if not col.hidden then
+            col.width = col.base + (col.fixed and 0 or math.floor(extra * col.base / grow))
             col.left = left
             left = left + col.width
         end
     end
-    local right = 0
-    for i = #COLUMNS, flex + 1, -1 do
-        local col = COLUMNS[i]
-        if not col.hidden then
-            col.right = right
-            right = right + col.width
-        end
+    for _, col in ipairs(COLUMNS) do
+        if not col.hidden and (avail or 0) > 0 then col.right = math.max(left, avail) - col.left - col.width end
     end
-    COLUMNS[flex].left, COLUMNS[flex].right = left, right
+    sig[#sig + 1] = math.floor(extra)
     return table.concat(sig, ",")
 end
 
 local function edges(region, parent, col, leftInset, rightInset)
-    if col.right then
-        if col.width then
-            region:SetPoint("LEFT", parent, "RIGHT", -(col.right + col.width) + leftInset, 0)
-        else
-            region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
-        end
-        region:SetPoint("RIGHT", parent, "RIGHT", -col.right - rightInset, 0)
-    else
-        region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
-        region:SetPoint("RIGHT", parent, "LEFT", col.left + col.width - rightInset, 0)
-    end
+    region:SetPoint("LEFT", parent, "LEFT", col.left + leftInset, 0)
+    region:SetPoint("RIGHT", parent, "LEFT", col.left + col.width - rightInset, 0)
 end
 
 local function placeInColumn(region, parent, col, rightInset)
@@ -325,7 +322,7 @@ function showCoveredHeaders(show)
         local col = h.col
         if col.hidden then
             h:Hide()
-        elseif col.width and col.right then
+        elseif col.right then
             h:SetShown(show or col.right + col.width + 16 >= drawerWidth + 24)
         end
     end
@@ -450,8 +447,10 @@ local function buildDrawer()
 
     drawer.sub = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontHighlight"))
     drawer.sub:SetPoint("TOPLEFT", drawer.name, "BOTTOMLEFT", 0, -4)
-    drawer.sub:SetPoint("RIGHT")
     drawer.sub:SetJustifyH("LEFT")
+    drawer.rank = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormal"))
+    drawer.rank:SetPoint("LEFT", drawer.sub, "RIGHT", 14, 0)
+    drawer.rank:SetJustifyH("LEFT")
 
     drawer.status = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
     drawer.status:SetPoint("TOPLEFT", drawer.sub, "BOTTOMLEFT", 0, -3)
@@ -754,14 +753,14 @@ local function buildDrawer()
             local p = found[i]
             b:SetShown(p ~= nil)
             if p then
-                b:SetText((p.name or p.key) .. (p.rank and (", " .. p.rank) or ""))
+                b:SetText((p.name or p.key) .. (p.rank and ("  " .. UI.Hex("dim") .. p.rank .. "|r") or ""))
                 b:SetScript("OnClick", function()
                     if ns.Ledger:Add("alt.set", { m = m.key, main = p.key }) then
                         self.error = nil
                         self.mainBox:SetText(p.name or p.key)
                         self.mainBox:ClearFocus()
                     else
-                        self.error = "Not saved, " .. (p.name or p.key) .. " can't be a main here"
+                        self.error = "Not saved. " .. (p.name or p.key) .. " can't be a main here."
                     end
                     fillDrawer(drawer.member)
                 end)
@@ -1148,7 +1147,7 @@ local function generalRows(m)
     else
         local names = {}
         for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.MemberName(k) end
-        if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, ", ") } end
+        if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, "|n") } end
     end
     for i, p in ipairs(m.professions or {}) do
         rows[#rows + 1] = { i == 1 and "Professions" or "", UI.ProfessionText(p.name, p.skill),
@@ -1176,7 +1175,7 @@ end
 
 local function gearRows(m)
     local gear = m.gear
-    if not gear or not next(gear) then return { dim("No report yet, needs GHOST on that character") } end
+    if not gear or not next(gear) then return { dim("No report yet. Needs GHOST on that character.") } end
     local rows = {}
     for _, slot in ipairs(SLOT_ORDER) do
         local link = gear[slot]
@@ -1244,7 +1243,7 @@ local function nightTitle(ev, evId)
     local teamId = ev and ev.team or evId:match("^(.-)@")
     local team = teamId and ns.Ledger:State().teams[teamId]
     local name = ev and (ev.night and (ev.raid or "Raid night") or ev.name) or "Raid night"
-    return name .. (team and (", " .. team.name) or "")
+    return name .. (team and (" (" .. team.name .. ")") or "")
 end
 
 local function mayFix(evId)
@@ -1273,7 +1272,7 @@ function UI._missedNights(key)
         if not (L:Marks(r.id) or {})[key] and L:MayRun(r.id) then
             local ev = nightOf(r.id)
             if ev then
-                out[#out + 1] = { ev = ev, at = r.at, label = dateText(r.at) .. ", " .. nightTitle(ev, r.id) }
+                out[#out + 1] = { ev = ev, at = r.at, label = nightTitle(ev, r.id) .. " on " .. dateText(r.at) }
                 if #out >= MISSED then break end
             end
         end
@@ -1292,8 +1291,8 @@ local function attSummaryRows(m)
     local L = ns.Ledger
     local got, counted = L:Attendance(m.key)
     if counted == 0 and #pastRuns() == 0 then return { dim("No raid nights yet") } end
-    local rows = { { "Attendance", counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of "
-        .. counted) or DASH } }
+    local rows = { { "Attendance", counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%") or DASH } }
+    if counted > 0 then rows[#rows + 1] = { "Nights", got .. " of " .. counted } end
     local tally = { late = 0, bench = 0, absent = 0, excused = 0 }
     local teams = {}
     for _, r in ipairs(pastRuns()) do
@@ -1312,8 +1311,8 @@ local function attSummaryRows(m)
     if tally.late > 0 then rows[#rows + 1] = { "Late", tostring(tally.late) } end
     if tally.bench > 0 then rows[#rows + 1] = { "Bench", tostring(tally.bench) } end
     if tally.absent + tally.excused > 0 then
-        rows[#rows + 1] = { "Absent", tally.absent .. (tally.excused > 0 and (", " .. tally.excused .. " excused")
-            or "") }
+        rows[#rows + 1] = { "Absent", tostring(tally.absent) }
+        if tally.excused > 0 then rows[#rows + 1] = { "Excused", tostring(tally.excused) } end
     end
     local ids = {}
     for teamId in pairs(teams) do ids[#ids + 1] = teamId end
@@ -1321,8 +1320,8 @@ local function attSummaryRows(m)
         table.sort(ids, function(a, b) return L:State().teams[a].name < L:State().teams[b].name end)
         for _, teamId in ipairs(ids) do
             local a, n = L:Attendance(m.key, teamId)
-            rows[#rows + 1] = { L:State().teams[teamId].name, n > 0 and (math.floor(a / n * 100 + 0.5) .. "%, " ..
-                a .. " of " .. n) or DASH }
+            rows[#rows + 1] = { L:State().teams[teamId].name, n > 0 and (math.floor(a / n * 100 + 0.5) .. "% of " ..
+                n .. " nights") or DASH }
         end
     end
     return rows
@@ -1355,7 +1354,7 @@ local HOW_TEXT = { de = "Disenchanted", bank = "Guild bank", lm = "Awarded by LM
 local function lootHow(item)
     if UI.LootReason then return UI.LootReason(item) end
     if item.how == "won" then
-        local spec = item.spec == "os" and ", OS" or (item.spec == "sr" and ", SR" or "")
+        local spec = item.spec == "os" and " (OS)" or (item.spec == "sr" and " (SR)" or "")
         return (item.roll and ("Won with " .. item.roll) or "Won") .. spec
     end
     return HOW_TEXT[item.how] or "Looted"
@@ -1372,7 +1371,7 @@ local function lootRows(m)
             local where = item.boss or (ev and ev.name) or (team and team.name) or item.zone
             local shown = link or UI.ItemLink(item.item, name or ("Item " .. item.item))
             rows[#rows + 1] = { dateText(item.at), shown .. "|n" ..
-                UI.Hex("dim") .. lootHow(item) .. (where and (", " .. where) or "") .. "|r",
+                UI.Hex("dim") .. lootHow(item) .. (where and (" from " .. where) or "") .. "|r",
                 link = "item:" .. item.item, tip = "Click to open in loot history",
                 onClick = function() UI:OpenLoot(item.id) end }
         end
@@ -1389,19 +1388,22 @@ local function ghostNote(m, officer)
 end
 
 local function noteDialog(m, officer, ghost)
-    local title = (ghost and "GHOST " or "") .. (officer and "officer note, " or "note, ") .. UI.MemberName(m.key)
+    local title = (ghost and "GHOST " or "") .. (officer and "officer note: " or "note: ") .. UI.MemberName(m.key)
     title = title:sub(1, 1):upper() .. title:sub(2)
     local most = ghost and GHOST_NOTE_MAX or ns.Roster.NOTE_MAX
     local dlg = UI:Dialog(title, 420, 136)
-    local box = UI:EditBox(dlg.body, nil, 380)
+    local form = UI:Panel(dlg.body, officer and "Officer note" or "Note", 392)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(300)
+    local box = UI:EditBox(nil, nil, 300)
     box:SetMaxLetters(most)
-    box:SetPoint("TOP", 0, -14)
+    form:AddRow("Text", box)
     local held = ghost and ghostNote(m, officer)
     box:SetText((ghost and (held and held.text)) or (not ghost and (officer and m.officerNote or m.note)) or "")
     local where = ghost and ("Shared through GHOST with " .. (officer and "officers" or "the guild"))
         or "Saved to the game's guild roster"
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", where .. ", " .. most .. " letters at most")
-    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
+    form:AddNote(where)
+    form:AddNote(most .. " letters at most")
     UI:ApplyFonts(dlg.body)
     local function save()
         local text = strtrim(box:GetText() or "")
@@ -1420,6 +1422,7 @@ local function noteDialog(m, officer, ghost)
     box:SetScript("OnEnterPressed", save)
     UI:DialogButton(dlg, "Save", save)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
     box:SetFocus()
     box:HighlightText()
 end
@@ -1442,7 +1445,7 @@ noteEdit = function(m, officer)
         local n = ghostNote(m, officer)
         text = n and n.text
         can = isOfficer or (not officer and m.key == me)
-        tip = n and ("Written by " .. UI.MemberName(n.by) .. ", " .. dateText(n.at)) or nil
+        tip = n and ("Written by " .. UI.MemberName(n.by) .. "|n" .. dateText(n.at)) or nil
     else
         text = officer and m.officerNote or m.note
         can = ns.Roster:CanEditNote(m.key, officer)
@@ -1466,11 +1469,10 @@ fillDrawer = function(m)
     local coords = CLASS_ICON_TCOORDS and m.class and CLASS_ICON_TCOORDS[m.class]
     drawer.icon:SetShown(coords ~= nil)
     if coords then drawer.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
-    drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class) .. ", " .. (m.rank or DASH))
-    local status = m.online and (m.zone and ("Online, " .. m.zone) or "Online") or ("Last online, " .. lastText(m))
-    local a, n = ns.Ledger:Attendance(m.key)
-    if n > 0 then status = status .. ", attendance " .. math.floor(a / n * 100 + 0.5) .. "%" end
-    drawer.status:SetText(status)
+    drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class))
+    drawer.rank:SetText(m.rank or "")
+    drawer.status:SetText(m.online and (m.zone and ("Online in " .. m.zone) or "Online")
+        or ("Last online " .. lastText(m)))
     UI.Portrait.Update(drawer)
     local S = drawer.sections
     S.general.data = generalRows(m)
@@ -1562,7 +1564,7 @@ local function officerItems(m)
     if not ns.Ledger:IsOfficerKey(ns:PlayerKey()) then return nil end
     local main = ns.Ledger:MainOf(m.key)
     local items = { { "GHOST", nil, title = true },
-        { main and ("Change main, " .. UI.MemberName(main)) or "Set as alt of…",
+        { main and ("Change main from " .. UI.MemberName(main)) or "Set as alt of…",
             function() UI:PickMain(m.key) end } }
     if main then
         items[#items + 1] = { "Clear main", function() UI.Write("alt.set", { m = m.key }) end }
@@ -1760,7 +1762,7 @@ local function fillRow(row, m)
     local attended, counted = ns.Ledger:Attendance(m.key)
     c.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
     c.pts:SetText(tostring(ns.Ledger:DKP()[m.key] or 0))
-    c.team:SetText(teamText(m.key))
+    c.team:SetText(teamCell(m.key))
     c.zone:SetText(m.online and m.zone or DASH)
     c.dc:SetText(m.discord and "Linked" or "Not linked")
     if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
@@ -1797,13 +1799,16 @@ local pugView, rosterParts, viewTools
 local function headerTooltip(h)
     ns.TipOwner(h)
     GameTooltip:AddLine(h.col.label)
-    local state = "Click, sort"
+    local state, order = "Click to sort", nil
     for i, s in ipairs(sorts) do
         if s.key == h.key then
-            state = (s.dir > 0 and "Ascending" or "Descending") .. (#sorts > 1 and (", sort " .. i) or "")
+            state = s.dir > 0 and "Ascending" or "Descending"
+            order = #sorts > 1 and ("Sort " .. i) or nil
         end
     end
-    GameTooltip:AddLine(h.col.tip .. ", " .. state, 1, 1, 1)
+    GameTooltip:AddLine(h.col.tip, 1, 1, 1)
+    GameTooltip:AddLine(state, 0.7, 0.7, 0.7)
+    if order then GameTooltip:AddLine(order, 0.7, 0.7, 0.7) end
     GameTooltip:Show()
 end
 
@@ -2041,7 +2046,12 @@ local function build(container, toolbar)
     officerTools()
 
     local header = buildHeader()
+    listWidth = header:GetWidth() or 0
     placeColumns()
+    header:SetScript("OnSizeChanged", function(_, w)
+        listWidth = w or 0
+        placeColumns()
+    end)
 
     scrollBox = CreateFrame("Frame", nil, page, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
@@ -2127,7 +2137,8 @@ function UI:PickMain(altKey)
         exclude = function(m) return m.key == altKey or ns.Ledger:MainOf(m.key) ~= nil end,
         onPick = function(keys)
             if not ns.Ledger:Add("alt.set", { m = altKey, main = keys[1] }) then
-                return "Not saved, has alts of its own"
+                return "Not saved. It has alts of its own."
+
             end
         end,
     })

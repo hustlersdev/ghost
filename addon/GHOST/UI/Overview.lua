@@ -192,7 +192,7 @@ local function activityRows()
     local items = {}
     local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
     for _, e in ipairs(logged or {}) do
-        local by = e.by and ((e.kind == "joined" and ", invited by " or " by ") .. UI.ColoredName(e.by)) or ""
+        local by = e.by and ((e.kind == "joined" and " on an invite from " or " by ") .. UI.ColoredName(e.by)) or ""
         items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind .. by }
     end
     if ns.Roster and not logged then
@@ -216,12 +216,13 @@ local function activityRows()
             local killed = 0
             for _ in pairs(run.kills or {}) do killed = killed + 1 end
             local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
-            local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
-                or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
+            local bosses = killed == 0 and "" or raid and (killed .. " of " .. #raid.bosses .. " bosses killed")
+                or (killed .. (killed == 1 and " boss killed" or " bosses killed"))
+            local with = count > 0 and (" with " .. count .. " present") or ""
+            if bosses ~= "" then with = with .. (count > 0 and " and " or " with ") .. bosses end
             items[#items + 1] = { at = run.start, team = team and team.name,
                 click = ev and function() UI:OpenEvent(ev) end or nil,
-                what = (ev and ev.name or "Raid night") ..
-                    (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
+                what = (ev and ev.name or "Raid night") .. " held" .. with }
             if not ev and not team then items[#items].what = name .. " held" end
         end
     end
@@ -253,19 +254,8 @@ local function textBox(parent, multi)
 end
 
 local function linkDialog(url, title)
-    local dlg = UI:Dialog(title or "Copy link", 380, 136)
-    local box = UI:EditBox(dlg.body, nil, 340)
-    box:SetPoint("TOP", 0, -14)
-    box:SetText(url)
-    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
-    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    box:SetFocus()
-    box:HighlightText()
-    local where = url:lower():find("discord") and "paste in a browser or Discord" or "paste in a browser"
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Ctrl+C copies, " .. where)
-    hint:SetPoint("TOP", box, "BOTTOM", 0, -8)
-    UI:ApplyFonts(dlg.body)
-    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    local where = url:lower():find("discord") and "Paste in a browser or Discord." or "Paste in a browser."
+    UI:CopyLink(url, title, "Ctrl+C copies. " .. where)
 end
 
 local EN_DASH = "\226\128\147"
@@ -300,10 +290,33 @@ end
 
 local function motdDialog()
     local dlg = UI:Dialog("Message of the day", 460, 150)
-    local box = UI:EditBox(dlg.body, nil, 396)
-    box:SetPoint("TOP", -11, -14)
-    local function rule(example, text) return "|cffffd100" .. example .. "|r   " .. text end
-    local info = UI:InfoIcon(dlg.body, "How the Overview lays out the message", {
+    local form = UI:Panel(dlg.body, "Message", 432)
+    form:SetPoint("TOPLEFT")
+    local holder = CreateFrame("Frame")
+    form:AddFrame(holder, 70)
+    local well = UI.Field(CreateFrame("Frame", nil, holder))
+    well:SetPoint("TOPLEFT", 9, -9)
+    well:SetPoint("BOTTOMRIGHT", -9, 0)
+    well:EnableMouse(true)
+    local box = CreateFrame("EditBox", nil, well)
+    box:SetPoint("TOPLEFT")
+    box:SetPoint("BOTTOMRIGHT")
+    box:SetWidth(412)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject(UI.Font("ChatFontNormal"))
+    box:SetTextInsets(6, 6, 5, 5)
+    box:SetScript("OnEscapePressed", box.ClearFocus)
+    box:SetScript("OnEnterPressed", box.ClearFocus)
+    box:HookScript("OnEditFocusGained", function() well.ghostField.line:SetColorTexture(1, 0.82, 0, 1) end)
+    box:HookScript("OnEditFocusLost", function() well.ghostField.line:SetColorTexture(0.45, 0.36, 0.16, 1) end)
+    box:SetScript("OnTextChanged", function(self, user)
+        local text = self:GetText() or ""
+        if user and text:find("[\r\n]") then self:SetText((text:gsub("[\r\n]+$", ""):gsub("[\r\n]+", " "))) end
+    end)
+    well:SetScript("OnMouseDown", function() box:SetFocus() end)
+    local function rule(example, text) return UI.Hex("gold") .. example .. "|r   " .. text end
+    local info = UI:InfoIcon(form, "How the Overview lays out the message", {
         " ",
         rule("||   " .. BULLET .. "   " .. MIDDOT, "start a new row"),
         " ",
@@ -315,15 +328,21 @@ local function motdDialog()
         " ",
         rule("Sat 6:00p-9:00p Server", "days and times stand out"),
         " ",
-        "|cff999999Original on the bar shows the exact text as the game holds it.|r",
+        UI.Hex("muted") .. "Original on the bar shows the exact text as the game holds it.|r",
     })
-    info:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    info:SetPoint("LEFT", form.title, "RIGHT", 6, 0)
     box:SetMaxLetters(MOTD_LETTERS)
     box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
-    local count = UI:Text(dlg.body, "GameFontDisableSmall")
-    count:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -6)
-    local hint = UI:Text(dlg.body, "GameFontDisableSmall", "Save sets it through the game's /gmotd command")
-    hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -4, -6)
+    UI.Hint(box, "For example raid times or a Discord link")
+    box.hint:ClearAllPoints()
+    box.hint:SetPoint("TOPLEFT", 6, -5)
+    box.hint:SetPoint("RIGHT", -6, 0)
+    local count = UI:Text(form, "GameFontHighlightSmall")
+    count:SetPoint("RIGHT", form.head, "RIGHT", -8, 0)
+    local line = CreateFrame("Frame")
+    form:AddFrame(line, 24)
+    UI:Text(line, "GameFontDisableSmall", "Save sets it through the game's /gmotd command"):SetPoint("LEFT", 9, 0)
+    UI:FitDialog(dlg, form)
     local save
     local function cover(self)
         if InCombatLockdown() then return motdTip(self, "The message can change once combat ends") end
@@ -368,7 +387,7 @@ local function motdDialog()
     local function update()
         local text = box:GetText() or ""
         local letters = select(2, UI._motdText(text):gsub("[^\128-\191]", ""))
-        count:SetText((letters > MOTD_LETTERS and "|cffff4040" .. letters .. "|r" or letters) .. " / " .. MOTD_LETTERS)
+        count:SetText((letters > MOTD_LETTERS and UI.Bad() .. letters .. "|r" or letters) .. " / " .. MOTD_LETTERS)
         if motdSecure and motdSecure:IsShown() and not InCombatLockdown() then
             motdSecure:SetAttribute("macrotext", UI._motdMacro(text))
         end
@@ -477,7 +496,8 @@ local function rawToggle(s, key)
     seg.buttons[2]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:SetText("Original text")
-        GameTooltip:AddLine("The text as the game holds it, to select and copy", 1, 1, 1)
+        GameTooltip:AddLine("The text as the game holds it", 1, 1, 1)
+        GameTooltip:AddLine("Select and copy from here", 1, 1, 1)
         GameTooltip:Show()
     end)
     seg.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
@@ -539,8 +559,8 @@ local function nextRaid()
         local mine = not ev.team or L:TeamRole(ev.team) ~= nil
         if mine and not ev.cancelled and ev.at > now then
             local name = ev.night and (ev.raid or "Raid night") or ev.name
-            return dayText(math.floor(ev.at / L.DAY)) .. " " .. UI.Clock((ev.at % L.DAY) / 60) ..
-                (name and (", " .. name) or "")
+            return (name and (name .. " on ") or "") .. dayText(math.floor(ev.at / L.DAY)) .. " "
+                .. UI.Clock((ev.at % L.DAY) / 60)
         end
     end
 end
@@ -562,12 +582,16 @@ refresh = function()
         if m.online then online = online + 1 end
     end
     local guild = GetGuildInfo and GetGuildInfo("player")
-    local parts = {}
-    if guild and guild ~= "" then parts[#parts + 1] = UI.Hex("white") .. guild .. "|r" end
-    parts[#parts + 1] = online .. " online"
+    page.subtitle:SetText(guild and guild ~= "" and (UI.Hex("white") .. guild .. "|r") or "")
+    page.onlineText:SetText(online .. " online")
+    page.onlineText:ClearAllPoints()
+    if page.subtitle:GetText() == "" then
+        page.onlineText:SetPoint("LEFT", page.subtitle, "LEFT")
+    else
+        page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
+    end
     local nextUp = nextRaid()
-    if nextUp then parts[#parts + 1] = UI.Hex("dim") .. "Next raid|r " .. nextUp end
-    page.subtitle:SetText(table.concat(parts, ", "))
+    page.nextText:SetText(nextUp and (UI.Hex("dim") .. "Next raid|r " .. nextUp) or "")
     local skipped = ns.char and ns.char.setup == "skipped"
     page.finish:SetShown(skipped)
     page.finishText:SetShown(skipped)
@@ -730,6 +754,10 @@ local function build(container)
     page = container
     page.subtitle = UI:Text(page.toolbar, "GameFontHighlight")
     page.subtitle:SetPoint("LEFT", 10, 0)
+    page.onlineText = UI:Text(page.toolbar, "GameFontHighlight")
+    page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
+    page.nextText = UI:Text(page.toolbar, "GameFontHighlight")
+    page.nextText:SetPoint("LEFT", page.onlineText, "RIGHT", 20, 0)
     page.finish = UI:FlatButton(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
     UI.FitButton(page.finish)
     page.finish:SetHeight(20)
@@ -897,11 +925,11 @@ local function build(container)
 
     local ghost = box("GHOST", nil, "left")
     ghost.status:SetText("|cff9d9d9dGuild tools|r")
-    line(ghost, "No guild, guild pages wait", "GameFontHighlight")
-    for _, f in ipairs({ { "Calendar", "Raid nights, answers" }, { "Teams", "Rosters, roles, buffs" },
-        { "Raids", "Journal, plans, loot, rolls" }, { "Crafting", "Recipes, requests" },
-        { "Bank", "Guild bank, requests, log" }, { "Scratchpad", "Raid drawings, pinned notes" },
-        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll, party lobbies" } }) do
+    line(ghost, "No guild yet. Guild pages wait for one.", "GameFontHighlight")
+    for _, f in ipairs({ { "Calendar", "Raid nights and signups" }, { "Teams", "Team rosters and roles" },
+        { "Raids", "Boss journal and loot" }, { "Crafting", "Recipes and requests" },
+        { "Bank", "Guild bank requests" }, { "Scratchpad", "Raid drawings and notes" },
+        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll lobbies" } }) do
         ghost:AddRow(f[1], value(ghost, f[2]))
     end
     line(ghost, "Once a guild runs GHOST, its members sync in game", "GameFontDisableSmall")
@@ -910,7 +938,7 @@ local function build(container)
     page.guildsBox = box("Recruiting guilds", page.lfgBox)
     page.runBox = box("Guild run", nil, "right")
     page.gamesBox = box("Games", page.runBox)
-    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies, bets"))
+    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies with bets"))
     buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
         { "Deathroll", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 90 } })
 
@@ -966,7 +994,8 @@ local function build(container)
             run:AddRow("Rule", value(run, (UI.RULE_NAMES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")))
             run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
             run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))
-            line(run, "Rolls only, dropped on leaving the group", "GameFontDisableSmall")
+            line(run, "Rolls only. Dropped on leaving the group."
+, "GameFontDisableSmall")
         else
             line(run, "A guild's loot rolls show here in its runs")
         end

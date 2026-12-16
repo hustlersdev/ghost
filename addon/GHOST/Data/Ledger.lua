@@ -282,6 +282,9 @@ local FIELDS = {
     ["review"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ok = { "bool" } },
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
+    ["away.for"] = { m = { "key", req = true }, id = { str, 24, req = true }, from = { int, 0, req = true },
+        to = { int, 0, req = true }, note = { str, 120 }, officers = { "bool" }, days = { "days" },
+        every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true }, m = { "key" } },
     ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, tz = { str, 8 }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
@@ -744,12 +747,23 @@ APPLY["review"] = function(state, e, isOfficer)
     return true
 end
 
-APPLY["away.set"] = function(state, e)
+local function setAway(state, e, m)
     local d = e.d
     if d.to < d.from or (d.to - d.from) > Ledger.MAX_AWAY_DAYS * Ledger.DAY then return false end
-    state.away[e.a] = state.away[e.a] or {}
-    state.away[e.a][d.id] = { id = d.id, from = d.from, to = d.to, note = d.note, officers = d.officers,
-        days = d.days, every = d.every, post = d.post, set = e.t }
+    state.away[m] = state.away[m] or {}
+    state.away[m][d.id] = { id = d.id, from = d.from, to = d.to, note = d.note, officers = d.officers,
+        days = d.days, every = d.every, post = d.post, set = e.t, by = m ~= e.a and e.a or nil }
+    return true
+end
+
+APPLY["away.set"] = function(state, e)
+    return setAway(state, e, e.a)
+end
+
+APPLY["away.for"] = function(state, e, isOfficer)
+    if e.d.m ~= e.a and not isOfficer(e.a) then return false end
+    if not setAway(state, e, e.d.m) then return false end
+    if e.d.m ~= e.a then logLine(state, e, nil, "set time off for {m}") end
     return true
 end
 
@@ -1672,8 +1686,9 @@ function Ledger._replay(entries, rankOf)
     return state, took
 end
 
-local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
-    reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
+local RELAYABLE = { answer = true, ["away.set"] = true, ["away.for"] = true, ["away.remove"] = true,
+    ["role.set"] = true, reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true,
+    ["dr.paid"] = true,
     ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
     ["spec.set"] = true, wish = true, mnote = true }
 

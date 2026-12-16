@@ -74,10 +74,10 @@ function UI.RecruitingStatus()
     if not r or not r.on then return "|cff808080Closed|r" end
     local slots = 0
     if not r.open then slots = UI.ParseRecruit(r.needs) end
-    return UI.Good() .. (slots > 0 and ("Open, " .. slotsText(slots)) or "Open") .. "|r"
+    return UI.Good() .. (slots > 0 and (slots .. " open " .. (slots == 1 and "slot" or "slots")) or "Open") .. "|r"
 end
 
-function UI.RaidNightsText()
+function UI.RaidNightsSlots()
     local st = Ledger() and Ledger():State()
     if not st then return nil end
     local slots, order = {}, {}
@@ -98,10 +98,15 @@ function UI.RaidNightsText()
     for _, slot in ipairs(order) do
         local days = {}
         for wd = 1, 7 do if slot.days[wd] then days[#days + 1] = UI.WEEKDAYS_SHORT[wd] end end
-        parts[#parts + 1] = table.concat(days, ", ") .. " " .. UI.Clock(slot.start) .. "-" ..
+        parts[#parts + 1] = table.concat(days, "/") .. " " .. UI.Clock(slot.start) .. "-" ..
             UI.Clock((slot.start + slot.len) % 1440)
     end
-    return table.concat(parts, "; ")
+    return parts
+end
+
+function UI.RaidNightsText()
+    local slots = UI.RaidNightsSlots()
+    return slots and table.concat(slots, "\n") or nil
 end
 
 function UI.RecruitingLines(joined)
@@ -112,20 +117,17 @@ function UI.RecruitingLines(joined)
     if not r.open then slots, options = UI.ParseRecruit(r.needs) end
     if slots > 0 and not joined then lines[1] = { UI.Hex("dim") .. "Open slots|r", tostring(slots) } end
     if #options == 0 then
-        lines[#lines + 1] = { UI.Hex("dim") .. "Looking for|r", "Any role, any class" }
-    elseif joined then
-        local texts = {}
-        for i, n in ipairs(options) do texts[i] = optionText(n, true) end
-        lines[#lines + 1] = { UI.Hex("dim") .. (#options == 1 and "Looking for" or "Any of") .. "|r",
-            table.concat(texts, ", ") }
+        lines[#lines + 1] = { UI.Hex("dim") .. "Looking for|r", "Any role and class" }
     else
         local head = #options == 1 and "Looking for" or "Any of"
         for i, n in ipairs(options) do
             lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. head .. "|r") or "", optionText(n, true) }
         end
     end
-    local nights = UI.RaidNightsText() or (UI.Hex("muted") .. "No team nights|r")
-    lines[#lines + 1] = { UI.Hex("dim") .. "Raid nights|r", nights }
+    local nights = UI.RaidNightsSlots() or { UI.Hex("muted") .. "No team nights|r" }
+    for i, n in ipairs(nights) do
+        lines[#lines + 1] = { i == 1 and (UI.Hex("dim") .. "Raid nights|r") or "", n }
+    end
     return lines
 end
 
@@ -330,56 +332,62 @@ function UI.BuildRecruitEditor(parent)
 end
 
 function UI:RecommendDialog()
-    local dlg = UI:Dialog("Recommend Invite", 360, 300)
+    local COL, FIELD = 320, 170
+    local dlg = UI:Dialog("Recommend Invite", COL + 2 * (UI.DIALOG_PAD + 2), 300)
     local body = dlg.body
     local pick = { class = nil, spec = nil, p1 = "N/A", p2 = "N/A" }
+    local muted = UI.Hex("muted")
 
-    local who = UI:Panel(body, "Character", 332)
+    local who = UI:Panel(body, "Character", COL)
     who:SetPoint("TOPLEFT")
-    local first = UI:EditBox(nil, nil, 150)
+    who:SetFieldWidth(FIELD)
+    local first = UI:EditBox(nil, nil, FIELD)
+    UI.Hint(first, "Required")
     who:AddRow("First name", first, "Required")
-    local last = UI:EditBox(nil, nil, 150)
+    local last = UI:EditBox(nil, nil, FIELD)
+    UI.Hint(last, "Required")
     who:AddRow("Last name", last, "Required")
     local spec
-    local class = UI:Dropdown(nil, 156, function()
+    local class = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, c in ipairs(CLASS_ORDER) do out[#out + 1] = { c, UI.ClassText(c) } end
         return out
     end, function(v)
         pick.class, pick.spec = v, nil
         spec:SetValue(nil)
-        spec.text:SetText("|cff777777Pick a class first|r")
+        spec.text:SetText(muted .. "Pick a class first|r")
         local firstSpec = (UI.CLASS_SPECS[v] or {})[1]
         if firstSpec then
             pick.spec = firstSpec
             spec:SetValue(firstSpec)
         end
     end)
-    class.text:SetText("|cff777777Pick|r")
+    class.text:SetText(muted .. "Pick|r")
     who:AddRow("Class", class)
-    spec = UI:Dropdown(nil, 156, function()
+    spec = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, sp in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { sp, UI.SpecText(pick.class, sp) } end
         return out
     end, function(v) pick.spec = v end)
-    spec.text:SetText("|cff777777Pick a class first|r")
+    spec.text:SetText(muted .. "Pick a class first|r")
     who:AddRow("Main spec", spec)
     local level = UI:EditBox(nil, nil, 40, true)
     level:SetMaxLetters(2)
+    level:SetJustifyH("CENTER")
     who:AddRow("Level", level, "1 to 60")
 
-    local wants = UI:Panel(body, "Interested in", 332)
-    wants:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -8)
+    local wants = UI:Panel(body, "Interested in", COL)
+    wants:SetPoint("TOPLEFT", who, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    wants:SetFieldWidth(FIELD)
     local line = CreateFrame("Frame")
     local checks = {}
     for i, k in ipairs({ { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" } }) do
         local cb = UI.Adopt(CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate"))
         cb:SetSize(24, 24)
-        cb:SetPoint("LEFT", 6 + (i - 1) * 106, 0)
+        cb:SetPoint("LEFT", 5 + (i - 1) * 104, 0)
         UI:Text(line, "GameFontHighlight", k[2]):SetPoint("LEFT", cb, "RIGHT", 2, 0)
         checks[k[1]] = cb
     end
-    wants:AddFrame(line, 28)
     local function profChoices(other)
         return function()
             local out = { { "N/A", "N/A" } }
@@ -389,25 +397,28 @@ function UI:RecommendDialog()
             return out
         end
     end
-    local profs = CreateFrame("Frame")
-    local p1 = UI:Dropdown(profs, 150, profChoices("p2"), function(v) pick.p1 = v end)
-    p1:SetPoint("LEFT", 10, 0)
+    local p1 = UI:Dropdown(nil, FIELD, profChoices("p2"), function(v) pick.p1 = v end)
     p1:SetValue("N/A")
-    local p2 = UI:Dropdown(profs, 150, profChoices("p1"), function(v) pick.p2 = v end)
-    p2:SetPoint("RIGHT", -8, 0)
+    local p2 = UI:Dropdown(nil, FIELD, profChoices("p1"), function(v) pick.p2 = v end)
     p2:SetValue("N/A")
-    wants:AddFrame(profs, 28)
 
-    local note = UI:Text(body, "GameFontDisableSmall", "Officers review, credited to " ..
-        (UnitName and UnitName("player") or "the recommender") .. " if invited")
+    local note = UI:Text(body, "GameFontDisableSmall", "Officers review it and credit " ..
+        (UnitName and UnitName("player") or "the recommender") .. " on invite")
 
     local function fit()
         local crafting = checks.craft:GetChecked() and true or false
-        profs:SetShown(crafting)
-        wants:SetHeight(crafting and (24 + 28 + 28 + 4) or (24 + 28 + 4))
+        wants:Reset()
+        wants:AddFrame(line, 30)
+        line:Show()
+        if crafting then
+            wants:AddRow("Profession 1", p1)
+            wants:AddRow("Profession 2", p2)
+        end
+        p1:SetShown(crafting)
+        p2:SetShown(crafting)
         note:ClearAllPoints()
         note:SetPoint("TOPLEFT", wants, "BOTTOMLEFT", 2, -8)
-        dlg:SetHeight(34 + who:GetHeight() + 8 + wants:GetHeight() + 30 + 44)
+        UI:FitDialogHeight(dlg, who:GetHeight() + UI.SECTION_GAP + wants:GetHeight() + 8 + 12)
     end
     checks.craft:HookScript("OnClick", fit)
     fit()
@@ -465,8 +476,10 @@ function UI:InvitePlayer()
     local dlg = UI:Dialog("Invite a player", 300, 120)
     local form = UI:Panel(dlg.body, "Character", 272)
     form:SetPoint("TOPLEFT")
-    local box = UI:EditBox(nil, nil, 170)
-    form:AddRow("Name", box, "The character's first name, as /ginvite takes it")
+    form:SetFieldWidth(190)
+    local box = UI:EditBox(nil, nil, 190)
+    UI.Hint(box, "Character name")
+    form:AddRow("Name", box, "The character's first name as /ginvite takes it")
     box:SetFocus()
     local function send()
         local name = strtrim(box:GetText() or "")
@@ -526,20 +539,21 @@ function UI.RosterRecommendations(page, onHeight)
                 if r.raid then wants[#wants + 1] = "raiding" end
                 if r.pvp then wants[#wants + 1] = "PvP" end
                 if r.craft then
-                    local craft = { "crafting" }
+                    local craft = {}
                     if r.p1 then craft[#craft + 1] = r.p1 end
                     if r.p2 then craft[#craft + 1] = r.p2 end
-                    wants[#wants + 1] = table.concat(craft, ", ")
+                    wants[#wants + 1] = "crafting" .. (#craft > 0 and (" (" .. table.concat(craft, " / ") .. ")") or "")
                 end
                 local cls = r.class or "WARRIOR"
                 local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
                 local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name)
                     or r.name
-                local parts = { (r.lvl or "?") .. " " .. UI.ClassIcon(cls) ..
-                    (r.spec and (" " .. UI.SpecText(cls, r.spec)) or "") }
-                for _, w in ipairs(wants) do parts[#parts + 1] = w end
-                parts[#parts + 1] = "by " .. UI.MemberName(r.by)
-                row.text:SetText(name .. " |cffa0a0a0" .. table.concat(parts, ", ") .. "|r")
+                row.text:SetText(name .. " |cffa0a0a0" .. (r.lvl or "?") .. " " .. UI.ClassIcon(cls) ..
+                    (r.spec and (" " .. UI.SpecText(cls, r.spec)) or "") .. "|r")
+                local tip = { r.name, "Recommended by " .. UI.MemberName(r.by) }
+                for _, w in ipairs(wants) do tip[#tip + 1] = "Wants " .. w end
+                row:EnableMouse(true)
+                UI.LineTip(row, table.concat(tip, "\n"))
                 row.invite:SetScript("OnClick", function() invite(r) end)
                 row.decline:SetScript("OnClick", function() UI.Write("rec", { id = r.id, op = "decline" }) end)
             end
@@ -572,33 +586,38 @@ local function sponsorOf(x)
 end
 
 local function reasonDialog(key, t, op)
-    local dlg = UI:Dialog((op == "extend" and "Extend trial, " or "Decline trial, ") .. UI.MemberName(key), 420,
+    local FIELD = 240
+    local dlg = UI:Dialog((op == "extend" and "Extend trial for " or "Decline trial for ") .. UI.MemberName(key), 420,
         op == "extend" and 220 or 200)
+    local form = UI:Panel(dlg.body, "Trial", 392)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
     local days = 7
     local dateLine
     if op == "extend" then
         local seg
-        seg = UI:Segment(dlg.body, 300, { { 7, "1 week" }, { 14, "2 weeks" }, { 30, "30 days" } }, function(v)
+        seg = UI:Segment(nil, FIELD, { { 7, "1 week" }, { 14, "2 weeks" }, { 30, "30 days" } }, function(v)
             days = v
             seg:SetSelected(v)
-            dateLine:SetText("New review, " .. dayText(t.review + days * Ledger().DAY))
+            dateLine:SetText(dayText(t.review + days * Ledger().DAY))
         end)
-        seg:SetPoint("TOPLEFT", 4, -4)
         seg:SetSelected(days)
-        dateLine = UI:Text(dlg.body, "GameFontHighlight", "New review, " .. dayText(t.review + days * Ledger().DAY))
-        dateLine:SetPoint("TOPLEFT", seg, "BOTTOMLEFT", 0, -10)
+        form:AddRow("Extend by", seg)
+        dateLine = UI:Text(form, "GameFontHighlight", dayText(t.review + days * Ledger().DAY))
+        form:AddRow("New review", dateLine)
     end
-    local why = UI:EditBox(dlg.body, "Reason", 380)
+    local why = UI:EditBox(nil, nil, FIELD)
     why:SetMaxLetters(160)
-    why:SetPoint("TOPLEFT", 4, op == "extend" and -76 or -18)
+    UI.Hint(why, "Kept in the trial log")
+    form:AddRow("Reason", why, "Required")
     local whisper
     if op == "decline" then
-        whisper = UI.Adopt(CreateFrame("CheckButton", nil, dlg.body, "UICheckButtonTemplate"))
+        whisper = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
         whisper:SetSize(24, 24)
-        whisper:SetPoint("TOPLEFT", why, "BOTTOMLEFT", -4, -8)
         whisper:SetChecked(true)
-        UI:Text(dlg.body, "GameFontHighlight", "Whisper the reason"):SetPoint("LEFT", whisper, "RIGHT", 2, 0)
+        form:AddRow("Whisper the reason", whisper)
     end
+    UI:FitDialog(dlg, form)
     UI:DialogButton(dlg, op == "extend" and "Extend" or "Decline", function()
         local text = strtrim(why:GetText() or "")
         if text == "" then return UI:DialogError(dlg, "Reason needed") end
@@ -644,11 +663,12 @@ function UI.BuildTrials(parent, newTable)
     local function line(x)
         local key, t = x.key, x.t
         local due = t.st == "running" and t.review <= now()
-        local note = ""
+        local note, tip = "", nil
         if t.st == "declined" then
-            note = (t.why or "") .. (t.endBy and (", " .. UI.MemberName(t.endBy)) or "")
+            note = t.why or ""
+            tip = "Declined: " .. note .. (t.endBy and ("\nBy: " .. UI.MemberName(t.endBy)) or "")
         elseif #t.ext > 0 then
-            note = "Extended, " .. (t.ext[#t.ext].why or "")
+            note = "Extended: " .. (t.ext[#t.ext].why or "")
         end
         local buttons
         local remove = { "Remove", function() UI.Write("trial", { m = key, op = "remove" }) end }
@@ -665,7 +685,7 @@ function UI.BuildTrials(parent, newTable)
         else
             buttons = { remove, { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
-        return { tip = note ~= "" and note or nil, buttons = buttons, name = key, cells = {
+        return { tip = tip or (note ~= "" and note or nil), buttons = buttons, name = key, cells = {
             name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
             since = dayText(t.start),
             review = t.st == "declined" and (UI.Bad() .. "Declined|r") or
@@ -716,19 +736,29 @@ function UI.BuildRecommended(parent, newTable)
     f.table:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
     f.table:SetPoint("BOTTOMRIGHT")
 
-    local function wantsText(r)
+    local function wantsList(r)
         local wants = {}
         if r.raid then wants[#wants + 1] = "Raiding" end
         if r.pvp then wants[#wants + 1] = "PvP" end
-        if r.craft then wants[#wants + 1] = (r.p1 or "Crafting") .. (r.p2 and (", " .. r.p2) or "") end
-        return table.concat(wants, ", ")
+        if r.craft then
+            wants[#wants + 1] = r.p1 or "Crafting"
+            if r.p2 then wants[#wants + 1] = r.p2 end
+        end
+        return wants
+    end
+    local function wantsText(r)
+        local wants = wantsList(r)
+        if #wants <= 1 then return wants[1] or "" end
+        return wants[1] .. UI.Hex("dim") .. " +" .. (#wants - 1) .. "|r"
     end
     local function line(r)
         local cls = r.class or "WARRIOR"
         local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
         local name = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, r.name) or r.name
+        local wants = wantsList(r)
         return {
             name = r.name,
+            tip = #wants > 1 and ("Wants\n" .. table.concat(wants, "\n")) or nil,
             buttons = r.st == "waiting" and {
                 { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
                 { "Invite", function() invite(r) end },
@@ -747,7 +777,7 @@ function UI.BuildRecommended(parent, newTable)
         local items = {}
         for _, r in ipairs(UI.Recommendations()) do
             local hay = (r.name .. " " .. className(r.class or "WARRIOR") .. " " .. (r.spec or "") .. " " ..
-                wantsText(r) .. " " .. UI.MemberName(r.by)):lower()
+                table.concat(wantsList(r), " ") .. " " .. UI.MemberName(r.by)):lower()
             if not query or query == "" or hay:find(query, 1, true) then items[#items + 1] = r end
         end
         self.table:Fill(items, line, "No recommendations")
@@ -759,32 +789,43 @@ local WEEKDAYS = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local PACES = { { "casual", "Casual" }, { "steady", "Steady" }, { "hardcore", "Hardcore" } }
 local WANTS = { { "raid", "Raiding" }, { "pvp", "PvP" }, { "craft", "Crafting" }, { "social", "Social" } }
 
-local function listText(csv, names)
+local function listText(csv, names, sep)
     local out = {}
     for v in tostring(csv or ""):gmatch("[^,]+") do out[#out + 1] = names[tonumber(v) or v] or v end
-    return table.concat(out, ", ")
+    return table.concat(out, sep or "/")
 end
 
 local WANT_NAMES, PACE_NAMES = {}, {}
 for _, w in ipairs(WANTS) do WANT_NAMES[w[1]] = w[2] end
 for _, p in ipairs(PACES) do PACE_NAMES[p[1]] = p[2] end
 
+function UI.ListingHead(d, name)
+    local who = (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "")
+    return (name or "") .. (who ~= "" and (" " .. UI.Hex("dim") .. who .. "|r") or "")
+end
+
+function UI.ListingFacts(d)
+    local facts = {}
+    if d.role then
+        facts[#facts + 1] = "Role: " .. (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" (" .. d.spec .. ")") or "")
+    end
+    if d.nights and d.nights ~= "" then facts[#facts + 1] = "Nights: " .. listText(d.nights, WEEKDAYS) end
+    if d.hours and d.hours ~= "" then facts[#facts + 1] = "Hours: " .. d.hours end
+    if d.pace then facts[#facts + 1] = "Pace: " .. (PACE_NAMES[d.pace] or d.pace) end
+    if d.wants and d.wants ~= "" then facts[#facts + 1] = "Interested in: " .. listText(d.wants, WANT_NAMES) end
+    if d.note and d.note ~= "" then facts[#facts + 1] = "Note: \"" .. d.note .. "\"" end
+    return facts
+end
+
 function UI.ListingText(d, name)
-    local parts = { name or "", (d.cls and className(d.cls) or "") .. (d.lvl and (" " .. d.lvl) or "") }
-    if d.role then parts[#parts + 1] = (UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (", " .. d.spec) or "") end
-    if d.nights and d.nights ~= "" then parts[#parts + 1] = listText(d.nights, WEEKDAYS) end
-    if d.hours and d.hours ~= "" then parts[#parts + 1] = d.hours end
-    if d.pace then parts[#parts + 1] = PACE_NAMES[d.pace] or d.pace end
-    if d.wants and d.wants ~= "" then parts[#parts + 1] = listText(d.wants, WANT_NAMES) end
-    if d.note and d.note ~= "" then parts[#parts + 1] = "\"" .. d.note .. "\"" end
-    local out = {}
-    for _, p in ipairs(parts) do if p ~= "" then out[#out + 1] = p end end
-    return table.concat(out, ", ")
+    local lines = { UI.ListingHead(d, name) }
+    for _, f in ipairs(UI.ListingFacts(d)) do lines[#lines + 1] = f end
+    return table.concat(lines, "\n")
 end
 
 function UI.ListingParts(d)
     return {
-        role = d.role and ((UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (", " .. d.spec) or "")) or nil,
+        role = d.role and ((UI.ROLE_TEXT[d.role] or d.role) .. (d.spec and (" (" .. d.spec .. ")") or "")) or nil,
         nights = d.nights and d.nights ~= "" and listText(d.nights, WEEKDAYS) or nil,
         hours = d.hours ~= "" and d.hours or nil,
         pace = d.pace and (PACE_NAMES[d.pace] or d.pace) or nil,
@@ -798,7 +839,8 @@ function UI:ListingDialog()
     for k, v in pairs(saved) do l[k] = v end
     l.nights, l.wants = { unpack(saved.nights or {}) }, { unpack(saved.wants or {}) }
     local class = UnitClass and select(2, UnitClass("player")) or "WARRIOR"
-    local dlg = UI:Dialog("Looking for guild", 520, 400)
+    local COL, FIELD = 440, 240
+    local dlg = UI:Dialog("Looking for guild", COL + 2 * (UI.DIALOG_PAD + 2), 400)
     local body = dlg.body
     local preview
     local function current()
@@ -808,75 +850,90 @@ function UI:ListingDialog()
     end
     local function update() preview:SetText(UI.ListingText(current(), UnitName and UnitName("player") or "")) end
 
-    local on = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
+    local form = UI:Panel(body, "Listing", COL)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    local on = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     on:SetSize(24, 24)
-    on:SetPoint("TOPLEFT", 0, 0)
     on:SetChecked(l.on)
-    UI:Text(body, "GameFontHighlight", "Listed, recruiters on this realm see it"):SetPoint("LEFT", on, "RIGHT", 2, 0)
-    local role = UI:Dropdown(body, 120, function()
+    form:AddRow("Listed", on, "Recruiters on this realm see it")
+    local muted = UI.Hex("muted")
+    local role = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, r in ipairs(UI.CLASS_ROLES[class] or {}) do out[#out + 1] = { r, UI.ROLE_TEXT[r] } end
         return out
     end, function(v) l.role = v; update() end)
-    role:SetPoint("TOPLEFT", on, "BOTTOMLEFT", 4, -10)
-    if l.role then role:SetValue(l.role) else role.text:SetText("Role") end
-    local spec = UI:Dropdown(body, 140, function()
+    if l.role then role:SetValue(l.role) else role.text:SetText(muted .. "Pick|r") end
+    form:AddRow("Role", role)
+    local spec = UI:Dropdown(nil, FIELD, function()
         local out = {}
         for _, s in ipairs(UI.CLASS_SPECS[class] or {}) do out[#out + 1] = { s, UI.SpecText(class, s) } end
         return out
     end, function(v) l.spec = v; update() end)
-    spec:SetPoint("LEFT", role, "RIGHT", 10, 0)
-    if l.spec then spec:SetValue(l.spec) else spec.text:SetText("Main spec") end
-
-    local nightsLabel = UI:Text(body, "GameFontNormal", "Raid nights")
-    nightsLabel:SetPoint("TOPLEFT", role, "BOTTOMLEFT", 0, -12)
-    local picked = {}
-    for _, n in ipairs(l.nights) do picked[tonumber(n)] = true end
-    for i, day in ipairs(WEEKDAYS) do
-        local cb = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", (i - 1) * 66, -2)
-        cb:SetChecked(picked[i] or false)
-        UI:Text(body, "GameFontHighlightSmall", day):SetPoint("LEFT", cb, "RIGHT", 0, 0)
-        cb:SetScript("OnClick", function(self)
-            picked[i] = self:GetChecked() or nil
-            l.nights = {}
-            for d = 1, 7 do if picked[d] then l.nights[#l.nights + 1] = d end end
-            update()
-        end)
-    end
-    local hours = UI:EditBox(body, "Raid hours, server time", 200)
-    hours:SetPoint("TOPLEFT", nightsLabel, "BOTTOMLEFT", 4, -46)
+    if l.spec then spec:SetValue(l.spec) else spec.text:SetText(muted .. "Pick|r") end
+    form:AddRow("Main spec", spec)
+    local hours = UI:EditBox(nil, nil, FIELD)
     hours:SetText(l.hours or "")
     hours:SetScript("OnTextChanged", function(self) l.hours = self:GetText(); update() end)
-    local pace = UI:Segment(body, 240, PACES, function(v) l.pace = v; update() end)
-    pace:SetPoint("LEFT", hours, "RIGHT", 16, 0)
+    UI.Hint(hours, "8pm to 11pm server time")
+    form:AddRow("Raid hours", hours, "Server time")
+    local pace = UI:Segment(nil, FIELD, PACES, function(v) l.pace = v; update() end)
     pace:SetSelected(l.pace)
-    local wanted = {}
-    for _, w in ipairs(l.wants) do wanted[w] = true end
-    for i, w in ipairs(WANTS) do
-        local cb = UI.Adopt(CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate"))
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", -4 + (i - 1) * 110, -10)
-        cb:SetChecked(wanted[w[1]] or false)
-        UI:Text(body, "GameFontHighlightSmall", w[2]):SetPoint("LEFT", cb, "RIGHT", 0, 0)
-        cb:SetScript("OnClick", function(self)
-            wanted[w[1]] = self:GetChecked() or nil
-            l.wants = {}
-            for _, x in ipairs(WANTS) do if wanted[x[1]] then l.wants[#l.wants + 1] = x[1] end end
-            update()
-        end)
-    end
-    local note = UI:EditBox(body, "Note", 460)
+    form:AddRow("Pace", pace)
+    local note = UI:EditBox(nil, nil, FIELD)
     note:SetMaxLetters(100)
-    note:SetPoint("TOPLEFT", hours, "BOTTOMLEFT", 0, -52)
     note:SetText(l.note or "")
     note:SetScript("OnTextChanged", function(self) l.note = self:GetText(); update() end)
-    preview = UI:Text(body, "GameFontHighlightSmall")
-    preview:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-    preview:SetPoint("RIGHT", -4, 0)
+    UI.Hint(note, "A line for recruiters")
+    form:AddRow("Note", note)
+
+    local function checkLine(panel, list, step, isOn, onClick)
+        local line = CreateFrame("Frame")
+        panel:AddFrame(line, 30)
+        for i, item in ipairs(list) do
+            local cb = UI.Adopt(CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate"))
+            cb:SetSize(22, 22)
+            cb:SetPoint("LEFT", 6 + (i - 1) * step, 0)
+            cb:SetChecked(isOn(i, item) or false)
+            UI:Text(line, "GameFontHighlightSmall", type(item) == "table" and item[2] or item)
+                :SetPoint("LEFT", cb, "RIGHT", 0, 0)
+            cb:SetScript("OnClick", function(self) onClick(i, item, self:GetChecked()) end)
+        end
+    end
+
+    local nights = UI:Panel(body, "Raid nights", COL)
+    nights:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local picked = {}
+    for _, n in ipairs(l.nights) do picked[tonumber(n)] = true end
+    checkLine(nights, WEEKDAYS, 61, function(i) return picked[i] end, function(i, _, checked)
+        picked[i] = checked or nil
+        l.nights = {}
+        for d = 1, 7 do if picked[d] then l.nights[#l.nights + 1] = d end end
+        update()
+    end)
+
+    local wants = UI:Panel(body, "Interested in", COL)
+    wants:SetPoint("TOPLEFT", nights, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local wanted = {}
+    for _, w in ipairs(l.wants) do wanted[w] = true end
+    checkLine(wants, WANTS, 107, function(_, w) return wanted[w[1]] end, function(_, w, checked)
+        wanted[w[1]] = checked or nil
+        l.wants = {}
+        for _, x in ipairs(WANTS) do if wanted[x[1]] then l.wants[#l.wants + 1] = x[1] end end
+        update()
+    end)
+
+    local shown = UI:Panel(body, "Preview", COL)
+    shown:SetPoint("TOPLEFT", wants, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local holder = CreateFrame("Frame")
+    shown:AddFrame(holder, 100)
+    preview = UI:Text(holder, "GameFontHighlightSmall")
+    preview:SetPoint("TOPLEFT", 9, -7)
+    preview:SetPoint("RIGHT", -9, 0)
     preview:SetJustifyH("LEFT")
     update()
+    local gap = UI.SECTION_GAP
+    UI:FitDialogHeight(dlg, form:GetHeight() + nights:GetHeight() + wants:GetHeight() + shown:GetHeight() + 3 * gap)
     UI:DialogButton(dlg, "Save", function()
         local was = saved.on
         l.on = on:GetChecked() and true or false
@@ -899,16 +956,16 @@ function UI.GuildListingLines()
     local lines = {}
     for name, g in pairs(ns.Lfg:Guilds()) do
         local d = g.d
-        local text = name .. ", " .. (d.open and "any role" or "")
+        local facts = { "Any role" }
         if not d.open then
             local slots, options = UI.ParseRecruit(d.needs)
-            local names = {}
-            for _, n in ipairs(options) do names[#names + 1] = optionText(n) end
-            text = text .. slotsText(math.max(1, slots)) .. (#names > 0 and (": " .. table.concat(names, " / "))
-                or ", any role")
+            facts[1] = slotsText(math.max(1, slots)) .. (#options > 1 and " for any of" or "")
+            for _, n in ipairs(options) do facts[#facts + 1] = optionText(n) end
+            if #options == 0 then facts[#facts + 1] = "Any role" end
         end
-        if d.nights and d.nights ~= "" then text = text .. ", " .. d.nights .. ", guild's time" end
-        lines[#lines + 1] = { text = text, from = g.from, name = name, detail = text:sub(#name + 4) }
+        if d.nights and d.nights ~= "" then facts[#facts + 1] = "Raid nights: " .. d.nights .. " (guild's time)" end
+        lines[#lines + 1] = { text = name .. "\n" .. table.concat(facts, "\n"), from = g.from, name = name,
+            detail = table.concat(facts, "|n") }
     end
     table.sort(lines, function(a, b) return a.text < b.text end)
     return lines
@@ -930,8 +987,9 @@ function UI.PlayerListingLines(query)
         local text = UI.ListingText(p.d, UI.MemberName(key))
         if not query or query == "" or text:lower():find(query, 1, true) then
             local recent = Ledger():Now() - p.at < 900
-            lines[#lines + 1] = { text = text, fit = #fits,
-                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, ", ") .. "|r") or "No nights fit",
+            lines[#lines + 1] = { text = UI.ListingHead(p.d, UI.MemberName(key)), fit = #fits, tip = text,
+                value = #fits > 0 and (UI.Good() .. "Fits " .. table.concat(fits, "/") .. "|r")
+                    or "No nights fit",
                 click = function(row)
                     local items = { { UI.MemberName(key), nil, title = true },
                         { "Whisper", function()
