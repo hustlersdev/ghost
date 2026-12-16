@@ -370,7 +370,7 @@ function UI:LayoutTabs()
             for _, def in ipairs(members) do
                 if def.key == current then inside = true end
             end
-            local lit = inside or open
+            local lit = open or (inside and not self:OpenFolder())
             f.tab.lit = lit
             f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover or lit))
             left(f.tab)
