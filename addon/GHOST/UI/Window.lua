@@ -317,6 +317,7 @@ function UI:LayoutTabs()
             f.tab:SetText(UI.FolderLabel(folder, open))
             left(f.tab)
             selectTab(f.tab, inside and not open)
+            f.tab:Enable()
             if open then
                 for _, def in ipairs(members) do place(def) end
             end

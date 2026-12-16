@@ -163,4 +163,21 @@ describe("LFG board", function()
         assert.are.same({}, c.errors)
         assert.are.same({}, ann.errors)
     end)
+
+    it("keeps a folder clickable while it holds the page on show", function()
+        local c = setup()
+        c.env.PanelTemplates_SelectTab = function(tab) tab:Disable() end
+        c.env.PanelTemplates_DeselectTab = function(tab) tab:Enable() end
+        local UI = c.ns.UI
+        UI:ShowPage("roster")
+        local organize = UI:FolderTab("organize")
+        organize.scripts.OnClick(organize, "LeftButton")
+        assert.is_true(UI:FolderOpen("organize"))
+        local hub = UI:FolderTab("hub")
+        assert.is_true(hub:IsEnabled())
+        hub.scripts.OnClick(hub, "LeftButton")
+        assert.is_true(UI:FolderOpen("hub"))
+        assert.are.equal("roster", UI:GetCurrentPage())
+        assert.are.same({}, c.errors)
+    end)
 end)
