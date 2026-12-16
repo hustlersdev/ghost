@@ -11,6 +11,11 @@ local pages, order = {}, {}
 local frame, current
 local fitTabs
 local tabCount = 0
+local folders = {}
+
+local function folderOf(def)
+    return def.folder or (UI.FOLDER_OF and UI.FOLDER_OF[def.key])
+end
 
 local function hasTemplate(name)
     if not (C_XMLUtil and C_XMLUtil.GetTemplateInfo) then return true end
@@ -83,6 +88,11 @@ function UI:ShowPage(key)
     def.page:Show()
     def.page.toolbar:Show()
     current = def.key
+    local folder = folderOf(def)
+    if folder and not self:FolderOpen(folder) then
+        ns.char = ns.char or {}
+        ns.char.folder = folder
+    end
     self:LayoutTabs()
     if not frame:IsShown() then frame:Show() end
     UI:ApplyFonts(def.page)
@@ -172,6 +182,9 @@ fitTabs = function()
     for _, def in ipairs(order) do
         if def.tab and def.tab:IsShown() then total = total + (def.tab:GetWidth() or 0) + 3 end
     end
+    for _, f in pairs(folders) do
+        if f.tab:IsShown() then total = total + (f.tab:GetWidth() or 0) + 3 end
+    end
     local minW = math.max(MIN_W, math.ceil(total))
     if frame.SetResizeBounds then
         frame:SetResizeBounds(minW, MIN_H)
@@ -181,37 +194,149 @@ fitTabs = function()
     if (frame:GetWidth() or 0) < minW then frame:SetWidth(minW) end
 end
 
+UI.FOLDERS = {
+    { key = "hub", label = "Guild Hub", lead = { 1, 7 } },
+    { key = "organize", label = "Organize", lead = { 1 } },
+    { key = "share", label = "Share", lead = { 1 } },
+    { key = "tools", label = "Tools", lead = { 1 } },
+}
+UI.FOLDER_OF = {
+    overview = "hub", roster = "hub", officers = "hub",
+    teams = "organize", calendar = "organize", loot = "organize",
+    crafting = "share", bank = "share",
+    lfg = "tools", scratchpad = "tools", layers = "tools", games = "tools",
+}
+local FOLDER_ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+
+function UI:OpenFolder()
+    ns.char = ns.char or {}
+    if ns.char.folder == nil then return "hub" end
+    return ns.char.folder or nil
+end
+
+function UI:FolderOpen(key)
+    return self:OpenFolder() == key
+end
+
+function UI:SetFolderOpen(key, open)
+    ns.char = ns.char or {}
+    if open then
+        ns.char.folder = key
+    elseif self:OpenFolder() == key then
+        ns.char.folder = false
+    end
+    self:LayoutTabs()
+end
+
+UI.FolderOf = function(key) return pages[key] and folderOf(pages[key]) or UI.FOLDER_OF[key] end
+
+local function folderTab(key)
+    local f = folders[key]
+    if f then return f end
+    tabCount = tabCount + 1
+    local tab = UI.Adopt(CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate"))
+    tab:SetScript("OnClick", function()
+        playSound("IG_CHARACTER_INFO_TAB")
+        UI:SetFolderOpen(key, not UI:FolderOpen(key))
+    end)
+    tab.folder = key
+    f = { key = key, tab = tab }
+    folders[key] = f
+    UI:ApplyFonts(tab)
+    return f
+end
+
+function UI.FolderLabel(folder, open)
+    local lead = {}
+    for _, i in ipairs(folder.lead or {}) do lead[i] = true end
+    local out = {}
+    for i = 1, #folder.label do
+        local ch = folder.label:sub(i, i)
+        out[#out + 1] = lead[i] and (UI.Hex("gold") .. ch .. "|r") or ch
+    end
+    local arrow = open and (" |T" .. FOLDER_ARROW .. ":12:12:0:-1:16:16:16:0:0:16|t")
+        or (" |T" .. FOLDER_ARROW .. ":12:12:0:-1|t")
+    return table.concat(out) .. arrow
+end
+
+function UI:FolderTab(key)
+    return folders[key] and folders[key].tab or nil
+end
+
 function UI:LayoutTabs()
     if not frame then return end
-    local prevLeft, prevRight
     for _, def in ipairs(order) do
         if not def.tab then
             createTab(def)
             UI:ApplyFonts(def.tab)
         end
-        local tab = def.tab
-        local shown = self:IsPageVisible(def)
-        tab:SetShown(shown)
-        tab:ClearAllPoints()
-        if shown then
-            if def.right then
-                if prevRight then
-                    tab:SetPoint("TOPRIGHT", prevRight, "TOPLEFT", -3, 0)
-                else
-                    tab:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -11, 2)
-                end
-                prevRight = tab
-            else
-                if prevLeft then
-                    tab:SetPoint("TOPLEFT", prevLeft, "TOPRIGHT", 3, 0)
-                else
-                    tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, 2)
-                end
-                prevLeft = tab
-            end
-            selectTab(tab, def.key == current)
+        def.tab:Hide()
+        def.tab:ClearAllPoints()
+    end
+    for _, f in pairs(folders) do
+        f.tab:Hide()
+        f.tab:ClearAllPoints()
+    end
+    local prevLeft, prevRight
+    local function left(tab)
+        tab:Show()
+        if prevLeft then
+            tab:SetPoint("TOPLEFT", prevLeft, "TOPRIGHT", 3, 0)
+        else
+            tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, 2)
         end
+        prevLeft = tab
+    end
+    local function place(def)
+        local tab = def.tab
+        if def.right then
+            tab:Show()
+            if prevRight then
+                tab:SetPoint("TOPRIGHT", prevRight, "TOPLEFT", -3, 0)
+            else
+                tab:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -11, 2)
+            end
+            prevRight = tab
+        else
+            left(tab)
+        end
+        selectTab(tab, def.key == current)
+    end
+    for _, folder in ipairs(UI.FOLDERS) do
+        local members = {}
+        for _, def in ipairs(order) do
+            if folderOf(def) == folder.key and self:IsPageVisible(def) then members[#members + 1] = def end
+        end
+        if #members > 0 then
+            local f = folderTab(folder.key)
+            local open = self:FolderOpen(folder.key)
+            local inside = false
+            for _, def in ipairs(members) do
+                if def.key == current then inside = true end
+            end
+            f.tab:SetText(UI.FolderLabel(folder, open))
+            left(f.tab)
+            selectTab(f.tab, inside and not open)
+            if open then
+                for _, def in ipairs(members) do place(def) end
+            end
+        end
+    end
+    for _, def in ipairs(order) do
+        if not folderOf(def) and self:IsPageVisible(def) then place(def) end
         applyAlert(def)
+    end
+    for _, folder in ipairs(UI.FOLDERS) do
+        local f = folders[folder.key]
+        if f then
+            local alert = false
+            for _, def in ipairs(order) do
+                if folderOf(def) == folder.key and def.alert and def.key ~= current and self:IsPageVisible(def) then
+                    alert = true
+                end
+            end
+            applyAlert({ tab = f.tab, alert = alert and not self:FolderOpen(folder.key) or nil })
+        end
     end
     fitTabs()
 end

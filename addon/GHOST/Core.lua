@@ -330,6 +330,8 @@ SlashCmdList.GHOST = function(text)
     elseif cmd == "art" then
         for _, line in ipairs(ns.Art and ns.Art.Report() or {}) do ns:Print(line) end
         if ns.UI and ns.UI.BossModelReport then ns:Print(ns.UI.BossModelReport()) end
+    elseif cmd == "lootdump" then
+        if ns.LootDump then ns.LootDump.Run() end
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then

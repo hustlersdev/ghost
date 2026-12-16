@@ -10,7 +10,7 @@ describe("UI", function()
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         assert.is_true(gm.ns.Ledger:Add("invite.set", { url = "https://discord.gg/abc123" }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -27,7 +27,7 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -135,7 +135,7 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end
@@ -1734,7 +1734,7 @@ describe("UI", function()
         world:Advance(30)
         local UI = gm.ns.UI
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             UI:ShowPage(key)
             world:Advance(1)
         end

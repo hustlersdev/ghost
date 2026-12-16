@@ -20,6 +20,7 @@ local function char()
 end
 
 function UI.Wished(raid, id)
+    raid = ns.WishKey and ns.WishKey(raid) or raid
     for i, v in ipairs(char().wish[raid] or {}) do
         if v == id then return i end
     end
@@ -63,6 +64,7 @@ local function shareSoon()
 end
 
 function UI.ToggleWish(raid, id)
+    raid = ns.WishKey and ns.WishKey(raid) or raid
     local w = char().wish
     w[raid] = w[raid] or {}
     local at = UI.Wished(raid, id)

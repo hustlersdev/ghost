@@ -68,6 +68,8 @@ describe("Journal", function()
         inside(c, "Onyxia\226\128\153s Lair")
         assert.are.equal("Onyxia's Lair", c.ns.Journal.Current())
         inside(c, "The Deadmines")
+        assert.are.equal("The Deadmines", c.ns.Journal.Current())
+        inside(c, "Gurubashi Arena")
         assert.is_nil(c.ns.Journal.Current())
     end)
 

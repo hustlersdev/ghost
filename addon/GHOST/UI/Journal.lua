@@ -509,7 +509,7 @@ function UI.BuildJournal(parent)
 
     local function isRaid(name)
         local inst = J().Find(name)
-        return inst and inst.kind == "raid" and UI.ToggleWish and name or nil
+        return inst and UI.ToggleWish and name or nil
     end
 
     function view:Open(name, keepBoss)
