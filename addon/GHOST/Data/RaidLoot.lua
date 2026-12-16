@@ -202,6 +202,21 @@ function ns.RaidItemName(id)
     return nameById[id]
 end
 
+function ns.BossName(raidName, boss)
+    if type(boss) ~= "string" or boss == "" then return boss end
+    for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {} }) do
+        for _, raid in ipairs(list) do
+            for _, entry in ipairs(raid.name == raidName and raid.bosses or {}) do
+                local names = type(entry) == "table" and entry or { entry }
+                for _, n in ipairs(names) do
+                    if boss == n or boss:sub(1, #n + 1) == n .. "," then return names[1] end
+                end
+            end
+        end
+    end
+    return boss
+end
+
 function ns.RaidLoot(raidName)
     local byBoss, order = {}, {}
     local function add(boss, id, name, unsure)
@@ -231,7 +246,9 @@ function ns.RaidLoot(raidName)
     end
     local state = ns.Ledger and ns.Ledger.State and ns.Ledger:State()
     for _, rec in pairs(state and state.loot or {}) do
-        if rec.zone == raidName and type(rec.item) == "number" then add(rec.boss, rec.item, nil) end
+        if rec.zone == raidName and type(rec.item) == "number" then
+            add(ns.BossName(raidName, rec.boss), rec.item, nil)
+        end
     end
     local out = {}
     for _, boss in ipairs(order) do out[#out + 1] = { boss, byBoss[boss].list } end
