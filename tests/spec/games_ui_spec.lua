@@ -78,10 +78,11 @@ describe("Games page", function()
         c.ns:Fire("DEATHROLL_CHANGED")
         assert.is_truthy(shownText(c, "^Own record$"))
         assert.is_truthy(shownText(c, "^#1 1v1"))
+        assert.is_truthy(shownText(c, "^Lobby history$"))
         assert.are.same({}, c.errors)
     end)
 
-    it("ranks players on the Leaderboard tab and lets the player owed mark a debt paid", function()
+    it("ranks players on the Leaderboard tab and lets the player owed mark a debt settled", function()
         local c, world = games()
         local me = c.ns:PlayerKey()
         c.ns.Ledger:Add("dr.game", { id = "g1", n = 1, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
@@ -97,14 +98,9 @@ describe("Games page", function()
             if f.cells and f:IsVisible() and (f.cells[1]:GetText() or ""):find("owes") then debt = f end
         end
         assert.is_truthy(debt)
-        debt.scripts.OnClick(debt, "LeftButton")
-        local paid
-        for _, item in ipairs(c.lastMenu or {}) do
-            if item.text == "Mark paid" or item[1] == "Mark paid" then paid = item end
-        end
-        assert.is_truthy(paid)
-        local fn = paid.args[1]
-        fn()
+        local settle = visible(c, "Mark settled")
+        assert.is_truthy(settle)
+        settle.scripts.OnClick(settle, "LeftButton")
         world:Advance(1)
         assert.are.same({}, c.ns.Deathroll:Debts())
         assert.are.same({}, c.errors)

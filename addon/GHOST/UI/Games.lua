@@ -12,6 +12,8 @@ local ROUND = 66
 local GAP = 12
 local COL_GAP = 10
 local SIDE_GAP = 16
+local SPLIT = 760
+local DEBT_WIDTH = 340
 local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local STATE = { open = "Open", playing = "Playing", done = "Done", closed = "Closed" }
 local MAX_ROLL = ns.Deathroll and ns.Deathroll.MAX_ROLL or 1000000
@@ -169,12 +171,20 @@ local function newTable(parent, cols)
                 r.hl = r:CreateTexture(nil, "HIGHLIGHT")
                 r.hl:SetAllPoints()
                 UI.Shade(r.hl, "hover")
-                r.cells = {}
-                for j in ipairs(self.cols) do
+                r.cells, r.buttons = {}, {}
+                for j, c in ipairs(self.cols) do
                     local fs = UI:Text(r, "GameFontHighlight")
                     fs:SetWordWrap(false)
                     self:Place(fs, j, r)
                     r.cells[j] = fs
+                    if c.button then
+                        local b = UI:FlatButton(r, "", c.width - 8, function(btn)
+                            if btn.run then btn.run() end
+                        end)
+                        b:SetHeight(ROW - 4)
+                        b:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+                        r.buttons[j] = b
+                    end
                 end
                 r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
                 r:SetScript("OnClick", function(self, button)
@@ -189,7 +199,18 @@ local function newTable(parent, cols)
                 r:SetScript("OnLeave", GameTooltip_Hide)
                 self.rows[i] = r
             end
-            for j, fs in ipairs(r.cells) do fs:SetText(d[j] or "") end
+            for j, fs in ipairs(r.cells) do
+                local b = r.buttons[j]
+                if b then
+                    local act = type(d[j]) == "table" and d[j] or nil
+                    b:SetText(act and act[1] or "")
+                    b.run = act and act[2]
+                    b:SetShown(act ~= nil)
+                    fs:SetText("")
+                else
+                    fs:SetText(d[j] or "")
+                end
+            end
             r.stripe:SetShown(i % 2 == 0)
             r.sel:SetShown(d.on == true)
             r.click, r.tip = d.click, d.tip
@@ -205,6 +226,36 @@ local function newTable(parent, cols)
         return HEAD + 2 + math.max(1, rows) * ROW + 4
     end
     return t
+end
+
+local function historyTip(tt, g, players, key, kind)
+    tt:SetText("Deathroll #" .. (g.n or "?") .. ", " .. kind)
+    local n = #players
+    if g.norisk then
+        tt:AddLine(dim("No-risk, no gold at stake"))
+    else
+        local stake = g.kind == "duel" and (g.pot or 0) or math.floor((g.pot or 0) / math.max(1, n))
+        tt:AddDoubleLine(dim("Stake each"), gold(stake))
+        if g.kind ~= "duel" then tt:AddDoubleLine(dim("Pot"), gold(g.pot)) end
+        if players[1] == key then
+            tt:AddDoubleLine(dim("Winnings"), UI.Good() .. "+" .. gold(stake * (n - 1)) .. "|r")
+        else
+            tt:AddDoubleLine(dim("Lost"), UI.Bad() .. "-" .. gold(stake) .. "|r")
+        end
+    end
+    tt:AddLine(" ")
+    tt:AddLine("Winner " .. colorName(players[1] or "?"))
+    for i = 2, n do tt:AddLine(dim(i .. ". ") .. colorName(players[i])) end
+    local i, gap = 0, false
+    for from, to, amount in tostring(g.owe or ""):gmatch("([^,>]+)>([^,:]+):(%d+)") do
+        i = i + 1
+        if from == key or to == key then
+            if not gap then tt:AddLine(" ") gap = true end
+            local done = g.paid and g.paid[i]
+            tt:AddDoubleLine(colorName(from) .. dim(" owes ") .. colorName(to) .. " " .. gold(tonumber(amount)),
+                done and (UI.Good() .. "Settled|r") or (UI.Mid() .. "Open|r"))
+        end
+    end
 end
 
 local function section(parent, title)
@@ -506,11 +557,11 @@ local function newPanel(parent, compact)
     end
     rv.debts = section(rv, "Open debts")
     rv.debtList = newTable(rv.debts.body, { { label = "Debt" }, { label = "Game", width = 54 },
-        { label = "Amount", width = 70, justify = "RIGHT" } })
+        { label = "Amount", width = 70, justify = "RIGHT" }, { label = "", width = 100, button = true } })
     rv.debtList:SetAllPoints()
-    rv.games = section(rv, "Games")
-    rv.gameList = newTable(rv.games.body, { { label = "When", width = 112 }, { label = "Game" },
-        { label = "Stake", width = 70, justify = "RIGHT" }, { label = "Result", width = 110, justify = "RIGHT" } })
+    rv.games = section(rv, "Lobby history")
+    rv.gameList = newTable(rv.games.body, { { label = "When", width = 112 }, { label = "Lobby" },
+        { label = "Stake", width = 70, justify = "RIGHT" }, { label = "Result", width = 60, justify = "RIGHT" } })
     rv.gameList:SetAllPoints()
 
     function P:Layout()
@@ -565,11 +616,18 @@ local function newPanel(parent, compact)
         rv.record:SetHeight(BAR + 2 + rows * 42 + 6)
         local debts = self.debtCount or 0
         rv.debts:ClearAllPoints()
-        rv.debts:SetPoint("TOPLEFT", rv.record, "BOTTOMLEFT", 0, -GAP)
-        rv.debts:SetPoint("RIGHT")
-        rv.debts:SetHeight(BAR + 2 + rv.debtList:Height(math.min(narrow and 2 or 4, debts)))
         rv.games:ClearAllPoints()
-        rv.games:SetPoint("TOPLEFT", rv.debts, "BOTTOMLEFT", 0, -GAP)
+        rv.debts:SetPoint("TOPLEFT", rv.record, "BOTTOMLEFT", 0, -GAP)
+        if w >= SPLIT then
+            local dw = math.max(DEBT_WIDTH, math.floor((w - SIDE_GAP) * 0.42))
+            rv.debts:SetWidth(dw)
+            rv.debts:SetPoint("BOTTOMLEFT", rv, "BOTTOMLEFT")
+            rv.games:SetPoint("TOPLEFT", rv.debts, "TOPRIGHT", SIDE_GAP, 0)
+        else
+            rv.debts:SetPoint("RIGHT")
+            rv.debts:SetHeight(BAR + 2 + rv.debtList:Height(math.min(narrow and 2 or 4, debts)))
+            rv.games:SetPoint("TOPLEFT", rv.debts, "BOTTOMLEFT", 0, -GAP)
+        end
         rv.games:SetPoint("BOTTOMRIGHT")
     end
     P.right:SetScript("OnSizeChanged", function() P:Layout() end)
@@ -929,13 +987,16 @@ local function newPanel(parent, compact)
                 local row = { colorName(d.from) .. dim(" owes ") .. colorName(d.to),
                     dim("#" .. (d.game.n or "?")), gold(d.amount) }
                 if d.to == me() and IsInGuild and IsInGuild() then
-                    row.click = function(btn)
-                        UI:Menu(btn, { { "Owed by " .. nameOf(d.from), nil, title = true },
-                            { "Mark paid", function() UI.Write("dr.paid", { id = d.game.id, i = d.index }) end } })
-                    end
+                    row[4] = { "Mark settled", function() UI.Write("dr.paid", { id = d.game.id, i = d.index }) end }
                     row.tip = function(tt)
-                        tt:SetText("Paid by mail?", 1, 1, 1)
-                        tt:AddLine("Click to mark it paid", nil, nil, nil, true)
+                        tt:SetText("Owed by " .. nameOf(d.from), 1, 1, 1)
+                        tt:AddLine("Settles itself when " .. nameOf(d.from) .. " trades the gold. Paid by mail? "
+                            .. "Mark it settled.", nil, nil, nil, true)
+                    end
+                elseif d.from == me() then
+                    row.tip = function(tt)
+                        tt:SetText("Owed to " .. nameOf(d.to), 1, 1, 1)
+                        tt:AddLine("Trade the gold to settle it.", nil, nil, nil, true)
                     end
                 end
                 debts[#debts + 1] = row
@@ -967,17 +1028,12 @@ local function newPanel(parent, compact)
             end
             if inIt then
                 local won = players[1] == key
-                local result = won and (UI.Good() .. "Won|r") or ("Lost to " .. colorName(players[1]))
+                local result = won and (UI.Good() .. "Win|r") or (UI.Bad() .. "Loss|r")
                 local when = g.at and ns.Ledger and ns.Ledger._civil and UI.LogTime(g.at) or ""
-                games[#games + 1] = { dim(when), "#" .. (g.n or "?") .. " " ..
-                    (g.kind == "duel" and "1v1" or "Deathpot") .. dim(", " .. #players .. " players"),
-                    g.norisk and dim("No-risk") or gold(g.pot), result,
-                    tip = function(tt)
-                        local names = {}
-                        for i, k in ipairs(players) do names[#names + 1] = i .. ". " .. nameOf(k) end
-                        tt:SetText("Deathroll #" .. (g.n or "?"), 1, 1, 1)
-                        tt:AddLine(table.concat(names, "|n"), nil, nil, nil, true)
-                    end }
+                local kind = g.kind == "duel" and "1v1" or "Deathpot"
+                games[#games + 1] = { dim(when), "#" .. (g.n or "?") .. " " .. kind ..
+                    dim(", " .. #players .. " players"), g.norisk and dim("No-risk") or gold(g.pot), result,
+                    tip = function(tt) historyTip(tt, g, players, key, kind) end }
             end
         end
         rv.gameList:Fill(games, "No games yet")
