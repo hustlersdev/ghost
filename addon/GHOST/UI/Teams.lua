@@ -1112,7 +1112,8 @@ local function fillClasses(team)
     local n = 0
     local step = EFFECT_SIZE + 3
     local lineH = EFFECT_SIZE + 4
-    local perLine = math.max(4, math.floor(((detail.classes:GetWidth() or 0) - 70 - 56) / step))
+    local fullW = detail.classes:GetWidth() or 0
+    local perLine = math.max(4, math.floor((fullW - 70 - 4) / step))
     local y = 0
     for row, kind in ipairs({ "buff", "debuff" }) do
         local have = 0
@@ -1142,8 +1143,14 @@ local function fillClasses(team)
         local total = #groups[kind]
         local lines = math.max(1, math.ceil(total / perLine))
         local lastCol = total == 0 and 0 or ((total - 1) % perLine) + 1
-        tally:SetPoint("LEFT", detail.classes, "TOPLEFT", 70 + lastCol * step + 6,
-            -2 - (y + lines - 1) * lineH - EFFECT_SIZE / 2)
+        local tallyW = math.ceil(tally:GetStringWidth() or 40) + 8
+        if 70 + lastCol * step + 6 + tallyW <= fullW then
+            tally:SetPoint("LEFT", detail.classes, "TOPLEFT", 70 + lastCol * step + 6,
+                -2 - (y + lines - 1) * lineH - EFFECT_SIZE / 2)
+        else
+            tally:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
+            if lines < 2 then lines = 2 end
+        end
         y = y + lines
     end
     detail.classes:SetHeight(y * lineH + 2)
@@ -1330,10 +1337,17 @@ local function fillDetail(state)
                 UI:Menu(self, items)
             end
         end
-        if runs or short then req[#req + 1] = item end
+        if short then req[#req + 1] = item end
     end
     if team.minGear and team.minGear > 0 then
-        req[#req + 1] = { "Lowest gear", tostring(team.minGear) }
+        local below = 0
+        for _, key in ipairs(keys) do
+            local m = team.members[key] == "active" and ns.Roster:Get(key)
+            if m and m.ilvl and m.ilvl < team.minGear then below = below + 1 end
+        end
+        if below > 0 then
+            req[#req + 1] = { "Gear " .. team.minGear, below .. " below", color = { 1, 0.3, 0.3 } }
+        end
     end
     if #req == 0 then req[1] = { "|cff999999All met|r", "" } end
     local reqLines = fillLines(detail.req, req)
