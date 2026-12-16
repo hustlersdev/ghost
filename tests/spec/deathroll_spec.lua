@@ -95,3 +95,33 @@ describe("Layers", function()
         assert.is_true(Layers.Hosting())
     end)
 end)
+
+describe("Deathroll debts", function()
+    local DR
+    before_each(function() DR = helpers.client({ login = false }):Load().ns.Deathroll end)
+
+    it("settles the oldest debts a traded amount covers", function()
+        local debts = {
+            { from = "Bob", to = "Ann", amount = 30000, at = 1 },
+            { from = "Cid", to = "Ann", amount = 10000, at = 2 },
+            { from = "Bob", to = "Ann", amount = 50000, at = 3 },
+            { from = "Bob", to = "Ann", amount = 20000, at = 4 },
+        }
+        local out = DR._settle(debts, "Bob", "Ann", 50000)
+        assert.are.equal(2, #out)
+        assert.are.equal(1, out[1].at)
+        assert.are.equal(4, out[2].at)
+        assert.are.same({}, DR._settle(debts, "Bob", "Ann", 5000))
+    end)
+
+    it("marks a debt settled when the debtor trades the gold", function()
+        local c = helpers.client({}):Load()
+        local me = c.ns:PlayerKey()
+        c.ns.Ledger:Add("dr.game", { id = "g1", n = 1, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
+            owe = "Bob-Realm>" .. me .. ":50000" })
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
+        assert.are.equal(0, c.ns.Deathroll:SettleByTrade("Bob-Realm", 40000))
+        assert.are.equal(1, c.ns.Deathroll:SettleByTrade("Bob-Realm", 50000))
+        assert.are.same({}, c.ns.Deathroll:Debts())
+    end)
+end)

@@ -452,15 +452,41 @@ local function onTradeMoney()
     if GetPlayerTradeMoney then trade.mine = tonumber(GetPlayerTradeMoney()) or 0 end
 end
 
+function DR._settle(debts, from, to, amount)
+    local out, left = {}, amount or 0
+    for _, d in ipairs(debts) do
+        if d.from == from and d.to == to and d.amount and d.amount <= left then
+            out[#out + 1] = d
+            left = left - d.amount
+        end
+    end
+    return out
+end
+
+function DR:SettleByTrade(partner, amount)
+    if not (IsInGuild and IsInGuild() and ns.Ledger) or (amount or 0) <= 0 then return 0 end
+    local debts = self:Debts()
+    table.sort(debts, function(a, b) return (a.at or 0) < (b.at or 0) end)
+    local list = DR._settle(debts, partner, me(), amount)
+    for _, d in ipairs(list) do
+        ns.Ledger:Add("dr.paid", { id = d.game.id, i = d.index })
+        ns:Print("Deathroll #" .. (d.game.n or "?") .. " settled, " .. name(partner) .. " paid " .. gold(d.amount))
+    end
+    if #list > 0 then ns:Fire("DEATHROLL_CHANGED") end
+    return #list
+end
+
 local function onTradeDone()
     local partner = trade.partner
     if not partner then return end
+    local buyIn = false
     for _, lobby in pairs(DR.lobbies) do
         if lobby.host == me() and DR._seated(lobby, partner) then
             if trade.theirs > 0 then
                 say("Trade, " .. name(partner) .. " to " .. name(me()) .. ", " .. gold(trade.theirs))
                 if lobby.state == "open" and lobby.tradeCheck and trade.theirs >= lobby.bet then
                     DR:MarkPaid(lobby.id, partner, trade.theirs)
+                    buyIn = true
                 end
             end
             if trade.mine > 0 then
@@ -469,6 +495,7 @@ local function onTradeDone()
             if lobby.trading then lobby.trading[partner] = nil end
         end
     end
+    if not buyIn and trade.theirs > 0 then DR:SettleByTrade(partner, trade.theirs) end
     trade.partner = nil
 end
 
