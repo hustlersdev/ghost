@@ -381,6 +381,7 @@ function UI.BuildJournal(parent)
         r.want = starButton(r)
         r.want:SetPoint("RIGHT", -6, 0)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
+        if r.reserve.SetMotionScriptsWhileDisabled then r.reserve:SetMotionScriptsWhileDisabled(true) end
         UI.ButtonStyle(r.reserve, nil)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
@@ -497,8 +498,11 @@ function UI.BuildJournal(parent)
             for _, id in ipairs(mine) do
                 if id == it.id then isHeld = true end
             end
+            local locked = UI.HardHeldFor and UI.HardHeldFor(raid, it.id)
+            r.reserve:SetText(locked and "Locked" or "Reserve")
             r.reserve:SetOn(isHeld)
-            r.reserve:SetEnabled(isHeld or #mine < allowed)
+            r.reserve:SetEnabled(not locked and (isHeld or #mine < allowed))
+            UI.LineTip(r.reserve, locked and ("Hard reserve\n" .. UI.HardText(locked)) or nil)
             r.reserve:SetScript("OnClick", function()
                 UI.ToggleReserve(raid, it.id)
                 view:Refresh()

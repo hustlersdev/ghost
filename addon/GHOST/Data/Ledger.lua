@@ -261,6 +261,8 @@ local FIELDS = {
         ranged = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
         logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 }, lm = { str, 64 }, de = { str, 64 } },
     ["reserve"] = { ev = { str, 64, req = true }, items = { str, 40 } },
+    ["hardres"] = { team = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key" },
+        off = { "bool" }, note = { str, 60 } },
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
@@ -497,7 +499,8 @@ local function newState()
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
-        posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {} }
+        posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
+        hardres = {} }
 end
 
 local function leads(team, key)
@@ -1044,10 +1047,40 @@ APPLY["reserve"] = function(state, e)
     local team = state.teams[teamId]
     if not team.members[e.a] then return false end
     local ids = {}
-    for id in (d.items or ""):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
+    local held = state.hardres[teamId]
+    for id in (d.items or ""):gmatch("%d+") do
+        ids[#ids + 1] = tonumber(id)
+        if held and held[ids[#ids]] then return false end
+    end
     if #ids > (team.srMax or 1) then return false end
     state.reserves[d.ev] = state.reserves[d.ev] or {}
     state.reserves[d.ev][e.a] = #ids > 0 and ids or nil
+    return true
+end
+
+APPLY["hardres"] = function(state, e, isOfficer)
+    local d = e.d
+    if not state.teams[d.team] or not (isOfficer(e.a) or runsTeam(state, d.team, e.a)) then return false end
+    state.hardres[d.team] = state.hardres[d.team] or {}
+    if d.off then
+        if not state.hardres[d.team][d.item] then return false end
+        state.hardres[d.team][d.item] = nil
+        logLine(state, e, d.team, "took a hard reserve off for {team}")
+        return true
+    end
+    state.hardres[d.team][d.item] = { to = d.to, by = e.a, at = e.t, note = d.note }
+    logLine(state, e, d.team, d.to and "hard reserved an item for {to} on {team}"
+        or "hard reserved an item for the guild on {team}")
+    for evId, byKey in pairs(state.reserves) do
+        if eventInfo(state, evId) == d.team then
+            for key, ids in pairs(byKey) do
+                for i = #ids, 1, -1 do
+                    if ids[i] == d.item then table.remove(ids, i) end
+                end
+                if #ids == 0 then byKey[key] = nil end
+            end
+        end
+    end
     return true
 end
 
@@ -2930,6 +2963,10 @@ function Ledger:OfficerNote(key) return self:State().onotes[key] end
 function Ledger:Wishes(key) return self:State().wishes[key] or {} end
 function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
 function Ledger:Publisher() return self:State().publisher end
+function Ledger:HardReserves(teamId) return teamId and self:State().hardres[teamId] or {} end
+function Ledger:HardReserve(teamId, itemId)
+    return teamId and itemId and (self:State().hardres[teamId] or {})[itemId] or nil
+end
 function Ledger:Reservers(evId, itemId)
     local out = {}
     for key, ids in pairs(self:Reserves(evId)) do

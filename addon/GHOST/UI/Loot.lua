@@ -85,6 +85,7 @@ local function reasonText(item)
     if item.how == "de" then return "Disenchanted" end
     if item.how == "bank" then return "Guild bank" end
     if item.how == "lm" then return "Awarded by LM" end
+    if item.how == "hr" then return "Hard reserve" end
     return "Looted"
 end
 
@@ -701,10 +702,13 @@ local function fillSession()
         if it then
             row.text:SetText(it.link or itemInfo(it.item))
             row.right:SetText(UI.TimeLeft(Loot.TRADE_WINDOW - (now - it.at)))
-            row.spec:SetText("")
             row.right:SetPoint("RIGHT", isLm and -70 or -4, 0)
             row.button:SetShown(isLm and not s)
-            row.button:SetText("Roll off")
+            local run = Loot.RunNow and Loot:RunNow()
+            local held = run and Ledger():HardReserve(run.team, it.item)
+            row.button:SetText(held and "Award" or "Roll off")
+            row.spec:SetText(held and (UI.Hex("gold") .. "Hard reserve|r " ..
+                (held.to and UI.ColoredName(held.to) or "Guild bank")) or "")
             row.button:SetScript("OnClick", function() Roll:Start(it.link) end)
             row:SetScript("OnClick", isLm and function(self)
                 UI:Menu(self, {
@@ -771,7 +775,7 @@ refresh = function()
     if page.tab == "reserves" then
         if page.reserves then
             below(page.reserves, top)
-            page.reserves:Refresh()
+            page.reserves:Refresh(query)
         end
         return
     end
@@ -822,11 +826,7 @@ local function build(container, toolbar)
         page.tabs:SetSelected(v)
         if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
         for _, f in ipairs(history) do f:SetShown(v == "history") end
-        local searched = v ~= "reserves"
         page.searchBox:Show()
-        page.searchBox:SetAlpha(searched and 1 or 0.4)
-        page.searchBox:EnableMouse(searched)
-        if not searched then page.searchBox:ClearFocus() end
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
         page.tabs:ClearAllPoints()
@@ -834,8 +834,8 @@ local function build(container, toolbar)
         refresh()
     end
     page.showTab = showTab
-    page.tabs = UI:Segment(toolbar, 300, { { "journal", "Journal" }, { "history", "Loot history" },
-        { "reserves", "Soft reserves" } }, showTab)
+    page.tabs = UI:Segment(toolbar, 360, { { "journal", "Journal" }, { "history", "Loot history" },
+        { "reserves", "Wishlist / Reserves" } }, showTab)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))

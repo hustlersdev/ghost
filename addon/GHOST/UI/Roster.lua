@@ -1349,7 +1349,7 @@ local function raidRows(m)
     return rows
 end
 
-local HOW_TEXT = { de = "Disenchanted", bank = "Guild bank", lm = "Awarded by LM" }
+local HOW_TEXT = { de = "Disenchanted", bank = "Guild bank", lm = "Awarded by LM", hr = "Hard reserve" }
 
 local function lootHow(item)
     if UI.LootReason then return UI.LootReason(item) end
