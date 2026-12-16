@@ -24,11 +24,17 @@ local function me() return ns:PlayerKey() end
 
 local function places()
     local out = {}
-    for _, d in ipairs(ns.DUNGEONS or {}) do
-        out[#out + 1] = { key = d.key, name = d.name, kind = "dungeon", sub = "Level " .. d.level, dungeon = d }
-    end
     for _, r in ipairs(ns.RAIDS or {}) do
-        out[#out + 1] = { key = r.name, name = r.name, kind = "raid", sub = r.size .. " players" }
+        local n = #(r.bosses or {})
+        out[#out + 1] = { key = r.name, name = r.name, label = r.name .. " (" .. r.size .. ")", kind = "raid",
+            sub = n .. (n == 1 and " boss" or " bosses") }
+    end
+    local dungeons = {}
+    for i, d in ipairs(ns.DUNGEONS or {}) do dungeons[i] = d end
+    table.sort(dungeons, ns.Journal.Deeper)
+    for _, d in ipairs(dungeons) do
+        out[#out + 1] = { key = d.key, name = d.name, label = d.name .. " (" .. d.size .. ")", kind = "dungeon",
+            sub = "Level " .. d.level, dungeon = d }
     end
     return out
 end
@@ -326,7 +332,7 @@ refresh = function()
             b:SetPoint("TOPLEFT", 0, -y)
             b:SetPoint("RIGHT")
             y = y + 38
-            b.name:SetText(place.name)
+            b.name:SetText(place.label or place.name)
             b.sub:SetText(place.sub)
             b.count:SetText(#entries > 0 and tostring(#entries) or "")
             b.mine:SetShown(mineSet[place.key] or false)

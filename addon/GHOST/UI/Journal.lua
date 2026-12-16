@@ -175,7 +175,7 @@ function UI.BuildJournal(parent)
             local thumb, region
             if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
             b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
-            b.name = UI:Text(b, "GameFontNormal", inst.name)
+            b.name = UI:Text(b, "GameFontNormal", ns.Journal.Label(inst))
             b.name:SetPoint("TOPLEFT", 8, -5)
             b.name:SetPoint("RIGHT", -4, 0)
             b.name:SetJustifyH("LEFT")
@@ -542,9 +542,8 @@ function UI.BuildJournal(parent)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
-            local size = inst.size and (inst.size .. " players") or ""
-            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r, " .. size)
-                or (size .. ", " .. #inst.bosses .. " bosses"))
+            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r")
+                or (#inst.bosses .. (#inst.bosses == 1 and " boss" or " bosses")))
         end
 
         local groups, n, total = {}, 0, 0

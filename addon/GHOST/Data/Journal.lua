@@ -24,13 +24,26 @@ local function bossNames(list)
 end
 
 local instances
+function Journal.Deeper(a, b)
+    if (a.max or 0) ~= (b.max or 0) then return (a.max or 0) > (b.max or 0) end
+    if (a.min or 0) ~= (b.min or 0) then return (a.min or 0) > (b.min or 0) end
+    return a.name < b.name
+end
+
+function Journal.Label(inst)
+    return inst.size and (inst.name .. " (" .. inst.size .. ")") or inst.name
+end
+
 function Journal.Instances()
     if instances then return instances end
     local out = {}
     for _, r in ipairs(ns.RAIDS or {}) do
         out[#out + 1] = { name = r.name, kind = "raid", size = r.size, bosses = bossNames(r.bosses) }
     end
-    for _, d in ipairs(ns.DUNGEONS) do
+    local dungeons = {}
+    for i, d in ipairs(ns.DUNGEONS) do dungeons[i] = d end
+    table.sort(dungeons, Journal.Deeper)
+    for _, d in ipairs(dungeons) do
         out[#out + 1] = { name = d.name, kind = "dungeon", size = d.size or 5, level = d.level,
             bosses = bossNames(d.bosses) }
     end

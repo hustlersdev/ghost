@@ -208,4 +208,22 @@ describe("LFG board", function()
         assert.is_true(UI:FolderOpen("share"))
         assert.are.same({}, c.errors)
     end)
+
+    it("labels places with their group size and lists dungeons from the highest level down", function()
+        local c = setup()
+        local J = c.ns.Journal
+        local last, firstDungeon = 99, nil
+        for _, inst in ipairs(J.Instances()) do
+            if inst.kind == "dungeon" then
+                local d = c.ns.Dungeon(inst.name)
+                firstDungeon = firstDungeon or inst
+                assert.is_true(d.max <= last, inst.name)
+                last = d.max
+            end
+        end
+        assert.are.equal("Upper Blackrock Spire (5)", J.Label(firstDungeon))
+        assert.are.equal("Barrow Deeps (10)", J.Label(J.Find("Barrow Deeps")))
+        assert.are.equal(18, c.ns.Dungeon(J.Instances()[#J.Instances()].name).max)
+        assert.are.same({}, c.errors)
+    end)
 end)
