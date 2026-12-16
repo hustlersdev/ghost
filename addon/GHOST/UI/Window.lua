@@ -265,12 +265,7 @@ local function folderTab(key)
     end
     tab:HookScript("OnEnter", function() relabel(true) end)
     tab:HookScript("OnLeave", function() relabel(false) end)
-    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
-    for _, r in ipairs({ tab:GetRegions() }) do
-        if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
-            r:SetVertexColor(unpack(UI.FOLDER_TINT))
-        end
-    end
+    UI.FolderMark(tab, false)
     tab.tinted = true
     f = { key = key, tab = tab }
     folders[key] = f
@@ -292,27 +287,17 @@ function UI.FolderLabel(folder, open, hover)
     return table.concat(out) .. arrow
 end
 
+UI.FOLDER_MARK = { 1, 0.85, 0.4 }
+
 function UI.FolderMark(tab, shown)
-    local mark = tab.mark
-    if not mark and shown then
-        mark = CreateFrame("Frame", nil, tab)
-        mark:SetPoint("TOPLEFT", 5, -3)
-        mark:SetPoint("BOTTOMRIGHT", -5, 5)
-        local edges = {
-            { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
-            { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil },
-        }
-        for _, e in ipairs(edges) do
-            local t = mark:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(1, 0.82, 0, 0.85)
-            t:SetPoint(e[1])
-            t:SetPoint(e[2])
-            if e[3] then t:SetWidth(e[3]) end
-            if e[4] then t:SetHeight(e[4]) end
+    tab.marked = shown and true or false
+    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
+    local tint = shown and UI.FOLDER_MARK or UI.FOLDER_TINT
+    for _, r in ipairs({ tab:GetRegions() }) do
+        if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
+            r:SetVertexColor(unpack(tint))
         end
-        tab.mark = mark
     end
-    if mark then mark:SetShown(shown) end
 end
 
 function UI:FolderTab(key)
