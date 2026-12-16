@@ -512,6 +512,11 @@ function UI.BuildJournal(parent)
         r:Show()
     end
 
+    local function plannable(name)
+        local inst = name and J().Find(name)
+        return inst and inst.kind == "raid" and name or nil
+    end
+
     local function isRaid(name)
         local inst = J().Find(name)
         return inst and inst.kind == "raid" and UI.ToggleWish and name or nil
@@ -581,7 +586,7 @@ function UI.BuildJournal(parent)
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
             b.name:SetText(entry[1] or "All bosses")
-            local planned = entry[1] and isRaid(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
+            local planned = entry[1] and plannable(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
             b.count:SetText((planned and (UI.Hex("gold") .. "Plan|r  ") or "") ..
                 (entry[2] > 0 and tostring(entry[2]) or ""))
             if entry[2] == 0 and entry[1] then UI.Tint(b.name, "dim") else UI.Tint(b.name, "body") end
@@ -597,7 +602,7 @@ function UI.BuildJournal(parent)
         bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
 
         local raid = not searching and isRaid(picked) or nil
-        local page = not searching and boss ~= nil and raid ~= nil
+        local page = not searching and boss ~= nil and plannable(picked) ~= nil
         local key = page and UI.StrategyKey(picked, boss)
         self.planBar:SetShown(page)
         self.planNone:SetShown(page and team == nil)
@@ -645,7 +650,7 @@ function UI.BuildJournal(parent)
                         setFolded(picked, g.boss, not folded)
                         view:Refresh()
                     end or nil)
-                if folding and team and raid then planLink(h, team, picked, g.boss) end
+                if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
                 total = total + #g.items
                 local section = { head = n, first = n + 1, last = n }
                 for k, it in ipairs(folded and {} or g.items) do

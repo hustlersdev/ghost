@@ -93,7 +93,7 @@ describe("Journal", function()
         for _, f in ipairs(c.frames) do
             if rawget(f, "ghostJournal") then view = f end
         end
-        assert.is_true(button("Journal").on)
+        assert.is_true(button("Loot table").on)
         assert.is_false(button("Loot history").on)
         assert.are.equal("Hyjal Summit", (view:Picked()))
 

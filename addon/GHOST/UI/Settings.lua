@@ -235,7 +235,7 @@ UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = 
     set = function(v) look().speed = v ~= "normal" and v or nil end })
 
 UI:AddSetting("appearance", "Motion", { kind = "check", label = "Boss models",
-    tip = "Animated 3D bosses on the Raids page|nAt most " .. UI.BOSS_MODELS_LIVE .. " at once",
+    tip = "Animated 3D bosses in the Journal|nAt most " .. UI.BOSS_MODELS_LIVE .. " at once",
     get = function() return look().bossModels ~= false end,
     set = function(v)
         look().bossModels = v and nil or false

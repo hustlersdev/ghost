@@ -834,7 +834,7 @@ local function build(container, toolbar)
         refresh()
     end
     page.showTab = showTab
-    page.tabs = UI:Segment(toolbar, 360, { { "journal", "Journal" }, { "history", "Loot history" },
+    page.tabs = UI:Segment(toolbar, 360, { { "journal", "Loot table" }, { "history", "Loot history" },
         { "reserves", "Wishlist / Reserves" } }, showTab)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
@@ -981,4 +981,4 @@ function UI:OpenLoot(id)
     refresh()
 end
 
-UI:RegisterPage({ key = "loot", label = "Raids", order = 50, build = build })
+UI:RegisterPage({ key = "loot", label = "Journal", order = 50, build = build })
