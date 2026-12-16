@@ -285,7 +285,11 @@ function UI.FolderLabel(folder, open, hover)
     local gold, white = UI.Hex("gold"), "|cffffffff"
     for i = 1, #folder.label do
         local ch = folder.label:sub(i, i)
-        out[#out + 1] = ((hover or lead[i]) and gold or white) .. ch .. "|r"
+        if open then
+            if lead[i] then out[#out + 1] = gold .. ch .. "|r" end
+        else
+            out[#out + 1] = ((hover or lead[i]) and gold or white) .. ch .. "|r"
+        end
     end
     local arrow = open and (" |T" .. FOLDER_ARROW .. ":12:12:0:-1:16:16:16:0:0:16|t")
         or (" |T" .. FOLDER_ARROW .. ":12:12:0:-1|t")
