@@ -2040,6 +2040,24 @@ function UI.FitWidth(frame)
     return math.ceil(width - slack)
 end
 
+function UI.TextSig(frame)
+    local parts = {}
+    local function visit(f)
+        for _, r in ipairs({ f:GetRegions() }) do
+            if type(r) == "table" and r.GetText and r:IsShown() then parts[#parts + 1] = r:GetText() or "" end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do
+            if type(child) == "table" and child:IsShown() then
+                local fs = child.GetFontString and child:GetFontString()
+                if type(fs) == "table" and fs.GetText then parts[#parts + 1] = fs:GetText() or "" end
+                visit(child)
+            end
+        end
+    end
+    visit(frame)
+    return table.concat(parts, "\n")
+end
+
 function UI:FoldColumn(column, o)
     local inner = o.side == "right" and "LEFT" or "RIGHT"
     local strip = CreateFrame("Button", nil, column)
@@ -2074,8 +2092,11 @@ function UI:FoldColumn(column, o)
     end
     function c:Fit()
         if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        local sig = UI.TextSig(column)
+        if sig == self.fitSig then return end
         local w = UI.FitWidth(column)
         if not w then return end
+        self.fitSig = sig
         w = math.max(o.min or 100, math.min(o.max or 420, w))
         if w == self.fitWidth and (column:GetWidth() or 0) == w then return end
         self.fitWidth = w
@@ -2084,6 +2105,7 @@ function UI:FoldColumn(column, o)
     end
     function c:Apply()
         local folded = store("folds")[o.key] == true
+        self.fitSig = nil
         local width = folded and 16 or self:Width()
         self.folded = folded
         column:SetWidth(width)

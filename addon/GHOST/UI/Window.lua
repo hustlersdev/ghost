@@ -1116,8 +1116,11 @@ end
 
 function Drawer:Fit()
     if not self.key or UI.Size(self.key) or not self:IsVisible() then return end
+    local sig = UI.TextSig(self.content)
+    if sig == self.fitSig then return end
     local w = UI.FitWidth(self.content)
     if not w then return end
+    self.fitSig = sig
     w = w + 24
     if math.abs(w - self:GetWidth()) >= 2 then self:SetDrawerWidth(w) end
 end
@@ -1191,6 +1194,7 @@ function UI:CreateDrawer(page, width, o)
             drawer:SetDrawerWidth(-v, true)
         end, function()
             UI.ClearSize(o.key)
+            drawer.fitSig = nil
             drawer:SetDrawerWidth(drawer.defaultW)
             drawer:Fit()
         end)
