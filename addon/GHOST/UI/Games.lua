@@ -85,6 +85,12 @@ end
 
 local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
+local function people(names)
+    if #names <= 1 then return names[1] or "" end
+    if #names == 2 then return names[1] .. dim(" and ") .. names[2] end
+    return names[1] .. dim(" and " .. (#names - 1) .. " more")
+end
+
 local function well(frame)
     local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
     tex:SetAllPoints()
@@ -229,10 +235,11 @@ local function newTable(parent, cols)
 end
 
 local function historyTip(tt, g, players, key, kind)
-    tt:SetText("Deathroll #" .. (g.n or "?") .. ", " .. kind)
+    tt:SetText("Deathroll #" .. (g.n or "?"))
     local n = #players
+    tt:AddLine(dim(kind .. " with " .. n .. " players"))
     if g.norisk then
-        tt:AddLine(dim("No-risk, no gold at stake"))
+        tt:AddLine(dim("No-risk with no gold at stake"))
     else
         local stake = g.kind == "duel" and (g.pot or 0) or math.floor((g.pot or 0) / math.max(1, n))
         tt:AddDoubleLine(dim("Stake each"), gold(stake))
@@ -357,10 +364,10 @@ local function newLobbyDialog(P)
         P.applyForm()
     end)
     kindSeg:SetSelected("pot")
-    form:AddRow("Game", kindSeg, "Deathpot, everyone buys in to one pot; 1v1, two players, loser pays the bet")
+    form:AddRow("Game", kindSeg, "Deathpot: everyone buys in to one pot|n1v1: two players and the loser pays the bet")
     local norisk = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
     norisk:SetSize(24, 24)
-    form:AddRow("No-risk", norisk, "No gold, the winner is recorded and nothing else")
+    form:AddRow("No-risk", norisk, "No gold changes hands|nOnly the winner is recorded")
     local bet = UI:EditBox(nil, nil, 70, true)
     bet:SetMaxLetters(5)
     bet:SetText("5")
@@ -454,7 +461,7 @@ local function newPanel(parent, compact)
     P.newButton = UI:Button(P.left, "New lobby", 120, function() newLobbyDialog(P) end)
     P.newButton:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 8, -8)
     P.newButton:SetPoint("RIGHT", -(edge + 8), 0)
-    tip(P.newButton, "New lobby", "A Deathpot or a 1v1, for gold or no-risk")
+    tip(P.newButton, "New lobby", "A Deathpot or a 1v1|nFor gold or no-risk")
     P.list = UI:Scroll(P.left, LIST_WIDTH)
     P.list:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 0, -38)
     P.list:SetPoint("BOTTOMRIGHT", -edge, 0)
@@ -737,9 +744,9 @@ local function newPanel(parent, compact)
             for _, k in ipairs(lobby.seats) do
                 if k ~= lobby.host then names[#names + 1] = colorName(k) end
             end
-            c.who:SetText(#names > 0 and table.concat(names, dim(", ")) or dim("Waiting for players"))
+            c.who:SetText(#names > 0 and people(names) or dim("Waiting for players"))
             local watching = count(lobby.watchers)
-            c.foot:SetText(#lobby.seats .. " seated" .. (watching > 0 and (", " .. watching .. " watching") or ""))
+            c.foot:SetText(#lobby.seats .. " seated" .. (watching > 0 and (" and " .. watching .. " watching") or ""))
             local mine = DR()._seated(lobby, me())
             c.tag:SetText(mine and "Playing" or ((lobby.watchers or {})[me()] and dim("Watching") or ""))
             c.sel:SetShown(self.pick == lobby.id)
@@ -788,14 +795,15 @@ local function newPanel(parent, compact)
         local host = lobby.host == me()
         local b = lv.banner
         b.title:SetText("Deathroll #" .. lobby.n)
-        b.facts:SetText(D.KindText(lobby) .. ", " .. stateText(lobby) .. ", " .. stakeText(lobby))
+        b.facts:SetText(stateText(lobby))
         b:Actions(self:Actions(lobby))
         local terms = {}
         if lobby.state == "done" then
             for _, d in ipairs(D._debts(lobby)) do
-                terms[#terms + 1] = { "Payout", nameOf(d.from) .. " to " .. colorName(d.to) .. ", " .. gold(d.amount) }
+                terms[#terms + 1] = { "Payout", nameOf(d.from) .. " pays " .. colorName(d.to) .. " " .. gold(d.amount) }
             end
         end
+        terms[#terms + 1] = { "Game", D.KindText(lobby) }
         terms[#terms + 1] = { "Host", colorName(lobby.host) }
         if not lobby.norisk then
             terms[#terms + 1] = { lobby.kind == "duel" and "Bet" or "Buy-in", gold(lobby.bet) }
@@ -805,7 +813,7 @@ local function newPanel(parent, compact)
         if lobby.kind == "pot" and not lobby.norisk then
             terms[#terms + 1] = { "Trade check", lobby.tradeCheck and "On" or (UI.Hex("warn") .. "Off|r") }
         end
-        terms[#terms + 1] = { "Joining", lobby.locked and "Locked" or ("Open, !drjoin " .. lobby.n) }
+        terms[#terms + 1] = { "Joining", lobby.locked and "Locked" or ("Open with !drjoin " .. lobby.n) }
         for i, r in ipairs(lv.termRows) do
             local t = terms[i]
             r:SetShown(t ~= nil)
@@ -840,7 +848,8 @@ local function newPanel(parent, compact)
             for _, d in ipairs(D._debts(lobby)) do
                 pays[#pays + 1] = nameOf(d.from) .. " pays " .. nameOf(d.to) .. " " .. gold(d.amount)
             end
-            r.sub:SetText(#pays > 0 and table.concat(pays, ", ") or dim(lobby.norisk and "No gold" or "Nothing owed"))
+            r.sub:SetText(#pays == 1 and pays[1] or (#pays > 1 and (#pays .. " payouts under Terms"))
+                or dim(lobby.norisk and "No gold" or "Nothing owed"))
         else
             r.bar.title:SetText("Turn")
             r.bar.right:SetText("")
@@ -849,12 +858,12 @@ local function newPanel(parent, compact)
             r.text:SetText(ready and "Ready to start" or short)
             if lobby.kind == "pot" and not lobby.norisk then
                 local paid = count(lobby.paid)
-                r.sub:SetText(paid .. " of " .. #lobby.seats .. " bought in" .. (host and "" or
-                    (", trade " .. gold(lobby.bet) .. " to " .. nameOf(lobby.host))))
+                r.sub:SetText(host and (paid .. " of " .. #lobby.seats .. " bought in") or
+                    ("Trade " .. gold(lobby.bet) .. " to " .. nameOf(lobby.host) .. " to buy in"))
             elseif lobby.kind == "duel" then
                 r.sub:SetText(#lobby.seats .. " of 2 seats taken")
             else
-                r.sub:SetText(#lobby.seats .. " seated, " .. (host and "start when ready" or "the host starts"))
+                r.sub:SetText(host and "Start when ready" or "The host starts the game")
             end
         end
 
@@ -905,7 +914,7 @@ local function newPanel(parent, compact)
             if not D._seated(lobby, k) then watching[#watching + 1] = colorName(k) end
         end
         table.sort(watching)
-        lv.watchers:SetText(#watching > 0 and (dim("Watching ") .. table.concat(watching, dim(", ")))
+        lv.watchers:SetText(#watching > 0 and (dim("Watching: ") .. people(watching))
             or dim("Nobody watching"))
         lv.watchers:SetPoint("TOPLEFT", lv.seats, "BOTTOMLEFT", 8, -4)
 
@@ -915,7 +924,7 @@ local function newPanel(parent, compact)
             local roll = rolls[i]
             local out = roll.roll == 1
             list[#list + 1] = { dim(roll.round or "?"), colorName(roll.key), dim("1-" .. number(roll.max)),
-                out and (UI.Bad() .. "1, out|r") or number(roll.roll) }
+                out and (UI.Bad() .. "1|r") or number(roll.roll) }
         end
         lv.rollList:Fill(list, lobby.state == "open" and "Rolls show here once the game starts" or "No rolls yet")
         lv.rolls.bar.right:SetText(#rolls > 0 and (#rolls .. " rolls") or "")
@@ -968,15 +977,13 @@ local function newPanel(parent, compact)
         if home then
             b.title:SetText("Deathroll")
             local inGroup = IsInGroup and IsInGroup()
-            b.facts:SetText((place and ("#" .. place .. " of " .. #list .. ", ") or "") ..
-                (inGroup and "no lobby open in the group" or "play in a party or raid"))
+            b.facts:SetText(inGroup and "No lobby open in the group" or "Play in a party or raid")
         else
             b.title:SetText(colorName(key))
-            local losses = rec and (rec.games - rec.wins) or 0
-            b.facts:SetText(rec and ("#" .. place .. " of " .. #list .. ", " .. rec.wins .. (rec.wins == 1 and " win, "
-                or " wins, ") .. losses .. (losses == 1 and " loss" or " losses")) or "No games yet")
+            b.facts:SetText(rec and ("Rank " .. place .. " of " .. #list) or "No games yet")
         end
         rv.record.bar.title:SetText(home and "Own record" or "Record")
+        rv.record.bar.right:SetText(home and place and ("Rank " .. place .. " of " .. #list) or "")
         local values = rec and { games = rec.games, wins = rec.wins, losses = rec.games - rec.wins,
             net = rec.net, won = rec.won, lost = rec.lost, best = rec.best } or {}
         local owed = 0
@@ -1031,8 +1038,8 @@ local function newPanel(parent, compact)
                 local result = won and (UI.Good() .. "Win|r") or (UI.Bad() .. "Loss|r")
                 local when = g.at and ns.Ledger and ns.Ledger._civil and UI.LogTime(g.at) or ""
                 local kind = g.kind == "duel" and "1v1" or "Deathpot"
-                games[#games + 1] = { dim(when), "#" .. (g.n or "?") .. " " .. kind ..
-                    dim(", " .. #players .. " players"), g.norisk and dim("No-risk") or gold(g.pot), result,
+                games[#games + 1] = { dim(when), "#" .. (g.n or "?") .. " " .. kind,
+                    g.norisk and dim("No-risk") or gold(g.pot), result,
                     tip = function(tt) historyTip(tt, g, players, key, kind) end }
             end
         end
@@ -1091,7 +1098,7 @@ local function build(container)
     end)
     UI.FitButton(pop)
     pop:SetPoint("RIGHT", -8, 0)
-    tip(pop, "Pop out", "Deathroll in a small window of its own, also /dr or a key binding")
+    tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     container:HookScript("OnShow", refreshAll)
     container:HookScript("OnHide", refreshAll)
     P:Refresh()
@@ -1157,7 +1164,7 @@ function UI:ToggleDeathroll(show)
             window:SetPoint("CENTER", 0, 80)
             if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
-        tip(grip, "Drag to resize, double-click to reset")
+        tip(grip, "Drag to resize", "Double-click to reset")
         local hub = UI:FlatButton(top, "Guild Hub", 80, function()
             window:Hide()
             UI:ShowPage("games")

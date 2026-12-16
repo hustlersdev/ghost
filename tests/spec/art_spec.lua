@@ -33,8 +33,24 @@ local function journal(calls)
         EJ_GetCreatureInfo = function(_, encounter)
             return 1, "", "", 0, FACES[encounter]
         end,
+        EJ_GetEncounterInfo = function(encounter)
+            if encounter == 801 then return "Amethrax", "", 801, 5000 end
+            return "", "", encounter, 0
+        end,
+        C_EncounterJournal = { GetSectionInfo = function(id)
+            return ({
+                [5000] = { title = "Stage One", description = "", firstChildSectionID = 5001,
+                    siblingSectionID = 5003 },
+                [5001] = { title = "Crystal Spike", description = "Spikes erupt.$bullet;Move out.", abilityIcon = 42,
+                    siblingSectionID = 5002 },
+                [5002] = { title = "Gleam", description = "Blinds nearby players." },
+                [5003] = { title = "Stage Two", description = "Shatters." },
+            })[id]
+        end },
     }
 end
+
+local function click(f) f.scripts.OnClick(f, "LeftButton") end
 
 local function client(globals)
     local world = helpers.world()
@@ -57,7 +73,8 @@ describe("Raid art", function()
         assert.are.equal(7011, Art.Boss("Onyxia's Lair", { "Onyxia" }))
         assert.is_nil(Art.Boss("Barrow Deeps", "Chillhowl"))
         assert.is_nil(Art.Raid("Hyjal Summit"))
-        assert.are.equal("Barrow Deeps: journal art, 2 boss portraits, 6 boss models", Art.Report()[1])
+        assert.are.equal("Barrow Deeps: journal art, 2 boss portraits, 6 boss models, 1 with abilities",
+            Art.Report()[1])
         assert.are.equal(9003, (Art.Banner("Barrow Deeps")))
         assert.are.equal(9002, (Art.Thumb("Barrow Deeps")))
         assert.are.equal(7963778, (Art.Banner("Hyjal Summit")))
@@ -147,6 +164,34 @@ describe("Raid art", function()
         view:OpenBoss("Barrow Deeps", "Trash")
         assert.is_nil(viewer.model)
         assert.are.equal("Trash", viewer.name:GetText())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("lists a boss's abilities from the game's journal behind an Abilities toggle, with the model kept", function()
+        local c = client(journal({}))
+        local Art = c.ns.Art
+        local list = Art.Abilities("Barrow Deeps", "Amethrax")
+        assert.are.equal(4, #list)
+        assert.are.same({ "Stage One", "Crystal Spike", "Gleam", "Stage Two" },
+            { list[1].title, list[2].title, list[3].title, list[4].title })
+        assert.are.equal(1, list[2].depth)
+        assert.are.equal("Spikes erupt.- Move out.", list[2].text)
+        assert.is_nil(Art.Abilities("Barrow Deeps", "Ravus and Darlissa"))
+        local view = journalView(c)
+        wide(view)
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        local viewer = view.viewer
+        assert.is_true(viewer.toggle:IsShown())
+        assert.is_nil(viewer.noteBox)
+        click(viewer.toggle)
+        assert.is_true(viewer.noteBox:IsShown())
+        assert.are.equal("Crystal Spike", viewer.noteBox.rows[2].title:GetText())
+        assert.are.equal(144670, viewer.model.display)
+        viewer.noteBox.rows[2]:RunScript("OnEnter")
+        click(viewer.toggle)
+        assert.is_false(viewer.noteBox:IsShown())
+        view:OpenBoss("Barrow Deeps", "Trash")
+        assert.is_false(viewer.toggle:IsShown())
         assert.are.same({}, c.errors)
     end)
 

@@ -86,7 +86,7 @@ describe("Raids page", function()
         click(set)
         local whole
         for _, item in ipairs(c.lastMenu) do
-            if item.text == "Whole raid that day, 2 awards" then whole = item end
+            if item.text == "Whole raid that day (2 awards)" then whole = item end
         end
         assert.is_not_nil(whole)
         whole.items[1].args[#whole.items[1].args]()
@@ -296,7 +296,7 @@ describe("Roll window", function()
     it("hints a bid under DKP", function()
         local c = guildClient()
         c.ns.Roll:_begin({ id = "r1", link = LINK, rule = "dkp" }, "Lm-Realm")
-        assert.are.equal("Type a bid, Enter", rollFrame(c).hint:GetText())
+        assert.are.equal("Type a bid and press Enter", rollFrame(c).hint:GetText())
     end)
 end)
 

@@ -37,16 +37,22 @@ local function savePlace()
 end
 
 local function hintText(s, reserved)
-    if s.rule == "dkp" then return "Type a bid, Enter" end
+    if s.rule == "dkp" then return "Type a bid and press Enter" end
     if reserved then return "Reservers roll 100" end
-    return "/roll 100 main spec, /roll 99 off spec"
+    return "/roll 100 for main spec and /roll 99 for off spec"
+end
+
+local function people(names)
+    if #names <= 1 then return names[1] or "" end
+    if #names == 2 then return names[1] .. " and " .. names[2] end
+    return names[1] .. " and " .. (#names - 1) .. " more"
 end
 
 local function reserverNames(s)
     local names = {}
     for key in pairs(s.res or {}) do names[#names + 1] = UI.MemberName(key) end
     table.sort(names)
-    return table.concat(names, ", ")
+    return people(names)
 end
 
 local function row(i)
@@ -177,7 +183,7 @@ local function build()
     bar:SetScript("OnEnter", function(self)
         if not frame.foldedFor then return end
         ns.TipOwner(self)
-        GameTooltip:SetText("Click, show the roll")
+        GameTooltip:SetText("Click to show the roll")
         GameTooltip:Show()
     end)
     bar:SetScript("OnLeave", GameTooltip_Hide)
@@ -197,7 +203,9 @@ local function build()
     iconButton:SetScript("OnLeave", GameTooltip_Hide)
     frame.name = UI:Text(body, "GameFontNormal")
     frame.name:SetPoint("TOPLEFT", iconButton, "TOPRIGHT", 8, -1)
-    frame.name:SetPoint("RIGHT", -14, 0)
+    frame.owned = UI:Text(body, "GameFontHighlightSmall")
+    frame.owned:SetPoint("TOPRIGHT", -14, -33)
+    frame.name:SetPoint("RIGHT", frame.owned, "LEFT", -6, 0)
     frame.name:SetWordWrap(false)
     frame.sub = UI:Text(body, "GameFontHighlightSmall")
     frame.sub:SetPoint("TOPLEFT", frame.name, "BOTTOMLEFT", 0, -4)
@@ -233,7 +241,11 @@ local function build()
 
     frame.count = UI:Text(body, "GameFontDisableSmall")
     frame.count:SetPoint("TOPLEFT", frame.buttons, "BOTTOMLEFT", 2, -8)
-    frame.count:SetPoint("RIGHT", -14, 0)
+    frame.rule = UI:Text(body, "GameFontDisableSmall")
+    frame.rule:SetPoint("TOPRIGHT", frame.buttons, "BOTTOMRIGHT", 0, -8)
+    frame.count:SetPoint("RIGHT", frame.rule, "LEFT", -8, 0)
+    frame.count:SetJustifyH("LEFT")
+    frame.count:SetWordWrap(false)
 
     local scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", frame.count, "BOTTOMLEFT", -2, -4)
@@ -262,7 +274,7 @@ local function build()
     local timerBg = frame.timer:CreateTexture(nil, "BACKGROUND")
     timerBg:SetAllPoints()
     timerBg:SetColorTexture(0, 0, 0, 0.5)
-    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 main spec, /roll 99 off spec")
+    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 for main spec and /roll 99 for off spec")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
     frame.lm = CreateFrame("Frame", nil, body)
@@ -296,22 +308,19 @@ local function build()
 end
 
 local function subLine(s)
-    local parts = {}
     local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(s.link)
     local slot = equipLoc and equipLoc ~= "" and _G[equipLoc]
-    if type(slot) == "string" then parts[#parts + 1] = slot end
-    if s.boss then parts[#parts + 1] = s.boss end
+    slot = type(slot) == "string" and slot or nil
+    if slot and s.boss then return slot .. " from " .. s.boss end
+    return slot or (s.boss and ("From " .. s.boss)) or ""
+end
+
+local function ruleLine(s)
     local reservers = 0
     for _ in pairs(s.res or {}) do reservers = reservers + 1 end
-    if s.rule == "sr" and reservers > 0 then
-        parts[#parts + 1] = "Reserved, " .. reservers
-    elseif s.rule == "sr" then
-        parts[#parts + 1] = "Not reserved, MS > OS" .. (s.plusOne and " +1" or "")
-    else
-        parts[#parts + 1] = (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
-    end
-    if s.item and GetItemCount and GetItemCount(s.item, true) > 0 then parts[#parts + 1] = UI.Good() .. "Owned|r" end
-    return table.concat(parts, ", ")
+    if s.rule == "sr" and reservers > 0 then return "Reserved by " .. reservers end
+    if s.rule == "sr" then return "Not reserved: MS > OS" .. (s.plusOne and " +1" or "") end
+    return (RULES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")
 end
 
 refresh = function()
@@ -335,6 +344,9 @@ refresh = function()
     if quality and GetItemQualityColor then r, g, b = GetItemQualityColor(quality) end
     frame.name:SetTextColor(r, g, b)
     frame.sub:SetText(subLine(s))
+    frame.rule:SetText(ruleLine(s))
+    local owned = s.item and GetItemCount and GetItemCount(s.item, true) > 0
+    frame.owned:SetText(owned and (UI.Good() .. "Owned|r") or "")
 
     local ranked = Roll():Ranked()
     local mine, myRank
@@ -350,12 +362,12 @@ refresh = function()
         elseif a.how == "bank" then
             text = "To the guild bank"
         else
-            text = "Won by " .. UI.MemberName(a.to) .. (a.roll and (", " .. a.roll) or "")
+            text = "Won by " .. UI.MemberName(a.to) .. (a.roll and (" with " .. a.roll) or "")
         end
         frame.status:SetText(text)
     elseif mine then
-        frame.status:SetText((mine.spec == "ms" and "Main spec" or "Off spec") .. ", " .. mine.roll .. ", Rank " ..
-            myRank .. " of " .. #ranked)
+        frame.status:SetText("Rank " .. myRank .. " of " .. #ranked .. " with " .. mine.roll .. " on " ..
+            (mine.spec == "ms" and "main spec" or "off spec"))
     elseif passedMe then
         frame.status:SetText("Passed")
     end
@@ -371,7 +383,7 @@ refresh = function()
     frame.bidBox:SetShown(dkp)
     frame.bidButton:SetShown(dkp)
     if dkp and mine and not s.award then
-        frame.status:SetText("Bid " .. mine.bid .. ", Rank " .. myRank .. " of " .. #ranked)
+        frame.status:SetText("Rank " .. myRank .. " of " .. #ranked .. " with a bid of " .. mine.bid)
     end
     local answered = s.award or passedMe or (mine and not dkp) or watching
     frame.buttons:SetShown(not answered)
@@ -384,8 +396,8 @@ refresh = function()
     local size = 0
     for _ in pairs(group) do size = size + 1 end
     local waiting = math.max(0, size - #ranked - #passedNames)
-    frame.count:SetText(#ranked .. (#ranked == 1 and " roll" or " rolls") .. ", " .. waiting .. " to answer")
-    frame.passed:SetText(#passedNames > 0 and ("Passed, " .. table.concat(passedNames, ", ")) or "")
+    frame.count:SetText(#ranked .. (#ranked == 1 and " roll" or " rolls") .. " and " .. waiting .. " to answer")
+    frame.passed:SetText(#passedNames > 0 and ("Passed: " .. people(passedNames)) or "")
 
     for i, entry in ipairs(ranked) do
         local rw = row(i)
@@ -410,7 +422,7 @@ refresh = function()
     for _, button in ipairs(frame.lmButtons) do button:SetEnabled(not s.award) end
     if runs and #s.ignored > 0 then
         local last = s.ignored[#s.ignored]
-        frame.hint:SetText(UI.Hex("warn") .. "Ignored, " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" ..
+        frame.hint:SetText(UI.Hex("warn") .. "Ignored: " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" ..
             last.low .. "-" .. last.high .. ")|r")
     else
         frame.hint:SetText(hintText(s, reserved))
@@ -418,7 +430,8 @@ refresh = function()
     local folded = frame.foldedFor == s.id
     frame.body:SetShown(not folded)
     frame.mini:SetShown(not folded)
-    frame.title:SetText((folded and ("Loot roll, " .. (name or "item")) or "Loot roll") .. (s.test and ", test" or ""))
+    local title = folded and ("Loot roll for " .. (name or "item")) or "Loot roll"
+    frame.title:SetText(title .. (s.test and " (test)" or ""))
     frame:SetHeight(folded and FOLDED_HEIGHT or (runs and 330 or 300))
     frame:Show()
 end

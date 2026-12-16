@@ -92,7 +92,7 @@ describe("Games page", function()
         tab.scripts.OnClick(tab, "LeftButton")
         world:Advance(1)
         assert.is_truthy(shownText(c, "^Ranking$"))
-        assert.is_truthy(shownText(c, "^#1 of 2, "))
+        assert.is_truthy(shownText(c, "^Rank 1 of 2$"))
         local debt
         for _, f in ipairs(c.frames) do
             if f.cells and f:IsVisible() and (f.cells[1]:GetText() or ""):find("owes") then debt = f end

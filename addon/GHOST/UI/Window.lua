@@ -333,7 +333,7 @@ local function sharedMedia(kind, list)
     for i, v in ipairs(list) do out[i] = v end
     for _, name in ipairs(lsm:List(kind) or {}) do
         local path = lsm:Fetch(kind, name, true)
-        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. ", SharedMedia", path } end
+        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. " (SharedMedia)", path } end
     end
     return out
 end
@@ -1074,6 +1074,10 @@ local function strataAbove(region)
 end
 
 function Drawer:Open()
+    if self.key and not self:IsOpen() then
+        if UI.Size(self.key) then self:SetDrawerWidth(UI.Size(self.key)) end
+        self:QueueFit()
+    end
     self.target = 1
     self:SetFrameStrata(strataAbove(self:GetParent()))
     self:SetFrameLevel(highestLevel(self:GetParent(), self) + 5)
@@ -1091,6 +1095,36 @@ end
 
 function Drawer:IsOpen()
     return self.target == 1
+end
+
+function Drawer:MaxWidth()
+    local room = self:GetParent():GetWidth() or 0
+    local most = self.maxW or 600
+    if room > 0 then most = math.min(most, math.floor(room - 220)) end
+    return math.max(self.minW or 200, most)
+end
+
+function Drawer:SetDrawerWidth(w, save)
+    w = math.floor(math.max(self.minW or 200, math.min(self:MaxWidth(), w)))
+    if save and self.key then UI.Size(self.key, w) end
+    if w ~= self:GetWidth() then
+        self:SetWidth(w)
+        placeDrawer(self)
+    end
+    if self.onResize then self.onResize(w) end
+end
+
+function Drawer:Fit()
+    if not self.key or UI.Size(self.key) or not self:IsVisible() then return end
+    local w = UI.FitWidth(self.content)
+    if not w then return end
+    w = w + 24
+    if math.abs(w - self:GetWidth()) >= 2 then self:SetDrawerWidth(w) end
+end
+
+function Drawer:QueueFit()
+    if not self.key then return end
+    if C_Timer then C_Timer.After(0, function() self:Fit() end) else self:Fit() end
 end
 
 UI.DRAWER_STYLES = {
@@ -1121,10 +1155,13 @@ function UI.ApplyDrawerLook(drawer)
     drawer.grain:SetShown(tex ~= nil)
 end
 
-function UI:CreateDrawer(page, width)
+function UI:CreateDrawer(page, width, o)
+    o = o or {}
     local drawer = CreateFrame("Frame", nil, page)
     for name, fn in pairs(Drawer) do drawer[name] = fn end
-    drawer:SetWidth(width or 320)
+    drawer.key, drawer.minW, drawer.maxW, drawer.onResize = o.key, o.min, o.max, o.onResize
+    drawer.defaultW = width or 320
+    drawer:SetWidth(o.key and UI.Size(o.key) or drawer.defaultW)
     drawer:EnableMouse(true)
 
     local bg = drawer:CreateTexture(nil, "BACKGROUND")
@@ -1149,9 +1186,34 @@ function UI:CreateDrawer(page, width)
     drawer.content:SetPoint("TOPLEFT", 12, -12)
     drawer.content:SetPoint("BOTTOMRIGHT", -12, 12)
 
+    if o.key then
+        drawer.grip = UI:Grip(drawer, "x", function() return -drawer:GetWidth() end, function(v)
+            drawer:SetDrawerWidth(-v, true)
+        end, function()
+            UI.ClearSize(o.key)
+            drawer:SetDrawerWidth(drawer.defaultW)
+            drawer:Fit()
+        end)
+        drawer.grip:SetPoint("TOPLEFT", -2, 0)
+        drawer.grip:SetPoint("BOTTOMLEFT", -2, 0)
+        drawer:HookScript("OnShow", function(self) self:QueueFit() end)
+        drawer:HookScript("OnSizeChanged", function(self, w)
+            if self.onResize and not self.ghostSizing then
+                self.ghostSizing = true
+                self.onResize(w)
+                self.ghostSizing = nil
+            end
+        end)
+        ns.RegisterCallback(drawer, "LAYOUT_RESET", function()
+            drawer:SetDrawerWidth(drawer.defaultW)
+            drawer:QueueFit()
+        end)
+    end
+
     drawer.progress, drawer.target = 0, 0
     drawer:Hide()
     placeDrawer(drawer)
+    if o.key and UI.Size(o.key) then drawer:SetDrawerWidth(UI.Size(o.key)) end
     return drawer
 end
 

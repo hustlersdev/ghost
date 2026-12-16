@@ -402,6 +402,24 @@ describe("Ledger", function()
             assert.is_nil(nights[2].cancelled)
         end)
 
+        it("lets officers set time off for another member and logs it", function()
+            local list = setup()
+            list[#list + 1] = entry("Bob-Realm", 21, "away.for", { m = "Ann-Realm", id = "a1", from = tuesday * day,
+                to = tuesday * day + day })
+            list[#list + 1] = entry("Gm-Realm", 22, "away.for", { m = "Ann-Realm", id = "a2", from = tuesday * day,
+                to = tuesday * day + day, note = "Moving house" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.away["Ann-Realm"]["a1"])
+            assert.are.equal("Moving house", s.away["Ann-Realm"]["a2"].note)
+            assert.are.equal("Gm-Realm", s.away["Ann-Realm"]["a2"].by)
+            assert.is_nil(s.away["Gm-Realm"])
+            local seen = false
+            for _, line in ipairs(s.log) do
+                if line.a == "Gm-Realm" and line.text == "set time off for {m}" then seen = true end
+            end
+            assert.is_true(seen)
+        end)
+
         it("keeps staff removing a member's absence or time off in the audit log", function()
             local list = setup()
             list[#list + 1] = entry("Ann-Realm", 20, "answer", { ev = "t1@2026-12-08@1200", m = "Ann-Realm",

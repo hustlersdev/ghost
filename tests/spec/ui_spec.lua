@@ -126,7 +126,7 @@ describe("UI", function()
             while page and not (page.key and page.toolbar) do page = page.parent end
             if page then lists[page.key] = (lists[page.key] or 0) + 1 end
         end
-        assert.are.same({ overview = 2, calendar = 1, crafting = 1, bank = 2, officers = 6 }, lists)
+        assert.are.same({ overview = 2, calendar = 1, crafting = 2, bank = 2, officers = 6 }, lists)
         assert.are.same({}, gm.errors)
     end)
 
@@ -224,8 +224,9 @@ describe("UI", function()
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsVisible() then seen[text] = true end
         end
-        assert.is_true(seen["2/10 Active, 1 Standby, 1 Bench"])
-        assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
+        assert.is_true(seen["2/10 Active"])
+        assert.is_true(seen["2/10 filled"])
+        assert.is_true(seen["|cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
         local logs
         for _, f in ipairs(gm.frames) do
@@ -549,7 +550,7 @@ describe("UI", function()
         assert.are.equal("reserve", team.members["Dan-Realm"])
         assert.is_nil(team.members["Cat-Realm"])
         world:Advance(1)
-        assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
+        assert.is_truthy(find("5/5 Active"))
 
         world:Advance(1)
         local settings = find("Team settings", nil, true)
@@ -692,7 +693,7 @@ describe("UI", function()
         box:SetText("gm")
         box.scripts.OnTextChanged(box, true)
         local pick = find(function(f) return f.parent == check.parent and type(f:GetText()) == "string"
-            and f:GetText():match("^Gm,")
+            and f:GetText():match("^Gm  ")
             and f.scripts.OnClick and f:IsShown() end)
         assert.is_not_nil(pick)
         pick.scripts.OnClick(pick, "LeftButton")
@@ -1177,7 +1178,7 @@ describe("UI", function()
                 if type(text) == "string" and text:sub(1, #prefix) == prefix and f:IsShown() then return f end
             end
         end
-        assert.is_not_nil(shown("Reserve, "))
+        assert.is_not_nil(shown("Reserve "))
         local back = shown("Back")
         back.scripts.OnClick(back, "LeftButton")
         for _, label in ipairs({ "Reserve", "Confirm attendance", "Edit attendance", "Start event", "Invite Going",
@@ -1377,9 +1378,10 @@ describe("UI", function()
         local function logLine(right)
             for _, f in ipairs(c.frames) do
                 local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
-                if type(text) == "string" and text:find("^Warcraft Logs: ") and f:IsShown()
+                local field = type(f.field) == "table" and f.field.GetText and f.field:GetText()
+                if type(text) == "string" and field == "Warcraft Logs" and f:IsShown()
                     and f.right:GetText() == right then
-                    return f, text
+                    return f, field .. ": " .. text
                 end
             end
         end

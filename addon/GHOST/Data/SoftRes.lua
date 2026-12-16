@@ -441,7 +441,7 @@ function SoftRes:Slash(rest)
         end
         local key = ns:NameKey(who)
         if ns.UI and ns.UI.ReserveDialog then
-            ns.UI.ReserveDialog("Soft reserve, " .. short(key), s.max, s.picks[key] or {},
+            ns.UI.ReserveDialog("Soft reserve for " .. short(key), s.max, s.picks[key] or {},
                 function(list) return self:Set(key, list) end, SoftRes.CurrentRaid())
         end
         return true

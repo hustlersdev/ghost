@@ -85,7 +85,8 @@ local function starButton(parent)
     end
     b:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
-        GameTooltip:SetText(self.on and "On the wishlist, click to take off" or "Wishlist")
+        GameTooltip:SetText(self.on and "On the wishlist" or "Wishlist")
+        if self.on then GameTooltip:AddLine("Click to take off", 1, 1, 1) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -473,7 +474,7 @@ function UI.BuildJournal(parent)
         r.itemId = it.id
         r.icon:SetTexture(icon)
         r.icon:Show()
-        r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. ", unconfirmed|r") or ""))
+        r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. " (unconfirmed)|r") or ""))
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
         local dropped = ns.Loot and ns.Loot:DropCount(it.id) or 0
@@ -542,9 +543,8 @@ function UI.BuildJournal(parent)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
-            local size = inst.size and (inst.size .. " players") or ""
-            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r, " .. size)
-                or (size .. ", " .. #inst.bosses .. " bosses"))
+            local text = #inst.bosses .. " bosses" .. (inst.size and (" for " .. inst.size .. " players") or "")
+            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r") or text)
         end
 
         local groups, n, total = {}, 0, 0
@@ -635,7 +635,7 @@ function UI.BuildJournal(parent)
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
-                local h = headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss,
+                local h = headingRow(n, page and "Loot" or searching and (g.boss .. " in " .. g.instance) or g.boss,
                     #g.items, folded,
                     folding and function()
                         setFolded(picked, g.boss, not folded)
@@ -661,7 +661,7 @@ function UI.BuildJournal(parent)
         end
         if cut > 0 then
             n = n + 1
-            headingRow(n, "More matches, narrowed by a longer search", cut)
+            headingRow(n, "More matches: a longer search narrows them", cut)
             sections[#sections + 1] = { head = n, first = n + 1, last = n }
         end
         self.foldAll:SetShown(folding)
@@ -721,11 +721,11 @@ function UI.BuildJournal(parent)
             self.title:SetText(boss or picked or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
             if boss then
-                self.sub:SetText((picked or "") .. (inst and inst.size and (", " .. inst.size .. " players") or "") ..
-                    ", " .. total .. (total == 1 and " drop" or " drops"))
+                self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. (picked or "") ..
+                    (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
             else
-                self.sub:SetText(inst and ((inst.size and (inst.size .. " players, ") or "") .. #inst.bosses ..
-                    " bosses, " .. total .. " drops known") or "")
+                self.sub:SetText(inst and (total .. " known drops from " .. #inst.bosses .. " bosses" ..
+                    (inst.size and (" (" .. inst.size .. " players)") or "")) or "")
             end
         end
         self.empty:SetShown(n == 0)
@@ -828,7 +828,7 @@ function UI.BuildJournal(parent)
             if sec.top and sec.top <= at + ROW_HEIGHT then now = sec end
         end
         local name = now and now.boss
-        local key = tostring(picked) .. "|" .. tostring(name)
+        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page)
         if key ~= viewer.key then
             viewer.key = key
             local real = name ~= "Trash" and name ~= "Boss unknown" and name or nil
