@@ -1471,7 +1471,7 @@ fillDrawer = function(m)
     if coords then drawer.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
     drawer.sub:SetText("Level " .. tostring(m.level or "?") .. " " .. className(m.class))
     drawer.rank:SetText(m.rank or "")
-    drawer.status:SetText(m.online and (m.zone and ("Online in " .. m.zone) or "Online")
+    drawer.status:SetText(m.left and "Left the guild" or m.online and (m.zone and ("Online in " .. m.zone) or "Online")
         or ("Last online " .. lastText(m)))
     UI.Portrait.Update(drawer)
     local S = drawer.sections
@@ -1488,11 +1488,11 @@ fillDrawer = function(m)
     noteEdit(m, false)
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local off = S.officer
-    off.shown = officer
+    off.shown = officer and not m.left
     off.data = {}
-    S.onote.shown = officer and ns.Ledger:Allowed("readnotes") and true or false
+    S.onote.shown = officer and not m.left and ns.Ledger:Allowed("readnotes") and true or false
     if S.onote.shown then noteEdit(m, true) end
-    if officer then
+    if off.shown then
         local main = ns.Ledger:MainOf(m.key)
         off.isMain = #ns.Ledger:AltsOf(m.key) > 0
         if off.isMain then
@@ -1932,10 +1932,17 @@ local function showView(v)
     listView = v
     page.views:SetSelected(v)
     local pugs = v == "pugs"
+    if pugs or (drawer and drawer.member and drawer.member.left) then closeDrawer() end
     if pugs then
-        closeDrawer()
         if not pugView then
-            pugView = UI.BuildPugs(page, UI.OfficerTable)
+            pugView = UI.BuildPugs(page, UI.OfficerTable, function(key)
+                if drawer:IsOpen() and drawer.member and drawer.member.key == key then return drawer:Close() end
+                local m = ns.Roster:Get(key)
+                if not m then return end
+                selected = key
+                fillDrawer(m)
+                drawer:Open()
+            end)
             pugView:ClearAllPoints()
             pugView:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
             pugView:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 0)
@@ -1970,7 +1977,7 @@ local function build(container, toolbar)
     page.views:SetSelected(listView)
     page.views.buttons[2]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
-        GameTooltip:AddLine("Players from outside the guild who joined guild raids", 1, 1, 1, true)
+        GameTooltip:AddLine("Players from outside the guild who joined guild raids, and former members", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     page.views.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
@@ -2125,8 +2132,14 @@ end
 function UI:ShowPug(key)
     UI:ShowPage("roster")
     if not page then return end
-    showView("pugs")
+    if listView ~= "pugs" then showView("pugs") end
     if page.search then page.search:SetText((key:gsub("%-.*$", ""))) end
+    local m = ns.Roster:Get(key)
+    if not (m and m.left and drawer) then return end
+    if selected == key and drawer:IsOpen() and drawer.member and drawer.member.key == key then return end
+    selected = key
+    fillDrawer(m)
+    drawer:Open()
 end
 
 function UI:PickMain(altKey)

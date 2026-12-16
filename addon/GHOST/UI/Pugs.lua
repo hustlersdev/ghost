@@ -135,10 +135,10 @@ function UI:PugNoteDialog(p)
     UI:FitDialog(dlg, form)
 end
 
-function UI.BuildPugs(parent, newTable)
+function UI.BuildPugs(parent, newTable, openMember)
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints()
-    local bar = UI:SectionBar(f, "Pugs in guild raids")
+    local bar = UI:SectionBar(f, "Pugs and former members")
     bar:SetPoint("TOPLEFT")
     bar:SetPoint("TOPRIGHT")
     bar.right:SetText("Added when a raid is started in GHOST")
@@ -163,26 +163,47 @@ function UI.BuildPugs(parent, newTable)
 
     local function line(p)
         local buttons = {}
-        if Ledger():IsOfficerKey(ns:PlayerKey()) then
+        if Ledger():IsOfficerKey(ns:PlayerKey()) and #p.runs > 0 then
             buttons[#buttons + 1] = { "Note", function() UI:PugNoteDialog(p) end }
         end
         if mayEdit(p) then buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end } end
         local last = p.runs[1]
+        local click = last and function() UI:OpenEventId(last.ev) end or nil
+        local tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or "")
+        if p.left then
+            click = openMember and function() openMember(p.key) end or click
+            tip = historyTip(p) .. "\n" .. UI.Hex("dim") .. "Left the guild|r\n" .. UI.Hex("muted")
+                .. "Click for their profile|r"
+        end
         return {
             buttons = buttons,
             name = p.key,
-            click = last and function() UI:OpenEventId(last.ev) end or nil,
-            tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or ""),
+            click = click,
+            tip = tip,
             cells = {
                 name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
-                roles = UI.PugRolesText(p), last = last and runTitle(last) or "",
+                roles = UI.PugRolesText(p),
+                last = last and runTitle(last) or (p.left and (UI.Hex("dim") .. "Left the guild|r")) or "",
                 note = p.note or "",
             },
         }
     end
     function f:Refresh(query)
-        local items = {}
-        for _, p in ipairs(Ledger():Pugs()) do
+        local items, all, byKey = {}, Ledger():Pugs(), {}
+        for _, p in ipairs(all) do byKey[p.key] = p end
+        local roster = ns.Roster and ns.Roster.GetMembers and ns.Roster:GetMembers(true) or {}
+        for _, m in ipairs(roster) do
+            if m.left then
+                local p = byKey[m.key]
+                if not p then
+                    p = { key = m.key, class = m.class, runs = {}, last = 0 }
+                    all[#all + 1] = p
+                end
+                p.left = true
+                p.class = p.class or m.class
+            end
+        end
+        for _, p in ipairs(all) do
             local hay = (p.key .. " " .. className(p.class) .. " " .. (p.note or "")):lower()
             if not query or query == "" or hay:find(query, 1, true) then items[#items + 1] = p end
         end
