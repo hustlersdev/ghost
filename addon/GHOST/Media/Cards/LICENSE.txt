@@ -1,0 +1,2 @@
+The suit shapes in this folder (Spade, Heart, Diamond and Club) were drawn for GHOST
+from plain circles, triangles and rectangles. They are covered by GHOST's own MIT licence.

@@ -1080,18 +1080,38 @@ local function addTabs(P, holder)
     return seg
 end
 
+local GAMES = { { "deathroll", "Deathroll" }, { "poker", "Poker" } }
+
 local function build(container)
-    local P = newPanel(container, false)
-    local search = UI:CreateSearchBox(container, "Search players", function(text)
+    local drArea = CreateFrame("Frame", nil, container)
+    drArea:SetAllPoints()
+    local drBar = CreateFrame("Frame", nil, container.toolbar)
+    drBar:SetAllPoints()
+    local pkArea = CreateFrame("Frame", nil, container)
+    pkArea:SetAllPoints()
+    local pkBar = CreateFrame("Frame", nil, container.toolbar)
+    pkBar:SetAllPoints()
+    local picker
+    picker = UI:Segment(container.toolbar, 180, GAMES, function(v)
+        container.game = v
+        picker:SetSelected(v)
+        drArea:SetShown(v == "deathroll")
+        drBar:SetShown(v == "deathroll")
+        pkArea:SetShown(v == "poker")
+        pkBar:SetShown(v == "poker")
+        refreshAll()
+    end)
+    picker:SetPoint("LEFT", 8, 0)
+    local P = newPanel(drArea, false)
+    local search = UI:CreateSearchBox({ toolbar = drBar }, "Search players", function(text)
         P.query = text
         P:Refresh()
     end)
-    local title = UI:Text(container.toolbar, "GameFontNormalLarge", "|T" .. SKULL .. ":18:18|t Deathroll")
-    title:SetPoint("LEFT", search, "RIGHT", 14, 0)
-    UI.Accent(title)
-    local seg = addTabs(P, container.toolbar)
-    seg:SetPoint("LEFT", title, "RIGHT", 14, 0)
-    local pop = UI:FlatButton(container.toolbar, "Pop out", 80, function()
+    search:ClearAllPoints()
+    search:SetPoint("LEFT", picker, "RIGHT", 14, 0)
+    local seg = addTabs(P, drBar)
+    seg:SetPoint("LEFT", search, "RIGHT", 14, 0)
+    local pop = UI:FlatButton(drBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleDeathroll(true)
@@ -1099,6 +1119,10 @@ local function build(container)
     UI.FitButton(pop)
     pop:SetPoint("RIGHT", -8, 0)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
+    if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
+    picker:SetSelected("deathroll")
+    pkArea:Hide()
+    pkBar:Hide()
     container:HookScript("OnShow", refreshAll)
     container:HookScript("OnHide", refreshAll)
     P:Refresh()

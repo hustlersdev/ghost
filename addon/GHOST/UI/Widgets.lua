@@ -2278,3 +2278,25 @@ function UI:RestoreColumns()
         c:Apply()
     end
 end
+
+UI.CARD_PAINT = { face = { 0.95, 0.93, 0.87, 1 }, edge = { 0.12, 0.11, 0.10, 1 }, back = { 0.42, 0.08, 0.10, 1 },
+    backEdge = { 0.80, 0.64, 0.22, 1 }, felt = { 0.07, 0.30, 0.16, 1 }, feltEdge = { 0.30, 0.19, 0.08, 1 },
+    feltRim = { 0, 0, 0, 0.45 }, seat = { 0, 0, 0, 0.55 }, red = { 0.80, 0.10, 0.12, 1 },
+    black = { 0.08, 0.08, 0.10, 1 }, slot = { 1, 1, 1, 0.08 } }
+UI.SUIT_ART = { s = "Spade", h = "Heart", d = "Diamond", c = "Club" }
+
+function UI.CardPaint(tex, key)
+    local c = UI.CARD_PAINT[key] or UI.CARD_PAINT.face
+    tex:SetColorTexture(c[1], c[2], c[3], c[4])
+end
+
+function UI.SuitArt(tex, suit)
+    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Cards\\" .. (UI.SUIT_ART[suit] or "Spade"))
+    local c = UI.CARD_PAINT[(suit == "h" or suit == "d") and "red" or "black"]
+    tex:SetVertexColor(c[1], c[2], c[3], 1)
+end
+
+function UI.SuitText(fs, suit)
+    local c = UI.CARD_PAINT[(suit == "h" or suit == "d") and "red" or "black"]
+    fs:SetTextColor(c[1], c[2], c[3])
+end

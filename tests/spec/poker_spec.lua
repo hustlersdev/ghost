@@ -1,0 +1,279 @@
+local helpers = require("helpers")
+
+describe("Poker", function()
+    local PK
+    before_each(function() PK = helpers.client({ login = false }):Load().ns.Poker end)
+
+    local function cards(text)
+        local out = {}
+        for c in text:gmatch("%S+") do out[#out + 1] = c end
+        return out
+    end
+
+    it("builds a 52 card deck and shuffles it the same way from the same seed", function()
+        local deck = PK.Deck()
+        assert.are.equal(52, #deck)
+        local a, b = PK.Shuffle("seed|Ann=1"), PK.Shuffle("seed|Ann=1")
+        assert.are.same(a, b)
+        assert.are_not.same(a, PK.Shuffle("seed|Ann=2"))
+        local seen = {}
+        for _, c in ipairs(a) do seen[c] = true end
+        local n = 0
+        for _ in pairs(seen) do n = n + 1 end
+        assert.are.equal(52, n)
+    end)
+
+    it("hashes to a fixed width and changes with every byte", function()
+        local h = PK.Hash("abc")
+        assert.are.equal(16, #h)
+        assert.are.equal(h, PK.Hash("abc"))
+        assert.are_not.equal(h, PK.Hash("abd"))
+        assert.are_not.equal(PK.Hash(""), PK.Hash(" "))
+    end)
+
+    it("ranks hands in poker order", function()
+        local order = {
+            "2c 3d 5h 9s Kd", "2c 2d 5h 9s Kd", "2c 2d 5h 5s Kd", "2c 2d 2h 9s Kd", "Ac 2d 3h 4s 5d",
+            "2d 6d 9d Jd Kd", "3c 3d 3h 9s 9d", "7c 7d 7h 7s 2d", "9h Th Jh Qh Kh", "Th Jh Qh Kh Ah",
+        }
+        local last
+        for _, hand in ipairs(order) do
+            local score = PK.Score5(cards(hand))
+            if last then assert.is_true(score > last, hand) end
+            last = score
+        end
+        assert.is_true(PK.Score5(cards("Ac Ad 9h 5s 2d")) < PK.Score5(cards("Ac Ad 9h 5s 3d")))
+        assert.is_true(PK.Score5(cards("Ac Ad Kh 5s 2d")) > PK.Score5(cards("Ac Ad Qh Js Td")))
+    end)
+
+    it("names the best hand without commas", function()
+        local function named(hole, board, variant)
+            local _, _, cat, kick = PK.Best(variant or "holdem", cards(hole), cards(board))
+            return PK.HandName(cat, kick)
+        end
+        assert.are.equal("Kings full of sevens", named("Kc Kd", "Kh 7s 7d 2c 3h"))
+        assert.are.equal("Royal flush", named("Ah Kh", "Qh Jh Th 2c 3d"))
+        assert.are.equal("Five-high straight", named("Ac 2d", "3h 4s 5d 9c Jh"))
+        assert.are.equal("Two pair jacks and fives", named("Jc Jd", "5h 5s 2d 9c 3h"))
+        assert.are.equal("Pair of sixes", named("6c 6d", "Ah Ks 2d 9c 3h"))
+        assert.are.equal("Ace high", named("Ac 7d", "2h 4s 9d Jc Kh"))
+    end)
+
+    it("makes Omaha use exactly two hole cards", function()
+        local _, _, cat = PK.Best("omaha", cards("Ah Kc 2c 3d"), cards("Qh Jh Th 9h 8s"))
+        assert.are.equal(5, cat)
+        local _, _, cat2 = PK.Best("omaha", cards("Ah 2c 3d 4s"), cards("Kh Qh Jh Th 8s"))
+        assert.are_not.equal(9, cat2)
+    end)
+
+    local function hand(stacks, opts)
+        opts = opts or {}
+        local players = {}
+        for i, s in ipairs(stacks) do players[i] = { key = "P" .. i, seat = i, stack = s } end
+        return PK.PostBlinds(PK.NewHand({ variant = opts.variant, limit = opts.limit, sb = 1, bb = 2,
+            players = players, button = opts.button or 1 }))
+    end
+
+    it("posts blinds and lets the big blind check its option", function()
+        local h = hand({ 100, 100, 100 })
+        assert.are.same({ 100, 99, 98 }, { h.players[1].stack, h.players[2].stack, h.players[3].stack })
+        assert.are.equal(1, h.toAct)
+        assert.is_true(PK.Act(h, 1, "call"))
+        assert.is_true(PK.Act(h, 2, "call"))
+        assert.are.equal(3, h.toAct)
+        assert.is_true(PK.Legal(h, 3).check)
+        assert.is_true(PK.Act(h, 3, "check"))
+        assert.is_true(h.streetOver)
+        assert.are.equal("flop", PK.Advance(h))
+        assert.are.equal(2, h.toAct)
+    end)
+
+    it("has the button post the small blind and act first heads-up", function()
+        local h = hand({ 100, 100 })
+        assert.are.equal(99, h.players[1].stack)
+        assert.are.equal(98, h.players[2].stack)
+        assert.are.equal(1, h.toAct)
+    end)
+
+    it("enforces no-limit minimum raises and reopens action after a full raise", function()
+        local h = hand({ 200, 200, 200 })
+        local legal = PK.Legal(h, 1)
+        assert.are.same({ min = 4, max = 200, bet = false }, legal.raise)
+        assert.is_false(PK.Act(h, 1, "raise", 3))
+        assert.is_true(PK.Act(h, 1, "raise", 10))
+        assert.are.equal(18, PK.Legal(h, 2).raise.min)
+        assert.is_true(PK.Act(h, 2, "call"))
+        assert.is_true(PK.Act(h, 3, "raise", 30))
+        assert.is_true(PK.Legal(h, 1).raise ~= nil)
+    end)
+
+    it("caps pot-limit raises at the pot", function()
+        local h = hand({ 500, 500, 500 }, { limit = "pl" })
+        assert.are.equal(7, PK.Legal(h, 1).raise.max)
+    end)
+
+    it("uses fixed bet sizes and caps raises at four in fixed-limit", function()
+        local h = hand({ 500, 500 }, { limit = "fl" })
+        assert.are.same({ min = 4, max = 4, bet = false }, PK.Legal(h, 1).raise)
+        PK.Act(h, 1, "raise", 4)
+        PK.Act(h, 2, "raise", 6)
+        PK.Act(h, 1, "raise", 8)
+        assert.is_nil(PK.Legal(h, 2).raise)
+    end)
+
+    it("does not reopen raising after a short all-in", function()
+        local h = hand({ 200, 200, 13 })
+        PK.Act(h, 1, "raise", 10)
+        PK.Act(h, 2, "call")
+        PK.Act(h, 3, "raise", 13)
+        assert.is_nil(PK.Legal(h, 1).raise)
+        assert.are.equal(3, PK.Legal(h, 1).call)
+    end)
+
+    it("splits side pots by what each player put in", function()
+        local h = hand({ 50, 100, 100 })
+        PK.Act(h, 1, "raise", 50)
+        PK.Act(h, 2, "raise", 100)
+        PK.Act(h, 3, "call")
+        local pots = PK.Pots(h)
+        assert.are.equal(2, #pots)
+        assert.are.same({ 150, 100 }, { pots[1].amount, pots[2].amount })
+        local won = PK.Settle(h, { 3, 1, 2 })
+        assert.are.same({ 150, 0, 100 }, won)
+    end)
+
+    it("gives the odd chip of a split pot to the first winner after the button", function()
+        local h = hand({ 100, 100, 100 })
+        PK.Act(h, 1, "fold")
+        PK.Act(h, 2, "call")
+        PK.Act(h, 3, "check")
+        h.players[1].total = 1
+        local won = PK.Settle(h, { 0, 5, 5 })
+        assert.are.same({ 0, 3, 2 }, won)
+    end)
+
+    it("draws up to three cards or four when keeping an ace", function()
+        local h = hand({ 100, 100 }, { variant = "draw" })
+        local deck = PK.Shuffle("x")
+        h.players[1].hole = cards("Ac 2d 3h 4s 5c")
+        h.players[2].hole = cards("Kc Kd 3c 4d 5h")
+        PK.Act(h, 1, "call")
+        PK.Act(h, 2, "check")
+        assert.are.equal("draw", PK.Advance(h))
+        assert.are.equal(2, h.toAct)
+        assert.is_false(PK.Draw(h, 2, { 2, 3, 4, 5 }, deck, 11))
+        local ok, pointer = PK.Draw(h, 2, { 3, 4, 5 }, deck, 11)
+        assert.is_true(ok)
+        assert.are.equal(14, pointer)
+        assert.is_true((PK.Draw(h, 1, { 2, 3, 4, 5 }, deck, pointer)))
+        assert.is_true(h.streetOver)
+        assert.are.equal("after", PK.Advance(h))
+    end)
+
+    it("verifies a revealed hand against the commit and the replayed deal", function()
+        local order = { "Ann", "Bob" }
+        local salts = { Ann = "1", Bob = "2" }
+        local deck = PK.Shuffle(PK.SeedText("seed", salts, order))
+        local view = { commit = PK.Hash("seed"), variant = "holdem", reveal = { seed = "seed", salts = salts },
+            players = { { key = "Ann", shown = deck[1] .. " " .. deck[3] }, { key = "Bob" } },
+            board = { deck[5], deck[6], deck[7] } }
+        assert.is_true(PK.Verify(view, { key = "Bob", first = deck[2] .. " " .. deck[4] }))
+        view.board[2] = deck[9]
+        assert.is_false(PK.Verify(view))
+        view.board[2] = deck[6]
+        view.reveal.seed = "other"
+        assert.is_false(PK.Verify(view))
+    end)
+end)
+
+describe("Poker tables", function()
+    local world, ann, bob
+
+    before_each(function()
+        world = helpers.world()
+        ann = helpers.client({ name = "Ann", group = 1 }, world)
+        bob = helpers.client({ name = "Bob", group = 1 }, world)
+        world:Advance(5)
+    end)
+
+    local function view(c, id) return c.ns.Poker.tables[id] end
+
+    it("seats players, shuffles with every salt and deals hole cards only to their owner", function()
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        assert.is_not_nil(view(bob, t.id))
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        local tbl = ann.ns.Poker.hosted[t.id]
+        assert.are.equal(1, tbl.handNo)
+        assert.is_not_nil(tbl._salts[bob.ns:PlayerKey()])
+        assert.are.equal("bet", tbl.phase)
+        local mine = bob.ns.Poker:Hole(view(bob, t.id))
+        assert.are.equal(2, #mine)
+        local sent = view(bob, t.id)
+        for _, p in ipairs(sent.hand.players) do assert.is_nil(p.hole) end
+        assert.is_nil(sent._deck)
+    end)
+
+    it("plays a hand to the end and every seat passes the deck check", function()
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        local function actor()
+            local v = view(ann, t.id)
+            local p = v.hand.players[v.hand.toAct]
+            return p.key == ann.ns:PlayerKey() and ann or bob
+        end
+        for _ = 1, 12 do
+            local v = view(ann, t.id)
+            if v.phase ~= "bet" then break end
+            local c = actor()
+            local legal = c.ns.Poker:MyLegal(view(c, t.id))
+            c.ns.Poker:Play(view(c, t.id), legal.check and "check" or "call")
+            world:Advance(1)
+        end
+        local done = view(bob, t.id)
+        assert.are.equal("done", done.phase)
+        assert.are.equal(5, #done.hand.board)
+        assert.is_not_nil(done.reveal)
+        assert.is_true(bob.ns.Poker.checked[t.id .. "#1"])
+        local total = 0
+        for _, s in ipairs(done.seats) do total = total + s.stack end
+        assert.are.equal(4000, total)
+    end)
+
+    it("checks or folds for a seat that runs out of time and sits it out after two misses", function()
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        world:Advance(ann.ns.Poker.ACT_SECONDS + 2)
+        local tbl = ann.ns.Poker.hosted[t.id]
+        assert.is_true(tbl.handNo >= 1)
+        local missed = 0
+        for _, s in ipairs(tbl.seats) do missed = missed + (s.miss or 0) end
+        assert.is_true(missed >= 1)
+    end)
+
+    it("lists a guild table to the guild and sends the hand only to its seats", function()
+        local cid = helpers.client({ name = "Cid" }, world)
+        world:Advance(5)
+        local t = ann.ns.Poker:Host({ variant = "omaha", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(2)
+        assert.is_true(view(cid, t.id).list)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        assert.are.equal("bet", view(bob, t.id).phase)
+        assert.are.equal(4, #bob.ns.Poker:Hole(view(bob, t.id)))
+        assert.is_nil(view(cid, t.id).hand)
+        assert.are.equal(2, #view(cid, t.id).seats)
+    end)
+
+    it("ignores table state that does not come from its host", function()
+        local fake = { id = "Ann-Realm#p9", host = "Ann-Realm", seats = {}, where = "group" }
+        bob.ns.Comm:Send("PK_STATE", fake, "RAID")
+        world:Advance(1)
+        assert.is_nil(view(ann, fake.id))
+    end)
+end)

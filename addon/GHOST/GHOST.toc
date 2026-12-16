@@ -38,6 +38,7 @@ Data\RecipeBookData.lua
 Data\RecipeBook.lua
 Data\Bank.lua
 Data\Deathroll.lua
+Data\Poker.lua
 Data\Layers.lua
 Data\Scratchpad.lua
 Data\Location.lua
@@ -63,6 +64,7 @@ UI\BossModels.lua
 UI\Journal.lua
 UI\RollWindow.lua
 UI\Crafting.lua
+UI\Poker.lua
 UI\Games.lua
 UI\Settings.lua
 UI\Setup.lua

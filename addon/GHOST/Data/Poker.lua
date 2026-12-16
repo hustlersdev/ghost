@@ -1,0 +1,1182 @@
+local ADDON, ns = ...
+
+local PK = ns:NewModule("Poker")
+
+PK.RANKS = "23456789TJQKA"
+PK.SUITS = "shdc"
+PK.ACT_SECONDS = 30
+PK.SALT_SECONDS = 3
+PK.NEXT_SECONDS = 6
+PK.MAX_CHIPS = 1000000
+
+PK.VARIANTS = {
+    holdem = { label = "Texas Hold'em", short = "Hold'em", hole = 2, board = true, minSeats = 2, maxSeats = 9,
+        limit = "nl" },
+    omaha = { label = "Omaha", short = "Omaha", hole = 4, board = true, omaha = true, minSeats = 2, maxSeats = 9,
+        limit = "pl" },
+    draw = { label = "Five-card draw", short = "Draw", hole = 5, draw = true, minSeats = 2, maxSeats = 6,
+        limit = "nl" },
+}
+PK.VARIANT_ORDER = { "holdem", "omaha", "draw" }
+
+PK.LIMITS = { nl = "No-limit", pl = "Pot-limit", fl = "Fixed-limit" }
+PK.LIMIT_ORDER = { "nl", "pl", "fl" }
+
+local RANK_NAMES = { [2] = "two", [3] = "three", [4] = "four", [5] = "five", [6] = "six", [7] = "seven",
+    [8] = "eight", [9] = "nine", [10] = "ten", [11] = "jack", [12] = "queen", [13] = "king", [14] = "ace" }
+local RANK_PLURAL = { [6] = "sixes" }
+
+local function plural(r)
+    return RANK_PLURAL[r] or (RANK_NAMES[r] .. "s")
+end
+
+local function cap(s)
+    return s:sub(1, 1):upper() .. s:sub(2)
+end
+
+function PK.Rank(card)
+    return (PK.RANKS:find(card:sub(1, 1), 1, true) or 0) + 1
+end
+
+function PK.Suit(card)
+    return card:sub(2, 2)
+end
+
+function PK.Deck()
+    local deck = {}
+    for s = 1, #PK.SUITS do
+        for r = 1, #PK.RANKS do deck[#deck + 1] = PK.RANKS:sub(r, r) .. PK.SUITS:sub(s, s) end
+    end
+    return deck
+end
+
+local M1, M2 = 2147483647, 2147483629
+
+local function mulmod(a, b, m)
+    local hi, lo = math.floor(b / 65536), b % 65536
+    return ((a * hi % m) * 65536 + a * lo) % m
+end
+
+function PK.Hash(text)
+    text = tostring(text or "")
+    local h1, h2 = 1234567, 7654321
+    for i = 1, #text do
+        local c = text:byte(i)
+        h1 = mulmod(h1 + c + 1, h1 + 99991, M1)
+        h2 = mulmod(h2 + c * 3 + 7, h2 + 31337, M2)
+        h1, h2 = (h1 + h2) % M1, (h2 + h1 * 7) % M2
+    end
+    for _ = 1, 8 do
+        h1 = mulmod(h1 + 1, h1 + h2 + 3, M1)
+        h2 = mulmod(h2 + 5, h2 + h1 + 11, M2)
+    end
+    return string.format("%08x%08x", h1, h2)
+end
+
+function PK.Rng(seedText)
+    local hex = PK.Hash(seedText)
+    local s = tonumber(hex:sub(1, 7), 16) % (M1 - 1) + 1
+    local t = tonumber(hex:sub(9, 15), 16) % (M2 - 1) + 1
+    return function(n)
+        s = mulmod(s, 48271, M1)
+        t = mulmod(t, 40692, M2)
+        local x = (s - t) % (M1 - 1)
+        return x % n + 1
+    end
+end
+
+function PK.Shuffle(seedText)
+    local deck = PK.Deck()
+    local rand = PK.Rng(seedText)
+    for i = #deck, 2, -1 do
+        local j = rand(i)
+        deck[i], deck[j] = deck[j], deck[i]
+    end
+    return deck
+end
+
+function PK.SeedText(seed, salts, order)
+    local parts = { tostring(seed or "") }
+    for _, key in ipairs(order or {}) do parts[#parts + 1] = key .. "=" .. tostring(salts and salts[key] or "") end
+    return table.concat(parts, "|")
+end
+
+function PK.Score5(cards)
+    local ranks, counts, suits = {}, {}, {}
+    for i, c in ipairs(cards) do
+        local r = PK.Rank(c)
+        ranks[i] = r
+        counts[r] = (counts[r] or 0) + 1
+        suits[PK.Suit(c)] = true
+    end
+    local flush = next(suits, next(suits)) == nil
+    table.sort(ranks, function(a, b) return a > b end)
+    local unique = {}
+    for r, _ in pairs(counts) do unique[#unique + 1] = r end
+    table.sort(unique, function(a, b)
+        if counts[a] ~= counts[b] then return counts[a] > counts[b] end
+        return a > b
+    end)
+    local straightHigh
+    if #unique == 5 then
+        if ranks[1] - ranks[5] == 4 then
+            straightHigh = ranks[1]
+        elseif ranks[1] == 14 and ranks[2] == 5 then
+            straightHigh = 5
+        end
+    end
+    local cat
+    local kick = unique
+    if straightHigh and flush then
+        cat, kick = 9, { straightHigh }
+    elseif counts[unique[1]] == 4 then
+        cat = 8
+    elseif counts[unique[1]] == 3 and counts[unique[2]] == 2 then
+        cat = 7
+    elseif flush then
+        cat, kick = 6, ranks
+    elseif straightHigh then
+        cat, kick = 5, { straightHigh }
+    elseif counts[unique[1]] == 3 then
+        cat = 4
+    elseif counts[unique[1]] == 2 and counts[unique[2]] == 2 then
+        cat = 3
+    elseif counts[unique[1]] == 2 then
+        cat = 2
+    else
+        cat, kick = 1, ranks
+    end
+    local score = cat
+    for i = 1, 5 do score = score * 15 + (kick[i] or 0) end
+    return score, cat, kick
+end
+
+local function combos(list, k, start, picked, out)
+    if #picked == k then
+        local c = {}
+        for i, v in ipairs(picked) do c[i] = v end
+        out[#out + 1] = c
+        return out
+    end
+    for i = start, #list do
+        picked[#picked + 1] = list[i]
+        combos(list, k, i + 1, picked, out)
+        picked[#picked] = nil
+    end
+    return out
+end
+
+function PK.Best(variant, hole, board)
+    local v = PK.VARIANTS[variant] or PK.VARIANTS.holdem
+    local candidates = {}
+    if v.omaha then
+        for _, h in ipairs(combos(hole, 2, 1, {}, {})) do
+            for _, b in ipairs(combos(board or {}, 3, 1, {}, {})) do
+                candidates[#candidates + 1] = { h[1], h[2], b[1], b[2], b[3] }
+            end
+        end
+    else
+        local all = {}
+        for _, c in ipairs(hole) do all[#all + 1] = c end
+        for _, c in ipairs(board or {}) do all[#all + 1] = c end
+        if #all < 5 then return nil end
+        candidates = combos(all, 5, 1, {}, {})
+    end
+    local bestScore, bestCards, bestCat, bestKick
+    for _, five in ipairs(candidates) do
+        local s, cat, kick = PK.Score5(five)
+        if not bestScore or s > bestScore then bestScore, bestCards, bestCat, bestKick = s, five, cat, kick end
+    end
+    return bestScore, bestCards, bestCat, bestKick
+end
+
+function PK.HandName(cat, kick)
+    if not cat then return "" end
+    local a, b = kick[1], kick[2]
+    if cat == 9 then return a == 14 and "Royal flush" or (cap(RANK_NAMES[a]) .. "-high straight flush") end
+    if cat == 8 then return "Four " .. plural(a) end
+    if cat == 7 then return cap(plural(a)) .. " full of " .. plural(b) end
+    if cat == 6 then return cap(RANK_NAMES[a]) .. "-high flush" end
+    if cat == 5 then return cap(RANK_NAMES[a]) .. "-high straight" end
+    if cat == 4 then return "Three " .. plural(a) end
+    if cat == 3 then return "Two pair " .. plural(a) .. " and " .. plural(b) end
+    if cat == 2 then return "Pair of " .. plural(a) end
+    return cap(RANK_NAMES[a]) .. " high"
+end
+
+local function nextIndex(hand, from, test)
+    local n = #hand.players
+    for step = 1, n do
+        local i = (from + step - 1) % n + 1
+        if test(hand.players[i]) then return i end
+    end
+    return nil
+end
+
+local function live(p) return not p.folded end
+local function canAct(p) return not p.folded and not p.allin end
+
+function PK.Pot(hand)
+    local total = 0
+    for _, p in ipairs(hand.players) do total = total + p.total end
+    return total
+end
+
+local function count(hand, test)
+    local n = 0
+    for _, p in ipairs(hand.players) do
+        if test(p) then n = n + 1 end
+    end
+    return n
+end
+
+local function put(p, amount)
+    amount = math.max(0, math.min(amount, p.stack))
+    p.stack = p.stack - amount
+    p.bet = p.bet + amount
+    p.total = p.total + amount
+    if p.stack == 0 then p.allin = true end
+    return amount
+end
+
+function PK.BetUnit(hand)
+    if hand.limit ~= "fl" then return hand.bb end
+    local big = hand.street == "turn" or hand.street == "river"
+    if hand.variant == "draw" then big = hand.street == "after" end
+    return big and hand.bb * 2 or hand.bb
+end
+
+local STREETS = {
+    holdem = { "preflop", "flop", "turn", "river" },
+    omaha = { "preflop", "flop", "turn", "river" },
+    draw = { "before", "draw", "after" },
+}
+PK.STREETS = STREETS
+
+function PK.NewHand(opts)
+    local hand = {
+        variant = opts.variant or "holdem", limit = opts.limit or "nl", sb = opts.sb or 1, bb = opts.bb or 2,
+        players = {}, board = {}, street = nil, current = 0, raises = 0, fullRaises = 0, log = {},
+    }
+    for i, p in ipairs(opts.players) do
+        hand.players[i] = { key = p.key, seat = p.seat, stack = p.stack, bet = 0, total = 0, hole = {} }
+    end
+    hand.button = opts.button or 1
+    return hand
+end
+
+local function startStreet(hand, street)
+    hand.street = street
+    for _, p in ipairs(hand.players) do
+        p.bet, p.acted, p.seen = 0, nil, nil
+    end
+    hand.current, hand.raises, hand.fullRaises, hand.minRaise = 0, 0, 0, PK.BetUnit(hand)
+    hand.toAct = nextIndex(hand, hand.button, canAct)
+    if count(hand, canAct) < 2 and hand.current == 0 then hand.toAct = nil end
+end
+
+function PK.PostBlinds(hand)
+    local n = #hand.players
+    local first = STREETS[hand.variant][1]
+    hand.street = first
+    for _, p in ipairs(hand.players) do p.bet, p.acted = 0, nil end
+    local sbi, bbi
+    if n == 2 then
+        sbi, bbi = hand.button, hand.button % n + 1
+    else
+        sbi = hand.button % n + 1
+        bbi = sbi % n + 1
+    end
+    hand.sbIndex, hand.bbIndex = sbi, bbi
+    put(hand.players[sbi], hand.sb)
+    put(hand.players[bbi], hand.bb)
+    hand.current = math.max(hand.players[sbi].bet, hand.players[bbi].bet)
+    hand.minRaise = hand.bb
+    hand.raises, hand.fullRaises = 1, 0
+    hand.toAct = nextIndex(hand, bbi, canAct)
+    if hand.toAct and count(hand, canAct) == 1 and hand.players[hand.toAct].bet >= hand.current then
+        hand.toAct = nil
+    end
+    return hand
+end
+
+function PK.Legal(hand, i)
+    local p = hand.players[i]
+    if not p or hand.toAct ~= i or not canAct(p) then return nil end
+    local toCall = math.min(hand.current - p.bet, p.stack)
+    local out = { fold = toCall > 0, check = toCall == 0, call = toCall > 0 and toCall or nil }
+    local reopened = not p.acted or (p.seen or 0) < hand.fullRaises
+    local others = 0
+    for j, q in ipairs(hand.players) do
+        if j ~= i and canAct(q) then others = others + 1 end
+    end
+    local allIn = p.bet + p.stack
+    if reopened and p.stack > toCall and others > 0 then
+        local minTo, maxTo
+        if hand.limit == "fl" then
+            if hand.raises < 4 then
+                minTo = hand.current + PK.BetUnit(hand)
+                maxTo = minTo
+            end
+        else
+            minTo = hand.current + math.max(hand.minRaise or hand.bb, hand.bb)
+            if hand.limit == "pl" then
+                maxTo = hand.current + PK.Pot(hand) + (hand.current - p.bet)
+            else
+                maxTo = allIn
+            end
+        end
+        if minTo then
+            maxTo = math.min(maxTo, allIn)
+            minTo = math.min(minTo, allIn)
+            out.raise = { min = minTo, max = maxTo, bet = hand.current == 0 }
+        end
+    end
+    return out
+end
+
+local function streetDone(hand)
+    if count(hand, live) <= 1 then return true end
+    for _, p in ipairs(hand.players) do
+        if canAct(p) and (not p.acted or p.bet < hand.current) then return false end
+    end
+    return true
+end
+
+function PK.Act(hand, i, action, amount)
+    local legal = PK.Legal(hand, i)
+    if not legal then return false end
+    local p = hand.players[i]
+    if action == "fold" then
+        if not legal.fold then action = "check" else p.folded = true end
+    end
+    if action == "check" then
+        if not legal.check then return false end
+    elseif action == "call" then
+        if not legal.call then return false end
+        put(p, legal.call)
+    elseif action == "raise" or action == "bet" then
+        local r = legal.raise
+        amount = tonumber(amount)
+        if not r or not amount then return false end
+        amount = math.floor(amount)
+        if amount < r.min or amount > r.max then return false end
+        local before = hand.current
+        put(p, amount - p.bet)
+        local size = p.bet - before
+        if p.bet > hand.current then
+            hand.current = p.bet
+            if size >= (hand.minRaise or hand.bb) or hand.limit == "fl" then
+                hand.minRaise = math.max(size, hand.bb)
+                hand.fullRaises = hand.fullRaises + 1
+                hand.raises = hand.raises + 1
+            end
+        end
+    elseif action ~= "fold" then
+        return false
+    end
+    p.acted, p.seen = true, hand.fullRaises
+    hand.log[#hand.log + 1] = { key = p.key, a = action, n = p.bet, street = hand.street }
+    p.last = action
+    if streetDone(hand) then
+        hand.toAct = nil
+        hand.streetOver = true
+    else
+        hand.toAct = nextIndex(hand, i, function(q) return canAct(q) and (not q.acted or q.bet < hand.current) end)
+    end
+    return true
+end
+
+function PK.NextStreet(hand)
+    local list = STREETS[hand.variant]
+    for k, s in ipairs(list) do
+        if s == hand.street then return list[k + 1] end
+    end
+    return nil
+end
+
+function PK.Advance(hand)
+    hand.streetOver = nil
+    if count(hand, live) <= 1 then return "over" end
+    local nxt = PK.NextStreet(hand)
+    if not nxt then return "showdown" end
+    startStreet(hand, nxt)
+    if nxt == "draw" then
+        hand.toAct = nextIndex(hand, hand.button, function(q) return live(q) end)
+        for _, q in ipairs(hand.players) do q.drew = nil end
+        return nxt
+    end
+    if count(hand, canAct) < 2 then hand.toAct = nil end
+    return nxt
+end
+
+function PK.RunOut(hand)
+    return count(hand, live) > 1 and count(hand, canAct) < 2
+end
+
+function PK.Pots(hand)
+    local levels = {}
+    for _, p in ipairs(hand.players) do
+        if not p.folded and p.total > 0 then levels[p.total] = true end
+    end
+    local sorted = {}
+    for v in pairs(levels) do sorted[#sorted + 1] = v end
+    table.sort(sorted)
+    local pots, prev = {}, 0
+    for _, level in ipairs(sorted) do
+        local amount, eligible = 0, {}
+        for i, p in ipairs(hand.players) do
+            amount = amount + math.max(0, math.min(p.total, level) - prev)
+            if not p.folded and p.total >= level then eligible[#eligible + 1] = i end
+        end
+        if amount > 0 then pots[#pots + 1] = { amount = amount, eligible = eligible } end
+        prev = level
+    end
+    local extra = 0
+    for _, p in ipairs(hand.players) do extra = extra + math.max(0, p.total - prev) end
+    if extra > 0 and #pots > 0 then pots[#pots].amount = pots[#pots].amount + extra end
+    return pots
+end
+
+function PK.Settle(hand, scores)
+    local won = {}
+    for i in ipairs(hand.players) do won[i] = 0 end
+    local n = #hand.players
+    for _, pot in ipairs(PK.Pots(hand)) do
+        local best, winners = nil, {}
+        for _, i in ipairs(pot.eligible) do
+            local s = scores and scores[i] or 0
+            if not best or s > best then
+                best, winners = s, { i }
+            elseif s == best then
+                winners[#winners + 1] = i
+            end
+        end
+        table.sort(winners, function(a, b)
+            return (a - hand.button - 1) % n < (b - hand.button - 1) % n
+        end)
+        local share = math.floor(pot.amount / #winners)
+        local odd = pot.amount - share * #winners
+        for k, i in ipairs(winners) do won[i] = won[i] + share + (k <= odd and 1 or 0) end
+    end
+    for i, p in ipairs(hand.players) do p.stack, p.won = p.stack + won[i], won[i] end
+    return won
+end
+
+function PK.DealPlan(variant, n)
+    local v = PK.VARIANTS[variant]
+    local plan, pos = { holes = {} }, 0
+    for i = 1, n do plan.holes[i] = {} end
+    for c = 1, v.hole do
+        for i = 1, n do
+            pos = pos + 1
+            plan.holes[i][c] = pos
+        end
+    end
+    plan.next = pos + 1
+    return plan
+end
+
+function PK.Draw(hand, i, discards, deck, pointer)
+    local p = hand.players[i]
+    if hand.street ~= "draw" or hand.toAct ~= i or not p or p.folded then return false end
+    local max = 3
+    local keep = {}
+    for k = 1, #p.hole do keep[k] = true end
+    local n, picked = 0, {}
+    for _, k in ipairs(discards or {}) do
+        k = tonumber(k)
+        if k and keep[k] then
+            keep[k] = false
+            n = n + 1
+            picked[#picked + 1] = k
+        end
+    end
+    table.sort(picked)
+    local hasAce = false
+    for k, c in ipairs(p.hole) do
+        if keep[k] and PK.Rank(c) == 14 then hasAce = true end
+    end
+    if hasAce and n == 4 then max = 4 end
+    if n > max then return false end
+    for k = 1, #p.hole do
+        if not keep[k] then
+            p.hole[k] = deck[pointer]
+            pointer = pointer + 1
+        end
+    end
+    p.drew = n
+    hand.log[#hand.log + 1] = { key = p.key, a = "draw", n = n, d = table.concat(picked, " "), street = "draw" }
+    hand.toAct = nextIndex(hand, i, function(q) return live(q) and q.drew == nil end)
+    if not hand.toAct then hand.streetOver = true end
+    return true, pointer
+end
+
+
+function PK.Replay(variant, deck, order, log)
+    local v = PK.VARIANTS[variant]
+    local plan = PK.DealPlan(variant, #order)
+    local holes = {}
+    for i, key in ipairs(order) do
+        holes[key] = {}
+        for c, pos in ipairs(plan.holes[i]) do holes[key][c] = deck[pos] end
+    end
+    local pointer, board = plan.next, {}
+    if v.board then
+        for k = 0, 4 do board[k + 1] = deck[pointer + k] end
+    elseif v.draw then
+        for _, e in ipairs(log or {}) do
+            if e.a == "draw" and holes[e.key] then
+                for k in tostring(e.d or ""):gmatch("%d+") do
+                    holes[e.key][tonumber(k)] = deck[pointer]
+                    pointer = pointer + 1
+                end
+            end
+        end
+    end
+    return holes, board
+end
+
+function PK.Verify(view, mine)
+    local r = view and view.reveal
+    if not r then return nil end
+    if PK.Hash(r.seed) ~= view.commit then return false, "commit" end
+    local order = {}
+    for i, p in ipairs(view.players) do order[i] = p.key end
+    local deck = PK.Shuffle(PK.SeedText(r.seed, r.salts, order))
+    local holes, board = PK.Replay(view.variant, deck, order, view.log)
+    for k, c in ipairs(view.board or {}) do
+        if board[k] ~= c then return false, "board" end
+    end
+    for _, p in ipairs(view.players) do
+        if p.shown then
+            local k = 0
+            for c in p.shown:gmatch("%S+") do
+                k = k + 1
+                if holes[p.key][k] ~= c then return false, "hand" end
+            end
+        end
+    end
+    if mine and mine.key and holes[mine.key] and mine.first then
+        local k = 0
+        for c in mine.first:gmatch("%S+") do
+            k = k + 1
+            if PK.VARIANTS[view.variant].draw then
+                if PK.Replay(view.variant, deck, order, {})[mine.key][k] ~= c then return false, "deal" end
+            elseif holes[mine.key][k] ~= c then
+                return false, "deal"
+            end
+        end
+    end
+    return true
+end
+
+PK.tables = {}
+PK.hosted = {}
+PK.holes = {}
+PK.checked = {}
+
+local function me() return ns:PlayerKey() end
+
+local function now() return GetTime and GetTime() or 0 end
+
+local function groupChannel()
+    if IsInRaid and IsInRaid() then return "RAID" end
+    if IsInGroup and IsInGroup() then return "PARTY" end
+    return nil
+end
+
+local function channelFor(tbl)
+    if tbl.where == "guild" then return IsInGuild and IsInGuild() and "GUILD" or nil end
+    return groupChannel()
+end
+
+local function clampInt(v, lo, hi, default)
+    v = tonumber(v)
+    if not v then return default end
+    return math.max(lo, math.min(hi, math.floor(v)))
+end
+
+function PK._newTable(host, n, opts)
+    local variant = PK.VARIANTS[opts.variant] and opts.variant or "holdem"
+    local v = PK.VARIANTS[variant]
+    local bb = clampInt(opts.bb, 2, 100000, 20)
+    local sb = clampInt(opts.sb, 1, bb, math.max(1, math.floor(bb / 2)))
+    return {
+        id = host .. "#p" .. n, n = n, host = host, variant = variant,
+        limit = PK.LIMITS[opts.limit] and opts.limit or v.limit, sb = sb, bb = bb,
+        buyin = clampInt(opts.buyin, bb * 10, PK.MAX_CHIPS, bb * 100),
+        max = clampInt(opts.max, v.minSeats, v.maxSeats, v.maxSeats),
+        where = opts.where == "guild" and "guild" or "group",
+        state = "open", seats = {}, handNo = 0, button = 0, at = opts.at,
+    }
+end
+
+function PK._seatOf(tbl, key)
+    for _, s in ipairs(tbl.seats) do
+        if s.key == key then return s end
+    end
+    return nil
+end
+
+function PK._sit(tbl, key, seatNo)
+    if tbl.state == "closed" or PK._seatOf(tbl, key) or #tbl.seats >= tbl.max then return false end
+    local taken = {}
+    for _, s in ipairs(tbl.seats) do taken[s.seat] = true end
+    seatNo = tonumber(seatNo)
+    if not seatNo or taken[seatNo] or seatNo < 1 or seatNo > tbl.max then
+        seatNo = nil
+        for i = 1, tbl.max do
+            if not taken[i] then
+                seatNo = i
+                break
+            end
+        end
+    end
+    if not seatNo then return false end
+    tbl.seats[#tbl.seats + 1] = { seat = seatNo, key = key, stack = tbl.buyin, miss = 0 }
+    table.sort(tbl.seats, function(a, b) return a.seat < b.seat end)
+    return seatNo
+end
+
+local function inHand(tbl, key)
+    local hand = tbl._hand
+    if not hand or tbl.phase == "done" then return nil end
+    for i, p in ipairs(hand.players) do
+        if p.key == key then return i, p end
+    end
+    return nil
+end
+
+function PK._stand(tbl, key)
+    local seat = PK._seatOf(tbl, key)
+    if not seat then return false end
+    if inHand(tbl, key) then
+        seat.leaving = true
+        return "later"
+    end
+    for i, s in ipairs(tbl.seats) do
+        if s == seat then table.remove(tbl.seats, i) end
+    end
+    tbl.gone = tbl.gone or {}
+    tbl.gone[key] = true
+    return true
+end
+
+local function holeText(cards)
+    return table.concat(cards, " ")
+end
+
+local function buildView(tbl)
+    local out = {}
+    for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state", "at",
+        "handNo", "button", "phase", "commit", "result", "reveal" }) do
+        out[f] = tbl[f]
+    end
+    out.seats = {}
+    for i, s in ipairs(tbl.seats) do
+        out.seats[i] = { seat = s.seat, key = s.key, stack = s.stack, sitout = s.sitout, leaving = s.leaving,
+            rebuys = s.rebuys }
+    end
+    if tbl.deadline then out.left = math.max(0, math.floor(tbl.deadline - now() + 0.5)) end
+    local hand = tbl._hand
+    if hand then
+        local h = { variant = hand.variant, limit = hand.limit, sb = hand.sb, bb = hand.bb, street = hand.street,
+            current = hand.current, minRaise = hand.minRaise, raises = hand.raises, fullRaises = hand.fullRaises,
+            toAct = hand.toAct, button = hand.button, board = hand.board, log = hand.log, players = {},
+            sbIndex = hand.sbIndex, bbIndex = hand.bbIndex }
+        for i, p in ipairs(hand.players) do
+            h.players[i] = { key = p.key, seat = p.seat, stack = p.stack, bet = p.bet, total = p.total,
+                folded = p.folded, allin = p.allin, acted = p.acted, seen = p.seen, last = p.last, drew = p.drew,
+                shown = p.shown, won = p.won, best = p.best, cards = #p.hole }
+        end
+        out.hand = h
+    end
+    return out
+end
+PK._view = buildView
+
+function PK:Broadcast(tbl)
+    local view = buildView(tbl)
+    self.tables[tbl.id] = view
+    view.seenAt = now()
+    if tbl.where == "guild" then
+        for _, s in ipairs(tbl.seats) do
+            if s.key ~= me() then ns.Comm:Send("PK_STATE", view, "WHISPER", s.key, "ALERT") end
+        end
+        for key in pairs(tbl.gone or {}) do ns.Comm:Send("PK_STATE", view, "WHISPER", key, "ALERT") end
+        tbl.gone = nil
+        local sign = table.concat({ #tbl.seats, tbl.state, tbl.max }, ":")
+        local ch = channelFor(tbl)
+        if ch and (sign ~= tbl.listed or now() - (tbl.listedAt or 0) > 60) then
+            tbl.listed, tbl.listedAt = sign, now()
+            local list = {}
+            for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state",
+                "at", "seats" }) do
+                list[f] = view[f]
+            end
+            list.list = true
+            ns.Comm:Send("PK_STATE", list, ch, nil, "NORMAL")
+        end
+    else
+        local ch = channelFor(tbl)
+        if ch then ns.Comm:Send("PK_STATE", view, ch, nil, "ALERT") end
+    end
+    ns:Fire("POKER_CHANGED", view)
+end
+
+local function sendHole(tbl, key, cards, first)
+    if key == me() then
+        PK.holes[tbl.id] = { hand = tbl.handNo, cards = cards, first = PK.holes[tbl.id] and
+            PK.holes[tbl.id].hand == tbl.handNo and PK.holes[tbl.id].first or first }
+        return
+    end
+    ns.Comm:Send("PK_HOLE", { id = tbl.id, h = tbl.handNo, c = holeText(cards) }, "WHISPER", key, "ALERT")
+end
+
+local function randomSalt()
+    return tostring(math.random(1, 2147483646)) .. tostring(math.random(1, 2147483646))
+end
+
+local function eligible(tbl)
+    local out = {}
+    for _, s in ipairs(tbl.seats) do
+        if s.stack > 0 and not s.sitout and not s.leaving then out[#out + 1] = s end
+    end
+    return out
+end
+
+function PK:_begin(tbl)
+    local seats = eligible(tbl)
+    if #seats < 2 then
+        tbl.phase, tbl._hand, tbl.deadline = nil, nil, nil
+        tbl.state = "open"
+        return false
+    end
+    local buttonIndex = 1
+    for i, s in ipairs(seats) do
+        if s.seat > (tbl.button or 0) then
+            buttonIndex = i
+            break
+        end
+    end
+    tbl.button = seats[buttonIndex].seat
+    local players = {}
+    for i, s in ipairs(seats) do players[i] = { key = s.key, seat = s.seat, stack = s.stack } end
+    tbl._hand = PK.NewHand({ variant = tbl.variant, limit = tbl.limit, sb = tbl.sb, bb = tbl.bb, players = players,
+        button = buttonIndex })
+    tbl.handNo = tbl.handNo + 1
+    tbl.state, tbl.phase, tbl.result, tbl.reveal = "playing", "shuffle", nil, nil
+    tbl._seed = randomSalt() .. "-" .. tbl.handNo .. "-" .. math.floor(now() * 1000)
+    tbl.commit = PK.Hash(tbl._seed)
+    tbl._salts = { [me()] = randomSalt() }
+    tbl.deadline = now() + PK.SALT_SECONDS
+    return true
+end
+
+local function saltsIn(tbl)
+    for _, p in ipairs(tbl._hand.players) do
+        if not tbl._salts[p.key] then return false end
+    end
+    return true
+end
+
+local function setDeadline(tbl)
+    local hand = tbl._hand
+    tbl.deadline = hand.toAct and (now() + PK.ACT_SECONDS) or nil
+end
+
+local function dealBoard(tbl)
+    local hand = tbl._hand
+    local base = tbl._plan.next
+    if not PK.VARIANTS[hand.variant].board then return end
+    local upto = ({ flop = 3, turn = 4, river = 5 })[hand.street] or 0
+    for k = #hand.board + 1, upto do hand.board[k] = tbl._deck[base + k - 1] end
+end
+
+local function finish(tbl, showdown)
+    local hand = tbl._hand
+    local scores, names = {}, {}
+    if showdown then
+        if PK.VARIANTS[hand.variant].board then
+            for k = #hand.board + 1, 5 do hand.board[k] = tbl._deck[tbl._plan.next + k - 1] end
+        end
+        for i, p in ipairs(hand.players) do
+            if not p.folded then
+                local score, _, cat, kick = PK.Best(hand.variant, p.hole, hand.board)
+                scores[i], names[i] = score, PK.HandName(cat, kick)
+                p.shown, p.best = holeText(p.hole), names[i]
+            end
+        end
+    end
+    local won = PK.Settle(hand, showdown and scores or nil)
+    local lines = {}
+    for i, p in ipairs(hand.players) do
+        local seat = PK._seatOf(tbl, p.key)
+        if seat then seat.stack = p.stack end
+        if won[i] > 0 then lines[#lines + 1] = { key = p.key, won = won[i], best = names[i] } end
+    end
+    tbl.result = lines
+    tbl.reveal = { seed = tbl._seed, salts = tbl._salts }
+    tbl.phase = "done"
+    tbl.deadline = now() + PK.NEXT_SECONDS
+    for _, s in ipairs(tbl.seats) do
+        if s.stack <= 0 and not s.leaving then s.sitout = true end
+    end
+end
+
+local function progress(tbl)
+    local hand = tbl._hand
+    for _ = 1, 10 do
+        if hand.toAct and not hand.streetOver then break end
+        local r = PK.Advance(hand)
+        if r == "over" then return finish(tbl, false) end
+        if r == "showdown" then return finish(tbl, true) end
+        tbl.phase = r == "draw" and "draw" or "bet"
+        dealBoard(tbl)
+    end
+    setDeadline(tbl)
+end
+
+function PK:_deal(tbl)
+    local hand = tbl._hand
+    local order = {}
+    for i, p in ipairs(hand.players) do order[i] = p.key end
+    tbl._deck = PK.Shuffle(PK.SeedText(tbl._seed, tbl._salts, order))
+    tbl._plan = PK.DealPlan(hand.variant, #order)
+    tbl._pointer = tbl._plan.next
+    for i, p in ipairs(hand.players) do
+        for c, pos in ipairs(tbl._plan.holes[i]) do p.hole[c] = tbl._deck[pos] end
+        local copy = {}
+        for c, card in ipairs(p.hole) do copy[c] = card end
+        sendHole(tbl, p.key, copy, holeText(copy))
+    end
+    PK.PostBlinds(hand)
+    tbl.phase = "bet"
+    if not hand.toAct then hand.streetOver = true end
+    progress(tbl)
+end
+
+local function hosting(id)
+    local tbl = PK.hosted[id]
+    if tbl and tbl.host == me() then return tbl end
+    return nil
+end
+
+function PK:_apply(tbl, key, op, d, auto)
+    local hand = tbl._hand
+    local seat = PK._seatOf(tbl, key)
+    if op == "salt" then
+        if tbl.phase == "shuffle" and inHand(tbl, key) and not tbl._salts[key] and type(d.s) == "string" then
+            tbl._salts[key] = d.s:sub(1, 40)
+            if saltsIn(tbl) then self:_deal(tbl) end
+            return true
+        end
+        return false
+    end
+    if op == "sit" then
+        if not PK._sit(tbl, key, d.seat) then return false end
+        if tbl.state == "open" and tbl.autostart and not tbl.paused and not tbl.phase and #eligible(tbl) >= 2 then
+            tbl.phase, tbl.deadline = "starting", now() + PK.NEXT_SECONDS
+        end
+        return true
+    elseif op == "stand" then
+        return PK._stand(tbl, key) and true or false
+    elseif op == "sitout" then
+        if not seat then return false end
+        seat.sitout = d.on and true or nil
+        if not seat.sitout then seat.miss = 0 end
+        return true
+    elseif op == "rebuy" then
+        if not seat or seat.stack > 0 or inHand(tbl, key) then return false end
+        seat.stack, seat.sitout, seat.miss = tbl.buyin, nil, 0
+        seat.rebuys = (seat.rebuys or 0) + 1
+        return true
+    end
+    if not hand or (tbl.phase ~= "bet" and tbl.phase ~= "draw") then return false end
+    local i = inHand(tbl, key)
+    if not i or hand.toAct ~= i then return false end
+    local ok
+    if op == "draw" then
+        local list = {}
+        for k in tostring(d.d or ""):gmatch("%d+") do list[#list + 1] = tonumber(k) end
+        local pointer
+        ok, pointer = PK.Draw(hand, i, list, tbl._deck, tbl._pointer)
+        if ok then
+            tbl._pointer = pointer
+            if #list > 0 then
+                local copy = {}
+                for c, card in ipairs(hand.players[i].hole) do copy[c] = card end
+                sendHole(tbl, key, copy)
+            end
+        end
+    else
+        ok = PK.Act(hand, i, op, d.n)
+    end
+    if not ok then return false end
+    if seat and not auto then seat.miss = 0 end
+    progress(tbl)
+    return true
+end
+
+function PK:_auto(tbl)
+    local hand = tbl._hand
+    local i = hand and hand.toAct
+    local p = i and hand.players[i]
+    if not p then return false end
+    local seat = PK._seatOf(tbl, p.key)
+    if seat then
+        seat.miss = (seat.miss or 0) + 1
+        if seat.miss >= 2 then seat.sitout = true end
+    end
+    if tbl.phase == "draw" then return self:_apply(tbl, p.key, "draw", {}, true) end
+    local legal = PK.Legal(hand, i)
+    return self:_apply(tbl, p.key, legal and legal.check and "check" or "fold", {}, true)
+end
+
+local function cleanup(tbl)
+    for k = #tbl.seats, 1, -1 do
+        if tbl.seats[k].leaving then
+            tbl.gone = tbl.gone or {}
+            tbl.gone[tbl.seats[k].key] = true
+            table.remove(tbl.seats, k)
+        end
+    end
+end
+
+function PK:_tick(tbl)
+    if tbl.state == "closed" then return false end
+    local changed = false
+    local hand = tbl._hand
+    if tbl.phase == "shuffle" and tbl.deadline and now() >= tbl.deadline then
+        for _, p in ipairs(hand.players) do tbl._salts[p.key] = tbl._salts[p.key] or "" end
+        self:_deal(tbl)
+        changed = true
+    elseif (tbl.phase == "bet" or tbl.phase == "draw") and hand and hand.toAct then
+        local seat = PK._seatOf(tbl, hand.players[hand.toAct].key)
+        if (seat and (seat.leaving or seat.sitout)) or (tbl.deadline and now() >= tbl.deadline) then
+            changed = self:_auto(tbl) or changed
+        end
+    elseif (tbl.phase == "done" or tbl.phase == "starting") and tbl.deadline and now() >= tbl.deadline then
+        cleanup(tbl)
+        if not tbl.paused then self:_begin(tbl) else tbl.phase, tbl.deadline, tbl.state = nil, nil, "open" end
+        changed = true
+    elseif tbl.where == "guild" and now() - (tbl.sentAt or 0) > 60 then
+        changed = true
+    end
+    if changed then
+        tbl.sentAt = now()
+        self:Broadcast(tbl)
+    end
+    return changed
+end
+
+local function ensureTicker()
+    if PK.ticker or not C_Timer then return end
+    PK.ticker = C_Timer.NewTicker(1, function()
+        local any = false
+        for _, tbl in pairs(PK.hosted) do
+            if tbl.state ~= "closed" then
+                any = true
+                PK:_tick(tbl)
+            end
+        end
+        if not any and PK.ticker then
+            PK.ticker:Cancel()
+            PK.ticker = nil
+        end
+    end)
+end
+
+function PK:Mine()
+    local key = me()
+    for _, view in pairs(self.tables) do
+        if view.state ~= "closed" then
+            if view.host == key then return view end
+            for _, s in ipairs(view.seats or {}) do
+                if s.key == key then return view end
+            end
+        end
+    end
+    return nil
+end
+
+function PK:List()
+    local out = {}
+    local t = now()
+    for _, view in pairs(self.tables) do
+        local fresh = view.host == me() or view.where == "group" or (t - (view.seenAt or 0)) < 180
+        if view.state ~= "closed" and fresh then out[#out + 1] = view end
+    end
+    table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
+    return out
+end
+
+function PK:Host(opts)
+    if self:Mine() then
+        ns:Print("Already at a poker table")
+        return nil
+    end
+    ns.char = ns.char or {}
+    ns.char.pkCount = (ns.char.pkCount or 0) + 1
+    opts.at = ns.Ledger and ns.Ledger:Now() or time()
+    local tbl = PK._newTable(me(), ns.char.pkCount, opts)
+    if opts.where ~= "guild" and not groupChannel() then tbl.where = "group" end
+    tbl.autostart = true
+    self.hosted[tbl.id] = tbl
+    if opts.seat ~= false then PK._sit(tbl, me()) end
+    tbl.sentAt = now()
+    self:Broadcast(tbl)
+    ensureTicker()
+    return self.tables[tbl.id]
+end
+
+function PK:Close(id)
+    local tbl = hosting(id)
+    if not tbl then return false end
+    tbl.state, tbl.phase, tbl.deadline = "closed", nil, nil
+    self:Broadcast(tbl)
+    self.hosted[id] = nil
+    return true
+end
+
+function PK:Pause(id, on)
+    local tbl = hosting(id)
+    if not tbl then return false end
+    tbl.paused = on and true or nil
+    if not on and tbl.state == "open" then self:_begin(tbl) end
+    self:Broadcast(tbl)
+    return true
+end
+
+function PK:Send(view, op, extra)
+    if not view then return false end
+    local d = extra or {}
+    d.id, d.op = view.id, op
+    local tbl = hosting(view.id)
+    if tbl then
+        local ok = self:_apply(tbl, me(), op, d)
+        if ok then self:Broadcast(tbl) end
+        return ok
+    end
+    return ns.Comm:Send("PK_ACT", d, "WHISPER", view.host, "ALERT")
+end
+
+function PK:Sit(view, seat) return self:Send(view, "sit", { seat = seat }) end
+function PK:Stand(view) return self:Send(view, "stand") end
+function PK:SitOut(view, on) return self:Send(view, "sitout", { on = on and true or nil }) end
+function PK:Rebuy(view) return self:Send(view, "rebuy") end
+function PK:Play(view, op, amount) return self:Send(view, op, { n = amount }) end
+function PK:DrawCards(view, list) return self:Send(view, "draw", { d = table.concat(list or {}, " ") }) end
+
+function PK:MyIndex(view)
+    local hand = view and view.hand
+    if not hand then return nil end
+    for i, p in ipairs(hand.players) do
+        if p.key == me() then return i, p end
+    end
+    return nil
+end
+
+function PK:MyLegal(view)
+    local i = self:MyIndex(view)
+    if not i or not view.hand or view.phase ~= "bet" then return nil end
+    return PK.Legal(view.hand, i)
+end
+
+function PK:Hole(view)
+    local h = view and self.holes[view.id]
+    if h and h.hand == view.handNo then return h.cards end
+    return nil
+end
+
+local function fromGroup(ch)
+    return ch == "RAID" or ch == "PARTY" or ch == "INSTANCE_CHAT"
+end
+
+local function check(view)
+    if not view.reveal or PK.checked[view.id .. "#" .. (view.handNo or 0)] ~= nil then return end
+    local h = PK.holes[view.id]
+    local mine = h and h.hand == view.handNo and { key = me(), first = h.first } or nil
+    local ok = PK.Verify({ reveal = view.reveal, commit = view.commit, variant = view.variant,
+        players = view.hand and view.hand.players or {}, board = view.hand and view.hand.board, log = view.hand and
+        view.hand.log }, mine)
+    PK.checked[view.id .. "#" .. (view.handNo or 0)] = ok and true or false
+    if ok == false then
+        view.flagged = true
+        ns:Print("Poker hand " .. view.handNo .. " at table #" .. view.n .. " failed the deck check")
+    end
+end
+PK._check = check
+
+local function onState(d, sender, ch)
+    if type(d) ~= "table" or type(d.id) ~= "string" or d.host ~= sender or type(d.seats) ~= "table" then return end
+    if d.where == "guild" and ch ~= "GUILD" and ch ~= "WHISPER" then return end
+    if d.where == "guild" and ch == "WHISPER" and d.list then return end
+    if d.where == "guild" and ch == "GUILD" and not d.list then return end
+    if d.where ~= "guild" and not fromGroup(ch) then return end
+    if PK.hosted[d.id] then return end
+    d.seenAt = now()
+    local old = PK.tables[d.id]
+    if d.list and old and not old.list and d.state ~= "closed" then
+        local seated = false
+        for _, st in ipairs(old.seats or {}) do
+            if st.key == me() then seated = true end
+        end
+        if seated then
+            old.seenAt = d.seenAt
+            return
+        end
+    end
+    if old and old.flagged and old.handNo == d.handNo then d.flagged = true end
+    PK.tables[d.id] = d
+    if d.phase == "shuffle" and PK:MyIndex(d) and PK.lastSalt ~= d.id .. "#" .. tostring(d.handNo) then
+        PK.lastSalt = d.id .. "#" .. tostring(d.handNo)
+        PK:Send(d, "salt", { s = randomSalt() })
+    end
+    check(d)
+    if PK.checked[d.id .. "#" .. (d.handNo or 0)] == false then d.flagged = true end
+    ns:Fire("POKER_CHANGED", d)
+end
+
+local function onAct(d, sender, ch)
+    if ch ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" then return end
+    local tbl = hosting(d.id)
+    if not tbl or type(d.op) ~= "string" then return end
+    if d.op == "sit" then
+        for id, other in pairs(PK.hosted) do
+            if id ~= d.id and other.state ~= "closed" and PK._seatOf(other, sender) then return end
+        end
+    end
+    if PK:_apply(tbl, sender, d.op, d) then
+        tbl.sentAt = now()
+        PK:Broadcast(tbl)
+    end
+end
+
+local function onHole(d, sender, ch)
+    if ch ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" or type(d.c) ~= "string" then return end
+    local view = PK.tables[d.id]
+    if not view or view.host ~= sender then return end
+    local cards = {}
+    for c in d.c:gmatch("%S+") do cards[#cards + 1] = c end
+    local prev = PK.holes[d.id]
+    local first = prev and prev.hand == d.h and prev.first or d.c
+    PK.holes[d.id] = { hand = d.h, cards = cards, first = first }
+    ns:Fire("POKER_CHANGED", view)
+end
+
+function PK:OnInit()
+    ns.Comm:Register("PK_STATE", onState)
+    ns.Comm:Register("PK_ACT", onAct)
+    ns.Comm:Register("PK_HOLE", onHole)
+    ns:On("GROUP_LEFT", function()
+        for id, view in pairs(PK.tables) do
+            if view.where ~= "guild" and view.host ~= me() then PK.tables[id] = nil end
+        end
+        for id, tbl in pairs(PK.hosted) do
+            if tbl.where ~= "guild" then PK:Close(id) end
+        end
+        ns:Fire("POKER_CHANGED")
+    end)
+end
