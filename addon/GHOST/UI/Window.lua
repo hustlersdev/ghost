@@ -260,7 +260,7 @@ local function folderTab(key)
     local function relabel(hover)
         tab.hover = hover
         for _, def in ipairs(UI.FOLDERS) do
-            if def.key == key then tab:SetText(UI.FolderLabel(def, UI:FolderOpen(key), hover)) end
+            if def.key == key then tab:SetText(UI.FolderLabel(def, UI:FolderOpen(key), hover or tab.lit)) end
         end
     end
     tab:HookScript("OnEnter", function() relabel(true) end)
@@ -285,11 +285,7 @@ function UI.FolderLabel(folder, open, hover)
     local gold, white = UI.Hex("gold"), "|cffffffff"
     for i = 1, #folder.label do
         local ch = folder.label:sub(i, i)
-        if open then
-            if lead[i] then out[#out + 1] = gold .. ch .. "|r" end
-        else
-            out[#out + 1] = ((hover or lead[i]) and gold or white) .. ch .. "|r"
-        end
+        out[#out + 1] = ((hover or lead[i]) and gold or white) .. ch .. "|r"
     end
     local arrow = open and (" |T" .. FOLDER_ARROW .. ":12:12:0:-1:16:16:16:0:0:16|t")
         or (" |T" .. FOLDER_ARROW .. ":12:12:0:-1|t")
@@ -351,9 +347,12 @@ function UI:LayoutTabs()
             for _, def in ipairs(members) do
                 if def.key == current then inside = true end
             end
-            f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover))
+            local lit = inside or open
+            f.tab.lit = lit
+            f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover or lit))
             left(f.tab)
-            selectTab(f.tab, inside or open)
+            selectTab(f.tab, false)
+            if lit then f.tab:LockHighlight() else f.tab:UnlockHighlight() end
             f.tab:Enable()
             if open then
                 for _, def in ipairs(members) do place(def) end
