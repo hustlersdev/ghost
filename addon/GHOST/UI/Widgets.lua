@@ -1539,6 +1539,7 @@ function UI:Segment(parent, width, choices, onPick)
     local well = seg:CreateTexture(nil, "BACKGROUND")
     well:SetAllPoints()
     well:SetColorTexture(0, 0, 0, 0.4)
+    well:Hide()
     seg.well = well
     local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
@@ -1713,9 +1714,6 @@ function UI:ProfessionPicker(parent, profs, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetHeight(24)
     seg.buttons = {}
-    local well = seg:CreateTexture(nil, "BACKGROUND")
-    well:SetAllPoints()
-    well:SetColorTexture(0, 0, 0, 0.4)
     local all = UI:FlatButton(seg, "All", 40, function() onPick("") end)
     all:SetHeight(20)
     all.value = ""
