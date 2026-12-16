@@ -292,6 +292,29 @@ function UI.FolderLabel(folder, open, hover)
     return table.concat(out) .. arrow
 end
 
+function UI.FolderMark(tab, shown)
+    local mark = tab.mark
+    if not mark and shown then
+        mark = CreateFrame("Frame", nil, tab)
+        mark:SetPoint("TOPLEFT", 5, -3)
+        mark:SetPoint("BOTTOMRIGHT", -5, 5)
+        local edges = {
+            { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+            { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil },
+        }
+        for _, e in ipairs(edges) do
+            local t = mark:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(1, 0.82, 0, 0.85)
+            t:SetPoint(e[1])
+            t:SetPoint(e[2])
+            if e[3] then t:SetWidth(e[3]) end
+            if e[4] then t:SetHeight(e[4]) end
+        end
+        tab.mark = mark
+    end
+    if mark then mark:SetShown(shown) end
+end
+
 function UI:FolderTab(key)
     return folders[key] and folders[key].tab or nil
 end
@@ -352,7 +375,8 @@ function UI:LayoutTabs()
             f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover or lit))
             left(f.tab)
             selectTab(f.tab, false)
-            if lit then f.tab:LockHighlight() else f.tab:UnlockHighlight() end
+            if open then f.tab:LockHighlight() else f.tab:UnlockHighlight() end
+            UI.FolderMark(f.tab, inside and not open)
             f.tab:Enable()
             if open then
                 for _, def in ipairs(members) do place(def) end
