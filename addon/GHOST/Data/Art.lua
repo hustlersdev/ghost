@@ -97,7 +97,7 @@ local function readBosses(entry)
             local got, _, _, _, d, ic = pcall(EJ_GetCreatureInfo, 1, encounter)
             if got then icon, display = ic, d end
         end
-        out[key(name)] = { icon = icon, display = display }
+        out[key(name)] = { icon = icon, display = display, encounter = encounter }
         j = j + 1
     end
     return out
@@ -156,6 +156,70 @@ function Art.Boss(raid, names)
     return remember("boss:" .. key(raid) .. ":" .. key(names[1]), function() return bossArt(raid, names) end)
 end
 
+Art.ABILITY_MAX = 60
+
+local function section(id)
+    local C = C_EncounterJournal
+    if C and C.GetSectionInfo then
+        local ok, info = pcall(C.GetSectionInfo, id)
+        if ok and type(info) == "table" then return info end
+    end
+    if EJ_GetSectionInfo then
+        local ok, title, desc, kind, icon, _, sibling, child = pcall(EJ_GetSectionInfo, id)
+        if ok and title then
+            return { title = title, description = desc, headerType = kind, abilityIcon = icon,
+                siblingSectionID = sibling, firstChildSectionID = child }
+        end
+    end
+    return nil
+end
+
+local function clean(text)
+    text = tostring(text or "")
+    text = text:gsub("%$bullet;", "- "):gsub("|n", "\n")
+    return (text:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function readAbilities(encounter)
+    local out = {}
+    if not EJ_GetEncounterInfo then return out end
+    local ok, _, _, _, root = pcall(EJ_GetEncounterInfo, encounter)
+    if not ok or type(root) ~= "number" or root <= 0 then return out end
+    local seen = {}
+    local function walk(id, depth)
+        while id and id > 0 and #out < Art.ABILITY_MAX and not seen[id] do
+            seen[id] = true
+            local info = section(id)
+            if not info then return end
+            if info.title and info.title ~= "" then
+                out[#out + 1] = { title = info.title, text = clean(info.description),
+                    icon = info.abilityIcon ~= 0 and info.abilityIcon or nil, depth = depth }
+            end
+            if info.firstChildSectionID then walk(info.firstChildSectionID, depth + 1) end
+            id = info.siblingSectionID
+        end
+    end
+    walk(root, 0)
+    return out
+end
+
+function Art.Abilities(raid, names)
+    if type(names) ~= "table" then names = { names } end
+    scan()
+    return remember("abilities:" .. key(raid) .. ":" .. key(names[1]), function()
+        local entry = type(raid) == "string" and instances[key(raid)]
+        local found = entry and bossesOf(entry) or {}
+        for _, n in ipairs(names) do
+            local hit = found[key(n)]
+            if hit and hit.encounter then
+                local list = readAbilities(hit.encounter)
+                if #list > 0 then return list end
+            end
+        end
+        return nil
+    end)
+end
+
 function Art.Banner(name)
     local art = Art.Raid(name)
     if art and art.lore then return art.lore, Art.LORE end
@@ -193,8 +257,12 @@ function Art.Report()
                 models = models + 1
             end
         end
+        local notes = 0
+        for _, boss in ipairs(raid.bosses) do
+            if Art.Abilities(raid.name, boss) then notes = notes + 1 end
+        end
         lines[#lines + 1] = raid.name .. ": " .. (art and "journal art" or "loading screen art") .. ", "
-            .. faces .. " boss portraits, " .. models .. " boss models"
+            .. faces .. " boss portraits, " .. models .. " boss models, " .. notes .. " with abilities"
     end
     return lines
 end
