@@ -1472,7 +1472,11 @@ local function fillDetail(state)
         local w = i == 1 and first or share
         col[1]:ClearAllPoints()
         col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", x, 0)
-        col[1]:SetWidth(w)
+        if i == #columns then
+            col[1]:SetPoint("TOPRIGHT", detail.lower, "TOPRIGHT", 0, 0)
+        else
+            col[1]:SetWidth(w)
+        end
         x = x + w + 8
         col[2]:ClearAllPoints()
         col[2]:SetPoint("TOPLEFT", col[1], "BOTTOMLEFT", 0, -4)
