@@ -86,7 +86,7 @@ describe("Raids page", function()
         click(set)
         local whole
         for _, item in ipairs(c.lastMenu) do
-            if item.text == "Whole raid that day · 2 awards" then whole = item end
+            if item.text == "Whole raid that day (2 awards)" then whole = item end
         end
         assert.is_not_nil(whole)
         whole.items[1].args[#whole.items[1].args]()

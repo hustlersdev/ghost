@@ -55,7 +55,7 @@ function UI.RaidShort(name)
 end
 
 local function shortName(ev)
-    if ev.game == "faire" then return ev.short .. " · " .. ev.place end
+    if ev.game == "faire" then return ev.short end
     if ev.night then return UI.RaidShort(ev.raid) end
     return ev.short or ev.name
 end
@@ -120,10 +120,10 @@ local function dayTitle(days)
 end
 
 local function eventTitle(ev)
-    if ev.game == "faire" then return ev.name .. " · " .. ev.place end
+    if ev.game == "faire" then return ev.name .. " in " .. ev.place end
     local team = teamName(ev.team)
-    if ev.night then return (ev.raid or "Raid night") .. (team and (" · " .. team) or "") end
-    return ev.name .. (team and (" · " .. team) or "")
+    if ev.night then return (ev.raid or "Raid night") .. (team and (" (" .. team .. ")") or "") end
+    return ev.name .. (team and (" (" .. team .. ")") or "")
 end
 UI.EventTitle = eventTitle
 
@@ -165,7 +165,7 @@ end
 local function eventDialog(days, ev)
     local FIELD = 190
     local night = ev and ev.night
-    local dlg = UI:Dialog(not ev and "New event" or night and ("Change night, " .. teamName(ev.team))
+    local dlg = UI:Dialog(not ev and "New event" or night and ("Change night: " .. teamName(ev.team))
         or "Edit event", 360, 300)
     local form = UI:Panel(dlg.body, night and "Raid night" or "Event", 300)
     form:SetPoint("TOPLEFT")
@@ -305,7 +305,7 @@ end
 
 local function reserveDialog(ev)
     local team = ev.team and Ledger:State().teams[ev.team]
-    UI.ReserveDialog("Reserve, " .. eventTitle(ev), team and team.srMax or 1, Ledger:Reserves(ev.id)[me()] or {},
+    UI.ReserveDialog("Reserve: " .. eventTitle(ev), team and team.srMax or 1, Ledger:Reserves(ev.id)[me()] or {},
         function(ids) return add("reserve", { ev = ev.id, items = table.concat(ids, ",") }) end, ev.raid)
 end
 
@@ -321,7 +321,7 @@ local function reasonDialog(ev, ans, member, excused)
     local FIELD = 220
     local dlg = UI:Dialog((late and "Late, " or "Absent, ") .. (other and UI.MemberName(member) or eventTitle(ev)),
         360, 230)
-    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. " · " .. clockOf(ev.at), 300)
+    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. " at " .. clockOf(ev.at), 300)
     form:SetPoint("TOPLEFT")
     form:SetFieldWidth(FIELD)
     local ok = excused and true or false
@@ -358,7 +358,7 @@ local function reasonDialog(ev, ans, member, excused)
         pick = ev.at
         local through = UI:DatePicker(nil, FIELD, function(d)
             local n = index[d] and index[d][1] or 1
-            return n == 1 and "This night only" or (dayTitle(d) .. " · " .. n .. " nights")
+            return n == 1 and "This night only" or (n .. " nights through " .. dayTitle(d))
         end, function(d) pick = index[d] and index[d][2] or ev.at end)
         through:SetRange(first, nights[#nights] and dayOf(nights[#nights].at) or first)
         through:SetAllowed(function(d) return index[d] ~= nil end)
@@ -499,7 +499,7 @@ local function checkBox(checked, onClick)
 end
 
 local function forTitle(who)
-    return (who and who ~= me()) and ("Set time off, " .. UI.MemberName(who)) or "Set time off"
+    return (who and who ~= me()) and ("Set time off for " .. UI.MemberName(who)) or "Set time off"
 end
 
 local awayDialog
@@ -514,7 +514,7 @@ awayDialog = function(days, who)
     form:SetFieldWidth(FIELD)
 
     local toPick = UI:DatePicker(nil, FIELD, function(d)
-        return d == fromValue and "Same day" or (dayLabel(d) .. " · " .. (d - fromValue + 1) .. " days")
+        return d == fromValue and "Same day" or ((d - fromValue + 1) .. " days through " .. dayLabel(d))
     end, function(v) toValue = v end)
     toPick.mondayFirst = mondayFirst
     local fromPick = UI:DatePicker(nil, FIELD, dayLabel, function(v)
@@ -670,7 +670,7 @@ end
 
 local function queueDialog()
     local items = reviewable()
-    local CARD, GAP, COL = 42, 2, 460
+    local CARD, GAP, COL = 58, 2, 460
     local listHeight = math.max(1, math.min(#items, 7)) * (CARD + GAP)
     local dlg = UI:Dialog("Absences", COL + 2 * (UI.DIALOG_PAD + 2), 300)
     local list = UI:Panel(dlg.body, "Late and absent", COL)
@@ -697,8 +697,14 @@ local function queueDialog()
         c.bg:SetAllPoints()
         c.who = UI:Text(c, "GameFontHighlight")
         c.who:SetPoint("TOPLEFT", 9, -5)
-        c.why = UI:Text(c, "GameFontHighlightSmall")
-        c.why:SetPoint("TOPLEFT", c.who, "BOTTOMLEFT", 0, -4)
+        c.by = UI:Text(c, "GameFontDisableSmall")
+        c.by:SetPoint("LEFT", c.who, "RIGHT", 8, 0)
+        c.what = UI:Text(c, "GameFontHighlightSmall")
+        c.what:SetPoint("TOPLEFT", c.who, "BOTTOMLEFT", 0, -4)
+        c.what:SetPoint("RIGHT", -140, 0)
+        c.what:SetWordWrap(false)
+        c.why = UI:Text(c, "GameFontDisableSmall")
+        c.why:SetPoint("TOPLEFT", c.what, "BOTTOMLEFT", 0, -3)
         c.why:SetPoint("RIGHT", -140, 0)
         c.why:SetWordWrap(false)
         UI.NameMouse(c, function(self) return self.item and self.item.key end)
@@ -738,12 +744,14 @@ local function queueDialog()
             local c = card(i)
             c.item = item
             c.bg:SetColorTexture(1, 1, 1, item.review and 0.03 or 0.07)
-            c.who:SetText(UI.MemberName(item.key) .. " · " .. ANSWER_TEXT[item.answer.ans] .. " · " ..
-                shortName(item.ev) .. " " .. dayTitle(dayOf(item.ev.at)))
+            c.who:SetText(UI.MemberName(item.key))
+            c.what:SetText(ANSWER_TEXT[item.answer.ans] .. " for " .. shortName(item.ev) .. " on "
+                .. dayTitle(dayOf(item.ev.at)))
             c.who:SetTextColor(UI.ClassColor(item.key))
             local by = item.answer.by and item.answer.by ~= item.key and not item.answer.away
                 and ("Marked by " .. UI.MemberName(item.answer.by)) or nil
-            c.why:SetText(by and (item.answer.why and (by .. " · " .. item.answer.why) or by) or item.answer.why or "")
+            c.by:SetText(by or "")
+            c.why:SetText(item.answer.why or "")
             c.state:SetText(item.review and (item.review.ok and "Excused" or "Not excused") or "")
             c.state:SetShown(item.review ~= nil)
             c.yes:SetShown(item.review == nil)
@@ -801,6 +809,7 @@ local function panelLine(i)
     line.text:SetWordWrap(false)
     line.right = UI:Text(line, "GameFontHighlightSmall")
     line.right:SetPoint("RIGHT", -6, 0)
+    line.count = UI:Text(line, "GameFontHighlightSmall")
     line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Mark excused")
     line.yes:SetPoint("RIGHT", -24, 0)
     line.no = UI:IconButton(line, UI.ICON_NO, 16, "Mark not excused")
@@ -832,11 +841,11 @@ local function showLines(lines)
     for i, l in ipairs(lines) do
         local line = panelLine(i)
         if l.heading and i > 1 then y = y + 12 end
-        row = l.heading and 0 or row + 1
+        row = l.heading and 0 or (l.sub and row or row + 1)
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT", 0, -y)
         line:SetPoint("RIGHT")
-        local tall = l.wrap and 32 or 20
+        local tall = l.sub and 16 or (l.wrap and 32 or 20)
         line:SetHeight(l.heading and 22 or tall)
         line.text:SetWordWrap(l.wrap or false)
         line.text:SetJustifyH("LEFT")
@@ -850,15 +859,26 @@ local function showLines(lines)
         line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
         line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
         line.text:SetText(l[1])
-        line.text:SetFontObject(UI.Font(l.heading and "GameFontNormal" or "GameFontHighlight"))
+        line.text:SetFontObject(UI.Font(l.heading and "GameFontNormal" or l.sub and "GameFontDisableSmall"
+            or "GameFontHighlight"))
         if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
+        if l.sub then UI.Tint(line.text, "dim") end
         line.right:SetText(l[2] or "")
+        line.count:SetShown(l.count ~= nil)
+        line.count:SetText(l.count or "")
+        line.count:ClearAllPoints()
+        if l[2] then
+            line.count:SetPoint("RIGHT", line.right, "LEFT", -12, 0)
+        else
+            line.count:SetPoint("RIGHT", -8, 0)
+        end
         line.right:SetFontObject(UI.Font((l.heading or l.field) and l.onClick and "GameFontNormalSmall"
             or "GameFontHighlightSmall"))
         local dotted = not l.nodot and (l.ans ~= nil or l.dot ~= nil)
         line.dot:SetShown(dotted)
         if not l.heading and not dotted then line.text:SetPoint("LEFT", 8, 0) end
         if l.field then line.text:SetPoint("LEFT", 8 + FIELD_LABEL + 6, 0) end
+        if l.sub then line.text:SetPoint("LEFT", 24, 0) end
         setDot(line.dot, l.ans, l.dot)
         line.tip = l.tip
         UI.NameRow(line, l.onClick, l.name, l.tip ~= nil)
@@ -924,11 +944,12 @@ local function fillDay(days)
         for _, a in ipairs(away) do
             local note = noteVisible(a.key, a.entry) and a.entry.note or nil
             local mayRemove = a.key == me() or Ledger:IsOfficerKey(me())
-            lines[#lines + 1] = { UI.MemberName(a.key) .. (note and (" · " .. note) or ""),
+            lines[#lines + 1] = { UI.MemberName(a.key),
                 mayRemove and "Remove" or nil, color = { UI.ClassColor(a.key) }, name = a.key,
                 onClick = mayRemove and function()
                     add("away.remove", { id = a.entry.id, m = a.key ~= me() and a.key or nil })
                 end or nil }
+            if note then lines[#lines + 1] = { note, sub = true } end
         end
     end
     showLines(lines)
@@ -992,14 +1013,14 @@ end
 
 local function pugDialog(ev, marks)
     local FIELD = 200
-    local dlg = UI:Dialog("Add a pug, " .. eventTitle(ev), 360, 150)
-    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. " · " .. clockOf(ev.at), 300)
+    local dlg = UI:Dialog("Add a pug: " .. eventTitle(ev), 360, 150)
+    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. " at " .. clockOf(ev.at), 300)
     form:SetPoint("TOPLEFT")
     form:SetFieldWidth(FIELD)
     local name = UI:EditBox(nil, nil, FIELD)
     name:SetMaxLetters(48)
     UI.Hint(name, "Name or Name-Realm")
-    form:AddRow("Name", name, "As it shows in game, Present until changed")
+    form:AddRow("Name", name, "As it shows in game. Marked Present until changed")
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     local function save()
@@ -1020,10 +1041,10 @@ local function attendeeMenu(line, ev, marks)
     UI:Menu(line, {
         { "Add attendees", nil, title = true },
         { "Guild members", function()
-            UI:PickMembers({ title = "Add attendees, " .. eventTitle(ev), action = "Add",
+            UI:PickMembers({ title = "Add attendees: " .. eventTitle(ev), action = "Add",
                 exclude = function(m) return marks[m.key] ~= nil end,
                 status = function(order)
-                    return #order > 0 and (#order .. " picked, Present until changed") or nil
+                    return #order > 0 and (#order .. " picked and marked Present") or nil
                 end,
                 onPick = function(keys) return addAttendees(ev, keys) end })
         end },
@@ -1134,14 +1155,14 @@ local function fillEvent(ev)
     panel.reserve:SetShown(sr and true or false)
     if sr then
         local reserved = #(Ledger:Reserves(ev.id)[me()] or {})
-        panel.reserve:SetText("Reserve, " .. reserved .. "/" .. (srTeam.srMax or 1))
+        panel.reserve:SetText("Reserve " .. reserved .. "/" .. (srTeam.srMax or 1))
     end
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
         local sub = panel.sub:GetText() or ""
-        local when = run.late and ", Recorded afterwards" or
-            ((ended and ", Started " or ", In progress since ") .. clockOf(run.at))
-        panel.sub:SetText(sub .. when .. (run.done and ", Attendance confirmed" or ""))
+        local when = run.late and "Recorded afterwards" or
+            ((ended and "Started " or "In progress since ") .. clockOf(run.at))
+        panel.sub:SetText(sub .. "|n" .. when .. (run.done and "|nAttendance confirmed" or ""))
     end
     panel.back:Show()
 
@@ -1183,8 +1204,8 @@ local function fillEvent(ev)
                 if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
             end
         end
-        lines[#lines + 1] = { "Composition · " .. (#groups.going + #groups.late) .. " of " .. (team.size or 0),
-            heading = true }
+        local filled = #groups.going + #groups.late
+        lines[#lines + 1] = { "Composition", count = filled .. " of " .. (team.size or 0), heading = true }
         local shown = { "tank", "healer", "melee", "ranged" }
         if count.damage > 0 then shown[#shown + 1] = "damage" end
         for _, role in ipairs(shown) do
@@ -1204,8 +1225,8 @@ local function fillEvent(ev)
             local list = byMark[mark]
             if #list > 0 then
                 table.sort(list, function(x, y) return UI.MemberName(x.key) < UI.MemberName(y.key) end)
-                lines[#lines + 1] = { MARK_TEXT[mark] .. " · " .. #list, adding and "+ Add attendees", heading = true,
-                    onClick = adding }
+                lines[#lines + 1] = { MARK_TEXT[mark], adding and "+ Add attendees", count = tostring(#list),
+                    heading = true, onClick = adding }
                 adding = nil
                 for _, item in ipairs(list) do
                     local key = item.key
@@ -1302,14 +1323,15 @@ local function fillEvent(ev)
         end
         table.sort(asked)
         if runs and #asked > 0 then
-            lines[#lines + 1] = { "Signup requests · " .. #asked, heading = true }
+            lines[#lines + 1] = { "Signup requests", count = tostring(#asked), heading = true }
             for _, key in ipairs(asked) do
-                lines[#lines + 1] = { UI.MemberName(key) .. (fills[key].note and (" · " .. fills[key].note) or ""),
+                lines[#lines + 1] = { UI.MemberName(key),
                     "Approve or decline", color = { UI.ClassColor(key) }, name = key, onClick = function(line)
                         UI:Menu(line, { { UI.MemberName(key), nil, title = true },
                             { "Approve", function() add("fill", { ev = ev.id, op = "give", m = key }) end },
                             { "Decline", function() add("fill", { ev = ev.id, op = "decline", m = key }) end } })
                     end }
+                if fills[key].note then lines[#lines + 1] = { fills[key].note, sub = true } end
             end
         end
     end
@@ -1369,12 +1391,9 @@ local function fillEvent(ev)
         local list = groups[ans]
         if #list > 0 then
             table.sort(list, function(x, y) return UI.MemberName(x.key) < UI.MemberName(y.key) end)
-            local head = ANSWER_TEXT[ans] .. " · " .. #list
-            if ans == "going" and runs and team then
-                local open = math.max(0, (team.size or 0) - #list - #groups.late)
-                head = ANSWER_TEXT[ans] .. " · " .. #list .. " of " .. (team.size or 0) .. " · " .. open .. " open"
-            end
-            lines[#lines + 1] = { head, heading = true }
+            local count = tostring(#list)
+            if ans == "going" and runs and team then count = #list .. " of " .. (team.size or 0) end
+            lines[#lines + 1] = { ANSWER_TEXT[ans], count = count, heading = true }
             for _, item in ipairs(list) do
                 local right
                 if ans == "late" and item.a and item.a.eta then right = UI.Clock(item.a.eta) end
@@ -1384,16 +1403,16 @@ local function fillEvent(ev)
                     right = review and (review.ok and "Excused" or "Not excused") or "Excuse pending"
                 end
                 local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
+                local subs = {}
                 if item.a and item.a.why and (item.key == me() or Ledger:Allowed("reasons", nil, ev.team)) then
-                    text = text .. " · " .. item.a.why
+                    subs[#subs + 1] = { item.a.why, sub = true }
                 end
                 local reserves = Ledger:Reserves(ev.id)[item.key]
                 if reserves and (item.key == me() or runs or Ledger:State().srSee ~= "lm") then
-                    local names = {}
                     for _, id in ipairs(reserves) do
-                        names[#names + 1] = (GetItemInfo and GetItemInfo(id)) or ("#" .. id)
+                        local itemName = (GetItemInfo and GetItemInfo(id)) or ("#" .. id)
+                        subs[#subs + 1] = { "Reserve: " .. itemName, sub = true }
                     end
-                    text = text .. " · SR " .. table.concat(names, " · ")
                 end
                 if ans == "bench" and nightSet.bench[item.key] then right = right or "Tonight" end
                 lines[#lines + 1] = { text, right, ans = ans, nodot = true, color = { UI.ClassColor(item.key) },
@@ -1402,6 +1421,7 @@ local function fillEvent(ev)
                     tip = item.a and item.a.by and item.a.by ~= item.key and ans == "absent"
                         and { "Marked absent by " .. UI.MemberName(item.a.by), item.a.why } or nil,
                     onClick = nightMenu(item.key, ans, item) }
+                for _, sub in ipairs(subs) do lines[#lines + 1] = sub end
             end
         end
     end
@@ -1681,13 +1701,13 @@ local function fillToolbar()
         end
         return false
     end)())
-    page.queue:SetText(pending > 0 and (UI.Hex("gold") .. "Absences, " .. pending .. "|r") or "Absences")
+    page.queue:SetText(pending > 0 and (UI.Hex("gold") .. "Absences (" .. pending .. ")|r") or "Absences")
     page.newEvent:SetShown(canCreate())
 
     local Bridge = ns.Bridge
     local waiting = Bridge and Bridge:LastSeen() and Ledger:IsOfficerKey(me()) and Bridge:PendingCount() or 0
     page.reload:SetShown(waiting > 0)
-    page.reload:SetText("Reload, " .. waiting .. " for Discord")
+    page.reload:SetText("Reload (" .. waiting .. " for Discord)")
 end
 
 refresh = function()
@@ -1923,8 +1943,8 @@ local function build(container, toolbar)
             table.sort(keys)
             if ns.Raid then ns.Raid:NotePugs(ev.id, keys) end
         end
-        ns:Print("Attendance recorded, " .. n .. " found in the loot of " .. eventTitle(ev)
-            .. ", the rest marked Absent until changed")
+        ns:Print("Attendance recorded. " .. n .. " found in the loot of " .. eventTitle(ev)
+            .. ". The rest are marked Absent until changed.")
         editing = ev.id
         refresh()
     end)

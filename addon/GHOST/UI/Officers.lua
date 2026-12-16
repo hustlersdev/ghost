@@ -305,7 +305,7 @@ local function logLines(limit)
         end
     end
     if more > 0 then
-        out[#out + 1] = { text = UI.Hex("dim") .. more .. " older lines · narrow the filters or copy as text|r",
+        out[#out + 1] = { text = UI.Hex("dim") .. more .. " older lines hidden: narrow the filters or copy as text|r",
             value = "" }
     end
     return out
@@ -322,7 +322,7 @@ function UI:CopyText(title, text)
     local panel = UI:Panel(dlg.body, "Text", 560 - 2 * (UI.DIALOG_PAD + 2))
     panel:SetPoint("TOPLEFT")
     local _, breaks = (text or ""):gsub("\n", "")
-    local count = UI:Text(panel, "GameFontHighlightSmall", (breaks + 1) .. " lines · Ctrl+C copies")
+    local count = UI:Text(panel, "GameFontHighlightSmall", "Ctrl+C copies all " .. (breaks + 1) .. " lines")
     count:SetPoint("RIGHT", panel.head, "RIGHT", -8, 0)
     local well = UI.Field(CreateFrame("Frame"))
     panel:AddFrame(well, math.max(60, math.min(290, (breaks + 1) * 16 + 16)))
@@ -548,7 +548,7 @@ local function build(container)
     local lfgBar = UI:SectionBar(lfg, "Looking for guild")
     lfgBar:SetPoint("TOPLEFT")
     lfgBar:SetPoint("TOPRIGHT")
-    lfgBar.right:SetText("Players on this realm · last week")
+    lfgBar.right:SetText("Players on this realm last week")
     lfg.list = lineList(lfg)
     lfg.list:SetPoint("TOPLEFT", lfgBar, "BOTTOMLEFT", 0, -2)
     lfg.list:SetPoint("BOTTOMRIGHT", -24, 0)
@@ -654,17 +654,17 @@ refresh = function()
             d.sync:Fill(sync, stale and UI.Bad() .. "Silent a day|r" or UI.Good() .. "Running|r")
             local steps = {}
             if Bridge:Problem() == "version" then
-                steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer · update GHOST|r" }
+                steps[#steps + 1] = { text = UI.Bad() .. "Update GHOST: the companion inbox is newer|r" }
             end
             local mine = Bridge:Companion()
             local pub = Ledger():Publisher()
             steps[#steps + 1] = { text = "This PC's companion",
                 value = mine and mine.cid or UI.Hex("muted") .. "Unnamed|r" }
             if pub then
-                local here = (mine and mine.cid == pub.cid) and " · this PC" or ""
-                steps[#steps + 1] = { text = "Posting · " .. pub.cid .. here,
-                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. " · " .. dateText(pub.at) .. "|r" }
-
+                local here = (mine and mine.cid == pub.cid) and " (this PC)" or ""
+                steps[#steps + 1] = { text = "Posting from " .. pub.cid .. here,
+                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. "|r" }
+                steps[#steps + 1] = { text = "Chosen", value = UI.Hex("muted") .. dateText(pub.at) .. "|r" }
             else
                 steps[#steps + 1] = { text = "Posting", value = UI.Bad() .. "No companion chosen|r" }
             end

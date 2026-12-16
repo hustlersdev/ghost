@@ -23,7 +23,7 @@ local function pugName(p)
 end
 
 local function runTitle(run)
-    return (run.name or "Raid") .. " · " .. dayText(run.at)
+    return (run.name or "Raid") .. " on " .. dayText(run.at)
 end
 
 function UI.PugRolesText(p)
@@ -37,7 +37,7 @@ function UI.PugRolesText(p)
         if n then parts[#parts + 1] = UI.ROLE_TEXT[role] .. (n > 1 and (" (" .. n .. ")") or "") end
     end
     if #parts == 0 and unset > 0 then return UI.Hex("muted") .. "Not set|r" end
-    return table.concat(parts, " · ")
+    return (parts[1] or "") .. (#parts > 1 and (UI.Hex("dim") .. "  +" .. (#parts - 1) .. "|r") or "")
 end
 
 local function historyTip(p)
@@ -57,13 +57,14 @@ local function historyTip(p)
             break
         end
         local role = run.role and UI.ROLE_TEXT[run.role] or (UI.Hex("muted") .. "Role not set|r")
-        lines[#lines + 1] = runTitle(run) .. " · " .. role
+        lines[#lines + 1] = runTitle(run) .. " as " .. role
     end
     if p.note then
         lines[#lines + 1] = " "
         lines[#lines + 1] = UI.Hex("gold") .. "Officer note|r " .. p.note
         if p.noteBy then
-            lines[#lines + 1] = UI.Hex("muted") .. UI.MemberName(p.noteBy) .. " · " .. dayText(p.noteAt or 0) .. "|r"
+            lines[#lines + 1] = UI.Hex("muted") .. "By " .. UI.MemberName(p.noteBy) .. " on " ..
+                dayText(p.noteAt or 0) .. "|r"
         end
     end
     return table.concat(lines, "\n")
@@ -107,8 +108,7 @@ local function roleMenu(owner, p)
 end
 
 function UI:PugNoteDialog(p)
-    local dlg = UI:Dialog("Officer note · " .. p.key:gsub("%-.*$", ""), 440, 150)
-
+    local dlg = UI:Dialog("Officer note for " .. p.key:gsub("%-.*$", ""), 440, 150)
     local form = UI:Panel(dlg.body, "Pug", 412)
     form:SetPoint("TOPLEFT")
     form:SetFieldWidth(300)

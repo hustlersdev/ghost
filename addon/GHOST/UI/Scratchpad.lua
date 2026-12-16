@@ -416,7 +416,7 @@ local function fillHeader()
     header.titleText:SetShown(n ~= nil and not own)
     if n then
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
-        header.titleText:SetText(n.plan and n.title or (n.title .. " · " .. UI.MemberName(n.owner)))
+        header.titleText:SetText(n.plan and n.title or (n.title .. " by " .. UI.MemberName(n.owner)))
     end
     local draft = Pad():IsDraft(n)
     local mayTeam = draft and #copyTargets(n) > 0 or (n and n.plan and Pad():MayEdit(n)) or false
@@ -840,7 +840,7 @@ local function build(container)
     local boardBg = board:CreateTexture(nil, "BACKGROUND")
     boardBg:SetAllPoints()
     boardBg:SetColorTexture(0.03, 0.03, 0.03, 0.9)
-    board.none = UI:Text(board, "GameFontDisable", "No note · New note to start")
+    board.none = UI:Text(board, "GameFontDisable", "No note yet|nNew note starts one")
     board.none:SetPoint("CENTER")
     board:RegisterForClicks("LeftButtonUp")
     board:SetScript("OnMouseDown", onBoardDown)

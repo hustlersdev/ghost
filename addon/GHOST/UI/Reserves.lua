@@ -334,8 +334,8 @@ function UI.BuildReserves(parent)
                 h.stripe:Hide()
                 if #nights > 0 then
                     local team = Ledger():State().teams[nights[1].team]
-                    h.right:SetText((UI.NeedsReserves(name) and (UI.Bad() .. "Picks needed|r · ") or "") ..
-                        (team and (team.name .. " · ") or "") .. dayText(nights[1]))
+                    h.right:SetText((UI.NeedsReserves(name) and (UI.Bad() .. "Picks needed|r for ") or "") ..
+                        (team and (team.name .. " on ") or "") .. dayText(nights[1]))
                 else
                     h.right:SetText(UI.Hex("dim") .. "No soft reserve night|r")
                 end
@@ -354,7 +354,7 @@ function UI.BuildReserves(parent)
                                 view:Refresh()
                             end)
                         else
-                            plain(r, UI.Hex("dim") .. "No reserves yet · Reserve on the Journal's drops|r",
+                            plain(r, UI.Hex("dim") .. "No reserves yet. Reserve drops on the Journal.|r",
                                 "0 of " .. allowed)
                         end
                         r:Show()
@@ -391,9 +391,9 @@ function UI.BuildReserves(parent)
         self.head:SetShown(any)
         self.empty:SetShown(not any)
         local loose = #UI.ReserveNights("")
-        self.sub:SetText("Reserve and wishlist drops on the Journal · most wanted first" ..
-            (loose > 0 and (" · " .. UI.Hex("warn") .. loose .. " soft reserve night" .. (loose == 1 and "" or "s")
-                .. " with no raid set|r") or ""))
+        self.sub:SetText("Most wanted first. Reserve and wishlist drops on the Journal." ..
+            (loose > 0 and (" " .. UI.Hex("warn") .. loose .. " soft reserve night" ..
+                (loose == 1 and " has" or "s have") .. " no raid set.|r") or ""))
     end
 
     return view

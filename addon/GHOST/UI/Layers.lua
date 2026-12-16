@@ -80,7 +80,7 @@ end
 
 local function fillColumn(c, layer, keys)
     local mine = layer == L().mine
-    c.bar.title:SetText("Layer " .. short(layer) .. (mine and (" · " .. UI.Good() .. "here|r") or ""))
+    c.bar.title:SetText("Layer " .. short(layer) .. (mine and (" " .. UI.Good() .. "(here)|r") or ""))
     c.bar.right:SetText(#keys .. " online")
     for _, t in ipairs(c.edge) do
         if mine then t:SetColorTexture(0.84, 0.71, 0.38, 0.9) else t:SetColorTexture(0, 0, 0, 1) end
@@ -201,7 +201,7 @@ local function lines(s, list, startY)
     return y
 end
 
-local SWAP_STEPS = { "Asking hosts", "Invited", "Accepted · phasing", "Moved · left group" }
+local SWAP_STEPS = { "Asking hosts", "Invited", "Accepted and phasing", "Moved and left the group" }
 local STEP_INDEX = { asking = 1, invited = 2, joined = 3, moved = 4, done = 5 }
 
 local swapSec, hostSec, unknownSec, recentSec
@@ -260,7 +260,7 @@ end
 
 local function fillHosting()
     local cfg = L().Settings()
-    local status = not cfg.host and (DIM .. "Off|r") or (L().Grouped() and (UI.Mid() .. "Paused · in a group|r")
+    local status = not cfg.host and (DIM .. "Off|r") or (L().Grouped() and (UI.Mid() .. "Paused in a group|r")
         or (UI.Good() .. "On|r"))
     hostSec.bar.right:SetText(status)
     for _, cb in ipairs(hostSec.checks) do cb:SetChecked(cfg[cb.field] == true) end
@@ -347,10 +347,10 @@ refresh = function()
 
     local mine = L().members[me()]
     if L().mine then
-        header:SetText("Layer " .. short(L().mine) .. " · " .. (mine and mine.z or GetRealZoneText and
+        header:SetText("Layer " .. short(L().mine) .. " in " .. (mine and mine.z or GetRealZoneText and
             GetRealZoneText() or ""))
         local seen = ago(mine and mine.at)
-        headerNote:SetText("From targeted creatures" .. (seen ~= "" and (" · " .. seen) or ""))
+        headerNote:SetText("From targeted creatures" .. (seen ~= "" and (" " .. seen) or ""))
     else
         header:SetText("Layer not known")
         headerNote:SetText("Target any creature")
@@ -370,7 +370,7 @@ refresh = function()
     list = {}
     for _, w in ipairs(L().swaps) do
         list[#list + 1] = { (w.ok and "" or UI.Bad()) .. UI.MemberName(w.who or me()) .. " " .. DIM ..
-            short(w.from) .. " > " .. short(w.to) .. " · " .. UI.MemberName(w.host) .. "|r", clock(w.at) }
+            short(w.from) .. " > " .. short(w.to) .. " via " .. UI.MemberName(w.host) .. "|r", clock(w.at) }
     end
     if #list == 0 then list[1] = { DIM .. "None yet|r" } end
     recentSec.bar.right:SetText(tostring(#L().swaps))
@@ -426,7 +426,7 @@ local function build(container)
         local max = math.max(0, holder:GetWidth() - self:GetWidth())
         self:SetHorizontalScroll(math.max(0, math.min(max, self:GetHorizontalScroll() - delta * 60)))
     end)
-    page.empty = UI:Text(page, "GameFontDisable", "No layers seen yet · target any creature")
+    page.empty = UI:Text(page, "GameFontDisable", "No layers seen yet|nTarget any creature to find one")
     page.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 10, -10)
     UI.Tint(page.empty, "dim")
     page.hint = UI:Text(page, "GameFontDisable")

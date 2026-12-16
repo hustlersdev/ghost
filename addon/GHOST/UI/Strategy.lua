@@ -229,7 +229,7 @@ function UI.NewStrategyPanel(parent, onResize)
         p.post:ClearAllPoints()
         p.post:SetPoint("RIGHT", p.draw, "LEFT", -6, 0)
         p.post:SetShown(not editing and may and s.assign ~= nil and IsInRaid ~= nil and IsInRaid() or false)
-        p.by:SetText(s.by and ("Saved by " .. UI.MemberName(s.by) .. " · " .. UI.LogTime(s.at)) or "")
+        p.by:SetText(s.by and ("Saved by " .. UI.MemberName(s.by) .. " on " .. UI.LogTime(s.at)) or "")
     end
 
     function p:Fill(teamId, key, bossName)

@@ -181,7 +181,7 @@ UI:AddSetting("appearance", "EllesmereUI", { kind = "check", label = "Sync style
     end })
 UI:AddSetting("appearance", "EllesmereUI", { kind = "text", label = "EllesmereUI",
     show = function() return UI.EUI() ~= nil end,
-    value = function() return UI.Synced() and "Detected · style synced" or "Detected · not synced" end })
+    value = function() return UI.Synced() and "Style synced" or "Detected but not synced" end })
 
 UI:AddSetting("appearance", "Layout", { kind = "button", label = "Section sizes",
     tip = "Dragged sizes back to default", text = "Reset", run = function() UI:RestoreColumns() end })
@@ -560,7 +560,7 @@ end, make = function(parent)
         end
     end
     if #roles == 0 then
-        local none = UI:Text(holder, "GameFontDisable", "None yet · like raid lead, recruiter or banker")
+        local none = UI:Text(holder, "GameFontDisable", "None yet (for example raid lead or banker)")
         none:SetPoint("TOPLEFT", 10, -y - 3)
         y = y + 22
     end
@@ -732,19 +732,21 @@ local function accessTable(parent, rows, get, set, footText)
             end
             cb:SetScript("OnEnter", function(self)
                 ns.TipOwner(self)
-                GameTooltip:AddLine(r[2] .. " · " .. c[2], 1, 1, 1)
+                GameTooltip:AddLine(r[2], 1, 1, 1)
+                GameTooltip:AddLine("For: " .. c[2], 1, 0.82, 0)
                 GameTooltip:AddLine(r.fixed or (c[3] .. (gm and "" or "|nGuild Master edits")), nil, nil, nil, true)
                 GameTooltip:Show()
             end)
             cb:SetScript("OnLeave", GameTooltip_Hide)
         end
     end
-    local foot = UI:Text(holder, "GameFontDisable", (gm and "Changes logged" or "Read only · Guild Master edits") ..
-        " · " .. footText)
+    local lines = { gm and "Changes logged" or "Read only: Guild Master edits" }
+    for _, l in ipairs(footText) do lines[#lines + 1] = l end
+    local foot = UI:Text(holder, "GameFontDisable", table.concat(lines, "\n"))
     foot:SetPoint("TOPLEFT", 10, -(#rows + 1) * ROW_H - 4)
     foot:SetPoint("RIGHT", -10, 0)
     foot:SetJustifyH("LEFT")
-    holder:SetHeight((#rows + 1) * ROW_H + 26)
+    holder:SetHeight((#rows + 1) * ROW_H + 12 + #lines * 14)
     holder:SetWidth(cellX(#cols + 1) + 10)
     return holder
 end
@@ -758,7 +760,7 @@ UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(pa
     return accessTable(parent, rows,
         function(pg, col) return Ledger:PageAllowed(pg, col) end,
         function(pg, col, on) return Ledger:Add("page.set", { page = pg, col = col, on = on and 1 or 0 }) end,
-        "Guild Master and officers without a role see every page · Overview and Settings always shown")
+        { "Guild Master and officers without a role see every page", "Overview and Settings always show" })
 end })
 
 UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent)
@@ -776,8 +778,8 @@ UI:AddSetting("permissions", "Actions", { kind = "frame", make = function(parent
             return Ledger:ActAllowed(act, col)
         end,
         function(act, col, on) return Ledger:Add("perm.set", { act = act, col = col, on = on and 1 or 0 }) end,
-        "Guild Master may do everything · officers without a role keep every officer row · team leaders run " ..
-        "their own team whatever the table says")
+        { "Guild Master may do everything", "Officers without a role keep every officer row",
+            "Team leaders run their own team whatever the table says" })
 end })
 
 local function copyBox(text)
@@ -792,7 +794,7 @@ local function copyBox(text)
         return box
     end
 end
-UI:AddSetting("about", "GHOST", { kind = "text", label = "Name", value = "Guild Hub: Organize · Schedule · Track" })
+UI:AddSetting("about", "GHOST", { kind = "text", label = "Name", value = "Guild Hub: Organize, Schedule, Track" })
 UI:AddSetting("about", "GHOST", { kind = "text", label = "Version",
     value = function() return tostring(ns.version) end })
 UI:AddSetting("about", "GHOST", { kind = "text", label = "Game", value = "WoW: Forever" })
@@ -807,7 +809,7 @@ UI:AddSetting("about", "Credits", { kind = "text", label = "Contributors", value
 UI:AddSetting("about", "Credits", { kind = "text", label = "Font", value = "EUI Highway (EllesmereUI)" })
 UI:AddSetting("about", "AI use", { kind = "text", label = "Built with", value = "Claude by Anthropic" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Made by", value = "@Vegas on Discord" })
-UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostiles |cffff2020(H)|r · WoW: Forever" })
+UI:AddSetting("about", "Origin", { kind = "text", label = "For", value = "Hostiles |cffff2020(H)|r on WoW: Forever" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hostiles", value = "Founded 2026" })
 UI:AddSetting("about", "Origin", { kind = "text", label = "Hustlers community", value = "Founded 2019" })
 
@@ -955,12 +957,14 @@ local CHANGES = {
         { "Added", "General", "First release on CurseForge, with updates through the CurseForge app" } },
     { v = "0.1.0-alpha.7",
         { "Added", "Sync", "Companion bridge for Discord" },
-        { "Added", "Settings", "Permissions · Actions" },
+        { "Added", "Settings", "Permissions for actions" },
         { "Added", "Loot", "DKP, points and bids" },
         { "Added", "Calendar", "Confirm attendance" },
         { "Added", "Loot", "Soft reserve for nights and pickup runs" },
         { "Added", "Settings", "Discord user id on the Profile" },
-        { "Added", "Raids", "Forever raids: Barrow Deeps · Hyjal Summit · Onyxia's Lair" },
+        { "Added", "Raids", "Barrow Deeps" },
+        { "Added", "Raids", "Hyjal Summit" },
+        { "Added", "Raids", "Onyxia's Lair" },
         { "Added", "Overview", "Discord invite on the Overview" },
         { "Fixed", "General", "Window failing to open" },
         { "Fixed", "Bank", "Bank page on Forever" },
@@ -979,7 +983,8 @@ local CHANGES = {
         { "Fixed", "General", "Guild badge colours" } },
     { v = "0.1.0-alpha.5",
         { "Added", "Teams", "Roles and night composition" },
-        { "Added", "Calendar", "Start event · Invite Going" },
+        { "Added", "Calendar", "Start event" },
+        { "Added", "Calendar", "Invite Going" },
 
         { "Added", "Calendar", "Attendance" },
         { "Changed", "Teams", "Teams page restyle" },
@@ -1367,7 +1372,7 @@ function UI:ShowSettings(key)
         elseif WHO_NONE[selected] then
             page.who:SetText("")
         else
-            page.who:SetText((UnitName("player") or "") .. " · this character")
+            page.who:SetText("This character: " .. (UnitName("player") or ""))
         end
     end
 end
@@ -1378,7 +1383,7 @@ function UI.BuildSettings(container, toolbar)
         page.heading = UI:Text(toolbar, "GameFontNormalLarge", "Settings")
         page.heading:SetPoint("LEFT", 10, 0)
         UI.Accent(page.heading)
-        page.who = UI:Text(toolbar, "GameFontDisable", (UnitName("player") or "") .. " · this character")
+        page.who = UI:Text(toolbar, "GameFontDisable", "This character: " .. (UnitName("player") or ""))
         page.who:SetPoint("LEFT", page.heading, "RIGHT", 8, -1)
         page.setup = UI:Button(toolbar, "Player setup", 100, function() UI:RunSetup() end)
         page.setup:SetPoint("RIGHT", -4, 0)

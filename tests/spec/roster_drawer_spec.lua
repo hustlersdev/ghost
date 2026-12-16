@@ -67,10 +67,10 @@ describe("Roster drawer", function()
         local width, columns = UI._drawerLayout()
         assert.are.equal(600, width)
         assert.are.equal(2, columns)
-        assert.is_truthy(shown(c, "^Hyjal · Core$"))
-        assert.is_nil(shown(c, "^Onyxia · Core$"))
+        assert.is_truthy(shown(c, "^Hyjal %(Core%)$"))
+        assert.is_nil(shown(c, "^Onyxia %(Core%)$"))
         assert.are.equal("absent", L:Marks("e1")[key].mark)
-        local hit = hitFor(c, "^Hyjal · Core$")
+        local hit = hitFor(c, "^Hyjal %(Core%)$")
         assert.is_truthy(hit)
         hit.scripts.OnClick(hit, "LeftButton")
         choose(c, "Late")
@@ -83,13 +83,13 @@ describe("Roster drawer", function()
         add.scripts.OnClick(add, "LeftButton")
         local label
         for _, item in ipairs(c.lastMenu) do
-            if type(item.text) == "string" and item.text:find("Onyxia · Core$") then label = item.text end
+            if type(item.text) == "string" and item.text:find("^Onyxia %(Core%) on ") then label = item.text end
         end
         assert.is_truthy(label)
         choose(c, label)
         world:Advance(1)
         assert.are.equal("present", L:Marks("e2")[key].mark)
-        assert.is_truthy(shown(c, "^Onyxia · Core$"))
+        assert.is_truthy(shown(c, "^Onyxia %(Core%)$"))
         assert.is_nil(button(c, "Add to a night"))
         assert.are.same({}, c.errors)
     end)
@@ -112,7 +112,7 @@ describe("Roster drawer", function()
         local n = 0
         for _, f in ipairs(c.frames) do
             local text = f.frameType == "FontString" and tostring(f:GetText() or "") or ""
-            if text:find("Won with %d+ · Azgalor") and f:IsVisible() then
+            if text:find("Won with %d+ from Azgalor") and f:IsVisible() then
                 n = n + 1
             end
         end
