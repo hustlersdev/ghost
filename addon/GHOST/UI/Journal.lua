@@ -714,7 +714,7 @@ function UI.BuildJournal(parent)
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
         self.layout = { top = top, room = room, sections = sections, page = page,
-            viewer = not searching and picked ~= nil and #sections > 0 }
+            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0 }
         self:Place()
 
         if searching then
