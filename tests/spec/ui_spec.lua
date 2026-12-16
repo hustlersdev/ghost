@@ -861,6 +861,33 @@ describe("UI", function()
         assert.is_nil(off.ns.GuildPromote)
     end)
 
+    it("removes a member from the guild through a secure /gremove click", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(ann:FullName())
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        ctl.remove.scripts.OnClick(ctl.remove, "LeftButton")
+        local yes
+        for _, f in ipairs(off.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Remove" and f:IsVisible() then yes = f end
+        end
+        yes.scripts.OnEnter(yes)
+        local secure
+        for _, f in ipairs(off.frames) do
+            if f.template == "SecureActionButtonTemplate" then secure = f end
+        end
+        assert.are.equal("/gremove Ann-Realm", secure:GetAttribute("macrotext"))
+        off:ClickSecure(secure)
+        assert.are.same({ "Ann-Realm" }, off.guildRemovals)
+        assert.is_false(off.env.GHOSTDialog:IsShown())
+        assert.are.same({}, off.errors)
+    end)
+
     it("changes a member's guild rank from the drawer with one secure click on Set rank", function()
         local world = helpers.world()
         local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,

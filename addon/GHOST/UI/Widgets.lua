@@ -552,7 +552,7 @@ function UI:Confirm(title, text, action, onYes, keep)
     line:SetJustifyH("CENTER")
     line:SetSpacing(3)
     self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end, true)
-    self:DialogButton(dlg, action, function()
+    dlg.yes = self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
     end)
@@ -2356,4 +2356,102 @@ function UI:RestoreColumns()
         store("folds")[c.o.key] = nil
         c:Apply()
     end
+end
+
+local macroCover, macroOwner
+local function macroLetGo()
+    if macroOwner then macroOwner:UnlockHighlight() end
+    macroOwner = nil
+    if not macroCover or InCombatLockdown() then return end
+    macroCover:Hide()
+    macroCover:ClearAllPoints()
+end
+
+local function macroTip(anchor, text)
+    if not text then return end
+    ns.TipOwner(anchor)
+    GameTooltip:SetText(text, 1, 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+local function macroEnter(self)
+    local spec = self.ghostMacro
+    if not spec or not self:IsEnabled() then return end
+    if InCombatLockdown() then return macroTip(self, spec.combat or "Waits until combat ends") end
+    local text = spec.text()
+    if not text or text == "" then return end
+    if not macroCover then
+        macroCover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+        macroCover:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+        macroCover:SetAttribute("useOnKeyDown", false)
+        macroCover:SetAttribute("type", "macro")
+        macroCover:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+            macroLetGo()
+        end)
+        macroCover:SetScript("PostClick", function(_, _, down)
+            if down then return end
+            local owner = macroOwner
+            local done = owner and owner.ghostMacro and owner.ghostMacro.done
+            GameTooltip:Hide()
+            macroLetGo()
+            if done then done() end
+        end)
+        ns:On("PLAYER_REGEN_DISABLED", function()
+            if macroOwner then macroOwner:UnlockHighlight() end
+            macroOwner = nil
+            macroCover:Hide()
+            macroCover:ClearAllPoints()
+        end)
+    end
+    macroCover:SetAttribute("macrotext", text)
+    local left, bottom, width, height = self:GetRect()
+    if not left then return end
+    local scale = self:GetEffectiveScale() / macroCover:GetEffectiveScale()
+    macroCover:SetFrameStrata(self:GetFrameStrata())
+    macroCover:SetFrameLevel(self:GetFrameLevel() + 10)
+    macroCover:ClearAllPoints()
+    macroCover:SetSize(width * scale, height * scale)
+    macroCover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    macroCover:Show()
+    macroOwner = self
+    self:LockHighlight()
+    macroTip(macroCover, spec.tip)
+end
+
+function UI.MacroButton(button, spec)
+    button.ghostMacro = spec
+    if button.ghostMacroHooked then return button end
+    button.ghostMacroHooked = true
+    button:SetMotionScriptsWhileDisabled(true)
+    button:HookScript("OnEnter", function(self)
+        local ok, err = pcall(macroEnter, self)
+        if not ok then ns:Print("This button could not get ready: " .. tostring(err)) end
+    end)
+    button:HookScript("OnLeave", function(self)
+        if macroOwner ~= self or not macroCover or not macroCover:IsMouseOver() then GameTooltip:Hide() end
+    end)
+    button:HookScript("OnHide", function(self)
+        if macroOwner == self then macroLetGo() end
+    end)
+    return button
+end
+
+function UI.ClearMacroButton(button)
+    button.ghostMacro = nil
+    if macroOwner == button then macroLetGo() end
+end
+
+function UI.MacroMissed()
+    ns:Print("The click missed. Move the mouse off the button and back on, then click again.")
+end
+
+function UI.InviteName(name)
+    local first = tostring(name or ""):match("^[^%s%-/;\\]+")
+    if first and not first:find("[%c]") then return first end
+end
+
+function UI._inviteMacro(name)
+    local first = UI.InviteName(name)
+    return first and ("/ginvite " .. first) or nil
 end

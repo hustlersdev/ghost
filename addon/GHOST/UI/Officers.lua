@@ -163,6 +163,9 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                     btn:SetText(spec[1])
                     UI.FitButton(btn)
                     btn:SetScript("OnClick", spec[2])
+                    if spec.macro then UI.MacroButton(btn, spec.macro) else UI.ClearMacroButton(btn) end
+                elseif btn.ghostMacro then
+                    UI.ClearMacroButton(btn)
                 end
             end
             nameRow(r, line)

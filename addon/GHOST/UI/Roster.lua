@@ -1,5 +1,4 @@
 local ADDON, ns = ...
-local GuildUninvite = ns.GuildUninvite
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
@@ -375,6 +374,12 @@ function UI._rankChoices(m)
     return #out > 1 and out or nil
 end
 
+function UI._removeMacro(m)
+    local name = tostring(m.gameName or m.key or "")
+    if name == "" or name:find("[%c;\\/]") then return nil end
+    return "/gremove " .. name
+end
+
 function UI._rankMacro(m, to)
     local name = m.gameName or m.key
     local line = (to < m.rankIndex and "/gpromote " or "/gdemote ") .. name
@@ -620,15 +625,17 @@ local function buildDrawer()
     off.remove = UI:Button(ctl, "Remove from guild", 150, function()
         local m = drawer.member
         if not m then return end
-        UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|nTheir GHOST record, " ..
-            "alts and log lines stay.", "Remove", function()
-            local name = m.name or m.key
-            if C_GuildInfo and C_GuildInfo.RemoveFromGuild then
-                C_GuildInfo.RemoveFromGuild(name)
-            elseif GuildUninvite then
-                GuildUninvite(name)
-            end
-        end)
+        local dlg = UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|n" ..
+            "Their GHOST record, alts and log lines stay.", "Remove", UI.MacroMissed)
+        UI.MacroButton(dlg.yes, {
+            text = function() return UI._removeMacro(m) end,
+            tip = "Remove " .. (m.name or m.key) .. " from the guild",
+            combat = "Removing a member waits until combat ends",
+            done = function()
+                UI:CloseDialog()
+                ns.Roster:RequestRoster()
+            end,
+        })
     end)
 
     off.rankLabel = UI:Text(ctl, "GameFontNormalSmall", "Rank")
