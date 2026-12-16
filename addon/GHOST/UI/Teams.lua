@@ -62,7 +62,7 @@ local function whenText(at)
     local wd = Ledger._weekday(days)
     local _, m, d = Ledger._civil(days)
     local clock = UI.Clock((at % Ledger.DAY) / 60)
-    return UI.WEEKDAYS_SHORT[wd] .. " " .. d .. " " .. UI.MONTHS[m]:sub(1, 3) .. ", " .. clock
+    return UI.WEEKDAYS_SHORT[wd] .. " " .. d .. " " .. UI.MONTHS[m]:sub(1, 3) .. " at " .. clock
 end
 
 local function add(kind, data)
@@ -304,7 +304,7 @@ function UI.RaidBox(parent, width, value, onChange)
         for _, name in ipairs(UI.KnownRaids()) do
             local size
             for _, r in ipairs(UI.RAIDS) do if r.name == name then size = r.size end end
-            local label = size and (name .. ", " .. size) or name
+            local label = size and (name .. " · " .. size) or name
             items[#items + 1] = { label, function() box:SetText(name) end, checked = current == name }
         end
         UI:Menu(self, items)
@@ -413,7 +413,7 @@ local function settingsDialog(team)
     local isLeader = team.leader == me()
     local COL, GAP, FIELD = 320, 16, 170
     local WIDTH = COL * 2 + GAP + 2 * (UI.DIALOG_PAD + 2)
-    local dlg = UI:Dialog("Team settings, " .. team.name, WIDTH, 400)
+    local dlg = UI:Dialog("Team settings · " .. team.name, WIDTH, 400)
     local body = dlg.body
 
     local teamPanel = UI:Panel(body, "Team", COL)
@@ -440,7 +440,7 @@ local function settingsDialog(team)
     if isLeader then
         local pass = UI:FlatButton(nil, "Pick a member", FIELD, function()
             UI:PickMembers({
-                title = "Pass lead, " .. team.name,
+                title = "Pass lead · " .. team.name,
                 action = "Pass lead",
                 single = true,
                 exclude = function(m) return not team.members[m.key] or m.key == team.leader end,
@@ -454,15 +454,15 @@ local function settingsDialog(team)
                 onCancel = function() settingsDialog(Ledger:State().teams[team.id]) end,
             })
         end)
-        teamPanel:AddRow("Pass lead", pass, "Any member of the team, the old leader stays a team officer")
+        teamPanel:AddRow("Pass lead", pass, "Any member of the team|nThe old leader stays a team officer")
     end
     local officerNames = {}
     for key in pairs(team.officers or {}) do officerNames[#officerNames + 1] = UI.ColoredName(key) end
     table.sort(officerNames)
     teamPanel:AddRow("Officers", UI:Text(teamPanel, #officerNames > 0 and "GameFontHighlight" or "GameFontDisable",
-        #officerNames > 0 and table.concat(officerNames, ", ") or "None yet"),
+        #officerNames > 0 and table.concat(officerNames, " · ") or "None yet"),
         "Team officers approve requests, add and remove members and can run loot"
-        .. (#officerNames > 2 and ("|n" .. table.concat(officerNames, ", ")) or ""))
+        .. (#officerNames > 2 and ("|n" .. table.concat(officerNames, "|n")) or ""))
     if isLeader then
         local function reopen()
             UI:CloseDialog()
@@ -471,7 +471,7 @@ local function settingsDialog(team)
         end
         local addOfficer = UI:FlatButton(nil, "Pick members", FIELD, function()
             UI:PickMembers({
-                title = "Team officers, " .. team.name,
+                title = "Team officers · " .. team.name,
                 action = "Make officer",
                 exclude = function(m)
                     return not team.members[m.key] or m.key == team.leader or team.officers[m.key] ~= nil
@@ -516,7 +516,7 @@ local function settingsDialog(team)
     if own.rule then ruleValue = (own.rule == "msos" and own.plusOne == "on") and "msos1" or own.rule end
     local layout
     local rulePick = UI:Dropdown(nil, FIELD, function()
-        return { { "guild", "Guild's, " .. systemName(guildRule.rule, guildRule.plusOne == "on") },
+        return { { "guild", "Guild's (" .. systemName(guildRule.rule, guildRule.plusOne == "on") .. ")" },
             { "msos", "MS > OS" }, { "msos1", "MS > OS +1" }, { "sr", "Soft reserve" }, { "dkp", "DKP" } }
     end, function(v)
         ruleValue = v
@@ -554,7 +554,7 @@ local function settingsDialog(team)
         lootPanel:AddRow("Loot system", rulePick, "MS > OS +1 counts each main spec win against the next roll")
         local rule = ruleValue == "guild" and guildRule.rule or ruleValue
         srPick:SetShown(rule == "sr")
-        if rule == "sr" then lootPanel:AddRow("Reserves each", srPick, "Soft reserve, locks at the first pull") end
+        if rule == "sr" then lootPanel:AddRow("Reserves each", srPick, "Soft reserves lock at the first pull") end
         lootPanel:AddRow("Loot master", lmPick, "Each raid night starts with this loot master")
         lootPanel:AddRow("Disenchanter", dePick, "Each raid night starts with this disenchanter")
         droleBox:Hide()
@@ -568,7 +568,7 @@ local function settingsDialog(team)
     gear:SetMaxLetters(3)
     pairRow(reqPanel, false, { { "Tanks", tanks, "Tanks wanted" }, { "Healers", healers, "Healers wanted" } })
     pairRow(reqPanel, true, { { "Melee", melee, "Melee damage wanted" }, { "Ranged", ranged, "Ranged damage wanted" } })
-    pairRow(reqPanel, false, { { "Min item level", gear, "Average item level a member needs, 0 for none" } })
+    pairRow(reqPanel, false, { { "Min item level", gear, "Average item level a member needs|n0 for none" } })
 
     local pagePanel = UI:Panel(body, "Page", COL)
     pagePanel:SetFieldWidth(FIELD)
@@ -603,7 +603,7 @@ local function settingsDialog(team)
         if #rows == 0 then
             local foot = CreateFrame("Frame")
             nightsPanel:AddFrame(foot, 30)
-            local none = UI:Text(foot, "GameFontDisable", "No raid nights, Add night sets one")
+            local none = UI:Text(foot, "GameFontDisable", "No raid nights yet · Add night sets one")
             none:SetPoint("LEFT", 9, 0)
         end
         local gap = UI.SECTION_GAP
@@ -699,7 +699,7 @@ local function settingsDialog(team)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
         local data = collect()
-        if data.badRole then return UI:DialogError(dlg, "Discord role, 17 to 20 digits") end
+        if data.badRole then return UI:DialogError(dlg, "Discord role needs 17 to 20 digits") end
         local changed = false
         for field, value in pairs(data) do
             if field ~= "id" then
@@ -738,20 +738,20 @@ local function addMemberDialog(team)
     end
     local open = math.max(0, (team.size or 0) - active)
     UI:PickMembers({
-        title = "Add members, " .. team.name,
+        title = "Add members · " .. team.name,
         action = "Add",
         exclude = function(m) return team.members and team.members[m.key] ~= nil end,
         status = function(keys)
             local n = #keys
             if n == 0 then
-                if open == 0 then return "Active is full at " .. team.size .. ", new members join as Standby" end
+                if open == 0 then return "Active is full at " .. team.size .. " · new members join as Standby" end
                 return open .. " of " .. team.size .. " Active " .. (open == 1 and "place" or "places") .. " open"
             end
             local toActive = math.min(n, open)
             local parts = {}
             if toActive > 0 then parts[#parts + 1] = toActive .. " to Active" end
             if n > toActive then parts[#parts + 1] = (n - toActive) .. " to Standby" end
-            return n .. " picked, " .. table.concat(parts, ", ")
+            return n .. " picked · " .. table.concat(parts, " · ")
         end,
         onPick = function(keys)
             local writes = {}
@@ -844,18 +844,18 @@ local function fillList(state)
         local sub = active .. "/" .. team.size .. " filled"
         local standing = team.members[me()]
         if team.leader == me() then
-            sub = sub .. ", |cff40d040Leading|r"
+            sub = sub .. " · |cff40d040Leading|r"
         elseif team.officers[me()] then
-            sub = sub .. ", |cff40d040Officer|r"
+            sub = sub .. " · |cff40d040Officer|r"
         elseif standing then
-            sub = sub .. ", |cff40d040" .. (standing == "active" and "Member" or STANDING[standing]) .. "|r"
+            sub = sub .. " · |cff40d040" .. (standing == "active" and "Member" or STANDING[standing]) .. "|r"
         elseif team.applied[me()] then
-            sub = sub .. ", |cffffd100Applied|r"
+            sub = sub .. " · |cffffd100Applied|r"
         end
         if Ledger:RunsTeam(team.id) then
             local waiting = count(team.applied)
             if waiting > 0 then
-                sub = sub .. ", |cffffd100" .. waiting .. (waiting == 1 and " request" or " requests") .. "|r"
+                sub = sub .. " · |cffffd100" .. waiting .. (waiting == 1 and " request" or " requests") .. "|r"
             end
         end
         row.sub:SetText(sub)
@@ -1123,7 +1123,7 @@ local function fillClasses(team)
     end
     for i = n + 1, #classChips do classChips[i]:Hide() end
     detail.classesLabel:SetText("Raid buffs and debuffs")
-    detail.classesBar.right:SetText(table.concat(counts, ", "))
+    detail.classesBar.right:SetText(table.concat(counts, " · "))
 end
 
 local function fillLines(holder, items)
@@ -1236,7 +1236,7 @@ local function fillDetail(state)
     if scored > 0 then facts[#facts + 1] = math.floor(total * 100 / scored + 0.5) .. "% attendance" end
     local nxt = nextNight(team.id)
     facts[#facts + 1] = nxt and ("Next " .. whenText(nxt.at)) or "No raid planned"
-    detail.facts:SetText(table.concat(facts, ", "))
+    detail.facts:SetText(table.concat(facts, " · "))
     local rule, plusOne, ownRule, ownPlus = Ledger:RuleFor(team.id)
     detail.lootTag.text:SetText("Loot System:|n|cffffffff" .. (UI.RULE_NAMES[rule] or rule) .. (plusOne and " +1" or "")
         .. "|r")
@@ -1294,7 +1294,7 @@ local function fillDetail(state)
     local nights = {}
     for _, n in ipairs(team.nights or {}) do
         local wd, start = Ledger:NightInGuildTime(n.wd, n.start)
-        nights[#nights + 1] = { UI.WEEKDAYS_SHORT[wd], "|cffaaaaaa" .. UI.Clock(start) .. ", " ..
+        nights[#nights + 1] = { UI.WEEKDAYS_SHORT[wd], "|cffaaaaaa" .. UI.Clock(start) .. " · " ..
             math.floor(n.len / 60) .. "h|r", n.raid or "Any raid", midLeft = 44 }
     end
 
@@ -1335,7 +1335,7 @@ local function fillDetail(state)
     for _, h in pairs(heads) do h:Hide() end
     local counts = {}
     for _, key in ipairs(keys) do counts[team.members[key]] = (counts[team.members[key]] or 0) + 1 end
-    detail.membersBar.right:SetText(string.format("%d/%d Active, %d Standby, %d Bench", active, team.size,
+    detail.membersBar.right:SetText(string.format("%d/%d Active · %d Standby · %d Bench", active, team.size,
         counts.reserve or 0, counts.bench or 0))
     detail.addMember:SetShown(Ledger:RunsTeam(team.id))
     detail.membersBar.right:SetPoint("RIGHT", Ledger:RunsTeam(team.id) and -112 or -8, 0)
@@ -1400,7 +1400,7 @@ local function fillDetail(state)
         local low = ilvl and team.minGear and team.minGear > 0 and ilvl < team.minGear
         if low then row.cells.gear:SetTextColor(1, 0.3, 0.3) else row.cells.gear:SetTextColor(1, 1, 1) end
         local others = teamsOf(state, key, team.id)
-        row.cells.others:SetText(#others > 0 and table.concat(others, ", ") or DASH)
+        row.cells.others:SetText(#others > 0 and table.concat(others, " · ") or DASH)
         local attended, counted = Ledger:Attendance(key, team.id)
         row.cells.att:SetText(counted > 0 and (math.floor(attended * 100 / counted + 0.5) .. "%") or DASH)
         local fade = m and m.online and 1 or OFFLINE_FADE
@@ -1570,7 +1570,8 @@ local function build(container)
     logs:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:SetText("Team logs", 1, 1, 1)
-        GameTooltip:AddLine("Raid logs to view in game, coming later", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Raid logs to view in game", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Coming later", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     logs:SetScript("OnLeave", GameTooltip_Hide)
@@ -1650,7 +1651,7 @@ local function build(container)
     detail.noteButton:SetScript("OnClick", function()
         local team = Ledger:State().teams[selectedTeam]
         if not team then return end
-        local dlg = UI:Dialog("Pinned note, " .. team.name, 460, 140)
+        local dlg = UI:Dialog("Pinned note · " .. team.name, 460, 140)
         local form = UI:Panel(dlg.body, "Team page", 412)
         form:SetPoint("TOPLEFT")
         form:SetFieldWidth(300)
@@ -1802,10 +1803,13 @@ local function build(container)
             end
             if col.key == "status" then
                 h:HookScript("OnEnter", function()
-                    GameTooltip:AddLine("Light, green seen in 3 days, yellow 3 to 14 days, red longer", 1, 1, 1)
-                    GameTooltip:AddLine("Active, core spot, going by default", 1, 1, 1)
-                    GameTooltip:AddLine("Standby, fills open spots", 1, 1, 1)
-                    GameTooltip:AddLine("Bench, held out by team leadership", 1, 1, 1)
+                    GameTooltip:AddLine("Green light: seen in the last 3 days", 1, 1, 1)
+                    GameTooltip:AddLine("Yellow light: seen 3 to 14 days ago", 1, 1, 1)
+                    GameTooltip:AddLine("Red light: not seen for longer", 1, 1, 1)
+                    GameTooltip:AddLine("Active: core spot and going by default", 1, 1, 1)
+                    GameTooltip:AddLine("Standby: fills open spots", 1, 1, 1)
+                    GameTooltip:AddLine("Bench: held out by team leadership", 1, 1, 1)
+
                     GameTooltip:Show()
                 end)
             end

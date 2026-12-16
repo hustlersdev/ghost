@@ -192,7 +192,7 @@ local function activityRows()
     local items = {}
     local logged = ns.Roster and ns.Roster.Events and ns.Roster:Events(since)
     for _, e in ipairs(logged or {}) do
-        local by = e.by and ((e.kind == "joined" and ", invited by " or " by ") .. UI.ColoredName(e.by)) or ""
+        local by = e.by and ((e.kind == "joined" and " · invited by " or " by ") .. UI.ColoredName(e.by)) or ""
         items[#items + 1] = { at = e.at, key = e.key, what = UI.ColoredName(e.key) .. " " .. e.kind .. by }
     end
     if ns.Roster and not logged then
@@ -216,12 +216,12 @@ local function activityRows()
             local killed = 0
             for _ in pairs(run.kills or {}) do killed = killed + 1 end
             local raid = killed > 0 and ns.RaidOf and ns.RaidOf(run.kills)
-            local bosses = killed == 0 and "" or raid and (", " .. killed .. " of " .. #raid.bosses .. " bosses")
-                or (", " .. killed .. (killed == 1 and " boss" or " bosses"))
+            local bosses = killed == 0 and "" or raid and (" · " .. killed .. " of " .. #raid.bosses .. " bosses")
+                or (" · " .. killed .. (killed == 1 and " boss" or " bosses"))
             items[#items + 1] = { at = run.start, team = team and team.name,
                 click = ev and function() UI:OpenEvent(ev) end or nil,
                 what = (ev and ev.name or "Raid night") ..
-                    (count > 0 and (", " .. count .. " present") or ", held") .. bosses }
+                    (count > 0 and (" · " .. count .. " present") or " · held") .. bosses }
             if not ev and not team then items[#items].what = name .. " held" end
         end
     end
@@ -254,7 +254,7 @@ end
 
 local function linkDialog(url, title)
     local where = url:lower():find("discord") and "paste in a browser or Discord" or "paste in a browser"
-    UI:CopyLink(url, title, "Ctrl+C copies, " .. where)
+    UI:CopyLink(url, title, "Ctrl+C copies · " .. where)
 end
 
 local EN_DASH = "\226\128\147"
@@ -332,7 +332,7 @@ local function motdDialog()
     info:SetPoint("LEFT", form.title, "RIGHT", 6, 0)
     box:SetMaxLetters(MOTD_LETTERS)
     box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
-    UI.Hint(box, "Raid times, Discord link, rules")
+    UI.Hint(box, "Raid times · Discord link · rules")
     box.hint:ClearAllPoints()
     box.hint:SetPoint("TOPLEFT", 6, -5)
     box.hint:SetPoint("RIGHT", -6, 0)
@@ -495,7 +495,8 @@ local function rawToggle(s, key)
     seg.buttons[2]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:SetText("Original text")
-        GameTooltip:AddLine("The text as the game holds it, to select and copy", 1, 1, 1)
+        GameTooltip:AddLine("The text as the game holds it", 1, 1, 1)
+        GameTooltip:AddLine("Select and copy from here", 1, 1, 1)
         GameTooltip:Show()
     end)
     seg.buttons[2]:HookScript("OnLeave", GameTooltip_Hide)
@@ -558,7 +559,7 @@ local function nextRaid()
         if mine and not ev.cancelled and ev.at > now then
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             return dayText(math.floor(ev.at / L.DAY)) .. " " .. UI.Clock((ev.at % L.DAY) / 60) ..
-                (name and (", " .. name) or "")
+                (name and (" · " .. name) or "")
         end
     end
 end
@@ -585,7 +586,7 @@ refresh = function()
     parts[#parts + 1] = online .. " online"
     local nextUp = nextRaid()
     if nextUp then parts[#parts + 1] = UI.Hex("dim") .. "Next raid|r " .. nextUp end
-    page.subtitle:SetText(table.concat(parts, ", "))
+    page.subtitle:SetText(table.concat(parts, " · "))
     local skipped = ns.char and ns.char.setup == "skipped"
     page.finish:SetShown(skipped)
     page.finishText:SetShown(skipped)
@@ -915,11 +916,11 @@ local function build(container)
 
     local ghost = box("GHOST", nil, "left")
     ghost.status:SetText("|cff9d9d9dGuild tools|r")
-    line(ghost, "No guild, guild pages wait", "GameFontHighlight")
-    for _, f in ipairs({ { "Calendar", "Raid nights, answers" }, { "Teams", "Rosters, roles, buffs" },
-        { "Raids", "Journal, plans, loot, rolls" }, { "Crafting", "Recipes, requests" },
-        { "Bank", "Guild bank, requests, log" }, { "Scratchpad", "Raid drawings, pinned notes" },
-        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll, party lobbies" } }) do
+    line(ghost, "No guild · guild pages wait", "GameFontHighlight")
+    for _, f in ipairs({ { "Calendar", "Raid nights · answers" }, { "Teams", "Rosters · roles · buffs" },
+        { "Raids", "Journal · plans · loot · rolls" }, { "Crafting", "Recipes · requests" },
+        { "Bank", "Guild bank · requests · log" }, { "Scratchpad", "Raid drawings · pinned notes" },
+        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll · party lobbies" } }) do
         ghost:AddRow(f[1], value(ghost, f[2]))
     end
     line(ghost, "Once a guild runs GHOST, its members sync in game", "GameFontDisableSmall")
@@ -928,7 +929,7 @@ local function build(container)
     page.guildsBox = box("Recruiting guilds", page.lfgBox)
     page.runBox = box("Guild run", nil, "right")
     page.gamesBox = box("Games", page.runBox)
-    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies, bets"))
+    page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies · bets"))
     buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
         { "Deathroll", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 90 } })
 
@@ -984,7 +985,8 @@ local function build(container)
             run:AddRow("Rule", value(run, (UI.RULE_NAMES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")))
             run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
             run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))
-            line(run, "Rolls only, dropped on leaving the group", "GameFontDisableSmall")
+            line(run, "Rolls only · dropped on leaving the group"
+, "GameFontDisableSmall")
         else
             line(run, "A guild's loot rolls show here in its runs")
         end

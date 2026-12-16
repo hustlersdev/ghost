@@ -137,7 +137,7 @@ local function dateText(at)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
-local NO_MATS = "Not shared yet, a crafter's materials arrive once they open the profession"
+local NO_MATS = "Not shared yet|nA crafter's materials arrive once they open the profession"
 local MAT_ROW = 20
 local showThing
 
@@ -191,7 +191,7 @@ local function thingHead(parent)
         self.name:SetTextColor(r, g, b)
         local made = madeText(entry.id)
         local slot = slotOf(entry.id)
-        self.sub:SetText((slot ~= "" and (slot .. ", ") or "") .. entry.prof .. (made and (", " .. made) or ""))
+        self.sub:SetText((slot ~= "" and (slot .. " · ") or "") .. entry.prof .. (made and (" · " .. made) or ""))
     end
     return f
 end
@@ -269,7 +269,7 @@ local function pickDialog()
         local name, r, g, b, icon = thingInfo(entry.id)
         local slot = slotOf(entry.id)
         all[#all + 1] = { id = entry.id, name = name, color = { r, g, b }, icon = icon, hay = searchText(entry.id),
-            prof = (slot ~= "" and (slot .. ", ") or "") .. entry.prof }
+            prof = (slot ~= "" and (slot .. " · ") or "") .. entry.prof }
     end
     table.sort(all, function(x, y)
         if x.name ~= y.name then return x.name < y.name end
@@ -382,7 +382,7 @@ requestDialog = function(id, keep)
             crafter:SetText("Every crafter who knows it")
             crafter.label:SetTextColor(0.75, 0.75, 0.75)
         elseif ask ~= "" then
-            crafter:SetText(UI.MemberName(ask) .. (online(ask) and "" or ", offline"))
+            crafter:SetText(UI.MemberName(ask) .. (online(ask) and "" or " · offline"))
             crafter.label:SetTextColor(UI.ClassColor(ask))
         else
             crafter:SetText("Pick a crafter")
@@ -427,7 +427,7 @@ requestDialog = function(id, keep)
         thing:Fill(entry)
         local names = {}
         for _, k in ipairs(sortedCrafters(entry.crafters)) do names[#names + 1] = crafterName(k) end
-        who:SetText(table.concat(names, ", "))
+        who:SetText(table.concat(names, " · "))
         matList:Fill(id)
         matPanel:Reset()
         matPanel:AddFrame(matList, matList:GetHeight())
@@ -664,7 +664,7 @@ local function fillRequests(byId)
         local col = STATUS_COLOR[c.status] or { 1, 1, 1 }
         f.lines.Status:SetText(STATUS[c.status] or c.status)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
-        f.lines["Asked by"]:SetText(UI.ColoredName(c.by) .. ", " .. dateText(c.at))
+        f.lines["Asked by"]:SetText(UI.ColoredName(c.by) .. " · " .. dateText(c.at))
         if c.crafter then
             f.lines.Crafter:SetText(UI.MemberName(c.crafter))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
@@ -672,7 +672,7 @@ local function fillRequests(byId)
             f.lines.Crafter:SetText("Asked " .. UI.MemberName(c.to))
             f.lines.Crafter:SetTextColor(UI.ClassColor(c.to))
         elseif c.declined and c.status == "open" then
-            f.lines.Crafter:SetText(UI.MemberName(c.declined) .. " declined, open to all")
+            f.lines.Crafter:SetText(UI.MemberName(c.declined) .. " declined · open to all")
             f.lines.Crafter:SetTextColor(0.7, 0.7, 0.7)
         else
             local entry = byId[c.item]
@@ -707,7 +707,7 @@ local function fillRequests(byId)
         return x[1] < y2[1]
     end)
     local lines = {}
-    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.ColoredName(top[i][1]) .. ", " .. top[i][2] end
+    for i = 1, math.min(5, #top) do lines[#lines + 1] = UI.ColoredName(top[i][1]) .. " · " .. top[i][2] end
     topText:SetText(#lines > 0 and table.concat(lines, "\n") or "No crafts confirmed yet")
     UI.Tint(topText, #lines > 0 and "body" or "dim")
 end
@@ -825,13 +825,15 @@ local function headerTooltip(h)
     if not ns.TipOwner then return end
     ns.TipOwner(h)
     GameTooltip:AddLine(h.label)
-    local state = "Click, sort"
+    local state, order = "Click to sort", nil
     for i, s in ipairs(sorts) do
         if s.key == h.key then
-            state = (s.dir > 0 and "Ascending" or "Descending") .. (#sorts > 1 and (", sort " .. i) or "")
+            state = s.dir > 0 and "Ascending" or "Descending"
+            order = #sorts > 1 and ("Sort order: " .. i) or nil
         end
     end
     GameTooltip:AddLine(state, 1, 1, 1)
+    if order then GameTooltip:AddLine(order, 1, 1, 1) end
     GameTooltip:Show()
 end
 
@@ -919,7 +921,7 @@ local function renderLibrary()
             for _, k in ipairs(sortedCrafters(entry.crafters)) do
                 names[#names + 1] = UI.NameLink(k, crafterName(k))
             end
-            r.cells.crafters:SetText(table.concat(names, ", "))
+            r.cells.crafters:SetText(table.concat(names, " · "))
             r.request:SetShown(#entry.crafters > 0)
             r.stripe:SetShown(i % 2 == 0)
             r.selected:SetShown(entry.spell == libSelected)
@@ -993,7 +995,7 @@ local function fillShared(index)
         for _, k in ipairs(sortedCrafters(entry.crafters)) do
             names[#names + 1] = UI.NameLink(k, crafterName(k))
         end
-        r.cells.crafters:SetText(table.concat(names, ", "))
+        r.cells.crafters:SetText(table.concat(names, " · "))
         r.stripe:SetShown(i % 2 == 0)
         r.selected:SetShown(entry.id == selected)
         r:Show()
@@ -1002,7 +1004,7 @@ local function fillShared(index)
     scroll:Fit(#shown * ROW_HEIGHT)
     scroll.none:SetShown(#shown == 0)
     scroll.none:SetText(#index == 0
-        and "No recipes shared yet, a crafter's recipes arrive once they open the profession" or "No matches")
+        and "No recipes shared yet|nA crafter's recipes arrive once they open the profession" or "No matches")
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
 end
 
@@ -1147,7 +1149,7 @@ local function buildDrawer()
             end
             local key = keys[i]
             l.key = key
-            l.name:SetText(crafterName(key) .. (online(key) and "" or "|cff999999, offline|r"))
+            l.name:SetText(crafterName(key) .. (online(key) and "" or "|cff999999 · offline|r"))
             l.whisper:SetShown(online(key) and key ~= me() or false)
             l:Show()
         end
@@ -1186,8 +1188,9 @@ local function build(container)
             GameTooltip:AddLine("Back to the recipes guild members have shared", 1, 1, 1, true)
         else
             GameTooltip:AddLine("Recipe library")
-            GameTooltip:AddLine("Every recipe in the game, where to get it and which guild members know it", 1, 1, 1,
-                true)
+            GameTooltip:AddLine("Every recipe in the game", 1, 1, 1)
+            GameTooltip:AddLine("Where to get it", 1, 1, 1)
+            GameTooltip:AddLine("Which guild members know it", 1, 1, 1)
         end
         GameTooltip:Show()
     end)
@@ -1203,7 +1206,8 @@ local function build(container)
         GameTooltip:AddLine("Members without GHOST share no recipes")
         local shown = {}
         for i = 1, math.min(20, #names) do shown[i] = UI.ColoredName(names[i]) end
-        GameTooltip:AddLine(table.concat(shown, ", ") .. (#names > 20 and " and more" or ""), 1, 1, 1, true)
+        for _, name in ipairs(shown) do GameTooltip:AddLine(name, 1, 1, 1) end
+        if #names > 20 then GameTooltip:AddLine("And " .. (#names - 20) .. " more", 1, 1, 1) end
         GameTooltip:Show()
     end)
     tip:SetScript("OnLeave", GameTooltip_Hide)
@@ -1316,7 +1320,7 @@ function UI:OpenCrafts(key, prof)
     if not search then return end
     if library then setLibrary(false) end
     profFilter = nil
-    local text = UI.MemberName(key) .. (prof and (", " .. prof) or "")
+    local text = UI.MemberName(key) .. (prof and (" " .. prof) or "")
     query = text:lower()
     search:SetText(text)
     scroll:SetVerticalScroll(0)

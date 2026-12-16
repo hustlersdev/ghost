@@ -96,7 +96,7 @@ local function requestDialog(firstId)
     local function bankChoices()
         local out = {}
         for id, n in pairs(ns.Bank:Contents().items or {}) do
-            out[#out + 1] = { id, (itemInfo(id)) .. ", " .. n }
+            out[#out + 1] = { id, (itemInfo(id)) .. " (" .. n .. ")" }
         end
         table.sort(out, function(x, y) return x[2] < y[2] end)
         return out
@@ -224,8 +224,8 @@ local function showTip(self)
     if self.note then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(self.note.text, 1, 1, 1, true)
-        GameTooltip:AddLine("Note by " .. UI.MemberName(self.note.by) .. ", " .. dateText(self.note.t), 0.6, 0.6,
-            0.6)
+        GameTooltip:AddLine("Note by " .. UI.MemberName(self.note.by), 0.6, 0.6, 0.6)
+        GameTooltip:AddLine("Date: " .. dateText(self.note.t), 0.6, 0.6, 0.6)
     end
     GameTooltip:Show()
 end
@@ -510,7 +510,7 @@ local function fillRequests()
         f.number:SetText("#" .. r.n)
         f.by = r.by
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
-        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. " · " .. dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
@@ -563,8 +563,8 @@ refresh = function()
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
     if bank.at then
-        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank, " .. UI.MemberName(bank.by))) ..
-            ", updated " .. dateText(bank.at))
+        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank · " .. UI.MemberName(bank.by))) ..
+            " · updated " .. dateText(bank.at))
     else
         source:SetText("Not shared yet")
     end
