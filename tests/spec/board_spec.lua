@@ -208,7 +208,7 @@ describe("LFG board", function()
         world:Advance(10)
         assert.is_true(UI:FolderOpen("hub"))
         assert.are.equal("roster", UI:GetCurrentPage())
-        assert.is_false(UI:FolderTab("hub").marked)
+        assert.is_true(UI:FolderTab("hub").marked)
         share.scripts.OnClick(share, "LeftButton")
         assert.is_true(UI:FolderTab("hub").marked)
         assert.is_false(UI:FolderTab("hub").lit)
@@ -252,5 +252,21 @@ describe("LFG board", function()
         scroll:GetScrollChild():SetHeight(scroll:GetHeight() + 100)
         assert.is_false(scroll.ScrollBar:IsShown())
         assert.are.same({}, c.errors)
+    end)
+
+    it("shows page tab names in white that turn gold on hover", function()
+        local c = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("overview")
+        local tab
+        for _, def in ipairs(UI:GetPages()) do
+            if def.key == "roster" then tab = def.tab end
+        end
+        assert.are.equal("|cffffffffRoster|r", tab:GetText())
+        tab.scripts.OnEnter(tab)
+        assert.is_truthy(tab:GetText():find("^|cff%x+Roster|r$"))
+        assert.is_nil(tab:GetText():find("ffffff"))
+        tab.scripts.OnLeave(tab)
+        assert.are.equal("|cffffffffRoster|r", tab:GetText())
     end)
 end)

@@ -171,7 +171,12 @@ end
 local function createTab(def)
     tabCount = tabCount + 1
     local tab = UI.Adopt(CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate"))
-    tab:SetText(def.label)
+    local function label(hover)
+        tab:SetText((hover and UI.Hex("gold") or "|cffffffff") .. def.label .. "|r")
+    end
+    label(false)
+    tab:HookScript("OnEnter", function() label(true) end)
+    tab:HookScript("OnLeave", function() label(false) end)
     tab:SetScript("OnClick", function()
         playSound("IG_CHARACTER_INFO_TAB")
         UI:ShowPage(def.key)
