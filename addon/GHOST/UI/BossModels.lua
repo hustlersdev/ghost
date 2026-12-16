@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 UI.BOSS_MODELS_LIVE = 4
-UI.BOSS_MODEL_DISTANCE = 1.6
+UI.BOSS_MODEL_DISTANCE = 2
 
 local pool, failed = {}, {}
 local LOAD_WAIT = 1.5
@@ -114,8 +114,18 @@ function Card:Fill(raid, bossName, label)
     self:Settle()
 end
 
+function Card:Frame(m)
+    local w = math.max(40, (self:GetWidth() or 0) - 8)
+    local h = math.max(40, (self:GetHeight() or 0) - 36)
+    local side = math.min(w, h)
+    m:ClearAllPoints()
+    m:SetPoint("CENTER", self, "CENTER", 0, -14)
+    m:SetSize(side, math.min(h, side * 1.35))
+end
+
 function Card:Settle()
     local m = self.model
+    if m then self:Frame(m) end
     local live = m ~= nil and m.ghostLoaded == true
     local face = not (self.display and (live or self.waiting)) and self.portrait
     self.face:SetShown(UI.CoverArt(self.face, face or nil, ns.Art and ns.Art.PORTRAIT) and true or false)
@@ -131,9 +141,7 @@ function Card:Attach()
     self.model, m.ghostCard = m, self
     m.ghostLoaded, m.ghostName, m.ghostFacing = nil, self.label, 0
     m:SetParent(self)
-    m:ClearAllPoints()
-    m:SetPoint("TOPLEFT", 2, -28)
-    m:SetPoint("BOTTOMRIGHT", -2, 2)
+    self:Frame(m)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
     m:ClearModel()
     m:Show()
