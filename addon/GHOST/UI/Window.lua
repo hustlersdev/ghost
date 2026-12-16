@@ -12,6 +12,7 @@ local frame, current
 local fitTabs
 local tabCount = 0
 local folders = {}
+local browsing
 
 local function folderOf(def)
     return def.folder or (UI.FOLDER_OF and UI.FOLDER_OF[def.key])
@@ -88,6 +89,7 @@ function UI:ShowPage(key)
     def.page:Show()
     def.page.toolbar:Show()
     current = def.key
+    browsing = nil
     local folder = folderOf(def)
     if folder and not self:FolderOpen(folder) then
         ns.char = ns.char or {}
@@ -232,10 +234,12 @@ function UI:SetFolderOpen(key, open)
     browseToken = browseToken + 1
     local token = browseToken
     local home = current and pages[current] and folderOf(pages[current]) or nil
+    browsing = open and key ~= home and key or nil
     if home and self:OpenFolder() ~= home and C_Timer then
         C_Timer.After(UI.FOLDER_IDLE, function()
             if token ~= browseToken then return end
             local now = current and pages[current] and folderOf(pages[current]) or nil
+            browsing = nil
             if now and self:OpenFolder() ~= now then
                 ns.char.folder = now
                 self:LayoutTabs()
@@ -355,7 +359,7 @@ function UI:LayoutTabs()
             for _, def in ipairs(members) do
                 if def.key == current then inside = true end
             end
-            local lit = open or (inside and not self:OpenFolder())
+            local lit = browsing == folder.key and open
             f.tab.lit = lit
             f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover or lit))
             left(f.tab)
