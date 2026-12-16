@@ -2102,6 +2102,14 @@ function UI:FoldColumn(column, o)
         self.fitWidth = w
         column:SetWidth(w)
         if o.onChange then o.onChange(w, false) end
+        if C_Timer and not self.settling then
+            self.settling = true
+            C_Timer.After(0, function()
+                self.fitSig = nil
+                self:Fit()
+                self.settling = false
+            end)
+        end
     end
     function c:Apply()
         local folded = store("folds")[o.key] == true
