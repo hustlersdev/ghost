@@ -142,7 +142,7 @@ describe("UI", function()
         gm.ns.UI:CopyText("Copy", "text")
         local scrolls = {}
         for _, f in ipairs(gm.frames) do
-            if f.template == "UIPanelScrollFrameTemplate" then scrolls[#scrolls + 1] = f end
+            if f.template == "UIPanelScrollFrameTemplate" and not f.barless then scrolls[#scrolls + 1] = f end
         end
         assert.is_true(#scrolls >= 10)
         for _, f in ipairs(scrolls) do

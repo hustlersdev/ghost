@@ -228,4 +228,21 @@ describe("LFG board", function()
         assert.are.equal(18, c.ns.Dungeon(J.Instances()[#J.Instances()].name).max)
         assert.are.same({}, c.errors)
     end)
+
+    it("lists places with the size beside a name that never pushes it out, and scrolls by wheel only", function()
+        local c, _, world = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("loot")
+        world:Advance(1)
+        local sizes, scroll = 0, nil
+        for _, f in ipairs(c.frames) do
+            if f.barless then scroll = f end
+            if f.GetText and f:GetText() == "(5)" then sizes = sizes + 1 end
+        end
+        assert.is_true(sizes >= 30)
+        assert.is_truthy(scroll)
+        scroll:GetScrollChild():SetHeight(scroll:GetHeight() + 100)
+        assert.is_false(scroll.ScrollBar:IsShown())
+        assert.are.same({}, c.errors)
+    end)
 end)

@@ -145,7 +145,18 @@ function UI.BuildJournal(parent)
     local sideScroll = UI:Scroll(sideBody, INSTANCE_WIDTH - 16)
     sideScroll:SetPoint("TOPLEFT")
     sideScroll:SetPoint("BOTTOMRIGHT")
-    sideScroll:EdgeToEdge(20, 0)
+    sideScroll:EdgeToEdge(0, 0)
+    sideScroll.barless = true
+    local sideBar = sideScroll.ScrollBar
+    if type(sideBar) == "table" then
+        sideBar:HookScript("OnShow", sideBar.Hide)
+        sideBar:Hide()
+    end
+    sideScroll:EnableMouseWheel(true)
+    sideScroll:SetScript("OnMouseWheel", function(self, delta)
+        local most = self:GetVerticalScrollRange() or 0
+        self:SetVerticalScroll(math.max(0, math.min(most, (self:GetVerticalScroll() or 0) - delta * 40)))
+    end)
     local list = sideScroll.content
     view.instanceButtons = {}
     local y = 0
@@ -175,11 +186,20 @@ function UI.BuildJournal(parent)
             local thumb, region
             if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
             b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
-            b.name = UI:Text(b, "GameFontNormal", ns.Journal.Label(inst))
+            b.name = UI:Text(b, "GameFontNormal", inst.name)
             b.name:SetPoint("TOPLEFT", 8, -5)
-            b.name:SetPoint("RIGHT", -4, 0)
             b.name:SetJustifyH("LEFT")
             b.name:SetWordWrap(false)
+            b.size = UI:Text(b, "GameFontNormal", inst.size and ("(" .. inst.size .. ")") or "")
+            b.size:SetPoint("LEFT", b.name, "RIGHT", 4, 0)
+            local function fitName()
+                local full = b.name.GetUnboundedStringWidth and b.name:GetUnboundedStringWidth()
+                    or b.name:GetStringWidth() or 0
+                local room = (b:GetWidth() or 0) - 16 - (b.size:GetStringWidth() or 0)
+                b.name:SetWidth(math.max(1, math.min(full, room)))
+            end
+            b:HookScript("OnSizeChanged", fitName)
+            fitName()
             b.sub = UI:Text(b, "GameFontDisableSmall")
             b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
             b.inst = inst
