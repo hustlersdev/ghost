@@ -311,6 +311,8 @@ function Frame:SetScrollChild(child)
     rangeChanged(self)
 end
 function Frame:GetScrollChild() return self.scrollChild end
+function Frame:SetVerticalScroll(v) self.vscroll = v end
+function Frame:GetVerticalScroll() return self.vscroll or 0 end
 function Frame:GetVerticalScrollRange()
     return self.scrollChild and math.max(0, (self.scrollChild.height or 0) - (self.height or 0)) or 0
 end
