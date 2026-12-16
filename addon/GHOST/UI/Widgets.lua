@@ -2120,7 +2120,7 @@ function UI:FoldColumn(column, o)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
         self.foldHidden = self.foldHidden or {}
         for _, child in ipairs({ column:GetChildren() }) do
-            if child ~= strip and child ~= self.grip then
+            if child ~= strip then
                 if not child.ghostFoldHook then
                     child.ghostFoldHook = true
                     child:HookScript("OnShow", function(f)
@@ -2141,76 +2141,90 @@ function UI:FoldColumn(column, o)
         if not folded then self.foldHidden = {} end
         local outward = (inner == "RIGHT") == folded
         arrow:SetRotation(outward and 0 or math.pi)
-        if self.grip then self.grip:SetShown(not folded) end
+        if self.dots then self.dots:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
-    strip:SetScript("OnClick", function()
+    local function toggle()
         local folds = store("folds")
         folds[o.key] = not folds[o.key] or nil
         c:Apply()
         c:Fit()
-    end)
+    end
+    local litAbove, litBelow
+    local function lit(on)
+        if litAbove then
+            litAbove(on)
+            litBelow(on)
+        end
+    end
+    if o.resizable then
+        local reach = (GRIP_DOTS - 1) * GRIP_STEP / 2 + 12
+        c.dots = CreateFrame("Frame", nil, strip)
+        c.dots:SetAllPoints()
+        litAbove = gripDots(c.dots, "x", reach)
+        litBelow = gripDots(c.dots, "x", -reach)
+    end
+    local function canDrag() return o.resizable and not c.folded end
+    strip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     strip:SetScript("OnEnter", function(self)
         tint(true)
+        if canDrag() then lit(true) end
         ns.TipOwner(self)
         GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
+        if canDrag() then
+            GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+            GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1)
+        end
         GameTooltip:Show()
     end)
     strip:SetScript("OnLeave", function()
+        if strip.pressed then return end
         tint(false)
+        lit(false)
         GameTooltip_Hide()
     end)
-
-    if o.resizable then
-        local grip = CreateFrame("Frame", nil, column)
-        grip:SetPoint("TOP" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "TOP" .. inner, 0, 0)
-        grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
-        grip:SetWidth(6)
-        grip:EnableMouse(true)
-        local lit = gripDots(grip, "x", -48)
-        local lastClick = 0
-        grip:SetScript("OnEnter", function(self)
-            lit(true)
-            ns.TipOwner(self)
-            GameTooltip:AddLine("Drag to resize", 1, 1, 1)
-            GameTooltip:AddLine("Double-click to reset", 1, 1, 1)
-            GameTooltip:Show()
+    strip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then return end
+        local scale = column:GetEffectiveScale()
+        local startX = GetCursorPosition() / scale
+        local startW = c:Width()
+        strip.pressed, strip.moved = true, false
+        strip:SetScript("OnUpdate", function()
+            if not canDrag() then return end
+            local x = GetCursorPosition() / scale
+            local delta = inner == "RIGHT" and (x - startX) or (startX - x)
+            if not strip.moved and math.abs(delta) < 4 then return end
+            strip.moved = true
+            local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
+            store("sizes")[o.key] = w
+            column:SetWidth(w)
+            if o.onChange then o.onChange(w, false) end
         end)
-        grip:SetScript("OnLeave", function()
-            GameTooltip_Hide()
-            if not grip.dragging then lit(false) end
-        end)
-        grip:SetScript("OnMouseDown", function()
-            local now = GetTime and GetTime() or 0
-            if now - lastClick < 0.35 then
+    end)
+    strip:SetScript("OnMouseUp", function()
+        strip:SetScript("OnUpdate", nil)
+        strip.pressed = false
+        if strip.moved then c:Apply() end
+        local over = strip:IsMouseOver()
+        tint(over)
+        lit(over and canDrag())
+    end)
+    strip:SetScript("OnClick", function(_, button)
+        if strip.moved then
+            strip.moved = false
+            return
+        end
+        if button == "RightButton" then
+            if canDrag() then
                 store("sizes")[o.key] = nil
                 c:Apply()
                 c:Fit()
-                lastClick = 0
-                return
             end
-            lastClick = now
-            local scale = column:GetEffectiveScale()
-            local startX = GetCursorPosition() / scale
-            local startW = c:Width()
-            grip.dragging = true
-            grip:SetScript("OnUpdate", function()
-                local x = GetCursorPosition() / scale
-                local delta = inner == "RIGHT" and (x - startX) or (startX - x)
-                local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
-                store("sizes")[o.key] = w
-                column:SetWidth(w)
-                if o.onChange then o.onChange(w, false) end
-            end)
-        end)
-        grip:SetScript("OnMouseUp", function()
-            grip.dragging = false
-            grip:SetScript("OnUpdate", nil)
-            lit(grip:IsMouseOver())
-            c:Apply()
-        end)
-        c.grip = grip
-    end
+            return
+        end
+        toggle()
+    end)
+
     function c:SetFolded(folded)
         store("folds")[o.key] = folded and true or nil
         self:Apply()
