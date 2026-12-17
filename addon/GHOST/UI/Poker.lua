@@ -1523,6 +1523,13 @@ local function newPage(area, bar, opts)
     dealer.status:SetWidth(SEAT_W - 12)
     dealer.status:SetJustifyH("CENTER")
     dealer.status:SetWordWrap(false)
+    function dealer:Fit()
+        self.status:SetWidth(0)
+        local width = math.max(self.name:GetStringWidth() or 0, self.status:GetStringWidth() or 0) + 26
+        width = math.max(72, math.min(SEAT_W, math.ceil(width)))
+        self.plate:SetWidth(width)
+        self.status:SetWidth(width - 12)
+    end
     dealer:EnableMouse(true)
     tip(dealer, "Dealer", "A standard 52-card deck shuffled fresh each hand|nEvery seat adds to the shuffle and " ..
         "checks the deal after the hand")
@@ -1770,6 +1777,7 @@ local function newPage(area, bar, opts)
         local word = ({ starting = "Next hand soon", shuffle = "Shuffling", done = "Hand over" })[view.phase]
         if not word and view.hand then word = "Hand " .. number(view.handNo) end
         self.dealer.status:SetText(dim(word or "Waiting"))
+        self.dealer:Fit()
         self.tableArt:ClearAllPoints()
         self.tableArt:SetPoint("CENTER", self.felt, "BOTTOMLEFT", w / 2, h / 2)
         self.tableArt:SetSize(2 * rx + 36, 2 * ry + 40)
