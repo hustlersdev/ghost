@@ -34,8 +34,10 @@ ns.DUNGEONS = {
     { name = "Dire Maul West", min = 56, max = 60, zone = "Feralas" },
     { name = "Scholomance", min = 58, max = 60, zone = "Western Plaguelands" },
     { name = "The Shaper's Terrace", min = 58, max = 60, zone = "Un'Goro Crater", new = true },
-    { name = "Stratholme Main Gate", min = 58, max = 60, zone = "Eastern Plaguelands" },
-    { name = "Stratholme Service Gate", min = 58, max = 60, zone = "Eastern Plaguelands" },
+    { name = "Stratholme Main Gate", label = "Stratholme (Live)", min = 58, max = 60,
+        zone = "Eastern Plaguelands" },
+    { name = "Stratholme Service Gate", label = "Stratholme (Undead)", min = 58, max = 60,
+        zone = "Eastern Plaguelands" },
     { name = "Upper Blackrock Spire", min = 59, max = 60, zone = "Blackrock Mountain" },
 }
 
@@ -79,4 +81,9 @@ end
 function ns.InstanceName(key)
     local d = ns.Dungeon(key)
     return d and d.name or key
+end
+
+function ns.PlaceLabel(name)
+    local d = name and ns.Dungeon(name)
+    return d and d.label or name
 end

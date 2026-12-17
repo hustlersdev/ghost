@@ -245,7 +245,7 @@ function UI.BuildJournal(parent)
         local thumb, region
         if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
         b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
-        b.name = UI:Text(b, "GameFontNormal", inst.name)
+        b.name = UI:Text(b, "GameFontNormal", ns.PlaceLabel(inst.name))
         b.name:SetPoint("TOPLEFT", 8, -5)
         b.name:SetJustifyH("LEFT")
         b.name:SetWordWrap(false)
@@ -897,14 +897,14 @@ function UI.BuildJournal(parent)
             self.sub:SetText(total .. " drops in " .. count .. (count == 1 and " instance" or " instances"))
         else
             local inst = J().Find(picked)
-            self.title:SetText(boss or picked or "")
+            self.title:SetText(boss or ns.PlaceLabel(picked) or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
             if inst and inst.items then
                 self.sub:SetText(total .. " " .. (total == 1 and inst.items[1] or inst.items[2]) ..
                     (boss and "" or (" from " .. J().Count(inst, #inst.bosses))))
             elseif boss then
-                self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. (picked or "") ..
-                    (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
+                self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") ..
+                    (ns.PlaceLabel(picked) or "") .. (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
             else
                 self.sub:SetText(inst and (total .. " known drops from " .. J().Count(inst, #inst.bosses) ..
                     (inst.size and (" (" .. inst.size .. " players)") or "")) or "")

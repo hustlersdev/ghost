@@ -90,7 +90,8 @@ function Journal.Search(query, itemWords)
     local out = {}
     if #words == 0 then return out end
     for _, inst in ipairs(Journal.Instances()) do
-        local place = plain(inst.name .. " " .. table.concat(Journal.ALIASES[inst.name] or {}, " "))
+        local place = plain(inst.name .. " " .. (ns.PlaceLabel and ns.PlaceLabel(inst.name) or "") .. " "
+            .. table.concat(Journal.ALIASES[inst.name] or {}, " "))
         for _, group in ipairs(Journal.Drops(inst.name)) do
             local boss, items = group[1], group[2]
             local hits = {}
