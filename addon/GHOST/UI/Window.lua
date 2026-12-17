@@ -807,7 +807,7 @@ end
 local function createFooter()
     local footer = CreateFrame("Frame", nil, frame)
     footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")
-    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 4)
+    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 10)
     frame.footer = footer
     local bauble = footer:CreateTexture(nil, "ARTWORK")
     bauble:SetSize(14, 14)
