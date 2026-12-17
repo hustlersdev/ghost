@@ -60,7 +60,6 @@ local function hasModel(m)
 end
 
 local LOAD_TRIES = 2
-local LOAD_POLL = 0.05
 
 UI.BOSS_MODEL_FILL = 2.5
 UI.BOSS_MODEL_FAR = 3
@@ -359,11 +358,12 @@ function Card:Attach()
     local display = self.display
     m.ghostToken = (m.ghostToken or 0) + 1
     local token = m.ghostToken
-    local start = GetTime()
+    local tries = 0
     local function check()
         if m.ghostCard ~= self or m.ghostToken ~= token then return end
-        if not hasModel(m) and GetTime() - start < LOAD_WAIT * LOAD_TRIES then
-            C_Timer.After(LOAD_POLL, check)
+        tries = tries + 1
+        if not m.ghostLoaded and not hasModel(m) and tries < LOAD_TRIES then
+            C_Timer.After(LOAD_WAIT, check)
             return
         end
         self.waiting = nil
@@ -387,7 +387,7 @@ function Card:Attach()
         end
         self:Settle()
     end
-    C_Timer.After(LOAD_POLL, check)
+    C_Timer.After(LOAD_WAIT, check)
     self:Settle()
     return true
 end
