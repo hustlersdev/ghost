@@ -80,6 +80,7 @@ local function fitScene(scene)
     local w, h = scene:GetSize()
     local ratio = (w and h and w > 0) and math.min(1, h / w) or 1
     local reach = (tall / 2) * FIT_MARGIN / (math.tan(FOV / 2) * ratio)
+    if scene.ClearFog then scene:ClearFog() end
     scene:SetCameraPosition(reach + deep / 2, 0, 0)
     scene:SetCameraOrientationByYawPitchRoll(math.pi, 0, 0)
     scene.ghostFitted = true
@@ -101,13 +102,15 @@ local function newScene(card)
     scene.ghostScene = true
     scene:Hide()
     scene:SetCameraFieldOfView(FOV)
+    if scene.ClearFog then scene:ClearFog() end
     if scene.SetCameraNearClip then scene:SetCameraNearClip(0.1) end
     if scene.SetCameraFarClip then scene:SetCameraFarClip(500) end
     if scene.SetLightVisible then
         scene:SetLightVisible(true)
         if scene.SetLightType then scene:SetLightType(1) end
+        if scene.SetLightPosition then scene:SetLightPosition(0, 0, 0) end
         if scene.SetLightDirection then scene:SetLightDirection(-0.5, 0.4, -0.75) end
-        if scene.SetLightAmbientColor then scene:SetLightAmbientColor(0.7, 0.7, 0.7) end
+        if scene.SetLightAmbientColor then scene:SetLightAmbientColor(0.8, 0.8, 0.8) end
         if scene.SetLightDiffuseColor then scene:SetLightDiffuseColor(0.8, 0.8, 0.8) end
     end
     function scene:SetDisplayInfo(id)
