@@ -60,36 +60,37 @@ end
 
 local LOAD_TRIES = 2
 
-local FOV = 0.6
-local FIT_MARGIN = 1.06
+UI.BOSS_MODEL_FOV = 0.8
+local FIT_MARGIN = 1.12
+local heights = {}
 
-local function fitScene(scene)
-    local actor = scene.actor
-    local ok, lo, hi = pcall(actor.GetActiveBoundingBox, actor)
-    if not (ok and type(lo) == "table" and type(hi) == "table") then return false end
+local function measure(probe)
+    local ok, lo, hi = pcall(probe.actor.GetActiveBoundingBox, probe.actor)
+    if not (ok and type(lo) == "table" and type(hi) == "table") then return nil end
     local tall = (hi.z or 0) - (lo.z or 0)
-    if tall <= 0 then return false end
-    local deep = math.max((hi.x or 0) - (lo.x or 0), (hi.y or 0) - (lo.y or 0))
-    if actor.SetUseCenterForOrigin then
-        actor:SetUseCenterForOrigin(true, true, true)
-        actor:SetPosition(0, 0, 0)
-    else
-        actor:SetPosition(-((lo.x or 0) + (hi.x or 0)) / 2, -((lo.y or 0) + (hi.y or 0)) / 2,
-            -((lo.z or 0) + (hi.z or 0)) / 2)
-    end
-    local w, h = scene:GetSize()
-    local ratio = (w and h and w > 0) and math.min(1, h / w) or 1
-    local reach = (tall / 2) * FIT_MARGIN / (math.tan(FOV / 2) * ratio)
-    if scene.ClearFog then scene:ClearFog() end
-    scene:SetCameraPosition(reach + deep / 2, 0, 0)
-    scene:SetCameraOrientationByYawPitchRoll(math.pi, 0, 0)
-    scene.ghostFitted = true
-    return true
+    if tall <= 0 then return nil end
+    heights[probe.display] = tall
+    return tall
 end
 
-local function newScene(card)
+local function fitModel(m)
+    if not m.SetCamDistanceScale then return end
+    local tall = m.display and heights[m.display]
+    m:SetCamDistanceScale(1)
+    local reach = tall and m.GetCameraDistance and m:GetCameraDistance()
+    if not (type(reach) == "number" and reach > 0) then
+        m.ghostScale = UI.BOSS_MODEL_DISTANCE
+    else
+        local span = 2 * reach * math.tan(UI.BOSS_MODEL_FOV / 2)
+        m.ghostScale = math.max(0.4, math.min(25, tall * FIT_MARGIN / span))
+        m.ghostReach = reach
+    end
+    m:SetCamDistanceScale(m.ghostScale)
+end
+
+local function newProbe(card)
     local ok, scene = pcall(CreateFrame, "ModelScene", nil, card)
-    if not (ok and scene and scene.CreateActor and scene.SetCameraPosition) then
+    if not (ok and scene and scene.CreateActor) then
         if ok and scene and scene.Hide then scene:Hide() end
         return nil
     end
@@ -99,59 +100,49 @@ local function newScene(card)
         return nil
     end
     scene.actor = actor
-    scene.ghostScene = true
+    scene:SetSize(4, 4)
+    scene:SetPoint("BOTTOMLEFT")
+    scene:SetAlpha(0)
+    scene:EnableMouse(false)
+    local function done()
+        if not measure(scene) then return end
+        scene:Hide()
+        local m = card.model
+        if m and m.display == scene.display then
+            fitModel(m)
+            card:Settle()
+        end
+    end
+    if actor.SetScript then actor:SetScript("OnModelLoaded", done) end
+    scene.done = done
     scene:Hide()
-    scene:SetCameraFieldOfView(FOV)
-    if scene.ClearFog then scene:ClearFog() end
-    if scene.SetCameraNearClip then scene:SetCameraNearClip(0.1) end
-    if scene.SetCameraFarClip then scene:SetCameraFarClip(500) end
-    if scene.SetLightVisible then
-        scene:SetLightVisible(true)
-        if scene.SetLightType then scene:SetLightType(1) end
-        if scene.SetLightPosition then scene:SetLightPosition(0, 0, 0) end
-        if scene.SetLightDirection then scene:SetLightDirection(-0.5, 0.4, -0.75) end
-        if scene.SetLightAmbientColor then scene:SetLightAmbientColor(0.8, 0.8, 0.8) end
-        if scene.SetLightDiffuseColor then scene:SetLightDiffuseColor(0.8, 0.8, 0.8) end
-    end
-    function scene:SetDisplayInfo(id)
-        self.ghostFitted = nil
-        self.actor:SetModelByCreatureDisplayID(id)
-        fitScene(self)
-    end
-    function scene:ClearModel()
-        self.ghostFitted = nil
-        if self.actor.ClearModel then self.actor:ClearModel() end
-    end
-    function scene:SetFacing(yaw)
-        if self.actor.SetYaw then self.actor:SetYaw(yaw) end
-    end
-    function scene:GetModelFileID()
-        if not self.ghostFitted then fitScene(self) end
-        if self.ghostFitted then return 1 end
-        local loaded = self.actor.IsLoaded and self.actor:IsLoaded()
-        return loaded and 1 or 0
-    end
-    if actor.SetScript then
-        actor:SetScript("OnModelLoaded", function()
-            scene.ghostLoaded = true
-            fitScene(scene)
-            if scene.ghostCard then scene.ghostCard:Settle() end
-        end)
-    end
-    scene:SetScript("OnSizeChanged", function(self)
-        if self.ghostFitted then fitScene(self) end
-    end)
     return scene
 end
 
-local function frame(m)
-    if m.ghostScene then
-        m:SetFacing(m.ghostFacing or 0)
-        return
+local function probe(card, display)
+    if not display or display <= 0 or heights[display] then return end
+    if card.probe == nil then card.probe = newProbe(card) or false end
+    local scene = card.probe
+    if not scene then return end
+    scene.display = display
+    scene:Show()
+    scene.actor:SetModelByCreatureDisplayID(display)
+    scene.done()
+    if heights[display] then return end
+    local tries = 0
+    local function again()
+        tries = tries + 1
+        if scene.display ~= display or heights[display] or tries > 6 then return end
+        scene.done()
+        if not heights[display] then C_Timer.After(0.5, again) end
     end
+    C_Timer.After(0.5, again)
+end
+
+local function frame(m)
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
-    if m.SetCamDistanceScale then m:SetCamDistanceScale(UI.BOSS_MODEL_DISTANCE) end
     if m.SetPosition then m:SetPosition(0, 0, 0) end
+    fitModel(m)
     m:SetFacing(m.ghostFacing or 0)
 end
 
@@ -375,15 +366,7 @@ end
 
 function Card:Attach()
     if not self.display or self.model then return self.model ~= nil end
-    local m
-    if self.display > 0 then
-        if self.sceneFrame == nil then
-            self.sceneFrame = newScene(self) or false
-            if self.sceneFrame then handle(self.sceneFrame) end
-        end
-        m = self.sceneFrame or nil
-    end
-    m = m or acquire()
+    local m = acquire()
     if not m then return false end
     self.model, m.ghostCard = m, self
     m.ghostLoaded, m.ghostName, m.ghostFacing = nil, self.label, 0
@@ -394,6 +377,7 @@ function Card:Attach()
     m:Show()
     m.display = self.display
     showModel(m, self.display)
+    probe(self, self.display)
     frame(m)
     self.waiting = true
     local display = self.display
@@ -437,10 +421,8 @@ function Card:Detach()
     self.model, m.ghostCard, m.display, m.ghostLoaded = nil, nil, nil, nil
     m:ClearModel()
     m:Hide()
-    if not m.ghostScene then
-        m:SetParent(UIParent)
-        m:ClearAllPoints()
-    end
+    m:SetParent(UIParent)
+    m:ClearAllPoints()
     self:Settle()
 end
 
@@ -479,6 +461,20 @@ function UI:BossCard(parent)
     card:SetScript("OnHide", function(self) self:Detach() end)
     UI:ApplyFonts(card)
     return card
+end
+
+function UI.BossModelSizes()
+    local lines = {}
+    for _, m in ipairs(pool) do
+        if m.ghostCard and m.display then
+            local tall = heights[m.display]
+            lines[#lines + 1] = (m.ghostName or "?") .. ": model " .. m.display .. " height "
+                .. (tall and string.format("%.2f", tall) or "unknown") .. " camera "
+                .. (m.ghostReach and string.format("%.2f", m.ghostReach) or "unknown") .. " zoom "
+                .. string.format("%.2f", m.ghostScale or 0)
+        end
+    end
+    return lines
 end
 
 function UI.BossModelReport()
