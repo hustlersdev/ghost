@@ -714,6 +714,23 @@ function UI.ClassColor(key)
     return 1, 1, 1
 end
 
+local BLUE_HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
+
+function UI.HoverTint(tex, key, class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if not c and key then
+        local _, token = nameClass(key)
+        c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    end
+    if c then
+        tex:SetColorTexture(c.r, c.g, c.b, 0.2)
+        tex:SetBlendMode("BLEND")
+    else
+        tex:SetTexture(BLUE_HOVER)
+        tex:SetBlendMode("ADD")
+    end
+end
+
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
     local _, class = nameClass(key)
