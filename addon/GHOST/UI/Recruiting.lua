@@ -1,5 +1,4 @@
 local ADDON, ns = ...
-local GuildInvite = ns.GuildInvite
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local UI = ns.UI
 
@@ -454,14 +453,15 @@ function UI.Recommendations()
     return out
 end
 
-local function invite(r)
-    local name = r.name:match("^(%S+)")
-    if GuildInvite then
-        GuildInvite(name)
-    elseif C_GuildInfo and C_GuildInfo.Invite then
-        C_GuildInfo.Invite(name)
-    end
-    UI.Write("rec", { id = r.id, op = "invite" })
+local function inviteMacro(r)
+    return {
+        text = function() return UI._inviteMacro(r.name) end,
+        tip = "Send a guild invite to " .. r.name,
+        combat = "Guild invites wait until combat ends",
+        done = function()
+            if r.st == "waiting" then UI.Write("rec", { id = r.id, op = "invite" }) end
+        end,
+    }
 end
 
 function UI.WaitingRecommendations()
@@ -472,7 +472,7 @@ function UI.WaitingRecommendations()
     return n
 end
 
-function UI:InvitePlayer()
+function UI:InvitePlayer(prefill)
     local dlg = UI:Dialog("Invite a player", 300, 120)
     local form = UI:Panel(dlg.body, "Character", 272)
     form:SetPoint("TOPLEFT")
@@ -480,21 +480,29 @@ function UI:InvitePlayer()
     local box = UI:EditBox(nil, nil, 190)
     UI.Hint(box, "Character name")
     form:AddRow("Name", box, "The character's first name as /ginvite takes it")
+    if prefill then box:SetText(prefill) end
     box:SetFocus()
-    local function send()
-        local name = strtrim(box:GetText() or "")
-        if name == "" then return UI:DialogError(dlg, "Name needed") end
-        name = name:match("^(%S+)")
-        if GuildInvite then
-            GuildInvite(name)
-        elseif C_GuildInfo and C_GuildInfo.Invite then
-            C_GuildInfo.Invite(name)
-        end
-        ns:Print("Guild invite sent to " .. name)
-        UI:CloseDialog()
+    local function typed()
+        return UI.InviteName(strtrim(box:GetText() or ""))
     end
-    box:SetScript("OnEnterPressed", send)
-    UI:DialogButton(dlg, "Invite", send)
+    box:SetScript("OnEnterPressed", function()
+        if not typed() then return UI:DialogError(dlg, "Name needed") end
+        UI:DialogError(dlg, "Click Invite to send it")
+    end)
+    local send = UI:DialogButton(dlg, "Invite", function()
+        if not typed() then return UI:DialogError(dlg, "Name needed") end
+        UI.MacroMissed()
+    end)
+    UI.MacroButton(send, {
+        text = function() return UI._inviteMacro(typed()) end,
+        tip = "Send a guild invite",
+        combat = "Guild invites wait until combat ends",
+        done = function()
+            local name = typed()
+            if name then ns:Print("Guild invite sent to " .. name) end
+            UI:CloseDialog()
+        end,
+    })
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
     UI:FitDialog(dlg, form)
 end
@@ -554,7 +562,8 @@ function UI.RosterRecommendations(page, onHeight)
                 for _, w in ipairs(wants) do tip[#tip + 1] = "Wants " .. w end
                 row:EnableMouse(true)
                 UI.LineTip(row, table.concat(tip, "\n"))
-                row.invite:SetScript("OnClick", function() invite(r) end)
+                row.invite:SetScript("OnClick", UI.MacroMissed)
+                UI.MacroButton(row.invite, inviteMacro(r))
                 row.decline:SetScript("OnClick", function() UI.Write("rec", { id = r.id, op = "decline" }) end)
             end
         end
@@ -761,7 +770,9 @@ function UI.BuildRecommended(parent, newTable)
             tip = #wants > 1 and ("Wants\n" .. table.concat(wants, "\n")) or nil,
             buttons = r.st == "waiting" and {
                 { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
-                { "Invite", function() invite(r) end },
+                { "Invite", UI.MacroMissed, macro = inviteMacro(r) },
+            } or r.st == "invited" and {
+                { "Invite again", UI.MacroMissed, macro = inviteMacro(r) },
             } or nil,
             cells = {
                 name = name, lvl = tostring(r.lvl or "?"),
@@ -997,7 +1008,7 @@ function UI.PlayerListingLines(query)
                         end } }
                     if recent then
                         items[#items + 1] = { "Guild invite", function()
-                            if GuildInvite then GuildInvite((key:gsub("%-.*$", ""))) end
+                            UI:InvitePlayer(UI.InviteName(key))
                         end }
                     end
                     UI:Menu(row, items)

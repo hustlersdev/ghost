@@ -10,7 +10,7 @@ describe("UI", function()
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         assert.is_true(gm.ns.Ledger:Add("invite.set", { url = "https://discord.gg/abc123" }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -27,7 +27,7 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -135,14 +135,14 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end
         gm.ns.UI:CopyText("Copy", "text")
         local scrolls = {}
         for _, f in ipairs(gm.frames) do
-            if f.template == "UIPanelScrollFrameTemplate" then scrolls[#scrolls + 1] = f end
+            if f.template == "UIPanelScrollFrameTemplate" and not f.barless then scrolls[#scrolls + 1] = f end
         end
         assert.is_true(#scrolls >= 10)
         for _, f in ipairs(scrolls) do
@@ -883,6 +883,33 @@ describe("UI", function()
         off.ns.UI._memberMenu(row)
         for _, item in ipairs(off.lastMenu) do assert.are_not.equal("Rank", item.text) end
         assert.is_nil(off.ns.GuildPromote)
+    end)
+
+    it("removes a member from the guild through a secure /gremove click", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(ann:FullName())
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        ctl.remove.scripts.OnClick(ctl.remove, "LeftButton")
+        local yes
+        for _, f in ipairs(off.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Remove" and f:IsVisible() then yes = f end
+        end
+        yes.scripts.OnEnter(yes)
+        local secure
+        for _, f in ipairs(off.frames) do
+            if f.template == "SecureActionButtonTemplate" then secure = f end
+        end
+        assert.are.equal("/gremove Ann-Realm", secure:GetAttribute("macrotext"))
+        off:ClickSecure(secure)
+        assert.are.same({ "Ann-Realm" }, off.guildRemovals)
+        assert.is_false(off.env.GHOSTDialog:IsShown())
+        assert.are.same({}, off.errors)
     end)
 
     it("changes a member's guild rank from the drawer with one secure click on Set rank", function()
@@ -1789,7 +1816,7 @@ describe("UI", function()
         world:Advance(30)
         local UI = gm.ns.UI
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             UI:ShowPage(key)
             world:Advance(1)
         end

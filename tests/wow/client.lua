@@ -833,7 +833,15 @@ function Client:MakeEnv()
         Promote = blocked,
         Demote = blocked,
         SetMOTD = blocked,
+        Invite = blocked,
+        RemoveFromGuild = blocked,
+        Uninvite = blocked,
     }
+    env.GuildInvite, env.GuildUninvite = blocked, blocked
+    client.guildInvites, client.guildRemovals = {}, {}
+    env.SlashCmdList.GUILD_INVITE = function(name) client.guildInvites[#client.guildInvites + 1] = name end
+    env.SlashCmdList.GUILD_UNINVITE = function(name) client.guildRemovals[#client.guildRemovals + 1] = name end
+    env.SLASH_GUILD_INVITE1, env.SLASH_GUILD_UNINVITE1 = "/ginvite", "/gremove"
 
     env.C_AddOns = {
         GetAddOnMetadata = function(name, field)

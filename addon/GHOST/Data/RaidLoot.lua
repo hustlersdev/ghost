@@ -250,6 +250,9 @@ function ns.RaidLoot(raidName)
             add(ns.BossName(raidName, rec.boss), rec.item, nil)
         end
     end
+    for item, rec in pairs(state and state.seen and state.seen[raidName] or {}) do
+        add(ns.BossName(raidName, rec.boss), item, nil)
+    end
     local out = {}
     for _, boss in ipairs(order) do out[#out + 1] = { boss, byBoss[boss].list } end
     return out

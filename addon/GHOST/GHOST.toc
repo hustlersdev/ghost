@@ -26,9 +26,12 @@ Data\Roster.lua
 Data\Ledger.lua
 Data\Bridge.lua
 Data\Raids.lua
+Data\DungeonLoot.lua
+Data\Dungeons.lua
 Data\Art.lua
 Data\RaidLoot.lua
 Data\Journal.lua
+Data\Board.lua
 Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua
@@ -68,6 +71,7 @@ UI\Settings.lua
 UI\Setup.lua
 UI\Bank.lua
 UI\Layers.lua
+UI\Board.lua
 UI\Officers.lua
 UI\Recruiting.lua
 UI\Pugs.lua

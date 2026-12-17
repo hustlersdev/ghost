@@ -151,6 +151,65 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
+    local function secureButton(c)
+        for _, f in ipairs(c.frames) do
+            if f.template == "SecureActionButtonTemplate" then return f end
+        end
+    end
+
+    local function visibleButton(c, text)
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsVisible() then return f end
+        end
+    end
+
+    it("sends a recommended recruit's guild invite through a secure /ginvite click", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("rec", { id = "rc1", op = "add", name = "Kiersch NAzrin", class = "HUNTER", lvl = 60 }))
+        UI:ShowOfficersTab("recommended")
+        world:Advance(1)
+        local invite = visibleButton(c, "Invite")
+        invite.scripts.OnEnter(invite)
+        local secure = secureButton(c)
+        assert.is_true(secure:IsShown())
+        assert.are.equal("/ginvite Kiersch", secure:GetAttribute("macrotext"))
+        c:ClickSecure(secure)
+        world:Advance(1)
+        assert.are.same({ "Kiersch" }, c.guildInvites)
+        assert.are.equal("invited", L:State().recs.rc1.st)
+        assert.is_false(secure:IsShown())
+        UI:ShowOfficersTab("recommended")
+        world:Advance(1)
+        local again = visibleButton(c, "Invite again")
+        assert.is_truthy(again)
+        again.scripts.OnEnter(again)
+        c:ClickSecure(secure)
+        assert.are.same({ "Kiersch", "Kiersch" }, c.guildInvites)
+        c:StartEncounter()
+        again.scripts.OnEnter(again)
+        assert.is_false(secure:IsShown())
+        c:EndEncounter(true)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("sends Invite a player through a secure /ginvite click", function()
+        local c, world = gm()
+        local UI = c.ns.UI
+        UI:InvitePlayer("Bo Lee")
+        world:Advance(1)
+        local invite = visibleButton(c, "Invite")
+        invite.scripts.OnEnter(invite)
+        local secure = secureButton(c)
+        assert.are.equal("/ginvite Bo", secure:GetAttribute("macrotext"))
+        c:ClickSecure(secure)
+        assert.are.same({ "Bo" }, c.guildInvites)
+        assert.is_false(c.env.GHOSTDialog:IsShown())
+        assert.are.equal("/ginvite a", UI._inviteMacro("a;b"))
+        assert.is_nil(UI._inviteMacro("/run x"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows who invited each new member, and that inviter as a trial's sponsor", function()
         local c, world = gm()
         local L, UI = c.ns.Ledger, c.ns.UI
