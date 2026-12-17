@@ -7,7 +7,7 @@ local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
 local RECRUIT_LABEL = 76
 local SECTION_PARCHMENT = 0.42
-local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
+local UPCOMING = { { "Date", 96 }, { "Time", 92 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
 local ACTIVITY_DAYS = 30
@@ -578,8 +578,9 @@ local function nextRaid()
         local mine = not ev.team or L:TeamRole(ev.team) ~= nil
         if mine and not ev.cancelled and ev.at > now then
             local name = ev.night and (ev.raid or "Raid night") or ev.name
-            return (name and (name .. " on ") or "") .. dayText(math.floor(ev.at / L.DAY)) .. " "
-                .. UI.Clock((ev.at % L.DAY) / 60)
+            local at = L:GuildTime(ev.at)
+            return (name and (name .. " on ") or "") .. dayText(math.floor(at / L.DAY)) .. " "
+                .. UI.Clock((at % L.DAY) / 60) .. " " .. L:ZoneTag()
         end
     end
 end
@@ -609,6 +610,7 @@ refresh = function()
     else
         page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
     end
+    page.coming.heads[2]:SetText("Time " .. UI.Hex("dim") .. Ledger():ZoneTag() .. "|r")
     local nextUp = nextRaid()
     page.nextText:SetText(nextUp and (UI.Hex("dim") .. "Next raid|r " .. nextUp) or "")
     page.sepNext:SetShown(nextUp ~= nil)
