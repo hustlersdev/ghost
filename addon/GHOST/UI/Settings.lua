@@ -856,6 +856,14 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.17.1",
+        { "Added", "Games", "AI players each play their own style and slip up like people do" },
+        { "Added", "Games", "AI players take random seats when a table opens" },
+        { "Added", "Games", "Table sounds for chips, cards, wins and the player's turn" },
+        { "Added", "Games", "Guild chat line when a table opens, and the host posts results when it closes" },
+        { "Added", "Games", "Leaderboard in the pop-out table window" },
+        { "Changed", "Games", "Winning hands name the category first, such as Full house" },
+        { "Fixed", "Games", "Ranked (Points) buy-ins and winnings now move the points wallet" } },
     { v = "0.17.0",
         { "Added", "Games", "Poker tables: Texas Hold'em, Omaha and five-card draw with a checked shuffle" },
         { "Added", "Games", "Ranked (Points), Ranked (Gold) and Casual tables with a points wallet" },
