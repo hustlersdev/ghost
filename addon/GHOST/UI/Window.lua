@@ -1278,14 +1278,25 @@ local function strataAbove(region)
     return "HIGH"
 end
 
+local function windowOf(region)
+    local top = region
+    while top:GetParent() and top:GetParent() ~= UIParent do top = top:GetParent() end
+    return top
+end
+
+function Drawer:Lift()
+    local top = windowOf(self)
+    self:SetFrameStrata(strataAbove(top))
+    self:SetFrameLevel(math.min(highestLevel(top, self) + 5, 9000))
+end
+
 function Drawer:Open()
     if self.key and not self:IsOpen() then
         if UI.Size(self.key) then self:SetDrawerWidth(UI.Size(self.key)) end
         self:QueueFit()
     end
     self.target = 1
-    self:SetFrameStrata(strataAbove(self:GetParent()))
-    self:SetFrameLevel(highestLevel(self:GetParent(), self) + 5)
+    self:Lift()
     self:Show()
     placeDrawer(self)
     self:SetScript("OnUpdate", slideDrawer)
@@ -1371,6 +1382,7 @@ function UI:CreateDrawer(page, width, o)
     drawer.defaultW = width or 320
     drawer:SetWidth(o.key and UI.Size(o.key) or drawer.defaultW)
     drawer:EnableMouse(true)
+    drawer:HookScript("OnShow", function(self) self:Lift() end)
 
     local bg = drawer:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
