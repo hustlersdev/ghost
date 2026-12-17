@@ -2277,6 +2277,31 @@ local function stripLook(strip, inner, outer)
     line(inner, 1, 1, 1, 1, 0.06)
     line(outer, 0, 0, 0, 0, 1)
     line(outer, 1, 1, 1, 1, 0.06)
+    local caster = CreateFrame("Frame", nil, strip)
+    caster:SetAllPoints()
+    caster:SetFrameLevel((strip:GetFrameLevel() or 0) + 60)
+    caster:EnableMouse(false)
+    local cast = caster:CreateTexture(nil, "OVERLAY")
+    if across then
+        local away = inner == "BOTTOM" and "TOP" or "BOTTOM"
+        cast:SetPoint(away .. "LEFT", strip, inner .. "LEFT")
+        cast:SetPoint(away .. "RIGHT", strip, inner .. "RIGHT")
+        cast:SetHeight(7)
+        if inner == "BOTTOM" then
+            UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        else
+            UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+        end
+    else
+        cast:SetPoint("TOP" .. outer, strip, "TOP" .. inner)
+        cast:SetPoint("BOTTOM" .. outer, strip, "BOTTOM" .. inner)
+        cast:SetWidth(7)
+        if inner == "RIGHT" then
+            UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+        else
+            UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        end
+    end
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 0.82, 0, 0.06)
@@ -2547,6 +2572,9 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    grip:HookScript("OnShow", function(self)
+        if UI.HighestLevel then self:SetFrameLevel(math.min(UI.HighestLevel(parent, self) + 2, 9000)) end
+    end)
     local lit = gripDots(grip, axis)
     local lastClick = 0
     grip:SetScript("OnEnter", function(self)

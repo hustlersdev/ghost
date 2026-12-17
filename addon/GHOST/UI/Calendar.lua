@@ -278,6 +278,7 @@ local function eventDialog(days, ev)
                 noshort = (sh == "" and ev.short) and true or nil }) then
                 view.picked, view.event = day, ev.id
                 UI:CloseDialog()
+                if panel and not panel:IsOpen() then panel:Open() end
                 refresh()
             else
                 UI:DialogError(dlg, "Not saved")
@@ -290,6 +291,7 @@ local function eventDialog(days, ev)
         if add("event.create", data) then
             view.picked, view.event = day, data.id
             UI:CloseDialog()
+            if panel and not panel:IsOpen() then panel:Open() end
             refresh()
         else
             UI:DialogError(dlg, "Officers and team leaders only")
@@ -982,18 +984,16 @@ local function placeAnswers()
         end
         b:ClearAllPoints()
         if i == 1 then
-            b:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -10)
-            b:SetPoint("LEFT", panel.content, "LEFT")
+            b:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -32)
         else
             b:SetPoint("LEFT", shown[i - 1], "RIGHT", 6, 0)
         end
     end
-    panel.scroll:SetPoint("TOPLEFT", #shown > 0 and shown[1] or panel.title, "BOTTOMLEFT", 0, -14)
-    panel.scroll:SetPoint("LEFT", panel.content, "LEFT")
+    panel.scroll:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, #shown > 0 and -68 or -34)
 end
 
 local function fillDay(days)
-    panel.title:SetPoint("TOPLEFT", 0, -2)
+    panel.title:SetPoint("RIGHT", -28, 0)
     panel.title:SetText(dayTitle(days))
     local lines = {}
     lines[#lines + 1] = { "Events", heading = true }
@@ -1143,7 +1143,7 @@ local function fillEvent(ev)
     local days = dayOf(ev.at)
     panel.dayEvent:Hide()
     panel.dayAway:Hide()
-    panel.title:SetPoint("TOPLEFT", (panel.back:GetWidth() or 48) + 6, -2)
+    panel.title:SetPoint("RIGHT", panel.back, "LEFT", -8, 0)
     local titleTeam = not ev.game and teamName(ev.team)
     panel.title:SetText(titleTeam and (ev.night and (ev.raid or "Raid night") or ev.name) or eventTitle(ev))
     local details = {}
@@ -1601,8 +1601,8 @@ local function cellLine(cell, i)
     line:SetScript("OnClick", function(self)
         view.picked = cell.days
         view.event = self.ev and not self.ev.game and self.ev.id or nil
-        refresh()
         panel:Open()
+        refresh()
     end)
     cell.lines[i] = line
     return line
@@ -1627,6 +1627,11 @@ local function buildCell(i)
     UI.Paint(bg, "card")
     cell.bg = bg
     UI.Parchment(cell, 0.24)
+    cell.art = cell:CreateTexture(nil, "BACKGROUND", nil, -5)
+    cell.art:SetPoint("TOPLEFT", 1, -1)
+    cell.art:SetPoint("BOTTOMRIGHT", -1, 1)
+    cell.art:SetAlpha(0.3)
+    cell.art:Hide()
     cell.today = cell:CreateTexture(nil, "BACKGROUND", nil, 1)
     cell.today:SetAllPoints()
     UI.Gradient(cell.today, "VERTICAL", 1, 0.82, 0.3, 0.04, 1, 0.82, 0.3, 0.16)
@@ -1730,6 +1735,17 @@ local function fillGrid()
         cell.fairBand:SetShown(fair ~= nil)
 
         local list = byDay[days] or {}
+        local best, bestSize
+        for _, ev in ipairs(list) do
+            if ev.raid and ev.raid ~= "" and not ev.game and not ev.cancelled then
+                local team = ev.team and Ledger:State().teams[ev.team]
+                local size = team and team.size or ev.cap or 0
+                if not best or size > bestSize then best, bestSize = ev, size end
+            end
+        end
+        local art, region
+        if best and ns.Art then art, region = ns.Art.Banner(best.raid) end
+        UI.CoverArt(cell.art, art, region, 0.4)
         local room = cell.maxLines or MAX_LINES
         local shown = #list <= room and #list or room - 1
         for j = 1, shown do
@@ -1923,7 +1939,7 @@ local function build(container, toolbar)
         refresh()
     end)
     panel.back:SetHeight(20)
-    panel.back:SetPoint("TOPLEFT", 0, -1)
+    panel.back:SetPoint("TOPRIGHT", -30, 0)
     panel.answerButtons = {}
     for i = 1, 3 do
         local b = UI:Button(c, "", 90)
@@ -2065,7 +2081,7 @@ local function build(container, toolbar)
         panel.cancelEvent }
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
-    panel.scroll:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -14)
+    panel.scroll:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -34)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
     panel.scroll:EdgeToEdge(18, 46)
     panel.foot = panel:CreateTexture(nil, "BACKGROUND", nil, 2)

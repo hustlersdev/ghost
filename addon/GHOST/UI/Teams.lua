@@ -819,6 +819,17 @@ local function listRow(i)
     row:SetHeight(44)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * 44)
     row:SetPoint("RIGHT")
+    row.tint = row:CreateTexture(nil, "BACKGROUND", nil, -3)
+    row.tint:SetAllPoints()
+    row.tint:Hide()
+    row.art = row:CreateTexture(nil, "BACKGROUND", nil, -2)
+    row.art:SetAllPoints()
+    row.art:SetAlpha(0.55)
+    row.art:Hide()
+    row.fade = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.fade:SetAllPoints()
+    UI.ArtFade(row.fade)
+    row.fade:Hide()
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints()
     gradient(row.sel, "HORIZONTAL", 0.93, 0.77, 0.25, 0.22, 0.93, 0.77, 0.25, 0.03)
@@ -888,6 +899,15 @@ local function fillList(state)
         local row = listRow(i)
         row.teamId = team.id
         row.name:SetText(team.name)
+        local raid = bannerRaid(team)
+        local tint = BANNERS[raid]
+        row.tint:SetShown(tint ~= nil)
+        if tint then
+            gradient(row.tint, "HORIZONTAL", tint[1], tint[2], tint[3], 0.9, tint[4], tint[5], tint[6], 0.9)
+        end
+        local art, region = bannerArt(raid)
+        local shown = UI.CoverArt(row.art, art, region, 0.4)
+        row.fade:SetShown(shown or tint ~= nil)
         local active = 0
         for _, standing in pairs(team.members) do
             if standing == "active" then active = active + 1 end
@@ -975,6 +995,12 @@ local function memberRow(i)
     row.stripe:SetAllPoints()
     UI.Shade(row.stripe, "stripe")
     row.stripe:SetShown(i % 2 == 0)
+    row.divider = row:CreateTexture(nil, "BORDER")
+    row.divider:SetPoint("BOTTOMLEFT")
+    row.divider:SetPoint("BOTTOMRIGHT")
+    row.divider:SetHeight(1)
+    row.divider:SetColorTexture(1, 0.82, 0, 0.45)
+    row.divider:Hide()
     row.hl = row:CreateTexture(nil, "HIGHLIGHT")
     row.hl:SetAllPoints()
     row.hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
@@ -1306,6 +1332,9 @@ local memberSort = UI.NewSort({
         return counted > 0 and -(attended / counted) or nil
     end,
 }, function(a, b)
+    local ma, mb = ns.Roster and ns.Roster:Get(a), ns.Roster and ns.Roster:Get(b)
+    local oa, ob = ma and ma.online or false, mb and mb.online or false
+    if oa ~= ob then return oa end
     local ra, rb = ROLE_RANK[UI.MainRole(a) or ""] or 9, ROLE_RANK[UI.MainRole(b) or ""] or 9
     if ra ~= rb then return ra < rb end
     local na, nb = UI.MemberName(a), UI.MemberName(b)
@@ -1504,6 +1533,10 @@ local function fillDetail(state)
         row:SetPoint("TOPLEFT", 0, -y)
         row:SetPoint("RIGHT")
         row.stripe:SetShown(inGroup % 2 == 0)
+        local nextKey = keys[i + 1]
+        local here, after = ns.Roster:Get(key), nextKey and ns.Roster:Get(nextKey)
+        row.divider:SetShown(#memberSort.sorts == 0 and here and here.online and nextKey ~= nil
+            and team.members[nextKey] == standing and not (after and after.online) or false)
         y = y + ROW_HEIGHT
         row.key = key
         UI.HoverTint(row.hl, key)
