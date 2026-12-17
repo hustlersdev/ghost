@@ -152,10 +152,7 @@ local function newCard(parent, w, h)
     if w >= 30 then
         local e = math.floor(math.min(w, h) * 0.62)
         c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
-        c.disc:SetSize(e + 6, e + 6)
-        c.disc:SetPoint("CENTER")
-        c.disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
-        UI.CardTint(c.disc, "seat")
+        c.disc:SetAllPoints(c.inner)
         c.disc:Hide()
         c.emblem = c:CreateTexture(nil, "ARTWORK", nil, 3)
         c.emblem:SetSize(e, e)
@@ -260,7 +257,12 @@ local function newCard(parent, w, h)
             self:Lit(false)
             faceShown(self, false)
             if self.emblem then
-                if not self.hasEmblem then self.hasEmblem = UI.GuildEmblem(self.emblem) end
+                if not self.hasEmblem then
+                    self.hasEmblem = UI.GuildEmblem(self.emblem)
+                    if self.hasEmblem then
+                        if not UI.GuildBackFill(self.disc, self.emblem) then UI.CardPaint(self.disc, "back") end
+                    end
+                end
                 self.emblem:SetShown(self.hasEmblem)
                 self.disc:SetShown(self.hasEmblem)
             end
