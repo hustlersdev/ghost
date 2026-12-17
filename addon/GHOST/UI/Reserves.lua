@@ -65,6 +65,67 @@ end
 
 function UI.ShareWishesSoon() shareSoon() end
 
+local ownedAt, watching = {}, false
+
+local function owned(id)
+    if ns.GetItemCount and (ns.GetItemCount(id) or 0) > 0 then return true end
+    if GetInventoryItemLink then
+        for slot = 1, 19 do
+            local link = GetInventoryItemLink("player", slot)
+            if link and tonumber(link:match("item:(%d+)")) == id then return true end
+        end
+    end
+    return false
+end
+
+function UI.ClearAcquiredWishes()
+    if not watching then return 0 end
+    local w = char().wish
+    local gone = {}
+    for place, ids in pairs(w) do
+        for i = #ids, 1, -1 do
+            local id = ids[i]
+            if ownedAt[id] == nil then
+                ownedAt[id] = owned(id)
+            elseif not ownedAt[id] and owned(id) then
+                table.remove(ids, i)
+                gone[#gone + 1] = id
+            end
+        end
+        if #ids == 0 then w[place] = nil end
+    end
+    for _, id in ipairs(gone) do
+        ownedAt[id] = nil
+        local _, link = ns.GetItemInfo(id)
+        ns:Print((link or ("Item " .. id)) .. " came off the wishlist")
+    end
+    if #gone > 0 then
+        shareSoon()
+        if UI.RefreshLootPage then UI.RefreshLootPage() end
+    end
+    return #gone
+end
+
+function UI.WatchWishes()
+    ownedAt = {}
+    watching = true
+    for _, ids in pairs(char().wish) do
+        for _, id in ipairs(ids) do ownedAt[id] = owned(id) end
+    end
+end
+
+local clearSoon = false
+local function onBags()
+    if clearSoon or not C_Timer then return end
+    clearSoon = true
+    C_Timer.After(1, function()
+        clearSoon = false
+        UI.ClearAcquiredWishes()
+    end)
+end
+ns:On("BAG_UPDATE_DELAYED", onBags)
+ns:On("PLAYER_EQUIPMENT_CHANGED", onBags)
+
 function UI.ToggleWish(raid, id)
     raid = ns.WishKey and ns.WishKey(raid) or raid
     local w = char().wish
@@ -74,12 +135,14 @@ function UI.ToggleWish(raid, id)
         table.remove(w[raid], at)
     elseif #w[raid] < WISH_MAX then
         w[raid][#w[raid] + 1] = id
+        ownedAt[id] = owned(id)
     end
     if #w[raid] == 0 then w[raid] = nil end
     shareSoon()
 end
 
 ns:On("PLAYER_LOGIN", function()
+    C_Timer.After(10, UI.WatchWishes)
     C_Timer.After(90, function()
         local L = Ledger()
         local key = me()
@@ -144,7 +207,9 @@ end
 
 local function itemText(id, fallback)
     local name, link = ns.GetItemInfo(id)
-    return link or name or fallback or ns.RaidItemName(id) or ("Item " .. id)
+    if link then return link end
+    local plain = "[" .. (name or fallback or ns.RaidItemName(id) or ("Item " .. id)) .. "]"
+    return UI.QualityName and UI.QualityName(id, plain, 4) or plain
 end
 
 local function itemBits(id)

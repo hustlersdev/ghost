@@ -183,8 +183,11 @@ function UI.NewStrategyPanel(parent, onResize)
             col.text:SetWidth(colW - 4)
         end
     end
-    p:SetScript("OnSizeChanged", function()
+    p:SetScript("OnSizeChanged", function(_, w)
         layout()
+        local wide = math.floor((w or 0) + 0.5)
+        if wide == p.laidWidth then return end
+        p.laidWidth = wide
         if p.team and not p.editing and onResize then onResize() end
     end)
 

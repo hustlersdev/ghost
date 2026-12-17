@@ -2,11 +2,12 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 UI.BOSS_MODELS_LIVE = 4
-UI.BOSS_MODEL_DISTANCE = 2
+UI.BOSS_MODEL_DISTANCE = 1.2
 
 local pool, failed = {}, {}
-local LOAD_WAIT = 1.5
+local LOAD_WAITS = { 0.1, 0.3, 1.1 }
 local TURN_RATE = 0.012
+local ZOOM_STEP = 1.15
 
 function UI.BossModelsOn()
     return UI.Look().bossModels ~= false
@@ -25,19 +26,67 @@ function UI.BossModelFailed(display)
     return failed[display] == true
 end
 
+local function showModel(m, spec)
+    if spec > 0 then
+        m:SetDisplayInfo(spec)
+    elseif m.SetCreature then
+        m:SetCreature(-spec)
+    end
+end
+
+local function modelFor(raid, names)
+    local Art = ns.Art
+    if not (Art and UI.BossModelsOn()) then return nil end
+    local display = Art.Model(raid, names)
+    if display and not failed[display] then return display end
+    local creature = Art.Creature and Art.Creature(raid, names)
+    if creature and not failed[-creature] then return -creature end
+    return nil
+end
+
+function UI.BossHasViewer(raid, bossName)
+    local Art = ns.Art
+    if not (Art and bossName) then return false end
+    local names = UI.BossNames(raid, bossName)
+    if modelFor(raid, names) then return true end
+    if Art.Boss(raid, names) then return true end
+    return Art.Abilities(raid, names) ~= nil
+end
+
 local function hasModel(m)
     if m.ghostLoaded then return true end
     local ok, id = pcall(m.GetModelFileID, m)
     return ok and type(id) == "number" and id > 0
 end
 
-local LOAD_TRIES = 2
+UI.BOSS_MODEL_FILL = 2.5
+UI.BOSS_MODEL_FAR = 3
+
+function UI.BossModelFill(display)
+    local c = ns.char or {}
+    local own = display and type(c.bossZoom) == "table" and tonumber(c.bossZoom[display])
+    return own or tonumber(c.bossSize) or UI.BOSS_MODEL_FILL
+end
+
+local function fitModel(m)
+    if not m.SetCamDistanceScale then return end
+    local guess = UI.BOSS_MODEL_DISTANCE * UI.BOSS_MODEL_FILL / UI.BossModelFill(m.display)
+    m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, guess))
+    if m.ghostSetScale ~= m.ghostScale then
+        m.ghostSetScale = m.ghostScale
+        m:SetCamDistanceScale(m.ghostScale)
+    end
+end
 
 local function frame(m)
+    m.ghostSetScale = nil
+    if m.RefreshCamera then m:RefreshCamera() end
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
-    if m.SetCamDistanceScale then m:SetCamDistanceScale(UI.BOSS_MODEL_DISTANCE) end
     if m.SetPosition then m:SetPosition(0, 0, 0) end
-    m:SetFacing(m.ghostFacing or 0)
+    fitModel(m)
+    local facing = m.ghostFacing or 0
+    m:SetFacing(facing + 0.01)
+    m:SetFacing(facing)
 end
 
 local function turn(self)
@@ -48,34 +97,44 @@ local function turn(self)
     self:SetFacing(self.ghostFacing)
 end
 
-local function newModel()
-    local m = CreateFrame("PlayerModel", nil, UIParent)
-    m:Hide()
+local function zoom(self, delta)
+    local m = self.model or self
+    local display = m.display
+    if not display then return end
+    UI.BossModelResize(UI.BossModelFill(display) * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP), display)
+end
+
+local function handle(m)
     m:EnableMouse(true)
-    m:SetScript("OnModelLoaded", function(self)
-        self.ghostLoaded = true
-        frame(self)
-        if self.ghostCard then self.ghostCard:Settle() end
-    end)
-    m:SetScript("OnShow", function(self)
-        if self.display then
-            self:SetDisplayInfo(self.display)
-            frame(self)
-        end
-    end)
     m:SetScript("OnMouseDown", function(self)
         self.dragX = GetCursorPosition()
         self:SetScript("OnUpdate", turn)
     end)
     m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    m:EnableMouseWheel(true)
+    m:SetScript("OnMouseWheel", zoom)
     m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
-    m:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText(self.ghostName or "")
-        GameTooltip:AddLine("Drag to turn", 1, 1, 1)
-        GameTooltip:Show()
+end
+
+local function newModel()
+    local m = CreateFrame("PlayerModel", nil, UIParent)
+    m:Hide()
+    handle(m)
+    m:SetScript("OnModelLoaded", function(self)
+        self.ghostLoads = (self.ghostLoads or 0) + 1
+        if self.ghostLoaded or self.ghostBusy then return end
+        self.ghostBusy = true
+        self.ghostLoaded = true
+        frame(self)
+        if self.ghostCard then self.ghostCard:Settle() end
+        self.ghostBusy = nil
     end)
-    m:SetScript("OnLeave", GameTooltip_Hide)
+    m:SetScript("OnShow", function(self)
+        if self.display then
+            showModel(self, self.display)
+            frame(self)
+        end
+    end)
     return m
 end
 
@@ -108,8 +167,7 @@ function Card:Fill(raid, bossName, label)
     local banner, region
     if ns.Art then banner, region = ns.Art.Banner(raid) end
     self.fade:SetShown(UI.CoverArt(self.art, banner, region, 0.4))
-    local display = bossName and UI.BossModelsOn() and ns.Art and ns.Art.Model(raid, names) or nil
-    if display and failed[display] then display = nil end
+    local display = bossName and modelFor(raid, names) or nil
     if display ~= self.display then self:Detach() end
     self.display = display
     if self.model then self.model.ghostName = self.label end
@@ -123,35 +181,58 @@ local function notesWanted()
 end
 
 function Card:ShowNotes()
-    self.notes = self.real and notesWanted()
-    self.toggle:SetShown(self.real and true or false)
+    local any = self.real and self.abilities ~= nil
+    self.notes = any and notesWanted()
+    self.toggle:SetShown(any and true or false)
+    self.name:ClearAllPoints()
+    self.name:SetPoint("TOPLEFT", 10, -8)
+    if any then
+        self.name:SetPoint("RIGHT", self.toggle, "LEFT", -6, 0)
+    else
+        self.name:SetPoint("RIGHT", -10, 0)
+    end
     self.toggle:SetOn(self.notes)
 end
 
+local COMPACT = 300
+local NOTE_ROW = 20
+local NAME_ROW = 32
+
 function Card:Stage()
     local tall = self:GetHeight() or 0
-    if self.notes then tall = math.max(150, math.floor(tall * 0.45)) end
+    if self.notes then
+        if tall < COMPACT then return NAME_ROW end
+        local want = 34 + math.max(1, #(self.abilities or {})) * NOTE_ROW
+        tall = tall - math.min(want, math.floor(tall * 0.55))
+    end
     return tall
 end
 
 function Card:Frame(m)
     local tall = self:Stage()
     local w = math.max(40, (self:GetWidth() or 0) - 8)
-    local h = math.max(40, tall - 36)
-    local side = math.min(w, h)
-    m:ClearAllPoints()
-    m:SetPoint("CENTER", self, "TOP", 0, -(tall + 28) / 2)
-    m:SetSize(side, math.min(h, side * 1.35))
+    local short = (self:GetHeight() or 0) < COMPACT
+    local top = short and 4 or NAME_ROW
+    local covered = tall <= NAME_ROW
+    local h = covered and 1 or math.max(40, tall - top - (short and 4 or 20))
+    if covered then w = 1 end
+    local spot = w .. "x" .. h .. "@" .. top
+    if m.ghostSpot ~= spot or m:GetParent() ~= self then
+        m.ghostSpot = spot
+        m:ClearAllPoints()
+        m:SetPoint("TOP", self, "TOP", 0, -top)
+        m:SetSize(w, h)
+    end
 end
-
-local NOTE_ROW = 20
 
 local function noteTip(self)
     local a = self.ability
     if not a then return end
     ns.TipOwner(self)
     GameTooltip:SetText(a.title, 1, 0.82, 0)
-    if a.text and a.text ~= "" then GameTooltip:AddLine(a.text, 1, 1, 1, true) end
+    local text = a.text
+    if (not text or text == "") and a.spell and ns.Art.SpellText then text = ns.Art.SpellText(a.spell) end
+    if text and text ~= "" then GameTooltip:AddLine(text, 1, 1, 1, true) end
     GameTooltip:Show()
 end
 
@@ -159,6 +240,7 @@ function Card:Notes()
     local box = self.noteBox
     if not box then
         box = CreateFrame("Frame", nil, self)
+        box:SetFrameLevel((self:GetFrameLevel() or 1) + 4)
         box.bar = UI:SectionBar(box, "Abilities")
         box.bar:SetPoint("TOPLEFT")
         box.bar:SetPoint("TOPRIGHT")
@@ -237,6 +319,14 @@ function Card:FillNotes()
 end
 
 function Card:Settle()
+    if self.settling then return end
+    self.settling = true
+    self.settles = (self.settles or 0) + 1
+    self:Place()
+    self.settling = nil
+end
+
+function Card:Place()
     local m = self.model
     if m then self:Frame(m) end
     local live = m ~= nil and m.ghostLoaded == true
@@ -248,6 +338,9 @@ function Card:Settle()
     self.face:SetPoint("CENTER", self, "TOP", 0, -(self:Stage() + 28) / 2)
     self:FillNotes()
     self.name:SetText(self.label or self.raid or "")
+    self.hint:ClearAllPoints()
+    self.hint:SetPoint("BOTTOM", self, "TOP", 0, -self:Stage() + 6)
+    self.hint:SetShown(live and self:Stage() > NAME_ROW)
 end
 
 function Card:Attach()
@@ -259,10 +352,12 @@ function Card:Attach()
     m:SetParent(self)
     self:Frame(m)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
+    self.toggle:SetFrameLevel((self:GetFrameLevel() or 1) + 4)
+    if self.noteBox then self.noteBox:SetFrameLevel((self:GetFrameLevel() or 1) + 4) end
     m:ClearModel()
     m:Show()
     m.display = self.display
-    m:SetDisplayInfo(self.display)
+    showModel(m, self.display)
     frame(m)
     self.waiting = true
     local display = self.display
@@ -272,19 +367,33 @@ function Card:Attach()
     local function check()
         if m.ghostCard ~= self or m.ghostToken ~= token then return end
         tries = tries + 1
-        if not hasModel(m) and tries < LOAD_TRIES then
-            C_Timer.After(LOAD_WAIT, check)
+        local loaded = hasModel(m)
+        if not loaded and LOAD_WAITS[tries + 1] then
+            C_Timer.After(LOAD_WAITS[tries + 1], check)
             return
         end
         self.waiting = nil
+        if loaded then
+            m.ghostLoaded = true
+            frame(m)
+        end
         if not hasModel(m) then
             failed[display] = true
-            self.display = nil
             self:Detach()
+            self.display = self.real and modelFor(self.raid, UI.BossNames(self.raid, self.boss)) or nil
+            if self.display then
+                self:Attach()
+                return
+            end
+            if not self.portrait and not self.abilities and self.onEmpty then
+                self:Settle()
+                self.onEmpty()
+                return
+            end
         end
         self:Settle()
     end
-    C_Timer.After(LOAD_WAIT, check)
+    C_Timer.After(LOAD_WAITS[1], check)
     self:Settle()
     return true
 end
@@ -293,7 +402,7 @@ function Card:Detach()
     local m = self.model
     self.waiting = nil
     if not m then return end
-    self.model, m.ghostCard, m.display, m.ghostLoaded = nil, nil, nil, nil
+    self.model, m.ghostCard, m.display, m.ghostLoaded, m.ghostSpot = nil, nil, nil, nil, nil
     m:ClearModel()
     m:Hide()
     m:SetParent(UIParent)
@@ -327,18 +436,51 @@ function UI:BossCard(parent)
     end)
     card.toggle:SetPoint("TOPRIGHT", -6, -6)
     card.toggle:Hide()
-    card.name:SetPoint("RIGHT", card.toggle, "LEFT", -6, 0)
+    card.name:SetPoint("RIGHT", -10, 0)
     card.name:SetJustifyH("LEFT")
+    card.hint = UI:Text(card, "GameFontDisableSmall", "Drag to turn or scroll to zoom")
+    card.hint:Hide()
     card.name:SetWordWrap(false)
     UI.Accent(card.name)
     card:SetScript("OnHide", function(self) self:Detach() end)
+    card:EnableMouseWheel(true)
+    card:SetScript("OnMouseWheel", zoom)
     UI:ApplyFonts(card)
     return card
 end
 
+function UI.BossModelSizes()
+    local lines = {}
+    for _, m in ipairs(pool) do
+        if m.ghostCard and m.display then
+            lines[#lines + 1] = (m.ghostName or "?") .. ": model " .. m.display .. " size "
+                .. string.format("%.2f", UI.BossModelFill(m.display)) .. " camera "
+                .. string.format("%.2f", m.ghostScale or 0) .. " loads " .. (m.ghostLoads or 0)
+                .. " redraws " .. (m.ghostCard.settles or 0)
+        end
+    end
+    return lines
+end
+
+function UI.BossModelResize(fill, display)
+    if type(fill) ~= "number" or fill <= 0 then return false end
+    ns.char = ns.char or {}
+    fill = math.min(10, math.max(0.3, fill))
+    if display then
+        ns.char.bossZoom = type(ns.char.bossZoom) == "table" and ns.char.bossZoom or {}
+        ns.char.bossZoom[display] = fill
+    else
+        ns.char.bossSize, ns.char.bossZoom = fill, nil
+    end
+    for _, m in ipairs(pool) do
+        if m.ghostCard then fitModel(m) end
+    end
+    return true
+end
+
 function UI.BossModelReport()
     local bad = {}
-    for display in pairs(failed) do bad[#bad + 1] = tostring(display) end
+    for display in pairs(failed) do bad[#bad + 1] = display > 0 and tostring(display) or ("NPC " .. -display) end
     table.sort(bad)
     if #bad == 0 then return "Boss models: " .. UI.BossModelsInUse() .. " showing, none failed to load" end
     return "Boss models that failed to load: " .. table.concat(bad, ", ")

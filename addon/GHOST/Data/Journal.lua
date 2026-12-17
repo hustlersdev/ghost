@@ -47,8 +47,17 @@ function Journal.Instances()
         out[#out + 1] = { name = d.name, kind = "dungeon", size = d.size or 5, level = d.level,
             bosses = bossNames(d.bosses) }
     end
+    for _, m in ipairs(ns.MISC or {}) do
+        out[#out + 1] = { name = m.name, kind = "misc", needs = m.needs, tip = m.tip, unit = m.unit, items = m.items,
+            bosses = bossNames(m.bosses) }
+    end
     instances = out
     return out
+end
+
+function Journal.Count(inst, n)
+    local unit = inst and inst.unit or { "boss", "bosses" }
+    return n .. " " .. (n == 1 and unit[1] or unit[2])
 end
 
 function Journal.Find(name)

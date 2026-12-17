@@ -328,14 +328,16 @@ function showCoveredHeaders(show)
     end
 end
 
-local layoutDrawer, fillDrawer, noteEdit
+local layoutDrawer, fillDrawer, noteEdit, fitWidth
 
 local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
 local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
 local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
-local EDGE_LEFT, EDGE_RIGHT = 10, 12
+local EDGE_RIGHT = 12
+local GRIP_X, CONTENT_INSET = -3, 12
+local STRIP_ROOM = 15
 
 local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
 local CanGuildDemote = _G.CanGuildDemote or (C_GuildInfo and C_GuildInfo.CanGuildDemote)
@@ -430,14 +432,18 @@ end
 local function buildDrawer()
     drawerWidth = UI.Size("roster.drawer") or DRAWER_WIDTH
     drawer = UI:CreateDrawer(page, drawerWidth)
-    drawer.grip = UI:Grip(drawer, "x", function() return -drawer:GetWidth() end, function(v)
-        UI._setDrawerWidth(-v, true)
-    end, function()
-        UI.ClearSize("roster.drawer")
-        UI._setDrawerWidth(DRAWER_WIDTH)
-    end)
-    drawer.grip:SetPoint("TOPLEFT", -2, 0)
-    drawer.grip:SetPoint("BOTTOMLEFT", -2, 0)
+    drawer.grip = UI:FoldStrip(drawer, { axis = "x",
+        get = function() return -drawer:GetWidth() end,
+        set = function(v) UI._setDrawerWidth(-v, true) end,
+        reset = function()
+            UI.ClearSize("roster.drawer")
+            UI._setDrawerWidth(DRAWER_WIDTH)
+        end,
+        click = function() drawer:Close() end,
+        rotation = function() return 0 end,
+        tip = function() return "Close the character" end })
+    drawer.grip:SetPoint("TOPLEFT", GRIP_X, 0)
+    drawer.grip:SetPoint("BOTTOMLEFT", GRIP_X, 0)
     local c = drawer.content
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
@@ -469,14 +475,33 @@ local function buildDrawer()
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
     UI.Portrait.Attach(drawer)
+    drawer.slide = 0
+    drawer.lower = CreateFrame("Frame", nil, c)
+    drawer.lower:SetPoint("TOPLEFT", drawer.rule, "TOPLEFT", -15, 0)
+    drawer.lower:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", EDGE_RIGHT + 2, -12)
+    if drawer.lower.SetClipsChildren then drawer.lower:SetClipsChildren(true) end
+    local low = drawer.lower
+    drawer.modelStrip = UI:FoldStrip(low, {
+        get = function() return drawer.slide end,
+        set = function(v) UI._slideModel(v) end,
+        release = function() UI._revealModel(drawer.slide > UI._slideMax() / 2) end,
+        click = function() UI._revealModel(not drawer.reveal) end,
+        rotation = function() return drawer.reveal and math.pi / 2 or -math.pi / 2 end,
+        tip = function() return drawer.reveal and "Show details" or "Show the character model" end })
+    drawer.modelStrip:Hide()
+    function drawer:OnPortrait(shown)
+        self.modelStrip:SetShown(shown)
+        if not shown and (self.reveal or self.slide > 0) then UI._revealModel(false, true) end
+        fitWidth()
+    end
 
-    drawer.leftCard = CreateFrame("Frame", nil, c)
+    drawer.leftCard = CreateFrame("Frame", nil, low)
     UI.Card(drawer.leftCard)
     drawer.left = UI:Scroll(drawer.leftCard, BOX_WIDTH)
     drawer.left:SetPoint("TOPLEFT", 0, -2)
     drawer.left:SetPoint("BOTTOMRIGHT", 0, 2)
     UI.UnderBar(drawer.left, BAR_GUTTER)
-    drawer.right = UI:Scroll(c, BOX_WIDTH)
+    drawer.right = UI:Scroll(low, BOX_WIDTH)
     drawer.right:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.UnderBar(drawer.right, BAR_GUTTER)
     drawer.scroll = drawer.right
@@ -496,13 +521,14 @@ local function buildDrawer()
         local bar
         if sec[2] then
             local fold = not sec.fixed and ("roster.drawer." .. sec[1]) or nil
-            bar = UI:SectionBar(sec.col == 1 and c or body, sec[2], fold, function() layoutDrawer() end)
+            bar = UI:SectionBar(sec.col == 1 and low or body, sec[2], fold, function() layoutDrawer() end)
             bar:SetWidth(BOX_WIDTH)
         end
         local box = CreateFrame("Frame", nil, sec.col == 1 and drawer.left.content or body)
         box:SetWidth(BOX_WIDTH)
         if not sec.fixed and not sec.under then UI.Card(box) end
         drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
+            topics = sec[1] == "general",
             col = sec.col or 2, view = sec.view, under = sec.under }
     end
     local nightList = drawer.sections.raids
@@ -510,7 +536,7 @@ local function buildDrawer()
     nightList.scroll:SetPoint("TOPLEFT")
     UI.UnderBar(nightList.scroll, BAR_GUTTER)
     nightList.rowParent = nightList.scroll.content
-    drawer.viewBar = UI:SectionBar(c, "", nil)
+    drawer.viewBar = UI:SectionBar(low, "", nil)
     drawer.viewBar:SetHeight(26)
     drawer.views = UI:Segment(drawer.viewBar, BOX_WIDTH, VIEWS, function(v)
         drawerView = v
@@ -846,9 +872,10 @@ end
 local MARK_COLUMN = 50
 
 local function placeRows(s)
-    local box, y = s.rowParent or s.box, s.striped and 4 or 8
-    local gap = s.rowGap or (s.striped and 10 or 5)
-    local pad = s.striped and math.min(4, math.floor(gap / 2)) or 0
+    local box, y = s.rowParent or s.box, (s.striped or s.topics) and 4 or 8
+    local gap = s.rowGap or (s.striped and 10 or (s.topics and 6 or 5))
+    local pad = (s.striped or s.topics) and math.min(4, math.floor(gap / 2)) or 0
+    local topic = 0
     s.rowTops = {}
     local width = s.width or BOX_WIDTH
     for i, row in ipairs(s.data) do
@@ -924,7 +951,12 @@ local function placeRows(s)
         r.hit.tip = row.tip
         r.hit.onClick = row.onClick
         r.hit:EnableMouse(row.link ~= nil or row.tip ~= nil or row.onClick ~= nil)
-        r.stripe:SetShown(s.striped and i % 2 == 1 or false)
+        if row[1] then topic = topic + 1 end
+        if s.topics then
+            r.stripe:SetShown(topic % 2 == 1)
+        else
+            r.stripe:SetShown(s.striped and i % 2 == 1 or false)
+        end
         r.hit:Show()
         y = y + h + gap
     end
@@ -938,7 +970,8 @@ local function placeRows(s)
     return y + (s.striped and 0 or 3)
 end
 
-local function fitWidth()
+fitWidth = function()
+    local EDGE_LEFT = CONTENT_INSET - (GRIP_X + (drawer.grip:GetWidth() or 15))
     local inner = drawerWidth - 24 + EDGE_LEFT + EDGE_RIGHT
     columns = drawerWidth >= DRAWER_ONE_COLUMN and 2 or 1
     local outer = columns == 2 and math.floor((inner - COLUMN_GAP) / 2) or inner
@@ -946,25 +979,37 @@ local function fitWidth()
     local gear = drawer.sections.gear
     if gear.box:GetParent() ~= gearHome then
         gear.box:SetParent(gearHome)
-        gear.bar:SetParent(columns == 2 and drawer.content or drawer.right.content)
+        gear.bar:SetParent(columns == 2 and drawer.lower or drawer.right.content)
     end
     drawer.leftCard:SetShown(columns == 2)
     drawer.leftCard:ClearAllPoints()
+    local strip = drawer.modelStrip
+    local top = -10 - drawer.slide
+    if strip:IsShown() then
+        strip:ClearAllPoints()
+        strip:SetPoint("TOPLEFT", drawer.rule, "TOPLEFT", -15, -drawer.slide)
+        strip:SetFrameLevel(drawer.grip:GetFrameLevel() + 10)
+        strip:SetPoint("RIGHT", drawer.content, "RIGHT", EDGE_RIGHT, 0)
+        top = -STRIP_ROOM - drawer.slide + 1
+    end
+    drawer.rule:SetAlpha(strip:IsShown() and 0 or 1)
+    local most = drawer.slide > 0 and UI._slideMax() or 0
+    UI.Portrait.Reveal(drawer, most > 0 and drawer.slide / most or 0, strip)
     if columns == 2 then
         gear.bar:ClearAllPoints()
-        gear.bar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -EDGE_LEFT, -10)
+        gear.bar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -EDGE_LEFT, top)
         gear.bar:SetWidth(outer)
         drawer.leftCard:SetPoint("TOPLEFT", gear.bar, "BOTTOMLEFT", 0, 0)
-        drawer.leftCard:SetPoint("BOTTOMLEFT", -EDGE_LEFT, 0)
+        drawer.leftCard:SetPoint("BOTTOMLEFT", drawer.content, "BOTTOMLEFT", -EDGE_LEFT, -drawer.slide)
         drawer.leftCard:SetWidth(outer)
     end
     drawer.viewBar:ClearAllPoints()
     drawer.viewBar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT",
-        (columns == 2 and (outer + COLUMN_GAP) or 0) - EDGE_LEFT, -10)
+        (columns == 2 and (outer + COLUMN_GAP) or 0) - EDGE_LEFT, top)
     drawer.viewBar:SetWidth(outer)
     drawer.right:ClearAllPoints()
-    drawer.right:SetPoint("TOPLEFT", drawer.viewBar, "BOTTOMLEFT", 0, -6)
-    drawer.right:SetPoint("BOTTOMRIGHT", EDGE_RIGHT, 0)
+    drawer.right:SetPoint("TOPLEFT", drawer.viewBar, "BOTTOMLEFT", 0, 0)
+    drawer.right:SetPoint("BOTTOMRIGHT", drawer.content, "BOTTOMRIGHT", EDGE_RIGHT, -drawer.slide)
     drawer.outer = outer
     local inside = outer - 8
     drawer.views:SetWidth(inside)
@@ -974,6 +1019,44 @@ local function fitWidth()
         b:SetWidth(each)
     end
     drawer.views:Place()
+end
+
+local SLIDE_TIME = 0.25
+
+function UI._slideMax()
+    local rule, bottom = drawer.rule:GetBottom(), drawer:GetBottom()
+    if rule and bottom then return math.max(0, rule + 1 - bottom - STRIP_ROOM) end
+    return math.max(0, (drawer.content:GetHeight() or 0) - 70)
+end
+
+function UI._slideModel(v)
+    if not drawer or not UI.Portrait.Shown(drawer) then return end
+    drawer.lower:SetScript("OnUpdate", nil)
+    drawer.slide = math.max(0, math.min(UI._slideMax(), v))
+    fitWidth()
+end
+
+function UI._revealModel(on, instant)
+    if not drawer then return end
+    on = on and UI.Portrait.Shown(drawer) or false
+    drawer.reveal = on
+    local from, to = drawer.slide, on and UI._slideMax() or 0
+    local function finish()
+        drawer.lower:SetScript("OnUpdate", nil)
+        drawer.slide = to
+        fitWidth()
+        drawer.modelStrip:Sync()
+    end
+    if instant or from == to then return finish() end
+    local t = 0
+    drawer.lower:SetScript("OnUpdate", function(_, dt)
+        t = t + (dt or 0)
+        local k = math.min(1, t / SLIDE_TIME)
+        k = 1 - (1 - k) * (1 - k)
+        drawer.slide = from + (to - from) * k
+        fitWidth()
+        if k >= 1 then finish() end
+    end)
 end
 
 local function columnOf(s)
@@ -1118,6 +1201,7 @@ function UI._setDrawerWidth(w, save)
 end
 UI._drawerLayout = function() return drawerWidth, columns, BOX_WIDTH, drawer.outer end
 UI._drawerViews = function() return drawer.views end
+UI._drawer = function() return drawer end
 
 local function dateText(at)
     local L = ns.Ledger

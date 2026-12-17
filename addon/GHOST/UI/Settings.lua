@@ -17,6 +17,11 @@ local function char()
     return ns.char
 end
 
+local function onUnlessOff(v)
+    if v then return nil end
+    return false
+end
+
 local function look()
     local c = char()
     c.look = c.look or {}
@@ -89,7 +94,7 @@ UI:AddSetting("general", "Window", { kind = "choice", label = "Clock", tip = "Ti
 UI:AddSetting("general", "Window", { kind = "check", label = "Vault window",
     tip = "Bank page opens with the guild vault",
     get = function() return char().vaultWindow ~= false end,
-    set = function(v) char().vaultWindow = v and nil or false end })
+    set = function(v) char().vaultWindow = onUnlessOff(v) end })
 UI:AddSetting("general", "Window", { kind = "check", label = "Game guild window first",
     tip = "Guild key opens the game window|nGHOST opens from its tab",
     get = function() return char().gameGuildFirst == true end,
@@ -210,19 +215,19 @@ for _, r in ipairs(UI.BUTTON_ROLES) do
 end
 UI:AddSetting("appearance", "Theme", { kind = "check", label = "Row stripes", tip = "Every other row lighter",
     get = function() return look().stripes ~= false end,
-    set = function(v) look().stripes = v and nil or false; applyLook() end })
+    set = function(v) look().stripes = onUnlessOff(v); applyLook() end })
 
 UI:AddSetting("appearance", "Motion", { kind = "check", label = "Animations", tip = "Drawers and panels slide",
     get = function() return look().anim ~= false end,
     set = function(v)
-        look().anim = v and nil or false
+        look().anim = onUnlessOff(v)
         redraw()
     end })
-UI:AddSetting("appearance", "Portraits", { kind = "check", label = "3D portraits",
+UI:AddSetting("appearance", "3D models", { kind = "check", label = "3D portraits",
     tip = "Animated character model behind the character drawer's title|nOff saves some performance",
     get = function() return look().portrait ~= false end,
     set = function(v)
-        look().portrait = v and nil or false
+        look().portrait = onUnlessOff(v)
         ns:Fire("LOOK_CHANGED")
     end })
 UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = "How fast panels slide and fade",
@@ -235,11 +240,11 @@ UI:AddSetting("appearance", "Motion", { kind = "choice", label = "Speed", tip = 
     get = function() return look().speed or "normal" end,
     set = function(v) look().speed = v ~= "normal" and v or nil end })
 
-UI:AddSetting("appearance", "Motion", { kind = "check", label = "Boss models",
-    tip = "Animated 3D bosses in the Journal|nAt most " .. UI.BOSS_MODELS_LIVE .. " at once",
+UI:AddSetting("appearance", "3D models", { kind = "check", label = "Boss models",
+    tip = "Animated 3D bosses in the Journal|nOff saves some performance",
     get = function() return look().bossModels ~= false end,
     set = function(v)
-        look().bossModels = v and nil or false
+        look().bossModels = onUnlessOff(v)
         if UI.RefreshLootPage then UI.RefreshLootPage() end
     end })
 

@@ -74,6 +74,32 @@ describe("Character drawer portrait", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("slides the drawer's sections down to show the whole model and back", function()
+        local c, world, key, models = setup()
+        c.ns.UI:ShowMember(key)
+        world:Advance(1)
+        c.env.GetCursorPosition = function() return 0, 0 end
+        c.ns.UI._slideMax = function() return 300 end
+        local strip = c.ns.UI._drawer().modelStrip
+        assert.is_true(strip:IsVisible())
+        local function click()
+            strip.scripts.OnMouseDown(strip, "LeftButton")
+            strip.scripts.OnMouseUp(strip, "LeftButton")
+        end
+        click()
+        world:Advance(1)
+        assert.is_true(c.ns.UI._drawer().reveal)
+        local zoom = called(models.DressUpModel, "SetPortraitZoom")
+        assert.are.same({ "SetPortraitZoom", 0 }, zoom[#zoom])
+        click()
+        world:Advance(1)
+        assert.is_false(c.ns.UI._drawer().reveal)
+        assert.are.equal(0, c.ns.UI._drawer().slide)
+        zoom = called(models.DressUpModel, "SetPortraitZoom")
+        assert.are.same({ "SetPortraitZoom", 1 }, zoom[#zoom])
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows the live model of a group member in sight", function()
         local c, world, key, models = setup()
         c.env.IsInRaid = function() return false end
@@ -129,7 +155,7 @@ describe("Character drawer portrait", function()
         end
         assert.is_true(found)
         local src = assert(io.open("addon/GHOST/UI/Setup.lua")):read("*a")
-        assert.truthy(src:find('{ "appearance", "Portraits", only = { "3D portraits" } }', 1, true))
+        assert.truthy(src:find('{ "appearance", "3D models", only = { "3D portraits" } }', 1, true))
     end)
     it("keeps the dressed model as it is when the drawer refills with nothing new", function()
         local c, world, key, models = setup()

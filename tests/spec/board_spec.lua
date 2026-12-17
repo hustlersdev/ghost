@@ -92,9 +92,29 @@ describe("LFG board", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("splits the places list into a Raids section and a Dungeons section like the Journal", function()
+        local c = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("lfg")
+        local heads = UI._boardHeads()
+        assert.is_true(heads.raid:IsShown())
+        assert.is_true(heads.dungeon:IsShown())
+        assert.is_true(#texts(c, "^Raids$") > 0)
+        assert.is_true(#texts(c, "^Dungeons$") > 0)
+        assert.are.equal(0, #texts(c, "^Dungeons and raids$"))
+        assert.are.equal(0, #texts(c, "places? on the board"))
+        assert.are.equal(0, heads.raid.top)
+        assert.is_true(heads.raid.parent.parent.barless)
+        assert.is_true(heads.dungeon.top > heads.raid.top)
+        assert.are.same({}, c.errors)
+    end)
+
     it("groups the page tabs in folders, one open at a time, and opening one keeps the page", function()
         local c = setup()
         local UI = c.ns.UI
+        local function settle()
+            for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        end
         UI:ShowPage("overview")
         local hub, tools = UI:FolderTab("hub"), UI:FolderTab("tools")
         assert.is_true(hub:IsShown())
@@ -105,6 +125,7 @@ describe("LFG board", function()
         assert.is_true(tabOf.roster:IsShown())
         assert.is_false(tabOf.lfg:IsShown())
         tools.scripts.OnClick(tools, "LeftButton")
+        settle()
         assert.are.equal("overview", UI:GetCurrentPage())
         assert.is_true(tabOf.lfg:IsShown())
         assert.is_true(tabOf.games:IsShown())
@@ -113,6 +134,7 @@ describe("LFG board", function()
         assert.are.equal("games", UI:GetCurrentPage())
         assert.is_true(UI:FolderOpen("tools"))
         UI:ShowPage("teams")
+        settle()
         assert.is_true(UI:FolderOpen("organize"))
         assert.is_true(tabOf.calendar:IsShown())
         assert.is_false(tabOf.games:IsShown())
@@ -219,6 +241,276 @@ describe("LFG board", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("raises a clicked folder and its pages, then settles to the chosen page after a few seconds", function()
+        local c, _, world = setup()
+        local selected = {}
+        c.env.PanelTemplates_SelectTab = function(tab) selected[tab] = true tab:Disable() end
+        c.env.PanelTemplates_DeselectTab = function(tab) selected[tab] = nil tab:Enable() end
+        local UI = c.ns.UI
+        UI:ShowPage("roster")
+        local share = UI:FolderTab("share")
+        assert.is_nil(selected[share])
+        share.scripts.OnClick(share, "LeftButton")
+        assert.are.equal("share", UI:RaisedFolder())
+        assert.is_true(selected[share])
+        assert.is_true(share:IsEnabled())
+        local function up()
+            local n, clickable = 0, true
+            for tab in pairs(selected) do
+                if tab:IsShown() then
+                    n = n + 1
+                    clickable = clickable and tab:IsEnabled()
+                end
+            end
+            return n, clickable
+        end
+        for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        assert.are.same({ 1, true }, { up() })
+        world:Advance(2)
+        UI:ShowPage("bank")
+        assert.are.equal("share", UI:RaisedFolder())
+        assert.is_true(selected[share])
+        world:Advance(UI.FOLDER_SETTLE - 1)
+        assert.are.equal("share", UI:RaisedFolder())
+        world:Advance(2)
+        assert.is_nil(UI:RaisedFolder())
+        assert.is_nil(selected[share])
+        assert.are.same({ 1, false }, { up() })
+        local hub = UI:FolderTab("hub")
+        hub.scripts.OnClick(hub, "LeftButton")
+        assert.are.equal("hub", UI:RaisedFolder())
+        hub.scripts.OnClick(hub, "LeftButton")
+        assert.is_nil(UI:RaisedFolder())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("fades between the raised and normal tab art instead of switching at once", function()
+        local c = setup()
+        local alpha = {}
+        c.env.PanelTemplates_SelectTab = function(tab)
+            if not tab.lo then return end
+            tab.lo:Hide()
+            tab.hi:Show()
+        end
+        c.env.PanelTemplates_DeselectTab = function(tab)
+            if not tab.lo then return end
+            tab.hi:Hide()
+            tab.lo:Show()
+        end
+        local UI = c.ns.UI
+        UI:ShowPage("roster")
+        local share = UI:FolderTab("share")
+        share.lo, share.hi = share:CreateTexture(), share:CreateTexture()
+        share.hi:Hide()
+        share.lo.SetAlpha = function(r, a) alpha[r] = a end
+        share.hi.SetAlpha = share.lo.SetAlpha
+        share.scripts.OnClick(share, "LeftButton")
+        assert.are.equal(0, alpha[share.hi])
+        assert.is_true(share.lo:IsShown())
+        UI._stepTabFades(nil, UI.TAB_FADE * 0.8)
+        assert.are.equal(0, alpha[share.hi])
+        UI._stepTabFades(nil, UI.TAB_FADE / 2)
+        assert.is_true(alpha[share.hi] > 0 and alpha[share.hi] < 1)
+        assert.is_true(alpha[share.lo] > 0 and alpha[share.lo] < 1)
+        UI._stepTabFades(nil, UI.TAB_FADE)
+        assert.are.equal(1, alpha[share.hi])
+        assert.is_false(share.lo:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("grows a folder's page tabs in a wave without the selected glow, then shrinks them back", function()
+        local c, _, world = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("roster")
+        local function part(h)
+            local r = { h = h }
+            function r.GetHeight(self) return self.h end
+            function r.SetHeight(self, v) self.h = v end
+            function r.SetPoint() end
+            return r
+        end
+        local tabs = {}
+        for i = 1, 40 do
+            local tab = c.env["GHOSTMainFrameTab" .. i]
+            if tab and not tab.folder then
+                tab.Left, tab.Middle, tab.Right = part(32), part(32), part(32)
+                tab.LeftActive, tab.Text = part(40), part(0)
+                tab.MiddleHighlight = part(32)
+                tabs[#tabs + 1] = tab
+            end
+        end
+        local share = UI:FolderTab("share")
+        share.scripts.OnClick(share, "LeftButton")
+        local grown = {}
+        for _, tab in ipairs(tabs) do
+            if tab:IsShown() and not tab.raisedState and tab.growTarget == 40 then grown[#grown + 1] = tab end
+        end
+        assert.are.equal(2, #grown)
+        for _, tab in ipairs(grown) do assert.is_false(tab.raisedState) end
+        UI._stepTabFades(nil, UI.TAB_FADE / 2)
+        local first, second = grown[1].Middle.h, grown[2].Middle.h
+        assert.is_true(first > 32 and first < 40)
+        assert.is_true(first > second)
+        UI._stepTabFades(nil, UI.TAB_FADE * 4)
+        assert.are.equal(40, grown[1].Middle.h)
+        assert.are.equal(40, grown[2].Middle.h)
+        assert.are.equal(40, grown[1].MiddleHighlight.h)
+        UI:ShowPage("bank")
+        world:Advance(UI.FOLDER_SETTLE + 1)
+        UI._stepTabFades(nil, UI.TAB_FADE * 4)
+        local plain, lit = 0, 0
+        for _, tab in ipairs(grown) do
+            local h = tab.raisedState and 40 or 32
+            assert.are.equal(h, tab.Middle.h)
+            assert.are.equal(h, tab.MiddleHighlight.h)
+            if tab.raisedState then lit = lit + 1 else plain = plain + 1 end
+        end
+        assert.are.same({ 1, 1 }, { plain, lit })
+        assert.are.same({}, c.errors)
+    end)
+
+    it("slides a folder's page tabs out one at a time and back in one at a time when it closes", function()
+        local c = setup()
+        local UI = c.ns.UI
+        local function settle()
+            for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        end
+        UI:ShowPage("overview")
+        local tabOf, alpha = {}, {}
+        for _, def in ipairs(UI:GetPages()) do
+            local tab = def.tab
+            tabOf[def.key] = tab
+            tab.SetAlpha = function(t, a) alpha[t] = a end
+            tab.SetWidth = function(t, w) t.width = w end
+            tab.GetWidth = function(t) return t.width or 80 end
+        end
+        local crafting, bank = tabOf.crafting, tabOf.bank
+        local share = UI:FolderTab("share")
+        share.scripts.OnClick(share, "LeftButton")
+        assert.is_true(crafting:IsShown() and bank:IsShown())
+        assert.is_true(tabOf.roster:IsShown())
+        assert.are.equal(0, alpha[crafting])
+        UI._stepTabFades(nil, UI.TAB_STEP / 2)
+        UI._stepTabFades(nil, UI.TAB_SLIDE / 2)
+        assert.is_true(alpha[crafting] > 0 and alpha[crafting] < 1)
+        assert.are.equal(0, alpha[bank])
+        settle()
+        assert.are.equal(1, alpha[crafting])
+        assert.are.equal(1, alpha[bank])
+        assert.is_false(tabOf.roster:IsShown())
+        share.scripts.OnClick(share, "LeftButton")
+        assert.is_true(crafting:IsShown() and bank:IsShown())
+        UI._stepTabFades(nil, UI.TAB_STEP / 2)
+        UI._stepTabFades(nil, UI.TAB_SLIDE / 2)
+        assert.is_true(alpha[bank] < 1)
+        assert.are.equal(1, alpha[crafting])
+        settle()
+        assert.is_false(crafting:IsShown())
+        assert.is_false(bank:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("moves a tab's text with the tab as it grows or shrinks instead of snapping", function()
+        local c = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("overview")
+        for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        local tabOf = {}
+        for _, def in ipairs(UI:GetPages()) do tabOf[def.key] = def.tab end
+        local tab = tabOf.roster
+        local y
+        local function part(h)
+            local r = { h = h }
+            function r.GetHeight(self) return self.h end
+            function r.SetHeight(self, v) self.h = v end
+            function r.SetPoint(_, _, _, _, _, oy) y = oy end
+            return r
+        end
+        tab.Left, tab.Middle, tab.Right, tab.LeftActive, tab.Text = part(32), part(32), part(32), part(42), part(0)
+        UI:ShowPage("roster")
+        assert.are.equal(2, y)
+        UI._stepTabFades(nil, UI.TAB_FADE / 2)
+        assert.is_true(y < 2 and y > -3)
+        for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        assert.are.equal(-3, y)
+        UI:ShowPage("overview")
+        assert.are.equal(-3, y)
+        UI._stepTabFades(nil, UI.TAB_FADE / 2)
+        assert.is_true(y < 2 and y > -3)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("settles raised tabs from the right, the last one raised shrinking first", function()
+        local c, _, world = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("overview")
+        local function part(h)
+            local r = { h = h }
+            function r.GetHeight(self) return self.h end
+            function r.SetHeight(self, v) self.h = v end
+            function r.SetPoint() end
+            return r
+        end
+        local share = UI:FolderTab("share")
+        local tabOf = {}
+        for _, def in ipairs(UI:GetPages()) do tabOf[def.key] = def.tab end
+        for _, tab in ipairs({ share, tabOf.crafting, tabOf.bank }) do
+            tab.Left, tab.Middle, tab.Right = part(32), part(32), part(32)
+            tab.LeftActive, tab.Text = part(40), part(0)
+        end
+        share.scripts.OnClick(share, "LeftButton")
+        UI:ShowPage("crafting")
+        for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        assert.are.equal(40, tabOf.bank.Middle.h)
+        assert.are.equal(40, share.Middle.h)
+        world.step = 0.01
+        world:Advance(UI.FOLDER_SETTLE + 0.005)
+        assert.is_true(tabOf.bank.Middle.h < 40)
+        assert.are.equal(40, share.Middle.h)
+        for _ = 1, 30 do UI._stepTabFades(nil, 0.1) end
+        assert.are.equal(32, tabOf.bank.Middle.h)
+        assert.are.equal(32, share.Middle.h)
+        assert.are.equal(40, tabOf.crafting.Middle.h)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("flashes a folded folder's tab while one of its pages wants attention", function()
+        local c = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("overview")
+        local share = UI:FolderTab("share")
+        UI:SetTabAlert("bank", true)
+        assert.is_truthy(share.alert)
+        assert.is_true(share.alert:IsShown())
+        UI:SetTabAlert("bank", false)
+        assert.is_false(share.alert:IsShown())
+        UI:SetTabAlert("bank", true)
+        share.scripts.OnClick(share, "LeftButton")
+        assert.is_false(share.alert:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("hides the flat tab highlight on a raised tab so its old outline never shows", function()
+        local c, _, world = setup()
+        local UI = c.ns.UI
+        UI:ShowPage("roster")
+        local share = UI:FolderTab("share")
+        local seen = {}
+        share.MiddleHighlight = share:CreateTexture()
+        share.MiddleHighlight.SetAlpha = function(_, a) seen[#seen + 1] = a end
+        local locked
+        share.LockHighlight = function() locked = true end
+        share.UnlockHighlight = function() locked = false end
+        share.scripts.OnClick(share, "LeftButton")
+        assert.are.equal(0, seen[#seen])
+        assert.is_false(locked)
+        UI:ShowPage("bank")
+        world:Advance(UI.FOLDER_SETTLE + 1)
+        assert.are.equal(0.4, seen[#seen])
+        assert.is_true(locked)
+        assert.are.same({}, c.errors)
+    end)
+
     it("labels places with their group size and lists dungeons from the highest level down", function()
         local c = setup()
         local J = c.ns.Journal
@@ -233,7 +525,12 @@ describe("LFG board", function()
         end
         assert.are.equal("Upper Blackrock Spire (5)", J.Label(firstDungeon))
         assert.are.equal("Barrow Deeps (10)", J.Label(J.Find("Barrow Deeps")))
-        assert.are.equal(18, c.ns.Dungeon(J.Instances()[#J.Instances()].name).max)
+        local lastDungeon
+        for _, inst in ipairs(J.Instances()) do
+            if inst.kind == "dungeon" then lastDungeon = inst end
+        end
+        assert.are.equal(18, c.ns.Dungeon(lastDungeon.name).max)
+        assert.are.equal("misc", J.Instances()[#J.Instances()].kind)
         assert.are.same({}, c.errors)
     end)
 

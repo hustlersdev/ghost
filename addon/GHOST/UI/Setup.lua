@@ -154,7 +154,7 @@ local PLAYER_STEPS = {
     end, panels = { { "profile", "Characters" }, { make = rolePanel }, { make = layerPanel } },
         note = "Gear and professions are shared with the guild|nAlts and the map dot are too" },
     { title = "Look", panels = { { "appearance", "Theme", only = { "Theme" } },
-        { "appearance", "Size", only = { "Window scale" } }, { "appearance", "Portraits", only = { "3D portraits" } } },
+        { "appearance", "Size", only = { "Window scale" } }, { "appearance", "3D models", only = { "3D portraits" } } },
         note = "More in Settings > Appearance" },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
     { title = "Ready", panels = { { title = "Summary", rows = playerSummary } }, note = "All changeable in Settings" },

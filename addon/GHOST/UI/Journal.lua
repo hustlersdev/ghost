@@ -5,15 +5,16 @@ local ROW_HEIGHT = 22
 local SEARCH_ROWS = 150
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
-local SLOT_WIDTH = 80
-local TYPE_WIDTH = 106
-local DROPS_WIDTH = 42
+local SLOT_WIDTH = 86
+local TYPE_WIDTH = 120
+local DROPS_WIDTH = 56
 local ITEM_MIN = 150
 local ITEM_MAX = 330
 local GAP = 10
-local VIEWER_MIN = 170
+local VIEWER_MIN = 200
+local VIEWER_NARROW = 180
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
-local STAR_ROOM = 26
+local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -25,14 +26,62 @@ local function char()
 end
 
 local partsOf = {}
+function UI.QualityName(id, text, guess)
+    local cache
+    if ns.db then
+        ns.db.itemQuality = ns.db.itemQuality or {}
+        cache = ns.db.itemQuality
+    end
+    local _, _, quality = ns.GetItemInfo(id)
+    if quality and cache then
+        cache[id] = quality
+    elseif cache then
+        quality = cache[id] or guess
+    end
+    local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if not c then return UI.Hex("body") .. text .. "|r" end
+    return string.format("|cff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255) .. text .. "|r"
+end
+
+local guessQuality = 4
+
+local STANDING = { Friendly = 4, Honored = 5, Revered = 6, Exalted = 7 }
+
+local function sortValue(it, key)
+    if key == "drops" and it.need then return STANDING[it.need] or tonumber(it.need) or 0 end
+    if key == "drops" then return ns.Loot and ns.Loot:DropCount(it.id) or 0 end
+    local name, _, _, _, _, _, subType, _, equipLoc = ns.GetItemInfo(it.id)
+    if key == "slot" then return type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or "" end
+    if key == "type" then return subType or "" end
+    return string.lower(name or it.name or ns.RaidItemName(it.id) or "")
+end
+
+local function sortItems(list, sort)
+    if not sort.key then return end
+    local keyed = {}
+    for i, it in ipairs(list) do keyed[i] = { it = it, v = sortValue(it, sort.key), i = i } end
+    table.sort(keyed, function(a, b)
+        if a.v == b.v then return a.i < b.i end
+        if a.v == "" or b.v == "" then return b.v == "" end
+        if sort.desc then return a.v > b.v end
+        return a.v < b.v
+    end)
+    for i, k in ipairs(keyed) do list[i] = k.it end
+end
+
 local function itemParts(it)
     local hit = partsOf[it.id]
     if hit then return hit[1], hit[2], hit[3], hit[4] end
-    local name, link, quality, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
+    local name, link, _, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
     if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(it.id) end
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
-    local text = link or name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
-    if not link and quality == nil then text = UI.Hex("body") .. text .. "|r" end
+    local text = link
+    if not text then
+        local plain = name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
+        text = UI.QualityName(it.id, "[" .. plain .. "]", guessQuality)
+    elseif ns.db then
+        UI.QualityName(it.id, "")
+    end
     if link and icon then partsOf[it.id] = { text, icon, slot, subType or "" } end
     return text, icon or QUESTION, slot, subType or ""
 end
@@ -125,7 +174,22 @@ local function listButton(parent, height)
     return b
 end
 
+local OPEN_FIRST = { "loot.journal", "loot.journal.bosses", "journal.raids", "journal.dungeons" }
+
+local function openFirstTime()
+    ns.char = ns.char or {}
+    ns.char.folds = ns.char.folds or {}
+    ns.char.foldsSeeded = ns.char.foldsSeeded or {}
+    for _, key in ipairs(OPEN_FIRST) do
+        if not ns.char.foldsSeeded[key] then
+            ns.char.foldsSeeded[key] = true
+            ns.char.folds[key] = nil
+        end
+    end
+end
+
 function UI.BuildJournal(parent)
+    openFirstTime()
     local view = CreateFrame("Frame", nil, parent)
     view:SetAllPoints()
     view.query = ""
@@ -160,67 +224,96 @@ function UI.BuildJournal(parent)
     end)
     local list = sideScroll.content
     view.instanceButtons = {}
-    local y = 0
-    local function bar(title)
-        local b = UI:SectionBar(list, title)
-        b:SetPoint("TOPLEFT", 0, -y)
-        b:SetPoint("RIGHT")
-        y = y + 26
-        return b
-    end
-    local raids, dungeons = {}, {}
+    local raids, dungeons, misc = {}, {}, {}
     for _, inst in ipairs(J().Instances()) do
-        if inst.kind == "raid" then raids[#raids + 1] = inst else dungeons[#dungeons + 1] = inst end
-    end
-    local function instanceButtons(group)
-        for _, inst in ipairs(group) do
-            local b = listButton(list, 38)
-            b:SetPoint("TOPLEFT", 0, -y)
-            b:SetPoint("RIGHT")
-            y = y + 40
-            b.art = b:CreateTexture(nil, "BACKGROUND", nil, -2)
-            b.art:SetAllPoints()
-            b.art:SetAlpha(0.75)
-            b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-            b.fade:SetAllPoints()
-            UI.ArtFade(b.fade)
-            local thumb, region
-            if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
-            b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
-            b.name = UI:Text(b, "GameFontNormal", inst.name)
-            b.name:SetPoint("TOPLEFT", 8, -5)
-            b.name:SetJustifyH("LEFT")
-            b.name:SetWordWrap(false)
-            b.size = UI:Text(b, "GameFontNormal", inst.size and ("(" .. inst.size .. ")") or "")
-            b.size:SetPoint("LEFT", b.name, "RIGHT", 4, 0)
-            local function fitName()
-                local full = b.name.GetUnboundedStringWidth and b.name:GetUnboundedStringWidth()
-                    or b.name:GetStringWidth() or 0
-                local room = (b:GetWidth() or 0) - 16 - (b.size:GetStringWidth() or 0)
-                b.name:SetWidth(math.max(1, math.min(full, room)))
-            end
-            b:HookScript("OnSizeChanged", fitName)
-            fitName()
-            b.sub = UI:Text(b, "GameFontDisableSmall")
-            b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
-            b.inst = inst
-            b:SetScript("OnClick", function() view:Open(inst.name) end)
-            view.instanceButtons[#view.instanceButtons + 1] = b
+        if inst.kind == "raid" then
+            raids[#raids + 1] = inst
+        elseif inst.kind == "misc" then
+            misc[#misc + 1] = inst
+        else
+            dungeons[#dungeons + 1] = inst
         end
     end
-    bar("Raids")
-    instanceButtons(raids)
-    y = y + 8
-    bar("Dungeons")
-    instanceButtons(dungeons)
-    if #dungeons == 0 then
-        local none = UI:Text(list, "GameFontDisableSmall", "None listed yet")
-        none:SetPoint("TOPLEFT", 8, -y - 2)
-        y = y + 20
+    local function instanceButton(inst)
+        local b = listButton(list, 38)
+        b.art = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+        b.art:SetAllPoints()
+        b.art:SetAlpha(0.75)
+        b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+        b.fade:SetAllPoints()
+        UI.ArtFade(b.fade)
+        local thumb, region
+        if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
+        b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
+        b.name = UI:Text(b, "GameFontNormal", inst.name)
+        b.name:SetPoint("TOPLEFT", 8, -5)
+        b.name:SetJustifyH("LEFT")
+        b.name:SetWordWrap(false)
+        b.size = UI:Text(b, "GameFontNormal", inst.size and ("(" .. inst.size .. ")") or "")
+        b.size:SetPoint("LEFT", b.name, "RIGHT", 4, 0)
+        local function fitName()
+            local full = b.name.GetUnboundedStringWidth and b.name:GetUnboundedStringWidth()
+                or b.name:GetStringWidth() or 0
+            local room = (b:GetWidth() or 0) - 16 - (b.size:GetStringWidth() or 0)
+            b.name:SetWidth(math.max(1, math.min(full, room)))
+        end
+        b:HookScript("OnSizeChanged", fitName)
+        fitName()
+        b.sub = UI:Text(b, "GameFontDisableSmall")
+        b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
+        b.inst = inst
+        b:SetScript("OnClick", function() view:Open(inst.name) end)
+        view.instanceButtons[#view.instanceButtons + 1] = b
+        return b
     end
-    sideScroll:Fit(y)
-    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, resizable = true,
-        min = 130, max = 300, hide = { sideBody } })
+    local placeSide
+    local sideGroups = {}
+    for _, g in ipairs({ { "Raids", "journal.raids", raids }, { "Dungeons", "journal.dungeons", dungeons },
+        { "Misc", "journal.misc", misc } }) do
+        local group = { bar = UI:SectionBar(list, g[1], g[2], function() placeSide() end), buttons = {},
+            total = #g[3] }
+        group.bar.right:SetText(#g[3] > 0 and tostring(#g[3]) or "")
+        for _, inst in ipairs(g[3]) do group.buttons[#group.buttons + 1] = instanceButton(inst) end
+        if #g[3] == 0 then
+            group.none = UI:Text(list, "GameFontDisableSmall", "None listed yet")
+        end
+        sideGroups[#sideGroups + 1] = group
+    end
+    view.sideBars = { sideGroups[1].bar, sideGroups[2].bar, sideGroups[3].bar }
+    placeSide = function()
+        local y = 0
+        for i, group in ipairs(sideGroups) do
+            if i > 1 then y = y + 8 end
+            group.bar:ClearAllPoints()
+            group.bar:SetPoint("TOPLEFT", 0, -y)
+            group.bar:SetPoint("RIGHT")
+            y = y + 26
+            local open = not group.bar:IsFolded()
+            local match, count = view.sideMatch, 0
+            for _, b in ipairs(group.buttons) do
+                local hit = not match or match[b.inst.name] ~= nil
+                if hit then count = count + 1 end
+                b:SetShown(open and hit)
+                if open and hit then
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", 0, -y)
+                    b:SetPoint("RIGHT")
+                    y = y + 40
+                end
+            end
+            group.bar.right:SetText(match and tostring(count) or (group.total > 0 and tostring(group.total) or ""))
+            if group.none then
+                group.none:SetShown(open and not match)
+                group.none:ClearAllPoints()
+                group.none:SetPoint("TOPLEFT", 8, -y - 2)
+                if open then y = y + 20 end
+            end
+        end
+        sideScroll:Fit(y)
+    end
+    placeSide()
+    view.sideFold = UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH,
+        resizable = true, min = 130, max = 300, hide = { sideBody } })
 
     local bosses = CreateFrame("Frame", nil, view)
     bosses:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
@@ -237,7 +330,7 @@ function UI.BuildJournal(parent)
     bossScroll:SetPoint("TOPLEFT", bossBar, "BOTTOMLEFT", 0, -4)
     bossScroll:SetPoint("BOTTOMRIGHT")
     bossScroll:EdgeToEdge(20, 0)
-    UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH,
+    view.bossFold = UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH,
         resizable = true, min = 140, max = 320, hide = { bossBody } })
     view.bossButtons = {}
     local function bossButton(i)
@@ -301,42 +394,68 @@ function UI.BuildJournal(parent)
     view.hDrops = UI:Text(head, "GameFontNormal", "Drops")
     view.hDrops:SetWidth(DROPS_WIDTH - 4)
     view.hDrops:SetJustifyH("CENTER")
-    local dropsTip = CreateFrame("Frame", nil, head)
-    dropsTip:SetAllPoints(view.hDrops)
-    dropsTip:EnableMouse(true)
-    dropsTip:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText("Drops")
-        GameTooltip:AddLine("Times it dropped for the guild", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    dropsTip:SetScript("OnLeave", GameTooltip_Hide)
-    view.only = {}
-    local function filterButton(label, field, col)
-        local b = CreateFrame("Button", nil, head)
+    view.only, view.sort, view.sortHeads = {}, {}, {}
+    local function filterMenu(owner, field)
+        local items = { { "All", function()
+            view.only[field] = nil
+            view:Refresh()
+        end, checked = view.only[field] == nil } }
+        for _, v in ipairs(view.values and view.values[field] or {}) do
+            items[#items + 1] = { v, function()
+                view.only[field] = v
+                view:Refresh()
+            end, checked = view.only[field] == v }
+        end
+        UI:Menu(owner, items)
+    end
+    local function sortHead(host, label, key, col, field, tip)
+        local b = CreateFrame("Button", nil, host)
         b:SetPoint("TOPLEFT", label, "TOPLEFT", -4, 2)
-        b:SetPoint("BOTTOM", head, "BOTTOM")
+        b:SetPoint("BOTTOM", host, "BOTTOM")
         b:SetWidth(col - 4)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.Shade(hl, "hover")
-        b:SetScript("OnClick", function(self)
-            local items = { { "All", function()
-                view.only[field] = nil
-                view:Refresh()
-            end, checked = view.only[field] == nil } }
-            for _, v in ipairs(view.values and view.values[field] or {}) do
-                items[#items + 1] = { v, function()
-                    view.only[field] = v
-                    view:Refresh()
-                end, checked = view.only[field] == v }
+        b.arrow = b:CreateTexture(nil, "OVERLAY")
+        b.arrow:SetSize(12, 12)
+        b.arrow:SetPoint("RIGHT", -2, 0)
+        b.arrow:Hide()
+        b.key = key
+        b:SetScript("OnClick", function(self, button)
+            if button == "RightButton" and field then return filterMenu(self, field) end
+            local sort, first = view.sort, key == "drops"
+            if sort.key ~= key then
+                sort.key, sort.desc = key, first
+            elseif sort.desc ~= first then
+                sort.key, sort.desc = nil, nil
+            else
+                sort.desc = not first
             end
-            UI:Menu(self, items)
+            view:Refresh()
         end)
+        b:SetScript("OnEnter", function(self)
+            ns.TipOwner(self)
+            GameTooltip:SetText(key == "drops" and view.dropsTip or tip)
+            GameTooltip:AddLine("Click to sort", 1, 1, 1)
+            if field then GameTooltip:AddLine("Right-click to filter", 1, 1, 1) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        view.sortHeads[#view.sortHeads + 1] = b
         return b
     end
-    view.slotFilter = filterButton(view.hSlot, "slot", SLOT_WIDTH)
-    view.typeFilter = filterButton(view.hType, "type", TYPE_WIDTH)
+    local DROPS_TIP = "Times it dropped for the guild"
+    sortHead(head, hItem, "item", 200, nil, "Item")
+    view.slotFilter = sortHead(head, view.hSlot, "slot", SLOT_WIDTH, "slot", "Slot")
+    view.typeFilter = sortHead(head, view.hType, "type", TYPE_WIDTH, "type", "Type")
+    sortHead(head, view.hDrops, "drops", DROPS_WIDTH, nil, DROPS_TIP)
+    local function wishHeads(host)
+        local wish = UI:Text(host, "GameFontNormal", "Wishlist")
+        local hold = UI:Text(host, "GameFontNormal", "Reserve")
+        return wish, hold
+    end
+    view.hWish, view.hHold = wishHeads(head)
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT")
@@ -354,8 +473,17 @@ function UI.BuildJournal(parent)
         UI:Text(pageHead, "GameFontNormal", "Type"), UI:Text(pageHead, "GameFontNormal", "Drops") }
     pageHead.labels[4]:SetWidth(DROPS_WIDTH - 4)
     pageHead.labels[4]:SetJustifyH("CENTER")
+    sortHead(pageHead, pageItem, "item", 200, nil, "Item")
+    sortHead(pageHead, pageHead.labels[2], "slot", SLOT_WIDTH, "slot", "Slot")
+    sortHead(pageHead, pageHead.labels[3], "type", TYPE_WIDTH, "type", "Type")
+    sortHead(pageHead, pageHead.labels[4], "drops", DROPS_WIDTH, nil, DROPS_TIP)
+    pageHead.wish, pageHead.hold = wishHeads(pageHead)
     pageHead:Hide()
     view.viewer = UI:BossCard(main)
+    UI.journalView = view
+    view.viewer.onEmpty = function()
+        C_Timer.After(0, function() if view:IsVisible() then view:Refresh() end end)
+    end
     view.viewer:Hide()
     ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
@@ -369,7 +497,7 @@ function UI.BuildJournal(parent)
     local function planPanel(key)
         local p = view.panels[key]
         if not p then
-            p = UI.NewStrategyPanel(scroll.content, function() view:Refresh() end)
+            p = UI.NewStrategyPanel(scroll.content, function() view:RefreshSoon() end)
             view.panels[key] = p
         end
         return p
@@ -391,6 +519,11 @@ function UI.BuildJournal(parent)
         r.hl = r:CreateTexture(nil, "HIGHLIGHT")
         r.hl:SetAllPoints()
         UI.Shade(r.hl, "hover")
+        r.edge = r:CreateTexture(nil, "HIGHLIGHT")
+        r.edge:SetPoint("TOPLEFT")
+        r.edge:SetPoint("BOTTOMLEFT")
+        r.edge:SetWidth(2)
+        UI.Shade(r.edge, "edge")
         UI.RowFill(r.head)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(18, 18)
@@ -399,7 +532,7 @@ function UI.BuildJournal(parent)
         r.box:SetSize(14, 14)
         r.box:SetPoint("LEFT", 6, 0)
         r.want = starButton(r)
-        r.want:SetPoint("RIGHT", -6, 0)
+        r.want:SetPoint("CENTER", r, "RIGHT", -STAR_ROOM / 2, 0)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
         if r.reserve.SetMotionScriptsWhileDisabled then r.reserve:SetMotionScriptsWhileDisabled(true) end
         UI.ButtonStyle(r.reserve, nil)
@@ -499,7 +632,7 @@ function UI.BuildJournal(parent)
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
         local dropped = ns.Loot and ns.Loot:DropCount(it.id) or 0
-        r.drops:SetText(dropped > 0 and tostring(dropped) or "")
+        r.drops:SetText(it.need or (dropped > 0 and tostring(dropped) or ""))
         local wish = raid ~= nil
         placeColumns(r, raid)
         r.want:SetShown(wish)
@@ -568,12 +701,13 @@ function UI.BuildJournal(parent)
         here = J().Current()
         local shown = picked and J().Find(picked)
         self.size = shown and shown.kind == "raid" and shown.size or nil
+        guessQuality = shown and shown.kind ~= "raid" and 3 or 4
         local team = UI.StrategyTeam(self.size)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
             b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r")
-                or (#inst.bosses .. (#inst.bosses == 1 and " boss" or " bosses")))
+                or J().Count(inst, #inst.bosses))
         end
 
         local groups, n, total = {}, 0, 0
@@ -588,6 +722,15 @@ function UI.BuildJournal(parent)
         end
 
         local bossList = {}
+        local match = searching and {} or nil
+        for i, g in ipairs(searching and groups or {}) do
+            match[g.instance] = true
+            bossList[#bossList + 1] = { g.boss, #g.items, group = i }
+        end
+        if (match == nil) ~= (self.sideMatch == nil) or searching then
+            self.sideMatch = match
+            placeSide()
+        end
         if not searching and picked then
             local known = {}
             for _, g in ipairs(groups) do known[g.boss] = #g.items end
@@ -603,23 +746,37 @@ function UI.BuildJournal(parent)
             table.insert(bossList, 1, { nil, 0 })
             for _, g in ipairs(groups) do bossList[1][2] = bossList[1][2] + #g.items end
         end
+        local pickedInst = not searching and picked and J().Find(picked) or nil
+        local single = not searching and #bossList == 2
+        local needs = pickedInst and pickedInst.needs or "Drops"
+        self.dropsTip = pickedInst and pickedInst.tip or DROPS_TIP
+        self.hDrops:SetText(needs)
+        pageHead.labels[4]:SetText(needs)
+        if single then boss = bossList[2][1] end
+        bosses:SetShown(not single)
+        main:ClearAllPoints()
+        main:SetPoint("TOPLEFT", single and side or bosses, "TOPRIGHT", 10, 0)
+        main:SetPoint("BOTTOMRIGHT")
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
-            b.name:SetText(entry[1] or "All bosses")
-            local planned = entry[1] and plannable(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
+            b.name:SetText(entry[1] or ("All " .. ((pickedInst and pickedInst.unit or {})[2] or "bosses")))
+            local planned = not searching and entry[1] and plannable(picked)
+                and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
             b.count:SetText((planned and (UI.Hex("gold") .. "Plan|r  ") or "") ..
                 (entry[2] > 0 and tostring(entry[2]) or ""))
             if entry[2] == 0 and entry[1] then UI.Tint(b.name, "dim") else UI.Tint(b.name, "body") end
-            b.sel:SetShown(entry[1] == boss)
+            b.sel:SetShown(not searching and entry[1] == boss)
             b:SetScript("OnClick", function()
+                if entry.group then return view:ScrollToGroup(entry.group) end
                 boss = entry[1]
+                if (boss ~= nil) ~= view.sideFold.folded then view.sideFold:SetFolded(boss ~= nil) end
                 view:Refresh()
             end)
             b:Show()
         end
         for i = #bossList + 1, #self.bossButtons do self.bossButtons[i]:Hide() end
         bossScroll:Fit(#bossList * ROW_HEIGHT)
-        bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
+        bossBar.right:SetText(tostring(searching and #bossList or math.max(0, #bossList - 1)))
 
         local raid = not searching and isRaid(picked) or nil
         local page = not searching and boss ~= nil and plannable(picked) ~= nil
@@ -646,6 +803,7 @@ function UI.BuildJournal(parent)
                     keep[#keep + 1] = it
                 end
             end
+            sortItems(keep, self.sort)
             if #keep > 0 or not (only.slot or only.type) then
                 filtered[#filtered + 1] = { boss = g.boss, instance = g.instance, items = keep }
             end
@@ -659,20 +817,24 @@ function UI.BuildJournal(parent)
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         local cut = 0
         local sections = {}
-        for _, g in ipairs(groups) do
+        for gi, g in ipairs(groups) do
             if (searching and n < SEARCH_ROWS) or (not searching and (boss == nil or g.boss == boss)) then
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
-                n = n + 1
-                local h = headingRow(n, page and "Loot" or searching and (g.boss .. " in " .. g.instance) or g.boss,
-                    #g.items, folded,
-                    folding and function()
-                        setFolded(picked, g.boss, not folded)
-                        view:Refresh()
-                    end or nil)
-                if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
+                local bare = not searching and boss ~= nil and not page
+                local section = { first = n + 1, last = n }
+                if not bare then
+                    n = n + 1
+                    local h = headingRow(n, page and "Loot" or searching and (g.boss .. " in " .. g.instance) or g.boss,
+                        #g.items, folded,
+                        folding and function()
+                            setFolded(picked, g.boss, not folded)
+                            view:Refresh()
+                        end or nil)
+                    if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
+                    section = { head = n, first = n + 1, last = n }
+                end
                 total = total + #g.items
-                local section = { head = n, first = n + 1, last = n }
                 for k, it in ipairs(folded and {} or g.items) do
                     if searching and n >= SEARCH_ROWS then
                         cut = cut + 1
@@ -683,6 +845,7 @@ function UI.BuildJournal(parent)
                 end
                 section.last = n
                 section.boss = g.boss
+                section.group = gi
                 sections[#sections + 1] = section
             elseif searching then
                 cut = cut + #g.items
@@ -700,29 +863,15 @@ function UI.BuildJournal(parent)
             view:Refresh()
         end)
         for i = n + 1, #self.rows do self.rows[i]:Hide() end
-        local top = 0
         if page then
             if n == 0 then
                 n = 1
                 headingRow(n, "Loot", 0)
                 sections[1] = { head = 1, first = 2, last = 1 }
             end
-            top = 6
-            self.planBar:SetPoint("TOPLEFT", 0, -top)
-            top = top + 22 + 6
-            if team then
-                local p = planPanel(key)
-                p:ClearAllPoints()
-                p:SetPoint("TOPLEFT", 6, -top)
-                p:SetPoint("RIGHT", scroll.content, "RIGHT", -6, 0)
-                local h = p:Fill(team, key, boss)
-                p:SetHeight(h)
-                p:Show()
-                top = top + h + 12
-            else
-                self.planNone:SetPoint("TOPLEFT", 8, -top)
-                top = top + 30
-            end
+            self.plan = { team = team, key = key, boss = boss }
+        else
+            self.plan = nil
         end
         head:SetShown(not page)
         self.team:SetShown(page and team ~= nil)
@@ -733,8 +882,9 @@ function UI.BuildJournal(parent)
         if searching then
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
-        self.layout = { top = top, room = room, sections = sections, page = page,
-            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0 }
+        self.layout = { room = room, sections = sections, page = page,
+            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0
+                and UI.BossHasViewer(picked, boss) }
         self:Place()
 
         if searching then
@@ -749,11 +899,14 @@ function UI.BuildJournal(parent)
             local inst = J().Find(picked)
             self.title:SetText(boss or picked or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
-            if boss then
+            if inst and inst.items then
+                self.sub:SetText(total .. " " .. (total == 1 and inst.items[1] or inst.items[2]) ..
+                    (boss and "" or (" from " .. J().Count(inst, #inst.bosses))))
+            elseif boss then
                 self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. (picked or "") ..
                     (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
             else
-                self.sub:SetText(inst and (total .. " known drops from " .. #inst.bosses .. " bosses" ..
+                self.sub:SetText(inst and (total .. " known drops from " .. J().Count(inst, #inst.bosses) ..
                     (inst.size and (" (" .. inst.size .. " players)") or "")) or "")
             end
         end
@@ -773,19 +926,51 @@ function UI.BuildJournal(parent)
         end
     end
 
+    function view:PlacePlan(host, inset, y0)
+        local plan = self.plan
+        if not plan then return 0 end
+        local top = 6
+        local bar = self.planBar
+        bar:SetParent(host)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", 0, y0 - top)
+        bar:SetPoint("RIGHT", host, "RIGHT", -inset, 0)
+        top = top + 22 + 6
+        if plan.team then
+            local p = planPanel(plan.key)
+            p:SetParent(host)
+            p:ClearAllPoints()
+            p:SetPoint("TOPLEFT", 6, y0 - top)
+            p:SetPoint("RIGHT", host, "RIGHT", -inset - 6, 0)
+            local h = p:Fill(plan.team, plan.key, plan.boss)
+            p:SetHeight(h)
+            p:Show()
+            top = top + h + 12
+        else
+            self.planNone:SetParent(host)
+            self.planNone:ClearAllPoints()
+            self.planNone:SetPoint("TOPLEFT", 8, y0 - top)
+            top = top + 30
+        end
+        return top
+    end
+
     function view:Place()
         local L = self.layout
         if not L then return end
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local beside = L.viewer and full - 20 - GAP - listW >= VIEWER_MIN and UI.BossModelsOn()
+        local squeeze = math.max(0, listW + VIEWER_NARROW - (full - 20 - GAP))
+        local beside = L.viewer
+        if beside then listW = listW - squeeze end
         local panel = 0
         if beside then
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
             panel = full - 20 - GAP - listW
         end
-        self.withViewer = beside and true or false
+        local top = self.plan and self:PlacePlan(scroll.content, 0, 0) or 0
+        self.withViewer = L.viewer and true or false
         local edge = beside and -(panel + GAP) or 0
         scroll:ClearAllPoints()
         scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, L.page and -46 or -68)
@@ -794,8 +979,8 @@ function UI.BuildJournal(parent)
         head:SetPoint("TOPLEFT", 0, -46)
         head:SetPoint("TOPRIGHT", edge, -46)
         local viewer = self.viewer
+        viewer:ClearAllPoints()
         if beside then
-            viewer:ClearAllPoints()
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -46)
             viewer:SetPoint("BOTTOMRIGHT")
             viewer:SetWidth(panel)
@@ -804,15 +989,18 @@ function UI.BuildJournal(parent)
         end
         local width = scroll.content:GetWidth() or 0
         if width < 10 then width = beside and listW or full - 20 end
-        local bottom = L.top
+        local bottom = top
         for _, sec in ipairs(L.sections) do
             sec.top = bottom
-            local h = self.rows[sec.head]
-            h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", 0, -bottom)
-            h:SetWidth(width)
-            band(h, true)
-            bottom = bottom + ROW_HEIGHT
+            local h = sec.head and self.rows[sec.head]
+            if h and L.page then h:Hide() end
+            if h and not L.page then
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", 0, -bottom)
+                h:SetWidth(width)
+                band(h, true)
+                bottom = bottom + ROW_HEIGHT
+            end
             if L.page then
                 pageHead:ClearAllPoints()
                 pageHead:SetPoint("TOPLEFT", 0, -bottom)
@@ -831,7 +1019,8 @@ function UI.BuildJournal(parent)
         end
         if not L.page then pageHead:Hide() end
         local room = L.room
-        for _, set in ipairs({ { head, self.hSlot, self.hType, self.hDrops }, pageHead.labels }) do
+        local wishes = { { self.hWish, self.hHold }, { pageHead.wish, pageHead.hold } }
+        for i, set in ipairs({ { head, self.hSlot, self.hType, self.hDrops }, pageHead.labels }) do
             local function put(label, offset)
                 label:ClearAllPoints()
                 label:SetPoint("LEFT", set[1], "LEFT", width - offset + 4, 0)
@@ -839,9 +1028,52 @@ function UI.BuildJournal(parent)
             put(set[4], room + DROPS_WIDTH)
             put(set[3], room + DROPS_WIDTH + TYPE_WIDTH)
             put(set[2], room + DROPS_WIDTH + TYPE_WIDTH + SLOT_WIDTH)
+            local wish, hold = wishes[i][1], wishes[i][2]
+            wish:ClearAllPoints()
+            wish:SetPoint("CENTER", set[1], "LEFT", width - STAR_ROOM / 2, 0)
+            wish:SetShown(room >= STAR_ROOM)
+            hold:ClearAllPoints()
+            hold:SetPoint("CENTER", set[1], "LEFT", width - STAR_ROOM - RESERVE_WIDTH / 2, 0)
+            hold:SetShown(room > STAR_ROOM)
+        end
+        for _, b in ipairs(self.sortHeads) do
+            local on = self.sort.key == b.key
+            b.arrow:SetShown(on)
+            if on then
+                b.arrow:SetTexture(self.sort.desc and "Interface\\Buttons\\Arrow-Down-Up"
+                    or "Interface\\Buttons\\Arrow-Up-Up")
+            end
         end
         scroll:Fit(bottom)
-        self:Live()
+        self:LiveSoon()
+    end
+
+    function view:RefreshSoon()
+        if self.refreshSoon then return end
+        self.refreshSoon = true
+        C_Timer.After(0, function()
+            view.refreshSoon = nil
+            if view:IsVisible() then view:Refresh() end
+        end)
+    end
+
+    function view:LiveSoon()
+        if self.liveSoon then return end
+        self.liveSoon = true
+        C_Timer.After(0, function()
+            view.liveSoon = nil
+            if view:IsVisible() then view:Live() end
+        end)
+    end
+
+    function view:ScrollToGroup(gi)
+        for _, sec in ipairs(self.layout and self.layout.sections or {}) do
+            if sec.group == gi and sec.top then
+                local most = math.max(0, (scroll.content:GetHeight() or 0) - (scroll:GetHeight() or 0))
+                scroll:SetVerticalScroll(math.min(most, sec.top))
+                return
+            end
+        end
     end
 
     function view:Live()
@@ -857,15 +1089,30 @@ function UI.BuildJournal(parent)
             if sec.top and sec.top <= at + ROW_HEIGHT then now = sec end
         end
         local name = now and now.boss
-        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page)
-        if key ~= viewer.key then
+        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page) .. "|" ..
+            tostring(UI.BossModelsOn())
+        local size = math.floor(viewer:GetWidth() or 0) .. "x" .. math.floor(viewer:GetHeight() or 0)
+        local fresh = key ~= viewer.key
+        if fresh then
             viewer.key = key
             local real = name ~= "Trash" and name ~= "Boss unknown" and name or nil
             viewer:Fill(picked, real, name or picked)
         end
         viewer:Show()
-        viewer:Attach()
-        viewer:Settle()
+        if not viewer.model and viewer.display and not viewer.attaching then
+            viewer.attaching = true
+            C_Timer.After(0, function()
+                viewer.attaching = nil
+                if viewer:IsVisible() and viewer.key == key then
+                    viewer:Attach()
+                    viewer:Settle()
+                end
+            end)
+        end
+        if fresh or size ~= viewer.lastSize then
+            viewer.lastSize = size
+            viewer:Settle()
+        end
     end
 
     scroll:HookScript("OnVerticalScroll", function() view:Live() end)

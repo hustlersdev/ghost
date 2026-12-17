@@ -298,6 +298,48 @@ function ns:SyncNow()
 end
 
 SLASH_GHOST1 = "/ghost"
+local timing
+function ns:Timing()
+    if timing then
+        local list = {}
+        for name, t in pairs(timing) do
+            if t.total >= 1 then list[#list + 1] = { name, t } end
+        end
+        table.sort(list, function(a, b) return a[2].total > b[2].total end)
+        ns:Print("Slowest GHOST calls since /ghost timing:")
+        for i = 1, math.min(12, #list) do
+            local t = list[i][2]
+            ns:Print(string.format("%s: %d ms in %d calls, longest %d ms", list[i][1], t.total, t.calls, t.most))
+        end
+        if #list == 0 then ns:Print("Nothing took over 1 ms") end
+        for _, t in pairs(timing) do t.total, t.calls, t.most = 0, 0, 0 end
+        return
+    end
+    timing = {}
+    local function wrap(owner, prefix)
+        if type(owner) ~= "table" then return end
+        for k, fn in pairs(owner) do
+            if type(fn) == "function" and type(k) == "string" then
+                local name, t = prefix .. k, { total = 0, calls = 0, most = 0 }
+                timing[name] = t
+                owner[k] = function(...)
+                    local start = debugprofilestop()
+                    local a, b, c, d, e = fn(...)
+                    local took = debugprofilestop() - start
+                    t.total, t.calls, t.most = t.total + took, t.calls + 1, math.max(t.most, took)
+                    return a, b, c, d, e
+                end
+            end
+        end
+    end
+    wrap(ns.Art, "Art.")
+    wrap(ns.Journal, "Journal.")
+    local view = ns.UI and ns.UI.journalView
+    wrap(view, "Journal page:")
+    wrap(view and view.viewer, "Boss viewer:")
+    ns:Print("Timing on: open the slow page, then type /ghost timing again")
+end
+
 SlashCmdList.GHOST = function(text)
     local raw = strtrim(text or "")
     local cmd = raw:lower()
@@ -328,6 +370,16 @@ SlashCmdList.GHOST = function(text)
     elseif cmd == "art" then
         for _, line in ipairs(ns.Art and ns.Art.Report() or {}) do ns:Print(line) end
         if ns.UI and ns.UI.BossModelReport then ns:Print(ns.UI.BossModelReport()) end
+        if ns.UI and ns.UI.BossModelSizes then
+            for _, line in ipairs(ns.UI.BossModelSizes()) do ns:Print(line) end
+        end
+    elseif cmd == "timing" then
+        ns:Timing()
+    elseif cmd:match("^bosssize%s") then
+        local fill = tonumber(cmd:match("^bosssize%s+([%d%.]+)"))
+        if ns.UI and ns.UI.BossModelResize and ns.UI.BossModelResize(fill) then
+            ns:Print("Boss model size " .. ns.UI.BossModelFill())
+        end
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then

@@ -1768,8 +1768,8 @@ function UI:Segment(parent, width, choices, onPick)
 end
 
 local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
-    hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
-    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
+    hover = { 1, 0.9, 0.65, 0.13 }, selected = { 1, 0.82, 0, 0.12 },
+    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 }, edge = { 1, 0.82, 0, 0.9 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
@@ -2254,49 +2254,55 @@ function UI.TextSig(frame)
     return table.concat(parts, "\n")
 end
 
-function UI:FoldColumn(column, o)
-    local inner = o.side == "right" and "LEFT" or "RIGHT"
-    local strip = CreateFrame("Button", nil, column)
-    strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    strip:SetWidth(15)
+local function stripLook(strip, inner, outer)
+    local across = inner == "TOP" or inner == "BOTTOM"
+    local function line(edge, inset, r, g, b, a)
+        local t = strip:CreateTexture(nil, "BORDER")
+        local dx = (edge == "RIGHT" and -inset) or (edge == "LEFT" and inset) or 0
+        local dy = (edge == "TOP" and -inset) or (edge == "BOTTOM" and inset) or 0
+        if across then
+            t:SetPoint(edge .. "LEFT", 0, dy)
+            t:SetPoint(edge .. "RIGHT", 0, dy)
+            t:SetHeight(1)
+        else
+            t:SetPoint("TOP" .. edge, dx, 0)
+            t:SetPoint("BOTTOM" .. edge, dx, 0)
+            t:SetWidth(1)
+        end
+        t:SetColorTexture(r, g, b, a)
+    end
     local stripBg = strip:CreateTexture(nil, "BACKGROUND")
     stripBg:SetAllPoints()
     UI.Paint(stripBg, "bar")
-    local rule = strip:CreateTexture(nil, "BORDER")
-    rule:SetPoint("TOP" .. inner)
-    rule:SetPoint("BOTTOM" .. inner)
-    rule:SetWidth(1)
-    rule:SetColorTexture(0, 0, 0, 1)
-    local bevel = strip:CreateTexture(nil, "BORDER")
-    bevel:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    bevel:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    bevel:SetWidth(1)
-    bevel:SetColorTexture(1, 1, 1, 0.06)
-    local outer = inner == "RIGHT" and "LEFT" or "RIGHT"
+    line(inner, 0, 0, 0, 0, 1)
+    line(inner, 1, 1, 1, 1, 0.06)
+    line(outer, 0, 0, 0, 0, 1)
+    line(outer, 1, 1, 1, 1, 0.06)
     local caster = CreateFrame("Frame", nil, strip)
     caster:SetAllPoints()
     caster:SetFrameLevel((strip:GetFrameLevel() or 0) + 60)
     caster:EnableMouse(false)
     local cast = caster:CreateTexture(nil, "OVERLAY")
-    cast:SetPoint("TOP" .. outer, strip, "TOP" .. inner)
-    cast:SetPoint("BOTTOM" .. outer, strip, "BOTTOM" .. inner)
-    cast:SetWidth(7)
-    if inner == "RIGHT" then
-        UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+    if across then
+        local away = inner == "BOTTOM" and "TOP" or "BOTTOM"
+        cast:SetPoint(away .. "LEFT", strip, inner .. "LEFT")
+        cast:SetPoint(away .. "RIGHT", strip, inner .. "RIGHT")
+        cast:SetHeight(7)
+        if inner == "BOTTOM" then
+            UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        else
+            UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+        end
     else
-        UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        cast:SetPoint("TOP" .. outer, strip, "TOP" .. inner)
+        cast:SetPoint("BOTTOM" .. outer, strip, "BOTTOM" .. inner)
+        cast:SetWidth(7)
+        if inner == "RIGHT" then
+            UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+        else
+            UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        end
     end
-    local seam = strip:CreateTexture(nil, "BORDER")
-    seam:SetPoint("TOP" .. outer)
-    seam:SetPoint("BOTTOM" .. outer)
-    seam:SetWidth(1)
-    seam:SetColorTexture(0, 0, 0, 1)
-    local shine = strip:CreateTexture(nil, "BORDER")
-    shine:SetPoint("TOP" .. outer, outer == "RIGHT" and -1 or 1, 0)
-    shine:SetPoint("BOTTOM" .. outer, outer == "RIGHT" and -1 or 1, 0)
-    shine:SetWidth(1)
-    shine:SetColorTexture(1, 1, 1, 0.06)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 0.82, 0, 0.06)
@@ -2307,6 +2313,87 @@ function UI:FoldColumn(column, o)
     local function tint(on)
         if on then arrow:SetVertexColor(1, 0.82, 0, 1) else arrow:SetVertexColor(0.85, 0.75, 0.55, 0.8) end
     end
+    tint(false)
+    return arrow, tint
+end
+
+function UI:FoldStrip(parent, o)
+    local strip = CreateFrame("Button", nil, parent)
+    local vertical = o.axis == "x"
+    if vertical then strip:SetWidth(15) else strip:SetHeight(15) end
+    local arrow, tint = stripLook(strip, o.inner or (vertical and "RIGHT" or "BOTTOM"),
+        o.outer or (vertical and "LEFT" or "TOP"))
+    local reach = (GRIP_DOTS - 1) * GRIP_STEP / 2 + 12
+    local dots = CreateFrame("Frame", nil, strip)
+    dots:SetAllPoints()
+    local dotAxis = vertical and "x" or "y"
+    local litA = gripDots(dots, dotAxis, -reach)
+    local litB = gripDots(dots, dotAxis, reach)
+    local function lit(on)
+        litA(on)
+        litB(on)
+    end
+    function strip:Sync()
+        arrow:SetRotation(o.rotation())
+    end
+    strip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    strip:SetScript("OnEnter", function(self)
+        tint(true)
+        lit(true)
+        ns.TipOwner(self)
+        GameTooltip:SetText(o.tip())
+        GameTooltip:AddLine("Click or drag", 1, 1, 1)
+        if o.reset then GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    strip:SetScript("OnLeave", function()
+        if strip.pressed then return end
+        tint(false)
+        lit(false)
+        GameTooltip_Hide()
+    end)
+    strip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then return end
+        local scale = parent:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        local from, fromV = (vertical and x or y) / scale, o.get()
+        strip.pressed, strip.moved = true, false
+        strip:SetScript("OnUpdate", function()
+            local cx, cy = GetCursorPosition()
+            local at = (vertical and cx or cy) / scale
+            local d = vertical and (at - from) or (from - at)
+            if math.abs(d) > 3 then strip.moved = true end
+            if strip.moved then o.set(fromV + d) end
+        end)
+    end)
+    strip:SetScript("OnMouseUp", function(_, button)
+        strip:SetScript("OnUpdate", nil)
+        strip.pressed = false
+        if button == "RightButton" then
+            if o.reset then o.reset() end
+        elseif strip.moved then
+            if o.release then o.release() end
+        else
+            o.click()
+        end
+        strip.moved = false
+        strip:Sync()
+        if not strip:IsMouseOver() then
+            tint(false)
+            lit(false)
+        end
+    end)
+    strip:Sync()
+    return strip
+end
+
+function UI:FoldColumn(column, o)
+    local inner = o.side == "right" and "LEFT" or "RIGHT"
+    local strip = CreateFrame("Button", nil, column)
+    strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
+    strip:SetWidth(15)
+    local arrow, tint = stripLook(strip, inner, inner == "RIGHT" and "LEFT" or "RIGHT")
     tint(false)
 
     local c = { column = column, o = o, strip = strip }
@@ -2366,6 +2453,11 @@ function UI:FoldColumn(column, o)
         arrow:SetRotation(outward and 0 or math.pi)
         if self.dots then self.dots:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
+    end
+    function c:SetFolded(on)
+        store("folds")[o.key] = on and true or nil
+        self:Apply()
+        self:Fit()
     end
     local function toggle()
         local folds = store("folds")
