@@ -427,7 +427,7 @@ describe("Raid art", function()
         local function shown(kind)
             local n = 0
             for _, b in ipairs(view.instanceButtons) do
-                if b:IsShown() and (b.inst.kind == "raid") == (kind == "raid") then n = n + 1 end
+                if b:IsShown() and b.inst.kind == kind then n = n + 1 end
             end
             return n
         end
@@ -443,6 +443,44 @@ describe("Raid art", function()
         assert.are.equal(0, shown("dungeon"))
         click(raids)
         assert.are.equal(raidCount, shown("raid"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("lists reputation rewards and the Reels vendor under Misc, with no plans and a wishlist", function()
+        local c = client(journal({}))
+        local view = journalView(c)
+        wide(view)
+        local misc = view.sideBars[3]
+        assert.are.equal("2", misc.right:GetText())
+        view:Open("Reputations")
+        local names = {}
+        for _, b in ipairs(view.bossButtons) do
+            if b:IsShown() then names[#names + 1] = b.name:GetText() end
+        end
+        assert.are.equal("All factions", names[1])
+        assert.is_truthy(table.concat(names, "|"):find("Argent Dawn", 1, true))
+        assert.are.equal("Needs", view.hDrops:GetText())
+        view:OpenBoss("Reputations", "Argent Dawn")
+        assert.is_false(view.planBar:IsShown())
+        assert.is_false(view.withViewer)
+        local row
+        for _, r in ipairs(view.rows) do
+            if r:IsShown() and r.itemId == 22703 then row = r end
+        end
+        assert.are.equal("Exalted", row.drops:GetText())
+        click(row.want)
+        assert.is_truthy(c.ns.UI.Wished("Reputations", 22703))
+        view:Open("Reels")
+        assert.are.equal("Pix Xizzix", select(2, view:Picked()))
+        assert.are.equal("Reals", view.hDrops:GetText())
+        local costs = {}
+        for _, r in ipairs(view.rows) do
+            if r:IsShown() and r.itemId then costs[r.itemId] = r.drops:GetText() end
+        end
+        assert.are.equal("125", costs[272437])
+        assert.are.equal("5", costs[272151])
+        view:Open("Barrow Deeps")
+        assert.are.equal("Drops", view.hDrops:GetText())
         assert.are.same({}, c.errors)
     end)
 

@@ -28,6 +28,7 @@ Data\Bridge.lua
 Data\Raids.lua
 Data\DungeonLoot.lua
 Data\Dungeons.lua
+Data\Misc.lua
 Data\Art.lua
 Data\DungeonBosses.lua
 Data\RaidLoot.lua

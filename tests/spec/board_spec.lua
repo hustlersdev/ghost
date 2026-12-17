@@ -233,7 +233,12 @@ describe("LFG board", function()
         end
         assert.are.equal("Upper Blackrock Spire (5)", J.Label(firstDungeon))
         assert.are.equal("Barrow Deeps (10)", J.Label(J.Find("Barrow Deeps")))
-        assert.are.equal(18, c.ns.Dungeon(J.Instances()[#J.Instances()].name).max)
+        local lastDungeon
+        for _, inst in ipairs(J.Instances()) do
+            if inst.kind == "dungeon" then lastDungeon = inst end
+        end
+        assert.are.equal(18, c.ns.Dungeon(lastDungeon.name).max)
+        assert.are.equal("misc", J.Instances()[#J.Instances()].kind)
         assert.are.same({}, c.errors)
     end)
 

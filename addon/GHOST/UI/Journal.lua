@@ -7,7 +7,7 @@ local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
 local SLOT_WIDTH = 86
 local TYPE_WIDTH = 120
-local DROPS_WIDTH = 48
+local DROPS_WIDTH = 56
 local ITEM_MIN = 150
 local ITEM_MAX = 330
 local GAP = 10
@@ -221,9 +221,15 @@ function UI.BuildJournal(parent)
     end)
     local list = sideScroll.content
     view.instanceButtons = {}
-    local raids, dungeons = {}, {}
+    local raids, dungeons, misc = {}, {}, {}
     for _, inst in ipairs(J().Instances()) do
-        if inst.kind == "raid" then raids[#raids + 1] = inst else dungeons[#dungeons + 1] = inst end
+        if inst.kind == "raid" then
+            raids[#raids + 1] = inst
+        elseif inst.kind == "misc" then
+            misc[#misc + 1] = inst
+        else
+            dungeons[#dungeons + 1] = inst
+        end
     end
     local function instanceButton(inst)
         local b = listButton(list, 38)
@@ -259,7 +265,8 @@ function UI.BuildJournal(parent)
     end
     local placeSide
     local sideGroups = {}
-    for _, g in ipairs({ { "Raids", "journal.raids", raids }, { "Dungeons", "journal.dungeons", dungeons } }) do
+    for _, g in ipairs({ { "Raids", "journal.raids", raids }, { "Dungeons", "journal.dungeons", dungeons },
+        { "Misc", "journal.misc", misc } }) do
         local group = { bar = UI:SectionBar(list, g[1], g[2], function() placeSide() end), buttons = {},
             total = #g[3] }
         group.bar.right:SetText(#g[3] > 0 and tostring(#g[3]) or "")
@@ -269,7 +276,7 @@ function UI.BuildJournal(parent)
         end
         sideGroups[#sideGroups + 1] = group
     end
-    view.sideBars = { sideGroups[1].bar, sideGroups[2].bar }
+    view.sideBars = { sideGroups[1].bar, sideGroups[2].bar, sideGroups[3].bar }
     placeSide = function()
         local y = 0
         for i, group in ipairs(sideGroups) do
@@ -622,7 +629,7 @@ function UI.BuildJournal(parent)
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
         local dropped = ns.Loot and ns.Loot:DropCount(it.id) or 0
-        r.drops:SetText(dropped > 0 and tostring(dropped) or "")
+        r.drops:SetText(it.need or (dropped > 0 and tostring(dropped) or ""))
         local wish = raid ~= nil
         placeColumns(r, raid)
         r.want:SetShown(wish)
@@ -697,7 +704,7 @@ function UI.BuildJournal(parent)
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
             b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r")
-                or (#inst.bosses .. (#inst.bosses == 1 and " boss" or " bosses")))
+                or J().Count(inst, #inst.bosses))
         end
 
         local groups, n, total = {}, 0, 0
@@ -736,7 +743,11 @@ function UI.BuildJournal(parent)
             table.insert(bossList, 1, { nil, 0 })
             for _, g in ipairs(groups) do bossList[1][2] = bossList[1][2] + #g.items end
         end
+        local pickedInst = not searching and picked and J().Find(picked) or nil
         local single = not searching and #bossList == 2
+        local needs = pickedInst and pickedInst.needs or "Drops"
+        self.hDrops:SetText(needs)
+        pageHead.labels[4]:SetText(needs)
         if single then boss = bossList[2][1] end
         bosses:SetShown(not single)
         main:ClearAllPoints()
@@ -744,7 +755,7 @@ function UI.BuildJournal(parent)
         main:SetPoint("BOTTOMRIGHT")
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
-            b.name:SetText(entry[1] or "All bosses")
+            b.name:SetText(entry[1] or ("All " .. ((pickedInst and pickedInst.unit or {})[2] or "bosses")))
             local planned = not searching and entry[1] and plannable(picked)
                 and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
             b.count:SetText((planned and (UI.Hex("gold") .. "Plan|r  ") or "") ..
@@ -888,7 +899,7 @@ function UI.BuildJournal(parent)
                 self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. (picked or "") ..
                     (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
             else
-                self.sub:SetText(inst and (total .. " known drops from " .. #inst.bosses .. " bosses" ..
+                self.sub:SetText(inst and (total .. " known drops from " .. J().Count(inst, #inst.bosses) ..
                     (inst.size and (" (" .. inst.size .. " players)") or "")) or "")
             end
         end
