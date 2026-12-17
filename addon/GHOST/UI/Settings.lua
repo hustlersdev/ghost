@@ -856,6 +856,8 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.17.2",
+        { "Fixed", "Games", "Players can take an AI player's seat at a full poker table" } },
     { v = "0.17.1",
         { "Added", "Games", "AI players each play their own style and slip up like people do" },
         { "Added", "Games", "AI players take random seats when a table opens" },
