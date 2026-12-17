@@ -348,7 +348,7 @@ describe("UI", function()
                 if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
             end
         end
-        local tab = button("Soft reserves")
+        local tab = button("Wishlist / Reserves")
         assert.is_true(tab.ghostGlow:IsShown())
         c.ns.char.journal = "Barrow Deeps"
         UI:OpenPlan(nil, "Barrow Deeps|Amethrax")

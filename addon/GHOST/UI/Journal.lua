@@ -381,6 +381,7 @@ function UI.BuildJournal(parent)
         r.want = starButton(r)
         r.want:SetPoint("RIGHT", -6, 0)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
+        if r.reserve.SetMotionScriptsWhileDisabled then r.reserve:SetMotionScriptsWhileDisabled(true) end
         UI.ButtonStyle(r.reserve, nil)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
@@ -497,8 +498,11 @@ function UI.BuildJournal(parent)
             for _, id in ipairs(mine) do
                 if id == it.id then isHeld = true end
             end
+            local locked = UI.HardHeldFor and UI.HardHeldFor(raid, it.id)
+            r.reserve:SetText(locked and "Locked" or "Reserve")
             r.reserve:SetOn(isHeld)
-            r.reserve:SetEnabled(isHeld or #mine < allowed)
+            r.reserve:SetEnabled(not locked and (isHeld or #mine < allowed))
+            UI.LineTip(r.reserve, locked and ("Hard reserve\n" .. UI.HardText(locked)) or nil)
             r.reserve:SetScript("OnClick", function()
                 UI.ToggleReserve(raid, it.id)
                 view:Refresh()
@@ -506,6 +510,11 @@ function UI.BuildJournal(parent)
             end)
         end
         r:Show()
+    end
+
+    local function plannable(name)
+        local inst = name and J().Find(name)
+        return inst and inst.kind == "raid" and name or nil
     end
 
     local function isRaid(name)
@@ -577,7 +586,7 @@ function UI.BuildJournal(parent)
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
             b.name:SetText(entry[1] or "All bosses")
-            local planned = entry[1] and isRaid(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
+            local planned = entry[1] and plannable(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
             b.count:SetText((planned and (UI.Hex("gold") .. "Plan|r  ") or "") ..
                 (entry[2] > 0 and tostring(entry[2]) or ""))
             if entry[2] == 0 and entry[1] then UI.Tint(b.name, "dim") else UI.Tint(b.name, "body") end
@@ -593,7 +602,7 @@ function UI.BuildJournal(parent)
         bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
 
         local raid = not searching and isRaid(picked) or nil
-        local page = not searching and boss ~= nil and raid ~= nil
+        local page = not searching and boss ~= nil and plannable(picked) ~= nil
         local key = page and UI.StrategyKey(picked, boss)
         self.planBar:SetShown(page)
         self.planNone:SetShown(page and team == nil)
@@ -641,7 +650,7 @@ function UI.BuildJournal(parent)
                         setFolded(picked, g.boss, not folded)
                         view:Refresh()
                     end or nil)
-                if folding and team and raid then planLink(h, team, picked, g.boss) end
+                if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
                 total = total + #g.items
                 local section = { head = n, first = n + 1, last = n }
                 for k, it in ipairs(folded and {} or g.items) do
@@ -705,7 +714,7 @@ function UI.BuildJournal(parent)
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
         self.layout = { top = top, room = room, sections = sections, page = page,
-            viewer = not searching and picked ~= nil and #sections > 0 }
+            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0 }
         self:Place()
 
         if searching then

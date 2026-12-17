@@ -85,6 +85,7 @@ local function reasonText(item)
     if item.how == "de" then return "Disenchanted" end
     if item.how == "bank" then return "Guild bank" end
     if item.how == "lm" then return "Awarded by LM" end
+    if item.how == "hr" then return "Hard reserve" end
     return "Looted"
 end
 
@@ -279,7 +280,8 @@ local function setupRow(row)
             drawer:Open()
         end
         refresh()
-    end)    UI.NameClick(row, function(self) return self.item and self.item.to end)
+    end)
+    UI.NameClick(row, function(self) return self.item and self.item.to end)
 end
 
 local function fillRow(row, item)
@@ -293,8 +295,8 @@ local function fillRow(row, item)
     c.drop:SetText(nth and ("#" .. nth) or "–")
     UI.Tint(c.drop, "body")
     row.icon:SetTexture(icon)
-    c.to:SetText(UI.NameLink(item.to, UI.MemberName(item.to)))
-    c.to:SetTextColor(UI.ClassColor(item.to))
+    c.to:SetText(UI.PugTag(item.to) .. UI.NameLink(item.to, UI.ColoredName(item.to)))
+    c.to:SetTextColor(1, 1, 1)
     c.reason:SetText(reasonText(item))
     local rolls = type(item.rolls) == "string" and #Ledger()._rollsOf(item.rolls) or 0
     c.rolls:SetText(rolls > 0 and tostring(rolls) or "–")
@@ -512,7 +514,7 @@ function UI.FillLootDrawer(item)
     drawer.name:SetTextColor(r, g, b)
     drawer.sub:SetText(dateText(item.at))
     local rows = drawer.rows
-    rows.Winner:SetText(UI.NameLink(item.to))
+    rows.Winner:SetText(UI.PugTag(item.to) .. UI.NameLink(item.to))
     rows.Reason:SetText(reasonText(item))
     rows.Drop:SetText(UI.DropText(item))
     rows.Boss:SetText(item.boss or "–")
@@ -700,10 +702,13 @@ local function fillSession()
         if it then
             row.text:SetText(it.link or itemInfo(it.item))
             row.right:SetText(UI.TimeLeft(Loot.TRADE_WINDOW - (now - it.at)))
-            row.spec:SetText("")
             row.right:SetPoint("RIGHT", isLm and -70 or -4, 0)
             row.button:SetShown(isLm and not s)
-            row.button:SetText("Roll off")
+            local run = Loot.RunNow and Loot:RunNow()
+            local held = run and Ledger():HardReserve(run.team, it.item)
+            row.button:SetText(held and "Award" or "Roll off")
+            row.spec:SetText(held and (UI.Hex("gold") .. "Hard reserve|r " ..
+                (held.to and UI.ColoredName(held.to) or "Guild bank")) or "")
             row.button:SetScript("OnClick", function() Roll:Start(it.link) end)
             row:SetScript("OnClick", isLm and function(self)
                 UI:Menu(self, {
@@ -770,7 +775,7 @@ refresh = function()
     if page.tab == "reserves" then
         if page.reserves then
             below(page.reserves, top)
-            page.reserves:Refresh()
+            page.reserves:Refresh(query)
         end
         return
     end
@@ -821,11 +826,7 @@ local function build(container, toolbar)
         page.tabs:SetSelected(v)
         if v == "reserves" and not page.reserves then page.reserves = UI.BuildReserves(page) end
         for _, f in ipairs(history) do f:SetShown(v == "history") end
-        local searched = v ~= "reserves"
         page.searchBox:Show()
-        page.searchBox:SetAlpha(searched and 1 or 0.4)
-        page.searchBox:EnableMouse(searched)
-        if not searched then page.searchBox:ClearFocus() end
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
         page.tabs:ClearAllPoints()
@@ -833,8 +834,8 @@ local function build(container, toolbar)
         refresh()
     end
     page.showTab = showTab
-    page.tabs = UI:Segment(toolbar, 300, { { "journal", "Journal" }, { "history", "Loot history" },
-        { "reserves", "Soft reserves" } }, showTab)
+    page.tabs = UI:Segment(toolbar, 360, { { "journal", "Loot table" }, { "history", "Loot history" },
+        { "reserves", "Wishlist / Reserves" } }, showTab)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
@@ -980,4 +981,4 @@ function UI:OpenLoot(id)
     refresh()
 end
 
-UI:RegisterPage({ key = "loot", label = "Raids", order = 50, build = build })
+UI:RegisterPage({ key = "loot", label = "Journal", order = 50, build = build })
