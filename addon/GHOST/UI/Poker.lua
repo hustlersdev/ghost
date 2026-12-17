@@ -170,6 +170,7 @@ local function newCard(parent, w, h)
     local pad = math.max(2, math.floor(w * 0.06))
     local si = small and math.floor(w * 0.6) or math.floor(h * 0.15)
     local font = small and "GameFontHighlight" or (w >= 56 and "GameFontNormalHuge" or "GameFontNormalLarge")
+    local tenFont = small and font or (w >= 56 and "GameFontNormalLarge" or "GameFontNormal")
     c.ranks, c.suits = {}, {}
     for k = 1, small and 1 or 2 do
         local r = UI:Text(c, font)
@@ -182,12 +183,14 @@ local function newCard(parent, w, h)
             if small then
                 sIcon:SetPoint("BOTTOMRIGHT", -pad, pad)
             else
-                sIcon:SetPoint("TOP", r, "BOTTOM", 0, -1)
+                sIcon:SetPoint("TOPLEFT", r, "BOTTOMLEFT", 0, -1)
             end
+        elseif r.SetRotation and pcall(r.SetRotation, r, math.pi) then
+            c.upsideDown = true
+            r:SetPoint("TOPLEFT", c, "BOTTOMRIGHT", -pad, pad - 1)
         else
             r:SetPoint("BOTTOMRIGHT", -pad, pad)
-            sIcon:SetPoint("BOTTOM", r, "TOP", 0, 1)
-            if r.SetRotation then pcall(r.SetRotation, r, math.pi) end
+            sIcon:SetPoint("BOTTOMRIGHT", r, "TOPRIGHT", 0, 1)
         end
         c.ranks[k], c.suits[k] = r, sIcon
     end
@@ -196,9 +199,10 @@ local function newCard(parent, w, h)
     c.court:SetSize(math.floor(ch / 2), ch)
     c.court:SetPoint("CENTER")
     c.pips = {}
-    local pip = small and 0 or math.floor(w * 0.19)
-    local x0, x1 = w * 0.4, w * 0.6
-    local y0, y1 = h * 0.24, h * 0.76
+    local pip = small and 0 or math.floor(w * 0.18)
+    local tenPip = small and 0 or math.floor(w * 0.15)
+    local x0, x1 = w * 0.38, w * 0.62
+    local y0, y1 = h * 0.26, h * 0.74
     function c:Pips(r, suit)
         local list = PIPS[r] or (r == "A" and { { 0.5, 0.5 } }) or {}
         if small then list = {} end
@@ -211,7 +215,7 @@ local function newCard(parent, w, h)
             if t then
                 t:SetShown(list[k] ~= nil)
                 if list[k] then
-                    local size = r == "A" and math.floor(w * 0.64) or pip
+                    local size = r == "A" and math.floor(w * 0.64) or (r == "T" and tenPip or pip)
                     t:SetSize(size, size)
                     t:ClearAllPoints()
                     t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
@@ -285,10 +289,17 @@ local function newCard(parent, w, h)
         faceShown(self, true)
         local r, s2 = code:sub(1, 1), code:sub(2, 2)
         for k = 1, #self.ranks do
-            self.ranks[k]:SetText(r == "T" and "10" or r)
-            UI.SuitText(self.ranks[k], s2)
+            local fs = self.ranks[k]
+            fs:SetFontObject(UI.Font(r == "T" and tenFont or font))
+            fs:SetText(r == "T" and "10" or r)
+            UI.SuitText(fs, s2)
             suitArt(self.suits[k], s2, not small)
             upright(self.suits[k], k == 2)
+        end
+        if self.upsideDown then
+            local fs, icon = self.ranks[2], self.suits[2]
+            icon:ClearAllPoints()
+            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -pad, pad + fs:GetStringHeight())
         end
         local court = not small and (r == "J" or r == "Q" or r == "K")
         self.court:SetShown(court)
@@ -541,10 +552,20 @@ local function newSeat(parent, P, index)
 end
 
 local function hostDialog(P)
-    local WIDTH = 380
-    local dlg = UI:Dialog("Host a table", WIDTH, 300)
-    local form = UI:Panel(dlg.body, "Table", WIDTH - 28)
+    local COL, GAP, FIELD = 300, 16, 150
+    local dlg = UI:Dialog("Host a table", COL * 2 + GAP + 2 * (UI.DIALOG_PAD + 2), 300)
+    local form = UI:Panel(dlg.body, "Table", COL)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    local stakes = UI:Panel(dlg.body, "Stakes", COL)
+    stakes:SetPoint("TOPLEFT", form, "TOPRIGHT", GAP, 0)
+    stakes:SetFieldWidth(FIELD)
+    local seating = UI:Panel(dlg.body, "Seats", COL)
+    seating:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    seating:SetFieldWidth(FIELD)
+    local sharing = UI:Panel(dlg.body, "Guild", COL)
+    sharing:SetPoint("TOPLEFT", stakes, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    sharing:SetFieldWidth(FIELD)
     local inGuild = IsInGuild and IsInGuild()
     local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
     local opts = { variant = "holdem", limit = "nl", sb = 10, bb = 20, buyin = 2000, max = 9,
@@ -604,18 +625,18 @@ local function hostDialog(P)
     limitPick:SetValue("nl")
     form:AddRow("Betting", limitPick, "No-limit: raise any amount|nPot-limit: raise up to the pot|n" ..
         "Fixed-limit: set bet sizes and four bets a round")
-    local sb = UI:EditBox(nil, nil, 80, true)
+    local sb = UI:EditBox(nil, nil, FIELD, true)
     sb:SetMaxLetters(6)
     sb:SetText("10")
-    form:AddRow("Small blind", sb)
-    local bb = UI:EditBox(nil, nil, 80, true)
+    stakes:AddRow("Small blind", sb)
+    local bb = UI:EditBox(nil, nil, FIELD, true)
     bb:SetMaxLetters(6)
     bb:SetText("20")
-    form:AddRow("Big blind", bb)
-    local buyin = UI:EditBox(nil, nil, 80, true)
+    stakes:AddRow("Big blind", bb)
+    local buyin = UI:EditBox(nil, nil, FIELD, true)
     buyin:SetMaxLetters(7)
     buyin:SetText("2000")
-    form:AddRow("Chips", buyin, "Chips each seat buys in with|nNo-risk chips come from each player's wallet")
+    stakes:AddRow("Chips", buyin, "Chips each seat buys in with|nNo-risk chips come from each player's wallet")
     seats = UI:Dropdown(nil, 80, function()
         local out = {}
         local def = PK().VARIANTS[opts.variant]
@@ -626,7 +647,7 @@ local function hostDialog(P)
         seats:SetValue(v)
     end)
     seats:SetValue(9)
-    form:AddRow("Seats", seats)
+    seating:AddRow("Seats", seats)
     local turn
     turn = UI:Dropdown(nil, 80, function()
         local out = {}
@@ -637,7 +658,7 @@ local function hostDialog(P)
         turn:SetValue(v)
     end)
     turn:SetValue(30)
-    form:AddRow("Turn timer", turn, "Time each player gets to act|nOn time out the seat checks or folds")
+    seating:AddRow("Turn timer", turn, "Time each player gets to act|nOn time out the seat checks or folds")
     local every
     every = UI:Dropdown(nil, 170, function()
         local out = { { 0, "Never" } }
@@ -669,7 +690,7 @@ local function hostDialog(P)
     valuePick:Disable()
     valuePick:SetAlpha(0.5)
     valuePick.text:SetText("Points")
-    form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
+    stakes:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
     local whereSeg, announce
     local function syncAnnounce()
         if not announce then return end
@@ -684,7 +705,7 @@ local function hostDialog(P)
             syncAnnounce()
         end)
         whereSeg:SetSelected(opts.where)
-        form:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
+        sharing:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
     end
     opts.announce = PK():Announces()
     if inGuild then
@@ -696,7 +717,7 @@ local function hostDialog(P)
             ns.char = ns.char or {}
             ns.char.pkNoAnnounce = not opts.announce or nil
         end)
-        form:AddRow("Announce in guild", announce, "Guild tables post a line in guild chat when they open|n" ..
+        sharing:AddRow("Announce in guild", announce, "Guild tables post a line in guild chat when they open|n" ..
             "The host posts the results when the table closes")
         syncAnnounce()
     end
@@ -712,7 +733,7 @@ local function hostDialog(P)
     end)
     ai:SetValue(-1)
     opts.ai = -1
-    form:AddRow("AI players", ai, "AI players fill open seats at point and casual tables|n" ..
+    seating:AddRow("AI players", ai, "AI players fill open seats at point and casual tables|n" ..
         "A player who sits takes an AI seat")
     function P.SetAiFor(kind)
         if kind == "gold" then
@@ -765,7 +786,17 @@ local function hostDialog(P)
         GameTooltip:Show()
     end)
     help:SetScript("OnLeave", GameTooltip_Hide)
-    UI:FitDialog(dlg, form)
+    local gap = UI.SECTION_GAP
+    sharing:SetShown(#sharing.rows > 0)
+    local left = form:GetHeight() + gap + seating:GetHeight()
+    local right = stakes:GetHeight() + (#sharing.rows > 0 and gap + sharing:GetHeight() or 0)
+    local rightLast = #sharing.rows > 0 and sharing or stakes
+    if left < right then
+        seating:Stretch(seating:GetHeight() + right - left)
+    else
+        rightLast:Stretch(rightLast:GetHeight() + left - right)
+    end
+    UI:FitDialogHeight(dlg, math.max(left, right))
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Open table", function()
         if PK():Mine() then return UI:DialogError(dlg, "Already at a table") end

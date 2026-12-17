@@ -753,9 +753,19 @@ function PK.BotChoice(hand, i, hole, rand, style)
     local edge = eq - share
     local first = hand.street == STREETS[hand.variant][1]
     local bets = (hand.raises or 0) - (first and 1 or 0)
-    local need = (bets <= 0 and 0.2 or (bets == 1 and 0.32 or 0.5)) - (style.aggr or 0)
+    local need = (bets <= 0 and 0.14 or (bets == 1 and 0.26 or 0.42)) + (first and 0.06 or 0) - (style.aggr or 0)
     local roll = rand(1, 1000) / 1000
     local blunder = rand(1, 1000) / 1000 < slip
+    local mix = rand(1, 1000) / 1000
+    local bluff = (style.bluff or 0.1) * 1.6 + 0.04
+    local river = hand.street == "river"
+    local stack = p.stack + (p.bet or 0)
+    local function bet(frac, limit)
+        local r = legal.raise
+        local want = hand.current + math.max(r.min - hand.current, math.floor(pot * frac))
+        if limit and want >= stack * limit then return nil end
+        return "raise", math.max(r.min, math.min(r.max, want))
+    end
     if blunder then
         if legal.check then return "check" end
         if toCall <= p.stack * 0.25 then
@@ -764,19 +774,26 @@ function PK.BotChoice(hand, i, hole, rand, style)
         end
     end
     if legal.raise and edge > need and not (legal.check and not first and roll < style.trap) then
-        local r = legal.raise
         local size = (edge > need + 0.25 and 0.75 or 0.5) + (style.size or 0)
-        local want = hand.current + math.max(r.min - hand.current, math.floor(pot * size))
-        local stack = p.stack + (p.bet or 0)
-        local commit = want / math.max(1, stack)
-        if commit < 0.5 or eq > 0.8 or r.max <= hand.current + pot then
-            return "raise", math.max(r.min, math.min(r.max, want))
+        local want = hand.current + math.max(legal.raise.min - hand.current, math.floor(pot * size))
+        if want / math.max(1, stack) < 0.5 or eq > 0.8 or legal.raise.max <= hand.current + pot then
+            return bet(size)
         end
     end
-    if legal.raise and legal.check and not first and opps <= 2 and roll < style.bluff then
-        local r = legal.raise
-        local want = hand.current + math.max(r.min - hand.current, math.floor(pot * 0.5))
-        if want < (p.stack + (p.bet or 0)) * 0.3 then return "raise", math.max(r.min, math.min(r.max, want)) end
+    if legal.raise and legal.check and not first then
+        if edge > 0 and mix < 0.3 + (style.aggr or 0) * 2 then
+            local op, n = bet(0.4 + (style.size or 0) * 0.5, 0.25)
+            if op then return op, n end
+        end
+        if opps <= 3 and mix > 1 - bluff * (river and eq < share and 1.4 or 1) then
+            local op, n = bet(river and 0.66 or 0.5, 0.3)
+            if op then return op, n end
+        end
+    end
+    if legal.raise and not legal.check and not first and not river and opps <= 2 and eq > 0.22
+        and edge <= need and mix > 1 - bluff * 0.45 then
+        local op, n = bet(0.9, 0.3)
+        if op then return op, n end
     end
     if legal.check then return "check" end
     local heavy = toCall > p.stack * 0.35
