@@ -45,7 +45,10 @@ end
 
 local guessQuality = 4
 
+local STANDING = { Friendly = 4, Honored = 5, Revered = 6, Exalted = 7 }
+
 local function sortValue(it, key)
+    if key == "drops" and it.need then return STANDING[it.need] or tonumber(it.need) or 0 end
     if key == "drops" then return ns.Loot and ns.Loot:DropCount(it.id) or 0 end
     local name, _, _, _, _, _, subType, _, equipLoc = ns.GetItemInfo(it.id)
     if key == "slot" then return type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or "" end
@@ -433,7 +436,7 @@ function UI.BuildJournal(parent)
         end)
         b:SetScript("OnEnter", function(self)
             ns.TipOwner(self)
-            GameTooltip:SetText(tip)
+            GameTooltip:SetText(key == "drops" and view.dropsTip or tip)
             GameTooltip:AddLine("Click to sort", 1, 1, 1)
             if field then GameTooltip:AddLine("Right-click to filter", 1, 1, 1) end
             GameTooltip:Show()
@@ -746,6 +749,7 @@ function UI.BuildJournal(parent)
         local pickedInst = not searching and picked and J().Find(picked) or nil
         local single = not searching and #bossList == 2
         local needs = pickedInst and pickedInst.needs or "Drops"
+        self.dropsTip = pickedInst and pickedInst.tip or DROPS_TIP
         self.hDrops:SetText(needs)
         pageHead.labels[4]:SetText(needs)
         if single then boss = bossList[2][1] end
@@ -895,7 +899,10 @@ function UI.BuildJournal(parent)
             local inst = J().Find(picked)
             self.title:SetText(boss or picked or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
-            if boss then
+            if inst and inst.items then
+                self.sub:SetText(total .. " " .. (total == 1 and inst.items[1] or inst.items[2]) ..
+                    (boss and "" or (" from " .. J().Count(inst, #inst.bosses))))
+            elseif boss then
                 self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. (picked or "") ..
                     (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
             else

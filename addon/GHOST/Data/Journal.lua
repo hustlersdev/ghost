@@ -48,7 +48,8 @@ function Journal.Instances()
             bosses = bossNames(d.bosses) }
     end
     for _, m in ipairs(ns.MISC or {}) do
-        out[#out + 1] = { name = m.name, kind = "misc", needs = m.needs, unit = m.unit, bosses = bossNames(m.bosses) }
+        out[#out + 1] = { name = m.name, kind = "misc", needs = m.needs, tip = m.tip, unit = m.unit, items = m.items,
+            bosses = bossNames(m.bosses) }
     end
     instances = out
     return out

@@ -107,7 +107,7 @@ local REPUTATIONS = {
     },
 }
 
-local REELS = {
+local REALS = {
     { 272151, 5 }, { 272427, 50 }, { 272428, 50 }, { 272429, 50 }, { 272430, 50 }, { 272431, 50 },
     { 272432, 50 }, { 272433, 50 }, { 272434, 50 }, { 272435, 50 }, { 272436, 50 }, { 272406, 75 },
     { 272407, 75 }, { 272408, 75 }, { 272409, 75 }, { 272411, 75 }, { 272413, 75 }, { 272414, 75 },
@@ -117,8 +117,10 @@ local REELS = {
 }
 
 ns.MISC = {
-    { name = "Reputations", needs = "Needs", unit = { "faction", "factions" }, bosses = {} },
-    { name = "Reels", needs = "Reals", unit = { "vendor", "vendors" }, bosses = { "Pix Xizzix" } },
+    { name = "Reputations", needs = "Needs", tip = "Standing needed to buy it", unit = { "faction", "factions" },
+        items = { "reward", "rewards" }, bosses = {} },
+    { name = "Reals", needs = "Reals", tip = "Price in Tarnished Undermine Reals", unit = { "vendor", "vendors" },
+        items = { "item", "items" }, bosses = { "Pix Xizzix" } },
 }
 
 local function sorted(map)
@@ -128,16 +130,16 @@ local function sorted(map)
     return keys
 end
 
-local loot = { Reputations = {}, Reels = {} }
+local loot = { Reputations = {}, Reals = {} }
 for _, faction in ipairs(sorted(REPUTATIONS)) do
     local items = {}
     for i, it in ipairs(REPUTATIONS[faction]) do items[i] = { it[1], nil, nil, STANDING[it[2]] } end
     loot.Reputations[faction] = items
     table.insert(ns.MISC[1].bosses, faction)
 end
-local reels = {}
-for i, it in ipairs(REELS) do reels[i] = { it[1], nil, nil, tostring(it[2]) } end
-loot.Reels["Pix Xizzix"] = reels
+local reals = {}
+for i, it in ipairs(REALS) do reals[i] = { it[1], nil, nil, tostring(it[2]) } end
+loot.Reals["Pix Xizzix"] = reals
 ns.MISC_LOOT = loot
 
 function ns.Misc(name)
