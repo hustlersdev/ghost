@@ -2132,12 +2132,12 @@ function UI:FoldColumn(column, o)
         if self.grip then self.grip:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
-    strip:SetScript("OnClick", function()
-        local folds = store("folds")
-        folds[o.key] = not folds[o.key] or nil
-        c:Apply()
-        c:Fit()
-    end)
+    function c:SetFolded(on)
+        store("folds")[o.key] = on and true or nil
+        self:Apply()
+        self:Fit()
+    end
+    strip:SetScript("OnClick", function() c:SetFolded(not store("folds")[o.key]) end)
     strip:SetScript("OnEnter", function(self)
         tint(true)
         ns.TipOwner(self)
