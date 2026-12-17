@@ -86,7 +86,7 @@ describe("Raids page", function()
         click(set)
         local whole
         for _, item in ipairs(c.lastMenu) do
-            if item.text == "Whole raid that day, 2 awards" then whole = item end
+            if item.text == "Whole raid that day (2 awards)" then whole = item end
         end
         assert.is_not_nil(whole)
         whole.items[1].args[#whole.items[1].args]()
@@ -196,7 +196,7 @@ describe("Raids page", function()
         assert.are.equal("1", counts[278658])
         assert.are.equal("", counts[278662])
         c.ns.UI.ToggleWish("Barrow Deeps", 278614)
-        click(shownButton(c, "Soft reserves"))
+        click(shownButton(c, "Wishlist / Reserves"))
         local row
         for _, f in ipairs(c.frames) do
             if rawget(f, "itemId") == 278614 and rawget(f, "boss") and f:IsShown() then row = f end
@@ -204,6 +204,47 @@ describe("Raids page", function()
         assert.is_not_nil(row)
         assert.are.equal("Amethrax", row.boss:GetText())
         assert.are.equal("2", row.drops:GetText())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("adds wishes from a search, lists hard reserves per team and shows them to the guild", function()
+        local c = guildClient()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
+        UI:Toggle("loot")
+        click(shownButton(c, "Wishlist / Reserves"))
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "modes") and rawget(f, "rows") then view = f end
+        end
+        assert.is_not_nil(view)
+        local function rowOf(id)
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId == id then return r end
+            end
+        end
+        view:Refresh("amethrax")
+        local hit = rowOf(278614)
+        assert.is_not_nil(hit)
+        assert.are.equal("Wishlist", hit.act1:GetText())
+        click(hit.act1)
+        assert.is_truthy(UI.Wished("Barrow Deeps", 278614))
+        view:Refresh("")
+        assert.is_truthy(rowOf(278614))
+        click(shownButton(c, "Hard reserves"))
+        assert.are.equal("hard", c.ns.char.resMode)
+        assert.is_true(L:Add("hardres", { team = "t1", item = 278614, to = me }))
+        view:Refresh("")
+        local held = rowOf(278614)
+        assert.is_not_nil(held)
+        assert.truthy(held.right:GetText():find("^For "))
+        assert.is_true(held.remove:IsShown())
+        click(shownButton(c, "Guild"))
+        assert.truthy(rowOf(278614).right:GetText():find("Hard reserve", 1, true))
+        c.ns.Roll:HardAward("|cffa335ee|Hitem:278614::::::::60:::::|h[Thing]|h|r", { to = me })
+        assert.are.equal("hr", c.ns.Loot.pending[278614][1].how)
+        assert.are.equal("Hard reserve", UI.LootReason({ how = "hr" }))
         assert.are.same({}, c.errors)
     end)
 
@@ -296,7 +337,7 @@ describe("Roll window", function()
     it("hints a bid under DKP", function()
         local c = guildClient()
         c.ns.Roll:_begin({ id = "r1", link = LINK, rule = "dkp" }, "Lm-Realm")
-        assert.are.equal("Type a bid, Enter", rollFrame(c).hint:GetText())
+        assert.are.equal("Type a bid and press Enter", rollFrame(c).hint:GetText())
     end)
 end)
 

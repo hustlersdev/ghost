@@ -85,7 +85,8 @@ local function starButton(parent)
     end
     b:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
-        GameTooltip:SetText(self.on and "On the wishlist, click to take off" or "Wishlist")
+        GameTooltip:SetText(self.on and "On the wishlist" or "Wishlist")
+        if self.on then GameTooltip:AddLine("Click to take off", 1, 1, 1) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -400,6 +401,7 @@ function UI.BuildJournal(parent)
         r.want = starButton(r)
         r.want:SetPoint("RIGHT", -6, 0)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
+        if r.reserve.SetMotionScriptsWhileDisabled then r.reserve:SetMotionScriptsWhileDisabled(true) end
         UI.ButtonStyle(r.reserve, nil)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
@@ -493,7 +495,7 @@ function UI.BuildJournal(parent)
         r.itemId = it.id
         r.icon:SetTexture(icon)
         r.icon:Show()
-        r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. ", unconfirmed|r") or ""))
+        r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. " (unconfirmed)|r") or ""))
         r.slot:SetText(slot)
         r.typeText:SetText(itemType)
         local dropped = ns.Loot and ns.Loot:DropCount(it.id) or 0
@@ -516,8 +518,11 @@ function UI.BuildJournal(parent)
             for _, id in ipairs(mine) do
                 if id == it.id then isHeld = true end
             end
+            local locked = UI.HardHeldFor and UI.HardHeldFor(raid, it.id)
+            r.reserve:SetText(locked and "Locked" or "Reserve")
             r.reserve:SetOn(isHeld)
-            r.reserve:SetEnabled(isHeld or #mine < allowed)
+            r.reserve:SetEnabled(not locked and (isHeld or #mine < allowed))
+            UI.LineTip(r.reserve, locked and ("Hard reserve\n" .. UI.HardText(locked)) or nil)
             r.reserve:SetScript("OnClick", function()
                 UI.ToggleReserve(raid, it.id)
                 view:Refresh()
@@ -525,6 +530,11 @@ function UI.BuildJournal(parent)
             end)
         end
         r:Show()
+    end
+
+    local function plannable(name)
+        local inst = name and J().Find(name)
+        return inst and inst.kind == "raid" and name or nil
     end
 
     local function isRaid(name)
@@ -596,7 +606,7 @@ function UI.BuildJournal(parent)
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
             b.name:SetText(entry[1] or "All bosses")
-            local planned = entry[1] and isRaid(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
+            local planned = entry[1] and plannable(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
             b.count:SetText((planned and (UI.Hex("gold") .. "Plan|r  ") or "") ..
                 (entry[2] > 0 and tostring(entry[2]) or ""))
             if entry[2] == 0 and entry[1] then UI.Tint(b.name, "dim") else UI.Tint(b.name, "body") end
@@ -612,7 +622,7 @@ function UI.BuildJournal(parent)
         bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
 
         local raid = not searching and isRaid(picked) or nil
-        local page = not searching and boss ~= nil and raid ~= nil
+        local page = not searching and boss ~= nil and plannable(picked) ~= nil
         local key = page and UI.StrategyKey(picked, boss)
         self.planBar:SetShown(page)
         self.planNone:SetShown(page and team == nil)
@@ -654,13 +664,13 @@ function UI.BuildJournal(parent)
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
                 n = n + 1
-                local h = headingRow(n, page and "Loot" or searching and (g.boss .. ", " .. g.instance) or g.boss,
+                local h = headingRow(n, page and "Loot" or searching and (g.boss .. " in " .. g.instance) or g.boss,
                     #g.items, folded,
                     folding and function()
                         setFolded(picked, g.boss, not folded)
                         view:Refresh()
                     end or nil)
-                if folding and team and raid then planLink(h, team, picked, g.boss) end
+                if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
                 total = total + #g.items
                 local section = { head = n, first = n + 1, last = n }
                 for k, it in ipairs(folded and {} or g.items) do
@@ -680,7 +690,7 @@ function UI.BuildJournal(parent)
         end
         if cut > 0 then
             n = n + 1
-            headingRow(n, "More matches, narrowed by a longer search", cut)
+            headingRow(n, "More matches: a longer search narrows them", cut)
             sections[#sections + 1] = { head = n, first = n + 1, last = n }
         end
         self.foldAll:SetShown(folding)
@@ -724,7 +734,7 @@ function UI.BuildJournal(parent)
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
         self.layout = { top = top, room = room, sections = sections, page = page,
-            viewer = not searching and picked ~= nil and #sections > 0 }
+            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0 }
         self:Place()
 
         if searching then
@@ -740,11 +750,11 @@ function UI.BuildJournal(parent)
             self.title:SetText(boss or picked or "")
             self.here:SetText(picked == here and (UI.Good() .. "Here|r") or "")
             if boss then
-                self.sub:SetText((picked or "") .. (inst and inst.size and (", " .. inst.size .. " players") or "") ..
-                    ", " .. total .. (total == 1 and " drop" or " drops"))
+                self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. (picked or "") ..
+                    (inst and inst.size and (" (" .. inst.size .. " players)") or ""))
             else
-                self.sub:SetText(inst and ((inst.size and (inst.size .. " players, ") or "") .. #inst.bosses ..
-                    " bosses, " .. total .. " drops known") or "")
+                self.sub:SetText(inst and (total .. " known drops from " .. #inst.bosses .. " bosses" ..
+                    (inst.size and (" (" .. inst.size .. " players)") or "")) or "")
             end
         end
         self.empty:SetShown(n == 0)
@@ -847,7 +857,7 @@ function UI.BuildJournal(parent)
             if sec.top and sec.top <= at + ROW_HEIGHT then now = sec end
         end
         local name = now and now.boss
-        local key = tostring(picked) .. "|" .. tostring(name)
+        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page)
         if key ~= viewer.key then
             viewer.key = key
             local real = name ~= "Trash" and name ~= "Boss unknown" and name or nil

@@ -471,12 +471,19 @@ UI.PALETTES = {
         th2 = "1d232c", card1 = "212833", card2 = "151a22", hd1 = "262d38", hd2 = "141820", gold = "ecc440" }),
     midnight = palette({ frame = "12121c", bg = "0b0b12", bar1 = "25233a", bar2 = "16152a", th1 = "2a2840",
         th2 = "18172a", card1 = "1c1b2e", card2 = "12111f", hd1 = "1f1d33", hd2 = "0f0e1c", gold = "ecc440" }),
+    bloodmoon = palette({ frame = "1c1012", bg = "120a0b", bar1 = "3a2226", bar2 = "2a1518", th1 = "40282c",
+        th2 = "2a1719", card1 = "2e1b1e", card2 = "1f1113", hd1 = "331d20", hd2 = "1c0e10", gold = "ecc440" }),
+    greenhouse = palette({ frame = "111a14", bg = "0a120c", bar1 = "233a29", bar2 = "152a1a", th1 = "28402e",
+        th2 = "172a1c", card1 = "1b2e20", card2 = "111f15", hd1 = "1d3323", hd2 = "0e1c12", gold = "ecc440" }),
+    ocean = palette({ frame = "101820", bg = "0a0f15", bar1 = "21324a", bar2 = "141f30", th1 = "263850",
+        th2 = "162232", card1 = "1a2738", card2 = "111a26", hd1 = "1c2b3f", hd2 = "0e1622", gold = "ecc440" }),
     contrast = palette({ frame = "000000", bg = "000000", bar1 = "2a2a2a", bar2 = "161616", th1 = "2e2e2e",
         th2 = "1a1a1a", card1 = "1c1c1c", card2 = "101010", hd1 = "222222", hd2 = "0a0a0a", gold = "ffd100" }),
     ellesmere = palette({ frame = "121212", bg = "0e0e0e", bar1 = "1d1d1d", bar2 = "171717", th1 = "1f1f1f",
         th2 = "191919", card1 = "181818", card2 = "151515", hd1 = "181818", hd2 = "141414", gold = "0cd29d" }),
 }
 UI.THEMES = { { "classic", "Classic" }, { "slate", "Slate" }, { "midnight", "Midnight" },
+    { "bloodmoon", "Bloodmoon" }, { "greenhouse", "Greenhouse" }, { "ocean", "Ocean" },
     { "contrast", "High contrast" } }
 UI.BORDERS = { { "default", "Default" }, { "thin", "Thin" }, { "gold", "Gold" }, { "none", "None" },
     { "custom", "Custom" } }
@@ -513,7 +520,7 @@ local function sharedMedia(kind, list)
     for i, v in ipairs(list) do out[i] = v end
     for _, name in ipairs(lsm:List(kind) or {}) do
         local path = lsm:Fetch(kind, name, true)
-        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. ", SharedMedia", path } end
+        if path and name ~= "Expressway" then out[#out + 1] = { "lsm:" .. name, name .. " (SharedMedia)", path } end
     end
     return out
 end
@@ -987,7 +994,7 @@ end
 local function createFooter()
     local footer = CreateFrame("Frame", nil, frame)
     footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")
-    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 4)
+    footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 10)
     frame.footer = footer
     local bauble = footer:CreateTexture(nil, "ARTWORK")
     bauble:SetSize(14, 14)
@@ -1254,6 +1261,10 @@ local function strataAbove(region)
 end
 
 function Drawer:Open()
+    if self.key and not self:IsOpen() then
+        if UI.Size(self.key) then self:SetDrawerWidth(UI.Size(self.key)) end
+        self:QueueFit()
+    end
     self.target = 1
     self:SetFrameStrata(strataAbove(self:GetParent()))
     self:SetFrameLevel(highestLevel(self:GetParent(), self) + 5)
@@ -1271,6 +1282,39 @@ end
 
 function Drawer:IsOpen()
     return self.target == 1
+end
+
+function Drawer:MaxWidth()
+    local room = self:GetParent():GetWidth() or 0
+    local most = self.maxW or 600
+    if room > 0 then most = math.min(most, math.floor(room - 220)) end
+    return math.max(self.minW or 200, most)
+end
+
+function Drawer:SetDrawerWidth(w, save)
+    w = math.floor(math.max(self.minW or 200, math.min(self:MaxWidth(), w)))
+    if save and self.key then UI.Size(self.key, w) end
+    if w ~= self:GetWidth() then
+        self:SetWidth(w)
+        placeDrawer(self)
+    end
+    if self.onResize then self.onResize(w) end
+end
+
+function Drawer:Fit()
+    if not self.key or UI.Size(self.key) or not self:IsVisible() then return end
+    local sig = UI.TextSig(self.content)
+    if sig == self.fitSig then return end
+    local w = UI.FitWidth(self.content)
+    if not w then return end
+    self.fitSig = sig
+    w = w + 24
+    if math.abs(w - self:GetWidth()) >= 2 then self:SetDrawerWidth(w) end
+end
+
+function Drawer:QueueFit()
+    if not self.key then return end
+    if C_Timer then C_Timer.After(0, function() self:Fit() end) else self:Fit() end
 end
 
 UI.DRAWER_STYLES = {
@@ -1301,10 +1345,13 @@ function UI.ApplyDrawerLook(drawer)
     drawer.grain:SetShown(tex ~= nil)
 end
 
-function UI:CreateDrawer(page, width)
+function UI:CreateDrawer(page, width, o)
+    o = o or {}
     local drawer = CreateFrame("Frame", nil, page)
     for name, fn in pairs(Drawer) do drawer[name] = fn end
-    drawer:SetWidth(width or 320)
+    drawer.key, drawer.minW, drawer.maxW, drawer.onResize = o.key, o.min, o.max, o.onResize
+    drawer.defaultW = width or 320
+    drawer:SetWidth(o.key and UI.Size(o.key) or drawer.defaultW)
     drawer:EnableMouse(true)
 
     local bg = drawer:CreateTexture(nil, "BACKGROUND")
@@ -1329,9 +1376,35 @@ function UI:CreateDrawer(page, width)
     drawer.content:SetPoint("TOPLEFT", 12, -12)
     drawer.content:SetPoint("BOTTOMRIGHT", -12, 12)
 
+    if o.key then
+        drawer.grip = UI:Grip(drawer, "x", function() return -drawer:GetWidth() end, function(v)
+            drawer:SetDrawerWidth(-v, true)
+        end, function()
+            UI.ClearSize(o.key)
+            drawer.fitSig = nil
+            drawer:SetDrawerWidth(drawer.defaultW)
+            drawer:Fit()
+        end)
+        drawer.grip:SetPoint("TOPLEFT", -2, 0)
+        drawer.grip:SetPoint("BOTTOMLEFT", -2, 0)
+        drawer:HookScript("OnShow", function(self) self:QueueFit() end)
+        drawer:HookScript("OnSizeChanged", function(self, w)
+            if self.onResize and not self.ghostSizing then
+                self.ghostSizing = true
+                self.onResize(w)
+                self.ghostSizing = nil
+            end
+        end)
+        ns.RegisterCallback(drawer, "LAYOUT_RESET", function()
+            drawer:SetDrawerWidth(drawer.defaultW)
+            drawer:QueueFit()
+        end)
+    end
+
     drawer.progress, drawer.target = 0, 0
     drawer:Hide()
     placeDrawer(drawer)
+    if o.key and UI.Size(o.key) then drawer:SetDrawerWidth(UI.Size(o.key)) end
     return drawer
 end
 

@@ -83,16 +83,20 @@ local contentSort = UI.NewSort({
 end)
 
 local function requestDialog(firstId)
-    local WIDTH = 440
-    local dlg = UI:Dialog("Bank request", WIDTH, 260)
-    local form = UI:Panel(dlg.body, "Request", WIDTH - 28)
+    local COL, FIELD, COUNT, SPACE = 340, 190, 40, UI.SECTION_GAP
+    local LINE = FIELD + 8 + COUNT
+    local dlg = UI:Dialog("Bank request", COL + 2 * (UI.DIALOG_PAD + 2), 260)
+    local form = UI:Panel(dlg.body, "Items", COL)
     form:SetPoint("TOPLEFT")
+    local details = UI:Panel(dlg.body, "Details", COL)
+    details:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -SPACE)
+    details:SetFieldWidth(LINE)
     local picks = {}
-    local postButton
+    local postButton, more
     local function bankChoices()
         local out = {}
         for id, n in pairs(ns.Bank:Contents().items or {}) do
-            out[#out + 1] = { id, (itemInfo(id)) .. ", " .. n }
+            out[#out + 1] = { id, (itemInfo(id)) .. " (" .. n .. ")" }
         end
         table.sort(out, function(x, y) return x[2] < y[2] end)
         return out
@@ -102,36 +106,40 @@ local function requestDialog(firstId)
         for _, p in ipairs(picks) do any = any or (p.id and (tonumber(p.box:GetText()) or 0) > 0) end
         if postButton then postButton:SetEnabled(any) end
     end
-    local note = UI:EditBox(nil, nil, 260)
+    local function fit()
+        if more then more:SetShown(#picks < 6) end
+        UI:FitDialogHeight(dlg, form:GetHeight() + SPACE + details:GetHeight())
+    end
+    local note = UI:EditBox(nil, nil, LINE)
     note:SetMaxLetters(120)
+    UI.Hint(note, "What it is for")
     local function addPick(id)
         if #picks >= 6 then return end
         local line = CreateFrame("Frame")
-        line:SetSize(320, 24)
+        line:SetSize(LINE, 22)
         local p = { id = id }
-        local d = UI:Dropdown(line, 230, bankChoices, function(v)
+        local d = UI:Dropdown(line, FIELD, bankChoices, function(v)
             p.id = v
             check()
         end)
         d:SetPoint("LEFT")
         if id then d:SetValue(id) else d.text:SetText("Pick an item") end
-        p.box = UI:EditBox(line, nil, 40, true)
+        p.box = UI:EditBox(line, nil, COUNT, true)
         p.box:SetMaxLetters(4)
         p.box:SetText("1")
-        p.box:SetPoint("LEFT", d, "RIGHT", 10, 0)
+        p.box:SetPoint("RIGHT")
         p.box:SetScript("OnTextChanged", check)
         picks[#picks + 1] = p
-        form:AddRow(#picks == 1 and "Items" or "", line)
+        form:AddRow("Item " .. #picks, line)
     end
     addPick(firstId)
-    local more = UI:Button(nil, "Add item", 90, function()
+    more = UI.PanelButton(form, "Add item", function()
         addPick(nil)
-        UI:FitDialog(dlg, form)
+        fit()
         check()
     end)
-    form:AddRow("Note", note, "What it is for")
-    form:AddRow("", more)
-    UI:FitDialog(dlg, form)
+    details:AddRow("Note", note, "What it is for")
+    fit()
     postButton = UI:DialogButton(dlg, "Post", function()
         local parts = {}
         for _, p in ipairs(picks) do
@@ -157,22 +165,30 @@ local function whoText(who)
     return UI.ColoredName(ns:NameKey(who) or who)
 end
 
-local function lineSummary(l)
-    local item = l.id and (itemInfo(l.id)) or "Gold"
-    local change = l.id and ((l.n > 0 and "+" or "") .. l.n) or ((l.gold > 0 and "+" or "-") .. money(l.gold))
-    return dateText(l.at) .. ", " .. (l.who or "unknown") .. ", " .. item .. " " .. change
-end
-
 local function noteDialog(l, current)
-    local dlg = UI:Dialog("Bank log note", 440, 170)
-    local line = UI:Text(dlg.body, "GameFontHighlight", lineSummary(l))
-    line:SetPoint("TOPLEFT", 4, -2)
-    line:SetWidth(400)
-    line:SetWordWrap(false)
-    local box = UI:EditBox(dlg.body, "Note, shown to the guild", 400)
+    local FIELD = 240
+    local dlg = UI:Dialog("Bank log note", 400, 170)
+    local form = UI:Panel(dlg.body, "Log line", 372)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    form:AddRow("Date", UI:Text(form, "GameFontHighlight", dateText(l.at)))
+    form:AddRow("By", UI:Text(form, "GameFontHighlight", whoText(l.who)))
+    local itemText = UI:Text(form, "GameFontHighlight", "Gold")
+    if l.id then
+        local name, r, g, b = itemInfo(l.id)
+        itemText:SetText(name)
+        itemText:SetTextColor(r, g, b)
+    end
+    form:AddRow("Item", itemText)
+    local value = l.id and l.n or l.gold
+    local change = l.id and ((l.n > 0 and "+" or "") .. l.n) or ((l.gold > 0 and "+" or "-") .. money(l.gold))
+    form:AddRow("Change", UI:Text(form, "GameFontHighlight",
+        (value > 0 and UI.Good() or UI.Bad()) .. change .. "|r"))
+    local box = UI:EditBox(nil, nil, FIELD)
     box:SetMaxLetters(120)
-    box:SetPoint("TOPLEFT", 4, -40)
     box:SetText(current and current.text or "")
+    UI.Hint(box, "Shown to the guild")
+    form:AddRow("Note", box)
     box:SetFocus()
     local function send(text)
         local item, n = ns.Bank._lineValue(l)
@@ -192,8 +208,9 @@ local function noteDialog(l, current)
     end
     box:SetScript("OnEnterPressed", save)
     UI:DialogButton(dlg, "Save", save)
-    if current then UI:DialogButton(dlg, "Remove", function() send(nil) end) end
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    if current then UI:DialogDanger(dlg, "Remove", function() send(nil) end) end
+    UI:FitDialog(dlg, form)
 end
 
 local function showTip(self)
@@ -207,8 +224,8 @@ local function showTip(self)
     if self.note then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(self.note.text, 1, 1, 1, true)
-        GameTooltip:AddLine("Note by " .. UI.MemberName(self.note.by) .. ", " .. dateText(self.note.t), 0.6, 0.6,
-            0.6)
+        GameTooltip:AddLine("Note by " .. UI.MemberName(self.note.by), 0.6, 0.6, 0.6)
+        GameTooltip:AddLine("Date: " .. dateText(self.note.t), 0.6, 0.6, 0.6)
     end
     GameTooltip:Show()
 end
@@ -381,12 +398,11 @@ local function fillLog(bank)
 end
 
 local CLOSED_SHOWN = 20
-local CARD_LINES = { "Status", "Asked by", "Items", "Note", "Officer" }
+local CARD_LINES = { "Status", "Asked by", "Date", "Items", "Note", "Officer" }
 
 local function card(i)
     if cards[i] then return cards[i] end
     local c = CreateFrame("Frame", nil, reqScroll.content)
-    c:SetWidth(REQUESTS_WIDTH - 54)
     local bg = c:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0, 0, 0, 0.35)
@@ -406,10 +422,12 @@ local function card(i)
         l:SetWidth(60)
         local v = UI:Text(c, "GameFontHighlightSmall")
         v:SetPoint("TOPLEFT", l, "TOPRIGHT", 4, 0)
-        v:SetPoint("RIGHT", c, "RIGHT", -6, 0)
         v:SetWordWrap(false)
         c.lines[label], c.labels[label] = v, l
     end
+    c:SetScript("OnSizeChanged", function(self, w)
+        for _, v in pairs(self.lines) do v:SetWidth(math.max(20, (w or 0) - 76)) end
+    end)
     c.buttons = {}
     for j = 1, 2 do
         local b = UI:Button(c, "", 80)
@@ -487,11 +505,13 @@ local function fillRequests()
         place(f, #r.items)
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", 0, -y)
+        f:SetPoint("RIGHT", reqScroll.content, "RIGHT")
         y = y + f:GetHeight() + 6
         f.number:SetText("#" .. r.n)
         f.by = r.by
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
-        f.lines["Asked by"]:SetText(UI.MemberName(r.by) .. ", " .. dateText(r.at))
+        f.lines["Asked by"]:SetText(UI.MemberName(r.by))
+        f.lines.Date:SetText(dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
         f.lines.Note:SetText(r.note or "–")
         f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
@@ -544,8 +564,8 @@ refresh = function()
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
     if bank.at then
-        source:SetText((bank.src == "vault" and "Guild vault" or ("Bank, " .. UI.MemberName(bank.by))) ..
-            ", updated " .. dateText(bank.at))
+        source:SetText((bank.src == "vault" and "Guild vault updated " or ("Shared by " .. UI.MemberName(bank.by) ..
+            " on ")) .. dateText(bank.at))
     else
         source:SetText("Not shared yet")
     end
@@ -584,7 +604,7 @@ local function build(container)
     source = page.toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
     source:SetPoint("RIGHT", reqButton, "LEFT", -14, 0)
 
-    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH)
+    drawer = UI:CreateDrawer(page, REQUESTS_WIDTH, { key = "bank.requests", min = 260, max = 480 })
     local side = drawer.content
     local reqBar = UI:SectionBar(side, "Requests")
     reqBar:SetPoint("TOPLEFT")

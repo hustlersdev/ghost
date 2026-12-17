@@ -126,7 +126,7 @@ describe("UI", function()
             while page and not (page.key and page.toolbar) do page = page.parent end
             if page then lists[page.key] = (lists[page.key] or 0) + 1 end
         end
-        assert.are.same({ overview = 2, calendar = 1, crafting = 1, bank = 2, officers = 6 }, lists)
+        assert.are.same({ overview = 2, calendar = 1, crafting = 2, bank = 2, officers = 6 }, lists)
         assert.are.same({}, gm.errors)
     end)
 
@@ -224,8 +224,9 @@ describe("UI", function()
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsVisible() then seen[text] = true end
         end
-        assert.is_true(seen["2/10 Active, 1 Standby, 1 Bench"])
-        assert.is_true(seen["2/10 filled, |cff40d040Leading|r"])
+        assert.is_true(seen["2/10 Active"])
+        assert.is_true(seen["2/10 filled"])
+        assert.is_true(seen["|cff40d040Leading|r"])
         assert.is_true(seen["Standby (1)"])
         local logs
         for _, f in ipairs(gm.frames) do
@@ -347,7 +348,7 @@ describe("UI", function()
                 if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
             end
         end
-        local tab = button("Soft reserves")
+        local tab = button("Wishlist / Reserves")
         assert.is_true(tab.ghostGlow:IsShown())
         c.ns.char.journal = "Barrow Deeps"
         UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
@@ -549,13 +550,13 @@ describe("UI", function()
         assert.are.equal("reserve", team.members["Dan-Realm"])
         assert.is_nil(team.members["Cat-Realm"])
         world:Advance(1)
-        assert.is_truthy(find("5/5 Active, 1 Standby, 0 Bench"))
+        assert.is_truthy(find("5/5 Active"))
 
         world:Advance(1)
         local settings = find("Team settings", nil, true)
         settings.scripts.OnClick(settings, "LeftButton")
         mark = #gm.frames
-        local pickOfficers = find("Pick members", nil, true)
+        local pickOfficers = find("Add", nil, true)
         pickOfficers.scripts.OnClick(pickOfficers, "LeftButton")
         assert.is_nil(rowOf("Cat"))
         for _, n in ipairs({ "Ann", "Eve" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
@@ -565,18 +566,35 @@ describe("UI", function()
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
 
+        local function leadRow(name)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.scripts.OnMouseUp and f.label and f:IsVisible() and f.label:GetText()
+                    and f.label:GetText():find(name, 1, true) then return f end
+            end
+        end
+        local function choose(label)
+            for _, item in ipairs(gm.lastMenu or {}) do
+                if item.text == label then return item.args[#item.args]() end
+            end
+            error("no menu item " .. label)
+        end
         world:Advance(1)
-        settings = find("Team settings", nil, true)
-        settings.scripts.OnClick(settings, "LeftButton")
+        leadRow("Ann").scripts.OnMouseUp(leadRow("Ann"), "RightButton")
+        choose("Make co-leader")
+        team = L:State().teams.t1
+        assert.is_true(team.coleads["Ann-Realm"])
+        assert.is_truthy(leadRow("Ann"))
+
+        world:Advance(1)
         mark = #gm.frames
-        local pass = find("Pick a member", nil, true)
-        pass.scripts.OnClick(pass, "LeftButton")
-        assert.is_nil(rowOf("Cat"))
-        rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
+        leadRow("Eve").scripts.OnMouseUp(leadRow("Eve"), "LeftButton")
+        choose("Make Leader")
         local passLead = find("Pass lead", mark + 1, true)
         passLead.scripts.OnClick(passLead, "LeftButton")
         team = L:State().teams.t1
-        assert.are.equal("Dan-Realm", team.leader)
+        assert.are.equal("Eve-Realm", team.leader)
+        assert.is_true(team.coleads["Gm-Realm"])
         assert.is_true(team.officers["Gm-Realm"])
         assert.are.same({}, gm.errors)
     end)
@@ -692,7 +710,7 @@ describe("UI", function()
         box:SetText("gm")
         box.scripts.OnTextChanged(box, true)
         local pick = find(function(f) return f.parent == check.parent and type(f:GetText()) == "string"
-            and f:GetText():match("^Gm,")
+            and f:GetText():match("^Gm  ")
             and f.scripts.OnClick and f:IsShown() end)
         assert.is_not_nil(pick)
         pick.scripts.OnClick(pick, "LeftButton")
@@ -1177,7 +1195,7 @@ describe("UI", function()
                 if type(text) == "string" and text:sub(1, #prefix) == prefix and f:IsShown() then return f end
             end
         end
-        assert.is_not_nil(shown("Reserve, "))
+        assert.is_not_nil(shown("Reserve "))
         local back = shown("Back")
         back.scripts.OnClick(back, "LeftButton")
         for _, label in ipairs({ "Reserve", "Confirm attendance", "Edit attendance", "Start event", "Invite Going",
@@ -1377,9 +1395,10 @@ describe("UI", function()
         local function logLine(right)
             for _, f in ipairs(c.frames) do
                 local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
-                if type(text) == "string" and text:find("^Warcraft Logs: ") and f:IsShown()
+                local field = type(f.field) == "table" and f.field.GetText and f.field:GetText()
+                if type(text) == "string" and field == "Warcraft Logs" and f:IsShown()
                     and f.right:GetText() == right then
-                    return f, text
+                    return f, field .. ": " .. text
                 end
             end
         end
@@ -1664,7 +1683,7 @@ describe("UI", function()
         local function newEvent(c)
             c.ns.UI:ShowPage("calendar")
             world:Advance(1)
-            for i = #c.frames, 1, -1 do
+            for i = 1, #c.frames do
                 local f = c.frames[i]
                 if f.frameType == "Button" and f.GetText and f:GetText() == "New event" then return f end
             end

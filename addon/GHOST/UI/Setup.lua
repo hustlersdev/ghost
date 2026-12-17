@@ -3,6 +3,7 @@ local UI = ns.UI
 
 local WIDTH = 400
 local PANEL_WIDTH = WIDTH - 28
+local FIELD = 170
 
 local function char()
     ns.char = ns.char or {}
@@ -21,7 +22,7 @@ local function guildDone()
     return ns.Ledger and ns.Ledger:State().guildSetup ~= nil
 end
 
-local function dim(text) return "|cff9d9d9d" .. text .. "|r" end
+local function dim(text) return UI.Hex("muted") .. text .. "|r" end
 
 local function choiceName(list, value, default)
     for _, v in ipairs(type(list) == "function" and list() or list) do
@@ -46,9 +47,11 @@ local function playerSummary()
     local role = UI.RoleOf and UI.RoleOf(me()) or nil
     local mainText = main and (main.name or ns.db.main) or dim("Not picked")
     local mainRole = role and role.main and UI.MainRole and UI.MainRole(me())
-    if mainRole then mainText = mainText .. ", " .. (UI.ROLE_TEXT[mainRole] or mainRole) end
     rows[#rows + 1] = { "Main", mainText }
-    rows[#rows + 1] = { "Shared", "Gear, professions, alts" }
+    if mainRole then rows[#rows + 1] = { "Main role", UI.ROLE_TEXT[mainRole] or mainRole } end
+    rows[#rows + 1] = { "Gear", "Shared" }
+    rows[#rows + 1] = { "Professions", "Shared" }
+    rows[#rows + 1] = { "Alts", "Shared" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
     local layers = ns.Layers and ns.Layers.Settings and ns.Layers.Settings()
     rows[#rows + 1] = { "Layer swaps", (layers and layers.host) and "Helping guildmates" or dim("Off") }
@@ -64,7 +67,8 @@ local function playerSummary()
         local ans = ns.Ledger:AnswerFor(ev)
         local text = ans and (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans) or "No answer"
         if ans == "going" then text = UI.Good() .. text .. "|r" end
-        rows[#rows + 1] = { "Next raid", UI.RaidText(ev), text }
+        rows[#rows + 1] = { "Next raid", UI.RaidText(ev) }
+        rows[#rows + 1] = { "Answer", text }
     else
         rows[#rows + 1] = { "Next raid", dim("None planned") }
     end
@@ -88,9 +92,10 @@ local function foundRows()
     for _ in pairs(rankNames()) do ranks = ranks + 1 end
     return {
         { "Guild Master", gm and UI.MemberName(gm.key) or dim("Not seen") },
-        { "Members", members .. ", " .. running .. " with GHOST" },
-        { "Ranks", ranks > 0 and (ranks .. ", from the game") or "From the game" },
-        { "Teams", teams > 0 and tostring(teams) or dim("None yet, Teams page") },
+        { "Members", tostring(members) },
+        { "With GHOST", tostring(running) },
+        { "Ranks", ranks > 0 and (ranks .. " from the game") or "From the game" },
+        { "Teams", teams > 0 and tostring(teams) or dim("None yet on the Teams page") },
     }
 end
 
@@ -119,7 +124,7 @@ local function rolePanel(parent)
         choices[#choices + 1] = { role, UI.ROLE_TEXT[role] }
     end
     local panel = UI:Panel(parent, "Role", PANEL_WIDTH)
-    local d = UI:Dropdown(nil, 150, choices, function(v) ns.Ledger:Add("role.set", { m = key, main = v }) end)
+    local d = UI:Dropdown(nil, FIELD, choices, function(v) ns.Ledger:Add("role.set", { m = key, main = v }) end)
     d:SetValue(UI.MainRole and UI.MainRole(key) or nil)
     panel:AddRow("Main role", d, "Read by teams, raid buffs and recruiting")
     return panel
@@ -139,27 +144,27 @@ local function layerPanel(parent)
         if L.Reshare then L:Reshare() end
         ns:Fire("LAYERS_CHANGED")
     end)
-    panel:AddRow("Help guildmates swap layers", cb, "Invite guildmates to this layer, accept their invites")
+    panel:AddRow("Help guildmates swap layers", cb, "Invite guildmates to this layer and accept their invites")
     return panel
 end
 
 local PLAYER_STEPS = {
     { title = "Welcome to GHOST", intro = function()
-        return (GetGuildInfo and GetGuildInfo("player") or "Guild") ..
-            ", roster, calendar, loot, crafting, bank, scratchpad"
+        return "Everything for " .. (GetGuildInfo and GetGuildInfo("player") or "the guild") .. " in one window"
     end, panels = { { "profile", "Characters" }, { make = rolePanel }, { make = layerPanel } },
-        note = "Gear, professions, alts, map dot, shared with the guild" },
+        note = "Gear and professions are shared with the guild|nAlts and the map dot are too" },
     { title = "Look", panels = { { "appearance", "Theme", only = { "Theme" } },
         { "appearance", "Size", only = { "Window scale" } }, { "appearance", "Portraits", only = { "3D portraits" } } },
-        note = "More in Settings, Appearance" },
+        note = "More in Settings > Appearance" },
     { title = "Reminders", panels = { { "general", "Reminders" }, { "general", "Window" } } },
     { title = "Ready", panels = { { title = "Summary", rows = playerSummary } }, note = "All changeable in Settings" },
 }
 
 local GUILD_STEPS = {
     { title = "Guild setup", intro = function()
-        return (GetGuildInfo and GetGuildInfo("player") or "Guild") .. ", first GHOST install"
-    end, panels = { { title = "Guild", rows = foundRows } }, note = "Guild Master only, all changeable in Settings" },
+        return "First GHOST install for " .. (GetGuildInfo and GetGuildInfo("player") or "the guild")
+    end, panels = { { title = "Guild", rows = foundRows } },
+        note = "Guild Master only|nAll of it changes later in Settings" },
     { title = "Officers", panels = { { "guild", "Officer ranks" }, { "guild", "Time" } } },
     { title = "Guild rules", panels = { { "guild", "Loot" }, { "guild", "Members" } } },
     { title = "Ready", panels = { { title = "Summary", rows = guildSummary } } },
@@ -168,11 +173,7 @@ local GUILD_STEPS = {
 local function factsPanel(parent, def)
     local panel = UI:Panel(parent, def.title, PANEL_WIDTH)
     for _, r in ipairs(def.rows()) do
-        local value = UI:Text(panel, "GameFontHighlight", r[3] and (r[2] .. ", " .. r[3]) or r[2])
-        value:SetWordWrap(false)
-        value:SetWidth(PANEL_WIDTH - 120)
-        value:SetJustifyH("RIGHT")
-        panel:AddRow(r[1], value)
+        panel:AddRow(r[1], UI:Text(panel, "GameFontHighlight", r[2]))
     end
     return panel
 end
@@ -181,15 +182,15 @@ local run
 
 local function showStep(steps, i, onDone)
     local step = steps[i]
-    local dlg = UI:Dialog(step.title .. "  |cff9d9d9d" .. i .. " / " .. #steps .. "|r", WIDTH, 200)
+    local dlg = UI:Dialog(step.title .. "  " .. UI.Hex("dim") .. i .. " / " .. #steps .. "|r", WIDTH, 200)
     local body = dlg.body
     local y = 0
     if step.intro then
         local t = UI:Text(body, "GameFontHighlight", step.intro())
-        t:SetPoint("TOPLEFT", 2, 0)
-        t:SetPoint("RIGHT", -2, 0)
+        t:SetPoint("TOPLEFT", 1, -2)
+        t:SetPoint("RIGHT", -1, 0)
         t:SetJustifyH("LEFT")
-        y = 22
+        y = 24
     end
     for _, p in ipairs(step.panels) do
         local panel
@@ -201,18 +202,21 @@ local function showStep(steps, i, onDone)
             panel = UI:SettingsPanel(body, p[1], p[2], PANEL_WIDTH, p.only)
         end
         if panel then
+            panel:SetFieldWidth(FIELD)
             panel:SetPoint("TOPLEFT", 0, -y)
-            y = y + panel:GetHeight() + 8
+            y = y + panel:GetHeight() + UI.SECTION_GAP
         end
     end
     if step.note then
         local t = UI:Text(body, "GameFontDisableSmall", step.note)
-        t:SetPoint("TOPLEFT", 2, -y)
-        t:SetPoint("RIGHT", -2, 0)
+        t:SetPoint("TOPLEFT", 1, -y)
+        t:SetPoint("RIGHT", -1, 0)
         t:SetJustifyH("LEFT")
-        y = y + 16
+        y = y + math.max(14, math.ceil(t:GetStringHeight() or 14))
+    else
+        y = y - UI.SECTION_GAP
     end
-    dlg:SetHeight(34 + y + 44)
+    UI:FitDialogHeight(dlg, y)
     local last = i == #steps
     UI:DialogButton(dlg, last and "Finish" or "Next", function()
         if last then
@@ -225,12 +229,10 @@ local function showStep(steps, i, onDone)
     if i > 1 then
         UI:DialogButton(dlg, "Back", function() showStep(steps, i - 1, onDone) end)
     else
-        local skip = UI:FlatButton(body, "Later", 80, function()
+        UI:DialogButton(dlg, "Later", function()
             UI:CloseDialog()
             onDone(false)
         end)
-        skip:ClearAllPoints()
-        skip:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", 12, 10)
     end
 end
 
@@ -283,4 +285,4 @@ hooksecurefunc(UI, "ShowPage", function()
 end)
 
 UI:AddSetting("guild", "Setup", { kind = "button", label = "Guild setup", text = "Run again", show = isGuildMaster,
-    tip = "Guild Master, officer ranks, rules", run = function() UI:RunGuildSetup() end })
+    tip = "Pick the Guild Master, officer ranks and rules again", run = function() UI:RunGuildSetup() end })

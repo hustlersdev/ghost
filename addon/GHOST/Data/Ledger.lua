@@ -261,9 +261,12 @@ local FIELDS = {
         ranged = { int, 0, 40 }, minGear = { int, 0, 400 }, classes = { str, 100 }, buffs = { str, 4 },
         logOpen = { str, 8 }, srMax = { int, 1, 3 }, drole = { str, 20 }, lm = { str, 64 }, de = { str, 64 } },
     ["reserve"] = { ev = { str, 64, req = true }, items = { str, 40 } },
+    ["hardres"] = { team = { str, 24, req = true }, item = { int, 1, req = true }, to = { "key" },
+        off = { "bool" }, note = { str, 60 } },
     ["team.delete"] = { id = { str, 24, req = true } },
     ["team.lead"] = { id = { str, 24, req = true }, to = { "key", req = true } },
     ["team.officer"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
+    ["team.colead"] = { id = { str, 24, req = true }, m = { "key", req = true }, on = { "bool" } },
     ["team.member"] = { id = { str, 24, req = true }, m = { "key", req = true }, op = { str, 8, req = true },
         status = { str, 8 } },
     ["night.change"] = { id = { str, 64, req = true }, cancel = { "bool" }, del = { "bool" },
@@ -282,6 +285,9 @@ local FIELDS = {
     ["review"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ok = { "bool" } },
     ["away.set"] = { id = { str, 24, req = true }, from = { int, 0, req = true }, to = { int, 0, req = true },
         note = { str, 120 }, officers = { "bool" }, days = { "days" }, every = { int, 1, 2 }, post = { "bool" } },
+    ["away.for"] = { m = { "key", req = true }, id = { str, 24, req = true }, from = { int, 0, req = true },
+        to = { int, 0, req = true }, note = { str, 120 }, officers = { "bool" }, days = { "days" },
+        every = { int, 1, 2 }, post = { "bool" } },
     ["away.remove"] = { id = { str, 24, req = true }, m = { "key" } },
     ["guild.set"] = { officerRank = { int, 0, 9 }, setup = { "bool" }, tz = { str, 8 }, combatLog = { int, 0, 1 },
         trialDays = { int, 7, 60 }, trialJoin = { int, 0, 1 }, inactiveDays = { int, 7, 180 },
@@ -496,13 +502,17 @@ local function newState()
         deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        needs = {}, seen = {} }
+        hardres = {}, needs = {}, seen = {} }
+end
+
+local function leads(team, key)
+    return key ~= nil and (team.leader == key or (team.coleads ~= nil and team.coleads[key] == true))
 end
 
 local function teamRole(state, teamId, key)
     local team = state.teams[teamId]
     if not team then return nil end
-    if team.leader == key then return "leader" end
+    if leads(team, key) then return "leader" end
     if team.officers[key] then return "officer" end
     if team.members[key] then return "member" end
     return nil
@@ -515,7 +525,7 @@ end
 
 local function leadsAnyTeam(state, key)
     for _, team in pairs(state.teams) do
-        if team.leader == key or team.officers[key] then return true end
+        if leads(team, key) or team.officers[key] then return true end
     end
     return false
 end
@@ -560,7 +570,7 @@ APPLY["team.set"] = function(state, e)
     local d, team = e.d, state.teams[e.d.id]
     if not team or not runsTeam(state, d.id, e.a) then return false end
     if d.drole and d.drole ~= "none" and not Ledger._snowflake(d.drole) then return false end
-    if (d.name or d.size) and team.leader ~= e.a then return false end
+    if (d.name or d.size) and not leads(team, e.a) then return false end
     for _, field in ipairs({ "lm", "de" }) do
         if d[field] and d[field] ~= "none" and team.members[d[field]] ~= "active" then return false end
     end
@@ -594,6 +604,9 @@ APPLY["team.lead"] = function(state, e)
     if not team or team.leader ~= e.a or not team.officers[e.d.to] then return false end
     team.officers[e.d.to] = nil
     team.officers[e.a] = true
+    team.coleads = team.coleads or {}
+    team.coleads[e.d.to] = nil
+    team.coleads[e.a] = true
     team.leader = e.d.to
     logLine(state, e, e.d.id, "passed the lead of {team} to {to}")
     return true
@@ -601,9 +614,22 @@ end
 
 APPLY["team.officer"] = function(state, e)
     local team, m = state.teams[e.d.id], e.d.m
-    if not team or team.leader ~= e.a or not team.members[m] or m == team.leader then return false end
+    if not team or not leads(team, e.a) or not team.members[m] or m == team.leader then return false end
+    if not e.d.on and m ~= e.a and leads(team, m) and team.leader ~= e.a then return false end
     team.officers[m] = e.d.on or nil
+    if not e.d.on and team.coleads then team.coleads[m] = nil end
     logLine(state, e, e.d.id, e.d.on and "made {m} an officer of {team}" or "removed {m} as an officer of {team}")
+    return true
+end
+
+APPLY["team.colead"] = function(state, e)
+    local team, m = state.teams[e.d.id], e.d.m
+    if not team or not leads(team, e.a) or not team.members[m] or m == team.leader then return false end
+    if not e.d.on and m ~= e.a and team.leader ~= e.a then return false end
+    team.coleads = team.coleads or {}
+    team.coleads[m] = e.d.on or nil
+    if e.d.on then team.officers[m] = true end
+    logLine(state, e, e.d.id, e.d.on and "made {m} a co-leader of {team}" or "removed {m} as a co-leader of {team}")
     return true
 end
 
@@ -629,10 +655,12 @@ APPLY["team.member"] = function(state, e)
         logLine(state, e, d.id, "declined the application of {m} to {team}")
     elseif op == "remove" then
         if not team.members[m] or m == team.leader then return false end
-        if m ~= e.a and not (team.leader == e.a or (team.officers[e.a] and not team.officers[m])) then
+        if m ~= e.a and not (leads(team, e.a) or (team.officers[e.a] and not team.officers[m])) then
             return false
         end
+        if m ~= e.a and team.coleads and team.coleads[m] and team.leader ~= e.a then return false end
         team.members[m], team.officers[m] = nil, nil
+        if team.coleads then team.coleads[m] = nil end
         logLine(state, e, d.id, m == e.a and "left {team}" or "removed {m} from {team}")
     elseif op == "status" then
         if not runsTeam(state, d.id, e.a) or not team.members[m] or not STANDINGS[d.status] then return false end
@@ -747,12 +775,23 @@ APPLY["review"] = function(state, e, isOfficer)
     return true
 end
 
-APPLY["away.set"] = function(state, e)
+local function setAway(state, e, m)
     local d = e.d
     if d.to < d.from or (d.to - d.from) > Ledger.MAX_AWAY_DAYS * Ledger.DAY then return false end
-    state.away[e.a] = state.away[e.a] or {}
-    state.away[e.a][d.id] = { id = d.id, from = d.from, to = d.to, note = d.note, officers = d.officers,
-        days = d.days, every = d.every, post = d.post, set = e.t }
+    state.away[m] = state.away[m] or {}
+    state.away[m][d.id] = { id = d.id, from = d.from, to = d.to, note = d.note, officers = d.officers,
+        days = d.days, every = d.every, post = d.post, set = e.t, by = m ~= e.a and e.a or nil }
+    return true
+end
+
+APPLY["away.set"] = function(state, e)
+    return setAway(state, e, e.a)
+end
+
+APPLY["away.for"] = function(state, e, isOfficer)
+    if e.d.m ~= e.a and not isOfficer(e.a) then return false end
+    if not setAway(state, e, e.d.m) then return false end
+    if e.d.m ~= e.a then logLine(state, e, nil, "set time off for {m}") end
     return true
 end
 
@@ -927,7 +966,7 @@ function Ledger._allowed(state, act, key, teamId)
     local cols, plainOfficer = Ledger._pageColumns(state, key, isOfficer(key))
     if plainOfficer then return Ledger._actAllowed(state, act, "officer") end
     for _, col in ipairs(cols) do
-        local counts = col ~= "lead" or not teamId or (state.teams[teamId] and state.teams[teamId].leader == key)
+        local counts = col ~= "lead" or not teamId or (state.teams[teamId] and leads(state.teams[teamId], key))
         if counts and Ledger._actAllowed(state, act, col) then return true end
     end
     return false
@@ -1010,10 +1049,40 @@ APPLY["reserve"] = function(state, e)
     local team = state.teams[teamId]
     if not team.members[e.a] then return false end
     local ids = {}
-    for id in (d.items or ""):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
+    local held = state.hardres[teamId]
+    for id in (d.items or ""):gmatch("%d+") do
+        ids[#ids + 1] = tonumber(id)
+        if held and held[ids[#ids]] then return false end
+    end
     if #ids > (team.srMax or 1) then return false end
     state.reserves[d.ev] = state.reserves[d.ev] or {}
     state.reserves[d.ev][e.a] = #ids > 0 and ids or nil
+    return true
+end
+
+APPLY["hardres"] = function(state, e, isOfficer)
+    local d = e.d
+    if not state.teams[d.team] or not (isOfficer(e.a) or runsTeam(state, d.team, e.a)) then return false end
+    state.hardres[d.team] = state.hardres[d.team] or {}
+    if d.off then
+        if not state.hardres[d.team][d.item] then return false end
+        state.hardres[d.team][d.item] = nil
+        logLine(state, e, d.team, "took a hard reserve off for {team}")
+        return true
+    end
+    state.hardres[d.team][d.item] = { to = d.to, by = e.a, at = e.t, note = d.note }
+    logLine(state, e, d.team, d.to and "hard reserved an item for {to} on {team}"
+        or "hard reserved an item for the guild on {team}")
+    for evId, byKey in pairs(state.reserves) do
+        if eventInfo(state, evId) == d.team then
+            for key, ids in pairs(byKey) do
+                for i = #ids, 1, -1 do
+                    if ids[i] == d.item then table.remove(ids, i) end
+                end
+                if #ids == 0 then byKey[key] = nil end
+            end
+        end
+    end
     return true
 end
 
@@ -1695,8 +1764,9 @@ function Ledger._replay(entries, rankOf)
     return state, took
 end
 
-local RELAYABLE = { answer = true, ["away.set"] = true, ["away.remove"] = true, ["role.set"] = true,
-    reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true, ["dr.paid"] = true,
+local RELAYABLE = { answer = true, ["away.set"] = true, ["away.for"] = true, ["away.remove"] = true,
+    ["role.set"] = true, reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true,
+    ["dr.paid"] = true,
     ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
     ["spec.set"] = true, wish = true, mnote = true }
 
@@ -2918,6 +2988,10 @@ function Ledger:Seen(zone) return self:State().seen[zone] end
 function Ledger:AllNeeds() return self:State().needs end
 function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
 function Ledger:Publisher() return self:State().publisher end
+function Ledger:HardReserves(teamId) return teamId and self:State().hardres[teamId] or {} end
+function Ledger:HardReserve(teamId, itemId)
+    return teamId and itemId and (self:State().hardres[teamId] or {})[itemId] or nil
+end
 function Ledger:Reservers(evId, itemId)
     local out = {}
     for key, ids in pairs(self:Reserves(evId)) do
@@ -2943,13 +3017,13 @@ function Ledger._pageColumns(st, key, officer)
         return out, #out == 0
     end
     local t = st.trials[key]
-    local onTeam, leads = false, false
+    local onTeam, leading = false, false
     for _, team in pairs(st.teams) do
-        if team.leader == key then leads = true end
+        if leads(team, key) then leading = true end
         if team.members[key] then onTeam = true end
     end
     local out = { (t and (t.st == "running" or t.st == "declined")) and "trial" or onTeam and "raider" or "member" }
-    if leads then out[#out + 1] = "lead" end
+    if leading then out[#out + 1] = "lead" end
     return out, false
 end
 
@@ -2979,6 +3053,17 @@ end
 
 function Ledger:TeamRole(teamId, key)
     return teamRole(self:State(), teamId, key or ns:PlayerKey())
+end
+
+function Ledger:IsCoLeader(teamId, key)
+    local team = self:State().teams[teamId]
+    key = key or ns:PlayerKey()
+    return team ~= nil and team.leader ~= key and leads(team, key)
+end
+
+function Ledger:LeadsTeam(teamId, key)
+    local team = self:State().teams[teamId]
+    return team ~= nil and leads(team, key or ns:PlayerKey())
 end
 
 function Ledger:RunsTeam(teamId, key)

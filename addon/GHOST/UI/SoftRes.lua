@@ -13,7 +13,7 @@ local function lootMenu(owner, raid, onPick)
     local items = { { raid, nil, title = true } }
     for _, entry in ipairs(ns.RaidLoot and ns.RaidLoot(raid) or {}) do
         local boss, list = entry[1], entry[2]
-        items[#items + 1] = { boss .. ", " .. #list, function()
+        items[#items + 1] = { boss .. " (" .. #list .. ")", function()
             local picks = { { boss, nil, title = true } }
             for _, it in ipairs(list) do
                 local name = it.name or (ns.GetItemInfo and ns.GetItemInfo(it.id)) or ("Item " .. it.id)
@@ -43,25 +43,28 @@ local function byName(text, raid)
 end
 
 function UI.ReserveDialog(title, count, held, onSave, raid)
-    local WIDTH = 420
-    local dlg = UI:Dialog(title, WIDTH, 200)
-    local form = UI:Panel(dlg.body, "Reserves", WIDTH - 28)
+    local FIELD = 250
+    local dlg = UI:Dialog(title, 360, 200)
+    local form = UI:Panel(dlg.body, "Reserves", 300)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
     local boxes = {}
     for i = 1, count do
-        local box = UI:EditBox(nil, nil, 250)
+        local box = UI:EditBox(nil, nil, FIELD)
         box.ghostTarget = true
+        if box.SetTextInsets then box:SetTextInsets(6, 22, 0, 0) end
         local id = held[i]
         if id then box:SetText((GetItemInfo and GetItemInfo(id)) or (ns.RaidItemName and ns.RaidItemName(id))
             or tostring(id)) end
         box.heldId = id
         UI.Hint(box, "Shift-click an item or type its name")
+        box.hint:SetPoint("RIGHT", -22, 0)
         box:SetScript("OnTextChanged", function(self, user)
             if user then self.ghostLink = nil end
         end)
         local arrow = CreateFrame("Button", nil, box)
         arrow:SetSize(16, 16)
-        arrow:SetPoint("LEFT", box, "RIGHT", 4, 0)
+        arrow:SetPoint("RIGHT", box, "RIGHT", -3, 0)
         local tex = arrow:CreateTexture(nil, "ARTWORK")
         tex:SetAllPoints()
         tex:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
@@ -76,7 +79,6 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
         boxes[i] = box
         form:AddRow("Reserve " .. i, box)
     end
-    UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Save", function()
         local ids = {}
@@ -94,5 +96,7 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
             UI:DialogError(dlg, "Reserves locked or not open")
         end
     end)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
     return dlg
 end

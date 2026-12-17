@@ -388,7 +388,8 @@ function Loot:Recent(since)
             if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
             out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
                 click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
-                what = linked .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
+                what = linked .. dim .. verb .. close .. who ..
+                    (roll and (dim .. " (roll " .. roll .. ")" .. close) or "") }
         end
     end
     local UI = ns.UI
