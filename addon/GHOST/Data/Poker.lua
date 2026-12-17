@@ -926,8 +926,8 @@ local function buildView(tbl)
             sbIndex = hand.sbIndex, bbIndex = hand.bbIndex }
         for i, p in ipairs(hand.players) do
             h.players[i] = { key = p.key, seat = p.seat, stack = p.stack, bet = p.bet, total = p.total,
-                folded = p.folded, allin = p.allin, acted = p.acted, seen = p.seen, last = p.last, drew = p.drew,
-                shown = p.shown, won = p.won, best = p.best, cards = #p.hole }
+                folded = p.folded or p.prefold, allin = p.allin, acted = p.acted, seen = p.seen, last = p.last,
+                drew = p.drew, shown = p.shown, won = p.won, best = p.best, cards = #p.hole }
         end
         out.hand = h
     end
@@ -1236,6 +1236,13 @@ function PK:_apply(tbl, key, op, d, auto)
     end
     if not hand or (tbl.phase ~= "bet" and tbl.phase ~= "draw") then return false end
     local i = inHand(tbl, key)
+    if op == "prefold" then
+        local p = i and hand.players[i]
+        if not p or p.folded or p.allin or p.prefold or tbl.phase ~= "bet" then return false end
+        if hand.toAct == i then return self:_apply(tbl, key, "fold", {}, auto) end
+        p.prefold = true
+        return true
+    end
     if not i or hand.toAct ~= i then return false end
     local ok
     if op == "draw" then
@@ -1257,7 +1264,34 @@ function PK:_apply(tbl, key, op, d, auto)
     if not ok then return false end
     if seat and not auto then seat.miss = 0 end
     progress(tbl)
+    if op == "raise" then PK._botPrefolds(tbl) end
+    local next = tbl.phase == "bet" and tbl._hand and tbl._hand.toAct
+    local q = next and tbl._hand.players[next]
+    if q and q.prefold then self:_apply(tbl, q.key, "fold", {}, true) end
     return true
+end
+
+function PK._botPrefolds(tbl, rand)
+    rand = rand or math.random
+    local hand = tbl._hand
+    if not hand or tbl.phase ~= "bet" then return end
+    local alive = 0
+    for _, q in ipairs(hand.players) do
+        if not q.folded and not q.prefold then alive = alive + 1 end
+    end
+    for j, q in ipairs(hand.players) do
+        if PK.IsBot(q.key) and j ~= hand.toAct and not q.folded and not q.allin and not q.prefold
+            and (q.bet or 0) < hand.current and alive > 2 then
+            local toCall = math.min(q.stack, hand.current - (q.bet or 0))
+            local pot = PK.Pot(hand)
+            local odds = toCall / math.max(1, pot + toCall)
+            local eq = PK.Equity(hand.variant, q.hole, hand.board, math.min(5, alive - 1), 40, rand)
+            if eq < odds - 0.08 and rand(1, 100) <= 60 then
+                q.prefold = true
+                alive = alive - 1
+            end
+        end
+    end
 end
 
 function PK:_bot(tbl)

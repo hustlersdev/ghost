@@ -755,7 +755,31 @@ end
 local function buildActions(P, holder)
     local bar = CreateFrame("Frame", nil, holder)
     bar:SetHeight(ACTION_BAR)
-    well(bar)
+    UI.Card(bar)
+    UI.Parchment(bar, 0.14)
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local edge = bar:CreateTexture(nil, "BORDER", nil, 3)
+        edge:SetPoint(side[1])
+        edge:SetPoint(side[2])
+        if side[3] then edge:SetHeight(1) else edge:SetWidth(1) end
+        UI.Shade(edge, "rule")
+    end
+    local tray = CreateFrame("Frame", nil, bar)
+    local trayRim = tray:CreateTexture(nil, "BACKGROUND", nil, 1)
+    trayRim:SetAllPoints()
+    UI.CardPaint(trayRim, "feltEdge")
+    local trayFelt = tray:CreateTexture(nil, "BACKGROUND", nil, 2)
+    trayFelt:SetPoint("TOPLEFT", 2, -2)
+    trayFelt:SetPoint("BOTTOMRIGHT", -2, 2)
+    UI.CardPaint(trayFelt, "felt")
+    local trayShade = tray:CreateTexture(nil, "BACKGROUND", nil, 3)
+    trayShade:SetPoint("TOPLEFT", 2, -2)
+    trayShade:SetPoint("TOPRIGHT", -2, -2)
+    trayShade:SetHeight(6)
+    UI.CardPaint(trayShade, "feltRim")
+    tray:Hide()
+    P.tray = tray
     local head = UI:SectionBar(bar, "Hand")
     head:SetPoint("TOPLEFT")
     head:SetPoint("TOPRIGHT")
@@ -799,7 +823,9 @@ local function buildActions(P, holder)
         end)
         P.mine[i] = c
     end
-    P.handName = UI:Text(bar, "GameFontNormalLarge")
+    P.handName = UI:Text(tray, "GameFontNormalLarge")
+    P.handName:SetDrawLayer("OVERLAY")
+    cardRow:SetFrameLevel(tray:GetFrameLevel() + 2)
     P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
     P.handName:SetWordWrap(false)
     UI.Accent(P.handName)
@@ -808,7 +834,10 @@ local function buildActions(P, holder)
     row:SetSize(10, 26)
     row:SetPoint("BOTTOM", 0, 8)
     P.actRow = row
-    P.fold = UI:Button(row, "Fold", 80, function() PK():Play(P.view, "fold") end)
+    P.fold = UI:Button(row, "Fold", 80, function()
+        local legal = legalFor(P.view)
+        PK():Play(P.view, (legal and legal.fold) and "fold" or "prefold")
+    end)
     P.call = UI:Button(row, "Check", 110, function()
         local legal = legalFor(P.view)
         if not legal then return end
@@ -927,6 +956,9 @@ local function buildActions(P, holder)
             P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
             slider:SetSize(150, 16)
             slider:SetPoint("RIGHT", cardRow, "LEFT", -54, 0)
+            self.tray:ClearAllPoints()
+            self.tray:SetPoint("TOPLEFT", cardRow, "TOPLEFT", -8, 6)
+            self.tray:SetPoint("BOTTOMRIGHT", cardRow, "BOTTOMRIGHT", 8, -6)
             row:SetPoint("BOTTOM", 0, 8)
             row:SetHeight(26)
             for _, b in ipairs({ self.fold, self.call, self.raise, self.drawButton, self.sitIn, self.rebuy }) do
@@ -950,11 +982,18 @@ local function buildActions(P, holder)
         end
         cardRow:ClearAllPoints()
         P.handName:ClearAllPoints()
+        P.tray:ClearAllPoints()
+        P.tray:SetShown(dealt)
         if dealt then
+            P.tray:SetPoint("TOPLEFT", SIDE_PAD - 4, y + 2)
+            P.tray:SetPoint("TOPRIGHT", -(SIDE_PAD - 4), y + 2)
+            y = y - 8
             cardRow:SetPoint("TOP", bar, "TOP", 0, y)
             y = y - BIG_H - 6
             P.handName:SetPoint("TOP", bar, "TOP", 0, y)
-            y = y - 16 - 10
+            y = y - 16 - 6
+            P.tray:SetHeight(BIG_H + 38)
+            y = y - 12
         end
         slider:ClearAllPoints()
         if slider:IsShown() then
@@ -1973,7 +2012,9 @@ local function newPage(area, bar, opts)
         for _, s in ipairs(view.seats or {}) do
             if s.key == me() then seat = s end
         end
-        self.fold:SetShown(legal ~= nil and legal.fold == true)
+        local early = not myTurn and mine and not mine.folded and not mine.allin and view.phase == "bet"
+            and #cards > 0
+        self.fold:SetShown((legal ~= nil and legal.fold == true) or early and true or false)
         self.call:SetShown(legal ~= nil)
         if legal then
             self.call:SetText(legal.check and "Check" or ("Call " .. number(legal.call)))
@@ -1989,6 +2030,7 @@ local function newPage(area, bar, opts)
             c:SetFrameLevel(self.cardRow:GetFrameLevel() + k)
         end
         self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
+        if not self.side then self.tray:SetShown(shown > 0) end
         local cardRoom = shown * (BIG_W + 6)
         self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
             (self.side or (self.actions:GetWidth() or 0) - cardRoom > 500))

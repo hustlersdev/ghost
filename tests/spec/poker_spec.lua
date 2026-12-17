@@ -232,6 +232,34 @@ describe("Poker tables", function()
         assert.is_nil(sent._deck)
     end)
 
+    it("lets a seat fold before its turn and folds it when the action arrives", function()
+        local cat = helpers.client({ name = "Cat", group = 1 }, world)
+        world:Advance(5)
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        cat.ns.Poker:Sit(view(cat, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        local clients = { [ann.ns:PlayerKey()] = ann, [bob.ns:PlayerKey()] = bob, [cat.ns:PlayerKey()] = cat }
+        local v = view(ann, t.id)
+        assert.are.equal("bet", v.phase)
+        local first = clients[v.hand.players[v.hand.toAct].key]
+        local waiting
+        for k, c in pairs(clients) do
+            if c ~= first and v.hand.players[v.hand.toAct % 3 + 1].key == k then waiting = c end
+        end
+        assert.is_true(waiting.ns.Poker:Play(view(waiting, t.id), "prefold") ~= false)
+        world:Advance(1)
+        local tbl = ann.ns.Poker.hosted[t.id]
+        local wi = waiting.ns.Poker:MyIndex(view(waiting, t.id))
+        assert.is_true(view(ann, t.id).hand.players[wi].folded)
+        assert.is_falsy(tbl._hand.players[wi].folded)
+        first.ns.Poker:Play(view(first, t.id), "call")
+        world:Advance(1)
+        assert.is_true(tbl._hand.players[wi].folded)
+        assert.are_not.equal(wi, tbl._hand.toAct)
+    end)
+
     it("plays a hand to the end and every seat passes the deck check", function()
         local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
         world:Advance(2)
