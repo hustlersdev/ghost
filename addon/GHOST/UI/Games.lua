@@ -827,7 +827,13 @@ local function newPanel(parent, compact)
         local current = D._current(lobby)
         local r = lv.round
         r.roll:Hide()
-        if lobby.state == "playing" then
+        local away = D.HostAway(lobby)
+        if away then
+            r.bar.title:SetText("Paused")
+            r.bar.right:SetText("")
+            r.text:SetText(UI.Hex("warn") .. "Host away|r")
+            r.sub:SetText(dim("Cancels in " .. math.floor(away / 60) .. ":" .. string.format("%02d", away % 60)))
+        elseif lobby.state == "playing" then
             r.bar.title:SetText("Turn")
             r.bar.right:SetText(#(lobby.alive or {}) .. " left")
             if current == me() then

@@ -7,6 +7,9 @@ PK.SUITS = "shdc"
 PK.ACT_SECONDS = 30
 PK.SALT_SECONDS = 3
 PK.NEXT_SECONDS = 6
+PK.KEEP_SECONDS = 15
+PK.AWAY_SECONDS = 40
+PK.CANCEL_SECONDS = 300
 PK.MAX_CHIPS = 1000000
 
 PK.VARIANTS = {
@@ -997,14 +1000,26 @@ function PK:Broadcast(tbl)
     ns:Fire("POKER_CHANGED", view)
 end
 
-local function sendHole(tbl, key, cards, first)
+local sendHole
+
+function PK._resendHole(tbl, i)
+    local p = tbl._hand and tbl._hand.players[i]
+    if not p or PK.IsBot(p.key) then return end
+    local dealt = {}
+    for c, pos in ipairs(tbl._plan and tbl._plan.holes[i] or {}) do dealt[c] = tbl._deck[pos] end
+    local copy = {}
+    for c, card in ipairs(p.hole) do copy[c] = card end
+    sendHole(tbl, p.key, copy, #dealt > 0 and holeText(dealt) or nil)
+end
+
+function sendHole(tbl, key, cards, first)
     if PK.IsBot(key) then return end
     if key == me() then
         PK.holes[tbl.id] = { hand = tbl.handNo, cards = cards, first = PK.holes[tbl.id] and
             PK.holes[tbl.id].hand == tbl.handNo and PK.holes[tbl.id].first or first }
         return
     end
-    ns.Comm:Send("PK_HOLE", { id = tbl.id, h = tbl.handNo, c = holeText(cards) }, "WHISPER", key, "ALERT")
+    ns.Comm:Send("PK_HOLE", { id = tbl.id, h = tbl.handNo, c = holeText(cards), f = first }, "WHISPER", key, "ALERT")
 end
 
 local function randomSalt()
@@ -1264,6 +1279,12 @@ function PK:_apply(tbl, key, op, d, auto)
     end
     if not hand or (tbl.phase ~= "bet" and tbl.phase ~= "draw") then return false end
     local i = inHand(tbl, key)
+    if op == "hole" then
+        local p = i and hand.players[i]
+        if not p or #p.hole == 0 then return false end
+        PK._resendHole(tbl, i)
+        return false
+    end
     if op == "prefold" then
         local p = i and hand.players[i]
         if not p or p.folded or p.allin or p.prefold or tbl.phase ~= "bet" then return false end
@@ -1422,9 +1443,8 @@ function PK:_tick(tbl)
         cleanup(tbl)
         if not tbl.paused then self:_begin(tbl) else tbl.phase, tbl.deadline, tbl.state = nil, nil, "open" end
         changed = true
-    elseif tbl.where == "guild" and now() - (tbl.sentAt or 0) > 60 then
-        changed = true
     end
+    if tbl.where ~= "solo" and now() - (tbl.sentAt or 0) > PK.KEEP_SECONDS then changed = true end
     if changed then
         tbl.sentAt = now()
         self:Broadcast(tbl)
@@ -1841,6 +1861,7 @@ local function onState(d, sender, ch)
         end
     end
     if old and old.flagged and old.handNo == d.handNo then d.flagged = true end
+    if d.cancelled and PK._seatOf(d, me()) then PK._sayCancelled(d) end
     PK.tables[d.id] = d
     if d.phase == "shuffle" and PK:MyIndex(d) and PK.lastSalt ~= d.id .. "#" .. tostring(d.handNo) then
         PK.lastSalt = d.id .. "#" .. tostring(d.handNo)
@@ -1848,6 +1869,13 @@ local function onState(d, sender, ch)
     end
     check(d)
     if PK.checked[d.id .. "#" .. (d.handNo or 0)] == false then d.flagged = true end
+    if (d.phase == "bet" or d.phase == "draw") and PK:MyIndex(d) and not PK:Hole(d) then
+        local key = d.id .. "#" .. tostring(d.handNo)
+        if PK.asked ~= key or now() - (PK.askedAt or 0) > 10 then
+            PK.asked, PK.askedAt = key, now()
+            PK:Send(d, "hole")
+        end
+    end
     ns:Fire("POKER_CHANGED", d)
 end
 
@@ -1873,12 +1901,108 @@ local function onHole(d, sender, ch)
     local cards = {}
     for c in d.c:gmatch("%S+") do cards[#cards + 1] = c end
     local prev = PK.holes[d.id]
-    local first = prev and prev.hand == d.h and prev.first or d.c
+    local first = type(d.f) == "string" and d.f or (prev and prev.hand == d.h and prev.first) or d.c
     PK.holes[d.id] = { hand = d.h, cards = cards, first = first }
     ns:Fire("POKER_CHANGED", view)
 end
 
+local function serverNow() return GetServerTime and GetServerTime() or time() end
+
+function PK:_cancel(tbl)
+    tbl.state, tbl.phase, tbl.deadline, tbl._hand = "closed", nil, nil, nil
+    tbl.cancelled = true
+    for _, b in pairs(tbl.bank or {}) do b.out = b.inn end
+    for _, seat in ipairs(tbl.seats) do seat.stack = 0 end
+    tbl.res = nil
+    self:Broadcast(tbl)
+    self.hosted[tbl.id] = nil
+end
+
+function PK:_resume(tbl)
+    self.hosted[tbl.id] = tbl
+    local hand = tbl._hand
+    if tbl.phase == "shuffle" then
+        tbl.deadline = now() + PK.SALT_SECONDS
+    elseif (tbl.phase == "bet" or tbl.phase == "draw") and hand and hand.toAct then
+        tbl.deadline = now() + (tbl.turn or PK.ACT_SECONDS)
+        tbl.botAt = now() + 1
+    elseif tbl.phase == "done" or tbl.phase == "starting" then
+        tbl.deadline = now() + PK.NEXT_SECONDS
+    end
+    if tbl.vote then tbl.vote.ends = now() + PK.VOTE_SECONDS end
+    if hand and tbl.phase ~= "done" then
+        for i in ipairs(hand.players) do PK._resendHole(tbl, i) end
+    end
+    tbl.sentAt, tbl.listed = now(), nil
+    self:Broadcast(tbl)
+    ensureTicker()
+end
+
+function PK:_restore()
+    local saved = ns.char and ns.char.pkHosted
+    if type(saved) ~= "table" then return end
+    ns.char.pkHosted = nil
+    for id, tbl in pairs(saved) do
+        if type(tbl) == "table" and tbl.id == id and tbl.host == me() and tbl.state ~= "closed" then
+            local away = serverNow() - (tbl.savedAt or 0)
+            tbl.savedAt = nil
+            if tbl.where == "solo" or away <= PK.CANCEL_SECONDS then
+                self:_resume(tbl)
+            else
+                self:_cancel(tbl)
+            end
+        end
+    end
+    ns:Fire("POKER_CHANGED")
+end
+
+function PK:_save()
+    if not ns.char then return end
+    local out
+    for id, tbl in pairs(self.hosted) do
+        if tbl.state ~= "closed" then
+            out = out or {}
+            tbl.savedAt = serverNow()
+            out[id] = tbl
+        end
+    end
+    ns.char.pkHosted = out
+end
+
+function PK._sayCancelled(view)
+    PK.said = PK.said or {}
+    if PK.said[view.id] then return end
+    PK.said[view.id] = true
+    ns:Print("Poker table #" .. tostring(view.n) .. " was cancelled because the host did not return. " ..
+        "Buy-ins are refunded.")
+end
+
+function PK.HostAway(view)
+    if not view or view.host == me() or view.where == "solo" or view.state == "closed" then return nil end
+    local gone = now() - (view.seenAt or now())
+    if gone < PK.AWAY_SECONDS then return nil end
+    return math.max(0, math.floor(PK.CANCEL_SECONDS - gone + 0.5))
+end
+
+function PK:_watch()
+    local changed = false
+    for _, view in pairs(self.tables) do
+        if view.host ~= me() and view.state ~= "closed" and view.where ~= "solo"
+            and now() - (view.seenAt or now()) > PK.CANCEL_SECONDS then
+            view.state, view.cancelled, view.phase = "closed", true, nil
+            changed = true
+            if PK._seatOf(view, me()) then PK._sayCancelled(view) end
+        end
+    end
+    if changed then ns:Fire("POKER_CHANGED") end
+end
+
 function PK:OnInit()
+    ns:On("PLAYER_LOGOUT", function() PK:_save() end)
+    if C_Timer then
+        C_Timer.After(5, function() PK:_restore() end)
+        C_Timer.NewTicker(5, function() PK:_watch() end)
+    end
     ns.Comm:Register("PK_STATE", onState)
     ns.Comm:Register("PK_ACT", onAct)
     ns.Comm:Register("PK_HOLE", onHole)

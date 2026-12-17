@@ -6,6 +6,9 @@ DR.DEFAULT_MULT = 1000
 DR.lobbies = {}
 DR.watching = ""
 DR.MAX_ROLL = 1000000
+DR.KEEP_SECONDS = 15
+DR.AWAY_SECONDS = 40
+DR.CANCEL_SECONDS = 300
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -145,6 +148,7 @@ local function snapshot(lobby)
 end
 
 function DR:Broadcast(lobby)
+    lobby.sentAt = GetTime and GetTime() or 0
     local ch = groupChannel()
     if ch then ns.Comm:Send("DR_STATE", snapshot(lobby), ch, nil, "ALERT") end
     ns:Fire("DEATHROLL_CHANGED", lobby)
@@ -379,6 +383,7 @@ end
 
 local function onState(d, sender, ch)
     if not fromGroup(ch) or type(d.id) ~= "string" or d.host ~= sender or type(d.seats) ~= "table" then return end
+    d.seenAt = GetTime and GetTime() or 0
     DR.lobbies[d.id] = d
     ns:Fire("DEATHROLL_CHANGED", d)
 end
@@ -499,7 +504,73 @@ local function onTradeDone()
     trade.partner = nil
 end
 
+local function clock() return GetTime and GetTime() or 0 end
+local function serverNow() return GetServerTime and GetServerTime() or time() end
+
+function DR.HostAway(lobby)
+    if not lobby or lobby.host == me() or lobby.state == "closed" or lobby.state == "done" then return nil end
+    local gone = clock() - (lobby.seenAt or clock())
+    if gone < DR.AWAY_SECONDS then return nil end
+    return math.max(0, math.floor(DR.CANCEL_SECONDS - gone + 0.5))
+end
+
+function DR:_save()
+    if not ns.char then return end
+    local out
+    for id, lobby in pairs(self.lobbies) do
+        if lobby.host == me() and lobby.state ~= "closed" and lobby.state ~= "done" then
+            out = out or {}
+            lobby.savedAt = serverNow()
+            out[id] = lobby
+        end
+    end
+    ns.char.drHosted = out
+end
+
+function DR:_restore()
+    local saved = ns.char and ns.char.drHosted
+    if type(saved) ~= "table" then return end
+    ns.char.drHosted = nil
+    for id, lobby in pairs(saved) do
+        if type(lobby) == "table" and lobby.id == id and lobby.host == me() then
+            local away = serverNow() - (lobby.savedAt or 0)
+            lobby.savedAt, lobby.watchers = nil, {}
+            self.lobbies[id] = lobby
+            if away <= DR.CANCEL_SECONDS and groupChannel() then
+                self:Broadcast(lobby)
+            else
+                lobby.cancelled = true
+                self:Close(id)
+            end
+        end
+    end
+end
+
+function DR:_keep()
+    for _, lobby in pairs(self.lobbies) do
+        if lobby.host == me() and lobby.state ~= "closed" and clock() - (lobby.sentAt or 0) >= DR.KEEP_SECONDS then
+            self:Broadcast(lobby)
+        elseif lobby.host ~= me() and lobby.state ~= "closed" and lobby.state ~= "done"
+            and clock() - (lobby.seenAt or clock()) > DR.CANCEL_SECONDS then
+            lobby.state, lobby.cancelled = "closed", true
+            if DR._seated(lobby, me()) then
+                ns:Print("Deathroll #" .. tostring(lobby.n) .. " was cancelled because the host did not return. " ..
+                    "Buy-ins are owed back.")
+            end
+            ns:Fire("DEATHROLL_CHANGED", lobby)
+        elseif DR.HostAway(lobby) or lobby.wasAway then
+            lobby.wasAway = DR.HostAway(lobby) and true or nil
+            ns:Fire("DEATHROLL_CHANGED", lobby)
+        end
+    end
+end
+
 function DR:OnInit()
+    ns:On("PLAYER_LOGOUT", function() DR:_save() end)
+    if C_Timer then
+        C_Timer.After(5, function() DR:_restore() end)
+        C_Timer.NewTicker(5, function() DR:_keep() end)
+    end
     ns.Comm:Register("DR_STATE", onState)
     ns.Comm:Register("DR_ACT", onAct)
     ns.Comm:Register("DR_WATCH", onWatch)

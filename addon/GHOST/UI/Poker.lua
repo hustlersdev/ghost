@@ -1823,7 +1823,11 @@ local function newPage(area, bar, opts)
         self.sidePots:SetText(table.concat(side, "|n"))
         self:FillChips(view, spots, mySeatNo, w, h)
         local lines = {}
-        if done and view.result then
+        local away = PK().HostAway(view)
+        if away then
+            lines = { UI.Hex("warn") .. "Host away|r", dim("Table paused"),
+                dim("Cancels in " .. math.floor(away / 60) .. ":" .. string.format("%02d", away % 60)) }
+        elseif done and view.result then
             for _, r in ipairs(view.result) do
                 lines[#lines + 1] = who(r.key) .. " wins " .. number(r.won)
                 if r.best then lines[#lines + 1] = dim(r.best) end
@@ -2020,7 +2024,8 @@ local function newPage(area, bar, opts)
         for _, c in ipairs(self.mine) do c:Lit(c.code and lit[c.code]) end
         for _, c in ipairs(self.board) do c:Lit(c.code and lit[c.code]) end
         if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
-        local myTurn = i and view.hand and view.hand.toAct == i
+        local away = PK().HostAway(view)
+        local myTurn = not away and i and view.hand and view.hand.toAct == i
         local legal = myTurn and legalFor(view) or nil
         self.drawing = myTurn and view.phase == "draw"
         if not self.drawing then self.discard = {} end
@@ -2028,7 +2033,7 @@ local function newPage(area, bar, opts)
         for _, s in ipairs(view.seats or {}) do
             if s.key == me() then seat = s end
         end
-        local early = not myTurn and mine and not mine.folded and not mine.allin and view.phase == "bet"
+        local early = not away and not myTurn and mine and not mine.folded and not mine.allin and view.phase == "bet"
             and #cards > 0
         self.fold:SetShown((legal ~= nil and legal.fold == true) or early and true or false)
         local handKey = view.id .. ":" .. tostring(view.handNo)
@@ -2091,7 +2096,9 @@ local function newPage(area, bar, opts)
         self.rebuy:SetShown(seat ~= nil and seat.stack <= 0 and not i)
         self:PlaceRow()
         local prompt = ""
-        if self.drawing then
+        if away then
+            prompt = UI.Hex("warn") .. "Host away|r"
+        elseif self.drawing then
             prompt = "Pick cards to swap"
         elseif myTurn then
             prompt = UI.Hex("gold") .. "Turn to act|r"
@@ -2102,7 +2109,7 @@ local function newPage(area, bar, opts)
             prompt = dim("Watching")
         end
         self.promptText = prompt
-        self.clockLeft = view.left and (GetTime() + view.left) or nil
+        self.clockLeft = not away and view.left and (GetTime() + view.left) or nil
         self.clockTotal = view.turn or 30
         self:Tick()
     end
@@ -2211,6 +2218,16 @@ local function newPage(area, bar, opts)
     end
 
     function P:Tick()
+        local away = self.view and PK().HostAway(self.view)
+        if away or self.wasAway then
+            self.wasAway = away
+            if not self.ticking then
+                self.ticking = true
+                self:Refresh()
+                self.ticking = nil
+                return
+            end
+        end
         local prompt = self.promptText or ""
         self.timer:SetShown(prompt ~= "")
         if not self.clockLeft or not self.view or (self.view.phase ~= "bet" and self.view.phase ~= "draw") then

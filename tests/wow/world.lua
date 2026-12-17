@@ -163,7 +163,9 @@ function World:Tick(dt)
     end
     self.pending = keep
     for _, c in ipairs(self.clients) do
-        for _, t in ipairs(c:TakeDueTimers(self.now)) do due[#due + 1] = t end
+        if c.online then
+            for _, t in ipairs(c:TakeDueTimers(self.now)) do due[#due + 1] = t end
+        end
     end
     table.sort(due, bySchedule)
     for _, item in ipairs(due) do
