@@ -295,6 +295,27 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("turns boss models off and back on from Settings", function()
+        local c = client(journal({}))
+        c.ns.UI:Toggle("settings")
+        c.ns.UI:ShowSettings("appearance")
+        c.world:Advance(1)
+        local label, box
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "FontString" and f:GetText() == "Boss models" and f:IsVisible() then label = f end
+        end
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "CheckButton" and f:IsVisible() and f:GetParent() == label:GetParent() then box = f end
+        end
+        for _, want in ipairs({ false, true, false, true }) do
+            box:SetChecked(want)
+            box.scripts.OnClick(box, "LeftButton")
+            assert.are.equal(want, c.ns.UI.BossModelsOn())
+            assert.are.equal(want, box:GetChecked() and true or false)
+        end
+        assert.are.same({}, c.errors)
+    end)
+
     it("sizes a boss model to the viewer's height from a hidden model scene's measure", function()
         local c = client(journal({}))
         local scenes = {}

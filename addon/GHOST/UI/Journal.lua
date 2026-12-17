@@ -241,7 +241,8 @@ function UI.BuildJournal(parent)
     local placeSide
     local sideGroups = {}
     for _, g in ipairs({ { "Raids", "journal.raids", raids }, { "Dungeons", "journal.dungeons", dungeons } }) do
-        local group = { bar = UI:SectionBar(list, g[1], g[2], function() placeSide() end), buttons = {} }
+        local group = { bar = UI:SectionBar(list, g[1], g[2], function() placeSide() end), buttons = {},
+            total = #g[3] }
         group.bar.right:SetText(#g[3] > 0 and tostring(#g[3]) or "")
         for _, inst in ipairs(g[3]) do group.buttons[#group.buttons + 1] = instanceButton(inst) end
         if #g[3] == 0 then
@@ -259,17 +260,21 @@ function UI.BuildJournal(parent)
             group.bar:SetPoint("RIGHT")
             y = y + 26
             local open = not group.bar:IsFolded()
+            local match, count = view.sideMatch, 0
             for _, b in ipairs(group.buttons) do
-                b:SetShown(open)
-                if open then
+                local hit = not match or match[b.inst.name] ~= nil
+                if hit then count = count + 1 end
+                b:SetShown(open and hit)
+                if open and hit then
                     b:ClearAllPoints()
                     b:SetPoint("TOPLEFT", 0, -y)
                     b:SetPoint("RIGHT")
                     y = y + 40
                 end
             end
+            group.bar.right:SetText(match and tostring(count) or (group.total > 0 and tostring(group.total) or ""))
             if group.none then
-                group.none:SetShown(open)
+                group.none:SetShown(open and not match)
                 group.none:ClearAllPoints()
                 group.none:SetPoint("TOPLEFT", 8, -y - 2)
                 if open then y = y + 20 end
@@ -685,6 +690,15 @@ function UI.BuildJournal(parent)
         end
 
         local bossList = {}
+        local match = searching and {} or nil
+        for i, g in ipairs(searching and groups or {}) do
+            match[g.instance] = true
+            bossList[#bossList + 1] = { g.boss, #g.items, group = i }
+        end
+        if (match == nil) ~= (self.sideMatch == nil) or searching then
+            self.sideMatch = match
+            placeSide()
+        end
         if not searching and picked then
             local known = {}
             for _, g in ipairs(groups) do known[g.boss] = #g.items end
@@ -700,7 +714,7 @@ function UI.BuildJournal(parent)
             table.insert(bossList, 1, { nil, 0 })
             for _, g in ipairs(groups) do bossList[1][2] = bossList[1][2] + #g.items end
         end
-        local single = #bossList == 2
+        local single = not searching and #bossList == 2
         if single then boss = bossList[2][1] end
         bosses:SetShown(not single)
         main:ClearAllPoints()
@@ -709,12 +723,14 @@ function UI.BuildJournal(parent)
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
             b.name:SetText(entry[1] or "All bosses")
-            local planned = entry[1] and plannable(picked) and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
+            local planned = not searching and entry[1] and plannable(picked)
+                and UI.HasStrategy(team, UI.StrategyKey(picked, entry[1]))
             b.count:SetText((planned and (UI.Hex("gold") .. "Plan|r  ") or "") ..
                 (entry[2] > 0 and tostring(entry[2]) or ""))
             if entry[2] == 0 and entry[1] then UI.Tint(b.name, "dim") else UI.Tint(b.name, "body") end
-            b.sel:SetShown(entry[1] == boss)
+            b.sel:SetShown(not searching and entry[1] == boss)
             b:SetScript("OnClick", function()
+                if entry.group then return view:ScrollToGroup(entry.group) end
                 boss = entry[1]
                 view:Refresh()
             end)
@@ -722,7 +738,7 @@ function UI.BuildJournal(parent)
         end
         for i = #bossList + 1, #self.bossButtons do self.bossButtons[i]:Hide() end
         bossScroll:Fit(#bossList * ROW_HEIGHT)
-        bossBar.right:SetText(searching and "" or tostring(math.max(0, #bossList - 1)))
+        bossBar.right:SetText(tostring(searching and #bossList or math.max(0, #bossList - 1)))
 
         local raid = not searching and isRaid(picked) or nil
         local page = not searching and boss ~= nil and plannable(picked) ~= nil
@@ -763,7 +779,7 @@ function UI.BuildJournal(parent)
         local folding, allFolded = not searching and boss == nil and #groups > 0, true
         local cut = 0
         local sections = {}
-        for _, g in ipairs(groups) do
+        for gi, g in ipairs(groups) do
             if (searching and n < SEARCH_ROWS) or (not searching and (boss == nil or g.boss == boss)) then
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
@@ -791,6 +807,7 @@ function UI.BuildJournal(parent)
                 end
                 section.last = n
                 section.boss = g.boss
+                section.group = gi
                 sections[#sections + 1] = section
             elseif searching then
                 cut = cut + #g.items
@@ -1016,6 +1033,16 @@ function UI.BuildJournal(parent)
         self:Live()
     end
 
+    function view:ScrollToGroup(gi)
+        for _, sec in ipairs(self.layout and self.layout.sections or {}) do
+            if sec.group == gi and sec.top then
+                local most = math.max(0, (scroll.content:GetHeight() or 0) - (scroll:GetHeight() or 0))
+                scroll:SetVerticalScroll(math.min(most, sec.top))
+                return
+            end
+        end
+    end
+
     function view:Live()
         local L = self.layout
         local viewer = self.viewer
@@ -1031,14 +1058,19 @@ function UI.BuildJournal(parent)
         local name = now and now.boss
         local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page) .. "|" ..
             tostring(UI.BossModelsOn())
-        if key ~= viewer.key then
+        local size = math.floor(viewer:GetWidth() or 0) .. "x" .. math.floor(viewer:GetHeight() or 0)
+        local fresh = key ~= viewer.key
+        if fresh then
             viewer.key = key
             local real = name ~= "Trash" and name ~= "Boss unknown" and name or nil
             viewer:Fill(picked, real, name or picked)
         end
         viewer:Show()
         viewer:Attach()
-        viewer:Settle()
+        if fresh or size ~= viewer.lastSize then
+            viewer.lastSize = size
+            viewer:Settle()
+        end
     end
 
     scroll:HookScript("OnVerticalScroll", function() view:Live() end)

@@ -338,9 +338,14 @@ function Card:Frame(m)
     local w = math.max(40, (self:GetWidth() or 0) - 8)
     local short = (self:GetHeight() or 0) < COMPACT
     local top = short and 4 or NAME_ROW
-    m:ClearAllPoints()
-    m:SetPoint("TOP", self, "TOP", 0, -top)
-    m:SetSize(w, math.max(40, tall - top - (short and 4 or 20)))
+    local h = math.max(40, tall - top - (short and 4 or 20))
+    local spot = w .. "x" .. h .. "@" .. top
+    if m.ghostSpot ~= spot or m:GetParent() ~= self then
+        m.ghostSpot = spot
+        m:ClearAllPoints()
+        m:SetPoint("TOP", self, "TOP", 0, -top)
+        m:SetSize(w, h)
+    end
     m.ghostCovered = tall <= NAME_ROW
     reveal(m)
 end
@@ -520,7 +525,7 @@ function Card:Detach()
     self.waiting = nil
     if self.probe then rest(self.probe) end
     if not m then return end
-    self.model, m.ghostCard, m.display, m.ghostLoaded = nil, nil, nil, nil
+    self.model, m.ghostCard, m.display, m.ghostLoaded, m.ghostSpot = nil, nil, nil, nil, nil
     m:ClearModel()
     m:Hide()
     m:SetParent(UIParent)

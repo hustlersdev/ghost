@@ -129,7 +129,7 @@ describe("Character drawer portrait", function()
         end
         assert.is_true(found)
         local src = assert(io.open("addon/GHOST/UI/Setup.lua")):read("*a")
-        assert.truthy(src:find('{ "appearance", "Portraits", only = { "3D portraits" } }', 1, true))
+        assert.truthy(src:find('{ "appearance", "3D models", only = { "3D portraits" } }', 1, true))
     end)
     it("keeps the dressed model as it is when the drawer refills with nothing new", function()
         local c, world, key, models = setup()

@@ -119,10 +119,23 @@ describe("Journal", function()
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
         assert.is_truthy(UI.Wished("Barrow Deeps", c.ns.char.wish["Barrow Deeps"][1]))
 
-        view:SetQuery("ony")
+        view:SetQuery("hexcal")
         assert.are.equal("Search", view.title:GetText())
+        local places = {}
+        for _, b in ipairs(view.instanceButtons) do
+            if b:IsShown() then places[#places + 1] = b.inst.name end
+        end
+        assert.are.same({ "Barrow Deeps" }, places)
+        assert.are.equal("Well of Sorrow", view.bossButtons[1].name:GetText())
+        assert.is_false(view.bossButtons[2]:IsShown())
+        view.bossButtons[1].scripts.OnClick(view.bossButtons[1], "LeftButton")
         view:SetQuery("")
         assert.are.equal("Barrow Deeps", view.title:GetText())
+        local back = 0
+        for _, b in ipairs(view.instanceButtons) do
+            if b:IsShown() then back = back + 1 end
+        end
+        assert.is_true(back > 1)
 
         local history = button("Loot history")
         history.scripts.OnClick(history, "LeftButton")
