@@ -63,7 +63,8 @@ local LOAD_POLL = 0.05
 
 UI.BOSS_MODEL_FOV = 0.8
 local FIT_MARGIN = 1.12
-UI.BOSS_MODEL_FILL = 1.6
+UI.BOSS_MODEL_FILL = 2.5
+UI.BOSS_MODEL_FAR = 3
 local heights = {}
 
 local function measure(probe)
@@ -92,7 +93,7 @@ local function fitModel(m)
     local drop = 0
     if tall and reach then
         local span = 2 * reach * math.tan(UI.BOSS_MODEL_FOV / 2)
-        m.ghostScale = math.max(0.4, math.min(25, tall * FIT_MARGIN / (span * UI.BOSS_MODEL_FILL)))
+        m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, tall * FIT_MARGIN / (span * UI.BOSS_MODEL_FILL)))
         m.ghostReach = reach
         drop = math.max(0, (tall * FIT_MARGIN - span * m.ghostScale) / 2)
     else
@@ -531,6 +532,15 @@ function UI.BossModelSizes()
         end
     end
     return lines
+end
+
+function UI.BossModelResize(fill)
+    if type(fill) ~= "number" or fill <= 0 then return false end
+    UI.BOSS_MODEL_FILL = math.min(10, math.max(0.3, fill))
+    for _, m in ipairs(pool) do
+        if m.ghostCard and m.ghostLoaded then fitModel(m) end
+    end
+    return true
 end
 
 function UI.BossModelReport()

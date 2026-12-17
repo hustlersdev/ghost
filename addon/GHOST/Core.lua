@@ -333,6 +333,11 @@ SlashCmdList.GHOST = function(text)
         if ns.UI and ns.UI.BossModelSizes then
             for _, line in ipairs(ns.UI.BossModelSizes()) do ns:Print(line) end
         end
+    elseif cmd:match("^bosssize%s") then
+        local fill = tonumber(cmd:match("^bosssize%s+([%d%.]+)"))
+        if ns.UI and ns.UI.BossModelResize and ns.UI.BossModelResize(fill) then
+            ns:Print("Boss model size " .. ns.UI.BOSS_MODEL_FILL)
+        end
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
     elseif cmd:match("^bid%s") then
