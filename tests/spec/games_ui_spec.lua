@@ -218,6 +218,33 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("asks in the host dialog whether to announce the table in guild chat", function()
+        local c, world = games()
+        local function guildLines()
+            local n = 0
+            for _, line in ipairs(c.chat) do
+                if line.chatType == "GUILD" and line.text:find("GHOST Poker", 1, true) then n = n + 1 end
+            end
+            return n
+        end
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        assert.is_truthy(visible(c, "Announce in guild"))
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        assert.are.equal(1, guildLines())
+        c.ns.Poker:Close(c.ns.Poker:Mine().id)
+        world:Advance(2)
+        c.ns.char.pkNoAnnounce = true
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        assert.are.equal(1, guildLines())
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows the leaderboard inside the pop out", function()
         local c, world = games()
         click(visible(c, "Poker"))

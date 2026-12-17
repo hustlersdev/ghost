@@ -698,25 +698,25 @@ end
 
 PK.BOT_STYLES = {
     Thrall = { label = "Steady", text = "Plays solid cards and bets them firmly",
-        loose = 0.03, bluff = 0.1, trap = 0.08, aggr = 0, size = 0 },
+        loose = 0.03, bluff = 0.1, trap = 0.08, aggr = 0, size = 0, slip = 0.06 },
     Sylvanas = { label = "Trapper", text = "Checks strong hands and springs raises late",
-        loose = 0.02, bluff = 0.12, trap = 0.4, aggr = 0.02, size = 0.1 },
+        loose = 0.02, bluff = 0.12, trap = 0.4, aggr = 0.02, size = 0.1, slip = 0.07 },
     Jaina = { label = "Careful", text = "Folds often and bets only with an edge",
-        loose = 0, bluff = 0.04, trap = 0.05, aggr = -0.06, size = 0 },
+        loose = 0, bluff = 0.04, trap = 0.05, aggr = -0.06, size = 0, slip = 0.05 },
     Malfurion = { label = "Patient", text = "Calls along quietly and rarely raises",
-        loose = 0.06, bluff = 0.03, trap = 0.15, aggr = -0.1, size = -0.1 },
+        loose = 0.06, bluff = 0.03, trap = 0.15, aggr = -0.1, size = -0.1, slip = 0.1 },
     Tyrande = { label = "Sharp", text = "Raises well-chosen spots with a mix of bluffs",
-        loose = 0.02, bluff = 0.16, trap = 0.1, aggr = 0.04, size = 0 },
+        loose = 0.02, bluff = 0.16, trap = 0.1, aggr = 0.04, size = 0, slip = 0.05 },
     Magni = { label = "Stubborn", text = "Calls far too much and hates to fold",
-        loose = 0.16, bluff = 0.04, trap = 0.05, aggr = -0.04, size = -0.1 },
+        loose = 0.16, bluff = 0.04, trap = 0.05, aggr = -0.04, size = -0.1, slip = 0.16 },
     ["Vol'jin"] = { label = "Trickster", text = "Bluffs often when checked to",
-        loose = 0.05, bluff = 0.32, trap = 0.12, aggr = 0.03, size = 0 },
+        loose = 0.05, bluff = 0.32, trap = 0.12, aggr = 0.03, size = 0, slip = 0.1 },
     Cairne = { label = "Rock", text = "Plays very few hands and bets them hard",
-        loose = 0, bluff = 0.02, trap = 0.04, aggr = -0.03, size = 0.15 },
+        loose = 0, bluff = 0.02, trap = 0.04, aggr = -0.03, size = 0.15, slip = 0.06 },
     Anduin = { label = "Cautious", text = "Avoids big pots and keeps bets small",
-        loose = 0.04, bluff = 0.06, trap = 0.06, aggr = -0.05, size = -0.15 },
+        loose = 0.04, bluff = 0.06, trap = 0.06, aggr = -0.05, size = -0.15, slip = 0.1 },
     Rexxar = { label = "Aggressive", text = "Raises often and sizes bets big",
-        loose = 0.07, bluff = 0.2, trap = 0.02, aggr = 0.08, size = 0.15 },
+        loose = 0.07, bluff = 0.2, trap = 0.02, aggr = 0.08, size = 0.15, slip = 0.12 },
 }
 
 function PK.BotStyle(key)
@@ -724,11 +724,11 @@ function PK.BotStyle(key)
     local a, b, c = tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255
     local base = PK.BOT_STYLES[PK.BotName(tostring(key))]
     if not base then
-        return { loose = a * 0.08, bluff = 0.06 + b * 0.14, trap = c * 0.2, aggr = 0, size = 0 }
+        return { loose = a * 0.08, bluff = 0.06 + b * 0.14, trap = c * 0.2, aggr = 0, size = 0, slip = 0.08 }
     end
     return { label = base.label, text = base.text, loose = base.loose + (a - 0.5) * 0.02,
         bluff = math.max(0, base.bluff + (b - 0.5) * 0.04), trap = math.max(0, base.trap + (c - 0.5) * 0.04),
-        aggr = base.aggr, size = base.size }
+        aggr = base.aggr, size = base.size, slip = base.slip }
 end
 
 function PK.BotChoice(hand, i, hole, rand, style)
@@ -747,13 +747,22 @@ function PK.BotChoice(hand, i, hole, rand, style)
     local toCall = legal.call or 0
     local pot = PK.Pot(hand)
     local odds = toCall / math.max(1, pot + toCall)
-    eq = eq + (rand(0, 100) - 50) / 1000
+    local slip = style.slip or 0.08
+    eq = eq + (rand(0, 100) - 50) / 1000 * (1 + slip * 20)
     local share = 1 / (opps + 1)
     local edge = eq - share
     local first = hand.street == STREETS[hand.variant][1]
     local bets = (hand.raises or 0) - (first and 1 or 0)
     local need = (bets <= 0 and 0.2 or (bets == 1 and 0.32 or 0.5)) - (style.aggr or 0)
     local roll = rand(1, 1000) / 1000
+    local blunder = rand(1, 1000) / 1000 < slip
+    if blunder then
+        if legal.check then return "check" end
+        if toCall <= p.stack * 0.25 then
+            if roll < 0.5 then return "call" end
+            return "fold"
+        end
+    end
     if legal.raise and edge > need and not (legal.check and not first and roll < style.trap) then
         local r = legal.raise
         local size = (edge > need + 0.25 and 0.75 or 0.5) + (style.size or 0)
@@ -1567,6 +1576,7 @@ function PK:Host(opts)
     local tbl = PK._newTable(me(), ns.char.pkCount, opts)
     if tbl.where == "group" and not groupChannel() then tbl.where = "solo" end
     tbl.autostart = true
+    if opts.announce == nil then tbl.announce = self:Announces() else tbl.announce = opts.announce and true or nil end
     self.hosted[tbl.id] = tbl
     if opts.seat ~= false then PK._sit(tbl, me()) end
     if (tonumber(opts.ai) or 0) > 0 then
@@ -1617,7 +1627,7 @@ function PK:Announces()
 end
 
 function PK:_say(tbl, text)
-    if tbl.where ~= "guild" or not self:Announces() or not (IsInGuild and IsInGuild()) then return false end
+    if tbl.where ~= "guild" or not tbl.announce or not (IsInGuild and IsInGuild()) then return false end
     return ns.Comm:Say(text, "GUILD")
 end
 

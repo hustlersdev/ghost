@@ -598,14 +598,35 @@ local function hostDialog(P)
     valuePick:SetAlpha(0.5)
     valuePick.text:SetText("Points")
     form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
-    local whereSeg
+    local whereSeg, announce
+    local function syncAnnounce()
+        if not announce then return end
+        local on = opts.where == "guild"
+        announce:SetEnabled(on)
+        announce:SetAlpha(on and 1 or 0.5)
+    end
     if inGuild and inGroup then
         whereSeg = UI:Segment(nil, 170, { { "group", "Group" }, { "guild", "Guild" } }, function(v)
             opts.where = v
             whereSeg:SetSelected(v)
+            syncAnnounce()
         end)
         whereSeg:SetSelected(opts.where)
         form:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
+    end
+    opts.announce = PK():Announces()
+    if inGuild then
+        announce = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
+        announce:SetSize(24, 24)
+        announce:SetChecked(opts.announce)
+        announce:SetScript("OnClick", function(self)
+            opts.announce = self:GetChecked() and true or false
+            ns.char = ns.char or {}
+            ns.char.pkNoAnnounce = not opts.announce or nil
+        end)
+        form:AddRow("Announce in guild", announce, "Guild tables post a line in guild chat when they open|n" ..
+            "The host posts the results when the table closes")
+        syncAnnounce()
     end
     local ai
     ai = UI:Dropdown(nil, 170, function()
@@ -689,7 +710,7 @@ local function hostDialog(P)
         end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
             buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
-            every = opts.every, ranked = opts.kind ~= "casual",
+            every = opts.every, ranked = opts.kind ~= "casual", announce = opts.announce,
             ai = opts.kind == "gold" and 0 or (opts.ai < 0 and opts.max - 1 or math.min(opts.ai, opts.max - 1)) })
         if view then
             UI:CloseDialog()
