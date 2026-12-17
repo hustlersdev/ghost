@@ -857,6 +857,10 @@ local function buildView(tbl)
         out.seats[i] = { seat = s.seat, key = s.key, stack = s.stack, sitout = s.sitout, leaving = s.leaving,
             rebuys = s.rebuys, unpaid = s.unpaid }
     end
+    if tbl.flow then
+        out.flow = {}
+        for k = math.max(1, #tbl.flow - 19), #tbl.flow do out.flow[#out.flow + 1] = tbl.flow[k] end
+    end
     if tbl.bank then
         out.bank = {}
         for k, b in pairs(tbl.bank) do out.bank[k] = { inn = b.inn, paid = b.paid, out = b.out, back = b.back } end
@@ -1125,6 +1129,12 @@ function PK:_apply(tbl, key, op, d, auto)
             return true
         end
         return false
+    end
+    if op == "trade" then
+        local g = tonumber(d.g)
+        if not seat or type(d.from) ~= "string" or not PK._seatOf(tbl, d.from) or not g or g <= 0 then return false end
+        PK._logTrade(tbl, d.from, key, math.min(g, 1e10))
+        return true
     end
     if op == "vote" then
         if not seat or not tbl.vote or tbl.vote.passed then return false end
@@ -1584,8 +1594,27 @@ function PK:_trade(partner, theirs, mine)
             if not hit and PK.Balance(b.bank and b.bank[partner]) ~= 0 then apply(b) end
         end
     end
+    if not hit and (theirs or 0) > 0 then
+        local view = self:Mine()
+        if view and view.host ~= me() and view.host ~= partner then
+            local seated = false
+            for _, st in ipairs(view.seats or {}) do
+                if st.key == partner then seated = true end
+            end
+            if seated then
+                self:Send(view, "trade", { from = partner, g = math.floor(theirs) })
+                hit = true
+            end
+        end
+    end
     if hit then ns:Fire("POKER_CHANGED") end
     return hit
+end
+
+function PK._logTrade(tbl, from, to, copper)
+    tbl.flow = tbl.flow or {}
+    table.insert(tbl.flow, { key = from, to = to, what = "trade", c = copper, at = time and time() or 0 })
+    while #tbl.flow > 60 do table.remove(tbl.flow, 1) end
 end
 
 function PK:Pause(id, on)

@@ -987,8 +987,8 @@ local function newPage(area, bar, opts)
         elseif isHost and not vote and not view.ranked then
             table.insert(acts, 1, { "Raise blinds", function() PK():Propose(view) end })
         end
-        if isHost and view.value then
-            table.insert(acts, 1, { "Bank", function() UI:PokerBank(view.id) end })
+        if (isHost or mySeat) and (view.value or view.flow) then
+            table.insert(acts, 1, { isHost and "Bank" or "Money", function() UI:PokerBank(view.id) end })
         end
         if isHost and not view.value then
             local bots = 0
@@ -1626,14 +1626,15 @@ local window
 local FLOW_NAMES = { inn = "Bought in", paid = "Traded in", out = "Cashed out", back = "Paid back" }
 
 function UI:PokerBank(id)
-    local book = PK().hosted[id] or (ns.char and ns.char.pkBooks and ns.char.pkBooks[id])
-    if not book or not book.bank then return end
+    local book = PK().hosted[id] or (ns.char and ns.char.pkBooks and ns.char.pkBooks[id]) or PK().tables[id]
+    if not book then return end
+    local isHost = book.host == me()
     local WIDTH = 400
-    local dlg = UI:Dialog("Table bank", WIDTH, 300)
+    local dlg = UI:Dialog(isHost and "Table bank" or "Table money", WIDTH, 300)
     local players = UI:Panel(dlg.body, "Balances", WIDTH - 28)
     players:SetPoint("TOPLEFT")
     local keys = {}
-    for k in pairs(book.bank) do keys[#keys + 1] = k end
+    for k in pairs(book.bank or {}) do keys[#keys + 1] = k end
     table.sort(keys)
     for _, k in ipairs(keys) do
         local net = PK().Balance(book.bank[k])
@@ -1648,7 +1649,7 @@ function UI:PokerBank(id)
         else
             text:SetText(dim("Even"))
         end
-        if net ~= 0 then
+        if net ~= 0 and isHost then
             local done = UI:FlatButton(cell, "Settled", 64, function()
                 PK():SettleUp(id, k)
                 UI:CloseDialog()
@@ -1660,15 +1661,17 @@ function UI:PokerBank(id)
         end
         players:AddRow(UI.ColoredName(k), cell)
     end
-    players:AddNote("Trades with the host count by themselves")
+    if #keys == 0 then players:AddNote("No buy-ins at this table") end
+    players:AddNote("Trades between seats show here for every seat")
     local flow = UI:Panel(dlg.body, "Money flow", WIDTH - 28)
     flow:SetPoint("TOPLEFT", players, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
     local list = book.flow or {}
     local shown = 0
     for i = #list, math.max(1, #list - 7), -1 do
         local f = list[i]
-        local line = UI:Text(flow, "GameFontHighlight", (FLOW_NAMES[f.what] or f.what) .. "  " .. PK().Coins(f.c))
-        flow:AddRow(UI.ColoredName(f.key), line)
+        local what = f.what == "trade" and ("Gave " .. who(f.to)) or (FLOW_NAMES[f.what] or f.what)
+        local line = UI:Text(flow, "GameFontHighlight", what .. "  " .. PK().Coins(f.c))
+        flow:AddRow(who(f.key), line)
         shown = shown + 1
     end
     if shown == 0 then flow:AddNote("No gold has moved yet") end
