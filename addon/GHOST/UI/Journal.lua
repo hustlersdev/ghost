@@ -45,7 +45,7 @@ end
 
 local guessQuality = 4
 
-local STANDING = { Friendly = 4, Honored = 5, Revered = 6, Exalted = 7 }
+local STANDING = { Neutral = 3, Friendly = 4, Honored = 5, Revered = 6, Exalted = 7 }
 
 local function sortValue(it, key)
     if key == "drops" and it.need then return STANDING[it.need] or tonumber(it.need) or 0 end

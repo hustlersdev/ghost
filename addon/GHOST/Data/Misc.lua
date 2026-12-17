@@ -1,6 +1,6 @@
 local _, ns = ...
 
-local STANDING = { [4] = "Friendly", [5] = "Honored", [6] = "Revered", [7] = "Exalted" }
+local STANDING = { [3] = "Neutral", [4] = "Friendly", [5] = "Honored", [6] = "Revered", [7] = "Exalted" }
 
 local REPUTATIONS = {
     ["Argent Dawn"] = {
@@ -13,6 +13,9 @@ local REPUTATIONS = {
     },
     ["Booty Bay"] = {
         { 274745, 4 }, { 274746, 4 }, { 274747, 4 }, { 274748, 5 }, { 274749, 5 }, { 274022, 6 },
+    },
+    ["Brood of Nozdormu"] = {
+        { 21196, 3 },
     },
     ["Cenarion Circle"] = {
         { 20732, 4 }, { 22310, 4 }, { 22772, 4 }, { 229897, 4 }, { 234271, 4 }, { 234272, 4 }, { 275580, 4 },
@@ -44,6 +47,9 @@ local REPUTATIONS = {
     },
     ["Guardians of Hyjal"] = {
         { 274379, 6 }, { 274025, 7 },
+    },
+    ["Hydraxian Waterlords"] = {
+        { 22705, 6 },
     },
     ["Kirin Tor"] = {
         { 276984, 4 }, { 276985, 4 }, { 276986, 4 }, { 276987, 4 }, { 276988, 4 }, { 276989, 4 }, { 276990, 4 },
