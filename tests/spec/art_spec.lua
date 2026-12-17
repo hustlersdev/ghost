@@ -239,6 +239,10 @@ describe("Raid art", function()
         assert.is_true(view.viewerSplit)
         assert.is_true(view.viewer:GetHeight() < 300)
         assert.are.equal(view.viewer:GetParent(), view.planBar:GetParent())
+        view.sideFold.folded, view.bossFold.folded = true, true
+        view:Place()
+        assert.is_false(view.viewerSplit)
+        assert.is_false(view.viewerAbove)
         assert.are.same({}, c.errors)
     end)
 

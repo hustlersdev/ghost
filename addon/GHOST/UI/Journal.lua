@@ -278,8 +278,8 @@ function UI.BuildJournal(parent)
         sideScroll:Fit(y)
     end
     placeSide()
-    UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, resizable = true,
-        min = 130, max = 300, hide = { sideBody } })
+    view.sideFold = UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH,
+        resizable = true, min = 130, max = 300, hide = { sideBody } })
 
     local bosses = CreateFrame("Frame", nil, view)
     bosses:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
@@ -296,7 +296,7 @@ function UI.BuildJournal(parent)
     bossScroll:SetPoint("TOPLEFT", bossBar, "BOTTOMLEFT", 0, -4)
     bossScroll:SetPoint("BOTTOMRIGHT")
     bossScroll:EdgeToEdge(20, 0)
-    UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH,
+    view.bossFold = UI:FoldColumn(bosses, { key = "loot.journal.bosses", label = "Bosses", width = BOSS_WIDTH,
         resizable = true, min = 140, max = 320, hide = { bossBody } })
     view.bossButtons = {}
     local function bossButton(i)
@@ -899,14 +899,22 @@ function UI.BuildJournal(parent)
         return top
     end
 
+    function view:DrawersOpen()
+        local function open(fold, column)
+            return fold ~= nil and not fold.folded and column:IsShown()
+        end
+        return open(self.sideFold, side) or open(self.bossFold, bosses)
+    end
+
     function view:Place()
         local L = self.layout
         if not L then return end
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local split = L.viewer and L.page and self.plan ~= nil
-        local beside = L.viewer and not split and full - 20 - GAP - listW >= VIEWER_MIN
+        local roomy = L.viewer and full - 20 - GAP - listW >= VIEWER_MIN
+        local split = L.viewer and L.page and self.plan ~= nil and (self:DrawersOpen() or not roomy)
+        local beside = roomy and not split
         local above = L.viewer and not beside
         local panel = 0
         if beside then

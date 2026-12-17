@@ -248,6 +248,8 @@ local function newModel()
     m:Hide()
     handle(m)
     m:SetScript("OnModelLoaded", function(self)
+        self.ghostLoads = (self.ghostLoads or 0) + 1
+        if self.ghostLoaded then return fitModel(self) end
         self.ghostLoaded = true
         frame(self)
         if self.ghostCard then self.ghostCard:Settle() end
@@ -436,6 +438,14 @@ function Card:FillNotes()
 end
 
 function Card:Settle()
+    if self.settling then return end
+    self.settling = true
+    self.settles = (self.settles or 0) + 1
+    self:Place()
+    self.settling = nil
+end
+
+function Card:Place()
     local m = self.model
     if m then self:Frame(m) end
     local live = m ~= nil and m.ghostLoaded == true
@@ -566,7 +576,8 @@ function UI.BossModelSizes()
                 .. (tall and string.format("%.2f", tall) or "unknown") .. " camera "
                 .. (m.ghostReach and string.format("%.2f", m.ghostReach) or "unknown") .. " zoom "
                 .. string.format("%.2f", m.ghostScale or 0) .. " lowered "
-                .. string.format("%.2f", m.ghostDrop or 0)
+                .. string.format("%.2f", m.ghostDrop or 0) .. " loads " .. (m.ghostLoads or 0)
+                .. " redraws " .. (m.ghostCard.settles or 0)
         end
     end
     return lines
