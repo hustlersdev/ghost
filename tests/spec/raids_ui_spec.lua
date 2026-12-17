@@ -248,6 +248,31 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("takes a wished item off the wishlist once it is looted, but keeps one already owned", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        local count = {}
+        c.ns.GetItemCount = function(id) return count[id] or 0 end
+        local worn
+        c.env.GetInventoryItemLink = function(_, slot)
+            if slot == 11 and worn then return "|Hitem:" .. worn .. "::::|h[Ring]|h" end
+        end
+        UI.ToggleWish("Barrow Deeps", 278614)
+        UI.WatchWishes()
+        count[278658] = 1
+        UI.ToggleWish("Barrow Deeps", 278658)
+        UI.ToggleWish("Hyjal Summit", 278210)
+        assert.are.equal(0, UI.ClearAcquiredWishes())
+        count[278614] = 1
+        assert.are.equal(1, UI.ClearAcquiredWishes())
+        assert.is_nil(UI.Wished("Barrow Deeps", 278614))
+        assert.is_truthy(UI.Wished("Barrow Deeps", 278658))
+        worn = 278210
+        assert.are.equal(1, UI.ClearAcquiredWishes())
+        assert.is_nil(c.ns.char.wish["Hyjal Summit"])
+        assert.are.same({}, c.errors)
+    end)
+
     it("files drops recorded under a boss's title with the boss itself", function()
         local c = guildClient()
         local L = c.ns.Ledger
