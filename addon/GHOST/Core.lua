@@ -230,6 +230,16 @@ ns:On("ADDON_LOADED", function(_, name)
     callAll("OnInit")
 end)
 
+local function blocked(_, addon, fn)
+    if addon ~= ADDON then return end
+    ns.blockedCalls = ns.blockedCalls or {}
+    if ns.blockedCalls[fn or "?"] then return end
+    ns.blockedCalls[fn or "?"] = true
+    ns:Print("The game blocked " .. tostring(fn or "an action") .. "; please report this to the GHOST team")
+end
+ns:On("ADDON_ACTION_BLOCKED", blocked)
+ns:On("ADDON_ACTION_FORBIDDEN", blocked)
+
 function ns:MissingApi()
     local out = {}
     for _, name in ipairs(ns.API_NAMES or {}) do
