@@ -143,6 +143,35 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
             fs:SetPoint("LEFT", col.x, 0)
             if n == #cols then fs:SetPoint("RIGHT", -(buttonRoom + 4), 0) else fs:SetWidth(col.width - 10) end
             r.cells[n] = fs
+            if col.click then
+                local hit = CreateFrame("Button", nil, r)
+                hit:SetPoint("TOPLEFT", col.x - 4, 0)
+                hit:SetPoint("BOTTOMLEFT", col.x - 4, 0)
+                if n == #cols then hit:SetPoint("RIGHT", -buttonRoom, 0) else hit:SetWidth(col.width) end
+                local lit = hit:CreateTexture(nil, "HIGHLIGHT")
+                lit:SetAllPoints()
+                UI.Shade(lit, "hover")
+                hit:RegisterForClicks("LeftButtonUp")
+                hit:SetScript("OnClick", function(self) if self.item then col.click(self.item) end end)
+                hit:SetScript("OnEnter", function(self)
+                    local tip = self.item and col.tip and col.tip(self.item)
+                    if self.item and col.hover and (fs:GetText() or "") == "" then
+                        fs:SetText(col.hover(self.item) or "")
+                        self.hovered = true
+                    end
+                    if not tip then return end
+                    ns.TipOwner(self)
+                    GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                hit:SetScript("OnLeave", function(self)
+                    if self.hovered then fs:SetText("") end
+                    self.hovered = nil
+                    GameTooltip_Hide()
+                end)
+                r.hits = r.hits or {}
+                r.hits[n] = hit
+            end
         end
         t.rows[i] = r
         return r
@@ -155,7 +184,14 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
         for i, item in ipairs(items) do
             local r = row(i)
             local line = rowFn(item)
-            for n, col in ipairs(cols) do r.cells[n]:SetText(line.cells[col.key] or "") end
+            for n, col in ipairs(cols) do
+                r.cells[n]:SetText(line.cells[col.key] or "")
+                local hit = r.hits and r.hits[n]
+                if hit then
+                    hit.item, hit.hovered = item, nil
+                    hit:SetShown(not col.can or col.can(item))
+                end
+            end
             for b, btn in ipairs(r.buttons) do
                 local spec = line.buttons and line.buttons[b]
                 btn:SetShown(spec ~= nil)
@@ -163,6 +199,9 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                     btn:SetText(spec[1])
                     UI.FitButton(btn)
                     btn:SetScript("OnClick", spec[2])
+                    if spec.macro then UI.MacroButton(btn, spec.macro) else UI.ClearMacroButton(btn) end
+                elseif btn.ghostMacro then
+                    UI.ClearMacroButton(btn)
                 end
             end
             nameRow(r, line)
@@ -241,6 +280,35 @@ local function waiting()
     }
 end
 
+local function noteOf(key)
+    local n = ns.Ledger and ns.Ledger:OfficerNote(key)
+    return n and n.text and n or nil
+end
+
+local function noteText(key)
+    local n = noteOf(key)
+    return n and n.text
+end
+
+local function noteCan()
+    return ns.Ledger:IsOfficerKey(ns:PlayerKey()) and ns.Ledger:Allowed("readnotes") and true or false
+end
+
+local function noteEdit(m)
+    if noteCan() and UI._noteDialog then UI._noteDialog({ key = m.key }, true, true) end
+end
+
+local function noteHover()
+    return UI.Hex("muted") .. "Add note|r"
+end
+
+local function noteTip(m)
+    local n = noteOf(m.key)
+    if not n then return "Add an officer note|nShared through GHOST with officers" end
+    return n.text .. "|n|n" .. UI.Hex("dim") .. "Written by " .. UI.MemberName(n.by) .. "|n" .. dateText(n.at) ..
+        "|n|nClick to edit|r"
+end
+
 local function membership()
     local out = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers(true) or {}) do
@@ -267,7 +335,7 @@ local LOG_KINDS = {
     { "guild", "Guild settings", { "^orole$", "^page%.", "^perm%.", "^guild", "^invite", "^pub%." } },
     { "bank", "Bank", { "^bank" } },
     { "crafting", "Crafting", { "^craft" } },
-    { "notes", "Notes", { "^note" } },
+    { "notes", "Notes", { "^note", "^[mo]note$" } },
 }
 local function logKindOf(k)
     for _, kind in ipairs(LOG_KINDS) do
@@ -305,7 +373,7 @@ local function logLines(limit)
         end
     end
     if more > 0 then
-        out[#out + 1] = { text = UI.Hex("dim") .. more .. " older lines, narrow the filters or copy as text|r",
+        out[#out + 1] = { text = UI.Hex("dim") .. more .. " older lines hidden: narrow the filters or copy as text|r",
             value = "" }
     end
     return out
@@ -319,21 +387,30 @@ end
 
 function UI:CopyText(title, text)
     local dlg = UI:Dialog(title, 560, 380)
-    local scroll = CreateFrame("ScrollFrame", nil, dlg.body, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT")
-    scroll:SetPoint("BOTTOMRIGHT", -24, 0)
+    local panel = UI:Panel(dlg.body, "Text", 560 - 2 * (UI.DIALOG_PAD + 2))
+    panel:SetPoint("TOPLEFT")
+    local _, breaks = (text or ""):gsub("\n", "")
+    local count = UI:Text(panel, "GameFontHighlightSmall", "Ctrl+C copies all " .. (breaks + 1) .. " lines")
+    count:SetPoint("RIGHT", panel.head, "RIGHT", -8, 0)
+    local well = UI.Field(CreateFrame("Frame"))
+    panel:AddFrame(well, math.max(60, math.min(290, (breaks + 1) * 16 + 16)))
+    local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 9, -6)
+    scroll:SetPoint("BOTTOMRIGHT", 0, 6)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetFontObject(UI.Font("GameFontHighlightSmall"))
-    box:SetWidth(500)
+    box:SetWidth(panel:GetWidth() - 44)
     box:SetAutoFocus(false)
     box:SetText(text)
     box:SetScript("OnEscapePressed", function() UI:CloseDialog() end)
     scroll:SetScrollChild(box)
     UI.AutoBar(scroll)
+    UI.UnderBar(scroll, 24)
     box:HighlightText()
     box:SetFocus()
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, panel)
 end
 
 local PANEL_ROW = 24
@@ -515,7 +592,9 @@ local function build(container)
     members.table = columnTable(members, {
         { key = "at", label = "Date", width = 80 }, { key = "name", label = "Name", width = 170 },
         { key = "cls", label = "Class", width = 100 }, { key = "kind", label = "Change", width = 90 },
-        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status" },
+        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status", width = 110 },
+        { key = "note", label = "Officer note", click = noteEdit, tip = noteTip, hover = noteHover,
+            can = noteCan },
     }, {
         at = function(m) return -m.at end,
         name = function(m) return m.name:lower() end,
@@ -523,6 +602,10 @@ local function build(container)
         kind = function(m) return m.kind end,
         by = function(m) return m.by and m.by:lower() or nil end,
         now = function(m) return m.gone and 1 or 0 end,
+        note = function(m)
+            local text = noteText(m.key)
+            return text and text:lower() or nil
+        end,
     }, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
         return a.name < b.name
@@ -539,7 +622,7 @@ local function build(container)
     local lfgBar = UI:SectionBar(lfg, "Looking for guild")
     lfgBar:SetPoint("TOPLEFT")
     lfgBar:SetPoint("TOPRIGHT")
-    lfgBar.right:SetText("Players on this realm, last week")
+    lfgBar.right:SetText("Players on this realm last week")
     lfg.list = lineList(lfg)
     lfg.list:SetPoint("TOPLEFT", lfgBar, "BOTTOMLEFT", 0, -2)
     lfg.list:SetPoint("BOTTOMRIGHT", -24, 0)
@@ -555,7 +638,9 @@ end
 local function memberRows(kind)
     local out = {}
     for _, m in ipairs(membership()) do
-        if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)) then
+        local note = noteText(m.key)
+        if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)
+            or (note and note:lower():find(query, 1, true))) then
             out[#out + 1] = m
         end
     end
@@ -571,6 +656,7 @@ local function memberLine(m)
         kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
         by = m.by and UI.ColoredName(m.by) or "",
         now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
+        note = noteCan() and noteText(m.key) or "",
     } }
 end
 
@@ -622,7 +708,7 @@ refresh = function()
         d.members:Fill(mem, tostring(#membership()), "Nothing yet")
         local rec = {}
         for i, l in ipairs(UI.RecruitingLines()) do rec[i] = { text = l[1], value = l[2] } end
-        rec[#rec + 1] = { text = UI.Hex("muted") .. "Shown on Overview, all members|r" }
+        rec[#rec + 1] = { text = UI.Hex("muted") .. "Shown to all members on Overview|r" }
         d.recruit:Fill(rec, UI.RecruitingStatus())
 
         local Bridge = ns.Bridge
@@ -641,20 +727,21 @@ refresh = function()
             end
             local stale = (GetServerTime() - seen) > 86400
             sync[#sync + 1] = { text = UI.Hex("dim") .. "Companion|r",
-                value = (stale and UI.Bad() or UI.Good()) .. "Last inbox, " .. dateText(seen) .. "|r" }
+                value = (stale and UI.Bad() or UI.Good()) .. "Last inbox " .. dateText(seen) .. "|r" }
             d.sync:Fill(sync, stale and UI.Bad() .. "Silent a day|r" or UI.Good() .. "Running|r")
             local steps = {}
             if Bridge:Problem() == "version" then
-                steps[#steps + 1] = { text = UI.Bad() .. "Companion inbox is newer, update GHOST|r" }
+                steps[#steps + 1] = { text = UI.Bad() .. "Update GHOST: the companion inbox is newer|r" }
             end
             local mine = Bridge:Companion()
             local pub = Ledger():Publisher()
             steps[#steps + 1] = { text = "This PC's companion",
                 value = mine and mine.cid or UI.Hex("muted") .. "Unnamed|r" }
             if pub then
-                local here = (mine and mine.cid == pub.cid) and ", this PC" or ""
-                steps[#steps + 1] = { text = "Posting, " .. pub.cid .. here,
-                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. ", " .. dateText(pub.at) .. "|r" }
+                local here = (mine and mine.cid == pub.cid) and " (this PC)" or ""
+                steps[#steps + 1] = { text = "Posting from " .. pub.cid .. here,
+                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. "|r" }
+                steps[#steps + 1] = { text = "Chosen", value = UI.Hex("muted") .. dateText(pub.at) .. "|r" }
             else
                 steps[#steps + 1] = { text = "Posting", value = UI.Bad() .. "No companion chosen|r" }
             end

@@ -206,6 +206,7 @@ Comm.PUBLIC = { LFG = true, LFG_ASK = true, LFG_OFF = true, RECRUIT_PUB = true }
 Comm.GROUP = {
     ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true, ROLL_ASK = true,
     DR_STATE = true, DR_ACT = true, DR_WATCH = true,
+    PK_STATE = true, PK_ACT = true, PK_HOLE = true,
     SR_STATE = true, SR_PICK = true, SR_END = true, SR_ASK = true,
     SWAP_REQ = true, PUG_INFO = true,
 }

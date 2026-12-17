@@ -57,6 +57,9 @@ function Roster._sanitize(report)
         ver = str(report.ver, 32),
     }
     if clean.class and not clean.class:find("^[A-Z_]+$") then clean.class = nil end
+    local race = num(report.race, 1, 99)
+    if race then clean.race = math.floor(race) end
+    if report.sex == 2 or report.sex == 3 then clean.sex = report.sex end
     if type(report.prof) == "table" then
         local list = {}
         for i = 1, math.min(#report.prof, 8) do
@@ -109,9 +112,21 @@ function Roster._sanitize(report)
     return clean
 end
 
+local function addsLooks(existing, incoming)
+    return existing.updated == incoming.updated and incoming.race ~= nil and existing.race == nil
+end
+
 function Roster._merge(existing, incoming, direct, nowTime)
     if type(incoming) ~= "table" or type(incoming.updated) ~= "number" then return nil end
     if nowTime and incoming.updated > nowTime + Roster.MAX_FUTURE then return nil end
+    if existing and addsLooks(existing, incoming) then
+        if direct then
+            incoming.relayed = nil
+            return incoming
+        end
+        existing.race, existing.sex = incoming.race, incoming.sex
+        return existing
+    end
     if direct then
         if existing and not existing.relayed and existing.updated >= incoming.updated then return nil end
         incoming.relayed = nil
@@ -333,6 +348,8 @@ function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
         record.ghostVersion = report.ver
         record.ilvl = report.ilvl
         record.gear = report.gear
+        record.race = report.race
+        record.sex = report.sex
         record.mainKey = report.main
         record.discord = report.dc
         record.updated = report.updated

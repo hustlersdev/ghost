@@ -311,6 +311,8 @@ function Frame:SetScrollChild(child)
     rangeChanged(self)
 end
 function Frame:GetScrollChild() return self.scrollChild end
+function Frame:SetVerticalScroll(v) self.vscroll = v end
+function Frame:GetVerticalScroll() return self.vscroll or 0 end
 function Frame:GetVerticalScrollRange()
     return self.scrollChild and math.max(0, (self.scrollChild.height or 0) - (self.height or 0)) or 0
 end
@@ -678,6 +680,9 @@ function Client:MakeEnv()
     env.UnitIsUnit = function(a, b) return a == b end
     env.UnitFactionGroup = function() return "Horde", "Horde" end
     env.UnitRace = function() return "Orc", "Orc", 2 end
+    env.UnitSex = function(unit) return unit == "player" and (client.opts.sex or 2) or nil end
+    env.UnitIsConnected = function(unit) return unit == "player" end
+    env.UnitIsVisible = function(unit) return unit == "player" end
     env.GetRealmName = function() return client.realm end
     env.GetNormalizedRealmName = function() return (client.realm:gsub("[%s%-]", "")) end
     env.Ambiguate = function(name, context)
@@ -828,7 +833,15 @@ function Client:MakeEnv()
         Promote = blocked,
         Demote = blocked,
         SetMOTD = blocked,
+        Invite = blocked,
+        RemoveFromGuild = blocked,
+        Uninvite = blocked,
     }
+    env.GuildInvite, env.GuildUninvite = blocked, blocked
+    client.guildInvites, client.guildRemovals = {}, {}
+    env.SlashCmdList.GUILD_INVITE = function(name) client.guildInvites[#client.guildInvites + 1] = name end
+    env.SlashCmdList.GUILD_UNINVITE = function(name) client.guildRemovals[#client.guildRemovals + 1] = name end
+    env.SLASH_GUILD_INVITE1, env.SLASH_GUILD_UNINVITE1 = "/ginvite", "/gremove"
 
     env.C_AddOns = {
         GetAddOnMetadata = function(name, field)

@@ -86,7 +86,7 @@ describe("Raids page", function()
         click(set)
         local whole
         for _, item in ipairs(c.lastMenu) do
-            if item.text == "Whole raid that day, 2 awards" then whole = item end
+            if item.text == "Whole raid that day (2 awards)" then whole = item end
         end
         assert.is_not_nil(whole)
         whole.items[1].args[#whole.items[1].args]()
@@ -162,6 +162,138 @@ describe("Raids page", function()
         assert.are.equal("Need roll 87", reason({ how = "group", spec = "ms", roll = 87 }))
         assert.are.equal("Greed roll 12", reason({ how = "group", spec = "os", roll = 12 }))
         assert.are.equal("Won on a group roll", reason({ how = "group" }))
+    end)
+
+    it("numbers each drop of an item for the guild and counts them on the Journal and reserves", function()
+        local c, world = guildClient()
+        local L = c.ns.Ledger
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("loot.add", { id = "z1", item = 278614, to = me, zone = "Barrow Deeps",
+            boss = "Amethrax" }))
+        world:Advance(60)
+        assert.is_true(L:Add("loot.add", { id = "a2", item = 278614, to = me, how = "de" }))
+        world:Advance(60)
+        assert.is_true(L:Add("loot.add", { id = "m3", item = 278658, to = me }))
+        local Loot = c.ns.Loot
+        assert.are.equal(1, Loot:DropNumber("z1"))
+        assert.are.equal(2, Loot:DropNumber("a2"))
+        assert.are.equal(1, Loot:DropNumber("m3"))
+        assert.are.equal(2, Loot:DropCount(278614))
+        assert.are.equal(0, Loot:DropCount(278662))
+        local text = c.ns.UI.DropText(L:State().loot.a2)
+        assert.are.equal("#2 of 2", text)
+        c.ns.UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        local counts = {}
+        for _, r in ipairs(view.rows) do
+            if r:IsShown() and r.itemId then counts[r.itemId] = r.drops:GetText() end
+        end
+        assert.are.equal("2", counts[278614])
+        assert.are.equal("1", counts[278658])
+        assert.are.equal("", counts[278662])
+        c.ns.UI.ToggleWish("Barrow Deeps", 278614)
+        click(shownButton(c, "Wishlist / Reserves"))
+        local row
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "itemId") == 278614 and rawget(f, "boss") and f:IsShown() then row = f end
+        end
+        assert.is_not_nil(row)
+        assert.are.equal("Amethrax", row.boss:GetText())
+        assert.are.equal("2", row.drops:GetText())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("adds wishes from a search, lists hard reserves per team and shows them to the guild", function()
+        local c = guildClient()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        local me = c.ns:PlayerKey()
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 40, leader = me }))
+        UI:Toggle("loot")
+        click(shownButton(c, "Wishlist / Reserves"))
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "modes") and rawget(f, "rows") then view = f end
+        end
+        assert.is_not_nil(view)
+        local function rowOf(id)
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId == id then return r end
+            end
+        end
+        view:Refresh("amethrax")
+        local hit = rowOf(278614)
+        assert.is_not_nil(hit)
+        assert.are.equal("Wishlist", hit.act1:GetText())
+        click(hit.act1)
+        assert.is_truthy(UI.Wished("Barrow Deeps", 278614))
+        view:Refresh("")
+        assert.is_truthy(rowOf(278614))
+        click(shownButton(c, "Hard reserves"))
+        assert.are.equal("hard", c.ns.char.resMode)
+        assert.is_true(L:Add("hardres", { team = "t1", item = 278614, to = me }))
+        view:Refresh("")
+        local held = rowOf(278614)
+        assert.is_not_nil(held)
+        assert.truthy(held.right:GetText():find("^For "))
+        assert.is_true(held.remove:IsShown())
+        click(shownButton(c, "Guild"))
+        assert.truthy(rowOf(278614).right:GetText():find("Hard reserve", 1, true))
+        c.ns.Roll:HardAward("|cffa335ee|Hitem:278614::::::::60:::::|h[Thing]|h|r", { to = me })
+        assert.are.equal("hr", c.ns.Loot.pending[278614][1].how)
+        assert.are.equal("Hard reserve", UI.LootReason({ how = "hr" }))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("takes a wished item off the wishlist once it is looted, but keeps one already owned", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        local count = {}
+        c.ns.GetItemCount = function(id) return count[id] or 0 end
+        local worn
+        c.env.GetInventoryItemLink = function(_, slot)
+            if slot == 11 and worn then return "|Hitem:" .. worn .. "::::|h[Ring]|h" end
+        end
+        UI.ToggleWish("Barrow Deeps", 278614)
+        UI.WatchWishes()
+        count[278658] = 1
+        UI.ToggleWish("Barrow Deeps", 278658)
+        UI.ToggleWish("Hyjal Summit", 278210)
+        assert.are.equal(0, UI.ClearAcquiredWishes())
+        count[278614] = 1
+        assert.are.equal(1, UI.ClearAcquiredWishes())
+        assert.is_nil(UI.Wished("Barrow Deeps", 278614))
+        assert.is_truthy(UI.Wished("Barrow Deeps", 278658))
+        worn = 278210
+        assert.are.equal(1, UI.ClearAcquiredWishes())
+        assert.is_nil(c.ns.char.wish["Hyjal Summit"])
+        assert.are.same({}, c.errors)
+    end)
+
+    it("colours an uncached item name by its last known quality, or a guess, never plain white", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        c.env.ITEM_QUALITY_COLORS = { [3] = { r = 0, g = 0.44, b = 0.87 }, [4] = { r = 0.64, g = 0.21, b = 0.93 } }
+        assert.are.equal("|cffa335ed[Thing]|r", UI.QualityName(999001, "[Thing]", 4))
+        c.ns.db.itemQuality[999001] = 3
+        assert.are.equal("|cff0070dd[Thing]|r", UI.QualityName(999001, "[Thing]", 4))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("files drops recorded under a boss's title with the boss itself", function()
+        local c = guildClient()
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("loot.add", { id = "t1", item = 278210, to = c.ns:PlayerKey(), zone = "Hyjal Summit",
+            boss = "Bandalar, Summit Guardian" }))
+        local bosses = {}
+        for _, g in ipairs(c.ns.RaidLoot("Hyjal Summit")) do bosses[g[1]] = (bosses[g[1]] or 0) + 1 end
+        assert.is_nil(bosses["Bandalar, Summit Guardian"])
+        assert.are.equal(1, bosses.Bandalar)
+        assert.are.equal("Elder Minderel", c.ns.BossName("Hyjal Summit", "Elder Minderei, the Ancient"))
+        assert.are.equal("Someone Else", c.ns.BossName("Hyjal Summit", "Someone Else"))
     end)
 
     it("titles a boss's page with the boss", function()
@@ -240,7 +372,7 @@ describe("Roll window", function()
     it("hints a bid under DKP", function()
         local c = guildClient()
         c.ns.Roll:_begin({ id = "r1", link = LINK, rule = "dkp" }, "Lm-Realm")
-        assert.are.equal("Type a bid, Enter", rollFrame(c).hint:GetText())
+        assert.are.equal("Type a bid and press Enter", rollFrame(c).hint:GetText())
     end)
 end)
 

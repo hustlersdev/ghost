@@ -23,7 +23,7 @@ local function pugName(p)
 end
 
 local function runTitle(run)
-    return (run.name or "Raid") .. ", " .. dayText(run.at)
+    return (run.name or "Raid") .. " on " .. dayText(run.at)
 end
 
 function UI.PugRolesText(p)
@@ -37,19 +37,19 @@ function UI.PugRolesText(p)
         if n then parts[#parts + 1] = UI.ROLE_TEXT[role] .. (n > 1 and (" (" .. n .. ")") or "") end
     end
     if #parts == 0 and unset > 0 then return UI.Hex("muted") .. "Not set|r" end
-    return table.concat(parts, ", ")
+    return (parts[1] or "") .. (#parts > 1 and (UI.Hex("dim") .. "  +" .. (#parts - 1) .. "|r") or "")
 end
 
 local function historyTip(p)
-    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") ..
-        (p.spec and (", " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")) or "") }
+    local lines = { pugName(p) .. (p.class and (" " .. UI.ClassText(p.class)) or "") }
+    if p.spec then
+        lines[#lines + 1] = "Spec: " .. UI.SpecText(p.class, p.spec) .. (p.specAuto and " (detected)" or "")
+    end
     if p.prof then
-        local profs = {}
         for part in p.prof:gmatch("[^,]+") do
             local name, skill = part:match("^(.-)%s*(%d*)$")
-            profs[#profs + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
+            lines[#lines + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
         end
-        lines[#lines + 1] = table.concat(profs, ", ")
     end
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
@@ -57,13 +57,14 @@ local function historyTip(p)
             break
         end
         local role = run.role and UI.ROLE_TEXT[run.role] or (UI.Hex("muted") .. "Role not set|r")
-        lines[#lines + 1] = runTitle(run) .. ", " .. role
+        lines[#lines + 1] = runTitle(run) .. " as " .. role
     end
     if p.note then
         lines[#lines + 1] = " "
         lines[#lines + 1] = UI.Hex("gold") .. "Officer note|r " .. p.note
         if p.noteBy then
-            lines[#lines + 1] = UI.Hex("muted") .. UI.MemberName(p.noteBy) .. ", " .. dayText(p.noteAt or 0) .. "|r"
+            lines[#lines + 1] = UI.Hex("muted") .. "By " .. UI.MemberName(p.noteBy) .. " on " ..
+                dayText(p.noteAt or 0) .. "|r"
         end
     end
     return table.concat(lines, "\n")
@@ -107,11 +108,18 @@ local function roleMenu(owner, p)
 end
 
 function UI:PugNoteDialog(p)
-    local dlg = UI:Dialog("Officer note, " .. p.key:gsub("%-.*$", ""), 440, 150)
-    local note = UI:EditBox(dlg.body, "Officers only", 400)
+    local dlg = UI:Dialog("Officer note for " .. p.key:gsub("%-.*$", ""), 440, 150)
+    local form = UI:Panel(dlg.body, "Pug", 412)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(300)
+    form:AddRow("Character", UI:Text(form, "GameFontHighlight", p.key))
+    local note = UI:EditBox(nil, "Officers only", 300)
     note:SetMaxLetters(200)
-    note:SetPoint("TOPLEFT", 4, -18)
     note:SetText(p.note or "")
+    UI.Hint(note, "Kept with the pug record")
+    form:AddRow("Note", note)
+    note.label:ClearAllPoints()
+    note.label:SetPoint("RIGHT", form.head, "RIGHT", -8, 0)
     note:SetFocus()
     local function save()
         local text = strtrim(note:GetText() or "")
@@ -124,12 +132,13 @@ function UI:PugNoteDialog(p)
     note:SetScript("OnEnterPressed", save)
     UI:DialogButton(dlg, "Save", save)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
 end
 
-function UI.BuildPugs(parent, newTable)
+function UI.BuildPugs(parent, newTable, openMember)
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints()
-    local bar = UI:SectionBar(f, "Pugs in guild raids")
+    local bar = UI:SectionBar(f, "Pugs and former members")
     bar:SetPoint("TOPLEFT")
     bar:SetPoint("TOPRIGHT")
     bar.right:SetText("Added when a raid is started in GHOST")
@@ -154,26 +163,47 @@ function UI.BuildPugs(parent, newTable)
 
     local function line(p)
         local buttons = {}
-        if Ledger():IsOfficerKey(ns:PlayerKey()) then
+        if Ledger():IsOfficerKey(ns:PlayerKey()) and #p.runs > 0 then
             buttons[#buttons + 1] = { "Note", function() UI:PugNoteDialog(p) end }
         end
         if mayEdit(p) then buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end } end
         local last = p.runs[1]
+        local click = last and function() UI:OpenEventId(last.ev) end or nil
+        local tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or "")
+        if p.left then
+            click = openMember and function() openMember(p.key) end or click
+            tip = historyTip(p) .. "\n" .. UI.Hex("dim") .. "Left the guild|r\n" .. UI.Hex("muted")
+                .. "Click for their profile|r"
+        end
         return {
             buttons = buttons,
             name = p.key,
-            click = last and function() UI:OpenEventId(last.ev) end or nil,
-            tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or ""),
+            click = click,
+            tip = tip,
             cells = {
                 name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
-                roles = UI.PugRolesText(p), last = last and runTitle(last) or "",
+                roles = UI.PugRolesText(p),
+                last = last and runTitle(last) or (p.left and (UI.Hex("dim") .. "Left the guild|r")) or "",
                 note = p.note or "",
             },
         }
     end
     function f:Refresh(query)
-        local items = {}
-        for _, p in ipairs(Ledger():Pugs()) do
+        local items, all, byKey = {}, Ledger():Pugs(), {}
+        for _, p in ipairs(all) do byKey[p.key] = p end
+        local roster = ns.Roster and ns.Roster.GetMembers and ns.Roster:GetMembers(true) or {}
+        for _, m in ipairs(roster) do
+            if m.left then
+                local p = byKey[m.key]
+                if not p then
+                    p = { key = m.key, class = m.class, runs = {}, last = 0 }
+                    all[#all + 1] = p
+                end
+                p.left = true
+                p.class = p.class or m.class
+            end
+        end
+        for _, p in ipairs(all) do
             local hay = (p.key .. " " .. className(p.class) .. " " .. (p.note or "")):lower()
             if not query or query == "" or hay:find(query, 1, true) then items[#items + 1] = p end
         end

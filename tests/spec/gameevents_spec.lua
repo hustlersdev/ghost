@@ -86,8 +86,8 @@ describe("GameEvents", function()
             local text = f.GetText and f:GetText()
             if type(text) == "string" and f:IsShown() then seen[text] = true end
         end
-        assert.is_true(seen["Game"] or false)
-        assert.is_true(seen["Darkmoon Faire, Mulgore"] or seen["Darkmoon Faire, Elwynn Forest"] or false)
+        assert.is_true(seen["Game events"] or false)
+        assert.is_true(seen["Darkmoon Faire in Mulgore"] or seen["Darkmoon Faire in Elwynn Forest"] or false)
         assert.are.same({}, c.errors)
     end)
 end)

@@ -3,7 +3,7 @@ local ADDON, ns = ...
 ns.RAIDS = {
     { name = "Barrow Deeps", size = 10, short = "Barrow", bosses = {
         "Amethrax", "Chillhowl", "Elder Tangleclaw", "Khalith the Dreadspinner", "Well of Sorrow",
-        "Ravus and Darlissa", "Del'lynar Songwood", "Sonya Darkhallow",
+        "Ravus and Darlissa", "Del'lynar Songwood", "Sonya Darkhallow", "Umbrinoth",
     } },
     { name = "Hyjal Summit", size = 20, short = "Hyjal", bosses = {
         "Bandalar", "Ancient of Decay", "Time-Lost Battalion", "Sylvestris Dusksong", "Old Gloomlurker",

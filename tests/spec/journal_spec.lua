@@ -36,7 +36,9 @@ describe("Journal", function()
         for _, q in ipairs({ "ony", "Onyxia's" }) do
             hits = J.Search(q)
             assert.is_true(#hits > 0)
-            for _, h in ipairs(hits) do assert.are.equal("Onyxia's Lair", h.instance) end
+            for _, h in ipairs(hits) do
+                assert.is_true(h.instance == "Onyxia's Lair" or h.boss == "Sonya Darkhallow")
+            end
         end
         assert.are.same({}, J.Search("no such thing"))
     end)
@@ -68,6 +70,8 @@ describe("Journal", function()
         inside(c, "Onyxia\226\128\153s Lair")
         assert.are.equal("Onyxia's Lair", c.ns.Journal.Current())
         inside(c, "The Deadmines")
+        assert.are.equal("The Deadmines", c.ns.Journal.Current())
+        inside(c, "Gurubashi Arena")
         assert.is_nil(c.ns.Journal.Current())
     end)
 
@@ -93,7 +97,7 @@ describe("Journal", function()
         for _, f in ipairs(c.frames) do
             if rawget(f, "ghostJournal") then view = f end
         end
-        assert.is_true(button("Journal").on)
+        assert.is_true(button("Loot table").on)
         assert.is_false(button("Loot history").on)
         assert.are.equal("Hyjal Summit", (view:Picked()))
 
@@ -117,10 +121,23 @@ describe("Journal", function()
         assert.are.equal(1, #c.ns.char.wish["Barrow Deeps"])
         assert.is_truthy(UI.Wished("Barrow Deeps", c.ns.char.wish["Barrow Deeps"][1]))
 
-        view:SetQuery("ony")
+        view:SetQuery("hexcal")
         assert.are.equal("Search", view.title:GetText())
+        local places = {}
+        for _, b in ipairs(view.instanceButtons) do
+            if b:IsShown() then places[#places + 1] = b.inst.name end
+        end
+        assert.are.same({ "Barrow Deeps" }, places)
+        assert.are.equal("Well of Sorrow", view.bossButtons[1].name:GetText())
+        assert.is_false(view.bossButtons[2]:IsShown())
+        view.bossButtons[1].scripts.OnClick(view.bossButtons[1], "LeftButton")
         view:SetQuery("")
         assert.are.equal("Barrow Deeps", view.title:GetText())
+        local back = 0
+        for _, b in ipairs(view.instanceButtons) do
+            if b:IsShown() then back = back + 1 end
+        end
+        assert.is_true(back > 1)
 
         local history = button("Loot history")
         history.scripts.OnClick(history, "LeftButton")
@@ -189,14 +206,9 @@ describe("Journal", function()
             if rawget(f, "ghostJournal") then view = f end
         end
         local key = UI.StrategyKey("Onyxia's Lair", "Onyxia")
-        assert.is_nil(view.panels[key])
-        assert.is_false(view.planBar:IsShown())
-        local ony
-        for _, b in ipairs(view.bossButtons) do
-            if b:IsShown() and b.name:GetText() == "Onyxia" then ony = b end
-        end
-        ony.scripts.OnClick(ony, "LeftButton")
         assert.are.equal("Onyxia", select(2, view:Picked()))
+        assert.is_false(view.bossButtons[1]:GetParent():GetParent():GetParent():IsVisible())
+        assert.is_true(view.planBar:IsShown())
         local p = view.panels[key]
         assert.is_true(p:IsShown())
         assert.is_true(view.planBar:IsShown())
@@ -237,11 +249,7 @@ describe("Journal", function()
         assert.are.equal("Onyxia", select(2, view:Picked()))
 
         view:OpenBoss("Onyxia's Lair", nil)
-        local link
-        for _, r in ipairs(view.rows) do
-            if r.plan:IsShown() then link = r.plan end
-        end
-        assert.is_truthy(link.label:GetText():find("Plan", 1, true))
+        assert.are.equal("Onyxia", select(2, view:Picked()))
         c.ns.GetItemInfo = function(id)
             if id == 278932 then
                 return "Undertow Legplates", nil, 4, 60, 60, "Armor", "Plate", 1, "INVTYPE_LEGS", 1
@@ -257,7 +265,7 @@ describe("Journal", function()
             return count
         end
         local all = shownItems()
-        view.slotFilter.scripts.OnClick(view.slotFilter, "LeftButton")
+        view.slotFilter.scripts.OnClick(view.slotFilter, "RightButton")
         local legs
         for _, item in ipairs(c.lastMenu) do
             if item.text == "Legs" then legs = item end
@@ -265,12 +273,11 @@ describe("Journal", function()
         legs.args[2]()
         assert.are.equal(1, shownItems())
         assert.are.equal("Legs", view.hSlot:GetText():match("Legs"))
-        view.slotFilter.scripts.OnClick(view.slotFilter, "LeftButton")
+        view.slotFilter.scripts.OnClick(view.slotFilter, "RightButton")
         c.lastMenu[1].args[2]()
         assert.are.equal(all, shownItems())
         view:OpenBoss("Onyxia's Lair", nil)
-        link.scripts.OnClick(link, "LeftButton")
-        assert.is_false(view:IsVisible())
+        assert.is_true(view.planBar:IsShown())
 
         assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)

@@ -20,6 +20,7 @@ ns.API_NAMES = {
     "GetGuildBankItemInfo", "GetGuildBankMoney", "GetNumGuildBankTransactions", "GetGuildBankTransaction",
     "GetNumGuildBankMoneyTransactions", "GetGuildBankMoneyTransaction", "QueryGuildBankTab", "QueryGuildBankLog",
     "MAX_GUILDBANK_SLOTS_PER_TAB", "MAX_GUILDBANK_TABS", "GetCurrentGuildBankTab", "GetTradeSkillLine",
+    "DepositGuildBankMoney",
     "GetNumTradeSkills", "GetTradeSkillInfo", "GetTradeSkillItemLink", "GetCraftDisplaySkillLine", "GetNumCrafts",
     "GetCraftInfo", "GetCraftItemLink", "GetCraftRecipeLink", "C_TradeSkillUI", "GetSpellInfo", "GetSpellLink",
     "ChatEdit_InsertLink", "GetCurrentKeyBoardFocus", "RandomRoll", "C_RandomRoll", "SendChatMessage", "IsInGroup",
@@ -51,6 +52,10 @@ ns.API_NAMES = {
     "GetTalentTabInfo",
     "EJ_GetNumTiers", "EJ_SelectTier", "EJ_GetCurrentTier", "EJ_GetInstanceByIndex", "EJ_SelectInstance",
     "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "EncounterJournal",
+    "EJ_GetEncounterInfo", "EJ_GetSectionInfo", "C_EncounterJournal",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
+    "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",
+    "GetSpellDescription",
+    "debugprofilestop",
 }

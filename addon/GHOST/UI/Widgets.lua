@@ -32,14 +32,14 @@ UI.BUTTON_STYLES = {
     secondary = { edge = { 0, 0, 0 }, top = { 0.16, 0.15, 0.13 }, bottom = { 0.10, 0.09, 0.08 },
         text = { 0.86, 0.84, 0.8 } },
     danger = { edge = { 0.42, 0.12, 0.08 }, top = { 0.30, 0.08, 0.05 }, bottom = { 0.18, 0.04, 0.03 },
-        text = { 1, 0.5, 0.42 } },
+        text = { 1, 0.88, 0.8 } },
 }
 
 UI.BUTTON_ROLES = { { "primary", "Main actions" }, { "secondary", "Other actions" }, { "danger", "Destructive" },
     { "toggle", "Toggles and tabs" } }
 local SKIN_DEFAULT = { primary = "blizzard", secondary = "blizzard", danger = "blizzard", toggle = "square" }
 local BLIZZ = "Interface\\Buttons\\UI-Panel-Button-"
-local BLIZZ_TEXT = { primary = { 1, 0.82, 0 }, secondary = { 0.92, 0.92, 0.92 }, danger = { 1, 0.55, 0.45 } }
+local BLIZZ_TEXT = { primary = { 1, 0.82, 0 }, secondary = { 0.92, 0.92, 0.92 }, danger = { 1, 0.9, 0.82 } }
 local BLIZZ_TINT = { primary = { 1, 1, 1 }, secondary = { 0.75, 0.75, 0.75 }, danger = { 0.75, 0.42, 0.36 } }
 
 function UI.ButtonSkins()
@@ -263,17 +263,49 @@ function UI.Quiet(b, toggle)
     return b
 end
 
+function UI.Field(f)
+    if f.ghostField then return f end
+    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    fill:SetAllPoints()
+    fill:SetColorTexture(0, 0, 0, 0.5)
+    local edge = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    edge:SetPoint("TOPLEFT")
+    edge:SetPoint("TOPRIGHT")
+    edge:SetHeight(1)
+    edge:SetColorTexture(0, 0, 0, 0.9)
+    local line = f:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    f.ghostField = { fill = fill, edge = edge, line = line }
+    return f
+end
+
 function UI:EditBox(parent, label, width, numeric)
     local box = UI.Adopt(CreateFrame("EditBox", nil, parent, "InputBoxTemplate"))
-    box:SetSize(width or 120, 20)
+    for _, key in ipairs({ "Left", "Middle", "Right" }) do
+        local art = box[key]
+        if type(art) == "table" and art.Hide then art:Hide() end
+    end
+    UI.Field(box)
+    box:SetSize(width or 120, 22)
     box:SetAutoFocus(false)
-    box:SetFontObject(UI.Font("ChatFontNormal"))
-    if numeric then box:SetNumeric(true) end
+    box:SetFontObject(UI.Font("GameFontHighlight"))
+    if box.SetTextInsets then box:SetTextInsets(6, 6, 0, 0) end
+    if numeric then
+        box:SetNumeric(true)
+        box.ghostNumber = true
+    end
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEnterPressed", box.ClearFocus)
+    box:HookScript("OnEditFocusGained", function(self) self.ghostField.line:SetColorTexture(1, 0.82, 0, 1) end)
+    box:HookScript("OnEditFocusLost", function(self)
+        self.ghostField.line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    end)
     if label then
         box.label = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalSmall"))
-        box.label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 2)
+        box.label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 3)
         box.label:SetText(label)
     end
     return box
@@ -281,8 +313,8 @@ end
 
 function UI.Hint(box, text)
     local hint = box:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableSmall"))
-    hint:SetPoint("LEFT", 2, 0)
-    hint:SetPoint("RIGHT", -2, 0)
+    hint:SetPoint("LEFT", 6, 0)
+    hint:SetPoint("RIGHT", -6, 0)
     hint:SetJustifyH("LEFT")
     hint:SetWordWrap(false)
     hint:SetText(text)
@@ -357,7 +389,39 @@ function UI:Menu(owner, items)
     ToggleDropDownMenu(1, nil, legacyMenu, owner, 0, 0)
 end
 
+UI.DIALOG_PAD, UI.DIALOG_HEAD, UI.DIALOG_FOOT, UI.SECTION_GAP = 12, 34, 52, 12
+
 local dialog
+local function dialogChrome(d)
+    local inset = type(d.Inset) == "table" and d.Inset.CreateTexture and d.Inset or d
+    local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 6)
+    if inset == d then
+        fill:SetPoint("TOPLEFT", 4, -24)
+        fill:SetPoint("BOTTOMRIGHT", -4, 4)
+    else
+        fill:SetPoint("TOPLEFT", 2, -2)
+        fill:SetPoint("BOTTOMRIGHT", -2, 2)
+    end
+    d.fill = fill
+    d.grain = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
+    d.grain:SetAllPoints(fill)
+    d.foot = inset:CreateTexture(nil, "BORDER", nil, 1)
+    d.foot:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT")
+    d.foot:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+    d.foot:SetHeight(UI.DIALOG_FOOT - 12)
+    UI.Paint(d.foot, "bar", 0.55)
+    local rule = inset:CreateTexture(nil, "BORDER", nil, 2)
+    rule:SetPoint("BOTTOMLEFT", d.foot, "TOPLEFT")
+    rule:SetPoint("BOTTOMRIGHT", d.foot, "TOPRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    local lip = inset:CreateTexture(nil, "BORDER", nil, 2)
+    lip:SetPoint("TOPLEFT", d.foot, "TOPLEFT")
+    lip:SetPoint("TOPRIGHT", d.foot, "TOPRIGHT")
+    lip:SetHeight(1)
+    lip:SetColorTexture(1, 1, 1, 0.06)
+end
+
 function UI:Dialog(title, width, height)
     if not dialog then
         dialog = UI.Adopt(CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset"))
@@ -365,21 +429,14 @@ function UI:Dialog(title, width, height)
         dialog:SetToplevel(true)
         dialog:EnableMouse(true)
         dialog:SetMovable(true)
+        dialog:SetClampedToScreen(true)
         dialog:RegisterForDrag("LeftButton")
         dialog:SetScript("OnDragStart", dialog.StartMoving)
         dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
-        dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
+        dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontNormal"))
         dialog.title:SetPoint("TOP", 0, -5)
-        local inset = type(dialog.Inset) == "table" and dialog.Inset.CreateTexture and dialog.Inset or dialog
-        local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 7)
-        if inset == dialog then
-            fill:SetPoint("TOPLEFT", 4, -24)
-            fill:SetPoint("BOTTOMRIGHT", -4, 4)
-        else
-            fill:SetPoint("TOPLEFT", 2, -2)
-            fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        end
-        dialog.fill = fill
+        UI.Accent(dialog.title)
+        dialogChrome(dialog)
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then
@@ -387,10 +444,13 @@ function UI:Dialog(title, width, height)
         dialog.body:SetParent(nil)
     end
     if dialog.error then dialog.error:SetText("") end
+    local pad = UI.DIALOG_PAD
     dialog.body = CreateFrame("Frame", nil, dialog)
-    dialog.body:SetPoint("TOPLEFT", 14, -34)
-    dialog.body:SetPoint("BOTTOMRIGHT", -14, 40)
+    dialog.body:SetPoint("TOPLEFT", pad + 2, -UI.DIALOG_HEAD)
+    dialog.body:SetPoint("BOTTOMRIGHT", -(pad + 2), 40)
     dialog.buttons = {}
+    dialog.left = nil
+    dialog.errorRoom = nil
     dialog:SetSize(width, height)
     dialog:ClearAllPoints()
     dialog:SetPoint("CENTER", UI.frame or UIParent, "CENTER")
@@ -405,6 +465,21 @@ function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
     local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
+    local choices = UI.TextureChoices and UI.TextureChoices() or {}
+    local key = UI.Look and UI.Look().tex or "parchment"
+    local tex
+    for _, v in ipairs(choices) do
+        if v[1] == key then tex = v[3] end
+    end
+    if key ~= "none" and not tex and choices[1] then tex = choices[1][3] end
+    if tex then
+        dialog.grain:SetTexture(tex, "REPEAT", "REPEAT")
+        if dialog.grain.SetHorizTile then
+            dialog.grain:SetHorizTile(true)
+            dialog.grain:SetVertTile(true)
+        end
+    end
+    dialog.grain:SetShown(tex ~= nil)
 end
 
 local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
@@ -413,47 +488,75 @@ function UI.IsQuietLabel(text)
     return QUIET[text] or text:find("^Keep ") ~= nil
 end
 
-function UI:DialogButton(dlg, text, onClick, quiet)
-    if quiet == nil then quiet = UI.IsQuietLabel(text) end
-    local b = quiet and self:FlatButton(dlg.body, text, 90, onClick) or self:Button(dlg.body, text, 90, onClick)
-    dlg.buttons[#dlg.buttons + 1] = b
-    local gap, total = 6, 0
-    for _, btn in ipairs(dlg.buttons) do total = total + btn:GetWidth() + gap end
+local function placeDialogButtons(dlg)
+    local gap, width = 8, 96
+    for _, btn in ipairs(dlg.buttons) do
+        btn.minWidth = 0
+        UI.FitButton(btn)
+        width = math.max(width, btn:GetWidth())
+    end
+    local total = #dlg.buttons * (width + gap) - gap
     for i, btn in ipairs(dlg.buttons) do
+        btn:SetWidth(width)
+        btn.minWidth = width
         btn:ClearAllPoints()
         if i == 1 then
-            btn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", (total - gap) / 2, 10)
+            btn:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", total / 2, 13)
         else
             btn:SetPoint("RIGHT", dlg.buttons[i - 1], "LEFT", -gap, 0)
         end
     end
+    if dlg.left then
+        dlg.left:ClearAllPoints()
+        dlg.left:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", UI.DIALOG_PAD + 2, 13)
+    end
+end
+
+function UI:DialogButton(dlg, text, onClick, quiet)
+    if quiet == nil then quiet = UI.IsQuietLabel(text) end
+    local b = quiet and self:FlatButton(dlg.body, text, 96, onClick) or self:Button(dlg.body, text, 96, onClick)
+    dlg.buttons[#dlg.buttons + 1] = b
+    placeDialogButtons(dlg)
+    return b
+end
+
+function UI:DialogDanger(dlg, text, onClick)
+    local b = self:FlatButton(dlg.body, text, 96, onClick)
+    UI.ButtonStyle(b, "danger")
+    dlg.left = b
+    placeDialogButtons(dlg)
     return b
 end
 
 function UI:FitDialog(dlg, form, extra)
     local need = form.NeededWidth and form:NeededWidth()
-    local width = math.max((need or form:GetWidth()) + 28, (dlg.title:GetStringWidth() or 0) + 70, 280)
-    if need then form:SetWidth(width - 28) end
-    dlg:SetSize(width, 34 + form:GetHeight() + 52 + (extra or 0))
+    local buttons = 0
+    for _, b in ipairs(dlg.buttons or {}) do buttons = buttons + b:GetWidth() + 8 end
+    if dlg.left then buttons = buttons + 2 * (dlg.left:GetWidth() + 12) end
+    local side = 2 * (UI.DIALOG_PAD + 2)
+    local width = math.max((need or form:GetWidth()) + side, (dlg.title:GetStringWidth() or 0) + 70,
+        buttons + side, 300)
+    if need then form:SetWidth(width - side) end
+    dlg:SetSize(width, UI.DIALOG_HEAD + form:GetHeight() + UI.DIALOG_FOOT + (extra or 0) + (dlg.errorRoom and 14 or 0))
 end
 
 function UI:FitDialogHeight(dlg, bodyHeight, extra)
-    dlg:SetHeight(34 + math.ceil(bodyHeight) + 52 + (extra or 0))
+    dlg:SetHeight(UI.DIALOG_HEAD + math.ceil(bodyHeight) + UI.DIALOG_FOOT + (extra or 0) + (dlg.errorRoom and 14 or 0))
 end
 
 function UI:Confirm(title, text, action, onYes, keep)
-    local dlg = self:Dialog(title, 340, 120)
+    local dlg = self:Dialog(title, 360, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
-    line:SetPoint("TOP", 0, -4)
-    line:SetWidth(300)
+    line:SetPoint("TOP", 0, -6)
+    line:SetWidth(320)
     line:SetJustifyH("CENTER")
     line:SetSpacing(3)
     self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end, true)
-    self:DialogButton(dlg, action, function()
+    dlg.yes = self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
     end)
-    dlg:SetHeight(34 + (line:GetStringHeight() or 14) + 8 + 52)
+    dlg:SetHeight(UI.DIALOG_HEAD + (line:GetStringHeight() or 14) + 14 + UI.DIALOG_FOOT)
     return dlg
 end
 
@@ -464,16 +567,25 @@ end
 function UI:DialogError(dlg, text)
     if not dlg.error then
         dlg.error = dlg:CreateFontString(nil, "OVERLAY", UI.Font("GameFontRedSmall"))
-        dlg.error:SetPoint("BOTTOM", 0, 36)
+    end
+    dlg.error:ClearAllPoints()
+    dlg.error:SetPoint("BOTTOM", dlg, "BOTTOM", 0, UI.DIALOG_FOOT - 6)
+    if text and text ~= "" and not dlg.errorRoom then
+        dlg.errorRoom = true
+        dlg:SetHeight(dlg:GetHeight() + 14)
     end
     dlg.error:SetText(text or "")
 end
 
 function UI:CopyLink(url, title, hint)
     local dlg = UI:Dialog(title or "Copy link", 380, 136)
-    local box = UI:EditBox(dlg.body, nil, 340)
+    local form = UI:Panel(dlg.body, "Link", 352)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(260)
+    local box = UI:EditBox(nil, nil, 260)
     box:SetMaxLetters(0)
-    box:SetPoint("TOP", 0, -14)
+    form:AddRow("Address", box)
+    form:AddNote(hint or "Ctrl+C copies it for a browser")
     box:SetText(url)
     box:SetCursorPosition(0)
     box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(url) end end)
@@ -482,10 +594,9 @@ function UI:CopyLink(url, title, hint)
     box:SetScript("OnEnterPressed", function() UI:CloseDialog() end)
     box:SetFocus()
     box:HighlightText()
-    local note = UI:Text(dlg.body, "GameFontDisableSmall", hint or "Ctrl+C copies, paste in a browser")
-    note:SetPoint("TOP", box, "BOTTOM", 0, -8)
     UI:ApplyFonts(dlg.body)
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    UI:FitDialog(dlg, form)
     return dlg
 end
 
@@ -538,7 +649,19 @@ function UI.Settled(fn, wait)
 end
 
 local function nameClass(key)
-    if key and ns.Roster and ns.Roster.NameClass then return ns.Roster:NameClass(key) end
+    if not key then return nil end
+    local name, class
+    if ns.Roster and ns.Roster.NameClass then name, class = ns.Roster:NameClass(key) end
+    if not class and ns.Ledger and ns.Ledger.State then
+        local pug = ns.Ledger:State().pugs[key]
+        class = pug and pug.class
+    end
+    return name, class
+end
+
+function UI.PugTag(key)
+    if key and ns.Ledger and ns.Ledger.IsPug and ns.Ledger:IsPug(key) then return UI.Hex("muted") .. "(PuG)|r " end
+    return ""
 end
 
 function UI.MemberName(key)
@@ -581,7 +704,7 @@ function UI.LogTime(at)
     local L = ns.Ledger
     local t = L.GuildTime and L:GuildTime(at) or at
     local _, m, d = L._civil(math.floor(t / L.DAY))
-    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. ", " .. UI.Clock((t % L.DAY) / 60)
+    return UI.MONTHS[m]:sub(1, 3) .. " " .. d .. " " .. UI.Clock((t % L.DAY) / 60)
 end
 
 function UI.ClassColor(key)
@@ -589,6 +712,23 @@ function UI.ClassColor(key)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
+end
+
+local BLUE_HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
+
+function UI.HoverTint(tex, key, class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if not c and key then
+        local _, token = nameClass(key)
+        c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    end
+    if c then
+        tex:SetColorTexture(c.r, c.g, c.b, 0.2)
+        tex:SetBlendMode("BLEND")
+    else
+        tex:SetTexture(BLUE_HOVER)
+        tex:SetBlendMode("ADD")
+    end
 end
 
 function UI.ColoredName(key)
@@ -606,7 +746,7 @@ function UI.NameItems(key)
     local st = ns.Ledger and ns.Ledger:State()
     if m and not m.left then
         items[#items + 1] = { "Go to profile", function() UI:ShowMember(key) end }
-    elseif st and st.pugs and st.pugs[key] then
+    elseif m or (st and st.pugs and st.pugs[key]) then
         items[#items + 1] = { "Show in pugs", function() UI:ShowPug(key) end }
     end
     if key ~= ns:PlayerKey() then
@@ -737,8 +877,11 @@ function UI.ItemHover(row, show, ...)
 end
 
 function UI.LinkToChat(id)
-    if not id or id == 0 or not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    local shift = IsShiftKeyDown and IsShiftKeyDown()
+    local ctrl = IsControlKeyDown and IsControlKeyDown()
+    if not id or id == 0 or not (shift or ctrl) then return false end
     if id < 0 then
+        if not shift then return false end
         local link = spellLink(-id)
         if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         return true
@@ -761,8 +904,8 @@ function UI.PlayerTipLines(key)
     local gold = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
     local got, counted = L:Attendance(key)
     if counted > 0 then
-        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "%, " .. got .. " of " ..
-            counted, gold.r, gold.g, gold.b, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Attendance", math.floor(got / counted * 100 + 0.5) .. "% (" .. got .. " of " ..
+            counted .. ")", gold.r, gold.g, gold.b, 1, 1, 1)
     end
     local names = {}
     for _, team in pairs(L:State().teams or {}) do
@@ -773,9 +916,9 @@ function UI.PlayerTipLines(key)
         end
     end
     table.sort(names)
-    if #names > 0 then
-        GameTooltip:AddDoubleLine(#names == 1 and "Team" or "Teams", table.concat(names, ", "), gold.r, gold.g,
-            gold.b, 1, 1, 1)
+    for i, name in ipairs(names) do
+        local label = i > 1 and " " or (#names == 1 and "Team" or "Teams")
+        GameTooltip:AddDoubleLine(label, name, gold.r, gold.g, gold.b, 1, 1, 1)
     end
 end
 
@@ -789,7 +932,8 @@ function UI.NameTooltip(frame, key)
         local class = pug.class and UI.ClassText and UI.ClassText(pug.class) or nil
         local spec = pug.spec or pug.auto
         if spec and pug.class and UI.SpecText then class = UI.SpecText(pug.class, spec) end
-        GameTooltip:AddLine("Pug" .. (class and (", " .. class) or ""), 1, 1, 1)
+        GameTooltip:AddLine("Pug", 1, 1, 1)
+        if class then GameTooltip:AddLine(class, 1, 1, 1) end
         local runs = 0
         for _ in pairs(pug.runs or {}) do runs = runs + 1 end
         if runs > 0 then
@@ -842,7 +986,13 @@ local function nameLinkClick(self, link, _, button)
     if not key then return end
     if button == "RightButton" then return UI:NameMenu(self, key) end
     local m = ns.Roster and ns.Roster:Get(key)
-    if m and not m.left then UI:ShowMember(key) else UI:NameMenu(self, key) end
+    if m and not m.left then
+        UI:ShowMember(key)
+    elseif m then
+        UI:ShowPug(key)
+    else
+        UI:NameMenu(self, key)
+    end
 end
 
 function UI.NameLinks(frame)
@@ -892,6 +1042,170 @@ function UI:IconButton(parent, texture, size, tip, onClick)
     return b
 end
 
+local DROP_ROW, DROP_MAX = 20, 12
+local drop
+
+local function dropClose()
+    if not drop or not drop:IsShown() then return end
+    drop:Hide()
+    drop.catcher:Hide()
+end
+UI.CloseDropList = dropClose
+
+local function dropPaint()
+    local items = drop.items
+    for i, row in ipairs(drop.rows) do
+        local index = drop.offset + i
+        local item = items[index]
+        row:SetShown(item ~= nil and i <= drop.visible)
+        if item then
+            row.index = index
+            row.label:SetText(item[2])
+            local current = item[1] == drop.owner.value
+            if current then UI.Accent(row.label) else row.label:SetTextColor(1, 1, 1) end
+            row.pick:SetShown(current)
+            row.focus:SetShown(index == drop.focus)
+        end
+    end
+    drop.thumb:SetShown(#items > drop.visible)
+    if #items > drop.visible then
+        local track = drop.visible * DROP_ROW
+        local size = math.max(12, track * drop.visible / #items)
+        drop.thumb:SetHeight(size)
+        drop.thumb:SetPoint("TOPRIGHT", -2, -2 - (track - size) * drop.offset / (#items - drop.visible))
+    end
+end
+
+local function dropScroll(delta)
+    local most = math.max(0, #drop.items - drop.visible)
+    drop.offset = math.max(0, math.min(most, drop.offset - delta))
+    dropPaint()
+end
+
+local function dropChoose(index)
+    local item = drop.items[index]
+    local owner = drop.owner
+    dropClose()
+    if not item then return end
+    owner:SetValue(item[1])
+    if owner.onPick then owner.onPick(item[1]) end
+end
+
+local function dropFocus(index)
+    drop.focus = math.max(1, math.min(#drop.items, index))
+    if drop.focus <= drop.offset then
+        drop.offset = drop.focus - 1
+    elseif drop.focus > drop.offset + drop.visible then
+        drop.offset = drop.focus - drop.visible
+    end
+    dropPaint()
+end
+
+local function dropBuild()
+    drop = CreateFrame("Frame", nil, UIParent)
+    drop:SetFrameStrata("FULLSCREEN_DIALOG")
+    drop:SetClampedToScreen(true)
+    drop:EnableMouse(true)
+    drop:EnableMouseWheel(true)
+    drop:Hide()
+    local edge = drop:CreateTexture(nil, "BACKGROUND", nil, -8)
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0.45, 0.36, 0.16, 1)
+    local fill = drop:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fill:SetAllPoints()
+    fill:SetColorTexture(0.06, 0.055, 0.05, 0.97)
+    drop.thumb = drop:CreateTexture(nil, "ARTWORK")
+    drop.thumb:SetWidth(3)
+    drop.thumb:SetColorTexture(1, 0.82, 0, 0.5)
+    drop.rows = {}
+    for i = 1, DROP_MAX do
+        local row = CreateFrame("Button", nil, drop)
+        row:SetHeight(DROP_ROW)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * DROP_ROW)
+        row:SetPoint("RIGHT", -6, 0)
+        row.pick = row:CreateTexture(nil, "BACKGROUND")
+        row.pick:SetAllPoints()
+        row.pick:SetColorTexture(1, 0.82, 0, 0.12)
+        row.focus = row:CreateTexture(nil, "BORDER")
+        row.focus:SetAllPoints()
+        row.focus:SetColorTexture(1, 1, 1, 0.08)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.1)
+        row.label = UI:Text(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 6, 0)
+        row.label:SetPoint("RIGHT", -4, 0)
+        row.label:SetJustifyH("LEFT")
+        row.label:SetWordWrap(false)
+        row:SetScript("OnClick", function(self) dropChoose(self.index) end)
+        row:SetScript("OnEnter", function(self)
+            drop.focus = self.index
+            dropPaint()
+        end)
+        drop.rows[i] = row
+    end
+    drop:SetScript("OnMouseWheel", function(_, delta) dropScroll(delta) end)
+    drop:EnableKeyboard(true)
+    drop:SetScript("OnKeyDown", function(self, key)
+        local handled = true
+        if key == "ESCAPE" then
+            dropClose()
+        elseif key == "UP" then
+            dropFocus((drop.focus or 1) - 1)
+        elseif key == "DOWN" then
+            dropFocus((drop.focus or 0) + 1)
+        elseif key == "ENTER" or key == "SPACE" then
+            dropChoose(drop.focus)
+        elseif key == "PAGEUP" then
+            dropFocus((drop.focus or 1) - drop.visible)
+        elseif key == "PAGEDOWN" then
+            dropFocus((drop.focus or 0) + drop.visible)
+        else
+            handled = false
+        end
+        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(not handled) end
+    end)
+    drop:SetScript("OnHide", function() if drop.catcher then drop.catcher:Hide() end end)
+    drop.catcher = CreateFrame("Button", nil, UIParent)
+    drop.catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    drop.catcher:SetAllPoints(UIParent)
+    drop.catcher:RegisterForClicks("AnyDown")
+    drop.catcher:SetScript("OnClick", dropClose)
+    drop.catcher:Hide()
+end
+
+local function dropOpen(owner)
+    if not drop then dropBuild() end
+    if drop:IsShown() and drop.owner == owner then return dropClose() end
+    drop.owner = owner
+    drop.items = owner.choices()
+    drop.visible = math.min(DROP_MAX, #drop.items)
+    drop.focus = nil
+    drop.offset = 0
+    for i, item in ipairs(drop.items) do
+        if item[1] == owner.value then drop.focus = i end
+    end
+    if drop.focus and drop.focus > drop.visible then
+        drop.offset = math.min(drop.focus - 1, #drop.items - drop.visible)
+    end
+    local scale = (owner:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    drop:SetScale(scale)
+    drop:ClearAllPoints()
+    drop:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -1)
+    local width = owner:GetWidth() or 100
+    for _, item in ipairs(drop.items) do
+        drop.rows[1].label:SetText(item[2])
+        width = math.max(width, (drop.rows[1].label:GetStringWidth() or 0) + 22)
+    end
+    drop:SetSize(width, math.max(1, drop.visible) * DROP_ROW)
+    drop.catcher:SetFrameLevel(math.max(0, (owner:GetFrameLevel() or 1) + 50))
+    drop:SetFrameLevel(drop.catcher:GetFrameLevel() + 5)
+    drop.catcher:Show()
+    drop:Show()
+    dropPaint()
+end
+
 function UI:Dropdown(parent, width, choices, onPick)
     if type(choices) == "table" then
         local list = choices
@@ -899,21 +1213,15 @@ function UI:Dropdown(parent, width, choices, onPick)
     end
     local d = CreateFrame("Button", nil, parent)
     d:SetSize(width or 160, 22)
-    local bg = d:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.55)
-    local line = d:CreateTexture(nil, "BORDER")
-    line:SetPoint("BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT")
-    line:SetHeight(1)
-    line:SetColorTexture(0.45, 0.36, 0.16, 1)
+    UI.Field(d)
+    d.choices, d.onPick = choices, onPick
     d.text = UI:Text(d, "GameFontHighlight")
     d.text:SetPoint("LEFT", 6, 0)
-    d.text:SetPoint("RIGHT", -18, 0)
+    d.text:SetPoint("RIGHT", -20, 0)
     d.text:SetWordWrap(false)
     local arrow = d:CreateTexture(nil, "ARTWORK")
     arrow:SetSize(12, 12)
-    arrow:SetPoint("RIGHT", -4, 0)
+    arrow:SetPoint("RIGHT", -5, 0)
     arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     arrow:SetRotation(-math.pi / 2)
     d:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
@@ -923,16 +1231,8 @@ function UI:Dropdown(parent, width, choices, onPick)
             if c[1] == value then self.text:SetText(c[2]) end
         end
     end
-    d:SetScript("OnClick", function(self)
-        local items = {}
-        for _, c in ipairs(choices()) do
-            items[#items + 1] = { c[2], function()
-                self:SetValue(c[1])
-                if onPick then onPick(c[1]) end
-            end, checked = self.value == c[1] }
-        end
-        UI:Menu(self, items)
-    end)
+    d:SetScript("OnClick", function(self) dropOpen(self) end)
+    d:HookScript("OnHide", function(self) if drop and drop.owner == self then dropClose() end end)
     return d
 end
 
@@ -1124,36 +1424,88 @@ function UI:DatePicker(parent, width, label, onPick)
 end
 
 local Panel = {}
+local ROW, HEAD = 26, 23
+
+local function isField(c)
+    if type(c) ~= "table" or not c.GetObjectType then return false end
+    if c.ghostNumber or c.quiet then return false end
+    return c.ghostField ~= nil or c.kind ~= nil
+end
+
+local function sizeField(panel, c)
+    if panel.fieldWidth and isField(c) then
+        c.minWidth = panel.fieldWidth
+        c:SetWidth(panel.fieldWidth)
+    end
+end
+
+function Panel:SetFieldWidth(w)
+    self.fieldWidth = w
+    for _, row in ipairs(self.rows) do
+        if row.control then sizeField(self, row.control) end
+    end
+end
 
 function Panel:AddRow(label, control, tip)
     local row = CreateFrame("Frame", nil, self)
-    row:SetHeight(26)
-    row:SetPoint("TOPLEFT", 0, -self.used)
-    row:SetPoint("RIGHT")
+    row:SetHeight(ROW)
+    row:SetPoint("TOPLEFT", 1, -self.used)
+    row:SetPoint("RIGHT", -1, 0)
     if #self.rows % 2 == 1 then
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
-        stripe:SetColorTexture(1, 1, 1, 0.03)
+        UI.Shade(stripe, "band")
     end
     row.label = UI:Text(row, "GameFontNormal", label)
-    row.label:SetPoint("LEFT", 10, 0)
+    row.label:SetPoint("LEFT", 9, 0)
+    row.label:SetWordWrap(false)
     row.control = control
     if control then
         control:SetParent(row)
         control:ClearAllPoints()
-        control:SetPoint("RIGHT", -8, 0)
+        local text = control.IsObjectType and control:IsObjectType("FontString")
+        if self.fieldWidth then
+            local wide
+            if text then
+                wide = ((control.GetUnboundedStringWidth and control:GetUnboundedStringWidth()
+                    or control:GetStringWidth() or 0) + 6) > self.fieldWidth
+            else
+                wide = not isField(control) and (control:GetWidth() or 0) > self.fieldWidth
+            end
+            if wide and text then
+                control:SetPoint("LEFT", row.label, "RIGHT", 20, 0)
+            elseif wide then
+                control:SetPoint("RIGHT", -9, 0)
+            else
+                control:SetPoint("LEFT", row, "RIGHT", -(9 + self.fieldWidth) + (text and 6 or 0), 0)
+            end
+            if text then
+                control:SetPoint("RIGHT", -9, 0)
+                control:SetJustifyH("LEFT")
+                control:SetWordWrap(false)
+            end
+        else
+            control:SetPoint("RIGHT", -9, 0)
+            if text then
+                control:SetJustifyH("RIGHT")
+                control:SetWordWrap(false)
+                control:SetPoint("LEFT", row.label, "RIGHT", 12, 0)
+            end
+        end
+        sizeField(self, control)
     end
     if tip then
         row:EnableMouse(true)
         row:SetScript("OnEnter", function(self)
             ns.TipOwner(self)
-            GameTooltip:SetText(tip, 1, 1, 1)
+            GameTooltip:SetText(label, 1, 1, 1)
+            GameTooltip:AddLine(tip, 1, 0.82, 0, true)
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", GameTooltip_Hide)
     end
     self.rows[#self.rows + 1] = row
-    self.used = self.used + 26
+    self.used = self.used + ROW
     self:SetHeight(self.used + 4)
     return row
 end
@@ -1165,10 +1517,17 @@ function Panel:NeededWidth()
         local c = row.control
         local cw = 0
         if c then
-            cw = c:IsObjectType("FontString") and c:GetStringWidth() or c:GetWidth()
+            if c:IsObjectType("FontString") then
+                cw = c.GetUnboundedStringWidth and c:GetUnboundedStringWidth() or c:GetStringWidth()
+            else
+                cw = c:GetWidth()
+            end
+            if self.fieldWidth and cw and cw > 0 then
+                cw = math.max(cw + (c:IsObjectType("FontString") and 6 or 0), self.fieldWidth)
+            end
             if not cw or cw <= 0 then return nil end
         end
-        need = math.max(need, 10 + (row.label:GetStringWidth() or 0) + 20 + cw + 8)
+        need = math.max(need, 10 + (row.label:GetStringWidth() or 0) + 20 + cw + 10)
     end
     return math.ceil(need)
 end
@@ -1178,20 +1537,33 @@ function Panel:AddFrame(frame, height)
     self.frames[#self.frames + 1] = frame
     frame:SetParent(self)
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", 0, -self.used)
-    frame:SetPoint("RIGHT")
+    frame:SetPoint("TOPLEFT", 1, -self.used)
+    frame:SetPoint("RIGHT", -1, 0)
     frame:SetHeight(height)
     self.used = self.used + height
     self:SetHeight(self.used + 4)
     return frame
 end
 
+function Panel:AddNote(text)
+    local f = CreateFrame("Frame")
+    f.text = UI:Text(f, "GameFontDisableSmall", text)
+    f.text:SetPoint("LEFT", 9, 0)
+    f.text:SetPoint("RIGHT", -9, 0)
+    f.text:SetWordWrap(false)
+    return self:AddFrame(f, 22)
+end
+
+function Panel:Stretch(height)
+    self:SetHeight(math.max(self.used + 4, math.floor(height)))
+end
+
 function Panel:Reset()
     for _, row in ipairs(self.rows) do row:Hide() end
     for _, f in ipairs(self.frames or {}) do f:Hide() end
     self.frames = {}
-    self.rows, self.used = {}, 24
-    self:SetHeight(28)
+    self.rows, self.used = {}, HEAD
+    self:SetHeight(HEAD + 4)
 end
 
 function UI.Gradient(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
@@ -1300,17 +1672,31 @@ function UI:Panel(parent, title, width)
     for k, v in pairs(Panel) do p[k] = v end
     p:SetWidth(width or 460)
     UI.Card(p)
+    UI.Parchment(p, 0.1)
     local head = p:CreateTexture(nil, "BORDER")
-    head:SetPoint("TOPLEFT")
-    head:SetPoint("TOPRIGHT")
-    head:SetHeight(22)
+    head:SetPoint("TOPLEFT", 1, -1)
+    head:SetPoint("TOPRIGHT", -1, -1)
+    head:SetHeight(HEAD - 2)
     UI.Paint(head, "bar")
+    local rule = p:CreateTexture(nil, "BORDER", nil, 1)
+    rule:SetPoint("TOPLEFT", head, "BOTTOMLEFT")
+    rule:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    p.head = head
     p.title = UI:Text(p, "GameFontNormal", title)
     UI.Accent(p.title)
-    p.title:SetPoint("TOPLEFT", 8, -5)
-    p.rows, p.used = {}, 24
-    p:SetHeight(28)
+    p.title:SetPoint("LEFT", head, "LEFT", 8, 0)
+    p.rows, p.used = {}, HEAD
+    p:SetHeight(HEAD + 4)
     return p
+end
+
+function UI.PanelButton(panel, text, onClick)
+    local b = UI:FlatButton(panel, text, 60, onClick)
+    b:SetHeight(18)
+    b:SetPoint("RIGHT", panel.head, "RIGHT", -3, 0)
+    return b
 end
 
 function UI.Card(f, inset)
@@ -1349,6 +1735,7 @@ function UI:Segment(parent, width, choices, onPick)
     local well = seg:CreateTexture(nil, "BACKGROUND")
     well:SetAllPoints()
     well:SetColorTexture(0, 0, 0, 0.4)
+    well:Hide()
     seg.well = well
     local w = (width - 4 - (#choices - 1) * 2) / #choices
     for i, c in ipairs(choices) do
@@ -1380,12 +1767,17 @@ function UI:Segment(parent, width, choices, onPick)
     return seg
 end
 
-local SHADES = { stripe = { 1, 1, 1, 0.04 }, hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
-    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
+local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
+    hover = { 1, 0.9, 0.65, 0.13 }, selected = { 1, 0.82, 0, 0.12 },
+    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 }, edge = { 1, 0.82, 0, 0.9 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
     if kind == "stripe" or kind == "hover" then UI.RowFill(tex) end
+end
+
+function UI.Fade(tex, dir, from, to)
+    UI.Gradient(tex, dir, 0, 0, 0, from, 0, 0, 0, to)
 end
 
 function UI.RowFill(tex)
@@ -1416,9 +1808,9 @@ function UI.BarTrack(bar, from, x1, y1, to, x2, y2)
     local t = bar.ghostTrack
     if not t then
         t = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
-        t:SetColorTexture(0.06, 0.05, 0.04, 0.94)
+        t:SetColorTexture(0.16, 0.13, 0.09, 0.55)
         local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
-        edge:SetColorTexture(0.32, 0.26, 0.17, 0.55)
+        edge:SetColorTexture(0.45, 0.36, 0.16, 0.5)
         edge:SetWidth(1)
         edge:SetPoint("TOPLEFT", t)
         edge:SetPoint("BOTTOMLEFT", t)
@@ -1518,9 +1910,6 @@ function UI:ProfessionPicker(parent, profs, onPick)
     local seg = CreateFrame("Frame", nil, parent)
     seg:SetHeight(24)
     seg.buttons = {}
-    local well = seg:CreateTexture(nil, "BACKGROUND")
-    well:SetAllPoints()
-    well:SetColorTexture(0, 0, 0, 0.4)
     local all = UI:FlatButton(seg, "All", 40, function() onPick("") end)
     all:SetHeight(20)
     all.value = ""
@@ -1673,6 +2062,7 @@ end
 UI.CLASS_SPECS = ns.Ledger.CLASS_SPECS
 UI.CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local CLASS_TEXTURE = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+UI.CLASS_TEXTURE = CLASS_TEXTURE
 local CLASS_COORDS = {
     WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.49609375, 0, 0.25 }, ROGUE = { 0.49609375, 0.7421875, 0, 0.25 },
     DRUID = { 0.7421875, 0.98828125, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 },
@@ -1756,7 +2146,7 @@ function UI.SpecMenu(class, current, detected, pick)
         items[#items + 1] = { label, function() pick(spec) end, checked = current == spec }
     end
     if current and #items > 0 then
-        items[#items + 1] = { detected and ("Use detected, " .. detected) or "Use detected", function()
+        items[#items + 1] = { detected and ("Use detected (" .. detected .. ")") or "Use detected", function()
             pick(ns.Ledger.DETECTED)
         end }
     end
@@ -1780,20 +2170,21 @@ local function store(name)
     return ns.char[name]
 end
 
-local GRIP_DOTS, GRIP_STEP = 5, 5
+local GRIP_DOTS, GRIP_STEP = 5, 4
 
-local function gripDots(grip, axis)
+local function gripDots(grip, axis, shift)
     local dots = {}
+    shift = shift or 0
     for i = 1, GRIP_DOTS do
         local d = grip:CreateTexture(nil, "OVERLAY")
         d:SetSize(2, 2)
         local off = (i - (GRIP_DOTS + 1) / 2) * GRIP_STEP
-        if axis == "y" then d:SetPoint("CENTER", off, 0) else d:SetPoint("CENTER", 0, off) end
+        if axis == "y" then d:SetPoint("CENTER", off + shift, 0) else d:SetPoint("CENTER", 0, off + shift) end
         dots[i] = d
     end
     local function lit(on)
         for _, d in ipairs(dots) do
-            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.55) end
+            if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.7) end
         end
     end
     lit(false)
@@ -1845,35 +2236,165 @@ function UI.FitWidth(frame)
     return math.ceil(width - slack)
 end
 
+function UI.TextSig(frame)
+    local parts = {}
+    local function visit(f)
+        for _, r in ipairs({ f:GetRegions() }) do
+            if type(r) == "table" and r.GetText and r:IsShown() then parts[#parts + 1] = r:GetText() or "" end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do
+            if type(child) == "table" and child:IsShown() then
+                local fs = child.GetFontString and child:GetFontString()
+                if type(fs) == "table" and fs.GetText then parts[#parts + 1] = fs:GetText() or "" end
+                visit(child)
+            end
+        end
+    end
+    visit(frame)
+    return table.concat(parts, "\n")
+end
+
+local function stripLook(strip, inner, outer)
+    local across = inner == "TOP" or inner == "BOTTOM"
+    local function line(edge, inset, r, g, b, a)
+        local t = strip:CreateTexture(nil, "BORDER")
+        local dx = (edge == "RIGHT" and -inset) or (edge == "LEFT" and inset) or 0
+        local dy = (edge == "TOP" and -inset) or (edge == "BOTTOM" and inset) or 0
+        if across then
+            t:SetPoint(edge .. "LEFT", 0, dy)
+            t:SetPoint(edge .. "RIGHT", 0, dy)
+            t:SetHeight(1)
+        else
+            t:SetPoint("TOP" .. edge, dx, 0)
+            t:SetPoint("BOTTOM" .. edge, dx, 0)
+            t:SetWidth(1)
+        end
+        t:SetColorTexture(r, g, b, a)
+    end
+    local stripBg = strip:CreateTexture(nil, "BACKGROUND")
+    stripBg:SetAllPoints()
+    UI.Paint(stripBg, "bar")
+    line(inner, 0, 0, 0, 0, 1)
+    line(inner, 1, 1, 1, 1, 0.06)
+    line(outer, 0, 0, 0, 0, 1)
+    line(outer, 1, 1, 1, 1, 0.06)
+    local caster = CreateFrame("Frame", nil, strip)
+    caster:SetAllPoints()
+    caster:SetFrameLevel((strip:GetFrameLevel() or 0) + 60)
+    caster:EnableMouse(false)
+    local cast = caster:CreateTexture(nil, "OVERLAY")
+    if across then
+        local away = inner == "BOTTOM" and "TOP" or "BOTTOM"
+        cast:SetPoint(away .. "LEFT", strip, inner .. "LEFT")
+        cast:SetPoint(away .. "RIGHT", strip, inner .. "RIGHT")
+        cast:SetHeight(7)
+        if inner == "BOTTOM" then
+            UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        else
+            UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+        end
+    else
+        cast:SetPoint("TOP" .. outer, strip, "TOP" .. inner)
+        cast:SetPoint("BOTTOM" .. outer, strip, "BOTTOM" .. inner)
+        cast:SetWidth(7)
+        if inner == "RIGHT" then
+            UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+        else
+            UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+        end
+    end
+    local hl = strip:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 0.82, 0, 0.06)
+    local arrow = strip:CreateTexture(nil, "ARTWORK")
+    arrow:SetSize(12, 12)
+    arrow:SetPoint("CENTER", 0, 0)
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    local function tint(on)
+        if on then arrow:SetVertexColor(1, 0.82, 0, 1) else arrow:SetVertexColor(0.85, 0.75, 0.55, 0.8) end
+    end
+    tint(false)
+    return arrow, tint
+end
+
+function UI:FoldStrip(parent, o)
+    local strip = CreateFrame("Button", nil, parent)
+    local vertical = o.axis == "x"
+    if vertical then strip:SetWidth(15) else strip:SetHeight(15) end
+    local arrow, tint = stripLook(strip, o.inner or (vertical and "RIGHT" or "BOTTOM"),
+        o.outer or (vertical and "LEFT" or "TOP"))
+    local reach = (GRIP_DOTS - 1) * GRIP_STEP / 2 + 12
+    local dots = CreateFrame("Frame", nil, strip)
+    dots:SetAllPoints()
+    local dotAxis = vertical and "x" or "y"
+    local litA = gripDots(dots, dotAxis, -reach)
+    local litB = gripDots(dots, dotAxis, reach)
+    local function lit(on)
+        litA(on)
+        litB(on)
+    end
+    function strip:Sync()
+        arrow:SetRotation(o.rotation())
+    end
+    strip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    strip:SetScript("OnEnter", function(self)
+        tint(true)
+        lit(true)
+        ns.TipOwner(self)
+        GameTooltip:SetText(o.tip())
+        GameTooltip:AddLine("Click or drag", 1, 1, 1)
+        if o.reset then GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    strip:SetScript("OnLeave", function()
+        if strip.pressed then return end
+        tint(false)
+        lit(false)
+        GameTooltip_Hide()
+    end)
+    strip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then return end
+        local scale = parent:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        local from, fromV = (vertical and x or y) / scale, o.get()
+        strip.pressed, strip.moved = true, false
+        strip:SetScript("OnUpdate", function()
+            local cx, cy = GetCursorPosition()
+            local at = (vertical and cx or cy) / scale
+            local d = vertical and (at - from) or (from - at)
+            if math.abs(d) > 3 then strip.moved = true end
+            if strip.moved then o.set(fromV + d) end
+        end)
+    end)
+    strip:SetScript("OnMouseUp", function(_, button)
+        strip:SetScript("OnUpdate", nil)
+        strip.pressed = false
+        if button == "RightButton" then
+            if o.reset then o.reset() end
+        elseif strip.moved then
+            if o.release then o.release() end
+        else
+            o.click()
+        end
+        strip.moved = false
+        strip:Sync()
+        if not strip:IsMouseOver() then
+            tint(false)
+            lit(false)
+        end
+    end)
+    strip:Sync()
+    return strip
+end
+
 function UI:FoldColumn(column, o)
     local inner = o.side == "right" and "LEFT" or "RIGHT"
     local strip = CreateFrame("Button", nil, column)
     strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetWidth(15)
-    local bg = strip:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    if inner == "RIGHT" then
-        UI.Gradient(bg, "HORIZONTAL", 0.106, 0.098, 0.082, 1, 0.18, 0.165, 0.137, 1)
-    else
-        UI.Gradient(bg, "HORIZONTAL", 0.18, 0.165, 0.137, 1, 0.106, 0.098, 0.082, 1)
-    end
-    local rule = strip:CreateTexture(nil, "BORDER")
-    rule:SetPoint("TOP" .. inner)
-    rule:SetPoint("BOTTOM" .. inner)
-    rule:SetWidth(1)
-    rule:SetColorTexture(0, 0, 0, 1)
-    local bevel = strip:CreateTexture(nil, "BORDER")
-    bevel:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    bevel:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
-    bevel:SetWidth(1)
-    bevel:SetColorTexture(1, 1, 1, 0.06)
-    local hl = strip:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.07)
-    local arrow = strip:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(22, 22)
-    arrow:SetPoint("CENTER", 0, 0)
+    local arrow, tint = stripLook(strip, inner, inner == "RIGHT" and "LEFT" or "RIGHT")
+    tint(false)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
@@ -1881,23 +2402,35 @@ function UI:FoldColumn(column, o)
     end
     function c:Fit()
         if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        local sig = UI.TextSig(column)
+        if sig == self.fitSig then return end
         local w = UI.FitWidth(column)
         if not w then return end
+        self.fitSig = sig
         w = math.max(o.min or 100, math.min(o.max or 420, w))
         if w == self.fitWidth and (column:GetWidth() or 0) == w then return end
         self.fitWidth = w
         column:SetWidth(w)
         if o.onChange then o.onChange(w, false) end
+        if C_Timer and not self.settling then
+            self.settling = true
+            C_Timer.After(0, function()
+                self.fitSig = nil
+                self:Fit()
+                self.settling = false
+            end)
+        end
     end
     function c:Apply()
         local folded = store("folds")[o.key] == true
+        self.fitSig = nil
         local width = folded and 16 or self:Width()
         self.folded = folded
         column:SetWidth(width)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
         self.foldHidden = self.foldHidden or {}
         for _, child in ipairs({ column:GetChildren() }) do
-            if child ~= strip and child ~= self.grip then
+            if child ~= strip then
                 if not child.ghostFoldHook then
                     child.ghostFoldHook = true
                     child:HookScript("OnShow", function(f)
@@ -1917,75 +2450,100 @@ function UI:FoldColumn(column, o)
         end
         if not folded then self.foldHidden = {} end
         local outward = (inner == "RIGHT") == folded
-        arrow:SetTexture(outward and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
-            or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
-        if self.grip then self.grip:SetShown(not folded) end
+        arrow:SetRotation(outward and 0 or math.pi)
+        if self.dots then self.dots:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
-    strip:SetScript("OnClick", function()
+    function c:SetFolded(on)
+        store("folds")[o.key] = on and true or nil
+        self:Apply()
+        self:Fit()
+    end
+    local function toggle()
         local folds = store("folds")
         folds[o.key] = not folds[o.key] or nil
         c:Apply()
-    end)
+        c:Fit()
+    end
+    local litAbove, litBelow
+    local function lit(on)
+        if litAbove then
+            litAbove(on)
+            litBelow(on)
+        end
+    end
+    if o.resizable then
+        local reach = (GRIP_DOTS - 1) * GRIP_STEP / 2 + 12
+        c.dots = CreateFrame("Frame", nil, strip)
+        c.dots:SetAllPoints()
+        litAbove = gripDots(c.dots, "x", reach)
+        litBelow = gripDots(c.dots, "x", -reach)
+    end
+    local function canDrag() return o.resizable and not c.folded end
+    strip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     strip:SetScript("OnEnter", function(self)
+        tint(true)
+        if canDrag() then lit(true) end
         ns.TipOwner(self)
         GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
+        if canDrag() then
+            GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+            GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1)
+        end
         GameTooltip:Show()
     end)
-    strip:SetScript("OnLeave", GameTooltip_Hide)
-
-    if o.resizable then
-        local grip = CreateFrame("Frame", nil, column)
-        grip:SetPoint("TOP" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "TOP" .. inner, 0, 0)
-        grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
-        grip:SetWidth(6)
-        grip:EnableMouse(true)
-        local lit = gripDots(grip, "x")
-        local lastClick = 0
-        grip:SetScript("OnEnter", function(self)
-            lit(true)
-            ns.TipOwner(self)
-            GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
-            GameTooltip:Show()
+    strip:SetScript("OnLeave", function()
+        if strip.pressed then return end
+        tint(false)
+        lit(false)
+        GameTooltip_Hide()
+    end)
+    strip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then return end
+        local scale = column:GetEffectiveScale()
+        local startX = GetCursorPosition() / scale
+        local startW = c:Width()
+        strip.pressed, strip.moved = true, false
+        strip:SetScript("OnUpdate", function()
+            if not canDrag() then return end
+            local x = GetCursorPosition() / scale
+            local delta = inner == "RIGHT" and (x - startX) or (startX - x)
+            if not strip.moved and math.abs(delta) < 4 then return end
+            strip.moved = true
+            local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
+            store("sizes")[o.key] = w
+            column:SetWidth(w)
+            if o.onChange then o.onChange(w, false) end
         end)
-        grip:SetScript("OnLeave", function()
-            GameTooltip_Hide()
-            if not grip.dragging then lit(false) end
-        end)
-        grip:SetScript("OnMouseDown", function()
-            local now = GetTime and GetTime() or 0
-            if now - lastClick < 0.35 then
+    end)
+    strip:SetScript("OnMouseUp", function()
+        strip:SetScript("OnUpdate", nil)
+        strip.pressed = false
+        if strip.moved then c:Apply() end
+        local over = strip:IsMouseOver()
+        tint(over)
+        lit(over and canDrag())
+    end)
+    strip:SetScript("OnClick", function(_, button)
+        if strip.moved then
+            strip.moved = false
+            return
+        end
+        if button == "RightButton" then
+            if canDrag() then
                 store("sizes")[o.key] = nil
                 c:Apply()
                 c:Fit()
-                lastClick = 0
-                return
             end
-            lastClick = now
-            local scale = column:GetEffectiveScale()
-            local startX = GetCursorPosition() / scale
-            local startW = c:Width()
-            grip.dragging = true
-            grip:SetScript("OnUpdate", function()
-                local x = GetCursorPosition() / scale
-                local delta = inner == "RIGHT" and (x - startX) or (startX - x)
-                local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
-                store("sizes")[o.key] = w
-                column:SetWidth(w)
-                if o.onChange then o.onChange(w, false) end
-            end)
-        end)
-        grip:SetScript("OnMouseUp", function()
-            grip.dragging = false
-            grip:SetScript("OnUpdate", nil)
-            lit(grip:IsMouseOver())
-            c:Apply()
-        end)
-        c.grip = grip
-    end
+            return
+        end
+        toggle()
+    end)
+
     function c:SetFolded(folded)
         store("folds")[o.key] = folded and true or nil
         self:Apply()
+        self:Fit()
     end
     columns[#columns + 1] = c
     UI.Flush(column, o.side == "right" and "RIGHT" or "LEFT")
@@ -2020,12 +2578,16 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    grip:HookScript("OnShow", function(self)
+        if UI.HighestLevel then self:SetFrameLevel(math.min(UI.HighestLevel(parent, self) + 2, 9000)) end
+    end)
     local lit = gripDots(grip, axis)
     local lastClick = 0
     grip:SetScript("OnEnter", function(self)
         lit(true)
         ns.TipOwner(self)
-        GameTooltip:AddLine("Drag to resize, double-click to reset", 1, 1, 1)
+        GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+        GameTooltip:AddLine("Double-click to reset", 1, 1, 1)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", function()
@@ -2077,4 +2639,161 @@ function UI:RestoreColumns()
         store("folds")[c.o.key] = nil
         c:Apply()
     end
+end
+
+UI.CARD_PAINT = { face = { 0.95, 0.93, 0.87, 1 }, edge = { 0.12, 0.11, 0.10, 1 }, back = { 0.42, 0.08, 0.10, 1 },
+    backEdge = { 0.80, 0.64, 0.22, 1 }, felt = { 0.07, 0.30, 0.16, 1 }, feltEdge = { 0.30, 0.19, 0.08, 1 },
+    feltRim = { 0, 0, 0, 0.45 }, seat = { 0, 0, 0, 0.55 }, red = { 0.80, 0.10, 0.12, 1 },
+    black = { 0.08, 0.08, 0.10, 1 }, slot = { 1, 1, 1, 0.08 }, puck = { 0.97, 0.95, 0.88, 1 },
+    timer = { 0.85, 0.66, 0.18, 1 }, timerLow = { 0.60, 0.18, 0.12, 0.9 }, logRed = { 0.92, 0.31, 0.31, 1 },
+    logBlack = { 0.88, 0.88, 0.88, 1 }, banner = { 0.04, 0.03, 0.02, 0.82 },
+    timerDim = { 0.55, 0.42, 0.10, 0.85 } }
+UI.SUIT_ART = { s = "Spade", h = "Heart", d = "Diamond", c = "Club" }
+
+function UI.CardTint(tex, key)
+    local c = UI.CARD_PAINT[key] or UI.CARD_PAINT.face
+    tex:SetVertexColor(c[1], c[2], c[3], c[4])
+end
+
+function UI.CardPaint(tex, key)
+    local c = UI.CARD_PAINT[key] or UI.CARD_PAINT.face
+    tex:SetColorTexture(c[1], c[2], c[3], c[4])
+end
+
+function UI.SuitArt(tex, suit, accent)
+    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Cards\\" .. (UI.SUIT_ART[suit] or "Spade"))
+    local c = UI.CARD_PAINT[(suit == "h" or suit == "d") and "red" or "black"]
+    if accent then c = UI.Palette().gold end
+    tex:SetVertexColor(c[1], c[2], c[3], 1)
+end
+
+function UI.SuitText(fs, suit)
+    local c = UI.CARD_PAINT[(suit == "h" or suit == "d") and "red" or "black"]
+    fs:SetTextColor(c[1], c[2], c[3])
+end
+
+UI.CHIP_PAINT = { { 1000, { 0.85, 0.66, 0.18 } }, { 500, { 0.52, 0.28, 0.70 } }, { 100, { 0.22, 0.22, 0.26 } },
+    { 25, { 0.20, 0.38, 0.78 } }, { 5, { 0.80, 0.16, 0.16 } }, { 1, { 0.92, 0.92, 0.90 } } }
+
+function UI.ChipArt(tex, denom)
+    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Cards\\Chip")
+    local c = UI.CHIP_PAINT[#UI.CHIP_PAINT][2]
+    for _, d in ipairs(UI.CHIP_PAINT) do
+        if denom >= d[1] then
+            c = d[2]
+            break
+        end
+    end
+    tex:SetVertexColor(c[1], c[2], c[3], 1)
+end
+
+function UI.ChipColumns(amount, unit, most)
+    local out = {}
+    local left = math.floor((amount or 0) / math.max(1, unit or 1))
+    for _, d in ipairs(UI.CHIP_PAINT) do
+        while left >= d[1] and #out < (most or 8) do
+            out[#out + 1] = d[1]
+            left = left - d[1]
+        end
+    end
+    if #out == 0 and (amount or 0) > 0 then out[1] = 1 end
+    return out
+end
+
+local macroCover, macroOwner
+local function macroLetGo()
+    if macroOwner then macroOwner:UnlockHighlight() end
+    macroOwner = nil
+    if not macroCover or InCombatLockdown() then return end
+    macroCover:Hide()
+    macroCover:ClearAllPoints()
+end
+
+local function macroTip(anchor, text)
+    if not text then return end
+    ns.TipOwner(anchor)
+    GameTooltip:SetText(text, 1, 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+local function macroEnter(self)
+    local spec = self.ghostMacro
+    if not spec or not self:IsEnabled() then return end
+    if InCombatLockdown() then return macroTip(self, spec.combat or "Waits until combat ends") end
+    local text = spec.text()
+    if not text or text == "" then return end
+    if not macroCover then
+        macroCover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+        macroCover:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+        macroCover:SetAttribute("useOnKeyDown", false)
+        macroCover:SetAttribute("type", "macro")
+        macroCover:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+            macroLetGo()
+        end)
+        macroCover:SetScript("PostClick", function(_, _, down)
+            if down then return end
+            local owner = macroOwner
+            local done = owner and owner.ghostMacro and owner.ghostMacro.done
+            GameTooltip:Hide()
+            macroLetGo()
+            if done then done() end
+        end)
+        ns:On("PLAYER_REGEN_DISABLED", function()
+            if macroOwner then macroOwner:UnlockHighlight() end
+            macroOwner = nil
+            macroCover:Hide()
+            macroCover:ClearAllPoints()
+        end)
+    end
+    macroCover:SetAttribute("macrotext", text)
+    local left, bottom, width, height = self:GetRect()
+    if not left then return end
+    local scale = self:GetEffectiveScale() / macroCover:GetEffectiveScale()
+    macroCover:SetFrameStrata(self:GetFrameStrata())
+    macroCover:SetFrameLevel(self:GetFrameLevel() + 10)
+    macroCover:ClearAllPoints()
+    macroCover:SetSize(width * scale, height * scale)
+    macroCover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    macroCover:Show()
+    macroOwner = self
+    self:LockHighlight()
+    macroTip(macroCover, spec.tip)
+end
+
+function UI.MacroButton(button, spec)
+    button.ghostMacro = spec
+    if button.ghostMacroHooked then return button end
+    button.ghostMacroHooked = true
+    button:SetMotionScriptsWhileDisabled(true)
+    button:HookScript("OnEnter", function(self)
+        local ok, err = pcall(macroEnter, self)
+        if not ok then ns:Print("This button could not get ready: " .. tostring(err)) end
+    end)
+    button:HookScript("OnLeave", function(self)
+        if macroOwner ~= self or not macroCover or not macroCover:IsMouseOver() then GameTooltip:Hide() end
+    end)
+    button:HookScript("OnHide", function(self)
+        if macroOwner == self then macroLetGo() end
+    end)
+    return button
+end
+
+function UI.ClearMacroButton(button)
+    button.ghostMacro = nil
+    if macroOwner == button then macroLetGo() end
+end
+
+function UI.MacroMissed()
+    ns:Print("The click missed. Move the mouse off the button and back on, then click again.")
+end
+
+function UI.InviteName(name)
+    local first = tostring(name or ""):match("^[^%s%-/;\\]+")
+    if first and not first:find("[%c]") then return first end
+end
+
+function UI._inviteMacro(name)
+    local first = UI.InviteName(name)
+    return first and ("/ginvite " .. first) or nil
 end

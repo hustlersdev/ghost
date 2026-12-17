@@ -311,6 +311,37 @@ end
 
 Loot.IsPugAward = pugAward
 
+local dropsOf, drops
+
+function Loot:Drops()
+    local st = ns.Ledger:State()
+    if drops and dropsOf == st then return drops end
+    local list = {}
+    for _, item in pairs(st.loot) do
+        if type(item.item) == "number" then list[#list + 1] = item end
+    end
+    table.sort(list, function(x, y)
+        if x.at ~= y.at then return (x.at or 0) < (y.at or 0) end
+        return tostring(x.id) < tostring(y.id)
+    end)
+    local total, nth = {}, {}
+    for _, item in ipairs(list) do
+        local n = (total[item.item] or 0) + 1
+        total[item.item] = n
+        nth[item.id] = n
+    end
+    drops, dropsOf = { total = total, nth = nth }, st
+    return drops
+end
+
+function Loot:DropCount(itemId)
+    return self:Drops().total[itemId] or 0
+end
+
+function Loot:DropNumber(lootId)
+    return self:Drops().nth[lootId]
+end
+
 local TIP_ITEMS = 5
 
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
@@ -357,7 +388,8 @@ function Loot:Recent(since)
             if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
             out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
                 click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
-                what = linked .. dim .. verb .. close .. who .. (roll and (dim .. ", roll " .. roll .. close) or "") }
+                what = linked .. dim .. verb .. close .. who ..
+                    (roll and (dim .. " (roll " .. roll .. ")" .. close) or "") }
         end
     end
     local UI = ns.UI

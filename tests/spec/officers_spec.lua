@@ -34,10 +34,10 @@ describe("Officers page", function()
         assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
         assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = 3, start = 1200, len = 180 },
             { wd = 5, start = 1200, len = 180 } } }))
-        assert.are.equal("Tue, Thu 8:00 PM-11:00 PM", UI.RaidNightsText())
+        assert.are.equal("Tue/Thu 8:00 PM-11:00 PM", UI.RaidNightsText())
         assert.is_true(L:Add("recruit.set", { on = true, open = true }))
         local lines = UI.RecruitingLines()
-        assert.are.equal("Tue, Thu 8:00 PM-11:00 PM", lines[#lines][2])
+        assert.are.equal("Tue/Thu 8:00 PM-11:00 PM", lines[#lines][2])
     end)
 
     it("reads an old damage need as melee or ranged, keeping its class", function()
@@ -69,7 +69,7 @@ describe("Officers page", function()
         local L, UI = c.ns.Ledger, c.ns.UI
         assert.is_true(L:Add("recruit.set", { on = true, open = false,
             needs = "slots:3;1:healer:PRIEST:Holy;1:melee:any:any" }))
-        assert.are.equal("Open, 3 slots", UI.RecruitingStatus():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        assert.are.equal("3 open slots", UI.RecruitingStatus():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
         local lines = UI.RecruitingLines()
         assert.are.equal("3", lines[1][2])
         assert.truthy(lines[2][1]:find("Any of"))
@@ -78,9 +78,9 @@ describe("Officers page", function()
         assert.truthy(lines[2][2]:find("Spell_Holy_HolyBolt", 1, true))
         c.ns.Lfg:Guilds()["Hostiles"] = { at = L:Now(), from = "Gm-Realm",
             d = { open = false, needs = "slots:1;1:tank:any:any;1:melee:any:any" } }
-        assert.are.equal("Hostiles, 1 slot: Any tank / Any melee", UI.GuildListingLines()[1].text)
+        assert.are.equal("Hostiles\n1 slot for any of\nAny tank\nAny melee", UI.GuildListingLines()[1].text)
         c.ns.Lfg:Guilds()["Hostiles"].d.needs = "2:tank:any:any"
-        assert.are.equal("Hostiles, 2 slots: Any tank", UI.GuildListingLines()[1].text)
+        assert.are.equal("Hostiles\n2 slots\nAny tank", UI.GuildListingLines()[1].text)
     end)
 
     it("saves the open slots and options from the editor", function()
@@ -151,6 +151,65 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
+    local function secureButton(c)
+        for _, f in ipairs(c.frames) do
+            if f.template == "SecureActionButtonTemplate" then return f end
+        end
+    end
+
+    local function visibleButton(c, text)
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsVisible() then return f end
+        end
+    end
+
+    it("sends a recommended recruit's guild invite through a secure /ginvite click", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("rec", { id = "rc1", op = "add", name = "Kiersch NAzrin", class = "HUNTER", lvl = 60 }))
+        UI:ShowOfficersTab("recommended")
+        world:Advance(1)
+        local invite = visibleButton(c, "Invite")
+        invite.scripts.OnEnter(invite)
+        local secure = secureButton(c)
+        assert.is_true(secure:IsShown())
+        assert.are.equal("/ginvite Kiersch", secure:GetAttribute("macrotext"))
+        c:ClickSecure(secure)
+        world:Advance(1)
+        assert.are.same({ "Kiersch" }, c.guildInvites)
+        assert.are.equal("invited", L:State().recs.rc1.st)
+        assert.is_false(secure:IsShown())
+        UI:ShowOfficersTab("recommended")
+        world:Advance(1)
+        local again = visibleButton(c, "Invite again")
+        assert.is_truthy(again)
+        again.scripts.OnEnter(again)
+        c:ClickSecure(secure)
+        assert.are.same({ "Kiersch", "Kiersch" }, c.guildInvites)
+        c:StartEncounter()
+        again.scripts.OnEnter(again)
+        assert.is_false(secure:IsShown())
+        c:EndEncounter(true)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("sends Invite a player through a secure /ginvite click", function()
+        local c, world = gm()
+        local UI = c.ns.UI
+        UI:InvitePlayer("Bo Lee")
+        world:Advance(1)
+        local invite = visibleButton(c, "Invite")
+        invite.scripts.OnEnter(invite)
+        local secure = secureButton(c)
+        assert.are.equal("/ginvite Bo", secure:GetAttribute("macrotext"))
+        c:ClickSecure(secure)
+        assert.are.same({ "Bo" }, c.guildInvites)
+        assert.is_false(c.env.GHOSTDialog:IsShown())
+        assert.are.equal("/ginvite a", UI._inviteMacro("a;b"))
+        assert.is_nil(UI._inviteMacro("/run x"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows who invited each new member, and that inviter as a trial's sponsor", function()
         local c, world = gm()
         local L, UI = c.ns.Ledger, c.ns.UI
@@ -179,6 +238,42 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps officer notes on members in the membership history, even after they leave", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
+        c.ns.Roster:RequestRoster()
+        world:Advance(5)
+        UI:ShowOfficersTab("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Officer note$"))
+        local hit
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.item and f.item.key == "Ann-Realm" and f:IsVisible() then hit = f end
+        end
+        assert.is_truthy(hit)
+        hit.scripts.OnClick(hit, "LeftButton")
+        assert.is_true(c.env.GHOSTDialog:IsShown())
+        local box
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetParent() ~= nil and f.scripts.OnEnterPressed then
+                box = f
+            end
+        end
+        box:SetText("Left after loot drama")
+        box.scripts.OnEnterPressed(box)
+        world:Advance(1)
+        assert.are.equal("Left after loot drama", L:OfficerNote("Ann-Realm").text)
+        assert.is_truthy(shown(c, "^Left after loot drama$"))
+        world:RemoveMember(helpers.GUILD, "Ann-Realm")
+        c.ns.Roster:RequestRoster()
+        world:Advance(5)
+        UI:ShowOfficersTab("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Left after loot drama$"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("keeps the search box in place on every tab", function()
         local c, world = gm()
         local function box()
@@ -204,7 +299,7 @@ describe("Officers page", function()
         UI:ShowOfficersTab("pugs")
         world:Advance(1)
         assert.is_truthy(shown(c, "^Healer$"))
-        assert.is_truthy(shown(c, "^Hyjal, "))
+        assert.is_truthy(shown(c, "^Hyjal on "))
         local note
         for _, f in ipairs(c.frames) do
             if f.frameType == "Button" and f.GetText and f:GetText() == "Note" and f:IsVisible() then note = f end
@@ -229,7 +324,8 @@ describe("Officers page", function()
     it("counts a pug's roles only when a role repeats", function()
         local UI = gm().ns.UI
         local runs = { { role = "tank" }, { role = "tank" }, { role = "healer" }, {} }
-        assert.are.equal(UI.ROLE_TEXT.tank .. " (2), " .. UI.ROLE_TEXT.healer, UI.PugRolesText({ runs = runs }))
+        local text = UI.PugRolesText({ runs = runs }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        assert.are.equal(UI.ROLE_TEXT.tank .. " (2)  +1", text)
         assert.is_truthy(UI.PugRolesText({ runs = { {} } }):find("Not set|r", 1, true))
     end)
 end)

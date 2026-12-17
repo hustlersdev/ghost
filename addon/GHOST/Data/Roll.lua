@@ -268,6 +268,8 @@ function Roll:Start(link)
     local team = ev and ev.team
     local rule, plusOne = "msos", false
     if Ledger and Ledger.RuleFor then rule, plusOne = Ledger:RuleFor(team) end
+    local held = team and Ledger and Ledger.HardReserve and Ledger:HardReserve(team, itemId(link))
+    if held then return self:HardAward(link, held) end
     local counts = (plusOne and ev and Ledger:PlusCounts(ev.id)) or {}
     local boss = ns.Loot and ns.Loot.LastBoss and ns.Loot:LastBoss()
     local group = ns.SoftRes and ns.SoftRes.session
@@ -294,6 +296,23 @@ function Roll:Start(link)
         say("GHOST roll, " .. link .. ", /roll 100 main spec, /roll 99 off spec" .. secs)
     end
     self:_countdown(d.id)
+    return true
+end
+
+function Roll:HardAward(link, held)
+    local id = itemId(link)
+    local award = { to = held.to, how = held.to and "hr" or "bank", n = 0 }
+    local listed = ns.Loot and ns.Loot.IndexOf and ns.Loot:IndexOf(id)
+    if listed then
+        ns.Loot:Settle(listed, held.to, award)
+    elseif ns.Loot then
+        ns.Loot.pending = ns.Loot.pending or {}
+        local line = ns.Loot.pending[id] or {}
+        ns.Loot.pending[id] = line
+        line[#line + 1] = { to = held.to, any = held.to == nil, how = award.how, n = 0 }
+    end
+    local name = held.to and (ns.UI and ns.UI.MemberName and ns.UI.MemberName(held.to) or held.to)
+    say(link .. (name and (", hard reserved for " .. name) or ", hard reserved for the guild bank"))
     return true
 end
 

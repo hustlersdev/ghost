@@ -67,10 +67,10 @@ describe("Roster drawer", function()
         local width, columns = UI._drawerLayout()
         assert.are.equal(600, width)
         assert.are.equal(2, columns)
-        assert.is_truthy(shown(c, "^Hyjal, Core$"))
-        assert.is_nil(shown(c, "^Onyxia, Core$"))
+        assert.is_truthy(shown(c, "^Hyjal %(Core%)$"))
+        assert.is_nil(shown(c, "^Onyxia %(Core%)$"))
         assert.are.equal("absent", L:Marks("e1")[key].mark)
-        local hit = hitFor(c, "^Hyjal, Core$")
+        local hit = hitFor(c, "^Hyjal %(Core%)$")
         assert.is_truthy(hit)
         hit.scripts.OnClick(hit, "LeftButton")
         choose(c, "Late")
@@ -83,13 +83,13 @@ describe("Roster drawer", function()
         add.scripts.OnClick(add, "LeftButton")
         local label
         for _, item in ipairs(c.lastMenu) do
-            if type(item.text) == "string" and item.text:find("Onyxia, Core$") then label = item.text end
+            if type(item.text) == "string" and item.text:find("^Onyxia %(Core%) on ") then label = item.text end
         end
         assert.is_truthy(label)
         choose(c, label)
         world:Advance(1)
         assert.are.equal("present", L:Marks("e2")[key].mark)
-        assert.is_truthy(shown(c, "^Onyxia, Core$"))
+        assert.is_truthy(shown(c, "^Onyxia %(Core%)$"))
         assert.is_nil(button(c, "Add to a night"))
         assert.are.same({}, c.errors)
     end)
@@ -112,7 +112,7 @@ describe("Roster drawer", function()
         local n = 0
         for _, f in ipairs(c.frames) do
             local text = f.frameType == "FontString" and tostring(f:GetText() or "") or ""
-            if text:find("Won with %d+, Azgalor") and f:IsVisible() then
+            if text:find("Won with %d+ from Azgalor") and f:IsVisible() then
                 n = n + 1
             end
         end
@@ -227,13 +227,13 @@ describe("Roster drawer", function()
         pugs.scripts.OnClick(pugs, "LeftButton")
         world:Advance(1)
         assert.are.equal("pugs", (UI._rosterView()))
-        assert.is_truthy(shown(c, "^Pugs in guild raids$"))
+        assert.is_truthy(shown(c, "^Pugs and former members$"))
         assert.is_truthy(shown(c, "Zed"))
         assert.is_nil(shown(c, "^Online only$"))
         UI:ShowMember(key)
         world:Advance(1)
         assert.are.equal("members", (UI._rosterView()))
-        assert.is_nil(shown(c, "^Pugs in guild raids$"))
+        assert.is_nil(shown(c, "^Pugs and former members$"))
         assert.is_truthy(shown(c, "^Online only$"))
         assert.are.same({}, c.errors)
     end)
@@ -395,6 +395,24 @@ describe("Roster drawer", function()
         assert.is_true(#nights.data > 10)
         assert.are.equal(nights.rowTops[11], nights.scroll:GetHeight())
         assert.are.equal(nights.scroll.content, nights.rows[1].hit:GetParent())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("hides the attendance summary and officer note on the Loot tab", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        UI:ShowMember(key)
+        world:Advance(1)
+        local officerBar = UI._drawerSection("officer").bar
+        if officerBar:IsFolded() then officerBar.scripts.OnClick(officerBar, "LeftButton") end
+        assert.is_true(UI._drawerSection("attsum").box:IsShown())
+        assert.is_true(UI._drawerSection("onote").box:IsShown())
+        local loot = button(c, "Loot")
+        loot.scripts.OnClick(loot, "LeftButton")
+        world:Advance(1)
+        assert.is_false(UI._drawerSection("attsum").box:IsShown())
+        assert.is_false(UI._drawerSection("onote").box:IsShown())
+        assert.is_false(UI._drawerSection("onote").bar:IsShown())
         assert.are.same({}, c.errors)
     end)
 end)

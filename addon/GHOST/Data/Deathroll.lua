@@ -4,6 +4,11 @@ local DR = ns:NewModule("Deathroll")
 
 DR.DEFAULT_MULT = 1000
 DR.lobbies = {}
+DR.watching = ""
+DR.MAX_ROLL = 1000000
+DR.KEEP_SECONDS = 15
+DR.AWAY_SECONDS = 40
+DR.CANCEL_SECONDS = 300
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -31,9 +36,10 @@ function DR._new(host, n, kind, opts)
     if not opts.norisk then open = math.max(2, math.floor((opts.bet or 0) / 10000) * (opts.mult or DR.DEFAULT_MULT)) end
     return {
         id = host .. "#" .. n, n = n, host = host, kind = kind, norisk = opts.norisk and true or nil,
-        bet = opts.norisk and 0 or (opts.bet or 0), open = math.max(2, open or 1000), seats = { host },
+        bet = opts.norisk and 0 or (opts.bet or 0), open = math.min(DR.MAX_ROLL, math.max(2, open or 1000)),
+        seats = { host },
         paid = {}, state = "open", rolls = {}, out = {}, watchers = {}, at = opts.at,
-        tradeCheck = true,
+        tradeCheck = opts.tradeCheck ~= false,
     }
 end
 
@@ -142,6 +148,7 @@ local function snapshot(lobby)
 end
 
 function DR:Broadcast(lobby)
+    lobby.sentAt = GetTime and GetTime() or 0
     local ch = groupChannel()
     if ch then ns.Comm:Send("DR_STATE", snapshot(lobby), ch, nil, "ALERT") end
     ns:Fire("DEATHROLL_CHANGED", lobby)
@@ -376,6 +383,7 @@ end
 
 local function onState(d, sender, ch)
     if not fromGroup(ch) or type(d.id) ~= "string" or d.host ~= sender or type(d.seats) ~= "table" then return end
+    d.seenAt = GetTime and GetTime() or 0
     DR.lobbies[d.id] = d
     ns:Fire("DEATHROLL_CHANGED", d)
 end
@@ -449,15 +457,41 @@ local function onTradeMoney()
     if GetPlayerTradeMoney then trade.mine = tonumber(GetPlayerTradeMoney()) or 0 end
 end
 
+function DR._settle(debts, from, to, amount)
+    local out, left = {}, amount or 0
+    for _, d in ipairs(debts) do
+        if d.from == from and d.to == to and d.amount and d.amount <= left then
+            out[#out + 1] = d
+            left = left - d.amount
+        end
+    end
+    return out
+end
+
+function DR:SettleByTrade(partner, amount)
+    if not (IsInGuild and IsInGuild() and ns.Ledger) or (amount or 0) <= 0 then return 0 end
+    local debts = self:Debts()
+    table.sort(debts, function(a, b) return (a.at or 0) < (b.at or 0) end)
+    local list = DR._settle(debts, partner, me(), amount)
+    for _, d in ipairs(list) do
+        ns.Ledger:Add("dr.paid", { id = d.game.id, i = d.index })
+        ns:Print("Deathroll #" .. (d.game.n or "?") .. " settled, " .. name(partner) .. " paid " .. gold(d.amount))
+    end
+    if #list > 0 then ns:Fire("DEATHROLL_CHANGED") end
+    return #list
+end
+
 local function onTradeDone()
     local partner = trade.partner
     if not partner then return end
+    local buyIn = false
     for _, lobby in pairs(DR.lobbies) do
         if lobby.host == me() and DR._seated(lobby, partner) then
             if trade.theirs > 0 then
                 say("Trade, " .. name(partner) .. " to " .. name(me()) .. ", " .. gold(trade.theirs))
                 if lobby.state == "open" and lobby.tradeCheck and trade.theirs >= lobby.bet then
                     DR:MarkPaid(lobby.id, partner, trade.theirs)
+                    buyIn = true
                 end
             end
             if trade.mine > 0 then
@@ -466,10 +500,77 @@ local function onTradeDone()
             if lobby.trading then lobby.trading[partner] = nil end
         end
     end
+    if not buyIn and trade.theirs > 0 then DR:SettleByTrade(partner, trade.theirs) end
     trade.partner = nil
 end
 
+local function clock() return GetTime and GetTime() or 0 end
+local function serverNow() return GetServerTime and GetServerTime() or time() end
+
+function DR.HostAway(lobby)
+    if not lobby or lobby.host == me() or lobby.state == "closed" or lobby.state == "done" then return nil end
+    local gone = clock() - (lobby.seenAt or clock())
+    if gone < DR.AWAY_SECONDS then return nil end
+    return math.max(0, math.floor(DR.CANCEL_SECONDS - gone + 0.5))
+end
+
+function DR:_save()
+    if not ns.char then return end
+    local out
+    for id, lobby in pairs(self.lobbies) do
+        if lobby.host == me() and lobby.state ~= "closed" and lobby.state ~= "done" then
+            out = out or {}
+            lobby.savedAt = serverNow()
+            out[id] = lobby
+        end
+    end
+    ns.char.drHosted = out
+end
+
+function DR:_restore()
+    local saved = ns.char and ns.char.drHosted
+    if type(saved) ~= "table" then return end
+    ns.char.drHosted = nil
+    for id, lobby in pairs(saved) do
+        if type(lobby) == "table" and lobby.id == id and lobby.host == me() then
+            local away = serverNow() - (lobby.savedAt or 0)
+            lobby.savedAt, lobby.watchers = nil, {}
+            self.lobbies[id] = lobby
+            if away <= DR.CANCEL_SECONDS and groupChannel() then
+                self:Broadcast(lobby)
+            else
+                lobby.cancelled = true
+                self:Close(id)
+            end
+        end
+    end
+end
+
+function DR:_keep()
+    for _, lobby in pairs(self.lobbies) do
+        if lobby.host == me() and lobby.state ~= "closed" and clock() - (lobby.sentAt or 0) >= DR.KEEP_SECONDS then
+            self:Broadcast(lobby)
+        elseif lobby.host ~= me() and lobby.state ~= "closed" and lobby.state ~= "done"
+            and clock() - (lobby.seenAt or clock()) > DR.CANCEL_SECONDS then
+            lobby.state, lobby.cancelled = "closed", true
+            if DR._seated(lobby, me()) then
+                ns:Print("Deathroll #" .. tostring(lobby.n) .. " was cancelled because the host did not return. " ..
+                    "Buy-ins are owed back.")
+            end
+            ns:Fire("DEATHROLL_CHANGED", lobby)
+        elseif DR.HostAway(lobby) or lobby.wasAway then
+            lobby.wasAway = DR.HostAway(lobby) and true or nil
+            ns:Fire("DEATHROLL_CHANGED", lobby)
+        end
+    end
+end
+
 function DR:OnInit()
+    ns:On("PLAYER_LOGOUT", function() DR:_save() end)
+    if C_Timer then
+        C_Timer.After(5, function() DR:_restore() end)
+        C_Timer.NewTicker(5, function() DR:_keep() end)
+    end
     ns.Comm:Register("DR_STATE", onState)
     ns.Comm:Register("DR_ACT", onAct)
     ns.Comm:Register("DR_WATCH", onWatch)
