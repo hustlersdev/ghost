@@ -528,6 +528,7 @@ local function buildDrawer()
         box:SetWidth(BOX_WIDTH)
         if not sec.fixed and not sec.under then UI.Card(box) end
         drawer.sections[sec[1]] = { bar = bar, box = box, rows = {}, data = {}, striped = not PLAIN[sec[1]],
+            topics = sec[1] == "general",
             col = sec.col or 2, view = sec.view, under = sec.under }
     end
     local nightList = drawer.sections.raids
@@ -871,9 +872,10 @@ end
 local MARK_COLUMN = 50
 
 local function placeRows(s)
-    local box, y = s.rowParent or s.box, s.striped and 4 or 8
-    local gap = s.rowGap or (s.striped and 10 or 5)
-    local pad = s.striped and math.min(4, math.floor(gap / 2)) or 0
+    local box, y = s.rowParent or s.box, (s.striped or s.topics) and 4 or 8
+    local gap = s.rowGap or (s.striped and 10 or (s.topics and 6 or 5))
+    local pad = (s.striped or s.topics) and math.min(4, math.floor(gap / 2)) or 0
+    local topic = 0
     s.rowTops = {}
     local width = s.width or BOX_WIDTH
     for i, row in ipairs(s.data) do
@@ -949,7 +951,12 @@ local function placeRows(s)
         r.hit.tip = row.tip
         r.hit.onClick = row.onClick
         r.hit:EnableMouse(row.link ~= nil or row.tip ~= nil or row.onClick ~= nil)
-        r.stripe:SetShown(s.striped and i % 2 == 1 or false)
+        if row[1] then topic = topic + 1 end
+        if s.topics then
+            r.stripe:SetShown(topic % 2 == 1)
+        else
+            r.stripe:SetShown(s.striped and i % 2 == 1 or false)
+        end
         r.hit:Show()
         y = y + h + gap
     end
@@ -1001,7 +1008,7 @@ fitWidth = function()
         (columns == 2 and (outer + COLUMN_GAP) or 0) - EDGE_LEFT, top)
     drawer.viewBar:SetWidth(outer)
     drawer.right:ClearAllPoints()
-    drawer.right:SetPoint("TOPLEFT", drawer.viewBar, "BOTTOMLEFT", 0, -6)
+    drawer.right:SetPoint("TOPLEFT", drawer.viewBar, "BOTTOMLEFT", 0, 0)
     drawer.right:SetPoint("BOTTOMRIGHT", drawer.content, "BOTTOMRIGHT", EDGE_RIGHT, -drawer.slide)
     drawer.outer = outer
     local inside = outer - 8
