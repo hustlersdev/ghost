@@ -7,6 +7,7 @@ UI.BOSS_MODEL_DISTANCE = 2
 local pool, failed = {}, {}
 local LOAD_WAIT = 1.5
 local TURN_RATE = 0.012
+local ZOOM_STEP = 1.15
 
 function UI.BossModelsOn()
     return UI.Look().bossModels ~= false
@@ -77,6 +78,11 @@ local function measure(probe)
 end
 
 local reaches = {}
+
+function UI.BossModelFill()
+    local saved = ns.char and tonumber(ns.char.bossSize)
+    return saved or UI.BOSS_MODEL_FILL
+end
 local FIT_SETTLE = 0.05
 
 local function fitReady(m)
@@ -93,7 +99,7 @@ local function fitModel(m)
     local drop = 0
     if tall and reach then
         local span = 2 * reach * math.tan(UI.BOSS_MODEL_FOV / 2)
-        m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, tall * FIT_MARGIN / (span * UI.BOSS_MODEL_FILL)))
+        m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, tall * FIT_MARGIN / (span * UI.BossModelFill())))
         m.ghostReach = reach
         drop = math.max(0, (tall * FIT_MARGIN - span * m.ghostScale) / 2)
     else
@@ -174,11 +180,10 @@ local function probe(card, display)
     scene.actor:SetModelByCreatureDisplayID(display)
     scene.done()
     if heights[display] then return end
-    local tries = 0
+    local start = GetTime()
     local function again()
-        tries = tries + 1
         if scene.display ~= display or heights[display] then return end
-        if tries > 6 then
+        if GetTime() - start > LOAD_WAIT * LOAD_TRIES then
             local m = card.model
             if m and m.display == display then
                 m.ghostNoProbe = true
@@ -188,9 +193,9 @@ local function probe(card, display)
             return
         end
         scene.done()
-        if not heights[display] then C_Timer.After(0.5, again) end
+        if not heights[display] then C_Timer.After(LOAD_POLL, again) end
     end
-    C_Timer.After(0.5, again)
+    C_Timer.After(LOAD_POLL, again)
 end
 
 local function frame(m)
@@ -214,6 +219,10 @@ local function handle(m)
         self:SetScript("OnUpdate", turn)
     end)
     m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    m:EnableMouseWheel(true)
+    m:SetScript("OnMouseWheel", function(_, delta)
+        UI.BossModelResize(UI.BossModelFill() * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP))
+    end)
     m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
 end
 
@@ -510,7 +519,7 @@ function UI:BossCard(parent)
     card.toggle:Hide()
     card.name:SetPoint("RIGHT", -10, 0)
     card.name:SetJustifyH("LEFT")
-    card.hint = UI:Text(card, "GameFontDisableSmall", "Drag to turn")
+    card.hint = UI:Text(card, "GameFontDisableSmall", "Drag to turn or scroll to zoom")
     card.hint:Hide()
     card.name:SetWordWrap(false)
     UI.Accent(card.name)
@@ -536,7 +545,8 @@ end
 
 function UI.BossModelResize(fill)
     if type(fill) ~= "number" or fill <= 0 then return false end
-    UI.BOSS_MODEL_FILL = math.min(10, math.max(0.3, fill))
+    ns.char = ns.char or {}
+    ns.char.bossSize = math.min(10, math.max(0.3, fill))
     for _, m in ipairs(pool) do
         if m.ghostCard and m.ghostLoaded then fitModel(m) end
     end
