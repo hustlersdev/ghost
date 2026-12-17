@@ -687,10 +687,39 @@ function PK.BotDiscards(hole)
     return out
 end
 
+PK.BOT_STYLES = {
+    Thrall = { label = "Steady", text = "Plays solid cards and bets them firmly",
+        loose = 0.03, bluff = 0.1, trap = 0.08, aggr = 0, size = 0 },
+    Sylvanas = { label = "Trapper", text = "Checks strong hands and springs raises late",
+        loose = 0.02, bluff = 0.12, trap = 0.4, aggr = 0.02, size = 0.1 },
+    Jaina = { label = "Careful", text = "Folds often and bets only with an edge",
+        loose = 0, bluff = 0.04, trap = 0.05, aggr = -0.06, size = 0 },
+    Malfurion = { label = "Patient", text = "Calls along quietly and rarely raises",
+        loose = 0.06, bluff = 0.03, trap = 0.15, aggr = -0.1, size = -0.1 },
+    Tyrande = { label = "Sharp", text = "Raises well-chosen spots with a mix of bluffs",
+        loose = 0.02, bluff = 0.16, trap = 0.1, aggr = 0.04, size = 0 },
+    Magni = { label = "Stubborn", text = "Calls far too much and hates to fold",
+        loose = 0.16, bluff = 0.04, trap = 0.05, aggr = -0.04, size = -0.1 },
+    ["Vol'jin"] = { label = "Trickster", text = "Bluffs often when checked to",
+        loose = 0.05, bluff = 0.32, trap = 0.12, aggr = 0.03, size = 0 },
+    Cairne = { label = "Rock", text = "Plays very few hands and bets them hard",
+        loose = 0, bluff = 0.02, trap = 0.04, aggr = -0.03, size = 0.15 },
+    Anduin = { label = "Cautious", text = "Avoids big pots and keeps bets small",
+        loose = 0.04, bluff = 0.06, trap = 0.06, aggr = -0.05, size = -0.15 },
+    Rexxar = { label = "Aggressive", text = "Raises often and sizes bets big",
+        loose = 0.07, bluff = 0.2, trap = 0.02, aggr = 0.08, size = 0.15 },
+}
+
 function PK.BotStyle(key)
     local h = PK.Hash("style|" .. tostring(key))
     local a, b, c = tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255
-    return { loose = a * 0.08, bluff = 0.06 + b * 0.14, trap = c * 0.2 }
+    local base = PK.BOT_STYLES[PK.BotName(tostring(key))]
+    if not base then
+        return { loose = a * 0.08, bluff = 0.06 + b * 0.14, trap = c * 0.2, aggr = 0, size = 0 }
+    end
+    return { label = base.label, text = base.text, loose = base.loose + (a - 0.5) * 0.02,
+        bluff = math.max(0, base.bluff + (b - 0.5) * 0.04), trap = math.max(0, base.trap + (c - 0.5) * 0.04),
+        aggr = base.aggr, size = base.size }
 end
 
 function PK.BotChoice(hand, i, hole, rand, style)
@@ -714,11 +743,11 @@ function PK.BotChoice(hand, i, hole, rand, style)
     local edge = eq - share
     local first = hand.street == STREETS[hand.variant][1]
     local bets = (hand.raises or 0) - (first and 1 or 0)
-    local need = bets <= 0 and 0.2 or (bets == 1 and 0.32 or 0.5)
+    local need = (bets <= 0 and 0.2 or (bets == 1 and 0.32 or 0.5)) - (style.aggr or 0)
     local roll = rand(1, 1000) / 1000
     if legal.raise and edge > need and not (legal.check and not first and roll < style.trap) then
         local r = legal.raise
-        local size = edge > need + 0.25 and 0.75 or 0.5
+        local size = (edge > need + 0.25 and 0.75 or 0.5) + (style.size or 0)
         local want = hand.current + math.max(r.min - hand.current, math.floor(pot * size))
         local stack = p.stack + (p.bet or 0)
         local commit = want / math.max(1, stack)
@@ -751,6 +780,28 @@ function PK.BotView(hand, i)
     end
     copy.deck, copy._deck = nil, nil
     return copy
+end
+
+function PK.BotOrder(rand)
+    rand = rand or math.random
+    local out = {}
+    for k, name in ipairs(PK.BOT_NAMES) do out[k] = name end
+    for k = #out, 2, -1 do
+        local j = rand(1, k)
+        out[k], out[j] = out[j], out[k]
+    end
+    return out
+end
+
+function PK._openSeat(tbl, rand)
+    rand = rand or math.random
+    local taken, open = {}, {}
+    for _, s in ipairs(tbl.seats) do taken[s.seat] = true end
+    for i = 1, tbl.max do
+        if not taken[i] then open[#open + 1] = i end
+    end
+    if #open == 0 then return nil end
+    return open[rand(1, #open)]
 end
 
 PK.tables = {}
@@ -1366,9 +1417,9 @@ function PK:AddBots(id, n)
     local used = {}
     for _, st in ipairs(tbl.seats) do used[st.key] = true end
     local added = 0
-    for _, name in ipairs(PK.BOT_NAMES) do
+    for _, name in ipairs(PK.BotOrder()) do
         if added >= (n or tbl.max) or #tbl.seats >= tbl.max then break end
-        if not used["*" .. name] and PK._sit(tbl, "*" .. name) then added = added + 1 end
+        if not used["*" .. name] and PK._sit(tbl, "*" .. name, PK._openSeat(tbl)) then added = added + 1 end
     end
     if added > 0 then
         PK._ready(tbl)
@@ -1511,9 +1562,9 @@ function PK:Host(opts)
     if opts.seat ~= false then PK._sit(tbl, me()) end
     if (tonumber(opts.ai) or 0) > 0 then
         local used = 0
-        for _, name in ipairs(PK.BOT_NAMES) do
+        for _, name in ipairs(PK.BotOrder()) do
             if used >= opts.ai or #tbl.seats >= tbl.max then break end
-            if PK._sit(tbl, "*" .. name) then used = used + 1 end
+            if PK._sit(tbl, "*" .. name, PK._openSeat(tbl)) then used = used + 1 end
         end
         PK._ready(tbl)
     end

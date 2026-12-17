@@ -121,6 +121,54 @@ describe("Poker", function()
         assert.are.equal(n1, n2)
     end)
 
+    it("gives every AI name its own play style", function()
+        local labels = {}
+        for _, name in ipairs(PK.BOT_NAMES) do
+            local style = PK.BotStyle("*" .. name)
+            assert.is_string(style.label, name)
+            assert.is_string(style.text, name)
+            assert.is_nil(labels[style.label], name)
+            labels[style.label] = true
+        end
+        assert.is_true(PK.BotStyle("*Vol'jin").bluff > PK.BotStyle("*Jaina").bluff * 3)
+        assert.is_true(PK.BotStyle("*Magni").loose > PK.BotStyle("*Cairne").loose + 0.1)
+    end)
+
+    it("raises more with an aggressive style than a careful one", function()
+        local function raises(key)
+            math.randomseed(7)
+            local n = 0
+            for _ = 1, 120 do
+                local deck = PK.Shuffle("style" .. math.random(1, 1e9))
+                local players = {}
+                for i = 1, 3 do players[i] = { key = "P" .. i, seat = i, stack = 2000 } end
+                local h = PK.PostBlinds(PK.NewHand({ variant = "holdem", sb = 10, bb = 20, players = players,
+                    button = 1 }))
+                local i = h.toAct
+                h.players[i].key = key
+                h.players[i].hole = { deck[1], deck[2] }
+                if PK.BotChoice(PK.BotView(h, i), i, h.players[i].hole) == "raise" then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+        local r, j = raises("*Rexxar"), raises("*Jaina")
+        assert.is_true(r > j)
+    end)
+
+    it("shuffles which AI players sit and where", function()
+        local order = PK.BotOrder(function(a) return a end)
+        assert.are.equal(#PK.BOT_NAMES, #order)
+        local seen = {}
+        for _, name in ipairs(order) do seen[name] = true end
+        for _, name in ipairs(PK.BOT_NAMES) do assert.is_true(seen[name]) end
+        assert.are_not.same(PK.BOT_NAMES, order)
+        local tbl = { max = 6, seats = { { seat = 1 }, { seat = 4 } } }
+        assert.are.equal(6, PK._openSeat(tbl, function(_, b) return b end))
+        assert.are.equal(2, PK._openSeat(tbl, function(a) return a end))
+    end)
+
     local function hand(stacks, opts)
         opts = opts or {}
         local players = {}
