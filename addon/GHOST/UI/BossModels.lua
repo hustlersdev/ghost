@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 UI.BOSS_MODELS_LIVE = 4
-UI.BOSS_MODEL_DISTANCE = 2
+UI.BOSS_MODEL_DISTANCE = 1.2
 
 local pool, failed = {}, {}
 local LOAD_WAIT = 1.5
@@ -78,6 +78,7 @@ local function measure(probe)
 end
 
 local reaches = {}
+local reveal
 
 function UI.BossModelFill()
     local saved = ns.char and tonumber(ns.char.bossSize)
@@ -92,6 +93,10 @@ local function fitReady(m)
     return heights[d] ~= nil and reaches[d] ~= nil
 end
 
+reveal = function(m)
+    m:SetAlpha((m.ghostLoaded and not m.ghostCovered and fitReady(m)) and 1 or 0)
+end
+
 local function fitModel(m)
     if not m.SetCamDistanceScale then return end
     local d = m.display
@@ -103,12 +108,13 @@ local function fitModel(m)
         m.ghostReach = reach
         drop = math.max(0, (tall * FIT_MARGIN - span * m.ghostScale) / 2)
     else
-        m.ghostScale, m.ghostReach = UI.BOSS_MODEL_DISTANCE, nil
+        local guess = UI.BOSS_MODEL_DISTANCE * UI.BOSS_MODEL_FILL / UI.BossModelFill()
+        m.ghostScale, m.ghostReach = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, guess)), nil
     end
     m.ghostDrop = drop
     m:SetCamDistanceScale(m.ghostScale)
     if m.SetPosition then m:SetPosition(0, 0, -drop) end
-    m:SetAlpha((m.ghostLoaded and fitReady(m)) and 1 or 0)
+    reveal(m)
 end
 
 local function readReach(m)
@@ -212,6 +218,10 @@ local function turn(self)
     self:SetFacing(self.ghostFacing)
 end
 
+local function zoom(_, delta)
+    UI.BossModelResize(UI.BossModelFill() * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP))
+end
+
 local function handle(m)
     m:EnableMouse(true)
     m:SetScript("OnMouseDown", function(self)
@@ -220,9 +230,7 @@ local function handle(m)
     end)
     m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
     m:EnableMouseWheel(true)
-    m:SetScript("OnMouseWheel", function(_, delta)
-        UI.BossModelResize(UI.BossModelFill() * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP))
-    end)
+    m:SetScript("OnMouseWheel", zoom)
     m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
 end
 
@@ -300,19 +308,28 @@ function Card:ShowNotes()
     self.toggle:SetOn(self.notes)
 end
 
+local COMPACT = 300
+local NAME_ROW = 32
+
 function Card:Stage()
     local tall = self:GetHeight() or 0
-    if self.notes then tall = math.max(150, math.floor(tall * 0.45)) end
+    if self.notes then
+        if tall < COMPACT then return NAME_ROW end
+        tall = math.max(150, math.floor(tall * 0.45))
+    end
     return tall
 end
 
 function Card:Frame(m)
     local tall = self:Stage()
     local w = math.max(40, (self:GetWidth() or 0) - 8)
-    local h = math.max(40, tall - 52)
+    local short = (self:GetHeight() or 0) < COMPACT
+    local top = short and 4 or NAME_ROW
     m:ClearAllPoints()
-    m:SetPoint("TOP", self, "TOP", 0, -32)
-    m:SetSize(w, h)
+    m:SetPoint("TOP", self, "TOP", 0, -top)
+    m:SetSize(w, math.max(40, tall - top - (short and 4 or 20)))
+    m.ghostCovered = tall <= NAME_ROW
+    reveal(m)
 end
 
 local NOTE_ROW = 20
@@ -423,7 +440,7 @@ function Card:Settle()
     self.name:SetText(self.label or self.raid or "")
     self.hint:ClearAllPoints()
     self.hint:SetPoint("BOTTOM", self, "TOP", 0, -self:Stage() + 6)
-    self.hint:SetShown(live)
+    self.hint:SetShown(live and self:Stage() > NAME_ROW)
 end
 
 function Card:Attach()
@@ -524,6 +541,8 @@ function UI:BossCard(parent)
     card.name:SetWordWrap(false)
     UI.Accent(card.name)
     card:SetScript("OnHide", function(self) self:Detach() end)
+    card:EnableMouseWheel(true)
+    card:SetScript("OnMouseWheel", zoom)
     UI:ApplyFonts(card)
     return card
 end

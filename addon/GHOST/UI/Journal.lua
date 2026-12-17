@@ -13,6 +13,7 @@ local ITEM_MAX = 330
 local GAP = 10
 local VIEWER_MIN = 200
 local VIEWER_BAND = 230
+local VIEWER_SPLIT_MIN = 150
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 26
 local RESERVE_WIDTH = 72
@@ -846,19 +847,19 @@ function UI.BuildJournal(parent)
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local beside = L.viewer and full - 20 - GAP - listW >= VIEWER_MIN
+        local split = L.viewer and L.page and self.plan ~= nil
+        local beside = L.viewer and not split and full - 20 - GAP - listW >= VIEWER_MIN
         local above = L.viewer and not beside
         local panel = 0
         if beside then
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
             panel = full - 20 - GAP - listW
         end
-        local split = above and L.page and self.plan ~= nil
         local splitW = math.max(VIEWER_MIN, math.min(280, math.floor(full * 0.4)))
         local planSpan, bandH = 0, VIEWER_BAND
         if split then
             planSpan = L.top
-            bandH = math.max(VIEWER_BAND, self:PlacePlan(main, splitW + GAP + 20, -46) - 6)
+            bandH = math.max(VIEWER_SPLIT_MIN, self:PlacePlan(main, splitW + GAP + 20, -46) - 6)
         elseif self.plan and self.planBar:GetParent() ~= scroll.content then
             self:PlacePlan(scroll.content, 0, 0)
         end
