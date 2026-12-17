@@ -325,6 +325,38 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("stays calm when the game reloads a model on every change made to it", function()
+        local c = client(journal({}))
+        local loads, calls = 0, 0
+        local make = c.env.CreateFrame
+        c.env.CreateFrame = function(kind, name, parent, template)
+            local f = make(kind, name, parent, template)
+            if kind ~= "PlayerModel" then return f end
+            for _, method in ipairs({ "SetCamDistanceScale", "SetAlpha", "SetSize", "SetFacing", "SetPortraitZoom",
+                "SetDisplayInfo", "SetPoint", "ClearAllPoints" }) do
+                local run = f[method]
+                f[method] = function(self, ...)
+                    calls = calls + 1
+                    assert(calls < 5000, "model calls run away")
+                    if run then run(self, ...) end
+                    loads = loads + 1
+                    if self.scripts and self.scripts.OnModelLoaded then self.scripts.OnModelLoaded(self) end
+                end
+            end
+            f.GetModelFileID = function() return 1 end
+            return f
+        end
+        local view = journalView(c)
+        wide(view)
+        view:OpenBoss("Hyjal Summit", "Bandalar")
+        c.world:Advance(1)
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        c.world:Advance(1)
+        for _ = 1, 20 do view.scroll:RunScript("OnVerticalScroll", 10) end
+        assert.is_true(calls < 200)
+        assert.are.same({}, c.errors)
+    end)
+
     it("zooms each boss on its own with the mouse wheel and keeps it", function()
         local c = client(journal({}))
         local view = journalView(c)

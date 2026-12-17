@@ -71,19 +71,18 @@ function UI.BossModelFill(display)
     return own or tonumber(c.bossSize) or UI.BOSS_MODEL_FILL
 end
 
-local function reveal(m)
-    m:SetAlpha((m.ghostLoaded and not m.ghostCovered) and 1 or 0)
-end
-
 local function fitModel(m)
     if not m.SetCamDistanceScale then return end
     local guess = UI.BOSS_MODEL_DISTANCE * UI.BOSS_MODEL_FILL / UI.BossModelFill(m.display)
     m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, guess))
-    m:SetCamDistanceScale(m.ghostScale)
-    reveal(m)
+    if m.ghostSetScale ~= m.ghostScale then
+        m.ghostSetScale = m.ghostScale
+        m:SetCamDistanceScale(m.ghostScale)
+    end
 end
 
 local function frame(m)
+    m.ghostSetScale = nil
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
     fitModel(m)
     m:SetFacing(m.ghostFacing or 0)
@@ -122,10 +121,12 @@ local function newModel()
     handle(m)
     m:SetScript("OnModelLoaded", function(self)
         self.ghostLoads = (self.ghostLoads or 0) + 1
-        if self.ghostLoaded then return fitModel(self) end
+        if self.ghostLoaded or self.ghostBusy then return end
+        self.ghostBusy = true
         self.ghostLoaded = true
         frame(self)
         if self.ghostCard then self.ghostCard:Settle() end
+        self.ghostBusy = nil
     end)
     m:SetScript("OnShow", function(self)
         if self.display then
@@ -211,7 +212,9 @@ function Card:Frame(m)
     local w = math.max(40, (self:GetWidth() or 0) - 8)
     local short = (self:GetHeight() or 0) < COMPACT
     local top = short and 4 or NAME_ROW
-    local h = math.max(40, tall - top - (short and 4 or 20))
+    local covered = tall <= NAME_ROW
+    local h = covered and 1 or math.max(40, tall - top - (short and 4 or 20))
+    if covered then w = 1 end
     local spot = w .. "x" .. h .. "@" .. top
     if m.ghostSpot ~= spot or m:GetParent() ~= self then
         m.ghostSpot = spot
@@ -219,8 +222,6 @@ function Card:Frame(m)
         m:SetPoint("TOP", self, "TOP", 0, -top)
         m:SetSize(w, h)
     end
-    m.ghostCovered = tall <= NAME_ROW
-    reveal(m)
 end
 
 local function noteTip(self)
