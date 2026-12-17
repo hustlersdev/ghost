@@ -14,7 +14,7 @@ local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
-local page, side, sideScroll, board, drawer, empty, mineOnly, noteBox, headline
+local page, side, sideScroll, board, drawer, empty, mineOnly, noteBox
 local picked
 local listButtons, cards, lootRows = {}, {}, {}
 local refresh
@@ -59,6 +59,7 @@ local function itemInfo(id, guess)
     return (color and color.hex or "") .. "[" .. name .. "]" .. (color and color.hex and "|r" or ""), icon or QUESTION
 end
 UI._boardItemInfo = itemInfo
+UI._boardHeads = function() return sideScroll and sideScroll.heads end
 
 local function listButton(parent)
     local b = CreateFrame("Button", nil, parent)
@@ -339,12 +340,29 @@ refresh = function()
     if not page or not page:IsVisible() then return end
     local mineSet = {}
     for _, k in ipairs(B().Mine()) do mineSet[k] = true end
-    local shown, any = 0, 0
+    local shown = 0
     local lines, y = {}, 0
+    local heads = sideScroll.heads
+    for _, h in pairs(heads) do h:Hide() end
+    local lastKind
     for _, place in ipairs(places()) do
         local entries = B().Entries(place.key)
-        if #entries > 0 then any = any + 1 end
         if not mineOnly or mineSet[place.key] or #B().WishesOf(me(), place.key) > 0 then
+            if place.kind ~= lastKind then
+                if lastKind then y = y + 8 end
+                lastKind = place.kind
+                local h = heads[place.kind]
+                if not h then
+                    h = UI:SectionBar(sideScroll.content, place.kind == "raid" and "Raids" or "Dungeons")
+                    heads[place.kind] = h
+                end
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", 0, -y)
+                h:SetPoint("RIGHT")
+                h.top = y
+                h:Show()
+                y = y + 26
+            end
             shown = shown + 1
             local b = listButtons[shown]
             if not b then
@@ -382,7 +400,6 @@ refresh = function()
     for i = #lines + 1, #cards do cards[i]:Hide() end
     board:Fit(cy)
     empty:SetShown(#lines == 0)
-    headline:SetText(any == 1 and "1 place on the board" or (any .. " places on the board"))
     if drawer:IsOpen() then fillDrawer() end
 end
 UI.RefreshBoard = function() refresh() end
@@ -395,9 +412,6 @@ local function build(container)
     end)
     filter:SetPoint("LEFT", 8, 0)
     filter:SetSelected("all")
-    headline = UI:Text(page.toolbar, "GameFontNormalLarge")
-    headline:SetPoint("LEFT", filter, "RIGHT", 14, 0)
-    UI.Accent(headline)
     noteBox = UI:EditBox(page.toolbar, nil, 260)
     noteBox:SetPoint("RIGHT", -10, 0)
     noteBox:SetMaxLetters(120)
@@ -427,12 +441,21 @@ local function build(container)
     local sideBody = CreateFrame("Frame", nil, side)
     sideBody:SetPoint("TOPLEFT")
     sideBody:SetPoint("BOTTOMRIGHT", -16, 0)
-    local sideBar = UI:SectionBar(sideBody, "Dungeons and raids")
-    sideBar:SetPoint("TOPLEFT")
-    sideBar:SetPoint("TOPRIGHT")
     sideScroll = UI:Scroll(sideBody, SIDE_WIDTH - 16)
-    sideScroll:SetPoint("TOPLEFT", sideBar, "BOTTOMLEFT", 0, -2)
-    sideScroll:EdgeToEdge(20, 0)
+    sideScroll.heads = {}
+    sideScroll:SetPoint("TOPLEFT")
+    sideScroll.barless = true
+    local sideBar = sideScroll.ScrollBar
+    if type(sideBar) == "table" then
+        sideBar:HookScript("OnShow", sideBar.Hide)
+        sideBar:Hide()
+    end
+    sideScroll:EnableMouseWheel(true)
+    sideScroll:SetScript("OnMouseWheel", function(self, delta)
+        local most = self:GetVerticalScrollRange() or 0
+        self:SetVerticalScroll(math.max(0, math.min(most, (self:GetVerticalScroll() or 0) - delta * 40)))
+    end)
+    sideScroll:EdgeToEdge(0, 0)
     UI:FoldColumn(side, { key = "lfg.places", label = "Places", width = SIDE_WIDTH, resizable = true,
         min = 170, max = 320, hide = { sideBody } })
 
@@ -464,9 +487,9 @@ local function build(container)
     drawer:HookScript("OnHide", function() refresh() end)
 
     board = UI:Scroll(page, 500)
-    board:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
-    board:SetPoint("BOTTOMRIGHT", drawer, "BOTTOMLEFT", -8, 4)
-    UI.UnderBar(board, 22, true)
+    board:SetPoint("TOPLEFT", side, "TOPRIGHT", 0, 0)
+    board:SetPoint("BOTTOMRIGHT", drawer, "BOTTOMLEFT", 0, 4)
+    UI.UnderBar(board, 22)
     empty = CreateFrame("Frame", nil, page)
     empty:SetPoint("TOPLEFT", board, "TOPLEFT", 0, -40)
     empty:SetPoint("RIGHT", board, "RIGHT")
