@@ -14,6 +14,7 @@ local GAP = 10
 local VIEWER_MIN = 200
 local VIEWER_BAND = 230
 local VIEWER_SPLIT_MIN = 150
+local VIEWER_SPLIT_W = 180
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
@@ -939,7 +940,7 @@ function UI.BuildJournal(parent)
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
             panel = full - 20 - GAP - listW
         end
-        local splitW = math.max(VIEWER_MIN, math.min(280, math.floor(full * 0.4)))
+        local splitW = math.max(VIEWER_SPLIT_W, math.min(240, math.floor(full * 0.3)))
         local planSpan, bandH = 0, VIEWER_BAND
         if split then
             planSpan = L.top
