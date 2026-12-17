@@ -13,7 +13,7 @@ describe("Character drawer portrait", function()
             if kind == "PlayerModel" or kind == "DressUpModel" then
                 f.calls = {}
                 for _, m in ipairs({ "SetUnit", "SetCustomRace", "Undress", "TryOn", "ClearModel",
-                    "SetPortraitZoom", "SetRotation" }) do
+                    "SetPortraitZoom", "SetRotation", "SetCreature" }) do
                     rawset(f, m, function(_, ...) f.calls[#f.calls + 1] = { m, ... } end)
                 end
                 if opts.noRace then rawset(f, "SetCustomRace", false) end
@@ -118,13 +118,43 @@ describe("Character drawer portrait", function()
         assert.are.equal(1, #called(live, "SetPortraitZoom"))
     end)
 
-    it("hides the portrait when the model cannot take another race", function()
+    it("dresses a stock NPC of the same race and sex when the model cannot take another race", function()
         local c, world, key, models = setup({ noRace = true })
+        local m = c.ns.Roster:Get(key)
         c.ns.UI:ShowMember(key)
         world:Advance(1)
         local dress = models.DressUpModel
-        assert.are.equal(0, #called(dress, "TryOn"))
-        assert.is_false(dress:IsShown())
+        local stand = c.ns.UI.Portrait.Stand(m.race, m.sex)
+        assert.is_truthy(stand)
+        assert.are.same({ "SetCreature", stand }, called(dress, "SetCreature")[1])
+        assert.are.equal(0, #called(dress, "SetCustomRace"))
+        assert.is_true(#called(dress, "TryOn") > 0)
+        assert.is_true(dress:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps class icons when no stock NPC fits the race", function()
+        local P = require("helpers").client({ name = "Solo", skipUI = false }, helpers.world()).ns.UI.Portrait
+        assert.is_nil(P.Stand(99, 2))
+        assert.is_nil(P.Stand(1, 1))
+        assert.are.equal(295, P.Stand(1, 2))
+        assert.are.equal(6740, P.Stand(1, 3))
+    end)
+
+    it("puts a seat's stock face in once and keeps it while nothing changes", function()
+        local c, world, _, models = setup()
+        local P = c.ns.UI.Portrait
+        local host = c.env.CreateFrame("Frame", nil, c.env.UIParent)
+        assert.is_true(P.Seat(host, { race = 2, sex = 3, gear = { [1] = HELM, [5] = SWORD } }))
+        world:Advance(1)
+        local face = models.DressUpModel
+        assert.are.same({ "SetCreature", 6929 }, called(face, "SetCreature")[1])
+        assert.are.equal(1, #called(face, "TryOn"))
+        assert.is_true(P.Seat(host, { race = 2, sex = 3, gear = { [1] = HELM, [5] = SWORD } }))
+        world:Advance(1)
+        assert.are.equal(1, #called(face, "SetCreature"))
+        assert.is_false(P.Seat(host, nil))
+        assert.is_false(face:IsShown())
         assert.are.same({}, c.errors)
     end)
 

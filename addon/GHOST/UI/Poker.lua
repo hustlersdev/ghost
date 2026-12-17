@@ -365,6 +365,14 @@ local function newSeat(parent, P, index)
             "CLAMPTOBLACKADDITIVE")
         s.icon:AddMaskTexture(mask)
     end
+    s.portrait = s:CreateTexture(nil, "ARTWORK", nil, 2)
+    s.portrait:SetSize(DISC - 14, DISC - 14)
+    s.portrait:SetPoint("CENTER", s.disc, "CENTER")
+    s.portrait:Hide()
+    s.faceBox = CreateFrame("Frame", nil, s)
+    s.faceBox:SetSize(math.floor((DISC - 14) * 0.72), math.floor((DISC - 14) * 0.72))
+    s.faceBox:SetPoint("CENTER", s.disc, "CENTER")
+    if s.faceBox.SetClipsChildren then s.faceBox:SetClipsChildren(true) end
     s.plate = CreateFrame("Frame", nil, s)
     s.plate:SetSize(SEAT_W, 34)
     s.plate:SetPoint("TOP", s.disc, "BOTTOM", 0, 8)
@@ -470,6 +478,8 @@ local function newSeat(parent, P, index)
         self.stack:SetAlpha(a)
         self.status:SetAlpha(a)
         self.icon:SetAlpha(a)
+        self.faceBox:SetAlpha(a)
+        self.portrait:SetAlpha(a)
         for _, c in ipairs(self.cards) do c:SetAlpha(a) end
     end
     function s:Dealer(on)
@@ -478,6 +488,10 @@ local function newSeat(parent, P, index)
     function s:Class(key)
         self.botKey = PK().IsBot(key) and key or nil
         self.nameHit:EnableMouse(self.botKey ~= nil)
+        if PK().IsBot(key) or not key then
+            UI.Portrait.Seat(self.faceBox, nil)
+            self.portrait:Hide()
+        end
         if PK().IsBot(key) then
             self.icon:SetShown(true)
             self.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
@@ -486,13 +500,19 @@ local function newSeat(parent, P, index)
         end
         local unit = key and UI.Portrait and UI.Portrait._unitFor(key)
         if unit and SetPortraitTexture and (unit == "player" or (UnitIsVisible and UnitIsVisible(unit))) then
-            self.icon:SetTexCoord(0, 1, 0, 1)
-            if pcall(SetPortraitTexture, self.icon, unit) then
-                self.icon:Show()
+            if pcall(SetPortraitTexture, self.portrait, unit) then
+                UI.Portrait.Seat(self.faceBox, nil)
+                self.icon:Hide()
+                self.portrait:Show()
                 return
             end
         end
+        self.portrait:Hide()
         local m = key and ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
+        if UI.Portrait.Seat(self.faceBox, m) then
+            self.icon:Hide()
+            return
+        end
         local class = m and m.class
         if not class and key and UnitClass then
             local _, token = UnitClass((key:gsub("[%s%-].*$", "")))

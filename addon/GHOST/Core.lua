@@ -383,6 +383,8 @@ SlashCmdList.GHOST = function(text)
         if ns.UI and ns.UI.BossModelSizes then
             for _, line in ipairs(ns.UI.BossModelSizes()) do ns:Print(line) end
         end
+    elseif cmd == "faces" then
+        if ns.UI and ns.UI.Portrait then ns.UI.Portrait.Gallery() end
     elseif cmd == "timing" then
         ns:Timing()
     elseif cmd:match("^bosssize%s") then
