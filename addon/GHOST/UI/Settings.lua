@@ -42,6 +42,7 @@ local CATEGORIES = {
     { key = "appearance",  label = "Appearance",   panels = {} },
     { key = "widgets",     label = "Widgets",      panels = {} },
     { key = "bindings",    label = "Key bindings", panels = {} },
+    { key = "games",       label = "Games",        panels = {} },
     { key = "guild",       label = "Guild",        show = isOfficer, panels = {} },
     { key = "permissions", label = "Permissions",  show = isOfficer, panels = {}, wide = true },
     { key = "about",       label = "About",        panels = {} },
@@ -639,6 +640,25 @@ UI:AddSetting("guild", "Loot", { kind = "choice", label = "Record loot", tip = "
     get = function() return ns.Ledger and ns.Ledger:State().lootRule.quality or 4 end,
     set = function(v)
         if not ns.Ledger:Add("loot.rule", { quality = v }) then ns:Print("Officers only") end
+    end })
+local function gameSwitch(panel, label, tip, field)
+    UI:AddSetting("games", panel, { kind = "check", label = label, tip = tip .. "|nOfficers set",
+        get = function() return not (ns.Ledger and (ns.Ledger:State().gamesOff or {})[field]) end,
+        set = function(v)
+            if not ns.Ledger:Add("games.set", { [field] = v and 1 or 0 }) then ns:Print("Officers only") end
+        end, enabled = isOfficer })
+end
+gameSwitch("Guild games", "Games page", "Off hides the Games tab for the whole guild", "page")
+gameSwitch("Guild games", "Deathroll", "Off removes Deathroll from the Games list", "deathroll")
+gameSwitch("Guild games", "Poker", "Off removes Poker from the Games list", "poker")
+gameSwitch("Poker", "Chips won from AI count",
+    "On: chips won from AI players count toward wallets|nOff: hands with AI are free play", "ai")
+UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
+    tip = "Chips slide to the pot and cards fly from the dealer",
+    get = function() return not (ns.char and ns.char.pkCalm) end,
+    set = function(v)
+        ns.char = ns.char or {}
+        ns.char.pkCalm = not v or nil
     end })
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",

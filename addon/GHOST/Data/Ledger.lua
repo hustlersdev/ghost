@@ -322,6 +322,8 @@ local FIELDS = {
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["pk.game"] = { id = { str, 24, req = true }, n = { int, 0 }, variant = { str, 8, req = true },
         value = { int, 0 }, players = { str, 400, req = true }, hands = { int, 0 } },
+    ["pk.claim"] = { day = { int, 0, req = true } },
+    ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
@@ -499,8 +501,8 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
-        deathroll = {}, poker = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {},
-        recruiting = nil,
+        deathroll = {}, poker = {}, pokerClaims = {}, gamesOff = {}, notesDeleted = {}, alts = {}, nightSet = {},
+        fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
         hardres = {} }
@@ -1365,6 +1367,30 @@ APPLY["pk.game"] = function(state, e)
     return true
 end
 
+APPLY["games.set"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) then return false end
+    local any = false
+    for _, f in ipairs({ "page", "deathroll", "poker", "ai" }) do
+        if e.d[f] then
+            state.gamesOff[f] = e.d[f] == 0 or nil
+            any = true
+        end
+    end
+    if not any then return false end
+    logLine(state, e, nil, "changed the game settings")
+    return true
+end
+
+APPLY["pk.claim"] = function(state, e)
+    local day = e.d.day
+    if math.abs(day - math.floor(e.t / 86400)) > 1 then return false end
+    local c = state.pokerClaims[e.a] or { n = 0 }
+    if c.last and day <= c.last then return false end
+    c.n, c.last = c.n + 1, day
+    state.pokerClaims[e.a] = c
+    return true
+end
+
 APPLY["trial"] = function(state, e, isOfficer)
     local d = e.d
     if not isOfficer(e.a) then return false end
@@ -1758,7 +1784,7 @@ end
 
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.for"] = true, ["away.remove"] = true,
     ["role.set"] = true, reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true,
-    ["dr.paid"] = true, ["pk.game"] = true,
+    ["dr.paid"] = true, ["pk.game"] = true, ["pk.claim"] = true,
     ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
     ["spec.set"] = true, wish = true, mnote = true }
 
@@ -2878,6 +2904,13 @@ end
 
 function Ledger:BankNotes()
     return self:State().bankNotes
+end
+
+function Ledger:GameOn(name)
+    if not (IsInGuild and IsInGuild()) then return true end
+    local off = self:State().gamesOff or {}
+    if off.page and name ~= "ai" then return false end
+    return not off[name]
 end
 
 function Ledger:PokerGames()

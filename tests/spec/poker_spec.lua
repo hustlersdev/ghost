@@ -379,40 +379,6 @@ describe("Poker tables", function()
         assert.is_true(list[1].gold >= list[2].gold)
     end)
 
-    it("plays a practice table alone against AI seats", function()
-        local solo = helpers.client({ name = "Sol" }, world)
-        world:Advance(2)
-        local t = solo.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "solo", ai = 3,
-            value = 10000 })
-        local tbl = solo.ns.Poker.hosted[t.id]
-        assert.are.equal("solo", tbl.where)
-        assert.is_nil(tbl.value)
-        assert.are.equal(4, #tbl.seats)
-        assert.is_nil(view(ann, t.id))
-        for _ = 1, 400 do
-            world:Advance(1)
-            local hand = tbl._hand
-            if hand and hand.toAct and hand.players[hand.toAct].key == solo.ns:PlayerKey() then
-                local legal = solo.ns.Poker:MyLegal(view(solo, t.id))
-                if legal then solo.ns.Poker:Play(view(solo, t.id), legal.check and "check" or "call") end
-            end
-        end
-        assert.is_true(tbl.handNo >= 3)
-        local total = 0
-        for _, st in ipairs(tbl.seats) do total = total + st.stack end
-        if tbl._hand and tbl.phase ~= "done" then
-            total = 0
-            for _, p in ipairs(tbl._hand.players) do total = total + p.stack + (p.total or 0) end
-            for _, st in ipairs(tbl.seats) do
-                local inIt = false
-                for _, p in ipairs(tbl._hand.players) do inIt = inIt or p.key == st.key end
-                if not inIt then total = total + st.stack end
-            end
-        end
-        assert.are.equal(8000, total)
-        assert.are.same({}, solo.errors)
-    end)
-
     it("swaps an idle AI seat for a player when the table is full", function()
         local t = ann.ns.Poker:Host({ variant = "draw", bb = 20, buyin = 2000, max = 2, ai = 1 })
         local tbl = ann.ns.Poker.hosted[t.id]
@@ -436,6 +402,70 @@ describe("Poker tables", function()
         local weak = PK.Equity("holdem", { "7c", "2d" }, {}, 1, 200)
         assert.is_true(strong > 0.7)
         assert.is_true(weak < 0.45)
+    end)
+
+    it("plays a table with AI seats and keeps every chip", function()
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000, ai = 3 })
+        local tbl = ann.ns.Poker.hosted[t.id]
+        assert.are.equal(4, #tbl.seats)
+        for _ = 1, 300 do
+            world:Advance(1)
+            local hand = tbl._hand
+            if hand and hand.toAct and hand.players[hand.toAct].key == ann.ns:PlayerKey() then
+                local legal = ann.ns.Poker:MyLegal(view(ann, t.id))
+                if legal then ann.ns.Poker:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+        end
+        assert.is_true(tbl.handNo >= 3)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        local total = 0
+        for _, st in ipairs(tbl.seats) do total = total + st.stack end
+        assert.are.equal(8000, total)
+        assert.are.same({}, ann.errors)
+    end)
+
+    it("starts every wallet at the fixed amount and adds one daily claim a day", function()
+        local PK = ann.ns.Poker
+        local key = ann.ns:PlayerKey()
+        assert.are.equal(PK.START_CHIPS, PK:Wallet(key))
+        assert.is_true(PK:Claim())
+        assert.is_false(PK:Claim())
+        assert.are.equal(PK.START_CHIPS + PK.DAILY_CHIPS, PK:Wallet(key))
+        world:Advance(86400)
+        assert.is_true(PK:CanClaim())
+    end)
+
+    it("moves wallet chips by the net of each closed no-risk table", function()
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(1)
+        local bk = bob.ns:PlayerKey()
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        world:Advance(ann.ns.Poker.ACT_SECONDS * 2 + 4)
+        ann.ns.Poker:Close(t.id)
+        world:Advance(5)
+        local a = ann.ns.Poker:Wallet(ann.ns:PlayerKey())
+        local b = ann.ns.Poker:Wallet(bk)
+        assert.are.equal(2 * ann.ns.Poker.START_CHIPS, a + b)
+        assert.are_not.equal(a, b)
+    end)
+
+    it("refuses a seat the wallet cannot cover", function()
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 200, buyin = 20000 })
+        world:Advance(1)
+        assert.is_false(bob.ns.Poker:Sit(view(bob, t.id)))
+        ann.ns.Poker:_apply(ann.ns.Poker.hosted[t.id], bob.ns:PlayerKey(), "sit", {})
+        assert.is_nil(ann.ns.Poker._seatOf(ann.ns.Poker.hosted[t.id], bob.ns:PlayerKey()))
+    end)
+
+    it("keeps AI hands out of wallets when officers turn that off", function()
+        local tbl = ann.ns.Poker._newTable("Ann-Realm", 1, { variant = "holdem", bb = 20, buyin = 2000 })
+        tbl.res = { ["Ann-Realm"] = { inn = 2000, out = 2600, free = 600 } }
+        assert.are.same({ "Ann-Realm=0" }, ann.ns.Poker._results(tbl))
     end)
 
     it("ignores table state that does not come from its host", function()

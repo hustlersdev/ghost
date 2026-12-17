@@ -1140,7 +1140,16 @@ local function gamesColumn(container, pick)
         col.rows[i] = r
     end
     function col:Mark(current)
+        local y = 0
         for _, r in ipairs(self.rows) do
+            local on = not ns.Ledger or not ns.Ledger.GameOn or ns.Ledger:GameOn(r.key)
+            r:SetShown(on)
+            if on then
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2 - y * GAME_ROW)
+                r:SetPoint("RIGHT")
+                y = y + 1
+            end
             r.sel:SetShown(r.key == current)
             r.note:SetText(gameNote(r.key))
             if r.key == current then UI.Accent(r.name) else UI.Tint(r.name, "body") end
@@ -1199,16 +1208,29 @@ local function build(container)
     UI.FitButton(pkPop)
     pkPop:SetPoint("RIGHT", -8, 0)
     tip(pkPop, "Pop out", "Poker in a window of its own")
+    local function allowed(v) return not ns.Ledger or not ns.Ledger.GameOn or ns.Ledger:GameOn(v) end
+    local function choose(v)
+        if allowed(v) then return v end
+        for _, g in ipairs(GAMES) do
+            if allowed(g.key) then return g.key end
+        end
+        return v
+    end
     local function mark() col:Mark(container.game) end
     ns.RegisterCallback(col, "POKER_CHANGED", mark)
     ns.RegisterCallback(col, "DEATHROLL_CHANGED", mark)
-    pick(ns.char and ns.char.game == "poker" and "poker" or "deathroll")
+    ns.RegisterCallback(container, "LEDGER_UPDATED", function()
+        local v = choose(container.game)
+        if v ~= container.game then pick(v) else mark() end
+    end)
+    pick(choose(ns.char and ns.char.game == "poker" and "poker" or "deathroll"))
     container:HookScript("OnShow", refreshAll)
     container:HookScript("OnHide", refreshAll)
     P:Refresh()
 end
 
-UI:RegisterPage({ key = "games", label = "Games", order = 100, outsideGuild = true, build = build })
+UI:RegisterPage({ key = "games", label = "Games", order = 100, outsideGuild = true, build = build,
+    hidden = function() return ns.Ledger ~= nil and ns.Ledger.GameOn ~= nil and not ns.Ledger:GameOn("page") end })
 
 local window
 function UI:ToggleDeathroll(show)

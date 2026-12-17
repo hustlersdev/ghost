@@ -760,7 +760,7 @@ end
 local function tally(tbl, key, field, chips)
     if PK.IsBot(key) then return end
     tbl.res = tbl.res or {}
-    local r = tbl.res[key] or { inn = 0, out = 0 }
+    local r = tbl.res[key] or { inn = 0, out = 0, free = 0 }
     tbl.res[key] = r
     r[field] = r[field] + chips
 end
@@ -1045,9 +1045,18 @@ local function finish(tbl, showdown)
     end
     local won = PK.Settle(hand, showdown and scores or nil)
     local lines = {}
+    local free = false
+    if not tbl.value and PK:AiOff() then
+        for _, p in ipairs(hand.players) do
+            if PK.IsBot(p.key) then free = true end
+        end
+    end
     for i, p in ipairs(hand.players) do
         local seat = PK._seatOf(tbl, p.key)
-        if seat then seat.stack = p.stack end
+        if seat then
+            if free then tally(tbl, p.key, "free", p.stack - seat.stack) end
+            seat.stack = p.stack
+        end
         if won[i] > 0 then lines[#lines + 1] = { key = p.key, won = won[i], best = names[i] } end
     end
     tbl.result = lines
@@ -1130,6 +1139,7 @@ function PK:_apply(tbl, key, op, d, auto)
                 end
             end
         end
+        if not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
         if not PK._sit(tbl, key, d.seat) then return false end
         PK._ready(tbl)
         return true
@@ -1142,6 +1152,7 @@ function PK:_apply(tbl, key, op, d, auto)
         return true
     elseif op == "rebuy" then
         if not seat or seat.stack > 0 or inHand(tbl, key) then return false end
+        if not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
         seat.stack, seat.sitout, seat.miss = tbl.buyin, nil, 0
         seat.rebuys = (seat.rebuys or 0) + 1
         charge(tbl, seat)
@@ -1365,14 +1376,18 @@ end
 
 function PK._results(tbl)
     local list = {}
-    for key, r in pairs(tbl.res or {}) do list[#list + 1] = key .. "=" .. (r.out - r.inn) end
+    for key, r in pairs(tbl.res or {}) do list[#list + 1] = key .. "=" .. (r.out - r.inn - (r.free or 0)) end
     table.sort(list)
     return list
 end
 
 function PK:_record(tbl)
     local list = PK._results(tbl)
-    if (tbl.handNo or 0) < 1 or #list < 2 then return false end
+    local moved = false
+    for _, item in ipairs(list) do
+        if not item:find("=0$") then moved = true end
+    end
+    if (tbl.handNo or 0) < 1 or #list < 1 or not moved then return false end
     local text = table.concat(list, ",")
     if #text > 400 then return false end
     local data = { id = (ns.Ledger and ns.Ledger:NewId("p")) or tbl.id, n = tbl.n, variant = tbl.variant,
@@ -1392,6 +1407,81 @@ function PK:Games()
     for _, g in ipairs(ns.db and ns.db.poker or {}) do out[#out + 1] = g end
     table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
     return out
+end
+
+function PK:AiOff()
+    return ns.Ledger ~= nil and ns.Ledger.GameOn ~= nil and not ns.Ledger:GameOn("ai")
+end
+
+PK.START_CHIPS = 10000
+PK.DAILY_CHIPS = 1000
+
+local function today()
+    local t = (ns.Ledger and ns.Ledger.Now and ns.Ledger:Now()) or (time and time()) or 0
+    return math.floor(t / 86400)
+end
+
+function PK:Claims(key)
+    local st = IsInGuild and IsInGuild() and ns.Ledger and ns.Ledger:State()
+    local c = st and st.pokerClaims and st.pokerClaims[key]
+    if c then return c.n, c.last end
+    ns.char = ns.char or {}
+    if key == me() and ns.char.pkClaim then return ns.char.pkClaim.n, ns.char.pkClaim.last end
+    return 0, nil
+end
+
+function PK:CanClaim()
+    local _, last = self:Claims(me())
+    return (last or -1) < today()
+end
+
+function PK:Claim()
+    if not self:CanClaim() then return false end
+    local day = today()
+    if IsInGuild and IsInGuild() and ns.Ledger then
+        if not ns.Ledger:Add("pk.claim", { day = day }) then return false end
+    else
+        ns.char = ns.char or {}
+        local c = ns.char.pkClaim or { n = 0 }
+        c.n, c.last = c.n + 1, day
+        ns.char.pkClaim = c
+    end
+    ns:Fire("POKER_CHANGED")
+    return true
+end
+
+function PK.NetIn(g, key)
+    local text = "," .. tostring(g.players or "")
+    local net = text:match("," .. key:gsub("(%W)", "%%%1") .. "=(%-?%d+)")
+    return net and tonumber(net) or nil
+end
+
+function PK:Claimers()
+    local st = IsInGuild and IsInGuild() and ns.Ledger and ns.Ledger:State()
+    local out = {}
+    for k in pairs(st and st.pokerClaims or {}) do out[#out + 1] = k end
+    return out
+end
+
+function PK:Wallet(key, games)
+    local total = PK.START_CHIPS + (self:Claims(key)) * PK.DAILY_CHIPS
+    for _, g in ipairs(games or self:Games()) do
+        if (g.value or 0) == 0 then total = total + (PK.NetIn(g, key) or 0) end
+    end
+    return math.max(0, total)
+end
+
+function PK:Free(key, view)
+    local wallet = self:Wallet(key)
+    local tbl = view and PK.hosted[view.id]
+    local r = tbl and tbl.res and tbl.res[key]
+    if r then wallet = wallet - (r.inn - r.out) end
+    return wallet
+end
+
+function PK._walletKnown(key)
+    if PK.IsBot(key) or not (IsInGuild and IsInGuild() and ns.Ledger) then return false end
+    return key == me() or (ns.Roster and ns.Roster.Get and ns.Roster:Get(key)) ~= nil
 end
 
 function PK.Standings(games)
@@ -1511,7 +1601,13 @@ function PK:Send(view, op, extra)
     return ns.Comm:Send("PK_ACT", d, "WHISPER", view.host, "ALERT")
 end
 
-function PK:Sit(view, seat) return self:Send(view, "sit", { seat = seat }) end
+function PK:Sit(view, seat)
+    if view and not view.value and PK._walletKnown(me()) and self:Wallet(me()) < (view.buyin or 0) then
+        ns:Print("Not enough chips in the wallet for this table")
+        return false
+    end
+    return self:Send(view, "sit", { seat = seat })
+end
 function PK:Stand(view) return self:Send(view, "stand") end
 function PK:SitOut(view, on) return self:Send(view, "sitout", { on = on and true or nil }) end
 function PK:Rebuy(view) return self:Send(view, "rebuy") end

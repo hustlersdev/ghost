@@ -37,6 +37,7 @@ end
 
 function UI:IsPageVisible(def)
     if not IsInGuild() then return def.outsideGuild and true or false end
+    if def.hidden and def.hidden() then return false end
     if def.officer then
         local L, me = ns.Ledger, ns.PlayerKey and ns:PlayerKey()
         if L and L.IsOfficerKey and me then return L:IsOfficerKey(me) and true or false end
