@@ -23,6 +23,7 @@ local MODELS = {
     barrowdeeps = {
         amethrax = 144670, chillhowl = 141938, eldertangleclaw = 145087, khaliththedreadspinner = 144154,
         wellofsorrow = 144287, ravusanddarlissa = 105317, dellynarsongwood = 142070, sonyadarkhallow = 142071,
+        umbrinoth = 144614,
     },
     hyjalsummit = {
         bandalar = 136071, ancientofdecay = 137771, timelostbattalion = 136165, sylvestrisdusksong = 140306,

@@ -73,7 +73,7 @@ describe("Raid art", function()
         assert.are.equal(7011, Art.Boss("Onyxia's Lair", { "Onyxia" }))
         assert.is_nil(Art.Boss("Barrow Deeps", "Chillhowl"))
         assert.is_nil(Art.Raid("Hyjal Summit"))
-        assert.are.equal("Barrow Deeps: journal art, 2 boss portraits, 6 boss models, 1 with abilities",
+        assert.are.equal("Barrow Deeps: journal art, 2 boss portraits, 7 boss models, 1 with abilities",
             Art.Report()[1])
         assert.are.equal(9003, (Art.Banner("Barrow Deeps")))
         assert.are.equal(9002, (Art.Thumb("Barrow Deeps")))

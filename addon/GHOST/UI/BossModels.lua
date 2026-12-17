@@ -309,13 +309,15 @@ function Card:ShowNotes()
 end
 
 local COMPACT = 300
+local NOTE_ROW = 20
 local NAME_ROW = 32
 
 function Card:Stage()
     local tall = self:GetHeight() or 0
     if self.notes then
         if tall < COMPACT then return NAME_ROW end
-        tall = math.max(150, math.floor(tall * 0.45))
+        local want = 34 + math.max(1, #(self.abilities or {})) * NOTE_ROW
+        tall = tall - math.min(want, math.floor(tall * 0.55))
     end
     return tall
 end
@@ -331,8 +333,6 @@ function Card:Frame(m)
     m.ghostCovered = tall <= NAME_ROW
     reveal(m)
 end
-
-local NOTE_ROW = 20
 
 local function noteTip(self)
     local a = self.ability

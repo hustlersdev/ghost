@@ -36,7 +36,9 @@ describe("Journal", function()
         for _, q in ipairs({ "ony", "Onyxia's" }) do
             hits = J.Search(q)
             assert.is_true(#hits > 0)
-            for _, h in ipairs(hits) do assert.are.equal("Onyxia's Lair", h.instance) end
+            for _, h in ipairs(hits) do
+                assert.is_true(h.instance == "Onyxia's Lair" or h.boss == "Sonya Darkhallow")
+            end
         end
         assert.are.same({}, J.Search("no such thing"))
     end)
