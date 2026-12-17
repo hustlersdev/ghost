@@ -1666,7 +1666,7 @@ describe("UI", function()
         local function newEvent(c)
             c.ns.UI:ShowPage("calendar")
             world:Advance(1)
-            for i = #c.frames, 1, -1 do
+            for i = 1, #c.frames do
                 local f = c.frames[i]
                 if f.frameType == "Button" and f.GetText and f:GetText() == "New event" then return f end
             end

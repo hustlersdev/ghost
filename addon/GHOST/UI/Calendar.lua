@@ -136,13 +136,17 @@ local function gameEvents(fromDays, count)
     return ns.GameEvents and ns.GameEvents:Between(fromDays, count) or {}
 end
 
-local function gameNote(ev)
+local RESET_RAIDS = { "Barrow Deeps", "Hyjal Summit", "Onyxia's Lair" }
+
+local function gameFacts(ev)
     if ev.game == "faire" then
         local closes = ev.at + ev.len * 60
-        return "Near " .. ev.where .. ", until " .. UI.WEEKDAYS_SHORT[Ledger._weekday(math.floor(closes / Ledger.DAY))]
-            .. " " .. clockOf(closes)
+        local day = UI.WEEKDAYS_SHORT[Ledger._weekday(math.floor(closes / Ledger.DAY))]
+        return { { "Where", "Near " .. ev.where }, { "Closes", day .. " " .. clockOf(closes) } }
     end
-    return "Barrow Deeps, Hyjal Summit and Onyxia's Lair"
+    local out = {}
+    for i, raid in ipairs(RESET_RAIDS) do out[#out + 1] = { i == 1 and "Raids" or "", raid } end
+    return out
 end
 
 local function canCreate()
@@ -766,34 +770,38 @@ local function queueDialog()
     UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
 end
 
-local panelLines = {}
+local panelLines, panelSections = {}, {}
 local FIELD_LABEL = 96
+local ROW, HEAD_ROW, SUB_ROW, WRAP_ROW = 22, 24, 16, 34
+
+local function panelSection(i)
+    local s = panelSections[i]
+    if s then return s end
+    s = CreateFrame("Frame", nil, panel.list)
+    s:SetFrameLevel(panel.list:GetFrameLevel() + 1)
+    UI.Card(s)
+    UI.Parchment(s, 0.1)
+    panelSections[i] = s
+    return s
+end
 
 local function panelLine(i)
     local line = panelLines[i]
     if line then return line end
     line = CreateFrame("Button", nil, panel.list)
-    line:SetHeight(20)
-    line:SetPoint("LEFT")
-    line:SetPoint("RIGHT")
+    line:SetFrameLevel(panel.list:GetFrameLevel() + 3)
+    line:SetHeight(ROW)
     line.bar = line:CreateTexture(nil, "BACKGROUND")
     line.bar:SetAllPoints()
     UI.Paint(line.bar, "bar")
-    UI.RowFill(line.bar)
-    line.well = line:CreateTexture(nil, "BACKGROUND", nil, -1)
-    line.well:SetAllPoints()
-    UI.Paint(line.well, "card", 0.95)
-    UI.RowFill(line.well)
     line.stripe = line:CreateTexture(nil, "BACKGROUND")
     line.stripe:SetAllPoints()
     UI.Shade(line.stripe, "band")
-    UI.RowFill(line.stripe)
     line.rule = line:CreateTexture(nil, "BORDER")
     line.rule:SetPoint("BOTTOMLEFT")
     line.rule:SetPoint("BOTTOMRIGHT")
     line.rule:SetHeight(1)
     line.rule:SetColorTexture(0, 0, 0, 1)
-    UI.RowFill(line.rule)
     line.field = UI:Text(line, "GameFontNormal")
     line.field:SetPoint("LEFT", 8, 0)
     line.field:SetWidth(FIELD_LABEL)
@@ -801,24 +809,23 @@ local function panelLine(i)
     line.field:SetWordWrap(false)
     line.dot = line:CreateTexture(nil, "ARTWORK")
     line.dot:SetSize(8, 8)
-    line.dot:SetPoint("LEFT", 4, 0)
+    line.dot:SetPoint("LEFT", 6, 0)
     line.dot:SetTexture(DOT)
     line.text = UI:Text(line, "GameFontHighlight")
-    line.text:SetPoint("LEFT", 16, 0)
+    line.text:SetPoint("LEFT", 18, 0)
     line.text:SetPoint("RIGHT", -64, 0)
     line.text:SetWordWrap(false)
     line.right = UI:Text(line, "GameFontHighlightSmall")
-    line.right:SetPoint("RIGHT", -6, 0)
+    line.right:SetPoint("RIGHT", -8, 0)
     line.count = UI:Text(line, "GameFontHighlightSmall")
     line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Mark excused")
-    line.yes:SetPoint("RIGHT", -24, 0)
+    line.yes:SetPoint("RIGHT", -26, 0)
     line.no = UI:IconButton(line, UI.ICON_NO, 16, "Mark not excused")
-    line.no:SetPoint("RIGHT", -2, 0)
+    line.no:SetPoint("RIGHT", -4, 0)
     local hl = line:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
     hl:SetBlendMode("ADD")
-    UI.RowFill(hl)
     line:SetScript("OnEnter", function(self)
         if not self.tip then return end
         ns.TipOwner(self)
@@ -837,32 +844,55 @@ local function setDot(texture, ans, color)
 end
 
 local function showLines(lines)
-    local y, row = 0, 0
+    local y, row, count = 0, 0, 0
+    local sec, top
+    local function close()
+        if not sec then return end
+        y = y + 4
+        sec:SetHeight(y - top)
+        sec = nil
+    end
     for i, l in ipairs(lines) do
+        if l.heading or not sec then
+            close()
+            if count > 0 then y = y + UI.SECTION_GAP end
+            count = count + 1
+            sec = panelSection(count)
+            sec:ClearAllPoints()
+            sec:SetPoint("TOPLEFT", 0, -y)
+            sec:SetPoint("RIGHT")
+            sec:Show()
+            top = y
+            y = y + 1
+            row = 0
+        end
         local line = panelLine(i)
-        if l.heading and i > 1 then y = y + 12 end
-        row = l.heading and 0 or (l.sub and row or row + 1)
+        if not l.heading and not l.sub then row = row + 1 end
         line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", 0, -y)
-        line:SetPoint("RIGHT")
-        local tall = l.sub and 16 or (l.wrap and 32 or 20)
-        line:SetHeight(l.heading and 22 or tall)
+        line:SetPoint("TOPLEFT", 1, -y)
+        line:SetPoint("RIGHT", -1, 0)
+        local tall = l.heading and HEAD_ROW or l.sub and SUB_ROW or l.wrap and WRAP_ROW or ROW
+        line:SetHeight(tall)
         line.text:SetWordWrap(l.wrap or false)
         line.text:SetJustifyH("LEFT")
         line.bar:SetShown(l.heading or false)
-        line.well:SetShown(not l.heading)
-        local nextLine = lines[i + 1]
-        line.rule:SetShown(l.heading or nextLine == nil or nextLine.heading or false)
+        line.rule:SetShown(l.heading or false)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
         line.field:SetShown(l.field ~= nil)
         line.field:SetText(l.field or "")
-        line.text:SetPoint("LEFT", l.heading and 8 or 16, 0)
         line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
         line.text:SetText(l[1])
         line.text:SetFontObject(UI.Font(l.heading and "GameFontNormal" or l.sub and "GameFontDisableSmall"
             or "GameFontHighlight"))
-        if l.color then line.text:SetTextColor(l.color[1], l.color[2], l.color[3]) end
-        if l.sub then UI.Tint(line.text, "dim") end
+        if l.heading then
+            UI.Accent(line.text)
+        elseif l.color then
+            line.text:SetTextColor(l.color[1], l.color[2], l.color[3])
+        elseif l.sub then
+            UI.Tint(line.text, "dim")
+        else
+            line.text:SetTextColor(1, 1, 1)
+        end
         line.right:SetText(l[2] or "")
         line.count:SetShown(l.count ~= nil)
         line.count:SetText(l.count or "")
@@ -872,13 +902,18 @@ local function showLines(lines)
         else
             line.count:SetPoint("RIGHT", -8, 0)
         end
-        line.right:SetFontObject(UI.Font((l.heading or l.field) and l.onClick and "GameFontNormalSmall"
-            or "GameFontHighlightSmall"))
+        line.right:SetFontObject(UI.Font(l.onClick and "GameFontNormalSmall" or "GameFontHighlightSmall"))
         local dotted = not l.nodot and (l.ans ~= nil or l.dot ~= nil)
         line.dot:SetShown(dotted)
-        if not l.heading and not dotted then line.text:SetPoint("LEFT", 8, 0) end
-        if l.field then line.text:SetPoint("LEFT", 8 + FIELD_LABEL + 6, 0) end
-        if l.sub then line.text:SetPoint("LEFT", 24, 0) end
+        local left = 8
+        if l.field then
+            left = 8 + FIELD_LABEL + 6
+        elseif l.sub then
+            left = 26
+        elseif dotted then
+            left = 20
+        end
+        line.text:SetPoint("LEFT", left, 0)
         setDot(line.dot, l.ans, l.dot)
         line.tip = l.tip
         UI.NameRow(line, l.onClick, l.name, l.tip ~= nil)
@@ -892,18 +927,73 @@ local function showLines(lines)
             line.no:SetScript("OnClick", function() add("review", { ev = l.review.ev, m = l.review.key }) end)
         end
         line:Show()
-        y = y + (l.heading and 24 or tall)
+        y = y + tall
     end
+    close()
     for i = #lines + 1, #panelLines do panelLines[i]:Hide() end
+    for i = count + 1, #panelSections do panelSections[i]:Hide() end
     panel.scroll:Fit(y)
 end
+local FOOT_GAP, FOOT_ROW = 8, 30
 
+local function placeFoot()
+    local shown = {}
+    for _, b in ipairs(panel.footButtons) do
+        if b:IsShown() then shown[#shown + 1] = b end
+    end
+    local width = 96
+    for _, b in ipairs(shown) do
+        b.minWidth = 0
+        UI.FitButton(b)
+        width = math.max(width, b:GetWidth())
+    end
+    local avail = math.max((panel.content:GetWidth() or 0), width)
+    local per = math.max(1, math.floor((avail + FOOT_GAP) / (width + FOOT_GAP)))
+    local rows = math.max(1, math.ceil(#shown / per))
+    per = math.ceil(#shown / rows)
+    for i, b in ipairs(shown) do
+        local r, col = math.floor((i - 1) / per), (i - 1) % per
+        local inRow = math.min(per, #shown - r * per)
+        local total = inRow * (width + FOOT_GAP) - FOOT_GAP
+        b:SetSize(width, 22)
+        b.minWidth = width
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", panel.foot, "TOP", -total / 2 + col * (width + FOOT_GAP), -12 - r * FOOT_ROW)
+    end
+    local height = #shown > 0 and (rows * FOOT_ROW + 16) or 0
+    panel.foot:SetHeight(math.max(1, height))
+    panel.foot:SetShown(#shown > 0)
+    panel.footRule:SetShown(#shown > 0)
+    panel.scroll:SetPoint("BOTTOMRIGHT", panel.content, "BOTTOMRIGHT", 0, #shown > 0 and (height - 4) or 0)
+end
+
+local function placeAnswers()
+    local shown = {}
+    for _, b in ipairs(panel.answerButtons) do
+        if b:IsShown() then shown[#shown + 1] = b end
+    end
+    local avail = panel.content:GetWidth() or 0
+    local width = #shown > 1 and math.floor((avail - (#shown - 1) * 6) / #shown) or nil
+    for i, b in ipairs(shown) do
+        if width and width > 40 then
+            b.minWidth = width
+            b:SetWidth(width)
+        end
+        b:ClearAllPoints()
+        if i == 1 then
+            b:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -10)
+            b:SetPoint("LEFT", panel.content, "LEFT")
+        else
+            b:SetPoint("LEFT", shown[i - 1], "RIGHT", 6, 0)
+        end
+    end
+    panel.scroll:SetPoint("TOPLEFT", #shown > 0 and shown[1] or panel.title, "BOTTOMLEFT", 0, -14)
+    panel.scroll:SetPoint("LEFT", panel.content, "LEFT")
+end
 
 local function fillDay(days)
     panel.title:SetPoint("TOPLEFT", 0, -2)
     panel.title:SetText(dayTitle(days))
-    panel.sub:SetText("")
-    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -16)
     local lines = {}
     lines[#lines + 1] = { "Events", heading = true }
     local any = false
@@ -926,21 +1016,21 @@ local function fillDay(days)
         local opens = math.floor(fair.at / Ledger.DAY) == days
         game[#game + 1] = { eventTitle(fair), opens and ("Opens " .. clockOf(fair.at)) or "All day",
             dot = GAME_COLOR.faire }
-        game[#game + 1] = { gameNote(fair), color = { 0.7, 0.7, 0.7 }, wrap = true }
+        for _, f in ipairs(gameFacts(fair)) do game[#game + 1] = { f[2], field = f[1] } end
     end
     for _, ev in ipairs(gameEvents(days, 1)) do
         if ev.game == "reset" then
             game[#game + 1] = { "Weekly raid reset", clockOf(ev.at), dot = GAME_COLOR.reset }
-            game[#game + 1] = { gameNote(ev), color = { 0.7, 0.7, 0.7 }, wrap = true }
+            for _, f in ipairs(gameFacts(ev)) do game[#game + 1] = { f[2], field = f[1] } end
         end
     end
     if #game > 0 then
-        lines[#lines + 1] = { "Game", heading = true }
+        lines[#lines + 1] = { "Game events", heading = true }
         for _, l in ipairs(game) do lines[#lines + 1] = l end
     end
     local away = awayOn(days)
     if #away > 0 then
-        lines[#lines + 1] = { "Away", heading = true }
+        lines[#lines + 1] = { "Time off", count = tostring(#away), heading = true }
         for _, a in ipairs(away) do
             local note = noteVisible(a.key, a.entry) and a.entry.note or nil
             local mayRemove = a.key == me() or Ledger:IsOfficerKey(me())
@@ -956,12 +1046,8 @@ local function fillDay(days)
     for _, b in ipairs(panel.eventOnly) do b:Hide() end
     panel.dayEvent:SetShown(canCreate())
     panel.dayAway:Show()
-    panel.dayAway:ClearAllPoints()
-    if panel.dayEvent:IsShown() then
-        panel.dayAway:SetPoint("LEFT", panel.dayEvent, "RIGHT", 6, 0)
-    else
-        panel.dayAway:SetPoint("BOTTOMLEFT", 0, 0)
-    end
+    placeAnswers()
+    placeFoot()
 end
 
 local function markMenu(line, ev, key, mark, excused)
@@ -1059,23 +1145,28 @@ local function fillEvent(ev)
     panel.title:SetPoint("TOPLEFT", (panel.back:GetWidth() or 48) + 6, -2)
     local titleTeam = not ev.game and teamName(ev.team)
     panel.title:SetText(titleTeam and (ev.night and (ev.raid or "Raid night") or ev.name) or eventTitle(ev))
-    local facts = { dayTitle(days), clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60)
-        .. (ev.cap and ("   " .. ev.cap .. " spots") or "") }
-    if titleTeam then table.insert(facts, 1, "Team: " .. UI.TeamLink(ev.team, titleTeam)) end
-    if ev.cancelled then facts[#facts + 1] = UI.Bad() .. "Cancelled|r" end
+    local details = {}
+    if titleTeam then
+        details[#details + 1] = { titleTeam, "Open", field = "Team",
+            onClick = function() UI:ShowTeam(ev.team) end }
+    end
+    details[#details + 1] = { dayTitle(days), field = "Date" }
+    details[#details + 1] = { clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60), field = "Time" }
+    if ev.cap then details[#details + 1] = { tostring(ev.cap), field = "Spots" } end
+    local status = {}
+    if ev.cancelled then status[#status + 1] = UI.Bad() .. "Cancelled|r" end
     local locked = Ledger:Now() >= ev.at
-    if locked and not ev.cancelled then facts[#facts + 1] = "Signups locked" end
+    if locked and not ev.cancelled then status[#status + 1] = "Signups locked" end
     local held = (Ledger:State().answers[ev.id] or {})[me()]
     if held and held.by and held.by ~= me() and held.ans == "absent" then
-        facts[#facts + 1] = UI.Bad() .. "Marked absent by |r" .. UI.NameLink(held.by)
+        status[#status + 1] = UI.Bad() .. "Marked absent by|r " .. UI.MemberName(held.by)
     end
     local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
     if where == "discord" then
-        facts[#facts + 1] = UI.Good() .. "On Discord|r"
+        status[#status + 1] = UI.Good() .. "On Discord|r"
     elseif where == "waiting" then
-        facts[#facts + 1] = UI.Mid() .. "Waiting for Discord|r"
+        status[#status + 1] = UI.Mid() .. "Waiting for Discord|r"
     end
-    panel.sub:SetText(table.concat(facts, "|n"))
 
     local runs = Ledger:IsOfficerKey(me()) or (ev.team and Ledger:RunsTeam(ev.team)) or ev.by == me()
     local mine, own = Ledger:AnswerFor(ev)
@@ -1131,15 +1222,8 @@ local function fillEvent(ev)
     end
     local over = Ledger:Now() >= ev.at + (ev.len or 180) * 60
     panel.cancelEvent:SetShown(runs and not ev.cancelled and not over and not Ledger:Run(ev.id))
-    panel.deleteEvent:ClearAllPoints()
-    if panel.cancelEvent:IsShown() then
-        panel.deleteEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
-    else
-        panel.deleteEvent:SetPoint("BOTTOMRIGHT", 0, 0)
-    end
     panel.editEvent:SetShown(runs and not ev.cancelled and not Ledger:Run(ev.id))
     panel.deleteEvent:SetShown(runs and not Ledger:Run(ev.id))
-    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, ev.cancelled and -16 or -46)
 
     local run = Ledger:Run(ev.id)
     local mayRun = Ledger:MayRun(ev.id)
@@ -1159,12 +1243,14 @@ local function fillEvent(ev)
     end
     panel.editMarks:SetText(editing == ev.id and "Done" or "Edit attendance")
     if run then
-        local sub = panel.sub:GetText() or ""
-        local when = run.late and "Recorded afterwards" or
+        status[#status + 1] = run.late and "Recorded afterwards" or
             ((ended and "Started " or "In progress since ") .. clockOf(run.at))
-        panel.sub:SetText(sub .. "|n" .. when .. (run.done and "|nAttendance confirmed" or ""))
+        if run.done then status[#status + 1] = "Attendance confirmed" end
     end
+    for i, text in ipairs(status) do details[#details + 1] = { text, field = i == 1 and "Status" or "" } end
     panel.back:Show()
+    placeAnswers()
+    placeFoot()
 
     local keys, seen = {}, {}
     if ev.team then
@@ -1189,10 +1275,9 @@ local function fillEvent(ev)
     local night = raidLinks(ev)
     local logs = logLine(ev)
     if logs then night[#night + 1] = logs end
-    if #night > 0 then
-        lines[#lines + 1] = { "Night", heading = true }
-        for _, line in ipairs(night) do lines[#lines + 1] = line end
-    end
+    lines[#lines + 1] = { ev.team and "Night" or "Event", heading = true }
+    for _, line in ipairs(details) do lines[#lines + 1] = line end
+    for _, line in ipairs(night) do lines[#lines + 1] = line end
 
     local team = ev.team and Ledger:State().teams[ev.team]
     if runs and team then
@@ -1497,7 +1582,9 @@ local function cellLine(cell, i)
         GameTooltip:AddLine("Day: " .. dayTitle(dayOf(ev.at)), 1, 1, 1)
         GameTooltip:AddLine("Starts: " .. clockOf(ev.at), 1, 1, 1)
         if self.ev.game then
-            GameTooltip:AddLine(gameNote(self.ev), 0.7, 0.7, 0.7)
+            for _, f in ipairs(gameFacts(self.ev)) do
+                GameTooltip:AddLine((f[1] ~= "" and (f[1] .. ": ") or "") .. f[2], 0.7, 0.7, 0.7)
+            end
             GameTooltip:Show()
             return
         end
@@ -1813,10 +1900,6 @@ local function build(container, toolbar)
     panel.title:SetPoint("TOPLEFT", 0, -2)
     panel.title:SetPoint("RIGHT", -28, 0)
     panel.title:SetWordWrap(false)
-    panel.sub = UI:Text(c, "GameFontHighlightSmall")
-    panel.sub:SetPoint("TOP", panel.title, "BOTTOM", 0, -4)
-    panel.sub:SetPoint("LEFT", c, "LEFT")
-    panel.sub:SetPoint("RIGHT")
     panel.head = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
     panel.head:SetPoint("TOPLEFT", 2, 0)
     panel.head:SetPoint("TOPRIGHT")
@@ -1843,7 +1926,8 @@ local function build(container, toolbar)
     panel.answerButtons = {}
     for i = 1, 3 do
         local b = UI:Button(c, "", 90)
-        b:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", (i - 1) * 94, -8)
+        b:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", (i - 1) * 96, -10)
+        b:Hide()
         panel.answerButtons[i] = b
     end
     panel.cancelEvent = UI:Button(c, "Cancel event", 110, function()
@@ -1858,8 +1942,7 @@ local function build(container, toolbar)
             end
         end)
     end)
-    panel.cancelEvent:SetPoint("BOTTOMRIGHT", 0, 0)
-    panel.deleteEvent = UI:FlatButton(c, "Delete", 70, function()
+    panel.deleteEvent = UI:Button(c, "Delete", 70, function()
         local evId = view.event
         if not evId then return end
         local function gone()
@@ -1904,7 +1987,6 @@ local function build(container, toolbar)
         UI:FitDialog(dlg, msg)
         msg:SetPoint("TOPRIGHT")
     end)
-    panel.deleteEvent:SetPoint("RIGHT", panel.cancelEvent, "LEFT", -6, 0)
     panel.deleteEvent:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
         GameTooltip:AddLine("Delete")
@@ -1917,7 +1999,6 @@ local function build(container, toolbar)
             if ev.id == view.event then return eventDialog(dayOf(ev.at), ev) end
         end
     end)
-    panel.editEvent:SetPoint("RIGHT", panel.deleteEvent, "LEFT", -6, 0)
     local function current()
         for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
             if ev.id == view.event then return ev end
@@ -1927,7 +2008,6 @@ local function build(container, toolbar)
         local ev = current()
         if ev and ns.Raid:Start(ev) then refresh() end
     end)
-    panel.startEvent:SetPoint("BOTTOMLEFT", 0, 0)
     buttonTip(panel.startEvent, "Notes attendance and records loot for this event, turns the combat log on in "
         .. "the raid and invites those going")
     panel.recordMarks = UI:Button(c, "Record attendance", 140, function()
@@ -1948,55 +2028,49 @@ local function build(container, toolbar)
         editing = ev.id
         refresh()
     end)
-    panel.recordMarks:SetPoint("BOTTOMLEFT", 0, 0)
     buttonTip(panel.recordMarks, "For a night that was never started: marks Present everyone who rolled, won or "
         .. "recorded loot during it, and opens Edit attendance for the rest")
     panel.invite = UI:Button(c, "Invite Going", 110, function()
         local ev = current()
         if ev then ns.Raid:InviteGoing(ev) end
     end)
-    panel.invite:SetPoint("BOTTOMLEFT", 0, 0)
     panel.inviteAll = UI:Button(c, "Invite all", 90, function()
         local ev = current()
         if ev then ns.Raid:Invite(ev, true) end
     end)
-    panel.inviteAll:SetPoint("BOTTOMLEFT", 116, 0)
     buttonTip(panel.inviteAll, "Invites every online member of the team, or of the guild for a guild event, "
         .. "except those who posted Absent")
     panel.editMarks = UI:Button(c, "Edit attendance", 130, function()
         editing = editing ~= view.event and view.event or nil
         refresh()
     end)
-    panel.editMarks:SetPoint("BOTTOMLEFT", 0, 0)
     panel.confirmMarks = UI:Button(c, "Confirm attendance", 140, function()
         local ev = current()
         if ev then add("run.done", { ev = ev.id }) end
     end)
-    panel.confirmMarks:SetPoint("LEFT", panel.editMarks, "RIGHT", 6, 0)
     panel.reserve = UI:Button(c, "Reserve", 100, function()
         local ev = current()
         if ev then reserveDialog(ev) end
     end)
-    panel.reserve:SetPoint("BOTTOMRIGHT", -24, 0)
     panel.eventOnly = { panel.back, panel.cancelEvent, panel.deleteEvent, panel.editEvent, panel.startEvent,
         panel.recordMarks, panel.invite, panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
     for _, b in ipairs(panel.answerButtons) do panel.eventOnly[#panel.eventOnly + 1] = b end
-    panel.dayEvent = UI:FlatButton(c, "+ Event", 70, function() eventDialog(view.picked or todayDays()) end)
-    panel.dayEvent:SetPoint("BOTTOMLEFT", 0, 0)
-    panel.dayAway = UI:FlatButton(c, "Time off", 70, function() awayDialog(view.picked or todayDays()) end)
-    panel.dayAway:SetPoint("LEFT", panel.dayEvent, "RIGHT", 6, 0)
+    panel.dayEvent = UI:Button(c, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
+    panel.dayAway = UI:Button(c, "Set time off", 96, function() awayDialog(view.picked or todayDays()) end)
     panel.dayEvent:Hide()
     panel.dayAway:Hide()
+    panel.footButtons = { panel.dayEvent, panel.dayAway, panel.startEvent, panel.recordMarks, panel.invite,
+        panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve, panel.editEvent, panel.deleteEvent,
+        panel.cancelEvent }
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
-    panel.scroll:SetPoint("TOPLEFT", panel.sub, "BOTTOMLEFT", 0, -40)
+    panel.scroll:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -14)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
-    panel.scroll:EdgeToEdge(18, 34)
-    panel.scroll:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", 0, 34)
+    panel.scroll:EdgeToEdge(18, 46)
     panel.foot = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
     panel.foot:SetPoint("BOTTOMLEFT", 2, 0)
     panel.foot:SetPoint("BOTTOMRIGHT")
-    panel.foot:SetHeight(44)
+    panel.foot:SetHeight(46)
     UI.Paint(panel.foot, "hd", 0.85)
     panel.footRule = panel:CreateTexture(nil, "BORDER")
     panel.footRule:SetPoint("BOTTOMLEFT", panel.foot, "TOPLEFT")
@@ -2004,6 +2078,10 @@ local function build(container, toolbar)
     panel.footRule:SetHeight(1)
     UI.Shade(panel.footRule, "rule")
     panel.list = panel.scroll.content
+    c:HookScript("OnSizeChanged", function()
+        placeAnswers()
+        placeFoot()
+    end)
 
     panel.onClose = function()
         view.picked, view.event = nil, nil
