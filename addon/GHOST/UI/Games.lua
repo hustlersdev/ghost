@@ -1080,35 +1080,106 @@ local function addTabs(P, holder)
     return seg
 end
 
-local GAMES = { { "deathroll", "Deathroll" }, { "poker", "Poker" } }
+local GAMES_WIDTH = 160
+local GAME_ROW = 40
+local GAMES = {
+    { key = "deathroll", label = "Deathroll", icon = SKULL },
+    { key = "poker", label = "Poker", suit = "s" },
+}
+
+local function gameNote(key)
+    if key == "deathroll" then
+        local n = 0
+        for _, lobby in ipairs(DR() and DR():List() or {}) do
+            if lobby.state ~= "closed" then n = n + 1 end
+        end
+        return n == 1 and "1 lobby open" or (n == 0 and "No lobbies open" or (n .. " lobbies open"))
+    end
+    local n = ns.Poker and #ns.Poker:List() or 0
+    return n == 1 and "1 table open" or (n == 0 and "No tables open" or (n .. " tables open"))
+end
+
+local function gamesColumn(container, pick)
+    local col = CreateFrame("Frame", nil, container)
+    col:SetPoint("TOPLEFT", 4, -4)
+    col:SetPoint("BOTTOMLEFT", 4, 4)
+    col:SetWidth(GAMES_WIDTH)
+    well(col)
+    local body = CreateFrame("Frame", nil, col)
+    body:SetPoint("TOPLEFT")
+    body:SetPoint("BOTTOMRIGHT", -STRIP, 0)
+    local bar = UI:SectionBar(body, "Games")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    col.rows = {}
+    for i, g in ipairs(GAMES) do
+        local r = CreateFrame("Button", nil, body)
+        r:SetHeight(GAME_ROW)
+        r:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2 - (i - 1) * GAME_ROW)
+        r:SetPoint("RIGHT")
+        r.sel = r:CreateTexture(nil, "BACKGROUND")
+        r.sel:SetAllPoints()
+        UI.Shade(r.sel, "selected")
+        r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+        r.hl:SetAllPoints()
+        UI.Shade(r.hl, "hover")
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(24, 24)
+        r.icon:SetPoint("LEFT", 8, 0)
+        if g.suit then UI.SuitArt(r.icon, g.suit, true) else r.icon:SetTexture(g.icon) end
+        r.name = UI:Text(r, "GameFontNormal", g.label)
+        r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 1)
+        r.name:SetPoint("RIGHT", -4, 0)
+        r.name:SetWordWrap(false)
+        r.note = UI:Text(r, "GameFontDisableSmall")
+        r.note:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+        r.note:SetPoint("RIGHT", -4, 0)
+        r.note:SetWordWrap(false)
+        r.key = g.key
+        r:SetScript("OnClick", function() pick(g.key) end)
+        col.rows[i] = r
+    end
+    function col:Mark(current)
+        for _, r in ipairs(self.rows) do
+            r.sel:SetShown(r.key == current)
+            r.note:SetText(gameNote(r.key))
+            if r.key == current then UI.Accent(r.name) else UI.Tint(r.name, "body") end
+        end
+    end
+    UI:FoldColumn(col, { key = "games.list", label = "Games", width = GAMES_WIDTH, resizable = true,
+        min = 130, max = 260, hide = { body } })
+    return col
+end
 
 local function build(container)
     local drArea = CreateFrame("Frame", nil, container)
-    drArea:SetAllPoints()
     local drBar = CreateFrame("Frame", nil, container.toolbar)
     drBar:SetAllPoints()
     local pkArea = CreateFrame("Frame", nil, container)
-    pkArea:SetAllPoints()
     local pkBar = CreateFrame("Frame", nil, container.toolbar)
     pkBar:SetAllPoints()
-    local picker
-    picker = UI:Segment(container.toolbar, 180, GAMES, function(v)
+    local col
+    local function pick(v)
         container.game = v
-        picker:SetSelected(v)
+        ns.char = ns.char or {}
+        ns.char.game = v
         drArea:SetShown(v == "deathroll")
         drBar:SetShown(v == "deathroll")
         pkArea:SetShown(v == "poker")
         pkBar:SetShown(v == "poker")
+        col:Mark(v)
         refreshAll()
-    end)
-    picker:SetPoint("LEFT", 8, 0)
+    end
+    col = gamesColumn(container, pick)
+    for _, area in ipairs({ drArea, pkArea }) do
+        area:SetPoint("TOPLEFT", col, "TOPRIGHT", 6, 4)
+        area:SetPoint("BOTTOMRIGHT")
+    end
     local P = newPanel(drArea, false)
     local search = UI:CreateSearchBox({ toolbar = drBar }, "Search players", function(text)
         P.query = text
         P:Refresh()
     end)
-    search:ClearAllPoints()
-    search:SetPoint("LEFT", picker, "RIGHT", 14, 0)
     local seg = addTabs(P, drBar)
     seg:SetPoint("LEFT", search, "RIGHT", 14, 0)
     local pop = UI:FlatButton(drBar, "Pop out", 80, function()
@@ -1120,9 +1191,10 @@ local function build(container)
     pop:SetPoint("RIGHT", -8, 0)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
-    picker:SetSelected("deathroll")
-    pkArea:Hide()
-    pkBar:Hide()
+    local function mark() col:Mark(container.game) end
+    ns.RegisterCallback(col, "POKER_CHANGED", mark)
+    ns.RegisterCallback(col, "DEATHROLL_CHANGED", mark)
+    pick(ns.char and ns.char.game == "poker" and "poker" or "deathroll")
     container:HookScript("OnShow", refreshAll)
     container:HookScript("OnHide", refreshAll)
     P:Refresh()

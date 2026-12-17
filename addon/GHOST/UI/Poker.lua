@@ -6,7 +6,7 @@ local STRIP = 15
 local COL_GAP = 10
 local CARD_ROW = 46
 local BANNER = 58
-local ACTION_BAR = 96
+local ACTION_BAR = 118
 local SEAT_W, SEAT_H = 132, 62
 local BIG_W, BIG_H = 50, 70
 local MID_W, MID_H = 42, 58
@@ -270,7 +270,7 @@ local function buildActions(P, holder)
     P.mine = {}
     for i = 1, 5 do
         local c = newCard(bar, BIG_W, BIG_H)
-        c:SetPoint("LEFT", 10 + (i - 1) * (BIG_W + 6), 4)
+        c:SetPoint("TOPLEFT", 10 + (i - 1) * (BIG_W + 6), -8)
         c:EnableMouse(true)
         c:SetScript("OnMouseUp", function()
             if not P.drawing then return end
@@ -280,7 +280,7 @@ local function buildActions(P, holder)
         P.mine[i] = c
     end
     P.handName = UI:Text(bar, "GameFontNormal")
-    P.handName:SetPoint("BOTTOMLEFT", 10, 4)
+    P.handName:SetPoint("TOPLEFT", 10, -(BIG_H + 14))
     P.handName:SetWordWrap(false)
     UI.Accent(P.handName)
     P.clock = UI:Text(bar, "GameFontHighlightSmall")
@@ -356,7 +356,7 @@ local function buildActions(P, holder)
         UI.FitButton(self.raise)
         self:PlaceRow()
     end
-    function P:PlaceRow()
+    function P:PlaceRow(narrow)
         local list = {}
         for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.fold, self.call }) do
             if b:IsShown() then list[#list + 1] = b end
@@ -364,8 +364,13 @@ local function buildActions(P, holder)
         local x = 0
         local rightmost = {}
         if self.raise:IsShown() then
-            rightmost = { self.raise, self.amount }
-            for i = #self.presets, 1, -1 do rightmost[#rightmost + 1] = self.presets[i] end
+            rightmost = { self.raise }
+            if self.amount:IsShown() then rightmost[#rightmost + 1] = self.amount end
+            for i = #self.presets, 1, -1 do
+                local b2 = self.presets[i]
+                if narrow then b2:Hide() end
+                if b2:IsShown() then rightmost[#rightmost + 1] = b2 end
+            end
         end
         for i = #list, 1, -1 do rightmost[#rightmost + 1] = list[i] end
         for _, b in ipairs(rightmost) do
@@ -374,6 +379,8 @@ local function buildActions(P, holder)
             x = x + b:GetWidth() + 6
         end
         row:SetWidth(math.max(10, x))
+        local room = (bar:GetWidth() or 0) - 20
+        if not narrow and room > 0 and x > room then self:PlaceRow(true) end
     end
     return bar
 end
@@ -599,10 +606,6 @@ local function newPage(area, bar)
             if isHost then ok = true end
             check = ok == false and (UI.Bad() .. "Deck check failed|r") or (UI.Good() .. "Deck checked|r")
         end
-        local facts = { PK().LIMITS[view.limit] or "", blindsText(view), "Chips " .. number(view.buyin),
-            "Seats " .. #(view.seats or {}) .. " of " .. view.max,
-            view.where == "guild" and "Guild table" or "Group table", check }
-        for i, fs in ipairs(b2.facts) do fs:SetText(facts[i] or "") end
         local acts = {}
         if not mySeat and not PK():Mine() and #(view.seats or {}) < view.max then
             acts[#acts + 1] = { "Take a seat", function() PK():Sit(view) end }
@@ -625,6 +628,20 @@ local function newPage(area, bar)
             acts[#acts + 1] = { "Close table", function() PK():Close(view.id) end }
         end
         b2:Actions(acts)
+        local facts = { PK().LIMITS[view.limit] or "", blindsText(view), "Chips " .. number(view.buyin),
+            "Seats " .. #(view.seats or {}) .. " of " .. view.max,
+            view.where == "guild" and "Guild table" or "Group table" }
+        if check then table.insert(facts, 2, check) end
+        local room = (b2:GetWidth() or 0) - 24
+        for _, btn in ipairs(b2.buttons) do
+            if btn:IsShown() then room = room - btn:GetWidth() - 6 end
+        end
+        local used = 0
+        for i, fs in ipairs(b2.facts) do
+            fs:SetText(facts[i] or "")
+            used = used + (fs:GetStringWidth() or 0) + (i > 1 and 18 or 0)
+            fs:SetShown(used <= room or i == 1 or (b2:GetWidth() or 0) < 1)
+        end
     end
 
     function P:FillFelt(view)

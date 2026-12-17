@@ -142,7 +142,10 @@ describe("Games page", function()
 end)
 
 describe("Poker page", function()
-    local function click(f) f.scripts.OnClick(f, "LeftButton") end
+    local function click(f)
+        if not f.scripts.OnClick and f.GetParent then f = f:GetParent() end
+        f.scripts.OnClick(f, "LeftButton")
+    end
 
     it("hosts a guild table from the picker and shows the felt and seats", function()
         local c, world = games()
@@ -192,6 +195,7 @@ describe("Poker page", function()
         click(visible(c, "Deathroll"))
         world:Advance(1)
         assert.is_truthy(visible(c, "New lobby"))
+        assert.is_truthy(visible(c, "1 table open"))
         assert.are.same({}, c.errors)
     end)
 end)

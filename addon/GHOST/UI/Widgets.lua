@@ -2308,9 +2308,10 @@ function UI.CardPaint(tex, key)
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
 end
 
-function UI.SuitArt(tex, suit)
+function UI.SuitArt(tex, suit, accent)
     tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Cards\\" .. (UI.SUIT_ART[suit] or "Spade"))
     local c = UI.CARD_PAINT[(suit == "h" or suit == "d") and "red" or "black"]
+    if accent then c = UI.Palette().gold end
     tex:SetVertexColor(c[1], c[2], c[3], 1)
 end
 
