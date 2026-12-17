@@ -325,6 +325,24 @@ function UI:FolderTab(key)
     return folders[key] and folders[key].tab or nil
 end
 
+local function untie(tab)
+    if not tab.tied then return end
+    tab.tied = nil
+    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
+    for _, r in ipairs({ tab:GetRegions() }) do
+        if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
+            r:SetVertexColor(1, 1, 1)
+        end
+    end
+end
+
+local function tie(tab, folderTabFrame)
+    tab:ClearAllPoints()
+    tab:SetPoint("TOPLEFT", folderTabFrame, "TOPRIGHT", -2, 0)
+    UI.FolderMark(tab, true)
+    tab.tied = true
+end
+
 function UI:LayoutTabs()
     if not frame then return end
     for _, def in ipairs(order) do
@@ -351,6 +369,7 @@ function UI:LayoutTabs()
     end
     local function place(def)
         local tab = def.tab
+        untie(tab)
         if def.right then
             tab:Show()
             if prevRight then
@@ -375,7 +394,7 @@ function UI:LayoutTabs()
             local open = self:FolderOpen(folder.key)
             local inside = false
             for _, def in ipairs(members) do
-                if def.key == current then inside = true end
+                if def.key == current or (def.live and not open) then inside = true end
             end
             local lit = browsing == folder.key and open
             f.tab.lit = lit
@@ -387,6 +406,7 @@ function UI:LayoutTabs()
             f.tab:Enable()
             for _, def in ipairs(members) do
                 if open or def.live then place(def) end
+                if def.live and not open then tie(def.tab, f.tab) end
             end
         end
     end
