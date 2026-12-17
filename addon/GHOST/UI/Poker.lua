@@ -349,8 +349,15 @@ local function newSeat(parent, P, index)
     s.disc:SetPoint("TOP", 0, 0)
     s.disc:SetTexture(ART .. "Seat")
     s.icon = s:CreateTexture(nil, "ARTWORK", nil, 2)
-    s.icon:SetSize(DISC - 18, DISC - 18)
+    s.icon:SetSize(DISC - 14, DISC - 14)
     s.icon:SetPoint("CENTER", s.disc, "CENTER")
+    local mask = s.CreateMaskTexture and s.icon.AddMaskTexture and s:CreateMaskTexture()
+    if mask then
+        mask:SetAllPoints(s.icon)
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
+            "CLAMPTOBLACKADDITIVE")
+        s.icon:AddMaskTexture(mask)
+    end
     s.plate = CreateFrame("Frame", nil, s)
     s.plate:SetSize(SEAT_W, 34)
     s.plate:SetPoint("TOP", s.disc, "BOTTOM", 0, 8)
@@ -451,6 +458,13 @@ local function newSeat(parent, P, index)
         self.plate:SetWidth(width)
         self.name:SetWidth(width - 12)
     end
+    function s:Fade(a)
+        self.name:SetAlpha(a)
+        self.stack:SetAlpha(a)
+        self.status:SetAlpha(a)
+        self.icon:SetAlpha(a)
+        for _, c in ipairs(self.cards) do c:SetAlpha(a) end
+    end
     function s:Dealer(on)
         self.puck:SetShown(on)
     end
@@ -460,8 +474,16 @@ local function newSeat(parent, P, index)
         if PK().IsBot(key) then
             self.icon:SetShown(true)
             self.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-            self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            self.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
             return
+        end
+        local unit = key and UI.Portrait and UI.Portrait._unitFor(key)
+        if unit and SetPortraitTexture and (unit == "player" or (UnitIsVisible and UnitIsVisible(unit))) then
+            self.icon:SetTexCoord(0, 1, 0, 1)
+            if pcall(SetPortraitTexture, self.icon, unit) then
+                self.icon:Show()
+                return
+            end
         end
         local m = key and ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
         local class = m and m.class
@@ -473,7 +495,7 @@ local function newSeat(parent, P, index)
         self.icon:SetShown(c ~= nil)
         if c then
             self.icon:SetTexture(UI.CLASS_TEXTURE)
-            self.icon:SetTexCoord(c[1] + 0.012, c[2] - 0.012, c[3] + 0.012, c[4] - 0.012)
+            self.icon:SetTexCoord(c[1] + 0.03, c[2] - 0.03, c[3] + 0.03, c[4] - 0.03)
         end
     end
     function s:Cards(list)
@@ -1817,9 +1839,9 @@ local function newPage(area, bar, opts)
                     seat.status:SetText("")
                     seat:Cards({})
                     seat:Fit()
-                    seat:SetAlpha(0.7)
+                    seat:Fade(0.7)
                 else
-                    seat:SetAlpha((s.sitout or (p and p.folded)) and 0.55 or 1)
+                    seat:Fade((s.sitout or (p and p.folded)) and 0.55 or 1)
                     seat.name:SetText(who(s.key))
                     local stack = p and p.stack or s.stack
                     seat.stack:SetText(number(stack))
