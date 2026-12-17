@@ -1571,6 +1571,7 @@ function PK:Host(opts)
     tbl.sentAt = now()
     self:Broadcast(tbl)
     ensureTicker()
+    PK:_announce(tbl)
     return self.tables[tbl.id]
 end
 
@@ -1581,8 +1582,69 @@ function PK:Close(id)
     for _, seat in ipairs(tbl.seats) do cashOut(tbl, seat) end
     self:Broadcast(tbl)
     self.hosted[id] = nil
+    PK:_announceResults(tbl)
     self:_record(tbl)
     return true
+end
+
+local function shortName(key)
+    if ns.UI and ns.UI.MemberName then return ns.UI.MemberName(key) end
+    return (tostring(key):gsub("%-.*$", ""))
+end
+
+local function grouped(n)
+    local text = tostring(math.floor(math.abs(n)))
+    local out = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""))
+end
+
+function PK.TypeText(tbl)
+    if tbl.ranked then return tbl.value and "Ranked (Gold)" or "Ranked (Points)" end
+    return tbl.value and "Gold" or "Casual"
+end
+
+function PK:Announces()
+    return not (ns.char and ns.char.pkNoAnnounce)
+end
+
+function PK:_say(tbl, text)
+    if tbl.where ~= "guild" or not self:Announces() or not (IsInGuild and IsInGuild()) then return false end
+    return ns.Comm:Say(text, "GUILD")
+end
+
+function PK:_announce(tbl)
+    local v = PK.VARIANTS[tbl.variant]
+    return self:_say(tbl, "GHOST Poker: " .. shortName(tbl.host) .. " opened a " .. PK.TypeText(tbl) .. " " ..
+        (v and v.label or "Poker") .. " table. Join or watch in GHOST under Tools then Games.")
+end
+
+function PK.Nets(tbl)
+    local nets = {}
+    for key, net in pairs(tbl.settled or {}) do nets[key] = net end
+    for key, r in pairs(tbl.res or {}) do nets[key] = (nets[key] or 0) + r.out - r.inn - (r.free or 0) end
+    local list = {}
+    for key, net in pairs(nets) do
+        if not PK.IsBot(key) then list[#list + 1] = { key = key, net = net } end
+    end
+    table.sort(list, function(a, b)
+        if a.net ~= b.net then return a.net > b.net end
+        return a.key < b.key
+    end)
+    return list
+end
+
+function PK:_announceResults(tbl)
+    if (tbl.handNo or 0) < 1 then return false end
+    local parts = {}
+    for _, r in ipairs(PK.Nets(tbl)) do
+        local amount = tbl.value and (grouped(r.net * tbl.value / 10000) .. "g") or grouped(r.net)
+        parts[#parts + 1] = shortName(r.key) .. " " .. (r.net > 0 and "+" or (r.net < 0 and "-" or "")) .. amount
+    end
+    if #parts == 0 then return false end
+    local text = "GHOST Poker: " .. shortName(tbl.host) .. "'s table closed after " .. tbl.handNo ..
+        (tbl.handNo == 1 and " hand. " or " hands. ") .. table.concat(parts, ", ")
+    if #text > 250 then text = text:sub(1, 247) .. "..." end
+    return self:_say(tbl, text)
 end
 
 function PK._results(tbl, only)
@@ -1597,8 +1659,13 @@ end
 function PK:_settle(tbl, key)
     if not tbl.ranked or tbl.value or not (tbl.res and tbl.res[key]) then return false end
     local r = tbl.res[key]
+    local net = r.out - r.inn - (r.free or 0)
     local done = self:_record(tbl, key)
-    if done or r.out - r.inn - (r.free or 0) == 0 then tbl.res[key] = nil end
+    if done or net == 0 then
+        tbl.res[key] = nil
+        tbl.settled = tbl.settled or {}
+        tbl.settled[key] = (tbl.settled[key] or 0) + net
+    end
     return done
 end
 

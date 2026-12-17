@@ -38,7 +38,7 @@ local SOUNDS = {
     chips = { "LOOT_WINDOW_COIN_SOUND" },
     cards = { "IG_ABILITY_PAGE_TURN", "IG_SPELLBOOK_OPEN" },
     win = { "IG_QUEST_LIST_COMPLETE", "LOOT_WINDOW_COIN_SOUND" },
-    turn = { "READY_CHECK", "TELL_MESSAGE" },
+    turn = { 2694, "READY_CHECK" },
 }
 
 local function sound(name)
@@ -46,10 +46,8 @@ local function sound(name)
     if not (PlaySound and SOUNDKIT) then return false end
     if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
     for _, kit in ipairs(SOUNDS[name] or {}) do
-        if SOUNDKIT[kit] then
-            PlaySound(SOUNDKIT[kit], "SFX")
-            return kit
-        end
+        local id = type(kit) == "number" and kit or SOUNDKIT[kit]
+        if id and pcall(PlaySound, id, "SFX") then return kit end
     end
     return false
 end

@@ -703,6 +703,46 @@ describe("Poker tables", function()
         assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
     end)
 
+    it("announces a guild table in guild chat and the host alone posts the results", function()
+        local hal = helpers.client({ name = "Hal", guild = "Hostiles", group = 3 }, world)
+        local ivy = helpers.client({ name = "Ivy", guild = "Hostiles", group = 3 }, world)
+        world:Advance(5)
+        local PK = hal.ns.Poker
+        local function guildLines(c)
+            local out = {}
+            for _, line in ipairs(c.chat) do
+                if line.chatType == "GUILD" then out[#out + 1] = line.text end
+            end
+            return out
+        end
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(1)
+        local opened = guildLines(hal)
+        assert.are.equal(1, #opened)
+        assert.is_truthy(opened[1]:find("opened a Casual Texas Hold'em table", 1, true))
+        assert.is_nil(opened[1]:lower():find("%f[%a]you%f[%A]"))
+        ivy.ns.Poker:Sit(ivy.ns.Poker.tables[t.id])
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        PK._seatOf(tbl, hal.ns:PlayerKey()).stack = 2500
+        PK._seatOf(tbl, ivy.ns:PlayerKey()).stack = 1500
+        PK:Close(t.id)
+        world:Advance(2)
+        local lines = guildLines(hal)
+        assert.are.equal(2, #lines)
+        assert.is_truthy(lines[2]:find("Hal +500, Ivy -500", 1, true))
+        assert.are.equal(0, #guildLines(ivy))
+        hal.ns.char.pkNoAnnounce = true
+        PK:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(1)
+        assert.are.equal(2, #guildLines(hal))
+    end)
+
     it("leaves wallets alone at casual tables", function()
         local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
         world:Advance(1)
