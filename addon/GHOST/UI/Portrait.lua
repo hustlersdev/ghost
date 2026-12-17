@@ -14,7 +14,7 @@ Portrait.FACES = {
     [1] = { 295, 6740 }, [2] = { 6928, 6929 }, [3] = { 1247, 5111 }, [4] = { 4209, 6735 },
     [5] = { 6741, 5688 }, [6] = { 6747, 6746 }, [7] = { 5152, 5151 }, [8] = { 3188, 3186 },
 }
-Portrait.FACE_SLOTS = { 3, 15 }
+Portrait.FACE_SLOTS = { 1, 3, 15 }
 
 Portrait.missing = {}
 
@@ -289,8 +289,8 @@ function Portrait.Gallery()
     end
     f:Show()
     for _, c in ipairs(f.cells) do
-        Portrait.Seat(c.cell, { race = c.race, sex = c.sex, gear = { [3] = GetInventoryItemLink and
-            GetInventoryItemLink("player", 3) } })
+        Portrait.Seat(c.cell, { race = c.race, sex = c.sex, gear = { [1] = GetInventoryItemLink and
+            GetInventoryItemLink("player", 1) } })
     end
     if C_Timer then C_Timer.After(20, function() f:Hide() end) end
 end
