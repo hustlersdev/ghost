@@ -332,6 +332,7 @@ describe("Raid art", function()
 
     it("folds the Raids and Dungeons lists in the side bar from their headings", function()
         local c = client()
+        c.ns.char.folds = { ["loot.journal"] = true, ["journal.raids"] = true }
         c.ns.DUNGEONS[#c.ns.DUNGEONS + 1] = { name = "Scholomance", bosses = { "Vectus" } }
         c.ns.DUNGEON_LOOT["Scholomance"] = { ["Vectus"] = { { 13985, "Windreaver Greaves" } } }
         local view = journalView(c)

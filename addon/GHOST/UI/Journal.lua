@@ -150,7 +150,22 @@ local function listButton(parent, height)
     return b
 end
 
+local OPEN_FIRST = { "loot.journal", "loot.journal.bosses", "journal.raids", "journal.dungeons" }
+
+local function openFirstTime()
+    ns.char = ns.char or {}
+    ns.char.folds = ns.char.folds or {}
+    ns.char.foldsSeeded = ns.char.foldsSeeded or {}
+    for _, key in ipairs(OPEN_FIRST) do
+        if not ns.char.foldsSeeded[key] then
+            ns.char.foldsSeeded[key] = true
+            ns.char.folds[key] = nil
+        end
+    end
+end
+
 function UI.BuildJournal(parent)
+    openFirstTime()
     local view = CreateFrame("Frame", nil, parent)
     view:SetAllPoints()
     view.query = ""
