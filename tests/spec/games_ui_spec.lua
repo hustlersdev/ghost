@@ -170,6 +170,21 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("pops the table out to its own window", function()
+        local c, world = games()
+        click(visible(c, "Poker"))
+        world:Advance(1)
+        click(visible(c, "Pop out"))
+        world:Advance(1)
+        local pop
+        for _, f in ipairs(c.frames) do
+            if f.name == "GHOSTPokerFrame" then pop = f end
+        end
+        assert.is_truthy(pop)
+        assert.is_true(pop:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("deals a hand once a second player sits and offers the actions", function()
         local c, world = games()
         local bob = helpers.client({ name = "Bob" }, world)

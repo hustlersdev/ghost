@@ -1885,6 +1885,7 @@ end
 UI.CLASS_SPECS = ns.Ledger.CLASS_SPECS
 UI.CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local CLASS_TEXTURE = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+UI.CLASS_TEXTURE = CLASS_TEXTURE
 local CLASS_COORDS = {
     WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.49609375, 0, 0.25 }, ROGUE = { 0.49609375, 0.7421875, 0, 0.25 },
     DRUID = { 0.7421875, 0.98828125, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 },
@@ -2318,4 +2319,32 @@ end
 function UI.SuitText(fs, suit)
     local c = UI.CARD_PAINT[(suit == "h" or suit == "d") and "red" or "black"]
     fs:SetTextColor(c[1], c[2], c[3])
+end
+
+UI.CHIP_PAINT = { { 1000, { 0.85, 0.66, 0.18 } }, { 500, { 0.52, 0.28, 0.70 } }, { 100, { 0.22, 0.22, 0.26 } },
+    { 25, { 0.20, 0.38, 0.78 } }, { 5, { 0.80, 0.16, 0.16 } }, { 1, { 0.92, 0.92, 0.90 } } }
+
+function UI.ChipArt(tex, denom)
+    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Cards\\Chip")
+    local c = UI.CHIP_PAINT[#UI.CHIP_PAINT][2]
+    for _, d in ipairs(UI.CHIP_PAINT) do
+        if denom >= d[1] then
+            c = d[2]
+            break
+        end
+    end
+    tex:SetVertexColor(c[1], c[2], c[3], 1)
+end
+
+function UI.ChipColumns(amount, unit, most)
+    local out = {}
+    local left = math.floor((amount or 0) / math.max(1, unit or 1))
+    for _, d in ipairs(UI.CHIP_PAINT) do
+        while left >= d[1] and #out < (most or 8) do
+            out[#out + 1] = d[1]
+            left = left - d[1]
+        end
+    end
+    if #out == 0 and (amount or 0) > 0 then out[1] = 1 end
+    return out
 end

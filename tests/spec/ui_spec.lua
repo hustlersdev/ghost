@@ -835,7 +835,7 @@ describe("UI", function()
         world:Advance(1)
         local pop
         for _, f in ipairs(ann.frames) do
-            if f.GetText and f:GetText() == "Pop out" and f.scripts and f.scripts.OnClick then pop = f end
+            if f.GetText and f:GetText() == "Pop out" and f.scripts and f.scripts.OnClick then pop = pop or f end
         end
         pop.scripts.OnClick(pop, "LeftButton")
         local hub, dr

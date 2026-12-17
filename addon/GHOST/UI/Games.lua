@@ -1191,6 +1191,14 @@ local function build(container)
     pop:SetPoint("RIGHT", -8, 0)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
+    local pkPop = UI:FlatButton(pkBar, "Pop out", 80, function()
+        local hub = _G.GHOSTMainFrame
+        if hub then hub:Hide() end
+        UI:TogglePoker(true)
+    end)
+    UI.FitButton(pkPop)
+    pkPop:SetPoint("RIGHT", -8, 0)
+    tip(pkPop, "Pop out", "Poker in a window of its own")
     local function mark() col:Mark(container.game) end
     ns.RegisterCallback(col, "POKER_CHANGED", mark)
     ns.RegisterCallback(col, "DEATHROLL_CHANGED", mark)
