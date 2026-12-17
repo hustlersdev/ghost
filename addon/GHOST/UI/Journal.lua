@@ -13,8 +13,7 @@ local ITEM_MAX = 330
 local GAP = 10
 local VIEWER_MIN = 200
 local VIEWER_BAND = 230
-local VIEWER_SPLIT_MIN = 150
-local VIEWER_SPLIT_W = 180
+local VIEWER_NARROW = 180
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
@@ -918,40 +917,24 @@ function UI.BuildJournal(parent)
         return top
     end
 
-    function view:DrawersOpen()
-        local function open(fold, column)
-            return fold ~= nil and not fold.folded and column:IsShown()
-        end
-        return open(self.sideFold, side) or open(self.bossFold, bosses)
-    end
-
     function view:Place()
         local L = self.layout
         if not L then return end
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local roomy = L.viewer and full - 20 - GAP - listW >= VIEWER_MIN
-        local split = L.viewer and L.page and self.plan ~= nil and (self:DrawersOpen() or not roomy)
-        local beside = roomy and not split
+        local beside = L.viewer and full - 20 - GAP - listW >= VIEWER_NARROW
         local above = L.viewer and not beside
         local panel = 0
         if beside then
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
             panel = full - 20 - GAP - listW
         end
-        local splitW = math.max(VIEWER_SPLIT_W, math.min(240, math.floor(full * 0.3)))
-        local top, bandH = 0, VIEWER_BAND
-        if split then
-            bandH = math.max(VIEWER_SPLIT_MIN, self:PlacePlan(main, splitW + GAP + 20, -46) - 6)
-        elseif self.plan then
-            top = self:PlacePlan(scroll.content, 0, 0)
-        end
+        local top = self.plan and self:PlacePlan(scroll.content, 0, 0) or 0
         self.withViewer = L.viewer and true or false
         self.viewerAbove = above and true or false
-        self.viewerSplit = split and true or false
         local edge = beside and -(panel + GAP) or 0
-        local drop = above and (bandH + GAP) or 0
+        local drop = above and (VIEWER_BAND + GAP) or 0
         scroll:ClearAllPoints()
         scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, (L.page and -46 or -68) - drop)
         scroll:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", edge, 0)
@@ -964,9 +947,6 @@ function UI.BuildJournal(parent)
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -46)
             viewer:SetPoint("BOTTOMRIGHT")
             viewer:SetWidth(panel)
-        elseif split then
-            viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", -20, -46)
-            viewer:SetSize(splitW, bandH)
         elseif above then
             viewer:SetPoint("TOPLEFT", main, "TOPLEFT", 0, -46)
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", -20, -46)
@@ -980,7 +960,8 @@ function UI.BuildJournal(parent)
         for _, sec in ipairs(L.sections) do
             sec.top = bottom
             local h = sec.head and self.rows[sec.head]
-            if h then
+            if h and L.page then h:Hide() end
+            if h and not L.page then
                 h:ClearAllPoints()
                 h:SetPoint("TOPLEFT", 0, -bottom)
                 h:SetWidth(width)

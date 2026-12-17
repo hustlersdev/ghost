@@ -5,7 +5,7 @@ UI.BOSS_MODELS_LIVE = 4
 UI.BOSS_MODEL_DISTANCE = 1.2
 
 local pool, failed = {}, {}
-local LOAD_WAIT = 1.5
+local LOAD_WAITS = { 0.1, 0.3, 1.1 }
 local TURN_RATE = 0.012
 local ZOOM_STEP = 1.15
 
@@ -59,8 +59,6 @@ local function hasModel(m)
     return ok and type(id) == "number" and id > 0
 end
 
-local LOAD_TRIES = 2
-
 UI.BOSS_MODEL_FILL = 2.5
 UI.BOSS_MODEL_FAR = 3
 
@@ -82,9 +80,13 @@ end
 
 local function frame(m)
     m.ghostSetScale = nil
+    if m.RefreshCamera then m:RefreshCamera() end
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
+    if m.SetPosition then m:SetPosition(0, 0, 0) end
     fitModel(m)
-    m:SetFacing(m.ghostFacing or 0)
+    local facing = m.ghostFacing or 0
+    m:SetFacing(facing + 0.01)
+    m:SetFacing(facing)
 end
 
 local function turn(self)
@@ -362,12 +364,13 @@ function Card:Attach()
     local function check()
         if m.ghostCard ~= self or m.ghostToken ~= token then return end
         tries = tries + 1
-        if not m.ghostLoaded and not hasModel(m) and tries < LOAD_TRIES then
-            C_Timer.After(LOAD_WAIT, check)
+        local loaded = hasModel(m)
+        if not loaded and LOAD_WAITS[tries + 1] then
+            C_Timer.After(LOAD_WAITS[tries + 1], check)
             return
         end
         self.waiting = nil
-        if hasModel(m) and not m.ghostLoaded then
+        if loaded then
             m.ghostLoaded = true
             frame(m)
         end
@@ -387,7 +390,7 @@ function Card:Attach()
         end
         self:Settle()
     end
-    C_Timer.After(LOAD_WAIT, check)
+    C_Timer.After(LOAD_WAITS[1], check)
     self:Settle()
     return true
 end
