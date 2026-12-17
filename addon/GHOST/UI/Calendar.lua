@@ -278,6 +278,7 @@ local function eventDialog(days, ev)
                 noshort = (sh == "" and ev.short) and true or nil }) then
                 view.picked, view.event = day, ev.id
                 UI:CloseDialog()
+                if panel and not panel:IsOpen() then panel:Open() end
                 refresh()
             else
                 UI:DialogError(dlg, "Not saved")
@@ -290,6 +291,7 @@ local function eventDialog(days, ev)
         if add("event.create", data) then
             view.picked, view.event = day, data.id
             UI:CloseDialog()
+            if panel and not panel:IsOpen() then panel:Open() end
             refresh()
         else
             UI:DialogError(dlg, "Officers and team leaders only")
@@ -1599,8 +1601,8 @@ local function cellLine(cell, i)
     line:SetScript("OnClick", function(self)
         view.picked = cell.days
         view.event = self.ev and not self.ev.game and self.ev.id or nil
-        refresh()
         panel:Open()
+        refresh()
     end)
     cell.lines[i] = line
     return line
