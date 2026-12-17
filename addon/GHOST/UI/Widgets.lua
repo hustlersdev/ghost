@@ -1768,8 +1768,8 @@ function UI:Segment(parent, width, choices, onPick)
 end
 
 local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
-    hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
-    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
+    hover = { 1, 0.9, 0.65, 0.13 }, selected = { 1, 0.82, 0, 0.12 },
+    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 }, edge = { 1, 0.82, 0, 0.9 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
@@ -2452,6 +2452,11 @@ function UI:FoldColumn(column, o)
         arrow:SetRotation(outward and 0 or math.pi)
         if self.dots then self.dots:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
+    end
+    function c:SetFolded(on)
+        store("folds")[o.key] = on and true or nil
+        self:Apply()
+        self:Fit()
     end
     local function toggle()
         local folds = store("folds")

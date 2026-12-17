@@ -32,6 +32,7 @@ local MODELS = {
     barrowdeeps = {
         amethrax = 144670, chillhowl = 141938, eldertangleclaw = 145087, khaliththedreadspinner = 144154,
         wellofsorrow = 144287, ravusanddarlissa = 105317, dellynarsongwood = 142070, sonyadarkhallow = 142071,
+        umbrinoth = 144614,
     },
     hyjalsummit = {
         bandalar = 136071, ancientofdecay = 137771, timelostbattalion = 136165, sylvestrisdusksong = 140306,
@@ -235,8 +236,74 @@ local function readAbilities(encounter)
     return out
 end
 
+local dungeonIndex = {}
+
+local function dungeonBoss(place, names)
+    local list = ns.DUNGEON_BOSSES and ns.DUNGEON_BOSSES[place]
+    if not list then return nil end
+    local index = dungeonIndex[place]
+    if not index then
+        index = {}
+        for _, b in ipairs(list) do
+            index[key(b[1])] = b
+            for part in b[1]:gmatch("[^&/]+") do index[key(part)] = index[key(part)] or b end
+        end
+        dungeonIndex[place] = index
+    end
+    for _, n in ipairs(names) do
+        if index[key(n)] then return index[key(n)] end
+        for part in tostring(n):gmatch("[^&/]+") do
+            if index[key(part)] then return index[key(part)] end
+        end
+    end
+    return nil
+end
+Art.DungeonBoss = dungeonBoss
+
+local function spellInfo(id)
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, id)
+        if ok and type(info) == "table" and info.name then return info.name, info.iconID end
+    end
+    if GetSpellInfo then
+        local ok, name, _, icon = pcall(GetSpellInfo, id)
+        if ok and name then return name, icon end
+    end
+    return nil
+end
+
+function Art.SpellText(id)
+    local text
+    if C_Spell and C_Spell.GetSpellDescription then
+        local ok, value = pcall(C_Spell.GetSpellDescription, id)
+        if ok then text = value end
+    end
+    if (not text or text == "") and GetSpellDescription then
+        local ok, value = pcall(GetSpellDescription, id)
+        if ok then text = value end
+    end
+    return text and clean(text) or nil
+end
+
+local function dungeonAbilities(place, names)
+    local boss = dungeonBoss(place, names)
+    if not boss then return nil end
+    local out, seen = {}, {}
+    for _, id in ipairs(boss[4] or {}) do
+        local name, icon = spellInfo(id)
+        if name and not seen[name] then
+            seen[name] = true
+            out[#out + 1] = { title = name, icon = icon, spell = id, depth = 0 }
+        end
+    end
+    return #out > 0 and out or nil
+end
+
 function Art.Abilities(raid, names)
     if type(names) ~= "table" then names = { names } end
+    if type(raid) == "string" and ns.DUNGEON_BOSSES and ns.DUNGEON_BOSSES[raid] then
+        return dungeonAbilities(raid, names)
+    end
     scan()
     return remember("abilities:" .. key(raid) .. ":" .. key(names[1]), function()
         local entry = type(raid) == "string" and instances[key(raid)]
@@ -273,7 +340,14 @@ function Art.Model(raid, names)
     for _, n in ipairs(names) do
         if models[key(n)] then return models[key(n)] end
     end
-    return nil
+    local boss = dungeonBoss(raid, names)
+    return boss and boss[3] and boss[3] > 0 and boss[3] or nil
+end
+
+function Art.Creature(raid, names)
+    if type(names) ~= "table" then names = { names } end
+    local boss = dungeonBoss(raid, names)
+    return boss and boss[2] and boss[2] > 0 and boss[2] or nil
 end
 
 function Art.Report()

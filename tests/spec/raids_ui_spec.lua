@@ -248,6 +248,41 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("takes a wished item off the wishlist once it is looted, but keeps one already owned", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        local count = {}
+        c.ns.GetItemCount = function(id) return count[id] or 0 end
+        local worn
+        c.env.GetInventoryItemLink = function(_, slot)
+            if slot == 11 and worn then return "|Hitem:" .. worn .. "::::|h[Ring]|h" end
+        end
+        UI.ToggleWish("Barrow Deeps", 278614)
+        UI.WatchWishes()
+        count[278658] = 1
+        UI.ToggleWish("Barrow Deeps", 278658)
+        UI.ToggleWish("Hyjal Summit", 278210)
+        assert.are.equal(0, UI.ClearAcquiredWishes())
+        count[278614] = 1
+        assert.are.equal(1, UI.ClearAcquiredWishes())
+        assert.is_nil(UI.Wished("Barrow Deeps", 278614))
+        assert.is_truthy(UI.Wished("Barrow Deeps", 278658))
+        worn = 278210
+        assert.are.equal(1, UI.ClearAcquiredWishes())
+        assert.is_nil(c.ns.char.wish["Hyjal Summit"])
+        assert.are.same({}, c.errors)
+    end)
+
+    it("colours an uncached item name by its last known quality, or a guess, never plain white", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        c.env.ITEM_QUALITY_COLORS = { [3] = { r = 0, g = 0.44, b = 0.87 }, [4] = { r = 0.64, g = 0.21, b = 0.93 } }
+        assert.are.equal("|cffa335ed[Thing]|r", UI.QualityName(999001, "[Thing]", 4))
+        c.ns.db.itemQuality[999001] = 3
+        assert.are.equal("|cff0070dd[Thing]|r", UI.QualityName(999001, "[Thing]", 4))
+        assert.are.same({}, c.errors)
+    end)
+
     it("files drops recorded under a boss's title with the boss itself", function()
         local c = guildClient()
         local L = c.ns.Ledger

@@ -29,6 +29,30 @@ ns.RAID_LOOT = {
             { 278931, "Breastplate of the Drowned Moon" }, { 278932, "Undertow Legplates" },
             { 278933, "Riptide Pendant" },
             { 278667, "Sorrow's Reflection" }, { 279495, "Leggings of Overwhelming Power" } },
+        ["Ravus and Darlissa"] = {
+            { 278916, "Waistguard of Hidden Splendor" }, { 278964, "Darlissa's Embrace" },
+            { 279034, "Corrupted Gloves of the Warden" }, { 279035, "Corrupted Gloves of the Sentinel" },
+            { 279036, "Corrupted Gloves of the Harbinger" } },
+        ["Del'lynar Songwood"] = {
+            { 278941, "Songwood Grasps" } },
+        ["Sonya Darkhallow"] = {
+            { 278981, "Signet of Darkhallow" } },
+        ["Umbrinoth"] = {
+            { 278913, "Umbrinoth's Heart" } },
+        ["Boss unknown"] = {
+            { 278924, "Mooncrusher Handguards" }, { 278925, "Skullforged Pauldrons" },
+            { 278937, "Flickerstep Treads" }, { 278940, "Circlet of Preserved Moments" },
+            { 278943, "Bracers of Elsewhere" }, { 278944, "Waistguard of the Inexorable" },
+            { 278945, "The Uncertain Circle" }, { 278946, "Deepburn Mantle" }, { 278951, "Darklash Girdle" },
+            { 278957, "Buriza-Do Kyanon" }, { 278965, "Lover's Guile" }, { 278966, "Footpads of Secret Trysts" },
+            { 278967, "Kilt of Eternal Devotion" }, { 278968, "Mantle of Desire" },
+            { 278969, "Idol of Primal Attraction" }, { 278970, "Legwraps of Gathering Flame" },
+            { 278971, "Gloves of Distant Self" }, { 278972, "Hood of Fractured Halls" },
+            { 278975, "Inverted Stopwatch" }, { 278976, "Footpads of Final Judgment" },
+            { 278977, "Nightwarden Bindings" }, { 278978, "Bracers of Unending Watch" },
+            { 278979, "Warden's Resolve" }, { 278980, "Hunter's Trophy" }, { 278985, "Felbrand" },
+            { 278988, "Legionmaster's Handgrips" }, { 279498, "Locket of Forbidden Love" },
+            { 279499, "Paradox Band" }, { 279503, "Talons of the Iron Raven" } },
         ["Trash"] = {
             { 278992, "Barrow Bastion" }, { 279511, "Rootsilk Cuffs" }, { 279512, "Ring of Feral Hunger" },
             { 278991, "Ancient Verdict" },
@@ -163,9 +187,7 @@ ns.RAID_LOOT = {
             { 278495, "King's Covenant" }, { 278522, "Footpads of the Sisterhood" },
             { 278540, "Starlight Throwing Knives" }, { 280205, "Cloak of Wild Majesty" },
             { 280209, "Gloves of Stolen Divinity" }, { 280210, "Ritualforged Breastplate" },
-            { 280211, "Bracers of Borrowed Power" },
-            { 279034, "Corrupted Gloves of the Warden" }, { 279035, "Corrupted Gloves of the Sentinel" },
-            { 279036, "Corrupted Gloves of the Harbinger" }, { 279037, "Corrupted Leggings of the Warden" },
+            { 280211, "Bracers of Borrowed Power" }, { 279037, "Corrupted Leggings of the Warden" },
             { 279038, "Corrupted Leggings of the Sentinel" }, { 279039, "Corrupted Leggings of the Harbinger" } },
         ["Trash"] = {
             { 279513, "Dream's Divide" }, { 279514, "Springtide Sash" }, { 279515, "Howling Peak Helm" },
@@ -219,7 +241,7 @@ end
 
 function ns.RaidLoot(raidName)
     local byBoss, order = {}, {}
-    local function add(boss, id, name, unsure)
+    local function add(boss, id, name, unsure, need)
         boss = boss and boss ~= "" and boss or "Trash"
         if not byBoss[boss] then
             byBoss[boss] = { list = {}, have = {} }
@@ -228,21 +250,22 @@ function ns.RaidLoot(raidName)
         local b = byBoss[boss]
         if b.have[id] then return end
         b.have[id] = true
-        b.list[#b.list + 1] = { id = id, name = name, unconfirmed = unsure or nil }
+        b.list[#b.list + 1] = { id = id, name = name, unconfirmed = unsure or nil, need = need }
     end
-    local tables = ns.RAID_LOOT[raidName] or (ns.DUNGEON_LOOT or {})[raidName] or {}
-    for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {} }) do
+    local tables = ns.RAID_LOOT[raidName] or (ns.DUNGEON_LOOT or {})[raidName] or (ns.MISC_LOOT or {})[raidName]
+        or {}
+    for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {}, ns.MISC or {} }) do
         for _, raid in ipairs(list) do
             if raid.name == raidName then
                 for _, boss in ipairs(raid.bosses) do
                     local name = type(boss) == "table" and boss[1] or boss
-                    for _, it in ipairs(tables[name] or {}) do add(name, it[1], it[2], it[3] == "?") end
+                    for _, it in ipairs(tables[name] or {}) do add(name, it[1], it[2], it[3] == "?", it[4]) end
                 end
             end
         end
     end
     for boss, items in pairs(tables) do
-        for _, it in ipairs(items) do add(boss, it[1], it[2], it[3] == "?") end
+        for _, it in ipairs(items) do add(boss, it[1], it[2], it[3] == "?", it[4]) end
     end
     local state = ns.Ledger and ns.Ledger.State and ns.Ledger:State()
     for _, rec in pairs(state and state.loot or {}) do
