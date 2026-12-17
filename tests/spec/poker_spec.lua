@@ -597,6 +597,33 @@ describe("Poker tables", function()
         assert.are.equal(0, ann.ns.Poker:AddBots(t.id))
     end)
 
+    it("hands an AI seat that is in a hand to a player once the hand ends", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 2, ai = 1 })
+        local tbl = PK.hosted[t.id]
+        local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
+        local bk = bob.ns:PlayerKey()
+        for _ = 1, 40 do
+            if tbl._hand and tbl.phase ~= "done" and tbl.phase ~= "starting" then break end
+            world:Advance(1)
+        end
+        assert.is_truthy(tbl._hand)
+        assert.is_true(bob.ns.Poker:Sit(view(bob, t.id), bot.seat) ~= false)
+        world:Advance(1)
+        assert.are.equal(bk, bot.taker)
+        assert.is_true(bot.leaving)
+        assert.are.equal(bk, view(bob, t.id).seats[bot.seat == tbl.seats[1].seat and 1 or 2].taker)
+        tbl.paused = true
+        for _ = 1, 200 do
+            if PK._seatOf(tbl, bk) then break end
+            world:Advance(2)
+        end
+        local mine = PK._seatOf(tbl, bk)
+        assert.is_truthy(mine)
+        assert.are.equal(bot.seat, mine.seat)
+        assert.is_nil(PK._seatOf(tbl, bot.key))
+    end)
+
     it("draws AI cards it can keep and folds weak hands to big bets", function()
         local PK = ann.ns.Poker
         assert.are.same({}, PK.BotDiscards({ "As", "Ks", "Qs", "Js", "Ts" }))
