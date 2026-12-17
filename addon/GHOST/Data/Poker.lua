@@ -684,13 +684,20 @@ function PK.BotDiscards(hole)
     return out
 end
 
-function PK.BotChoice(hand, i, hole, rand)
+function PK.BotStyle(key)
+    local h = PK.Hash("style|" .. tostring(key))
+    local a, b, c = tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255
+    return { loose = a * 0.08, bluff = 0.06 + b * 0.14, trap = c * 0.2 }
+end
+
+function PK.BotChoice(hand, i, hole, rand, style)
     rand = rand or math.random
+    style = style or PK.BotStyle(hand.players[i] and hand.players[i].key)
     local legal = PK.Legal(hand, i)
     if not legal then return nil end
     local opps = 0
     for j, q in ipairs(hand.players) do
-        if j ~= i and not q.folded then opps = opps + 1 end
+        if j ~= i and not q.folded and not q.prefold then opps = opps + 1 end
     end
     opps = math.min(5, math.max(1, opps))
     local iters = hand.variant == "omaha" and 40 or 80
@@ -702,9 +709,11 @@ function PK.BotChoice(hand, i, hole, rand)
     eq = eq + (rand(0, 100) - 50) / 1000
     local share = 1 / (opps + 1)
     local edge = eq - share
-    local bets = (hand.raises or 0) - (hand.street == STREETS[hand.variant][1] and 1 or 0)
+    local first = hand.street == STREETS[hand.variant][1]
+    local bets = (hand.raises or 0) - (first and 1 or 0)
     local need = bets <= 0 and 0.2 or (bets == 1 and 0.32 or 0.5)
-    if legal.raise and edge > need then
+    local roll = rand(1, 1000) / 1000
+    if legal.raise and edge > need and not (legal.check and not first and roll < style.trap) then
         local r = legal.raise
         local size = edge > need + 0.25 and 0.75 or 0.5
         local want = hand.current + math.max(r.min - hand.current, math.floor(pot * size))
@@ -714,12 +723,31 @@ function PK.BotChoice(hand, i, hole, rand)
             return "raise", math.max(r.min, math.min(r.max, want))
         end
     end
+    if legal.raise and legal.check and not first and opps <= 2 and roll < style.bluff then
+        local r = legal.raise
+        local want = hand.current + math.max(r.min - hand.current, math.floor(pot * 0.5))
+        if want < (p.stack + (p.bet or 0)) * 0.3 then return "raise", math.max(r.min, math.min(r.max, want)) end
+    end
     if legal.check then return "check" end
     local heavy = toCall > p.stack * 0.35
-    local margin = heavy and 0.12 or 0.04
+    local margin = (heavy and 0.12 or 0.04) - style.loose
     if heavy and eq < 0.45 then margin = 1 end
     if eq >= odds + margin or toCall <= math.floor(p.stack / 40) then return "call" end
     return "fold"
+end
+
+function PK.BotView(hand, i)
+    local copy = {}
+    for k, v in pairs(hand) do copy[k] = v end
+    copy.players = {}
+    for j, q in ipairs(hand.players) do
+        local c = {}
+        for k, v in pairs(q) do c[k] = v end
+        if j ~= i then c.hole = nil end
+        copy.players[j] = c
+    end
+    copy.deck, copy._deck = nil, nil
+    return copy
 end
 
 PK.tables = {}
@@ -1305,7 +1333,7 @@ function PK:_bot(tbl)
         for k, n in ipairs(list) do text[k] = tostring(n) end
         return self:_apply(tbl, p.key, "draw", { d = table.concat(text, " ") }, true)
     end
-    local op, amount = PK.BotChoice(hand, i, p.hole)
+    local op, amount = PK.BotChoice(PK.BotView(hand, i), i, p.hole)
     if not op then return self:_auto(tbl) end
     return self:_apply(tbl, p.key, op, { n = amount }, true)
 end

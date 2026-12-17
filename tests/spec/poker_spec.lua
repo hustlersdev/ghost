@@ -83,6 +83,44 @@ describe("Poker", function()
         assert.is_nil(lit["7c"])
     end)
 
+    it("shuffles every card into every position evenly", function()
+        local counts = {}
+        local n = 5200
+        for k = 1, n do
+            local first = PK.Shuffle("even" .. k)[1]
+            counts[first] = (counts[first] or 0) + 1
+        end
+        local chi, expect = 0, n / 52
+        for _, c in ipairs(PK.Deck()) do chi = chi + ((counts[c] or 0) - expect) ^ 2 / expect end
+        assert.is_true(chi < 90)
+    end)
+
+    it("hides other seats' cards from the AI and decides the same whatever they hold", function()
+        local players = {}
+        for i = 1, 3 do players[i] = { key = "*B" .. i, seat = i, stack = 2000 } end
+        local h = PK.PostBlinds(PK.NewHand({ variant = "holdem", sb = 10, bb = 20, players = players, button = 1 }))
+        h.players[1].hole, h.players[2].hole, h.players[3].hole = cards("Ah Kd"), cards("2c 7d"), cards("Qs Qh")
+        local seen = PK.BotView(h, h.toAct)
+        for j, q in ipairs(seen.players) do
+            if j == h.toAct then assert.is_not_nil(q.hole) else assert.is_nil(q.hole) end
+        end
+        local function fixed()
+            local n = 0
+            return function(a, b)
+                n = n + 1
+                return a + (n * 7919) % (b - a + 1)
+            end
+        end
+        local i = h.toAct
+        local op1, n1 = PK.BotChoice(PK.BotView(h, i), i, h.players[i].hole, fixed())
+        for j = 1, 3 do
+            if j ~= i then h.players[j].hole = cards("As Ac") end
+        end
+        local op2, n2 = PK.BotChoice(PK.BotView(h, i), i, h.players[i].hole, fixed())
+        assert.are.equal(op1, op2)
+        assert.are.equal(n1, n2)
+    end)
+
     local function hand(stacks, opts)
         opts = opts or {}
         local players = {}
