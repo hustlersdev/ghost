@@ -17,6 +17,15 @@ local SCREENS = {
     barrowdeeps = { 7963774, { 0, 1, 0.16, 0.84, 2.61 } },
     hyjalsummit = { 7963778, { 0, 1, 0.16, 0.84, 2.61 } },
     onyxiaslair = { 131863, { 0, 1, 0.24, 1, 1.754 } },
+    alcazprison = { 7963734, { 0, 1, 0.16, 0.84, 2.61 } },
+    thedrownedcity = { 7963741, { 0, 1, 0.16, 0.84, 2.61 } },
+    kroldokstronghold = { 7963780, { 0, 1, 0.16, 0.84, 2.61 } },
+    theshapersterrace = { 7963783, { 0, 1, 0.16, 0.84, 2.61 } },
+    blackmawhold = { 7963784, { 0, 1, 0.16, 0.84, 2.61 } },
+    ruinsoflordaeron = { 131867, { 0, 1, 0.24, 1, 1.754 } },
+    excavationsitewetlands = { 131876, { 0, 1, 0.24, 1, 1.754 } },
+    cityofdalaran = { 236058, { 0, 1, 0.24, 1, 1.754 } },
+    thehallofthanes = { 131838, { 0, 1, 0.24, 1, 1.754 } },
 }
 
 local MODELS = {
