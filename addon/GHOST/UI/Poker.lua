@@ -83,6 +83,20 @@ local function blindsText(view)
     return "Blinds " .. number(view.sb) .. " and " .. number(view.bb)
 end
 
+local function freeBot(view)
+    for _, s in ipairs(view.seats or {}) do
+        if PK().IsBot(s.key) and not s.taker then return s end
+    end
+    return nil
+end
+
+local function taking(view)
+    for _, s in ipairs(view.seats or {}) do
+        if s.taker == me() then return s end
+    end
+    return nil
+end
+
 local PIPS = {
     ["2"] = { { 0.5, 0 }, { 0.5, 1 } },
     ["3"] = { { 0.5, 0 }, { 0.5, 0.5 }, { 0.5, 1 } },
@@ -366,6 +380,7 @@ local function newSeat(parent, P, index)
         GameTooltip:SetText(PK().BotName(s.botKey), 1, 1, 1)
         GameTooltip:AddDoubleLine("AI style", style.label, nil, nil, nil, 1, 1, 1)
         GameTooltip:AddLine(style.text, nil, nil, nil, true)
+        if s.takeBot then GameTooltip:AddLine("Click the seat to take it from the AI", 0.2, 1, 0.2, true) end
         GameTooltip:Show()
     end)
     s.nameHit:SetScript("OnLeave", GameTooltip_Hide)
@@ -406,7 +421,7 @@ local function newSeat(parent, P, index)
     end
     s.index = index
     s:SetScript("OnClick", function(self)
-        if self.sitHere then PK():Sit(P.view, self.seatNo) end
+        if self.sitHere or self.takeBot then PK():Sit(P.view, self.seatNo) end
     end)
     function s:Turn(on)
         self.ring:SetShown(on)
@@ -1643,7 +1658,8 @@ local function newPage(area, bar, opts)
             check = ok == false and (UI.Bad() .. "Deck check failed|r") or (UI.Good() .. "Deck checked|r")
         end
         local acts = {}
-        if not mySeat and not PK():Mine() and #(view.seats or {}) < view.max then
+        local open = #(view.seats or {}) < view.max or freeBot(view)
+        if not mySeat and not PK():Mine() and not taking(view) and open then
             acts[#acts + 1] = { "Take a seat", function() PK():Sit(view) end }
         end
         if mySeat then
@@ -1775,6 +1791,8 @@ local function newPage(area, bar, opts)
                 local entry = s and players[s.key]
                 local p = entry and entry.p
                 seat.sitHere = not s and not PK():Mine()
+                seat.takeBot = s and not mySeatNo and not PK():Mine() and PK().IsBot(s.key) and not s.taker
+                    and not taking(view)
                 local acting = view.phase == "bet" or view.phase == "draw"
                 seat:Turn(p ~= nil and hand.toAct == entry.i and acting)
                 seat:Dealer(view.button == n and hand ~= nil)
@@ -1817,7 +1835,7 @@ local function newPage(area, bar, opts)
                     elseif s.sitout then
                         status = dim(s.stack > 0 and "Sitting out" or "Out of chips")
                     elseif s.leaving then
-                        status = dim("Leaving")
+                        status = dim(s.taker and ("Seat to " .. who(s.taker)) or "Leaving")
                     else
                         status = dim("Next hand")
                     end

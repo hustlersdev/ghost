@@ -964,6 +964,25 @@ function PK._sit(tbl, key, seatNo)
     return seatNo
 end
 
+function PK._taking(tbl, key)
+    for _, s in ipairs(tbl.seats) do
+        if s.taker == key then return s end
+    end
+    return nil
+end
+
+function PK._botFor(tbl, want, busy)
+    local pick
+    for k = #tbl.seats, 1, -1 do
+        local st = tbl.seats[k]
+        if PK.IsBot(st.key) and not st.taker then
+            if st.seat == want then return st end
+            if not pick or (busy(tbl, pick.key) and not busy(tbl, st.key)) then pick = st end
+        end
+    end
+    return pick
+end
+
 local function inHand(tbl, key)
     local hand = tbl._hand
     if not hand or tbl.phase == "done" then return nil end
@@ -1003,7 +1022,7 @@ local function buildView(tbl)
     out.seats = {}
     for i, s in ipairs(tbl.seats) do
         out.seats[i] = { seat = s.seat, key = s.key, stack = s.stack, sitout = s.sitout, leaving = s.leaving,
-            rebuys = s.rebuys, unpaid = s.unpaid }
+            taker = s.taker, rebuys = s.rebuys, unpaid = s.unpaid }
     end
     if tbl.flow then
         out.flow = {}
@@ -1318,17 +1337,20 @@ function PK:_apply(tbl, key, op, d, auto)
         return true
     end
     if op == "sit" then
-        if #tbl.seats >= tbl.max and not PK._seatOf(tbl, key) then
-            for k = #tbl.seats, 1, -1 do
-                local st = tbl.seats[k]
-                if PK.IsBot(st.key) and not inHand(tbl, st.key) then
-                    PK._stand(tbl, st.key)
-                    break
-                end
-            end
-        end
+        if PK._seatOf(tbl, key) or PK._taking(tbl, key) then return false end
         if tbl.ranked and not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
-        if not PK._sit(tbl, key, d.seat) then return false end
+        local want = tonumber(d.seat)
+        if #tbl.seats >= tbl.max then
+            local bot = PK._botFor(tbl, want, inHand)
+            if not bot then return false end
+            if inHand(tbl, bot.key) then
+                bot.leaving, bot.taker = true, key
+                return true
+            end
+            want = bot.seat
+            PK._stand(tbl, bot.key)
+        end
+        if not PK._sit(tbl, key, want) then return false end
         PK._ready(tbl)
         return true
     elseif op == "stand" then
@@ -1477,15 +1499,18 @@ function PK:_auto(tbl)
 end
 
 local function cleanup(tbl)
+    local takers = {}
     for k = #tbl.seats, 1, -1 do
         if tbl.seats[k].leaving then
             tbl.gone = tbl.gone or {}
-            local key = tbl.seats[k].key
-            tbl.gone[key] = true
-            cashOut(tbl, table.remove(tbl.seats, k))
-            PK:_settle(tbl, key)
+            local seat = table.remove(tbl.seats, k)
+            tbl.gone[seat.key] = true
+            cashOut(tbl, seat)
+            PK:_settle(tbl, seat.key)
+            if seat.taker then takers[#takers + 1] = seat end
         end
     end
+    for _, seat in ipairs(takers) do PK._sit(tbl, seat.taker, seat.seat) end
 end
 
 function PK:_tick(tbl)
