@@ -476,7 +476,7 @@ local function buildDrawer()
     UI.Portrait.Attach(drawer)
     drawer.slide = 0
     drawer.lower = CreateFrame("Frame", nil, c)
-    drawer.lower:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -EDGE_LEFT - 2, -1)
+    drawer.lower:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -15, -1)
     drawer.lower:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", EDGE_RIGHT + 2, -12)
     if drawer.lower.SetClipsChildren then drawer.lower:SetClipsChildren(true) end
     local low = drawer.lower
@@ -978,10 +978,13 @@ fitWidth = function()
     local top = -10 - drawer.slide
     if strip:IsShown() then
         strip:ClearAllPoints()
-        strip:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -EDGE_LEFT, -4 - drawer.slide)
+        strip:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -15, -4 - drawer.slide)
+        strip:SetFrameLevel(drawer.grip:GetFrameLevel() + 10)
         strip:SetPoint("RIGHT", drawer.content, "RIGHT", EDGE_RIGHT, 0)
         top = top - STRIP_ROOM
     end
+    local most = drawer.slide > 0 and UI._slideMax() or 0
+    UI.Portrait.Reveal(drawer, most > 0 and drawer.slide / most or 0, strip)
     if columns == 2 then
         gear.bar:ClearAllPoints()
         gear.bar:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -EDGE_LEFT, top)
@@ -1020,7 +1023,6 @@ function UI._slideModel(v)
     if not drawer or not UI.Portrait.Shown(drawer) then return end
     drawer.lower:SetScript("OnUpdate", nil)
     drawer.slide = math.max(0, math.min(UI._slideMax(), v))
-    if drawer.slide > 0 then UI.Portrait.Expand(drawer, true) end
     fitWidth()
 end
 
@@ -1029,12 +1031,10 @@ function UI._revealModel(on, instant)
     on = on and UI.Portrait.Shown(drawer) or false
     drawer.reveal = on
     local from, to = drawer.slide, on and UI._slideMax() or 0
-    if on then UI.Portrait.Expand(drawer, true) end
     local function finish()
         drawer.lower:SetScript("OnUpdate", nil)
         drawer.slide = to
         fitWidth()
-        if not on then UI.Portrait.Expand(drawer, false) end
         drawer.modelStrip:Sync()
     end
     if instant or from == to then return finish() end

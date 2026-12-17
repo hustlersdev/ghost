@@ -79,6 +79,7 @@ describe("Character drawer portrait", function()
         c.ns.UI:ShowMember(key)
         world:Advance(1)
         c.env.GetCursorPosition = function() return 0, 0 end
+        c.ns.UI._slideMax = function() return 300 end
         local strip = c.ns.UI._drawer().modelStrip
         assert.is_true(strip:IsVisible())
         local function click()
