@@ -320,6 +320,8 @@ local FIELDS = {
     ["dr.game"] = { id = { str, 24, req = true }, n = { int, 0 }, kind = { str, 8, req = true }, norisk = { "bool" },
         players = { str, 400, req = true }, pot = { int, 0 }, owe = { str, 400 } },
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
+    ["pk.game"] = { id = { str, 24, req = true }, n = { int, 0 }, variant = { str, 8, req = true },
+        value = { int, 0 }, players = { str, 400, req = true }, hands = { int, 0 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
@@ -497,7 +499,8 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
-        deathroll = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {}, recruiting = nil,
+        deathroll = {}, poker = {}, notesDeleted = {}, alts = {}, nightSet = {}, fills = {}, recs = {},
+        recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
         hardres = {} }
@@ -1351,6 +1354,17 @@ APPLY["dr.game"] = function(state, e)
     return true
 end
 
+APPLY["pk.game"] = function(state, e)
+    local d = e.d
+    if state.poker[d.id] then return false end
+    local count = 0
+    for _ in tostring(d.players):gmatch("[^,=]+=%-?%d+") do count = count + 1 end
+    if count < 2 then return false end
+    state.poker[d.id] = { id = d.id, n = d.n, variant = d.variant, value = d.value, players = d.players,
+        hands = d.hands, host = e.a, at = e.t }
+    return true
+end
+
 APPLY["trial"] = function(state, e, isOfficer)
     local d = e.d
     if not isOfficer(e.a) then return false end
@@ -1744,7 +1758,7 @@ end
 
 local RELAYABLE = { answer = true, ["away.set"] = true, ["away.for"] = true, ["away.remove"] = true,
     ["role.set"] = true, reserve = true, link = true, ["bank.req"] = true, ["craft.add"] = true, ["dr.game"] = true,
-    ["dr.paid"] = true,
+    ["dr.paid"] = true, ["pk.game"] = true,
     ["run.start"] = true, ["run.seen"] = true, ["run.kill"] = true, ["run.done"] = true, fill = true,
     ["spec.set"] = true, wish = true, mnote = true }
 
@@ -2864,6 +2878,13 @@ end
 
 function Ledger:BankNotes()
     return self:State().bankNotes
+end
+
+function Ledger:PokerGames()
+    local out = {}
+    for _, g in pairs(self:State().poker or {}) do out[#out + 1] = g end
+    table.sort(out, function(x, y) return x.at > y.at end)
+    return out
 end
 
 function Ledger:DeathrollGames()

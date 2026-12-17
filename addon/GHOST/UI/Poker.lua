@@ -201,7 +201,7 @@ local function hostDialog(P)
     local inGuild = IsInGuild and IsInGuild()
     local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
     local opts = { variant = "holdem", limit = "nl", sb = 10, bb = 20, buyin = 2000, max = 9,
-        where = inGroup and "group" or "guild" }
+        where = inGroup and "group" or "guild", value = 0, turn = 30, every = 0 }
     local seats, limitPick
     local game = UI:Dropdown(nil, 170, function()
         local out = {}
@@ -240,7 +240,21 @@ local function hostDialog(P)
     local buyin = UI:EditBox(nil, nil, 80, true)
     buyin:SetMaxLetters(7)
     buyin:SetText("2000")
-    form:AddRow("Chips", buyin, "Play chips each seat starts with|nNo gold changes hands")
+    form:AddRow("Chips", buyin, "Chips each seat buys in with")
+    local stakes
+    stakes = UI:Dropdown(nil, 170, function()
+        local out = {}
+        for _, v in ipairs(PK().VALUES) do
+            out[#out + 1] = { v, v == 0 and "No risk" or ("1 chip = " .. PK().Coins(v)) }
+        end
+        return out
+    end, function(v)
+        opts.value = v
+        stakes:SetValue(v)
+    end)
+    stakes:SetValue(0)
+    form:AddRow("Stakes", stakes, "No risk: play chips only|nGold: each seat trades the buy-in to the host|n" ..
+        "Standing up cashes out the chips in front of the seat")
     seats = UI:Dropdown(nil, 80, function()
         local out = {}
         local def = PK().VARIANTS[opts.variant]
@@ -252,6 +266,28 @@ local function hostDialog(P)
     end)
     seats:SetValue(9)
     form:AddRow("Seats", seats)
+    local turn
+    turn = UI:Dropdown(nil, 80, function()
+        local out = {}
+        for _, n in ipairs({ 15, 20, 30, 45, 60, 90 }) do out[#out + 1] = { n, n .. " s" } end
+        return out
+    end, function(v)
+        opts.turn = v
+        turn:SetValue(v)
+    end)
+    turn:SetValue(30)
+    form:AddRow("Turn timer", turn, "Time each player gets to act|nOn time out the seat checks or folds")
+    local every
+    every = UI:Dropdown(nil, 170, function()
+        local out = { { 0, "Never" } }
+        for _, n in ipairs({ 10, 15, 20, 30 }) do out[#out + 1] = { n, "Every " .. n .. " hands" } end
+        return out
+    end, function(v)
+        opts.every = v
+        every:SetValue(v)
+    end)
+    every:SetValue(0)
+    form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
     local whereSeg
     if inGuild and inGroup then
         whereSeg = UI:Segment(nil, 170, { { "group", "Group" }, { "guild", "Guild" } }, function(v)
@@ -273,7 +309,8 @@ local function hostDialog(P)
         if opts.sb < 1 or opts.sb > opts.bb then return UI:DialogError(dlg, "Small blind up to the big blind") end
         if opts.buyin < opts.bb * 10 then return UI:DialogError(dlg, "Chips of at least ten big blinds") end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
-            buyin = opts.buyin, max = opts.max, where = opts.where })
+            buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
+            every = opts.every })
         if view then
             UI:CloseDialog()
             P.pick = view.id
@@ -350,7 +387,44 @@ local function buildActions(P, holder)
         self:ClearFocus()
         P.raise:Click()
     end)
-    P.amount:SetScript("OnTextChanged", function() P:RaiseLabel() end)
+    P.amount:SetScript("OnTextChanged", function()
+        P:RaiseLabel()
+        local v = tonumber(P.amount:GetText())
+        if v and not P.sliding then
+            P.syncing = true
+            P.slider:SetValue(v)
+            P.syncing = nil
+        end
+    end)
+    local slider = CreateFrame("Slider", nil, bar)
+    slider:SetSize(240, 16)
+    slider:SetPoint("BOTTOMRIGHT", -54, 44)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetMinMaxValues(0, 1)
+    slider:SetValueStep(1)
+    if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local track = slider:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("LEFT")
+    track:SetPoint("RIGHT")
+    track:SetHeight(4)
+    UI.Paint(track, "th")
+    slider.low = UI:Text(slider, "GameFontDisableSmall")
+    slider.low:SetPoint("RIGHT", slider, "LEFT", -6, 0)
+    slider.high = UI:Text(slider, "GameFontDisableSmall")
+    slider.high:SetPoint("LEFT", slider, "RIGHT", 6, 0)
+    slider:SetScript("OnValueChanged", function(_, v)
+        if P.syncing then return end
+        local lo, hi = slider:GetMinMaxValues()
+        local step = P.view and P.view.sb or 1
+        v = math.floor(v / step + 0.5) * step
+        v = math.max(lo, math.min(hi, v))
+        P.sliding = true
+        P.amount:SetText(tostring(math.floor(v)))
+        P.sliding = nil
+    end)
+    tip(slider, "Raise size", "Drag to set the amount|nThe box and the buttons set it too")
+    P.slider = slider
     P.presets = {}
     for i, def in ipairs({ { "Min", "min" }, { "Half pot", "half" }, { "Pot", "pot" }, { "All-in", "max" } }) do
         local b = UI:FlatButton(row, def[1], 54, function()
@@ -534,7 +608,7 @@ local function newPage(area, bar, opts)
     P.host = UI:Button(P.left, "Host a table", 120, function() hostDialog(P) end)
     P.host:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 8, -8)
     P.host:SetPoint("RIGHT", -(STRIP + 8), 0)
-    tip(P.host, "Host a table", "Hold'em or Omaha or five-card draw|nPlay chips only")
+    tip(P.host, "Host a table", "Hold'em or Omaha or five-card draw|nPlay chips or gold stakes")
     P.list = UI:Scroll(P.left, LIST_WIDTH)
     P.list:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 0, -38)
     P.list:SetPoint("BOTTOMRIGHT", -STRIP, 0)
@@ -563,7 +637,7 @@ local function newPage(area, bar, opts)
     b.title:SetWordWrap(false)
     UI.Accent(b.title)
     b.facts = {}
-    for i = 1, 6 do
+    for i = 1, 8 do
         local fs = UI:Text(b, "GameFontHighlight")
         fs:SetWordWrap(false)
         if i == 1 then fs:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -5) else
@@ -593,9 +667,11 @@ local function newPage(area, bar, opts)
         for i = #acts, 1, -1 do
             local btn = self.buttons[i]
             btn:ClearAllPoints()
-            if prev then btn:SetPoint("RIGHT", prev, "LEFT", -6, 0) else btn:SetPoint("RIGHT", -10, 0) end
+            if prev then btn:SetPoint("RIGHT", prev, "LEFT", -6, 0) else btn:SetPoint("TOPRIGHT", -10, -6) end
             prev = btn
         end
+        self.title:SetPoint("RIGHT", self, "RIGHT", -10, 0)
+        if prev then self.title:SetPoint("RIGHT", prev, "LEFT", -8, 0) end
     end
     P.banner = b
 
@@ -646,13 +722,27 @@ local function newPage(area, bar, opts)
     P.actions:SetPoint("BOTTOMLEFT")
     P.actions:SetPoint("BOTTOMRIGHT")
 
+    local function matches(view, q)
+        if not q or q == "" then return true end
+        local function hit(key) return key and UI.MemberName(key):lower():find(q, 1, true) ~= nil end
+        if hit(view.host) then return true end
+        for _, st in ipairs(view.seats or {}) do
+            if hit(st.key) then return true end
+        end
+        return false
+    end
+
     function P:Pick()
-        local list = PK():List()
+        local all = PK():List()
+        local list = {}
+        for _, v in ipairs(all) do
+            if matches(v, self.query) then list[#list + 1] = v end
+        end
         local mine = PK():Mine()
         if mine and not self.picked then self.pick = mine.id end
         local view = self.pick and PK().tables[self.pick]
         if view and view.state == "closed" then view = nil end
-        if not view then view = mine or list[1] end
+        if not view then view = mine or list[1] or all[1] end
         self.view = view
         self.pick = view and view.id or nil
         return list
@@ -713,6 +803,24 @@ local function newPage(area, bar, opts)
         self.list:Fit(#list * CARD_ROW)
     end
 
+    function P:ConfirmLeave(view)
+        local seat
+        for _, s in ipairs(view.seats or {}) do
+            if s.key == me() then seat = s end
+        end
+        if not seat then return end
+        local _, p = PK():MyIndex(view)
+        local live = p and not p.folded and view.phase ~= "done"
+        local chips = (p and view.phase ~= "done") and p.stack or seat.stack
+        local lines = { "Only the chips in front of the seat come back." }
+        if live then lines[#lines + 1] = "Chips already in the pot stay in this hand." end
+        lines[#lines + 1] = "Paid out: " .. number(chips) .. " chips"
+        if view.value then
+            lines[#lines + 1] = "Worth " .. PK().Coins(chips * view.value) .. " from the host"
+        end
+        UI:Confirm("Leave seat", table.concat(lines, "|n"), "Leave seat", function() PK():Stand(view) end)
+    end
+
     function P:FillBanner(view)
         local b2 = self.banner
         local mySeat
@@ -738,7 +846,7 @@ local function newPage(area, bar, opts)
             else
                 acts[#acts + 1] = { "Sit out", function() PK():SitOut(view, true) end }
             end
-            if not isHost then acts[#acts + 1] = { "Leave seat", function() PK():Stand(view) end } end
+            if not isHost then acts[#acts + 1] = { "Leave seat", function() P:ConfirmLeave(view) end } end
         end
         if isHost then
             local tbl = PK().hosted[view.id]
@@ -749,15 +857,43 @@ local function newPage(area, bar, opts)
             end
             acts[#acts + 1] = { "Close table", function() PK():Close(view.id) end }
         end
+        local vote = view.vote
+        if vote and not vote.passed and mySeat and not (vote.yes[me()] or vote.no[me()]) then
+            table.insert(acts, 1, { "Vote no", function() PK():Vote(view, false) end })
+            table.insert(acts, 1, { "Vote yes", function() PK():Vote(view, true) end })
+        elseif isHost and not vote then
+            table.insert(acts, 1, { "Raise blinds", function() PK():Propose(view) end })
+        end
+        if isHost and view.value then
+            table.insert(acts, 1, { "Bank", function() UI:PokerBank(view.id) end })
+        end
         b2:Actions(acts)
         local facts = { PK().LIMITS[view.limit] or "", blindsText(view), "Chips " .. number(view.buyin),
-            "Seats " .. #(view.seats or {}) .. " of " .. view.max,
+            "Seats " .. #(view.seats or {}) .. " of " .. view.max, "Turn " .. (view.turn or 30) .. " s",
             view.where == "guild" and "Guild table" or "Group table" }
+        if view.value then
+            table.insert(facts, 2, UI.Hex("gold") .. "1 chip = " .. PK().Coins(view.value) .. "|r")
+            local net = not isHost and view.bank and PK().Balance(view.bank[me()]) or 0
+            if net > 0 then table.insert(facts, 2, UI.Good() .. "Host owes " .. PK().Coins(net) .. "|r") end
+            if net < 0 then table.insert(facts, 2, UI.Bad() .. "Trade host " .. PK().Coins(-net) .. "|r") end
+        else
+            table.insert(facts, 2, dim("No risk"))
+        end
+        if view.every then table.insert(facts, 4, "Blinds up every " .. view.every .. " hands") end
+        if vote then
+            local yes, total = 0, #(view.seats or {})
+            for _ in pairs(vote.yes or {}) do yes = yes + 1 end
+            if vote.passed then
+                table.insert(facts, 1, UI.Good() .. "Blinds " .. number(vote.sb) .. " and " .. number(vote.bb) ..
+                    " next hand|r")
+            else
+                table.insert(facts, 1, UI.Hex("gold") .. "Vote on blinds " .. number(vote.sb) .. " and " ..
+                    number(vote.bb) .. "|r")
+                table.insert(facts, 2, yes .. " of " .. total .. " yes")
+            end
+        end
         if check then table.insert(facts, 2, check) end
         local room = (b2:GetWidth() or 0) - 24
-        for _, btn in ipairs(b2.buttons) do
-            if btn:IsShown() then room = room - btn:GetWidth() - 6 end
-        end
         local used = 0
         for i, fs in ipairs(b2.facts) do
             fs:SetText(facts[i] or "")
@@ -834,6 +970,8 @@ local function newPage(area, bar, opts)
                             status = UI.Good() .. "Won " .. number(p.won) .. "|r"
                         end
                         if showing and p.best and not (p.won and p.won > 0) then status = dim(p.best) end
+                    elseif s.unpaid then
+                        status = UI.Hex("warn") .. "Buy-in due|r"
                     elseif s.sitout then
                         status = dim(s.stack > 0 and "Sitting out" or "Out of chips")
                     elseif s.leaving then
@@ -1004,6 +1142,9 @@ local function newPage(area, bar, opts)
             UI.FitButton(self.call)
         end
         local canRaise = legal ~= nil and legal.raise ~= nil
+        local cardRoom = #cards * (BIG_W + 6) + 30
+        self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
+            (self.actions:GetWidth() or 0) - cardRoom > 340)
         self.raise:SetShown(canRaise)
         self.amount:SetShown(canRaise)
         for _, b2 in ipairs(self.presets) do b2:SetShown(canRaise and view.limit ~= "fl") end
@@ -1013,6 +1154,12 @@ local function newPage(area, bar, opts)
                 self.amount:SetText(tostring(legal.raise.min))
             end
             self.amount:SetShown(view.limit ~= "fl")
+            self.syncing = true
+            self.slider:SetMinMaxValues(legal.raise.min, math.max(legal.raise.min + 1, legal.raise.max))
+            self.slider:SetValue(tonumber(self.amount:GetText()) or legal.raise.min)
+            self.syncing = nil
+            self.slider.low:SetText(number(legal.raise.min))
+            self.slider.high:SetText(number(legal.raise.max))
             self:RaiseLabel()
         end
         self.drawButton:SetShown(self.drawing and true or false)
@@ -1052,8 +1199,153 @@ local function newPage(area, bar, opts)
         self.clock:SetText((left <= 10 and UI.Hex("warn") or UI.Hex("dim")) .. left .. " s|r")
     end
 
+    P.rank = UI:Scroll(P.left, LIST_WIDTH)
+    P.rank:SetPoint("TOPLEFT", P.listBar, "BOTTOMLEFT", 0, -2)
+    P.rank:SetPoint("BOTTOMRIGHT", -STRIP, 0)
+    UI.UnderBar(P.rank, 16)
+    P.rank.none = UI:Text(P.rank.content, "GameFontDisable", "No tables played yet")
+    P.rank.none:SetPoint("TOPLEFT", 8, -6)
+    P.rank.rows = {}
+    P.rank:Hide()
+
+    P.recordArea = CreateFrame("Frame", nil, P.right)
+    P.recordArea:SetPoint("TOPLEFT", P.banner, "BOTTOMLEFT", 0, -6)
+    P.recordArea:SetPoint("BOTTOMRIGHT")
+    P.recordArea:Hide()
+    local rec = UI:Panel(P.recordArea, "Record", 300)
+    rec:SetPoint("TOPLEFT")
+    P.recVals = {}
+    for _, def in ipairs({ { "tables", "Tables played" }, { "goldTables", "Gold tables" }, { "gold", "Net gold" },
+        { "best", "Best gold table" }, { "chips", "Net play chips" } }) do
+        local v = UI:Text(rec, "GameFontHighlight", "")
+        rec:AddRow(def[2], v)
+        P.recVals[def[1]] = v
+    end
+    P.recordArea:SetScript("OnSizeChanged", function(_, w) rec:SetWidth(math.max(200, (w - 16) / 2)) end)
+    local recent = UI:Panel(P.recordArea, "Recent tables", 300)
+    recent:SetPoint("TOPLEFT", rec, "TOPRIGHT", 16, 0)
+    recent:SetPoint("RIGHT")
+    P.recentVals = {}
+    for i = 1, 8 do
+        local v = UI:Text(recent, "GameFontHighlight", "")
+        recent:AddRow("", v)
+        P.recentVals[i] = v
+    end
+    P.recentPanel = recent
+    P.recentNone = UI:Text(recent, "GameFontDisable", "No tables yet")
+    P.recentNone:SetPoint("TOPLEFT", 9, -30)
+
+    local function signed(n, gold)
+        local text = gold and PK().Coins(math.abs(n)) or number(math.abs(n))
+        if n > 0 then return UI.Good() .. "+" .. text .. "|r" end
+        if n < 0 then return UI.Bad() .. "-" .. text .. "|r" end
+        return dim(text)
+    end
+
+    function P:FillBoard()
+        local list = PK().Standings(PK():Games())
+        local q = self.query or ""
+        local content = self.rank.content
+        content:SetWidth(math.max(1, self.rank:GetWidth()))
+        local shown = 0
+        local pick = self.boardPick or me()
+        local place, picked
+        for i, r in ipairs(list) do
+            if r.key == pick then place, picked = i, r end
+            if q == "" or UI.MemberName(r.key):lower():find(q, 1, true) then
+                shown = shown + 1
+                local row = self.rank.rows[shown]
+                if not row then
+                    row = CreateFrame("Button", nil, content)
+                    row:SetHeight(26)
+                    row:SetPoint("TOPLEFT", 0, -(shown - 1) * 26)
+                    row:SetPoint("RIGHT")
+                    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+                    row.stripe:SetAllPoints()
+                    UI.Shade(row.stripe, "stripe")
+                    row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+                    row.sel:SetAllPoints()
+                    UI.Shade(row.sel, "selected")
+                    row.hl = row:CreateTexture(nil, "HIGHLIGHT")
+                    row.hl:SetAllPoints()
+                    UI.Shade(row.hl, "hover")
+                    row.place = UI:Text(row, "GameFontDisableSmall")
+                    row.place:SetPoint("LEFT", 8, 0)
+                    row.place:SetWidth(26)
+                    row.name = UI:Text(row, "GameFontHighlight")
+                    row.name:SetPoint("LEFT", 36, 0)
+                    row.name:SetWordWrap(false)
+                    row.net = UI:Text(row, "GameFontHighlight")
+                    row.net:SetPoint("RIGHT", -8, 0)
+                    row.net:SetJustifyH("RIGHT")
+                    row.name:SetPoint("RIGHT", row.net, "LEFT", -6, 0)
+                    row:SetScript("OnClick", function(self2)
+                        P.boardPick = self2.key
+                        P:Refresh()
+                    end)
+                    self.rank.rows[shown] = row
+                end
+                row.key = r.key
+                row.place:SetText("#" .. i)
+                row.name:SetText(UI.ColoredName(r.key))
+                row.net:SetText(r.goldTables > 0 and signed(r.gold, true) or signed(r.chips))
+                row.stripe:SetShown(shown % 2 == 0)
+                row.sel:SetShown(r.key == pick)
+                row:Show()
+            end
+        end
+        for i = shown + 1, #self.rank.rows do self.rank.rows[i]:Hide() end
+        self.rank.none:SetText(q ~= "" and "Nobody found" or "No tables played yet")
+        self.rank.none:SetShown(shown == 0)
+        self.rank:Fit(shown * 26)
+        local b2 = self.banner
+        b2:Actions({})
+        b2.title:SetText(UI.ColoredName(pick))
+        local facts = { picked and ("Rank " .. place .. " of " .. #list) or "No tables yet" }
+        for i, fs in ipairs(b2.facts) do
+            fs:SetText(facts[i] or "")
+            fs:SetShown(facts[i] ~= nil)
+        end
+        local r = picked or { tables = 0, goldTables = 0, gold = 0, best = 0, chips = 0 }
+        self.recVals.tables:SetText(number(r.tables))
+        self.recVals.goldTables:SetText(number(r.goldTables))
+        self.recVals.gold:SetText(signed(r.gold, true))
+        self.recVals.best:SetText(r.best > 0 and PK().Coins(r.best) or dim("None"))
+        self.recVals.chips:SetText(signed(r.chips))
+        local n = 0
+        for _, g in ipairs(PK():Games()) do
+            if n >= 8 then break end
+            local net = tostring(g.players or ""):match("[,]?" .. pick:gsub("(%W)", "%%%1") .. "=(%-?%d+)")
+            if net then
+                n = n + 1
+                net = tonumber(net)
+                local variant = PK().VARIANTS[g.variant]
+                local row = self.recentPanel.rows[n]
+                row.label:SetText((variant and variant.short or "Poker") .. dim("  " .. date("%d %b", g.at or 0)))
+                self.recentVals[n]:SetText((g.value or 0) > 0 and signed(net * g.value, true) or signed(net))
+                row:Show()
+            end
+        end
+        for i = n + 1, 8 do self.recentPanel.rows[i]:Hide() end
+        self.recentPanel:SetHeight(23 + math.max(1, n) * 26 + 4)
+        self.recentNone:SetShown(n == 0)
+    end
+
     function P:Refresh()
         if not area:IsVisible() then return end
+        local board = self.tab == "board"
+        self.list:SetShown(not board)
+        self.host:SetShown(not board)
+        self.rank:SetShown(board)
+        self.recordArea:SetShown(board)
+        self.listBar.title:SetText(board and "Leaderboard" or "Tables")
+        if board then
+            self.banner:Show()
+            self.felt:Hide()
+            self.actions:Hide()
+            return self:FillBoard()
+        end
+        self.felt:Show()
         local list = self:Pick()
         self:FillList(list)
         local view = self.view
@@ -1090,6 +1382,22 @@ local function newPage(area, bar, opts)
     area:HookScript("OnShow", function() P:Refresh() end)
     ns.RegisterCallback(P, "POKER_CHANGED", function() P:Refresh() end)
     P.bar = bar
+    local anchor
+    if opts.search ~= false then
+        anchor = UI:CreateSearchBox({ toolbar = bar }, "Search players", function(text)
+            P.query = text
+            P:Refresh()
+        end)
+    end
+    local seg
+    seg = UI:Segment(bar, 180, { { "tables", "Tables" }, { "board", "Leaderboard" } }, function(v)
+        P.tab = v
+        seg:SetSelected(v)
+        P:Refresh()
+    end)
+    seg:SetSelected("tables")
+    if anchor then seg:SetPoint("LEFT", anchor, "RIGHT", 14, 0) else seg:SetPoint("LEFT", 0, 0) end
+    P.tabSeg = seg
     return P
 end
 
@@ -1098,6 +1406,60 @@ function UI.PokerPage(area, bar, opts)
 end
 
 local window
+local FLOW_NAMES = { inn = "Bought in", paid = "Traded in", out = "Cashed out", back = "Paid back" }
+
+function UI:PokerBank(id)
+    local book = PK().hosted[id] or (ns.char and ns.char.pkBooks and ns.char.pkBooks[id])
+    if not book or not book.bank then return end
+    local WIDTH = 400
+    local dlg = UI:Dialog("Table bank", WIDTH, 300)
+    local players = UI:Panel(dlg.body, "Balances", WIDTH - 28)
+    players:SetPoint("TOPLEFT")
+    local keys = {}
+    for k in pairs(book.bank) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+        local net = PK().Balance(book.bank[k])
+        local cell = CreateFrame("Frame")
+        cell:SetSize(190, 22)
+        local text = UI:Text(cell, "GameFontHighlight")
+        text:SetPoint("LEFT")
+        if net > 0 then
+            text:SetText(UI.Good() .. "Host owes " .. PK().Coins(net) .. "|r")
+        elseif net < 0 then
+            text:SetText(UI.Bad() .. "Owes host " .. PK().Coins(-net) .. "|r")
+        else
+            text:SetText(dim("Even"))
+        end
+        if net ~= 0 then
+            local done = UI:FlatButton(cell, "Settled", 64, function()
+                PK():SettleUp(id, k)
+                UI:CloseDialog()
+                UI:PokerBank(id)
+            end)
+            done:SetHeight(18)
+            done:SetPoint("RIGHT")
+            tip(done, "Settled", "Marks the balance paid outside a tracked trade")
+        end
+        players:AddRow(UI.ColoredName(k), cell)
+    end
+    players:AddNote("Trades with the host count by themselves")
+    local flow = UI:Panel(dlg.body, "Money flow", WIDTH - 28)
+    flow:SetPoint("TOPLEFT", players, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    local list = book.flow or {}
+    local shown = 0
+    for i = #list, math.max(1, #list - 7), -1 do
+        local f = list[i]
+        local line = UI:Text(flow, "GameFontHighlight", (FLOW_NAMES[f.what] or f.what) .. "  " .. PK().Coins(f.c))
+        flow:AddRow(UI.ColoredName(f.key), line)
+        shown = shown + 1
+    end
+    if shown == 0 then flow:AddNote("No gold has moved yet") end
+    UI:FitDialogHeight(dlg, players:GetHeight() + UI.SECTION_GAP + flow:GetHeight() + 4)
+    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
+    return dlg
+end
+
 function UI:TogglePoker(show)
     if not window then
         window = UI.Adopt(CreateFrame("Frame", "GHOSTPokerFrame", UIParent, "BasicFrameTemplateWithInset"))

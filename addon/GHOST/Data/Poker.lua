@@ -597,6 +597,24 @@ local function clampInt(v, lo, hi, default)
     return math.max(lo, math.min(hi, math.floor(v)))
 end
 
+PK.VALUES = { 0, 1000, 5000, 10000, 50000 }
+
+function PK.Coins(copper)
+    copper = math.floor(copper or 0)
+    local g, sv = math.floor(copper / 10000), math.floor((copper % 10000) / 100)
+    if g > 0 and sv > 0 then return g .. "g " .. sv .. "s" end
+    if g > 0 or sv == 0 then return g .. "g" end
+    return sv .. "s"
+end
+
+local function chipValue(v)
+    v = tonumber(v)
+    for _, ok in ipairs(PK.VALUES) do
+        if v == ok and ok > 0 then return ok end
+    end
+    return nil
+end
+
 function PK._newTable(host, n, opts)
     local variant = PK.VARIANTS[opts.variant] and opts.variant or "holdem"
     local v = PK.VARIANTS[variant]
@@ -607,9 +625,51 @@ function PK._newTable(host, n, opts)
         limit = PK.LIMITS[opts.limit] and opts.limit or v.limit, sb = sb, bb = bb,
         buyin = clampInt(opts.buyin, bb * 10, PK.MAX_CHIPS, bb * 100),
         max = clampInt(opts.max, v.minSeats, v.maxSeats, v.maxSeats),
-        where = opts.where == "guild" and "guild" or "group",
+        where = opts.where == "guild" and "guild" or "group", value = chipValue(opts.value),
+        turn = clampInt(opts.turn, 10, 120, PK.ACT_SECONDS),
+        every = (tonumber(opts.every) or 0) >= 5 and clampInt(opts.every, 5, 100, 0) or nil,
         state = "open", seats = {}, handNo = 0, button = 0, at = opts.at,
     }
+end
+
+function PK._money(tbl, key, field, copper)
+    if not tbl.value or (copper or 0) <= 0 then return end
+    tbl.bank = tbl.bank or {}
+    local b = tbl.bank[key] or { inn = 0, paid = 0, out = 0, back = 0 }
+    tbl.bank[key] = b
+    b[field] = b[field] + copper
+    tbl.flow = tbl.flow or {}
+    table.insert(tbl.flow, { key = key, what = field, c = copper, at = time and time() or 0 })
+    while #tbl.flow > 60 do table.remove(tbl.flow, 1) end
+    if key == tbl.host then
+        b.paid, b.back = b.inn, b.out
+    end
+end
+
+function PK.Balance(b)
+    if not b then return 0 end
+    return (b.out - b.back) - (b.inn - b.paid)
+end
+
+local function tally(tbl, key, field, chips)
+    tbl.res = tbl.res or {}
+    local r = tbl.res[key] or { inn = 0, out = 0 }
+    tbl.res[key] = r
+    r[field] = r[field] + chips
+end
+
+local function charge(tbl, seat)
+    tally(tbl, seat.key, "inn", tbl.buyin)
+    if not tbl.value then return end
+    PK._money(tbl, seat.key, "inn", tbl.buyin * tbl.value)
+    local b = tbl.bank[seat.key]
+    seat.unpaid = b.paid < b.inn or nil
+end
+
+local function cashOut(tbl, seat)
+    if seat.stack > 0 then tally(tbl, seat.key, "out", seat.stack) end
+    if tbl.value and seat.stack > 0 then PK._money(tbl, seat.key, "out", seat.stack * tbl.value) end
+    seat.stack = 0
 end
 
 function PK._seatOf(tbl, key)
@@ -634,7 +694,9 @@ function PK._sit(tbl, key, seatNo)
         end
     end
     if not seatNo then return false end
-    tbl.seats[#tbl.seats + 1] = { seat = seatNo, key = key, stack = tbl.buyin, miss = 0 }
+    local seat = { seat = seatNo, key = key, stack = tbl.buyin, miss = 0 }
+    tbl.seats[#tbl.seats + 1] = seat
+    charge(tbl, seat)
     table.sort(tbl.seats, function(a, b) return a.seat < b.seat end)
     return seatNo
 end
@@ -658,6 +720,7 @@ function PK._stand(tbl, key)
     for i, s in ipairs(tbl.seats) do
         if s == seat then table.remove(tbl.seats, i) end
     end
+    cashOut(tbl, seat)
     tbl.gone = tbl.gone or {}
     tbl.gone[key] = true
     return true
@@ -670,15 +733,24 @@ end
 local function buildView(tbl)
     local out = {}
     for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state", "at",
-        "handNo", "button", "phase", "commit", "result", "reveal" }) do
+        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every" }) do
         out[f] = tbl[f]
     end
     out.seats = {}
     for i, s in ipairs(tbl.seats) do
         out.seats[i] = { seat = s.seat, key = s.key, stack = s.stack, sitout = s.sitout, leaving = s.leaving,
-            rebuys = s.rebuys }
+            rebuys = s.rebuys, unpaid = s.unpaid }
+    end
+    if tbl.bank then
+        out.bank = {}
+        for k, b in pairs(tbl.bank) do out.bank[k] = { inn = b.inn, paid = b.paid, out = b.out, back = b.back } end
     end
     if tbl.deadline then out.left = math.max(0, math.floor(tbl.deadline - now() + 0.5)) end
+    if tbl.vote then
+        local v = tbl.vote
+        out.vote = { sb = v.sb, bb = v.bb, yes = v.yes, no = v.no, passed = v.passed,
+            left = math.max(0, math.floor(v.ends - now() + 0.5)) }
+    end
     local hand = tbl._hand
     if hand then
         local h = { variant = hand.variant, limit = hand.limit, sb = hand.sb, bb = hand.bb, street = hand.street,
@@ -697,6 +769,7 @@ end
 PK._view = buildView
 
 function PK:Broadcast(tbl)
+    if tbl.host == me() then PK._book(tbl) end
     local view = buildView(tbl)
     self.tables[tbl.id] = view
     view.seenAt = now()
@@ -712,7 +785,7 @@ function PK:Broadcast(tbl)
             tbl.listed, tbl.listedAt = sign, now()
             local list = {}
             for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state",
-                "at", "seats" }) do
+                "at", "seats", "value", "turn", "every" }) do
                 list[f] = view[f]
             end
             list.list = true
@@ -741,12 +814,56 @@ end
 local function eligible(tbl)
     local out = {}
     for _, s in ipairs(tbl.seats) do
-        if s.stack > 0 and not s.sitout and not s.leaving then out[#out + 1] = s end
+        if s.stack > 0 and not s.sitout and not s.leaving and not s.unpaid then out[#out + 1] = s end
     end
     return out
 end
 
+function PK._ready(tbl)
+    if tbl.state == "open" and tbl.autostart and not tbl.paused and not tbl.phase and #eligible(tbl) >= 2 then
+        tbl.phase, tbl.deadline = "starting", now() + PK.NEXT_SECONDS
+    end
+end
+
+PK.VOTE_SECONDS = 30
+PK.MAX_BB = 100000
+
+local function raiseBlinds(tbl)
+    if tbl.bb * 2 > PK.MAX_BB then return false end
+    tbl.sb, tbl.bb = tbl.sb * 2, tbl.bb * 2
+    tbl.level = (tbl.level or 0) + 1
+    return true
+end
+
+function PK._votes(tbl)
+    local v = tbl.vote
+    if not v then return 0, 0, 0 end
+    local yes, no, total = 0, 0, 0
+    for _, s in ipairs(tbl.seats) do
+        total = total + 1
+        if v.yes[s.key] then yes = yes + 1 elseif v.no[s.key] then no = no + 1 end
+    end
+    return yes, no, total
+end
+
+local function countVote(tbl)
+    local v = tbl.vote
+    if not v then return end
+    local yes, no, total = PK._votes(tbl)
+    if yes * 2 > total then
+        v.passed = true
+    elseif no * 2 >= total or now() >= v.ends then
+        tbl.vote = nil
+    end
+end
+
 function PK:_begin(tbl)
+    if tbl.vote and tbl.vote.passed then
+        tbl.vote = nil
+        raiseBlinds(tbl)
+    elseif tbl.every and tbl.handNo > 0 and tbl.handNo % tbl.every == 0 then
+        raiseBlinds(tbl)
+    end
     local seats = eligible(tbl)
     if #seats < 2 then
         tbl.phase, tbl._hand, tbl.deadline = nil, nil, nil
@@ -783,7 +900,7 @@ end
 
 local function setDeadline(tbl)
     local hand = tbl._hand
-    tbl.deadline = hand.toAct and (now() + PK.ACT_SECONDS) or nil
+    tbl.deadline = hand.toAct and (now() + (tbl.turn or PK.ACT_SECONDS)) or nil
 end
 
 local function dealBoard(tbl)
@@ -874,11 +991,21 @@ function PK:_apply(tbl, key, op, d, auto)
         end
         return false
     end
+    if op == "vote" then
+        if not seat or not tbl.vote or tbl.vote.passed then return false end
+        tbl.vote.yes[key], tbl.vote.no[key] = d.y and true or nil, (not d.y) and true or nil
+        countVote(tbl)
+        return true
+    elseif op == "propose" then
+        if key ~= tbl.host or tbl.vote or tbl.bb * 2 > PK.MAX_BB then return false end
+        tbl.vote = { sb = tbl.sb * 2, bb = tbl.bb * 2, yes = { [key] = seat and true or nil }, no = {},
+            ends = now() + PK.VOTE_SECONDS }
+        countVote(tbl)
+        return true
+    end
     if op == "sit" then
         if not PK._sit(tbl, key, d.seat) then return false end
-        if tbl.state == "open" and tbl.autostart and not tbl.paused and not tbl.phase and #eligible(tbl) >= 2 then
-            tbl.phase, tbl.deadline = "starting", now() + PK.NEXT_SECONDS
-        end
+        PK._ready(tbl)
         return true
     elseif op == "stand" then
         return PK._stand(tbl, key) and true or false
@@ -891,6 +1018,8 @@ function PK:_apply(tbl, key, op, d, auto)
         if not seat or seat.stack > 0 or inHand(tbl, key) then return false end
         seat.stack, seat.sitout, seat.miss = tbl.buyin, nil, 0
         seat.rebuys = (seat.rebuys or 0) + 1
+        charge(tbl, seat)
+        PK._ready(tbl)
         return true
     end
     if not hand or (tbl.phase ~= "bet" and tbl.phase ~= "draw") then return false end
@@ -939,7 +1068,7 @@ local function cleanup(tbl)
         if tbl.seats[k].leaving then
             tbl.gone = tbl.gone or {}
             tbl.gone[tbl.seats[k].key] = true
-            table.remove(tbl.seats, k)
+            cashOut(tbl, table.remove(tbl.seats, k))
         end
     end
 end
@@ -947,6 +1076,10 @@ end
 function PK:_tick(tbl)
     if tbl.state == "closed" then return false end
     local changed = false
+    if tbl.vote and not tbl.vote.passed and now() >= tbl.vote.ends then
+        tbl.vote = nil
+        changed = true
+    end
     local hand = tbl._hand
     if tbl.phase == "shuffle" and tbl.deadline and now() >= tbl.deadline then
         for _, p in ipairs(hand.players) do tbl._salts[p.key] = tbl._salts[p.key] or "" end
@@ -1035,9 +1168,137 @@ function PK:Close(id)
     local tbl = hosting(id)
     if not tbl then return false end
     tbl.state, tbl.phase, tbl.deadline = "closed", nil, nil
+    for _, seat in ipairs(tbl.seats) do cashOut(tbl, seat) end
     self:Broadcast(tbl)
     self.hosted[id] = nil
+    self:_record(tbl)
     return true
+end
+
+function PK._results(tbl)
+    local list = {}
+    for key, r in pairs(tbl.res or {}) do list[#list + 1] = key .. "=" .. (r.out - r.inn) end
+    table.sort(list)
+    return list
+end
+
+function PK:_record(tbl)
+    local list = PK._results(tbl)
+    if (tbl.handNo or 0) < 1 or #list < 2 then return false end
+    local text = table.concat(list, ",")
+    if #text > 400 then return false end
+    local data = { id = (ns.Ledger and ns.Ledger:NewId("p")) or tbl.id, n = tbl.n, variant = tbl.variant,
+        value = tbl.value or 0, players = text, hands = tbl.handNo }
+    if IsInGuild and IsInGuild() and ns.Ledger then ns.Ledger:Add("pk.game", data) end
+    ns.db = ns.db or {}
+    ns.db.poker = ns.db.poker or {}
+    data.host, data.at = tbl.host, tbl.at
+    table.insert(ns.db.poker, data)
+    ns:Fire("POKER_CHANGED")
+    return true
+end
+
+function PK:Games()
+    if IsInGuild and IsInGuild() and ns.Ledger and ns.Ledger.PokerGames then return ns.Ledger:PokerGames() end
+    local out = {}
+    for _, g in ipairs(ns.db and ns.db.poker or {}) do out[#out + 1] = g end
+    table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
+    return out
+end
+
+function PK.Standings(games)
+    local by = {}
+    for _, g in ipairs(games) do
+        for key, net in tostring(g.players or ""):gmatch("([^,=]+)=(%-?%d+)") do
+            net = tonumber(net)
+            local r = by[key] or { key = key, tables = 0, gold = 0, chips = 0, best = 0, goldTables = 0 }
+            by[key] = r
+            r.tables = r.tables + 1
+            if (g.value or 0) > 0 then
+                local c = net * g.value
+                r.gold = r.gold + c
+                r.goldTables = r.goldTables + 1
+                r.best = math.max(r.best, c)
+            else
+                r.chips = r.chips + net
+            end
+        end
+    end
+    local list = {}
+    for _, r in pairs(by) do list[#list + 1] = r end
+    table.sort(list, function(a, b)
+        if a.gold ~= b.gold then return a.gold > b.gold end
+        if a.chips ~= b.chips then return a.chips > b.chips end
+        return a.key < b.key
+    end)
+    return list
+end
+
+local function book(tbl)
+    if not tbl.value or not tbl.bank then return end
+    ns.char = ns.char or {}
+    ns.char.pkBooks = ns.char.pkBooks or {}
+    ns.char.pkBooks[tbl.id] = { id = tbl.id, n = tbl.n, value = tbl.value, at = tbl.at, bank = tbl.bank,
+        flow = tbl.flow, host = tbl.host }
+end
+PK._book = book
+
+function PK:Books()
+    local out = {}
+    for _, b in pairs(ns.char and ns.char.pkBooks or {}) do out[#out + 1] = b end
+    table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
+    return out
+end
+
+local function bookFor(id)
+    local tbl = hosting(id)
+    if tbl then return tbl.bank and tbl or nil, tbl end
+    local b = ns.char and ns.char.pkBooks and ns.char.pkBooks[id]
+    return b, nil
+end
+
+function PK:SettleUp(id, key)
+    local b, tbl = bookFor(id)
+    local row = b and b.bank and b.bank[key]
+    if not row then return false end
+    if row.paid < row.inn then PK._money(b, key, "paid", row.inn - row.paid) end
+    if row.back < row.out then PK._money(b, key, "back", row.out - row.back) end
+    if tbl then
+        local seat = PK._seatOf(tbl, key)
+        if seat then seat.unpaid = nil end
+        PK._ready(tbl)
+        self:Broadcast(tbl)
+    else
+        ns:Fire("POKER_CHANGED")
+    end
+    return true
+end
+
+function PK:_trade(partner, theirs, mine)
+    local hit = false
+    local function apply(b, tbl)
+        local row = b.bank and b.bank[partner]
+        if not row then return end
+        hit = true
+        if (theirs or 0) > 0 then PK._money(b, partner, "paid", theirs) end
+        if (mine or 0) > 0 then PK._money(b, partner, "back", mine) end
+        if tbl then
+            local seat = PK._seatOf(tbl, partner)
+            if seat and row.paid >= row.inn then seat.unpaid = nil end
+            PK._ready(tbl)
+            self:Broadcast(tbl)
+        end
+    end
+    for _, tbl in pairs(self.hosted) do
+        if tbl.host == me() and tbl.state ~= "closed" then apply(tbl, tbl) end
+    end
+    if not hit then
+        for _, b in ipairs(self:Books()) do
+            if not hit and PK.Balance(b.bank and b.bank[partner]) ~= 0 then apply(b) end
+        end
+    end
+    if hit then ns:Fire("POKER_CHANGED") end
+    return hit
 end
 
 function PK:Pause(id, on)
@@ -1066,6 +1327,8 @@ function PK:Sit(view, seat) return self:Send(view, "sit", { seat = seat }) end
 function PK:Stand(view) return self:Send(view, "stand") end
 function PK:SitOut(view, on) return self:Send(view, "sitout", { on = on and true or nil }) end
 function PK:Rebuy(view) return self:Send(view, "rebuy") end
+function PK:Vote(view, yes) return self:Send(view, "vote", { y = yes and true or nil }) end
+function PK:Propose(view) return self:Send(view, "propose") end
 function PK:Play(view, op, amount) return self:Send(view, op, { n = amount }) end
 function PK:DrawCards(view, list) return self:Send(view, "draw", { d = table.concat(list or {}, " ") }) end
 
@@ -1170,6 +1433,24 @@ function PK:OnInit()
     ns.Comm:Register("PK_STATE", onState)
     ns.Comm:Register("PK_ACT", onAct)
     ns.Comm:Register("PK_HOLE", onHole)
+    local trade = {}
+    ns:On("TRADE_SHOW", function()
+        local who = UnitName and UnitName("NPC")
+        trade.partner = type(who) == "string" and not (issecretvalue and issecretvalue(who)) and ns:NameKey(who) or nil
+        trade.theirs, trade.mine = 0, 0
+    end)
+    local function money()
+        if GetTargetTradeMoney then trade.theirs = tonumber(GetTargetTradeMoney()) or 0 end
+        if GetPlayerTradeMoney then trade.mine = tonumber(GetPlayerTradeMoney()) or 0 end
+    end
+    ns:On("TRADE_MONEY_CHANGED", money)
+    ns:On("TRADE_ACCEPT_UPDATE", money)
+    ns:On("UI_INFO_MESSAGE", function(_, _, msg)
+        if msg == ERR_TRADE_COMPLETE and trade.partner then
+            PK:_trade(trade.partner, trade.theirs, trade.mine)
+            trade.partner = nil
+        end
+    end)
     ns:On("GROUP_LEFT", function()
         for id, view in pairs(PK.tables) do
             if view.where ~= "guild" and view.host ~= me() then PK.tables[id] = nil end
