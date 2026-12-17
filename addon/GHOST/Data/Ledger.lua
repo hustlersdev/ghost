@@ -330,6 +330,8 @@ local FIELDS = {
     ["mnote"] = { m = { "key", req = true }, text = { str, 200 } },
     ["onote"] = { m = { "key", req = true }, text = { str, 200 } },
     ["wish"] = { raid = { str, 24, req = true }, items = { str, 120 } },
+    ["need"] = { list = { str, 400 }, note = { str, 120 } },
+    ["seen"] = { zone = { str, 40, req = true }, item = { int, 1, req = true }, boss = { str, 40 } },
     ["recruit.set"] = { on = { "bool" }, open = { "bool" }, needs = { str, 400 }, nights = { str, 120 },
         pub = { "bool" } },
     ["rec"] = { id = { str, 24, req = true }, op = { str, 8, req = true }, name = { str, 48 }, class = { str, 12 },
@@ -505,7 +507,7 @@ local function newState()
         fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        hardres = {} }
+        hardres = {}, needs = {}, seen = {} }
 end
 
 local function leads(team, key)
@@ -1570,6 +1572,26 @@ APPLY["wish"] = function(state, e)
     end
     state.wishes[e.a] = state.wishes[e.a] or {}
     state.wishes[e.a][d.raid] = #ids > 0 and ids or nil
+    return true
+end
+
+APPLY["seen"] = function(state, e)
+    local d = e.d
+    local zone = state.seen[d.zone] or {}
+    if zone[d.item] then return false end
+    zone[d.item] = { boss = d.boss or "Trash", by = e.a, at = e.t }
+    state.seen[d.zone] = zone
+    return true
+end
+
+Ledger.NEED_MAX = 12
+APPLY["need"] = function(state, e)
+    local d = e.d
+    local list = {}
+    for k in (d.list or ""):gmatch("[^|]+") do
+        if #list < Ledger.NEED_MAX then list[#list + 1] = k end
+    end
+    state.needs[e.a] = (#list > 0 or d.note) and { list = list, note = d.note, at = e.t } or nil
     return true
 end
 
@@ -3015,6 +3037,9 @@ function Ledger:DKP() return Ledger._dkp(self:State()) end
 function Ledger:MemberNote(key) return self:State().mnotes[key] end
 function Ledger:OfficerNote(key) return self:State().onotes[key] end
 function Ledger:Wishes(key) return self:State().wishes[key] or {} end
+function Ledger:Needs(key) return self:State().needs[key] end
+function Ledger:Seen(zone) return self:State().seen[zone] end
+function Ledger:AllNeeds() return self:State().needs end
 function Ledger:Reserves(evId) return self:State().reserves[evId] or {} end
 function Ledger:Publisher() return self:State().publisher end
 function Ledger:HardReserves(teamId) return teamId and self:State().hardres[teamId] or {} end

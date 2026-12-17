@@ -1,5 +1,4 @@
 local ADDON, ns = ...
-local GuildUninvite = ns.GuildUninvite
 local ChatFrame_SendTell = ns.ChatFrame_SendTell
 local GetItemInfo = ns.GetItemInfo
 local UI = ns.UI
@@ -82,12 +81,13 @@ local function layoutColumns(avail)
             if not col.fixed then grow = grow + col.base end
         end
     end
-    local extra = math.max(0, (avail or 0) - total)
+    local extra = (avail or 0) > 0 and (avail - total) or 0
     local left = 0
     for _, col in ipairs(COLUMNS) do
         col.left, col.right = nil, nil
         if not col.hidden then
-            col.width = col.base + (col.fixed and 0 or math.floor(extra * col.base / grow))
+            col.width = col.fixed and col.base or math.max(math.floor(col.base * 0.6),
+                col.base + math.floor(extra * col.base / grow))
             col.left = left
             left = left + col.width
         end
@@ -374,6 +374,12 @@ function UI._rankChoices(m)
     return #out > 1 and out or nil
 end
 
+function UI._removeMacro(m)
+    local name = tostring(m.gameName or m.key or "")
+    if name == "" or name:find("[%c;\\/]") then return nil end
+    return "/gremove " .. name
+end
+
 function UI._rankMacro(m, to)
     local name = m.gameName or m.key
     local line = (to < m.rankIndex and "/gpromote " or "/gdemote ") .. name
@@ -619,15 +625,17 @@ local function buildDrawer()
     off.remove = UI:Button(ctl, "Remove from guild", 150, function()
         local m = drawer.member
         if not m then return end
-        UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|nTheir GHOST record, " ..
-            "alts and log lines stay.", "Remove", function()
-            local name = m.name or m.key
-            if C_GuildInfo and C_GuildInfo.RemoveFromGuild then
-                C_GuildInfo.RemoveFromGuild(name)
-            elseif GuildUninvite then
-                GuildUninvite(name)
-            end
-        end)
+        local dlg = UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|n" ..
+            "Their GHOST record, alts and log lines stay.", "Remove", UI.MacroMissed)
+        UI.MacroButton(dlg.yes, {
+            text = function() return UI._removeMacro(m) end,
+            tip = "Remove " .. (m.name or m.key) .. " from the guild",
+            combat = "Removing a member waits until combat ends",
+            done = function()
+                UI:CloseDialog()
+                ns.Roster:RequestRoster()
+            end,
+        })
     end)
 
     off.rankLabel = UI:Text(ctl, "GameFontNormalSmall", "Rank")
@@ -1211,7 +1219,8 @@ local function wishRows(m)
     for _, raid in ipairs(order) do
         for i, id in ipairs(lists[raid]) do
             local name, link = GetItemInfo(id)
-            rows[#rows + 1] = { i == 1 and raid or "", link or UI.ItemLink(id, name or ("Item " .. id)),
+            local place = ns.InstanceName and ns.InstanceName(raid) or raid
+            rows[#rows + 1] = { i == 1 and place or "", link or UI.ItemLink(id, name or ("Item " .. id)),
                 link = "item:" .. id }
         end
     end
@@ -1676,6 +1685,12 @@ local function setupRow(row)
     row.stripe:SetAllPoints()
     row.stripe:SetColorTexture(1, 1, 1, 0.05)
 
+    row.divider = row.inner:CreateTexture(nil, "BORDER")
+    row.divider:SetPoint("BOTTOMLEFT", 0, 0)
+    row.divider:SetPoint("BOTTOMRIGHT", 0, 0)
+    row.divider:SetHeight(1)
+    row.divider:SetColorTexture(1, 0.82, 0, 0.45)
+    row.divider:Hide()
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.15)
@@ -1722,6 +1737,7 @@ local function fillRow(row, m)
     row.member = m
     local stripes = not (ns.char and ns.char.look and ns.char.look.stripes == false)
     row.stripe:SetShown(stripes and (m.rowIndex or 0) % 2 == 0)
+    row.divider:SetShown(m.lastOnlineRow or false)
     local c = row.cells
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
@@ -1906,7 +1922,10 @@ refresh = function()
     sortValues = {}
     table.sort(list, compare)
     sortValues = {}
-    for i, m in ipairs(list) do m.rowIndex = i end
+    for i, m in ipairs(list) do
+        m.rowIndex = i
+        m.lastOnlineRow = m.online and list[i + 1] ~= nil and not list[i + 1].online or nil
+    end
 
     scrollBox.ghostCount = #list
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)

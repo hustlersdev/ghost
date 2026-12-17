@@ -146,7 +146,7 @@ describe("Raid art", function()
         for _, b in ipairs(view.instanceButtons) do
             if b.art:IsShown() then arts = arts + 1 end
         end
-        assert.are.equal(3, arts)
+        assert.are.equal(12, arts)
         assert.are.same({}, c.errors)
     end)
 
