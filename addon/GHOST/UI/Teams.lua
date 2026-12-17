@@ -410,7 +410,8 @@ local function pairRow(panel, striped, cells)
 end
 
 local function settingsDialog(team)
-    local isLeader = team.leader == me()
+    local isLeader = Ledger:LeadsTeam(team.id)
+    local isMain = team.leader == me()
     local COL, GAP, FIELD = 320, 16, 170
     local WIDTH = COL * 2 + GAP + 2 * (UI.DIALOG_PAD + 2)
     local dlg = UI:Dialog("Team settings: " .. team.name, WIDTH, 400)
@@ -436,40 +437,27 @@ local function settingsDialog(team)
         teamPanel:AddRow("Name", UI:Text(teamPanel, "GameFontHighlight", team.name))
         teamPanel:AddRow("Size", UI:Text(teamPanel, "GameFontHighlight", team.size .. " players"))
     end
-    teamPanel:AddRow("Leader", UI:Text(teamPanel, "GameFontHighlight", UI.MemberName(team.leader)))
-    if isLeader then
-        local pass = UI:FlatButton(nil, "Pick a member", FIELD, function()
-            UI:PickMembers({
-                title = "Pass lead: " .. team.name,
-                action = "Pass lead",
-                single = true,
-                exclude = function(m) return not team.members[m.key] or m.key == team.leader end,
-                onPick = function(keys)
-                    local key = keys[1]
-                    if not key then return end
-                    if not team.officers[key] then add("team.officer", { id = team.id, m = key, on = true }) end
-                    add("team.lead", { id = team.id, to = key })
-                    refresh()
-                end,
-                onCancel = function() settingsDialog(Ledger:State().teams[team.id]) end,
-            })
-        end)
-        teamPanel:AddRow("Pass lead", pass, "Any member of the team|nThe old leader stays a team officer")
+    local coleads = team.coleads or {}
+    local function reopen()
+        UI:CloseDialog()
+        refresh()
+        local fresh = Ledger:State().teams[team.id]
+        if fresh and Ledger:RunsTeam(team.id) then settingsDialog(fresh) end
     end
-    local officerNames = {}
-    for key in pairs(team.officers or {}) do officerNames[#officerNames + 1] = UI.ColoredName(key) end
-    table.sort(officerNames)
-    teamPanel:AddRow("Officers", UI:Text(teamPanel, #officerNames > 0 and "GameFontHighlight" or "GameFontDisable",
-        #officerNames == 1 and officerNames[1] or #officerNames > 1 and (#officerNames .. " officers") or "None yet"),
-        "Team officers approve requests, add and remove members and can run loot"
-        .. (#officerNames > 1 and ("|n" .. table.concat(officerNames, "|n")) or ""))
+    local function passLead(key)
+        UI:Confirm("Pass lead", "Make " .. UI.MemberName(key) .. " the Leader of " .. team.name .. "?|n"
+            .. "The Leader is the raid leader and organizer of the team's events.|n"
+            .. "The old Leader stays on as a co-leader.", "Pass lead", function()
+            if not team.officers[key] then add("team.officer", { id = team.id, m = key, on = true }) end
+            add("team.lead", { id = team.id, to = key })
+            reopen()
+        end)
+    end
+    local leadPanel = UI:Panel(body, "Leadership", COL)
+    leadPanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    leadPanel:SetFieldWidth(110)
     if isLeader then
-        local function reopen()
-            UI:CloseDialog()
-            refresh()
-            settingsDialog(Ledger:State().teams[team.id])
-        end
-        local addOfficer = UI:FlatButton(nil, "Pick members", FIELD, function()
+        UI.PanelButton(leadPanel, "Add", function()
             UI:PickMembers({
                 title = "Team officers: " .. team.name,
                 action = "Make officer",
@@ -483,20 +471,77 @@ local function settingsDialog(team)
                 onCancel = function() settingsDialog(Ledger:State().teams[team.id]) end,
             })
         end)
-        teamPanel:AddRow("Add officer", addOfficer, "Make a member of the team a team officer")
-        if #officerNames > 0 then
-            local removeOfficer = UI:Dropdown(nil, FIELD, function()
-                local out = {}
-                for key in pairs(team.officers) do out[#out + 1] = { key, UI.MemberName(key) } end
-                table.sort(out, function(a, b) return a[2] < b[2] end)
-                return out
-            end, function(key)
-                if add("team.officer", { id = team.id, m = key }) then reopen() end
-            end)
-            removeOfficer.text:SetText("Pick an officer")
-            teamPanel:AddRow("Remove officer", removeOfficer, "They stay on the team as a member")
+    end
+    local ROLE_TIP = {
+        Leader = "Raid leader and organizer of the team's events",
+        ["Co-leader"] = "Every permission the Leader has",
+        Officer = "Approves requests, adds and removes members and can run loot",
+    }
+    local function menuFor(key, role)
+        local items = {}
+        if role == "Leader" then return items end
+        local mine = key == me()
+        if isMain then
+            items[#items + 1] = { "Make Leader", function() passLead(key) end }
         end
-        teamPanel:AddNote("Lead and officer changes apply at once")
+        if role == "Officer" and isLeader then
+            items[#items + 1] = { "Make co-leader", function()
+                if add("team.colead", { id = team.id, m = key, on = true }) then reopen() end
+            end }
+            items[#items + 1] = { "Remove officer", function()
+                if add("team.officer", { id = team.id, m = key }) then reopen() end
+            end }
+        elseif role == "Co-leader" and (isMain or mine) then
+            items[#items + 1] = { mine and "Step down to officer" or "Make officer", function()
+                if add("team.colead", { id = team.id, m = key }) then reopen() end
+            end }
+            items[#items + 1] = { mine and "Step down to member" or "Remove from leadership", function()
+                if add("team.officer", { id = team.id, m = key }) then reopen() end
+            end }
+        end
+        return items
+    end
+    local function leadRow(key, role)
+        local row = leadPanel:AddRow(UI.ColoredName(key), UI:Text(leadPanel, role == "Officer" and "GameFontHighlight"
+            or "GameFontNormal", role))
+        local items = isLeader and menuFor(key, role) or {}
+        row:EnableMouse(true)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+        row:SetScript("OnEnter", function(self)
+            ns.TipOwner(self)
+            GameTooltip:SetText(UI.MemberName(key), 1, 1, 1)
+            GameTooltip:AddLine(role, 1, 0.82, 0)
+            GameTooltip:AddLine(ROLE_TIP[role], 1, 1, 1, true)
+            if #items > 0 then GameTooltip:AddLine("Click for options", 0.6, 0.6, 0.6) end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        row:SetScript("OnMouseUp", function(self)
+            if #items == 0 then return end
+            GameTooltip:Hide()
+            local menu = { { UI.MemberName(key), nil, title = true } }
+            for _, item in ipairs(items) do menu[#menu + 1] = item end
+            UI:Menu(self, menu)
+        end)
+    end
+    leadRow(team.leader, "Leader")
+    local coKeys, officerKeys = {}, {}
+    for key in pairs(coleads) do
+        if team.members[key] and key ~= team.leader then coKeys[#coKeys + 1] = key end
+    end
+    for key in pairs(team.officers or {}) do
+        if not coleads[key] and key ~= team.leader then officerKeys[#officerKeys + 1] = key end
+    end
+    local byName = function(a, b) return UI.MemberName(a) < UI.MemberName(b) end
+    table.sort(coKeys, byName)
+    table.sort(officerKeys, byName)
+    for _, key in ipairs(coKeys) do leadRow(key, "Co-leader") end
+    for _, key in ipairs(officerKeys) do leadRow(key, "Officer") end
+    if isLeader then
+        leadPanel:AddNote(#coKeys + #officerKeys > 0 and "Click a name to change their role"
+            or "Add picks team officers")
     end
 
     local nightsPanel = UI:Panel(body, "Raid nights", COL * 2 + GAP)
@@ -608,22 +653,23 @@ local function settingsDialog(team)
         end
         local gap = UI.SECTION_GAP
         teamPanel:Stretch(0)
+        leadPanel:Stretch(0)
         reqPanel:Stretch(0)
         pagePanel:Stretch(0)
-        local leftHeight = teamPanel:GetHeight()
+        local leftHeight = teamPanel:GetHeight() + gap + leadPanel:GetHeight()
         local rightHeight = lootPanel:GetHeight() + gap + reqPanel:GetHeight()
         local pageHeight = gap + pagePanel:GetHeight()
         local pageLeft = math.abs(leftHeight + pageHeight - rightHeight)
             <= math.abs(rightHeight + pageHeight - leftHeight)
         pagePanel:ClearAllPoints()
         if pageLeft then
-            pagePanel:SetPoint("TOPLEFT", teamPanel, "BOTTOMLEFT", 0, -gap)
+            pagePanel:SetPoint("TOPLEFT", leadPanel, "BOTTOMLEFT", 0, -gap)
             leftHeight = leftHeight + gap + pagePanel:GetHeight()
         else
             pagePanel:SetPoint("TOPLEFT", reqPanel, "BOTTOMLEFT", 0, -gap)
             rightHeight = rightHeight + gap + pagePanel:GetHeight()
         end
-        local leftLast, rightLast = pageLeft and pagePanel or teamPanel, pageLeft and reqPanel or pagePanel
+        local leftLast, rightLast = pageLeft and pagePanel or leadPanel, pageLeft and reqPanel or pagePanel
         if leftHeight < rightHeight then
             leftLast:Stretch(leftLast:GetHeight() + rightHeight - leftHeight)
         else
@@ -850,6 +896,8 @@ local function fillList(state)
         local standing = team.members[me()]
         if team.leader == me() then
             role = "|cff40d040Leading|r"
+        elseif Ledger:IsCoLeader(team.id) then
+            role = "|cff40d040Co-leader|r"
         elseif team.officers[me()] then
             role = "|cff40d040Officer|r"
         elseif standing then
@@ -959,13 +1007,37 @@ local function memberRow(i)
         items[#items + 1] = { "Main role (guild-wide)", sub = roles }
         local specs = UI.SpecMenuItems(key, m and m.class, add)
         if #specs > 0 then items[#items + 1] = { "Main spec (guild-wide)", sub = specs } end
+        local co = Ledger:IsCoLeader(team.id, key)
+        local mayChange = key ~= me() and key ~= team.leader and (team.leader == me() or not co)
         if team.leader == me() and key ~= me() then
-            local promoted = team.officers[key]
-            items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()
-                add("team.officer", { id = team.id, m = key, on = not promoted })
+            items[#items + 1] = { "Make Leader", function()
+                UI:Confirm("Pass lead", "Make " .. UI.MemberName(key) .. " the Leader of " .. team.name .. "?|n"
+                    .. "The Leader is the raid leader and organizer of the team's events.|n"
+                    .. "The old Leader stays on as a co-leader.", "Pass lead", function()
+                    if not team.officers[key] then add("team.officer", { id = team.id, m = key, on = true }) end
+                    add("team.lead", { id = team.id, to = key })
+                end)
             end }
         end
-        if key ~= me() and key ~= team.leader and (team.leader == me() or not team.officers[key]) then
+        if Ledger:LeadsTeam(team.id) and mayChange then
+            if not co then
+                items[#items + 1] = { "Make co-leader", function()
+                    if not team.officers[key] then add("team.officer", { id = team.id, m = key, on = true }) end
+                    add("team.colead", { id = team.id, m = key, on = true })
+                end }
+            else
+                items[#items + 1] = { "Remove co-leader", function()
+                    add("team.colead", { id = team.id, m = key })
+                end }
+            end
+            if not co then
+                local promoted = team.officers[key]
+                items[#items + 1] = { promoted and "Remove team officer" or "Make team officer", function()
+                    add("team.officer", { id = team.id, m = key, on = not promoted })
+                end }
+            end
+        end
+        if mayChange and (Ledger:LeadsTeam(team.id) or not team.officers[key]) then
             items[#items + 1] = { "Remove from team", function()
                 local ask = "Remove " .. UI.MemberName(key) .. " from " .. team.name .. "?|n" ..
                     "Their answers for the team's nights and its loot history stay."
@@ -1436,6 +1508,7 @@ local function fillDetail(state)
         row.key = key
         row.light:SetVertexColor(light(key))
         local tag = key == team.leader and "  |cffffd100Lead|r"
+            or (team.coleads and team.coleads[key] and "  |cffffd100Co-leader|r")
             or (team.officers[key] and "  |cffffd100Officer|r" or "")
         local cr, cg, cb = UI.ClassColor(key)
         row.cells.name:SetText(string.format("|cff%02x%02x%02x%s|r%s", cr * 255, cg * 255, cb * 255,

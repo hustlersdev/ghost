@@ -106,4 +106,51 @@ describe("Name links", function()
         assert.are.equal("teams", UI:GetCurrentPage())
         assert.are.same({}, c.errors)
     end)
+    it("opens a former member on the Pugs tab with their profile drawer", function()
+        local c, world, key = setup()
+        local UI = c.ns.UI
+        world:RemoveMember(helpers.GUILD, key)
+        c.ns.Roster:RequestRoster()
+        world:Advance(2)
+        assert.is_true(c.ns.Roster:Get(key).left)
+        local owner = c.env.CreateFrame("Frame", nil, c.env.UIParent)
+        UI._nameLinkClick(owner, "ghostname:" .. key, "Ann", "LeftButton")
+        world:Advance(1)
+        assert.are.equal("roster", UI:GetCurrentPage())
+        assert.are.equal("pugs", (UI._rosterView()))
+        assert.is_truthy(UI._drawerSection("notes").box:IsVisible())
+        local found
+        for _, f in ipairs(c.frames) do
+            if f.GetText and f:IsVisible() and f:GetText() == "Left the guild" then found = true end
+        end
+        assert.is_true(found)
+        UI:NameMenu(owner, key)
+        assert.are.equal("Show in pugs", texts(c.lastMenu)[2])
+        assert.are.same({}, c.errors)
+    end)
+
+    it("tags a pug winner in loot history with a gray (PuG) and their class colour", function()
+        local c, world = setup()
+        local UI, L = c.ns.UI, c.ns.Ledger
+        local pug = "Zed Outsider"
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal", at = L:Now() + 60, len = 180 }))
+        assert.is_true(L:Add("run.start", { ev = "e1" }))
+        assert.is_true(L:Add("pug", { op = "seen", ev = "e1", m = pug, class = "WARRIOR" }))
+        assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = pug, how = "won", roll = 50 }))
+        assert.are.equal("|cff808080(PuG)|r ", UI.PugTag(pug))
+        assert.are.equal("", UI.PugTag(c.ns:PlayerKey()))
+        assert.truthy(UI.ColoredName(pug):find("^|cffc69b6dZed Outsider|r$"))
+        UI:Toggle("loot")
+        world:Advance(1)
+        UI.FillLootDrawer(L:State().loot.a)
+        local cell
+        for _, f in ipairs(c.frames) do
+            local t = f.GetText and f:GetText()
+            local hit = type(t) == "string" and t:find("(PuG)", 1, true) and t:find("ghostname:" .. pug, 1, true)
+            if hit then cell = t end
+        end
+        assert.is_truthy(cell)
+        assert.truthy(cell:find("^|cff808080%(PuG%)|r |Hghostname:Zed Outsider|h|cffc69b6dZed Outsider|r|h$"))
+        assert.are.same({}, c.errors)
+    end)
 end)

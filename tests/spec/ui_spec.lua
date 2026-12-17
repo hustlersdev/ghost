@@ -348,7 +348,7 @@ describe("UI", function()
                 if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
             end
         end
-        local tab = button("Soft reserves")
+        local tab = button("Wishlist / Reserves")
         assert.is_true(tab.ghostGlow:IsShown())
         c.ns.char.journal = "Barrow Deeps"
         UI:OpenPlan(nil, "Barrow Deeps|Amethrax")
@@ -556,7 +556,7 @@ describe("UI", function()
         local settings = find("Team settings", nil, true)
         settings.scripts.OnClick(settings, "LeftButton")
         mark = #gm.frames
-        local pickOfficers = find("Pick members", nil, true)
+        local pickOfficers = find("Add", nil, true)
         pickOfficers.scripts.OnClick(pickOfficers, "LeftButton")
         assert.is_nil(rowOf("Cat"))
         for _, n in ipairs({ "Ann", "Eve" }) do rowOf(n).scripts.OnClick(rowOf(n), "LeftButton") end
@@ -566,18 +566,35 @@ describe("UI", function()
         assert.is_true(team.officers["Ann-Realm"])
         assert.is_true(team.officers["Eve-Realm"])
 
+        local function leadRow(name)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.scripts.OnMouseUp and f.label and f:IsVisible() and f.label:GetText()
+                    and f.label:GetText():find(name, 1, true) then return f end
+            end
+        end
+        local function choose(label)
+            for _, item in ipairs(gm.lastMenu or {}) do
+                if item.text == label then return item.args[#item.args]() end
+            end
+            error("no menu item " .. label)
+        end
         world:Advance(1)
-        settings = find("Team settings", nil, true)
-        settings.scripts.OnClick(settings, "LeftButton")
+        leadRow("Ann").scripts.OnMouseUp(leadRow("Ann"), "RightButton")
+        choose("Make co-leader")
+        team = L:State().teams.t1
+        assert.is_true(team.coleads["Ann-Realm"])
+        assert.is_truthy(leadRow("Ann"))
+
+        world:Advance(1)
         mark = #gm.frames
-        local pass = find("Pick a member", nil, true)
-        pass.scripts.OnClick(pass, "LeftButton")
-        assert.is_nil(rowOf("Cat"))
-        rowOf("Dan").scripts.OnClick(rowOf("Dan"), "LeftButton")
+        leadRow("Eve").scripts.OnMouseUp(leadRow("Eve"), "LeftButton")
+        choose("Make Leader")
         local passLead = find("Pass lead", mark + 1, true)
         passLead.scripts.OnClick(passLead, "LeftButton")
         team = L:State().teams.t1
-        assert.are.equal("Dan-Realm", team.leader)
+        assert.are.equal("Eve-Realm", team.leader)
+        assert.is_true(team.coleads["Gm-Realm"])
         assert.is_true(team.officers["Gm-Realm"])
         assert.are.same({}, gm.errors)
     end)

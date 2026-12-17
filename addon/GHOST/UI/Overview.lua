@@ -961,7 +961,7 @@ local function build(container)
     ghost.status:SetText("|cff9d9d9dGuild tools|r")
     line(ghost, "No guild yet. Guild pages wait for one.", "GameFontHighlight")
     for _, f in ipairs({ { "Calendar", "Raid nights and signups" }, { "Teams", "Team rosters and roles" },
-        { "Raids", "Boss journal and loot" }, { "Crafting", "Recipes and requests" },
+        { "Journal", "Loot tables and reserves" }, { "Crafting", "Recipes and requests" },
         { "Bank", "Guild bank requests" }, { "Scratchpad", "Raid drawings and notes" },
         { "Layers", "Guild layer swaps" }, { "Games", "Deathroll lobbies" } }) do
         ghost:AddRow(f[1], value(ghost, f[2]))

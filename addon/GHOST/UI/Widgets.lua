@@ -649,7 +649,19 @@ function UI.Settled(fn, wait)
 end
 
 local function nameClass(key)
-    if key and ns.Roster and ns.Roster.NameClass then return ns.Roster:NameClass(key) end
+    if not key then return nil end
+    local name, class
+    if ns.Roster and ns.Roster.NameClass then name, class = ns.Roster:NameClass(key) end
+    if not class and ns.Ledger and ns.Ledger.State then
+        local pug = ns.Ledger:State().pugs[key]
+        class = pug and pug.class
+    end
+    return name, class
+end
+
+function UI.PugTag(key)
+    if key and ns.Ledger and ns.Ledger.IsPug and ns.Ledger:IsPug(key) then return UI.Hex("muted") .. "(PuG)|r " end
+    return ""
 end
 
 function UI.MemberName(key)
@@ -717,7 +729,7 @@ function UI.NameItems(key)
     local st = ns.Ledger and ns.Ledger:State()
     if m and not m.left then
         items[#items + 1] = { "Go to profile", function() UI:ShowMember(key) end }
-    elseif st and st.pugs and st.pugs[key] then
+    elseif m or (st and st.pugs and st.pugs[key]) then
         items[#items + 1] = { "Show in pugs", function() UI:ShowPug(key) end }
     end
     if key ~= ns:PlayerKey() then
@@ -954,7 +966,13 @@ local function nameLinkClick(self, link, _, button)
     if not key then return end
     if button == "RightButton" then return UI:NameMenu(self, key) end
     local m = ns.Roster and ns.Roster:Get(key)
-    if m and not m.left then UI:ShowMember(key) else UI:NameMenu(self, key) end
+    if m and not m.left then
+        UI:ShowMember(key)
+    elseif m then
+        UI:ShowPug(key)
+    else
+        UI:NameMenu(self, key)
+    end
 end
 
 function UI.NameLinks(frame)
