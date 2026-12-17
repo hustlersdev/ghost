@@ -1625,6 +1625,11 @@ local function buildCell(i)
     UI.Paint(bg, "card")
     cell.bg = bg
     UI.Parchment(cell, 0.24)
+    cell.art = cell:CreateTexture(nil, "BACKGROUND", nil, -5)
+    cell.art:SetPoint("TOPLEFT", 1, -1)
+    cell.art:SetPoint("BOTTOMRIGHT", -1, 1)
+    cell.art:SetAlpha(0.3)
+    cell.art:Hide()
     cell.today = cell:CreateTexture(nil, "BACKGROUND", nil, 1)
     cell.today:SetAllPoints()
     UI.Gradient(cell.today, "VERTICAL", 1, 0.82, 0.3, 0.04, 1, 0.82, 0.3, 0.16)
@@ -1728,6 +1733,17 @@ local function fillGrid()
         cell.fairBand:SetShown(fair ~= nil)
 
         local list = byDay[days] or {}
+        local best, bestSize
+        for _, ev in ipairs(list) do
+            if ev.raid and ev.raid ~= "" and not ev.game and not ev.cancelled then
+                local team = ev.team and Ledger:State().teams[ev.team]
+                local size = team and team.size or ev.cap or 0
+                if not best or size > bestSize then best, bestSize = ev, size end
+            end
+        end
+        local art, region
+        if best and ns.Art then art, region = ns.Art.Banner(best.raid) end
+        UI.CoverArt(cell.art, art, region, 0.4)
         local room = cell.maxLines or MAX_LINES
         local shown = #list <= room and #list or room - 1
         for j = 1, shown do
