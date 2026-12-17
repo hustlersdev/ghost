@@ -40,11 +40,25 @@ local function places()
 end
 UI._boardPlaces = places
 
-local function itemInfo(id)
-    local name, link, _, _, _, _, _, _, _, icon = ns.GetItemInfo(id)
-    if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(id) end
-    return link or name or (ns.RaidItemName and ns.RaidItemName(id)) or ("Item " .. id), icon or QUESTION
+local function itemMemo()
+    if not ns.db then return {} end
+    ns.db.itemMemo = ns.db.itemMemo or {}
+    return ns.db.itemMemo
 end
+
+local function itemInfo(id, guess)
+    local name, link, quality, _, _, _, _, _, _, icon = ns.GetItemInfo(id)
+    if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(id) end
+    local memo = itemMemo()
+    if name and quality then memo[id] = quality .. "|" .. name end
+    if link then return link, icon or QUESTION end
+    local q, known = tostring(memo[id] or ""):match("^(%d+)|(.+)$")
+    name = known or name or (ns.RaidItemName and ns.RaidItemName(id)) or ("Item " .. id)
+    q = tonumber(q) or quality or guess or 3
+    local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+    return (color and color.hex or "") .. "[" .. name .. "]" .. (color and color.hex and "|r" or ""), icon or QUESTION
+end
+UI._boardItemInfo = itemInfo
 
 local function listButton(parent)
     local b = CreateFrame("Button", nil, parent)
@@ -300,7 +314,7 @@ local function fillDrawer()
             r:SetPoint("RIGHT")
             r.bar:Hide()
             r.stripe:SetShown(k % 2 == 0)
-            local text, icon = itemInfo(it.id)
+            local text, icon = itemInfo(it.id, place.kind == "raid" and 4 or 3)
             r.icon.itemId = it.id
             r.itemId = it.id
             r.icon.tex:SetTexture(icon)

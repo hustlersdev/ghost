@@ -269,4 +269,20 @@ describe("LFG board", function()
         tab.scripts.OnLeave(tab)
         assert.are.equal("|cffffffffRoster|r", tab:GetText())
     end)
+
+    it("draws uncached item names in a remembered or likely quality colour instead of white", function()
+        local c = setup()
+        local info = c.ns.UI._boardItemInfo
+        c.env.ITEM_QUALITY_COLORS = { [2] = { hex = "|cff1eff00" }, [3] = { hex = "|cff0070dd" },
+            [4] = { hex = "|cffa335ee" } }
+        c.ns.GetItemInfo = function() return nil end
+        local text = info(99001, 4)
+        assert.is_truthy(text:find("^|c%x+%[Item 99001%]|r$"))
+        assert.are.equal(c.env.ITEM_QUALITY_COLORS[4].hex, text:sub(1, 10))
+        c.ns.db.itemMemo[99002] = "2|Green Thing"
+        assert.are.equal(c.env.ITEM_QUALITY_COLORS[2].hex .. "[Green Thing]|r", (info(99002, 4)))
+        c.ns.GetItemInfo = function() return "Blue Thing", nil, 3 end
+        info(99003, 4)
+        assert.are.equal("3|Blue Thing", c.ns.db.itemMemo[99003])
+    end)
 end)
