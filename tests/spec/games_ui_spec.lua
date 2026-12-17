@@ -423,6 +423,7 @@ describe("Poker page", function()
         local seen = {}
         for _, kit in ipairs(played) do seen[kit] = true end
         assert.is_true(seen[836] or false)
+        assert.is_true(seen[235] or seen[1159] or seen[2562] or seen[120] or false)
         cvars.Sound_EnableAllSound = "0"
         local n = #played
         world:Advance(40)

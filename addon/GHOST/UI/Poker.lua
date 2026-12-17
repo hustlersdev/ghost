@@ -34,19 +34,26 @@ end
 
 local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
+local DEATHS = { 1310, 1318, 1322, 1356, 1360, 1364 }
+
 local SOUNDS = {
-    chips = { "LOOT_WINDOW_COIN_SOUND" },
-    cards = { "IG_ABILITY_PAGE_TURN", "IG_SPELLBOOK_OPEN" },
-    win = { "IG_QUEST_LIST_COMPLETE", "LOOT_WINDOW_COIN_SOUND" },
+    chips = { 120, "LOOT_WINDOW_COIN_SOUND" },
+    cards = { 836, "IG_ABILITY_PAGE_TURN" },
+    board = { 235, 7080 },
+    check = { 1159, 978 },
+    raise = { 2562 },
+    win = { 888, 124 },
     turn = { 2694, "READY_CHECK" },
 }
 
 local function sound(name)
     if ns.char and ns.char.pkQuiet then return false end
-    if not (PlaySound and SOUNDKIT) then return false end
+    if not PlaySound then return false end
     if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
-    for _, kit in ipairs(SOUNDS[name] or {}) do
-        local id = type(kit) == "number" and kit or SOUNDKIT[kit]
+    local list = SOUNDS[name]
+    if name == "death" then list = { DEATHS[math.random(#DEATHS)] } end
+    for _, kit in ipairs(list or {}) do
+        local id = type(kit) == "number" and kit or (SOUNDKIT and SOUNDKIT[kit])
         if id and pcall(PlaySound, id, "SFX") then return kit end
     end
     return false
@@ -204,7 +211,7 @@ local function newCard(parent, w, h)
             if t then
                 t:SetShown(list[k] ~= nil)
                 if list[k] then
-                    local size = r == "A" and math.floor(w * 0.5) or pip
+                    local size = r == "A" and math.floor(w * 0.64) or pip
                     t:SetSize(size, size)
                     t:ClearAllPoints()
                     t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
@@ -887,6 +894,20 @@ local function buildActions(P, holder)
     P.rankButton:SetHeight(18)
     P.rankButton:SetFrameLevel(head:GetFrameLevel() + 2)
     tip(P.rankButton, "Hand rankings", "What beats what|nThe current hand is marked")
+    P.muteButton = UI:FlatButton(bar, "Sound on", 70, function()
+        ns.char = ns.char or {}
+        ns.char.pkQuiet = not ns.char.pkQuiet or nil
+        P:FillMute()
+    end)
+    P.muteButton:SetHeight(18)
+    P.muteButton:SetFrameLevel(head:GetFrameLevel() + 2)
+    tip(P.muteButton, "Table sounds", "Click to mute or unmute|nLoudness follows the game's Sound Effects volume")
+    function P:FillMute()
+        self.muteButton:SetText((ns.char and ns.char.pkQuiet) and "Muted" or "Sound on")
+        UI.FitButton(self.muteButton)
+        self.muteButton:SetHeight(18)
+    end
+    P:FillMute()
     local timer = CreateFrame("Frame", nil, bar)
     timer:SetSize(300, 22)
     timer:SetPoint("TOP", 0, -8)
@@ -1070,11 +1091,14 @@ local function buildActions(P, holder)
         row:ClearAllPoints()
         head:SetShown(side and true or false)
         self.rankButton:ClearAllPoints()
+        self.muteButton:ClearAllPoints()
         if side then
             self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
+            self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
             self:PlaceSide()
         else
             self.rankButton:SetPoint("TOPLEFT", 8, -8)
+            self.muteButton:SetPoint("LEFT", self.rankButton, "RIGHT", 4, 0)
             timer:SetSize(300, 22)
             timer:SetPoint("TOP", 0, -8)
             cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -6)
@@ -1466,7 +1490,7 @@ local function newPage(area, bar, opts)
         P.board[i] = c
     end
     P.pot = UI:Text(center, "GameFontNormalHuge")
-    P.pot:SetPoint("TOP", center, "TOP", 14, -(MID_H + 12))
+    P.pot:SetPoint("TOP", center, "TOP", 0, -(MID_H + 12))
     UI.Accent(P.pot)
     P.potStack = newStack(felt, 6)
     P.potStack:SetPoint("TOPRIGHT", P.pot, "TOPLEFT", -6, 4)
@@ -2105,13 +2129,23 @@ local function newPage(area, bar, opts)
             end
         end
         local sfx
+        local log = hand and hand.log or {}
         if hand and sameHand then
             if view.phase == "done" and prev.phase ~= "done" then
                 for _, r in ipairs(view.result or {}) do
                     if r.key == me() and (r.won or 0) > 0 then sfx = "win" end
                 end
+                if not sfx then
+                    for _, p in ipairs(hand.players or {}) do
+                        if p.key == me() and p.shown and not p.folded then sfx = "death" end
+                    end
+                end
             end
-            if not sfx and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then sfx = "cards" end
+            if not sfx and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then sfx = "board" end
+            if not sfx and #log > (prev.logN or 0) then
+                local a = log[#log].a
+                sfx = (a == "check" and "check") or ((a == "raise" or a == "bet") and "raise") or nil
+            end
             if not sfx then
                 for key, amount in pairs(bets) do
                     if amount > (prev.bets and prev.bets[key] or 0) then sfx = "chips" end
@@ -2122,7 +2156,7 @@ local function newPage(area, bar, opts)
         end
         if sfx then self.lastSound = sound(sfx) and sfx or nil end
         self.anim = { id = view.id, hand = view.handNo, street = hand and hand.street, phase = view.phase,
-            bets = bets }
+            bets = bets, logN = #log }
     end
 
     function P:FillActions(view)
