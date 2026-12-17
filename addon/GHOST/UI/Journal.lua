@@ -5,9 +5,9 @@ local ROW_HEIGHT = 22
 local SEARCH_ROWS = 150
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
-local SLOT_WIDTH = 80
-local TYPE_WIDTH = 106
-local DROPS_WIDTH = 42
+local SLOT_WIDTH = 86
+local TYPE_WIDTH = 120
+local DROPS_WIDTH = 48
 local ITEM_MIN = 150
 local ITEM_MAX = 330
 local GAP = 10
@@ -15,7 +15,7 @@ local VIEWER_MIN = 200
 local VIEWER_BAND = 230
 local VIEWER_SPLIT_MIN = 150
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
-local STAR_ROOM = 26
+local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -45,6 +45,27 @@ function UI.QualityName(id, text, guess)
 end
 
 local guessQuality = 4
+
+local function sortValue(it, key)
+    if key == "drops" then return ns.Loot and ns.Loot:DropCount(it.id) or 0 end
+    local name, _, _, _, _, _, subType, _, equipLoc = ns.GetItemInfo(it.id)
+    if key == "slot" then return type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or "" end
+    if key == "type" then return subType or "" end
+    return string.lower(name or it.name or ns.RaidItemName(it.id) or "")
+end
+
+local function sortItems(list, sort)
+    if not sort.key then return end
+    local keyed = {}
+    for i, it in ipairs(list) do keyed[i] = { it = it, v = sortValue(it, sort.key), i = i } end
+    table.sort(keyed, function(a, b)
+        if a.v == b.v then return a.i < b.i end
+        if a.v == "" or b.v == "" then return b.v == "" end
+        if sort.desc then return a.v > b.v end
+        return a.v < b.v
+    end)
+    for i, k in ipairs(keyed) do list[i] = k.it end
+end
 
 local function itemParts(it)
     local hit = partsOf[it.id]
@@ -339,42 +360,68 @@ function UI.BuildJournal(parent)
     view.hDrops = UI:Text(head, "GameFontNormal", "Drops")
     view.hDrops:SetWidth(DROPS_WIDTH - 4)
     view.hDrops:SetJustifyH("CENTER")
-    local dropsTip = CreateFrame("Frame", nil, head)
-    dropsTip:SetAllPoints(view.hDrops)
-    dropsTip:EnableMouse(true)
-    dropsTip:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText("Drops")
-        GameTooltip:AddLine("Times it dropped for the guild", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    dropsTip:SetScript("OnLeave", GameTooltip_Hide)
-    view.only = {}
-    local function filterButton(label, field, col)
-        local b = CreateFrame("Button", nil, head)
+    view.only, view.sort, view.sortHeads = {}, {}, {}
+    local function filterMenu(owner, field)
+        local items = { { "All", function()
+            view.only[field] = nil
+            view:Refresh()
+        end, checked = view.only[field] == nil } }
+        for _, v in ipairs(view.values and view.values[field] or {}) do
+            items[#items + 1] = { v, function()
+                view.only[field] = v
+                view:Refresh()
+            end, checked = view.only[field] == v }
+        end
+        UI:Menu(owner, items)
+    end
+    local function sortHead(host, label, key, col, field, tip)
+        local b = CreateFrame("Button", nil, host)
         b:SetPoint("TOPLEFT", label, "TOPLEFT", -4, 2)
-        b:SetPoint("BOTTOM", head, "BOTTOM")
+        b:SetPoint("BOTTOM", host, "BOTTOM")
         b:SetWidth(col - 4)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.Shade(hl, "hover")
-        b:SetScript("OnClick", function(self)
-            local items = { { "All", function()
-                view.only[field] = nil
-                view:Refresh()
-            end, checked = view.only[field] == nil } }
-            for _, v in ipairs(view.values and view.values[field] or {}) do
-                items[#items + 1] = { v, function()
-                    view.only[field] = v
-                    view:Refresh()
-                end, checked = view.only[field] == v }
+        b.arrow = b:CreateTexture(nil, "OVERLAY")
+        b.arrow:SetSize(12, 12)
+        b.arrow:SetPoint("RIGHT", -2, 0)
+        b.arrow:Hide()
+        b.key = key
+        b:SetScript("OnClick", function(self, button)
+            if button == "RightButton" and field then return filterMenu(self, field) end
+            local sort, first = view.sort, key == "drops"
+            if sort.key ~= key then
+                sort.key, sort.desc = key, first
+            elseif sort.desc ~= first then
+                sort.key, sort.desc = nil, nil
+            else
+                sort.desc = not first
             end
-            UI:Menu(self, items)
+            view:Refresh()
         end)
+        b:SetScript("OnEnter", function(self)
+            ns.TipOwner(self)
+            GameTooltip:SetText(tip)
+            GameTooltip:AddLine("Click to sort", 1, 1, 1)
+            if field then GameTooltip:AddLine("Right-click to filter", 1, 1, 1) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        view.sortHeads[#view.sortHeads + 1] = b
         return b
     end
-    view.slotFilter = filterButton(view.hSlot, "slot", SLOT_WIDTH)
-    view.typeFilter = filterButton(view.hType, "type", TYPE_WIDTH)
+    local DROPS_TIP = "Times it dropped for the guild"
+    sortHead(head, hItem, "item", 200, nil, "Item")
+    view.slotFilter = sortHead(head, view.hSlot, "slot", SLOT_WIDTH, "slot", "Slot")
+    view.typeFilter = sortHead(head, view.hType, "type", TYPE_WIDTH, "type", "Type")
+    sortHead(head, view.hDrops, "drops", DROPS_WIDTH, nil, DROPS_TIP)
+    local function wishHeads(host)
+        local wish = UI:Text(host, "GameFontNormal", "Wishlist")
+        local hold = UI:Text(host, "GameFontNormal", "Reserve")
+        return wish, hold
+    end
+    view.hWish, view.hHold = wishHeads(head)
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT")
@@ -392,6 +439,11 @@ function UI.BuildJournal(parent)
         UI:Text(pageHead, "GameFontNormal", "Type"), UI:Text(pageHead, "GameFontNormal", "Drops") }
     pageHead.labels[4]:SetWidth(DROPS_WIDTH - 4)
     pageHead.labels[4]:SetJustifyH("CENTER")
+    sortHead(pageHead, pageItem, "item", 200, nil, "Item")
+    sortHead(pageHead, pageHead.labels[2], "slot", SLOT_WIDTH, "slot", "Slot")
+    sortHead(pageHead, pageHead.labels[3], "type", TYPE_WIDTH, "type", "Type")
+    sortHead(pageHead, pageHead.labels[4], "drops", DROPS_WIDTH, nil, DROPS_TIP)
+    pageHead.wish, pageHead.hold = wishHeads(pageHead)
     pageHead:Hide()
     view.viewer = UI:BossCard(main)
     view.viewer.onEmpty = function() view:Refresh() end
@@ -434,7 +486,7 @@ function UI.BuildJournal(parent)
         r.edge:SetPoint("TOPLEFT")
         r.edge:SetPoint("BOTTOMLEFT")
         r.edge:SetWidth(2)
-        r.edge:SetColorTexture(1, 0.82, 0, 0.9)
+        UI.Shade(r.edge, "edge")
         UI.RowFill(r.head)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(18, 18)
@@ -443,7 +495,7 @@ function UI.BuildJournal(parent)
         r.box:SetSize(14, 14)
         r.box:SetPoint("LEFT", 6, 0)
         r.want = starButton(r)
-        r.want:SetPoint("RIGHT", -6, 0)
+        r.want:SetPoint("CENTER", r, "RIGHT", -STAR_ROOM / 2, 0)
         r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
         if r.reserve.SetMotionScriptsWhileDisabled then r.reserve:SetMotionScriptsWhileDisabled(true) end
         UI.ButtonStyle(r.reserve, nil)
@@ -697,6 +749,7 @@ function UI.BuildJournal(parent)
                     keep[#keep + 1] = it
                 end
             end
+            sortItems(keep, self.sort)
             if #keep > 0 or not (only.slot or only.type) then
                 filtered[#filtered + 1] = { boss = g.boss, instance = g.instance, items = keep }
             end
@@ -926,7 +979,8 @@ function UI.BuildJournal(parent)
         end
         if not L.page then pageHead:Hide() end
         local room = L.room
-        for _, set in ipairs({ { head, self.hSlot, self.hType, self.hDrops }, pageHead.labels }) do
+        local wishes = { { self.hWish, self.hHold }, { pageHead.wish, pageHead.hold } }
+        for i, set in ipairs({ { head, self.hSlot, self.hType, self.hDrops }, pageHead.labels }) do
             local function put(label, offset)
                 label:ClearAllPoints()
                 label:SetPoint("LEFT", set[1], "LEFT", width - offset + 4, 0)
@@ -934,6 +988,21 @@ function UI.BuildJournal(parent)
             put(set[4], room + DROPS_WIDTH)
             put(set[3], room + DROPS_WIDTH + TYPE_WIDTH)
             put(set[2], room + DROPS_WIDTH + TYPE_WIDTH + SLOT_WIDTH)
+            local wish, hold = wishes[i][1], wishes[i][2]
+            wish:ClearAllPoints()
+            wish:SetPoint("CENTER", set[1], "LEFT", width - STAR_ROOM / 2, 0)
+            wish:SetShown(room >= STAR_ROOM)
+            hold:ClearAllPoints()
+            hold:SetPoint("CENTER", set[1], "LEFT", width - STAR_ROOM - RESERVE_WIDTH / 2, 0)
+            hold:SetShown(room > STAR_ROOM)
+        end
+        for _, b in ipairs(self.sortHeads) do
+            local on = self.sort.key == b.key
+            b.arrow:SetShown(on)
+            if on then
+                b.arrow:SetTexture(self.sort.desc and "Interface\\Buttons\\Arrow-Down-Up"
+                    or "Interface\\Buttons\\Arrow-Up-Up")
+            end
         end
         scroll:Fit(bottom)
         self:Live()

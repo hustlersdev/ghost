@@ -69,6 +69,7 @@ UI.BOSS_MODEL_FAR = 3
 local heights = {}
 
 local function measure(probe)
+    if not probe.display then return nil end
     local ok, lo, hi = pcall(probe.actor.GetActiveBoundingBox, probe.actor)
     if not (ok and type(lo) == "table" and type(hi) == "table") then return nil end
     local tall = (hi.z or 0) - (lo.z or 0)
@@ -142,6 +143,12 @@ local function readReach(m)
     end)
 end
 
+local function rest(scene)
+    scene:Hide()
+    scene.display = nil
+    if scene.actor.ClearModel then pcall(scene.actor.ClearModel, scene.actor) end
+end
+
 local function newProbe(card)
     local ok, scene = pcall(CreateFrame, "ModelScene", nil, card)
     if not (ok and scene and scene.CreateActor) then
@@ -160,9 +167,10 @@ local function newProbe(card)
     scene:EnableMouse(false)
     local function done()
         if not measure(scene) then return end
-        scene:Hide()
+        local display = scene.display
+        rest(scene)
         local m = card.model
-        if m and m.display == scene.display then
+        if m and m.display == display then
             readReach(m)
             card:Settle()
         end
@@ -190,6 +198,7 @@ local function probe(card, display)
     local function again()
         if scene.display ~= display or heights[display] then return end
         if GetTime() - start > LOAD_WAIT * LOAD_TRIES then
+            rest(scene)
             local m = card.model
             if m and m.display == display then
                 m.ghostNoProbe = true
@@ -499,6 +508,7 @@ end
 function Card:Detach()
     local m = self.model
     self.waiting = nil
+    if self.probe then rest(self.probe) end
     if not m then return end
     self.model, m.ghostCard, m.display, m.ghostLoaded = nil, nil, nil, nil
     m:ClearModel()

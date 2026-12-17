@@ -250,7 +250,7 @@ describe("Journal", function()
             return count
         end
         local all = shownItems()
-        view.slotFilter.scripts.OnClick(view.slotFilter, "LeftButton")
+        view.slotFilter.scripts.OnClick(view.slotFilter, "RightButton")
         local legs
         for _, item in ipairs(c.lastMenu) do
             if item.text == "Legs" then legs = item end
@@ -258,7 +258,7 @@ describe("Journal", function()
         legs.args[2]()
         assert.are.equal(1, shownItems())
         assert.are.equal("Legs", view.hSlot:GetText():match("Legs"))
-        view.slotFilter.scripts.OnClick(view.slotFilter, "LeftButton")
+        view.slotFilter.scripts.OnClick(view.slotFilter, "RightButton")
         c.lastMenu[1].args[2]()
         assert.are.equal(all, shownItems())
         view:OpenBoss("Onyxia's Lair", nil)
