@@ -168,8 +168,8 @@ describe("Raid art", function()
         assert.are.equal(141938, viewer.model.display)
         assert.is_false(viewer.face:IsShown())
         view:OpenBoss("Barrow Deeps", "Trash")
+        assert.is_false(viewer:IsShown())
         assert.is_nil(viewer.model)
-        assert.are.equal("Trash", viewer.name:GetText())
         assert.are.same({}, c.errors)
     end)
 
@@ -196,23 +196,35 @@ describe("Raid art", function()
         viewer.noteBox.rows[2]:RunScript("OnEnter")
         click(viewer.toggle)
         assert.is_false(viewer.noteBox:IsShown())
-        view:OpenBoss("Barrow Deeps", "Trash")
+        view:OpenBoss("Barrow Deeps", "Ravus and Darlissa")
+        assert.is_true(viewer:IsShown())
         assert.is_false(viewer.toggle:IsShown())
+        assert.is_false(viewer.noteBox:IsShown())
+        view:OpenBoss("Barrow Deeps", "Trash")
+        assert.is_false(viewer:IsShown())
         assert.are.same({}, c.errors)
     end)
 
     it("keeps the viewer without a model when boss models are off, and above the drops when narrow", function()
-        local c = client()
+        local c = client(journal({}))
         local view = journalView(c)
         wide(view)
-        view:OpenBoss("Onyxia's Lair", "Onyxia")
-        assert.are.equal(8570, view.viewer.model.display)
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        assert.are.equal(144670, view.viewer.model.display)
         assert.is_false(view.viewerAbove)
         c.ns.UI.SavedLook().bossModels = false
         view:Refresh()
         assert.is_true(view.viewer:IsShown())
         assert.is_nil(view.viewer.model)
         assert.are.equal(0, c.ns.UI.BossModelsInUse())
+        view:OpenBoss("Onyxia's Lair", "Onyxia")
+        view:OpenBoss("Barrow Deeps", "Ravus and Darlissa")
+        assert.is_true(view.viewer:IsShown())
+        view:OpenBoss("Barrow Deeps", "Chillhowl")
+        assert.is_false(view.withViewer)
+        assert.is_false(view.viewer:IsShown())
+        c.ns.UI.SavedLook().bossModels = nil
+        view:OpenBoss("Barrow Deeps", "Amethrax")
         c.ns.UI.SavedLook().bossModels = nil
         view.scroll:GetParent():SetWidth(560)
         view:Refresh()
@@ -223,19 +235,79 @@ describe("Raid art", function()
     end)
 
     it("gives a dungeon boss page the viewer and no heading row over its drops", function()
-        local c = client()
-        c.ns.DUNGEONS[#c.ns.DUNGEONS + 1] = { name = "Scholomance", bosses = { "Kirtonos the Herald" } }
-        c.ns.DUNGEON_LOOT["Scholomance"] = { ["Kirtonos the Herald"] = { { 13955, "Stoneform Shoulders" } } }
+        local spells = { [12889] = { "Curse of Tongues", 136140, "Slows casting." }, [8379] = { "Disarm", 132343, "" } }
+        local c = client({
+            GetSpellInfo = function(id)
+                local sp = spells[id]
+                if sp then return sp[1], nil, sp[2] end
+            end,
+            GetSpellDescription = function(id) return spells[id] and spells[id][3] or "" end,
+        })
+        c.ns.DUNGEONS[#c.ns.DUNGEONS + 1] = { name = "Scholomance", bosses = { "Kirtonos the Herald", "Vectus" } }
+        c.ns.DUNGEON_LOOT["Scholomance"] = { ["Kirtonos the Herald"] = { { 13955, "Stoneform Shoulders" } },
+            ["Vectus"] = { { 13985, "Windreaver Greaves" } }, ["Trash"] = { { 18699, "Icy Tomb Spaulders" } } }
+        local Art = c.ns.Art
+        assert.are.equal(143673, Art.Model("Scholomance", "Kirtonos the Herald"))
+        assert.are.equal(10506, Art.Creature("Scholomance", { "Kirtonos the Herald" }))
+        local list = Art.Abilities("Scholomance", "Kirtonos the Herald")
+        assert.are.same({ "Curse of Tongues", "Disarm" }, { list[1].title, list[2].title })
+        assert.are.equal("Slows casting.", Art.SpellText(list[1].spell))
+        assert.are.equal(10432, Art.Creature("Scholomance", "Vectus"))
+        assert.is_nil(Art.Abilities("Scholomance", "Vectus"))
         local view = journalView(c)
         wide(view)
         view:OpenBoss("Scholomance", "Kirtonos the Herald")
         assert.is_true(view.viewer:IsShown())
         assert.are.equal("Kirtonos the Herald", view.viewer.boss)
+        assert.are.equal(143673, view.viewer.model.display)
+        assert.is_true(view.viewer.toggle:IsShown())
+        c.world:Advance(4)
+        assert.are.equal(-10506, view.viewer.model.display)
+        view:OpenBoss("Scholomance", "Vectus")
+        assert.is_true(view.viewer:IsShown())
+        assert.is_false(view.viewer.toggle:IsShown())
+        c.world:Advance(4)
+        assert.is_true(c.ns.UI.BossModelFailed(2606))
+        assert.are.equal(-10432, view.viewer.model.display)
+        c.world:Advance(4)
+        assert.is_true(c.ns.UI.BossModelFailed(-10432))
+        assert.is_false(view.viewer:IsShown())
+        assert.is_false(view.withViewer)
+        view:OpenBoss("Scholomance", "Trash")
+        assert.is_false(view.viewer:IsShown())
         local headings = 0
         for _, r in ipairs(view.rows) do
             if r:IsShown() and r.head:IsShown() then headings = headings + 1 end
         end
         assert.are.equal(0, headings)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("folds the Raids and Dungeons lists in the side bar from their headings", function()
+        local c = client()
+        c.ns.DUNGEONS[#c.ns.DUNGEONS + 1] = { name = "Scholomance", bosses = { "Vectus" } }
+        c.ns.DUNGEON_LOOT["Scholomance"] = { ["Vectus"] = { { 13985, "Windreaver Greaves" } } }
+        local view = journalView(c)
+        local raids, dungeons = view.sideBars[1], view.sideBars[2]
+        local function shown(kind)
+            local n = 0
+            for _, b in ipairs(view.instanceButtons) do
+                if b:IsShown() and (b.inst.kind == "raid") == (kind == "raid") then n = n + 1 end
+            end
+            return n
+        end
+        local raidCount = shown("raid")
+        assert.is_true(raidCount > 0)
+        assert.are.equal(1, shown("dungeon"))
+        assert.are.equal(tostring(raidCount), raids.right:GetText())
+        click(raids)
+        assert.is_true(raids:IsFolded())
+        assert.are.equal(0, shown("raid"))
+        assert.are.equal(1, shown("dungeon"))
+        click(dungeons)
+        assert.are.equal(0, shown("dungeon"))
+        click(raids)
+        assert.are.equal(raidCount, shown("raid"))
         assert.are.same({}, c.errors)
     end)
 

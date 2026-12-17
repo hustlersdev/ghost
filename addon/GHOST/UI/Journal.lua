@@ -174,56 +174,73 @@ function UI.BuildJournal(parent)
     sideScroll:EdgeToEdge(20, 0)
     local list = sideScroll.content
     view.instanceButtons = {}
-    local y = 0
-    local function bar(title)
-        local b = UI:SectionBar(list, title)
-        b:SetPoint("TOPLEFT", 0, -y)
-        b:SetPoint("RIGHT")
-        y = y + 26
-        return b
-    end
     local raids, dungeons = {}, {}
     for _, inst in ipairs(J().Instances()) do
         if inst.kind == "raid" then raids[#raids + 1] = inst else dungeons[#dungeons + 1] = inst end
     end
-    local function instanceButtons(group)
-        for _, inst in ipairs(group) do
-            local b = listButton(list, 38)
-            b:SetPoint("TOPLEFT", 0, -y)
-            b:SetPoint("RIGHT")
-            y = y + 40
-            b.art = b:CreateTexture(nil, "BACKGROUND", nil, -2)
-            b.art:SetAllPoints()
-            b.art:SetAlpha(0.75)
-            b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-            b.fade:SetAllPoints()
-            UI.ArtFade(b.fade)
-            local thumb, region
-            if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
-            b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
-            b.name = UI:Text(b, "GameFontNormal", inst.name)
-            b.name:SetPoint("TOPLEFT", 8, -5)
-            b.name:SetPoint("RIGHT", -4, 0)
-            b.name:SetJustifyH("LEFT")
-            b.name:SetWordWrap(false)
-            b.sub = UI:Text(b, "GameFontDisableSmall")
-            b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
-            b.inst = inst
-            b:SetScript("OnClick", function() view:Open(inst.name) end)
-            view.instanceButtons[#view.instanceButtons + 1] = b
+    local function instanceButton(inst)
+        local b = listButton(list, 38)
+        b.art = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+        b.art:SetAllPoints()
+        b.art:SetAlpha(0.75)
+        b.fade = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+        b.fade:SetAllPoints()
+        UI.ArtFade(b.fade)
+        local thumb, region
+        if ns.Art then thumb, region = ns.Art.Thumb(inst.name) end
+        b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
+        b.name = UI:Text(b, "GameFontNormal", inst.name)
+        b.name:SetPoint("TOPLEFT", 8, -5)
+        b.name:SetPoint("RIGHT", -4, 0)
+        b.name:SetJustifyH("LEFT")
+        b.name:SetWordWrap(false)
+        b.sub = UI:Text(b, "GameFontDisableSmall")
+        b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
+        b.inst = inst
+        b:SetScript("OnClick", function() view:Open(inst.name) end)
+        view.instanceButtons[#view.instanceButtons + 1] = b
+        return b
+    end
+    local placeSide
+    local sideGroups = {}
+    for _, g in ipairs({ { "Raids", "journal.raids", raids }, { "Dungeons", "journal.dungeons", dungeons } }) do
+        local group = { bar = UI:SectionBar(list, g[1], g[2], function() placeSide() end), buttons = {} }
+        group.bar.right:SetText(#g[3] > 0 and tostring(#g[3]) or "")
+        for _, inst in ipairs(g[3]) do group.buttons[#group.buttons + 1] = instanceButton(inst) end
+        if #g[3] == 0 then
+            group.none = UI:Text(list, "GameFontDisableSmall", "None listed yet")
         end
+        sideGroups[#sideGroups + 1] = group
     end
-    bar("Raids")
-    instanceButtons(raids)
-    y = y + 8
-    bar("Dungeons")
-    instanceButtons(dungeons)
-    if #dungeons == 0 then
-        local none = UI:Text(list, "GameFontDisableSmall", "None listed yet")
-        none:SetPoint("TOPLEFT", 8, -y - 2)
-        y = y + 20
+    view.sideBars = { sideGroups[1].bar, sideGroups[2].bar }
+    placeSide = function()
+        local y = 0
+        for i, group in ipairs(sideGroups) do
+            if i > 1 then y = y + 8 end
+            group.bar:ClearAllPoints()
+            group.bar:SetPoint("TOPLEFT", 0, -y)
+            group.bar:SetPoint("RIGHT")
+            y = y + 26
+            local open = not group.bar:IsFolded()
+            for _, b in ipairs(group.buttons) do
+                b:SetShown(open)
+                if open then
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", 0, -y)
+                    b:SetPoint("RIGHT")
+                    y = y + 40
+                end
+            end
+            if group.none then
+                group.none:SetShown(open)
+                group.none:ClearAllPoints()
+                group.none:SetPoint("TOPLEFT", 8, -y - 2)
+                if open then y = y + 20 end
+            end
+        end
+        sideScroll:Fit(y)
     end
-    sideScroll:Fit(y)
+    placeSide()
     UI:FoldColumn(side, { key = "loot.journal", label = "Instances", width = INSTANCE_WIDTH, resizable = true,
         min = 130, max = 300, hide = { sideBody } })
 
@@ -361,6 +378,7 @@ function UI.BuildJournal(parent)
     pageHead.labels[4]:SetJustifyH("CENTER")
     pageHead:Hide()
     view.viewer = UI:BossCard(main)
+    view.viewer.onEmpty = function() view:Refresh() end
     view.viewer:Hide()
     ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
@@ -744,7 +762,8 @@ function UI.BuildJournal(parent)
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
         self.layout = { top = top, room = room, sections = sections, page = page,
-            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0 }
+            viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0
+                and UI.BossHasViewer(picked, boss) }
         self:Place()
 
         if searching then

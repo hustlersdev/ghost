@@ -25,6 +25,33 @@ function UI.BossModelFailed(display)
     return failed[display] == true
 end
 
+local function showModel(m, spec)
+    if spec > 0 then
+        m:SetDisplayInfo(spec)
+    elseif m.SetCreature then
+        m:SetCreature(-spec)
+    end
+end
+
+local function modelFor(raid, names)
+    local Art = ns.Art
+    if not (Art and UI.BossModelsOn()) then return nil end
+    local display = Art.Model(raid, names)
+    if display and not failed[display] then return display end
+    local creature = Art.Creature and Art.Creature(raid, names)
+    if creature and not failed[-creature] then return -creature end
+    return nil
+end
+
+function UI.BossHasViewer(raid, bossName)
+    local Art = ns.Art
+    if not (Art and bossName) then return false end
+    local names = UI.BossNames(raid, bossName)
+    if modelFor(raid, names) then return true end
+    if Art.Boss(raid, names) then return true end
+    return Art.Abilities(raid, names) ~= nil
+end
+
 local function hasModel(m)
     if m.ghostLoaded then return true end
     local ok, id = pcall(m.GetModelFileID, m)
@@ -59,7 +86,7 @@ local function newModel()
     end)
     m:SetScript("OnShow", function(self)
         if self.display then
-            self:SetDisplayInfo(self.display)
+            showModel(self, self.display)
             frame(self)
         end
     end)
@@ -108,8 +135,7 @@ function Card:Fill(raid, bossName, label)
     local banner, region
     if ns.Art then banner, region = ns.Art.Banner(raid) end
     self.fade:SetShown(UI.CoverArt(self.art, banner, region, 0.4))
-    local display = bossName and UI.BossModelsOn() and ns.Art and ns.Art.Model(raid, names) or nil
-    if display and failed[display] then display = nil end
+    local display = bossName and modelFor(raid, names) or nil
     if display ~= self.display then self:Detach() end
     self.display = display
     if self.model then self.model.ghostName = self.label end
@@ -123,8 +149,9 @@ local function notesWanted()
 end
 
 function Card:ShowNotes()
-    self.notes = self.real and notesWanted()
-    self.toggle:SetShown(self.real and true or false)
+    local any = self.real and self.abilities ~= nil
+    self.notes = any and notesWanted()
+    self.toggle:SetShown(any and true or false)
     self.toggle:SetOn(self.notes)
 end
 
@@ -151,7 +178,9 @@ local function noteTip(self)
     if not a then return end
     ns.TipOwner(self)
     GameTooltip:SetText(a.title, 1, 0.82, 0)
-    if a.text and a.text ~= "" then GameTooltip:AddLine(a.text, 1, 1, 1, true) end
+    local text = a.text
+    if (not text or text == "") and a.spell and ns.Art.SpellText then text = ns.Art.SpellText(a.spell) end
+    if text and text ~= "" then GameTooltip:AddLine(text, 1, 1, 1, true) end
     GameTooltip:Show()
 end
 
@@ -262,7 +291,7 @@ function Card:Attach()
     m:ClearModel()
     m:Show()
     m.display = self.display
-    m:SetDisplayInfo(self.display)
+    showModel(m, self.display)
     frame(m)
     self.waiting = true
     local display = self.display
@@ -279,8 +308,17 @@ function Card:Attach()
         self.waiting = nil
         if not hasModel(m) then
             failed[display] = true
-            self.display = nil
             self:Detach()
+            self.display = self.real and modelFor(self.raid, UI.BossNames(self.raid, self.boss)) or nil
+            if self.display then
+                self:Attach()
+                return
+            end
+            if not self.portrait and not self.abilities and self.onEmpty then
+                self:Settle()
+                self.onEmpty()
+                return
+            end
         end
         self:Settle()
     end
@@ -338,7 +376,7 @@ end
 
 function UI.BossModelReport()
     local bad = {}
-    for display in pairs(failed) do bad[#bad + 1] = tostring(display) end
+    for display in pairs(failed) do bad[#bad + 1] = display > 0 and tostring(display) or ("NPC " .. -display) end
     table.sort(bad)
     if #bad == 0 then return "Boss models: " .. UI.BossModelsInUse() .. " showing, none failed to load" end
     return "Boss models that failed to load: " .. table.concat(bad, ", ")
