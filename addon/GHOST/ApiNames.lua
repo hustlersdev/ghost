@@ -34,7 +34,7 @@ ns.API_NAMES = {
     "GetTexCoordsForRole", "ReloadUI", "ChatFrame_SendTell", "C_PartyInfo", "CLASS_ICON_TCOORDS", "GetSpellTexture",
     "C_Spell", "UnitFactionGroup", "ToggleGuildFrame", "ToggleCommunitiesFrame", "PanelTemplates_TabResize",
     "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab", "SetPortraitToTexture", "GetCursorPosition",
-    "PlaySound", "SOUNDKIT", "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView",
+    "PlaySound", "GetCVar", "SOUNDKIT", "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView",
     "CreateDataProvider", "C_XMLUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE",
     "UNKNOWNOBJECT",
     "CLOSE", "C_EventUtils", "C_AddOns", "GetAddOnMetadata", "C_ChatInfo", "IsEncounterInProgress", "UnitFullName",

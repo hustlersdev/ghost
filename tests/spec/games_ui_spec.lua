@@ -300,6 +300,37 @@ describe("Poker page", function()
         if view.handNo == ticked and i then assert.is_falsy(p.folded) end
         assert.are.same({}, c.errors)
     end)
+
+    it("plays table sounds unless turned off in Settings or by the game's sound toggle", function()
+        local c, world = games()
+        local played = {}
+        local cvars = { Sound_EnableAllSound = "1", Sound_EnableSFX = "1" }
+        c.env.SOUNDKIT = { LOOT_WINDOW_COIN_SOUND = 120, IG_ABILITY_PAGE_TURN = 836, READY_CHECK = 8960,
+            IG_QUEST_LIST_COMPLETE = 878 }
+        c.env.PlaySound = function(id) played[#played + 1] = id end
+        c.env.GetCVar = function(name) return cvars[name] end
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        local id = c.ns.Poker:Mine().id
+        c.ns.Poker:AddBots(id, 2)
+        world:Advance(c.ns.Poker.NEXT_SECONDS + 30)
+        assert.is_true(#played > 0)
+        local seen = {}
+        for _, kit in ipairs(played) do seen[kit] = true end
+        assert.is_true(seen[836] or false)
+        cvars.Sound_EnableAllSound = "0"
+        local n = #played
+        world:Advance(40)
+        assert.are.equal(n, #played)
+        cvars.Sound_EnableAllSound = "1"
+        c.ns.char.pkQuiet = true
+        world:Advance(40)
+        assert.are.equal(n, #played)
+        assert.are.same({}, c.errors)
+    end)
 end)
 
 describe("Game switches", function()

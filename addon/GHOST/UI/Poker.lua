@@ -34,6 +34,26 @@ end
 
 local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
+local SOUNDS = {
+    chips = { "LOOT_WINDOW_COIN_SOUND" },
+    cards = { "IG_ABILITY_PAGE_TURN", "IG_SPELLBOOK_OPEN" },
+    win = { "IG_QUEST_LIST_COMPLETE", "LOOT_WINDOW_COIN_SOUND" },
+    turn = { "READY_CHECK", "TELL_MESSAGE" },
+}
+
+local function sound(name)
+    if ns.char and ns.char.pkQuiet then return false end
+    if not (PlaySound and SOUNDKIT) then return false end
+    if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
+    for _, kit in ipairs(SOUNDS[name] or {}) do
+        if SOUNDKIT[kit] then
+            PlaySound(SOUNDKIT[kit], "SFX")
+            return kit
+        end
+    end
+    return false
+end
+
 local function who(key)
     if PK().IsBot(key) then return UI.Hex("body") .. PK().BotName(key) .. "|r" end
     return UI.ColoredName(key)
@@ -2000,6 +2020,23 @@ local function newPage(area, bar, opts)
                 if at and amount > 0 then self.flyers:Fly(at.x, at.y, at.bx, at.by, amount, unit) end
             end
         end
+        local sfx
+        if hand and sameHand then
+            if view.phase == "done" and prev.phase ~= "done" then
+                for _, r in ipairs(view.result or {}) do
+                    if r.key == me() and (r.won or 0) > 0 then sfx = "win" end
+                end
+            end
+            if not sfx and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then sfx = "cards" end
+            if not sfx then
+                for key, amount in pairs(bets) do
+                    if amount > (prev.bets and prev.bets[key] or 0) then sfx = "chips" end
+                end
+            end
+        elseif hand and prev.id == view.id then
+            sfx = "cards"
+        end
+        if sfx then self.lastSound = sound(sfx) and sfx or nil end
         self.anim = { id = view.id, hand = view.handNo, street = hand and hand.street, phase = view.phase,
             bets = bets }
     end
@@ -2042,6 +2079,10 @@ local function newPage(area, bar, opts)
         if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
         local away = PK().HostAway(view)
         local myTurn = not away and i and view.hand and view.hand.toAct == i
+        local turnKey = myTurn and table.concat({ view.id, view.handNo or 0, view.hand.street or "",
+            view.phase or "", #(view.hand.log or {}) }, ":") or nil
+        if turnKey and turnKey ~= self.turnKey then sound("turn") end
+        self.turnKey = turnKey
         local legal = myTurn and legalFor(view) or nil
         self.drawing = myTurn and view.phase == "draw"
         if not self.drawing then self.discard = {} end

@@ -665,6 +665,13 @@ UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animati
         ns.char = ns.char or {}
         ns.char.pkCalm = not v or nil
     end })
+UI:AddSetting("games", "Poker", { kind = "check", label = "Table sounds",
+    tip = "Game sounds for chips, cards, wins and the turn to act",
+    get = function() return not (ns.char and ns.char.pkQuiet) end,
+    set = function(v)
+        ns.char = ns.char or {}
+        ns.char.pkQuiet = not v or nil
+    end })
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",
     get = function() return ns.Ledger and (ns.Ledger:State().combatLog or 1) == 1 end,
