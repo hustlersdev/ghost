@@ -53,6 +53,7 @@ local wow_read_globals = {
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription",
+    "debugprofilestop",
 }
 
 files["addon/GHOST/"] = {

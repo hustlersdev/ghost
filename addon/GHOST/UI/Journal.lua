@@ -451,6 +451,7 @@ function UI.BuildJournal(parent)
     pageHead.wish, pageHead.hold = wishHeads(pageHead)
     pageHead:Hide()
     view.viewer = UI:BossCard(main)
+    UI.journalView = view
     view.viewer.onEmpty = function() view:Refresh() end
     view.viewer:Hide()
     ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
@@ -1066,7 +1067,16 @@ function UI.BuildJournal(parent)
             viewer:Fill(picked, real, name or picked)
         end
         viewer:Show()
-        viewer:Attach()
+        if not viewer.model and viewer.display and not viewer.attaching then
+            viewer.attaching = true
+            C_Timer.After(0, function()
+                viewer.attaching = nil
+                if viewer:IsVisible() and viewer.key == key then
+                    viewer:Attach()
+                    viewer:Settle()
+                end
+            end)
+        end
         if fresh or size ~= viewer.lastSize then
             viewer.lastSize = size
             viewer:Settle()

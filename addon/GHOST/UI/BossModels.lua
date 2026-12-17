@@ -62,160 +62,30 @@ end
 local LOAD_TRIES = 2
 local LOAD_POLL = 0.05
 
-UI.BOSS_MODEL_FOV = 0.8
-local FIT_MARGIN = 1.12
 UI.BOSS_MODEL_FILL = 2.5
 UI.BOSS_MODEL_FAR = 3
-local heights = {}
 
-local function measure(probe)
-    if not probe.display then return nil end
-    local ok, lo, hi = pcall(probe.actor.GetActiveBoundingBox, probe.actor)
-    if not (ok and type(lo) == "table" and type(hi) == "table") then return nil end
-    local tall = (hi.z or 0) - (lo.z or 0)
-    if tall <= 0 then return nil end
-    heights[probe.display] = tall
-    return tall
+function UI.BossModelFill(display)
+    local c = ns.char or {}
+    local own = display and type(c.bossZoom) == "table" and tonumber(c.bossZoom[display])
+    return own or tonumber(c.bossSize) or UI.BOSS_MODEL_FILL
 end
 
-local reaches = {}
-local reveal
-
-function UI.BossModelFill()
-    local saved = ns.char and tonumber(ns.char.bossSize)
-    return saved or UI.BOSS_MODEL_FILL
-end
-local FIT_SETTLE = 0.05
-
-local function fitReady(m)
-    local d = m.display
-    if not d then return true end
-    if d < 0 or m.ghostNoProbe then return true end
-    return heights[d] ~= nil and reaches[d] ~= nil
-end
-
-reveal = function(m)
-    m:SetAlpha((m.ghostLoaded and not m.ghostCovered and fitReady(m)) and 1 or 0)
+local function reveal(m)
+    m:SetAlpha((m.ghostLoaded and not m.ghostCovered) and 1 or 0)
 end
 
 local function fitModel(m)
     if not m.SetCamDistanceScale then return end
-    local d = m.display
-    local tall, reach = d and heights[d], d and reaches[d]
-    local drop = 0
-    if tall and reach then
-        local span = 2 * reach * math.tan(UI.BOSS_MODEL_FOV / 2)
-        m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, tall * FIT_MARGIN / (span * UI.BossModelFill())))
-        m.ghostReach = reach
-        drop = math.max(0, (tall * FIT_MARGIN - span * m.ghostScale) / 2)
-    else
-        local guess = UI.BOSS_MODEL_DISTANCE * UI.BOSS_MODEL_FILL / UI.BossModelFill()
-        m.ghostScale, m.ghostReach = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, guess)), nil
-    end
-    m.ghostDrop = drop
+    local guess = UI.BOSS_MODEL_DISTANCE * UI.BOSS_MODEL_FILL / UI.BossModelFill(m.display)
+    m.ghostScale = math.max(0.4, math.min(UI.BOSS_MODEL_FAR, guess))
     m:SetCamDistanceScale(m.ghostScale)
-    if m.SetPosition then m:SetPosition(0, 0, -drop) end
     reveal(m)
-end
-
-local function readReach(m)
-    local d = m.display
-    if not (d and d > 0 and m.ghostLoaded) or reaches[d] then return fitModel(m) end
-    if not (m.SetCamDistanceScale and m.GetCameraDistance) then
-        m.ghostNoProbe = true
-        return fitModel(m)
-    end
-    m:SetAlpha(0)
-    m:SetCamDistanceScale(1)
-    m.ghostReading = (m.ghostReading or 0) + 1
-    local token = m.ghostReading
-    C_Timer.After(FIT_SETTLE, function()
-        if m.ghostReading ~= token or m.display ~= d or not m.ghostLoaded then return end
-        m:SetCamDistanceScale(1)
-        local reach = m:GetCameraDistance()
-        if type(reach) == "number" and reach > 0 then
-            reaches[d] = reach
-        else
-            m.ghostNoProbe = true
-        end
-        fitModel(m)
-        if m.ghostCard then m.ghostCard:Settle() end
-    end)
-end
-
-local function rest(scene)
-    scene:Hide()
-    scene.display = nil
-    if scene.actor.ClearModel then pcall(scene.actor.ClearModel, scene.actor) end
-end
-
-local function newProbe(card)
-    local ok, scene = pcall(CreateFrame, "ModelScene", nil, card)
-    if not (ok and scene and scene.CreateActor) then
-        if ok and scene and scene.Hide then scene:Hide() end
-        return nil
-    end
-    local made, actor = pcall(scene.CreateActor, scene)
-    if not (made and actor and actor.SetModelByCreatureDisplayID and actor.GetActiveBoundingBox) then
-        scene:Hide()
-        return nil
-    end
-    scene.actor = actor
-    scene:SetSize(4, 4)
-    scene:SetPoint("BOTTOMLEFT")
-    scene:SetAlpha(0)
-    scene:EnableMouse(false)
-    local function done()
-        if not measure(scene) then return end
-        local display = scene.display
-        rest(scene)
-        local m = card.model
-        if m and m.display == display then
-            readReach(m)
-            card:Settle()
-        end
-    end
-    if actor.SetScript then actor:SetScript("OnModelLoaded", done) end
-    scene.done = done
-    scene:Hide()
-    return scene
-end
-
-local function probe(card, display)
-    if not display or display <= 0 or heights[display] then return end
-    if card.probe == nil then card.probe = newProbe(card) or false end
-    local scene = card.probe
-    if not scene then
-        if card.model then card.model.ghostNoProbe = true end
-        return
-    end
-    scene.display = display
-    scene:Show()
-    scene.actor:SetModelByCreatureDisplayID(display)
-    scene.done()
-    if heights[display] then return end
-    local start = GetTime()
-    local function again()
-        if scene.display ~= display or heights[display] then return end
-        if GetTime() - start > LOAD_WAIT * LOAD_TRIES then
-            rest(scene)
-            local m = card.model
-            if m and m.display == display then
-                m.ghostNoProbe = true
-                fitModel(m)
-                card:Settle()
-            end
-            return
-        end
-        scene.done()
-        if not heights[display] then C_Timer.After(LOAD_POLL, again) end
-    end
-    C_Timer.After(LOAD_POLL, again)
 end
 
 local function frame(m)
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
-    readReach(m)
+    fitModel(m)
     m:SetFacing(m.ghostFacing or 0)
 end
 
@@ -227,8 +97,11 @@ local function turn(self)
     self:SetFacing(self.ghostFacing)
 end
 
-local function zoom(_, delta)
-    UI.BossModelResize(UI.BossModelFill() * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP))
+local function zoom(self, delta)
+    local m = self.model or self
+    local display = m.display
+    if not display then return end
+    UI.BossModelResize(UI.BossModelFill(display) * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP), display)
 end
 
 local function handle(m)
@@ -472,8 +345,7 @@ function Card:Attach()
     local m = acquire()
     if not m then return false end
     self.model, m.ghostCard = m, self
-    m.ghostLoaded, m.ghostName, m.ghostFacing, m.ghostNoProbe = nil, self.label, 0, nil
-    m.ghostReading = (m.ghostReading or 0) + 1
+    m.ghostLoaded, m.ghostName, m.ghostFacing = nil, self.label, 0
     m:SetParent(self)
     self:Frame(m)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
@@ -481,7 +353,6 @@ function Card:Attach()
     m:Show()
     m.display = self.display
     showModel(m, self.display)
-    probe(self, self.display)
     frame(m)
     self.waiting = true
     local display = self.display
@@ -523,7 +394,6 @@ end
 function Card:Detach()
     local m = self.model
     self.waiting = nil
-    if self.probe then rest(self.probe) end
     if not m then return end
     self.model, m.ghostCard, m.display, m.ghostLoaded, m.ghostSpot = nil, nil, nil, nil, nil
     m:ClearModel()
@@ -576,24 +446,27 @@ function UI.BossModelSizes()
     local lines = {}
     for _, m in ipairs(pool) do
         if m.ghostCard and m.display then
-            local tall = heights[m.display]
-            lines[#lines + 1] = (m.ghostName or "?") .. ": model " .. m.display .. " height "
-                .. (tall and string.format("%.2f", tall) or "unknown") .. " camera "
-                .. (m.ghostReach and string.format("%.2f", m.ghostReach) or "unknown") .. " zoom "
-                .. string.format("%.2f", m.ghostScale or 0) .. " lowered "
-                .. string.format("%.2f", m.ghostDrop or 0) .. " loads " .. (m.ghostLoads or 0)
+            lines[#lines + 1] = (m.ghostName or "?") .. ": model " .. m.display .. " size "
+                .. string.format("%.2f", UI.BossModelFill(m.display)) .. " camera "
+                .. string.format("%.2f", m.ghostScale or 0) .. " loads " .. (m.ghostLoads or 0)
                 .. " redraws " .. (m.ghostCard.settles or 0)
         end
     end
     return lines
 end
 
-function UI.BossModelResize(fill)
+function UI.BossModelResize(fill, display)
     if type(fill) ~= "number" or fill <= 0 then return false end
     ns.char = ns.char or {}
-    ns.char.bossSize = math.min(10, math.max(0.3, fill))
+    fill = math.min(10, math.max(0.3, fill))
+    if display then
+        ns.char.bossZoom = type(ns.char.bossZoom) == "table" and ns.char.bossZoom or {}
+        ns.char.bossZoom[display] = fill
+    else
+        ns.char.bossSize, ns.char.bossZoom = fill, nil
+    end
     for _, m in ipairs(pool) do
-        if m.ghostCard and m.ghostLoaded then fitModel(m) end
+        if m.ghostCard then fitModel(m) end
     end
     return true
 end

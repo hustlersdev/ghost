@@ -100,7 +100,16 @@ describe("Raid art", function()
     local function journalView(c)
         c.ns.UI:Toggle("loot")
         for _, f in ipairs(c.frames) do
-            if rawget(f, "ghostJournal") then return f end
+            if rawget(f, "ghostJournal") then
+                for _, name in ipairs({ "OpenBoss", "Refresh" }) do
+                    local run = f[name]
+                    f[name] = function(...)
+                        run(...)
+                        c.world:Advance(0.05)
+                    end
+                end
+                return f
+            end
         end
     end
 
@@ -316,54 +325,21 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("sizes a boss model to the viewer's height from a hidden model scene's measure", function()
+    it("zooms each boss on its own with the mouse wheel and keeps it", function()
         local c = client(journal({}))
-        local scenes = {}
-        local make = c.env.CreateFrame
-        c.env.CreateFrame = function(kind, name, parent, template)
-            if kind ~= "ModelScene" then return make(kind, name, parent, template) end
-            local f = make("Frame", name, parent, template)
-            function f:CreateActor()
-                local actor = {}
-                function actor:SetModelByCreatureDisplayID(id) self.id = id end
-                function actor:GetActiveBoundingBox()
-                    if not self.id then return nil end
-                    return { x = -1, y = -1, z = 0 }, { x = 1, y = 1, z = 6 }
-                end
-                self.actor = actor
-                return actor
-            end
-            scenes[#scenes + 1] = f
-            return f
-        end
         local view = journalView(c)
         wide(view)
         view:OpenBoss("Barrow Deeps", "Amethrax")
-        local viewer = view.viewer
-        assert.are.equal(1, #scenes)
-        assert.are.equal(144670, scenes[1].actor.id)
-        assert.is_false(scenes[1]:IsShown())
-        assert.are.equal(1, c.ns.UI.BossModelsInUse())
-        local m = viewer.model
+        local m = view.viewer.model
         assert.are.equal(144670, m.display)
-        m.GetCameraDistance = function() return 5 end
-        m.SetAlpha = function(self, a) self.shown = a end
-        m.GetModelFileID = function() return 1 end
-        view:OpenBoss("Barrow Deeps", "Chillhowl")
-        assert.are.equal(m, viewer.model)
-        assert.are.equal(141938, scenes[1].actor.id)
-        assert.are.equal(0, m.shown)
-        c.world:Advance(2)
-        assert.is_true(m.ghostLoaded)
-        assert.are.equal(1, m.shown)
-        local want = 6 * 1.12 / (2 * 5 * math.tan(c.ns.UI.BOSS_MODEL_FOV / 2) * c.ns.UI.BossModelFill())
-        assert.is_true(math.abs(m.ghostScale - want) < 0.001)
-        assert.are.equal(1, #c.ns.UI.BossModelSizes())
-        c:Slash("/ghost bosssize 5")
-        assert.are.equal(5, c.ns.UI.BossModelFill())
+        local before = m.ghostScale
         m:RunScript("OnMouseWheel", 1)
-        assert.is_true(math.abs(c.ns.UI.BossModelFill() - 5.75) < 0.001)
-        assert.is_true(m.ghostScale < want)
+        assert.is_true(m.ghostScale < before)
+        assert.is_true(c.ns.UI.BossModelFill(144670) > c.ns.UI.BOSS_MODEL_FILL)
+        assert.are.equal(c.ns.UI.BOSS_MODEL_FILL, c.ns.UI.BossModelFill(141938))
+        c:Slash("/ghost bosssize 5")
+        assert.are.equal(5, c.ns.UI.BossModelFill(144670))
+        assert.are.equal(1, #c.ns.UI.BossModelSizes())
         assert.are.same({}, c.errors)
     end)
 

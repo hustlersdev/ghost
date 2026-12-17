@@ -56,4 +56,5 @@ ns.API_NAMES = {
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",
     "GetSpellDescription",
+    "debugprofilestop",
 }
