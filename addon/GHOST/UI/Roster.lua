@@ -335,7 +335,8 @@ local BOX_WIDTH = math.floor((DRAWER_WIDTH - 24 - COLUMN_GAP) / 2) - 20
 local BAR_GUTTER = 20
 local LABEL_WIDTH = 84
 local INSET = 10
-local EDGE_LEFT, EDGE_RIGHT = 10, 12
+local EDGE_RIGHT = 12
+local GRIP_X, CONTENT_INSET = -3, 12
 local STRIP_ROOM = 15
 
 local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
@@ -441,8 +442,8 @@ local function buildDrawer()
         click = function() drawer:Close() end,
         rotation = function() return 0 end,
         tip = function() return "Close the character" end })
-    drawer.grip:SetPoint("TOPLEFT", -3, 0)
-    drawer.grip:SetPoint("BOTTOMLEFT", -3, 0)
+    drawer.grip:SetPoint("TOPLEFT", GRIP_X, 0)
+    drawer.grip:SetPoint("BOTTOMLEFT", GRIP_X, 0)
     local c = drawer.content
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
@@ -963,6 +964,7 @@ local function placeRows(s)
 end
 
 fitWidth = function()
+    local EDGE_LEFT = CONTENT_INSET - (GRIP_X + (drawer.grip:GetWidth() or 15))
     local inner = drawerWidth - 24 + EDGE_LEFT + EDGE_RIGHT
     columns = drawerWidth >= DRAWER_ONE_COLUMN and 2 or 1
     local outer = columns == 2 and math.floor((inner - COLUMN_GAP) / 2) or inner
