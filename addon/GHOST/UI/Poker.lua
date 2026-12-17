@@ -34,6 +34,24 @@ end
 
 local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
+local SOUNDS = {
+    chips = { "LOOT_WINDOW_COIN_SOUND" },
+    cards = { "IG_ABILITY_PAGE_TURN", "IG_SPELLBOOK_OPEN" },
+    win = { "IG_QUEST_LIST_COMPLETE", "LOOT_WINDOW_COIN_SOUND" },
+    turn = { 2694, "READY_CHECK" },
+}
+
+local function sound(name)
+    if ns.char and ns.char.pkQuiet then return false end
+    if not (PlaySound and SOUNDKIT) then return false end
+    if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
+    for _, kit in ipairs(SOUNDS[name] or {}) do
+        local id = type(kit) == "number" and kit or SOUNDKIT[kit]
+        if id and pcall(PlaySound, id, "SFX") then return kit end
+    end
+    return false
+end
+
 local function who(key)
     if PK().IsBot(key) then return UI.Hex("body") .. PK().BotName(key) .. "|r" end
     return UI.ColoredName(key)
@@ -337,6 +355,20 @@ local function newSeat(parent, P, index)
     s.name:SetWidth(SEAT_W - 16)
     s.name:SetJustifyH("CENTER")
     s.name:SetWordWrap(false)
+    s.nameHit = CreateFrame("Frame", nil, s.plate)
+    s.nameHit:SetPoint("TOPLEFT", s.name, "TOPLEFT")
+    s.nameHit:SetPoint("BOTTOMRIGHT", s.name, "BOTTOMRIGHT")
+    s.nameHit:EnableMouse(false)
+    s.nameHit:SetScript("OnEnter", function(self)
+        local style = s.botKey and PK().BotStyle(s.botKey)
+        if not style or not style.label then return end
+        ns.TipOwner(self)
+        GameTooltip:SetText(PK().BotName(s.botKey), 1, 1, 1)
+        GameTooltip:AddDoubleLine("AI style", style.label, nil, nil, nil, 1, 1, 1)
+        GameTooltip:AddLine(style.text, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    s.nameHit:SetScript("OnLeave", GameTooltip_Hide)
     s.stack = UI:Text(s.plate, "GameFontNormalSmall")
     s.stack:SetPoint("TOP", s.name, "BOTTOM", 0, -2)
     s.stack:SetJustifyH("CENTER")
@@ -402,6 +434,8 @@ local function newSeat(parent, P, index)
         self.puck:SetShown(on)
     end
     function s:Class(key)
+        self.botKey = PK().IsBot(key) and key or nil
+        self.nameHit:EnableMouse(self.botKey ~= nil)
         if PK().IsBot(key) then
             self.icon:SetShown(true)
             self.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
@@ -564,14 +598,35 @@ local function hostDialog(P)
     valuePick:SetAlpha(0.5)
     valuePick.text:SetText("Points")
     form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
-    local whereSeg
+    local whereSeg, announce
+    local function syncAnnounce()
+        if not announce then return end
+        local on = opts.where == "guild"
+        announce:SetEnabled(on)
+        announce:SetAlpha(on and 1 or 0.5)
+    end
     if inGuild and inGroup then
         whereSeg = UI:Segment(nil, 170, { { "group", "Group" }, { "guild", "Guild" } }, function(v)
             opts.where = v
             whereSeg:SetSelected(v)
+            syncAnnounce()
         end)
         whereSeg:SetSelected(opts.where)
         form:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
+    end
+    opts.announce = PK():Announces()
+    if inGuild then
+        announce = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
+        announce:SetSize(24, 24)
+        announce:SetChecked(opts.announce)
+        announce:SetScript("OnClick", function(self)
+            opts.announce = self:GetChecked() and true or false
+            ns.char = ns.char or {}
+            ns.char.pkNoAnnounce = not opts.announce or nil
+        end)
+        form:AddRow("Announce in guild", announce, "Guild tables post a line in guild chat when they open|n" ..
+            "The host posts the results when the table closes")
+        syncAnnounce()
     end
     local ai
     ai = UI:Dropdown(nil, 170, function()
@@ -650,12 +705,12 @@ local function hostDialog(P)
         if opts.bb < 2 then return UI:DialogError(dlg, "Big blind of 2 or more") end
         if opts.sb < 1 or opts.sb > opts.bb then return UI:DialogError(dlg, "Small blind up to the big blind") end
         if opts.buyin < opts.bb * 10 then return UI:DialogError(dlg, "Chips of at least ten big blinds") end
-        if opts.kind == "ranked" and PK()._walletKnown(me()) and PK():Wallet(me()) < opts.buyin then
-            return UI:DialogError(dlg, "Wallet holds " .. number(PK():Wallet(me())) .. " chips")
+        if opts.kind == "ranked" and PK()._walletKnown(me()) and PK():Live(me()) < opts.buyin then
+            return UI:DialogError(dlg, "Wallet holds " .. number(PK():Live(me())) .. " chips")
         end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
             buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
-            every = opts.every, ranked = opts.kind ~= "casual",
+            every = opts.every, ranked = opts.kind ~= "casual", announce = opts.announce,
             ai = opts.kind == "gold" and 0 or (opts.ai < 0 and opts.max - 1 or math.min(opts.ai, opts.max - 1)) })
         if view then
             UI:CloseDialog()
@@ -829,6 +884,17 @@ local function buildActions(P, holder)
     P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
     P.handName:SetWordWrap(false)
     UI.Accent(P.handName)
+    P.handHit = CreateFrame("Frame", nil, tray)
+    P.handHit:SetPoint("TOPLEFT", P.handName, "TOPLEFT")
+    P.handHit:SetPoint("BOTTOMRIGHT", P.handName, "BOTTOMRIGHT")
+    P.handHit:SetScript("OnEnter", function(self)
+        if not P.handDetail or P.handDetail == P.handName:GetText() then return end
+        ns.TipOwner(self)
+        GameTooltip:SetText(P.handName:GetText(), 1, 1, 1)
+        GameTooltip:AddLine(P.handDetail, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    P.handHit:SetScript("OnLeave", GameTooltip_Hide)
 
     local row = CreateFrame("Frame", nil, bar)
     row:SetSize(10, 26)
@@ -1984,6 +2050,23 @@ local function newPage(area, bar, opts)
                 if at and amount > 0 then self.flyers:Fly(at.x, at.y, at.bx, at.by, amount, unit) end
             end
         end
+        local sfx
+        if hand and sameHand then
+            if view.phase == "done" and prev.phase ~= "done" then
+                for _, r in ipairs(view.result or {}) do
+                    if r.key == me() and (r.won or 0) > 0 then sfx = "win" end
+                end
+            end
+            if not sfx and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then sfx = "cards" end
+            if not sfx then
+                for key, amount in pairs(bets) do
+                    if amount > (prev.bets and prev.bets[key] or 0) then sfx = "chips" end
+                end
+            end
+        elseif hand and prev.id == view.id then
+            sfx = "cards"
+        end
+        if sfx then self.lastSound = sound(sfx) and sfx or nil end
         self.anim = { id = view.id, hand = view.handNo, street = hand and hand.street, phase = view.phase,
             bets = bets }
     end
@@ -2016,9 +2099,11 @@ local function newPage(area, bar, opts)
         if #cards >= 2 and not folded and view.hand then
             local ok, cat, kick, marks = pcall(PK().Made, view.variant, cards, view.hand.board or {})
             if ok and cat then
-                best, lit, made = PK().HandName(cat, kick), marks or {}, cat
+                best, lit, made = PK().HandTitle(cat, kick), marks or {}, cat
+                self.handDetail = PK().HandName(cat, kick)
             end
         end
+        if best == "" then self.handDetail = nil end
         self.handName:SetText(best)
         self.made, self.madeKick = made, made and select(2, PK().Made(view.variant, cards, view.hand.board or {}))
         for _, c in ipairs(self.mine) do c:Lit(c.code and lit[c.code]) end
@@ -2026,6 +2111,10 @@ local function newPage(area, bar, opts)
         if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
         local away = PK().HostAway(view)
         local myTurn = not away and i and view.hand and view.hand.toAct == i
+        local turnKey = myTurn and table.concat({ view.id, view.handNo or 0, view.hand.street or "",
+            view.phase or "", #(view.hand.log or {}) }, ":") or nil
+        if turnKey and turnKey ~= self.turnKey then sound("turn") end
+        self.turnKey = turnKey
         local legal = myTurn and legalFor(view) or nil
         self.drawing = myTurn and view.phase == "draw"
         if not self.drawing then self.discard = {} end
@@ -2173,8 +2262,9 @@ local function newPage(area, bar, opts)
         if view.phase == "done" and view.result and not L.done and L.hand then
             L.done = true
             for _, r in ipairs(view.result) do
+                local detail = r.detail and r.detail ~= r.best and ("|n" .. dim(r.detail)) or ""
                 add(UI.Good() .. who(r.key) .. " wins " .. number(r.won) .. "|r" ..
-                    (r.best and ("|n" .. dim(r.best)) or ""))
+                    (r.best and ("|n" .. r.best) or "") .. detail)
             end
         end
         while #L.lines > 150 do table.remove(L.lines, 1) end
@@ -2414,14 +2504,21 @@ local function newPage(area, bar, opts)
         self.recordArea:SetShown(board)
         self.listBar.title:SetText(board and "Leaderboard" or "Tables")
         if self.kindPick then self.kindPick:SetShown(board) end
+        if opts.popped then
+            self.left:SetShown(board)
+            self.left:SetWidth(board and LIST_WIDTH or 1)
+            self.right:ClearAllPoints()
+            if board then
+                self.right:SetPoint("TOPLEFT", self.left, "TOPRIGHT", COL_GAP, 0)
+            else
+                self.right:SetPoint("TOPLEFT", 4, -4)
+            end
+            self.right:SetPoint("BOTTOMRIGHT", -4, 4)
+        end
         if self.walletText then
             self.walletText:ClearAllPoints()
-            if opts.popped then
-                self.walletText:SetPoint("LEFT", self.bar, "LEFT", 4, 0)
-            else
-                self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
-            end
-            self.walletText:SetText(dim("Points ") .. number(PK():Wallet(me())))
+            self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
+            self.walletText:SetText(dim("Points ") .. number(PK():Live(me())))
             self.claim:SetShown(PK():CanClaim())
         end
         if board then
@@ -2499,14 +2596,14 @@ local function newPage(area, bar, opts)
         end)
     end
     local seg
-    seg = UI:Segment(bar, 180, { { "tables", "Tables" }, { "board", "Leaderboard" } }, function(v)
+    seg = UI:Segment(bar, 180, { { "tables", opts.popped and "Table" or "Tables" }, { "board", "Leaderboard" } },
+        function(v)
         P.tab = v
         seg:SetSelected(v)
         P:Refresh()
     end)
     seg:SetSelected("tables")
-    if anchor then seg:SetPoint("LEFT", anchor, "RIGHT", 14, 0) else seg:SetPoint("LEFT", 0, 0) end
-    seg:SetShown(not opts.popped)
+    if anchor then seg:SetPoint("LEFT", anchor, "RIGHT", 14, 0) else seg:SetPoint("LEFT", 4, 0) end
     P.tabSeg = seg
     P.boardKind = "chips"
     P.kindPick = UI:Dropdown(bar, 100, function()

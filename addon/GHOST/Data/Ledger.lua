@@ -1368,7 +1368,7 @@ APPLY["pk.game"] = function(state, e)
     if state.poker[d.id] then return false end
     local count = 0
     for _ in tostring(d.players):gmatch("[^,=]+=%-?%d+") do count = count + 1 end
-    if count < 2 then return false end
+    if count < ((d.ranked == 1 and (d.value or 0) == 0) and 1 or 2) then return false end
     state.poker[d.id] = { id = d.id, n = d.n, variant = d.variant, value = d.value, players = d.players,
         hands = d.hands, ranked = d.ranked, host = e.a, at = e.t }
     return true

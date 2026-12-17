@@ -121,6 +121,67 @@ describe("Poker", function()
         assert.are.equal(n1, n2)
     end)
 
+    it("titles a made hand by its category and keeps the detail apart", function()
+        local function titled(hole, board)
+            local _, _, cat, kick = PK.Best("holdem", cards(hole), cards(board))
+            return PK.HandTitle(cat, kick), PK.HandName(cat, kick)
+        end
+        local title, detail = titled("Ac Ad", "Ah 6s 6d 2c 3h")
+        assert.are.equal("Full house", title)
+        assert.are.equal("Aces full of sixes", detail)
+        assert.are.equal("Royal flush", (titled("Ah Kh", "Qh Jh Th 2c 3d")))
+        assert.are.equal("Straight flush", (titled("9h 8h", "7h 6h 5h 2c 3d")))
+        assert.are.equal("High card", (titled("Ac 7d", "2h 4s 9d Jc Kh")))
+    end)
+
+    it("gives every AI name its own play style", function()
+        local labels = {}
+        for _, name in ipairs(PK.BOT_NAMES) do
+            local style = PK.BotStyle("*" .. name)
+            assert.is_string(style.label, name)
+            assert.is_string(style.text, name)
+            assert.is_nil(labels[style.label], name)
+            labels[style.label] = true
+        end
+        assert.is_true(PK.BotStyle("*Vol'jin").bluff > PK.BotStyle("*Jaina").bluff * 3)
+        assert.is_true(PK.BotStyle("*Magni").loose > PK.BotStyle("*Cairne").loose + 0.1)
+    end)
+
+    it("raises more with an aggressive style than a careful one", function()
+        local function raises(key)
+            math.randomseed(7)
+            local n = 0
+            for _ = 1, 120 do
+                local deck = PK.Shuffle("style" .. math.random(1, 1e9))
+                local players = {}
+                for i = 1, 3 do players[i] = { key = "P" .. i, seat = i, stack = 2000 } end
+                local h = PK.PostBlinds(PK.NewHand({ variant = "holdem", sb = 10, bb = 20, players = players,
+                    button = 1 }))
+                local i = h.toAct
+                h.players[i].key = key
+                h.players[i].hole = { deck[1], deck[2] }
+                if PK.BotChoice(PK.BotView(h, i), i, h.players[i].hole) == "raise" then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+        local r, j = raises("*Rexxar"), raises("*Jaina")
+        assert.is_true(r > j)
+    end)
+
+    it("shuffles which AI players sit and where", function()
+        local order = PK.BotOrder(function(a) return a end)
+        assert.are.equal(#PK.BOT_NAMES, #order)
+        local seen = {}
+        for _, name in ipairs(order) do seen[name] = true end
+        for _, name in ipairs(PK.BOT_NAMES) do assert.is_true(seen[name]) end
+        assert.are_not.same(PK.BOT_NAMES, order)
+        local tbl = { max = 6, seats = { { seat = 1 }, { seat = 4 } } }
+        assert.are.equal(6, PK._openSeat(tbl, function(_, b) return b end))
+        assert.are.equal(2, PK._openSeat(tbl, function(a) return a end))
+    end)
+
     local function hand(stacks, opts)
         opts = opts or {}
         local players = {}
@@ -599,6 +660,99 @@ describe("Poker tables", function()
         local b = ann.ns.Poker:Wallet(bk)
         assert.are.equal(2 * ann.ns.Poker.START_CHIPS, a + b)
         assert.are_not.equal(a, b)
+    end)
+
+    it("records a ranked table played only against AI seats in the guild ledger", function()
+        local gil = helpers.client({ name = "Gil", guild = "Hostiles", group = 2 }, world)
+        world:Advance(5)
+        local PK = gil.ns.Poker
+        local key = gil.ns:PlayerKey()
+        local t = PK:Host({ ranked = true, ai = 3 })
+        world:Advance(1)
+        assert.are.equal(PK.START_CHIPS - PK.RANKED.buyin, PK:Live(key))
+        assert.are.equal(PK.START_CHIPS, PK:Wallet(key))
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        assert.is_true(tbl.handNo >= 1)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        local seat = PK._seatOf(tbl, key)
+        seat.stack = seat.stack + 600
+        local stack = seat.stack
+        PK:Close(t.id)
+        world:Advance(1)
+        assert.are.equal(1, #gil.ns.Ledger:PokerGames())
+        assert.are.equal(PK.START_CHIPS - PK.RANKED.buyin + stack, PK:Wallet(key))
+        assert.are.equal(PK:Wallet(key), PK:Live(key))
+    end)
+
+    it("takes the buy-in from live points and credits a player who leaves at once", function()
+        local PK = ann.ns.Poker
+        local bk = bob.ns:PlayerKey()
+        local t = PK:Host({ ranked = true })
+        world:Advance(1)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(1)
+        assert.are.equal(PK.START_CHIPS - PK.RANKED.buyin, bob.ns.Poker:Live(bk))
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        PK._seatOf(tbl, bk).stack = PK.RANKED.buyin + 300
+        bob.ns.Poker:Stand(view(bob, t.id))
+        world:Advance(2)
+        assert.is_nil(PK._seatOf(tbl, bk))
+        assert.is_nil(tbl.res[bk])
+        assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+        assert.are.equal(0, bob.ns.Poker:Held(bk))
+        PK:Close(t.id)
+        world:Advance(5)
+        assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+    end)
+
+    it("announces a guild table in guild chat and the host alone posts the results", function()
+        local hal = helpers.client({ name = "Hal", guild = "Hostiles", group = 3 }, world)
+        local ivy = helpers.client({ name = "Ivy", guild = "Hostiles", group = 3 }, world)
+        world:Advance(5)
+        local PK = hal.ns.Poker
+        local function guildLines(c)
+            local out = {}
+            for _, line in ipairs(c.chat) do
+                if line.chatType == "GUILD" then out[#out + 1] = line.text end
+            end
+            return out
+        end
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(1)
+        local opened = guildLines(hal)
+        assert.are.equal(1, #opened)
+        assert.is_truthy(opened[1]:find("opened a Casual Texas Hold'em table", 1, true))
+        assert.is_nil(opened[1]:lower():find("%f[%a]you%f[%A]"))
+        ivy.ns.Poker:Sit(ivy.ns.Poker.tables[t.id])
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        PK._seatOf(tbl, hal.ns:PlayerKey()).stack = 2500
+        PK._seatOf(tbl, ivy.ns:PlayerKey()).stack = 1500
+        PK:Close(t.id)
+        world:Advance(2)
+        local lines = guildLines(hal)
+        assert.are.equal(2, #lines)
+        assert.is_truthy(lines[2]:find("Hal +500, Ivy -500", 1, true))
+        assert.are.equal(0, #guildLines(ivy))
+        PK:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild", announce = false })
+        world:Advance(1)
+        assert.are.equal(2, #guildLines(hal))
     end)
 
     it("leaves wallets alone at casual tables", function()

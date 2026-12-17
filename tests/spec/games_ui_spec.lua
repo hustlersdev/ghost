@@ -218,6 +218,64 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("asks in the host dialog whether to announce the table in guild chat", function()
+        local c, world = games()
+        local function guildLines()
+            local n = 0
+            for _, line in ipairs(c.chat) do
+                if line.chatType == "GUILD" and line.text:find("GHOST Poker", 1, true) then n = n + 1 end
+            end
+            return n
+        end
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        assert.is_truthy(visible(c, "Announce in guild"))
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        assert.are.equal(1, guildLines())
+        c.ns.Poker:Close(c.ns.Poker:Mine().id)
+        world:Advance(2)
+        c.ns.char.pkNoAnnounce = true
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        assert.are.equal(1, guildLines())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("shows the leaderboard inside the pop out", function()
+        local c, world = games()
+        click(visible(c, "Poker"))
+        world:Advance(1)
+        click(visible(c, "Pop out"))
+        world:Advance(1)
+        local pop
+        for _, f in ipairs(c.frames) do
+            if f.name == "GHOSTPokerFrame" then pop = f end
+        end
+        local function inside(text)
+            for _, f in ipairs(c.frames) do
+                if f.GetText and f:GetText() == text and f:IsVisible() then
+                    local p = f
+                    while p and p ~= pop do p = p.GetParent and p:GetParent() end
+                    if p == pop then return f end
+                end
+            end
+        end
+        assert.is_truthy(inside("Leaderboard"))
+        click(inside("Leaderboard"))
+        world:Advance(1)
+        assert.is_true(pop.page.recordArea:IsVisible())
+        assert.is_true(pop.page.left:IsShown())
+        click(inside("Table"))
+        world:Advance(1)
+        assert.is_false(pop.page.recordArea:IsVisible())
+        assert.is_false(pop.page.left:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("switches the poker side to the leaderboard and back", function()
         local c, world = games()
         click(visible(c, "Poker"))
@@ -298,6 +356,37 @@ describe("Poker page", function()
         local view = c.ns.Poker.tables[id]
         local i, p = c.ns.Poker:MyIndex(view)
         if view.handNo == ticked and i then assert.is_falsy(p.folded) end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("plays table sounds unless turned off in Settings or by the game's sound toggle", function()
+        local c, world = games()
+        local played = {}
+        local cvars = { Sound_EnableAllSound = "1", Sound_EnableSFX = "1" }
+        c.env.SOUNDKIT = { LOOT_WINDOW_COIN_SOUND = 120, IG_ABILITY_PAGE_TURN = 836, READY_CHECK = 8960,
+            IG_QUEST_LIST_COMPLETE = 878 }
+        c.env.PlaySound = function(id) played[#played + 1] = id end
+        c.env.GetCVar = function(name) return cvars[name] end
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        local id = c.ns.Poker:Mine().id
+        c.ns.Poker:AddBots(id, 2)
+        world:Advance(c.ns.Poker.NEXT_SECONDS + 30)
+        assert.is_true(#played > 0)
+        local seen = {}
+        for _, kit in ipairs(played) do seen[kit] = true end
+        assert.is_true(seen[836] or false)
+        cvars.Sound_EnableAllSound = "0"
+        local n = #played
+        world:Advance(40)
+        assert.are.equal(n, #played)
+        cvars.Sound_EnableAllSound = "1"
+        c.ns.char.pkQuiet = true
+        world:Advance(40)
+        assert.are.equal(n, #played)
         assert.are.same({}, c.errors)
     end)
 end)
