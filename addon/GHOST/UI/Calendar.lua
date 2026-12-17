@@ -982,18 +982,16 @@ local function placeAnswers()
         end
         b:ClearAllPoints()
         if i == 1 then
-            b:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -10)
-            b:SetPoint("LEFT", panel.content, "LEFT")
+            b:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -32)
         else
             b:SetPoint("LEFT", shown[i - 1], "RIGHT", 6, 0)
         end
     end
-    panel.scroll:SetPoint("TOPLEFT", #shown > 0 and shown[1] or panel.title, "BOTTOMLEFT", 0, -14)
-    panel.scroll:SetPoint("LEFT", panel.content, "LEFT")
+    panel.scroll:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, #shown > 0 and -68 or -34)
 end
 
 local function fillDay(days)
-    panel.title:SetPoint("TOPLEFT", 0, -2)
+    panel.title:SetPoint("RIGHT", -28, 0)
     panel.title:SetText(dayTitle(days))
     local lines = {}
     lines[#lines + 1] = { "Events", heading = true }
@@ -1143,7 +1141,7 @@ local function fillEvent(ev)
     local days = dayOf(ev.at)
     panel.dayEvent:Hide()
     panel.dayAway:Hide()
-    panel.title:SetPoint("TOPLEFT", (panel.back:GetWidth() or 48) + 6, -2)
+    panel.title:SetPoint("RIGHT", panel.back, "LEFT", -8, 0)
     local titleTeam = not ev.game and teamName(ev.team)
     panel.title:SetText(titleTeam and (ev.night and (ev.raid or "Raid night") or ev.name) or eventTitle(ev))
     local details = {}
@@ -1923,7 +1921,7 @@ local function build(container, toolbar)
         refresh()
     end)
     panel.back:SetHeight(20)
-    panel.back:SetPoint("TOPLEFT", 0, -1)
+    panel.back:SetPoint("TOPRIGHT", -30, 0)
     panel.answerButtons = {}
     for i = 1, 3 do
         local b = UI:Button(c, "", 90)
@@ -2065,7 +2063,7 @@ local function build(container, toolbar)
         panel.cancelEvent }
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
-    panel.scroll:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -14)
+    panel.scroll:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -34)
     panel.head:SetPoint("BOTTOM", panel.scroll, "TOP", 0, 8)
     panel.scroll:EdgeToEdge(18, 46)
     panel.foot = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
