@@ -201,21 +201,41 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("hides the viewer when boss models are off or the page is narrow", function()
+    it("keeps the viewer without a model when boss models are off, and above the drops when narrow", function()
         local c = client()
         local view = journalView(c)
         wide(view)
         view:OpenBoss("Onyxia's Lair", "Onyxia")
         assert.are.equal(8570, view.viewer.model.display)
+        assert.is_false(view.viewerAbove)
         c.ns.UI.SavedLook().bossModels = false
         view:Refresh()
-        assert.is_false(view.viewer:IsShown())
+        assert.is_true(view.viewer:IsShown())
+        assert.is_nil(view.viewer.model)
         assert.are.equal(0, c.ns.UI.BossModelsInUse())
         c.ns.UI.SavedLook().bossModels = nil
         view.scroll:GetParent():SetWidth(560)
         view:Refresh()
-        assert.is_false(view.withViewer)
-        assert.is_false(view.viewer:IsShown())
+        assert.is_true(view.withViewer)
+        assert.is_true(view.viewerAbove)
+        assert.is_true(view.viewer:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("gives a dungeon boss page the viewer and no heading row over its drops", function()
+        local c = client()
+        c.ns.DUNGEONS[#c.ns.DUNGEONS + 1] = { name = "Scholomance", bosses = { "Kirtonos the Herald" } }
+        c.ns.DUNGEON_LOOT["Scholomance"] = { ["Kirtonos the Herald"] = { { 13955, "Stoneform Shoulders" } } }
+        local view = journalView(c)
+        wide(view)
+        view:OpenBoss("Scholomance", "Kirtonos the Herald")
+        assert.is_true(view.viewer:IsShown())
+        assert.are.equal("Kirtonos the Herald", view.viewer.boss)
+        local headings = 0
+        for _, r in ipairs(view.rows) do
+            if r:IsShown() and r.head:IsShown() then headings = headings + 1 end
+        end
+        assert.are.equal(0, headings)
         assert.are.same({}, c.errors)
     end)
 

@@ -12,6 +12,7 @@ local ITEM_MIN = 150
 local ITEM_MAX = 330
 local GAP = 10
 local VIEWER_MIN = 170
+local VIEWER_BAND = 230
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 26
 local RESERVE_WIDTH = 72
@@ -643,16 +644,20 @@ function UI.BuildJournal(parent)
             if (searching and n < SEARCH_ROWS) or (not searching and (boss == nil or g.boss == boss)) then
                 local folded = folding and isFolded(picked, g.boss)
                 if not folded then allFolded = false end
-                n = n + 1
-                local h = headingRow(n, page and "Loot" or searching and (g.boss .. " in " .. g.instance) or g.boss,
-                    #g.items, folded,
-                    folding and function()
-                        setFolded(picked, g.boss, not folded)
-                        view:Refresh()
-                    end or nil)
-                if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
+                local bare = not searching and boss ~= nil and not page
+                local section = { first = n + 1, last = n }
+                if not bare then
+                    n = n + 1
+                    local h = headingRow(n, page and "Loot" or searching and (g.boss .. " in " .. g.instance) or g.boss,
+                        #g.items, folded,
+                        folding and function()
+                            setFolded(picked, g.boss, not folded)
+                            view:Refresh()
+                        end or nil)
+                    if folding and team and plannable(picked) then planLink(h, team, picked, g.boss) end
+                    section = { head = n, first = n + 1, last = n }
+                end
                 total = total + #g.items
-                local section = { head = n, first = n + 1, last = n }
                 for k, it in ipairs(folded and {} or g.items) do
                     if searching and n >= SEARCH_ROWS then
                         cut = cut + 1
@@ -759,26 +764,33 @@ function UI.BuildJournal(parent)
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local beside = L.viewer and full - 20 - GAP - listW >= VIEWER_MIN and UI.BossModelsOn()
+        local beside = L.viewer and full - 20 - GAP - listW >= VIEWER_MIN
+        local above = L.viewer and not beside
         local panel = 0
         if beside then
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
             panel = full - 20 - GAP - listW
         end
-        self.withViewer = beside and true or false
+        self.withViewer = L.viewer and true or false
+        self.viewerAbove = above and true or false
         local edge = beside and -(panel + GAP) or 0
+        local drop = above and (VIEWER_BAND + GAP) or 0
         scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, L.page and -46 or -68)
+        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, (L.page and -46 or -68) - drop)
         scroll:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", edge, 0)
         head:ClearAllPoints()
-        head:SetPoint("TOPLEFT", 0, -46)
-        head:SetPoint("TOPRIGHT", edge, -46)
+        head:SetPoint("TOPLEFT", 0, -46 - drop)
+        head:SetPoint("TOPRIGHT", edge, -46 - drop)
         local viewer = self.viewer
+        viewer:ClearAllPoints()
         if beside then
-            viewer:ClearAllPoints()
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -46)
             viewer:SetPoint("BOTTOMRIGHT")
             viewer:SetWidth(panel)
+        elseif above then
+            viewer:SetPoint("TOPLEFT", main, "TOPLEFT", 0, -46)
+            viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", -20, -46)
+            viewer:SetHeight(VIEWER_BAND)
         else
             viewer:Hide()
         end
@@ -787,12 +799,14 @@ function UI.BuildJournal(parent)
         local bottom = L.top
         for _, sec in ipairs(L.sections) do
             sec.top = bottom
-            local h = self.rows[sec.head]
-            h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", 0, -bottom)
-            h:SetWidth(width)
-            band(h, true)
-            bottom = bottom + ROW_HEIGHT
+            local h = sec.head and self.rows[sec.head]
+            if h then
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", 0, -bottom)
+                h:SetWidth(width)
+                band(h, true)
+                bottom = bottom + ROW_HEIGHT
+            end
             if L.page then
                 pageHead:ClearAllPoints()
                 pageHead:SetPoint("TOPLEFT", 0, -bottom)
@@ -837,7 +851,8 @@ function UI.BuildJournal(parent)
             if sec.top and sec.top <= at + ROW_HEIGHT then now = sec end
         end
         local name = now and now.boss
-        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page)
+        local key = tostring(picked) .. "|" .. tostring(name) .. "|" .. tostring(L.page) .. "|" ..
+            tostring(UI.BossModelsOn())
         if key ~= viewer.key then
             viewer.key = key
             local real = name ~= "Trash" and name ~= "Boss unknown" and name or nil
