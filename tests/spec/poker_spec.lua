@@ -405,7 +405,7 @@ describe("Poker tables", function()
         bob.ns.Poker:Sit(view(bob, t.id))
         world:Advance(1)
         assert.is_truthy(ann.ns.Poker._seatOf(tbl, bob.ns:PlayerKey()))
-        assert.is_nil(ann.ns.Poker._seatOf(tbl, "*Ada"))
+        assert.is_nil(ann.ns.Poker._seatOf(tbl, "*Thrall"))
         assert.are.equal(0, ann.ns.Poker:AddBots(t.id))
     end)
 

@@ -6,14 +6,14 @@ local STRIP = 15
 local COL_GAP = 10
 local CARD_ROW = 46
 local BANNER = 58
-local ACTION_BAR = 118
+local ACTION_BAR = 112
+local HISTORY_W = 230
 local SEAT_W, SEAT_H = 116, 84
 local DISC = 44
 local ART = "Interface\\AddOns\\GHOST\\Media\\Cards\\"
-local BIG_W, BIG_H = 50, 70
-local MID_W, MID_H = 42, 58
+local BIG_W, BIG_H = 60, 84
+local MID_W, MID_H = 46, 64
 local MINI_W, MINI_H = 22, 30
-local RANK_TEXT = { T = "10" }
 local STREET_NAMES = { preflop = "Pre-flop", flop = "Flop", turn = "Turn", river = "River", before = "Before the draw",
     draw = "Draw", after = "After the draw" }
 local ACTION_NAMES = { fold = "Fold", check = "Check", call = "Call", raise = "Raise", bet = "Bet", draw = "Draw" }
@@ -64,6 +64,24 @@ local function blindsText(view)
     return "Blinds " .. number(view.sb) .. " and " .. number(view.bb)
 end
 
+local PIPS = {
+    ["2"] = { { 0.5, 0 }, { 0.5, 1 } },
+    ["3"] = { { 0.5, 0 }, { 0.5, 0.5 }, { 0.5, 1 } },
+    ["4"] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } },
+    ["5"] = { { 0, 0 }, { 1, 0 }, { 0.5, 0.5 }, { 0, 1 }, { 1, 1 } },
+    ["6"] = { { 0, 0 }, { 1, 0 }, { 0, 0.5 }, { 1, 0.5 }, { 0, 1 }, { 1, 1 } },
+    ["7"] = { { 0, 0 }, { 1, 0 }, { 0.5, 0.25 }, { 0, 0.5 }, { 1, 0.5 }, { 0, 1 }, { 1, 1 } },
+    ["8"] = { { 0, 0 }, { 1, 0 }, { 0.5, 0.25 }, { 0, 0.5 }, { 1, 0.5 }, { 0.5, 0.75 }, { 0, 1 }, { 1, 1 } },
+    ["9"] = { { 0, 0 }, { 1, 0 }, { 0, 1 / 3 }, { 1, 1 / 3 }, { 0.5, 0.5 }, { 0, 2 / 3 }, { 1, 2 / 3 }, { 0, 1 },
+        { 1, 1 } },
+    T = { { 0, 0 }, { 1, 0 }, { 0.5, 1 / 6 }, { 0, 1 / 3 }, { 1, 1 / 3 }, { 0, 2 / 3 }, { 1, 2 / 3 }, { 0.5, 5 / 6 },
+        { 0, 1 }, { 1, 1 } },
+}
+
+local function upright(tex, flip)
+    if flip then tex:SetTexCoord(1, 0, 1, 0) else tex:SetTexCoord(0, 1, 0, 1) end
+end
+
 local function newCard(parent, w, h)
     local c = CreateFrame("Frame", nil, parent)
     c:SetSize(w, h)
@@ -75,17 +93,81 @@ local function newCard(parent, w, h)
     c.inner = c:CreateTexture(nil, "BORDER")
     c.inner:SetPoint("TOPLEFT", 4, -4)
     c.inner:SetPoint("BOTTOMRIGHT", -4, 4)
-    c.rank = UI:Text(c, w >= 40 and "GameFontNormalLarge" or "GameFontNormalSmall")
-    c.rank:SetPoint("TOPLEFT", w >= 40 and 5 or 3, w >= 40 and -4 or -2)
-    c.suit = c:CreateTexture(nil, "ARTWORK")
-    local s = math.floor(w * 0.62)
-    c.suit:SetSize(s, s)
-    c.suit:SetPoint("BOTTOMRIGHT", -math.floor(w * 0.1), math.floor(w * 0.1))
+    local small = w < 30
+    local pad = math.max(2, math.floor(w * 0.07))
+    local ri = small and math.floor(h * 0.4) or math.floor(h * 0.17)
+    local si = small and math.floor(w * 0.6) or math.floor(ri * 0.72)
+    c.ranks, c.suits = {}, {}
+    for k = 1, small and 1 or 2 do
+        local r = c:CreateTexture(nil, "ARTWORK", nil, 2)
+        r:SetSize(small and ri or math.floor(ri * 0.78), ri)
+        local sIcon = c:CreateTexture(nil, "ARTWORK", nil, 2)
+        sIcon:SetSize(si, si)
+        if k == 1 then
+            r:SetPoint("TOPLEFT", pad - 1, -pad)
+            if small then
+                sIcon:SetPoint("BOTTOMRIGHT", -pad, pad)
+            else
+                sIcon:SetPoint("TOP", r, "BOTTOM", 0, -1)
+            end
+        else
+            r:SetPoint("BOTTOMRIGHT", -(pad - 1), pad)
+            sIcon:SetPoint("BOTTOM", r, "TOP", 0, 1)
+            upright(r, true)
+            upright(sIcon, true)
+        end
+        c.ranks[k], c.suits[k] = r, sIcon
+    end
+    c.court = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.court:SetPoint("TOPLEFT", math.floor(w * 0.24), -math.floor(h * 0.1))
+    c.court:SetPoint("BOTTOMRIGHT", -math.floor(w * 0.24), math.floor(h * 0.1))
+    c.pips = {}
+    local pip = small and 0 or math.floor(w * 0.18)
+    local x0, x1 = w * 0.34, w * 0.66
+    local y0, y1 = h * 0.2, h * 0.8
+    function c:Pips(r, suit)
+        local list = PIPS[r] or (r == "A" and { { 0.5, 0.5 } }) or {}
+        if small then list = {} end
+        for k = 1, math.max(#list, #self.pips) do
+            local t = self.pips[k]
+            if list[k] and not t then
+                t = self:CreateTexture(nil, "ARTWORK", nil, 1)
+                self.pips[k] = t
+            end
+            if t then
+                t:SetShown(list[k] ~= nil)
+                if list[k] then
+                    local size = r == "A" and math.floor(w * 0.5) or pip
+                    t:SetSize(size, size)
+                    t:ClearAllPoints()
+                    t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
+                    UI.SuitArt(t, suit)
+                    upright(t, list[k][2] > 0.5)
+                end
+            end
+        end
+    end
     c.mark = c:CreateTexture(nil, "OVERLAY")
     c.mark:SetAllPoints()
     UI.Shade(c.mark, "selected")
     c.mark:Hide()
+    local function faceShown(self, on)
+        for k = 1, #self.ranks do
+            self.ranks[k]:SetShown(on)
+            self.suits[k]:SetShown(on)
+        end
+        if not on then
+            self.court:Hide()
+            self:Pips(nil)
+        end
+    end
     function c:Set(code)
+        if self.flipping and code == self.flipCode then return end
+        if self.flipping then
+            self.flipping = nil
+            self:SetScript("OnUpdate", nil)
+            self:SetWidth(w)
+        end
         self:SetShown(code ~= nil)
         if not code then return end
         if code == "back" then
@@ -93,27 +175,66 @@ local function newCard(parent, w, h)
             UI.CardPaint(self.face, "back")
             UI.CardPaint(self.inner, "feltRim")
             self.inner:Show()
-            self.rank:Hide()
-            self.suit:Hide()
+            faceShown(self, false)
             return
         end
         UI.CardPaint(self.edge, "edge")
         UI.CardPaint(self.face, "face")
         self.inner:Hide()
+        faceShown(self, true)
         local r, s2 = code:sub(1, 1), code:sub(2, 2)
-        self.rank:SetText(RANK_TEXT[r] or r)
-        UI.SuitText(self.rank, s2)
-        self.rank:Show()
-        UI.SuitArt(self.suit, s2)
-        self.suit:Show()
+        for k = 1, #self.ranks do
+            self.ranks[k]:SetTexture(ART .. "Rank" .. r)
+            UI.CardTint(self.ranks[k], (s2 == "h" or s2 == "d") and "red" or "black")
+            upright(self.ranks[k], k == 2)
+            UI.SuitArt(self.suits[k], s2)
+            upright(self.suits[k], k == 2)
+        end
+        local court = not small and (r == "J" or r == "Q" or r == "K")
+        self.court:SetShown(court)
+        if court then self.court:SetTexture(ART .. "Court" .. r) end
+        self:Pips(not court and r or nil, s2)
+    end
+    function c:Flip(code, delay)
+        if ns.char and ns.char.pkCalm then return self:Set(code) end
+        if self.flipping and code == self.flipCode then return end
+        self:Set("back")
+        self.flipping, self.flipCode, self.flipT, self.turned = true, code, -(delay or 0), nil
+        local half = 0.12
+        self:SetScript("OnUpdate", function(f, dt)
+            f.flipT = f.flipT + dt
+            local t = f.flipT
+            if t < 0 then return end
+            if t < half then
+                f:SetWidth(math.max(1, w * (1 - t / half)))
+            elseif t < 2 * half then
+                if not f.turned then
+                    f.turned = true
+                    f.flipping = nil
+                    f:Set(f.flipCode)
+                    f.flipping = true
+                    faceShown(f, false)
+                end
+                f:SetWidth(math.max(1, w * (t - half) / half))
+            else
+                f.flipping = nil
+                f:SetScript("OnUpdate", nil)
+                f:SetWidth(w)
+                f:Set(f.flipCode)
+            end
+        end)
     end
     function c:Slot()
+        if self.flipping then
+            self.flipping = nil
+            self:SetScript("OnUpdate", nil)
+            self:SetWidth(w)
+        end
         self:Show()
         UI.CardPaint(self.edge, "slot")
         UI.CardPaint(self.face, "feltRim")
         self.inner:Hide()
-        self.rank:Hide()
-        self.suit:Hide()
+        faceShown(self, false)
     end
     return c
 end
@@ -150,14 +271,19 @@ local function newSeat(parent, P, index)
     s.status:SetWidth(SEAT_W + 20)
     s.status:SetJustifyH("CENTER")
     s.status:SetWordWrap(false)
-    s.button = s:CreateTexture(nil, "OVERLAY", nil, 1)
-    s.button:SetSize(18, 18)
-    s.button:SetPoint("CENTER", s.disc, "BOTTOMLEFT", 2, 6)
-    s.button:SetTexture(ART .. "Seat")
-    s.dealer = UI:Text(s, "GameFontNormalSmall", "D")
+    s.puck = CreateFrame("Frame", nil, s)
+    s.puck:SetSize(24, 24)
+    s.puck:SetPoint("RIGHT", s.disc, "LEFT", 2, 2)
+    s.puck:SetFrameLevel(s:GetFrameLevel() + 6)
+    s.button = s.puck:CreateTexture(nil, "ARTWORK")
+    s.button:SetAllPoints()
+    s.button:SetTexture(ART .. "Chip")
+    UI.CardTint(s.button, "puck")
+    s.dealer = UI:Text(s.puck, "GameFontNormal", "D")
     s.dealer:SetDrawLayer("OVERLAY", 2)
-    s.dealer:SetPoint("CENTER", s.button, "CENTER", 0, 0)
-    UI.Accent(s.dealer)
+    s.dealer:SetPoint("CENTER", 0, 0)
+    UI.SuitText(s.dealer, "s")
+    tip(s.puck, "Dealer button", "This seat deals the hand|nBlinds sit to its left")
     s.cards = {}
     for i = 1, 5 do
         local c = newCard(s, MINI_W, MINI_H)
@@ -168,9 +294,14 @@ local function newSeat(parent, P, index)
     s:SetScript("OnClick", function(self)
         if self.sitHere then PK():Sit(P.view, self.seatNo) end
     end)
+    function s:Fit()
+        local width = math.max(self.name:GetStringWidth() or 0, self.stack:GetStringWidth() or 0) + 26
+        width = math.max(72, math.min(SEAT_W, math.ceil(width)))
+        self.plate:SetWidth(width)
+        self.name:SetWidth(width - 12)
+    end
     function s:Dealer(on)
-        self.button:SetShown(on)
-        self.dealer:SetShown(on)
+        self.puck:SetShown(on)
     end
     function s:Class(key)
         if PK().IsBot(key) then
@@ -446,7 +577,7 @@ local function buildActions(P, holder)
     P.mine = {}
     for i = 1, 5 do
         local c = newCard(bar, BIG_W, BIG_H)
-        c:SetPoint("TOPLEFT", 10 + (i - 1) * (BIG_W + 6), -8)
+        c:SetPoint("CENTER", bar, "LEFT", 12 + (i - 1) * (BIG_W + 6) + BIG_W / 2, 0)
         c:EnableMouse(true)
         c:SetScript("OnMouseUp", function()
             if not P.drawing then return end
@@ -455,21 +586,34 @@ local function buildActions(P, holder)
         end)
         P.mine[i] = c
     end
-    P.handName = UI:Text(bar, "GameFontNormal")
-    P.handName:SetPoint("TOPLEFT", 10, -(BIG_H + 14))
+    local info = CreateFrame("Frame", nil, bar)
+    info:SetSize(200, BIG_H)
+    info:SetPoint("LEFT", 12, 0)
+    P.info = info
+    P.handName = UI:Text(info, "GameFontNormalLarge")
+    P.handName:SetPoint("TOPLEFT", 0, -2)
     P.handName:SetWordWrap(false)
     UI.Accent(P.handName)
-    P.clock = UI:Text(bar, "GameFontHighlightSmall")
-    P.clock:SetPoint("TOPRIGHT", -10, -6)
-    P.clock:SetJustifyH("RIGHT")
-    P.prompt = UI:Text(bar, "GameFontHighlight")
-    P.prompt:SetPoint("TOPRIGHT", P.clock, "TOPLEFT", -12, 0)
-    P.prompt:SetJustifyH("RIGHT")
+    P.prompt = UI:Text(info, "GameFontHighlight")
+    P.prompt:SetPoint("LEFT", 0, 0)
+    P.prompt:SetJustifyH("LEFT")
     P.prompt:SetWordWrap(false)
+    local timeTrack = info:CreateTexture(nil, "ARTWORK")
+    timeTrack:SetSize(150, 6)
+    timeTrack:SetPoint("BOTTOMLEFT", 0, 11)
+    UI.Paint(timeTrack, "th")
+    P.timeTrack = timeTrack
+    P.timeFill = info:CreateTexture(nil, "ARTWORK", nil, 1)
+    P.timeFill:SetHeight(6)
+    P.timeFill:SetPoint("LEFT", timeTrack, "LEFT")
+    UI.CardPaint(P.timeFill, "timer")
+    P.clock = UI:Text(info, "GameFontHighlightSmall")
+    P.clock:SetPoint("LEFT", timeTrack, "RIGHT", 8, 0)
+    P.clock:SetJustifyH("LEFT")
 
     local row = CreateFrame("Frame", nil, bar)
     row:SetSize(10, 26)
-    row:SetPoint("BOTTOMRIGHT", -10, 8)
+    row:SetPoint("BOTTOMRIGHT", -12, (ACTION_BAR - BIG_H) / 2)
     P.actRow = row
     P.fold = UI:Button(row, "Fold", 80, function() PK():Play(P.view, "fold") end)
     P.call = UI:Button(row, "Check", 110, function()
@@ -501,7 +645,7 @@ local function buildActions(P, holder)
     end)
     local slider = CreateFrame("Slider", nil, bar)
     slider:SetSize(240, 16)
-    slider:SetPoint("BOTTOMRIGHT", -54, 44)
+    slider:SetPoint("RIGHT", bar, "RIGHT", -60, 0)
     slider:SetOrientation("HORIZONTAL")
     slider:SetMinMaxValues(0, 1)
     slider:SetValueStep(1)
@@ -592,7 +736,7 @@ local function buildActions(P, holder)
             x = x + b:GetWidth() + 6
         end
         row:SetWidth(math.max(10, x))
-        local room = (bar:GetWidth() or 0) - 20
+        local room = (bar:GetWidth() or 0) - (self.infoRight or 0) - 24
         if not narrow and room > 0 and x > room then self:PlaceRow(true) end
     end
     return bar
@@ -665,7 +809,7 @@ local function newFlyers(felt)
     local function step(f, dt)
         f.t = f.t + dt
         if f.t < 0 then return end
-        if not f:IsShown() then f:Show() end
+        f:SetAlpha(1)
         local k = math.min(1, f.t / FLY_SECONDS)
         local e = 1 - (1 - k) * (1 - k)
         f:ClearAllPoints()
@@ -691,7 +835,8 @@ local function newFlyers(felt)
         f.busy = true
         f:Set(amount, unit)
         f.x0, f.y0, f.x1, f.y1, f.t = x0, y0, x1, y1, -(delay or 0)
-        f:Hide()
+        f:SetAlpha(0)
+        f:Show()
         f:SetScript("OnUpdate", step)
     end
     F.cards = {}
@@ -710,7 +855,8 @@ local function newFlyers(felt)
         end
         f.busy = true
         f.x0, f.y0, f.x1, f.y1, f.t = x0, y0, x1, y1, -(delay or 0)
-        f:Hide()
+        f:SetAlpha(0)
+        f:Show()
         f:SetScript("OnUpdate", step)
     end
     function F:Busy()
@@ -745,12 +891,19 @@ local function newPage(area, bar, opts)
     P.list.none = UI:Text(P.list.content, "GameFontDisable", "No tables open")
     P.list.none:SetPoint("TOPLEFT", 8, -6)
     P.rows = {}
-    P.foldColumn = UI:FoldColumn(P.left, { key = opts.foldKey or "games.poker", label = "Tables", width = LIST_WIDTH,
+    P.foldColumn = not opts.popped and UI:FoldColumn(P.left, { key = opts.foldKey or "games.poker", label = "Tables",
+        width = LIST_WIDTH,
         resizable = true, min = 190, max = 360, hide = { P.listBar },
         onChange = function() if P.Refresh then P:Refresh() end end })
 
     P.right = CreateFrame("Frame", nil, area)
-    P.right:SetPoint("TOPLEFT", P.left, "TOPRIGHT", COL_GAP, 0)
+    if opts.popped then
+        P.left:Hide()
+        P.left:SetWidth(1)
+        P.right:SetPoint("TOPLEFT", 4, -4)
+    else
+        P.right:SetPoint("TOPLEFT", P.left, "TOPRIGHT", COL_GAP, 0)
+    end
     P.right:SetPoint("BOTTOMRIGHT", -4, 4)
 
     local b = CreateFrame("Frame", nil, P.right)
@@ -804,6 +957,25 @@ local function newPage(area, bar, opts)
     end
     P.banner = b
 
+    local hist = CreateFrame("Frame", nil, P.right)
+    hist:SetWidth(HISTORY_W)
+    hist:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -6)
+    hist:SetPoint("BOTTOMRIGHT")
+    well(hist)
+    hist.bar = UI:SectionBar(hist, "Hand history")
+    hist.bar:SetPoint("TOPLEFT")
+    hist.bar:SetPoint("TOPRIGHT")
+    hist.scroll = UI:Scroll(hist, HISTORY_W)
+    hist.scroll:SetPoint("TOPLEFT", hist.bar, "BOTTOMLEFT", 0, -4)
+    hist.scroll:SetPoint("BOTTOMRIGHT", -16, 4)
+    UI.UnderBar(hist.scroll, 16)
+    hist.lines = {}
+    hist.none = UI:Text(hist.scroll.content, "GameFontDisable", "No hands yet")
+    hist.none:SetPoint("TOPLEFT", 8, -4)
+    hist:Hide()
+    P.history = hist
+    P.logs = {}
+
     local felt = CreateFrame("Frame", nil, P.right)
     felt:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -6)
     felt:SetPoint("BOTTOMRIGHT", 0, ACTION_BAR + 6)
@@ -817,14 +989,14 @@ local function newPage(area, bar, opts)
     center:SetPoint("CENTER")
     for i = 1, 5 do
         local c = newCard(center, MID_W, MID_H)
-        c:SetPoint("TOPLEFT", (i - 1) * (MID_W + 6), 0)
+        c:SetPoint("CENTER", center, "TOPLEFT", (i - 1) * (MID_W + 6) + MID_W / 2, -MID_H / 2)
         P.board[i] = c
     end
     P.pot = UI:Text(center, "GameFontNormalLarge")
-    P.pot:SetPoint("TOP", center, "TOP", 0, -(MID_H + 6))
+    P.pot:SetPoint("TOP", center, "TOP", 14, -(MID_H + 12))
     UI.Accent(P.pot)
-    P.potStack = newStack(felt, 8)
-    P.potStack:SetPoint("BOTTOMRIGHT", P.pot, "BOTTOMLEFT", -8, -2)
+    P.potStack = newStack(felt, 6)
+    P.potStack:SetPoint("TOPRIGHT", P.pot, "TOPLEFT", -6, 4)
     P.betStacks = {}
     for i = 1, 9 do
         P.betStacks[i] = newStack(felt, 6)
@@ -833,7 +1005,7 @@ local function newPage(area, bar, opts)
     P.flyers = newFlyers(felt)
     P.anim = {}
     P.result = UI:Text(felt, "GameFontHighlight")
-    P.result:SetPoint("TOP", P.pot, "BOTTOM", 0, -4)
+    P.result:SetPoint("TOP", center, "TOP", 0, -(MID_H + 50))
     P.result:SetJustifyH("CENTER")
     P.empty = UI:Text(felt, "GameFontHighlightLarge")
     P.empty:SetPoint("CENTER")
@@ -1019,7 +1191,15 @@ local function newPage(area, bar, opts)
             else
                 acts[#acts + 1] = { "Pause", function() PK():Pause(view.id, true) end }
             end
-            acts[#acts + 1] = { "Close table", function() PK():Close(view.id) end }
+            acts[#acts + 1] = { "Close table", function()
+                PK():Close(view.id)
+                if opts.popped then
+                    UI:TogglePoker(false)
+                    ns.char = ns.char or {}
+                    ns.char.game = "poker"
+                    UI:ShowPage("games")
+                end
+            end }
         end
         local vote = view.vote
         if vote and not vote.passed and mySeat and not (vote.yes[me()] or vote.no[me()]) then
@@ -1127,12 +1307,14 @@ local function newPage(area, bar, opts)
                     seat.stack:SetText(seat.sitHere and (UI.Hex("gold") .. "Sit here|r") or "")
                     seat.status:SetText("")
                     seat:Cards({})
+                    seat:Fit()
                     seat:SetAlpha(0.7)
                 else
                     seat:SetAlpha((s.sitout or (p and p.folded)) and 0.55 or 1)
                     seat.name:SetText(who(s.key))
                     local stack = p and p.stack or s.stack
                     seat.stack:SetText(number(stack))
+                    seat:Fit()
                     local status = ""
                     if p then
                         if p.folded then
@@ -1179,9 +1361,14 @@ local function newPage(area, bar, opts)
         end
         local board = hand and hand.board or {}
         local boardGame = PK().VARIANTS[view.variant].board
+        local seen = self.boardSeen
+        local fresh = seen and seen.id == view.id and seen.hand == view.handNo and seen.n or #board
+        self.boardSeen = { id = view.id, hand = view.handNo, n = #board }
         for i, c in ipairs(self.board) do
             if not boardGame then
                 c:Hide()
+            elseif board[i] and i > fresh then
+                c:Flip(board[i], FLY_SECONDS + (i - fresh - 1) * 0.1)
             elseif board[i] then
                 c:Set(board[i])
             else
@@ -1217,7 +1404,7 @@ local function newPage(area, bar, opts)
         local hand = view.hand
         local unit = math.max(1, view.sb or 1)
         local cx, cy = w / 2, h / 2
-        local potX, potY = cx - 50, cy - 21
+        local potX, potY = cx - 24, cy - 34
         local where = {}
         for _, s in ipairs(view.seats or {}) do
             local shift = mySeatNo and (s.seat - mySeatNo) % view.max or (s.seat - 1)
@@ -1310,8 +1497,15 @@ local function newPage(area, bar, opts)
         local cards = PK():Hole(view) or {}
         local i, mine = PK():MyIndex(view)
         local folded = mine and mine.folded
+        local dealt = view.id .. ":" .. tostring(view.handNo)
+        local deal = #cards > 0 and self.mineDealt ~= dealt and self.mineDealt ~= nil
+        if #cards > 0 then self.mineDealt = dealt end
         for k, c in ipairs(self.mine) do
-            if cards[k] and not folded then
+            if cards[k] and not folded and deal then
+                c:Flip(cards[k], 0.5 + (k - 1) * 0.12)
+                c.mark:Hide()
+                c:SetAlpha(1)
+            elseif cards[k] and not folded then
                 c:Set(cards[k])
                 c.mark:SetShown(self.drawing and self.discard[k] == true)
                 c:SetAlpha(1)
@@ -1345,7 +1539,11 @@ local function newPage(area, bar, opts)
             UI.FitButton(self.call)
         end
         local canRaise = legal ~= nil and legal.raise ~= nil
-        local cardRoom = #cards * (BIG_W + 6) + 30
+        local shown = math.min(#cards, 5)
+        self.info:ClearAllPoints()
+        self.info:SetPoint("LEFT", 12 + shown * (BIG_W + 6) + (shown > 0 and 8 or 0), 0)
+        self.infoRight = 12 + shown * (BIG_W + 6) + 170
+        local cardRoom = shown * (BIG_W + 6) + 190
         self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
             (self.actions:GetWidth() or 0) - cardRoom > 340)
         self.raise:SetShown(canRaise)
@@ -1390,16 +1588,127 @@ local function newPage(area, bar, opts)
         end
         self.prompt:SetText(prompt)
         self.clockLeft = view.left and (GetTime() + view.left) or nil
+        self.clockTotal = view.turn or 30
         self:Tick()
+    end
+
+    local VERBS = { fold = "folds", check = "checks", call = "calls", raise = "raises to", bet = "bets" }
+    local function cardText(code)
+        local r, st = code:sub(1, 1), code:sub(2, 2)
+        local red = st == "h" or st == "d"
+        local c = UI.CARD_PAINT[red and "logRed" or "logBlack"]
+        local col = math.floor(c[1] * 255) .. ":" .. math.floor(c[2] * 255) .. ":" .. math.floor(c[3] * 255)
+        return (r == "T" and "10" or r) .. "|T" .. ART .. (UI.SUIT_ART[st] or "Spade") ..
+            ":12:12:0:0:64:64:0:64:0:64:" .. col .. "|t"
+    end
+
+    function P:Record(view)
+        local L = self.logs[view.id]
+        if not L then
+            L = { lines = {} }
+            self.logs[view.id] = L
+        end
+        local function add(text) L.lines[#L.lines + 1] = text end
+        local hand = view.hand
+        if hand and L.hand ~= view.handNo then
+            L.hand, L.n, L.street, L.done = view.handNo, 0, nil, nil
+            add(UI.Hex("gold") .. "Hand " .. number(view.handNo) .. "|r")
+            local sb, bb = hand.players[hand.sbIndex or 0], hand.players[hand.bbIndex or 0]
+            if sb then add(who(sb.key) .. dim(" small blind ") .. number(hand.sb)) end
+            if bb then add(who(bb.key) .. dim(" big blind ") .. number(hand.bb)) end
+        end
+        if hand then
+            local function street(name)
+                if not name or name == L.street then return end
+                if L.street then
+                    local count = ({ flop = 3, turn = 4, river = 5 })[name]
+                    local text = UI.Hex("gold") .. (STREET_NAMES[name] or name) .. "|r"
+                    if count then
+                        local cards = {}
+                        for k = 1, count do
+                            if hand.board and hand.board[k] then cards[#cards + 1] = cardText(hand.board[k]) end
+                        end
+                        text = text .. "  " .. table.concat(cards, " ")
+                    end
+                    add(text)
+                end
+                L.street = name
+            end
+            local log = hand.log or {}
+            for k = (L.n or 0) + 1, #log do
+                local e = log[k]
+                street(e.street)
+                if e.a == "draw" then
+                    add(who(e.key) .. dim((e.n or 0) > 0 and (" draws " .. e.n) or " stands pat"))
+                else
+                    local amount = (e.a == "call" or e.a == "raise" or e.a == "bet") and (" " .. number(e.n or 0)) or ""
+                    add(who(e.key) .. dim(" " .. (VERBS[e.a] or e.a)) .. amount)
+                end
+            end
+            L.n = #log
+            if view.phase ~= "done" then street(hand.street) end
+        end
+        if view.phase == "done" and view.result and not L.done and L.hand then
+            L.done = true
+            for _, r in ipairs(view.result) do
+                add(UI.Good() .. who(r.key) .. " wins " .. number(r.won) .. "|r" ..
+                    (r.best and ("|n" .. dim(r.best)) or ""))
+            end
+        end
+        while #L.lines > 150 do table.remove(L.lines, 1) end
+        return L
+    end
+
+    function P:FillHistory(view)
+        local box = self.history
+        local L = self:Record(view)
+        local content = box.scroll.content
+        local width = math.max(60, box.scroll:GetWidth() - 12)
+        content:SetWidth(width + 8)
+        local y = -4
+        for k = 1, math.max(#L.lines, #box.lines) do
+            local fs = box.lines[k]
+            if L.lines[k] and not fs then
+                fs = UI:Text(content, "GameFontHighlightSmall")
+                fs:SetJustifyH("LEFT")
+                box.lines[k] = fs
+            end
+            if fs then
+                fs:SetShown(L.lines[k] ~= nil)
+                if L.lines[k] then
+                    fs:ClearAllPoints()
+                    fs:SetPoint("TOPLEFT", 8, y)
+                    fs:SetWidth(width)
+                    fs:SetText(L.lines[k])
+                    local gap = L.lines[k + 1] and L.lines[k + 1]:find("^|cff%x+Hand ") and 10 or 3
+                    y = y - (fs:GetStringHeight() or 12) - gap
+                end
+            end
+        end
+        box.none:SetShown(#L.lines == 0)
+        content:SetHeight(math.max(1, -y))
+        local count = #L.lines
+        if count ~= box.count then
+            box.count = count
+            local max = math.max(0, -y - box.scroll:GetHeight())
+            box.scroll:SetVerticalScroll(max)
+        end
     end
 
     function P:Tick()
         if not self.clockLeft or not self.view or (self.view.phase ~= "bet" and self.view.phase ~= "draw") then
             self.clock:SetText("")
+            self.timeTrack:Hide()
+            self.timeFill:Hide()
             return
         end
         local left = math.max(0, math.floor(self.clockLeft - GetTime() + 0.5))
         self.clock:SetText((left <= 10 and UI.Hex("warn") or UI.Hex("dim")) .. left .. " s|r")
+        local k = math.max(0, math.min(1, left / math.max(1, self.clockTotal or 30)))
+        self.timeTrack:Show()
+        self.timeFill:SetShown(k > 0)
+        self.timeFill:SetWidth(math.max(1, 150 * k))
+        UI.CardPaint(self.timeFill, left <= 10 and "timerLow" or "timer")
     end
 
     P.rank = UI:Scroll(P.left, LIST_WIDTH)
@@ -1575,7 +1884,11 @@ local function newPage(area, bar, opts)
         if self.kindPick then self.kindPick:SetShown(board) end
         if self.walletText then
             self.walletText:ClearAllPoints()
-            self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
+            if opts.popped then
+                self.walletText:SetPoint("LEFT", self.bar, "LEFT", 4, 0)
+            else
+                self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
+            end
             self.walletText:SetText(dim("Points ") .. number(PK():Wallet(me())))
             self.claim:SetShown(PK():CanClaim())
         end
@@ -1583,6 +1896,7 @@ local function newPage(area, bar, opts)
             self.banner:Show()
             self.felt:Hide()
             self.actions:Hide()
+            self.history:Hide()
             return self:FillBoard()
         end
         self.felt:Show()
@@ -1595,7 +1909,13 @@ local function newPage(area, bar, opts)
         self.felt:ClearAllPoints()
         self.felt:SetPoint("TOPLEFT", has and self.banner or self.right, has and "BOTTOMLEFT" or "TOPLEFT", 0,
             has and -6 or 0)
-        self.felt:SetPoint("BOTTOMRIGHT", 0, has and (ACTION_BAR + 6) or 0)
+        local wide = has and (self.right:GetWidth() or 0) >= 720
+        local inset = wide and (HISTORY_W + 6) or 0
+        self.history:SetShown(wide)
+        self.felt:SetPoint("BOTTOMRIGHT", -inset, has and (ACTION_BAR + 6) or 0)
+        self.actions:ClearAllPoints()
+        self.actions:SetPoint("BOTTOMLEFT")
+        self.actions:SetPoint("BOTTOMRIGHT", -inset, 0)
         self.empty:SetShown(not has)
         self.tableArt:SetShown(has)
         self.dealer:SetShown(has)
@@ -1611,6 +1931,7 @@ local function newPage(area, bar, opts)
         self:FillBanner(view)
         self:FillFelt(view)
         self:FillActions(view)
+        if wide then self:FillHistory(view) else self:Record(view) end
     end
 
     local elapsed = 0
@@ -1624,7 +1945,7 @@ local function newPage(area, bar, opts)
     ns.RegisterCallback(P, "POKER_CHANGED", function() P:Refresh() end)
     P.bar = bar
     local anchor
-    if opts.search ~= false then
+    if opts.search ~= false and not opts.popped then
         anchor = UI:CreateSearchBox({ toolbar = bar }, "Search players", function(text)
             P.query = text
             P:Refresh()
@@ -1638,6 +1959,7 @@ local function newPage(area, bar, opts)
     end)
     seg:SetSelected("tables")
     if anchor then seg:SetPoint("LEFT", anchor, "RIGHT", 14, 0) else seg:SetPoint("LEFT", 0, 0) end
+    seg:SetShown(not opts.popped)
     P.tabSeg = seg
     P.boardKind = "chips"
     P.kindPick = UI:Dropdown(bar, 100, function()
@@ -1659,8 +1981,12 @@ local function newPage(area, bar, opts)
     return P
 end
 
+local mainPage
+
 function UI.PokerPage(area, bar, opts)
-    return newPage(area, bar, opts)
+    local P = newPage(area, bar, opts)
+    if not (opts and opts.popped) then mainPage = P end
+    return P
 end
 
 local window
@@ -1762,7 +2088,8 @@ function UI:TogglePoker(show)
         local body = CreateFrame("Frame", nil, window)
         body:SetPoint("TOPLEFT", 6, -56)
         body:SetPoint("BOTTOMRIGHT", -6, 16)
-        local P = newPage(body, top, { foldKey = "games.poker.pop" })
+        local P = newPage(body, top, { foldKey = "games.poker.pop", popped = true })
+        window.page = P
         local grip = CreateFrame("Button", nil, window)
         grip:SetSize(14, 14)
         grip:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -1795,5 +2122,9 @@ function UI:TogglePoker(show)
         tinsert(UISpecialFrames, "GHOSTPokerFrame")
         window:Hide()
     end
-    window:SetShown(show or not window:IsShown())
+    local open = show or not window:IsShown()
+    if open and mainPage and mainPage.pick then
+        window.page.pick, window.page.picked = mainPage.pick, true
+    end
+    window:SetShown(open)
 end

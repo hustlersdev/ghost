@@ -571,7 +571,8 @@ function PK.Verify(view, mine)
     return true
 end
 
-PK.BOT_NAMES = { "Ada", "Bram", "Cora", "Dax", "Edda", "Finn", "Greta", "Hux", "Isla", "Jory" }
+PK.BOT_NAMES = { "Thrall", "Sylvanas", "Jaina", "Malfurion", "Tyrande", "Magni", "Vol'jin", "Cairne", "Anduin",
+    "Rexxar" }
 
 function PK.IsBot(key)
     return type(key) == "string" and key:sub(1, 1) == "*"

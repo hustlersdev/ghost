@@ -2301,8 +2301,15 @@ end
 UI.CARD_PAINT = { face = { 0.95, 0.93, 0.87, 1 }, edge = { 0.12, 0.11, 0.10, 1 }, back = { 0.42, 0.08, 0.10, 1 },
     backEdge = { 0.80, 0.64, 0.22, 1 }, felt = { 0.07, 0.30, 0.16, 1 }, feltEdge = { 0.30, 0.19, 0.08, 1 },
     feltRim = { 0, 0, 0, 0.45 }, seat = { 0, 0, 0, 0.55 }, red = { 0.80, 0.10, 0.12, 1 },
-    black = { 0.08, 0.08, 0.10, 1 }, slot = { 1, 1, 1, 0.08 } }
+    black = { 0.08, 0.08, 0.10, 1 }, slot = { 1, 1, 1, 0.08 }, puck = { 0.97, 0.95, 0.88, 1 },
+    timer = { 0.85, 0.66, 0.18, 1 }, timerLow = { 0.86, 0.30, 0.20, 1 }, logRed = { 0.92, 0.31, 0.31, 1 },
+    logBlack = { 0.88, 0.88, 0.88, 1 } }
 UI.SUIT_ART = { s = "Spade", h = "Heart", d = "Diamond", c = "Club" }
+
+function UI.CardTint(tex, key)
+    local c = UI.CARD_PAINT[key] or UI.CARD_PAINT.face
+    tex:SetVertexColor(c[1], c[2], c[3], c[4])
+end
 
 function UI.CardPaint(tex, key)
     local c = UI.CARD_PAINT[key] or UI.CARD_PAINT.face
