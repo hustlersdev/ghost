@@ -20,6 +20,7 @@ ns.API_NAMES = {
     "GetGuildBankItemInfo", "GetGuildBankMoney", "GetNumGuildBankTransactions", "GetGuildBankTransaction",
     "GetNumGuildBankMoneyTransactions", "GetGuildBankMoneyTransaction", "QueryGuildBankTab", "QueryGuildBankLog",
     "MAX_GUILDBANK_SLOTS_PER_TAB", "MAX_GUILDBANK_TABS", "GetCurrentGuildBankTab", "GetTradeSkillLine",
+    "DepositGuildBankMoney",
     "GetNumTradeSkills", "GetTradeSkillInfo", "GetTradeSkillItemLink", "GetCraftDisplaySkillLine", "GetNumCrafts",
     "GetCraftInfo", "GetCraftItemLink", "GetCraftRecipeLink", "C_TradeSkillUI", "GetSpellInfo", "GetSpellLink",
     "ChatEdit_InsertLink", "GetCurrentKeyBoardFocus", "RandomRoll", "C_RandomRoll", "SendChatMessage", "IsInGroup",

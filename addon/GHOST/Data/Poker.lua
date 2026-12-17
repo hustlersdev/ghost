@@ -1136,6 +1136,15 @@ function PK:_apply(tbl, key, op, d, auto)
         PK._logTrade(tbl, d.from, key, math.min(g, 1e10))
         return true
     end
+    if op == "deposit" then
+        local g, row = tonumber(d.g), tbl.bank and tbl.bank[key]
+        if not tbl.value or not row or not g or g <= 0 or row.paid >= row.inn then return false end
+        PK._money(tbl, key, "paid", math.min(g, row.inn - row.paid))
+        tbl.flow[#tbl.flow].what = "deposit"
+        if seat and row.paid >= row.inn then seat.unpaid = nil end
+        PK._ready(tbl)
+        return true
+    end
     if op == "vote" then
         if not seat or not tbl.vote or tbl.vote.passed then return false end
         tbl.vote.yes[key], tbl.vote.no[key] = d.y and true or nil, (not d.y) and true or nil
@@ -1611,6 +1620,15 @@ function PK:_trade(partner, theirs, mine)
     return hit
 end
 
+function PK:_deposit(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local view = self:Mine()
+    if copper <= 0 or not view or not view.value or view.host == me() then return false end
+    local net = PK.Balance(view.bank and view.bank[me()])
+    if net >= 0 then return false end
+    return self:Send(view, "deposit", { g = math.min(copper, -net) })
+end
+
 function PK._logTrade(tbl, from, to, copper)
     tbl.flow = tbl.flow or {}
     table.insert(tbl.flow, { key = from, to = to, what = "trade", c = copper, at = time and time() or 0 })
@@ -1773,6 +1791,9 @@ function PK:OnInit()
             trade.partner = nil
         end
     end)
+    if hooksecurefunc and type(_G.DepositGuildBankMoney) == "function" then
+        hooksecurefunc("DepositGuildBankMoney", function(copper) PK:_deposit(copper) end)
+    end
     ns:On("GROUP_LEFT", function()
         for id, view in pairs(PK.tables) do
             if view.where ~= "guild" and view.host ~= me() then PK.tables[id] = nil end

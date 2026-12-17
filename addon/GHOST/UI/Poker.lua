@@ -221,6 +221,7 @@ local function hostDialog(P)
         opts.kind = v
         opts.value = v == "gold" and valuePick.value or 0
         lockRanked(v ~= "casual")
+        if P.SetAiFor then P.SetAiFor(v) end
         valuePick:SetValue(valuePick.value)
         if v == "gold" then valuePick:Enable() else valuePick:Disable() end
         valuePick:SetAlpha(v == "gold" and 1 or 0.5)
@@ -228,7 +229,7 @@ local function hostDialog(P)
     end)
     kindPick:SetValue("ranked")
     form:AddRow("Type", kindPick, "Ranked: fixed rules for every table|nRanked (Points): chips from the points " ..
-        "wallet|nRanked (Gold): each seat trades the buy-in to the host|nCasual: any rules and free chips")
+        "wallet|nRanked (Gold): the house is the guild bank|nCasual: any rules and free chips")
     valuePick = UI:Dropdown(nil, 170, function()
         local out = {}
         for _, v in ipairs(PK().VALUES) do
@@ -343,18 +344,57 @@ local function hostDialog(P)
         form:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
     end
     local ai
-    ai = UI:Dropdown(nil, 80, function()
-        local out = {}
-        for n = 0, PK().VARIANTS[opts.variant].maxSeats - 1 do
-            out[#out + 1] = { n, n == 0 and "None" or tostring(n) }
-        end
+    ai = UI:Dropdown(nil, 170, function()
+        if opts.kind == "gold" then return { { 0, "None" } } end
+        local out = { { -1, "Fill open seats" }, { 0, "None" } }
+        for n = 1, PK().VARIANTS[opts.variant].maxSeats - 1 do out[#out + 1] = { n, tostring(n) } end
         return out
     end, function(v)
         opts.ai = v
         ai:SetValue(v)
     end)
-    ai:SetValue(0)
-    form:AddRow("AI players", ai, "AI players fill open seats at no-risk tables|nA player who sits takes an AI seat")
+    ai:SetValue(-1)
+    opts.ai = -1
+    form:AddRow("AI players", ai, "AI players fill open seats at point and casual tables|n" ..
+        "A player who sits takes an AI seat")
+    function P.SetAiFor(kind)
+        if kind == "gold" then
+            opts.ai = 0
+            ai:SetValue(0)
+            ai:Disable()
+            ai:SetAlpha(0.5)
+        else
+            ai:Enable()
+            ai:SetAlpha(1)
+            if kind == "ranked" and opts.ai == 0 then
+                opts.ai = -1
+                ai:SetValue(-1)
+            end
+        end
+    end
+    local help = UI.PanelButton(form, "?", function() end)
+    help.minWidth = 22
+    help:SetWidth(22)
+    help:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        local R = PK().RANKED
+        GameTooltip:SetText("Table types", 1, 1, 1)
+        GameTooltip:AddLine("Ranked tables all play the same rules:", nil, nil, nil, true)
+        GameTooltip:AddLine(dim("No-limit Texas Hold'em"))
+        GameTooltip:AddLine(dim("Blinds " .. R.sb .. " and " .. R.bb .. " doubling every " .. R.every .. " hands"))
+        GameTooltip:AddLine(dim(number(R.buyin) .. " chips a seat"))
+        GameTooltip:AddLine(dim(R.turn .. " s a turn"))
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Ranked (Points): buy-in from the points wallet|nWins and losses count on the Points board",
+            nil, nil, nil, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Ranked (Gold): the house is the guild bank|nGold owed goes into the guild bank|n" ..
+            "The host keeps the books|nNo AI players", nil, nil, nil, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Casual: any game and any rules|nFree chips and nothing is tracked", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    help:SetScript("OnLeave", GameTooltip_Hide)
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Open table", function()
@@ -372,7 +412,8 @@ local function hostDialog(P)
         end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
             buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
-            every = opts.every, ranked = opts.kind ~= "casual", ai = math.min(opts.ai, opts.max - 1) })
+            every = opts.every, ranked = opts.kind ~= "casual",
+            ai = opts.kind == "gold" and 0 or (opts.ai < 0 and opts.max - 1 or math.min(opts.ai, opts.max - 1)) })
         if view then
             UI:CloseDialog()
             P.pick = view.id
@@ -1009,8 +1050,8 @@ local function newPage(area, bar, opts)
             table.insert(facts, 2, UI.Hex("gold") .. "Ranked (Gold)|r")
             table.insert(facts, 3, UI.Hex("gold") .. "1 chip = " .. PK().Coins(view.value) .. "|r")
             local net = not isHost and view.bank and PK().Balance(view.bank[me()]) or 0
-            if net > 0 then table.insert(facts, 2, UI.Good() .. "Host owes " .. PK().Coins(net) .. "|r") end
-            if net < 0 then table.insert(facts, 2, UI.Bad() .. "Trade host " .. PK().Coins(-net) .. "|r") end
+            if net > 0 then table.insert(facts, 2, UI.Good() .. "Guild bank owes " .. PK().Coins(net) .. "|r") end
+            if net < 0 then table.insert(facts, 2, UI.Bad() .. "Owe guild bank " .. PK().Coins(-net) .. "|r") end
         else
             table.insert(facts, 2, view.ranked and (UI.Hex("gold") .. "Ranked (Points)|r") or dim("Casual"))
         end
@@ -1623,7 +1664,8 @@ function UI.PokerPage(area, bar, opts)
 end
 
 local window
-local FLOW_NAMES = { inn = "Bought in", paid = "Traded in", out = "Cashed out", back = "Paid back" }
+local FLOW_NAMES = { inn = "Bought in", paid = "Traded in", out = "Cashed out", back = "Paid back",
+    deposit = "Paid guild bank" }
 
 function UI:PokerBank(id)
     local book = PK().hosted[id] or (ns.char and ns.char.pkBooks and ns.char.pkBooks[id]) or PK().tables[id]
@@ -1639,13 +1681,13 @@ function UI:PokerBank(id)
     for _, k in ipairs(keys) do
         local net = PK().Balance(book.bank[k])
         local cell = CreateFrame("Frame")
-        cell:SetSize(190, 22)
+        cell:SetSize(210, 22)
         local text = UI:Text(cell, "GameFontHighlight")
         text:SetPoint("LEFT")
         if net > 0 then
-            text:SetText(UI.Good() .. "Host owes " .. PK().Coins(net) .. "|r")
+            text:SetText(UI.Good() .. "Guild bank owes " .. PK().Coins(net) .. "|r")
         elseif net < 0 then
-            text:SetText(UI.Bad() .. "Owes host " .. PK().Coins(-net) .. "|r")
+            text:SetText(UI.Bad() .. "Owes guild bank " .. PK().Coins(-net) .. "|r")
         else
             text:SetText(dim("Even"))
         end
@@ -1662,6 +1704,8 @@ function UI:PokerBank(id)
         players:AddRow(UI.ColoredName(k), cell)
     end
     if #keys == 0 then players:AddNote("No buy-ins at this table") end
+    players:AddNote("Gold owed goes into the guild bank")
+    players:AddNote("Deposits there settle the debt")
     players:AddNote("Trades between seats show here for every seat")
     local flow = UI:Panel(dlg.body, "Money flow", WIDTH - 28)
     flow:SetPoint("TOPLEFT", players, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
