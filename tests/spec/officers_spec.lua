@@ -238,6 +238,42 @@ describe("Officers page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps officer notes on members in the membership history, even after they leave", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        world:AddMember(helpers.GUILD, { name = "Ann-Realm", class = "MAGE" })
+        c.ns.Roster:RequestRoster()
+        world:Advance(5)
+        UI:ShowOfficersTab("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Officer note$"))
+        local hit
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "Button" and f.item and f.item.key == "Ann-Realm" and f:IsVisible() then hit = f end
+        end
+        assert.is_truthy(hit)
+        hit.scripts.OnClick(hit, "LeftButton")
+        assert.is_true(c.env.GHOSTDialog:IsShown())
+        local box
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetParent() ~= nil and f.scripts.OnEnterPressed then
+                box = f
+            end
+        end
+        box:SetText("Left after loot drama")
+        box.scripts.OnEnterPressed(box)
+        world:Advance(1)
+        assert.are.equal("Left after loot drama", L:OfficerNote("Ann-Realm").text)
+        assert.is_truthy(shown(c, "^Left after loot drama$"))
+        world:RemoveMember(helpers.GUILD, "Ann-Realm")
+        c.ns.Roster:RequestRoster()
+        world:Advance(5)
+        UI:ShowOfficersTab("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Left after loot drama$"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("keeps the search box in place on every tab", function()
         local c, world = gm()
         local function box()

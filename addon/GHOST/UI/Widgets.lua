@@ -714,6 +714,23 @@ function UI.ClassColor(key)
     return 1, 1, 1
 end
 
+local BLUE_HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
+
+function UI.HoverTint(tex, key, class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if not c and key then
+        local _, token = nameClass(key)
+        c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    end
+    if c then
+        tex:SetColorTexture(c.r, c.g, c.b, 0.2)
+        tex:SetBlendMode("BLEND")
+    else
+        tex:SetTexture(BLUE_HOVER)
+        tex:SetBlendMode("ADD")
+    end
+end
+
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
     local _, class = nameClass(key)
@@ -1025,6 +1042,170 @@ function UI:IconButton(parent, texture, size, tip, onClick)
     return b
 end
 
+local DROP_ROW, DROP_MAX = 20, 12
+local drop
+
+local function dropClose()
+    if not drop or not drop:IsShown() then return end
+    drop:Hide()
+    drop.catcher:Hide()
+end
+UI.CloseDropList = dropClose
+
+local function dropPaint()
+    local items = drop.items
+    for i, row in ipairs(drop.rows) do
+        local index = drop.offset + i
+        local item = items[index]
+        row:SetShown(item ~= nil and i <= drop.visible)
+        if item then
+            row.index = index
+            row.label:SetText(item[2])
+            local current = item[1] == drop.owner.value
+            if current then UI.Accent(row.label) else row.label:SetTextColor(1, 1, 1) end
+            row.pick:SetShown(current)
+            row.focus:SetShown(index == drop.focus)
+        end
+    end
+    drop.thumb:SetShown(#items > drop.visible)
+    if #items > drop.visible then
+        local track = drop.visible * DROP_ROW
+        local size = math.max(12, track * drop.visible / #items)
+        drop.thumb:SetHeight(size)
+        drop.thumb:SetPoint("TOPRIGHT", -2, -2 - (track - size) * drop.offset / (#items - drop.visible))
+    end
+end
+
+local function dropScroll(delta)
+    local most = math.max(0, #drop.items - drop.visible)
+    drop.offset = math.max(0, math.min(most, drop.offset - delta))
+    dropPaint()
+end
+
+local function dropChoose(index)
+    local item = drop.items[index]
+    local owner = drop.owner
+    dropClose()
+    if not item then return end
+    owner:SetValue(item[1])
+    if owner.onPick then owner.onPick(item[1]) end
+end
+
+local function dropFocus(index)
+    drop.focus = math.max(1, math.min(#drop.items, index))
+    if drop.focus <= drop.offset then
+        drop.offset = drop.focus - 1
+    elseif drop.focus > drop.offset + drop.visible then
+        drop.offset = drop.focus - drop.visible
+    end
+    dropPaint()
+end
+
+local function dropBuild()
+    drop = CreateFrame("Frame", nil, UIParent)
+    drop:SetFrameStrata("FULLSCREEN_DIALOG")
+    drop:SetClampedToScreen(true)
+    drop:EnableMouse(true)
+    drop:EnableMouseWheel(true)
+    drop:Hide()
+    local edge = drop:CreateTexture(nil, "BACKGROUND", nil, -8)
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0.45, 0.36, 0.16, 1)
+    local fill = drop:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fill:SetAllPoints()
+    fill:SetColorTexture(0.06, 0.055, 0.05, 0.97)
+    drop.thumb = drop:CreateTexture(nil, "ARTWORK")
+    drop.thumb:SetWidth(3)
+    drop.thumb:SetColorTexture(1, 0.82, 0, 0.5)
+    drop.rows = {}
+    for i = 1, DROP_MAX do
+        local row = CreateFrame("Button", nil, drop)
+        row:SetHeight(DROP_ROW)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * DROP_ROW)
+        row:SetPoint("RIGHT", -6, 0)
+        row.pick = row:CreateTexture(nil, "BACKGROUND")
+        row.pick:SetAllPoints()
+        row.pick:SetColorTexture(1, 0.82, 0, 0.12)
+        row.focus = row:CreateTexture(nil, "BORDER")
+        row.focus:SetAllPoints()
+        row.focus:SetColorTexture(1, 1, 1, 0.08)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.1)
+        row.label = UI:Text(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 6, 0)
+        row.label:SetPoint("RIGHT", -4, 0)
+        row.label:SetJustifyH("LEFT")
+        row.label:SetWordWrap(false)
+        row:SetScript("OnClick", function(self) dropChoose(self.index) end)
+        row:SetScript("OnEnter", function(self)
+            drop.focus = self.index
+            dropPaint()
+        end)
+        drop.rows[i] = row
+    end
+    drop:SetScript("OnMouseWheel", function(_, delta) dropScroll(delta) end)
+    drop:EnableKeyboard(true)
+    drop:SetScript("OnKeyDown", function(self, key)
+        local handled = true
+        if key == "ESCAPE" then
+            dropClose()
+        elseif key == "UP" then
+            dropFocus((drop.focus or 1) - 1)
+        elseif key == "DOWN" then
+            dropFocus((drop.focus or 0) + 1)
+        elseif key == "ENTER" or key == "SPACE" then
+            dropChoose(drop.focus)
+        elseif key == "PAGEUP" then
+            dropFocus((drop.focus or 1) - drop.visible)
+        elseif key == "PAGEDOWN" then
+            dropFocus((drop.focus or 0) + drop.visible)
+        else
+            handled = false
+        end
+        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(not handled) end
+    end)
+    drop:SetScript("OnHide", function() if drop.catcher then drop.catcher:Hide() end end)
+    drop.catcher = CreateFrame("Button", nil, UIParent)
+    drop.catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    drop.catcher:SetAllPoints(UIParent)
+    drop.catcher:RegisterForClicks("AnyDown")
+    drop.catcher:SetScript("OnClick", dropClose)
+    drop.catcher:Hide()
+end
+
+local function dropOpen(owner)
+    if not drop then dropBuild() end
+    if drop:IsShown() and drop.owner == owner then return dropClose() end
+    drop.owner = owner
+    drop.items = owner.choices()
+    drop.visible = math.min(DROP_MAX, #drop.items)
+    drop.focus = nil
+    drop.offset = 0
+    for i, item in ipairs(drop.items) do
+        if item[1] == owner.value then drop.focus = i end
+    end
+    if drop.focus and drop.focus > drop.visible then
+        drop.offset = math.min(drop.focus - 1, #drop.items - drop.visible)
+    end
+    local scale = (owner:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    drop:SetScale(scale)
+    drop:ClearAllPoints()
+    drop:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -1)
+    local width = owner:GetWidth() or 100
+    for _, item in ipairs(drop.items) do
+        drop.rows[1].label:SetText(item[2])
+        width = math.max(width, (drop.rows[1].label:GetStringWidth() or 0) + 22)
+    end
+    drop:SetSize(width, math.max(1, drop.visible) * DROP_ROW)
+    drop.catcher:SetFrameLevel(math.max(0, (owner:GetFrameLevel() or 1) + 50))
+    drop:SetFrameLevel(drop.catcher:GetFrameLevel() + 5)
+    drop.catcher:Show()
+    drop:Show()
+    dropPaint()
+end
+
 function UI:Dropdown(parent, width, choices, onPick)
     if type(choices) == "table" then
         local list = choices
@@ -1033,6 +1214,7 @@ function UI:Dropdown(parent, width, choices, onPick)
     local d = CreateFrame("Button", nil, parent)
     d:SetSize(width or 160, 22)
     UI.Field(d)
+    d.choices, d.onPick = choices, onPick
     d.text = UI:Text(d, "GameFontHighlight")
     d.text:SetPoint("LEFT", 6, 0)
     d.text:SetPoint("RIGHT", -20, 0)
@@ -1049,16 +1231,8 @@ function UI:Dropdown(parent, width, choices, onPick)
             if c[1] == value then self.text:SetText(c[2]) end
         end
     end
-    d:SetScript("OnClick", function(self)
-        local items = {}
-        for _, c in ipairs(choices()) do
-            items[#items + 1] = { c[2], function()
-                self:SetValue(c[1])
-                if onPick then onPick(c[1]) end
-            end, checked = self.value == c[1] }
-        end
-        UI:Menu(self, items)
-    end)
+    d:SetScript("OnClick", function(self) dropOpen(self) end)
+    d:HookScript("OnHide", function(self) if drop and drop.owner == self then dropClose() end end)
     return d
 end
 
@@ -2100,6 +2274,19 @@ function UI:FoldColumn(column, o)
     bevel:SetWidth(1)
     bevel:SetColorTexture(1, 1, 1, 0.06)
     local outer = inner == "RIGHT" and "LEFT" or "RIGHT"
+    local caster = CreateFrame("Frame", nil, strip)
+    caster:SetAllPoints()
+    caster:SetFrameLevel((strip:GetFrameLevel() or 0) + 60)
+    caster:EnableMouse(false)
+    local cast = caster:CreateTexture(nil, "OVERLAY")
+    cast:SetPoint("TOP" .. outer, strip, "TOP" .. inner)
+    cast:SetPoint("BOTTOM" .. outer, strip, "BOTTOM" .. inner)
+    cast:SetWidth(7)
+    if inner == "RIGHT" then
+        UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+    else
+        UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+    end
     local seam = strip:CreateTexture(nil, "BORDER")
     seam:SetPoint("TOP" .. outer)
     seam:SetPoint("BOTTOM" .. outer)
@@ -2299,6 +2486,9 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    grip:HookScript("OnShow", function(self)
+        if UI.HighestLevel then self:SetFrameLevel(math.min(UI.HighestLevel(parent, self) + 2, 9000)) end
+    end)
     local lit = gripDots(grip, axis)
     local lastClick = 0
     grip:SetScript("OnEnter", function(self)

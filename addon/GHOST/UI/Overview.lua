@@ -7,7 +7,7 @@ local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
 local RECRUIT_LABEL = 76
 local SECTION_PARCHMENT = 0.42
-local UPCOMING = { { "Date", 96 }, { "Time", 76 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
+local UPCOMING = { { "Date", 96 }, { "Time", 92 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
 local ACTIVITY_DAYS = 30
@@ -32,6 +32,23 @@ local function shortDate(seconds)
     return UI.MONTHS[m]:sub(1, 3) .. " " .. d
 end
 
+local function stripe(tex)
+    tex:SetColorTexture(1, 1, 1, 0.03)
+end
+
+local function shadowBelow(owner, region)
+    local caster = CreateFrame("Frame", nil, owner)
+    caster:SetAllPoints(owner)
+    caster:SetFrameLevel((owner:GetFrameLevel() or 0) + 20)
+    caster:EnableMouse(false)
+    local cast = caster:CreateTexture(nil, "OVERLAY")
+    cast:SetPoint("TOPLEFT", region, "BOTTOMLEFT")
+    cast:SetPoint("TOPRIGHT", region, "BOTTOMRIGHT")
+    cast:SetHeight(5)
+    UI.Gradient(cast, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.3)
+    return caster
+end
+
 local function section(parent, title, foldKey)
     local s = CreateFrame("Frame", nil, parent)
     UI.Card(s)
@@ -41,6 +58,7 @@ local function section(parent, title, foldKey)
     s.body = CreateFrame("Frame", nil, s)
     s.body:SetPoint("TOPLEFT", s.bar, "BOTTOMLEFT", 0, -4)
     s.body:SetPoint("BOTTOMRIGHT")
+    s.shadow = shadowBelow(s.body, s.bar)
     return s
 end
 
@@ -92,14 +110,14 @@ local function lineButton(list, i, cols)
     line:SetPoint("RIGHT")
     line.stripe = line:CreateTexture(nil, "BACKGROUND")
     line.stripe:SetAllPoints()
-    line.stripe:SetColorTexture(1, 1, 1, 0.03)
+    stripe(line.stripe)
     line.stripe:SetShown(i % 2 == 0)
     UI.RowFill(line.stripe)
-    local hover = line:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    UI.RowFill(hover)
-    hover:SetTexture(HOVER)
-    hover:SetBlendMode("ADD")
+    line.hover = line:CreateTexture(nil, "HIGHLIGHT")
+    line.hover:SetAllPoints()
+    UI.RowFill(line.hover)
+    line.hover:SetTexture(HOVER)
+    line.hover:SetBlendMode("ADD")
     line.cells = {}
     for n in ipairs(cols) do
         local fs = UI:Text(line, "GameFontHighlight")
@@ -152,6 +170,7 @@ local function showList(s, rows, empty)
             fs:SetTextColor(c[1], c[2], c[3])
         end
         line.tip = row.tip
+        UI.HoverTint(line.hover, row.name)
         UI.NameRow(line, row.click, row.name, true)
         line:Show()
     end
@@ -559,8 +578,9 @@ local function nextRaid()
         local mine = not ev.team or L:TeamRole(ev.team) ~= nil
         if mine and not ev.cancelled and ev.at > now then
             local name = ev.night and (ev.raid or "Raid night") or ev.name
-            return (name and (name .. " on ") or "") .. dayText(math.floor(ev.at / L.DAY)) .. " "
-                .. UI.Clock((ev.at % L.DAY) / 60)
+            local at = L:GuildTime(ev.at)
+            return (name and (name .. " on ") or "") .. dayText(math.floor(at / L.DAY)) .. " "
+                .. UI.Clock((at % L.DAY) / 60) .. " " .. L:ZoneTag()
         end
     end
 end
@@ -590,6 +610,7 @@ refresh = function()
     else
         page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
     end
+    page.coming.heads[2]:SetText("Time " .. UI.Hex("dim") .. Ledger():ZoneTag() .. "|r")
     local nextUp = nextRaid()
     page.nextText:SetText(nextUp and (UI.Hex("dim") .. "Next raid|r " .. nextUp) or "")
     page.sepNext:SetShown(nextUp ~= nil)
@@ -637,7 +658,7 @@ refresh = function()
             row = CreateFrame("Frame", nil, page.recruit.body)
             row.stripe = row:CreateTexture(nil, "BACKGROUND")
             row.stripe:SetAllPoints()
-            row.stripe:SetColorTexture(1, 1, 1, 0.03)
+            stripe(row.stripe)
             row.stripe:SetShown(i % 2 == 0)
             row.left = UI:Text(row, "GameFontHighlight")
             row.left:SetPoint("TOPLEFT", 8, -6)
@@ -745,6 +766,7 @@ local function scrollSection(s, cols)
     s.scroll:SetPoint("TOPLEFT", 0, cols and -28 or 0)
     s.scroll:SetPoint("BOTTOMRIGHT", -SCROLL_ROOM, 0)
     if cols then
+        s.body:SetPoint("TOPLEFT", s.bar, "BOTTOMLEFT", 0, 0)
         s.scroll:SetPoint("BOTTOMRIGHT")
         UI.UnderBar(s.scroll, SCROLL_ROOM)
         s.cols = cols
@@ -765,6 +787,8 @@ local function scrollSection(s, cols)
         rule:SetPoint("BOTTOMRIGHT")
         rule:SetHeight(1)
         rule:SetColorTexture(0, 0, 0, 1)
+        s.shadow:Hide()
+        s.shadow = shadowBelow(s.body, s.head)
         s.heads, s.seams = {}, {}
         for n, c in ipairs(cols) do
             s.heads[n] = UI:Text(s.head, "GameFontHighlight", c[1])
@@ -800,6 +824,9 @@ local function build(container)
     page.finishText:SetPoint("RIGHT", page.finish, "LEFT", -8, 0)
     page.finish:Hide()
     page.finishText:Hide()
+    page.shade = page:CreateTexture(nil, "BACKGROUND", nil, -8)
+    page.shade:SetAllPoints()
+    page.shade:SetColorTexture(0, 0, 0, 0.3)
     page.left = CreateFrame("Frame", nil, page)
     page.left:SetPoint("TOPLEFT", 6, -6)
     page.left:SetPoint("BOTTOM", 0, 6)

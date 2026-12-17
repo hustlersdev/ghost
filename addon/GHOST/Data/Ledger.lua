@@ -134,11 +134,11 @@ function Ledger:Now()
 end
 
 Ledger.ZONES = {
-    { "server", "Server time" },
-    { "pst", "US Pacific", -8, "us" }, { "mst", "US Mountain", -7, "us" }, { "cst", "US Central", -6, "us" },
-    { "est", "US Eastern", -5, "us" }, { "utc", "UTC", 0 }, { "uk", "UK and Ireland", 0, "eu" },
-    { "cet", "Central Europe", 1, "eu" }, { "eet", "Eastern Europe", 2, "eu" },
-    { "aest", "Australia East", 10, "au" },
+    { "server", "Server time", nil, nil, "Server" },
+    { "pst", "US Pacific", -8, "us", "PT" }, { "mst", "US Mountain", -7, "us", "MT" },
+    { "cst", "US Central", -6, "us", "CT" }, { "est", "US Eastern", -5, "us", "ET" }, { "utc", "UTC", 0, nil, "UTC" },
+    { "uk", "UK and Ireland", 0, "eu", "UK" }, { "cet", "Central Europe", 1, "eu", "CET" },
+    { "eet", "Eastern Europe", 2, "eu", "EET" }, { "aest", "Australia East", 10, "au", "AET" },
 }
 local ZONE = {}
 for _, z in ipairs(Ledger.ZONES) do ZONE[z[1]] = z end
@@ -173,6 +173,11 @@ end
 function Ledger._zoneName(id)
     local z = ZONE[id or "server"]
     return z and z[2] or "Server time"
+end
+
+function Ledger:ZoneTag()
+    local z = ZONE[self:State().tz or "server"] or ZONE.server
+    return z[5]
 end
 
 function Ledger:GuildTime(at)
