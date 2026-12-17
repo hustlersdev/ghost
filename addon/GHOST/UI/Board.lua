@@ -245,6 +245,14 @@ local function lootRow(i)
     r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
     r.text:SetPoint("RIGHT", r.star, "LEFT", -6, 0)
     r.text:SetWordWrap(false)
+    r:EnableMouse(true)
+    UI.ItemHover(r, function(self)
+        if not self.itemId then return end
+        ns.TipOwner(self)
+        GameTooltip:SetHyperlink("item:" .. self.itemId)
+        GameTooltip:Show()
+    end, r.text)
+    r:SetScript("OnMouseUp", function(self) UI.LinkToChat(self.itemId) end)
     lootRows[i] = r
     return r
 end
@@ -281,6 +289,7 @@ local function fillDrawer()
         h.icon:Hide()
         h.star:Hide()
         h.text:SetText("")
+        h.itemId = nil
         h:Show()
         y = y + ITEM_ROW + 2
         for k, it in ipairs(g[2]) do
@@ -293,6 +302,7 @@ local function fillDrawer()
             r.stripe:SetShown(k % 2 == 0)
             local text, icon = itemInfo(it.id)
             r.icon.itemId = it.id
+            r.itemId = it.id
             r.icon.tex:SetTexture(icon)
             r.icon:Show()
             r.text:SetText(text)
