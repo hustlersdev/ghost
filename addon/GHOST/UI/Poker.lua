@@ -7,7 +7,8 @@ local COL_GAP = 10
 local CARD_ROW = 46
 local BANNER = 64
 local ACTION_BAR = 144
-local HISTORY_W = 230
+local HISTORY_W = 250
+local SIDE_H = 8 + 18 + 8 + 78 + 6 + 18 + 10 + 16 + 12 + 78 + 8
 local SEAT_W, SEAT_H = 116, 84
 local DISC = 44
 local ART = "Interface\\AddOns\\GHOST\\Media\\Cards\\"
@@ -767,7 +768,66 @@ local function buildActions(P, holder)
         UI.FitButton(self.raise)
         self:PlaceRow()
     end
+    function P:SetSide(side)
+        self.side = side
+        timer:ClearAllPoints()
+        cardRow:ClearAllPoints()
+        P.handName:ClearAllPoints()
+        slider:ClearAllPoints()
+        row:ClearAllPoints()
+        if side then
+            timer:SetPoint("TOPLEFT", 8, -8)
+            timer:SetPoint("TOPRIGHT", -8, -8)
+            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -8)
+            P.handName:SetPoint("TOP", cardRow, "BOTTOM", 0, -6)
+            slider:SetPoint("TOPLEFT", 52, -(8 + 18 + 8 + BIG_H + 6 + 18 + 10))
+            slider:SetPoint("TOPRIGHT", -52, -(8 + 18 + 8 + BIG_H + 6 + 18 + 10))
+            row:SetPoint("BOTTOMLEFT", 8, 8)
+            row:SetPoint("BOTTOMRIGHT", -8, 8)
+            row:SetHeight(78)
+        else
+            timer:SetSize(300, 18)
+            timer:SetPoint("TOP", 0, -8)
+            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -6)
+            P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
+            slider:SetSize(150, 16)
+            slider:SetPoint("RIGHT", cardRow, "LEFT", -54, 0)
+            row:SetPoint("BOTTOM", 0, 8)
+            row:SetHeight(26)
+        end
+    end
+    function P:PlaceSide()
+        local lines = { {}, {}, {} }
+        local pw = math.floor((HISTORY_W - 16 - 6 * (#self.presets - 1)) / #self.presets)
+        for i = 1, #self.presets do
+            local b = self.presets[i]
+            b.minWidth = 0
+            b:SetWidth(pw)
+            if b:IsShown() and self.raise:IsShown() then lines[1][#lines[1] + 1] = b end
+        end
+        if self.amount:IsShown() and self.raise:IsShown() then lines[2][#lines[2] + 1] = self.amount end
+        if self.raise:IsShown() then lines[2][#lines[2] + 1] = self.raise end
+        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.fold, self.call }) do
+            if b:IsShown() then lines[3][#lines[3] + 1] = b end
+        end
+        local y = 0
+        for k = 3, 1, -1 do
+            local list = lines[k]
+            if #list > 0 then
+                local total = -6
+                for _, b in ipairs(list) do total = total + b:GetWidth() + 6 end
+                local x = -total / 2
+                for _, b in ipairs(list) do
+                    b:ClearAllPoints()
+                    b:SetPoint("BOTTOMLEFT", row, "BOTTOM", x, y)
+                    x = x + b:GetWidth() + 6
+                end
+                y = y + 28
+            end
+        end
+    end
     function P:PlaceRow(narrow)
+        if self.side then return self:PlaceSide() end
         local list = {}
         for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.fold, self.call }) do
             if b:IsShown() then list[#list + 1] = b end
@@ -1743,10 +1803,17 @@ local function newPage(area, bar, opts)
         end
         local canRaise = legal ~= nil and legal.raise ~= nil
         local shown = math.min(#cards, 5)
-        self.cardRow:SetWidth(math.max(1, shown * (BIG_W + 6) - 6))
+        local step = BIG_W + 6
+        if self.side and shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
+        for k, c in ipairs(self.mine) do
+            c:ClearAllPoints()
+            c:SetPoint("CENTER", self.cardRow, "LEFT", (k - 1) * step + BIG_W / 2, 0)
+            c:SetFrameLevel(self.cardRow:GetFrameLevel() + k)
+        end
+        self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         local cardRoom = shown * (BIG_W + 6)
         self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
-            (self.actions:GetWidth() or 0) - cardRoom > 500)
+            (self.side or (self.actions:GetWidth() or 0) - cardRoom > 500))
         self.raise:SetShown(canRaise)
         self.amount:SetShown(canRaise)
         for _, b2 in ipairs(self.presets) do b2:SetShown(canRaise and view.limit ~= "fl") end
@@ -2113,10 +2180,20 @@ local function newPage(area, bar, opts)
         local wide = has and (self.right:GetWidth() or 0) >= 720
         local inset = wide and (HISTORY_W + 6) or 0
         self.history:SetShown(wide)
-        self.felt:SetPoint("BOTTOMRIGHT", -inset, has and (ACTION_BAR + 6) or 0)
+        self.felt:SetPoint("BOTTOMRIGHT", -inset, (has and not wide) and (ACTION_BAR + 6) or 0)
         self.actions:ClearAllPoints()
-        self.actions:SetPoint("BOTTOMLEFT")
-        self.actions:SetPoint("BOTTOMRIGHT", -inset, 0)
+        if wide then
+            self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
+            self.actions:SetSize(HISTORY_W, SIDE_H)
+            self.history:ClearAllPoints()
+            self.history:SetPoint("TOPLEFT", self.actions, "BOTTOMLEFT", 0, -6)
+            self.history:SetPoint("BOTTOMRIGHT")
+        else
+            self.actions:SetPoint("BOTTOMLEFT")
+            self.actions:SetPoint("BOTTOMRIGHT", -inset, 0)
+            self.actions:SetHeight(ACTION_BAR)
+        end
+        if self.side ~= wide then self:SetSide(wide) end
         self.empty:SetShown(not has)
         self.tableArt:SetShown(has)
         self.dealer:SetShown(has)
