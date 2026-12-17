@@ -692,22 +692,33 @@ function PK.BotChoice(hand, i, hole, rand)
     for j, q in ipairs(hand.players) do
         if j ~= i and not q.folded then opps = opps + 1 end
     end
+    opps = math.min(5, math.max(1, opps))
     local iters = hand.variant == "omaha" and 40 or 80
-    local eq = PK.Equity(hand.variant, hole, hand.board, math.min(3, math.max(1, opps)), iters, rand)
+    local eq = PK.Equity(hand.variant, hole, hand.board, opps, iters, rand)
     local p = hand.players[i]
     local toCall = legal.call or 0
     local pot = PK.Pot(hand)
     local odds = toCall / math.max(1, pot + toCall)
-    local mood = (rand(0, 100) - 50) / 500
-    eq = eq + mood
-    local share = 1 / (math.min(3, math.max(1, opps)) + 1)
-    if legal.raise and eq > share + 0.25 then
+    eq = eq + (rand(0, 100) - 50) / 1000
+    local share = 1 / (opps + 1)
+    local edge = eq - share
+    local bets = (hand.raises or 0) - (hand.street == STREETS[hand.variant][1] and 1 or 0)
+    local need = bets <= 0 and 0.2 or (bets == 1 and 0.32 or 0.5)
+    if legal.raise and edge > need then
         local r = legal.raise
-        local want = hand.current + math.floor(pot * (eq > share + 0.4 and 1 or 0.5))
-        return "raise", math.max(r.min, math.min(r.max, want))
+        local size = edge > need + 0.25 and 0.75 or 0.5
+        local want = hand.current + math.max(r.min - hand.current, math.floor(pot * size))
+        local stack = p.stack + (p.bet or 0)
+        local commit = want / math.max(1, stack)
+        if commit < 0.5 or eq > 0.8 or r.max <= hand.current + pot then
+            return "raise", math.max(r.min, math.min(r.max, want))
+        end
     end
     if legal.check then return "check" end
-    if eq >= odds + 0.03 or toCall <= math.floor(p.stack / 40) then return "call" end
+    local heavy = toCall > p.stack * 0.35
+    local margin = heavy and 0.12 or 0.04
+    if heavy and eq < 0.45 then margin = 1 end
+    if eq >= odds + margin or toCall <= math.floor(p.stack / 40) then return "call" end
     return "fold"
 end
 
