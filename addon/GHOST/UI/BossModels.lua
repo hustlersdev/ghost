@@ -59,9 +59,11 @@ local function hasModel(m)
 end
 
 local LOAD_TRIES = 2
+local LOAD_POLL = 0.05
 
 UI.BOSS_MODEL_FOV = 0.8
 local FIT_MARGIN = 1.12
+UI.BOSS_MODEL_FILL = 1.6
 local heights = {}
 
 local function measure(probe)
@@ -74,7 +76,7 @@ local function measure(probe)
 end
 
 local reaches = {}
-local FIT_SETTLE = 0.1
+local FIT_SETTLE = 0.05
 
 local function fitReady(m)
     local d = m.display
@@ -90,7 +92,7 @@ local function fitModel(m)
     local drop = 0
     if tall and reach then
         local span = 2 * reach * math.tan(UI.BOSS_MODEL_FOV / 2)
-        m.ghostScale = math.max(0.4, math.min(25, tall * FIT_MARGIN / span))
+        m.ghostScale = math.max(0.4, math.min(25, tall * FIT_MARGIN / (span * UI.BOSS_MODEL_FILL)))
         m.ghostReach = reach
         drop = math.max(0, (tall * FIT_MARGIN - span * m.ghostScale) / 2)
     else
@@ -434,12 +436,11 @@ function Card:Attach()
     local display = self.display
     m.ghostToken = (m.ghostToken or 0) + 1
     local token = m.ghostToken
-    local tries = 0
+    local start = GetTime()
     local function check()
         if m.ghostCard ~= self or m.ghostToken ~= token then return end
-        tries = tries + 1
-        if not hasModel(m) and tries < LOAD_TRIES then
-            C_Timer.After(LOAD_WAIT, check)
+        if not hasModel(m) and GetTime() - start < LOAD_WAIT * LOAD_TRIES then
+            C_Timer.After(LOAD_POLL, check)
             return
         end
         self.waiting = nil
@@ -463,7 +464,7 @@ function Card:Attach()
         end
         self:Settle()
     end
-    C_Timer.After(LOAD_WAIT, check)
+    C_Timer.After(LOAD_POLL, check)
     self:Settle()
     return true
 end
