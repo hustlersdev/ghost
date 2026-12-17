@@ -218,7 +218,7 @@ end
 
 local function updateTitle()
     local guild = IsInGuild() and GetGuildInfo("player")
-    local title = guild and ("Guild Hub: " .. guild) or "Guild Hub"
+    local title = guild and ("Guild Hub: |cffffffff" .. guild .. "|r") or "Guild Hub"
     if frame.SetTitle then
         frame:SetTitle(title)
     elseif frame.TitleText then
