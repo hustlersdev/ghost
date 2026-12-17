@@ -860,8 +860,11 @@ function UI.ItemHover(row, show, ...)
 end
 
 function UI.LinkToChat(id)
-    if not id or id == 0 or not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    local shift = IsShiftKeyDown and IsShiftKeyDown()
+    local ctrl = IsControlKeyDown and IsControlKeyDown()
+    if not id or id == 0 or not (shift or ctrl) then return false end
     if id < 0 then
+        if not shift then return false end
         local link = spellLink(-id)
         if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         return true
