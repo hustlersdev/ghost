@@ -920,6 +920,15 @@ local function newFlyers(felt)
         f:Show()
         f:SetScript("OnUpdate", step)
     end
+    function F:Stop()
+        for _, list in ipairs({ self.pool, self.cards }) do
+            for _, g in ipairs(list) do
+                g.busy = nil
+                g:SetScript("OnUpdate", nil)
+                g:Hide()
+            end
+        end
+    end
     function F:Busy()
         for _, g in ipairs(self.pool) do
             if g.busy then return true end
@@ -2116,6 +2125,11 @@ local function newPage(area, bar, opts)
             self.empty:SetText("No table picked|n" .. dim("Host one or pick one from Tables"))
             for _, c in ipairs(self.board) do c:Hide() end
             for _, s in ipairs(self.seats) do s:Hide() end
+            self.potStack:Hide()
+            for _, st in ipairs(self.betStacks) do st:Hide() end
+            self.flyers:Stop()
+            self.sidePots:SetText("")
+            self.anim = {}
             self.pot:SetText("")
             self.result:SetText("")
             return
@@ -2174,14 +2188,64 @@ local function newPage(area, bar, opts)
 end
 
 local mainPage
+local window
+
+local function poppedOut()
+    return window ~= nil and window:IsShown()
+end
+
+local function coverFor(P, area)
+    local cover = CreateFrame("Frame", nil, area)
+    cover:SetAllPoints(P.right)
+    cover:SetFrameLevel(area:GetFrameLevel() + 60)
+    cover:EnableMouse(true)
+    local fill = cover:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    UI.CardPaint(fill, "banner")
+    local line = UI:Text(cover, "GameFontNormalHuge", "Currently popped out.")
+    line:SetPoint("CENTER", 0, 18)
+    UI.Accent(line)
+    local here = UI:Button(cover, "Play here", 140, function()
+        UI:TogglePoker(false)
+        P:Refresh()
+    end)
+    here:SetPoint("TOP", line, "BOTTOM", 0, -16)
+    cover:Hide()
+    return cover
+end
 
 function UI.PokerPage(area, bar, opts)
     local P = newPage(area, bar, opts)
-    if not (opts and opts.popped) then mainPage = P end
+    if not (opts and opts.popped) then
+        mainPage = P
+        P.cover = coverFor(P, area)
+        P.cover:SetShown(poppedOut())
+    end
     return P
 end
 
-local window
+local function myTurn()
+    local view = PK():Mine()
+    local hand = view and view.hand
+    if hand and hand.toAct and (view.phase == "bet" or view.phase == "draw") then
+        local p = hand.players[hand.toAct]
+        if p and p.key == me() then return true end
+    end
+    local DR = ns.Deathroll
+    local lobby = DR and DR.Mine and DR:Mine()
+    return lobby ~= nil and DR._current and DR._current(lobby) == me()
+end
+
+function UI:PokerWatch()
+    local DR = ns.Deathroll
+    local seated = PK():Mine() ~= nil or (DR and DR.Mine and DR:Mine() ~= nil) or false
+    if UI.SetTabLive then UI:SetTabLive("games", seated) end
+    local looking = poppedOut() or (UI.GetCurrentPage and UI:GetCurrentPage() == "games" and
+        _G.GHOSTMainFrame and _G.GHOSTMainFrame:IsShown())
+    if UI.SetTabAlert then UI:SetTabAlert("games", myTurn() and not looking) end
+    if mainPage and mainPage.cover then mainPage.cover:SetShown(poppedOut()) end
+end
+
 local FLOW_NAMES = { inn = "Bought in", paid = "Traded in", out = "Cashed out", back = "Paid back",
     deposit = "Paid guild bank" }
 
@@ -2300,7 +2364,6 @@ function UI:TogglePoker(show)
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
         local hub = UI:FlatButton(top, "Guild Hub", 80, function()
-            window:Hide()
             ns.char = ns.char or {}
             ns.char.game = "poker"
             UI:ShowPage("games")
@@ -2309,7 +2372,14 @@ function UI:TogglePoker(show)
         hub:SetPoint("RIGHT", 0, 0)
         local size = ns.char and ns.char.pkSize
         if size then window:SetSize(size[1], size[2]) end
-        window:SetScript("OnShow", function() P:Refresh() end)
+        window:SetScript("OnShow", function()
+            P:Refresh()
+            UI:PokerWatch()
+        end)
+        window:SetScript("OnHide", function()
+            UI:PokerWatch()
+            if mainPage then mainPage:Refresh() end
+        end)
         window:SetScript("OnSizeChanged", function() P:Refresh() end)
         tinsert(UISpecialFrames, "GHOSTPokerFrame")
         window:Hide()
@@ -2320,3 +2390,8 @@ function UI:TogglePoker(show)
     end
     window:SetShown(open)
 end
+
+local watcher = {}
+ns.RegisterCallback(watcher, "POKER_CHANGED", function() UI:PokerWatch() end)
+ns.RegisterCallback(watcher, "DEATHROLL_CHANGED", function() UI:PokerWatch() end)
+if hooksecurefunc then hooksecurefunc(UI, "ShowPage", function() UI:PokerWatch() end) end

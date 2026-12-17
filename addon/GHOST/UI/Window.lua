@@ -164,6 +164,17 @@ function UI:SetTabAlert(key, on)
     applyAlert(def)
 end
 
+function UI:SetTabLive(key, on)
+    local def = pages[key]
+    if not def or (def.live and true or false) == (on and true or false) then return end
+    def.live = on and true or nil
+    self:LayoutTabs()
+end
+
+function UI:TabLive(key)
+    return pages[key] ~= nil and pages[key].live == true
+end
+
 function UI:TabAlert(key)
     local def = pages[key]
     return def ~= nil and def.tab ~= nil and def.tab.alert ~= nil and def.tab.alert:IsShown()
@@ -351,7 +362,8 @@ function UI:LayoutTabs()
         else
             left(tab)
         end
-        selectTab(tab, def.key == current)
+        selectTab(tab, def.key == current or def.live)
+        if def.live and def.key ~= current then tab:Enable() end
     end
     for _, folder in ipairs(UI.FOLDERS) do
         local members = {}
@@ -373,8 +385,8 @@ function UI:LayoutTabs()
             if open then f.tab:LockHighlight() else f.tab:UnlockHighlight() end
             UI.FolderMark(f.tab, inside)
             f.tab:Enable()
-            if open then
-                for _, def in ipairs(members) do place(def) end
+            for _, def in ipairs(members) do
+                if open or def.live then place(def) end
             end
         end
     end

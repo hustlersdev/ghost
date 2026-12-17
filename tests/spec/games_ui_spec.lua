@@ -169,6 +169,32 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps the Games tab lit while seated and flashes it on the player's turn", function()
+        local c, world = games()
+        click(visible(c, "Poker"))
+        world:Advance(1)
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(1)
+        c.ns.UI:ShowPage("roster")
+        world:Advance(1)
+        assert.is_true(c.ns.UI:TabLive("games"))
+        local flashed = false
+        for _ = 1, 240 do
+            world:Advance(1)
+            if c.ns.UI:TabAlert("games") then
+                flashed = true
+                break
+            end
+        end
+        assert.is_true(flashed)
+        c.ns.UI:ShowPage("games")
+        world:Advance(1)
+        assert.is_false(c.ns.UI:TabAlert("games"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("pops the table out to its own window", function()
         local c, world = games()
         click(visible(c, "Poker"))
@@ -181,6 +207,14 @@ describe("Poker page", function()
         end
         assert.is_truthy(pop)
         assert.is_true(pop:IsShown())
+        click(visible(c, "Guild Hub"))
+        world:Advance(1)
+        assert.is_true(pop:IsShown())
+        assert.is_truthy(visible(c, "Currently popped out."))
+        click(visible(c, "Play here"))
+        world:Advance(1)
+        assert.is_false(pop:IsShown())
+        assert.is_nil(visible(c, "Currently popped out."))
         assert.are.same({}, c.errors)
     end)
 
