@@ -255,6 +255,39 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("lays out a boss page once when its plan reports a new width on every move", function()
+        local c = client(journal({}))
+        assert.is_true(c.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 10,
+            leader = c.ns:PlayerKey() }))
+        local view = journalView(c)
+        wide(view)
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        local p = view.panels[c.ns.UI.StrategyKey("Barrow Deeps", "Amethrax")]
+        assert.is_not_nil(p)
+        local place = p.SetPoint
+        p.SetPoint = function(self, point, host, rel, x, ...)
+            place(self, point, host, rel, x, ...)
+            if point == "RIGHT" and self.scripts.OnSizeChanged then
+                self.scripts.OnSizeChanged(self, (host:GetWidth() or 0) + (x or 0), 100)
+            end
+        end
+        local refresh, depth, deepest, count = view.Refresh, 0, 0, 0
+        view.Refresh = function(...)
+            count, depth = count + 1, depth + 1
+            deepest = math.max(deepest, depth)
+            refresh(...)
+            depth = depth - 1
+        end
+        view:OpenBoss("Barrow Deeps", "Ravus and Darlissa")
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        c.world:Advance(1)
+        assert.is_true(deepest <= 2)
+        assert.is_true(count <= 4)
+        assert.is_true(view.viewerSplit)
+        assert.are.equal(view.viewer:GetParent(), p:GetParent())
+        assert.are.same({}, c.errors)
+    end)
+
     it("gives a dungeon boss page the viewer and no heading row over its drops", function()
         local spells = { [12889] = { "Curse of Tongues", 136140, "Slows casting." }, [8379] = { "Disarm", 132343, "" } }
         local c = client({

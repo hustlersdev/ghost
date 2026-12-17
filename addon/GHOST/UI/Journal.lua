@@ -453,7 +453,9 @@ function UI.BuildJournal(parent)
     pageHead:Hide()
     view.viewer = UI:BossCard(main)
     UI.journalView = view
-    view.viewer.onEmpty = function() view:Refresh() end
+    view.viewer.onEmpty = function()
+        C_Timer.After(0, function() if view:IsVisible() then view:Refresh() end end)
+    end
     view.viewer:Hide()
     ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
@@ -467,7 +469,7 @@ function UI.BuildJournal(parent)
     local function planPanel(key)
         local p = view.panels[key]
         if not p then
-            p = UI.NewStrategyPanel(scroll.content, function() view:Refresh() end)
+            p = UI.NewStrategyPanel(scroll.content, function() view:RefreshSoon() end)
             view.panels[key] = p
         end
         return p
@@ -827,7 +829,6 @@ function UI.BuildJournal(parent)
             view:Refresh()
         end)
         for i = n + 1, #self.rows do self.rows[i]:Hide() end
-        local top = 0
         if page then
             if n == 0 then
                 n = 1
@@ -835,7 +836,6 @@ function UI.BuildJournal(parent)
                 sections[1] = { head = 1, first = 2, last = 1 }
             end
             self.plan = { team = team, key = key, boss = boss }
-            top = self:PlacePlan(scroll.content, 0, 0)
         else
             self.plan = nil
         end
@@ -848,7 +848,7 @@ function UI.BuildJournal(parent)
         if searching then
             for _, g in ipairs(groups) do room = math.max(room, actionRoom(isRaid(g.instance))) end
         end
-        self.layout = { top = top, room = room, sections = sections, page = page,
+        self.layout = { room = room, sections = sections, page = page,
             viewer = not searching and picked ~= nil and boss ~= nil and #sections > 0
                 and UI.BossHasViewer(picked, boss) }
         self:Place()
@@ -941,12 +941,11 @@ function UI.BuildJournal(parent)
             panel = full - 20 - GAP - listW
         end
         local splitW = math.max(VIEWER_SPLIT_W, math.min(240, math.floor(full * 0.3)))
-        local planSpan, bandH = 0, VIEWER_BAND
+        local top, bandH = 0, VIEWER_BAND
         if split then
-            planSpan = L.top
             bandH = math.max(VIEWER_SPLIT_MIN, self:PlacePlan(main, splitW + GAP + 20, -46) - 6)
-        elseif self.plan and self.planBar:GetParent() ~= scroll.content then
-            self:PlacePlan(scroll.content, 0, 0)
+        elseif self.plan then
+            top = self:PlacePlan(scroll.content, 0, 0)
         end
         self.withViewer = L.viewer and true or false
         self.viewerAbove = above and true or false
@@ -977,7 +976,7 @@ function UI.BuildJournal(parent)
         end
         local width = scroll.content:GetWidth() or 0
         if width < 10 then width = beside and listW or full - 20 end
-        local bottom = L.top - planSpan
+        local bottom = top
         for _, sec in ipairs(L.sections) do
             sec.top = bottom
             local h = sec.head and self.rows[sec.head]
@@ -1032,7 +1031,25 @@ function UI.BuildJournal(parent)
             end
         end
         scroll:Fit(bottom)
-        self:Live()
+        self:LiveSoon()
+    end
+
+    function view:RefreshSoon()
+        if self.refreshSoon then return end
+        self.refreshSoon = true
+        C_Timer.After(0, function()
+            view.refreshSoon = nil
+            if view:IsVisible() then view:Refresh() end
+        end)
+    end
+
+    function view:LiveSoon()
+        if self.liveSoon then return end
+        self.liveSoon = true
+        C_Timer.After(0, function()
+            view.liveSoon = nil
+            if view:IsVisible() then view:Live() end
+        end)
     end
 
     function view:ScrollToGroup(gi)
