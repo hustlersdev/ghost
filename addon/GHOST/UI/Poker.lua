@@ -650,8 +650,8 @@ local function hostDialog(P)
         if opts.bb < 2 then return UI:DialogError(dlg, "Big blind of 2 or more") end
         if opts.sb < 1 or opts.sb > opts.bb then return UI:DialogError(dlg, "Small blind up to the big blind") end
         if opts.buyin < opts.bb * 10 then return UI:DialogError(dlg, "Chips of at least ten big blinds") end
-        if opts.kind == "ranked" and PK()._walletKnown(me()) and PK():Wallet(me()) < opts.buyin then
-            return UI:DialogError(dlg, "Wallet holds " .. number(PK():Wallet(me())) .. " chips")
+        if opts.kind == "ranked" and PK()._walletKnown(me()) and PK():Live(me()) < opts.buyin then
+            return UI:DialogError(dlg, "Wallet holds " .. number(PK():Live(me())) .. " chips")
         end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
             buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
@@ -2421,7 +2421,7 @@ local function newPage(area, bar, opts)
             else
                 self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
             end
-            self.walletText:SetText(dim("Points ") .. number(PK():Wallet(me())))
+            self.walletText:SetText(dim("Points ") .. number(PK():Live(me())))
             self.claim:SetShown(PK():CanClaim())
         end
         if board then

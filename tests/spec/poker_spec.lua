@@ -601,6 +601,60 @@ describe("Poker tables", function()
         assert.are_not.equal(a, b)
     end)
 
+    it("records a ranked table played only against AI seats in the guild ledger", function()
+        local gil = helpers.client({ name = "Gil", guild = "Hostiles", group = 2 }, world)
+        world:Advance(5)
+        local PK = gil.ns.Poker
+        local key = gil.ns:PlayerKey()
+        local t = PK:Host({ ranked = true, ai = 3 })
+        world:Advance(1)
+        assert.are.equal(PK.START_CHIPS - PK.RANKED.buyin, PK:Live(key))
+        assert.are.equal(PK.START_CHIPS, PK:Wallet(key))
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        assert.is_true(tbl.handNo >= 1)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        local seat = PK._seatOf(tbl, key)
+        seat.stack = seat.stack + 600
+        local stack = seat.stack
+        PK:Close(t.id)
+        world:Advance(1)
+        assert.are.equal(1, #gil.ns.Ledger:PokerGames())
+        assert.are.equal(PK.START_CHIPS - PK.RANKED.buyin + stack, PK:Wallet(key))
+        assert.are.equal(PK:Wallet(key), PK:Live(key))
+    end)
+
+    it("takes the buy-in from live points and credits a player who leaves at once", function()
+        local PK = ann.ns.Poker
+        local bk = bob.ns:PlayerKey()
+        local t = PK:Host({ ranked = true })
+        world:Advance(1)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(1)
+        assert.are.equal(PK.START_CHIPS - PK.RANKED.buyin, bob.ns.Poker:Live(bk))
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        PK._seatOf(tbl, bk).stack = PK.RANKED.buyin + 300
+        bob.ns.Poker:Stand(view(bob, t.id))
+        world:Advance(2)
+        assert.is_nil(PK._seatOf(tbl, bk))
+        assert.is_nil(tbl.res[bk])
+        assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+        assert.are.equal(0, bob.ns.Poker:Held(bk))
+        PK:Close(t.id)
+        world:Advance(5)
+        assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+    end)
+
     it("leaves wallets alone at casual tables", function()
         local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
         world:Advance(1)

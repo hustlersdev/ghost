@@ -915,6 +915,7 @@ function PK._stand(tbl, key)
         if s == seat then table.remove(tbl.seats, i) end
     end
     cashOut(tbl, seat)
+    PK:_settle(tbl, key)
     tbl.gone = tbl.gone or {}
     tbl.gone[key] = true
     return true
@@ -1410,8 +1411,10 @@ local function cleanup(tbl)
     for k = #tbl.seats, 1, -1 do
         if tbl.seats[k].leaving then
             tbl.gone = tbl.gone or {}
-            tbl.gone[tbl.seats[k].key] = true
+            local key = tbl.seats[k].key
+            tbl.gone[key] = true
             cashOut(tbl, table.remove(tbl.seats, k))
+            PK:_settle(tbl, key)
         end
     end
 end
@@ -1531,15 +1534,25 @@ function PK:Close(id)
     return true
 end
 
-function PK._results(tbl)
+function PK._results(tbl, only)
     local list = {}
-    for key, r in pairs(tbl.res or {}) do list[#list + 1] = key .. "=" .. (r.out - r.inn - (r.free or 0)) end
+    for key, r in pairs(tbl.res or {}) do
+        if not only or key == only then list[#list + 1] = key .. "=" .. (r.out - r.inn - (r.free or 0)) end
+    end
     table.sort(list)
     return list
 end
 
-function PK:_record(tbl)
-    local list = PK._results(tbl)
+function PK:_settle(tbl, key)
+    if not tbl.ranked or tbl.value or not (tbl.res and tbl.res[key]) then return false end
+    local r = tbl.res[key]
+    local done = self:_record(tbl, key)
+    if done or r.out - r.inn - (r.free or 0) == 0 then tbl.res[key] = nil end
+    return done
+end
+
+function PK:_record(tbl, only)
+    local list = PK._results(tbl, only)
     local moved = false
     for _, item in ipairs(list) do
         if not item:find("=0$") then moved = true end
@@ -1626,6 +1639,22 @@ function PK:Wallet(key, games)
         if g.ranked == 1 and (g.value or 0) == 0 then total = total + (PK.NetIn(g, key) or 0) end
     end
     return math.max(0, total)
+end
+
+function PK:Held(key)
+    local held = 0
+    for _, v in pairs(self.tables or {}) do
+        if v.ranked and not v.value and v.state ~= "closed" and not v.list then
+            for _, st in ipairs(v.seats or {}) do
+                if st.key == key then held = held + (v.buyin or 0) * (1 + (st.rebuys or 0)) end
+            end
+        end
+    end
+    return held
+end
+
+function PK:Live(key)
+    return math.max(0, self:Wallet(key) - self:Held(key))
 end
 
 function PK:Free(key, view)
@@ -1787,7 +1816,7 @@ function PK:Send(view, op, extra)
 end
 
 function PK:Sit(view, seat)
-    if view and view.ranked and not view.value and PK._walletKnown(me()) and self:Wallet(me()) < (view.buyin or 0) then
+    if view and view.ranked and not view.value and PK._walletKnown(me()) and self:Live(me()) < (view.buyin or 0) then
         ns:Print("Not enough points for this table")
         return false
     end
