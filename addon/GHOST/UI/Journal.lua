@@ -756,22 +756,10 @@ function UI.BuildJournal(parent)
                 headingRow(n, "Loot", 0)
                 sections[1] = { head = 1, first = 2, last = 1 }
             end
-            top = 6
-            self.planBar:SetPoint("TOPLEFT", 0, -top)
-            top = top + 22 + 6
-            if team then
-                local p = planPanel(key)
-                p:ClearAllPoints()
-                p:SetPoint("TOPLEFT", 6, -top)
-                p:SetPoint("RIGHT", scroll.content, "RIGHT", -6, 0)
-                local h = p:Fill(team, key, boss)
-                p:SetHeight(h)
-                p:Show()
-                top = top + h + 12
-            else
-                self.planNone:SetPoint("TOPLEFT", 8, -top)
-                top = top + 30
-            end
+            self.plan = { team = team, key = key, boss = boss }
+            top = self:PlacePlan(scroll.content, 0, 0)
+        else
+            self.plan = nil
         end
         head:SetShown(not page)
         self.team:SetShown(page and team ~= nil)
@@ -823,6 +811,35 @@ function UI.BuildJournal(parent)
         end
     end
 
+    function view:PlacePlan(host, inset, y0)
+        local plan = self.plan
+        if not plan then return 0 end
+        local top = 6
+        local bar = self.planBar
+        bar:SetParent(host)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", 0, y0 - top)
+        bar:SetPoint("RIGHT", host, "RIGHT", -inset, 0)
+        top = top + 22 + 6
+        if plan.team then
+            local p = planPanel(plan.key)
+            p:SetParent(host)
+            p:ClearAllPoints()
+            p:SetPoint("TOPLEFT", 6, y0 - top)
+            p:SetPoint("RIGHT", host, "RIGHT", -inset - 6, 0)
+            local h = p:Fill(plan.team, plan.key, plan.boss)
+            p:SetHeight(h)
+            p:Show()
+            top = top + h + 12
+        else
+            self.planNone:SetParent(host)
+            self.planNone:ClearAllPoints()
+            self.planNone:SetPoint("TOPLEFT", 8, y0 - top)
+            top = top + 30
+        end
+        return top
+    end
+
     function view:Place()
         local L = self.layout
         if not L then return end
@@ -836,10 +853,20 @@ function UI.BuildJournal(parent)
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
             panel = full - 20 - GAP - listW
         end
+        local split = above and L.page and self.plan ~= nil
+        local splitW = math.max(VIEWER_MIN, math.min(280, math.floor(full * 0.4)))
+        local planSpan, bandH = 0, VIEWER_BAND
+        if split then
+            planSpan = L.top
+            bandH = math.max(VIEWER_BAND, self:PlacePlan(main, splitW + GAP + 20, -46) - 6)
+        elseif self.plan and self.planBar:GetParent() ~= scroll.content then
+            self:PlacePlan(scroll.content, 0, 0)
+        end
         self.withViewer = L.viewer and true or false
         self.viewerAbove = above and true or false
+        self.viewerSplit = split and true or false
         local edge = beside and -(panel + GAP) or 0
-        local drop = above and (VIEWER_BAND + GAP) or 0
+        local drop = above and (bandH + GAP) or 0
         scroll:ClearAllPoints()
         scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, (L.page and -46 or -68) - drop)
         scroll:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", edge, 0)
@@ -852,6 +879,9 @@ function UI.BuildJournal(parent)
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -46)
             viewer:SetPoint("BOTTOMRIGHT")
             viewer:SetWidth(panel)
+        elseif split then
+            viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", -20, -46)
+            viewer:SetSize(splitW, bandH)
         elseif above then
             viewer:SetPoint("TOPLEFT", main, "TOPLEFT", 0, -46)
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", -20, -46)
@@ -861,7 +891,7 @@ function UI.BuildJournal(parent)
         end
         local width = scroll.content:GetWidth() or 0
         if width < 10 then width = beside and listW or full - 20 end
-        local bottom = L.top
+        local bottom = L.top - planSpan
         for _, sec in ipairs(L.sections) do
             sec.top = bottom
             local h = sec.head and self.rows[sec.head]
