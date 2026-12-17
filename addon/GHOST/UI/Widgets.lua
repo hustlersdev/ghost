@@ -2485,6 +2485,9 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    grip:HookScript("OnShow", function(self)
+        if UI.HighestLevel then self:SetFrameLevel(math.min(UI.HighestLevel(parent, self) + 2, 9000)) end
+    end)
     local lit = gripDots(grip, axis)
     local lastClick = 0
     grip:SetScript("OnEnter", function(self)

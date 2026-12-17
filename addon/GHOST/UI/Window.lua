@@ -1268,6 +1268,8 @@ local function highestLevel(parent, skip, top)
     return top
 end
 
+UI.HighestLevel = highestLevel
+
 local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
 
 local function strataAbove(region)
@@ -1284,10 +1286,20 @@ local function windowOf(region)
     return top
 end
 
+local function liftGrip(drawer)
+    local grip = drawer.grip
+    if not grip then return end
+    grip:SetFrameStrata(drawer:GetFrameStrata())
+    grip:SetFrameLevel(math.min(highestLevel(drawer, grip) + 2, 9000))
+    if drawer.modelStrip then drawer.modelStrip:SetFrameLevel(grip:GetFrameLevel() + 10) end
+end
+
 function Drawer:Lift()
     local top = windowOf(self)
     self:SetFrameStrata(strataAbove(top))
     self:SetFrameLevel(math.min(highestLevel(top, self) + 5, 9000))
+    liftGrip(self)
+    if C_Timer then C_Timer.After(0, function() liftGrip(self) end) end
 end
 
 function Drawer:Open()
