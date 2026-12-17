@@ -1,6 +1,5 @@
 The suit shapes in this folder (Spade, Heart, Diamond and Club) were drawn for GHOST
 from plain circles, triangles and rectangles. They are covered by GHOST's own MIT licence.
 
-The rank letters (Rank*.tga) were rendered from DejaVu Serif Bold, whose licence allows this use.
 The court figures (CourtJ, CourtQ and CourtK) were drawn for GHOST from plain shapes and are covered by
 GHOST's own MIT licence.

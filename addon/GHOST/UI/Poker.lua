@@ -8,12 +8,13 @@ local CARD_ROW = 46
 local BANNER = 64
 local ACTION_BAR = 144
 local HISTORY_W = 250
-local SIDE_H = 8 + 18 + 8 + 78 + 6 + 18 + 10 + 16 + 12 + 78 + 8
+local SIDE_PAD = 12
+local SIDE_H = 10 + 22 + 8 + 84 + 6 + 16 + 12 + 16 + 12 + 3 * 28 + 4
 local SEAT_W, SEAT_H = 116, 84
 local DISC = 44
 local ART = "Interface\\AddOns\\GHOST\\Media\\Cards\\"
-local BIG_W, BIG_H = 56, 78
-local MID_W, MID_H = 46, 64
+local BIG_W, BIG_H = 60, 84
+local MID_W, MID_H = 52, 72
 local MINI_W, MINI_H = 22, 30
 local STREET_NAMES = { preflop = "Pre-flop", flop = "Flop", turn = "Turn", river = "River", before = "Before the draw",
     draw = "Draw", after = "After the draw" }
@@ -83,6 +84,11 @@ local CARD_RANKS = { A = "Ace", K = "King", Q = "Queen", J = "Jack", T = "Ten", 
     ["7"] = "Seven", ["6"] = "Six", ["5"] = "Five", ["4"] = "Four", ["3"] = "Three", ["2"] = "Two" }
 local CARD_SUITS = { s = "Spades", h = "Hearts", d = "Diamonds", c = "Clubs" }
 
+local function suitArt(tex, suit, sharp)
+    tex:SetTexture(ART .. (UI.SUIT_ART[suit] or "Spade") .. (sharp and "S" or ""))
+    UI.CardTint(tex, (suit == "h" or suit == "d") and "red" or "black")
+end
+
 local function upright(tex, flip)
     if flip then tex:SetTexCoord(1, 0, 1, 0) else tex:SetTexCoord(0, 1, 0, 1) end
 end
@@ -99,37 +105,37 @@ local function newCard(parent, w, h)
     c.inner:SetPoint("TOPLEFT", 4, -4)
     c.inner:SetPoint("BOTTOMRIGHT", -4, 4)
     local small = w < 30
-    local pad = math.max(2, math.floor(w * 0.07))
-    local ri = small and math.floor(h * 0.4) or math.floor(h * 0.17)
-    local si = small and math.floor(w * 0.6) or math.floor(ri * 0.72)
+    local pad = math.max(2, math.floor(w * 0.06))
+    local si = small and math.floor(w * 0.6) or math.floor(h * 0.15)
+    local font = small and "GameFontHighlight" or (w >= 56 and "GameFontNormalHuge" or "GameFontNormalLarge")
     c.ranks, c.suits = {}, {}
     for k = 1, small and 1 or 2 do
-        local r = c:CreateTexture(nil, "ARTWORK", nil, 2)
-        r:SetSize(small and ri or math.floor(ri * 0.78), ri)
+        local r = UI:Text(c, font)
+        r:SetWordWrap(false)
+        r:SetDrawLayer("OVERLAY", 1)
         local sIcon = c:CreateTexture(nil, "ARTWORK", nil, 2)
         sIcon:SetSize(si, si)
         if k == 1 then
-            r:SetPoint("TOPLEFT", pad - 1, -pad)
+            r:SetPoint("TOPLEFT", pad, -pad + 1)
             if small then
                 sIcon:SetPoint("BOTTOMRIGHT", -pad, pad)
             else
                 sIcon:SetPoint("TOP", r, "BOTTOM", 0, -1)
             end
         else
-            r:SetPoint("BOTTOMRIGHT", -(pad - 1), pad)
+            r:SetPoint("BOTTOMRIGHT", -pad, pad)
             sIcon:SetPoint("BOTTOM", r, "TOP", 0, 1)
-            upright(r, true)
-            upright(sIcon, true)
         end
         c.ranks[k], c.suits[k] = r, sIcon
     end
     c.court = c:CreateTexture(nil, "ARTWORK", nil, 1)
-    c.court:SetPoint("TOPLEFT", math.floor(w * 0.24), -math.floor(h * 0.1))
-    c.court:SetPoint("BOTTOMRIGHT", -math.floor(w * 0.24), math.floor(h * 0.1))
+    local ch = math.floor(h * 0.74)
+    c.court:SetSize(math.floor(ch / 2), ch)
+    c.court:SetPoint("CENTER")
     c.pips = {}
-    local pip = small and 0 or math.floor(w * 0.18)
-    local x0, x1 = w * 0.34, w * 0.66
-    local y0, y1 = h * 0.2, h * 0.8
+    local pip = small and 0 or math.floor(w * 0.19)
+    local x0, x1 = w * 0.4, w * 0.6
+    local y0, y1 = h * 0.24, h * 0.76
     function c:Pips(r, suit)
         local list = PIPS[r] or (r == "A" and { { 0.5, 0.5 } }) or {}
         if small then list = {} end
@@ -146,7 +152,7 @@ local function newCard(parent, w, h)
                     t:SetSize(size, size)
                     t:ClearAllPoints()
                     t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
-                    UI.SuitArt(t, suit)
+                    suitArt(t, suit, r ~= "A")
                     upright(t, list[k][2] > 0.5)
                 end
             end
@@ -202,11 +208,9 @@ local function newCard(parent, w, h)
         faceShown(self, true)
         local r, s2 = code:sub(1, 1), code:sub(2, 2)
         for k = 1, #self.ranks do
-            self.ranks[k]:SetTexture(ART .. "Rank" .. r)
-            UI.CardTint(self.ranks[k], (s2 == "h" or s2 == "d") and "red" or "black")
-            upright(self.ranks[k], k == 2)
-            UI.SuitArt(self.suits[k], s2)
-            upright(self.suits[k], k == 2)
+            self.ranks[k]:SetText(r == "T" and "10" or r)
+            UI.SuitText(self.ranks[k], s2)
+            suitArt(self.suits[k], s2, not small)
         end
         local court = not small and (r == "J" or r == "Q" or r == "K")
         self.court:SetShown(court)
@@ -629,18 +633,20 @@ local function buildActions(P, holder)
     UI.Paint(bg, "bar")
     UI.Parchment(bar, 0.08)
     local timer = CreateFrame("Frame", nil, bar)
-    timer:SetSize(300, 18)
+    timer:SetSize(300, 22)
     timer:SetPoint("TOP", 0, -8)
     local timeTrack = timer:CreateTexture(nil, "BACKGROUND")
-    timeTrack:SetAllPoints()
+    timeTrack:SetPoint("BOTTOMLEFT")
+    timeTrack:SetPoint("BOTTOMRIGHT")
+    timeTrack:SetHeight(4)
     UI.CardPaint(timeTrack, "banner")
     P.timeTrack = timeTrack
     P.timeFill = timer:CreateTexture(nil, "BORDER")
-    P.timeFill:SetPoint("TOPLEFT")
     P.timeFill:SetPoint("BOTTOMLEFT")
-    UI.CardPaint(P.timeFill, "timerDim")
+    P.timeFill:SetHeight(4)
+    UI.CardPaint(P.timeFill, "timer")
     P.prompt = UI:Text(timer, "GameFontHighlight")
-    P.prompt:SetPoint("CENTER", 0, 0)
+    P.prompt:SetPoint("TOP", 0, 0)
     P.prompt:SetWordWrap(false)
     P.clock = P.prompt
     P.timer = timer
@@ -776,17 +782,17 @@ local function buildActions(P, holder)
         slider:ClearAllPoints()
         row:ClearAllPoints()
         if side then
-            timer:SetPoint("TOPLEFT", 8, -8)
-            timer:SetPoint("TOPRIGHT", -8, -8)
+            timer:SetPoint("TOPLEFT", SIDE_PAD, -10)
+            timer:SetPoint("TOPRIGHT", -SIDE_PAD, -10)
             cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -8)
             P.handName:SetPoint("TOP", cardRow, "BOTTOM", 0, -6)
-            slider:SetPoint("TOPLEFT", 52, -(8 + 18 + 8 + BIG_H + 6 + 18 + 10))
-            slider:SetPoint("TOPRIGHT", -52, -(8 + 18 + 8 + BIG_H + 6 + 18 + 10))
-            row:SetPoint("BOTTOMLEFT", 8, 8)
-            row:SetPoint("BOTTOMRIGHT", -8, 8)
-            row:SetHeight(78)
+            local y = -(10 + 22 + 8 + BIG_H + 6 + 16 + 12)
+            slider:SetPoint("TOPLEFT", SIDE_PAD + 46, y)
+            slider:SetPoint("TOPRIGHT", -(SIDE_PAD + 46), y)
+            row:SetPoint("TOPLEFT", SIDE_PAD, y - 16 - 12)
+            row:SetPoint("BOTTOMRIGHT", -SIDE_PAD, 8)
         else
-            timer:SetSize(300, 18)
+            timer:SetSize(300, 22)
             timer:SetPoint("TOP", 0, -8)
             cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -6)
             P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
@@ -794,15 +800,17 @@ local function buildActions(P, holder)
             slider:SetPoint("RIGHT", cardRow, "LEFT", -54, 0)
             row:SetPoint("BOTTOM", 0, 8)
             row:SetHeight(26)
+            for _, b in ipairs({ self.fold, self.call, self.raise, self.drawButton, self.sitIn, self.rebuy }) do
+                UI.FitButton(b)
+            end
+            for _, b in ipairs(self.presets) do UI.FitButton(b) end
+            self.amount:SetWidth(80)
         end
     end
     function P:PlaceSide()
+        local inner, gap = HISTORY_W - 2 * SIDE_PAD, 6
         local lines = { {}, {}, {} }
-        local pw = math.floor((HISTORY_W - 16 - 6 * (#self.presets - 1)) / #self.presets)
-        for i = 1, #self.presets do
-            local b = self.presets[i]
-            b.minWidth = 0
-            b:SetWidth(pw)
+        for _, b in ipairs(self.presets) do
             if b:IsShown() and self.raise:IsShown() then lines[1][#lines[1] + 1] = b end
         end
         if self.amount:IsShown() and self.raise:IsShown() then lines[2][#lines[2] + 1] = self.amount end
@@ -811,18 +819,17 @@ local function buildActions(P, holder)
             if b:IsShown() then lines[3][#lines[3] + 1] = b end
         end
         local y = 0
-        for k = 3, 1, -1 do
+        for k = 1, 3 do
             local list = lines[k]
             if #list > 0 then
-                local total = -6
-                for _, b in ipairs(list) do total = total + b:GetWidth() + 6 end
-                local x = -total / 2
-                for _, b in ipairs(list) do
+                local w = math.floor((inner - gap * (#list - 1)) / #list)
+                for n, b in ipairs(list) do
+                    b.minWidth = 0
+                    b:SetSize(w, 22)
                     b:ClearAllPoints()
-                    b:SetPoint("BOTTOMLEFT", row, "BOTTOM", x, y)
-                    x = x + b:GetWidth() + 6
+                    b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * (w + gap), y)
                 end
-                y = y + 28
+                y = y - 22 - gap
             end
         end
     end
@@ -1976,7 +1983,7 @@ local function newPage(area, bar, opts)
         local k = math.max(0, math.min(1, left / math.max(1, self.clockTotal or 30)))
         self.timeFill:SetShown(k > 0)
         self.timeFill:SetWidth(math.max(1, self.timer:GetWidth() * k))
-        UI.CardPaint(self.timeFill, left <= 10 and "timerLow" or "timerDim")
+        UI.CardPaint(self.timeFill, left <= 10 and "timerLow" or "timer")
     end
 
     P.rank = UI:Scroll(P.left, LIST_WIDTH)
