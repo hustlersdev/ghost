@@ -74,6 +74,30 @@ describe("Character drawer portrait", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("slides the drawer's sections down to show the whole model and back", function()
+        local c, world, key, models = setup()
+        c.ns.UI:ShowMember(key)
+        world:Advance(1)
+        local button
+        for _, f in ipairs(c.frames) do
+            if f.scripts and f.scripts.OnClick and f.GetText and f:GetText() == "Show model" and f:IsVisible() then
+                button = f
+            end
+        end
+        assert.is_truthy(button)
+        button.scripts.OnClick(button, "LeftButton")
+        world:Advance(1)
+        assert.are.equal("Show details", button:GetText())
+        local zoom = called(models.DressUpModel, "SetPortraitZoom")
+        assert.are.same({ "SetPortraitZoom", 0 }, zoom[#zoom])
+        button.scripts.OnClick(button, "LeftButton")
+        world:Advance(1)
+        assert.are.equal("Show model", button:GetText())
+        zoom = called(models.DressUpModel, "SetPortraitZoom")
+        assert.are.same({ "SetPortraitZoom", 1 }, zoom[#zoom])
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows the live model of a group member in sight", function()
         local c, world, key, models = setup()
         c.env.IsInRaid = function() return false end

@@ -94,11 +94,11 @@ local function frame(holder, kind)
     return model
 end
 
-local function frameModel(model)
-    call(model, "SetPortraitZoom", 1)
-    call(model, "SetCamDistanceScale", 1.6)
+local function frameModel(model, full)
+    call(model, "SetPortraitZoom", full and 0 or 1)
+    call(model, "SetCamDistanceScale", full and 1 or 1.6)
     call(model, "SetPosition", 0, 0, 0)
-    call(model, "SetRotation", Portrait.ROTATION)
+    call(model, "SetRotation", model.spin or Portrait.ROTATION)
     call(model, "SetModelAlpha", Portrait.ALPHA)
     call(model, "SetAnimation", 0)
     call(model, "SetPaused", false)
@@ -114,6 +114,28 @@ local function clear(holder)
     end
     holder.plan = nil
     holder:Hide()
+    if holder.drawer and holder.drawer.OnPortrait then holder.drawer:OnPortrait(false) end
+end
+
+local function spin(model, on)
+    model:EnableMouse(on)
+    if not on then
+        model:SetScript("OnMouseDown", nil)
+        model:SetScript("OnMouseUp", nil)
+        model:SetScript("OnUpdate", nil)
+        return
+    end
+    model:SetScript("OnMouseDown", function(self)
+        self.dragX = GetCursorPosition and GetCursorPosition() or nil
+    end)
+    model:SetScript("OnMouseUp", function(self) self.dragX = nil end)
+    model:SetScript("OnUpdate", function(self)
+        if not self.dragX or not GetCursorPosition then return end
+        local x = GetCursorPosition()
+        self.spin = (self.spin or Portrait.ROTATION) + (x - self.dragX) * 0.01
+        self.dragX = x
+        call(self, "SetRotation", self.spin)
+    end)
 end
 
 local function apply(holder, plan)
@@ -140,8 +162,10 @@ local function apply(holder, plan)
         call(model, "Undress")
         for _, it in ipairs(plan.items) do call(model, "TryOn", it.item, HANDS[it.slot]) end
     end
-    frameModel(model)
+    frameModel(model, holder.full)
+    spin(model, holder.full == true)
     holder.plan = plan
+    if holder.drawer and holder.drawer.OnPortrait then holder.drawer:OnPortrait(true) end
 end
 
 local function canRace(holder)
@@ -182,12 +206,49 @@ function Portrait.Update(drawer)
     apply(holder, Portrait._plan(m, m.key ~= ns:PlayerKey() and canRace(holder)))
 end
 
+function Portrait.Shown(drawer)
+    local holder = attached[drawer]
+    return holder ~= nil and holder:IsShown() and holder.plan ~= nil
+end
+
+function Portrait.Expand(drawer, full)
+    local holder = attached[drawer]
+    if not holder then return end
+    full = full and true or false
+    if holder.full == full then return end
+    holder.full = full
+    holder:ClearAllPoints()
+    holder:SetPoint("TOPLEFT", 2, 0)
+    holder.view:ClearAllPoints()
+    holder.view:SetPoint("TOPRIGHT", 0, 0)
+    holder.view:SetPoint("BOTTOMRIGHT", 0, 0)
+    if full then
+        holder:SetPoint("BOTTOMRIGHT", 0, 0)
+        holder.view:SetPoint("LEFT", holder, "LEFT", 0, 0)
+    else
+        holder:SetPoint("TOPRIGHT", 0, 0)
+        holder:SetHeight(holder.height)
+        holder.view:SetPoint("LEFT", holder, "CENTER", -20, 0)
+    end
+    holder.wash:SetShown(not full)
+    for _, key in ipairs({ "live", "dress" }) do
+        local model = holder[key]
+        if model then
+            if not full then model.spin = nil end
+            spin(model, full)
+            if model:IsShown() then frameModel(model, full) end
+        end
+    end
+end
+
 function Portrait.Attach(drawer, height)
     if attached[drawer] then return attached[drawer] end
     local holder = CreateFrame("Frame", nil, drawer)
     holder:SetPoint("TOPLEFT", 2, 0)
     holder:SetPoint("TOPRIGHT", 0, 0)
-    holder:SetHeight(height or Portrait.HEIGHT)
+    holder.height = height or Portrait.HEIGHT
+    holder:SetHeight(holder.height)
+    holder.drawer = drawer
     if holder.SetClipsChildren then holder:SetClipsChildren(true) end
     holder.view = CreateFrame("Frame", nil, holder)
     holder.view:SetPoint("TOPRIGHT", 0, 0)
@@ -199,6 +260,7 @@ function Portrait.Attach(drawer, height)
     local wash = holder.shade:CreateTexture(nil, "ARTWORK")
     wash:SetAllPoints()
     UI.Fade(wash, "HORIZONTAL", 0.85, 0.05)
+    holder.wash = wash
     local floor = holder.shade:CreateTexture(nil, "ARTWORK", nil, 1)
     floor:SetPoint("BOTTOMLEFT")
     floor:SetPoint("BOTTOMRIGHT")
