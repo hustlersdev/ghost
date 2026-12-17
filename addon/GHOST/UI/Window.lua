@@ -1059,9 +1059,14 @@ local function createFooter()
         footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
     local since = 0
-    footer:EnableMouse(true)
-    footer:SetScript("OnEnter", function(self)
+    local hit = CreateFrame("Frame", nil, footer)
+    hit:SetPoint("LEFT", 6, 0)
+    hit:SetPoint("RIGHT", version, "RIGHT", 2, 0)
+    hit:SetHeight(18)
+    hit:EnableMouse(true)
+    hit:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
+        self = footer
         GameTooltip:AddLine("Sync status")
         local gold = UI.Hex("gold")
         local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
@@ -1072,7 +1077,7 @@ local function createFooter()
             or (UI.Good() .. "Up-to-date|r")), 1, 1, 1)
         GameTooltip:Show()
     end)
-    footer:SetScript("OnLeave", GameTooltip_Hide)
+    hit:SetScript("OnLeave", GameTooltip_Hide)
     footer:SetScript("OnUpdate", function(_, elapsed)
         since = since + elapsed
         if since < 1 then return end
