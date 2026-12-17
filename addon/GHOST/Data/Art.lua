@@ -110,8 +110,31 @@ local function bossesOf(entry)
     return entry.bosses
 end
 
+Art.ALIASES = {
+    ["The Deadmines"] = { "Deadmines" },
+    ["The Stockade"] = { "StormwindStockade", "Stockade" },
+    ["Scarlet Monastery Graveyard"] = { "ScarletMonastery" },
+    ["Scarlet Monastery Library"] = { "ScarletMonastery" },
+    ["Scarlet Monastery Armory"] = { "ScarletMonastery" },
+    ["Scarlet Monastery Cathedral"] = { "ScarletMonastery" },
+    ["Dire Maul East"] = { "DireMaul" },
+    ["Dire Maul North"] = { "DireMaul" },
+    ["Dire Maul West"] = { "DireMaul" },
+    ["Stratholme Main Gate"] = { "Stratholme" },
+    ["Stratholme Service Gate"] = { "Stratholme" },
+    ["Lower Blackrock Spire"] = { "BlackrockSpire" },
+    ["Upper Blackrock Spire"] = { "BlackrockSpire" },
+    ["Sunken Temple"] = { "TempleofAtalHakkar", "TheTempleofAtalHakkar" },
+    ["Excavation Site: Wetlands"] = { "ExcavationSite" },
+}
+
 local function fallback(name, kind)
-    return file(PATH .. FALLBACK[kind] .. tostring(name or ""):gsub("[^%a%d]", ""))
+    local found = file(PATH .. FALLBACK[kind] .. tostring(name or ""):gsub("[^%a%d]", ""))
+    for _, alias in ipairs(found and {} or Art.ALIASES[name] or {}) do
+        found = file(PATH .. FALLBACK[kind] .. alias)
+        if found then break end
+    end
+    return found
 end
 
 local function remember(k, fn)
@@ -196,6 +219,12 @@ function Art.Report()
         lines[#lines + 1] = raid.name .. ": " .. (art and "journal art" or "loading screen art") .. ", "
             .. faces .. " boss portraits, " .. models .. " boss models"
     end
+    local bare = {}
+    for _, d in ipairs(ns.DUNGEONS or {}) do
+        if not Art.Thumb(d.name) then bare[#bare + 1] = d.name end
+    end
+    lines[#lines + 1] = #bare == 0 and "Every dungeon has art" or "Dungeons without art:"
+    for _, name in ipairs(bare) do lines[#lines + 1] = "  " .. name end
     return lines
 end
 
