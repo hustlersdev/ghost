@@ -627,6 +627,12 @@ function UI.BuildJournal(parent)
             table.insert(bossList, 1, { nil, 0 })
             for _, g in ipairs(groups) do bossList[1][2] = bossList[1][2] + #g.items end
         end
+        local single = #bossList == 2
+        if single then boss = bossList[2][1] end
+        bosses:SetShown(not single)
+        main:ClearAllPoints()
+        main:SetPoint("TOPLEFT", single and side or bosses, "TOPRIGHT", 10, 0)
+        main:SetPoint("BOTTOMRIGHT")
         for i, entry in ipairs(bossList) do
             local b = bossButton(i)
             b.name:SetText(entry[1] or "All bosses")

@@ -189,14 +189,9 @@ describe("Journal", function()
             if rawget(f, "ghostJournal") then view = f end
         end
         local key = UI.StrategyKey("Onyxia's Lair", "Onyxia")
-        assert.is_nil(view.panels[key])
-        assert.is_false(view.planBar:IsShown())
-        local ony
-        for _, b in ipairs(view.bossButtons) do
-            if b:IsShown() and b.name:GetText() == "Onyxia" then ony = b end
-        end
-        ony.scripts.OnClick(ony, "LeftButton")
         assert.are.equal("Onyxia", select(2, view:Picked()))
+        assert.is_false(view.bossButtons[1]:GetParent():GetParent():GetParent():IsVisible())
+        assert.is_true(view.planBar:IsShown())
         local p = view.panels[key]
         assert.is_true(p:IsShown())
         assert.is_true(view.planBar:IsShown())
@@ -237,11 +232,7 @@ describe("Journal", function()
         assert.are.equal("Onyxia", select(2, view:Picked()))
 
         view:OpenBoss("Onyxia's Lair", nil)
-        local link
-        for _, r in ipairs(view.rows) do
-            if r.plan:IsShown() then link = r.plan end
-        end
-        assert.is_truthy(link.label:GetText():find("Plan", 1, true))
+        assert.are.equal("Onyxia", select(2, view:Picked()))
         c.ns.GetItemInfo = function(id)
             if id == 278932 then
                 return "Undertow Legplates", nil, 4, 60, 60, "Armor", "Plate", 1, "INVTYPE_LEGS", 1
@@ -269,8 +260,7 @@ describe("Journal", function()
         c.lastMenu[1].args[2]()
         assert.are.equal(all, shownItems())
         view:OpenBoss("Onyxia's Lair", nil)
-        link.scripts.OnClick(link, "LeftButton")
-        assert.is_false(view:IsVisible())
+        assert.is_true(view.planBar:IsShown())
 
         assert.are.equal("a || b", UI.StrategyColour("a | b"))
         assert.are.same({}, c.errors)
