@@ -2273,6 +2273,19 @@ function UI:FoldColumn(column, o)
     bevel:SetWidth(1)
     bevel:SetColorTexture(1, 1, 1, 0.06)
     local outer = inner == "RIGHT" and "LEFT" or "RIGHT"
+    local caster = CreateFrame("Frame", nil, strip)
+    caster:SetAllPoints()
+    caster:SetFrameLevel((strip:GetFrameLevel() or 0) + 60)
+    caster:EnableMouse(false)
+    local cast = caster:CreateTexture(nil, "OVERLAY")
+    cast:SetPoint("TOP" .. outer, strip, "TOP" .. inner)
+    cast:SetPoint("BOTTOM" .. outer, strip, "BOTTOM" .. inner)
+    cast:SetWidth(7)
+    if inner == "RIGHT" then
+        UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0.35, 0, 0, 0, 0)
+    else
+        UI.Gradient(cast, "HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.35)
+    end
     local seam = strip:CreateTexture(nil, "BORDER")
     seam:SetPoint("TOP" .. outer)
     seam:SetPoint("BOTTOM" .. outer)
@@ -2477,6 +2490,9 @@ function UI:Grip(parent, axis, get, set, reset)
     if axis == "y" then grip:SetHeight(6) else grip:SetWidth(6) end
     grip:EnableMouse(true)
     grip:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+    grip:HookScript("OnShow", function(self)
+        if UI.HighestLevel then self:SetFrameLevel(math.min(UI.HighestLevel(parent, self) + 2, 9000)) end
+    end)
     local lit = gripDots(grip, axis)
     local lastClick = 0
     grip:SetScript("OnEnter", function(self)
