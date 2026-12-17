@@ -1002,18 +1002,6 @@ local function createFooter()
     local version = footer:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
     version:SetPoint("LEFT", bauble, "RIGHT", 4, 0)
     frame.version = version
-    local syncNow = UI:FlatButton(footer, "Sync now", 70, function() ns:SyncNow() end)
-    syncNow:SetHeight(16)
-    syncNow:SetPoint("LEFT", version, "RIGHT", 8, 0)
-    syncNow:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText("Sync now")
-        GameTooltip:AddLine("Online guildmates fetch any guild record changes they missed", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    syncNow:SetScript("OnLeave", GameTooltip_Hide)
-    syncNow:Hide()
-    footer.syncNow = syncNow
     local function showStatus()
         local comm = ns.Comm
         local held = comm and comm.IsHeld and comm:IsHeld()
@@ -1045,21 +1033,16 @@ local function createFooter()
             when = "Last sync " .. UI.Clock((at % L.DAY) / 60)
         end
         local upToDate = (newer or (comm and comm.updateNeeded)) and UI.Bad() .. "Outdated version|r" or "Up-to-date"
-        local parts = {}
-        for _, part in ipairs({ status or false, when or false, upToDate }) do
-            if part then parts[#parts + 1] = part end
-        end
         version:ClearAllPoints()
         if light then version:SetPoint("LEFT", bauble, "RIGHT", 4, 0) else version:SetPoint("LEFT", 10, 0) end
-        version:SetText(table.concat(parts, " · ")) -- guardrails-allow: spacer-dot by Parker: footer
+        version:SetText(status or upToDate)
         footer.when = when
-        local L2 = ns.Ledger
-        syncNow:SetShown(guild and L2 ~= nil and L2:IsOfficerKey(ns:PlayerKey()) or false)
-        syncNow:SetEnabled(L2 == nil or L2:SyncWait() == 0)
+        footer.status = status
+        footer.canSync = guild and L ~= nil and L:IsOfficerKey(ns:PlayerKey()) or false
         footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
     end
     local since = 0
-    local hit = CreateFrame("Frame", nil, footer)
+    local hit = CreateFrame("Button", nil, footer)
     hit:SetPoint("LEFT", 6, 0)
     hit:SetPoint("RIGHT", version, "RIGHT", 2, 0)
     hit:SetHeight(18)
@@ -1069,15 +1052,28 @@ local function createFooter()
         self = footer
         GameTooltip:AddLine("Sync status")
         local gold = UI.Hex("gold")
+        if self.status then GameTooltip:AddLine(gold .. "Status:|r " .. self.status, 1, 1, 1) end
         local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
         GameTooltip:AddLine(gold .. "Last sync:|r " .. when, 1, 1, 1)
         if self.tip then GameTooltip:AddLine(self.tip, 0.7, 0.7, 0.7, true) end
         GameTooltip:AddLine(gold .. "Addon version:|r " .. tostring(ns.version), 1, 1, 1)
         GameTooltip:AddLine(gold .. "Addon status:|r " .. (self.outdated and (UI.Bad() .. "Outdated|r")
             or (UI.Good() .. "Up-to-date|r")), 1, 1, 1)
+        if self.canSync then
+            local wait = ns.Ledger:SyncWait()
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(wait > 0 and ("Sync again in " .. math.ceil(wait) .. " s")
+                or "Click to sync now", 0.6, 0.8, 1)
+            GameTooltip:AddLine("Online guildmates fetch any guild record changes they missed", 0.7, 0.7, 0.7, true)
+        end
         GameTooltip:Show()
     end)
     hit:SetScript("OnLeave", GameTooltip_Hide)
+    hit:SetScript("OnClick", function(self)
+        if not footer.canSync or ns.Ledger:SyncWait() > 0 then return end
+        ns:SyncNow()
+        self:GetScript("OnEnter")(self)
+    end)
     footer:SetScript("OnUpdate", function(_, elapsed)
         since = since + elapsed
         if since < 1 then return end
