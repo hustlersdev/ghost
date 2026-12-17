@@ -9,6 +9,22 @@ Portrait.ROTATION = -0.35
 Portrait.ALPHA = 0.85
 
 local attached = {}
+
+Portrait.FACES = {
+    [1] = { 295, 6740 }, [2] = { 6928, 6929 }, [3] = { 1247, 5111 }, [4] = { 4209, 6735 },
+    [5] = { 6741, 5688 }, [6] = { 6747, 6746 }, [7] = { 5152, 5151 }, [8] = { 3188, 3186 },
+}
+Portrait.FACE_SLOTS = { 1, 3, 15 }
+
+Portrait.missing = {}
+
+function Portrait.Stand(race, sex)
+    local pair = Portrait.FACES[tonumber(race) or 0]
+    if not pair or (sex ~= 2 and sex ~= 3) then return nil end
+    local id = pair[sex - 1]
+    if Portrait.missing[id] then return nil end
+    return id
+end
 local HANDS = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
 local raceProbe
 
@@ -69,16 +85,18 @@ function Portrait._plan(m, canRace)
     local unit = Portrait._unitFor(m.key)
     if unit and ready(unit) then return { mode = "live", unit = unit, sig = "live;" .. unit .. ";" .. m.key } end
     local own = m.key == ns:PlayerKey()
-    if not own and not (canRace and m.race and m.sex) then return nil end
+    local stand = not own and not canRace and Portrait.Stand(m.race, m.sex)
+    if not own and not stand and not (canRace and m.race and m.sex) then return nil end
     local items = {}
     for slot, link in pairs(m.gear or {}) do
         local item = itemOf(link)
         if item and slot ~= 18 then items[#items + 1] = { slot = slot, item = item } end
     end
     table.sort(items, function(a, b) return a.slot < b.slot end)
-    local sig = { "dress", m.race or "", m.sex or "" }
+    local sig = { stand and ("npc" .. stand) or "dress", m.race or "", m.sex or "" }
     for _, it in ipairs(items) do sig[#sig + 1] = it.slot .. "=" .. tostring(it.item) end
-    return { mode = "dress", race = m.race, sex = m.sex, own = own, items = items, sig = table.concat(sig, ";") }
+    return { mode = "dress", race = m.race, sex = m.sex, own = own, stand = stand or nil, items = items,
+        sig = table.concat(sig, ";") }
 end
 
 local function frame(holder, kind)
@@ -158,6 +176,8 @@ local function apply(holder, plan)
     call(model, "ClearModel")
     if plan.mode == "live" then
         call(model, "SetUnit", plan.unit)
+    elseif plan.stand then
+        Portrait.Dress(model, plan.stand, plan.items)
     else
         call(model, "SetUnit", "player")
         if not plan.own then
@@ -171,6 +191,108 @@ local function apply(holder, plan)
     spin(model, (holder.k or 0) > 0)
     holder.plan = plan
     if holder.drawer and holder.drawer.OnPortrait then holder.drawer:OnPortrait(true) end
+end
+
+function Portrait.Dress(model, stand, items, onFail)
+    local sig = stand .. ";" .. #items
+    model.standSig = sig
+    local function wear()
+        if model.standSig ~= sig then return end
+        model.standSig = nil
+        call(model, "Undress")
+        for _, it in ipairs(items) do call(model, "TryOn", it.item, HANDS[it.slot]) end
+    end
+    local tries = 0
+    local function load()
+        if model.standSig ~= sig then return end
+        call(model, "SetCreature", stand)
+        local file = call(model, "GetModelFileID")
+        tries = tries + 1
+        if (file == nil or file == 0) and model.GetModelFileID then
+            if tries < 6 and C_Timer then
+                C_Timer.After(1, load)
+            else
+                Portrait.missing[stand] = true
+                model.standSig = nil
+                if onFail then onFail() end
+            end
+            return
+        end
+        if C_Timer then C_Timer.After(0.5, wear) else wear() end
+    end
+    if model.HasScript and model:HasScript("OnModelLoaded") then model:SetScript("OnModelLoaded", wear) end
+    load()
+end
+
+function Portrait.Seat(host, m)
+    local stand = m and Portrait.Enabled() and Portrait.Stand(m.race, m.sex)
+    local model = host.face
+    if not stand then
+        if model then
+            model.sig = nil
+            call(model, "ClearModel")
+            model:Hide()
+        end
+        return false
+    end
+    if not model then
+        local ok, made = pcall(CreateFrame, "DressUpModel", nil, host)
+        if not ok or not made then return false end
+        model = made
+        model:SetAllPoints(host)
+        call(model, "SetKeepModelOnHide", false)
+        host.face = model
+    end
+    local items = {}
+    for _, slot in ipairs(Portrait.FACE_SLOTS) do
+        local item = itemOf(m.gear and m.gear[slot])
+        if item then items[#items + 1] = { slot = slot, item = item } end
+    end
+    local sig = { stand }
+    for _, it in ipairs(items) do sig[#sig + 1] = tostring(it.item) end
+    sig = table.concat(sig, ";")
+    model:Show()
+    if model.sig == sig then return true end
+    model.sig = sig
+    call(model, "ClearModel")
+    Portrait.Dress(model, stand, items, function()
+        model.sig = nil
+        model:Hide()
+        if host.OnFaceFail then host:OnFaceFail() end
+    end)
+    call(model, "SetPortraitZoom", 0.85)
+    call(model, "SetCamDistanceScale", 1.5)
+    call(model, "SetRotation", 0)
+    return true
+end
+
+function Portrait.Gallery()
+    local f = Portrait.gallery
+    if not f then
+        f = CreateFrame("Frame", nil, UIParent)
+        f:SetFrameStrata("DIALOG")
+        f:SetSize(8 * 110, 2 * 150)
+        f:SetPoint("CENTER")
+        f.cells = {}
+        for race = 1, 8 do
+            for sex = 2, 3 do
+                local cell = CreateFrame("Frame", nil, f)
+                cell:SetSize(104, 140)
+                cell:SetPoint("TOPLEFT", (race - 1) * 110, -(sex - 2) * 150)
+                cell.label = UI:Text(cell, "GameFontHighlightSmall")
+                cell.label:SetPoint("BOTTOM")
+                cell.label:SetText(race .. (sex == 2 and " male " or " female ") .. tostring(Portrait.Stand(race, sex)))
+                f.cells[#f.cells + 1] = { cell = cell, race = race, sex = sex }
+            end
+        end
+        Portrait.gallery = f
+    end
+    f:Show()
+    for _, c in ipairs(f.cells) do
+        Portrait.Seat(c.cell, { race = c.race, sex = c.sex, gear = { [1] = GetInventoryItemLink and
+            GetInventoryItemLink("player", 1) } })
+    end
+    if C_Timer then C_Timer.After(20, function() f:Hide() end) end
 end
 
 local function canRace(holder)

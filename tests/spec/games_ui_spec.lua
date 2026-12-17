@@ -285,6 +285,7 @@ describe("Poker page", function()
         assert.is_truthy(visible(c, "Daily claims"))
         assert.is_truthy(visible(c, "Net gold"))
         assert.is_truthy(shownText(c, "^10,000$"))
+        assert.is_truthy(shownText(c, "^Points rank 1 of"))
         assert.is_nil(visible(c, "Host a table"))
         click(visible(c, "Tables"))
         world:Advance(1)
@@ -309,6 +310,29 @@ describe("Poker page", function()
         local bk = c.ns:PlayerKey()
         assert.is_truthy(ann.ns.Poker._seatOf(tbl, bk) or ann.ns.Poker._taking(tbl, bk))
         assert.are.equal(tbl.max, #tbl.seats)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps the hand history in saved variables so it survives a reload", function()
+        local c, world = games()
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        local id = c.ns.Poker:Mine().id
+        c.ns.Poker:AddBots(id, 2)
+        local found
+        for _ = 1, 120 do
+            world:Advance(2)
+            local saved = c.ns.char.pkLogs and c.ns.char.pkLogs[id]
+            for _, line in ipairs(saved and saved.lines or {}) do
+                if line:find(" wins ") then found = saved end
+            end
+            if found then break end
+        end
+        assert.is_truthy(found)
+        assert.is_truthy(found.done)
         assert.are.same({}, c.errors)
     end)
 
@@ -399,6 +423,7 @@ describe("Poker page", function()
         local seen = {}
         for _, kit in ipairs(played) do seen[kit] = true end
         assert.is_true(seen[836] or false)
+        assert.is_true(seen[235] or seen[1159] or seen[2562] or seen[120] or false)
         cvars.Sound_EnableAllSound = "0"
         local n = #played
         world:Advance(40)
@@ -412,6 +437,28 @@ describe("Poker page", function()
 end)
 
 describe("Game switches", function()
+    it("lets officers reset a member's points wallet to the starting chips", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        local PK = ann.ns.Poker
+        local key = ann.ns:PlayerKey()
+        assert.is_true(PK:Claim() ~= false)
+        ann.ns.Ledger:Add("pk.game", { id = "t-reset", n = 1, variant = "holdem", value = 0, ranked = 1,
+            players = key .. "=-4000", hands = 3 })
+        world:Advance(30)
+        assert.are.equal(PK.START_CHIPS + PK.DAILY_CHIPS - 4000, PK:Wallet(key))
+        assert.is_false(PK:ResetWallet(key))
+        world:Advance(5)
+        assert.is_true(off.ns.Poker:ResetWallet(key))
+        world:Advance(30)
+        assert.are.equal(PK.START_CHIPS, PK:Wallet(key))
+        assert.are.equal(PK.START_CHIPS, off.ns.Poker:Wallet(key))
+        assert.is_false(PK:CanClaim())
+        assert.are.same({}, ann.errors)
+    end)
+
     it("lets officers turn single games or the whole Games page off for the guild", function()
         local world = helpers.world()
         local off = helpers.client({ name = "Off", rankIndex = 1, officer = true }, world)

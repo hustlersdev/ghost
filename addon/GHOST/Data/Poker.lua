@@ -1795,10 +1795,23 @@ function PK:Claimers()
     return out
 end
 
+function PK:ResetAt(key)
+    local st = IsInGuild and IsInGuild() and ns.Ledger and ns.Ledger:State()
+    return st and st.pokerReset and st.pokerReset[key] or 0
+end
+
+function PK:ResetWallet(key)
+    if not (IsInGuild and IsInGuild() and ns.Ledger) then return false end
+    return ns.Ledger:Add("pk.reset", { m = key })
+end
+
 function PK:Wallet(key, games)
     local total = PK.START_CHIPS + (self:Claims(key)) * PK.DAILY_CHIPS
+    local since = self:ResetAt(key)
     for _, g in ipairs(games or self:Games()) do
-        if g.ranked == 1 and (g.value or 0) == 0 then total = total + (PK.NetIn(g, key) or 0) end
+        if g.ranked == 1 and (g.value or 0) == 0 and (g.at or 0) > since then
+            total = total + (PK.NetIn(g, key) or 0)
+        end
     end
     return math.max(0, total)
 end

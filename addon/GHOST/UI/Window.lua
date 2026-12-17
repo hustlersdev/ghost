@@ -1329,6 +1329,16 @@ function UI.GuildEmblem(tex)
     return true
 end
 
+function UI.GuildBackFill(fill, emblem)
+    local spare = emblem and emblem.spares and emblem.spares[1]
+    if not (spare and spare.GetVertexColor) then return false end
+    local r, g, b = spare:GetVertexColor()
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return false end
+    if r > 0.99 and g > 0.99 and b > 0.99 then return false end
+    fill:SetColorTexture(r, g, b, 1)
+    return true
+end
+
 local function createFooter()
     local footer = CreateFrame("Frame", nil, frame)
     footer:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT")

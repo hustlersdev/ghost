@@ -34,19 +34,26 @@ end
 
 local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
+local DEATHS = { 1310, 1318, 1322, 1356, 1360, 1364 }
+
 local SOUNDS = {
-    chips = { "LOOT_WINDOW_COIN_SOUND" },
-    cards = { "IG_ABILITY_PAGE_TURN", "IG_SPELLBOOK_OPEN" },
-    win = { "IG_QUEST_LIST_COMPLETE", "LOOT_WINDOW_COIN_SOUND" },
+    chips = { 120, "LOOT_WINDOW_COIN_SOUND" },
+    cards = { 836, "IG_ABILITY_PAGE_TURN" },
+    board = { 235, 7080 },
+    check = { 1159, 978 },
+    raise = { 2562 },
+    win = { 888, 124 },
     turn = { 2694, "READY_CHECK" },
 }
 
 local function sound(name)
     if ns.char and ns.char.pkQuiet then return false end
-    if not (PlaySound and SOUNDKIT) then return false end
+    if not PlaySound then return false end
     if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
-    for _, kit in ipairs(SOUNDS[name] or {}) do
-        local id = type(kit) == "number" and kit or SOUNDKIT[kit]
+    local list = SOUNDS[name]
+    if name == "death" then list = { DEATHS[math.random(#DEATHS)] } end
+    for _, kit in ipairs(list or {}) do
+        local id = type(kit) == "number" and kit or (SOUNDKIT and SOUNDKIT[kit])
         if id and pcall(PlaySound, id, "SFX") then return kit end
     end
     return false
@@ -133,9 +140,11 @@ local function newCard(parent, w, h)
     c.face:SetPoint("TOPLEFT", 1, -1)
     c.face:SetPoint("BOTTOMRIGHT", -1, 1)
     c.inner = c:CreateTexture(nil, "BORDER")
-    c.inner:SetPoint("TOPLEFT", 4, -4)
-    c.inner:SetPoint("BOTTOMRIGHT", -4, 4)
+    local inset = w < 30 and 2 or 4
+    c.inner:SetPoint("TOPLEFT", inset, -inset)
+    c.inner:SetPoint("BOTTOMRIGHT", -inset, inset)
     c.inner:SetTexture(ART .. "Back")
+    if w < 30 then c.inner:SetTexCoord(0.2, 0.8, 0.2, 0.8) end
     c.glows = {}
     for k, side in ipairs({ { "TOPLEFT", "TOPRIGHT", -2, 2, 2, 0 }, { "BOTTOMLEFT", "BOTTOMRIGHT", -2, 0, 2, -2 },
         { "TOPLEFT", "BOTTOMLEFT", -2, 0, 0, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 2, 0 } }) do
@@ -150,10 +159,7 @@ local function newCard(parent, w, h)
     if w >= 30 then
         local e = math.floor(math.min(w, h) * 0.62)
         c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
-        c.disc:SetSize(e + 6, e + 6)
-        c.disc:SetPoint("CENTER")
-        c.disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
-        UI.CardTint(c.disc, "seat")
+        c.disc:SetAllPoints(c.inner)
         c.disc:Hide()
         c.emblem = c:CreateTexture(nil, "ARTWORK", nil, 3)
         c.emblem:SetSize(e, e)
@@ -181,6 +187,7 @@ local function newCard(parent, w, h)
         else
             r:SetPoint("BOTTOMRIGHT", -pad, pad)
             sIcon:SetPoint("BOTTOM", r, "TOP", 0, 1)
+            if r.SetRotation then pcall(r.SetRotation, r, math.pi) end
         end
         c.ranks[k], c.suits[k] = r, sIcon
     end
@@ -204,7 +211,7 @@ local function newCard(parent, w, h)
             if t then
                 t:SetShown(list[k] ~= nil)
                 if list[k] then
-                    local size = r == "A" and math.floor(w * 0.5) or pip
+                    local size = r == "A" and math.floor(w * 0.64) or pip
                     t:SetSize(size, size)
                     t:ClearAllPoints()
                     t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
@@ -257,7 +264,12 @@ local function newCard(parent, w, h)
             self:Lit(false)
             faceShown(self, false)
             if self.emblem then
-                if not self.hasEmblem then self.hasEmblem = UI.GuildEmblem(self.emblem) end
+                if not self.hasEmblem then
+                    self.hasEmblem = UI.GuildEmblem(self.emblem)
+                    if self.hasEmblem then
+                        if not UI.GuildBackFill(self.disc, self.emblem) then UI.CardPaint(self.disc, "back") end
+                    end
+                end
                 self.emblem:SetShown(self.hasEmblem)
                 self.disc:SetShown(self.hasEmblem)
             end
@@ -276,6 +288,7 @@ local function newCard(parent, w, h)
             self.ranks[k]:SetText(r == "T" and "10" or r)
             UI.SuitText(self.ranks[k], s2)
             suitArt(self.suits[k], s2, not small)
+            upright(self.suits[k], k == 2)
         end
         local court = not small and (r == "J" or r == "Q" or r == "K")
         self.court:SetShown(court)
@@ -343,8 +356,24 @@ local function newSeat(parent, P, index)
     s.disc:SetPoint("TOP", 0, 0)
     s.disc:SetTexture(ART .. "Seat")
     s.icon = s:CreateTexture(nil, "ARTWORK", nil, 2)
-    s.icon:SetSize(DISC - 18, DISC - 18)
+    s.icon:SetSize(DISC - 14, DISC - 14)
     s.icon:SetPoint("CENTER", s.disc, "CENTER")
+    local mask = s.CreateMaskTexture and s.icon.AddMaskTexture and s:CreateMaskTexture()
+    if mask then
+        mask:SetAllPoints(s.icon)
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
+            "CLAMPTOBLACKADDITIVE")
+        s.icon:AddMaskTexture(mask)
+    end
+    s.portrait = s:CreateTexture(nil, "ARTWORK", nil, 2)
+    s.portrait:SetSize(DISC - 14, DISC - 14)
+    s.portrait:SetPoint("CENTER", s.disc, "CENTER")
+    s.portrait:Hide()
+    s.faceBox = CreateFrame("Frame", nil, s)
+    s.faceBox:SetSize(math.floor((DISC - 14) * 0.72), math.floor((DISC - 14) * 0.72))
+    s.faceBox:SetPoint("CENTER", s.disc, "CENTER")
+    if s.faceBox.SetClipsChildren then s.faceBox:SetClipsChildren(true) end
+    s.faceBox.OnFaceFail = function() s:Class(s.classKey) end
     s.plate = CreateFrame("Frame", nil, s)
     s.plate:SetSize(SEAT_W, 34)
     s.plate:SetPoint("TOP", s.disc, "BOTTOM", 0, 8)
@@ -445,19 +474,47 @@ local function newSeat(parent, P, index)
         self.plate:SetWidth(width)
         self.name:SetWidth(width - 12)
     end
+    function s:Fade(a)
+        self.name:SetAlpha(a)
+        self.stack:SetAlpha(a)
+        self.status:SetAlpha(a)
+        self.icon:SetAlpha(a)
+        self.faceBox:SetAlpha(a)
+        self.portrait:SetAlpha(a)
+        for _, c in ipairs(self.cards) do c:SetAlpha(a) end
+    end
     function s:Dealer(on)
         self.puck:SetShown(on)
     end
     function s:Class(key)
+        self.classKey = key
         self.botKey = PK().IsBot(key) and key or nil
         self.nameHit:EnableMouse(self.botKey ~= nil)
+        if PK().IsBot(key) or not key then
+            UI.Portrait.Seat(self.faceBox, nil)
+            self.portrait:Hide()
+        end
         if PK().IsBot(key) then
             self.icon:SetShown(true)
             self.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-            self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            self.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
             return
         end
+        local unit = key and UI.Portrait and UI.Portrait._unitFor(key)
+        if unit and SetPortraitTexture and (unit == "player" or (UnitIsVisible and UnitIsVisible(unit))) then
+            if pcall(SetPortraitTexture, self.portrait, unit) then
+                UI.Portrait.Seat(self.faceBox, nil)
+                self.icon:Hide()
+                self.portrait:Show()
+                return
+            end
+        end
+        self.portrait:Hide()
         local m = key and ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
+        if UI.Portrait.Seat(self.faceBox, m) then
+            self.icon:Hide()
+            return
+        end
         local class = m and m.class
         if not class and key and UnitClass then
             local _, token = UnitClass((key:gsub("[%s%-].*$", "")))
@@ -467,7 +524,7 @@ local function newSeat(parent, P, index)
         self.icon:SetShown(c ~= nil)
         if c then
             self.icon:SetTexture(UI.CLASS_TEXTURE)
-            self.icon:SetTexCoord(c[1] + 0.012, c[2] - 0.012, c[3] + 0.012, c[4] - 0.012)
+            self.icon:SetTexCoord(c[1] + 0.03, c[2] - 0.03, c[3] + 0.03, c[4] - 0.03)
         end
     end
     function s:Cards(list)
@@ -859,6 +916,20 @@ local function buildActions(P, holder)
     P.rankButton:SetHeight(18)
     P.rankButton:SetFrameLevel(head:GetFrameLevel() + 2)
     tip(P.rankButton, "Hand rankings", "What beats what|nThe current hand is marked")
+    P.muteButton = UI:FlatButton(bar, "Sound on", 70, function()
+        ns.char = ns.char or {}
+        ns.char.pkQuiet = not ns.char.pkQuiet or nil
+        P:FillMute()
+    end)
+    P.muteButton:SetHeight(18)
+    P.muteButton:SetFrameLevel(head:GetFrameLevel() + 2)
+    tip(P.muteButton, "Table sounds", "Click to mute or unmute|nLoudness follows the game's Sound Effects volume")
+    function P:FillMute()
+        self.muteButton:SetText((ns.char and ns.char.pkQuiet) and "Muted" or "Sound on")
+        UI.FitButton(self.muteButton)
+        self.muteButton:SetHeight(18)
+    end
+    P:FillMute()
     local timer = CreateFrame("Frame", nil, bar)
     timer:SetSize(300, 22)
     timer:SetPoint("TOP", 0, -8)
@@ -1042,11 +1113,14 @@ local function buildActions(P, holder)
         row:ClearAllPoints()
         head:SetShown(side and true or false)
         self.rankButton:ClearAllPoints()
+        self.muteButton:ClearAllPoints()
         if side then
             self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
+            self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
             self:PlaceSide()
         else
             self.rankButton:SetPoint("TOPLEFT", 8, -8)
+            self.muteButton:SetPoint("LEFT", self.rankButton, "RIGHT", 4, 0)
             timer:SetSize(300, 22)
             timer:SetPoint("TOP", 0, -8)
             cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -6)
@@ -1438,7 +1512,7 @@ local function newPage(area, bar, opts)
         P.board[i] = c
     end
     P.pot = UI:Text(center, "GameFontNormalHuge")
-    P.pot:SetPoint("TOP", center, "TOP", 14, -(MID_H + 12))
+    P.pot:SetPoint("TOP", center, "TOP", 0, -(MID_H + 12))
     UI.Accent(P.pot)
     P.potStack = newStack(felt, 6)
     P.potStack:SetPoint("TOPRIGHT", P.pot, "TOPLEFT", -6, 4)
@@ -1523,6 +1597,13 @@ local function newPage(area, bar, opts)
     dealer.status:SetWidth(SEAT_W - 12)
     dealer.status:SetJustifyH("CENTER")
     dealer.status:SetWordWrap(false)
+    function dealer:Fit()
+        self.status:SetWidth(0)
+        local width = math.max(self.name:GetStringWidth() or 0, self.status:GetStringWidth() or 0) + 26
+        width = math.max(72, math.min(SEAT_W, math.ceil(width)))
+        self.plate:SetWidth(width)
+        self.status:SetWidth(width - 12)
+    end
     dealer:EnableMouse(true)
     tip(dealer, "Dealer", "A standard 52-card deck shuffled fresh each hand|nEvery seat adds to the shuffle and " ..
         "checks the deal after the hand")
@@ -1770,6 +1851,7 @@ local function newPage(area, bar, opts)
         local word = ({ starting = "Next hand soon", shuffle = "Shuffling", done = "Hand over" })[view.phase]
         if not word and view.hand then word = "Hand " .. number(view.handNo) end
         self.dealer.status:SetText(dim(word or "Waiting"))
+        self.dealer:Fit()
         self.tableArt:ClearAllPoints()
         self.tableArt:SetPoint("CENTER", self.felt, "BOTTOMLEFT", w / 2, h / 2)
         self.tableArt:SetSize(2 * rx + 36, 2 * ry + 40)
@@ -1803,9 +1885,9 @@ local function newPage(area, bar, opts)
                     seat.status:SetText("")
                     seat:Cards({})
                     seat:Fit()
-                    seat:SetAlpha(0.7)
+                    seat:Fade(0.7)
                 else
-                    seat:SetAlpha((s.sitout or (p and p.folded)) and 0.55 or 1)
+                    seat:Fade((s.sitout or (p and p.folded)) and 0.55 or 1)
                     seat.name:SetText(who(s.key))
                     local stack = p and p.stack or s.stack
                     seat.stack:SetText(number(stack))
@@ -2069,13 +2151,23 @@ local function newPage(area, bar, opts)
             end
         end
         local sfx
+        local log = hand and hand.log or {}
         if hand and sameHand then
             if view.phase == "done" and prev.phase ~= "done" then
                 for _, r in ipairs(view.result or {}) do
                     if r.key == me() and (r.won or 0) > 0 then sfx = "win" end
                 end
+                if not sfx then
+                    for _, p in ipairs(hand.players or {}) do
+                        if p.key == me() and p.shown and not p.folded then sfx = "death" end
+                    end
+                end
             end
-            if not sfx and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then sfx = "cards" end
+            if not sfx and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then sfx = "board" end
+            if not sfx and #log > (prev.logN or 0) then
+                local a = log[#log].a
+                sfx = (a == "check" and "check") or ((a == "raise" or a == "bet") and "raise") or nil
+            end
             if not sfx then
                 for key, amount in pairs(bets) do
                     if amount > (prev.bets and prev.bets[key] or 0) then sfx = "chips" end
@@ -2086,7 +2178,7 @@ local function newPage(area, bar, opts)
         end
         if sfx then self.lastSound = sound(sfx) and sfx or nil end
         self.anim = { id = view.id, hand = view.handNo, street = hand and hand.street, phase = view.phase,
-            bets = bets }
+            bets = bets, logN = #log }
     end
 
     function P:FillActions(view)
@@ -2234,7 +2326,12 @@ local function newPage(area, bar, opts)
     function P:Record(view)
         local L = self.logs[view.id]
         if not L then
+            local saved = ns.char and ns.char.pkLogs and ns.char.pkLogs[view.id]
             L = { lines = {} }
+            if type(saved) == "table" and type(saved.lines) == "table" then
+                for k, line in ipairs(saved.lines) do L.lines[k] = line end
+                L.hand, L.n, L.street, L.done = saved.hand, saved.n, saved.street, saved.done
+            end
             self.logs[view.id] = L
         end
         local function add(text) L.lines[#L.lines + 1] = text end
@@ -2279,6 +2376,19 @@ local function newPage(area, bar, opts)
         end
         if view.phase == "done" and view.result and not L.done and L.hand then
             L.done = true
+            if hand and hand.board and #hand.board > 0 then
+                local cards = {}
+                for k, c in ipairs(hand.board) do cards[k] = cardText(c) end
+                add(UI.Hex("gold") .. "Board|r  " .. table.concat(cards, " "))
+            end
+            for _, p in ipairs(hand and hand.players or {}) do
+                if p.shown and not p.folded then
+                    local cards = {}
+                    for c in p.shown:gmatch("%S+") do cards[#cards + 1] = cardText(c) end
+                    add(who(p.key) .. dim(" shows ") .. table.concat(cards, " ") ..
+                        (p.detail and ("|n" .. dim(p.detail)) or ""))
+                end
+            end
             for _, r in ipairs(view.result) do
                 local detail = r.detail and r.detail ~= r.best and ("|n" .. dim(r.detail)) or ""
                 add(UI.Good() .. who(r.key) .. " wins " .. number(r.won) .. "|r" ..
@@ -2286,7 +2396,21 @@ local function newPage(area, bar, opts)
             end
         end
         while #L.lines > 150 do table.remove(L.lines, 1) end
+        P.SaveLog(view.id, L)
         return L
+    end
+
+    function P.SaveLog(id, L)
+        ns.char = ns.char or {}
+        ns.char.pkLogs = ns.char.pkLogs or {}
+        local logs = ns.char.pkLogs
+        logs[id] = { lines = L.lines, hand = L.hand, n = L.n, street = L.street, done = L.done, at = time() }
+        local ids = {}
+        for k, v in pairs(logs) do
+            if type(v) == "table" then ids[#ids + 1] = k else logs[k] = nil end
+        end
+        table.sort(ids, function(x, y) return (logs[x].at or 0) > (logs[y].at or 0) end)
+        for k = 4, #ids do logs[ids[k]] = nil end
     end
 
     function P:FillHistory(view)
@@ -2480,13 +2604,25 @@ local function newPage(area, bar, opts)
         self.rank.none:SetShown(shown == 0)
         self.rank:Fit(shown * 26)
         local b2 = self.banner
-        b2:Actions({})
+        local acts = {}
+        if not gold and ns.Ledger and ns.Ledger.IsOfficerKey and ns.Ledger:IsOfficerKey(me()) then
+            acts[1] = { "Reset wallet", function()
+                UI:Confirm("Reset wallet", "Reset " .. UI.MemberName(pick) .. "'s points wallet to " ..
+                    number(PK().START_CHIPS) .. " chips?|nPast tables stay in the history.", "Reset wallet",
+                    function()
+                        if not PK():ResetWallet(pick) then ns:Print("Officers only") end
+                        P:Refresh()
+                    end)
+            end }
+        end
+        b2:Actions(acts)
         b2.title:SetText(UI.ColoredName(pick))
         local facts = { picked and ((gold and "Gold rank " or "Points rank ") .. place .. " of " .. #list) or
             (gold and "No gold tables yet" or "No points yet") }
-        for i, fs in ipairs(b2.facts) do
-            fs:SetText(facts[i] or "")
-            fs:SetShown(facts[i] ~= nil)
+        for i, pill in ipairs(b2.facts) do
+            pill.text:SetText(facts[i] or "")
+            pill:SetWidth(math.ceil((pill.text:GetStringWidth() or 0) + 16))
+            pill:SetShown(facts[i] ~= nil)
         end
         local r = picked and picked.r or { tables = 0, goldTables = 0, gold = 0, best = 0, chips = 0 }
         self.recVals.wallet:SetText(number(PK():Wallet(pick, games)))

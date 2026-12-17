@@ -314,4 +314,17 @@ describe("Core", function()
         assert.are.same({ "ANCHOR_RIGHT", 300 + 16 - 900, 0 }, open(400, 1800, 1))
         assert.are.same({ "ANCHOR_RIGHT" }, open(nil, nil, 1))
     end)
+
+    it("names a call the game blocked for GHOST once", function()
+        local c = helpers.client({ name = "Tester" })
+        c:Fire("ADDON_ACTION_BLOCKED", "OtherAddon", "CastSpellByName")
+        c:Fire("ADDON_ACTION_FORBIDDEN", "GHOST", "SendChatMessage()")
+        c:Fire("ADDON_ACTION_FORBIDDEN", "GHOST", "SendChatMessage()")
+        local hits = 0
+        for _, line in ipairs(c.printed) do
+            if line:find("blocked SendChatMessage", 1, true) then hits = hits + 1 end
+            assert.is_nil(line:find("CastSpellByName", 1, true))
+        end
+        assert.are.equal(1, hits)
+    end)
 end)
