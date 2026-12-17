@@ -571,6 +571,110 @@ function PK.Verify(view, mine)
     return true
 end
 
+PK.BOT_NAMES = { "Ada", "Bram", "Cora", "Dax", "Edda", "Finn", "Greta", "Hux", "Isla", "Jory" }
+
+function PK.IsBot(key)
+    return type(key) == "string" and key:sub(1, 1) == "*"
+end
+
+function PK.BotName(key)
+    return PK.IsBot(key) and key:sub(2) or key
+end
+
+function PK.Equity(variant, hole, board, opps, iters, rand)
+    rand = rand or math.random
+    local v = PK.VARIANTS[variant] or PK.VARIANTS.holdem
+    local used = {}
+    for _, c in ipairs(hole) do used[c] = true end
+    for _, c in ipairs(board or {}) do used[c] = true end
+    local rest = {}
+    for _, c in ipairs(PK.Deck()) do
+        if not used[c] then rest[#rest + 1] = c end
+    end
+    local wins = 0
+    for _ = 1, iters do
+        local n = #rest
+        local function draw()
+            local k = rand(1, n)
+            local c = rest[k]
+            rest[k], rest[n] = rest[n], rest[k]
+            n = n - 1
+            return c
+        end
+        local full = {}
+        for k, c in ipairs(board or {}) do full[k] = c end
+        if v.board then
+            while #full < 5 do full[#full + 1] = draw() end
+        end
+        local mine = PK.Best(variant, hole, full) or 0
+        local share = 1
+        for _ = 1, opps do
+            local theirs = {}
+            for k = 1, v.hole do theirs[k] = draw() end
+            local score = PK.Best(variant, theirs, full) or 0
+            if score > mine then
+                share = 0
+                break
+            elseif score == mine then
+                share = share / 2
+            end
+        end
+        wins = wins + share
+    end
+    return wins / math.max(1, iters)
+end
+
+function PK.BotDiscards(hole)
+    local counts = {}
+    for _, c in ipairs(hole) do counts[PK.Rank(c)] = (counts[PK.Rank(c)] or 0) + 1 end
+    local keep = {}
+    for k, c in ipairs(hole) do
+        if counts[PK.Rank(c)] >= 2 then keep[k] = true end
+    end
+    local _, _, cat = PK.Best("draw", hole, {})
+    if cat and cat >= 5 then return {} end
+    if not next(keep) then
+        local order = {}
+        for k in ipairs(hole) do order[#order + 1] = k end
+        table.sort(order, function(a, b) return PK.Rank(hole[a]) > PK.Rank(hole[b]) end)
+        keep[order[1]] = true
+        if PK.Rank(hole[order[1]]) ~= 14 then keep[order[2]] = true end
+    end
+    local out = {}
+    for k in ipairs(hole) do
+        if not keep[k] then out[#out + 1] = k end
+    end
+    while #out > 4 do table.remove(out) end
+    return out
+end
+
+function PK.BotChoice(hand, i, hole, rand)
+    rand = rand or math.random
+    local legal = PK.Legal(hand, i)
+    if not legal then return nil end
+    local opps = 0
+    for j, q in ipairs(hand.players) do
+        if j ~= i and not q.folded then opps = opps + 1 end
+    end
+    local iters = hand.variant == "omaha" and 40 or 80
+    local eq = PK.Equity(hand.variant, hole, hand.board, math.min(3, math.max(1, opps)), iters, rand)
+    local p = hand.players[i]
+    local toCall = legal.call or 0
+    local pot = PK.Pot(hand)
+    local odds = toCall / math.max(1, pot + toCall)
+    local mood = (rand(0, 100) - 50) / 500
+    eq = eq + mood
+    local share = 1 / (math.min(3, math.max(1, opps)) + 1)
+    if legal.raise and eq > share + 0.25 then
+        local r = legal.raise
+        local want = hand.current + math.floor(pot * (eq > share + 0.4 and 1 or 0.5))
+        return "raise", math.max(r.min, math.min(r.max, want))
+    end
+    if legal.check then return "check" end
+    if eq >= odds + 0.03 or toCall <= math.floor(p.stack / 40) then return "call" end
+    return "fold"
+end
+
 PK.tables = {}
 PK.hosted = {}
 PK.holes = {}
@@ -587,6 +691,7 @@ local function groupChannel()
 end
 
 local function channelFor(tbl)
+    if tbl.where == "solo" then return nil end
     if tbl.where == "guild" then return IsInGuild and IsInGuild() and "GUILD" or nil end
     return groupChannel()
 end
@@ -625,7 +730,8 @@ function PK._newTable(host, n, opts)
         limit = PK.LIMITS[opts.limit] and opts.limit or v.limit, sb = sb, bb = bb,
         buyin = clampInt(opts.buyin, bb * 10, PK.MAX_CHIPS, bb * 100),
         max = clampInt(opts.max, v.minSeats, v.maxSeats, v.maxSeats),
-        where = opts.where == "guild" and "guild" or "group", value = chipValue(opts.value),
+        where = (opts.where == "guild" or opts.where == "solo") and opts.where or "group",
+        value = opts.where ~= "solo" and (tonumber(opts.ai) or 0) < 1 and chipValue(opts.value) or nil,
         turn = clampInt(opts.turn, 10, 120, PK.ACT_SECONDS),
         every = (tonumber(opts.every) or 0) >= 5 and clampInt(opts.every, 5, 100, 0) or nil,
         state = "open", seats = {}, handNo = 0, button = 0, at = opts.at,
@@ -652,6 +758,7 @@ function PK.Balance(b)
 end
 
 local function tally(tbl, key, field, chips)
+    if PK.IsBot(key) then return end
     tbl.res = tbl.res or {}
     local r = tbl.res[key] or { inn = 0, out = 0 }
     tbl.res[key] = r
@@ -660,7 +767,7 @@ end
 
 local function charge(tbl, seat)
     tally(tbl, seat.key, "inn", tbl.buyin)
-    if not tbl.value then return end
+    if not tbl.value or PK.IsBot(seat.key) then return end
     PK._money(tbl, seat.key, "inn", tbl.buyin * tbl.value)
     local b = tbl.bank[seat.key]
     seat.unpaid = b.paid < b.inn or nil
@@ -773,9 +880,13 @@ function PK:Broadcast(tbl)
     local view = buildView(tbl)
     self.tables[tbl.id] = view
     view.seenAt = now()
+    if tbl.where == "solo" then
+        ns:Fire("POKER_CHANGED", view)
+        return
+    end
     if tbl.where == "guild" then
         for _, s in ipairs(tbl.seats) do
-            if s.key ~= me() then ns.Comm:Send("PK_STATE", view, "WHISPER", s.key, "ALERT") end
+            if s.key ~= me() and not PK.IsBot(s.key) then ns.Comm:Send("PK_STATE", view, "WHISPER", s.key, "ALERT") end
         end
         for key in pairs(tbl.gone or {}) do ns.Comm:Send("PK_STATE", view, "WHISPER", key, "ALERT") end
         tbl.gone = nil
@@ -799,6 +910,7 @@ function PK:Broadcast(tbl)
 end
 
 local function sendHole(tbl, key, cards, first)
+    if PK.IsBot(key) then return end
     if key == me() then
         PK.holes[tbl.id] = { hand = tbl.handNo, cards = cards, first = PK.holes[tbl.id] and
             PK.holes[tbl.id].hand == tbl.handNo and PK.holes[tbl.id].first or first }
@@ -887,6 +999,9 @@ function PK:_begin(tbl)
     tbl._seed = randomSalt() .. "-" .. tbl.handNo .. "-" .. math.floor(now() * 1000)
     tbl.commit = PK.Hash(tbl._seed)
     tbl._salts = { [me()] = randomSalt() }
+    for _, p in ipairs(players) do
+        if PK.IsBot(p.key) then tbl._salts[p.key] = randomSalt() end
+    end
     tbl.deadline = now() + PK.SALT_SECONDS
     return true
 end
@@ -901,6 +1016,8 @@ end
 local function setDeadline(tbl)
     local hand = tbl._hand
     tbl.deadline = hand.toAct and (now() + (tbl.turn or PK.ACT_SECONDS)) or nil
+    local p = hand.toAct and hand.players[hand.toAct]
+    tbl.botAt = p and PK.IsBot(p.key) and (now() + 1 + math.random() * 1.5) or nil
 end
 
 local function dealBoard(tbl)
@@ -1004,6 +1121,15 @@ function PK:_apply(tbl, key, op, d, auto)
         return true
     end
     if op == "sit" then
+        if #tbl.seats >= tbl.max and not PK._seatOf(tbl, key) then
+            for k = #tbl.seats, 1, -1 do
+                local st = tbl.seats[k]
+                if PK.IsBot(st.key) and not inHand(tbl, st.key) then
+                    PK._stand(tbl, st.key)
+                    break
+                end
+            end
+        end
         if not PK._sit(tbl, key, d.seat) then return false end
         PK._ready(tbl)
         return true
@@ -1048,6 +1174,54 @@ function PK:_apply(tbl, key, op, d, auto)
     return true
 end
 
+function PK:_bot(tbl)
+    local hand = tbl._hand
+    local i = hand and hand.toAct
+    local p = i and hand.players[i]
+    if not p or not PK.IsBot(p.key) then return false end
+    if tbl.phase == "draw" then
+        local list = PK.BotDiscards(p.hole)
+        local text = {}
+        for k, n in ipairs(list) do text[k] = tostring(n) end
+        return self:_apply(tbl, p.key, "draw", { d = table.concat(text, " ") }, true)
+    end
+    local op, amount = PK.BotChoice(hand, i, p.hole)
+    if not op then return self:_auto(tbl) end
+    return self:_apply(tbl, p.key, op, { n = amount }, true)
+end
+
+function PK:AddBots(id, n)
+    local tbl = hosting(id)
+    if not tbl or tbl.value then return 0 end
+    local used = {}
+    for _, st in ipairs(tbl.seats) do used[st.key] = true end
+    local added = 0
+    for _, name in ipairs(PK.BOT_NAMES) do
+        if added >= (n or tbl.max) or #tbl.seats >= tbl.max then break end
+        if not used["*" .. name] and PK._sit(tbl, "*" .. name) then added = added + 1 end
+    end
+    if added > 0 then
+        PK._ready(tbl)
+        self:Broadcast(tbl)
+    end
+    return added
+end
+
+function PK:RemoveBots(id)
+    local tbl = hosting(id)
+    if not tbl then return 0 end
+    local n = 0
+    for k = #tbl.seats, 1, -1 do
+        local st = tbl.seats[k]
+        if PK.IsBot(st.key) then
+            PK._stand(tbl, st.key)
+            n = n + 1
+        end
+    end
+    if n > 0 then self:Broadcast(tbl) end
+    return n
+end
+
 function PK:_auto(tbl)
     local hand = tbl._hand
     local i = hand and hand.toAct
@@ -1085,6 +1259,12 @@ function PK:_tick(tbl)
         for _, p in ipairs(hand.players) do tbl._salts[p.key] = tbl._salts[p.key] or "" end
         self:_deal(tbl)
         changed = true
+    elseif (tbl.phase == "bet" or tbl.phase == "draw") and hand and hand.toAct and tbl.botAt
+        and PK.IsBot(hand.players[hand.toAct].key) then
+        if now() >= tbl.botAt then
+            tbl.botAt = nil
+            changed = self:_bot(tbl) or changed
+        end
     elseif (tbl.phase == "bet" or tbl.phase == "draw") and hand and hand.toAct then
         local seat = PK._seatOf(tbl, hand.players[hand.toAct].key)
         if (seat and (seat.leaving or seat.sitout)) or (tbl.deadline and now() >= tbl.deadline) then
@@ -1154,10 +1334,18 @@ function PK:Host(opts)
     ns.char.pkCount = (ns.char.pkCount or 0) + 1
     opts.at = ns.Ledger and ns.Ledger:Now() or time()
     local tbl = PK._newTable(me(), ns.char.pkCount, opts)
-    if opts.where ~= "guild" and not groupChannel() then tbl.where = "group" end
+    if tbl.where == "group" and not groupChannel() then tbl.where = "solo" end
     tbl.autostart = true
     self.hosted[tbl.id] = tbl
     if opts.seat ~= false then PK._sit(tbl, me()) end
+    if (tonumber(opts.ai) or 0) > 0 then
+        local used = 0
+        for _, name in ipairs(PK.BOT_NAMES) do
+            if used >= opts.ai or #tbl.seats >= tbl.max then break end
+            if PK._sit(tbl, "*" .. name) then used = used + 1 end
+        end
+        PK._ready(tbl)
+    end
     tbl.sentAt = now()
     self:Broadcast(tbl)
     ensureTicker()
@@ -1456,7 +1644,7 @@ function PK:OnInit()
             if view.where ~= "guild" and view.host ~= me() then PK.tables[id] = nil end
         end
         for id, tbl in pairs(PK.hosted) do
-            if tbl.where ~= "guild" then PK:Close(id) end
+            if tbl.where == "group" then PK:Close(id) end
         end
         ns:Fire("POKER_CHANGED")
     end)

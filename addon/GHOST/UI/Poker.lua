@@ -33,6 +33,11 @@ end
 
 local function dim(text) return UI.Hex("dim") .. text .. "|r" end
 
+local function who(key)
+    if PK().IsBot(key) then return UI.Hex("body") .. PK().BotName(key) .. "|r" end
+    return UI.ColoredName(key)
+end
+
 local function well(frame)
     local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
     tex:SetAllPoints()
@@ -168,6 +173,12 @@ local function newSeat(parent, P, index)
         self.dealer:SetShown(on)
     end
     function s:Class(key)
+        if PK().IsBot(key) then
+            self.icon:SetShown(true)
+            self.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+            self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            return
+        end
         local m = key and ns.Roster and ns.Roster.Get and ns.Roster:Get(key)
         local class = m and m.class
         if not class and key and UnitClass then
@@ -201,7 +212,7 @@ local function hostDialog(P)
     local inGuild = IsInGuild and IsInGuild()
     local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
     local opts = { variant = "holdem", limit = "nl", sb = 10, bb = 20, buyin = 2000, max = 9,
-        where = inGroup and "group" or "guild", value = 0, turn = 30, every = 0 }
+        where = inGroup and "group" or (inGuild and "guild" or "solo"), value = 0, turn = 30, every = 0, ai = 0 }
     local seats, limitPick
     local game = UI:Dropdown(nil, 170, function()
         local out = {}
@@ -288,20 +299,36 @@ local function hostDialog(P)
     end)
     every:SetValue(0)
     form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
+    local places = { { "solo", "Just me" } }
+    if inGroup then places[#places + 1] = { "group", "Group" } end
+    if inGuild then places[#places + 1] = { "guild", "Guild" } end
     local whereSeg
-    if inGuild and inGroup then
-        whereSeg = UI:Segment(nil, 170, { { "group", "Group" }, { "guild", "Guild" } }, function(v)
-            opts.where = v
-            whereSeg:SetSelected(v)
-        end)
-        whereSeg:SetSelected(opts.where)
-        form:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
-    end
+    whereSeg = UI:Segment(nil, 70 * #places, places, function(v)
+        opts.where = v
+        whereSeg:SetSelected(v)
+    end)
+    whereSeg:SetSelected(opts.where)
+    form:AddRow("Open to", whereSeg, "Just me: practice with AI players|nGroup: the party or raid sees the table|n" ..
+        "Guild: the whole guild sees it")
+    local ai
+    ai = UI:Dropdown(nil, 80, function()
+        local out = {}
+        for n = 0, PK().VARIANTS[opts.variant].maxSeats - 1 do
+            out[#out + 1] = { n, n == 0 and "None" or tostring(n) }
+        end
+        return out
+    end, function(v)
+        opts.ai = v
+        ai:SetValue(v)
+    end)
+    ai:SetValue(0)
+    form:AddRow("AI players", ai, "AI players fill open seats at no-risk tables|nA player who sits takes an AI seat")
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Open table", function()
         if PK():Mine() then return UI:DialogError(dlg, "Already at a table") end
-        if not inGuild and not inGroup then return UI:DialogError(dlg, "Join a group or guild first") end
+        if opts.where == "solo" and opts.ai < 1 then return UI:DialogError(dlg, "Add AI players to practice") end
+        if opts.ai > 0 and opts.value > 0 then return UI:DialogError(dlg, "AI players sit at no-risk tables only") end
         opts.sb = tonumber(sb:GetText()) or 0
         opts.bb = tonumber(bb:GetText()) or 0
         opts.buyin = tonumber(buyin:GetText()) or 0
@@ -310,7 +337,7 @@ local function hostDialog(P)
         if opts.buyin < opts.bb * 10 then return UI:DialogError(dlg, "Chips of at least ten big blinds") end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
             buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
-            every = opts.every })
+            every = opts.every, ai = math.min(opts.ai, opts.max - 1) })
         if view then
             UI:CloseDialog()
             P.pick = view.id
@@ -508,14 +535,21 @@ local function seatSpots(n, w, h)
         marks[k + 1] = len
         px, py = x, y
     end
-    local spots, k = {}, 1
-    for i = 1, n do
-        local want = (i - 1) * len / n
+    local function at(want)
+        want = want % len
+        local k = 1
         while k < steps and marks[k + 1] < want do k = k + 1 end
         local a = -math.pi / 2 - (k - 1) * 2 * math.pi / steps
-        spots[i] = { x = cx + math.cos(a) * rx, y = cy + math.sin(a) * ry + sh / 2 - DISC / 2 }
+        return { x = cx + math.cos(a) * rx, y = cy + math.sin(a) * ry + sh / 2 - DISC / 2 }
     end
-    return spots, rx, ry
+    local d = len / (n + 1)
+    local first = math.floor((n + 1) / 2 + 0.5)
+    local spots = {}
+    for i = 1, n do
+        local j = (first + i - 2) % n + 1
+        spots[i] = at(len / 2 + j * d)
+    end
+    return spots, rx, ry, at(len / 2)
 end
 
 local CHIP = 18
@@ -559,8 +593,8 @@ local function newFlyers(felt)
         local k = math.min(1, f.t / FLY_SECONDS)
         local e = 1 - (1 - k) * (1 - k)
         f:ClearAllPoints()
-        f:SetPoint("BOTTOMLEFT", F.felt, "BOTTOMLEFT", f.x0 + (f.x1 - f.x0) * e - CHIP / 2,
-            f.y0 + (f.y1 - f.y0) * e - CHIP / 2)
+        f:SetPoint("BOTTOMLEFT", F.felt, "BOTTOMLEFT", f.x0 + (f.x1 - f.x0) * e - (f.hw or CHIP / 2),
+            f.y0 + (f.y1 - f.y0) * e - (f.hh or CHIP / 2))
         if k >= 1 then
             f:Hide()
             f.busy = nil
@@ -580,6 +614,24 @@ local function newFlyers(felt)
         end
         f.busy = true
         f:Set(amount, unit)
+        f.x0, f.y0, f.x1, f.y1, f.t = x0, y0, x1, y1, -(delay or 0)
+        f:Hide()
+        f:SetScript("OnUpdate", step)
+    end
+    F.cards = {}
+    function F:Card(x0, y0, x1, y1, delay)
+        local f
+        for _, g in ipairs(self.cards) do
+            if not g.busy then f = g end
+        end
+        if not f then
+            f = newCard(self.felt, MINI_W, MINI_H)
+            f:SetFrameLevel(self.felt:GetFrameLevel() + 22)
+            f:Set("back")
+            f.hw, f.hh = MINI_W / 2, MINI_H / 2
+            self.cards[#self.cards + 1] = f
+        end
+        f.busy = true
         f.x0, f.y0, f.x1, f.y1, f.t = x0, y0, x1, y1, -(delay or 0)
         f:Hide()
         f:SetScript("OnUpdate", step)
@@ -716,6 +768,41 @@ local function newPage(area, bar, opts)
         P.seats[i] = newSeat(felt, P, i)
         P.seats[i]:Hide()
     end
+    local dealer = CreateFrame("Frame", nil, felt)
+    dealer:SetSize(SEAT_W, SEAT_H)
+    dealer:SetFrameLevel(felt:GetFrameLevel() + 3)
+    dealer.disc = dealer:CreateTexture(nil, "ARTWORK", nil, 1)
+    dealer.disc:SetSize(DISC, DISC)
+    dealer.disc:SetPoint("TOP")
+    dealer.disc:SetTexture(ART .. "Seat")
+    dealer.deck = {}
+    for k = 1, 3 do
+        local c = newCard(dealer, 16, 22)
+        c:SetPoint("CENTER", dealer.disc, "CENTER", (k - 2) * 2, (k - 2) * 2)
+        c:SetFrameLevel(dealer:GetFrameLevel() + k)
+        c:Set("back")
+        dealer.deck[k] = c
+    end
+    dealer.plate = CreateFrame("Frame", nil, dealer)
+    dealer.plate:SetSize(SEAT_W, 34)
+    dealer.plate:SetPoint("TOP", dealer.disc, "BOTTOM", 0, 8)
+    dealer.plate:SetFrameLevel(dealer:GetFrameLevel() + 5)
+    local dart = dealer.plate:CreateTexture(nil, "BACKGROUND")
+    dart:SetAllPoints()
+    dart:SetTexture(ART .. "Plate")
+    dealer.name = UI:Text(dealer.plate, "GameFontNormalSmall", "Dealer")
+    dealer.name:SetPoint("TOP", 0, -5)
+    UI.Accent(dealer.name)
+    dealer.status = UI:Text(dealer.plate, "GameFontHighlightSmall")
+    dealer.status:SetPoint("TOP", dealer.name, "BOTTOM", 0, -2)
+    dealer.status:SetWidth(SEAT_W - 12)
+    dealer.status:SetJustifyH("CENTER")
+    dealer.status:SetWordWrap(false)
+    dealer:EnableMouse(true)
+    tip(dealer, "Dealer", "A standard 52-card deck shuffled fresh each hand|nEvery seat adds to the shuffle and " ..
+        "checks the deal after the hand")
+    dealer:Hide()
+    P.dealer = dealer
     felt:SetScript("OnSizeChanged", function() if P.view then P:Refresh() end end)
 
     P.actions = buildActions(P, P.right)
@@ -867,10 +954,21 @@ local function newPage(area, bar, opts)
         if isHost and view.value then
             table.insert(acts, 1, { "Bank", function() UI:PokerBank(view.id) end })
         end
+        if isHost and not view.value then
+            local bots = 0
+            for _, st in ipairs(view.seats or {}) do
+                if PK().IsBot(st.key) then bots = bots + 1 end
+            end
+            if #(view.seats or {}) < view.max then
+                table.insert(acts, 1, { "Add AI", function() PK():AddBots(view.id, 1) end })
+            elseif bots > 0 then
+                table.insert(acts, 1, { "Remove AI", function() PK():RemoveBots(view.id) end })
+            end
+        end
         b2:Actions(acts)
         local facts = { PK().LIMITS[view.limit] or "", blindsText(view), "Chips " .. number(view.buyin),
             "Seats " .. #(view.seats or {}) .. " of " .. view.max, "Turn " .. (view.turn or 30) .. " s",
-            view.where == "guild" and "Guild table" or "Group table" }
+            view.where == "guild" and "Guild table" or (view.where == "solo" and "Practice table" or "Group table") }
         if view.value then
             table.insert(facts, 2, UI.Hex("gold") .. "1 chip = " .. PK().Coins(view.value) .. "|r")
             local net = not isHost and view.bank and PK().Balance(view.bank[me()]) or 0
@@ -913,7 +1011,14 @@ local function newPage(area, bar, opts)
             if s.key == me() then mySeatNo = s.seat end
         end
         local w, h = self.felt:GetWidth(), self.felt:GetHeight()
-        local spots, rx, ry = seatSpots(view.max, w, h)
+        local spots, rx, ry, top = seatSpots(view.max, w, h)
+        self.dealer:ClearAllPoints()
+        self.dealer:SetPoint("TOP", self.felt, "BOTTOMLEFT", top.x, top.y + DISC / 2)
+        self.dealer:Show()
+        self.dealerX, self.dealerY = top.x, top.y
+        local word = ({ starting = "Next hand soon", shuffle = "Shuffling", done = "Hand over" })[view.phase]
+        if not word and view.hand then word = "Hand " .. number(view.handNo) end
+        self.dealer.status:SetText(dim(word or "Waiting"))
         self.tableArt:ClearAllPoints()
         self.tableArt:SetPoint("CENTER", self.felt, "BOTTOMLEFT", w / 2, h / 2)
         self.tableArt:SetSize(2 * rx + 36, 2 * ry + 40)
@@ -947,7 +1052,7 @@ local function newPage(area, bar, opts)
                     seat:SetAlpha(0.7)
                 else
                     seat:SetAlpha((s.sitout or (p and p.folded)) and 0.55 or 1)
-                    seat.name:SetText(UI.ColoredName(s.key))
+                    seat.name:SetText(who(s.key))
                     local stack = p and p.stack or s.stack
                     seat.stack:SetText(number(stack))
                     local status = ""
@@ -1011,7 +1116,7 @@ local function newPage(area, bar, opts)
         local lines = {}
         if view.phase == "done" and view.result then
             for _, r in ipairs(view.result) do
-                lines[#lines + 1] = UI.ColoredName(r.key) .. " wins " .. number(r.won) ..
+                lines[#lines + 1] = who(r.key) .. " wins " .. number(r.won) ..
                     (r.best and (dim(" with ") .. r.best) or "")
             end
         elseif view.phase == "starting" then
@@ -1093,7 +1198,27 @@ local function newPage(area, bar, opts)
                     if at then self.flyers:Fly(potX, potY, at.x, at.y, r.won, unit, delay + 0.1) end
                 end
             end
-        elseif hand and prev.id == view.id then
+        end
+        local dx, dy = self.dealerX or cx, self.dealerY or (h - 30)
+        if hand and sameHand and prev.street ~= hand.street and PK().VARIANTS[view.variant].board then
+            local n = ({ flop = 3, turn = 1, river = 1 })[hand.street] or 0
+            for k = 1, n do self.flyers:Card(dx, dy, cx - 40 + k * 20, cy + 20, (k - 1) * 0.08) end
+        end
+        if hand and not sameHand and prev.id == view.id then
+            local k = 0
+            local rounds = PK().VARIANTS[view.variant].hole
+            for r = 1, math.min(rounds, 2) do
+                for _, p in ipairs(hand.players) do
+                    local at = where[p.key]
+                    if at then
+                        self.flyers:Card(dx, dy, at.x + 20, at.y + 10, k * 0.07)
+                        k = k + 1
+                    end
+                end
+                if r == rounds then break end
+            end
+        end
+        if hand and not sameHand and prev.id == view.id then
             for key, amount in pairs(bets) do
                 local at = where[key]
                 if at and amount > 0 then self.flyers:Fly(at.x, at.y, at.bx, at.by, amount, unit) end
@@ -1181,7 +1306,7 @@ local function newPage(area, bar, opts)
             prompt = UI.Hex("gold") .. "Turn to act|r"
         elseif view.hand and view.hand.toAct and (view.phase == "bet" or view.phase == "draw") then
             local p = view.hand.players[view.hand.toAct]
-            prompt = dim("Waiting on ") .. UI.ColoredName(p.key)
+            prompt = dim("Waiting on ") .. who(p.key)
         elseif not seat then
             prompt = dim("Watching")
         end
@@ -1287,7 +1412,7 @@ local function newPage(area, bar, opts)
                 end
                 row.key = r.key
                 row.place:SetText("#" .. i)
-                row.name:SetText(UI.ColoredName(r.key))
+                row.name:SetText(who(r.key))
                 row.net:SetText(r.goldTables > 0 and signed(r.gold, true) or signed(r.chips))
                 row.stripe:SetShown(shown % 2 == 0)
                 row.sel:SetShown(r.key == pick)
@@ -1358,6 +1483,7 @@ local function newPage(area, bar, opts)
         self.felt:SetPoint("BOTTOMRIGHT", 0, has and (ACTION_BAR + 6) or 0)
         self.empty:SetShown(not has)
         self.tableArt:SetShown(has)
+        self.dealer:SetShown(has)
         self.emptyHost:SetShown(not has)
         if not has then
             self.empty:SetText("No table picked|n" .. dim("Host one or pick one from Tables"))
