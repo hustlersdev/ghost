@@ -78,21 +78,22 @@ describe("Character drawer portrait", function()
         local c, world, key, models = setup()
         c.ns.UI:ShowMember(key)
         world:Advance(1)
-        local button
-        for _, f in ipairs(c.frames) do
-            if f.scripts and f.scripts.OnClick and f.GetText and f:GetText() == "Show model" and f:IsVisible() then
-                button = f
-            end
+        c.env.GetCursorPosition = function() return 0, 0 end
+        local strip = c.ns.UI._drawer().modelStrip
+        assert.is_true(strip:IsVisible())
+        local function click()
+            strip.scripts.OnMouseDown(strip, "LeftButton")
+            strip.scripts.OnMouseUp(strip, "LeftButton")
         end
-        assert.is_truthy(button)
-        button.scripts.OnClick(button, "LeftButton")
+        click()
         world:Advance(1)
-        assert.are.equal("Show details", button:GetText())
+        assert.is_true(c.ns.UI._drawer().reveal)
         local zoom = called(models.DressUpModel, "SetPortraitZoom")
         assert.are.same({ "SetPortraitZoom", 0 }, zoom[#zoom])
-        button.scripts.OnClick(button, "LeftButton")
+        click()
         world:Advance(1)
-        assert.are.equal("Show model", button:GetText())
+        assert.is_false(c.ns.UI._drawer().reveal)
+        assert.are.equal(0, c.ns.UI._drawer().slide)
         zoom = called(models.DressUpModel, "SetPortraitZoom")
         assert.are.same({ "SetPortraitZoom", 1 }, zoom[#zoom])
         assert.are.same({}, c.errors)
