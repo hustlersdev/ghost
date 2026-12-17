@@ -1591,7 +1591,7 @@ function UI:Segment(parent, width, choices, onPick)
 end
 
 local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
-    hover = { 1, 1, 1, 0.05 }, selected = { 1, 0.82, 0, 0.12 },
+    hover = { 1, 0.9, 0.65, 0.13 }, selected = { 1, 0.82, 0, 0.12 },
     well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
