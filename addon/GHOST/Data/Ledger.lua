@@ -328,6 +328,7 @@ local FIELDS = {
     ["pk.game"] = { id = { str, 24, req = true }, n = { int, 0 }, variant = { str, 8, req = true },
         value = { int, 0 }, players = { str, 400, req = true }, hands = { int, 0 }, ranked = { int, 0, 1 } },
     ["pk.claim"] = { day = { int, 0, req = true } },
+    ["pk.reset"] = { m = { "key", req = true } },
     ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
@@ -508,8 +509,8 @@ local function newState()
     return { teams = {}, events = {}, nights = {}, answers = {}, reviews = {}, away = {}, log = {}, roles = {},
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
-        deathroll = {}, poker = {}, pokerClaims = {}, gamesOff = {}, notesDeleted = {}, alts = {}, nightSet = {},
-        fills = {}, recs = {}, recruiting = nil,
+        deathroll = {}, poker = {}, pokerClaims = {}, pokerReset = {}, gamesOff = {}, notesDeleted = {}, alts = {},
+        nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
         hardres = {}, needs = {}, seen = {} }
@@ -1385,6 +1386,15 @@ APPLY["games.set"] = function(state, e, isOfficer)
     end
     if not any then return false end
     logLine(state, e, nil, "changed the game settings")
+    return true
+end
+
+APPLY["pk.reset"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) then return false end
+    local m = e.d.m
+    state.pokerReset[m] = e.t
+    if state.pokerClaims[m] then state.pokerClaims[m].n = 0 end
+    logLine(state, e, nil, "reset a poker wallet to the starting chips")
     return true
 end
 

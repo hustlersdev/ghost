@@ -2480,7 +2480,18 @@ local function newPage(area, bar, opts)
         self.rank.none:SetShown(shown == 0)
         self.rank:Fit(shown * 26)
         local b2 = self.banner
-        b2:Actions({})
+        local acts = {}
+        if not gold and ns.Ledger and ns.Ledger.IsOfficerKey and ns.Ledger:IsOfficerKey(me()) then
+            acts[1] = { "Reset wallet", function()
+                UI:Confirm("Reset wallet", "Reset " .. UI.MemberName(pick) .. "'s points wallet to " ..
+                    number(PK().START_CHIPS) .. " chips?|nPast tables stay in the history.", "Reset wallet",
+                    function()
+                        if not PK():ResetWallet(pick) then ns:Print("Officers only") end
+                        P:Refresh()
+                    end)
+            end }
+        end
+        b2:Actions(acts)
         b2.title:SetText(UI.ColoredName(pick))
         local facts = { picked and ((gold and "Gold rank " or "Points rank ") .. place .. " of " .. #list) or
             (gold and "No gold tables yet" or "No points yet") }
