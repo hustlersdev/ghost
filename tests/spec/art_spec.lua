@@ -283,6 +283,53 @@ describe("Raid art", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("fits a boss model to the viewer's height through a model scene when the game has one", function()
+        local c = client(journal({}))
+        local scenes = {}
+        local make = c.env.CreateFrame
+        c.env.CreateFrame = function(kind, name, parent, template)
+            if kind ~= "ModelScene" then return make(kind, name, parent, template) end
+            local f = make("Frame", name, parent, template)
+            f.camera = {}
+            function f:SetCameraFieldOfView(v) self.fov = v end
+            function f:SetCameraPosition(x, y, z) self.camera = { x, y, z } end
+            function f:SetCameraOrientationByYawPitchRoll(yaw) self.yaw = yaw end
+            function f:CreateActor()
+                local actor = { pos = {} }
+                function actor:SetModelByCreatureDisplayID(id) self.id = id end
+                function actor:GetActiveBoundingBox()
+                    if not self.id then return nil end
+                    return { x = -1, y = -1, z = 0 }, { x = 1, y = 1, z = 6 }
+                end
+                function actor:SetPosition(x, y, z) self.pos = { x, y, z } end
+                function actor:SetYaw(v) self.yaw = v end
+                function actor:ClearModel() self.id = nil end
+                self.actor = actor
+                return actor
+            end
+            scenes[#scenes + 1] = f
+            return f
+        end
+        local view = journalView(c)
+        wide(view)
+        view:OpenBoss("Barrow Deeps", "Amethrax")
+        local viewer = view.viewer
+        assert.are.equal(1, #scenes)
+        assert.are.equal(scenes[1], viewer.model)
+        assert.are.equal(144670, scenes[1].actor.id)
+        assert.are.equal(-3, scenes[1].actor.pos[3])
+        assert.is_true(scenes[1].camera[1] > 6)
+        assert.are.equal(math.pi, scenes[1].yaw)
+        assert.are.equal(0, c.ns.UI.BossModelsInUse())
+        c.world:Advance(4)
+        assert.are.equal(scenes[1], viewer.model)
+        assert.is_false(c.ns.UI.BossModelFailed(144670))
+        assert.is_true(viewer.hint:IsShown())
+        view:OpenBoss("Barrow Deeps", "Chillhowl")
+        assert.are.equal(141938, scenes[1].actor.id)
+        assert.are.same({}, c.errors)
+    end)
+
     it("folds the Raids and Dungeons lists in the side bar from their headings", function()
         local c = client()
         c.ns.DUNGEONS[#c.ns.DUNGEONS + 1] = { name = "Scholomance", bosses = { "Vectus" } }

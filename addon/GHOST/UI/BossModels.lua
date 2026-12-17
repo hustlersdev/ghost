@@ -60,7 +60,92 @@ end
 
 local LOAD_TRIES = 2
 
+local FOV = 0.6
+local FIT_MARGIN = 1.06
+
+local function fitScene(scene)
+    local actor = scene.actor
+    local ok, lo, hi = pcall(actor.GetActiveBoundingBox, actor)
+    if not (ok and type(lo) == "table" and type(hi) == "table") then return false end
+    local tall = (hi.z or 0) - (lo.z or 0)
+    if tall <= 0 then return false end
+    local deep = math.max((hi.x or 0) - (lo.x or 0), (hi.y or 0) - (lo.y or 0))
+    if actor.SetUseCenterForOrigin then
+        actor:SetUseCenterForOrigin(true, true, true)
+        actor:SetPosition(0, 0, 0)
+    else
+        actor:SetPosition(-((lo.x or 0) + (hi.x or 0)) / 2, -((lo.y or 0) + (hi.y or 0)) / 2,
+            -((lo.z or 0) + (hi.z or 0)) / 2)
+    end
+    local w, h = scene:GetSize()
+    local ratio = (w and h and w > 0) and math.min(1, h / w) or 1
+    local reach = (tall / 2) * FIT_MARGIN / (math.tan(FOV / 2) * ratio)
+    scene:SetCameraPosition(reach + deep / 2, 0, 0)
+    scene:SetCameraOrientationByYawPitchRoll(math.pi, 0, 0)
+    scene.ghostFitted = true
+    return true
+end
+
+local function newScene(card)
+    local ok, scene = pcall(CreateFrame, "ModelScene", nil, card)
+    if not (ok and scene and scene.CreateActor and scene.SetCameraPosition) then
+        if ok and scene and scene.Hide then scene:Hide() end
+        return nil
+    end
+    local made, actor = pcall(scene.CreateActor, scene)
+    if not (made and actor and actor.SetModelByCreatureDisplayID and actor.GetActiveBoundingBox) then
+        scene:Hide()
+        return nil
+    end
+    scene.actor = actor
+    scene.ghostScene = true
+    scene:Hide()
+    scene:SetCameraFieldOfView(FOV)
+    if scene.SetCameraNearClip then scene:SetCameraNearClip(0.1) end
+    if scene.SetCameraFarClip then scene:SetCameraFarClip(500) end
+    if scene.SetLightVisible then
+        scene:SetLightVisible(true)
+        if scene.SetLightType then scene:SetLightType(1) end
+        if scene.SetLightDirection then scene:SetLightDirection(-0.5, 0.4, -0.75) end
+        if scene.SetLightAmbientColor then scene:SetLightAmbientColor(0.7, 0.7, 0.7) end
+        if scene.SetLightDiffuseColor then scene:SetLightDiffuseColor(0.8, 0.8, 0.8) end
+    end
+    function scene:SetDisplayInfo(id)
+        self.ghostFitted = nil
+        self.actor:SetModelByCreatureDisplayID(id)
+        fitScene(self)
+    end
+    function scene:ClearModel()
+        self.ghostFitted = nil
+        if self.actor.ClearModel then self.actor:ClearModel() end
+    end
+    function scene:SetFacing(yaw)
+        if self.actor.SetYaw then self.actor:SetYaw(yaw) end
+    end
+    function scene:GetModelFileID()
+        if not self.ghostFitted then fitScene(self) end
+        if self.ghostFitted then return 1 end
+        local loaded = self.actor.IsLoaded and self.actor:IsLoaded()
+        return loaded and 1 or 0
+    end
+    if actor.SetScript then
+        actor:SetScript("OnModelLoaded", function()
+            scene.ghostLoaded = true
+            fitScene(scene)
+            if scene.ghostCard then scene.ghostCard:Settle() end
+        end)
+    end
+    scene:SetScript("OnSizeChanged", function(self)
+        if self.ghostFitted then fitScene(self) end
+    end)
+    return scene
+end
+
 local function frame(m)
+    if m.ghostScene then
+        m:SetFacing(m.ghostFacing or 0)
+        return
+    end
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
     if m.SetCamDistanceScale then m:SetCamDistanceScale(UI.BOSS_MODEL_DISTANCE) end
     if m.SetPosition then m:SetPosition(0, 0, 0) end
@@ -75,10 +160,20 @@ local function turn(self)
     self:SetFacing(self.ghostFacing)
 end
 
+local function handle(m)
+    m:EnableMouse(true)
+    m:SetScript("OnMouseDown", function(self)
+        self.dragX = GetCursorPosition()
+        self:SetScript("OnUpdate", turn)
+    end)
+    m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+end
+
 local function newModel()
     local m = CreateFrame("PlayerModel", nil, UIParent)
     m:Hide()
-    m:EnableMouse(true)
+    handle(m)
     m:SetScript("OnModelLoaded", function(self)
         self.ghostLoaded = true
         frame(self)
@@ -90,19 +185,6 @@ local function newModel()
             frame(self)
         end
     end)
-    m:SetScript("OnMouseDown", function(self)
-        self.dragX = GetCursorPosition()
-        self:SetScript("OnUpdate", turn)
-    end)
-    m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
-    m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
-    m:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText(self.ghostName or "")
-        GameTooltip:AddLine("Drag to turn", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    m:SetScript("OnLeave", GameTooltip_Hide)
     return m
 end
 
@@ -152,6 +234,13 @@ function Card:ShowNotes()
     local any = self.real and self.abilities ~= nil
     self.notes = any and notesWanted()
     self.toggle:SetShown(any and true or false)
+    self.name:ClearAllPoints()
+    self.name:SetPoint("TOPLEFT", 10, -8)
+    if any then
+        self.name:SetPoint("RIGHT", self.toggle, "LEFT", -6, 0)
+    else
+        self.name:SetPoint("RIGHT", -10, 0)
+    end
     self.toggle:SetOn(self.notes)
 end
 
@@ -164,11 +253,10 @@ end
 function Card:Frame(m)
     local tall = self:Stage()
     local w = math.max(40, (self:GetWidth() or 0) - 8)
-    local h = math.max(40, tall - 36)
-    local side = math.min(w, h)
+    local h = math.max(40, tall - 52)
     m:ClearAllPoints()
-    m:SetPoint("CENTER", self, "TOP", 0, -(tall + 28) / 2)
-    m:SetSize(side, math.min(h, side * 1.35))
+    m:SetPoint("TOP", self, "TOP", 0, -32)
+    m:SetSize(w, h)
 end
 
 local NOTE_ROW = 20
@@ -277,11 +365,22 @@ function Card:Settle()
     self.face:SetPoint("CENTER", self, "TOP", 0, -(self:Stage() + 28) / 2)
     self:FillNotes()
     self.name:SetText(self.label or self.raid or "")
+    self.hint:ClearAllPoints()
+    self.hint:SetPoint("BOTTOM", self, "TOP", 0, -self:Stage() + 6)
+    self.hint:SetShown(live)
 end
 
 function Card:Attach()
     if not self.display or self.model then return self.model ~= nil end
-    local m = acquire()
+    local m
+    if self.display > 0 then
+        if self.sceneFrame == nil then
+            self.sceneFrame = newScene(self) or false
+            if self.sceneFrame then handle(self.sceneFrame) end
+        end
+        m = self.sceneFrame or nil
+    end
+    m = m or acquire()
     if not m then return false end
     self.model, m.ghostCard = m, self
     m.ghostLoaded, m.ghostName, m.ghostFacing = nil, self.label, 0
@@ -306,6 +405,7 @@ function Card:Attach()
             return
         end
         self.waiting = nil
+        if hasModel(m) then m.ghostLoaded = true end
         if not hasModel(m) then
             failed[display] = true
             self:Detach()
@@ -334,8 +434,10 @@ function Card:Detach()
     self.model, m.ghostCard, m.display, m.ghostLoaded = nil, nil, nil, nil
     m:ClearModel()
     m:Hide()
-    m:SetParent(UIParent)
-    m:ClearAllPoints()
+    if not m.ghostScene then
+        m:SetParent(UIParent)
+        m:ClearAllPoints()
+    end
     self:Settle()
 end
 
@@ -365,8 +467,10 @@ function UI:BossCard(parent)
     end)
     card.toggle:SetPoint("TOPRIGHT", -6, -6)
     card.toggle:Hide()
-    card.name:SetPoint("RIGHT", card.toggle, "LEFT", -6, 0)
+    card.name:SetPoint("RIGHT", -10, 0)
     card.name:SetJustifyH("LEFT")
+    card.hint = UI:Text(card, "GameFontDisableSmall", "Drag to turn")
+    card.hint:Hide()
     card.name:SetWordWrap(false)
     UI.Accent(card.name)
     card:SetScript("OnHide", function(self) self:Detach() end)
