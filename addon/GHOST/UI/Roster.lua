@@ -1676,10 +1676,10 @@ local function setupRow(row)
     placeCells(row)
     listRows[#listRows + 1] = row
 
-    local hover = row:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
-    hover:SetBlendMode("ADD")
+    row.hover = row:CreateTexture(nil, "HIGHLIGHT")
+    row.hover:SetAllPoints()
+    row.hover:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    row.hover:SetBlendMode("ADD")
 
     row.stripe = row:CreateTexture(nil, "BACKGROUND", nil, -1)
     row.stripe:SetAllPoints()
@@ -1738,6 +1738,7 @@ local function fillRow(row, m)
     local stripes = not (ns.char and ns.char.look and ns.char.look.stripes == false)
     row.stripe:SetShown(stripes and (m.rowIndex or 0) % 2 == 0)
     row.divider:SetShown(m.lastOnlineRow or false)
+    UI.HoverTint(row.hover, m.key, m.class)
     local c = row.cells
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
