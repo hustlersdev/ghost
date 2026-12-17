@@ -1421,7 +1421,7 @@ local function fillDetail(state)
             req[#req + 1] = { "Gear " .. team.minGear, below .. " below", color = { 1, 0.3, 0.3 } }
         end
     end
-    if #req == 0 then req[1] = { "|cff999999All met|r", "" } end
+    if #req == 0 then req[1] = { UI.Hex("dim") .. "All met|r", "" } end
     local reqLines = fillLines(detail.req, req)
 
     local nights = {}
