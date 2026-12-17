@@ -651,8 +651,8 @@ end
 gameSwitch("Guild games", "Games page", "Off hides the Games tab for the whole guild", "page")
 gameSwitch("Guild games", "Deathroll", "Off removes Deathroll from the Games list", "deathroll")
 gameSwitch("Guild games", "Poker", "Off removes Poker from the Games list", "poker")
-gameSwitch("Poker", "Chips won from AI count",
-    "On: chips won from AI players count toward wallets|nOff: hands with AI are free play", "ai")
+gameSwitch("Poker", "Points won from AI count",
+    "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
     tip = "Chips slide to the pot and cards fly from the dealer",
     get = function() return not (ns.char and ns.char.pkCalm) end,

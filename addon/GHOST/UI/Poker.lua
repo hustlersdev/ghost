@@ -212,8 +212,35 @@ local function hostDialog(P)
     local inGuild = IsInGuild and IsInGuild()
     local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
     local opts = { variant = "holdem", limit = "nl", sb = 10, bb = 20, buyin = 2000, max = 9,
-        where = inGroup and "group" or "guild", value = 0, turn = 30, every = 0, ai = 0 }
-    local seats, limitPick
+        where = inGroup and "group" or "guild", value = 0, turn = 30, every = 0, ai = 0, kind = "ranked" }
+    local seats, limitPick, lockRanked, valuePick
+    local kindPick
+    kindPick = UI:Dropdown(nil, 170, { { "ranked", "Ranked (Points)" }, { "gold", "Ranked (Gold)" },
+        { "casual", "Casual" } }, function(v)
+        kindPick:SetValue(v)
+        opts.kind = v
+        opts.value = v == "gold" and valuePick.value or 0
+        lockRanked(v ~= "casual")
+        valuePick:SetValue(valuePick.value)
+        if v == "gold" then valuePick:Enable() else valuePick:Disable() end
+        valuePick:SetAlpha(v == "gold" and 1 or 0.5)
+        if v ~= "gold" then valuePick.text:SetText(v == "ranked" and "Points" or "Free chips") end
+    end)
+    kindPick:SetValue("ranked")
+    form:AddRow("Type", kindPick, "Ranked: fixed rules for every table|nRanked (Points): chips from the points " ..
+        "wallet|nRanked (Gold): each seat trades the buy-in to the host|nCasual: any rules and free chips")
+    valuePick = UI:Dropdown(nil, 170, function()
+        local out = {}
+        for _, v in ipairs(PK().VALUES) do
+            if v > 0 then out[#out + 1] = { v, "1 chip = " .. PK().Coins(v) } end
+        end
+        return out
+    end, function(v)
+        valuePick:SetValue(v)
+        opts.value = v
+    end)
+    valuePick:SetValue(PK().VALUES[2])
+    form:AddRow("Gold per chip", valuePick, "Only for Ranked (Gold)")
     local game = UI:Dropdown(nil, 170, function()
         local out = {}
         for _, k in ipairs(PK().VARIANT_ORDER) do out[#out + 1] = { k, PK().VARIANTS[k].label } end
@@ -252,20 +279,6 @@ local function hostDialog(P)
     buyin:SetMaxLetters(7)
     buyin:SetText("2000")
     form:AddRow("Chips", buyin, "Chips each seat buys in with|nNo-risk chips come from each player's wallet")
-    local stakes
-    stakes = UI:Dropdown(nil, 170, function()
-        local out = {}
-        for _, v in ipairs(PK().VALUES) do
-            out[#out + 1] = { v, v == 0 and "No risk" or ("1 chip = " .. PK().Coins(v)) }
-        end
-        return out
-    end, function(v)
-        opts.value = v
-        stakes:SetValue(v)
-    end)
-    stakes:SetValue(0)
-    form:AddRow("Stakes", stakes, "No risk: play chips only|nGold: each seat trades the buy-in to the host|n" ..
-        "Standing up cashes out the chips in front of the seat")
     seats = UI:Dropdown(nil, 80, function()
         local out = {}
         local def = PK().VARIANTS[opts.variant]
@@ -298,6 +311,27 @@ local function hostDialog(P)
         every:SetValue(v)
     end)
     every:SetValue(0)
+    function lockRanked(on)
+        local R = PK().RANKED
+        if on then
+            opts.variant, opts.limit, opts.turn, opts.every = R.variant, R.limit, R.turn, R.every
+            game:SetValue(R.variant)
+            limitPick:SetValue(R.limit)
+            sb:SetText(tostring(R.sb))
+            bb:SetText(tostring(R.bb))
+            buyin:SetText(tostring(R.buyin))
+            turn:SetValue(R.turn)
+            every:SetValue(R.every)
+        end
+        for _, c in ipairs({ game, limitPick, sb, bb, buyin, turn, every }) do
+            if on then c:Disable() else c:Enable() end
+            c:SetAlpha(on and 0.5 or 1)
+        end
+    end
+    lockRanked(true)
+    valuePick:Disable()
+    valuePick:SetAlpha(0.5)
+    valuePick.text:SetText("Points")
     form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
     local whereSeg
     if inGuild and inGroup then
@@ -326,19 +360,19 @@ local function hostDialog(P)
     UI:DialogButton(dlg, "Open table", function()
         if PK():Mine() then return UI:DialogError(dlg, "Already at a table") end
         if not inGuild and not inGroup then return UI:DialogError(dlg, "Join a group or guild first") end
-        if opts.ai > 0 and opts.value > 0 then return UI:DialogError(dlg, "AI players sit at no-risk tables only") end
+        if opts.ai > 0 and opts.value > 0 then return UI:DialogError(dlg, "AI players sit at chip tables only") end
         opts.sb = tonumber(sb:GetText()) or 0
         opts.bb = tonumber(bb:GetText()) or 0
         opts.buyin = tonumber(buyin:GetText()) or 0
         if opts.bb < 2 then return UI:DialogError(dlg, "Big blind of 2 or more") end
         if opts.sb < 1 or opts.sb > opts.bb then return UI:DialogError(dlg, "Small blind up to the big blind") end
         if opts.buyin < opts.bb * 10 then return UI:DialogError(dlg, "Chips of at least ten big blinds") end
-        if opts.value == 0 and PK()._walletKnown(me()) and PK():Wallet(me()) < opts.buyin then
+        if opts.kind == "ranked" and PK()._walletKnown(me()) and PK():Wallet(me()) < opts.buyin then
             return UI:DialogError(dlg, "Wallet holds " .. number(PK():Wallet(me())) .. " chips")
         end
         local view = PK():Host({ variant = opts.variant, limit = opts.limit, sb = opts.sb, bb = opts.bb,
             buyin = opts.buyin, max = opts.max, where = opts.where, value = opts.value, turn = opts.turn,
-            every = opts.every, ai = math.min(opts.ai, opts.max - 1) })
+            every = opts.every, ranked = opts.kind ~= "casual", ai = math.min(opts.ai, opts.max - 1) })
         if view then
             UI:CloseDialog()
             P.pick = view.id
@@ -950,7 +984,7 @@ local function newPage(area, bar, opts)
         if vote and not vote.passed and mySeat and not (vote.yes[me()] or vote.no[me()]) then
             table.insert(acts, 1, { "Vote no", function() PK():Vote(view, false) end })
             table.insert(acts, 1, { "Vote yes", function() PK():Vote(view, true) end })
-        elseif isHost and not vote then
+        elseif isHost and not vote and not view.ranked then
             table.insert(acts, 1, { "Raise blinds", function() PK():Propose(view) end })
         end
         if isHost and view.value then
@@ -972,12 +1006,13 @@ local function newPage(area, bar, opts)
             "Seats " .. #(view.seats or {}) .. " of " .. view.max, "Turn " .. (view.turn or 30) .. " s",
             view.where == "guild" and "Guild table" or (view.where == "solo" and "Practice table" or "Group table") }
         if view.value then
-            table.insert(facts, 2, UI.Hex("gold") .. "1 chip = " .. PK().Coins(view.value) .. "|r")
+            table.insert(facts, 2, UI.Hex("gold") .. "Ranked (Gold)|r")
+            table.insert(facts, 3, UI.Hex("gold") .. "1 chip = " .. PK().Coins(view.value) .. "|r")
             local net = not isHost and view.bank and PK().Balance(view.bank[me()]) or 0
             if net > 0 then table.insert(facts, 2, UI.Good() .. "Host owes " .. PK().Coins(net) .. "|r") end
             if net < 0 then table.insert(facts, 2, UI.Bad() .. "Trade host " .. PK().Coins(-net) .. "|r") end
         else
-            table.insert(facts, 2, dim("No risk"))
+            table.insert(facts, 2, view.ranked and (UI.Hex("gold") .. "Ranked (Points)|r") or dim("Casual"))
         end
         if view.every then table.insert(facts, 4, "Blinds up every " .. view.every .. " hands") end
         if vote then
@@ -1342,7 +1377,7 @@ local function newPage(area, bar, opts)
     local rec = UI:Panel(P.recordArea, "Record", 300)
     rec:SetPoint("TOPLEFT")
     P.recVals = {}
-    for _, def in ipairs({ { "wallet", "Chip wallet" }, { "chips", "Net play chips" }, { "claims", "Daily claims" },
+    for _, def in ipairs({ { "wallet", "Points" }, { "chips", "Net points" }, { "claims", "Daily claims" },
         { "tables", "Tables played" }, { "gold", "Net gold" }, { "best", "Best gold table" } }) do
         local v = UI:Text(rec, "GameFontHighlight", "")
         rec:AddRow(def[2], v)
@@ -1451,14 +1486,14 @@ local function newPage(area, bar, opts)
             end
         end
         for i = shown + 1, #self.rank.rows do self.rank.rows[i]:Hide() end
-        self.rank.none:SetText(q ~= "" and "Nobody found" or (gold and "No gold tables yet" or "No chips yet"))
+        self.rank.none:SetText(q ~= "" and "Nobody found" or (gold and "No gold tables yet" or "No points yet"))
         self.rank.none:SetShown(shown == 0)
         self.rank:Fit(shown * 26)
         local b2 = self.banner
         b2:Actions({})
         b2.title:SetText(UI.ColoredName(pick))
-        local facts = { picked and ((gold and "Gold rank " or "Chips rank ") .. place .. " of " .. #list) or
-            (gold and "No gold tables yet" or "No chips yet") }
+        local facts = { picked and ((gold and "Gold rank " or "Points rank ") .. place .. " of " .. #list) or
+            (gold and "No gold tables yet" or "No points yet") }
         for i, fs in ipairs(b2.facts) do
             fs:SetText(facts[i] or "")
             fs:SetShown(facts[i] ~= nil)
@@ -1500,7 +1535,7 @@ local function newPage(area, bar, opts)
         if self.walletText then
             self.walletText:ClearAllPoints()
             self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
-            self.walletText:SetText(dim("Wallet ") .. number(PK():Wallet(me())) .. dim(" chips"))
+            self.walletText:SetText(dim("Points ") .. number(PK():Wallet(me())))
             self.claim:SetShown(PK():CanClaim())
         end
         if board then
@@ -1565,7 +1600,7 @@ local function newPage(area, bar, opts)
     P.tabSeg = seg
     P.boardKind = "chips"
     P.kindPick = UI:Dropdown(bar, 100, function()
-        return { { "chips", "Chips" }, { "gold", "Gold" } }
+        return { { "chips", "Points" }, { "gold", "Gold" } }
     end, function(v)
         P.boardKind = v
         P.kindPick:SetValue(v)
@@ -1579,7 +1614,7 @@ local function newPage(area, bar, opts)
     P.claim = UI:FlatButton(bar, "Claim " .. number(PK().DAILY_CHIPS), 70, function() PK():Claim() end)
     P.claim:SetPoint("LEFT", P.walletText, "RIGHT", 8, 0)
     UI.FitButton(P.claim)
-    tip(P.claim, "Daily chips", "Adds " .. number(PK().DAILY_CHIPS) .. " no-risk chips once a day")
+    tip(P.claim, "Daily points", "Adds " .. number(PK().DAILY_CHIPS) .. " points once a day")
     return P
 end
 

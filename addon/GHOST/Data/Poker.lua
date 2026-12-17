@@ -720,7 +720,15 @@ local function chipValue(v)
     return nil
 end
 
+PK.RANKED = { variant = "holdem", limit = "nl", sb = 10, bb = 20, buyin = 2000, turn = 30, every = 15 }
+
 function PK._newTable(host, n, opts)
+    if opts.ranked then
+        local copy = {}
+        for k, v in pairs(opts) do copy[k] = v end
+        for k, v in pairs(PK.RANKED) do copy[k] = v end
+        opts = copy
+    end
     local variant = PK.VARIANTS[opts.variant] and opts.variant or "holdem"
     local v = PK.VARIANTS[variant]
     local bb = clampInt(opts.bb, 2, 100000, 20)
@@ -733,6 +741,7 @@ function PK._newTable(host, n, opts)
         where = (opts.where == "guild" or opts.where == "solo") and opts.where or "group",
         value = opts.where ~= "solo" and (tonumber(opts.ai) or 0) < 1 and chipValue(opts.value) or nil,
         turn = clampInt(opts.turn, 10, 120, PK.ACT_SECONDS),
+        ranked = opts.ranked and true or nil,
         every = (tonumber(opts.every) or 0) >= 5 and clampInt(opts.every, 5, 100, 0) or nil,
         state = "open", seats = {}, handNo = 0, button = 0, at = opts.at,
     }
@@ -840,7 +849,7 @@ end
 local function buildView(tbl)
     local out = {}
     for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state", "at",
-        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every" }) do
+        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every", "ranked" }) do
         out[f] = tbl[f]
     end
     out.seats = {}
@@ -896,7 +905,7 @@ function PK:Broadcast(tbl)
             tbl.listed, tbl.listedAt = sign, now()
             local list = {}
             for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state",
-                "at", "seats", "value", "turn", "every" }) do
+                "at", "seats", "value", "turn", "every", "ranked" }) do
                 list[f] = view[f]
             end
             list.list = true
@@ -1123,7 +1132,7 @@ function PK:_apply(tbl, key, op, d, auto)
         countVote(tbl)
         return true
     elseif op == "propose" then
-        if key ~= tbl.host or tbl.vote or tbl.bb * 2 > PK.MAX_BB then return false end
+        if key ~= tbl.host or tbl.vote or tbl.ranked or tbl.bb * 2 > PK.MAX_BB then return false end
         tbl.vote = { sb = tbl.sb * 2, bb = tbl.bb * 2, yes = { [key] = seat and true or nil }, no = {},
             ends = now() + PK.VOTE_SECONDS }
         countVote(tbl)
@@ -1139,7 +1148,7 @@ function PK:_apply(tbl, key, op, d, auto)
                 end
             end
         end
-        if not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
+        if tbl.ranked and not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
         if not PK._sit(tbl, key, d.seat) then return false end
         PK._ready(tbl)
         return true
@@ -1152,7 +1161,7 @@ function PK:_apply(tbl, key, op, d, auto)
         return true
     elseif op == "rebuy" then
         if not seat or seat.stack > 0 or inHand(tbl, key) then return false end
-        if not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
+        if tbl.ranked and not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
         seat.stack, seat.sitout, seat.miss = tbl.buyin, nil, 0
         seat.rebuys = (seat.rebuys or 0) + 1
         charge(tbl, seat)
@@ -1387,11 +1396,11 @@ function PK:_record(tbl)
     for _, item in ipairs(list) do
         if not item:find("=0$") then moved = true end
     end
-    if (tbl.handNo or 0) < 1 or #list < 1 or not moved then return false end
+    if (tbl.handNo or 0) < 1 or #list < 1 or not moved or not (tbl.ranked or tbl.value) then return false end
     local text = table.concat(list, ",")
     if #text > 400 then return false end
     local data = { id = (ns.Ledger and ns.Ledger:NewId("p")) or tbl.id, n = tbl.n, variant = tbl.variant,
-        value = tbl.value or 0, players = text, hands = tbl.handNo }
+        value = tbl.value or 0, players = text, hands = tbl.handNo, ranked = tbl.ranked and 1 or nil }
     if IsInGuild and IsInGuild() and ns.Ledger then ns.Ledger:Add("pk.game", data) end
     ns.db = ns.db or {}
     ns.db.poker = ns.db.poker or {}
@@ -1466,7 +1475,7 @@ end
 function PK:Wallet(key, games)
     local total = PK.START_CHIPS + (self:Claims(key)) * PK.DAILY_CHIPS
     for _, g in ipairs(games or self:Games()) do
-        if (g.value or 0) == 0 then total = total + (PK.NetIn(g, key) or 0) end
+        if g.ranked == 1 and (g.value or 0) == 0 then total = total + (PK.NetIn(g, key) or 0) end
     end
     return math.max(0, total)
 end
@@ -1497,7 +1506,7 @@ function PK.Standings(games)
                 r.gold = r.gold + c
                 r.goldTables = r.goldTables + 1
                 r.best = math.max(r.best, c)
-            else
+            elseif g.ranked == 1 then
                 r.chips = r.chips + net
             end
         end
@@ -1602,8 +1611,8 @@ function PK:Send(view, op, extra)
 end
 
 function PK:Sit(view, seat)
-    if view and not view.value and PK._walletKnown(me()) and self:Wallet(me()) < (view.buyin or 0) then
-        ns:Print("Not enough chips in the wallet for this table")
+    if view and view.ranked and not view.value and PK._walletKnown(me()) and self:Wallet(me()) < (view.buyin or 0) then
+        ns:Print("Not enough points for this table")
         return false
     end
     return self:Send(view, "sit", { seat = seat })

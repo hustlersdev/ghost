@@ -321,7 +321,7 @@ local FIELDS = {
         players = { str, 400, req = true }, pot = { int, 0 }, owe = { str, 400 } },
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
     ["pk.game"] = { id = { str, 24, req = true }, n = { int, 0 }, variant = { str, 8, req = true },
-        value = { int, 0 }, players = { str, 400, req = true }, hands = { int, 0 } },
+        value = { int, 0 }, players = { str, 400, req = true }, hands = { int, 0 }, ranked = { int, 0, 1 } },
     ["pk.claim"] = { day = { int, 0, req = true } },
     ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
@@ -1363,7 +1363,7 @@ APPLY["pk.game"] = function(state, e)
     for _ in tostring(d.players):gmatch("[^,=]+=%-?%d+") do count = count + 1 end
     if count < 2 then return false end
     state.poker[d.id] = { id = d.id, n = d.n, variant = d.variant, value = d.value, players = d.players,
-        hands = d.hands, host = e.a, at = e.t }
+        hands = d.hands, ranked = d.ranked, host = e.a, at = e.t }
     return true
 end
 
