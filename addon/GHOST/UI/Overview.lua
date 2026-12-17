@@ -95,11 +95,11 @@ local function lineButton(list, i, cols)
     line.stripe:SetColorTexture(1, 1, 1, 0.03)
     line.stripe:SetShown(i % 2 == 0)
     UI.RowFill(line.stripe)
-    local hover = line:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    UI.RowFill(hover)
-    hover:SetTexture(HOVER)
-    hover:SetBlendMode("ADD")
+    line.hover = line:CreateTexture(nil, "HIGHLIGHT")
+    line.hover:SetAllPoints()
+    UI.RowFill(line.hover)
+    line.hover:SetTexture(HOVER)
+    line.hover:SetBlendMode("ADD")
     line.cells = {}
     for n in ipairs(cols) do
         local fs = UI:Text(line, "GameFontHighlight")
@@ -152,6 +152,7 @@ local function showList(s, rows, empty)
             fs:SetTextColor(c[1], c[2], c[3])
         end
         line.tip = row.tip
+        UI.HoverTint(line.hover, row.name)
         UI.NameRow(line, row.click, row.name, true)
         line:Show()
     end
