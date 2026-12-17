@@ -819,6 +819,17 @@ local function listRow(i)
     row:SetHeight(44)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * 44)
     row:SetPoint("RIGHT")
+    row.tint = row:CreateTexture(nil, "BACKGROUND", nil, -3)
+    row.tint:SetAllPoints()
+    row.tint:Hide()
+    row.art = row:CreateTexture(nil, "BACKGROUND", nil, -2)
+    row.art:SetAllPoints()
+    row.art:SetAlpha(0.55)
+    row.art:Hide()
+    row.fade = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.fade:SetAllPoints()
+    UI.ArtFade(row.fade)
+    row.fade:Hide()
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints()
     gradient(row.sel, "HORIZONTAL", 0.93, 0.77, 0.25, 0.22, 0.93, 0.77, 0.25, 0.03)
@@ -888,6 +899,15 @@ local function fillList(state)
         local row = listRow(i)
         row.teamId = team.id
         row.name:SetText(team.name)
+        local raid = bannerRaid(team)
+        local tint = BANNERS[raid]
+        row.tint:SetShown(tint ~= nil)
+        if tint then
+            gradient(row.tint, "HORIZONTAL", tint[1], tint[2], tint[3], 0.9, tint[4], tint[5], tint[6], 0.9)
+        end
+        local art, region = bannerArt(raid)
+        local shown = UI.CoverArt(row.art, art, region, 0.4)
+        row.fade:SetShown(shown or tint ~= nil)
         local active = 0
         for _, standing in pairs(team.members) do
             if standing == "active" then active = active + 1 end
