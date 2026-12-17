@@ -240,6 +240,15 @@ describe("Recent loot", function()
         assert.is_true(#sent <= 1)
     end)
 
+    it("hands a ctrl-clicked item to the game so it opens the dressing room", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        gm.env.HandleModifiedItemClick = function() end
+        gm.env.IsShiftKeyDown = function() return false end
+        gm.env.IsControlKeyDown = function() return true end
+        assert.is_true(gm.ns.UI.LinkToChat(17076))
+        assert.is_false(gm.ns.UI.LinkToChat(-133))
+    end)
+
     it("folds a night's pug awards into one line with a short tooltip", function()
         local items = {}
         for i = 1, 7 do

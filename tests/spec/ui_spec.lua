@@ -10,7 +10,7 @@ describe("UI", function()
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         assert.is_true(gm.ns.Ledger:Add("invite.set", { url = "https://discord.gg/abc123" }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -27,7 +27,7 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -135,14 +135,14 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end
         gm.ns.UI:CopyText("Copy", "text")
         local scrolls = {}
         for _, f in ipairs(gm.frames) do
-            if f.template == "UIPanelScrollFrameTemplate" then scrolls[#scrolls + 1] = f end
+            if f.template == "UIPanelScrollFrameTemplate" and not f.barless then scrolls[#scrolls + 1] = f end
         end
         assert.is_true(#scrolls >= 10)
         for _, f in ipairs(scrolls) do
@@ -628,6 +628,30 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens a dropdown's list under the field and picks with a click, keys or Escape", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local picked
+        local d = c.ns.UI:Dropdown(c.env.UIParent, 120, { { "a", "Apple" }, { "b", "Banana" }, { "c", "Cherry" } },
+            function(v) picked = v end)
+        d:SetValue("a")
+        d.scripts.OnClick(d)
+        local list
+        for _, f in ipairs(c.frames) do
+            if f.GetText and f:GetText() == "Banana" and f:IsVisible() then list = f:GetParent():GetParent() end
+        end
+        assert.is_not_nil(list)
+        list.scripts.OnKeyDown(list, "DOWN")
+        list.scripts.OnKeyDown(list, "ENTER")
+        assert.are.equal("b", picked)
+        assert.are.equal("Banana", d.text:GetText())
+        assert.is_false(list:IsShown())
+        d.scripts.OnClick(d)
+        list.scripts.OnKeyDown(list, "ESCAPE")
+        assert.is_false(list:IsShown())
+        assert.are.equal("b", picked)
+        assert.are.same({}, c.errors)
+    end)
+
     it("takes a dropdown's fixed list as a table or a function", function()
         local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
         local d = c.ns.UI:Dropdown(nil, 100, { { "a", "Apple" } })
@@ -861,6 +885,33 @@ describe("UI", function()
         assert.is_nil(off.ns.GuildPromote)
     end)
 
+    it("removes a member from the guild through a secure /gremove click", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        off.ns.char.setup = "done"
+        off.ns.UI:ShowMember(ann:FullName())
+        world:Advance(1)
+        local ctl = off.ns.UI._officerControls()
+        ctl.remove.scripts.OnClick(ctl.remove, "LeftButton")
+        local yes
+        for _, f in ipairs(off.frames) do
+            if f.frameType == "Button" and f.GetText and f:GetText() == "Remove" and f:IsVisible() then yes = f end
+        end
+        yes.scripts.OnEnter(yes)
+        local secure
+        for _, f in ipairs(off.frames) do
+            if f.template == "SecureActionButtonTemplate" then secure = f end
+        end
+        assert.are.equal("/gremove Ann-Realm", secure:GetAttribute("macrotext"))
+        off:ClickSecure(secure)
+        assert.are.same({ "Ann-Realm" }, off.guildRemovals)
+        assert.is_false(off.env.GHOSTDialog:IsShown())
+        assert.are.same({}, off.errors)
+    end)
+
     it("changes a member's guild rank from the drawer with one secure click on Set rank", function()
         local world = helpers.world()
         local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
@@ -880,8 +931,12 @@ describe("UI", function()
         assert.are.same({ "Veteran", "Member", "Initiate" }, names)
         assert.is_false(ctl.rankSet:IsEnabled())
         ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
-        for _, item in ipairs(off.lastMenu) do
-            if item.text == "Veteran" then item.args[2]() end
+        for _, f in ipairs(off.frames) do
+            local text = f.GetText and f:GetText()
+            if text == "Veteran" and f:IsVisible() and f:GetParent().index then
+                f:GetParent().scripts.OnClick(f:GetParent())
+                break
+            end
         end
         assert.is_true(ctl.rankSet:IsEnabled())
         ctl.rankSet.scripts.OnEnter(ctl.rankSet)
@@ -906,8 +961,12 @@ describe("UI", function()
         assert.are.equal(2, row.rankIndex)
         assert.are.equal("Veteran", off.ns.Roster:Get(ann:FullName()).rank)
         ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
-        for _, item in ipairs(off.lastMenu) do
-            if item.text == "Member" then item.args[2]() end
+        for _, f in ipairs(off.frames) do
+            local text = f.GetText and f:GetText()
+            if text == "Member" and f:IsVisible() and f:GetParent().index then
+                f:GetParent().scripts.OnClick(f:GetParent())
+                break
+            end
         end
         ctl.rankSet.scripts.OnEnter(ctl.rankSet)
         assert.is_true(secure:IsShown())
@@ -1506,8 +1565,12 @@ describe("UI", function()
         local function pick(label, choice)
             local drop = visible()[label]:GetParent()
             drop.scripts.OnClick(drop)
-            for _, item in ipairs(gm.lastMenu) do
-                if item.text == choice then item.args[2]() end
+            for _, f in ipairs(gm.frames) do
+                local text = f.GetText and f:GetText()
+                if text == choice and f:IsVisible() and f:GetParent().index then
+                    f:GetParent().scripts.OnClick(f:GetParent())
+                    break
+                end
             end
         end
         local seen = visible()
@@ -1683,7 +1746,7 @@ describe("UI", function()
         local function newEvent(c)
             c.ns.UI:ShowPage("calendar")
             world:Advance(1)
-            for i = #c.frames, 1, -1 do
+            for i = 1, #c.frames do
                 local f = c.frames[i]
                 if f.frameType == "Button" and f.GetText and f:GetText() == "New event" then return f end
             end
@@ -1753,7 +1816,7 @@ describe("UI", function()
         world:Advance(30)
         local UI = gm.ns.UI
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg" }) do
             UI:ShowPage(key)
             world:Advance(1)
         end

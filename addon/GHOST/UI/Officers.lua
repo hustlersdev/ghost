@@ -143,6 +143,35 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
             fs:SetPoint("LEFT", col.x, 0)
             if n == #cols then fs:SetPoint("RIGHT", -(buttonRoom + 4), 0) else fs:SetWidth(col.width - 10) end
             r.cells[n] = fs
+            if col.click then
+                local hit = CreateFrame("Button", nil, r)
+                hit:SetPoint("TOPLEFT", col.x - 4, 0)
+                hit:SetPoint("BOTTOMLEFT", col.x - 4, 0)
+                if n == #cols then hit:SetPoint("RIGHT", -buttonRoom, 0) else hit:SetWidth(col.width) end
+                local lit = hit:CreateTexture(nil, "HIGHLIGHT")
+                lit:SetAllPoints()
+                UI.Shade(lit, "hover")
+                hit:RegisterForClicks("LeftButtonUp")
+                hit:SetScript("OnClick", function(self) if self.item then col.click(self.item) end end)
+                hit:SetScript("OnEnter", function(self)
+                    local tip = self.item and col.tip and col.tip(self.item)
+                    if self.item and col.hover and (fs:GetText() or "") == "" then
+                        fs:SetText(col.hover(self.item) or "")
+                        self.hovered = true
+                    end
+                    if not tip then return end
+                    ns.TipOwner(self)
+                    GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                hit:SetScript("OnLeave", function(self)
+                    if self.hovered then fs:SetText("") end
+                    self.hovered = nil
+                    GameTooltip_Hide()
+                end)
+                r.hits = r.hits or {}
+                r.hits[n] = hit
+            end
         end
         t.rows[i] = r
         return r
@@ -155,7 +184,14 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
         for i, item in ipairs(items) do
             local r = row(i)
             local line = rowFn(item)
-            for n, col in ipairs(cols) do r.cells[n]:SetText(line.cells[col.key] or "") end
+            for n, col in ipairs(cols) do
+                r.cells[n]:SetText(line.cells[col.key] or "")
+                local hit = r.hits and r.hits[n]
+                if hit then
+                    hit.item, hit.hovered = item, nil
+                    hit:SetShown(not col.can or col.can(item))
+                end
+            end
             for b, btn in ipairs(r.buttons) do
                 local spec = line.buttons and line.buttons[b]
                 btn:SetShown(spec ~= nil)
@@ -163,6 +199,9 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                     btn:SetText(spec[1])
                     UI.FitButton(btn)
                     btn:SetScript("OnClick", spec[2])
+                    if spec.macro then UI.MacroButton(btn, spec.macro) else UI.ClearMacroButton(btn) end
+                elseif btn.ghostMacro then
+                    UI.ClearMacroButton(btn)
                 end
             end
             nameRow(r, line)
@@ -241,6 +280,35 @@ local function waiting()
     }
 end
 
+local function noteOf(key)
+    local n = ns.Ledger and ns.Ledger:OfficerNote(key)
+    return n and n.text and n or nil
+end
+
+local function noteText(key)
+    local n = noteOf(key)
+    return n and n.text
+end
+
+local function noteCan()
+    return ns.Ledger:IsOfficerKey(ns:PlayerKey()) and ns.Ledger:Allowed("readnotes") and true or false
+end
+
+local function noteEdit(m)
+    if noteCan() and UI._noteDialog then UI._noteDialog({ key = m.key }, true, true) end
+end
+
+local function noteHover()
+    return UI.Hex("muted") .. "Add note|r"
+end
+
+local function noteTip(m)
+    local n = noteOf(m.key)
+    if not n then return "Add an officer note|nShared through GHOST with officers" end
+    return n.text .. "|n|n" .. UI.Hex("dim") .. "Written by " .. UI.MemberName(n.by) .. "|n" .. dateText(n.at) ..
+        "|n|nClick to edit|r"
+end
+
 local function membership()
     local out = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers(true) or {}) do
@@ -267,7 +335,7 @@ local LOG_KINDS = {
     { "guild", "Guild settings", { "^orole$", "^page%.", "^perm%.", "^guild", "^invite", "^pub%." } },
     { "bank", "Bank", { "^bank" } },
     { "crafting", "Crafting", { "^craft" } },
-    { "notes", "Notes", { "^note" } },
+    { "notes", "Notes", { "^note", "^[mo]note$" } },
 }
 local function logKindOf(k)
     for _, kind in ipairs(LOG_KINDS) do
@@ -524,7 +592,9 @@ local function build(container)
     members.table = columnTable(members, {
         { key = "at", label = "Date", width = 80 }, { key = "name", label = "Name", width = 170 },
         { key = "cls", label = "Class", width = 100 }, { key = "kind", label = "Change", width = 90 },
-        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status" },
+        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status", width = 110 },
+        { key = "note", label = "Officer note", click = noteEdit, tip = noteTip, hover = noteHover,
+            can = noteCan },
     }, {
         at = function(m) return -m.at end,
         name = function(m) return m.name:lower() end,
@@ -532,6 +602,10 @@ local function build(container)
         kind = function(m) return m.kind end,
         by = function(m) return m.by and m.by:lower() or nil end,
         now = function(m) return m.gone and 1 or 0 end,
+        note = function(m)
+            local text = noteText(m.key)
+            return text and text:lower() or nil
+        end,
     }, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
         return a.name < b.name
@@ -564,7 +638,9 @@ end
 local function memberRows(kind)
     local out = {}
     for _, m in ipairs(membership()) do
-        if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)) then
+        local note = noteText(m.key)
+        if (kind == "all" or kind == m.kind) and (query == "" or m.name:lower():find(query, 1, true)
+            or (note and note:lower():find(query, 1, true))) then
             out[#out + 1] = m
         end
     end
@@ -580,6 +656,7 @@ local function memberLine(m)
         kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
         by = m.by and UI.ColoredName(m.by) or "",
         now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
+        note = noteCan() and noteText(m.key) or "",
     } }
 end
 

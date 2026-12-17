@@ -4,7 +4,7 @@ local GetItemQualityColor = ns.GetItemQualityColor
 local UI = ns.UI
 local Ledger
 
-local LIST_WIDTH = 200
+local LIST_WIDTH = 170
 local ROW_HEIGHT = 18
 local LOOT_WHO_WIDTH, LOOT_HOW_WIDTH = 110, 84
 local STANDING = { active = "Active", reserve = "Standby", bench = "Bench" }
@@ -508,7 +508,7 @@ local function settingsDialog(team)
         row:EnableMouse(true)
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
+        UI.HoverTint(hl, key)
         row:SetScript("OnEnter", function(self)
             ns.TipOwner(self)
             GameTooltip:SetText(UI.MemberName(key), 1, 1, 1)
@@ -975,11 +975,11 @@ local function memberRow(i)
     row.stripe:SetAllPoints()
     UI.Shade(row.stripe, "stripe")
     row.stripe:SetShown(i % 2 == 0)
-    local hl = row:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
-    hl:SetBlendMode("ADD")
-    UI.RowFill(hl)
+    row.hl = row:CreateTexture(nil, "HIGHLIGHT")
+    row.hl:SetAllPoints()
+    row.hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    row.hl:SetBlendMode("ADD")
+    UI.RowFill(row.hl)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self)
         if ns.Roster then UI.MemberTooltip(self, ns.Roster:Get(self.key)) end
@@ -1100,6 +1100,10 @@ local function lootRow(i)
         fs:SetWordWrap(false)
         return fs
     end
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    UI.Shade(row.stripe, "stripe")
+    row.stripe:SetShown(i % 2 == 0)
     row.date = cell(8, 54, true)
     row.how = UI:Text(row, "GameFontDisable")
     row.how:SetPoint("RIGHT", -4, 0)
@@ -1178,10 +1182,17 @@ local function fillClasses(team)
         table.insert(groups[b.kind], { icon = icon, grey = not item.key, title = b.name, tip = tip })
     end
     local n = 0
+    local step = EFFECT_SIZE + 3
+    local lineH = EFFECT_SIZE + 4
+    local fullW = detail.classes:GetWidth() or 0
+    local perLine = math.max(4, math.floor((fullW - 70 - 4) / step))
+    local y = 0
     for row, kind in ipairs({ "buff", "debuff" }) do
         local have = 0
         local label = detail.effectLabels[row]
         label:SetText(kind == "buff" and "Buffs" or "Debuffs")
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT", 8, -2 - y * lineH - 5)
         for i, item in ipairs(groups[kind]) do
             n = n + 1
             local chip = classChip(n)
@@ -1193,17 +1204,28 @@ local function fillClasses(team)
             chip.tipTitle, chip.tipText = item.title, item.tip
             chip:SetWidth(EFFECT_SIZE)
             chip:ClearAllPoints()
-            chip:SetPoint("TOPLEFT", detail.classes, "TOPLEFT", 70 + (i - 1) * (EFFECT_SIZE + 3),
-                -2 - (row - 1) * (EFFECT_SIZE + 4))
+            chip:SetPoint("TOPLEFT", detail.classes, "TOPLEFT", 70 + ((i - 1) % perLine) * step,
+                -2 - (y + math.floor((i - 1) / perLine)) * lineH)
             chip:Show()
             if not item.grey then have = have + 1 end
         end
         local tally = detail.effectCounts[row]
         tally:SetText(have .. " of " .. #groups[kind])
         tally:ClearAllPoints()
-        tally:SetPoint("LEFT", detail.classes, "TOPLEFT", 70 + #groups[kind] * (EFFECT_SIZE + 3) + 6,
-            -2 - (row - 1) * (EFFECT_SIZE + 4) - EFFECT_SIZE / 2)
+        local total = #groups[kind]
+        local lines = math.max(1, math.ceil(total / perLine))
+        local lastCol = total == 0 and 0 or ((total - 1) % perLine) + 1
+        local tallyW = math.ceil(tally:GetStringWidth() or 40) + 8
+        if 70 + lastCol * step + 6 + tallyW <= fullW then
+            tally:SetPoint("LEFT", detail.classes, "TOPLEFT", 70 + lastCol * step + 6,
+                -2 - (y + lines - 1) * lineH - EFFECT_SIZE / 2)
+        else
+            tally:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
+            if lines < 2 then lines = 2 end
+        end
+        y = y + lines
     end
+    detail.classes:SetHeight(y * lineH + 2)
     for i = n + 1, #classChips do classChips[i]:Hide() end
     detail.classesLabel:SetText("Raid buffs and debuffs")
     detail.classesBar.right:SetText("")
@@ -1233,6 +1255,13 @@ local function fillLines(holder, items)
             holder.lines[i] = line
         end
         line.label:SetText(item[1])
+        line.label:ClearAllPoints()
+        line.label:SetPoint("LEFT", 8, 0)
+        if (item[3] or "") == "" then
+            line.label:SetPoint("RIGHT", line.value, "LEFT", -6, 0)
+            line.label:SetJustifyH("LEFT")
+            line.label:SetWordWrap(false)
+        end
         line.mid:SetPoint("LEFT", item.midLeft or 88, 0)
         line.mid:SetText(item[3] or "")
         line.value:SetText(item[2] or "")
@@ -1380,9 +1409,19 @@ local function fillDetail(state)
                 UI:Menu(self, items)
             end
         end
-        req[#req + 1] = item
+        if short then req[#req + 1] = item end
     end
-    req[#req + 1] = { "Lowest gear", (team.minGear and team.minGear > 0) and tostring(team.minGear) or "None" }
+    if team.minGear and team.minGear > 0 then
+        local below = 0
+        for _, key in ipairs(keys) do
+            local m = team.members[key] == "active" and ns.Roster:Get(key)
+            if m and m.ilvl and m.ilvl < team.minGear then below = below + 1 end
+        end
+        if below > 0 then
+            req[#req + 1] = { "Gear " .. team.minGear, below .. " below", color = { 1, 0.3, 0.3 } }
+        end
+    end
+    if #req == 0 then req[1] = { UI.Hex("dim") .. "All met|r", "" } end
     local reqLines = fillLines(detail.req, req)
 
     local nights = {}
@@ -1467,6 +1506,7 @@ local function fillDetail(state)
         row.stripe:SetShown(inGroup % 2 == 0)
         y = y + ROW_HEIGHT
         row.key = key
+        UI.HoverTint(row.hl, key)
         row.light:SetVertexColor(light(key))
         local tag = key == team.leader and "  |cffffd100Lead|r"
             or (team.coleads and team.coleads[key] and "  |cffffd100Co-leader|r")
@@ -1545,7 +1585,11 @@ local function fillDetail(state)
         local w = i == 1 and first or share
         col[1]:ClearAllPoints()
         col[1]:SetPoint("TOPLEFT", detail.lower, "TOPLEFT", x, 0)
-        col[1]:SetWidth(w)
+        if i == #columns then
+            col[1]:SetPoint("TOPRIGHT", detail.lower, "TOPRIGHT", 0, 0)
+        else
+            col[1]:SetWidth(w)
+        end
         x = x + w + 8
         col[2]:ClearAllPoints()
         col[2]:SetPoint("TOPLEFT", col[1], "BOTTOMLEFT", 0, -4)
@@ -1699,7 +1743,7 @@ local function build(container)
     list.newTeam:SetPoint("LEFT", 6, 0)
     list.newTeam:SetPoint("RIGHT", -20, 0)
     listFold = UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
-        min = 150, max = 360, hide = { listBar, list, list.newTeam } })
+        min = 140, max = 260, hide = { listBar, list, list.newTeam } })
 
     page.none = UI:Text(page, "GameFontDisableLarge", "No team picked")
     page.none:SetPoint("CENTER", LIST_WIDTH / 2, 0)

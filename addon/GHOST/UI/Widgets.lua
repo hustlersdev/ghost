@@ -552,7 +552,7 @@ function UI:Confirm(title, text, action, onYes, keep)
     line:SetJustifyH("CENTER")
     line:SetSpacing(3)
     self:DialogButton(dlg, keep or "Keep", function() self:CloseDialog() end, true)
-    self:DialogButton(dlg, action, function()
+    dlg.yes = self:DialogButton(dlg, action, function()
         self:CloseDialog()
         onYes()
     end)
@@ -714,6 +714,23 @@ function UI.ClassColor(key)
     return 1, 1, 1
 end
 
+local BLUE_HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
+
+function UI.HoverTint(tex, key, class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if not c and key then
+        local _, token = nameClass(key)
+        c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    end
+    if c then
+        tex:SetColorTexture(c.r, c.g, c.b, 0.2)
+        tex:SetBlendMode("BLEND")
+    else
+        tex:SetTexture(BLUE_HOVER)
+        tex:SetBlendMode("ADD")
+    end
+end
+
 function UI.ColoredName(key)
     local name = UI.MemberName(key)
     local _, class = nameClass(key)
@@ -860,8 +877,11 @@ function UI.ItemHover(row, show, ...)
 end
 
 function UI.LinkToChat(id)
-    if not id or id == 0 or not (IsShiftKeyDown and IsShiftKeyDown()) then return false end
+    local shift = IsShiftKeyDown and IsShiftKeyDown()
+    local ctrl = IsControlKeyDown and IsControlKeyDown()
+    if not id or id == 0 or not (shift or ctrl) then return false end
     if id < 0 then
+        if not shift then return false end
         local link = spellLink(-id)
         if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         return true
@@ -1022,6 +1042,170 @@ function UI:IconButton(parent, texture, size, tip, onClick)
     return b
 end
 
+local DROP_ROW, DROP_MAX = 20, 12
+local drop
+
+local function dropClose()
+    if not drop or not drop:IsShown() then return end
+    drop:Hide()
+    drop.catcher:Hide()
+end
+UI.CloseDropList = dropClose
+
+local function dropPaint()
+    local items = drop.items
+    for i, row in ipairs(drop.rows) do
+        local index = drop.offset + i
+        local item = items[index]
+        row:SetShown(item ~= nil and i <= drop.visible)
+        if item then
+            row.index = index
+            row.label:SetText(item[2])
+            local current = item[1] == drop.owner.value
+            if current then UI.Accent(row.label) else row.label:SetTextColor(1, 1, 1) end
+            row.pick:SetShown(current)
+            row.focus:SetShown(index == drop.focus)
+        end
+    end
+    drop.thumb:SetShown(#items > drop.visible)
+    if #items > drop.visible then
+        local track = drop.visible * DROP_ROW
+        local size = math.max(12, track * drop.visible / #items)
+        drop.thumb:SetHeight(size)
+        drop.thumb:SetPoint("TOPRIGHT", -2, -2 - (track - size) * drop.offset / (#items - drop.visible))
+    end
+end
+
+local function dropScroll(delta)
+    local most = math.max(0, #drop.items - drop.visible)
+    drop.offset = math.max(0, math.min(most, drop.offset - delta))
+    dropPaint()
+end
+
+local function dropChoose(index)
+    local item = drop.items[index]
+    local owner = drop.owner
+    dropClose()
+    if not item then return end
+    owner:SetValue(item[1])
+    if owner.onPick then owner.onPick(item[1]) end
+end
+
+local function dropFocus(index)
+    drop.focus = math.max(1, math.min(#drop.items, index))
+    if drop.focus <= drop.offset then
+        drop.offset = drop.focus - 1
+    elseif drop.focus > drop.offset + drop.visible then
+        drop.offset = drop.focus - drop.visible
+    end
+    dropPaint()
+end
+
+local function dropBuild()
+    drop = CreateFrame("Frame", nil, UIParent)
+    drop:SetFrameStrata("FULLSCREEN_DIALOG")
+    drop:SetClampedToScreen(true)
+    drop:EnableMouse(true)
+    drop:EnableMouseWheel(true)
+    drop:Hide()
+    local edge = drop:CreateTexture(nil, "BACKGROUND", nil, -8)
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0.45, 0.36, 0.16, 1)
+    local fill = drop:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fill:SetAllPoints()
+    fill:SetColorTexture(0.06, 0.055, 0.05, 0.97)
+    drop.thumb = drop:CreateTexture(nil, "ARTWORK")
+    drop.thumb:SetWidth(3)
+    drop.thumb:SetColorTexture(1, 0.82, 0, 0.5)
+    drop.rows = {}
+    for i = 1, DROP_MAX do
+        local row = CreateFrame("Button", nil, drop)
+        row:SetHeight(DROP_ROW)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * DROP_ROW)
+        row:SetPoint("RIGHT", -6, 0)
+        row.pick = row:CreateTexture(nil, "BACKGROUND")
+        row.pick:SetAllPoints()
+        row.pick:SetColorTexture(1, 0.82, 0, 0.12)
+        row.focus = row:CreateTexture(nil, "BORDER")
+        row.focus:SetAllPoints()
+        row.focus:SetColorTexture(1, 1, 1, 0.08)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.1)
+        row.label = UI:Text(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 6, 0)
+        row.label:SetPoint("RIGHT", -4, 0)
+        row.label:SetJustifyH("LEFT")
+        row.label:SetWordWrap(false)
+        row:SetScript("OnClick", function(self) dropChoose(self.index) end)
+        row:SetScript("OnEnter", function(self)
+            drop.focus = self.index
+            dropPaint()
+        end)
+        drop.rows[i] = row
+    end
+    drop:SetScript("OnMouseWheel", function(_, delta) dropScroll(delta) end)
+    drop:EnableKeyboard(true)
+    drop:SetScript("OnKeyDown", function(self, key)
+        local handled = true
+        if key == "ESCAPE" then
+            dropClose()
+        elseif key == "UP" then
+            dropFocus((drop.focus or 1) - 1)
+        elseif key == "DOWN" then
+            dropFocus((drop.focus or 0) + 1)
+        elseif key == "ENTER" or key == "SPACE" then
+            dropChoose(drop.focus)
+        elseif key == "PAGEUP" then
+            dropFocus((drop.focus or 1) - drop.visible)
+        elseif key == "PAGEDOWN" then
+            dropFocus((drop.focus or 0) + drop.visible)
+        else
+            handled = false
+        end
+        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(not handled) end
+    end)
+    drop:SetScript("OnHide", function() if drop.catcher then drop.catcher:Hide() end end)
+    drop.catcher = CreateFrame("Button", nil, UIParent)
+    drop.catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    drop.catcher:SetAllPoints(UIParent)
+    drop.catcher:RegisterForClicks("AnyDown")
+    drop.catcher:SetScript("OnClick", dropClose)
+    drop.catcher:Hide()
+end
+
+local function dropOpen(owner)
+    if not drop then dropBuild() end
+    if drop:IsShown() and drop.owner == owner then return dropClose() end
+    drop.owner = owner
+    drop.items = owner.choices()
+    drop.visible = math.min(DROP_MAX, #drop.items)
+    drop.focus = nil
+    drop.offset = 0
+    for i, item in ipairs(drop.items) do
+        if item[1] == owner.value then drop.focus = i end
+    end
+    if drop.focus and drop.focus > drop.visible then
+        drop.offset = math.min(drop.focus - 1, #drop.items - drop.visible)
+    end
+    local scale = (owner:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    drop:SetScale(scale)
+    drop:ClearAllPoints()
+    drop:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -1)
+    local width = owner:GetWidth() or 100
+    for _, item in ipairs(drop.items) do
+        drop.rows[1].label:SetText(item[2])
+        width = math.max(width, (drop.rows[1].label:GetStringWidth() or 0) + 22)
+    end
+    drop:SetSize(width, math.max(1, drop.visible) * DROP_ROW)
+    drop.catcher:SetFrameLevel(math.max(0, (owner:GetFrameLevel() or 1) + 50))
+    drop:SetFrameLevel(drop.catcher:GetFrameLevel() + 5)
+    drop.catcher:Show()
+    drop:Show()
+    dropPaint()
+end
+
 function UI:Dropdown(parent, width, choices, onPick)
     if type(choices) == "table" then
         local list = choices
@@ -1030,6 +1214,7 @@ function UI:Dropdown(parent, width, choices, onPick)
     local d = CreateFrame("Button", nil, parent)
     d:SetSize(width or 160, 22)
     UI.Field(d)
+    d.choices, d.onPick = choices, onPick
     d.text = UI:Text(d, "GameFontHighlight")
     d.text:SetPoint("LEFT", 6, 0)
     d.text:SetPoint("RIGHT", -20, 0)
@@ -1046,16 +1231,8 @@ function UI:Dropdown(parent, width, choices, onPick)
             if c[1] == value then self.text:SetText(c[2]) end
         end
     end
-    d:SetScript("OnClick", function(self)
-        local items = {}
-        for _, c in ipairs(choices()) do
-            items[#items + 1] = { c[2], function()
-                self:SetValue(c[1])
-                if onPick then onPick(c[1]) end
-            end, checked = self.value == c[1] }
-        end
-        UI:Menu(self, items)
-    end)
+    d:SetScript("OnClick", function(self) dropOpen(self) end)
+    d:HookScript("OnHide", function(self) if drop and drop.owner == self then dropClose() end end)
     return d
 end
 
@@ -2058,12 +2235,33 @@ function UI.FitWidth(frame)
     return math.ceil(width - slack)
 end
 
+function UI.TextSig(frame)
+    local parts = {}
+    local function visit(f)
+        for _, r in ipairs({ f:GetRegions() }) do
+            if type(r) == "table" and r.GetText and r:IsShown() then parts[#parts + 1] = r:GetText() or "" end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do
+            if type(child) == "table" and child:IsShown() then
+                local fs = child.GetFontString and child:GetFontString()
+                if type(fs) == "table" and fs.GetText then parts[#parts + 1] = fs:GetText() or "" end
+                visit(child)
+            end
+        end
+    end
+    visit(frame)
+    return table.concat(parts, "\n")
+end
+
 function UI:FoldColumn(column, o)
     local inner = o.side == "right" and "LEFT" or "RIGHT"
     local strip = CreateFrame("Button", nil, column)
     strip:SetPoint("TOP" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
     strip:SetWidth(15)
+    local stripBg = strip:CreateTexture(nil, "BACKGROUND")
+    stripBg:SetAllPoints()
+    UI.Paint(stripBg, "bar")
     local rule = strip:CreateTexture(nil, "BORDER")
     rule:SetPoint("TOP" .. inner)
     rule:SetPoint("BOTTOM" .. inner)
@@ -2074,6 +2272,17 @@ function UI:FoldColumn(column, o)
     bevel:SetPoint("BOTTOM" .. inner, inner == "RIGHT" and -1 or 1, 0)
     bevel:SetWidth(1)
     bevel:SetColorTexture(1, 1, 1, 0.06)
+    local outer = inner == "RIGHT" and "LEFT" or "RIGHT"
+    local seam = strip:CreateTexture(nil, "BORDER")
+    seam:SetPoint("TOP" .. outer)
+    seam:SetPoint("BOTTOM" .. outer)
+    seam:SetWidth(1)
+    seam:SetColorTexture(0, 0, 0, 1)
+    local shine = strip:CreateTexture(nil, "BORDER")
+    shine:SetPoint("TOP" .. outer, outer == "RIGHT" and -1 or 1, 0)
+    shine:SetPoint("BOTTOM" .. outer, outer == "RIGHT" and -1 or 1, 0)
+    shine:SetWidth(1)
+    shine:SetColorTexture(1, 1, 1, 0.06)
     local hl = strip:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 0.82, 0, 0.06)
@@ -2092,23 +2301,35 @@ function UI:FoldColumn(column, o)
     end
     function c:Fit()
         if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        local sig = UI.TextSig(column)
+        if sig == self.fitSig then return end
         local w = UI.FitWidth(column)
         if not w then return end
+        self.fitSig = sig
         w = math.max(o.min or 100, math.min(o.max or 420, w))
         if w == self.fitWidth and (column:GetWidth() or 0) == w then return end
         self.fitWidth = w
         column:SetWidth(w)
         if o.onChange then o.onChange(w, false) end
+        if C_Timer and not self.settling then
+            self.settling = true
+            C_Timer.After(0, function()
+                self.fitSig = nil
+                self:Fit()
+                self.settling = false
+            end)
+        end
     end
     function c:Apply()
         local folded = store("folds")[o.key] == true
+        self.fitSig = nil
         local width = folded and 16 or self:Width()
         self.folded = folded
         column:SetWidth(width)
         for _, f in ipairs(o.hide or {}) do f:SetShown(not folded) end
         self.foldHidden = self.foldHidden or {}
         for _, child in ipairs({ column:GetChildren() }) do
-            if child ~= strip and child ~= self.grip then
+            if child ~= strip then
                 if not child.ghostFoldHook then
                     child.ghostFoldHook = true
                     child:HookScript("OnShow", function(f)
@@ -2129,7 +2350,7 @@ function UI:FoldColumn(column, o)
         if not folded then self.foldHidden = {} end
         local outward = (inner == "RIGHT") == folded
         arrow:SetRotation(outward and 0 or math.pi)
-        if self.grip then self.grip:SetShown(not folded) end
+        if self.dots then self.dots:SetShown(not folded) end
         if o.onChange then o.onChange(width, folded) end
     end
     function c:SetFolded(on)
@@ -2137,68 +2358,87 @@ function UI:FoldColumn(column, o)
         self:Apply()
         self:Fit()
     end
-    strip:SetScript("OnClick", function() c:SetFolded(not store("folds")[o.key]) end)
+    local function toggle()
+        local folds = store("folds")
+        folds[o.key] = not folds[o.key] or nil
+        c:Apply()
+        c:Fit()
+    end
+    local litAbove, litBelow
+    local function lit(on)
+        if litAbove then
+            litAbove(on)
+            litBelow(on)
+        end
+    end
+    if o.resizable then
+        local reach = (GRIP_DOTS - 1) * GRIP_STEP / 2 + 12
+        c.dots = CreateFrame("Frame", nil, strip)
+        c.dots:SetAllPoints()
+        litAbove = gripDots(c.dots, "x", reach)
+        litBelow = gripDots(c.dots, "x", -reach)
+    end
+    local function canDrag() return o.resizable and not c.folded end
+    strip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     strip:SetScript("OnEnter", function(self)
         tint(true)
+        if canDrag() then lit(true) end
         ns.TipOwner(self)
         GameTooltip:SetText((store("folds")[o.key] and "Open " or "Fold ") .. (o.label or ""))
+        if canDrag() then
+            GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+            GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1)
+        end
         GameTooltip:Show()
     end)
     strip:SetScript("OnLeave", function()
+        if strip.pressed then return end
         tint(false)
+        lit(false)
         GameTooltip_Hide()
     end)
-
-    if o.resizable then
-        local grip = CreateFrame("Frame", nil, column)
-        grip:SetPoint("TOP" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "TOP" .. inner, 0, 0)
-        grip:SetPoint("BOTTOM" .. (inner == "RIGHT" and "LEFT" or "RIGHT"), column, "BOTTOM" .. inner, 0, 0)
-        grip:SetWidth(6)
-        grip:EnableMouse(true)
-        local lit = gripDots(grip, "x", -48)
-        local lastClick = 0
-        grip:SetScript("OnEnter", function(self)
-            lit(true)
-            ns.TipOwner(self)
-            GameTooltip:AddLine("Drag to resize", 1, 1, 1)
-            GameTooltip:AddLine("Double-click to reset", 1, 1, 1)
-            GameTooltip:Show()
+    strip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then return end
+        local scale = column:GetEffectiveScale()
+        local startX = GetCursorPosition() / scale
+        local startW = c:Width()
+        strip.pressed, strip.moved = true, false
+        strip:SetScript("OnUpdate", function()
+            if not canDrag() then return end
+            local x = GetCursorPosition() / scale
+            local delta = inner == "RIGHT" and (x - startX) or (startX - x)
+            if not strip.moved and math.abs(delta) < 4 then return end
+            strip.moved = true
+            local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
+            store("sizes")[o.key] = w
+            column:SetWidth(w)
+            if o.onChange then o.onChange(w, false) end
         end)
-        grip:SetScript("OnLeave", function()
-            GameTooltip_Hide()
-            if not grip.dragging then lit(false) end
-        end)
-        grip:SetScript("OnMouseDown", function()
-            local now = GetTime and GetTime() or 0
-            if now - lastClick < 0.35 then
+    end)
+    strip:SetScript("OnMouseUp", function()
+        strip:SetScript("OnUpdate", nil)
+        strip.pressed = false
+        if strip.moved then c:Apply() end
+        local over = strip:IsMouseOver()
+        tint(over)
+        lit(over and canDrag())
+    end)
+    strip:SetScript("OnClick", function(_, button)
+        if strip.moved then
+            strip.moved = false
+            return
+        end
+        if button == "RightButton" then
+            if canDrag() then
                 store("sizes")[o.key] = nil
                 c:Apply()
                 c:Fit()
-                lastClick = 0
-                return
             end
-            lastClick = now
-            local scale = column:GetEffectiveScale()
-            local startX = GetCursorPosition() / scale
-            local startW = c:Width()
-            grip.dragging = true
-            grip:SetScript("OnUpdate", function()
-                local x = GetCursorPosition() / scale
-                local delta = inner == "RIGHT" and (x - startX) or (startX - x)
-                local w = math.floor(math.max(o.min or 100, math.min(o.max or 420, startW + delta)))
-                store("sizes")[o.key] = w
-                column:SetWidth(w)
-                if o.onChange then o.onChange(w, false) end
-            end)
-        end)
-        grip:SetScript("OnMouseUp", function()
-            grip.dragging = false
-            grip:SetScript("OnUpdate", nil)
-            lit(grip:IsMouseOver())
-            c:Apply()
-        end)
-        c.grip = grip
-    end
+            return
+        end
+        toggle()
+    end)
+
     function c:SetFolded(folded)
         store("folds")[o.key] = folded and true or nil
         self:Apply()
@@ -2295,4 +2535,102 @@ function UI:RestoreColumns()
         store("folds")[c.o.key] = nil
         c:Apply()
     end
+end
+
+local macroCover, macroOwner
+local function macroLetGo()
+    if macroOwner then macroOwner:UnlockHighlight() end
+    macroOwner = nil
+    if not macroCover or InCombatLockdown() then return end
+    macroCover:Hide()
+    macroCover:ClearAllPoints()
+end
+
+local function macroTip(anchor, text)
+    if not text then return end
+    ns.TipOwner(anchor)
+    GameTooltip:SetText(text, 1, 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+local function macroEnter(self)
+    local spec = self.ghostMacro
+    if not spec or not self:IsEnabled() then return end
+    if InCombatLockdown() then return macroTip(self, spec.combat or "Waits until combat ends") end
+    local text = spec.text()
+    if not text or text == "" then return end
+    if not macroCover then
+        macroCover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+        macroCover:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+        macroCover:SetAttribute("useOnKeyDown", false)
+        macroCover:SetAttribute("type", "macro")
+        macroCover:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+            macroLetGo()
+        end)
+        macroCover:SetScript("PostClick", function(_, _, down)
+            if down then return end
+            local owner = macroOwner
+            local done = owner and owner.ghostMacro and owner.ghostMacro.done
+            GameTooltip:Hide()
+            macroLetGo()
+            if done then done() end
+        end)
+        ns:On("PLAYER_REGEN_DISABLED", function()
+            if macroOwner then macroOwner:UnlockHighlight() end
+            macroOwner = nil
+            macroCover:Hide()
+            macroCover:ClearAllPoints()
+        end)
+    end
+    macroCover:SetAttribute("macrotext", text)
+    local left, bottom, width, height = self:GetRect()
+    if not left then return end
+    local scale = self:GetEffectiveScale() / macroCover:GetEffectiveScale()
+    macroCover:SetFrameStrata(self:GetFrameStrata())
+    macroCover:SetFrameLevel(self:GetFrameLevel() + 10)
+    macroCover:ClearAllPoints()
+    macroCover:SetSize(width * scale, height * scale)
+    macroCover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    macroCover:Show()
+    macroOwner = self
+    self:LockHighlight()
+    macroTip(macroCover, spec.tip)
+end
+
+function UI.MacroButton(button, spec)
+    button.ghostMacro = spec
+    if button.ghostMacroHooked then return button end
+    button.ghostMacroHooked = true
+    button:SetMotionScriptsWhileDisabled(true)
+    button:HookScript("OnEnter", function(self)
+        local ok, err = pcall(macroEnter, self)
+        if not ok then ns:Print("This button could not get ready: " .. tostring(err)) end
+    end)
+    button:HookScript("OnLeave", function(self)
+        if macroOwner ~= self or not macroCover or not macroCover:IsMouseOver() then GameTooltip:Hide() end
+    end)
+    button:HookScript("OnHide", function(self)
+        if macroOwner == self then macroLetGo() end
+    end)
+    return button
+end
+
+function UI.ClearMacroButton(button)
+    button.ghostMacro = nil
+    if macroOwner == button then macroLetGo() end
+end
+
+function UI.MacroMissed()
+    ns:Print("The click missed. Move the mouse off the button and back on, then click again.")
+end
+
+function UI.InviteName(name)
+    local first = tostring(name or ""):match("^[^%s%-/;\\]+")
+    if first and not first:find("[%c]") then return first end
+end
+
+function UI._inviteMacro(name)
+    local first = UI.InviteName(name)
+    return first and ("/ginvite " .. first) or nil
 end

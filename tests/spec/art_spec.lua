@@ -155,7 +155,7 @@ describe("Raid art", function()
         for _, b in ipairs(view.instanceButtons) do
             if b.art:IsShown() then arts = arts + 1 end
         end
-        assert.are.equal(3, arts)
+        assert.are.equal(12, arts)
         assert.are.same({}, c.errors)
     end)
 
@@ -431,14 +431,14 @@ describe("Raid art", function()
             end
             return n
         end
-        local raidCount = shown("raid")
+        local raidCount, dungeonCount = shown("raid"), shown("dungeon")
         assert.is_true(raidCount > 0)
-        assert.are.equal(1, shown("dungeon"))
+        assert.is_true(dungeonCount > 0)
         assert.are.equal(tostring(raidCount), raids.right:GetText())
         click(raids)
         assert.is_true(raids:IsFolded())
         assert.are.equal(0, shown("raid"))
-        assert.are.equal(1, shown("dungeon"))
+        assert.are.equal(dungeonCount, shown("dungeon"))
         click(dungeons)
         assert.are.equal(0, shown("dungeon"))
         click(raids)

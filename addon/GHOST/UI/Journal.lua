@@ -207,7 +207,18 @@ function UI.BuildJournal(parent)
     local sideScroll = UI:Scroll(sideBody, INSTANCE_WIDTH - 16)
     sideScroll:SetPoint("TOPLEFT")
     sideScroll:SetPoint("BOTTOMRIGHT")
-    sideScroll:EdgeToEdge(20, 0)
+    sideScroll:EdgeToEdge(0, 0)
+    sideScroll.barless = true
+    local sideBar = sideScroll.ScrollBar
+    if type(sideBar) == "table" then
+        sideBar:HookScript("OnShow", sideBar.Hide)
+        sideBar:Hide()
+    end
+    sideScroll:EnableMouseWheel(true)
+    sideScroll:SetScript("OnMouseWheel", function(self, delta)
+        local most = self:GetVerticalScrollRange() or 0
+        self:SetVerticalScroll(math.max(0, math.min(most, (self:GetVerticalScroll() or 0) - delta * 40)))
+    end)
     local list = sideScroll.content
     view.instanceButtons = {}
     local raids, dungeons = {}, {}
@@ -227,9 +238,18 @@ function UI.BuildJournal(parent)
         b.fade:SetShown(UI.CoverArt(b.art, thumb, region, 0.4))
         b.name = UI:Text(b, "GameFontNormal", inst.name)
         b.name:SetPoint("TOPLEFT", 8, -5)
-        b.name:SetPoint("RIGHT", -4, 0)
         b.name:SetJustifyH("LEFT")
         b.name:SetWordWrap(false)
+        b.size = UI:Text(b, "GameFontNormal", inst.size and ("(" .. inst.size .. ")") or "")
+        b.size:SetPoint("LEFT", b.name, "RIGHT", 4, 0)
+        local function fitName()
+            local full = b.name.GetUnboundedStringWidth and b.name:GetUnboundedStringWidth()
+                or b.name:GetStringWidth() or 0
+            local room = (b:GetWidth() or 0) - 16 - (b.size:GetStringWidth() or 0)
+            b.name:SetWidth(math.max(1, math.min(full, room)))
+        end
+        b:HookScript("OnSizeChanged", fitName)
+        fitName()
         b.sub = UI:Text(b, "GameFontDisableSmall")
         b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
         b.inst = inst
@@ -642,7 +662,7 @@ function UI.BuildJournal(parent)
 
     local function isRaid(name)
         local inst = J().Find(name)
-        return inst and inst.kind == "raid" and UI.ToggleWish and name or nil
+        return inst and UI.ToggleWish and name or nil
     end
 
     function view:Open(name, keepBoss)
@@ -676,8 +696,8 @@ function UI.BuildJournal(parent)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst
             b.sel:SetShown(inst.name == picked and self.query == "")
-            local text = #inst.bosses .. " bosses" .. (inst.size and (" for " .. inst.size .. " players") or "")
-            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r") or text)
+            b.sub:SetText(inst.name == here and (UI.Good() .. "Here|r")
+                or (#inst.bosses .. (#inst.bosses == 1 and " boss" or " bosses")))
         end
 
         local groups, n, total = {}, 0, 0

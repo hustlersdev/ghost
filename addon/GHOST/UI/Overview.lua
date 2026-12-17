@@ -95,11 +95,11 @@ local function lineButton(list, i, cols)
     line.stripe:SetColorTexture(1, 1, 1, 0.03)
     line.stripe:SetShown(i % 2 == 0)
     UI.RowFill(line.stripe)
-    local hover = line:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    UI.RowFill(hover)
-    hover:SetTexture(HOVER)
-    hover:SetBlendMode("ADD")
+    line.hover = line:CreateTexture(nil, "HIGHLIGHT")
+    line.hover:SetAllPoints()
+    UI.RowFill(line.hover)
+    line.hover:SetTexture(HOVER)
+    line.hover:SetBlendMode("ADD")
     line.cells = {}
     for n in ipairs(cols) do
         local fs = UI:Text(line, "GameFontHighlight")
@@ -152,6 +152,7 @@ local function showList(s, rows, empty)
             fs:SetTextColor(c[1], c[2], c[3])
         end
         line.tip = row.tip
+        UI.HoverTint(line.hover, row.name)
         UI.NameRow(line, row.click, row.name, true)
         line:Show()
     end
@@ -582,7 +583,7 @@ refresh = function()
         if m.online then online = online + 1 end
     end
     local guild = GetGuildInfo and GetGuildInfo("player")
-    page.subtitle:SetText(guild and guild ~= "" and (UI.Hex("white") .. guild .. "|r") or "")
+    page.subtitle:SetText(guild and guild ~= "" and guild or "")
     page.onlineText:SetText(online .. " online")
     page.onlineText:ClearAllPoints()
     if page.subtitle:GetText() == "" then
@@ -592,6 +593,7 @@ refresh = function()
     end
     local nextUp = nextRaid()
     page.nextText:SetText(nextUp and (UI.Hex("dim") .. "Next raid|r " .. nextUp) or "")
+    page.sepNext:SetShown(nextUp ~= nil)
     local skipped = ns.char and ns.char.setup == "skipped"
     page.finish:SetShown(skipped)
     page.finishText:SetShown(skipped)
@@ -622,8 +624,15 @@ refresh = function()
     end
     local recLines = UI.RecruitingLines(true)
     local recWidth = math.max(120, page.left:GetWidth() or LEFT_WIDTH)
+    local groups = {}
+    for _, l in ipairs(recLines) do
+        if (l[1] or "") ~= "" or #groups == 0 then
+            groups[#groups + 1] = { label = l[1] or "", values = {} }
+        end
+        if (l[2] or "") ~= "" then table.insert(groups[#groups].values, l[2]) end
+    end
     local recY = 0
-    for i, l in ipairs(recLines) do
+    for i, g in ipairs(groups) do
         local row = page.recruit.rows[i]
         if not row then
             row = CreateFrame("Frame", nil, page.recruit.body)
@@ -635,24 +644,47 @@ refresh = function()
             row.left:SetPoint("TOPLEFT", 8, -6)
             row.left:SetWidth(RECRUIT_LABEL)
             row.left:SetJustifyH("LEFT")
-            row.right = UI:Text(row, "GameFontHighlight")
-            row.right:SetPoint("TOPLEFT", 8 + RECRUIT_LABEL + 6, -6)
-            row.right:SetJustifyH("LEFT")
-            row.right:SetWordWrap(true)
+            row.vals = {}
             page.recruit.rows[i] = row
         end
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -recY)
         row:SetPoint("RIGHT")
-        row.left:SetText(l[1])
-        row.right:SetWidth(recWidth - RECRUIT_LABEL - 22)
-        row.right:SetText(l[2] or "")
-        local h = math.max(24, math.ceil(math.max(row.right:GetStringHeight() or 0,
-            row.left:GetStringHeight() or 0)) + 12)
+        row.left:SetText(g.label)
+        local room = recWidth - RECRUIT_LABEL - 22
+        local colW = 0
+        for j, text in ipairs(g.values) do
+            local fs = row.vals[j]
+            if not fs then
+                fs = UI:Text(row, "GameFontHighlight")
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(false)
+                row.vals[j] = fs
+            end
+            fs:SetWidth(0)
+            fs:SetText(text)
+            local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0
+            colW = math.max(colW, math.ceil(w) + 16)
+        end
+        colW = math.min(colW, room)
+        local cols = math.max(1, math.floor(room / math.max(colW, 1)))
+        for j, fs in ipairs(row.vals) do
+            local text = g.values[j]
+            fs:SetShown(text ~= nil)
+            if text then
+                local c, r = (j - 1) % cols, math.floor((j - 1) / cols)
+                fs:ClearAllPoints()
+                fs:SetPoint("TOPLEFT", 8 + RECRUIT_LABEL + 6 + c * colW, -6 - r * 22)
+                fs:SetWidth(colW - 8)
+            end
+        end
+        local lines = math.max(1, math.ceil(#g.values / cols))
+        local h = math.max(24, lines * 22 + 6)
         row:SetHeight(h)
         row:Show()
         recY = recY + h
     end
+    recLines = groups
     for i = #recLines + 1, #page.recruit.rows do page.recruit.rows[i]:Hide() end
     page.recruit.bar.right:SetText(UI.RecruitingStatus())
     local officer = ns.Ledger:IsOfficerKey(ns:PlayerKey())
@@ -752,12 +784,15 @@ end
 
 local function build(container)
     page = container
-    page.subtitle = UI:Text(page.toolbar, "GameFontHighlight")
+    page.subtitle = UI:Text(page.toolbar, "GameFontNormalLarge")
+    UI.Accent(page.subtitle)
     page.subtitle:SetPoint("LEFT", 10, 0)
     page.onlineText = UI:Text(page.toolbar, "GameFontHighlight")
     page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
+    page.sepNext = UI:Text(page.toolbar, "GameFontDisable", "||")
+    page.sepNext:SetPoint("LEFT", page.onlineText, "RIGHT", 10, 0)
     page.nextText = UI:Text(page.toolbar, "GameFontHighlight")
-    page.nextText:SetPoint("LEFT", page.onlineText, "RIGHT", 20, 0)
+    page.nextText:SetPoint("LEFT", page.sepNext, "RIGHT", 10, 0)
     page.finish = UI:FlatButton(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
     UI.FitButton(page.finish)
     page.finish:SetHeight(20)
