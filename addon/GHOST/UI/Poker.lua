@@ -2471,13 +2471,20 @@ local function newPage(area, bar, opts)
         self.recordArea:SetShown(board)
         self.listBar.title:SetText(board and "Leaderboard" or "Tables")
         if self.kindPick then self.kindPick:SetShown(board) end
+        if opts.popped then
+            self.left:SetShown(board)
+            self.left:SetWidth(board and LIST_WIDTH or 1)
+            self.right:ClearAllPoints()
+            if board then
+                self.right:SetPoint("TOPLEFT", self.left, "TOPRIGHT", COL_GAP, 0)
+            else
+                self.right:SetPoint("TOPLEFT", 4, -4)
+            end
+            self.right:SetPoint("BOTTOMRIGHT", -4, 4)
+        end
         if self.walletText then
             self.walletText:ClearAllPoints()
-            if opts.popped then
-                self.walletText:SetPoint("LEFT", self.bar, "LEFT", 4, 0)
-            else
-                self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
-            end
+            self.walletText:SetPoint("LEFT", board and self.kindPick or self.tabSeg, "RIGHT", 16, 0)
             self.walletText:SetText(dim("Points ") .. number(PK():Live(me())))
             self.claim:SetShown(PK():CanClaim())
         end
@@ -2556,14 +2563,14 @@ local function newPage(area, bar, opts)
         end)
     end
     local seg
-    seg = UI:Segment(bar, 180, { { "tables", "Tables" }, { "board", "Leaderboard" } }, function(v)
+    seg = UI:Segment(bar, 180, { { "tables", opts.popped and "Table" or "Tables" }, { "board", "Leaderboard" } },
+        function(v)
         P.tab = v
         seg:SetSelected(v)
         P:Refresh()
     end)
     seg:SetSelected("tables")
-    if anchor then seg:SetPoint("LEFT", anchor, "RIGHT", 14, 0) else seg:SetPoint("LEFT", 0, 0) end
-    seg:SetShown(not opts.popped)
+    if anchor then seg:SetPoint("LEFT", anchor, "RIGHT", 14, 0) else seg:SetPoint("LEFT", 4, 0) end
     P.tabSeg = seg
     P.boardKind = "chips"
     P.kindPick = UI:Dropdown(bar, 100, function()

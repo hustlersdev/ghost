@@ -218,6 +218,37 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows the leaderboard inside the pop out", function()
+        local c, world = games()
+        click(visible(c, "Poker"))
+        world:Advance(1)
+        click(visible(c, "Pop out"))
+        world:Advance(1)
+        local pop
+        for _, f in ipairs(c.frames) do
+            if f.name == "GHOSTPokerFrame" then pop = f end
+        end
+        local function inside(text)
+            for _, f in ipairs(c.frames) do
+                if f.GetText and f:GetText() == text and f:IsVisible() then
+                    local p = f
+                    while p and p ~= pop do p = p.GetParent and p:GetParent() end
+                    if p == pop then return f end
+                end
+            end
+        end
+        assert.is_truthy(inside("Leaderboard"))
+        click(inside("Leaderboard"))
+        world:Advance(1)
+        assert.is_true(pop.page.recordArea:IsVisible())
+        assert.is_true(pop.page.left:IsShown())
+        click(inside("Table"))
+        world:Advance(1)
+        assert.is_false(pop.page.recordArea:IsVisible())
+        assert.is_false(pop.page.left:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("switches the poker side to the leaderboard and back", function()
         local c, world = games()
         click(visible(c, "Poker"))
