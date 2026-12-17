@@ -2242,7 +2242,12 @@ local function newPage(area, bar, opts)
     function P:Record(view)
         local L = self.logs[view.id]
         if not L then
+            local saved = ns.char and ns.char.pkLogs and ns.char.pkLogs[view.id]
             L = { lines = {} }
+            if type(saved) == "table" and type(saved.lines) == "table" then
+                for k, line in ipairs(saved.lines) do L.lines[k] = line end
+                L.hand, L.n, L.street, L.done = saved.hand, saved.n, saved.street, saved.done
+            end
             self.logs[view.id] = L
         end
         local function add(text) L.lines[#L.lines + 1] = text end
@@ -2287,6 +2292,19 @@ local function newPage(area, bar, opts)
         end
         if view.phase == "done" and view.result and not L.done and L.hand then
             L.done = true
+            if hand and hand.board and #hand.board > 0 then
+                local cards = {}
+                for k, c in ipairs(hand.board) do cards[k] = cardText(c) end
+                add(UI.Hex("gold") .. "Board|r  " .. table.concat(cards, " "))
+            end
+            for _, p in ipairs(hand and hand.players or {}) do
+                if p.shown and not p.folded then
+                    local cards = {}
+                    for c in p.shown:gmatch("%S+") do cards[#cards + 1] = cardText(c) end
+                    add(who(p.key) .. dim(" shows ") .. table.concat(cards, " ") ..
+                        (p.detail and ("|n" .. dim(p.detail)) or ""))
+                end
+            end
             for _, r in ipairs(view.result) do
                 local detail = r.detail and r.detail ~= r.best and ("|n" .. dim(r.detail)) or ""
                 add(UI.Good() .. who(r.key) .. " wins " .. number(r.won) .. "|r" ..
@@ -2294,7 +2312,21 @@ local function newPage(area, bar, opts)
             end
         end
         while #L.lines > 150 do table.remove(L.lines, 1) end
+        P.SaveLog(view.id, L)
         return L
+    end
+
+    function P.SaveLog(id, L)
+        ns.char = ns.char or {}
+        ns.char.pkLogs = ns.char.pkLogs or {}
+        local logs = ns.char.pkLogs
+        logs[id] = { lines = L.lines, hand = L.hand, n = L.n, street = L.street, done = L.done, at = time() }
+        local ids = {}
+        for k, v in pairs(logs) do
+            if type(v) == "table" then ids[#ids + 1] = k else logs[k] = nil end
+        end
+        table.sort(ids, function(x, y) return (logs[x].at or 0) > (logs[y].at or 0) end)
+        for k = 4, #ids do logs[ids[k]] = nil end
     end
 
     function P:FillHistory(view)

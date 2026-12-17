@@ -312,6 +312,29 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps the hand history in saved variables so it survives a reload", function()
+        local c, world = games()
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        local id = c.ns.Poker:Mine().id
+        c.ns.Poker:AddBots(id, 2)
+        local found
+        for _ = 1, 120 do
+            world:Advance(2)
+            local saved = c.ns.char.pkLogs and c.ns.char.pkLogs[id]
+            for _, line in ipairs(saved and saved.lines or {}) do
+                if line:find(" wins ") then found = saved end
+            end
+            if found then break end
+        end
+        assert.is_truthy(found)
+        assert.is_truthy(found.done)
+        assert.are.same({}, c.errors)
+    end)
+
     it("deals a hand once a second player sits and offers the actions", function()
         local c, world = games()
         local bob = helpers.client({ name = "Bob" }, world)
