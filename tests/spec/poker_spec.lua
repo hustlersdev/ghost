@@ -66,6 +66,23 @@ describe("Poker", function()
         assert.are_not.equal(9, cat2)
     end)
 
+    it("marks the cards that make the hand so far", function()
+        local cat, _, lit = PK.Made("holdem", cards("Kh Kd"), {})
+        assert.are.equal(2, cat)
+        assert.is_true(lit.Kh and lit.Kd)
+        cat, _, lit = PK.Made("holdem", cards("Ah 7c"), cards("7d 2s 9h"))
+        assert.are.equal(2, cat)
+        assert.is_true(lit["7c"] and lit["7d"])
+        assert.is_nil(lit.Ah)
+        cat, _, lit = PK.Made("holdem", cards("Ah Kh"), cards("Qh Jh Th"))
+        assert.are.equal(9, cat)
+        assert.is_true(lit.Th and lit.Ah)
+        cat, _, lit = PK.Made("holdem", cards("Ah 7c"), {})
+        assert.are.equal(1, cat)
+        assert.is_true(lit.Ah)
+        assert.is_nil(lit["7c"])
+    end)
+
     local function hand(stacks, opts)
         opts = opts or {}
         local players = {}

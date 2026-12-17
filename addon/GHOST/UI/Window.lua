@@ -830,24 +830,24 @@ function UI:ApplyFonts(root)
     walk(root)
 end
 
-local function applyBorder(look)
+local function applyBorder(look, win)
     local kind = look.border or "default"
-    local nine = type(frame.NineSlice) == "table" and frame.NineSlice or nil
+    local nine = type(win.NineSlice) == "table" and win.NineSlice or nil
     if nine and nine.SetShown then nine:SetShown(kind == "default") end
-    if not frame.edges then
-        frame.edges = {}
+    if not win.edges then
+        win.edges = {}
         for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
             { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-            local t = frame:CreateTexture(nil, "OVERLAY")
+            local t = win:CreateTexture(nil, "OVERLAY")
             t:SetPoint(side[1])
             t:SetPoint(side[2])
             t.horizontal = side[3]
-            frame.edges[#frame.edges + 1] = t
+            win.edges[#win.edges + 1] = t
         end
     end
     local c = kind == "gold" and { 0.84, 0.71, 0.38 } or (kind == "custom" and hex(look.bcol or UI.BORDER_COLOURS[1]))
         or (UI.Synced() and { 0, 0, 0 } or { 0.34, 0.32, 0.29 })
-    for _, t in ipairs(frame.edges) do
+    for _, t in ipairs(win.edges) do
         local width = (kind == "gold" or kind == "custom") and 2 or 1
         if t.horizontal then t:SetHeight(width) else t:SetWidth(width) end
         t:SetColorTexture(c[1], c[2], c[3], 1)
@@ -855,22 +855,22 @@ local function applyBorder(look)
     end
 end
 
-local function applyFill(look)
+local function applyFill(look, win)
     local a = (look.bg or 100) / 100
-    if frame.calm then
+    if win.calm then
         local c = UI.Palette().bg
-        frame.calm:SetColorTexture(c[1], c[2], c[3], a)
+        win.calm:SetColorTexture(c[1], c[2], c[3], a)
     end
-    local inset = type(frame.Inset) == "table" and frame.Inset or nil
-    for _, region in ipairs({ frame.Bg, frame.TitleBg, inset and inset.Bg, frame.TopTileStreaks }) do
+    local inset = type(win.Inset) == "table" and win.Inset or nil
+    for _, region in ipairs({ win.Bg, win.TitleBg, inset and inset.Bg, win.TopTileStreaks }) do
         if type(region) == "table" and type(region.SetAlpha) == "function" then region:SetAlpha(a) end
     end
-    if frame.calm and not frame.grain then
-        frame.grain = frame.body:CreateTexture(nil, "BACKGROUND", nil, 7)
-        frame.grain:SetAllPoints(frame.calm)
+    if win.calm and not win.grain then
+        win.grain = win.body:CreateTexture(nil, "BACKGROUND", nil, 7)
+        win.grain:SetAllPoints(win.calm)
     end
     local tex = pick(UI.TextureChoices(), look.tex or "parchment")[3]
-    for _, grain in ipairs({ frame.grain, frame.grainAll }) do
+    for _, grain in ipairs({ win.grain, win.grainAll }) do
         if tex then
             grain:SetTexture(tex, "REPEAT", "REPEAT")
             if grain.SetHorizTile then
@@ -881,7 +881,7 @@ local function applyFill(look)
         end
         grain:SetShown(tex ~= nil)
     end
-    if frame.header then frame.header:SetAlpha(a) end
+    if win.header then win.header:SetAlpha(a) end
 end
 
 local drawers = {}
@@ -894,13 +894,15 @@ function UI:ApplyLook()
     for fs in pairs(accented) do fs:SetTextColor(gold[1], gold[2], gold[3]) end
     if not frame then return end
     local look = UI.Look()
-    applyFill(look)
-    applyBorder(look)
-    frame:SetScale((look.scale or 100) / 100)
+    for f in pairs(UI.dressed or {}) do
+        applyFill(look, f)
+        applyBorder(look, f)
+        f:SetScale((look.scale or 100) / 100)
+    end
     if UI.ApplyDialogLook then UI:ApplyDialogLook() end
     for drawer in pairs(drawers) do UI.ApplyDrawerLook(drawer) end
     if UI.RestyleButtons then UI.RestyleButtons() end
-    UI:ApplyFonts(frame)
+    for f in pairs(UI.dressed or {}) do UI:ApplyFonts(f) end
 end
 
 function UI:QueueFonts()
@@ -942,13 +944,13 @@ end
 
 local EMBLEM_CROP, EMBLEM_MIDDLE = 0.66, 0.56
 
-local function showEmblem()
-    local container = type(frame.PortraitContainer) == "table" and frame.PortraitContainer or nil
-    local portrait = container and container.portrait or frame.portrait
+local function showEmblem(win)
+    local container = type(win.PortraitContainer) == "table" and win.PortraitContainer or nil
+    local portrait = container and container.portrait or win.portrait
     if type(portrait) ~= "table" or not portrait.GetObjectType then return end
     local setTabard = SetLargeGuildTabardTextures or SetSmallGuildTabardTextures
     if not setTabard then return end
-    if not frame.emblem then
+    if not win.emblem then
         local holder = CreateFrame("Frame", nil, portrait:GetParent())
         holder:SetAllPoints(portrait)
         holder:SetFrameLevel((portrait:GetParent():GetFrameLevel() or 0) + 1)
@@ -967,14 +969,14 @@ local function showEmblem()
         local emblem = holder:CreateTexture(nil, "ARTWORK", nil, 3)
         emblem:SetPoint("CENTER")
         emblem:SetSize(size * 0.8, size * 0.8)
-        frame.emblem = {
+        win.emblem = {
             holder = holder, border = disc(0, 1), bg = disc(3, 2), emblem = emblem,
             spareBg = holder:CreateTexture(nil, "BACKGROUND"), spareBorder = holder:CreateTexture(nil, "BACKGROUND"),
         }
-        frame.emblem.spareBg:Hide()
-        frame.emblem.spareBorder:Hide()
+        win.emblem.spareBg:Hide()
+        win.emblem.spareBorder:Hide()
     end
-    local e = frame.emblem
+    local e = win.emblem
     local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
     if designed and designed ~= 0 then
         setTabard("player", e.emblem, e.spareBg, e.spareBorder)
@@ -1002,6 +1004,31 @@ local function showEmblem()
         e.holder:Hide()
         portrait:SetAlpha(1)
     end
+end
+
+function UI.GuildEmblem(tex)
+    local setTabard = SetLargeGuildTabardTextures or SetSmallGuildTabardTextures
+    local designed = IsInGuild() and GetGuildTabardFiles and select(3, GetGuildTabardFiles())
+    if not setTabard or not designed or designed == 0 then
+        tex:Hide()
+        return false
+    end
+    if not tex.spares then
+        local parent = tex:GetParent()
+        tex.spares = { parent:CreateTexture(nil, "BACKGROUND"), parent:CreateTexture(nil, "BACKGROUND") }
+        tex.spares[1]:Hide()
+        tex.spares[2]:Hide()
+    end
+    tex:SetTexCoord(0, 1, 0, 1)
+    setTabard("player", tex, tex.spares[1], tex.spares[2])
+    local l, t, _, b, r = tex:GetTexCoord()
+    if type(l) == "number" and type(r) == "number" and type(t) == "number" and type(b) == "number" then
+        local w, h = (r - l) * EMBLEM_CROP, (b - t) * EMBLEM_CROP
+        local cx, cy = (l + r) / 2, t + (b - t) * EMBLEM_MIDDLE
+        tex:SetTexCoord(cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2)
+    end
+    tex:Show()
+    return true
 end
 
 local function createFooter()
@@ -1127,6 +1154,54 @@ local function createGuildButton()
     button:SetScript("OnLeave", GameTooltip_Hide)
 end
 
+local function dress(win)
+    if win.SetPortraitToAsset then
+        win:SetPortraitToAsset(ICON)
+    elseif win.portrait and SetPortraitToTexture then
+        SetPortraitToTexture(win.portrait, ICON)
+    elseif win.portrait then
+        win.portrait:SetTexture(ICON)
+    end
+
+    win.body = win.Inset or win
+    if type(win.body) == "table" and win.body.CreateTexture then
+        win.calm = win.body:CreateTexture(nil, "BACKGROUND", nil, 6)
+        win.calm:SetPoint("TOPLEFT", 2, -2)
+        win.calm:SetPoint("BOTTOMRIGHT", -2, 2)
+    end
+    win.grainAll = win:CreateTexture(nil, "BACKGROUND", nil, 6)
+    win.grainAll:SetPoint("TOPLEFT", 2, -22)
+    win.grainAll:SetPoint("BOTTOMRIGHT", -2, 2)
+    win.header = win:CreateTexture(nil, "BORDER", nil, 1)
+    win.header:SetPoint("TOPLEFT", 2, -2)
+    win.header:SetPoint("TOPRIGHT", -2, -2)
+    win.header:SetHeight(20)
+    UI.Paint(win.header, "hd")
+    local lip = win:CreateTexture(nil, "BORDER", nil, 2)
+    lip:SetPoint("TOPLEFT", win.header)
+    lip:SetPoint("TOPRIGHT", win.header)
+    lip:SetHeight(1)
+    lip:SetColorTexture(1, 1, 1, 0.1)
+    local rule = win:CreateTexture(nil, "BORDER", nil, 2)
+    rule:SetPoint("TOPLEFT", win.header, "BOTTOMLEFT")
+    rule:SetPoint("TOPRIGHT", win.header, "BOTTOMRIGHT")
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+end
+
+function UI:DressWindow(f)
+    UI.dressed = UI.dressed or {}
+    if not UI.dressed[f] then
+        dress(f)
+        UI.dressed[f] = true
+    end
+    showEmblem(f)
+    local look = UI.Look()
+    applyFill(look, f)
+    applyBorder(look, f)
+    f:SetScale((look.scale or 100) / 100)
+end
+
 function UI:Build()
     if frame then return frame end
     local template = hasTemplate("ButtonFrameTemplate") and "ButtonFrameTemplate" or "BasicFrameTemplateWithInset"
@@ -1145,40 +1220,7 @@ function UI:Build()
     frame:SetClampRectInsets(0, 0, 0, -32)
     if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
 
-    if frame.SetPortraitToAsset then
-        frame:SetPortraitToAsset(ICON)
-    elseif frame.portrait and SetPortraitToTexture then
-        SetPortraitToTexture(frame.portrait, ICON)
-    elseif frame.portrait then
-        frame.portrait:SetTexture(ICON)
-    end
-
-    showEmblem()
-
-    frame.body = frame.Inset or frame
-    if type(frame.body) == "table" and frame.body.CreateTexture then
-        frame.calm = frame.body:CreateTexture(nil, "BACKGROUND", nil, 6)
-        frame.calm:SetPoint("TOPLEFT", 2, -2)
-        frame.calm:SetPoint("BOTTOMRIGHT", -2, 2)
-    end
-    frame.grainAll = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
-    frame.grainAll:SetPoint("TOPLEFT", 2, -22)
-    frame.grainAll:SetPoint("BOTTOMRIGHT", -2, 2)
-    frame.header = frame:CreateTexture(nil, "BORDER", nil, 1)
-    frame.header:SetPoint("TOPLEFT", 2, -2)
-    frame.header:SetPoint("TOPRIGHT", -2, -2)
-    frame.header:SetHeight(20)
-    UI.Paint(frame.header, "hd")
-    local lip = frame:CreateTexture(nil, "BORDER", nil, 2)
-    lip:SetPoint("TOPLEFT", frame.header)
-    lip:SetPoint("TOPRIGHT", frame.header)
-    lip:SetHeight(1)
-    lip:SetColorTexture(1, 1, 1, 0.1)
-    local rule = frame:CreateTexture(nil, "BORDER", nil, 2)
-    rule:SetPoint("TOPLEFT", frame.header, "BOTTOMLEFT")
-    rule:SetPoint("TOPRIGHT", frame.header, "BOTTOMRIGHT")
-    rule:SetHeight(1)
-    rule:SetColorTexture(0, 0, 0, 1)
+    UI:DressWindow(frame)
     UI:ApplyLook()
     frame.toolbar = CreateFrame("Frame", nil, frame)
     frame.toolbar:SetPoint("TOPLEFT", 62, -28)
@@ -1209,7 +1251,7 @@ end
 local function refreshAccess()
     if not (frame and frame:IsShown()) then return end
     updateTitle()
-    showEmblem()
+    for f in pairs(UI.dressed or {}) do showEmblem(f) end
     local def = current and pages[current]
     if def and UI:IsPageVisible(def) then
         UI:LayoutTabs()

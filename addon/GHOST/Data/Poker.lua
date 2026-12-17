@@ -190,6 +190,41 @@ function PK.Best(variant, hole, board)
     return bestScore, bestCards, bestCat, bestKick
 end
 
+function PK.Made(variant, hole, board)
+    local _, five, cat, kick = PK.Best(variant, hole, board)
+    if not five then
+        five = {}
+        for _, c in ipairs(hole or {}) do five[#five + 1] = c end
+        if not (PK.VARIANTS[variant] or {}).omaha then
+            for _, c in ipairs(board or {}) do five[#five + 1] = c end
+        end
+        if #five == 0 then return nil end
+        local counts, ranks = {}, {}
+        for _, c in ipairs(five) do
+            local r = PK.Rank(c)
+            if not counts[r] then ranks[#ranks + 1] = r end
+            counts[r] = (counts[r] or 0) + 1
+        end
+        table.sort(ranks, function(a, b)
+            if counts[a] ~= counts[b] then return counts[a] > counts[b] end
+            return a > b
+        end)
+        local top, second = counts[ranks[1]], ranks[2] and counts[ranks[2]] or 0
+        cat = top >= 4 and 8 or top == 3 and 4 or (top == 2 and second == 2) and 3 or top == 2 and 2 or 1
+        kick = ranks
+    end
+    local counts = {}
+    for _, c in ipairs(five) do counts[PK.Rank(c)] = (counts[PK.Rank(c)] or 0) + 1 end
+    local lit = {}
+    for _, c in ipairs(five) do
+        local r = PK.Rank(c)
+        if cat == 5 or cat == 6 or cat == 9 or (cat == 1 and r == kick[1]) or (cat > 1 and counts[r] >= 2) then
+            lit[c] = true
+        end
+    end
+    return cat, kick, lit
+end
+
 function PK.HandName(cat, kick)
     if not cat then return "" end
     local a, b = kick[1], kick[2]

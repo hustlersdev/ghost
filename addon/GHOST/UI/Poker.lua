@@ -9,7 +9,6 @@ local BANNER = 64
 local ACTION_BAR = 144
 local HISTORY_W = 250
 local SIDE_PAD = 12
-local SIDE_H = 10 + 22 + 8 + 84 + 6 + 16 + 12 + 16 + 12 + 3 * 28 + 4
 local SEAT_W, SEAT_H = 116, 84
 local DISC = 44
 local ART = "Interface\\AddOns\\GHOST\\Media\\Cards\\"
@@ -104,6 +103,31 @@ local function newCard(parent, w, h)
     c.inner = c:CreateTexture(nil, "BORDER")
     c.inner:SetPoint("TOPLEFT", 4, -4)
     c.inner:SetPoint("BOTTOMRIGHT", -4, 4)
+    c.inner:SetTexture(ART .. "Back")
+    c.glows = {}
+    for k, side in ipairs({ { "TOPLEFT", "TOPRIGHT", -2, 2, 2, 0 }, { "BOTTOMLEFT", "BOTTOMRIGHT", -2, 0, 2, -2 },
+        { "TOPLEFT", "BOTTOMLEFT", -2, 0, 0, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 2, 0 } }) do
+        local t = c:CreateTexture(nil, "OVERLAY", nil, 3)
+        t:SetPoint(side[1], c, side[1], side[3], side[4])
+        t:SetPoint(side[2], c, side[2], side[5], side[6])
+        if k <= 2 then t:SetHeight(2) else t:SetWidth(2) end
+        UI.CardPaint(t, "timer")
+        t:Hide()
+        c.glows[k] = t
+    end
+    if w >= 30 then
+        local e = math.floor(math.min(w, h) * 0.62)
+        c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
+        c.disc:SetSize(e + 6, e + 6)
+        c.disc:SetPoint("CENTER")
+        c.disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        UI.CardTint(c.disc, "seat")
+        c.disc:Hide()
+        c.emblem = c:CreateTexture(nil, "ARTWORK", nil, 3)
+        c.emblem:SetSize(e, e)
+        c.emblem:SetPoint("CENTER")
+        c.emblem:Hide()
+    end
     local small = w < 30
     local pad = math.max(2, math.floor(w * 0.06))
     local si = small and math.floor(w * 0.6) or math.floor(h * 0.15)
@@ -197,14 +221,23 @@ local function newCard(parent, w, h)
         if code == "back" then
             UI.CardPaint(self.edge, "backEdge")
             UI.CardPaint(self.face, "back")
-            UI.CardPaint(self.inner, "feltRim")
             self.inner:Show()
+            self:Lit(false)
             faceShown(self, false)
+            if self.emblem then
+                if not self.hasEmblem then self.hasEmblem = UI.GuildEmblem(self.emblem) end
+                self.emblem:SetShown(self.hasEmblem)
+                self.disc:SetShown(self.hasEmblem)
+            end
             return
         end
         UI.CardPaint(self.edge, "edge")
         UI.CardPaint(self.face, "face")
         self.inner:Hide()
+        if self.emblem then
+            self.emblem:Hide()
+            self.disc:Hide()
+        end
         faceShown(self, true)
         local r, s2 = code:sub(1, 1), code:sub(2, 2)
         for k = 1, #self.ranks do
@@ -216,6 +249,9 @@ local function newCard(parent, w, h)
         self.court:SetShown(court)
         if court then self.court:SetTexture(ART .. "Court" .. r) end
         self:Pips(not court and r or nil, s2)
+    end
+    function c:Lit(on)
+        for _, t in ipairs(self.glows) do t:SetShown(on and true or false) end
     end
     function c:Flip(code, delay)
         if ns.char and ns.char.pkCalm then return self:Set(code) end
@@ -257,6 +293,11 @@ local function newCard(parent, w, h)
         UI.CardPaint(self.edge, "slot")
         UI.CardPaint(self.face, "feltRim")
         self.inner:Hide()
+        self:Lit(false)
+        if self.emblem then
+            self.emblem:Hide()
+            self.disc:Hide()
+        end
         faceShown(self, false)
     end
     return c
@@ -625,13 +666,92 @@ local function potOf(view)
     return total
 end
 
+local RANKINGS = {
+    { 9, "Royal flush", "Ah Kh Qh Jh Th", 5, "Ten to ace in one suit", royal = true },
+    { 9, "Straight flush", "9s 8s 7s 6s 5s", 5, "Five in a row in one suit" },
+    { 8, "Four of a kind", "Qc Qd Qh Qs 7d", 4, "Four of one rank" },
+    { 7, "Full house", "Jh Js Jd 4c 4h", 5, "Three of a kind plus a pair" },
+    { 6, "Flush", "Kd Td 8d 5d 2d", 5, "Five of one suit" },
+    { 5, "Straight", "9c 8d 7h 6s 5c", 5, "Five in a row" },
+    { 4, "Three of a kind", "7s 7h 7d Kc 2h", 3, "Three of one rank" },
+    { 3, "Two pair", "As Ad 8c 8h 4s", 4, "Two different pairs" },
+    { 2, "One pair", "Tc Th Ks 6d 3c", 2, "Two of one rank" },
+    { 1, "High card", "Ah Jd 8s 5c 3h", 1, "None of the above" },
+}
+local RANK_ROW = 36
+
+local function buildRankings(P)
+    local f = CreateFrame("Frame", nil, P.felt)
+    f:SetSize(330, 22 + #RANKINGS * RANK_ROW + 8)
+    f:SetFrameLevel(P.felt:GetFrameLevel() + 40)
+    f:EnableMouse(true)
+    UI.Card(f)
+    local fill = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    UI.Paint(fill, "bg")
+    local head = UI:SectionBar(f, "Hand rankings")
+    head:SetPoint("TOPLEFT", 1, -1)
+    head:SetPoint("TOPRIGHT", -1, -1)
+    local close = UI:FlatButton(f, "Close", 50, function() f:Hide() end)
+    close:SetHeight(18)
+    close:SetPoint("RIGHT", head, "RIGHT", -3, 0)
+    close:SetFrameLevel(head:GetFrameLevel() + 2)
+    f.rows = {}
+    for i, def in ipairs(RANKINGS) do
+        local row = CreateFrame("Frame", nil, f)
+        row:SetPoint("TOPLEFT", 1, -(23 + (i - 1) * RANK_ROW))
+        row:SetPoint("TOPRIGHT", -1, -(23 + (i - 1) * RANK_ROW))
+        row:SetHeight(RANK_ROW)
+        row.hl = row:CreateTexture(nil, "BACKGROUND")
+        row.hl:SetAllPoints()
+        UI.Shade(row.hl, "selected")
+        row.hl:Hide()
+        if i % 2 == 0 then
+            local band = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+            band:SetAllPoints()
+            UI.Shade(band, "band")
+        end
+        row.name = UI:Text(row, "GameFontHighlight", def[2])
+        row.name:SetPoint("TOPLEFT", 10, -5)
+        row.note = UI:Text(row, "GameFontDisableSmall", def[5])
+        row.note:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+        local n = 0
+        for code in def[3]:gmatch("%S+") do
+            n = n + 1
+            local c = newCard(row, MINI_W, MINI_H)
+            c:SetPoint("RIGHT", row, "RIGHT", -10 - (5 - n) * (MINI_W + 3), 0)
+            c:Set(code)
+            c:SetAlpha(n <= def[4] and 1 or 0.4)
+        end
+        f.rows[i] = row
+    end
+    function f:Mark(cat, kick)
+        for i, def in ipairs(RANKINGS) do
+            local on = cat == def[1]
+            if on and def[1] == 9 then on = (kick and kick[1] == 14) == (def.royal == true) end
+            local row = self.rows[i]
+            row.hl:SetShown(on)
+            row.name:SetText(on and (UI.Hex("gold") .. def[2] .. "|r") or def[2])
+        end
+    end
+    f:Hide()
+    return f
+end
+
 local function buildActions(P, holder)
     local bar = CreateFrame("Frame", nil, holder)
     bar:SetHeight(ACTION_BAR)
-    local bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    UI.Paint(bg, "bar")
-    UI.Parchment(bar, 0.08)
+    well(bar)
+    local head = UI:SectionBar(bar, "Hand")
+    head:SetPoint("TOPLEFT")
+    head:SetPoint("TOPRIGHT")
+    P.sideHead = head
+    P.rankButton = UI:FlatButton(bar, "Hand rankings", 100, function() P:ToggleRankings() end)
+    UI.FitButton(P.rankButton)
+    P.rankButton:SetHeight(18)
+    P.rankButton:SetFrameLevel(head:GetFrameLevel() + 2)
+    tip(P.rankButton, "Hand rankings", "What beats what|nThe current hand is marked")
     local timer = CreateFrame("Frame", nil, bar)
     timer:SetSize(300, 22)
     timer:SetPoint("TOP", 0, -8)
@@ -781,17 +901,13 @@ local function buildActions(P, holder)
         P.handName:ClearAllPoints()
         slider:ClearAllPoints()
         row:ClearAllPoints()
+        head:SetShown(side and true or false)
+        self.rankButton:ClearAllPoints()
         if side then
-            timer:SetPoint("TOPLEFT", SIDE_PAD, -10)
-            timer:SetPoint("TOPRIGHT", -SIDE_PAD, -10)
-            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -8)
-            P.handName:SetPoint("TOP", cardRow, "BOTTOM", 0, -6)
-            local y = -(10 + 22 + 8 + BIG_H + 6 + 16 + 12)
-            slider:SetPoint("TOPLEFT", SIDE_PAD + 46, y)
-            slider:SetPoint("TOPRIGHT", -(SIDE_PAD + 46), y)
-            row:SetPoint("TOPLEFT", SIDE_PAD, y - 16 - 12)
-            row:SetPoint("BOTTOMRIGHT", -SIDE_PAD, 8)
+            self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
+            self:PlaceSide()
         else
+            self.rankButton:SetPoint("TOPLEFT", 8, -8)
             timer:SetSize(300, 22)
             timer:SetPoint("TOP", 0, -8)
             cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -6)
@@ -809,6 +925,30 @@ local function buildActions(P, holder)
     end
     function P:PlaceSide()
         local inner, gap = HISTORY_W - 2 * SIDE_PAD, 6
+        local y = -(22 + 8)
+        timer:ClearAllPoints()
+        timer:SetPoint("TOPLEFT", SIDE_PAD, y)
+        timer:SetPoint("TOPRIGHT", -SIDE_PAD, y)
+        timer:SetHeight(22)
+        y = y - 22 - 10
+        local dealt = false
+        for _, c in ipairs(self.mine) do
+            if c:IsShown() then dealt = true end
+        end
+        cardRow:ClearAllPoints()
+        P.handName:ClearAllPoints()
+        if dealt then
+            cardRow:SetPoint("TOP", bar, "TOP", 0, y)
+            y = y - BIG_H - 6
+            P.handName:SetPoint("TOP", bar, "TOP", 0, y)
+            y = y - 16 - 10
+        end
+        slider:ClearAllPoints()
+        if slider:IsShown() then
+            slider:SetPoint("TOPLEFT", SIDE_PAD + 46, y)
+            slider:SetPoint("TOPRIGHT", -(SIDE_PAD + 46), y)
+            y = y - 16 - 12
+        end
         local lines = { {}, {}, {} }
         for _, b in ipairs(self.presets) do
             if b:IsShown() and self.raise:IsShown() then lines[1][#lines[1] + 1] = b end
@@ -818,7 +958,10 @@ local function buildActions(P, holder)
         for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.fold, self.call }) do
             if b:IsShown() then lines[3][#lines[3] + 1] = b end
         end
-        local y = 0
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", SIDE_PAD, y)
+        row:SetPoint("TOPRIGHT", -SIDE_PAD, y)
+        local ry = 0
         for k = 1, 3 do
             local list = lines[k]
             if #list > 0 then
@@ -827,11 +970,13 @@ local function buildActions(P, holder)
                     b.minWidth = 0
                     b:SetSize(w, 22)
                     b:ClearAllPoints()
-                    b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * (w + gap), y)
+                    b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * (w + gap), ry)
                 end
-                y = y - 22 - gap
+                ry = ry - 22 - gap
             end
         end
+        row:SetHeight(math.max(1, -ry))
+        bar:SetHeight(math.max(22 + 8 + 22 + 8, -(y + ry) + 6))
     end
     function P:PlaceRow(narrow)
         if self.side then return self:PlaceSide() end
@@ -1237,6 +1382,14 @@ local function newPage(area, bar, opts)
     felt:SetScript("OnSizeChanged", function() if P.view then P:Refresh() end end)
 
     P.actions = buildActions(P, P.right)
+    function P:ToggleRankings()
+        if not self.rankings then self.rankings = buildRankings(self) end
+        local r = self.rankings
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", self.felt, "TOPLEFT", 8, -8)
+        r:SetShown(not r:IsShown())
+        if r:IsShown() then r:Mark(self.made, self.madeKick) end
+    end
     P.actions:SetPoint("BOTTOMLEFT")
     P.actions:SetPoint("BOTTOMRIGHT")
 
@@ -1787,13 +1940,18 @@ local function newPage(area, bar, opts)
                 c:Hide()
             end
         end
-        local best = ""
-        if #cards >= 2 and not folded then
-            local board = view.hand and view.hand.board or {}
-            local ok, score, _, cat, kick = pcall(PK().Best, view.variant, cards, board)
-            if ok and score then best = PK().HandName(cat, kick) end
+        local best, lit, made = "", {}, nil
+        if #cards >= 2 and not folded and view.hand then
+            local ok, cat, kick, marks = pcall(PK().Made, view.variant, cards, view.hand.board or {})
+            if ok and cat then
+                best, lit, made = PK().HandName(cat, kick), marks or {}, cat
+            end
         end
         self.handName:SetText(best)
+        self.made, self.madeKick = made, made and select(2, PK().Made(view.variant, cards, view.hand.board or {}))
+        for _, c in ipairs(self.mine) do c:Lit(c.code and lit[c.code]) end
+        for _, c in ipairs(self.board) do c:Lit(c.code and lit[c.code]) end
+        if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
         local myTurn = i and view.hand and view.hand.toAct == i
         local legal = myTurn and legalFor(view) or nil
         self.drawing = myTurn and view.phase == "draw"
@@ -2191,7 +2349,7 @@ local function newPage(area, bar, opts)
         self.actions:ClearAllPoints()
         if wide then
             self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
-            self.actions:SetSize(HISTORY_W, SIDE_H)
+            self.actions:SetWidth(HISTORY_W)
             self.history:ClearAllPoints()
             self.history:SetPoint("TOPLEFT", self.actions, "BOTTOMLEFT", 0, -6)
             self.history:SetPoint("BOTTOMRIGHT")
@@ -2392,46 +2550,65 @@ end
 
 function UI:TogglePoker(show)
     if not window then
-        window = UI.Adopt(CreateFrame("Frame", "GHOSTPokerFrame", UIParent, "BasicFrameTemplateWithInset"))
+        local template = "BasicFrameTemplateWithInset"
+        if UI.HasTemplate("ButtonFrameTemplate") then template = "ButtonFrameTemplate" end
+        window = UI.Adopt(CreateFrame("Frame", "GHOSTPokerFrame", UIParent, template))
         window:SetSize(980, 640)
         window:SetFrameStrata("HIGH")
+        window:SetToplevel(true)
         window:SetClampedToScreen(true)
         window:EnableMouse(true)
         window:SetMovable(true)
         window:SetResizable(true)
         if window.SetResizeBounds then window:SetResizeBounds(760, 520, 1600, 1000) end
-        window:RegisterForDrag("LeftButton")
-        window:SetScript("OnDragStart", window.StartMoving)
-        window:SetScript("OnDragStop", function(self)
-            self:StopMovingOrSizing()
-            local point, _, rel, x, y = self:GetPoint()
+        local function savePlace()
+            window:StopMovingOrSizing()
+            local point, _, rel, x, y = window:GetPoint()
             ns.char = ns.char or {}
             ns.char.pkPlace = { point, rel, x, y }
-        end)
+        end
+        local drag = CreateFrame("Frame", nil, window)
+        drag:SetPoint("TOPLEFT", 58, 0)
+        drag:SetPoint("TOPRIGHT", -28, 0)
+        drag:SetHeight(22)
+        drag:EnableMouse(true)
+        drag:RegisterForDrag("LeftButton")
+        drag:SetScript("OnDragStart", function() window:StartMoving() end)
+        drag:SetScript("OnDragStop", savePlace)
         local place = ns.char and ns.char.pkPlace
         if place then
             window:SetPoint(place[1], UIParent, place[2], place[3], place[4])
         else
             window:SetPoint("CENTER", 0, 60)
         end
-        local title = window:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
-        title:SetPoint("TOP", 0, -5)
-        title:SetText("Poker")
-        local fill = window:CreateTexture(nil, "BACKGROUND", nil, 7)
-        fill:SetPoint("TOPLEFT", 4, -24)
-        fill:SetPoint("BOTTOMRIGHT", -4, 4)
-        UI.Paint(fill, "bg")
+        UI:DressWindow(window)
+        function window:ShowTitle()
+            local guild = IsInGuild() and GetGuildInfo("player")
+            local title = guild and ("Poker: " .. guild) or "Poker"
+            if self.SetTitle then
+                self:SetTitle(title)
+            elseif self.TitleText then
+                self.TitleText:SetText(title)
+            end
+        end
+        window:ShowTitle()
         local top = CreateFrame("Frame", nil, window)
-        top:SetPoint("TOPLEFT", 10, -28)
+        top:SetPoint("TOPLEFT", 62, -28)
         top:SetPoint("TOPRIGHT", -10, -28)
-        top:SetHeight(26)
-        local body = CreateFrame("Frame", nil, window)
-        body:SetPoint("TOPLEFT", 6, -56)
-        body:SetPoint("BOTTOMRIGHT", -6, 16)
+        top:SetHeight(28)
+        local body = CreateFrame("Frame", nil, window.body ~= window and window.body or window)
+        if window.body ~= window then
+            body:SetPoint("TOPLEFT", UI.PAGE_INSET, -UI.PAGE_INSET)
+            body:SetPoint("BOTTOMRIGHT", -UI.PAGE_INSET, UI.PAGE_INSET)
+        else
+            body:SetPoint("TOPLEFT", 6, -60)
+            body:SetPoint("BOTTOMRIGHT", -6, 26)
+        end
         local P = newPage(body, top, { foldKey = "games.poker.pop", popped = true })
         window.page = P
         local grip = CreateFrame("Button", nil, window)
         grip:SetSize(14, 14)
+        grip:SetFrameLevel(window:GetFrameLevel() + 10)
         grip:SetPoint("BOTTOMRIGHT", -4, 4)
         grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
         grip:SetScript("OnMouseDown", function() window:StartSizing("BOTTOMRIGHT") end)
@@ -2447,16 +2624,28 @@ function UI:TogglePoker(show)
             if ns.char then ns.char.pkSize, ns.char.pkPlace = nil, nil end
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
-        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+        local hub = UI:FlatButton(window, "Guild Hub", 80, function()
             ns.char = ns.char or {}
             ns.char.game = "poker"
             UI:ShowPage("games")
         end)
         UI.FitButton(hub)
-        hub:SetPoint("RIGHT", 0, 0)
+        hub:SetHeight(18)
+        if window.CloseButton then
+            hub:SetPoint("RIGHT", window.CloseButton, "LEFT", -2, 0)
+        else
+            hub:SetPoint("TOPRIGHT", -30, -2)
+        end
+        local level = window:GetFrameLevel()
+        for _, child in ipairs({ window.NineSlice, window.CloseButton, window.TitleContainer }) do
+            if type(child) == "table" and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
+        end
+        hub:SetFrameLevel(level + 1)
         local size = ns.char and ns.char.pkSize
         if size then window:SetSize(size[1], size[2]) end
         window:SetScript("OnShow", function()
+            window:ShowTitle()
+            UI:DressWindow(window)
             P:Refresh()
             UI:PokerWatch()
         end)
