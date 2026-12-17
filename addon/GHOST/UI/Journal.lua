@@ -734,7 +734,7 @@ function UI.BuildJournal(parent)
             b:SetScript("OnClick", function()
                 if entry.group then return view:ScrollToGroup(entry.group) end
                 boss = entry[1]
-                if boss and not view.sideFold.folded then view.sideFold:SetFolded(true) end
+                if (boss ~= nil) ~= view.sideFold.folded then view.sideFold:SetFolded(boss ~= nil) end
                 view:Refresh()
             end)
             b:Show()
