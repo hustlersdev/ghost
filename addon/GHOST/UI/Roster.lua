@@ -1677,6 +1677,12 @@ local function setupRow(row)
     row.stripe:SetAllPoints()
     row.stripe:SetColorTexture(1, 1, 1, 0.05)
 
+    row.divider = row.inner:CreateTexture(nil, "BORDER")
+    row.divider:SetPoint("BOTTOMLEFT", 0, 0)
+    row.divider:SetPoint("BOTTOMRIGHT", 0, 0)
+    row.divider:SetHeight(1)
+    row.divider:SetColorTexture(1, 0.82, 0, 0.45)
+    row.divider:Hide()
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
     row.selected:SetColorTexture(1, 0.82, 0, 0.15)
@@ -1723,6 +1729,7 @@ local function fillRow(row, m)
     row.member = m
     local stripes = not (ns.char and ns.char.look and ns.char.look.stripes == false)
     row.stripe:SetShown(stripes and (m.rowIndex or 0) % 2 == 0)
+    row.divider:SetShown(m.lastOnlineRow or false)
     local c = row.cells
     c.name:SetText((m.name or m.key) .. (ns.Ledger:MainOf(m.key) and " |cff808080Alt|r" or ""))
     c.name:SetTextColor(classColor(m.class))
@@ -1907,7 +1914,10 @@ refresh = function()
     sortValues = {}
     table.sort(list, compare)
     sortValues = {}
-    for i, m in ipairs(list) do m.rowIndex = i end
+    for i, m in ipairs(list) do
+        m.rowIndex = i
+        m.lastOnlineRow = m.online and list[i + 1] ~= nil and not list[i + 1].online or nil
+    end
 
     scrollBox.ghostCount = #list
     scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
