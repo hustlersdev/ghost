@@ -262,6 +262,44 @@ describe("Poker page", function()
         assert.is_truthy(visible(c, "1 table open"))
         assert.are.same({}, c.errors)
     end)
+    it("calls any bet on the player's turn once Call any is ticked", function()
+        local c, world = games()
+        local bob = helpers.client({ name = "Bob" }, world)
+        world:Advance(5)
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        local id = c.ns.Poker:Mine().id
+        bob.ns.Poker:Sit(bob.ns.Poker.tables[id])
+        local me = c.ns:PlayerKey()
+        local ticked, box = false, nil
+        for _ = 1, 60 do
+            world:Advance(1)
+            local view = c.ns.Poker.tables[id]
+            if view.phase == "bet" and view.hand.players[view.hand.toAct].key ~= me and visible(c, "Call any") then
+                local i = c.ns.Poker:MyIndex(view)
+                if i and not view.hand.players[i].folded then
+                    box = visible(c, "Call any"):GetParent().box
+                    click(visible(c, "Call any"))
+                    ticked = view.handNo
+                    break
+                end
+            end
+        end
+        assert.is_truthy(ticked)
+        assert.is_truthy(box:GetChecked())
+        for _ = 1, 60 do
+            world:Advance(1)
+            if not box:GetChecked() then break end
+        end
+        assert.is_falsy(box:GetChecked())
+        local view = c.ns.Poker.tables[id]
+        local i, p = c.ns.Poker:MyIndex(view)
+        if view.handNo == ticked and i then assert.is_falsy(p.folded) end
+        assert.are.same({}, c.errors)
+    end)
 end)
 
 describe("Game switches", function()
