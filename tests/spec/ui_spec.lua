@@ -628,6 +628,30 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens a dropdown's list under the field and picks with a click, keys or Escape", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local picked
+        local d = c.ns.UI:Dropdown(c.env.UIParent, 120, { { "a", "Apple" }, { "b", "Banana" }, { "c", "Cherry" } },
+            function(v) picked = v end)
+        d:SetValue("a")
+        d.scripts.OnClick(d)
+        local list
+        for _, f in ipairs(c.frames) do
+            if f.GetText and f:GetText() == "Banana" and f:IsVisible() then list = f:GetParent():GetParent() end
+        end
+        assert.is_not_nil(list)
+        list.scripts.OnKeyDown(list, "DOWN")
+        list.scripts.OnKeyDown(list, "ENTER")
+        assert.are.equal("b", picked)
+        assert.are.equal("Banana", d.text:GetText())
+        assert.is_false(list:IsShown())
+        d.scripts.OnClick(d)
+        list.scripts.OnKeyDown(list, "ESCAPE")
+        assert.is_false(list:IsShown())
+        assert.are.equal("b", picked)
+        assert.are.same({}, c.errors)
+    end)
+
     it("takes a dropdown's fixed list as a table or a function", function()
         local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
         local d = c.ns.UI:Dropdown(nil, 100, { { "a", "Apple" } })
@@ -880,8 +904,12 @@ describe("UI", function()
         assert.are.same({ "Veteran", "Member", "Initiate" }, names)
         assert.is_false(ctl.rankSet:IsEnabled())
         ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
-        for _, item in ipairs(off.lastMenu) do
-            if item.text == "Veteran" then item.args[2]() end
+        for _, f in ipairs(off.frames) do
+            local text = f.GetText and f:GetText()
+            if text == "Veteran" and f:IsVisible() and f:GetParent().index then
+                f:GetParent().scripts.OnClick(f:GetParent())
+                break
+            end
         end
         assert.is_true(ctl.rankSet:IsEnabled())
         ctl.rankSet.scripts.OnEnter(ctl.rankSet)
@@ -906,8 +934,12 @@ describe("UI", function()
         assert.are.equal(2, row.rankIndex)
         assert.are.equal("Veteran", off.ns.Roster:Get(ann:FullName()).rank)
         ctl.rankDrop.scripts.OnClick(ctl.rankDrop)
-        for _, item in ipairs(off.lastMenu) do
-            if item.text == "Member" then item.args[2]() end
+        for _, f in ipairs(off.frames) do
+            local text = f.GetText and f:GetText()
+            if text == "Member" and f:IsVisible() and f:GetParent().index then
+                f:GetParent().scripts.OnClick(f:GetParent())
+                break
+            end
         end
         ctl.rankSet.scripts.OnEnter(ctl.rankSet)
         assert.is_true(secure:IsShown())
@@ -1506,8 +1538,12 @@ describe("UI", function()
         local function pick(label, choice)
             local drop = visible()[label]:GetParent()
             drop.scripts.OnClick(drop)
-            for _, item in ipairs(gm.lastMenu) do
-                if item.text == choice then item.args[2]() end
+            for _, f in ipairs(gm.frames) do
+                local text = f.GetText and f:GetText()
+                if text == choice and f:IsVisible() and f:GetParent().index then
+                    f:GetParent().scripts.OnClick(f:GetParent())
+                    break
+                end
             end
         end
         local seen = visible()
