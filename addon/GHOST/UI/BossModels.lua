@@ -240,6 +240,7 @@ function Card:Notes()
     local box = self.noteBox
     if not box then
         box = CreateFrame("Frame", nil, self)
+        box:SetFrameLevel((self:GetFrameLevel() or 1) + 4)
         box.bar = UI:SectionBar(box, "Abilities")
         box.bar:SetPoint("TOPLEFT")
         box.bar:SetPoint("TOPRIGHT")
@@ -351,6 +352,8 @@ function Card:Attach()
     m:SetParent(self)
     self:Frame(m)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
+    self.toggle:SetFrameLevel((self:GetFrameLevel() or 1) + 4)
+    if self.noteBox then self.noteBox:SetFrameLevel((self:GetFrameLevel() or 1) + 4) end
     m:ClearModel()
     m:Show()
     m.display = self.display

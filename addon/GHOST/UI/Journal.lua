@@ -14,6 +14,7 @@ local GAP = 10
 local VIEWER_MIN = 200
 local VIEWER_BAND = 230
 local VIEWER_NARROW = 180
+local ITEM_SQUEEZED = 90
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
@@ -923,7 +924,9 @@ function UI.BuildJournal(parent)
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local beside = L.viewer and full - 20 - GAP - listW >= VIEWER_NARROW
+        local squeeze = math.max(0, listW + VIEWER_NARROW - (full - 20 - GAP))
+        local beside = L.viewer and squeeze <= ITEM_MIN - ITEM_SQUEEZED
+        if beside then listW = listW - squeeze end
         local above = L.viewer and not beside
         local panel = 0
         if beside then

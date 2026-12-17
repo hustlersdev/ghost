@@ -236,6 +236,10 @@ describe("Raid art", function()
         c.ns.UI.SavedLook().bossModels = nil
         view:OpenBoss("Barrow Deeps", "Amethrax")
         c.ns.UI.SavedLook().bossModels = nil
+        view.scroll:GetParent():SetWidth(690)
+        view:Refresh()
+        assert.is_false(view.viewerAbove)
+        assert.is_true(view.viewer.toggle:GetFrameLevel() > view.viewer.model:GetFrameLevel())
         view.scroll:GetParent():SetWidth(560)
         view:Refresh()
         assert.is_true(view.withViewer)
