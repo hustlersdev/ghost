@@ -133,9 +133,11 @@ local function newCard(parent, w, h)
     c.face:SetPoint("TOPLEFT", 1, -1)
     c.face:SetPoint("BOTTOMRIGHT", -1, 1)
     c.inner = c:CreateTexture(nil, "BORDER")
-    c.inner:SetPoint("TOPLEFT", 4, -4)
-    c.inner:SetPoint("BOTTOMRIGHT", -4, 4)
+    local inset = w < 30 and 2 or 4
+    c.inner:SetPoint("TOPLEFT", inset, -inset)
+    c.inner:SetPoint("BOTTOMRIGHT", -inset, inset)
     c.inner:SetTexture(ART .. "Back")
+    if w < 30 then c.inner:SetTexCoord(0.2, 0.8, 0.2, 0.8) end
     c.glows = {}
     for k, side in ipairs({ { "TOPLEFT", "TOPRIGHT", -2, 2, 2, 0 }, { "BOTTOMLEFT", "BOTTOMRIGHT", -2, 0, 2, -2 },
         { "TOPLEFT", "BOTTOMLEFT", -2, 0, 0, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 2, 0 } }) do
@@ -181,6 +183,7 @@ local function newCard(parent, w, h)
         else
             r:SetPoint("BOTTOMRIGHT", -pad, pad)
             sIcon:SetPoint("BOTTOM", r, "TOP", 0, 1)
+            if r.SetRotation then pcall(r.SetRotation, r, math.pi) end
         end
         c.ranks[k], c.suits[k] = r, sIcon
     end
@@ -276,6 +279,7 @@ local function newCard(parent, w, h)
             self.ranks[k]:SetText(r == "T" and "10" or r)
             UI.SuitText(self.ranks[k], s2)
             suitArt(self.suits[k], s2, not small)
+            upright(self.suits[k], k == 2)
         end
         local court = not small and (r == "J" or r == "Q" or r == "K")
         self.court:SetShown(court)
@@ -2535,9 +2539,10 @@ local function newPage(area, bar, opts)
         b2.title:SetText(UI.ColoredName(pick))
         local facts = { picked and ((gold and "Gold rank " or "Points rank ") .. place .. " of " .. #list) or
             (gold and "No gold tables yet" or "No points yet") }
-        for i, fs in ipairs(b2.facts) do
-            fs:SetText(facts[i] or "")
-            fs:SetShown(facts[i] ~= nil)
+        for i, pill in ipairs(b2.facts) do
+            pill.text:SetText(facts[i] or "")
+            pill:SetWidth(math.ceil((pill.text:GetStringWidth() or 0) + 16))
+            pill:SetShown(facts[i] ~= nil)
         end
         local r = picked and picked.r or { tables = 0, goldTables = 0, gold = 0, best = 0, chips = 0 }
         self.recVals.wallet:SetText(number(PK():Wallet(pick, games)))
