@@ -12,9 +12,7 @@ local ITEM_MIN = 150
 local ITEM_MAX = 330
 local GAP = 10
 local VIEWER_MIN = 200
-local VIEWER_BAND = 230
 local VIEWER_NARROW = 180
-local ITEM_SQUEEZED = 90
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
@@ -925,9 +923,8 @@ function UI.BuildJournal(parent)
         if full < 10 then full = 640 end
         local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
         local squeeze = math.max(0, listW + VIEWER_NARROW - (full - 20 - GAP))
-        local beside = L.viewer and squeeze <= ITEM_MIN - ITEM_SQUEEZED
+        local beside = L.viewer
         if beside then listW = listW - squeeze end
-        local above = L.viewer and not beside
         local panel = 0
         if beside then
             listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
@@ -935,25 +932,19 @@ function UI.BuildJournal(parent)
         end
         local top = self.plan and self:PlacePlan(scroll.content, 0, 0) or 0
         self.withViewer = L.viewer and true or false
-        self.viewerAbove = above and true or false
         local edge = beside and -(panel + GAP) or 0
-        local drop = above and (VIEWER_BAND + GAP) or 0
         scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, (L.page and -46 or -68) - drop)
+        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, L.page and -46 or -68)
         scroll:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", edge, 0)
         head:ClearAllPoints()
-        head:SetPoint("TOPLEFT", 0, -46 - drop)
-        head:SetPoint("TOPRIGHT", edge, -46 - drop)
+        head:SetPoint("TOPLEFT", 0, -46)
+        head:SetPoint("TOPRIGHT", edge, -46)
         local viewer = self.viewer
         viewer:ClearAllPoints()
         if beside then
             viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -46)
             viewer:SetPoint("BOTTOMRIGHT")
             viewer:SetWidth(panel)
-        elseif above then
-            viewer:SetPoint("TOPLEFT", main, "TOPLEFT", 0, -46)
-            viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", -20, -46)
-            viewer:SetHeight(VIEWER_BAND)
         else
             viewer:Hide()
         end
