@@ -488,10 +488,6 @@ local function buildDrawer()
         rotation = function() return drawer.reveal and math.pi / 2 or -math.pi / 2 end,
         tip = function() return drawer.reveal and "Show details" or "Show the character model" end })
     drawer.modelStrip:Hide()
-    drawer.sheetRule = drawer.lower:CreateTexture(nil, "ARTWORK")
-    drawer.sheetRule:SetHeight(1)
-    drawer.sheetRule:SetColorTexture(1, 1, 1, 0.08)
-    drawer.sheetRule:Hide()
     function drawer:OnPortrait(shown)
         self.modelStrip:SetShown(shown)
         if not shown and (self.reveal or self.slide > 0) then UI._revealModel(false, true) end
@@ -982,15 +978,11 @@ fitWidth = function()
     local top = -10 - drawer.slide
     if strip:IsShown() then
         strip:ClearAllPoints()
-        strip:SetPoint("TOPLEFT", drawer.rule, "BOTTOMLEFT", -15, -4 - drawer.slide)
+        strip:SetPoint("TOPLEFT", drawer.rule, "TOPLEFT", -15, -drawer.slide)
         strip:SetFrameLevel(drawer.grip:GetFrameLevel() + 10)
         strip:SetPoint("RIGHT", drawer.content, "RIGHT", EDGE_RIGHT, 0)
-        top = top - STRIP_ROOM
-        drawer.sheetRule:ClearAllPoints()
-        drawer.sheetRule:SetPoint("BOTTOMLEFT", drawer.rule, "BOTTOMLEFT", 0, -drawer.slide)
-        drawer.sheetRule:SetPoint("RIGHT", drawer.rule, "RIGHT", 0, 0)
+        top = -STRIP_ROOM - drawer.slide + 1
     end
-    drawer.sheetRule:SetShown(strip:IsShown())
     drawer.rule:SetAlpha(strip:IsShown() and 0 or 1)
     local most = drawer.slide > 0 and UI._slideMax() or 0
     UI.Portrait.Reveal(drawer, most > 0 and drawer.slide / most or 0, strip)
@@ -1024,7 +1016,7 @@ local SLIDE_TIME = 0.25
 
 function UI._slideMax()
     local rule, bottom = drawer.rule:GetBottom(), drawer:GetBottom()
-    if rule and bottom then return math.max(0, rule - bottom - 4 - STRIP_ROOM) end
+    if rule and bottom then return math.max(0, rule + 1 - bottom - STRIP_ROOM) end
     return math.max(0, (drawer.content:GetHeight() or 0) - 70)
 end
 
