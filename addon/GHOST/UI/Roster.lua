@@ -1023,7 +1023,7 @@ end
 local SLIDE_TIME = 0.25
 
 function UI._slideMax()
-    local rule, bottom = drawer.rule:GetBottom(), drawer.content:GetBottom()
+    local rule, bottom = drawer.rule:GetBottom(), drawer:GetBottom()
     if rule and bottom then return math.max(0, rule - bottom - 4 - STRIP_ROOM) end
     return math.max(0, (drawer.content:GetHeight() or 0) - 70)
 end
