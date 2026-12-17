@@ -242,6 +242,15 @@ function PK.HandName(cat, kick)
     return cap(RANK_NAMES[a]) .. " high"
 end
 
+PK.CATEGORY_NAMES = { "High card", "Pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house",
+    "Four of a kind", "Straight flush" }
+
+function PK.HandTitle(cat, kick)
+    if not cat then return "" end
+    if cat == 9 and kick and kick[1] == 14 then return "Royal flush" end
+    return PK.CATEGORY_NAMES[cat] or ""
+end
+
 local function nextIndex(hand, from, test)
     local n = #hand.players
     for step = 1, n do
@@ -1010,7 +1019,7 @@ local function buildView(tbl)
         for i, p in ipairs(hand.players) do
             h.players[i] = { key = p.key, seat = p.seat, stack = p.stack, bet = p.bet, total = p.total,
                 folded = p.folded or p.prefold, allin = p.allin, acted = p.acted, seen = p.seen, last = p.last,
-                drew = p.drew, shown = p.shown, won = p.won, best = p.best, cards = #p.hole }
+                drew = p.drew, shown = p.shown, won = p.won, best = p.best, detail = p.detail, cards = #p.hole }
         end
         out.hand = h
     end
@@ -1185,7 +1194,7 @@ end
 
 local function finish(tbl, showdown)
     local hand = tbl._hand
-    local scores, names = {}, {}
+    local scores, names, details = {}, {}, {}
     if showdown then
         if PK.VARIANTS[hand.variant].board then
             for k = #hand.board + 1, 5 do hand.board[k] = tbl._deck[tbl._plan.next + k - 1] end
@@ -1193,8 +1202,8 @@ local function finish(tbl, showdown)
         for i, p in ipairs(hand.players) do
             if not p.folded then
                 local score, _, cat, kick = PK.Best(hand.variant, p.hole, hand.board)
-                scores[i], names[i] = score, PK.HandName(cat, kick)
-                p.shown, p.best = holeText(p.hole), names[i]
+                scores[i], names[i], details[i] = score, PK.HandTitle(cat, kick), PK.HandName(cat, kick)
+                p.shown, p.best, p.detail = holeText(p.hole), names[i], details[i]
             end
         end
     end
@@ -1212,7 +1221,7 @@ local function finish(tbl, showdown)
             if free then tally(tbl, p.key, "free", p.stack - seat.stack) end
             seat.stack = p.stack
         end
-        if won[i] > 0 then lines[#lines + 1] = { key = p.key, won = won[i], best = names[i] } end
+        if won[i] > 0 then lines[#lines + 1] = { key = p.key, won = won[i], best = names[i], detail = details[i] } end
     end
     tbl.result = lines
     tbl.reveal = { seed = tbl._seed, salts = tbl._salts }

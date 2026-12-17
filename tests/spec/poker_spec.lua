@@ -121,6 +121,19 @@ describe("Poker", function()
         assert.are.equal(n1, n2)
     end)
 
+    it("titles a made hand by its category and keeps the detail apart", function()
+        local function titled(hole, board)
+            local _, _, cat, kick = PK.Best("holdem", cards(hole), cards(board))
+            return PK.HandTitle(cat, kick), PK.HandName(cat, kick)
+        end
+        local title, detail = titled("Ac Ad", "Ah 6s 6d 2c 3h")
+        assert.are.equal("Full house", title)
+        assert.are.equal("Aces full of sixes", detail)
+        assert.are.equal("Royal flush", (titled("Ah Kh", "Qh Jh Th 2c 3d")))
+        assert.are.equal("Straight flush", (titled("9h 8h", "7h 6h 5h 2c 3d")))
+        assert.are.equal("High card", (titled("Ac 7d", "2h 4s 9d Jc Kh")))
+    end)
+
     it("gives every AI name its own play style", function()
         local labels = {}
         for _, name in ipairs(PK.BOT_NAMES) do

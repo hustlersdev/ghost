@@ -863,6 +863,17 @@ local function buildActions(P, holder)
     P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
     P.handName:SetWordWrap(false)
     UI.Accent(P.handName)
+    P.handHit = CreateFrame("Frame", nil, tray)
+    P.handHit:SetPoint("TOPLEFT", P.handName, "TOPLEFT")
+    P.handHit:SetPoint("BOTTOMRIGHT", P.handName, "BOTTOMRIGHT")
+    P.handHit:SetScript("OnEnter", function(self)
+        if not P.handDetail or P.handDetail == P.handName:GetText() then return end
+        ns.TipOwner(self)
+        GameTooltip:SetText(P.handName:GetText(), 1, 1, 1)
+        GameTooltip:AddLine(P.handDetail, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    P.handHit:SetScript("OnLeave", GameTooltip_Hide)
 
     local row = CreateFrame("Frame", nil, bar)
     row:SetSize(10, 26)
@@ -2067,9 +2078,11 @@ local function newPage(area, bar, opts)
         if #cards >= 2 and not folded and view.hand then
             local ok, cat, kick, marks = pcall(PK().Made, view.variant, cards, view.hand.board or {})
             if ok and cat then
-                best, lit, made = PK().HandName(cat, kick), marks or {}, cat
+                best, lit, made = PK().HandTitle(cat, kick), marks or {}, cat
+                self.handDetail = PK().HandName(cat, kick)
             end
         end
+        if best == "" then self.handDetail = nil end
         self.handName:SetText(best)
         self.made, self.madeKick = made, made and select(2, PK().Made(view.variant, cards, view.hand.board or {}))
         for _, c in ipairs(self.mine) do c:Lit(c.code and lit[c.code]) end
@@ -2228,8 +2241,9 @@ local function newPage(area, bar, opts)
         if view.phase == "done" and view.result and not L.done and L.hand then
             L.done = true
             for _, r in ipairs(view.result) do
+                local detail = r.detail and r.detail ~= r.best and ("|n" .. dim(r.detail)) or ""
                 add(UI.Good() .. who(r.key) .. " wins " .. number(r.won) .. "|r" ..
-                    (r.best and ("|n" .. dim(r.best)) or ""))
+                    (r.best and ("|n" .. r.best) or "") .. detail)
             end
         end
         while #L.lines > 150 do table.remove(L.lines, 1) end
