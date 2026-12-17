@@ -205,7 +205,9 @@ end
 
 local function itemText(id, fallback)
     local name, link = ns.GetItemInfo(id)
-    return link or name or fallback or ns.RaidItemName(id) or ("Item " .. id)
+    if link then return link end
+    local plain = "[" .. (name or fallback or ns.RaidItemName(id) or ("Item " .. id)) .. "]"
+    return UI.QualityName and UI.QualityName(id, plain, 4) or plain
 end
 
 local function itemBits(id)

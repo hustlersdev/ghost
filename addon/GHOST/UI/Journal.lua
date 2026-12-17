@@ -26,14 +26,38 @@ local function char()
 end
 
 local partsOf = {}
+function UI.QualityName(id, text, guess)
+    local cache
+    if ns.db then
+        ns.db.itemQuality = ns.db.itemQuality or {}
+        cache = ns.db.itemQuality
+    end
+    local _, _, quality = ns.GetItemInfo(id)
+    if quality and cache then
+        cache[id] = quality
+    elseif cache then
+        quality = cache[id] or guess
+    end
+    local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if not c then return UI.Hex("body") .. text .. "|r" end
+    return string.format("|cff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255) .. text .. "|r"
+end
+
+local guessQuality = 4
+
 local function itemParts(it)
     local hit = partsOf[it.id]
     if hit then return hit[1], hit[2], hit[3], hit[4] end
-    local name, link, quality, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
+    local name, link, _, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
     if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(it.id) end
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
-    local text = link or name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
-    if not link and quality == nil then text = UI.Hex("body") .. text .. "|r" end
+    local text = link
+    if not text then
+        local plain = name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
+        text = UI.QualityName(it.id, "[" .. plain .. "]", guessQuality)
+    elseif ns.db then
+        UI.QualityName(it.id, "")
+    end
     if link and icon then partsOf[it.id] = { text, icon, slot, subType or "" } end
     return text, icon or QUESTION, slot, subType or ""
 end
@@ -549,6 +573,7 @@ function UI.BuildJournal(parent)
         here = J().Current()
         local shown = picked and J().Find(picked)
         self.size = shown and shown.kind == "raid" and shown.size or nil
+        guessQuality = shown and shown.kind ~= "raid" and 3 or 4
         local team = UI.StrategyTeam(self.size)
         for _, b in ipairs(self.instanceButtons) do
             local inst = b.inst

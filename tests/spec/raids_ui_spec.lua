@@ -273,6 +273,16 @@ describe("Raids page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("colours an uncached item name by its last known quality, or a guess, never plain white", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        c.env.ITEM_QUALITY_COLORS = { [3] = { r = 0, g = 0.44, b = 0.87 }, [4] = { r = 0.64, g = 0.21, b = 0.93 } }
+        assert.are.equal("|cffa335ed[Thing]|r", UI.QualityName(999001, "[Thing]", 4))
+        c.ns.db.itemQuality[999001] = 3
+        assert.are.equal("|cff0070dd[Thing]|r", UI.QualityName(999001, "[Thing]", 4))
+        assert.are.same({}, c.errors)
+    end)
+
     it("files drops recorded under a boss's title with the boss itself", function()
         local c = guildClient()
         local L = c.ns.Ledger
