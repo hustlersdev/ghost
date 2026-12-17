@@ -373,6 +373,7 @@ local function newSeat(parent, P, index)
     s.faceBox:SetSize(math.floor((DISC - 14) * 0.72), math.floor((DISC - 14) * 0.72))
     s.faceBox:SetPoint("CENTER", s.disc, "CENTER")
     if s.faceBox.SetClipsChildren then s.faceBox:SetClipsChildren(true) end
+    s.faceBox.OnFaceFail = function() s:Class(s.classKey) end
     s.plate = CreateFrame("Frame", nil, s)
     s.plate:SetSize(SEAT_W, 34)
     s.plate:SetPoint("TOP", s.disc, "BOTTOM", 0, 8)
@@ -486,6 +487,7 @@ local function newSeat(parent, P, index)
         self.puck:SetShown(on)
     end
     function s:Class(key)
+        self.classKey = key
         self.botKey = PK().IsBot(key) and key or nil
         self.nameHit:EnableMouse(self.botKey ~= nil)
         if PK().IsBot(key) or not key then

@@ -14,12 +14,16 @@ Portrait.FACES = {
     [1] = { 295, 6740 }, [2] = { 6928, 6929 }, [3] = { 1247, 5111 }, [4] = { 4209, 6735 },
     [5] = { 6741, 5688 }, [6] = { 6747, 6746 }, [7] = { 5152, 5151 }, [8] = { 3188, 3186 },
 }
-Portrait.FACE_SLOTS = { 1, 3, 15 }
+Portrait.FACE_SLOTS = { 3, 15 }
+
+Portrait.missing = {}
 
 function Portrait.Stand(race, sex)
     local pair = Portrait.FACES[tonumber(race) or 0]
     if not pair or (sex ~= 2 and sex ~= 3) then return nil end
-    return pair[sex - 1]
+    local id = pair[sex - 1]
+    if Portrait.missing[id] then return nil end
+    return id
 end
 local HANDS = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
 local raceProbe
@@ -189,7 +193,7 @@ local function apply(holder, plan)
     if holder.drawer and holder.drawer.OnPortrait then holder.drawer:OnPortrait(true) end
 end
 
-function Portrait.Dress(model, stand, items)
+function Portrait.Dress(model, stand, items, onFail)
     local sig = stand .. ";" .. #items
     model.standSig = sig
     local function wear()
@@ -198,9 +202,26 @@ function Portrait.Dress(model, stand, items)
         call(model, "Undress")
         for _, it in ipairs(items) do call(model, "TryOn", it.item, HANDS[it.slot]) end
     end
-    call(model, "SetCreature", stand)
+    local tries = 0
+    local function load()
+        if model.standSig ~= sig then return end
+        call(model, "SetCreature", stand)
+        local file = call(model, "GetModelFileID")
+        tries = tries + 1
+        if (file == nil or file == 0) and model.GetModelFileID then
+            if tries < 6 and C_Timer then
+                C_Timer.After(1, load)
+            else
+                Portrait.missing[stand] = true
+                model.standSig = nil
+                if onFail then onFail() end
+            end
+            return
+        end
+        if C_Timer then C_Timer.After(0.5, wear) else wear() end
+    end
     if model.HasScript and model:HasScript("OnModelLoaded") then model:SetScript("OnModelLoaded", wear) end
-    if C_Timer then C_Timer.After(0.5, wear) end
+    load()
 end
 
 function Portrait.Seat(host, m)
@@ -234,9 +255,13 @@ function Portrait.Seat(host, m)
     if model.sig == sig then return true end
     model.sig = sig
     call(model, "ClearModel")
-    Portrait.Dress(model, stand, items)
-    call(model, "SetPortraitZoom", 1)
-    call(model, "SetCamDistanceScale", 1)
+    Portrait.Dress(model, stand, items, function()
+        model.sig = nil
+        model:Hide()
+        if host.OnFaceFail then host:OnFaceFail() end
+    end)
+    call(model, "SetPortraitZoom", 0.85)
+    call(model, "SetCamDistanceScale", 1.5)
     call(model, "SetRotation", 0)
     return true
 end
@@ -256,7 +281,7 @@ function Portrait.Gallery()
                 cell:SetPoint("TOPLEFT", (race - 1) * 110, -(sex - 2) * 150)
                 cell.label = UI:Text(cell, "GameFontHighlightSmall")
                 cell.label:SetPoint("BOTTOM")
-                cell.label:SetText(race .. (sex == 2 and " male" or " female"))
+                cell.label:SetText(race .. (sex == 2 and " male " or " female ") .. tostring(Portrait.Stand(race, sex)))
                 f.cells[#f.cells + 1] = { cell = cell, race = race, sex = sex }
             end
         end
@@ -264,8 +289,8 @@ function Portrait.Gallery()
     end
     f:Show()
     for _, c in ipairs(f.cells) do
-        Portrait.Seat(c.cell, { race = c.race, sex = c.sex, gear = { [1] = GetInventoryItemLink and
-            GetInventoryItemLink("player", 1) } })
+        Portrait.Seat(c.cell, { race = c.race, sex = c.sex, gear = { [3] = GetInventoryItemLink and
+            GetInventoryItemLink("player", 3) } })
     end
     if C_Timer then C_Timer.After(20, function() f:Hide() end) end
 end

@@ -16,6 +16,7 @@ describe("Character drawer portrait", function()
                     "SetPortraitZoom", "SetRotation", "SetCreature" }) do
                     rawset(f, m, function(_, ...) f.calls[#f.calls + 1] = { m, ... } end)
                 end
+                rawset(f, "GetModelFileID", function() if not opts.uncached then return 123 end end)
                 if opts.noRace then rawset(f, "SetCustomRace", false) end
                 models[kind] = f
             end
@@ -133,6 +134,17 @@ describe("Character drawer portrait", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("asks again for a stock NPC the game has not loaded yet", function()
+        local c, world, _, models = setup({ uncached = true })
+        local host = c.env.CreateFrame("Frame", nil, c.env.UIParent)
+        c.ns.UI.Portrait.Seat(host, { race = 1, sex = 2 })
+        world:Advance(10)
+        assert.are.equal(6, #called(models.DressUpModel, "SetCreature"))
+        assert.is_nil(c.ns.UI.Portrait.Stand(1, 2))
+        assert.is_false(models.DressUpModel:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("keeps class icons when no stock NPC fits the race", function()
         local P = require("helpers").client({ name = "Solo", skipUI = false }, helpers.world()).ns.UI.Portrait
         assert.is_nil(P.Stand(99, 2))
@@ -145,14 +157,19 @@ describe("Character drawer portrait", function()
         local c, world, _, models = setup()
         local P = c.ns.UI.Portrait
         local host = c.env.CreateFrame("Frame", nil, c.env.UIParent)
-        assert.is_true(P.Seat(host, { race = 2, sex = 3, gear = { [1] = HELM, [5] = SWORD } }))
+        assert.is_true(P.Seat(host, { race = 2, sex = 3, gear = { [3] = HELM, [5] = SWORD } }))
         world:Advance(1)
         local face = models.DressUpModel
         assert.are.same({ "SetCreature", 6929 }, called(face, "SetCreature")[1])
         assert.are.equal(1, #called(face, "TryOn"))
-        assert.is_true(P.Seat(host, { race = 2, sex = 3, gear = { [1] = HELM, [5] = SWORD } }))
+        assert.is_true(P.Seat(host, { race = 2, sex = 3, gear = { [3] = HELM, [5] = SWORD } }))
         world:Advance(1)
         assert.are.equal(1, #called(face, "SetCreature"))
+        assert.is_false(P.Seat(host, nil))
+        assert.is_false(face:IsShown())
+        assert.is_true(P.Seat(host, { race = 5, sex = 2 }))
+        world:Advance(1)
+        assert.are.equal(2, #called(face, "SetCreature"))
         assert.is_false(P.Seat(host, nil))
         assert.is_false(face:IsShown())
         assert.are.same({}, c.errors)
