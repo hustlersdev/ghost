@@ -321,9 +321,15 @@ describe("Raid art", function()
         local m = viewer.model
         assert.are.equal(144670, m.display)
         m.GetCameraDistance = function() return 5 end
+        m.SetAlpha = function(self, a) self.shown = a end
+        m.GetModelFileID = function() return 1 end
         view:OpenBoss("Barrow Deeps", "Chillhowl")
         assert.are.equal(m, viewer.model)
         assert.are.equal(141938, scenes[1].actor.id)
+        assert.are.equal(0, m.shown)
+        c.world:Advance(2)
+        assert.is_true(m.ghostLoaded)
+        assert.are.equal(1, m.shown)
         local want = 6 * 1.12 / (2 * 5 * math.tan(c.ns.UI.BOSS_MODEL_FOV / 2))
         assert.is_true(math.abs(m.ghostScale - want) < 0.001)
         assert.are.equal(1, #c.ns.UI.BossModelSizes())

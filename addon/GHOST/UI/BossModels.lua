@@ -73,19 +73,58 @@ local function measure(probe)
     return tall
 end
 
+local reaches = {}
+local FIT_SETTLE = 0.1
+
+local function fitReady(m)
+    local d = m.display
+    if not d then return true end
+    if d < 0 or m.ghostNoProbe then return true end
+    return heights[d] ~= nil and reaches[d] ~= nil
+end
+
 local function fitModel(m)
     if not m.SetCamDistanceScale then return end
-    local tall = m.display and heights[m.display]
-    m:SetCamDistanceScale(1)
-    local reach = tall and m.GetCameraDistance and m:GetCameraDistance()
-    if not (type(reach) == "number" and reach > 0) then
-        m.ghostScale = UI.BOSS_MODEL_DISTANCE
-    else
+    local d = m.display
+    local tall, reach = d and heights[d], d and reaches[d]
+    local drop = 0
+    if tall and reach then
         local span = 2 * reach * math.tan(UI.BOSS_MODEL_FOV / 2)
         m.ghostScale = math.max(0.4, math.min(25, tall * FIT_MARGIN / span))
         m.ghostReach = reach
+        drop = math.max(0, (tall * FIT_MARGIN - span * m.ghostScale) / 2)
+    else
+        m.ghostScale, m.ghostReach = UI.BOSS_MODEL_DISTANCE, nil
     end
+    m.ghostDrop = drop
     m:SetCamDistanceScale(m.ghostScale)
+    if m.SetPosition then m:SetPosition(0, 0, -drop) end
+    m:SetAlpha((m.ghostLoaded and fitReady(m)) and 1 or 0)
+end
+
+local function readReach(m)
+    local d = m.display
+    if not (d and d > 0 and m.ghostLoaded) or reaches[d] then return fitModel(m) end
+    if not (m.SetCamDistanceScale and m.GetCameraDistance) then
+        m.ghostNoProbe = true
+        return fitModel(m)
+    end
+    m:SetAlpha(0)
+    m:SetCamDistanceScale(1)
+    m.ghostReading = (m.ghostReading or 0) + 1
+    local token = m.ghostReading
+    C_Timer.After(FIT_SETTLE, function()
+        if m.ghostReading ~= token or m.display ~= d or not m.ghostLoaded then return end
+        m:SetCamDistanceScale(1)
+        local reach = m:GetCameraDistance()
+        if type(reach) == "number" and reach > 0 then
+            reaches[d] = reach
+        else
+            m.ghostNoProbe = true
+        end
+        fitModel(m)
+        if m.ghostCard then m.ghostCard:Settle() end
+    end)
 end
 
 local function newProbe(card)
@@ -109,7 +148,7 @@ local function newProbe(card)
         scene:Hide()
         local m = card.model
         if m and m.display == scene.display then
-            fitModel(m)
+            readReach(m)
             card:Settle()
         end
     end
@@ -123,7 +162,10 @@ local function probe(card, display)
     if not display or display <= 0 or heights[display] then return end
     if card.probe == nil then card.probe = newProbe(card) or false end
     local scene = card.probe
-    if not scene then return end
+    if not scene then
+        if card.model then card.model.ghostNoProbe = true end
+        return
+    end
     scene.display = display
     scene:Show()
     scene.actor:SetModelByCreatureDisplayID(display)
@@ -132,7 +174,16 @@ local function probe(card, display)
     local tries = 0
     local function again()
         tries = tries + 1
-        if scene.display ~= display or heights[display] or tries > 6 then return end
+        if scene.display ~= display or heights[display] then return end
+        if tries > 6 then
+            local m = card.model
+            if m and m.display == display then
+                m.ghostNoProbe = true
+                fitModel(m)
+                card:Settle()
+            end
+            return
+        end
         scene.done()
         if not heights[display] then C_Timer.After(0.5, again) end
     end
@@ -141,8 +192,7 @@ end
 
 local function frame(m)
     if m.SetPortraitZoom then m:SetPortraitZoom(0) end
-    if m.SetPosition then m:SetPosition(0, 0, 0) end
-    fitModel(m)
+    readReach(m)
     m:SetFacing(m.ghostFacing or 0)
 end
 
@@ -369,7 +419,8 @@ function Card:Attach()
     local m = acquire()
     if not m then return false end
     self.model, m.ghostCard = m, self
-    m.ghostLoaded, m.ghostName, m.ghostFacing = nil, self.label, 0
+    m.ghostLoaded, m.ghostName, m.ghostFacing, m.ghostNoProbe = nil, self.label, 0, nil
+    m.ghostReading = (m.ghostReading or 0) + 1
     m:SetParent(self)
     self:Frame(m)
     m:SetFrameLevel((self:GetFrameLevel() or 1) + 2)
@@ -392,7 +443,10 @@ function Card:Attach()
             return
         end
         self.waiting = nil
-        if hasModel(m) then m.ghostLoaded = true end
+        if hasModel(m) and not m.ghostLoaded then
+            m.ghostLoaded = true
+            frame(m)
+        end
         if not hasModel(m) then
             failed[display] = true
             self:Detach()
@@ -471,7 +525,8 @@ function UI.BossModelSizes()
             lines[#lines + 1] = (m.ghostName or "?") .. ": model " .. m.display .. " height "
                 .. (tall and string.format("%.2f", tall) or "unknown") .. " camera "
                 .. (m.ghostReach and string.format("%.2f", m.ghostReach) or "unknown") .. " zoom "
-                .. string.format("%.2f", m.ghostScale or 0)
+                .. string.format("%.2f", m.ghostScale or 0) .. " lowered "
+                .. string.format("%.2f", m.ghostDrop or 0)
         end
     end
     return lines
