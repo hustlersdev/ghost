@@ -239,8 +239,7 @@ describe("SoftRes", function()
             for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
         end
         table.sort(unsure)
-        assert.are.same({ 278308, 278316, 278395, 278411, 278441, 278455, 278461, 278488, 278498,
-            278502, 278506, 279490 }, unsure)
+        assert.are.same({ 278395, 278411, 278441, 278461, 278488, 278506 }, unsure)
         local where = {}
         for _, g in ipairs(hyjal) do
             for _, it in ipairs(g[2]) do where[it.id] = g[1] end
@@ -250,6 +249,8 @@ describe("SoftRes", function()
         assert.are.equal("Council of Thorns", where[278408])
         assert.are.equal("The Wild King", where[278487])
         assert.are.equal("Boss unknown", where[279037])
+        assert.are.equal("Council of Thorns", where[278458])
+        assert.are.equal("The Wild King", where[280208])
         for raid, bosses in pairs(ns.RAID_LOOT) do
             local seen = {}
             for boss, items in pairs(bosses) do
