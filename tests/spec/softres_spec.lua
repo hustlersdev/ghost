@@ -136,6 +136,47 @@ describe("SoftRes", function()
             assert.is_nil(lea.saved and lea.ns.char.softres)
         end)
 
+        it("hands the list to the new loot master, so a raider who reloads still sees it", function()
+            local ann = helpers.client({ name = "Ann", group = 1 }, world)
+            for _, c in ipairs({ lea, pug, ann }) do stub(c) end
+            local runs = "Lea-Realm"
+            for _, c in ipairs({ lea, pug, ann }) do
+                c.ns.Roll.MayRun = function(_, key) return key == runs end
+            end
+            world:Advance(40)
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            pug.ns.SoftRes:Pick({ 17076 })
+            world:Advance(5)
+            runs = "Ann-Realm"
+            for _, c in ipairs({ lea, pug, ann }) do c:Fire("PARTY_LOOT_METHOD_CHANGED") end
+            world:Advance(10)
+            assert.are.equal("Ann-Realm", ann.ns.SoftRes.session.host)
+            assert.are.equal("Ann-Realm", lea.ns.SoftRes.session.host)
+            pug:Reload()
+            stub(pug)
+            pug.ns.Roll.MayRun = function(_, key) return key == runs end
+            world:Advance(15)
+            assert.are.same({ "Pug-Realm" }, pug.ns.SoftRes:Reservers(17076))
+        end)
+
+        it("lets a raider who reloads follow the same host when the loot master runs no GHOST", function()
+            for _, c in ipairs({ lea, pug }) do stub(c) end
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            pug.ns.SoftRes:Pick({ 17076 })
+            world:Advance(5)
+            for _, c in ipairs({ lea, pug }) do
+                c.ns.Roll.MayRun = function(_, key) return key == "Ann-Realm" end
+            end
+            pug:Reload()
+            stub(pug)
+            pug.ns.Roll.MayRun = function(_, key) return key == "Ann-Realm" end
+            world:Advance(15)
+            assert.are.same({ "Pug-Realm" }, pug.ns.SoftRes:Reservers(17076))
+            assert.are.equal("Lea-Realm", pug.ns.SoftRes.session.host)
+        end)
+
         it("tells a player whose pick the host never confirmed", function()
             lea.ns.SoftRes:Open(1)
             world:Advance(5)

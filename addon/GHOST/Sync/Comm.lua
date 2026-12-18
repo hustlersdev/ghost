@@ -137,7 +137,7 @@ local function transmit(item)
             item.tries = (item.tries or 0) + 1
             refusedAt = GetTime()
             if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
-            enqueue(item)
+            table.insert(queue, 1, item)
             startTicker()
             return
         end
@@ -155,9 +155,14 @@ function Comm:Flush()
         return
     end
     stopTicker()
-    while #queue > 0 do
+    for _ = 1, #queue do
         local item = table.remove(queue, 1)
+        if not item then break end
         transmit(item)
+        if self:IsHeld() then
+            if #queue > 0 then startTicker() end
+            return
+        end
     end
 end
 

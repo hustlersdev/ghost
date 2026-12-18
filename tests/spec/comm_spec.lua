@@ -397,6 +397,26 @@ describe("Comm", function()
             assert.are.equal(1, seen)
         end)
 
+        it("keeps the held queue when the game refuses the first send after a fight", function()
+            local c, world = commClient()
+            c.env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+            c:Fire("ENCOUNTER_START", 1, "Boss", 9, 40)
+            local results = {}
+            for i = 1, 7 do
+                c.ns.Comm:Send("PING", { i = i }, "GUILD", nil, "NORMAL", function(ok) results[i] = ok end)
+            end
+            assert.are.equal(7, c.ns.Comm:QueueSize())
+            c:SetLockdown(true)
+            c:Fire("ENCOUNTER_END", 1, "Boss", 9, 40, 1)
+            world:Advance(1)
+            assert.are.equal(7, c.ns.Comm:QueueSize())
+            assert.are.same({}, results)
+            c:SetLockdown(false)
+            world:Advance(60)
+            assert.are.equal(0, c.ns.Comm:QueueSize())
+            for i = 1, 7 do assert.is_true(results[i]) end
+        end)
+
         it("clears a stale encounter when combat ends without ENCOUNTER_END", function()
             local c, world = commClient()
             c:Fire("ENCOUNTER_START", 1, "Boss", 9, 40)
