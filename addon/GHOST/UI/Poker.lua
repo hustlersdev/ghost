@@ -246,6 +246,7 @@ local function newCard(parent, w, h)
     end
     function c:Set(code)
         if self.flipping and code == self.flipCode then return end
+        if not self.flipping and code and code ~= "back" and code == self.code and self:IsShown() then return end
         if self.flipping then
             self.flipping = nil
             self:SetScript("OnUpdate", nil)
@@ -1130,6 +1131,7 @@ local function buildActions(P, holder)
     end
     function P:SetSide(side)
         self.side = side
+        self.placeSig = nil
         timer:ClearAllPoints()
         cardRow:ClearAllPoints()
         P.handName:ClearAllPoints()
@@ -1226,6 +1228,18 @@ local function buildActions(P, holder)
         bar:SetHeight(math.max(22 + 8 + 22 + 8, -(y + ry) + 6))
     end
     function P:PlaceRow(narrow)
+        if not narrow then
+            local sig = { tostring(self.side), math.floor(bar:GetWidth() or 0) }
+            for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call,
+                self.raise, self.amount, slider }) do
+                sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
+            end
+            for _, b in ipairs(self.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
+            for _, c in ipairs(self.mine) do sig[#sig + 1] = c:IsShown() and "c" or "-" end
+            sig = table.concat(sig, ":")
+            if sig == self.placeSig then return end
+            self.placeSig = sig
+        end
         if self.side then return self:PlaceSide() end
         local list = {}
         for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call }) do
@@ -2284,12 +2298,15 @@ local function newPage(area, bar, opts)
         local shown = math.min(#cards, 5)
         local step = BIG_W + 6
         if self.side and shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
-        for k, c in ipairs(self.mine) do
-            c:ClearAllPoints()
-            c:SetPoint("CENTER", self.cardRow, "LEFT", (k - 1) * step + BIG_W / 2, 0)
-            c:SetFrameLevel(self.cardRow:GetFrameLevel() + k)
+        if self.cardSig ~= shown .. ":" .. step then
+            self.cardSig = shown .. ":" .. step
+            for k, c in ipairs(self.mine) do
+                c:ClearAllPoints()
+                c:SetPoint("CENTER", self.cardRow, "LEFT", (k - 1) * step + BIG_W / 2, 0)
+                c:SetFrameLevel(self.cardRow:GetFrameLevel() + k)
+            end
+            self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         end
-        self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         if not self.side then self.tray:SetShown(shown > 0) end
         local cardRoom = shown * (BIG_W + 6)
         self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
