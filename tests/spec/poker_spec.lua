@@ -454,6 +454,27 @@ describe("Poker tables", function()
         assert.is_not_nil(tbl.resync[bob.ns:PlayerKey()])
     end)
 
+    it("keeps a hosted table when the host reloads twice in a row", function()
+        local id = seatedHand()
+        ann:Reload()
+        world:Advance(1)
+        ann:Reload()
+        world:Advance(8)
+        local tbl = ann.ns.Poker.hosted[id]
+        assert.is_not_nil(tbl)
+        assert.are.equal("bet", tbl.phase)
+    end)
+
+    it("counts the turn clock from when the table arrived, not from each redraw", function()
+        local id = seatedHand()
+        local v = view(bob, id)
+        assert.is_number(v.leftAt)
+        local at = v.leftAt
+        world:Advance(3)
+        bob.ns:Fire("POKER_CHANGED", v)
+        assert.are.equal(at, view(bob, id).leftAt)
+    end)
+
     it("seats a player who takes an AI seat while the deck is shuffled in that same hand", function()
         local PK = ann.ns.Poker
         local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 2, ai = 1 })
@@ -588,6 +609,24 @@ describe("Poker tables", function()
         assert.are.equal(4, #bob.ns.Poker:Hole(view(bob, t.id)))
         assert.is_nil(view(cid, t.id).hand)
         assert.are.equal(2, #view(cid, t.id).seats)
+    end)
+
+    it("answers a refused action at a guild table to its sender alone", function()
+        local cid = helpers.client({ name = "Cid" }, world)
+        world:Advance(5)
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        cid.ns.Poker:Sit(view(cid, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        local tbl = ann.ns.Poker.hosted[t.id]
+        assert.are.equal("bet", tbl.phase)
+        world:Advance(3)
+        local bobSeen, cidSeen = view(bob, t.id).seenAt, view(cid, t.id).seenAt
+        bob.ns.Poker:Send(view(bob, t.id), "call", { h = tbl.handNo, t = #tbl._hand.log + 5 })
+        world:Advance(0.5)
+        assert.is_true(view(bob, t.id).seenAt > bobSeen)
+        assert.are.equal(cidSeen, view(cid, t.id).seenAt)
     end)
 
     it("holds a gold seat out of the deal until the buy-in trade lands", function()
@@ -873,6 +912,31 @@ describe("Poker tables", function()
         PK:Close(t.id)
         world:Advance(5)
         assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+    end)
+
+    it("records the players still seated when a ranked table is cancelled after someone left with points", function()
+        local PK = ann.ns.Poker
+        local ak, bk = ann.ns:PlayerKey(), bob.ns:PlayerKey()
+        local t = PK:Host({ ranked = true })
+        world:Advance(1)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        local total = PK._seatOf(tbl, ak).stack + PK._seatOf(tbl, bk).stack
+        PK._seatOf(tbl, bk).stack = PK.RANKED.buyin + 300
+        PK._seatOf(tbl, ak).stack = total - PK.RANKED.buyin - 300
+        bob.ns.Poker:Stand(view(bob, t.id))
+        world:Advance(2)
+        assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+        PK:_cancel(tbl)
+        world:Advance(5)
+        assert.are.equal(2 * PK.START_CHIPS, PK:Wallet(ak) + PK:Wallet(bk))
+        assert.are.equal(2 * PK.START_CHIPS, bob.ns.Poker:Wallet(ak) + bob.ns.Poker:Wallet(bk))
     end)
 
     it("announces a guild table in guild chat and the host alone posts the results", function()

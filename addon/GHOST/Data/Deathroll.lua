@@ -515,7 +515,7 @@ function DR.HostAway(lobby)
 end
 
 function DR:_save()
-    if not ns.char then return end
+    if not ns.char or not self.restored then return end
     local out
     for id, lobby in pairs(self.lobbies) do
         if lobby.host == me() and lobby.state ~= "closed" and lobby.state ~= "done" then
@@ -528,6 +528,7 @@ function DR:_save()
 end
 
 function DR:_restore()
+    self.restored = true
     local saved = ns.char and ns.char.drHosted
     if type(saved) ~= "table" then return end
     ns.char.drHosted = nil

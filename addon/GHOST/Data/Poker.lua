@@ -1101,6 +1101,7 @@ function PK:Broadcast(tbl)
     self.tables[tbl.id] = view
     view.seenAt = now()
     if tbl.where == "solo" then
+        view.leftAt = now()
         ns:Fire("POKER_CHANGED", view)
         return
     end
@@ -1128,6 +1129,7 @@ function PK:Broadcast(tbl)
         local ch = channelFor(tbl)
         if ch then ns.Comm:Send("PK_STATE", view, ch, nil, "ALERT") end
     end
+    view.leftAt = now()
     ns:Fire("POKER_CHANGED", view)
 end
 
@@ -1605,7 +1607,7 @@ function PK:_tick(tbl)
         end
     elseif (tbl.phase == "bet" or tbl.phase == "draw") and hand and hand.toAct then
         local seat = PK._seatOf(tbl, hand.players[hand.toAct].key)
-        if (seat and (seat.leaving or seat.sitout)) or (tbl.deadline and now() >= tbl.deadline) then
+        if (seat and (seat.leaving or seat.sitout)) or (tbl.deadline and now() >= tbl.deadline + PK.GRACE_SECONDS) then
             changed = self:_auto(tbl) or changed
         end
     elseif (tbl.phase == "done" or tbl.phase == "starting") and tbl.deadline and now() >= tbl.deadline then
@@ -2077,6 +2079,7 @@ function PK:Propose(view) return self:Send(view, "propose") end
 PK.RETRY_AFTER = { 8, 16 }
 PK.WAIT_SECONDS = 4
 PK.RESYNC_SECONDS = 5
+PK.GRACE_SECONDS = 2
 
 local function turnSig(view)
     return view.handNo, #(view.hand and view.hand.log or {})
@@ -2210,6 +2213,7 @@ local function onState(d, sender, ch)
     if d.where ~= "guild" and not fromGroup(ch) and ch ~= "WHISPER" then return end
     if PK.hosted[d.id] then return end
     d.seenAt = now()
+    d.leftAt = d.seenAt
     local old = PK.tables[d.id]
     if d.list and old and not old.list and d.state ~= "closed" then
         local seated = false
@@ -2290,6 +2294,10 @@ function PK:_cancel(tbl)
     tbl.state, tbl.phase, tbl.deadline, tbl._hand = "closed", nil, nil, nil
     tbl.cancelled = true
     for _, b in pairs(tbl.bank or {}) do b.out = b.inn end
+    if tbl.ranked and not tbl.value and tbl.settled and next(tbl.settled) then
+        for _, seat in ipairs(tbl.seats) do cashOut(tbl, seat) end
+        self:_record(tbl)
+    end
     for _, seat in ipairs(tbl.seats) do seat.stack = 0 end
     tbl.res = nil
     self:Broadcast(tbl)
@@ -2312,12 +2320,13 @@ function PK:_resume(tbl)
     if hand and tbl.phase ~= "done" then
         for i in ipairs(hand.players) do PK._resendHole(tbl, i) end
     end
-    tbl.sentAt, tbl.listed = now(), nil
+    tbl.sentAt, tbl.listed, tbl.resync = now(), nil, nil
     self:Broadcast(tbl)
     ensureTicker()
 end
 
 function PK:_restore()
+    self.restored = true
     local saved = ns.char and ns.char.pkHosted
     if type(saved) ~= "table" then return end
     ns.char.pkHosted = nil
@@ -2336,7 +2345,7 @@ function PK:_restore()
 end
 
 function PK:_save()
-    if not ns.char then return end
+    if not ns.char or not self.restored then return end
     local out
     for id, tbl in pairs(self.hosted) do
         if tbl.state ~= "closed" then

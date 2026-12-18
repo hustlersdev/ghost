@@ -1860,7 +1860,8 @@ describe("Ledger review fixes", function()
         end
         local list = {}
         for i = 1, 6 do
-            list[i] = { "loot.add", { id = ann.ns.Ledger:NewId("l"), item = 100 + i, to = "Ann-Realm", how = "looted" } }
+            list[i] = { "loot.add", { id = ann.ns.Ledger:NewId("l"), item = 100 + i, to = "Ann-Realm",
+                how = "looted" } }
         end
         assert.are.equal(6, (ann.ns.Ledger:AddMany(list)))
         world:Advance(10)

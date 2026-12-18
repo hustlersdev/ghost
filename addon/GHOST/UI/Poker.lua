@@ -2360,7 +2360,7 @@ local function newPage(area, bar, opts)
             prompt = dim("Watching")
         end
         self.promptText = prompt
-        self.clockLeft = not away and view.left and (GetTime() + view.left) or nil
+        self.clockLeft = not away and view.left and ((view.leftAt or GetTime()) + view.left) or nil
         self.clockTotal = view.turn or 30
         self:Tick()
     end
