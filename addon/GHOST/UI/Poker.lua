@@ -2347,8 +2347,12 @@ local function newPage(area, bar, opts)
             prompt = UI.Hex("warn") .. "Host away|r"
         elseif self.drawing then
             prompt = "Pick cards to swap"
+        elseif myTurn and PK():Waiting(view) then
+            prompt = UI.Hex("warn") .. "Waiting on host|r"
         elseif myTurn then
             prompt = UI.Hex("gold") .. "Turn to act|r"
+        elseif not seat and taking(view) then
+            prompt = UI.Hex("gold") .. "Seat taken: playing from the next hand|r"
         elseif view.hand and view.hand.toAct and (view.phase == "bet" or view.phase == "draw") then
             local p = view.hand.players[view.hand.toAct]
             prompt = dim("Waiting on ") .. who(p.key)

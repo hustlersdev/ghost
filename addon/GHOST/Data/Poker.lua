@@ -1056,7 +1056,7 @@ end
 local function buildView(tbl)
     local out = {}
     for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state", "at",
-        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every", "ranked" }) do
+        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every", "ranked", "ep" }) do
         out[f] = tbl[f]
     end
     out.seats = {}
@@ -1392,6 +1392,9 @@ function PK:_apply(tbl, key, op, d, auto)
         if #tbl.seats >= tbl.max then
             local bot = PK._botFor(tbl, want, inHand)
             if not bot then return false end
+            if tbl.phase == "shuffle" and inHand(tbl, bot.key) then
+                return PK._swapIn(tbl, bot, key)
+            end
             if inHand(tbl, bot.key) then
                 bot.leaving, bot.taker = true, key
                 return true
@@ -1434,6 +1437,7 @@ function PK:_apply(tbl, key, op, d, auto)
         return true
     end
     if not i or hand.toAct ~= i then return false end
+    if d.t ~= nil and (d.h ~= tbl.handNo or d.t ~= #hand.log) then return false end
     local ok
     if op == "draw" then
         local list = {}
@@ -1484,11 +1488,30 @@ function PK._botPrefolds(tbl, rand)
     end
 end
 
+function PK._swapIn(tbl, bot, key)
+    local _, p = inHand(tbl, bot.key)
+    if not p or tbl.state == "closed" then return false end
+    for k, s in ipairs(tbl.seats) do
+        if s == bot then table.remove(tbl.seats, k) end
+    end
+    cashOut(tbl, bot)
+    PK:_settle(tbl, bot.key)
+    tbl.gone = tbl.gone or {}
+    tbl.gone[bot.key] = true
+    tbl._salts[bot.key] = nil
+    PK._sit(tbl, key, bot.seat)
+    local seat = PK._seatOf(tbl, key)
+    p.key, p.stack = key, seat.stack
+    return true
+end
+
 function PK:_bot(tbl)
     local hand = tbl._hand
     local i = hand and hand.toAct
     local p = i and hand.players[i]
     if not p or not PK.IsBot(p.key) then return false end
+    local seat = PK._seatOf(tbl, p.key)
+    if seat and seat.taker then return self:_auto(tbl) end
     if tbl.phase == "draw" then
         local list = PK.BotDiscards(p.hole)
         local text = {}
@@ -2051,8 +2074,93 @@ function PK:SitOut(view, on) return self:Send(view, "sitout", { on = on and true
 function PK:Rebuy(view) return self:Send(view, "rebuy") end
 function PK:Vote(view, yes) return self:Send(view, "vote", { y = yes and true or nil }) end
 function PK:Propose(view) return self:Send(view, "propose") end
-function PK:Play(view, op, amount) return self:Send(view, op, { n = amount }) end
-function PK:DrawCards(view, list) return self:Send(view, "draw", { d = table.concat(list or {}, " ") }) end
+PK.RETRY_AFTER = { 8, 16 }
+PK.WAIT_SECONDS = 4
+PK.RESYNC_SECONDS = 5
+
+local function turnSig(view)
+    return view.handNo, #(view.hand and view.hand.log or {})
+end
+
+function PK:_turn(view, op, d)
+    if not view then return false end
+    if op ~= "prefold" then d.h, d.t = turnSig(view) end
+    local ok = self:Send(view, op, d)
+    if ok and op ~= "prefold" and not hosting(view.id) then
+        self.pending = { id = view.id, host = view.host, d = d, at = now(), sent = now(), tries = 0, ep = view.ep }
+    end
+    return ok
+end
+
+function PK:Play(view, op, amount) return self:_turn(view, op, { n = amount }) end
+function PK:DrawCards(view, list) return self:_turn(view, "draw", { d = table.concat(list or {}, " ") }) end
+
+function PK:Waiting(view)
+    local p = self.pending
+    return p ~= nil and view ~= nil and p.id == view.id and now() - p.at >= PK.WAIT_SECONDS
+end
+
+local function stillMine(view, p)
+    if not view or view.state == "closed" then return false end
+    local h, t = turnSig(view)
+    local i = PK:MyIndex(view)
+    return h == p.d.h and t == p.d.t and i ~= nil and view.hand.toAct == i
+end
+
+function PK:_resend(p, view)
+    p.sent = now()
+    ns.Comm:Send("PK_ACT", p.d, "WHISPER", p.host, "ALERT")
+    ns:Fire("POKER_CHANGED", view)
+end
+
+function PK:_retry()
+    local p = self.pending
+    if not p then return end
+    local view = self.tables[p.id]
+    if not stillMine(view, p) then
+        self.pending = nil
+        ns:Fire("POKER_CHANGED", view)
+        return
+    end
+    local wait = PK.RETRY_AFTER[p.tries + 1]
+    if not wait then
+        if now() - p.sent >= PK.RETRY_AFTER[#PK.RETRY_AFTER] then
+            self.pending = nil
+            ns:Fire("POKER_CHANGED", view)
+        end
+        return
+    end
+    if now() - p.sent < wait then
+        if now() - p.at >= PK.WAIT_SECONDS and not p.shown then
+            p.shown = true
+            ns:Fire("POKER_CHANGED", view)
+        end
+        return
+    end
+    p.tries = p.tries + 1
+    self:_resend(p, view)
+end
+
+function PK._acked(d, sender)
+    local p = PK.pending
+    if not p or p.id ~= d.id or p.host ~= sender or p.d.h ~= d.h or p.d.t ~= d.t then return end
+    PK.pending = nil
+    ns:Fire("POKER_CHANGED", PK.tables[d.id])
+end
+
+function PK._hostBack(view)
+    local p = PK.pending
+    if not p or p.id ~= view.id or view.ep == p.ep then return end
+    p.ep = view.ep
+    if stillMine(view, p) then PK:_resend(p, view) end
+end
+
+function PK._hideMissing(msg)
+    local p = PK.pending
+    if not p or type(msg) ~= "string" or type(ERR_CHAT_PLAYER_NOT_FOUND_S) ~= "string" then return false end
+    local short = tostring(p.host):gsub("%-.*$", "")
+    return msg == ERR_CHAT_PLAYER_NOT_FOUND_S:format(p.host) or msg == ERR_CHAT_PLAYER_NOT_FOUND_S:format(short)
+end
 
 function PK:MyIndex(view)
     local hand = view and view.hand
@@ -2099,7 +2207,7 @@ local function onState(d, sender, ch)
     if d.where == "guild" and ch ~= "GUILD" and ch ~= "WHISPER" then return end
     if d.where == "guild" and ch == "WHISPER" and d.list then return end
     if d.where == "guild" and ch == "GUILD" and not d.list then return end
-    if d.where ~= "guild" and not fromGroup(ch) then return end
+    if d.where ~= "guild" and not fromGroup(ch) and ch ~= "WHISPER" then return end
     if PK.hosted[d.id] then return end
     d.seenAt = now()
     local old = PK.tables[d.id]
@@ -2116,6 +2224,7 @@ local function onState(d, sender, ch)
     if old and old.flagged and old.handNo == d.handNo then d.flagged = true end
     if d.cancelled and PK._seatOf(d, me()) then PK._sayCancelled(d) end
     PK.tables[d.id] = d
+    PK._hostBack(d)
     if d.phase == "shuffle" and PK:MyIndex(d) and PK.lastSalt ~= d.id .. "#" .. tostring(d.handNo) then
         PK.lastSalt = d.id .. "#" .. tostring(d.handNo)
         PK:Send(d, "salt", { s = randomSalt() })
@@ -2141,10 +2250,26 @@ local function onAct(d, sender, ch)
             if id ~= d.id and other.state ~= "closed" and PK._seatOf(other, sender) then return end
         end
     end
+    local hand = tbl._hand
+    local seen = d.t ~= nil and hand and d.h == tbl.handNo and type(d.t) == "number" and d.t < #hand.log
     if PK:_apply(tbl, sender, d.op, d) then
+        if d.t ~= nil then ns.Comm:Send("PK_ACK", { id = d.id, h = d.h, t = d.t }, "WHISPER", sender, "ALERT") end
         tbl.sentAt = now()
         PK:Broadcast(tbl)
+    elseif seen then
+        ns.Comm:Send("PK_ACK", { id = d.id, h = d.h, t = d.t }, "WHISPER", sender, "ALERT")
+    elseif d.t ~= nil then
+        tbl.resync = tbl.resync or {}
+        if now() - (tbl.resync[sender] or 0) >= PK.RESYNC_SECONDS then
+            tbl.resync[sender] = now()
+            ns.Comm:Send("PK_STATE", buildView(tbl), "WHISPER", sender, "ALERT")
+        end
     end
+end
+
+local function onAck(d, sender, ch)
+    if ch ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" then return end
+    PK._acked(d, sender)
 end
 
 local function onHole(d, sender, ch)
@@ -2173,6 +2298,7 @@ end
 
 function PK:_resume(tbl)
     self.hosted[tbl.id] = tbl
+    tbl.ep = (tbl.ep or 0) + 1
     local hand = tbl._hand
     if tbl.phase == "shuffle" then
         tbl.deadline = now() + PK.SALT_SECONDS
@@ -2255,9 +2381,14 @@ function PK:OnInit()
     if C_Timer then
         C_Timer.After(5, function() PK:_restore() end)
         C_Timer.NewTicker(5, function() PK:_watch() end)
+        C_Timer.NewTicker(1, function() PK:_retry() end)
+    end
+    if ns.AddMessageEventFilter then
+        ns.AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, msg) return PK._hideMissing(msg) end)
     end
     ns.Comm:Register("PK_STATE", onState)
     ns.Comm:Register("PK_ACT", onAct)
+    ns.Comm:Register("PK_ACK", onAck)
     ns.Comm:Register("PK_HOLE", onHole)
     local trade = {}
     ns:On("TRADE_SHOW", function()

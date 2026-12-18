@@ -391,6 +391,127 @@ describe("Poker tables", function()
         assert.are.equal(2, #bob.ns.Poker:Hole(view(bob, id)))
     end)
 
+    local function toAct(id, clients)
+        local tbl = ann.ns.Poker.hosted[id]
+        return clients[tbl._hand.players[tbl._hand.toAct].key]
+    end
+
+    local function bobToAct(id)
+        local clients = { [ann.ns:PlayerKey()] = ann, [bob.ns:PlayerKey()] = bob }
+        if toAct(id, clients) == ann then
+            ann.ns.Poker:Play(view(ann, id), "call")
+            world:Advance(1)
+        end
+        assert.are.equal(bob, toAct(id, clients))
+        return ann.ns.Poker.hosted[id]
+    end
+
+    it("sends a player's action again when the host reloads before it lands", function()
+        local id = seatedHand()
+        local log = #bobToAct(id)._hand.log
+        ann:Reload()
+        local legal = bob.ns.Poker:MyLegal(view(bob, id))
+        bob.ns.Poker:Play(view(bob, id), legal.check and "check" or "call")
+        world:Advance(4.5)
+        assert.is_true(bob.ns.Poker:Waiting(view(bob, id)))
+        world:Advance(2)
+        local tbl = ann.ns.Poker.hosted[id]
+        assert.is_not_nil(tbl)
+        assert.is_true(#tbl._hand.log > log)
+        assert.are.equal(bob.ns:PlayerKey(), tbl._hand.log[log + 1].key)
+        assert.is_nil(bob.ns.Poker.pending)
+        assert.is_falsy(bob.ns.Poker:Waiting(view(bob, id)))
+    end)
+
+    it("acks a player's action and only acks a repeat without sending the table again", function()
+        local id = seatedHand()
+        local tbl = bobToAct(id)
+        local log = #tbl._hand.log
+        local legal = bob.ns.Poker:MyLegal(view(bob, id))
+        local op = legal.check and "check" or "call"
+        bob.ns.Poker:Play(view(bob, id), op)
+        world:Advance(0.5)
+        assert.are.equal(log + 1, #tbl._hand.log)
+        assert.is_nil(bob.ns.Poker.pending)
+        local sent = tbl.sentAt
+        bob.ns.Poker:Send(view(bob, id), op, { h = tbl.handNo, t = log })
+        world:Advance(0.5)
+        assert.are.equal(log + 1, #tbl._hand.log)
+        assert.are.equal(sent, tbl.sentAt)
+        assert.is_nil(tbl.resync)
+    end)
+
+    it("refuses an action for a turn the host has not reached and resends the table to that player only", function()
+        local id = seatedHand()
+        local tbl = bobToAct(id)
+        local log = #tbl._hand.log
+        local sent = tbl.sentAt
+        bob.ns.Poker:Send(view(bob, id), "call", { h = tbl.handNo, t = log + 5 })
+        bob.ns.Poker:Send(view(bob, id), "call", { h = tbl.handNo, t = log + 6 })
+        world:Advance(0.5)
+        assert.are.equal(log, #tbl._hand.log)
+        assert.are.equal(sent, tbl.sentAt)
+        assert.is_not_nil(tbl.resync[bob.ns:PlayerKey()])
+    end)
+
+    it("seats a player who takes an AI seat while the deck is shuffled in that same hand", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 2, ai = 1 })
+        local tbl = PK.hosted[t.id]
+        local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
+        local bk = bob.ns:PlayerKey()
+        for _ = 1, 80 do
+            if tbl.phase == "shuffle" then break end
+            world:Advance(0.25)
+        end
+        assert.are.equal("shuffle", tbl.phase)
+        assert.is_true(bob.ns.Poker:Sit(view(bob, t.id), bot.seat) ~= false)
+        world:Advance(0.25)
+        local mine = PK._seatOf(tbl, bk)
+        assert.is_truthy(mine)
+        assert.are.equal(bot.seat, mine.seat)
+        assert.is_nil(PK._seatOf(tbl, bot.key))
+        local keys = {}
+        for _, p in ipairs(tbl._hand.players) do keys[p.key] = true end
+        assert.is_true(keys[bk])
+        assert.is_nil(keys[bot.key])
+        world:Advance(PK.SALT_SECONDS + 2)
+        assert.are.equal("bet", tbl.phase)
+        assert.are.equal(2, #bob.ns.Poker:Hole(view(bob, t.id)))
+    end)
+
+    it("only checks or folds for an AI seat a player has taken mid-hand", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 2, ai = 1 })
+        local tbl = PK.hosted[t.id]
+        local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
+        for _ = 1, 80 do
+            if tbl.phase == "bet" then break end
+            world:Advance(0.25)
+        end
+        bob.ns.Poker:Sit(view(bob, t.id), bot.seat)
+        world:Advance(0.25)
+        assert.are.equal(bob.ns:PlayerKey(), bot.taker)
+        tbl.paused = true
+        local me = ann.ns:PlayerKey()
+        for _ = 1, 200 do
+            if tbl.phase ~= "bet" and tbl.phase ~= "draw" then break end
+            local hand = tbl._hand
+            if hand.toAct and hand.players[hand.toAct].key == me then
+                local legal = PK:MyLegal(view(ann, t.id))
+                if legal then PK:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+            world:Advance(1)
+        end
+        for _, e in ipairs(tbl._hand.log) do
+            if e.key == bot.key then
+                assert.is_true(e.a == "check" or e.a == "fold" or e.a == "sb" or e.a == "bb", e.a)
+            end
+        end
+        local v = view(bob, t.id)
+        assert.is_truthy(v)
+    end)
+
     it("sends hole cards again to a player who reloads", function()
         local id = seatedHand()
         local before = bob.ns.Poker:Hole(view(bob, id))
@@ -614,9 +735,9 @@ describe("Poker tables", function()
         local tbl = PK.hosted[t.id]
         local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
         local bk = bob.ns:PlayerKey()
-        for _ = 1, 40 do
-            if tbl._hand and tbl.phase ~= "done" and tbl.phase ~= "starting" then break end
-            world:Advance(1)
+        for _ = 1, 160 do
+            if tbl._hand and (tbl.phase == "bet" or tbl.phase == "draw") then break end
+            world:Advance(0.25)
         end
         assert.is_truthy(tbl._hand)
         assert.is_true(bob.ns.Poker:Sit(view(bob, t.id), bot.seat) ~= false)
