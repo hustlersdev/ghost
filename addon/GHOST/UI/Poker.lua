@@ -44,6 +44,7 @@ local SOUNDS = {
     raise = { 2562 },
     win = { 888, 124 },
     turn = { 2694, "READY_CHECK" },
+    warn = { 8959, "RAID_WARNING" },
 }
 
 local function sound(name)
@@ -2514,6 +2515,13 @@ local function newPage(area, bar, opts)
             return
         end
         local left = math.max(0, math.floor(self.clockLeft - GetTime() + 0.5))
+        if self.turnKey and left >= 1 and left <= 10 then
+            local beat = self.turnKey .. ":" .. left
+            if self.warned ~= beat then
+                self.warned = beat
+                sound("warn")
+            end
+        end
         self.prompt:SetText(prompt .. "  " .. (left <= 10 and UI.Hex("warn") or UI.Hex("white")) .. left .. " s|r")
         local k = math.max(0, math.min(1, left / math.max(1, self.clockTotal or 30)))
         self.timeFill:SetShown(k > 0)
