@@ -1261,9 +1261,22 @@ local function mayRecordLoot(state, evId, key, isOfficer)
     return leadsAnyTeam(state, key)
 end
 
+Ledger.LOOT_SAME = 180
+
 APPLY["loot.add"] = function(state, e, isOfficer)
     local d = e.d
     if state.loot[d.id] or not mayRecordLoot(state, d.ev, e.a, isOfficer) then return false end
+    local same = tostring(d.item) .. "|" .. tostring(d.to) .. "|" .. tostring(d.ev)
+    state.lootSame = state.lootSame or {}
+    local seen = state.lootSame[same]
+    for i = 1, seen and #seen or 0, 2 do
+        if seen[i] ~= e.a and math.abs(e.t - seen[i + 1]) <= Ledger.LOOT_SAME then return false end
+    end
+    if not seen then
+        seen = {}
+        state.lootSame[same] = seen
+    end
+    seen[#seen + 1], seen[#seen + 2] = e.a, e.t
     local teamId = d.ev and eventInfo(state, d.ev) or nil
     state.loot[d.id] = { id = d.id, item = d.item, to = d.to, ev = d.ev, team = teamId, zone = d.zone, boss = d.boss,
         how = Ledger.LOOT_HOW[d.how] and d.how or "looted", roll = d.roll, spec = Ledger.LOOT_SPEC[d.spec] and d.spec,

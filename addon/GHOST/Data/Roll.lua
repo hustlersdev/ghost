@@ -6,6 +6,7 @@ Roll.DURATION = 30
 Roll.MS, Roll.OS = 100, 99
 Roll.BID_RESET = 15
 Roll.COUNTDOWN = 5
+Roll.GRACE = 1.5
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -126,7 +127,7 @@ function Roll:_onRoll(key, roll, low, high)
     local spec = Roll._specOf(low, high)
     local reserved = s.rule == "sr" and next(s.res) ~= nil
     if reserved then spec = s.res[key] and spec == "ms" and "sr" or nil end
-    if not spec or s.rolls[key] then
+    if not spec or s.rolls[key] or s.ended then
         s.ignored[#s.ignored + 1] = { key = key, roll = roll, low = low, high = high }
         ns:Fire("ROLL_CHANGED", s)
         return false
@@ -174,7 +175,7 @@ function Roll:_onBid(key, bid)
     if not bid or bid < 1 or bid ~= math.floor(bid) then return false end
     local held = s.bids[key]
     local balance = ns.Ledger and ns.Ledger:DKP()[key] or 0
-    if (held and bid <= held.bid) or bid > balance then
+    if s.ended or (held and bid <= held.bid) or bid > balance then
         s.ignored[#s.ignored + 1] = { key = key, roll = bid, low = 0, high = balance }
         ns:Fire("ROLL_CHANGED", s)
         return false
@@ -250,6 +251,10 @@ function Roll:StartTest(link)
 end
 
 function Roll:Start(link)
+    if ns.Comm and ns.Comm.IsHeld and ns.Comm:IsHeld() and channel() then
+        ns:Print("Roll not started, messages are held until the fight ends")
+        return false
+    end
     local ch = channel()
     if not ch then
         ns:Print("Rolls need a party or raid")
@@ -321,12 +326,12 @@ function Roll:_countdown(id)
     local function tick()
         local s = self.session
         if not s or s.id ~= id or s.award or s.lm ~= ns:PlayerKey() then return end
-        local left = self:TimeLeft()
-        if left <= 0 then return self:_finish() end
+        local left = s.started + s.duration - (GetTime and GetTime() or 0)
+        if left <= -Roll.GRACE then return self:_finish() end
         local n = math.ceil(left)
         if n > Roll.COUNTDOWN then
             s.called = nil
-        elseif n ~= s.called then
+        elseif n >= 1 and n ~= s.called then
             s.called = n
             say(tostring(n))
         end
@@ -351,12 +356,16 @@ function Roll:_finish()
     else
         return self:Award(top.key)
     end
+    if not s.test then
+        send("ROLL_CLOSED", { id = s.id, list = Roll._rollsText(ranked) }, channel() or "RAID")
+    end
     ns:Fire("ROLL_CHANGED", s)
 end
 
 function Roll:Award(key)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
+    if not key and s.ended then return false end
     local ranked = self:Ranked()
     local pick
     if key then
@@ -506,6 +515,14 @@ local function onAward(d, sender, ch)
     ns:Fire("ROLL_CHANGED", s)
 end
 
+local function onClosed(d, sender, ch)
+    local s = Roll.session
+    if not fromGroup(ch) or not s or s.id ~= d.id or s.lm ~= sender or s.award then return end
+    if type(d.list) == "string" then Roll:_takeList(d.list) end
+    s.ended = true
+    ns:Fire("ROLL_CHANGED", s)
+end
+
 local function onEnd(d, sender, ch)
     local s = Roll.session
     if not fromGroup(ch) or not s or s.id ~= d.id or s.lm ~= sender then return end
@@ -552,6 +569,7 @@ function Roll:OnInit()
     ns.Comm:Register("ROLL_BID", onBid)
     ns.Comm:Register("ROLL_AWARD", onAward)
     ns.Comm:Register("ROLL_END", onEnd)
+    ns.Comm:Register("ROLL_CLOSED", onClosed)
     ns.Comm:Register("ROLL_ASK", onAsk)
     ns:On("CHAT_MSG_SYSTEM", onSystem)
     ns:On("GROUP_LEFT", function()
