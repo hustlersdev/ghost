@@ -403,6 +403,26 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows the rank and suit on every face-up card after it flips", function()
+        local c, world = games()
+        c.ns.char.pkCalm = nil
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        c.ns.Poker:AddBots(c.ns.Poker:Mine().id, 2)
+        world:Advance(c.ns.Poker.NEXT_SECONDS + 40)
+        local faces = 0
+        for _, f in ipairs(c.frames) do
+            if f.ranks and f.code and f.code ~= "back" and f:IsVisible() and not f.flipping then
+                faces = faces + 1
+                assert.is_true(f.ranks[1]:IsShown(), f.code)
+            end
+        end
+        assert.is_true(faces > 0)
+    end)
+
     it("plays table sounds unless turned off in Settings or by the game's sound toggle", function()
         local c, world = games()
         local played = {}

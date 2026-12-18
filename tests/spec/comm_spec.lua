@@ -35,6 +35,10 @@ describe("Comm", function()
             assert.is_true(Comm._containsSecret(deep))
         end)
 
+        it("never whispers an AI seat", function()
+            assert.is_false(Comm:Send("PK_STATE", {}, "WHISPER", "*Tyrande", "ALERT"))
+        end)
+
         it("puts the realm back on a sender's name", function()
             assert.are.equal("Bob-Realm", Comm._fullName("Bob", "Realm"))
             assert.are.equal("Bob-Other", Comm._fullName("Bob-Other", "Realm"))

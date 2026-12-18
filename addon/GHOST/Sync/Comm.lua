@@ -163,7 +163,7 @@ end
 
 function Comm:Send(msgType, payload, channel, target, prio, onSent)
     if type(msgType) ~= "string" or type(channel) ~= "string" then return false end
-    if channel == "WHISPER" and type(target) ~= "string" then return false end
+    if channel == "WHISPER" and (type(target) ~= "string" or target:sub(1, 1) == "*") then return false end
     if not self:Allowed(msgType, channel, target and ns:NameKey(target)) then
         if ns.debug then ns:Print("Kept off", channel, msgType) end
         return false

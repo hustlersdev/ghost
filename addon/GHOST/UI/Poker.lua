@@ -247,7 +247,8 @@ local function newCard(parent, w, h)
     end
     function c:Set(code)
         if self.flipping and code == self.flipCode then return end
-        if not self.flipping and code and code ~= "back" and code == self.code and self:IsShown() then return end
+        if not self.flipping and code and code ~= "back" and code == self.code and self:IsShown()
+            and self.ranks[1]:IsShown() then return end
         if self.flipping then
             self.flipping = nil
             self:SetScript("OnUpdate", nil)

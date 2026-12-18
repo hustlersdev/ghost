@@ -1108,7 +1108,9 @@ function PK:Broadcast(tbl)
         for _, s in ipairs(tbl.seats) do
             if s.key ~= me() and not PK.IsBot(s.key) then ns.Comm:Send("PK_STATE", view, "WHISPER", s.key, "ALERT") end
         end
-        for key in pairs(tbl.gone or {}) do ns.Comm:Send("PK_STATE", view, "WHISPER", key, "ALERT") end
+        for key in pairs(tbl.gone or {}) do
+            if not PK.IsBot(key) then ns.Comm:Send("PK_STATE", view, "WHISPER", key, "ALERT") end
+        end
         tbl.gone = nil
         local sign = table.concat({ #tbl.seats, tbl.state, tbl.max }, ":")
         local ch = channelFor(tbl)
