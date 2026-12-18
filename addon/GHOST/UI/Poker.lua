@@ -2034,7 +2034,7 @@ local function newPage(area, bar, opts)
         elseif done and view.result then
             for _, r in ipairs(view.result) do
                 lines[#lines + 1] = who(r.key) .. " wins " .. number(r.won)
-                if r.best then lines[#lines + 1] = dim(r.best) end
+                if r.detail or r.best then lines[#lines + 1] = dim(r.detail or r.best) end
             end
         elseif view.phase == "starting" then
             lines[1] = (view.handNo or 0) > 0 and "Next hand soon" or "First hand soon"

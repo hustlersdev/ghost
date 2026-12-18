@@ -121,6 +121,17 @@ describe("Poker", function()
         assert.are.equal(n1, n2)
     end)
 
+    it("names the kicker that decided a tie on the made hand", function()
+        local function made(hole, board)
+            local _, _, cat, kick = PK.Best("holdem", cards(hole), cards(board))
+            return { cat, kick }
+        end
+        local board = "Kh Kd 7s 4c 2h"
+        local all = { made("Qc 9d", board), made("Jc 9s", board) }
+        assert.are.equal("Queen", PK.Kicker(all[1], all, { 100, 0 }))
+        assert.is_nil(PK.Kicker(made("Ac 7d", board), { made("Ac 7d", board), made("Qs Qd", board) }, { 100, 0 }))
+    end)
+
     it("titles a made hand by its category and keeps the detail apart", function()
         local function titled(hole, board)
             local _, _, cat, kick = PK.Best("holdem", cards(hole), cards(board))

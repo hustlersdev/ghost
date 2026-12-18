@@ -242,6 +242,29 @@ function PK.HandName(cat, kick)
     return cap(RANK_NAMES[a]) .. " high"
 end
 
+local LEAD = { [1] = 1, [2] = 1, [3] = 2, [4] = 1, [6] = 1, [8] = 1 }
+function PK.Kicker(mine, all, won)
+    local cat, kick = mine[1], mine[2]
+    local lead = LEAD[cat]
+    if not lead then return nil end
+    for j, other in pairs(all) do
+        if (won[j] or 0) <= 0 and other[1] == cat then
+            local same = true
+            for k = 1, lead do
+                if other[2][k] ~= kick[k] then same = false end
+            end
+            if same then
+                for k = lead + 1, #kick do
+                    if other[2][k] ~= kick[k] then
+                        return (kick[k] or 0) > (other[2][k] or 0) and cap(RANK_NAMES[kick[k]]) or nil
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 PK.CATEGORY_NAMES = { "High card", "Pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house",
     "Four of a kind", "Straight flush" }
 
@@ -1239,7 +1262,7 @@ end
 
 local function finish(tbl, showdown)
     local hand = tbl._hand
-    local scores, names, details = {}, {}, {}
+    local scores, names, details, made = {}, {}, {}, {}
     if showdown then
         if PK.VARIANTS[hand.variant].board then
             for k = #hand.board + 1, 5 do hand.board[k] = tbl._deck[tbl._plan.next + k - 1] end
@@ -1248,11 +1271,18 @@ local function finish(tbl, showdown)
             if not p.folded then
                 local score, _, cat, kick = PK.Best(hand.variant, p.hole, hand.board)
                 scores[i], names[i], details[i] = score, PK.HandTitle(cat, kick), PK.HandName(cat, kick)
+                made[i] = { cat, kick }
                 p.shown, p.best, p.detail = holeText(p.hole), names[i], details[i]
             end
         end
     end
     local won = PK.Settle(hand, showdown and scores or nil)
+    for i, m in pairs(made) do
+        if won[i] > 0 then
+            local kicker = PK.Kicker(m, made, won)
+            if kicker then details[i] = details[i] .. " (" .. kicker .. " kicker)" end
+        end
+    end
     local lines = {}
     local free = false
     if not tbl.value and PK:AiOff() then
