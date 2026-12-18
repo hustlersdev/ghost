@@ -145,17 +145,10 @@ local function newCard(parent, w, h)
     c.inner:SetPoint("BOTTOMRIGHT", -inset, inset)
     c.inner:SetTexture(ART .. "Back")
     if w < 30 then c.inner:SetTexCoord(0.2, 0.8, 0.2, 0.8) end
-    c.glows = {}
-    for k, side in ipairs({ { "TOPLEFT", "TOPRIGHT", -2, 2, 2, 0 }, { "BOTTOMLEFT", "BOTTOMRIGHT", -2, 0, 2, -2 },
-        { "TOPLEFT", "BOTTOMLEFT", -2, 0, 0, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 2, 0 } }) do
-        local t = c:CreateTexture(nil, "OVERLAY", nil, 3)
-        t:SetPoint(side[1], c, side[1], side[3], side[4])
-        t:SetPoint(side[2], c, side[2], side[5], side[6])
-        if k <= 2 then t:SetHeight(2) else t:SetWidth(2) end
-        UI.CardPaint(t, "timer")
-        t:Hide()
-        c.glows[k] = t
-    end
+    c.dim = c:CreateTexture(nil, "OVERLAY", nil, 3)
+    c.dim:SetAllPoints()
+    UI.CardPaint(c.dim, "dim")
+    c.dim:Hide()
     if w >= 30 then
         local e = math.floor(math.min(w, h) * 0.62)
         c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
@@ -265,7 +258,7 @@ local function newCard(parent, w, h)
             UI.CardPaint(self.edge, "backEdge")
             UI.CardPaint(self.face, "back")
             self.inner:Show()
-            self:Lit(false)
+            self:Lit(nil)
             faceShown(self, false)
             if self.emblem then
                 if not self.hasEmblem then
@@ -307,7 +300,7 @@ local function newCard(parent, w, h)
         self:Pips(not court and r or nil, s2)
     end
     function c:Lit(on)
-        for _, t in ipairs(self.glows) do t:SetShown(on and true or false) end
+        self.dim:SetShown(on == false)
     end
     function c:Flip(code, delay)
         if ns.char and ns.char.pkCalm then return self:Set(code) end
@@ -349,7 +342,7 @@ local function newCard(parent, w, h)
         UI.CardPaint(self.edge, "slot")
         UI.CardPaint(self.face, "feltRim")
         self.inner:Hide()
-        self:Lit(false)
+        self:Lit(nil)
         if self.emblem then
             self.emblem:Hide()
             self.disc:Hide()
@@ -2247,8 +2240,13 @@ local function newPage(area, bar, opts)
         if best == "" then self.handDetail = nil end
         self.handName:SetText(best)
         self.made, self.madeKick = made, made and select(2, PK().Made(view.variant, cards, view.hand.board or {}))
-        for _, c in ipairs(self.mine) do c:Lit(c.code and lit[c.code]) end
-        for _, c in ipairs(self.board) do c:Lit(c.code and lit[c.code]) end
+        local any = next(lit) ~= nil
+        local function mark(c)
+            if not any or not c.code or c.code == "back" then return c:Lit(nil) end
+            c:Lit(lit[c.code] and true or false)
+        end
+        for _, c in ipairs(self.mine) do mark(c) end
+        for _, c in ipairs(self.board) do mark(c) end
         if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
         local away = PK().HostAway(view)
         local myTurn = not away and i and view.hand and view.hand.toAct == i
