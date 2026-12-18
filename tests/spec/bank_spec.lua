@@ -181,6 +181,33 @@ describe("Bank", function()
         assert.are.equal(5, other.ns.Bank:Contents().gold)
     end)
 
+    it("leaves a tab alone when a member without access opens the bank right after logging in", function()
+        local world = helpers.world()
+        local full = vaultClient(world, { { [1] = { 1234, 20 } }, { [1] = { 999, 1 } } }, {})
+        local other = helpers.client({ name = "Other" }, world)
+        world:Advance(30)
+        full:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(10)
+        full:Fire("GUILDBANKFRAME_CLOSED")
+        world:Advance(600)
+        local part = helpers.client({ name = "Part", seed = 5, globals = {
+            GetNumGuildBankTabs = function() return 2 end,
+            GetCurrentGuildBankTab = function() return 1 end,
+            GetGuildBankItemLink = function(tab, slot)
+                return (tab == 1 and slot == 1) and "|cffffffff|Hitem:1234::::::::60:::::|h[Item]|h|r" or nil
+            end,
+            GetGuildBankItemInfo = function() return "icon", 7 end,
+            GetGuildBankMoney = function() return 5 end,
+            QueryGuildBankTab = function() end,
+            QueryGuildBankLog = function() end,
+        } }, world)
+        world:Advance(5)
+        part:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(120)
+        assert.are.same({ [1234] = 7, [999] = 1 }, other.ns.Bank:Contents().items)
+        assert.are.same({ [1234] = 7, [999] = 1 }, full.ns.Bank:Contents().items)
+    end)
+
     it("reaches a member who logs in later, from one copy, and is not sent again unchanged", function()
         local world = helpers.world()
         local c = vaultClient(world, { { [1] = { 1234, 20 } } }, {})

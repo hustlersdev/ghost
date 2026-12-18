@@ -2182,7 +2182,7 @@ function Ledger._missing(entries, sum)
     return out
 end
 
-local state, firePending, recleaned
+local state, firePending, recleaned, batchOfficer
 local heardIds = {}
 local answerTimer, answerFor
 
@@ -2251,20 +2251,39 @@ function Ledger:State()
     return state
 end
 
+function Ledger:Batch(run)
+    if batchOfficer then return run() end
+    local before = officerKnown()
+    batchOfficer = { before }
+    local ok, err = pcall(run)
+    batchOfficer = nil
+    if not ok then error(err, 0) end
+    local after = officerKnown()
+    if after ~= before then
+        if after == false then
+            self:PurgePrivate()
+        elseif after then
+            self:AskOfficerText()
+        end
+    end
+end
+
 function Ledger:Store(entry, direct)
     local led = store()
     if not led then return false end
     local clean = Ledger._clean(entry)
     if not clean then return false end
     if clean.t > self:Now() + Ledger.MAX_FUTURE then return false end
-    local officer = officerKnown()
+    local officer
+    if batchOfficer then officer = batchOfficer[1] else officer = officerKnown() end
     if officer == false then clean = Ledger._redact(clean) end
     local id = Ledger._id(clean)
     local held = led.entries[id]
     if held then
         if held.r and not clean.r then
-            clean.prov = held.prov and not direct or nil
-            led.entries[id] = clean
+            if not direct or clean.k ~= held.k or clean.t ~= held.t or type(held.d) ~= "table" then return false end
+            for _, f in ipairs(Ledger.PRIVATE[held.k] or {}) do held.d[f] = clean.d[f] end
+            held.r, held.prov = nil, nil
             self:Changed()
             return true
         end
@@ -2396,23 +2415,26 @@ local function onEntries(payload, sender)
     local officerRank = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
     local me = ns:PlayerKey()
     local confirmed = false
-    for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
-        local e = payload.e[i]
-        if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
-            local id = e.a .. "#" .. e.s
-            heardIds[id] = true
-            if answering and answering.want[id] and me and sender < me then
-                answering.yieldUntil = GetTime() + Ledger.YIELD_MIN + math.random() * Ledger.YIELD_MIN
+    Ledger:Batch(function()
+        for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
+            local e = payload.e[i]
+            if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
+                local id = e.a .. "#" .. e.s
+                heardIds[id] = true
+                if answering and answering.want[id] and me and sender < me then
+                    answering.yieldUntil = GetTime() + Ledger.YIELD_MIN + math.random() * Ledger.YIELD_MIN
+                end
+                local direct = e.a == sender or Ledger._vouched(e, rank, officerRank)
+                if direct then
+                    if not vouchedAt[id] then vouchedCount = vouchedCount + 1 end
+                    vouchedAt[id] = GetTime()
+                end
+                local held = led.entries[id]
+                local waiting = held and held.prov
+                if Ledger:Store(e, direct) and waiting then confirmed = true end
             end
-            local direct = e.a == sender or Ledger._vouched(e, rank, officerRank)
-            if direct then
-                if not vouchedAt[id] then vouchedCount = vouchedCount + 1 end
-                vouchedAt[id] = GetTime()
-            end
-            local held = led.entries[id]
-            if Ledger:Store(e, direct) and held and held.prov then confirmed = true end
         end
-    end
+    end)
     if vouchedCount > 4000 then vouchedAt, vouchedCount = {}, 0 end
     if confirmed and #Ledger._blocked(led.entries) > 0 then Ledger:AskAuthors() end
 end
@@ -2722,13 +2744,15 @@ local function onOfficerEntries(payload, sender)
     if not led then return end
     local rank = rankOf(sender)
     local officerRank = Ledger:State().officerRank or Ledger.DEFAULT_OFFICER_RANK
-    for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
-        local e = payload.e[i]
-        if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
-            officerSent[e.a .. "#" .. e.s] = GetTime()
-            Ledger:Store(e, e.a == sender or Ledger._vouched(e, rank, officerRank))
+    Ledger:Batch(function()
+        for i = 1, math.min(#payload.e, Ledger.MAX_BATCH) do
+            local e = payload.e[i]
+            if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string" then
+                officerSent[e.a .. "#" .. e.s] = GetTime()
+                Ledger:Store(e, e.a == sender or Ledger._vouched(e, rank, officerRank))
+            end
         end
-    end
+    end)
 end
 
 local function onOfficerAsk(payload, sender)

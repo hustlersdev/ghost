@@ -1845,3 +1845,49 @@ describe("Alts", function()
         assert.is_nil(L:MainOf("Bob-Realm"))
     end)
 end)
+
+describe("Ledger review fixes", function()
+    it("replays once for a message that carries several entries", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", rankIndex = 1 }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 1 }, world)
+        world:Advance(60)
+        local replays = 0
+        local replay = bob.ns.Ledger._replay
+        bob.ns.Ledger._replay = function(...)
+            replays = replays + 1
+            return replay(...)
+        end
+        local list = {}
+        for i = 1, 6 do
+            list[i] = { "loot.add", { id = ann.ns.Ledger:NewId("l"), item = 100 + i, to = "Ann-Realm", how = "looted" } }
+        end
+        assert.are.equal(6, (ann.ns.Ledger:AddMany(list)))
+        world:Advance(10)
+        assert.is_true(replays <= 2)
+        local n = 0
+        for _ in pairs(bob.ns.Ledger:State().loot) do n = n + 1 end
+        assert.are.equal(6, n)
+    end)
+
+    it("refuses to swap a held officer-only entry for another kind under the same number", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true }, world)
+        local bob = helpers.client({ name = "Bob", rankIndex = 3 }, world)
+        local mal = helpers.client({ name = "Mal", rankIndex = 2 }, world)
+        world:Advance(120)
+        assert.is_true(gm.ns.Ledger:Add("onote", { m = "Bob-Realm", text = "secret" }))
+        world:Advance(60)
+        local id, held
+        for i, e in pairs(bob.ns:GuildData().ledger.entries) do
+            if e.k == "onote" then id, held = i, e end
+        end
+        assert.is_true(held.r)
+        assert.is_false(bob.ns.Ledger:IsOfficerKey("Mal-Realm"))
+        mal.ns.Comm:Send("LEDGER", { e = { { a = held.a, s = held.s, t = held.t, k = "guild.set",
+            d = { officerRank = 2 } } } }, "GUILD", nil, "NORMAL")
+        world:Advance(30)
+        assert.are.equal("onote", bob.ns:GuildData().ledger.entries[id].k)
+        assert.is_false(bob.ns.Ledger:IsOfficerKey("Mal-Realm"))
+    end)
+end)

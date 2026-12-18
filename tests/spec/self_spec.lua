@@ -179,12 +179,38 @@ describe("Self", function()
             local c, world = helpers.client()
             world:Advance(40)
             local before = #reportsSent(c)
+            c.level = c.level + 1
             for _ = 1, 4 do
                 c:Fire("PLAYER_EQUIPMENT_CHANGED", 1, true)
                 world:Advance(1)
             end
             world:Advance(c.ns.Self.DEBOUNCE + 1)
             assert.are.equal(before + 1, #reportsSent(c))
+        end)
+
+        it("sends nothing after a gear event that changed nothing, and keeps the report's time", function()
+            local c, world = helpers.client()
+            world:Advance(40)
+            local sent = reportsSent(c)
+            local before, updated = #sent, sent[#sent].d.updated
+            c:Fire("PLAYER_EQUIPMENT_CHANGED", 1, true)
+            world:Advance(c.ns.Self.DEBOUNCE + 1)
+            assert.are.equal(before, #reportsSent(c))
+            world:Advance(600)
+            c.ns.Self:Send()
+            sent = reportsSent(c)
+            assert.are.equal(updated, sent[#sent].d.updated)
+        end)
+
+        it("leaves a newcomer's report unanswered, the roster exchange covers it", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann" }, world)
+            world:Advance(60)
+            local before = #reportsSent(ann)
+            local bob = helpers.client({ name = "Bob" }, world)
+            world:Advance(120)
+            assert.are.equal(before, #reportsSent(ann))
+            assert.is_true(bob.ns.Roster:Get("Ann-Realm").hasGhost)
         end)
 
         it("answers a request by whisper once per cooldown", function()

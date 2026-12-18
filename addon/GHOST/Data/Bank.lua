@@ -134,8 +134,15 @@ function Bank:Share(force)
     local log = {}
     for i = math.max(1, #s.log - 99), #s.log do log[#log + 1] = s.log[i] end
     local vault = s.src == "vault"
+    local tabs
+    if vault then
+        tabs = {}
+        for tab, list in pairs(s.tabs or {}) do
+            if s.tabAt and s.tabAt[tab] then tabs[tab] = list end
+        end
+    end
     local payload = { at = s.at, gold = s.gold, items = s.items, log = log, src = s.src,
-        tabs = vault and s.tabs or nil, ta = vault and s.tabAt or nil, nt = vault and s.tabCount or nil }
+        tabs = tabs, ta = vault and s.tabAt or nil, nt = vault and s.tabCount or nil }
     ns.Comm:Send("BANK", payload, "GUILD", nil, "BULK")
     self.sharedAt = GetTime and GetTime() or 0
     return true
@@ -163,10 +170,10 @@ local function onBank(d, sender)
     local changed = false
     if d.src == "vault" and type(d.tabs) == "table" then
         s.tabs, s.tabAt = s.tabs or {}, s.tabAt or {}
-        local stamps = type(d.ta) == "table" and d.ta or {}
+        local stamps = type(d.ta) == "table" and d.ta or nil
         for tab, list in pairs(d.tabs) do
-            local at = tonumber(stamps[tab]) or d.at
-            if type(tab) == "number" and tab >= 1 and tab <= Bank.MAX_TABS and tab == math.floor(tab)
+            local at = stamps and tonumber(stamps[tab]) or (not stamps and d.at) or nil
+            if at and type(tab) == "number" and tab >= 1 and tab <= Bank.MAX_TABS and tab == math.floor(tab)
                 and at <= limit and at > (s.tabAt[tab] or 0) then
                 s.tabs[tab], s.tabAt[tab] = cleanItems(list), at
                 changed = true

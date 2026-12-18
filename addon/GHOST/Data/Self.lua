@@ -7,9 +7,6 @@ Self.LOGIN_DELAY_MAX = 30
 Self.DEBOUNCE = 10
 Self.SKILL_DEBOUNCE = 60
 Self.REQUEST_COOLDOWN = 30
-Self.ANSWER_DELAY_MIN = 2
-Self.ANSWER_DELAY_MAX = 8
-Self.ANSWER_COOLDOWN = 120
 Self.SPEC_MIN_POINTS = 11
 Self.GROUP_INFO_GAP = 60
 
@@ -232,7 +229,14 @@ function Self:Send(target, onlyIfChanged)
     if not IsInGuild() then return end
     local report = self:Build()
     if not report then return end
-    local sig = Self._signature(report, "time")
+    local sig = Self._signature(report, "updated")
+    if ns.char then
+        if ns.char.reportSig == sig and type(ns.char.reportAt) == "number" and ns.char.reportAt <= report.updated then
+            report.updated = ns.char.reportAt
+        else
+            ns.char.reportSig, ns.char.reportAt = sig, report.updated
+        end
+    end
     if onlyIfChanged and not target and sig == self.sentSig then return false end
     if not target then self.sentSig = sig end
     self.lastReport = report
@@ -336,21 +340,8 @@ local function onRequest(_, sender)
     Self:Send(sender)
 end
 
-local lastAnswer, answerPending = -math.huge, false
-local function onArrival()
-    if answerPending or GetTime() - lastAnswer < Self.ANSWER_COOLDOWN then return end
-    answerPending = true
-    local delay = Self.ANSWER_DELAY_MIN + math.random() * (Self.ANSWER_DELAY_MAX - Self.ANSWER_DELAY_MIN)
-    C_Timer.After(delay, function()
-        answerPending = false
-        lastAnswer = GetTime()
-        Self:Send()
-    end)
-end
-
 function Self:OnInit()
     ns.Comm:Register("REPORT_REQ", onRequest)
-    ns.RegisterCallback(Self, "MEMBER_ARRIVED", onArrival)
 end
 
 function Self:OnLogin()
