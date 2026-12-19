@@ -450,6 +450,30 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("opens the Loot to roll menu outside a raid so an item can be marked as not rolling", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        gm.ns.Loot:AddToRoll("|cffa335ee|Hitem:17076::::|h[Edge]|h|r", 17076, "e1")
+        UI:SetWidget("toroll", true)
+        local row
+        for _, f in ipairs(gm.frames) do
+            if rawget(f, "data") and f.data.item and f:IsShown() then row = f end
+        end
+        assert.is_truthy(row)
+        gm.lastMenu = nil
+        row.scripts.OnClick(row, "RightButton")
+        local labels = {}
+        for _, item in ipairs(gm.lastMenu or {}) do labels[#labels + 1] = item.text end
+        assert.is_truthy(table.concat(labels, "|"):find("Not rolling", 1, true))
+        for _, item in ipairs(gm.lastMenu) do
+            if item.text == "Not rolling" then item.args[#item.args]() end
+        end
+        assert.are.equal(0, #gm.ns.Loot:ToRoll())
+        assert.are.same({}, gm.errors)
+    end)
+
     it("snaps widgets into a group that moves, pushes and scales together", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

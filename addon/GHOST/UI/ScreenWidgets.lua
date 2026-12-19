@@ -204,10 +204,12 @@ function UI.WidgetOn(key) return cfg().on[key] == true end
 local function rollMenu(row)
     local it = row.data.item
     local Roll = ns.Roll
-    if not (Roll and Roll:MayRun(me())) then return end
-    local s = Roll.session
+    local runs = Roll and Roll:MayRun(me())
+    local s = runs and Roll.session
     local items = { { it.link or itemName(it.item), nil, title = true } }
-    if s and s.item == it.item and not s.award then
+    if not runs then
+        items[#items + 1] = { "Roll off needs loot master or raid lead", nil, title = true }
+    elseif s and s.item == it.item and not s.award then
         local top = Roll:Ranked()[1]
         if top then
             items[#items + 1] = { "Award to " .. UI.MemberName(top.key), function() Roll:Award(top.key) end }
