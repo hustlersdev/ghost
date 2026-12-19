@@ -1070,6 +1070,15 @@ local function build(container)
     ns.RegisterCallback(page, "LOOT_UPDATED", refresh)
     ns.RegisterCallback(page, "ROLL_CHANGED", refresh)
     ns:On("GUILD_MOTD", function() refresh() end)
+    local itemWait = false
+    ns:On("GET_ITEM_INFO_RECEIVED", function()
+        if itemWait or not page:IsVisible() then return end
+        itemWait = true
+        C_Timer.After(0.5, function()
+            itemWait = false
+            refresh()
+        end)
+    end)
     ns:On("PLAYER_REGEN_DISABLED", function()
         if motdSecure then
             motdSecure:Hide()

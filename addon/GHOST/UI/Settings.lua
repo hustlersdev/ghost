@@ -133,6 +133,25 @@ UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on"
     get = function() return char().weekMon and "mon" or "sun" end,
     set = function(v) char().weekMon = v == "mon" or nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
+UI:AddSetting("general", "Price check", { kind = "check", label = "Answer price checks",
+    tip = "Guild chat ?[item] gets a whispered price|nGuildmates can whisper ?[item] too"
+        .. "|nOne GHOST user answers each ask",
+    get = function() return ns.PriceCheck:Enabled() end,
+    set = function(v) ns.PriceCheck:SetEnabled(v) end })
+UI:AddSetting("general", "Price check", { kind = "choice", label = "Price source",
+    tip = "Auction prices come from this addon|nThe other one fills in when this one is missing",
+    choices = function() return ns.PriceCheck.SOURCES end,
+    get = function() return ns.PriceCheck:Source() end,
+    set = function(v) ns.PriceCheck:SetSource(v) end })
+UI:AddSetting("general", "Price check", { kind = "check", label = "Hide sent prices",
+    tip = "Price whispers GHOST sends stay out of chat",
+    get = function() return ns.PriceCheck:HideReplies() end,
+    set = function(v) ns.PriceCheck:SetHideReplies(v) end })
+UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
+    value = function()
+        if ns.PriceCheck.Deferred() then return "GuildPriceCheck answers guild chat here" end
+        return ns.PriceCheck:Status()
+    end })
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
 charCheck("general", "Crafting", "Craft requests", "craftNotice",
     "Chat line for new and missed requests for recipes this character knows", true)
@@ -864,6 +883,31 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.20.0",
+        { "Added", "Calendar", "Raid nights and events can be marked optional for attendance" },
+        { "Added", "Calendar", "No-shows on optional nights keep their attendance and take no DKP absence penalty" },
+        { "Added", "Calendar", "Sign pugs up for an upcoming raid from the event drawer with class, spec and role" },
+        { "Added", "Calendar", "Invite all also invites signed pugs" },
+        { "Added", "Roster", "The Pugs list shows each pug's next signup and missed nights" },
+        { "Added", "Chat", "Guild price check: ?[item] in guild chat gets a whispered TSM or Auctionator price" },
+        { "Added", "Settings", "Price check settings under General, off by default" },
+        { "Added", "Scratchpad", "Text on the board drags to a new spot and edits in place with a click" },
+        { "Added", "Scratchpad", "Tank, Healer, Melee, Ranged, Boss and Add stickers" },
+        { "Added", "Scratchpad", "Circle, Cone and Square outline tools" },
+        { "Added", "Scratchpad", "A See-through box clears the window and board backgrounds" },
+        { "Added", "Scratchpad", "Strategy, Assignments and Notes edit in the plan panel" },
+        { "Added", "General", "Screen widgets snap together into groups that move and scale as one" },
+        { "Added", "General", "Widget edge dots change only the width or the height" },
+        { "Added", "General", "Shift-drag or the chain-link button pulls a widget out of its group" },
+        { "Added", "General", "A snapped widget's title bar tooltip explains group and Shift dragging" },
+        { "Added", "Raids", "The Recent loot widget shows an item's rolls and winner on mouseover" },
+        { "Added", "Raids", "Loot to roll lists master loot items left on a corpse until they are rolled out" },
+        { "Added", "Raids", "Plain /roll results after the loot master links an item are saved with that loot" },
+        { "Added", "Raids", "Not rolling in a Loot to roll item's right-click menu takes it off the list" },
+        { "Changed", "Overview", "Recent activity shows only epic and better drops" },
+        { "Changed", "Calendar", "Past days are dimmed like days from other months" },
+        { "Fixed", "Calendar", "Benched team members no longer count toward an event's composition" },
+        { "Fixed", "Raids", "The Journal's Drops header sits centred in its column" } },
     { v = "0.19.0",
         { "Added", "Games", "Minesweeper with Beginner, Intermediate, Expert and Custom boards" },
         { "Added", "Games", "Minesweeper leaderboards for each board, shared with the guild" },

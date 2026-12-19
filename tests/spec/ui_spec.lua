@@ -427,6 +427,100 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("shows an item's rolls and winner when pointing at Recent loot", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_truthy(gm.ns.Ledger:Add("loot.add", { id = gm.ns.Ledger:NewId("l"), item = 19019, to = "Ann-Realm",
+            how = "group", roll = 87, spec = "ms", n = 2, rolls = "Ann-Realm,ms,87,0;Bob-Realm,os,99,0" }))
+        local lines = {}
+        local tip = gm.env.GameTooltip
+        tip.AddLine = function(_, text) lines[#lines + 1] = text end
+        tip.AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " = " .. b end
+        local item
+        for _, it in pairs(gm.ns.Ledger:State().loot) do item = it end
+        gm.ns.UI.LootRollsTip(gm.env.UIParent, item)
+        local text = table.concat(lines, "\n")
+        assert.is_truthy(text:find("Rolls (2)", 1, true))
+        assert.is_truthy(text:find("Need|r = 87", 1, true))
+        assert.is_truthy(text:find("Greed|r = 99", 1, true))
+        assert.is_truthy(text:find("Winner", 1, true))
+        gm.ns.UI:SetWidget("loot", true)
+        world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("snaps widgets into a group that moves, pushes and scales together", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        UI:SetWidget("toroll", true)
+        UI:SetWidget("loot", true)
+        local function find(id)
+            for _, f in ipairs(UI.floaters) do
+                if f.id == id then return f end
+            end
+        end
+        local top, below = find("w_toroll"), find("w_loot")
+        local function corner(f, point)
+            local l, b, w, h = f:GetRect()
+            return point:find("RIGHT") and l + w or l, point:find("BOTTOM") and b or b + h
+        end
+        for _, f in ipairs({ top, below }) do
+            f.sc = 1
+            f.GetScale = function(self) return self.sc end
+            f.SetScale = function(self, v) self.sc = v end
+            f.SetPoint = function(self, point, rel, relPoint, x, y)
+                self.anc = { point, rel, relPoint, x or 0, y or 0 }
+            end
+            f.GetRect = function(self)
+                local point, rel, relPoint, x, y = unpack(self.anc)
+                local rx, ry = 0, 0
+                if rel ~= gm.env.UIParent then rx, ry = corner(rel, relPoint) end
+                local w, h = self.width or 0, self.height or 0
+                local px, py = rx + x, ry + y
+                local l = point:find("RIGHT") and px - w or px
+                local b = point:find("BOTTOM") and py or py - h
+                return l, b, w, h
+            end
+            f.GetLeft = function(self) return (self:GetRect()) end
+            f.GetTop = function(self)
+                local _, b, _, h = self:GetRect()
+                return b + h
+            end
+        end
+        top:SetPoint("TOPLEFT", gm.env.UIParent, "BOTTOMLEFT", 100, 500)
+        top:SetSize(200, 60)
+        below:SetPoint("TOPLEFT", gm.env.UIParent, "BOTTOMLEFT", 105, 437)
+        below:SetSize(200, 60)
+        assert.is_false(below.unsnap:IsShown())
+        UI._snapGroup(below)
+        assert.are.equal("w_toroll", below.saved.snap.to)
+        assert.is_true(below.unsnap:IsShown())
+        assert.is_true(top.unsnap:IsShown())
+        below.titleBar:GetScript("OnEnter")(below.titleBar)
+        assert.are.equal("Drag to move the group", gm.env.GameTooltip:GetText())
+        assert.are.same({ 100, 440 }, { corner(below, "TOPLEFT") })
+        top:SetHeight(120)
+        assert.are.same({ 100, 380 }, { corner(below, "TOPLEFT") })
+        assert.are.equal(2, #UI._groupOf(top))
+        top.sc, below.sc = 1.5, 1.5
+        below.reset:GetScript("OnClick")(below.reset)
+        assert.are.same({ 1, 1 }, { top.sc, below.sc })
+        below.saved.h = 120
+        below.onResize()
+        assert.are.equal(120, below.height)
+        below.unsnap:GetScript("OnClick")(below.unsnap)
+        assert.is_nil(below.saved.snap)
+        assert.is_false(below.unsnap:IsShown())
+        assert.is_false(top.unsnap:IsShown())
+        UI._snapGroup(below)
+        UI:SetWidget("toroll", false)
+        assert.is_nil(below.saved.snap)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("draws on a note and pins it to the screen", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -1388,6 +1482,110 @@ describe("UI", function()
         assert.is_nil(L:Marks("e1")["Cid-Realm"])
         assert.is_nil(picked.onPick({ "Cid-Realm" }))
         assert.are.equal("present", L:Marks("e1")["Cid-Realm"].mark)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("leaves benched team members out of an event's composition", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ben-Realm", op = "add", status = "bench" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 2 * L.DAY, len = 120,
+            team = "t1" }))
+        assert.is_true(L:Add("answer", { ev = "e1", m = "Ben-Realm", ans = "going" }))
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 4)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function composition()
+            for _, f in ipairs(c.frames) do
+                local label = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                if label == "Composition" and f:IsShown() then return f.count:GetText() end
+            end
+        end
+        local field
+        for _, f in ipairs(c.frames) do
+            local label = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+            if label == "Tracked" and f:IsShown() then field = f end
+        end
+        assert.is_not_nil(field)
+        local members = 0
+        for _ in pairs(L:State().teams.t1.members) do members = members + 1 end
+        assert.are.equal((members - 1) .. " of 20", composition())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("signs a pug up for an upcoming night with class, spec and role, and invites them with the team", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 2 * L.DAY, len = 120,
+            team = "t1" }))
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 4)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function lineWithRight(label)
+            for _, f in ipairs(c.frames) do
+                if type(f.right) == "table" and f.right.GetText and f.right:GetText() == label
+                    and f:IsShown() and f.scripts.OnClick then
+                    return f
+                end
+            end
+        end
+        local sign = lineWithRight("+ Sign up a pug")
+        sign.scripts.OnClick(sign, "LeftButton")
+        local box, drops = nil, {}
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if not box and f.frameType == "EditBox" and f.scripts.OnEnterPressed and f:IsShown() then box = f end
+            if f.onPick and f.choices and #drops < 3 then table.insert(drops, 1, f) end
+        end
+        box:SetText("Wanderer-Other")
+        box.scripts.OnEnterPressed(box)
+        assert.is_nil(L:State().pugs["Wanderer-Other"])
+        drops[1].onPick("PRIEST")
+        drops[2].onPick("Holy")
+        assert.are.equal("healer", drops[3].value)
+        box.scripts.OnEnterPressed(box)
+        local p = L:State().pugs["Wanderer-Other"]
+        assert.are.equal("PRIEST", p.class)
+        assert.are.equal("Holy", p.spec)
+        assert.are.equal("healer", p.signs.e1.role)
+        assert.are.same({ { key = "Wanderer-Other", class = "PRIEST", spec = "Holy", role = "healer",
+            by = c.ns:PlayerKey() } }, L:SignedPugs("e1"))
+        local listed = L:Pugs()[1]
+        assert.are.equal("e1", listed.signs[1].ev)
+        c.ns.UI:OpenEvent(ev)
+        assert.is_not_nil(lineWithRight("+ Sign up a pug"))
+        local asked = {}
+        c.env.C_PartyInfo = { InviteUnit = function(name) asked[#asked + 1] = name end,
+            ConvertToRaid = function() end }
+        c.env.GetNumGroupMembers = function() return 0 end
+        c.ns.Raid:Invite(ev)
+        assert.are.same({ "Wanderer" }, asked)
+        local name
+        for _, f in ipairs(c.frames) do
+            local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+            local hit = type(text) == "string" and text:sub(-#"Wanderer") == "Wanderer"
+            if hit and f:IsShown() and f.scripts.OnClick then
+                name = f
+            end
+        end
+        name.scripts.OnClick(name, "LeftButton")
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Remove from this event" then item.args[#item.args]() end
+        end
+        assert.is_nil(L:State().pugs["Wanderer-Other"])
         assert.are.same({}, c.errors)
     end)
 

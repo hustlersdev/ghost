@@ -28,6 +28,11 @@ function UI.TimeLeft(seconds)
     return m .. "m left"
 end
 
+function UI.ToRollWhen(it, now)
+    if it.corpse then return "On corpse" end
+    return UI.TimeLeft((ns.Loot and ns.Loot.TRADE_WINDOW or 0) - (now - it.at))
+end
+
 local function nextRaid()
     local Ledger = L()
     local now = Ledger:Now()
@@ -60,6 +65,41 @@ local function itemName(id)
     return c and (c.hex or "|cffffffff") .. name .. "|r" or name
 end
 
+local SPEC_TEXT = { ms = "Main spec", os = "Off spec", sr = "Soft reserve" }
+local GROUP_TEXT = { ms = "Need", os = "Greed" }
+local TIP_ROLLS = 15
+
+function UI.LootRollsTip(owner, item)
+    ns.TipOwner(owner)
+    local name, quality = itemInfo(item.item)
+    local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    GameTooltip:SetText(name or ("Item " .. item.item), c and c.r or 1, c and c.g or 1, c and c.b or 1)
+    local taken = item.how == "de" or item.how == "bank"
+    GameTooltip:AddDoubleLine(taken and "Taken by" or "Winner", colored(item.to), 0.7, 0.7, 0.7)
+    if item.how ~= "looted" and UI.LootReason then
+        GameTooltip:AddDoubleLine("How", UI.LootReason(item), 0.7, 0.7, 0.7, 1, 1, 1)
+    end
+    if item.boss then GameTooltip:AddDoubleLine("Boss", item.boss, 0.7, 0.7, 0.7, 1, 1, 1) end
+    local rolls = L()._rollsOf(item.rolls)
+    GameTooltip:AddLine(" ")
+    if #rolls == 0 then
+        GameTooltip:AddLine("No rolls recorded", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine("Rolls (" .. #rolls .. ")", 1, 0.82, 0)
+        local words = item.how == "group" and GROUP_TEXT or SPEC_TEXT
+        for i = 1, math.min(TIP_ROLLS, #rolls) do
+            local r = rolls[i]
+            local label = colored(r.key) .. " " .. muted(words[r.spec] or SPEC_TEXT.ms)
+            if (r.count or 0) > 0 then label = label .. muted(" +" .. r.count) end
+            local won = r.key == item.to
+            GameTooltip:AddDoubleLine(label, tostring(r.roll), 1, 1, 1, won and 0.25 or 1, won and 0.82 or 1,
+                won and 0.25 or 1)
+        end
+        if #rolls > TIP_ROLLS then GameTooltip:AddLine(muted("+" .. (#rolls - TIP_ROLLS) .. " more")) end
+    end
+    GameTooltip:Show()
+end
+
 local WIDGETS = {
     { key = "nextraid", label = "Next raid", tip = "The next raid of a team this character is on; click to answer",
         w = 200, lines = function()
@@ -86,23 +126,25 @@ local WIDGETS = {
         return { whenText(ev.at), UI.Good() .. "Going " .. n.going .. "|r", UI.Mid() .. "Late " .. n.late .. "|r",
             UI.Bad() .. "Absent " .. (n.absent + n.notgoing) .. "|r" }
     end },
-    { key = "online", label = "Online", tip = "Guildmates online now", w = 180, lines = function()
+    { key = "online", label = "Online", tip = "Guildmates online now", w = 180, lines = function(cap)
         local names = {}
         for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
             if m.online then names[#names + 1] = { key = m.key, name = UI.MemberName(m.key) } end
         end
         table.sort(names, function(a, b) return a.name < b.name end)
         local out = { #names .. " online" }
-        for i = 1, math.min(8, #names) do out[#out + 1] = colored(names[i].key) end
-        if #names > 8 then out[#out + 1] = muted("+" .. (#names - 8) .. " more") end
+        local room = cap and math.max(1, cap - 2) or 8
+        if cap and #names <= cap - 1 then room = #names end
+        for i = 1, math.min(room, #names) do out[#out + 1] = colored(names[i].key) end
+        if #names > room then out[#out + 1] = muted("+" .. (#names - room) .. " more") end
         return out
     end },
-    { key = "loot", label = "Recent loot", tip = "The guild's latest loot and who received it", w = 220,
-        lines = function()
+    { key = "loot", label = "Recent loot", tip = "The guild's latest loot; point at an item for its rolls and winner",
+        w = 220, lines = function(cap)
         local out = {}
         for _, item in ipairs(L():Loot()) do
-            out[#out + 1] = itemName(item.item) .. " to " .. colored(item.to)
-            if #out >= (cfg().lootRows or 5) then break end
+            out[#out + 1] = { itemName(item.item), loot = item }
+            if #out >= (cap or cfg().lootRows or 5) then break end
         end
         if #out == 0 then out[1] = muted("Nothing yet") end
         return out
@@ -113,7 +155,7 @@ local WIDGETS = {
         if counted == 0 then return { muted("No nights yet") } end
         return { math.floor(got / counted * 100 + 0.5) .. "% (" .. got .. " of " .. counted .. ")" }
     end },
-    { key = "feed", label = "Guild feed", tip = "Joins and epic loot from the last week", w = 240, lines = function()
+    { key = "feed", label = "Guild feed", tip = "Joins and epic loot from the last week", w = 240, lines = function(cap)
         local Ledger = L()
         local since = Ledger:Now() - 7 * Ledger.DAY
         local items = {}
@@ -131,7 +173,7 @@ local WIDGETS = {
         end
         table.sort(items, function(a, b) return a.at > b.at end)
         local out = {}
-        for i = 1, math.min(6, #items) do out[i] = items[i].text end
+        for i = 1, math.min(cap or 6, #items) do out[i] = items[i].text end
         if #out == 0 then out[1] = muted("Quiet week") end
         return out
     end },
@@ -145,13 +187,12 @@ local WIDGETS = {
         end
         return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks: " .. flasks }
     end },
-    { key = "toroll", label = "Loot to roll", tip = "Items waiting for the loot master to roll off", w = 240,
+    { key = "toroll", label = "Loot to roll", tip = "Items the loot master has not rolled out yet", w = 240,
         lines = function()
         local out = {}
         local now = L():Now()
         for i, it in ipairs(ns.Loot and ns.Loot:ToRoll() or {}) do
-            local left = math.max(0, ns.Loot.TRADE_WINDOW - (now - it.at))
-            out[#out + 1] = { it.link or itemName(it.item), UI.TimeLeft(left), index = i, item = it }
+            out[#out + 1] = { it.link or itemName(it.item), UI.ToRollWhen(it, now), index = i, item = it }
         end
         if #out == 0 then out[1] = muted("Nothing waiting") end
         return out
@@ -177,6 +218,7 @@ local function rollMenu(row)
     end
     items[#items + 1] = { "Disenchant", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "de" }) end }
     items[#items + 1] = { "Bank", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "bank" }) end }
+    items[#items + 1] = { "Not rolling", function() ns.Loot:Dismiss(ns.Loot:IndexOf(it.item)) end }
     UI:Menu(row, items)
 end
 
@@ -195,7 +237,8 @@ end
 local function fill(def)
     local f = frames[def.key]
     if not f or not f:IsShown() then return end
-    local lines = def.lines()
+    local cap = f.saved.h and math.max(1, math.floor((f.saved.h - 28) / ROW)) or nil
+    local lines = def.lines(cap)
     f.rows = f.rows or {}
     for i, line in ipairs(lines) do
         local r = f.rows[i]
@@ -215,10 +258,18 @@ local function fill(def)
             r:SetScript("OnClick", function(self, button)
                 if not self.data then return end
                 if self.data.answer then return answerMenu(self) end
-                if button == "RightButton" then rollMenu(self) end
+                local loot = self.data.loot
+                if loot then
+                    if IsShiftKeyDown and IsShiftKeyDown() and UI.LinkToChat then return UI.LinkToChat(loot.item) end
+                    if UI.OpenLoot then UI:OpenLoot(loot.id) end
+                    return
+                end
+                if button == "RightButton" and self.data.item then rollMenu(self) end
             end)
             UI.ItemHover(r, function(self)
-                if self.data and self.data.item and self.data.item.link then
+                if self.data and self.data.loot then
+                    UI.LootRollsTip(self, self.data.loot)
+                elseif self.data and self.data.item and self.data.item.link then
                     ns.TipOwner(self)
                     GameTooltip:SetHyperlink(self.data.item.link)
                     GameTooltip:Show()
@@ -236,7 +287,7 @@ local function fill(def)
         r:Show()
     end
     for i = #lines + 1, #f.rows do f.rows[i]:Hide() end
-    f:SetHeight(24 + #lines * ROW + 4)
+    f:SetHeight(math.max(24 + #lines * ROW + 4, f.saved.h or 0))
 end
 
 local function refreshAll()
@@ -253,7 +304,8 @@ function UI:SetWidget(key, on)
     if not def then return end
     if on and not frames[key] then
         frames[key] = UI:Floater("w_" .. key, def.label, def.w, 60, function() cfg().on[key] = nil end)
-        frames[key]:EnableScale(0.6, 2.5)
+        frames[key].onResize = function() fill(def) end
+        frames[key]:EnableScale(0.6, 2.5, { minW = 120, maxW = 600, minH = 24 + ROW + 4, maxH = 600 })
     end
     if frames[key] then frames[key]:Want(on) end
     fill(def)
@@ -295,6 +347,7 @@ UI:AddSetting("widgets", "Recent loot", { kind = "choice", label = "Rows", tip =
     get = function() return cfg().lootRows or 5 end,
     set = function(v)
         cfg().lootRows = v
+        if frames.loot then frames.loot.saved.h = nil end
         refreshAll()
     end })
 

@@ -28,6 +28,7 @@ ns.API_NAMES = {
     "LOOT_ROLL_ROLLED_NEED", "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "LOOT_ROLL_ROLLED_GREED", "LOOT_ROLL_WON",
     "LOOT_ROLL_YOU_WON",
     "GetItemInfo", "GetLootMethod", "UnitIsUnit", "GetInstanceInfo", "GetRealZoneText", "CanEditMOTD",
+    "GetNumLootItems", "GetLootSlotLink", "GetLootThreshold", "GetLootSourceInfo",
     "CanEditGuildInfo", "GetGuildRosterMOTD", "GetGuildInfoText", "GuildSetMOTD", "SetGuildInfoText",
     "IsShiftKeyDown", "GetGuildLogoInfo", "IsInRaid", "GetRaidRosterInfo", "UnitIsGroupLeader", "UnitIsGroupAssistant",
     "PromoteToLeader", "IsMouseButtonDown",

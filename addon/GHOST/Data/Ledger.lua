@@ -283,6 +283,7 @@ local FIELDS = {
         len = { int, 15, 720 }, cap = { int, 1, 80 },
         nocap = { "bool" }, noshort = { "bool" } },
     ["event.cancel"] = { id = { str, 24, req = true } },
+    ["event.opt"] = { ev = { str, 64, req = true }, on = { "bool" } },
     ["event.delete"] = { id = { str, 24, req = true } },
     ["wcl.set"] = { ev = { str, 64, req = true }, url = { str, 160 } },
     ["answer"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ans = { str, 8, req = true },
@@ -520,7 +521,7 @@ local function newState()
         nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        hardres = {}, needs = {}, seen = {} }
+        hardres = {}, needs = {}, seen = {}, optional = {} }
 end
 
 local function leads(team, key)
@@ -749,6 +750,20 @@ APPLY["event.delete"] = function(state, e, isOfficer)
     if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
     state.events[e.d.id] = nil
     logLine(state, e, ev.team, "deleted the event " .. (ev.name or ""))
+    return true
+end
+
+APPLY["event.opt"] = function(state, e, isOfficer)
+    local d = e.d
+    local teamId, at, ev = eventInfo(state, d.ev)
+    if not at or (ev and ev.cancelled) then return false end
+    local may = (ev and mayEditEvent(state, ev, e.a, isOfficer)) or (teamId and runsTeam(state, teamId, e.a))
+        or isOfficer(e.a) or Ledger._allowed(state, "fixatt", e.a, teamId)
+    if not may then return false end
+    state.optional = state.optional or {}
+    state.optional[d.ev] = d.on or nil
+    local what = ev and ("the event " .. (ev.name or "")) or "a night of {team}"
+    logLine(state, e, teamId, d.on and ("made " .. what .. " optional") or ("made " .. what .. " count again"))
     return true
 end
 
@@ -1192,6 +1207,30 @@ APPLY["pug"] = function(state, e, isOfficer)
             return false
         end
         p.prof = d.prof
+        return true
+    elseif d.op == "sign" then
+        local teamId, at, ev = eventInfo(state, d.ev or "")
+        if not at or (ev and ev.cancelled) or e.t > at + Ledger.DAY then return false end
+        if not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        if d.class and not Ledger.CLASS_SPECS[d.class] then return false end
+        if d.spec and not SPEC_NAMES[d.spec] then return false end
+        local role = PUG_ROLES[d.role or ""] and d.role or nil
+        p = p or { runs = {} }
+        state.pugs[m] = p
+        p.class = d.class or p.class
+        if d.spec then p.spec = d.spec end
+        p.signs = p.signs or {}
+        local had = p.signs[d.ev]
+        p.signs[d.ev] = { role = role, by = had and had.by or e.a, at = had and had.at or e.t }
+        if not had then logLine(state, e, teamId, "signed up pug {m} for " .. ((ev and ev.name) or "a raid night")) end
+        return true
+    elseif d.op == "unsign" then
+        if not (p and p.signs and d.ev and p.signs[d.ev]) then return false end
+        if not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        p.signs[d.ev] = nil
+        if not next(p.signs) then p.signs = nil end
+        if not next(p.runs) and not p.signs and not p.note then state.pugs[m] = nil end
+        logLine(state, e, (eventInfo(state, d.ev)), "took pug {m} off a signup")
         return true
     elseif d.op == "note" then
         if not p or not isOfficer(e.a) then return false end
@@ -1844,7 +1883,9 @@ function Ledger._dkp(state)
                 if m.mark == "present" or m.mark == "late" then add(key, kills * cfg.dkpKill) end
                 if m.mark == "present" then add(key, cfg.dkpPresent)
                 elseif m.mark == "late" then add(key, cfg.dkpLate)
-                elseif m.mark == "absent" then add(key, m.excused and cfg.dkpExcused or cfg.dkpAbsent) end
+                elseif m.mark == "absent" and not state.optional[evId] then
+                    add(key, m.excused and cfg.dkpExcused or cfg.dkpAbsent)
+                end
             end
         end
     end
@@ -1999,7 +2040,7 @@ function Ledger._nights(state, teamId, fromDays, count)
                 out[#out + 1] = {
                     id = id, team = teamId, at = change and change.to or days * Ledger.DAY + n.start * 60,
                     len = change and change.len or n.len, raid = raid,
-                    cancelled = change and change.cancel or nil, night = true,
+                    cancelled = change and change.cancel or nil, night = true, optional = state.optional[id],
                 }
             end
         end
@@ -2084,7 +2125,7 @@ function Ledger._attendance(state, key, teamId)
         local evTeam = eventInfo(state, evId)
         if not teamId or evTeam == teamId then
             local m = (Ledger._marks(state, evId) or {})[key]
-            if m and not (m.mark == "absent" and m.excused) then
+            if m and not (m.mark == "absent" and (m.excused or state.optional[evId])) then
                 counted = counted + 1
                 if m.mark ~= "absent" then attended = attended + 1 end
             end
@@ -2936,6 +2977,20 @@ function Ledger:NightSet(evId)
     return self:State().nightSet[evId] or { bench = {}, pull = {} }
 end
 
+function Ledger:IsOptional(evId)
+    local opt = self:State().optional
+    return evId ~= nil and opt ~= nil and opt[evId] == true
+end
+
+function Ledger:MayMarkOptional(evId, key)
+    key = key or ns:PlayerKey()
+    local st = self:State()
+    local teamId, at, ev = eventInfo(st, evId)
+    if not at then return false end
+    if self:IsOfficerKey(key) or (ev and ev.by == key) or (teamId and runsTeam(st, teamId, key)) then return true end
+    return Ledger._allowed(st, "fixatt", key, teamId)
+end
+
 function Ledger:LogLink(evId)
     local wcl = self:State().wcl
     return wcl and wcl[evId] or nil
@@ -2990,7 +3045,7 @@ function Ledger:Attendance(key, teamId)
         local evTeam = eventInfo(st, evId)
         if not teamId or evTeam == teamId then
             local m = (self:Marks(evId) or {})[key]
-            if m and not (m.mark == "absent" and m.excused) then
+            if m and not (m.mark == "absent" and (m.excused or st.optional[evId])) then
                 counted = counted + 1
                 if m.mark ~= "absent" then attended = attended + 1 end
             end
@@ -3058,15 +3113,46 @@ function Ledger:Pugs()
                     name = (ev and ev.name) or raid or (team and team.name) or nil }
             end
             table.sort(runs, function(x, y) return x.at > y.at end)
+            local signs, missed = {}, {}
+            local now = self:Now()
+            for evId, sg in pairs(p.signs or {}) do
+                local teamId, at, ev = eventInfo(st, evId)
+                if at and not p.runs[evId] and not (ev and ev.cancelled) then
+                    local team = teamId and st.teams[teamId]
+                    local item = { ev = evId, at = at, role = sg.role, team = teamId, by = sg.by,
+                        name = (ev and ev.name) or (team and team.name) or nil }
+                    if now < at + ((ev and ev.len) or 180) * 60 then
+                        signs[#signs + 1] = item
+                    elseif st.runs[evId] then
+                        missed[#missed + 1] = item
+                    end
+                end
+            end
+            table.sort(signs, function(x, y) return x.at < y.at end)
+            table.sort(missed, function(x, y) return x.at > y.at end)
+            local last = runs[1] and runs[1].at or 0
+            if signs[#signs] and signs[#signs].at > last then last = signs[#signs].at end
             out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
                 spec = p.spec or p.auto, specAuto = p.spec == nil and p.auto ~= nil, prof = p.prof,
-                runs = runs, last = runs[1] and runs[1].at or 0 }
+                runs = runs, signs = signs, missed = missed, last = last }
         end
     end
     table.sort(out, function(x, y)
         if x.last ~= y.last then return x.last > y.last end
         return x.key < y.key
     end)
+    return out
+end
+
+function Ledger:SignedPugs(evId)
+    local out = {}
+    for key, p in pairs(self:State().pugs) do
+        local sg = p.signs and p.signs[evId]
+        if sg and shownPug(key) then
+            out[#out + 1] = { key = key, class = p.class, spec = p.spec or p.auto, role = sg.role, by = sg.by }
+        end
+    end
+    table.sort(out, function(x, y) return x.key < y.key end)
     return out
 end
 

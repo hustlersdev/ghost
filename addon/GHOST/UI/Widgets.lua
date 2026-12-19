@@ -2190,6 +2190,7 @@ local function gripDots(grip, axis, shift)
     lit(false)
     return lit
 end
+UI.GripDots = gripDots
 
 local function spansWidth(region)
     if not region.GetNumPoints then return false end

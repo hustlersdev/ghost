@@ -166,6 +166,14 @@ local function buttonTip(b, text)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+local function checkBox(checked, onClick)
+    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
+    cb:SetSize(24, 24)
+    cb:SetChecked(checked)
+    if onClick then cb:SetScript("OnClick", onClick) end
+    return cb
+end
+
 local function eventDialog(days, ev)
     local FIELD = 190
     local night = ev and ev.night
@@ -255,6 +263,14 @@ local function eventDialog(days, ev)
         form:AddRow("Spots", capPick, "Later answers wait on Standby when full")
     end
 
+    local wasOptional = ev and Ledger:IsOptional(ev.id) or false
+    local optional = checkBox(wasOptional)
+    form:AddRow("Optional", optional, "No-shows don't count against attendance")
+    local function saveOptional(id)
+        local on = optional:GetChecked() and true or false
+        if on ~= wasOptional then add("event.opt", { ev = id, on = on or nil }) end
+    end
+
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, ev and "Save" or "Create", function()
@@ -262,6 +278,7 @@ local function eventDialog(days, ev)
         if night then
             local r = strtrim(raid:GetText() or "")
             if add("night.change", { id = ev.id, to = at, len = length, raid = r }) then
+                saveOptional(ev.id)
                 UI:CloseDialog()
                 refresh()
             else
@@ -276,6 +293,7 @@ local function eventDialog(days, ev)
             if add("event.set", { id = ev.id, name = n, short = sh ~= "" and sh or nil, at = at, len = length,
                 cap = cap > 0 and cap or nil, nocap = (cap == 0 and ev.cap) and true or nil,
                 noshort = (sh == "" and ev.short) and true or nil }) then
+                saveOptional(ev.id)
                 view.picked, view.event = day, ev.id
                 UI:CloseDialog()
                 if panel and not panel:IsOpen() then panel:Open() end
@@ -289,6 +307,7 @@ local function eventDialog(days, ev)
             team = teamId ~= "" and teamId or nil, cap = cap > 0 and cap or nil }
         if sh ~= "" then data.short = sh end
         if add("event.create", data) then
+            saveOptional(data.id)
             view.picked, view.event = day, data.id
             UI:CloseDialog()
             if panel and not panel:IsOpen() then panel:Open() end
@@ -494,14 +513,6 @@ local function raidLinks(ev)
             tip = { "Loot", "Shows the loot awarded this night" } }
     end
     return out
-end
-
-local function checkBox(checked, onClick)
-    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
-    cb:SetSize(24, 24)
-    cb:SetChecked(checked)
-    if onClick then cb:SetScript("OnClick", onClick) end
-    return cb
 end
 
 local function forTitle(who)
@@ -1124,6 +1135,90 @@ local function pugDialog(ev, marks)
     name:SetFocus()
 end
 
+local function signPugDialog(ev, pug)
+    local FIELD = 200
+    local muted = UI.Hex("muted")
+    local pick = { class = pug and pug.class, spec = pug and pug.spec, role = pug and pug.role }
+    local dlg = UI:Dialog((pug and "Pug: " or "Sign up a pug: ") .. eventTitle(ev), 360, 220)
+    local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. " at " .. clockOf(ev.at), 300)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    local name = UI:EditBox(nil, nil, FIELD)
+    name:SetMaxLetters(48)
+    if pug then
+        form:AddRow("Name", UI:Text(form, "GameFontHighlight", UI.MemberName(pug.key)))
+    else
+        UI.Hint(name, "First Surname")
+        form:AddRow("Name", name, "As it shows in game")
+    end
+    local spec, role
+    local function specChoices()
+        local out = {}
+        for _, sp in ipairs(UI.CLASS_SPECS[pick.class] or {}) do out[#out + 1] = { sp, UI.SpecText(pick.class, sp) } end
+        return out
+    end
+    local class = UI:Dropdown(nil, FIELD, function()
+        local out = {}
+        for _, c in ipairs(UI.CLASS_ORDER) do out[#out + 1] = { c, UI.ClassText(c) } end
+        return out
+    end, function(v)
+        if v == pick.class then return end
+        pick.class, pick.spec = v, nil
+        spec:SetValue(nil)
+        spec.text:SetText(muted .. "Pick|r")
+    end)
+    if pick.class then class:SetValue(pick.class) else class.text:SetText(muted .. "Pick|r") end
+    form:AddRow("Class", class)
+    spec = UI:Dropdown(nil, FIELD, specChoices, function(v)
+        pick.spec = v
+        local r = Ledger.SpecRole(pick.class, v)
+        if r then
+            pick.role = r
+            role:SetValue(r)
+        end
+    end)
+    if pick.spec then spec:SetValue(pick.spec) else spec.text:SetText(muted .. "Pick a class first|r") end
+    form:AddRow("Main spec", spec)
+    role = UI:Dropdown(nil, FIELD, function()
+        local out = {}
+        for _, r in ipairs({ "tank", "healer", "melee", "ranged" }) do out[#out + 1] = { r, UI.ROLE_TEXT[r] } end
+        return out
+    end, function(v) pick.role = v end)
+    if pick.role then role:SetValue(pick.role) else role.text:SetText(muted .. "Pick|r") end
+    form:AddRow("Role", role, "Counts toward the composition")
+    UI:FitDialog(dlg, form)
+    UI:DialogError(dlg, "")
+    local function save()
+        local key = pug and pug.key or ns:NameKey(strtrim(name:GetText() or ""))
+        if not key or #key < 2 then return UI:DialogError(dlg, "Name needed") end
+        if not pug and Ledger.InGuild(key) then return UI:DialogError(dlg, "In the guild already") end
+        if not pick.class then return UI:DialogError(dlg, "Class needed") end
+        if not Ledger:Add("pug", { op = "sign", ev = ev.id, m = key, class = pick.class, spec = pick.spec,
+            role = pick.role }) then
+            return UI:DialogError(dlg, "Not allowed")
+        end
+        forget()
+        UI:CloseDialog()
+    end
+    name:SetScript("OnEnterPressed", save)
+    UI:DialogButton(dlg, pug and "Save" or "Sign up", save)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    if not pug then name:SetFocus() end
+end
+
+local function signedPugMenu(line, ev, pug)
+    local items = { { UI.MemberName(pug.key), nil, title = true },
+        { "Edit class, spec and role", function() signPugDialog(ev, pug) end },
+        { "Invite to group", function()
+            if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(UI.MemberName(pug.key)) end
+        end },
+        { "Whisper", function()
+            if ns.ChatFrame_SendTell then ns.ChatFrame_SendTell(UI.MemberName(pug.key)) end
+        end },
+        { "Remove from this event", function() add("pug", { op = "unsign", ev = ev.id, m = pug.key }) end } }
+    UI:Menu(line, items)
+end
+
 local function attendeeMenu(line, ev, marks)
     UI:Menu(line, {
         { "Add attendees", nil, title = true },
@@ -1154,6 +1249,15 @@ local function fillEvent(ev)
     details[#details + 1] = { dayTitle(days), field = "Date" }
     details[#details + 1] = { clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60), field = "Time" }
     if ev.cap then details[#details + 1] = { tostring(ev.cap), field = "Spots" } end
+    local optional = not ev.game and Ledger:IsOptional(ev.id)
+    local mayOpt = not ev.game and not ev.cancelled and Ledger:MayMarkOptional(ev.id)
+    if optional or mayOpt then
+        details[#details + 1] = { optional and UI.Mid() .. "Optional|r" or "Tracked",
+            mayOpt and (optional and "Make tracked" or "Make optional") or nil, field = "Attendance",
+            tip = { "Attendance", optional and "No-shows don't count against anyone's attendance"
+                or "No-shows count against attendance" },
+            onClick = mayOpt and function() add("event.opt", { ev = ev.id, on = not optional or nil }) end or nil }
+    end
     local status = {}
     if ev.cancelled then status[#status + 1] = UI.Bad() .. "Cancelled|r" end
     local locked = Ledger:Now() >= ev.at
@@ -1281,16 +1385,23 @@ local function fillEvent(ev)
     for _, line in ipairs(night) do lines[#lines + 1] = line end
 
     local team = ev.team and Ledger:State().teams[ev.team]
+    local signed = Ledger:SignedPugs(ev.id)
     if runs and team then
         local count = { tank = 0, healer = 0, melee = 0, ranged = 0, damage = 0 }
         local unknown = 0
+        local filled = #signed
         for _, ans in ipairs({ "going", "late" }) do
             for _, item in ipairs(groups[ans]) do
-                local role = UI.MainRole(item.key)
-                if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
+                if team.members[item.key] ~= "bench" then
+                    filled = filled + 1
+                    local role = UI.MainRole(item.key)
+                    if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
+                end
             end
         end
-        local filled = #groups.going + #groups.late
+        for _, pug in ipairs(signed) do
+            if pug.role then count[pug.role] = count[pug.role] + 1 else unknown = unknown + 1 end
+        end
         lines[#lines + 1] = { "Composition", count = filled .. " of " .. (team.size or 0), heading = true }
         local shown = { "tank", "healer", "melee", "ranged" }
         if count.damage > 0 then shown[#shown + 1] = "damage" end
@@ -1511,6 +1622,17 @@ local function fillEvent(ev)
             end
         end
     end
+    local signing = runs and not ev.cancelled and not over
+    if #signed > 0 or signing then
+        lines[#lines + 1] = { "Pugs", signing and "+ Sign up a pug" or nil, count = tostring(#signed),
+            heading = true, onClick = signing and function() signPugDialog(ev) end or nil }
+        for _, pug in ipairs(signed) do
+            lines[#lines + 1] = { UI.RoleIcon(pug.role, 12) .. " " .. UI.MemberName(pug.key),
+                pug.spec and UI.SpecText(pug.class, pug.spec, 12) or (pug.class and UI.ClassName(pug.class)) or nil,
+                nodot = true, color = { UI.ClassColor(pug.key) }, name = pug.key,
+                onClick = runs and function(line) signedPugMenu(line, ev, pug) end or nil }
+        end
+    end
     showLines(lines)
 end
 
@@ -1723,7 +1845,7 @@ local function fillGrid()
         cell.days = days
         local _, m, d = Ledger._civil(days)
         local inMonth = m == view.month
-        cell:SetAlpha(inMonth and 1 or 0.45)
+        cell:SetAlpha((inMonth and days >= today) and 1 or 0.45)
         cell.mark:SetShown(days == view.picked)
         cell.today:SetShown(days == today)
         cell.num:SetText(days == today and (d .. " Today") or d)

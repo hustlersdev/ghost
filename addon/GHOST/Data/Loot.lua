@@ -9,8 +9,12 @@ Loot.TRADE_WINDOW = 7200
 Loot.BACKUP_MIN = 8
 Loot.BACKUP_MAX = 25
 Loot.BACKUP_MATCH = 180
+Loot.MANUAL_WINDOW = 300
+Loot.MANUAL_ROLLS = 120
+Loot.MANUAL_MAX = 40
 
 local lastBoss, lastBossAt
+local manual
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
@@ -78,6 +82,14 @@ function Loot:IsRecorder()
     return UnitIsGroupLeader and UnitIsGroupLeader("player") or false
 end
 
+function Loot:IsMasterLooter()
+    if not (IsInGroup and IsInGroup()) then return false end
+    local method, partyMaster, raidMaster = lootMethod()
+    if method ~= "master" and method ~= 2 then return false end
+    if raidMaster then return UnitIsUnit and UnitIsUnit("raid" .. raidMaster, "player") or false end
+    return partyMaster == 0
+end
+
 function Loot:RunNow()
     local Ledger = ns.Ledger
     local now = Ledger:Now()
@@ -99,12 +111,6 @@ function Loot:Record(key, link)
     local Ledger = ns.Ledger
     local id, quality = Loot._itemOf(link)
     if not id or not key then return false end
-    if (quality or 0) < (Ledger:State().lootRule.quality or 4) then return false end
-    local ev = self:RunNow()
-    if not Ledger:MayRecordLoot(ev and ev.id) then return false end
-    local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
-    local boss
-    if lastBoss and lastBossAt and Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then boss = lastBoss end
     local line = self.pending and self.pending[id]
     local award, awardAt
     for i, a in ipairs(line or {}) do
@@ -113,16 +119,29 @@ function Loot:Record(key, link)
             break
         end
     end
-    if not award and key == ns:PlayerKey() and boss and ns.Roll and ns.Roll:MayRun(key) then
-        return self:AddToRoll(link, id, ev and ev.id, zone, boss)
+    local held = self:_leftCorpse(id, award ~= nil)
+    if (quality or 0) < (Ledger:State().lootRule.quality or 4) and not held then return false end
+    local ev = self:RunNow()
+    if not Ledger:MayRecordLoot(ev and ev.id) then return false end
+    local zone = held and held.zone
+    if not zone then zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText()) end
+    local boss = held and held.boss
+    if not boss and lastBoss and lastBossAt and Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then boss = lastBoss end
+    local evId = held and held.ev or (ev and ev.id)
+    if not award then award = self:_manual(id, key) end
+    local keep = held and held.skip
+    if not award and not keep and key == ns:PlayerKey() and (boss or held) and ns.Roll and ns.Roll:MayRun(key) then
+        return self:AddToRoll(link, id, evId, zone, boss)
     end
-    local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev and ev.id, zone = zone, boss = boss,
+    local data = { id = Ledger:NewId("l"), item = id, to = key, ev = evId, zone = zone, boss = boss,
         how = "looted" }
     if award then
         data.how, data.roll, data.spec, data.n, data.rolls, data.cost = award.how, award.roll, award.spec, award.n,
             award.rolls, award.cost
-        table.remove(line, awardAt)
-        if #line == 0 then self.pending[id] = nil end
+        if awardAt then
+            table.remove(line, awardAt)
+            if #line == 0 then self.pending[id] = nil end
+        end
     end
     return Ledger:Add("loot.add", data)
 end
@@ -151,6 +170,7 @@ function Loot:_backup(key, link)
     local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
     local boss = self:LastBoss()
     local seen = Ledger:Now()
+    local rolled = self:_manual(id, key)
     C_Timer.After(Loot.BACKUP_MIN + math.random() * (Loot.BACKUP_MAX - Loot.BACKUP_MIN), function()
         for _, item in pairs(Ledger:State().loot) do
             if item.item == id and item.to == key and math.abs((item.at or 0) - seen) <= Loot.BACKUP_MATCH then
@@ -167,6 +187,10 @@ function Loot:_backup(key, link)
                 break
             end
         end
+        if data.how == "looted" and rolled then
+            data.how, data.roll, data.spec, data.n, data.rolls = rolled.how, rolled.roll, rolled.spec, rolled.n,
+                rolled.rolls
+        end
         Ledger:Add("loot.add", data)
     end)
     return true
@@ -179,10 +203,98 @@ function Loot:ToRoll()
     for i = #list, 1, -1 do
         if now - list[i].at > Loot.TRADE_WINDOW then
             local it = table.remove(list, i)
-            self:_write(it, ns:PlayerKey(), { how = "lm" })
+            if not it.corpse then self:_write(it, ns:PlayerKey(), { how = "lm" }) end
         end
     end
+    local handed = self:_handed()
+    for i = #handed, 1, -1 do
+        if now - handed[i].at > Loot.TRADE_WINDOW then table.remove(handed, i) end
+    end
     return list
+end
+
+function Loot:_handed()
+    ns.char.lootHanded = ns.char.lootHanded or {}
+    return ns.char.lootHanded
+end
+
+function Loot:ReadCorpse()
+    if not (GetNumLootItems and GetLootSlotLink) or not self:IsMasterLooter() then return 0 end
+    local threshold = GetLootThreshold and tonumber(GetLootThreshold()) or 2
+    local list = self:ToRoll()
+    local listed = {}
+    for _, it in ipairs(list) do
+        if it.src then listed[it.src] = (listed[it.src] or 0) + 1 end
+    end
+    for _, h in ipairs(self:_handed()) do listed[h.src] = (listed[h.src] or 0) + 1 end
+    local found, order = {}, {}
+    for slot = 1, GetNumLootItems() or 0 do
+        local link = GetLootSlotLink(slot)
+        local id, quality
+        if type(link) == "string" and not isSecret(link) then id, quality = Loot._itemOf(link) end
+        if id and (quality or 0) >= threshold then
+            local guid = GetLootSourceInfo and GetLootSourceInfo(slot)
+            if type(guid) ~= "string" or isSecret(guid) then guid = "?" end
+            local src = guid .. ":" .. id
+            if not found[src] then
+                found[src] = { n = 0, link = link, item = id }
+                order[#order + 1] = src
+            end
+            found[src].n = found[src].n + 1
+        end
+    end
+    local ev, now = self:RunNow(), ns.Ledger:Now()
+    local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
+    local added = 0
+    for _, src in ipairs(order) do
+        local f = found[src]
+        for _ = 1, f.n - (listed[src] or 0) do
+            list[#list + 1] = { link = f.link, item = f.item, ev = ev and ev.id, zone = zone, boss = self:LastBoss(),
+                at = now, corpse = true, src = src }
+            added = added + 1
+        end
+    end
+    if added > 0 then ns:Fire("LOOT_UPDATED") end
+    return added
+end
+
+function Loot:_leftCorpse(id, awarded)
+    local list, handed = self:ToRoll(), self:_handed()
+    if awarded then
+        for i, h in ipairs(handed) do
+            if h.item == id then
+                table.remove(handed, i)
+                return h
+            end
+        end
+    end
+    for i, it in ipairs(list) do
+        if it.item == id and it.corpse then
+            table.remove(list, i)
+            ns:Fire("LOOT_UPDATED")
+            return it
+        end
+    end
+    for i, h in ipairs(handed) do
+        if h.item == id then
+            table.remove(handed, i)
+            return h
+        end
+    end
+    return nil
+end
+
+function Loot:DropCorpses()
+    local list, gone = self:ToRoll(), false
+    for i = #list, 1, -1 do
+        if list[i].corpse then
+            table.remove(list, i)
+            gone = true
+        end
+    end
+    local handed = self:_handed()
+    for i = #handed, 1, -1 do handed[i] = nil end
+    if gone then ns:Fire("LOOT_UPDATED") end
 end
 
 function Loot:AddToRoll(link, id, ev, zone, boss)
@@ -203,11 +315,41 @@ function Loot:Settle(index, to, award)
     local list = self:ToRoll()
     local it = list[index]
     if not it then return false end
+    if it.corpse then
+        award = award or {}
+        self.pending = self.pending or {}
+        local line = self.pending[it.item] or {}
+        self.pending[it.item] = line
+        line[#line + 1] = { to = to, any = to == nil, how = award.how or "lm", roll = award.roll, spec = award.spec,
+            n = award.n, rolls = award.rolls, cost = award.cost }
+        local handed = self:_handed()
+        handed[#handed + 1] = { item = it.item, src = it.src, ev = it.ev, zone = it.zone, boss = it.boss,
+            at = ns.Ledger:Now() }
+        table.remove(list, index)
+        ns:Fire("LOOT_UPDATED")
+        return true
+    end
     if not self:_write(it, to or ns:PlayerKey(), award or {}) then
         ns:Print("Not recorded, " .. (it.link or ("item " .. it.item)))
         return false
     end
     table.remove(list, index)
+    ns:Fire("LOOT_UPDATED")
+    return true
+end
+
+function Loot:Dismiss(index)
+    local list = self:ToRoll()
+    local it = list[index]
+    if not it then return false end
+    table.remove(list, index)
+    if it.corpse then
+        local handed = self:_handed()
+        handed[#handed + 1] = { item = it.item, src = it.src, ev = it.ev, zone = it.zone, boss = it.boss,
+            at = ns.Ledger:Now(), skip = true }
+    else
+        self:_write(it, ns:PlayerKey(), { how = "lm" })
+    end
     ns:Fire("LOOT_UPDATED")
     return true
 end
@@ -296,6 +438,54 @@ local function onLoot(_, text, _, _, _, name2)
     end
 end
 
+local function announcer(key, event)
+    if event == "CHAT_MSG_RAID_WARNING" then return true end
+    if key == ns:PlayerKey() and Loot:IsMasterLooter() then return true end
+    local g = ns.Roll and ns.Roll:Group()[key]
+    return g ~= nil and (g.ml or g.lead)
+end
+
+local function rollOpen()
+    local s = ns.Roll and ns.Roll.session
+    return s ~= nil and not s.award and not s.test
+end
+
+function Loot:Announced(text, sender, event)
+    if type(text) ~= "string" or isSecret(text) or type(sender) ~= "string" or isSecret(sender) then return false end
+    if rollOpen() then return false end
+    local id = Loot._itemOf(text)
+    local key = id and ns:NameKey(sender)
+    if not key or not announcer(key, event) then return false end
+    manual = { item = id, at = ns.Ledger:Now(), rolls = {}, n = 0 }
+    return true
+end
+
+function Loot:ManualRoll(text)
+    if not manual or rollOpen() or not ns.Roll then return false end
+    if ns.Ledger:Now() - manual.at > Loot.MANUAL_ROLLS or manual.n >= Loot.MANUAL_MAX then return false end
+    local name, roll, low, high = ns.Roll._parseRoll(text)
+    if not name or low ~= 1 then return false end
+    local key = ns:NameKey(name)
+    if not key or manual.rolls[key] or not ns.Roll:Group()[key] then return false end
+    manual.rolls[key] = { roll = roll, spec = ns.Roll._specOf(low, high) or (high >= 100 and "ms" or "os") }
+    manual.n = manual.n + 1
+    return true
+end
+
+function Loot:_manual(id, key)
+    local m = manual
+    if not m or m.item ~= id or m.n == 0 or ns.Ledger:Now() - m.at > Loot.MANUAL_WINDOW then return nil end
+    local ranked = ns.Roll._rank(m.rolls, false)
+    local mine
+    for _, r in ipairs(ranked) do
+        if r.key == key then mine = r end
+    end
+    if key == ns:PlayerKey() and not mine then return nil end
+    manual = nil
+    return { how = mine and "won" or "lm", roll = mine and mine.roll, spec = mine and mine.spec, n = #ranked,
+        rolls = ns.Roll._rollsText(ranked) }
+end
+
 function Loot:LastBoss()
     if lastBoss and lastBossAt and ns.Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then return lastBoss end
     return nil
@@ -343,6 +533,7 @@ function Loot:DropNumber(lootId)
 end
 
 local TIP_ITEMS = 5
+Loot.RECENT_QUALITY = 4
 
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
@@ -352,44 +543,46 @@ function Loot:Recent(since)
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.at < since then break end
         local name, _, quality = ns.GetItemInfo(item.item)
-        local UI = ns.UI
-        local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
-        local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-        local itemText = "[" .. (name or ("Item " .. item.item)) .. "]"
-        if q and q.hex then itemText = q.hex .. itemText .. "|r" end
-        local dim = UI and UI.Hex and UI.Hex("dim") or ""
-        local close = dim ~= "" and "|r" or ""
-        local verb = item.how == "de" and " disenchanted by " or " awarded to "
-        local roll = (item.how == "won" or item.how == "roll" or item.how == "group") and item.roll
-        local team = item.team and ns.Ledger:State().teams[item.team]
-        local id = item.id
-        if pugAward(item) then
-            local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
-            local run = pugRuns[runKey]
-            if not run then
-                run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0,
-                    night = (item.ev and ns.Ledger:EventAt(item.ev)) or item.at,
-                    tip = { "Loot awarded to pugs" } }
-                pugRuns[runKey] = run
-                pugOrder[#pugOrder + 1] = run
+        if (quality or 0) >= Loot.RECENT_QUALITY then
+            local UI = ns.UI
+            local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
+            local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+            local itemText = "[" .. (name or ("Item " .. item.item)) .. "]"
+            if q and q.hex then itemText = q.hex .. itemText .. "|r" end
+            local dim = UI and UI.Hex and UI.Hex("dim") or ""
+            local close = dim ~= "" and "|r" or ""
+            local verb = item.how == "de" and " disenchanted by " or " awarded to "
+            local roll = (item.how == "won" or item.how == "roll" or item.how == "group") and item.roll
+            local team = item.team and ns.Ledger:State().teams[item.team]
+            local id = item.id
+            if pugAward(item) then
+                local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
+                local run = pugRuns[runKey]
+                if not run then
+                    run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0,
+                        night = (item.ev and ns.Ledger:EventAt(item.ev)) or item.at,
+                        tip = { "Loot awarded to pugs" } }
+                    pugRuns[runKey] = run
+                    pugOrder[#pugOrder + 1] = run
+                end
+                run.items = run.items + 1
+                if not run.pugs[item.to] then
+                    run.pugs[item.to] = true
+                    run.pugCount = run.pugCount + 1
+                end
+                if run.items <= TIP_ITEMS then
+                    run.tip[#run.tip + 1] = itemText .. " " .. who
+                elseif run.items == TIP_ITEMS + 1 then
+                    run.tip[#run.tip + 1] = "& more..."
+                end
+            else
+                local linked = UI and UI.ItemLink and UI.ItemLink(item.item, itemText) or itemText
+                if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
+                out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
+                    click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
+                    what = linked .. dim .. verb .. close .. who ..
+                        (roll and (dim .. " (roll " .. roll .. ")" .. close) or "") }
             end
-            run.items = run.items + 1
-            if not run.pugs[item.to] then
-                run.pugs[item.to] = true
-                run.pugCount = run.pugCount + 1
-            end
-            if run.items <= TIP_ITEMS then
-                run.tip[#run.tip + 1] = itemText .. " " .. who
-            elseif run.items == TIP_ITEMS + 1 then
-                run.tip[#run.tip + 1] = "& more..."
-            end
-        else
-            local linked = UI and UI.ItemLink and UI.ItemLink(item.item, itemText) or itemText
-            if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
-            out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
-                click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
-                what = linked .. dim .. verb .. close .. who ..
-                    (roll and (dim .. " (roll " .. roll .. ")" .. close) or "") }
         end
     end
     local UI = ns.UI
@@ -406,6 +599,15 @@ end
 
 function Loot:OnInit()
     ns:On("CHAT_MSG_LOOT", onLoot)
+    ns:On("LOOT_OPENED", function() Loot:ReadCorpse() end)
+    ns:On("PARTY_LOOT_METHOD_CHANGED", function()
+        if not Loot:IsMasterLooter() then Loot:DropCorpses() end
+    end)
+    for _, event in ipairs({ "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING", "CHAT_MSG_PARTY",
+        "CHAT_MSG_PARTY_LEADER" }) do
+        ns:On(event, function(_, text, sender) Loot:Announced(text, sender, event) end)
+    end
+    ns:On("CHAT_MSG_SYSTEM", function(_, text) Loot:ManualRoll(text) end)
     ns:On("ENCOUNTER_END", function(_, _, name, _, _, success)
         if success == 1 and type(name) == "string" and not isSecret(name) then
             lastBoss, lastBossAt = name, ns.Ledger:Now()

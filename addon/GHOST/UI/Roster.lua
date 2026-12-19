@@ -1375,7 +1375,8 @@ end
 
 local MARK_LABEL = { present = "Present", late = "|cffffd100Late|r", bench = "Bench" }
 
-local function markText(mark)
+local function markText(mark, optional)
+    if mark.mark == "absent" and optional then return "Optional" end
     if mark.mark == "absent" then return mark.excused and "Excused" or (UI.Bad() .. "Absent|r") end
     return MARK_LABEL[mark.mark] or mark.mark
 end
@@ -1386,12 +1387,14 @@ local function attSummaryRows(m)
     if counted == 0 and #pastRuns() == 0 then return { dim("No raid nights yet") } end
     local rows = { { "Attendance", counted > 0 and (math.floor(got / counted * 100 + 0.5) .. "%") or DASH } }
     if counted > 0 then rows[#rows + 1] = { "Nights", got .. " of " .. counted } end
-    local tally = { late = 0, bench = 0, absent = 0, excused = 0 }
+    local tally = { late = 0, bench = 0, absent = 0, excused = 0, optional = 0 }
     local teams = {}
     for _, r in ipairs(pastRuns()) do
         local mark = (L:Marks(r.id) or {})[m.key]
         if mark then
-            if mark.mark == "absent" and mark.excused then
+            if mark.mark == "absent" and L:IsOptional(r.id) then
+                tally.optional = tally.optional + 1
+            elseif mark.mark == "absent" and mark.excused then
                 tally.excused = tally.excused + 1
             elseif tally[mark.mark] then
                 tally[mark.mark] = tally[mark.mark] + 1
@@ -1407,6 +1410,7 @@ local function attSummaryRows(m)
         rows[#rows + 1] = { "Absent", tostring(tally.absent) }
         if tally.excused > 0 then rows[#rows + 1] = { "Excused", tostring(tally.excused) } end
     end
+    if tally.optional > 0 then rows[#rows + 1] = { "Skipped optional", tostring(tally.optional) } end
     local ids = {}
     for teamId in pairs(teams) do ids[#ids + 1] = teamId end
     if #ids > 1 then
@@ -1427,7 +1431,7 @@ local function raidRows(m)
         local mark = (L:Marks(r.id) or {})[m.key]
         if mark then
             local ev = nightOf(r.id)
-            local row = { dateText(r.at), nightTitle(ev, r.id), note = markText(mark) }
+            local row = { dateText(r.at), nightTitle(ev, r.id), note = markText(mark, L:IsOptional(r.id)) }
             if ev and mayFix(r.id) and UI.MarkMenu then
                 row.tip = "Click to change the mark"
                 row.onClick = function(hit) UI.MarkMenu(hit, ev, m.key, mark.mark, mark.excused) end
