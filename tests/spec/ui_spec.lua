@@ -427,6 +427,29 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("shows an item's rolls and winner when pointing at Recent loot", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_truthy(gm.ns.Ledger:Add("loot.add", { id = gm.ns.Ledger:NewId("l"), item = 19019, to = "Ann-Realm",
+            how = "group", roll = 87, spec = "ms", n = 2, rolls = "Ann-Realm,ms,87,0;Bob-Realm,os,99,0" }))
+        local lines = {}
+        local tip = gm.env.GameTooltip
+        tip.AddLine = function(_, text) lines[#lines + 1] = text end
+        tip.AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " = " .. b end
+        local item
+        for _, it in pairs(gm.ns.Ledger:State().loot) do item = it end
+        gm.ns.UI.LootRollsTip(gm.env.UIParent, item)
+        local text = table.concat(lines, "\n")
+        assert.is_truthy(text:find("Rolls (2)", 1, true))
+        assert.is_truthy(text:find("Need|r = 87", 1, true))
+        assert.is_truthy(text:find("Greed|r = 99", 1, true))
+        assert.is_truthy(text:find("Winner", 1, true))
+        gm.ns.UI:SetWidget("loot", true)
+        world:Advance(1)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("draws on a note and pins it to the screen", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

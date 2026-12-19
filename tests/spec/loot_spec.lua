@@ -164,6 +164,147 @@ describe("Loot in a raid", function()
     end)
 end)
 
+describe("Master loot left on a corpse", function()
+    local EDGE = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r"
+    local RING = "|cff0070dd|Hitem:18821::::|h[Ring]|h|r"
+    local CLOTH = "|cffffffff|Hitem:2589::::|h[Linen Cloth]|h|r"
+    local world, ml, Loot, slots
+
+    local function lootOf(item)
+        local out = {}
+        for _, it in pairs(ml.ns.Ledger:State().loot) do
+            if it.item == item then out[#out + 1] = it end
+        end
+        return out
+    end
+
+    before_each(function()
+        world = helpers.world()
+        ml = helpers.client({ name = "Ml", rankIndex = 1, group = 1 }, world)
+        world:Advance(40)
+        Loot = ml.ns.Loot
+        Loot.IsMasterLooter = function() return true end
+        Loot.RunNow = function() return { id = "e1" } end
+        ml.ns.Roll.Group = function()
+            return { ["Ml-Realm"] = { lead = true, ml = true }, ["Ann-Realm"] = {}, ["Bob-Realm"] = {} }
+        end
+        slots = { EDGE, EDGE, RING, CLOTH }
+        ml.env.GetNumLootItems = function() return #slots end
+        ml.env.GetLootSlotLink = function(i) return slots[i] end
+        ml.env.GetLootThreshold = function() return 3 end
+        ml.env.GetLootSourceInfo = function() return "Creature-0-1-2-3-4-5" end
+    end)
+
+    it("lists items at the loot threshold once, however often the corpse is opened", function()
+        assert.are.equal(3, Loot:ReadCorpse())
+        assert.are.equal(0, Loot:ReadCorpse())
+        local ids = {}
+        for _, it in ipairs(Loot:ToRoll()) do ids[#ids + 1] = it.item end
+        assert.are.same({ 17076, 17076, 18821 }, ids)
+        assert.is_true(Loot:ToRoll()[1].corpse)
+    end)
+
+    it("lists nothing for a player who is not the master looter", function()
+        Loot.IsMasterLooter = function() return false end
+        assert.are.equal(0, Loot:ReadCorpse())
+        assert.are.equal(0, #Loot:ToRoll())
+    end)
+
+    it("drops an item handed out without a roll and records who got it", function()
+        Loot:ReadCorpse()
+        assert.is_truthy(Loot:Record("Ann-Realm", RING))
+        assert.are.equal(2, #Loot:ToRoll())
+        assert.are.equal(1, #lootOf(18821))
+        table.remove(slots, 3)
+        assert.are.equal(0, Loot:ReadCorpse())
+    end)
+
+    it("hides an awarded item until it leaves the corpse, then records the award once", function()
+        Loot:ReadCorpse()
+        assert.is_true(Loot:Settle(1, "Bob-Realm", { how = "won", roll = 77, spec = "ms", n = 1,
+            rolls = "Bob-Realm,ms,77,0" }))
+        assert.are.equal(2, #Loot:ToRoll())
+        assert.are.equal(0, #lootOf(17076))
+        assert.are.equal(0, Loot:ReadCorpse())
+        assert.is_truthy(Loot:Record("Bob-Realm", EDGE))
+        local got = lootOf(17076)
+        assert.are.equal(1, #got)
+        assert.are.same({ "Bob-Realm", "won", 77 }, { got[1].to, got[1].how, got[1].roll })
+        assert.are.equal(2, #Loot:ToRoll())
+        table.remove(slots, 1)
+        assert.are.equal(0, Loot:ReadCorpse())
+    end)
+
+    it("keeps an item the master looter gives to themself on the list to roll from bags", function()
+        Loot:ReadCorpse()
+        assert.is_truthy(Loot:Record("Ml-Realm", RING))
+        local list = Loot:ToRoll()
+        assert.are.equal(3, #list)
+        assert.is_nil(list[3].corpse)
+        assert.are.equal(18821, list[3].item)
+        assert.are.equal(0, #lootOf(18821))
+    end)
+
+    it("does not record a corpse item on its own when the list expires", function()
+        Loot:ReadCorpse()
+        world:Advance(Loot.TRADE_WINDOW + 1)
+        assert.are.equal(0, #Loot:ToRoll())
+        assert.are.equal(0, #lootOf(17076))
+    end)
+
+    it("forgets corpse items when someone else takes master loot", function()
+        Loot:ReadCorpse()
+        Loot.IsMasterLooter = function() return false end
+        ml:Fire("PARTY_LOOT_METHOD_CHANGED")
+        assert.are.equal(0, #Loot:ToRoll())
+    end)
+end)
+
+describe("Plain /roll after the loot master links an item", function()
+    local EDGE = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r"
+    local world, ml, Loot
+
+    local function only()
+        local _, it = next(ml.ns.Ledger:State().loot)
+        return it
+    end
+
+    before_each(function()
+        world = helpers.world()
+        ml = helpers.client({ name = "Ml", rankIndex = 1, group = 1 }, world)
+        world:Advance(40)
+        Loot = ml.ns.Loot
+        Loot.RunNow = function() return { id = "e1" } end
+        ml.ns.Roll.Group = function()
+            return { ["Ml-Realm"] = { lead = true, ml = true }, ["Ann-Realm"] = {}, ["Bob-Realm"] = {} }
+        end
+    end)
+
+    it("saves everyone's rolls and the winner's roll with the loot", function()
+        assert.is_true(Loot:Announced("Roll for " .. EDGE, "Ml", "CHAT_MSG_RAID"))
+        assert.is_true(Loot:ManualRoll("Ann rolls 64 (1-100)"))
+        assert.is_true(Loot:ManualRoll("Bob rolls 92 (1-100)"))
+        assert.is_false(Loot:ManualRoll("Bob rolls 99 (1-100)"))
+        assert.is_false(Loot:ManualRoll("Zed rolls 99 (1-100)"))
+        assert.is_truthy(Loot:Record("Bob-Realm", EDGE))
+        local it = only()
+        assert.are.same({ "won", 92, 2 }, { it.how, it.roll, it.n })
+        local rolls = ml.ns.Ledger._rollsOf(it.rolls)
+        assert.are.same({ "Bob-Realm", "Ann-Realm" }, { rolls[1].key, rolls[2].key })
+    end)
+
+    it("ignores item links from raiders who do not run the loot", function()
+        assert.is_false(Loot:Announced("look " .. EDGE, "Ann", "CHAT_MSG_RAID"))
+        assert.is_false(Loot:ManualRoll("Ann rolls 64 (1-100)"))
+    end)
+
+    it("ignores rolls that come too late", function()
+        Loot:Announced(EDGE, "Ml", "CHAT_MSG_RAID")
+        world:Advance(Loot.MANUAL_ROLLS + 1)
+        assert.is_false(Loot:ManualRoll("Ann rolls 64 (1-100)"))
+    end)
+end)
+
 describe("Layers", function()
     it("tells a guildmate who logs in which layer everyone is on", function()
         local world = helpers.world()

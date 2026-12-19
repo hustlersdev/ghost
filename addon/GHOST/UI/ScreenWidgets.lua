@@ -28,6 +28,11 @@ function UI.TimeLeft(seconds)
     return m .. "m left"
 end
 
+function UI.ToRollWhen(it, now)
+    if it.corpse then return "On corpse" end
+    return UI.TimeLeft((ns.Loot and ns.Loot.TRADE_WINDOW or 0) - (now - it.at))
+end
+
 local function nextRaid()
     local Ledger = L()
     local now = Ledger:Now()
@@ -58,6 +63,41 @@ local function itemName(id)
     if not name then return "Item " .. id end
     local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     return c and (c.hex or "|cffffffff") .. name .. "|r" or name
+end
+
+local SPEC_TEXT = { ms = "Main spec", os = "Off spec", sr = "Soft reserve" }
+local GROUP_TEXT = { ms = "Need", os = "Greed" }
+local TIP_ROLLS = 15
+
+function UI.LootRollsTip(owner, item)
+    ns.TipOwner(owner)
+    local name, quality = itemInfo(item.item)
+    local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    GameTooltip:SetText(name or ("Item " .. item.item), c and c.r or 1, c and c.g or 1, c and c.b or 1)
+    local taken = item.how == "de" or item.how == "bank"
+    GameTooltip:AddDoubleLine(taken and "Taken by" or "Winner", colored(item.to), 0.7, 0.7, 0.7)
+    if item.how ~= "looted" and UI.LootReason then
+        GameTooltip:AddDoubleLine("How", UI.LootReason(item), 0.7, 0.7, 0.7, 1, 1, 1)
+    end
+    if item.boss then GameTooltip:AddDoubleLine("Boss", item.boss, 0.7, 0.7, 0.7, 1, 1, 1) end
+    local rolls = L()._rollsOf(item.rolls)
+    GameTooltip:AddLine(" ")
+    if #rolls == 0 then
+        GameTooltip:AddLine("No rolls recorded", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine("Rolls (" .. #rolls .. ")", 1, 0.82, 0)
+        local words = item.how == "group" and GROUP_TEXT or SPEC_TEXT
+        for i = 1, math.min(TIP_ROLLS, #rolls) do
+            local r = rolls[i]
+            local label = colored(r.key) .. " " .. muted(words[r.spec] or SPEC_TEXT.ms)
+            if (r.count or 0) > 0 then label = label .. muted(" +" .. r.count) end
+            local won = r.key == item.to
+            GameTooltip:AddDoubleLine(label, tostring(r.roll), 1, 1, 1, won and 0.25 or 1, won and 0.82 or 1,
+                won and 0.25 or 1)
+        end
+        if #rolls > TIP_ROLLS then GameTooltip:AddLine(muted("+" .. (#rolls - TIP_ROLLS) .. " more")) end
+    end
+    GameTooltip:Show()
 end
 
 local WIDGETS = {
@@ -97,11 +137,11 @@ local WIDGETS = {
         if #names > 8 then out[#out + 1] = muted("+" .. (#names - 8) .. " more") end
         return out
     end },
-    { key = "loot", label = "Recent loot", tip = "The guild's latest loot and who received it", w = 220,
-        lines = function()
+    { key = "loot", label = "Recent loot", tip = "The guild's latest loot; point at an item for its rolls and winner",
+        w = 220, lines = function()
         local out = {}
         for _, item in ipairs(L():Loot()) do
-            out[#out + 1] = itemName(item.item) .. " to " .. colored(item.to)
+            out[#out + 1] = { itemName(item.item), loot = item }
             if #out >= (cfg().lootRows or 5) then break end
         end
         if #out == 0 then out[1] = muted("Nothing yet") end
@@ -145,13 +185,12 @@ local WIDGETS = {
         end
         return { math.floor((c.gold or 0) / 10000) .. "g", "Flasks: " .. flasks }
     end },
-    { key = "toroll", label = "Loot to roll", tip = "Items waiting for the loot master to roll off", w = 240,
+    { key = "toroll", label = "Loot to roll", tip = "Items the loot master has not rolled out yet", w = 240,
         lines = function()
         local out = {}
         local now = L():Now()
         for i, it in ipairs(ns.Loot and ns.Loot:ToRoll() or {}) do
-            local left = math.max(0, ns.Loot.TRADE_WINDOW - (now - it.at))
-            out[#out + 1] = { it.link or itemName(it.item), UI.TimeLeft(left), index = i, item = it }
+            out[#out + 1] = { it.link or itemName(it.item), UI.ToRollWhen(it, now), index = i, item = it }
         end
         if #out == 0 then out[1] = muted("Nothing waiting") end
         return out
@@ -215,10 +254,18 @@ local function fill(def)
             r:SetScript("OnClick", function(self, button)
                 if not self.data then return end
                 if self.data.answer then return answerMenu(self) end
-                if button == "RightButton" then rollMenu(self) end
+                local loot = self.data.loot
+                if loot then
+                    if IsShiftKeyDown and IsShiftKeyDown() and UI.LinkToChat then return UI.LinkToChat(loot.item) end
+                    if UI.OpenLoot then UI:OpenLoot(loot.id) end
+                    return
+                end
+                if button == "RightButton" and self.data.item then rollMenu(self) end
             end)
             UI.ItemHover(r, function(self)
-                if self.data and self.data.item and self.data.item.link then
+                if self.data and self.data.loot then
+                    UI.LootRollsTip(self, self.data.loot)
+                elseif self.data and self.data.item and self.data.item.link then
                     ns.TipOwner(self)
                     GameTooltip:SetHyperlink(self.data.item.link)
                     GameTooltip:Show()

@@ -701,7 +701,7 @@ local function fillSession()
         row:SetShown(it ~= nil)
         if it then
             row.text:SetText(it.link or itemInfo(it.item))
-            row.right:SetText(UI.TimeLeft(Loot.TRADE_WINDOW - (now - it.at)))
+            row.right:SetText(UI.ToRollWhen(it, now))
             row.right:SetPoint("RIGHT", isLm and -70 or -4, 0)
             row.button:SetShown(isLm and not s)
             local run = Loot.RunNow and Loot:RunNow()
