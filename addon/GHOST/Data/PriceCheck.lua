@@ -302,7 +302,14 @@ function PC:OnWhisperAsk(text, sender)
     C_Timer.After(PC.WHISPER_DELAY, function() PC:Whisper(sender, lines) end)
 end
 
+function PC:HideReplies() return char().priceHide == true end
+
+function PC:SetHideReplies(on)
+    char().priceHide = on and true or nil
+end
+
 function PC.HideOwn(msg)
+    if not PC:HideReplies() then return false end
     local at = type(msg) == "string" and not isSecret(msg) and ownReplies[msg]
     return at ~= nil and at ~= false and now() - at <= PC.KEEP
 end

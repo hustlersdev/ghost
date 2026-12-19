@@ -143,6 +143,10 @@ UI:AddSetting("general", "Price check", { kind = "choice", label = "Price source
     choices = function() return ns.PriceCheck.SOURCES end,
     get = function() return ns.PriceCheck:Source() end,
     set = function(v) ns.PriceCheck:SetSource(v) end })
+UI:AddSetting("general", "Price check", { kind = "check", label = "Hide sent prices",
+    tip = "Price whispers GHOST sends stay out of chat",
+    get = function() return ns.PriceCheck:HideReplies() end,
+    set = function(v) ns.PriceCheck:SetHideReplies(v) end })
 UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
     value = function()
         if ns.PriceCheck.Deferred() then return "GuildPriceCheck answers guild chat here" end
