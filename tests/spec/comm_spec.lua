@@ -431,4 +431,38 @@ describe("Comm", function()
             assert.is_false(c.ns.Comm:IsHeld())
         end)
     end)
+
+    describe("lobby host on a newer version", function()
+        local function said(c, pattern)
+            for _, line in ipairs(c.printed) do
+                if line:find(pattern) then return line end
+            end
+        end
+
+        it("tells a player joining a newer host's lobby to update, once per host", function()
+            local c = helpers.client({ name = "Ann" })
+            c.ns.Comm.versions["Bob-Realm"] = "99.0.0"
+            assert.is_true(c.ns.Comm:WarnHostNewer("Bob-Realm", "poker table"))
+            local line = said(c, "^GHOST whispers: ")
+            assert.is_truthy(line)
+            assert.is_truthy(line:find("runs GHOST 99.0.0", 1, true))
+            assert.is_nil(line:lower():find("%f[%a]you%f[%A]"))
+            assert.is_false(c.ns.Comm:WarnHostNewer("Bob-Realm", "poker table"))
+            local n = #c.printed
+            c.ns.Deathroll:Join({ id = "Bob-Realm#1", host = "Bob-Realm" })
+            assert.are.equal(n, #c.printed)
+        end)
+
+        it("stays quiet for an equal, older or malformed host version", function()
+            local c = helpers.client({ name = "Ann" })
+            c.ns.Comm.versions["Bob-Realm"] = c.ns.version
+            c.ns.Comm.versions["Cat-Realm"] = "0.0.1"
+            c.ns.Comm.versions["Dan-Realm"] = "9.9.9|cffff0000x"
+            assert.is_false(c.ns.Comm:WarnHostNewer("Bob-Realm", "poker table"))
+            assert.is_false(c.ns.Comm:WarnHostNewer("Cat-Realm", "poker table"))
+            assert.is_false(c.ns.Comm:WarnHostNewer("Dan-Realm", "poker table"))
+            assert.is_false(c.ns.Comm:WarnHostNewer("Eve-Realm", "poker table"))
+            assert.is_nil(said(c, "^GHOST whispers: "))
+        end)
+    end)
 end)

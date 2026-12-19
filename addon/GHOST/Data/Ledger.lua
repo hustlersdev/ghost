@@ -332,7 +332,8 @@ local FIELDS = {
         tb = { str, 64 } },
     ["pk.claim"] = { day = { int, 0, req = true } },
     ["pk.reset"] = { m = { "key", req = true } },
-    ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 } },
+    ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 },
+        mines = { int, 0, 1 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
@@ -1470,7 +1471,7 @@ end
 APPLY["games.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) then return false end
     local any = false
-    for _, f in ipairs({ "page", "deathroll", "poker", "ai" }) do
+    for _, f in ipairs({ "page", "deathroll", "poker", "ai", "mines" }) do
         if e.d[f] then
             state.gamesOff[f] = e.d[f] == 0 or nil
             any = true

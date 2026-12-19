@@ -329,7 +329,10 @@ local function act(lobby, op, extra)
     return true
 end
 
-function DR:Join(lobby) return act(lobby, "join") end
+function DR:Join(lobby)
+    if lobby then ns.Comm:WarnHostNewer(lobby.host, "Deathroll lobby") end
+    return act(lobby, "join")
+end
 function DR:Leave(lobby) return act(lobby, "leave") end
 
 DR.SIGN_WINDOW = 900

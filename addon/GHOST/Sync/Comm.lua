@@ -49,6 +49,26 @@ local function compareProtocol(theirs, ours)
 end
 Comm._compareProtocol = compareProtocol
 
+Comm.hostWarned = {}
+
+function Comm:HostNewer(host)
+    local theirs = host and self.versions[host]
+    if type(theirs) ~= "string" or #theirs > 24 or not theirs:find("^%d+%.%d+%.%d+[%w%.%-]*$") then return nil end
+    if Comm.CompareVersions(ns.version, theirs) >= 0 then return nil end
+    return theirs
+end
+
+function Comm:WarnHostNewer(host, game)
+    if not host or host == ns:PlayerKey() or self.hostWarned[host] then return false end
+    local theirs = self:HostNewer(host)
+    if not theirs then return false end
+    self.hostWarned[host] = true
+    local name = (ns.UI and ns.UI.MemberName and ns.UI.MemberName(host)) or host:gsub("%-.*$", "")
+    ns:FakeWhisper(name .. "'s " .. game .. " runs GHOST " .. theirs .. " and this copy is " .. tostring(ns.version)
+        .. ". Update GHOST to the latest version to keep the game in sync.")
+    return true
+end
+
 function Comm.CompareVersions(a, b)
     if type(a) ~= "string" or type(b) ~= "string" then return 0 end
     local function parse(v)

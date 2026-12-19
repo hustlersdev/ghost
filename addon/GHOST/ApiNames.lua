@@ -30,7 +30,7 @@ ns.API_NAMES = {
     "GetItemInfo", "GetLootMethod", "UnitIsUnit", "GetInstanceInfo", "GetRealZoneText", "CanEditMOTD",
     "CanEditGuildInfo", "GetGuildRosterMOTD", "GetGuildInfoText", "GuildSetMOTD", "SetGuildInfoText",
     "IsShiftKeyDown", "GetGuildLogoInfo", "IsInRaid", "GetRaidRosterInfo", "UnitIsGroupLeader", "UnitIsGroupAssistant",
-    "PromoteToLeader",
+    "PromoteToLeader", "IsMouseButtonDown",
     "GetTexCoordsForRole", "ReloadUI", "ChatFrame_SendTell", "C_PartyInfo", "CLASS_ICON_TCOORDS", "GetSpellTexture",
     "C_Spell", "UnitFactionGroup", "ToggleGuildFrame", "ToggleCommunitiesFrame", "PanelTemplates_TabResize",
     "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab", "SetPortraitToTexture", "GetCursorPosition",

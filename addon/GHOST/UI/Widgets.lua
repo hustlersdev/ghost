@@ -2672,6 +2672,22 @@ function UI.SuitText(fs, suit)
     fs:SetTextColor(c[1], c[2], c[3])
 end
 
+UI.MINE_PAINT = { tile = { 0.40, 0.35, 0.27, 1 }, light = { 0.70, 0.62, 0.46, 1 }, dark = { 0.12, 0.10, 0.07, 1 },
+    open = { 0.80, 0.76, 0.66, 1 }, grid = { 0.47, 0.43, 0.35, 1 }, boom = { 0.78, 0.12, 0.10, 1 },
+    lcd = { 0.05, 0.03, 0.02, 1 }, lcdText = { 0.95, 0.20, 0.12, 1 }, board = { 0.12, 0.10, 0.07, 1 },
+    { 0.05, 0.20, 0.85 }, { 0.05, 0.48, 0.10 }, { 0.80, 0.08, 0.06 }, { 0.10, 0.05, 0.50 },
+    { 0.50, 0.05, 0.05 }, { 0.02, 0.45, 0.48 }, { 0.10, 0.08, 0.06 }, { 0.40, 0.38, 0.34 } }
+
+function UI.MinePaint(tex, key)
+    local c = UI.MINE_PAINT[key] or UI.MINE_PAINT.tile
+    tex:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+end
+
+function UI.MineText(fs, key)
+    local c = UI.MINE_PAINT[key] or UI.MINE_PAINT[1]
+    fs:SetTextColor(c[1], c[2], c[3])
+end
+
 UI.CHIP_PAINT = { { 1000, { 0.85, 0.66, 0.18 } }, { 500, { 0.52, 0.28, 0.70 } }, { 100, { 0.22, 0.22, 0.26 } },
     { 25, { 0.20, 0.38, 0.78 } }, { 5, { 0.80, 0.16, 0.16 } }, { 1, { 0.92, 0.92, 0.90 } } }
 

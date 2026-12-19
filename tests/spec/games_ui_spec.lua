@@ -403,6 +403,52 @@ describe("Poker page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("folds on the player's turn when Check/fold is ticked and the other seat raised", function()
+        local c, world = games()
+        local bob = helpers.client({ name = "Bob" }, world)
+        world:Advance(5)
+        click(visible(c, "Poker"))
+        click(visible(c, "Host a table"))
+        world:Advance(1)
+        click(visible(c, "Open table"))
+        world:Advance(2)
+        local id = c.ns.Poker:Mine().id
+        bob.ns.Poker:Sit(bob.ns.Poker.tables[id])
+        local me = c.ns:PlayerKey()
+        local ticked, box = nil, nil
+        for _ = 1, 60 do
+            world:Advance(1)
+            local view = c.ns.Poker.tables[id]
+            if view.phase == "bet" and view.hand.players[view.hand.toAct].key ~= me and visible(c, "Check/fold") then
+                local i = c.ns.Poker:MyIndex(view)
+                if i and not view.hand.players[i].folded then
+                    box = visible(c, "Check/fold"):GetParent().box
+                    click(visible(c, "Check/fold"))
+                    ticked = view.handNo
+                    break
+                end
+            end
+        end
+        assert.is_truthy(ticked)
+        assert.is_truthy(box:GetChecked())
+        assert.is_falsy(visible(c, "Call any"):GetParent().box:GetChecked())
+        local tbl = c.ns.Poker.tables[id]
+        local bi = tbl.hand.toAct
+        local legal = c.ns.Poker.Legal(tbl.hand, bi)
+        assert.is_truthy(legal and legal.raise)
+        c.ns.Poker:_apply(tbl, tbl.hand.players[bi].key, "raise", { n = legal.raise.min })
+        for _ = 1, 30 do
+            world:Advance(1)
+            if not box:GetChecked() then break end
+        end
+        assert.is_falsy(box:GetChecked())
+        local view = c.ns.Poker.tables[id]
+        local _, p = c.ns.Poker:MyIndex(view)
+        assert.are.equal(ticked, view.handNo)
+        assert.is_true(p.folded)
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows the rank and suit on every face-up card after it flips", function()
         local c, world = games()
         c.ns.char.pkCalm = nil

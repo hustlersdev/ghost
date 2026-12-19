@@ -110,6 +110,7 @@ function Roster._sanitize(report)
     end
     if type(report.dc) == "string" and #report.dc <= 40 and report.dc:find("^[^|]+$") then clean.dc = report.dc end
     if ns.Ledger._snowflake(report.did) then clean.did = report.did end
+    if ns.Mines then clean.ms = ns.Mines.CleanTimes(report.ms) end
     return clean
 end
 
@@ -462,6 +463,12 @@ function Roster:Get(key)
     local member, report = guild.members[key], guild.reports[key]
     if not member and not report then return nil end
     return Roster._buildRecord(key, member, live[key], report, self:IsOfficer(), now())
+end
+
+function Roster:Reports()
+    local guild = store()
+    if not guild then return {}, {} end
+    return guild.reports, guild.members
 end
 
 function Roster:RequestReport(key)

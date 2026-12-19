@@ -1091,6 +1091,7 @@ local GAME_ROW = 40
 local GAMES = {
     { key = "deathroll", label = "Deathroll", icon = SKULL },
     { key = "poker", label = "Poker", suit = "s" },
+    { key = "mines", label = "Minesweeper", icon = "Interface\\AddOns\\GHOST\\Media\\Mines\\Flag" },
 }
 
 local function gameNote(key)
@@ -1101,6 +1102,7 @@ local function gameNote(key)
         end
         return n == 1 and "1 lobby open" or (n == 0 and "No lobbies open" or (n .. " lobbies open"))
     end
+    if key == "mines" then return "Single player" end
     local n = ns.Poker and #ns.Poker:List() or 0
     return n == 1 and "1 table open" or (n == 0 and "No tables open" or (n .. " tables open"))
 end
@@ -1173,6 +1175,9 @@ local function build(container)
     local pkArea = CreateFrame("Frame", nil, container)
     local pkBar = CreateFrame("Frame", nil, container.toolbar)
     pkBar:SetAllPoints()
+    local msArea = CreateFrame("Frame", nil, container)
+    local msBar = CreateFrame("Frame", nil, container.toolbar)
+    msBar:SetAllPoints()
     local col
     local function pick(v)
         container.game = v
@@ -1182,11 +1187,13 @@ local function build(container)
         drBar:SetShown(v == "deathroll")
         pkArea:SetShown(v == "poker")
         pkBar:SetShown(v == "poker")
+        msArea:SetShown(v == "mines")
+        msBar:SetShown(v == "mines")
         col:Mark(v)
         refreshAll()
     end
     col = gamesColumn(container, pick)
-    for _, area in ipairs({ drArea, pkArea }) do
+    for _, area in ipairs({ drArea, pkArea, msArea }) do
         area:SetPoint("TOPLEFT", col, "TOPRIGHT", 6, 4)
         area:SetPoint("BOTTOMRIGHT")
     end
@@ -1206,6 +1213,15 @@ local function build(container)
     pop:SetPoint("RIGHT", -8, 0)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
+    if UI.MinesPage then UI.MinesPage(msArea, msBar) end
+    local msPop = UI:FlatButton(msBar, "Pop out", 80, function()
+        local hub = _G.GHOSTMainFrame
+        if hub then hub:Hide() end
+        UI:ToggleMines(true)
+    end)
+    UI.FitButton(msPop)
+    msPop:SetPoint("RIGHT", -8, 0)
+    tip(msPop, "Pop out", "Minesweeper in a small window of its own|nAlso /mines")
     local pkPop = UI:FlatButton(pkBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
@@ -1229,7 +1245,8 @@ local function build(container)
         local v = choose(container.game)
         if v ~= container.game then pick(v) else mark() end
     end)
-    pick(choose(ns.char and ns.char.game == "poker" and "poker" or "deathroll"))
+    local last = ns.char and ns.char.game
+    pick(choose((last == "poker" or last == "mines") and last or "deathroll"))
     container:HookScript("OnShow", refreshAll)
     container:HookScript("OnHide", refreshAll)
     P:Refresh()

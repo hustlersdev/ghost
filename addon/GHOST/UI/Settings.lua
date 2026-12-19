@@ -656,6 +656,7 @@ end
 gameSwitch("Guild games", "Games page", "Off hides the Games tab for the whole guild", "page")
 gameSwitch("Guild games", "Deathroll", "Off removes Deathroll from the Games list", "deathroll")
 gameSwitch("Guild games", "Poker", "Off removes Poker from the Games list", "poker")
+gameSwitch("Guild games", "Minesweeper", "Off removes Minesweeper from the Games list", "mines")
 gameSwitch("Poker", "Points won from AI count",
     "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
@@ -678,6 +679,13 @@ UI:AddSetting("games", "Poker", { kind = "check", label = "Announce tables in gu
     set = function(v)
         ns.char = ns.char or {}
         ns.char.pkNoAnnounce = not v or nil
+    end })
+UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks",
+    tip = "Right-click cycles flag, question mark, then clear|nOff skips the question mark",
+    get = function() return not (ns.char and ns.char.msNoMarks) end,
+    set = function(v)
+        ns.char = ns.char or {}
+        ns.char.msNoMarks = not v or nil
     end })
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",
@@ -856,6 +864,15 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.19.0",
+        { "Added", "Games", "Minesweeper with Beginner, Intermediate, Expert and Custom boards" },
+        { "Added", "Games", "Minesweeper leaderboards for each board, shared with the guild" },
+        { "Added", "Games", "Minesweeper pops out into a small window with /mines" },
+        { "Added", "Games", "Officers can turn Minesweeper off in Settings under Games" },
+        { "Added", "Games", "A note in chat when a lobby's host runs a newer GHOST" },
+        { "Added", "Games", "A Check/fold box beside Call any at the poker table" },
+        { "Fixed", "Games", "The poker hand panel felt fills its rim with no dark strip at the top" },
+        { "Fixed", "Games", "The poker bet amount sits centred in its box" } },
     { v = "0.18.0",
         { "Added", "Games", "Poker and deathroll results count once every player at the table has signed them" },
         { "Added", "Games", "The poker turn clock sounds a raid warning for the last ten seconds" },

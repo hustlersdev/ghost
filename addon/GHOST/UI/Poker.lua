@@ -927,11 +927,6 @@ local function buildActions(P, holder)
     trayFelt:SetPoint("TOPLEFT", 2, -2)
     trayFelt:SetPoint("BOTTOMRIGHT", -2, 2)
     UI.CardPaint(trayFelt, "felt")
-    local trayShade = tray:CreateTexture(nil, "BACKGROUND", nil, 3)
-    trayShade:SetPoint("TOPLEFT", 2, -2)
-    trayShade:SetPoint("TOPRIGHT", -2, -2)
-    trayShade:SetHeight(6)
-    UI.CardPaint(trayShade, "feltRim")
     tray:Hide()
     P.tray = tray
     local head = UI:SectionBar(bar, "Hand")
@@ -1031,6 +1026,7 @@ local function buildActions(P, holder)
     end)
     P.amount = UI:EditBox(row, nil, 80, true)
     P.amount:SetMaxLetters(7)
+    P.amount:SetJustifyH("CENTER")
     P.amount:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
         P.raise:Click()
@@ -1102,22 +1098,38 @@ local function buildActions(P, holder)
         PK():DrawCards(P.view, list)
         P.discard = {}
     end)
-    local any = CreateFrame("Button", nil, row)
-    any:SetSize(96, 22)
-    any.box = UI.Adopt(CreateFrame("CheckButton", nil, any, "UICheckButtonTemplate"))
-    any.box:SetSize(22, 22)
-    any.box:SetPoint("LEFT", 0, 0)
-    any.label = UI:Text(any, "GameFontHighlight", "Call any")
-    any.label:SetPoint("LEFT", any.box, "RIGHT", 2, 0)
-    local function setAny(on)
-        P.callAny = on and true or nil
-        any.box:SetChecked(P.callAny == true)
+    local function preBox(label, width)
+        local b = CreateFrame("Button", nil, row)
+        b:SetSize(width, 22)
+        b.box = UI.Adopt(CreateFrame("CheckButton", nil, b, "UICheckButtonTemplate"))
+        b.box:SetSize(22, 22)
+        b.box:SetPoint("LEFT", 0, 0)
+        b.label = UI:Text(b, "GameFontHighlight", label)
+        b.label:SetPoint("LEFT", b.box, "RIGHT", 2, 0)
+        b.label:SetWordWrap(false)
+        b:Hide()
+        return b
     end
-    any:SetScript("OnClick", function() setAny(not P.callAny) end)
-    any.box:SetScript("OnClick", function(self) setAny(self:GetChecked()) end)
+    local any = preBox("Call any", 96)
+    local checkFold = preBox("Check/fold", 110)
+    local function setPre(kind)
+        P.pre = kind
+        P.callAny = kind == "call" or nil
+        any.box:SetChecked(kind == "call")
+        checkFold.box:SetChecked(kind == "fold")
+    end
+    local function wire(b, kind)
+        b:SetScript("OnClick", function() setPre(P.pre ~= kind and kind or nil) end)
+        b.box:SetScript("OnClick", function(self) setPre(self:GetChecked() and kind or nil) end)
+    end
+    wire(any, "call")
+    wire(checkFold, "fold")
     tip(any, "Call any", "Checks or calls any bet the moment the turn arrives|nClears after it acts")
-    any:Hide()
-    P.anyBox, P.SetCallAny = any, function(_, on) setAny(on) end
+    tip(checkFold, "Check/fold",
+        "Checks the moment the turn arrives|nFolds instead if anyone has bet or raised|nClears after it acts")
+    P.anyBox, P.foldBox = any, checkFold
+    P.SetCallAny = function(_, on) setPre(on and "call" or nil) end
+    P.SetPre = function(_, kind) setPre(kind) end
     P.sitIn = UI:Button(row, "Sit in", 100, function() PK():SitOut(P.view, false) end)
     P.rebuy = UI:Button(row, "Rebuy", 100, function() PK():Rebuy(P.view) end)
     function P:RaiseLabel()
@@ -1200,20 +1212,23 @@ local function buildActions(P, holder)
             slider:SetPoint("TOPRIGHT", -(SIDE_PAD + 46), y)
             y = y - 16 - 12
         end
-        local lines = { {}, {}, {} }
+        local lines = { {}, {}, {}, {} }
         for _, b in ipairs(self.presets) do
             if b:IsShown() and self.raise:IsShown() then lines[1][#lines[1] + 1] = b end
         end
         if self.amount:IsShown() and self.raise:IsShown() then lines[2][#lines[2] + 1] = self.amount end
         if self.raise:IsShown() then lines[2][#lines[2] + 1] = self.raise end
-        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call }) do
+        for _, b in ipairs({ self.anyBox, self.foldBox }) do
             if b:IsShown() then lines[3][#lines[3] + 1] = b end
+        end
+        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.fold, self.call }) do
+            if b:IsShown() then lines[4][#lines[4] + 1] = b end
         end
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", SIDE_PAD, y)
         row:SetPoint("TOPRIGHT", -SIDE_PAD, y)
         local ry = 0
-        for k = 1, 3 do
+        for k = 1, #lines do
             local list = lines[k]
             if #list > 0 then
                 local w = math.floor((inner - gap * (#list - 1)) / #list)
@@ -1232,8 +1247,8 @@ local function buildActions(P, holder)
     function P:PlaceRow(narrow)
         if not narrow then
             local sig = { tostring(self.side), math.floor(bar:GetWidth() or 0) }
-            for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call,
-                self.raise, self.amount, slider }) do
+            for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.foldBox, self.fold,
+                self.call, self.raise, self.amount, slider }) do
                 sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
             end
             for _, b in ipairs(self.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
@@ -1244,7 +1259,8 @@ local function buildActions(P, holder)
         end
         if self.side then return self:PlaceSide() end
         local list = {}
-        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call }) do
+        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.foldBox, self.fold,
+            self.call }) do
             if b:IsShown() then list[#list + 1] = b end
         end
         local x = 0
@@ -2283,13 +2299,21 @@ local function newPage(area, bar, opts)
         local handKey = view.id .. ":" .. tostring(view.handNo)
         if self.anyHand ~= handKey then
             self.anyHand = handKey
-            self:SetCallAny(false)
+            self:SetPre(nil)
         end
-        if mine and mine.folded then self:SetCallAny(false) end
+        if mine and mine.folded then self:SetPre(nil) end
         self.anyBox:SetShown(early and true or false)
-        if myTurn and self.callAny and legal and view.phase == "bet" then
-            self:SetCallAny(false)
-            PK():Play(view, legal.check and "check" or "call")
+        self.foldBox:SetShown(early and true or false)
+        if myTurn and self.pre and legal and view.phase == "bet" then
+            local kind = self.pre
+            self:SetPre(nil)
+            if legal.check then
+                PK():Play(view, "check")
+            elseif kind == "call" then
+                PK():Play(view, "call")
+            else
+                PK():Play(view, "fold")
+            end
         end
         self.call:SetShown(legal ~= nil)
         if legal then

@@ -2105,6 +2105,7 @@ function PK:Sit(view, seat)
         ns:Print("Not enough points for this table")
         return false
     end
+    if view then ns.Comm:WarnHostNewer(view.host, "poker table") end
     return self:Send(view, "sit", { seat = seat })
 end
 function PK:Stand(view) return self:Send(view, "stand") end
