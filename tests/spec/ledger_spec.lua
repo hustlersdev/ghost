@@ -1207,6 +1207,56 @@ describe("Ledger", function()
             assert.is_nil(L._replay(list, isOfficer).pugs["Pug-Other"].note)
         end)
 
+        it("signs pugs up for an event ahead of the raid by its leaders or officers only", function()
+            local list = night()
+            list[#list + 1] = entry("Ann-Realm", at - DAY, "pug", { op = "sign", ev = "e1", m = "Zed-Other",
+                class = "MAGE", role = "ranged" })
+            list[#list + 1] = entry("Lea-Realm", at - DAY, "pug", { op = "sign", ev = "e1", m = "Bad-Other",
+                class = "NOTACLASS" })
+            list[#list + 1] = entry("Lea-Realm", at - DAY, "pug", { op = "sign", ev = "nope", m = "Bad-Other",
+                class = "MAGE" })
+            list[#list + 1] = entry("Lea-Realm", at - DAY + 1, "pug", { op = "sign", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", spec = "Holy", role = "healer" })
+            list[#list + 1] = entry("Off-Realm", at - DAY + 2, "pug", { op = "sign", ev = "e1", m = "Tan-Other",
+                class = "WARRIOR", spec = "Protection", role = "bogus" })
+            local s = L._replay(list, isOfficer)
+            assert.is_nil(s.pugs["Zed-Other"])
+            assert.is_nil(s.pugs["Bad-Other"])
+            assert.are.equal("PRIEST", s.pugs["Pug-Other"].class)
+            assert.are.equal("Holy", s.pugs["Pug-Other"].spec)
+            assert.are.equal("healer", s.pugs["Pug-Other"].signs.e1.role)
+            assert.are.equal("Lea-Realm", s.pugs["Pug-Other"].signs.e1.by)
+            assert.is_nil(s.pugs["Tan-Other"].signs.e1.role)
+            assert.is_nil(next(s.pugs["Pug-Other"].runs))
+            list[#list + 1] = entry("Off-Realm", at - DAY + 3, "pug", { op = "sign", ev = "e1", m = "Tan-Other",
+                class = "WARRIOR", role = "tank" })
+            list[#list + 1] = entry("Ann-Realm", at - DAY + 4, "pug", { op = "unsign", ev = "e1", m = "Pug-Other" })
+            s = L._replay(list, isOfficer)
+            assert.are.equal("tank", s.pugs["Tan-Other"].signs.e1.role)
+            assert.are.equal("Off-Realm", s.pugs["Tan-Other"].signs.e1.by)
+            assert.is_not_nil(s.pugs["Pug-Other"].signs.e1)
+            list[#list + 1] = entry("Lea-Realm", at - DAY + 5, "pug", { op = "unsign", ev = "e1", m = "Tan-Other" })
+            s = L._replay(list, isOfficer)
+            assert.is_nil(s.pugs["Tan-Other"])
+            list[#list + 1] = entry("Lea-Realm", at + 2 * DAY, "pug", { op = "sign", ev = "e1", m = "Late-Other",
+                class = "MAGE" })
+            assert.is_nil(L._replay(list, isOfficer).pugs["Late-Other"])
+        end)
+
+        it("keeps a signed pug's role when the raid sees them and lists who never came", function()
+            local list = night()
+            list[#list + 1] = entry("Lea-Realm", at - DAY, "pug", { op = "sign", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", role = "healer" })
+            list[#list + 1] = entry("Lea-Realm", at - DAY, "pug", { op = "sign", ev = "e1", m = "Gone-Other",
+                class = "ROGUE", role = "melee" })
+            list[#list + 1] = entry("Lea-Realm", at - 500, "run.start", { ev = "e1" })
+            list[#list + 1] = entry("Lea-Realm", at + 60, "pug", { op = "seen", ev = "e1", m = "Pug-Other",
+                class = "PRIEST", role = "healer" })
+            local s = L._replay(list, isOfficer)
+            assert.are.equal("healer", s.pugs["Pug-Other"].runs.e1.role)
+            assert.are.equal("healer", s.pugs["Pug-Other"].signs.e1.role)
+        end)
+
         it("takes a team's Discord role only as an id", function()
             local list = night()
             list[#list + 1] = entry("Lea-Realm", at, "team.set", { id = "t1", drole = "abc" })

@@ -1391,6 +1391,75 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("signs a pug up for an upcoming night with class, spec and role, and invites them with the team", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 2 * L.DAY, len = 120,
+            team = "t1" }))
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 4)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function lineWithRight(label)
+            for _, f in ipairs(c.frames) do
+                if type(f.right) == "table" and f.right.GetText and f.right:GetText() == label
+                    and f:IsShown() and f.scripts.OnClick then
+                    return f
+                end
+            end
+        end
+        local sign = lineWithRight("+ Sign up a pug")
+        sign.scripts.OnClick(sign, "LeftButton")
+        local box, drops = nil, {}
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if not box and f.frameType == "EditBox" and f.scripts.OnEnterPressed and f:IsShown() then box = f end
+            if f.onPick and f.choices and #drops < 3 then table.insert(drops, 1, f) end
+        end
+        box:SetText("Wanderer-Other")
+        box.scripts.OnEnterPressed(box)
+        assert.is_nil(L:State().pugs["Wanderer-Other"])
+        drops[1].onPick("PRIEST")
+        drops[2].onPick("Holy")
+        assert.are.equal("healer", drops[3].value)
+        box.scripts.OnEnterPressed(box)
+        local p = L:State().pugs["Wanderer-Other"]
+        assert.are.equal("PRIEST", p.class)
+        assert.are.equal("Holy", p.spec)
+        assert.are.equal("healer", p.signs.e1.role)
+        assert.are.same({ { key = "Wanderer-Other", class = "PRIEST", spec = "Holy", role = "healer",
+            by = c.ns:PlayerKey() } }, L:SignedPugs("e1"))
+        local listed = L:Pugs()[1]
+        assert.are.equal("e1", listed.signs[1].ev)
+        c.ns.UI:OpenEvent(ev)
+        assert.is_not_nil(lineWithRight("+ Sign up a pug"))
+        local asked = {}
+        c.env.C_PartyInfo = { InviteUnit = function(name) asked[#asked + 1] = name end,
+            ConvertToRaid = function() end }
+        c.env.GetNumGroupMembers = function() return 0 end
+        c.ns.Raid:Invite(ev)
+        assert.are.same({ "Wanderer" }, asked)
+        local name
+        for _, f in ipairs(c.frames) do
+            local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+            local hit = type(text) == "string" and text:sub(-#"Wanderer") == "Wanderer"
+            if hit and f:IsShown() and f.scripts.OnClick then
+                name = f
+            end
+        end
+        name.scripts.OnClick(name, "LeftButton")
+        for _, item in ipairs(c.lastMenu) do
+            if item.text == "Remove from this event" then item.args[#item.args]() end
+        end
+        assert.is_nil(L:State().pugs["Wanderer-Other"])
+        assert.are.same({}, c.errors)
+    end)
+
     it("changes one raid night's start and length from the Calendar", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)

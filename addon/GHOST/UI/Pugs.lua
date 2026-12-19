@@ -51,6 +51,13 @@ local function historyTip(p)
             lines[#lines + 1] = UI.ProfessionText(name, skill ~= "" and skill or nil)
         end
     end
+    for _, sign in ipairs(p.signs or {}) do
+        local role = sign.role and UI.ROLE_TEXT[sign.role] or (UI.Hex("muted") .. "Role not set|r")
+        lines[#lines + 1] = UI.Hex("gold") .. "Signed up|r " .. runTitle(sign) .. " as " .. role
+    end
+    for _, miss in ipairs(p.missed or {}) do
+        lines[#lines + 1] = UI.Bad() .. "No-show|r " .. runTitle(miss)
+    end
     for i, run in ipairs(p.runs) do
         if i > MAX_RUNS_SHOWN then
             lines[#lines + 1] = UI.Hex("muted") .. (#p.runs - MAX_RUNS_SHOWN) .. " older raids|r"
@@ -141,7 +148,7 @@ function UI.BuildPugs(parent, newTable, openMember)
     local bar = UI:SectionBar(f, "Pugs and former members")
     bar:SetPoint("TOPLEFT")
     bar:SetPoint("TOPRIGHT")
-    bar.right:SetText("Added when a raid is started in GHOST")
+    bar.right:SetText("Added from GHOST raids and calendar signups")
     f.table = newTable(f, {
         { key = "name", label = "Name", width = 150 }, { key = "class", label = "Class", width = 44 },
         { key = "spec", label = "MS", width = 100 },
@@ -163,13 +170,16 @@ function UI.BuildPugs(parent, newTable, openMember)
 
     local function line(p)
         local buttons = {}
-        if Ledger():IsOfficerKey(ns:PlayerKey()) and #p.runs > 0 then
+        local soon = p.signs and p.signs[1]
+        if Ledger():IsOfficerKey(ns:PlayerKey()) and (#p.runs > 0 or soon or (p.missed and #p.missed > 0)) then
             buttons[#buttons + 1] = { "Note", function() UI:PugNoteDialog(p) end }
         end
         if mayEdit(p) then buttons[#buttons + 1] = { "Role", function(btn) roleMenu(btn, p) end } end
         local last = p.runs[1]
-        local click = last and function() UI:OpenEventId(last.ev) end or nil
-        local tip = historyTip(p) .. (last and ("\n" .. UI.Hex("muted") .. "Click to open the last raid|r") or "")
+        local open = soon or last
+        local click = open and function() UI:OpenEventId(open.ev) end or nil
+        local tip = historyTip(p) .. (open and ("\n" .. UI.Hex("muted") .. (soon and "Click to open the signup"
+            or "Click to open the last raid") .. "|r") or "")
         if p.left then
             click = openMember and function() openMember(p.key) end or click
             tip = historyTip(p) .. "\n" .. UI.Hex("dim") .. "Left the guild|r\n" .. UI.Hex("muted")
@@ -183,7 +193,8 @@ function UI.BuildPugs(parent, newTable, openMember)
             cells = {
                 name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
                 roles = UI.PugRolesText(p),
-                last = last and runTitle(last) or (p.left and (UI.Hex("dim") .. "Left the guild|r")) or "",
+                last = (soon and (UI.Hex("gold") .. "Signed up|r " .. runTitle(soon))) or (last and runTitle(last))
+                    or (p.left and (UI.Hex("dim") .. "Left the guild|r")) or "",
                 note = p.note or "",
             },
         }
