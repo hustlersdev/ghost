@@ -58,6 +58,7 @@ function Self._assemble(raw)
     if raw.alts and #raw.alts > 0 then report.alts = raw.alts end
     if type(raw.discord) == "string" and raw.discord ~= "" then report.dc = raw.discord end
     if ns.Ledger._snowflake(raw.discordId) then report.did = raw.discordId end
+    if ns.Mines then report.ms = ns.Mines.CleanTimes(raw.ms) end
     return report
 end
 
@@ -212,6 +213,7 @@ function Self:Build()
         recipes = ns.char and ns.char.recipes,
         discord = ns.db and ns.db.discord,
         discordId = ns.db and ns.db.discordId,
+        ms = ns.Mines and ns.Mines:Shared(),
         time = now(),
     })
 end

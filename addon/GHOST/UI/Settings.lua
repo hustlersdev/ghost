@@ -656,6 +656,7 @@ end
 gameSwitch("Guild games", "Games page", "Off hides the Games tab for the whole guild", "page")
 gameSwitch("Guild games", "Deathroll", "Off removes Deathroll from the Games list", "deathroll")
 gameSwitch("Guild games", "Poker", "Off removes Poker from the Games list", "poker")
+gameSwitch("Guild games", "Minesweeper", "Off removes Minesweeper from the Games list", "mines")
 gameSwitch("Poker", "Points won from AI count",
     "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
@@ -678,6 +679,13 @@ UI:AddSetting("games", "Poker", { kind = "check", label = "Announce tables in gu
     set = function(v)
         ns.char = ns.char or {}
         ns.char.pkNoAnnounce = not v or nil
+    end })
+UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks",
+    tip = "Right-click cycles flag, question mark, then clear|nOff skips the question mark",
+    get = function() return not (ns.char and ns.char.msNoMarks) end,
+    set = function(v)
+        ns.char = ns.char or {}
+        ns.char.msNoMarks = not v or nil
     end })
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",
