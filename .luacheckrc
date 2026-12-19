@@ -61,7 +61,8 @@ files["addon/GHOST/"] = {
     globals = { "GHOSTDB", "GHOSTCharDB", "GHOST_INBOX", "GHOST", "SLASH_GHOST1", "SLASH_GHOSTDR1", "SLASH_GHOSTDR2", "SLASH_GHOSTMINES1",
         "SLASH_GHOSTMINES2", "SlashCmdList", "BINDING_HEADER_GHOST",
         "BINDING_NAME_GHOST_SCRATCHPAD", "BINDING_NAME_GHOST_PINNED", "GHOST_ToggleScratchpad", "GHOST_TogglePinned",
-        "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll" },
+        "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll", "BINDING_NAME_GHOST_TOGGLE", "GHOST_Toggle",
+        "BINDING_CATEGORY_GHOST" },
     read_globals = wow_read_globals,
 }
 

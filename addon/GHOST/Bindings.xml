@@ -1,5 +1,6 @@
 <Bindings>
-	<Binding name="GHOST_SCRATCHPAD" header="GHOST" category="ADDONS">GHOST_ToggleScratchpad()</Binding>
-	<Binding name="GHOST_PINNED" category="ADDONS">GHOST_TogglePinned()</Binding>
-	<Binding name="GHOST_DEATHROLL" category="ADDONS">GHOST_ToggleDeathroll()</Binding>
+	<Binding name="GHOST_TOGGLE" header="GHOST" category="GHOST">GHOST_Toggle()</Binding>
+	<Binding name="GHOST_SCRATCHPAD" category="GHOST">GHOST_ToggleScratchpad()</Binding>
+	<Binding name="GHOST_PINNED" category="GHOST">GHOST_TogglePinned()</Binding>
+	<Binding name="GHOST_DEATHROLL" category="GHOST">GHOST_ToggleDeathroll()</Binding>
 </Bindings>

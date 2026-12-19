@@ -15,6 +15,8 @@ gameOpener:SetScript("OnClick", function() UI.OpenGameGuildWindow() end)
 local owner = CreateFrame("Frame")
 local pending, applied = false, nil
 
+function GHOST_Toggle() UI:Toggle() end
+
 local function guildKeys()
     local keys = { GetBindingKey("TOGGLEGUILDTAB") }
     if #keys == 0 then keys = { "J" } end
@@ -22,7 +24,8 @@ local function guildKeys()
 end
 
 function Entry:ApplyBindings()
-    local keys = ns.char.gameGuildFirst and {} or guildKeys()
+    local own = GetBindingKey("GHOST_TOGGLE")
+    local keys = (ns.char.gameGuildFirst or own) and {} or guildKeys()
     local wanted = table.concat(keys, " ")
     if wanted == applied then return end
     if InCombatLockdown() then

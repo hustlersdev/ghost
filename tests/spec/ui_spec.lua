@@ -450,6 +450,29 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("leaves the guild key alone once Open GHOST has its own key binding", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local bound, own = {}, nil
+        gm.env.SetOverrideBindingClick = function(_, _, key, button) bound[key] = button end
+        gm.env.ClearOverrideBindings = function() bound = {} end
+        gm.env.GetBindingAction = function() return "" end
+        gm.env.GetBindingKey = function(action)
+            if action == "GHOST_TOGGLE" then return own end
+            if action == "TOGGLEGUILDTAB" then return "J" end
+        end
+        own = "CTRL-G"
+        gm.ns.GuildEntry:ApplyBindings()
+        assert.is_nil(bound.J)
+        assert.is_nil(bound["SHIFT-J"])
+        own = nil
+        gm.ns.GuildEntry:ApplyBindings()
+        assert.are.equal("GHOSTOpenButton", bound.J)
+        assert.is_function(gm.env.GHOST_Toggle)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("opens the Loot to roll menu outside a raid so an item can be marked as not rolling", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

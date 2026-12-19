@@ -368,6 +368,8 @@ UI:AddSetting("bindings", "Key bindings", { kind = "button", label = "Game key b
     tip = "Opens the game's Key Bindings at the GHOST heading", text = "Open", run = openGameBindings })
 UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings > GHOST",
     value = function()
+        local ownKey = GetBindingKey and GetBindingKey("GHOST_TOGGLE")
+        if ownKey then return ownKey end
         local key = GetBindingKey and GetBindingKey("TOGGLEGUILDTAB")
         return char().gameGuildFirst and "From the guild window" or (key or "J")
     end })
