@@ -283,6 +283,7 @@ local FIELDS = {
         len = { int, 15, 720 }, cap = { int, 1, 80 },
         nocap = { "bool" }, noshort = { "bool" } },
     ["event.cancel"] = { id = { str, 24, req = true } },
+    ["event.opt"] = { ev = { str, 64, req = true }, on = { "bool" } },
     ["event.delete"] = { id = { str, 24, req = true } },
     ["wcl.set"] = { ev = { str, 64, req = true }, url = { str, 160 } },
     ["answer"] = { ev = { str, 64, req = true }, m = { "key", req = true }, ans = { str, 8, req = true },
@@ -520,7 +521,7 @@ local function newState()
         nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        hardres = {}, needs = {}, seen = {} }
+        hardres = {}, needs = {}, seen = {}, optional = {} }
 end
 
 local function leads(team, key)
@@ -749,6 +750,20 @@ APPLY["event.delete"] = function(state, e, isOfficer)
     if not ev or not mayEditEvent(state, ev, e.a, isOfficer) then return false end
     state.events[e.d.id] = nil
     logLine(state, e, ev.team, "deleted the event " .. (ev.name or ""))
+    return true
+end
+
+APPLY["event.opt"] = function(state, e, isOfficer)
+    local d = e.d
+    local teamId, at, ev = eventInfo(state, d.ev)
+    if not at or (ev and ev.cancelled) then return false end
+    local may = (ev and mayEditEvent(state, ev, e.a, isOfficer)) or (teamId and runsTeam(state, teamId, e.a))
+        or isOfficer(e.a) or Ledger._allowed(state, "fixatt", e.a, teamId)
+    if not may then return false end
+    state.optional = state.optional or {}
+    state.optional[d.ev] = d.on or nil
+    local what = ev and ("the event " .. (ev.name or "")) or "a night of {team}"
+    logLine(state, e, teamId, d.on and ("made " .. what .. " optional") or ("made " .. what .. " count again"))
     return true
 end
 
@@ -1844,7 +1859,9 @@ function Ledger._dkp(state)
                 if m.mark == "present" or m.mark == "late" then add(key, kills * cfg.dkpKill) end
                 if m.mark == "present" then add(key, cfg.dkpPresent)
                 elseif m.mark == "late" then add(key, cfg.dkpLate)
-                elseif m.mark == "absent" then add(key, m.excused and cfg.dkpExcused or cfg.dkpAbsent) end
+                elseif m.mark == "absent" and not state.optional[evId] then
+                    add(key, m.excused and cfg.dkpExcused or cfg.dkpAbsent)
+                end
             end
         end
     end
@@ -1999,7 +2016,7 @@ function Ledger._nights(state, teamId, fromDays, count)
                 out[#out + 1] = {
                     id = id, team = teamId, at = change and change.to or days * Ledger.DAY + n.start * 60,
                     len = change and change.len or n.len, raid = raid,
-                    cancelled = change and change.cancel or nil, night = true,
+                    cancelled = change and change.cancel or nil, night = true, optional = state.optional[id],
                 }
             end
         end
@@ -2084,7 +2101,7 @@ function Ledger._attendance(state, key, teamId)
         local evTeam = eventInfo(state, evId)
         if not teamId or evTeam == teamId then
             local m = (Ledger._marks(state, evId) or {})[key]
-            if m and not (m.mark == "absent" and m.excused) then
+            if m and not (m.mark == "absent" and (m.excused or state.optional[evId])) then
                 counted = counted + 1
                 if m.mark ~= "absent" then attended = attended + 1 end
             end
@@ -2936,6 +2953,20 @@ function Ledger:NightSet(evId)
     return self:State().nightSet[evId] or { bench = {}, pull = {} }
 end
 
+function Ledger:IsOptional(evId)
+    local opt = self:State().optional
+    return evId ~= nil and opt ~= nil and opt[evId] == true
+end
+
+function Ledger:MayMarkOptional(evId, key)
+    key = key or ns:PlayerKey()
+    local st = self:State()
+    local teamId, at, ev = eventInfo(st, evId)
+    if not at then return false end
+    if self:IsOfficerKey(key) or (ev and ev.by == key) or (teamId and runsTeam(st, teamId, key)) then return true end
+    return Ledger._allowed(st, "fixatt", key, teamId)
+end
+
 function Ledger:LogLink(evId)
     local wcl = self:State().wcl
     return wcl and wcl[evId] or nil
@@ -2990,7 +3021,7 @@ function Ledger:Attendance(key, teamId)
         local evTeam = eventInfo(st, evId)
         if not teamId or evTeam == teamId then
             local m = (self:Marks(evId) or {})[key]
-            if m and not (m.mark == "absent" and m.excused) then
+            if m and not (m.mark == "absent" and (m.excused or st.optional[evId])) then
                 counted = counted + 1
                 if m.mark ~= "absent" then attended = attended + 1 end
             end
