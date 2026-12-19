@@ -450,6 +450,67 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("snaps widgets into a group that moves, pushes and scales together", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        UI:SetWidget("toroll", true)
+        UI:SetWidget("loot", true)
+        local function find(id)
+            for _, f in ipairs(UI.floaters) do
+                if f.id == id then return f end
+            end
+        end
+        local top, below = find("w_toroll"), find("w_loot")
+        local function corner(f, point)
+            local l, b, w, h = f:GetRect()
+            return point:find("RIGHT") and l + w or l, point:find("BOTTOM") and b or b + h
+        end
+        for _, f in ipairs({ top, below }) do
+            f.sc = 1
+            f.GetScale = function(self) return self.sc end
+            f.SetScale = function(self, v) self.sc = v end
+            f.SetPoint = function(self, point, rel, relPoint, x, y)
+                self.anc = { point, rel, relPoint, x or 0, y or 0 }
+            end
+            f.GetRect = function(self)
+                local point, rel, relPoint, x, y = unpack(self.anc)
+                local rx, ry = 0, 0
+                if rel ~= gm.env.UIParent then rx, ry = corner(rel, relPoint) end
+                local w, h = self.width or 0, self.height or 0
+                local px, py = rx + x, ry + y
+                local l = point:find("RIGHT") and px - w or px
+                local b = point:find("BOTTOM") and py or py - h
+                return l, b, w, h
+            end
+            f.GetLeft = function(self) return (self:GetRect()) end
+            f.GetTop = function(self)
+                local _, b, _, h = self:GetRect()
+                return b + h
+            end
+        end
+        top:SetPoint("TOPLEFT", gm.env.UIParent, "BOTTOMLEFT", 100, 500)
+        top:SetSize(200, 60)
+        below:SetPoint("TOPLEFT", gm.env.UIParent, "BOTTOMLEFT", 105, 437)
+        below:SetSize(200, 60)
+        UI._snapGroup(below)
+        assert.are.equal("w_toroll", below.saved.snap.to)
+        assert.are.same({ 100, 440 }, { corner(below, "TOPLEFT") })
+        top:SetHeight(120)
+        assert.are.same({ 100, 380 }, { corner(below, "TOPLEFT") })
+        assert.are.equal(2, #UI._groupOf(top))
+        top.sc, below.sc = 1.5, 1.5
+        below.reset:GetScript("OnClick")(below.reset)
+        assert.are.same({ 1, 1 }, { top.sc, below.sc })
+        below.saved.h = 120
+        below.onResize()
+        assert.are.equal(120, below.height)
+        UI:SetWidget("toroll", false)
+        assert.is_nil(below.saved.snap)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("draws on a note and pins it to the screen", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
