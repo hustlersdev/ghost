@@ -42,6 +42,7 @@ describe("Name links", function()
     it("opens the name menu from a right-click on an Overview activity line, and the loot from a click", function()
         local c, world, key = setup()
         local UI, L = c.ns.UI, c.ns.Ledger
+        c.ns.GetItemInfo = function() return "Arcanist Crown", nil, 4 end
         assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = key, how = "won", roll = 50 }))
         UI:ShowPage("overview")
         world:Advance(2)

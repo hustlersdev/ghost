@@ -343,6 +343,7 @@ function Loot:DropNumber(lootId)
 end
 
 local TIP_ITEMS = 5
+Loot.RECENT_QUALITY = 4
 
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
@@ -352,44 +353,46 @@ function Loot:Recent(since)
     for _, item in ipairs(ns.Ledger:Loot()) do
         if item.at < since then break end
         local name, _, quality = ns.GetItemInfo(item.item)
-        local UI = ns.UI
-        local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
-        local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-        local itemText = "[" .. (name or ("Item " .. item.item)) .. "]"
-        if q and q.hex then itemText = q.hex .. itemText .. "|r" end
-        local dim = UI and UI.Hex and UI.Hex("dim") or ""
-        local close = dim ~= "" and "|r" or ""
-        local verb = item.how == "de" and " disenchanted by " or " awarded to "
-        local roll = (item.how == "won" or item.how == "roll" or item.how == "group") and item.roll
-        local team = item.team and ns.Ledger:State().teams[item.team]
-        local id = item.id
-        if pugAward(item) then
-            local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
-            local run = pugRuns[runKey]
-            if not run then
-                run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0,
-                    night = (item.ev and ns.Ledger:EventAt(item.ev)) or item.at,
-                    tip = { "Loot awarded to pugs" } }
-                pugRuns[runKey] = run
-                pugOrder[#pugOrder + 1] = run
+        if (quality or 0) >= Loot.RECENT_QUALITY then
+            local UI = ns.UI
+            local who = UI and UI.ColoredName and UI.ColoredName(item.to) or item.to
+            local q = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+            local itemText = "[" .. (name or ("Item " .. item.item)) .. "]"
+            if q and q.hex then itemText = q.hex .. itemText .. "|r" end
+            local dim = UI and UI.Hex and UI.Hex("dim") or ""
+            local close = dim ~= "" and "|r" or ""
+            local verb = item.how == "de" and " disenchanted by " or " awarded to "
+            local roll = (item.how == "won" or item.how == "roll" or item.how == "group") and item.roll
+            local team = item.team and ns.Ledger:State().teams[item.team]
+            local id = item.id
+            if pugAward(item) then
+                local runKey = item.ev or ((item.team or "") .. ":" .. math.floor(item.at / ns.Ledger.DAY))
+                local run = pugRuns[runKey]
+                if not run then
+                    run = { at = item.at, team = team and team.name, items = 0, pugs = {}, pugCount = 0,
+                        night = (item.ev and ns.Ledger:EventAt(item.ev)) or item.at,
+                        tip = { "Loot awarded to pugs" } }
+                    pugRuns[runKey] = run
+                    pugOrder[#pugOrder + 1] = run
+                end
+                run.items = run.items + 1
+                if not run.pugs[item.to] then
+                    run.pugs[item.to] = true
+                    run.pugCount = run.pugCount + 1
+                end
+                if run.items <= TIP_ITEMS then
+                    run.tip[#run.tip + 1] = itemText .. " " .. who
+                elseif run.items == TIP_ITEMS + 1 then
+                    run.tip[#run.tip + 1] = "& more..."
+                end
+            else
+                local linked = UI and UI.ItemLink and UI.ItemLink(item.item, itemText) or itemText
+                if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
+                out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
+                    click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
+                    what = linked .. dim .. verb .. close .. who ..
+                        (roll and (dim .. " (roll " .. roll .. ")" .. close) or "") }
             end
-            run.items = run.items + 1
-            if not run.pugs[item.to] then
-                run.pugs[item.to] = true
-                run.pugCount = run.pugCount + 1
-            end
-            if run.items <= TIP_ITEMS then
-                run.tip[#run.tip + 1] = itemText .. " " .. who
-            elseif run.items == TIP_ITEMS + 1 then
-                run.tip[#run.tip + 1] = "& more..."
-            end
-        else
-            local linked = UI and UI.ItemLink and UI.ItemLink(item.item, itemText) or itemText
-            if UI and UI.NameLink then who = UI.NameLink(item.to, who) end
-            out[#out + 1] = { at = item.at, team = team and team.name, key = item.to,
-                click = UI and UI.OpenLoot and function() UI:OpenLoot(id) end or nil,
-                what = linked .. dim .. verb .. close .. who ..
-                    (roll and (dim .. " (roll " .. roll .. ")" .. close) or "") }
         end
     end
     local UI = ns.UI

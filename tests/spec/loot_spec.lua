@@ -252,10 +252,15 @@ end)
 
 
 describe("Recent loot", function()
-    local function recent(items, pugs)
+    local function recent(items, pugs, quality)
         local ns = helpers.client({ login = false }):Load().ns
         ns.Ledger.Loot = function() return items end
         ns.Ledger.IsPug = function(_, key) return pugs[key] == true end
+        ns.GetItemInfo = function(id)
+            local q = quality and quality[id]
+            if q == "unknown" then return nil end
+            return "Item" .. id, nil, q or 4
+        end
         return ns.Loot:Recent(0), ns
     end
 
@@ -301,5 +306,18 @@ describe("Recent loot", function()
         assert.are.equal("& more...", out[1].tip[7])
         assert.is_true(ns.Loot.IsPugAward(items[1]))
         assert.is_false(ns.Loot.IsPugAward(items[8]))
+    end)
+
+    it("shows only epic and better drops", function()
+        local out = recent({
+            { id = "e", item = 1, to = "Ann-Realm", at = 50 },
+            { id = "b", item = 2, to = "Ann-Realm", at = 40 },
+            { id = "u", item = 3, to = "Ann-Realm", at = 30 },
+            { id = "p", item = 4, to = "Pug-Other", at = 20 },
+            { id = "l", item = 5, to = "Ann-Realm", at = 10 },
+        }, { ["Pug-Other"] = true }, { [1] = 4, [2] = 3, [3] = "unknown", [4] = 2, [5] = 5 })
+        assert.are.equal(2, #out)
+        assert.is_truthy(out[1].what:find("[Item1]", 1, true))
+        assert.is_truthy(out[2].what:find("[Item5]", 1, true))
     end)
 end)
