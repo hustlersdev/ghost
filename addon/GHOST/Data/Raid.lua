@@ -139,7 +139,9 @@ local function notePugs(id, keys, info)
         if not pugTried[tag] and not (pugs[key] and pugs[key].runs[id]) and isPug(key) then
             pugTried[tag] = true
             local i = info[key] or {}
-            list[#list + 1] = { "pug", { op = "seen", ev = id, m = key, class = i.class, role = i.role } }
+            local sign = pugs[key] and pugs[key].signs and pugs[key].signs[id]
+            list[#list + 1] = { "pug", { op = "seen", ev = id, m = key, class = i.class,
+                role = (sign and sign.role) or i.role } }
         end
     end
     if #list > 0 then ns.Ledger:AddMany(list) end
@@ -279,6 +281,9 @@ function Raid:Invite(ev, all)
                 offline[#offline + 1] = nameOf(key)
             end
         end
+    end
+    for _, pug in ipairs(Ledger:SignedPugs(ev.id)) do
+        if not inGroup[pug.key] and pug.key ~= ns:PlayerKey() then online[#online + 1] = nameOf(pug.key) end
     end
     pendingInvites = {}
     Raid.inviteAt = GetTime and GetTime() or 0

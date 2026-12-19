@@ -1208,6 +1208,30 @@ APPLY["pug"] = function(state, e, isOfficer)
         end
         p.prof = d.prof
         return true
+    elseif d.op == "sign" then
+        local teamId, at, ev = eventInfo(state, d.ev or "")
+        if not at or (ev and ev.cancelled) or e.t > at + Ledger.DAY then return false end
+        if not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        if d.class and not Ledger.CLASS_SPECS[d.class] then return false end
+        if d.spec and not SPEC_NAMES[d.spec] then return false end
+        local role = PUG_ROLES[d.role or ""] and d.role or nil
+        p = p or { runs = {} }
+        state.pugs[m] = p
+        p.class = d.class or p.class
+        if d.spec then p.spec = d.spec end
+        p.signs = p.signs or {}
+        local had = p.signs[d.ev]
+        p.signs[d.ev] = { role = role, by = had and had.by or e.a, at = had and had.at or e.t }
+        if not had then logLine(state, e, teamId, "signed up pug {m} for " .. ((ev and ev.name) or "a raid night")) end
+        return true
+    elseif d.op == "unsign" then
+        if not (p and p.signs and d.ev and p.signs[d.ev]) then return false end
+        if not mayRun(state, d.ev, e.a, isOfficer) then return false end
+        p.signs[d.ev] = nil
+        if not next(p.signs) then p.signs = nil end
+        if not next(p.runs) and not p.signs and not p.note then state.pugs[m] = nil end
+        logLine(state, e, (eventInfo(state, d.ev)), "took pug {m} off a signup")
+        return true
     elseif d.op == "note" then
         if not p or not isOfficer(e.a) then return false end
         p.note, p.noteBy, p.noteAt = d.note, e.a, e.t
@@ -3089,15 +3113,46 @@ function Ledger:Pugs()
                     name = (ev and ev.name) or raid or (team and team.name) or nil }
             end
             table.sort(runs, function(x, y) return x.at > y.at end)
+            local signs, missed = {}, {}
+            local now = self:Now()
+            for evId, sg in pairs(p.signs or {}) do
+                local teamId, at, ev = eventInfo(st, evId)
+                if at and not p.runs[evId] and not (ev and ev.cancelled) then
+                    local team = teamId and st.teams[teamId]
+                    local item = { ev = evId, at = at, role = sg.role, team = teamId, by = sg.by,
+                        name = (ev and ev.name) or (team and team.name) or nil }
+                    if now < at + ((ev and ev.len) or 180) * 60 then
+                        signs[#signs + 1] = item
+                    elseif st.runs[evId] then
+                        missed[#missed + 1] = item
+                    end
+                end
+            end
+            table.sort(signs, function(x, y) return x.at < y.at end)
+            table.sort(missed, function(x, y) return x.at > y.at end)
+            local last = runs[1] and runs[1].at or 0
+            if signs[#signs] and signs[#signs].at > last then last = signs[#signs].at end
             out[#out + 1] = { key = key, class = p.class, note = p.note, noteBy = p.noteBy, noteAt = p.noteAt,
                 spec = p.spec or p.auto, specAuto = p.spec == nil and p.auto ~= nil, prof = p.prof,
-                runs = runs, last = runs[1] and runs[1].at or 0 }
+                runs = runs, signs = signs, missed = missed, last = last }
         end
     end
     table.sort(out, function(x, y)
         if x.last ~= y.last then return x.last > y.last end
         return x.key < y.key
     end)
+    return out
+end
+
+function Ledger:SignedPugs(evId)
+    local out = {}
+    for key, p in pairs(self:State().pugs) do
+        local sg = p.signs and p.signs[evId]
+        if sg and shownPug(key) then
+            out[#out + 1] = { key = key, class = p.class, spec = p.spec or p.auto, role = sg.role, by = sg.by }
+        end
+    end
+    table.sort(out, function(x, y) return x.key < y.key end)
     return out
 end
 
