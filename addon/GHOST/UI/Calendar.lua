@@ -166,6 +166,14 @@ local function buttonTip(b, text)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+local function checkBox(checked, onClick)
+    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
+    cb:SetSize(24, 24)
+    cb:SetChecked(checked)
+    if onClick then cb:SetScript("OnClick", onClick) end
+    return cb
+end
+
 local function eventDialog(days, ev)
     local FIELD = 190
     local night = ev and ev.night
@@ -255,6 +263,14 @@ local function eventDialog(days, ev)
         form:AddRow("Spots", capPick, "Later answers wait on Standby when full")
     end
 
+    local wasOptional = ev and Ledger:IsOptional(ev.id) or false
+    local optional = checkBox(wasOptional)
+    form:AddRow("Optional", optional, "No-shows don't count against attendance")
+    local function saveOptional(id)
+        local on = optional:GetChecked() and true or false
+        if on ~= wasOptional then add("event.opt", { ev = id, on = on or nil }) end
+    end
+
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, ev and "Save" or "Create", function()
@@ -262,6 +278,7 @@ local function eventDialog(days, ev)
         if night then
             local r = strtrim(raid:GetText() or "")
             if add("night.change", { id = ev.id, to = at, len = length, raid = r }) then
+                saveOptional(ev.id)
                 UI:CloseDialog()
                 refresh()
             else
@@ -276,6 +293,7 @@ local function eventDialog(days, ev)
             if add("event.set", { id = ev.id, name = n, short = sh ~= "" and sh or nil, at = at, len = length,
                 cap = cap > 0 and cap or nil, nocap = (cap == 0 and ev.cap) and true or nil,
                 noshort = (sh == "" and ev.short) and true or nil }) then
+                saveOptional(ev.id)
                 view.picked, view.event = day, ev.id
                 UI:CloseDialog()
                 if panel and not panel:IsOpen() then panel:Open() end
@@ -289,6 +307,7 @@ local function eventDialog(days, ev)
             team = teamId ~= "" and teamId or nil, cap = cap > 0 and cap or nil }
         if sh ~= "" then data.short = sh end
         if add("event.create", data) then
+            saveOptional(data.id)
             view.picked, view.event = day, data.id
             UI:CloseDialog()
             if panel and not panel:IsOpen() then panel:Open() end
@@ -494,14 +513,6 @@ local function raidLinks(ev)
             tip = { "Loot", "Shows the loot awarded this night" } }
     end
     return out
-end
-
-local function checkBox(checked, onClick)
-    local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
-    cb:SetSize(24, 24)
-    cb:SetChecked(checked)
-    if onClick then cb:SetScript("OnClick", onClick) end
-    return cb
 end
 
 local function forTitle(who)
@@ -1154,6 +1165,15 @@ local function fillEvent(ev)
     details[#details + 1] = { dayTitle(days), field = "Date" }
     details[#details + 1] = { clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60), field = "Time" }
     if ev.cap then details[#details + 1] = { tostring(ev.cap), field = "Spots" } end
+    local optional = not ev.game and Ledger:IsOptional(ev.id)
+    local mayOpt = not ev.game and not ev.cancelled and Ledger:MayMarkOptional(ev.id)
+    if optional or mayOpt then
+        details[#details + 1] = { optional and UI.Mid() .. "Optional|r" or "Counts",
+            mayOpt and (optional and "Make it count" or "Make optional") or nil, field = "Attendance",
+            tip = { "Attendance", optional and "No-shows don't count against anyone's attendance"
+                or "No-shows count against attendance" },
+            onClick = mayOpt and function() add("event.opt", { ev = ev.id, on = not optional or nil }) end or nil }
+    end
     local status = {}
     if ev.cancelled then status[#status + 1] = UI.Bad() .. "Cancelled|r" end
     local locked = Ledger:Now() >= ev.at
