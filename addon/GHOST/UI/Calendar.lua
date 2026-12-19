@@ -1252,8 +1252,8 @@ local function fillEvent(ev)
     local optional = not ev.game and Ledger:IsOptional(ev.id)
     local mayOpt = not ev.game and not ev.cancelled and Ledger:MayMarkOptional(ev.id)
     if optional or mayOpt then
-        details[#details + 1] = { optional and UI.Mid() .. "Optional|r" or "Counts",
-            mayOpt and (optional and "Make it count" or "Make optional") or nil, field = "Attendance",
+        details[#details + 1] = { optional and UI.Mid() .. "Optional|r" or "Tracked",
+            mayOpt and (optional and "Make tracked" or "Make optional") or nil, field = "Attendance",
             tip = { "Attendance", optional and "No-shows don't count against anyone's attendance"
                 or "No-shows count against attendance" },
             onClick = mayOpt and function() add("event.opt", { ev = ev.id, on = not optional or nil }) end or nil }
@@ -1389,16 +1389,19 @@ local function fillEvent(ev)
     if runs and team then
         local count = { tank = 0, healer = 0, melee = 0, ranged = 0, damage = 0 }
         local unknown = 0
+        local filled = #signed
         for _, ans in ipairs({ "going", "late" }) do
             for _, item in ipairs(groups[ans]) do
-                local role = UI.MainRole(item.key)
-                if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
+                if team.members[item.key] ~= "bench" then
+                    filled = filled + 1
+                    local role = UI.MainRole(item.key)
+                    if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
+                end
             end
         end
         for _, pug in ipairs(signed) do
             if pug.role then count[pug.role] = count[pug.role] + 1 else unknown = unknown + 1 end
         end
-        local filled = #groups.going + #groups.late + #signed
         lines[#lines + 1] = { "Composition", count = filled .. " of " .. (team.size or 0), heading = true }
         local shown = { "tank", "healer", "melee", "ranged" }
         if count.damage > 0 then shown[#shown + 1] = "damage" end
@@ -1842,7 +1845,7 @@ local function fillGrid()
         cell.days = days
         local _, m, d = Ledger._civil(days)
         local inMonth = m == view.month
-        cell:SetAlpha(inMonth and 1 or 0.45)
+        cell:SetAlpha((inMonth and days >= today) and 1 or 0.45)
         cell.mark:SetShown(days == view.picked)
         cell.today:SetShown(days == today)
         cell.num:SetText(days == today and (d .. " Today") or d)

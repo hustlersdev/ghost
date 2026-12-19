@@ -1391,6 +1391,41 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("leaves benched team members out of an event's composition", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ann-Realm", op = "add" }))
+        assert.is_true(L:Add("team.member", { id = "t1", m = "Ben-Realm", op = "add", status = "bench" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 2 * L.DAY, len = 120,
+            team = "t1" }))
+        assert.is_true(L:Add("answer", { ev = "e1", m = "Ben-Realm", ans = "going" }))
+        local ev
+        for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 4)) do
+            if e.id == "e1" then ev = e end
+        end
+        c.ns.UI:Toggle("calendar")
+        c.ns.UI:OpenEvent(ev)
+        local function composition()
+            for _, f in ipairs(c.frames) do
+                local label = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                if label == "Composition" and f:IsShown() then return f.count:GetText() end
+            end
+        end
+        local field
+        for _, f in ipairs(c.frames) do
+            local label = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+            if label == "Tracked" and f:IsShown() then field = f end
+        end
+        assert.is_not_nil(field)
+        local members = 0
+        for _ in pairs(L:State().teams.t1.members) do members = members + 1 end
+        assert.are.equal((members - 1) .. " of 20", composition())
+        assert.are.same({}, c.errors)
+    end)
+
     it("signs a pug up for an upcoming night with class, spec and role, and invites them with the team", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)

@@ -883,6 +883,18 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.20.0",
+        { "Added", "Calendar", "Raid nights and events can be marked optional for attendance" },
+        { "Added", "Calendar", "No-shows on optional nights keep their attendance and take no DKP absence penalty" },
+        { "Added", "Calendar", "Sign pugs up for an upcoming raid from the event drawer with class, spec and role" },
+        { "Added", "Calendar", "Invite all also invites signed pugs" },
+        { "Added", "Roster", "The Pugs list shows each pug's next signup and missed nights" },
+        { "Added", "Chat", "Guild price check: ?[item] in guild chat gets a whispered TSM or Auctionator price" },
+        { "Added", "Settings", "Price check settings under General, off by default" },
+        { "Changed", "Overview", "Recent activity shows only epic and better drops" },
+        { "Changed", "Calendar", "Past days are dimmed like days from other months" },
+        { "Fixed", "Calendar", "Benched team members no longer count toward an event's composition" },
+        { "Fixed", "Raids", "The Journal's Drops header sits centred in its column" } },
     { v = "0.19.0",
         { "Added", "Games", "Minesweeper with Beginner, Intermediate, Expert and Custom boards" },
         { "Added", "Games", "Minesweeper leaderboards for each board, shared with the guild" },
