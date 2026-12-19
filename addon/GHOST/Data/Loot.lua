@@ -143,11 +143,11 @@ function Loot:_backup(key, link)
     local id, quality = Loot._itemOf(link)
     if not id or (quality or 0) < (Ledger:State().lootRule.quality or 4) then return false end
     local recorder = self:RecorderKey()
-    if not recorder or recorder == ns:PlayerKey() or ns.Comm.versions[recorder] or ns.Comm.heardInGroup[recorder] then
-        return false
-    end
+    if not recorder or recorder == ns:PlayerKey() then return false end
     local ev = self:RunNow()
     if not ev or not Ledger:MayRecordLoot(ev.id) then return false end
+    local heard = ns.Comm.heardInGroup[recorder] or ns.Comm.heardInGuild[recorder]
+    if heard and Ledger:MayRecordLoot(ev.id, recorder) then return false end
     local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
     local boss = self:LastBoss()
     local seen = Ledger:Now()

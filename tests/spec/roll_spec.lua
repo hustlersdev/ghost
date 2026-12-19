@@ -180,6 +180,37 @@ describe("Roll in a raid", function()
         assert.is_true(lea.ns.Roll:Busy())
     end)
 
+    it("ignores a roll made after a tie was called, on every copy", function()
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        world:Advance(2)
+        for _, c in ipairs({ lea, pug }) do
+            c:Fire("CHAT_MSG_SYSTEM", "Ann rolls 77 (1-100)")
+            c:Fire("CHAT_MSG_SYSTEM", "Pug rolls 77 (1-100)")
+        end
+        world:Advance(35)
+        assert.is_true(lea.ns.Roll.session.ended)
+        assert.is_true(pug.ns.Roll.session.ended)
+        for _, c in ipairs({ lea, pug }) do c:Fire("CHAT_MSG_SYSTEM", "Lea rolls 99 (1-100)") end
+        assert.is_nil(lea.ns.Roll.session.rolls["Lea-Realm"])
+        assert.is_nil(pug.ns.Roll.session.rolls["Lea-Realm"])
+        assert.is_false(lea.ns.Roll:Award())
+        assert.is_true(lea.ns.Roll:Award("Ann-Realm"))
+    end)
+
+    it("counts a roll made in the last second", function()
+        assert.is_true(lea.ns.Roll:Start(LINK))
+        world:Advance(30.5)
+        lea:Fire("CHAT_MSG_SYSTEM", "Ann rolls 12 (1-100)")
+        world:Advance(3)
+        assert.are.equal("Ann-Realm", lea.ns.Roll.session.award.to)
+    end)
+
+    it("does not start a roll while messages are held", function()
+        lea:Fire("ENCOUNTER_START", 1, "Boss", 9, 40)
+        assert.is_false(lea.ns.Roll:Start(LINK))
+        assert.is_nil(lea.ns.Roll.session)
+    end)
+
     it("runs a test roll on this copy only, sending and recording nothing", function()
         local before = #helpers.sentTypes(lea)
         local loot = 0

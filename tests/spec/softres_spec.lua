@@ -136,6 +136,47 @@ describe("SoftRes", function()
             assert.is_nil(lea.saved and lea.ns.char.softres)
         end)
 
+        it("hands the list to the new loot master, so a raider who reloads still sees it", function()
+            local ann = helpers.client({ name = "Ann", group = 1 }, world)
+            for _, c in ipairs({ lea, pug, ann }) do stub(c) end
+            local runs = "Lea-Realm"
+            for _, c in ipairs({ lea, pug, ann }) do
+                c.ns.Roll.MayRun = function(_, key) return key == runs end
+            end
+            world:Advance(40)
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            pug.ns.SoftRes:Pick({ 17076 })
+            world:Advance(5)
+            runs = "Ann-Realm"
+            for _, c in ipairs({ lea, pug, ann }) do c:Fire("PARTY_LOOT_METHOD_CHANGED") end
+            world:Advance(10)
+            assert.are.equal("Ann-Realm", ann.ns.SoftRes.session.host)
+            assert.are.equal("Ann-Realm", lea.ns.SoftRes.session.host)
+            pug:Reload()
+            stub(pug)
+            pug.ns.Roll.MayRun = function(_, key) return key == runs end
+            world:Advance(15)
+            assert.are.same({ "Pug-Realm" }, pug.ns.SoftRes:Reservers(17076))
+        end)
+
+        it("lets a raider who reloads follow the same host when the loot master runs no GHOST", function()
+            for _, c in ipairs({ lea, pug }) do stub(c) end
+            lea.ns.SoftRes:Open(1)
+            world:Advance(5)
+            pug.ns.SoftRes:Pick({ 17076 })
+            world:Advance(5)
+            for _, c in ipairs({ lea, pug }) do
+                c.ns.Roll.MayRun = function(_, key) return key == "Ann-Realm" end
+            end
+            pug:Reload()
+            stub(pug)
+            pug.ns.Roll.MayRun = function(_, key) return key == "Ann-Realm" end
+            world:Advance(15)
+            assert.are.same({ "Pug-Realm" }, pug.ns.SoftRes:Reservers(17076))
+            assert.are.equal("Lea-Realm", pug.ns.SoftRes.session.host)
+        end)
+
         it("tells a player whose pick the host never confirmed", function()
             lea.ns.SoftRes:Open(1)
             world:Advance(5)
@@ -198,8 +239,7 @@ describe("SoftRes", function()
             for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
         end
         table.sort(unsure)
-        assert.are.same({ 278308, 278316, 278395, 278411, 278441, 278455, 278461, 278488, 278498,
-            278502, 278506, 279490 }, unsure)
+        assert.are.same({ 278395, 278411, 278441, 278461, 278488, 278506 }, unsure)
         local where = {}
         for _, g in ipairs(hyjal) do
             for _, it in ipairs(g[2]) do where[it.id] = g[1] end
@@ -209,6 +249,8 @@ describe("SoftRes", function()
         assert.are.equal("Council of Thorns", where[278408])
         assert.are.equal("The Wild King", where[278487])
         assert.are.equal("Boss unknown", where[279037])
+        assert.are.equal("Council of Thorns", where[278458])
+        assert.are.equal("The Wild King", where[280208])
         for raid, bosses in pairs(ns.RAID_LOOT) do
             local seen = {}
             for boss, items in pairs(bosses) do

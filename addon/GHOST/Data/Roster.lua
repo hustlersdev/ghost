@@ -14,6 +14,7 @@ Roster.HELLO_DELAY_MAX = 15
 Roster.REFRESH = 60
 Roster.MAX_SESSIONS = 2
 Roster.MAX_FUTURE = 300
+Roster.RELAY_FUTURE = 60
 
 local function isSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) and true or false
@@ -133,6 +134,7 @@ function Roster._merge(existing, incoming, direct, nowTime)
         return incoming
     end
     if existing and existing.updated >= incoming.updated then return nil end
+    if nowTime and incoming.updated > nowTime + Roster.RELAY_FUTURE then return nil end
     incoming.relayed = true
     return incoming
 end
@@ -622,15 +624,22 @@ local function onPull(payload, sender, channel)
     end
 end
 
+function Roster._knownMember(guild, key)
+    local m = guild and guild.members and guild.members[key]
+    return not (m and m.left)
+end
+
 local function onSync(payload, sender, channel)
     if type(payload.r) ~= "table" then return end
-    local mine = forMe(payload, channel)
-    if mine and sender ~= syncSource then return end
+    if not forMe(payload, channel) or sender ~= syncSource then return end
+    local guild = store()
     for i = 1, math.min(#payload.r, 10) do
         local report = payload.r[i]
-        Roster:Accept(report, type(report) == "table" and report.key == sender)
+        if type(report) == "table" and Roster._knownMember(guild, report.key) then
+            Roster:Accept(report, report.key == sender)
+        end
     end
-    if mine and payload.last then syncSource = nil end
+    if payload.last then syncSource = nil end
 end
 
 function Roster:RequestRoster()

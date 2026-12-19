@@ -1303,7 +1303,7 @@ local function wishRows(m)
     for _, raid in ipairs(order) do
         for i, id in ipairs(lists[raid]) do
             local name, link = GetItemInfo(id)
-            local place = ns.InstanceName and ns.InstanceName(raid) or raid
+            local place = ns.InstanceName and ns.PlaceLabel(ns.InstanceName(raid)) or raid
             rows[#rows + 1] = { i == 1 and place or "", link or UI.ItemLink(id, name or ("Item " .. id)),
                 link = "item:" .. id }
         end

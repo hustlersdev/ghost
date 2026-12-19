@@ -35,6 +35,10 @@ describe("Comm", function()
             assert.is_true(Comm._containsSecret(deep))
         end)
 
+        it("never whispers an AI seat", function()
+            assert.is_false(Comm:Send("PK_STATE", {}, "WHISPER", "*Tyrande", "ALERT"))
+        end)
+
         it("puts the realm back on a sender's name", function()
             assert.are.equal("Bob-Realm", Comm._fullName("Bob", "Realm"))
             assert.are.equal("Bob-Other", Comm._fullName("Bob-Other", "Realm"))
@@ -93,7 +97,7 @@ describe("Comm", function()
             assert.is_true(Comm:Send("ROLL_PASS", {}, "RAID"))
             assert.is_true(Comm:Send("SR_PICK", {}, "PARTY"))
             assert.is_false(Comm:Send("LEDGER", {}, "WHISPER", "Stranger"))
-            assert.is_true(Comm:Send("SR_STATE", {}, "WHISPER", "Stranger"))
+            assert.is_false(Comm:Send("SR_STATE", {}, "WHISPER", "Stranger"))
             assert.is_false(Comm:Send("SR_STATE", {}, "CHANNEL", "5"))
             local got = 0
             Comm:Register("LEDGER", function() got = got + 1 end)
@@ -185,6 +189,7 @@ describe("Comm", function()
         end)
 
         it("keeps a sender from another realm as it is", function()
+            c.ns.Comm.heardInGuild["Far-Elsewhere"] = true
             c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "WHISPER", "Far-Elsewhere")
             assert.are.equal("Far-Elsewhere", got[1][2])
         end)
@@ -303,6 +308,8 @@ describe("Comm", function()
             b.ns.Comm:Register("PING", function(payload, sender, channel)
                 got[#got + 1] = { payload.n, sender, channel }
             end)
+            a.ns.Comm.heardInGuild["Bravo-Realm"] = true
+            b.ns.Comm.heardInGuild["Alpha-Realm"] = true
             a.ns.Comm:Send("PING", { n = 1 }, "GUILD")
             a.ns.Comm:Send("PING", { n = 2 }, "WHISPER", "Bravo-Realm")
             world:Advance(5)
@@ -391,6 +398,26 @@ describe("Comm", function()
             assert.are.equal(0, seen)
             c.ns.Comm:Receive(helpers.envelope(c, "ROLL_START", { id = "r" }), "RAID", "Stranger-Realm")
             assert.are.equal(1, seen)
+        end)
+
+        it("keeps the held queue when the game refuses the first send after a fight", function()
+            local c, world = commClient()
+            c.env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+            c:Fire("ENCOUNTER_START", 1, "Boss", 9, 40)
+            local results = {}
+            for i = 1, 7 do
+                c.ns.Comm:Send("PING", { i = i }, "GUILD", nil, "NORMAL", function(ok) results[i] = ok end)
+            end
+            assert.are.equal(7, c.ns.Comm:QueueSize())
+            c:SetLockdown(true)
+            c:Fire("ENCOUNTER_END", 1, "Boss", 9, 40, 1)
+            world:Advance(1)
+            assert.are.equal(7, c.ns.Comm:QueueSize())
+            assert.are.same({}, results)
+            c:SetLockdown(false)
+            world:Advance(60)
+            assert.are.equal(0, c.ns.Comm:QueueSize())
+            for i = 1, 7 do assert.is_true(results[i]) end
         end)
 
         it("clears a stale encounter when combat ends without ENCOUNTER_END", function()

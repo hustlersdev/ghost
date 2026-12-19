@@ -98,11 +98,17 @@ local function flushReports()
     if #list > 0 then L:AddMany(list) end
 end
 
-local function onReport(payload, sender)
+Raid.REPORT_GAP = 600
+local reportedAt = {}
+local function onReport(payload, sender, ch)
+    if ch ~= "RAID" and ch ~= "PARTY" and ch ~= "INSTANCE_CHAT" then return end
     local key = ns:SameKey(sender)
     if not key or ns.Ledger.InGuild(key) then return end
     local r = Raid._reportFrom(payload)
     if not r then return end
+    local t = GetTime and GetTime() or 0
+    if reportedAt[key] and t - reportedAt[key] < Raid.REPORT_GAP then return end
+    reportedAt[key] = t
     reported[key] = r
     Raid.ScheduleReports()
 end

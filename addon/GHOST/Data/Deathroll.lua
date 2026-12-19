@@ -312,7 +312,7 @@ function DR:Finish(lobby)
     for _, d in ipairs(debts) do owe[#owe + 1] = d.from .. ">" .. d.to .. ":" .. d.amount end
     local data = { id = (ns.Ledger and ns.Ledger:NewId("d")) or lobby.id, n = lobby.n, kind = lobby.kind,
         norisk = lobby.norisk, players = table.concat(lobby.out, ","), pot = lobby.kind == "pot" and DR._pot(lobby)
-        or lobby.bet, owe = #owe > 0 and table.concat(owe, ",") or nil }
+        or lobby.bet, owe = #owe > 0 and table.concat(owe, ",") or nil, lb = lobby.id }
     if IsInGuild and IsInGuild() and ns.Ledger then ns.Ledger:Add("dr.game", data) end
     ns.db = ns.db or {}
     ns.db.deathroll = ns.db.deathroll or {}
@@ -332,8 +332,55 @@ end
 function DR:Join(lobby) return act(lobby, "join") end
 function DR:Leave(lobby) return act(lobby, "leave") end
 
+DR.SIGN_WINDOW = 900
+DR.SAT_KEEP = 30 * 86400
+
+local function ledgerNow()
+    if ns.Ledger and ns.Ledger.Now then return ns.Ledger:Now() end
+    return (GetServerTime and GetServerTime()) or (time and time()) or 0
+end
+
+function DR._noteRoll(lobby)
+    if not ns.char or type(lobby.id) ~= "string" or lobby.host == me() then return end
+    ns.char.drSat = ns.char.drSat or {}
+    local sat = ns.char.drSat[lobby.id] or { rolls = {} }
+    local t = ledgerNow()
+    local last = sat.rolls[#sat.rolls]
+    if not last or t - last.at > 30 or last.used then
+        sat.rolls[#sat.rolls + 1] = { at = t, bet = tonumber(lobby.bet) or 0 }
+    end
+    while #sat.rolls > 20 do table.remove(sat.rolls, 1) end
+    sat.at = t
+    ns.char.drSat[lobby.id] = sat
+end
+
+function DR:SignGames()
+    local L, key = ns.Ledger, me()
+    if not (L and L.UnsignedGames and key and ns.char and IsInGuild and IsInGuild()) then return 0 end
+    local sats, writes = ns.char.drSat or {}, {}
+    local cut = ledgerNow() - DR.SAT_KEEP
+    for id, sat in pairs(sats) do
+        if (sat.at or 0) < cut then sats[id] = nil end
+    end
+    for _, item in ipairs(L:UnsignedGames(key)) do
+        local g = item.game
+        local sat = item.kind == "dr.ok" and g.lb and sats[g.lb]
+        for _, r in ipairs(sat and sat.rolls or {}) do
+            if not r.used and g.at >= r.at - 60 and g.at <= r.at + DR.SIGN_WINDOW
+                and (g.norisk or item.owed <= math.max(r.bet, tonumber(g.pot) or 0)) then
+                r.used = true
+                writes[#writes + 1] = { "dr.ok", { id = g.id } }
+                break
+            end
+        end
+    end
+    if #writes > 0 then L:AddMany(writes) end
+    return #writes
+end
+
 function DR:Roll(lobby)
     if DR._current(lobby) ~= me() then return false end
+    DR._noteRoll(lobby)
     if RandomRoll then
         RandomRoll(1, lobby.max)
     elseif C_RandomRoll and C_RandomRoll.RandomRoll then
@@ -383,6 +430,7 @@ end
 
 local function onState(d, sender, ch)
     if not fromGroup(ch) or type(d.id) ~= "string" or d.host ~= sender or type(d.seats) ~= "table" then return end
+    d.n = tonumber(d.n) or 0
     d.seenAt = GetTime and GetTime() or 0
     DR.lobbies[d.id] = d
     ns:Fire("DEATHROLL_CHANGED", d)
@@ -515,7 +563,7 @@ function DR.HostAway(lobby)
 end
 
 function DR:_save()
-    if not ns.char then return end
+    if not ns.char or not self.restored then return end
     local out
     for id, lobby in pairs(self.lobbies) do
         if lobby.host == me() and lobby.state ~= "closed" and lobby.state ~= "done" then
@@ -528,6 +576,7 @@ function DR:_save()
 end
 
 function DR:_restore()
+    self.restored = true
     local saved = ns.char and ns.char.drHosted
     if type(saved) ~= "table" then return end
     ns.char.drHosted = nil
@@ -571,6 +620,15 @@ function DR:OnInit()
         C_Timer.After(5, function() DR:_restore() end)
         C_Timer.NewTicker(5, function() DR:_keep() end)
     end
+    local signPending = false
+    ns.RegisterCallback(DR, "LEDGER_UPDATED", function()
+        if signPending or not C_Timer then return end
+        signPending = true
+        C_Timer.After(3, function()
+            signPending = false
+            DR:SignGames()
+        end)
+    end)
     ns.Comm:Register("DR_STATE", onState)
     ns.Comm:Register("DR_ACT", onAct)
     ns.Comm:Register("DR_WATCH", onWatch)

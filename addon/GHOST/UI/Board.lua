@@ -33,8 +33,8 @@ local function places()
     for i, d in ipairs(ns.DUNGEONS or {}) do dungeons[i] = d end
     table.sort(dungeons, ns.Journal.Deeper)
     for _, d in ipairs(dungeons) do
-        out[#out + 1] = { key = d.key, name = d.name, label = d.name .. " (" .. d.size .. ")", kind = "dungeon",
-            sub = "Level " .. d.level, dungeon = d }
+        out[#out + 1] = { key = d.key, name = d.name, label = ns.PlaceLabel(d.name) .. " (" .. d.size .. ")",
+            kind = "dungeon", sub = "Level " .. d.level, dungeon = d }
     end
     return out
 end
@@ -205,7 +205,7 @@ end
 
 local function fillCard(c, place, entries)
     c.place = place
-    c.bar.title:SetText(place.name)
+    c.bar.title:SetText(ns.PlaceLabel(place.name))
     c.lvl:ClearAllPoints()
     c.lvl:SetPoint("LEFT", c.bar.title, "RIGHT", 8, 0)
     c.lvl:SetText(place.sub)
@@ -281,7 +281,7 @@ local function fillDrawer()
         drawer:Close()
         return
     end
-    drawer.title:SetText(place.name)
+    drawer.title:SetText(ns.PlaceLabel(place.name))
     local d = place.dungeon
     drawer.lvl:SetText(place.sub)
     drawer.zone:SetText(d and d.zone or "")

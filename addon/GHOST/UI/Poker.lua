@@ -44,6 +44,7 @@ local SOUNDS = {
     raise = { 2562 },
     win = { 888, 124 },
     turn = { 2694, "READY_CHECK" },
+    warn = { 8959, "RAID_WARNING" },
 }
 
 local function sound(name)
@@ -145,17 +146,10 @@ local function newCard(parent, w, h)
     c.inner:SetPoint("BOTTOMRIGHT", -inset, inset)
     c.inner:SetTexture(ART .. "Back")
     if w < 30 then c.inner:SetTexCoord(0.2, 0.8, 0.2, 0.8) end
-    c.glows = {}
-    for k, side in ipairs({ { "TOPLEFT", "TOPRIGHT", -2, 2, 2, 0 }, { "BOTTOMLEFT", "BOTTOMRIGHT", -2, 0, 2, -2 },
-        { "TOPLEFT", "BOTTOMLEFT", -2, 0, 0, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, 0, 2, 0 } }) do
-        local t = c:CreateTexture(nil, "OVERLAY", nil, 3)
-        t:SetPoint(side[1], c, side[1], side[3], side[4])
-        t:SetPoint(side[2], c, side[2], side[5], side[6])
-        if k <= 2 then t:SetHeight(2) else t:SetWidth(2) end
-        UI.CardPaint(t, "timer")
-        t:Hide()
-        c.glows[k] = t
-    end
+    c.dim = c:CreateTexture(nil, "OVERLAY", nil, 3)
+    c.dim:SetAllPoints()
+    UI.CardPaint(c.dim, "dim")
+    c.dim:Hide()
     if w >= 30 then
         local e = math.floor(math.min(w, h) * 0.62)
         c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
@@ -170,6 +164,7 @@ local function newCard(parent, w, h)
     local pad = math.max(2, math.floor(w * 0.06))
     local si = small and math.floor(w * 0.6) or math.floor(h * 0.15)
     local font = small and "GameFontHighlight" or (w >= 56 and "GameFontNormalHuge" or "GameFontNormalLarge")
+    local tenFont = small and font or (w >= 56 and "GameFontNormalLarge" or "GameFontNormal")
     c.ranks, c.suits = {}, {}
     for k = 1, small and 1 or 2 do
         local r = UI:Text(c, font)
@@ -182,12 +177,14 @@ local function newCard(parent, w, h)
             if small then
                 sIcon:SetPoint("BOTTOMRIGHT", -pad, pad)
             else
-                sIcon:SetPoint("TOP", r, "BOTTOM", 0, -1)
+                sIcon:SetPoint("TOPLEFT", r, "BOTTOMLEFT", 0, -1)
             end
+        elseif r.SetRotation and pcall(r.SetRotation, r, math.pi) then
+            c.upsideDown = true
+            r:SetPoint("TOPLEFT", c, "BOTTOMRIGHT", -pad, pad - 1)
         else
             r:SetPoint("BOTTOMRIGHT", -pad, pad)
-            sIcon:SetPoint("BOTTOM", r, "TOP", 0, 1)
-            if r.SetRotation then pcall(r.SetRotation, r, math.pi) end
+            sIcon:SetPoint("BOTTOMRIGHT", r, "TOPRIGHT", 0, 1)
         end
         c.ranks[k], c.suits[k] = r, sIcon
     end
@@ -196,9 +193,10 @@ local function newCard(parent, w, h)
     c.court:SetSize(math.floor(ch / 2), ch)
     c.court:SetPoint("CENTER")
     c.pips = {}
-    local pip = small and 0 or math.floor(w * 0.19)
-    local x0, x1 = w * 0.4, w * 0.6
-    local y0, y1 = h * 0.24, h * 0.76
+    local pip = small and 0 or math.floor(w * 0.18)
+    local tenPip = small and 0 or math.floor(w * 0.15)
+    local x0, x1 = w * 0.38, w * 0.62
+    local y0, y1 = h * 0.26, h * 0.74
     function c:Pips(r, suit)
         local list = PIPS[r] or (r == "A" and { { 0.5, 0.5 } }) or {}
         if small then list = {} end
@@ -211,7 +209,7 @@ local function newCard(parent, w, h)
             if t then
                 t:SetShown(list[k] ~= nil)
                 if list[k] then
-                    local size = r == "A" and math.floor(w * 0.64) or pip
+                    local size = r == "A" and math.floor(w * 0.64) or (r == "T" and tenPip or pip)
                     t:SetSize(size, size)
                     t:ClearAllPoints()
                     t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
@@ -249,6 +247,8 @@ local function newCard(parent, w, h)
     end
     function c:Set(code)
         if self.flipping and code == self.flipCode then return end
+        if not self.flipping and code and code ~= "back" and code == self.code and self:IsShown()
+            and self.ranks[1]:IsShown() then return end
         if self.flipping then
             self.flipping = nil
             self:SetScript("OnUpdate", nil)
@@ -261,7 +261,7 @@ local function newCard(parent, w, h)
             UI.CardPaint(self.edge, "backEdge")
             UI.CardPaint(self.face, "back")
             self.inner:Show()
-            self:Lit(false)
+            self:Lit(nil)
             faceShown(self, false)
             if self.emblem then
                 if not self.hasEmblem then
@@ -285,10 +285,17 @@ local function newCard(parent, w, h)
         faceShown(self, true)
         local r, s2 = code:sub(1, 1), code:sub(2, 2)
         for k = 1, #self.ranks do
-            self.ranks[k]:SetText(r == "T" and "10" or r)
-            UI.SuitText(self.ranks[k], s2)
+            local fs = self.ranks[k]
+            fs:SetFontObject(UI.Font(r == "T" and tenFont or font))
+            fs:SetText(r == "T" and "10" or r)
+            UI.SuitText(fs, s2)
             suitArt(self.suits[k], s2, not small)
             upright(self.suits[k], k == 2)
+        end
+        if self.upsideDown then
+            local fs, icon = self.ranks[2], self.suits[2]
+            icon:ClearAllPoints()
+            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -pad, pad + fs:GetStringHeight())
         end
         local court = not small and (r == "J" or r == "Q" or r == "K")
         self.court:SetShown(court)
@@ -296,7 +303,7 @@ local function newCard(parent, w, h)
         self:Pips(not court and r or nil, s2)
     end
     function c:Lit(on)
-        for _, t in ipairs(self.glows) do t:SetShown(on and true or false) end
+        self.dim:SetShown(on == false)
     end
     function c:Flip(code, delay)
         if ns.char and ns.char.pkCalm then return self:Set(code) end
@@ -338,7 +345,7 @@ local function newCard(parent, w, h)
         UI.CardPaint(self.edge, "slot")
         UI.CardPaint(self.face, "feltRim")
         self.inner:Hide()
-        self:Lit(false)
+        self:Lit(nil)
         if self.emblem then
             self.emblem:Hide()
             self.disc:Hide()
@@ -541,10 +548,20 @@ local function newSeat(parent, P, index)
 end
 
 local function hostDialog(P)
-    local WIDTH = 380
-    local dlg = UI:Dialog("Host a table", WIDTH, 300)
-    local form = UI:Panel(dlg.body, "Table", WIDTH - 28)
+    local COL, GAP, FIELD = 300, 16, 150
+    local dlg = UI:Dialog("Host a table", COL * 2 + GAP + 2 * (UI.DIALOG_PAD + 2), 300)
+    local form = UI:Panel(dlg.body, "Table", COL)
     form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(FIELD)
+    local stakes = UI:Panel(dlg.body, "Stakes", COL)
+    stakes:SetPoint("TOPLEFT", form, "TOPRIGHT", GAP, 0)
+    stakes:SetFieldWidth(FIELD)
+    local seating = UI:Panel(dlg.body, "Seats", COL)
+    seating:SetPoint("TOPLEFT", form, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    seating:SetFieldWidth(FIELD)
+    local sharing = UI:Panel(dlg.body, "Guild", COL)
+    sharing:SetPoint("TOPLEFT", stakes, "BOTTOMLEFT", 0, -UI.SECTION_GAP)
+    sharing:SetFieldWidth(FIELD)
     local inGuild = IsInGuild and IsInGuild()
     local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
     local opts = { variant = "holdem", limit = "nl", sb = 10, bb = 20, buyin = 2000, max = 9,
@@ -604,18 +621,18 @@ local function hostDialog(P)
     limitPick:SetValue("nl")
     form:AddRow("Betting", limitPick, "No-limit: raise any amount|nPot-limit: raise up to the pot|n" ..
         "Fixed-limit: set bet sizes and four bets a round")
-    local sb = UI:EditBox(nil, nil, 80, true)
+    local sb = UI:EditBox(nil, nil, FIELD, true)
     sb:SetMaxLetters(6)
     sb:SetText("10")
-    form:AddRow("Small blind", sb)
-    local bb = UI:EditBox(nil, nil, 80, true)
+    stakes:AddRow("Small blind", sb)
+    local bb = UI:EditBox(nil, nil, FIELD, true)
     bb:SetMaxLetters(6)
     bb:SetText("20")
-    form:AddRow("Big blind", bb)
-    local buyin = UI:EditBox(nil, nil, 80, true)
+    stakes:AddRow("Big blind", bb)
+    local buyin = UI:EditBox(nil, nil, FIELD, true)
     buyin:SetMaxLetters(7)
     buyin:SetText("2000")
-    form:AddRow("Chips", buyin, "Chips each seat buys in with|nNo-risk chips come from each player's wallet")
+    stakes:AddRow("Chips", buyin, "Chips each seat buys in with|nNo-risk chips come from each player's wallet")
     seats = UI:Dropdown(nil, 80, function()
         local out = {}
         local def = PK().VARIANTS[opts.variant]
@@ -626,7 +643,7 @@ local function hostDialog(P)
         seats:SetValue(v)
     end)
     seats:SetValue(9)
-    form:AddRow("Seats", seats)
+    seating:AddRow("Seats", seats)
     local turn
     turn = UI:Dropdown(nil, 80, function()
         local out = {}
@@ -637,7 +654,7 @@ local function hostDialog(P)
         turn:SetValue(v)
     end)
     turn:SetValue(30)
-    form:AddRow("Turn timer", turn, "Time each player gets to act|nOn time out the seat checks or folds")
+    seating:AddRow("Turn timer", turn, "Time each player gets to act|nOn time out the seat checks or folds")
     local every
     every = UI:Dropdown(nil, 170, function()
         local out = { { 0, "Never" } }
@@ -669,7 +686,7 @@ local function hostDialog(P)
     valuePick:Disable()
     valuePick:SetAlpha(0.5)
     valuePick.text:SetText("Points")
-    form:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
+    stakes:AddRow("Blinds up", every, "Blinds double on this schedule|nThe host can also call a vote to double them")
     local whereSeg, announce
     local function syncAnnounce()
         if not announce then return end
@@ -684,7 +701,7 @@ local function hostDialog(P)
             syncAnnounce()
         end)
         whereSeg:SetSelected(opts.where)
-        form:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
+        sharing:AddRow("Open to", whereSeg, "Group: the party or raid sees the table|nGuild: the whole guild sees it")
     end
     opts.announce = PK():Announces()
     if inGuild then
@@ -696,7 +713,7 @@ local function hostDialog(P)
             ns.char = ns.char or {}
             ns.char.pkNoAnnounce = not opts.announce or nil
         end)
-        form:AddRow("Announce in guild", announce, "Guild tables post a line in guild chat when they open|n" ..
+        sharing:AddRow("Announce in guild", announce, "Guild tables post a line in guild chat when they open|n" ..
             "The host posts the results when the table closes")
         syncAnnounce()
     end
@@ -712,7 +729,7 @@ local function hostDialog(P)
     end)
     ai:SetValue(-1)
     opts.ai = -1
-    form:AddRow("AI players", ai, "AI players fill open seats at point and casual tables|n" ..
+    seating:AddRow("AI players", ai, "AI players fill open seats at point and casual tables|n" ..
         "A player who sits takes an AI seat")
     function P.SetAiFor(kind)
         if kind == "gold" then
@@ -765,7 +782,17 @@ local function hostDialog(P)
         GameTooltip:Show()
     end)
     help:SetScript("OnLeave", GameTooltip_Hide)
-    UI:FitDialog(dlg, form)
+    local gap = UI.SECTION_GAP
+    sharing:SetShown(#sharing.rows > 0)
+    local left = form:GetHeight() + gap + seating:GetHeight()
+    local right = stakes:GetHeight() + (#sharing.rows > 0 and gap + sharing:GetHeight() or 0)
+    local rightLast = #sharing.rows > 0 and sharing or stakes
+    if left < right then
+        seating:Stretch(seating:GetHeight() + right - left)
+    else
+        rightLast:Stretch(rightLast:GetHeight() + left - right)
+    end
+    UI:FitDialogHeight(dlg, math.max(left, right))
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Open table", function()
         if PK():Mine() then return UI:DialogError(dlg, "Already at a table") end
@@ -1106,6 +1133,7 @@ local function buildActions(P, holder)
     end
     function P:SetSide(side)
         self.side = side
+        self.placeSig = nil
         timer:ClearAllPoints()
         cardRow:ClearAllPoints()
         P.handName:ClearAllPoints()
@@ -1202,6 +1230,18 @@ local function buildActions(P, holder)
         bar:SetHeight(math.max(22 + 8 + 22 + 8, -(y + ry) + 6))
     end
     function P:PlaceRow(narrow)
+        if not narrow then
+            local sig = { tostring(self.side), math.floor(bar:GetWidth() or 0) }
+            for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call,
+                self.raise, self.amount, slider }) do
+                sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
+            end
+            for _, b in ipairs(self.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
+            for _, c in ipairs(self.mine) do sig[#sig + 1] = c:IsShown() and "c" or "-" end
+            sig = table.concat(sig, ":")
+            if sig == self.placeSig then return end
+            self.placeSig = sig
+        end
         if self.side then return self:PlaceSide() end
         local list = {}
         for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.fold, self.call }) do
@@ -1996,7 +2036,7 @@ local function newPage(area, bar, opts)
         elseif done and view.result then
             for _, r in ipairs(view.result) do
                 lines[#lines + 1] = who(r.key) .. " wins " .. number(r.won)
-                if r.best then lines[#lines + 1] = dim(r.best) end
+                if r.detail or r.best then lines[#lines + 1] = dim(r.detail or r.best) end
             end
         elseif view.phase == "starting" then
             lines[1] = (view.handNo or 0) > 0 and "Next hand soon" or "First hand soon"
@@ -2216,8 +2256,13 @@ local function newPage(area, bar, opts)
         if best == "" then self.handDetail = nil end
         self.handName:SetText(best)
         self.made, self.madeKick = made, made and select(2, PK().Made(view.variant, cards, view.hand.board or {}))
-        for _, c in ipairs(self.mine) do c:Lit(c.code and lit[c.code]) end
-        for _, c in ipairs(self.board) do c:Lit(c.code and lit[c.code]) end
+        local any = next(lit) ~= nil
+        local function mark(c)
+            if not any or not c.code or c.code == "back" then return c:Lit(nil) end
+            c:Lit(lit[c.code] and true or false)
+        end
+        for _, c in ipairs(self.mine) do mark(c) end
+        for _, c in ipairs(self.board) do mark(c) end
         if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
         local away = PK().HostAway(view)
         local myTurn = not away and i and view.hand and view.hand.toAct == i
@@ -2255,12 +2300,15 @@ local function newPage(area, bar, opts)
         local shown = math.min(#cards, 5)
         local step = BIG_W + 6
         if self.side and shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
-        for k, c in ipairs(self.mine) do
-            c:ClearAllPoints()
-            c:SetPoint("CENTER", self.cardRow, "LEFT", (k - 1) * step + BIG_W / 2, 0)
-            c:SetFrameLevel(self.cardRow:GetFrameLevel() + k)
+        if self.cardSig ~= shown .. ":" .. step then
+            self.cardSig = shown .. ":" .. step
+            for k, c in ipairs(self.mine) do
+                c:ClearAllPoints()
+                c:SetPoint("CENTER", self.cardRow, "LEFT", (k - 1) * step + BIG_W / 2, 0)
+                c:SetFrameLevel(self.cardRow:GetFrameLevel() + k)
+            end
+            self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         end
-        self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         if not self.side then self.tray:SetShown(shown > 0) end
         local cardRoom = shown * (BIG_W + 6)
         self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
@@ -2299,8 +2347,12 @@ local function newPage(area, bar, opts)
             prompt = UI.Hex("warn") .. "Host away|r"
         elseif self.drawing then
             prompt = "Pick cards to swap"
+        elseif myTurn and PK():Waiting(view) then
+            prompt = UI.Hex("warn") .. "Waiting on host|r"
         elseif myTurn then
             prompt = UI.Hex("gold") .. "Turn to act|r"
+        elseif not seat and taking(view) then
+            prompt = UI.Hex("gold") .. "Seat taken: playing from the next hand|r"
         elseif view.hand and view.hand.toAct and (view.phase == "bet" or view.phase == "draw") then
             local p = view.hand.players[view.hand.toAct]
             prompt = dim("Waiting on ") .. who(p.key)
@@ -2308,7 +2360,7 @@ local function newPage(area, bar, opts)
             prompt = dim("Watching")
         end
         self.promptText = prompt
-        self.clockLeft = not away and view.left and (GetTime() + view.left) or nil
+        self.clockLeft = not away and view.left and ((view.leftAt or GetTime()) + view.left) or nil
         self.clockTotal = view.turn or 30
         self:Tick()
     end
@@ -2468,6 +2520,13 @@ local function newPage(area, bar, opts)
             return
         end
         local left = math.max(0, math.floor(self.clockLeft - GetTime() + 0.5))
+        if self.turnKey and left >= 1 and left <= 10 then
+            local beat = self.turnKey .. ":" .. left
+            if self.warned ~= beat then
+                self.warned = beat
+                sound("warn")
+            end
+        end
         self.prompt:SetText(prompt .. "  " .. (left <= 10 and UI.Hex("warn") or UI.Hex("white")) .. left .. " s|r")
         local k = math.max(0, math.min(1, left / math.max(1, self.clockTotal or 30)))
         self.timeFill:SetShown(k > 0)

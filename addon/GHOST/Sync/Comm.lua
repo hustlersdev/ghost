@@ -137,7 +137,7 @@ local function transmit(item)
             item.tries = (item.tries or 0) + 1
             refusedAt = GetTime()
             if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
-            enqueue(item)
+            table.insert(queue, 1, item)
             startTicker()
             return
         end
@@ -155,15 +155,20 @@ function Comm:Flush()
         return
     end
     stopTicker()
-    while #queue > 0 do
+    for _ = 1, #queue do
         local item = table.remove(queue, 1)
+        if not item then break end
         transmit(item)
+        if self:IsHeld() then
+            if #queue > 0 then startTicker() end
+            return
+        end
     end
 end
 
 function Comm:Send(msgType, payload, channel, target, prio, onSent)
     if type(msgType) ~= "string" or type(channel) ~= "string" then return false end
-    if channel == "WHISPER" and type(target) ~= "string" then return false end
+    if channel == "WHISPER" and (type(target) ~= "string" or target:sub(1, 1) == "*") then return false end
     if not self:Allowed(msgType, channel, target and ns:NameKey(target)) then
         if ns.debug then ns:Print("Kept off", channel, msgType) end
         return false
@@ -205,8 +210,9 @@ Comm.PUBLIC = { LFG = true, LFG_ASK = true, LFG_OFF = true, RECRUIT_PUB = true }
 
 Comm.GROUP = {
     ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true, ROLL_ASK = true,
+    ROLL_CLOSED = true,
     DR_STATE = true, DR_ACT = true, DR_WATCH = true,
-    PK_STATE = true, PK_ACT = true, PK_HOLE = true,
+    PK_STATE = true, PK_ACT = true, PK_HOLE = true, PK_ACK = true,
     SR_STATE = true, SR_PICK = true, SR_END = true, SR_ASK = true,
     SWAP_REQ = true, PUG_INFO = true,
 }
@@ -214,19 +220,46 @@ Comm.GROUP = {
 Comm.heardInGuild = {}
 Comm.heardInGroup = {}
 function Comm:IsGuildMember(key)
-    if key and Comm.heardInGuild[key] then return true end
+    if not key then return false end
     local g = ns.GuildData and ns:GuildData()
     local members = g and g.members
-    if not members or next(members) == nil then return g ~= nil end
-    local m = members[key]
-    return m ~= nil and not m.left
+    local m = members and members[key]
+    if m then return not m.left end
+    return Comm.heardInGuild[key] == true
+end
+
+function Comm:InGroup(key)
+    if not key or not (IsInGroup and IsInGroup()) then return false end
+    local listed = 0
+    if IsInRaid and IsInRaid() and GetRaidRosterInfo then
+        for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
+            local name = GetRaidRosterInfo(i)
+            if type(name) == "string" and not isSecret(name) then
+                listed = listed + 1
+                if ns:NameKey(name) == key then return true end
+            end
+        end
+    else
+        for i = 1, 4 do
+            local name, realm
+            if UnitName then name, realm = UnitName("party" .. i) end
+            if type(name) == "string" and not isSecret(name) then
+                listed = listed + 1
+                if ns:NameKey(name, realm) == key then return true end
+            end
+        end
+    end
+    return listed == 0 and Comm.heardInGroup[key] == true
 end
 
 function Comm:Allowed(msgType, channel, who)
     if channel == "GUILD" or channel == "OFFICER" then return not IsInGuild or IsInGuild() end
     if channel == "CHANNEL" then return Comm.PUBLIC[msgType] == true end
+    if channel == "WHISPER" then
+        if self:IsGuildMember(who) then return true end
+        return Comm.GROUP[msgType] == true and self:InGroup(who)
+    end
     if Comm.GROUP[msgType] then return true end
-    if channel == "WHISPER" then return self:IsGuildMember(who) end
     return false
 end
 
@@ -253,6 +286,11 @@ function Comm:Receive(text, channel, sender)
     end
     local ok, envelope = ns.Codec.DecodeWithin(text, limit)
     if not ok or type(envelope.t) ~= "string" then return end
+    if not self:Allowed(envelope.t, channel, sender) then return end
+    if channel == "CHANNEL" then
+        if envelope.v ~= ns.protocol then return end
+        return self:Dispatch(envelope, channel, sender)
+    end
 
     Comm.versions[sender] = type(envelope.av) == "string" and envelope.av or nil
     if Comm.CompareVersions(ns.version, envelope.av) < 0
@@ -273,13 +311,15 @@ function Comm:Receive(text, channel, sender)
         return
     end
 
-    if channel == "RAID" or channel == "PARTY" then Comm.heardInGroup[sender] = true end
+    if channel == "RAID" or channel == "PARTY" or channel == "INSTANCE_CHAT" then Comm.heardInGroup[sender] = true end
     if channel == "GUILD" then
         Comm.heardInGuild[sender] = true
         Comm.lastSync = GetServerTime()
     end
-    if not self:Allowed(envelope.t, channel, sender) then return end
+    self:Dispatch(envelope, channel, sender)
+end
 
+function Comm:Dispatch(envelope, channel, sender)
     if ns.debug then ns:Print("In", envelope.t, channel, sender) end
     local list = handlers[envelope.t]
     if not list then return end
@@ -298,6 +338,7 @@ end
 function Comm:OnInit()
     self:RegisterComm(Comm.PREFIX, "OnCommReceived")
 
+    ns:On("GROUP_LEFT", function() Comm.heardInGroup = {} end)
     ns:On("ENCOUNTER_START", function()
         encounterActive = true
     end)

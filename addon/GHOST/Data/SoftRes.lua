@@ -109,6 +109,13 @@ local function keep()
     else
         ns.char.softres = nil
     end
+    ns.char.softresFrom = s and s.host ~= me() and { id = s.id, host = s.host, at = now() } or nil
+end
+
+local function followed(sender, id)
+    local from = ns.char and ns.char.softresFrom
+    return type(from) == "table" and from.host == sender and from.id == id
+        and now() - (tonumber(from.at) or 0) <= SoftRes.KEEP and inGroup(sender)
 end
 
 local function groupSet()
@@ -355,7 +362,9 @@ end
 local function onState(d, sender, ch)
     if not fromGroup(ch) or sender == me() then return end
     local s = SoftRes.session
-    if not ((s and s.host == sender and d.id == s.id) or mayHost(sender)) then return end
+    if not ((s and s.host == sender and d.id == s.id) or mayHost(sender) or (not s and followed(sender, d.id))) then
+        return
+    end
     local group = ns.Roll and ns.Roll:Group() or {}
     local clean = SoftRes._clean(d, function(key) return group[key] ~= nil end)
     if not clean then return end
@@ -389,6 +398,7 @@ local function onEnd(d, sender, ch)
     local s = SoftRes.session
     if not fromGroup(ch) or not s or s.host ~= sender or d.id ~= s.id then return end
     SoftRes.session = nil
+    keep()
     ns:Fire("SOFTRES_CHANGED", nil)
 end
 
@@ -467,7 +477,7 @@ function SoftRes:OnInit()
     ns.Comm:Register("SR_END", onEnd)
     ns.Comm:Register("SR_ASK", onAsk)
     local pending = false
-    ns:On("GROUP_ROSTER_UPDATE", function()
+    local function recheck()
         local s = SoftRes.session
         if pending or not s or not C_Timer then return end
         pending = true
@@ -487,11 +497,13 @@ function SoftRes:OnInit()
                     changed = true
                 end
                 if changed then broadcast() end
-            elseif not (ns.Roll and ns.Roll:Group()[cur.host]) and mayHost(me()) then
+            elseif mayHost(me()) and not (inGroup(cur.host) and mayHost(cur.host)) then
                 SoftRes:Take()
             end
         end)
-    end)
+    end
+    ns:On("GROUP_ROSTER_UPDATE", recheck)
+    ns:On("PARTY_LOOT_METHOD_CHANGED", recheck)
     ns:On("ENCOUNTER_START", function()
         local s = SoftRes.session
         if not s or s.locked then return end

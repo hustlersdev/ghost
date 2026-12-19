@@ -121,6 +121,17 @@ describe("Poker", function()
         assert.are.equal(n1, n2)
     end)
 
+    it("names the kicker that decided a tie on the made hand", function()
+        local function made(hole, board)
+            local _, _, cat, kick = PK.Best("holdem", cards(hole), cards(board))
+            return { cat, kick }
+        end
+        local board = "Kh Kd 7s 4c 2h"
+        local all = { made("Qc 9d", board), made("Jc 9s", board) }
+        assert.are.equal("Queen", PK.Kicker(all[1], all, { 100, 0 }))
+        assert.is_nil(PK.Kicker(made("Ac 7d", board), { made("Ac 7d", board), made("Qs Qd", board) }, { 100, 0 }))
+    end)
+
     it("titles a made hand by its category and keeps the detail apart", function()
         local function titled(hole, board)
             local _, _, cat, kick = PK.Best("holdem", cards(hole), cards(board))
@@ -333,7 +344,7 @@ describe("Poker tables", function()
 
     it("lets a seat fold before its turn and folds it when the action arrives", function()
         local cat = helpers.client({ name = "Cat", group = 1 }, world)
-        world:Advance(5)
+        world:Advance(ann.ns.Roster.REFRESH + 5)
         local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
         world:Advance(2)
         bob.ns.Poker:Sit(view(bob, t.id))
@@ -378,6 +389,148 @@ describe("Poker tables", function()
         assert.are.equal("bet", tbl.phase)
         assert.are.same(before, ann.ns.Poker:Hole(view(ann, id)))
         assert.are.equal(2, #bob.ns.Poker:Hole(view(bob, id)))
+    end)
+
+    local function toAct(id, clients)
+        local tbl = ann.ns.Poker.hosted[id]
+        return clients[tbl._hand.players[tbl._hand.toAct].key]
+    end
+
+    local function bobToAct(id)
+        local clients = { [ann.ns:PlayerKey()] = ann, [bob.ns:PlayerKey()] = bob }
+        if toAct(id, clients) == ann then
+            ann.ns.Poker:Play(view(ann, id), "call")
+            world:Advance(1)
+        end
+        assert.are.equal(bob, toAct(id, clients))
+        return ann.ns.Poker.hosted[id]
+    end
+
+    it("sends a player's action again when the host reloads before it lands", function()
+        local id = seatedHand()
+        local log = #bobToAct(id)._hand.log
+        ann:Reload()
+        local legal = bob.ns.Poker:MyLegal(view(bob, id))
+        bob.ns.Poker:Play(view(bob, id), legal.check and "check" or "call")
+        world:Advance(4.5)
+        assert.is_true(bob.ns.Poker:Waiting(view(bob, id)))
+        world:Advance(2)
+        local tbl = ann.ns.Poker.hosted[id]
+        assert.is_not_nil(tbl)
+        assert.is_true(#tbl._hand.log > log)
+        assert.are.equal(bob.ns:PlayerKey(), tbl._hand.log[log + 1].key)
+        assert.is_nil(bob.ns.Poker.pending)
+        assert.is_falsy(bob.ns.Poker:Waiting(view(bob, id)))
+    end)
+
+    it("acks a player's action and only acks a repeat without sending the table again", function()
+        local id = seatedHand()
+        local tbl = bobToAct(id)
+        local log = #tbl._hand.log
+        local legal = bob.ns.Poker:MyLegal(view(bob, id))
+        local op = legal.check and "check" or "call"
+        bob.ns.Poker:Play(view(bob, id), op)
+        world:Advance(0.5)
+        assert.are.equal(log + 1, #tbl._hand.log)
+        assert.is_nil(bob.ns.Poker.pending)
+        local sent = tbl.sentAt
+        bob.ns.Poker:Send(view(bob, id), op, { h = tbl.handNo, t = log })
+        world:Advance(0.5)
+        assert.are.equal(log + 1, #tbl._hand.log)
+        assert.are.equal(sent, tbl.sentAt)
+        assert.is_nil(tbl.resync)
+    end)
+
+    it("refuses an action for a turn the host has not reached and resends the table to that player only", function()
+        local id = seatedHand()
+        local tbl = bobToAct(id)
+        local log = #tbl._hand.log
+        local sent = tbl.sentAt
+        bob.ns.Poker:Send(view(bob, id), "call", { h = tbl.handNo, t = log + 5 })
+        bob.ns.Poker:Send(view(bob, id), "call", { h = tbl.handNo, t = log + 6 })
+        world:Advance(0.5)
+        assert.are.equal(log, #tbl._hand.log)
+        assert.are.equal(sent, tbl.sentAt)
+        assert.is_not_nil(tbl.resync[bob.ns:PlayerKey()])
+    end)
+
+    it("keeps a hosted table when the host reloads twice in a row", function()
+        local id = seatedHand()
+        ann:Reload()
+        world:Advance(1)
+        ann:Reload()
+        world:Advance(8)
+        local tbl = ann.ns.Poker.hosted[id]
+        assert.is_not_nil(tbl)
+        assert.are.equal("bet", tbl.phase)
+    end)
+
+    it("counts the turn clock from when the table arrived, not from each redraw", function()
+        local id = seatedHand()
+        local v = view(bob, id)
+        assert.is_number(v.leftAt)
+        local at = v.leftAt
+        world:Advance(3)
+        bob.ns:Fire("POKER_CHANGED", v)
+        assert.are.equal(at, view(bob, id).leftAt)
+    end)
+
+    it("seats a player who takes an AI seat while the deck is shuffled in that same hand", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 2, ai = 1 })
+        local tbl = PK.hosted[t.id]
+        local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
+        local bk = bob.ns:PlayerKey()
+        for _ = 1, 80 do
+            if tbl.phase == "shuffle" then break end
+            world:Advance(0.25)
+        end
+        assert.are.equal("shuffle", tbl.phase)
+        assert.is_true(bob.ns.Poker:Sit(view(bob, t.id), bot.seat) ~= false)
+        world:Advance(0.25)
+        local mine = PK._seatOf(tbl, bk)
+        assert.is_truthy(mine)
+        assert.are.equal(bot.seat, mine.seat)
+        assert.is_nil(PK._seatOf(tbl, bot.key))
+        local keys = {}
+        for _, p in ipairs(tbl._hand.players) do keys[p.key] = true end
+        assert.is_true(keys[bk])
+        assert.is_nil(keys[bot.key])
+        world:Advance(PK.SALT_SECONDS + 2)
+        assert.are.equal("bet", tbl.phase)
+        assert.are.equal(2, #bob.ns.Poker:Hole(view(bob, t.id)))
+    end)
+
+    it("only checks or folds for an AI seat a player has taken mid-hand", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 2, ai = 1 })
+        local tbl = PK.hosted[t.id]
+        local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
+        for _ = 1, 80 do
+            if tbl.phase == "bet" then break end
+            world:Advance(0.25)
+        end
+        bob.ns.Poker:Sit(view(bob, t.id), bot.seat)
+        world:Advance(0.25)
+        assert.are.equal(bob.ns:PlayerKey(), bot.taker)
+        tbl.paused = true
+        local me = ann.ns:PlayerKey()
+        for _ = 1, 200 do
+            if tbl.phase ~= "bet" and tbl.phase ~= "draw" then break end
+            local hand = tbl._hand
+            if hand.toAct and hand.players[hand.toAct].key == me then
+                local legal = PK:MyLegal(view(ann, t.id))
+                if legal then PK:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+            world:Advance(1)
+        end
+        for _, e in ipairs(tbl._hand.log) do
+            if e.key == bot.key then
+                assert.is_true(e.a == "check" or e.a == "fold" or e.a == "sb" or e.a == "bb", e.a)
+            end
+        end
+        local v = view(bob, t.id)
+        assert.is_truthy(v)
     end)
 
     it("sends hole cards again to a player who reloads", function()
@@ -456,6 +609,24 @@ describe("Poker tables", function()
         assert.are.equal(4, #bob.ns.Poker:Hole(view(bob, t.id)))
         assert.is_nil(view(cid, t.id).hand)
         assert.are.equal(2, #view(cid, t.id).seats)
+    end)
+
+    it("answers a refused action at a guild table to its sender alone", function()
+        local cid = helpers.client({ name = "Cid" }, world)
+        world:Advance(5)
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        cid.ns.Poker:Sit(view(cid, t.id))
+        world:Advance(ann.ns.Poker.NEXT_SECONDS + 4)
+        local tbl = ann.ns.Poker.hosted[t.id]
+        assert.are.equal("bet", tbl.phase)
+        world:Advance(3)
+        local bobSeen, cidSeen = view(bob, t.id).seenAt, view(cid, t.id).seenAt
+        bob.ns.Poker:Send(view(bob, t.id), "call", { h = tbl.handNo, t = #tbl._hand.log + 5 })
+        world:Advance(0.5)
+        assert.is_true(view(bob, t.id).seenAt > bobSeen)
+        assert.are.equal(cidSeen, view(cid, t.id).seenAt)
     end)
 
     it("holds a gold seat out of the deal until the buy-in trade lands", function()
@@ -603,9 +774,9 @@ describe("Poker tables", function()
         local tbl = PK.hosted[t.id]
         local bot = tbl.seats[1].key == ann.ns:PlayerKey() and tbl.seats[2] or tbl.seats[1]
         local bk = bob.ns:PlayerKey()
-        for _ = 1, 40 do
-            if tbl._hand and tbl.phase ~= "done" and tbl.phase ~= "starting" then break end
-            world:Advance(1)
+        for _ = 1, 160 do
+            if tbl._hand and (tbl.phase == "bet" or tbl.phase == "draw") then break end
+            world:Advance(0.25)
         end
         assert.is_truthy(tbl._hand)
         assert.is_true(bob.ns.Poker:Sit(view(bob, t.id), bot.seat) ~= false)
@@ -743,6 +914,31 @@ describe("Poker tables", function()
         assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
     end)
 
+    it("records the players still seated when a ranked table is cancelled after someone left with points", function()
+        local PK = ann.ns.Poker
+        local ak, bk = ann.ns:PlayerKey(), bob.ns:PlayerKey()
+        local t = PK:Host({ ranked = true })
+        world:Advance(1)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        local tbl = PK.hosted[t.id]
+        world:Advance(PK.NEXT_SECONDS + 4)
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            world:Advance(1)
+        end
+        local total = PK._seatOf(tbl, ak).stack + PK._seatOf(tbl, bk).stack
+        PK._seatOf(tbl, bk).stack = PK.RANKED.buyin + 300
+        PK._seatOf(tbl, ak).stack = total - PK.RANKED.buyin - 300
+        bob.ns.Poker:Stand(view(bob, t.id))
+        world:Advance(2)
+        assert.are.equal(PK.START_CHIPS + 300, PK:Wallet(bk))
+        PK:_cancel(tbl)
+        world:Advance(5)
+        assert.are.equal(2 * PK.START_CHIPS, PK:Wallet(ak) + PK:Wallet(bk))
+        assert.are.equal(2 * PK.START_CHIPS, bob.ns.Poker:Wallet(ak) + bob.ns.Poker:Wallet(bk))
+    end)
+
     it("announces a guild table in guild chat and the host alone posts the results", function()
         local hal = helpers.client({ name = "Hal", guild = "Hostiles", group = 3 }, world)
         local ivy = helpers.client({ name = "Ivy", guild = "Hostiles", group = 3 }, world)
@@ -809,7 +1005,7 @@ describe("Poker tables", function()
 
     it("shares gold trades between two seats with the whole table", function()
         local cid = helpers.client({ name = "Cid", group = 1 }, world)
-        world:Advance(5)
+        world:Advance(ann.ns.Roster.REFRESH + 5)
         local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
         world:Advance(1)
         bob.ns.Poker:Sit(view(bob, t.id))

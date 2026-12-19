@@ -341,6 +341,7 @@ function Frame:GetStringWidth()
     local text = tostring(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     return #text * 7
 end
+function Frame:GetStringHeight() return self.text and 14 or 0 end
 function Frame:GetChildren()
     local out = {}
     for _, f in ipairs(self.client.frames) do

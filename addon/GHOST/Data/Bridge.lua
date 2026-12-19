@@ -232,9 +232,11 @@ function Bridge:Import()
         end
     end
     local fresh = {}
-    for _, e in ipairs(inbox.entries) do
-        if ns.Ledger:Store(e, true) then fresh[#fresh + 1] = e end
-    end
+    ns.Ledger:Batch(function()
+        for _, e in ipairs(inbox.entries) do
+            if ns.Ledger:Store(e, true) then fresh[#fresh + 1] = e end
+        end
+    end)
     if #fresh > 0 then ns.Ledger:Broadcast(fresh) end
     ns:Fire("BRIDGE_UPDATED")
 end

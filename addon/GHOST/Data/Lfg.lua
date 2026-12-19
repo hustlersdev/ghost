@@ -190,7 +190,9 @@ function Lfg._clean(d)
     local out = {}
     for field, max in pairs(FIELDS) do
         local v = d[field]
-        if type(v) == "string" and not (issecretvalue and issecretvalue(v)) then out[field] = v:sub(1, max) end
+        if type(v) == "string" and not (issecretvalue and issecretvalue(v)) then
+            out[field] = v:gsub("[|%c]", ""):sub(1, max)
+        end
     end
     if type(d.lvl) == "number" and d.lvl >= 1 and d.lvl <= 200 then out.lvl = math.floor(d.lvl) end
     if d.open ~= nil then out.open = d.open and true or false end
@@ -230,7 +232,8 @@ function Lfg:OnInit()
         if channel ~= "CHANNEL" or not sameSide(d) or type(d.g) ~= "string" then return end
         if IsInGuild and IsInGuild() then return end
         local clean = Lfg._clean(d)
-        keep(store("guildsSeen"), clean.g, { d = clean, at = now(), from = sender })
+        if not clean.g or clean.g == "" then return end
+        keep(store("guildsSeen"), clean.g .. "|" .. sender, { d = clean, at = now(), from = sender })
         ns:Fire("LFG_UPDATED")
     end)
     ns.Comm:Register("LFG_ASK", function(d, _, channel)

@@ -87,11 +87,49 @@ describe("Loot in a raid", function()
         assert.are.equal(1, count(two))
     end)
 
-    it("is left to a recorder who has been heard from", function()
-        off.ns.Comm.heardInGroup["Pug-Realm"] = true
+    it("is left to a recorder who has been heard from and may record", function()
+        local rec = helpers.client({ name = "Rec", rankIndex = 1, group = 1 }, world)
+        stub(rec)
+        group = { ["Rec-Realm"] = { lead = true, ml = true }, ["Off-Realm"] = {}, ["Ann-Realm"] = {} }
+        world:Advance(40)
+        off.ns.Comm.heardInGroup["Rec-Realm"] = true
         assert.is_false(off.ns.Loot:_backup("Ann-Realm", LINK))
         world:Advance(30)
         assert.are.equal(0, count(off))
+    end)
+
+    it("is written by a backup when the recorder runs GHOST but may not record", function()
+        off.ns.Comm.heardInGroup["Pug-Realm"] = true
+        off.ns.Comm.versions["Pug-Realm"] = "0.1.0"
+        assert.is_true(off.ns.Loot:_backup("Ann-Realm", LINK))
+        world:Advance(30)
+        assert.are.equal(1, count(off))
+    end)
+
+    it("counts one drop once when two recorders wrote it at the same moment", function()
+        local two = helpers.client({ name = "Two", rankIndex = 1, group = 1, seed = 777 }, world)
+        stub(two)
+        world:Advance(40)
+        local function add(c)
+            return c.ns.Ledger:Add("loot.add", { id = c.ns.Ledger:NewId("l"), item = 17076, to = "Ann-Realm",
+                ev = "e1", how = "looted" })
+        end
+        assert.is_truthy(add(off))
+        assert.is_truthy(add(two))
+        world:Advance(30)
+        assert.are.equal(1, count(off))
+        assert.are.equal(1, count(two))
+        local function kept(c)
+            for id, item in pairs(c.ns.Ledger:State().loot) do
+                if item.item == 17076 then return id end
+            end
+        end
+        assert.are.equal(kept(off), kept(two))
+        world:Advance(200)
+        assert.is_truthy(add(off))
+        world:Advance(30)
+        assert.are.equal(2, count(off))
+        assert.are.equal(2, count(two))
     end)
 
     it("keeps two awards of the same item apart until each is looted", function()
