@@ -150,15 +150,19 @@ function Pad._planId(teamId, boss)
     return string.format("p%08x%08x", hash(text, 5381), hash(text, 7919))
 end
 
-function Pad._merge(old, new, mayEdit)
+function Pad._merge(old, new, mayEdit, sender)
     if not old then
         old = { id = new.id, owner = new.owner, title = new.title, team = new.team, plan = new.plan, at = 0,
             strokes = {}, labels = {}, marks = {}, parts = {} }
     end
     local took = false
+    local relayOk = sender == nil or mayEdit(new.team, sender)
     for _, name in ipairs(Pad.PLAN_PARTS) do
         local mine, theirs = old.parts[name], new.parts[name]
-        if theirs and (not mine or theirs.at > mine.at) and mayEdit(new.team, theirs.by) then
+        local direct = theirs and (relayOk or theirs.by == sender)
+        local newer = theirs and (not mine or (direct and mine.prov) or theirs.at > mine.at)
+        if newer and (direct or not mine) and mayEdit(new.team, theirs.by) then
+            theirs.prov = not direct or nil
             old.parts[name] = theirs
             if name == "board" then old.strokes, old.labels, old.marks = new.strokes, new.labels, new.marks end
             took = true
@@ -394,12 +398,39 @@ function Pad:Lists()
 end
 
 local lastSent = {}
-local function send(note, onSent)
+function Pad.TeamOnly(note)
+    return note.team ~= nil and not note.plan and not note.share
+end
+
+function Pad.Audience(teamId, key)
+    local L = ns.Ledger
+    return L:TeamRole(teamId, key) ~= nil or L:MayEditStrategy(teamId, key)
+end
+
+local function audience(teamId)
+    local out, me = {}, ns:PlayerKey()
+    for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+        if m.online and m.key ~= me and Pad.Audience(teamId, m.key) then out[#out + 1] = m.key end
+    end
+    return out
+end
+
+local function send(note, onSent, to)
     if not (IsInGuild and IsInGuild()) then return false end
     if not note.plan and mine()[note.id] then
         note.guild = note.guild or ns:GuildKey()
         if note.guild ~= ns:GuildKey() then return false end
         note.owner = ns:PlayerKey()
+    end
+    if Pad.TeamOnly(note) then
+        local targets = to and (Pad.Audience(note.team, to) and { to } or {}) or audience(note.team)
+        if #targets == 0 then return false end
+        lastSent[note.id] = { at = note.at, t = GetTime() }
+        local clean = Pad._clean(note)
+        for i, key in ipairs(targets) do
+            ns.Comm:Send("NOTE", clean, "WHISPER", key, "BULK", i == #targets and onSent or nil)
+        end
+        return true
     end
     lastSent[note.id] = { at = note.at, t = GetTime() }
     ns.Comm:Send("NOTE", Pad._clean(note), "GUILD", nil, "BULK", onSent)
@@ -585,7 +616,7 @@ end
 
 local waiting = {}
 
-local function onPlan(n)
+local function onPlan(n, sender)
     if n.id ~= Pad._planId(n.team, n.plan) then return end
     local limit = now() + Pad.AHEAD
     for name, part in pairs(n.parts) do
@@ -594,10 +625,13 @@ local function onPlan(n)
     if n.at > limit then n.at = limit end
     if not ns.Ledger:State().teams[n.team] then
         local w = waiting[n.id]
-        if not w or w.at < n.at then waiting[n.id] = n end
+        if not w or w.at < n.at then
+            n.from = sender
+            waiting[n.id] = n
+        end
         return
     end
-    local merged, took = Pad._merge(theirs()[n.id], n, mayEditPlan)
+    local merged, took = Pad._merge(theirs()[n.id], n, mayEditPlan, sender)
     if n.at >= (heard[n.id] or 0) then heard[n.id], heardWhen[n.id] = n.at, tick() end
     if not took then return end
     theirs()[n.id] = merged
@@ -607,9 +641,10 @@ end
 local function onNote(d, sender)
     local n = Pad._clean(d)
     if not n or mine()[n.id] then return end
-    if n.plan then return onPlan(n) end
+    if n.plan then return onPlan(n, sender) end
     if n.owner ~= sender or n.at > now() + Pad.AHEAD then return end
     if not n.share and not n.team then return end
+    if Pad.TeamOnly(n) and not Pad.Audience(n.team, ns:PlayerKey()) then return end
     local old = theirs()[n.id]
     if old and (old.at > n.at or not sameOwner(old.owner, n.owner)) then return end
     theirs()[n.id] = n
@@ -645,14 +680,14 @@ local function onDelete(d, sender)
     end
 end
 
-local function sendInTurn(ids, skip)
+local function sendInTurn(ids, skip, to)
     local i = 0
     local function step()
         i = i + 1
         local id = ids[i]
         if not id then return end
         local n = mine()[id] or theirs()[id]
-        if not n or (skip and skip(id, n)) or not send(n, function() C_Timer.After(Pad.ANSWER_STEP, step) end) then
+        if not n or (skip and skip(id, n)) or not send(n, function() C_Timer.After(Pad.ANSWER_STEP, step) end, to) then
             return step()
         end
     end
@@ -666,10 +701,10 @@ local function onHave(d, sender)
     local own = {}
     for id, n in pairs(mine()) do
         local last = lastSent[id]
-        local justSent = last and last.at == n.at and GetTime() - last.t < Pad.RESEND_GAP
+        local justSent = not Pad.TeamOnly(n) and last and last.at == n.at and GetTime() - last.t < Pad.RESEND_GAP
         if (n.share or n.team) and (not have[id] or have[id] < n.at) and not justSent then own[#own + 1] = id end
     end
-    sendInTurn(own)
+    sendInTurn(own, nil, sender)
     for id in pairs(have) do
         local n = mine()[id]
         if gone()[id] or (n and not n.share and not n.team) then
@@ -695,11 +730,22 @@ local function onHave(d, sender)
     end)
 end
 
+function Pad._dropHidden(list, me)
+    local dropped = 0
+    for id, n in pairs(list) do
+        if Pad.TeamOnly(n) and n.owner ~= me and ns.Ledger:State().teams[n.team] and not Pad.Audience(n.team, me) then
+            list[id] = nil
+            dropped = dropped + 1
+        end
+    end
+    return dropped
+end
+
 function Pad:OnInit()
     ns.RegisterCallback(Pad, "LEDGER_UPDATED", function()
         local list = waiting
         waiting = {}
-        for _, n in pairs(list) do onPlan(n) end
+        for _, n in pairs(list) do onPlan(n, n.from or false) end
     end)
     ns.Comm:Register("NOTE", onNote)
     ns.Comm:Register("NOTE_DEL", onDelete)
@@ -709,6 +755,7 @@ end
 function Pad:OnLogin()
     C_Timer.After(25, function()
         if not (IsInGuild and IsInGuild()) then return end
+        Pad._dropHidden(theirs(), ns:PlayerKey())
         local parts, plans, full = {}, {}, true
         for id, n in pairs(theirs()) do
             if n.plan then

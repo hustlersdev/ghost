@@ -144,7 +144,7 @@ describe("Roster sync between clients", function()
         for _, c in ipairs({ ann, bob }) do assert.are.same({}, c.errors) end
     end)
 
-    it("lets a copy that overhears a sync for someone else keep the newer reports", function()
+    it("ignores a sync meant for someone else", function()
         local ann = login("Ann")
         local cat = login("Cat")
         world:Advance(60)
@@ -154,7 +154,7 @@ describe("Roster sync between clients", function()
         local bob = login("Bob")
         world:Advance(120)
         assert.is_not_nil(bob.ns.Roster:Get("Far1-Realm"))
-        assert.is_not_nil(cat.ns.Roster:Get("Far1-Realm"))
+        assert.is_nil(cat.ns.Roster:Get("Far1-Realm"))
         for _, c in ipairs({ ann, bob, cat }) do assert.are.same({}, c.errors) end
     end)
 

@@ -134,16 +134,21 @@ function Bank:Share(force)
     local log = {}
     for i = math.max(1, #s.log - 99), #s.log do log[#log + 1] = s.log[i] end
     local vault = s.src == "vault"
-    local tabs
+    local officer = ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey())
+    local tabs, items, stamps = nil, s.items, nil
     if vault then
-        tabs = {}
+        tabs, stamps = {}, {}
+        local priv = s.tabPriv or {}
         for tab, list in pairs(s.tabs or {}) do
-            if s.tabAt and s.tabAt[tab] then tabs[tab] = list end
+            if s.tabAt and s.tabAt[tab] and (officer or not priv[tab]) then
+                tabs[tab], stamps[tab] = list, s.tabAt[tab]
+            end
         end
+        if not officer then items = Bank._total(tabs) end
     end
-    local payload = { at = s.at, gold = s.gold, items = s.items, log = log, src = s.src,
-        tabs = tabs, ta = vault and s.tabAt or nil, nt = vault and s.tabCount or nil }
-    ns.Comm:Send("BANK", payload, "GUILD", nil, "BULK")
+    local payload = { at = s.at, gold = s.gold, items = items, log = log, src = s.src,
+        tabs = tabs, ta = stamps, nt = vault and s.tabCount or nil }
+    ns.Comm:Send("BANK", payload, officer and "OFFICER" or "GUILD", nil, "BULK")
     self.sharedAt = GetTime and GetTime() or 0
     return true
 end
@@ -159,12 +164,23 @@ local function cleanItems(list)
     return items
 end
 
-local function onBank(d, sender)
+function Bank._total(tabs)
+    local items = {}
+    for _, tabItems in pairs(tabs or {}) do
+        for id, n in pairs(tabItems) do items[id] = (items[id] or 0) + n end
+    end
+    return items
+end
+
+Bank.AHEAD = 60
+
+local function onBank(d, sender, ch)
     local st = ns.Ledger and ns.Ledger:State()
     if not st or (d.src ~= "vault" and st.bankChar ~= sender) then return end
+    if ch ~= "GUILD" and ch ~= "OFFICER" then return end
     local s = store()
     if not s or type(d.at) ~= "number" or type(d.items) ~= "table" then return end
-    local limit = now() + 300
+    local limit = now() + Bank.AHEAD
     if d.at > limit then return end
     Bank.heardAt = math.max(Bank.heardAt or 0, d.at)
     local changed = false
@@ -176,6 +192,8 @@ local function onBank(d, sender)
             if at and type(tab) == "number" and tab >= 1 and tab <= Bank.MAX_TABS and tab == math.floor(tab)
                 and at <= limit and at > (s.tabAt[tab] or 0) then
                 s.tabs[tab], s.tabAt[tab] = cleanItems(list), at
+                s.tabPriv = s.tabPriv or {}
+                s.tabPriv[tab] = ch == "OFFICER" or nil
                 changed = true
             end
         end
@@ -291,12 +309,23 @@ function Bank:ReadVault()
     local s = store()
     if not s then return false end
     s.tabs, s.tabAt = s.tabs or {}, s.tabAt or {}
+    s.tabPriv = s.tabPriv or {}
+    local officer = ns.Ledger and ns.Ledger:IsOfficerKey(ns:PlayerKey())
     local tabs = GetNumGuildBankTabs() or 0
     for tab = 1, tabs do
-        local items, any = readTab(tab)
-        local current = GetCurrentGuildBankTab and GetCurrentGuildBankTab() == tab
-        if any or current or not s.tabs[tab] then s.tabs[tab] = items end
-        if any or current then s.tabAt[tab] = now() end
+        local viewable = true
+        if GetGuildBankTabInfo then viewable = select(3, GetGuildBankTabInfo(tab)) ~= false end
+        if not viewable then
+            if not officer then s.tabs[tab], s.tabAt[tab], s.tabPriv[tab] = nil, nil, nil end
+        else
+            local items, any = readTab(tab)
+            local current = GetCurrentGuildBankTab and GetCurrentGuildBankTab() == tab
+            if any or current or not s.tabs[tab] then s.tabs[tab] = items end
+            if any or current then
+                s.tabAt[tab] = now()
+                s.tabPriv[tab] = officer or nil
+            end
+        end
     end
     s.tabCount = tabs
     for tab in pairs(s.tabs) do

@@ -1797,7 +1797,7 @@ function PK:_record(tbl, only)
     local text = table.concat(list, ",")
     if #text > 400 then return false end
     local data = { id = (ns.Ledger and ns.Ledger:NewId("p")) or tbl.id, n = tbl.n, variant = tbl.variant,
-        value = tbl.value or 0, players = text, hands = tbl.handNo, ranked = tbl.ranked and 1 or nil }
+        value = tbl.value or 0, players = text, hands = tbl.handNo, ranked = tbl.ranked and 1 or nil, tb = tbl.id }
     if IsInGuild and IsInGuild() and ns.Ledger then ns.Ledger:Add("pk.game", data) end
     ns.db = ns.db or {}
     ns.db.poker = ns.db.poker or {}
@@ -2051,8 +2051,44 @@ function PK:Pause(id, on)
     return true
 end
 
+PK.SAT_KEEP = 30 * 86400
+
+function PK._noteSat(view, op)
+    if (op ~= "sit" and op ~= "rebuy") or not ns.char or type(view.id) ~= "string" then return end
+    ns.char.pkSat = ns.char.pkSat or {}
+    local sat = ns.char.pkSat[view.id] or { max = 0, lost = 0 }
+    sat.max = sat.max + math.max(0, tonumber(view.buyin) or 0)
+    sat.at = (GetServerTime and GetServerTime()) or (time and time()) or 0
+    ns.char.pkSat[view.id] = sat
+end
+
+function PK:SignGames()
+    local L, key = ns.Ledger, me()
+    if not (L and L.UnsignedGames and key and ns.char and IsInGuild and IsInGuild()) then return 0 end
+    local sats, writes = ns.char.pkSat or {}, {}
+    local cut = ((GetServerTime and GetServerTime()) or 0) - PK.SAT_KEEP
+    for id, sat in pairs(sats) do
+        if (sat.at or 0) < cut then sats[id] = nil end
+    end
+    for _, item in ipairs(L:UnsignedGames(key)) do
+        if item.kind == "pk.ok" then
+            local sat = item.game.tb and sats[item.game.tb]
+            local loss = math.max(0, -(item.net or 0))
+            if sat and not (sat.signed and sat.signed[item.game.id]) and (sat.lost or 0) + loss <= sat.max then
+                sat.lost = (sat.lost or 0) + loss
+                sat.signed = sat.signed or {}
+                sat.signed[item.game.id] = true
+                writes[#writes + 1] = { "pk.ok", { id = item.game.id } }
+            end
+        end
+    end
+    if #writes > 0 then L:AddMany(writes) end
+    return #writes
+end
+
 function PK:Send(view, op, extra)
     if not view then return false end
+    PK._noteSat(view, op)
     local d = extra or {}
     d.id, d.op = view.id, op
     local tbl = hosting(view.id)
@@ -2211,7 +2247,9 @@ local function onState(d, sender, ch)
     if d.where == "guild" and ch == "WHISPER" and d.list then return end
     if d.where == "guild" and ch == "GUILD" and not d.list then return end
     if d.where ~= "guild" and not fromGroup(ch) and ch ~= "WHISPER" then return end
+    if d.where == "guild" and not ns.Comm:IsGuildMember(sender) then return end
     if PK.hosted[d.id] then return end
+    d.n = tonumber(d.n) or 0
     d.seenAt = now()
     d.leftAt = d.seenAt
     local old = PK.tables[d.id]
@@ -2249,6 +2287,7 @@ local function onAct(d, sender, ch)
     if ch ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" then return end
     local tbl = hosting(d.id)
     if not tbl or type(d.op) ~= "string" then return end
+    if tbl.where == "guild" and not ns.Comm:IsGuildMember(sender) then return end
     if d.op == "sit" then
         for id, other in pairs(PK.hosted) do
             if id ~= d.id and other.state ~= "closed" and PK._seatOf(other, sender) then return end
@@ -2387,6 +2426,15 @@ end
 
 function PK:OnInit()
     ns:On("PLAYER_LOGOUT", function() PK:_save() end)
+    local signPending = false
+    ns.RegisterCallback(PK, "LEDGER_UPDATED", function()
+        if signPending or not C_Timer then return end
+        signPending = true
+        C_Timer.After(3, function()
+            signPending = false
+            PK:SignGames()
+        end)
+    end)
     if C_Timer then
         C_Timer.After(5, function() PK:_restore() end)
         C_Timer.NewTicker(5, function() PK:_watch() end)

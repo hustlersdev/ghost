@@ -97,7 +97,7 @@ describe("Comm", function()
             assert.is_true(Comm:Send("ROLL_PASS", {}, "RAID"))
             assert.is_true(Comm:Send("SR_PICK", {}, "PARTY"))
             assert.is_false(Comm:Send("LEDGER", {}, "WHISPER", "Stranger"))
-            assert.is_true(Comm:Send("SR_STATE", {}, "WHISPER", "Stranger"))
+            assert.is_false(Comm:Send("SR_STATE", {}, "WHISPER", "Stranger"))
             assert.is_false(Comm:Send("SR_STATE", {}, "CHANNEL", "5"))
             local got = 0
             Comm:Register("LEDGER", function() got = got + 1 end)
@@ -189,6 +189,7 @@ describe("Comm", function()
         end)
 
         it("keeps a sender from another realm as it is", function()
+            c.ns.Comm.heardInGuild["Far-Elsewhere"] = true
             c.ns.Comm:Receive(helpers.envelope(c, "PING", {}), "WHISPER", "Far-Elsewhere")
             assert.are.equal("Far-Elsewhere", got[1][2])
         end)
@@ -307,6 +308,8 @@ describe("Comm", function()
             b.ns.Comm:Register("PING", function(payload, sender, channel)
                 got[#got + 1] = { payload.n, sender, channel }
             end)
+            a.ns.Comm.heardInGuild["Bravo-Realm"] = true
+            b.ns.Comm.heardInGuild["Alpha-Realm"] = true
             a.ns.Comm:Send("PING", { n = 1 }, "GUILD")
             a.ns.Comm:Send("PING", { n = 2 }, "WHISPER", "Bravo-Realm")
             world:Advance(5)

@@ -964,9 +964,14 @@ function UI:ListingDialog()
 end
 
 function UI.GuildListingLines()
-    local lines = {}
-    for name, g in pairs(ns.Lfg:Guilds()) do
+    local lines, seen = {}, {}
+    local list = {}
+    for key, g in pairs(ns.Lfg:Guilds()) do list[#list + 1] = { key = key, g = g } end
+    table.sort(list, function(a, b) return a.g.at > b.g.at end)
+    for _, item in ipairs(list) do
+        local g = item.g
         local d = g.d
+        local name = d.g or item.key
         local facts = { "Any role" }
         if not d.open then
             local slots, options = UI.ParseRecruit(d.needs)
@@ -975,8 +980,13 @@ function UI.GuildListingLines()
             if #options == 0 then facts[#facts + 1] = "Any role" end
         end
         if d.nights and d.nights ~= "" then facts[#facts + 1] = "Raid nights: " .. d.nights .. " (guild's time)" end
-        lines[#lines + 1] = { text = name .. "\n" .. table.concat(facts, "\n"), from = g.from, name = name,
-            detail = table.concat(facts, "|n") }
+        local text = name .. "\n" .. table.concat(facts, "\n")
+        if not seen[text] then
+            seen[text] = true
+            local by = g.from and ("Posted by " .. UI.MemberName(g.from)) or nil
+            facts[#facts + 1] = by
+            lines[#lines + 1] = { text = text, from = g.from, name = name, detail = table.concat(facts, "|n") }
+        end
     end
     table.sort(lines, function(a, b) return a.text < b.text end)
     return lines
