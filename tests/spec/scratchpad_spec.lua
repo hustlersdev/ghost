@@ -281,3 +281,87 @@ describe("Location", function()
         assert.are.same({}, gm.errors)
     end)
 end)
+
+describe("Scratchpad board tools", function()
+    it("keeps role, boss and add stickers, any number of each, and cleans them on the wire", function()
+        local Pad = helpers.client({ login = false }):Load().ns.Scratchpad
+        local n = Pad._clean({ id = "n1", owner = "Ann-Realm", stickers = { { k = 1, x = 10, y = 20 },
+            { k = 1, x = 30, y = 40 }, { k = 99, x = -5, y = 2000 }, "junk" } })
+        local last = { k = #Pad.STICKERS, x = 0, y = 1000 }
+        assert.are.same({ { k = 1, x = 10, y = 20 }, { k = 1, x = 30, y = 40 }, last }, n.stickers)
+        local many = {}
+        for i = 1, Pad.MAX_STICKERS + 5 do many[i] = { k = 5, x = i, y = i } end
+        assert.are.equal(Pad.MAX_STICKERS, #Pad._clean({ id = "n2", owner = "Ann-Realm", stickers = many }).stickers)
+    end)
+
+    it("places, moves, removes and undoes stickers, and drags and edits text in place", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0 })
+        c:Load()
+        local Pad = c.ns.Scratchpad
+        local note = Pad:New("Plan")
+        assert.is_true(Pad:AddSticker(note, 1, 100, 100))
+        assert.is_true(Pad:AddSticker(note, 1, 200, 200))
+        assert.is_true(Pad:AddSticker(note, 6, 300, 300))
+        assert.is_false(Pad:AddSticker(note, 42, 1, 1))
+        assert.are.equal(3, #note.stickers)
+        assert.is_true(Pad:MoveSticker(note, 2, 250, 5000))
+        assert.are.same({ k = 1, x = 250, y = 1000 }, note.stickers[2])
+        Pad:Undo(note)
+        assert.are.equal(2, #note.stickers)
+        assert.is_true(Pad:RemoveSticker(note, 1))
+        assert.are.same({ { k = 1, x = 250, y = 1000 } }, note.stickers)
+        Pad:AddLabel(note, 100, 100, "Tanks", 2, 1)
+        assert.is_true(Pad:MoveLabel(note, 1, 400, 450))
+        assert.are.same({ 400, 450 }, { note.labels[1].x, note.labels[1].y })
+        assert.is_true(Pad:EditLabel(note, 1, "  Main tank  "))
+        assert.are.equal("Main tank", note.labels[1].t)
+        assert.is_true(Pad:EditLabel(note, 1, ""))
+        assert.are.equal(0, #note.labels)
+        Pad:ClearMarks(note)
+        assert.are.same({}, note.stickers)
+    end)
+
+    it("draws circles, cones and squares as exact strokes round on the board", function()
+        local Pad = helpers.client({ login = false }):Load().ns.Scratchpad
+        local sq = Pad.ShapePoints("square", 100, 100, 300, 200, 1)
+        assert.are.same({ 100, 100, 300, 100, 300, 200, 100, 200, 100, 100 }, sq)
+        local circle = Pad.ShapePoints("circle", 500, 500, 600, 500, 2)
+        assert.are.equal((Pad.SHAPES.circle + 1) * 2, #circle)
+        assert.are.same({ 600, 500 }, { circle[1], circle[2] })
+        local top = math.huge
+        for i = 2, #circle, 2 do top = math.min(top, circle[i]) end
+        assert.are.equal(300, top)
+        local cone = Pad.ShapePoints("cone", 500, 500, 700, 500, 1)
+        assert.are.same({ 500, 500 }, { cone[1], cone[2] })
+        assert.are.same({ 500, 500 }, { cone[#cone - 1], cone[#cone] })
+        assert.is_nil(Pad.ShapePoints("star", 0, 0, 1, 1, 1))
+    end)
+
+    it("sends stickers to the guild with a shared note", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0 }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4 }, world)
+        world:Advance(30)
+        local note = ann.ns.Scratchpad:New("Pulls")
+        ann.ns.Scratchpad:AddSticker(note, 5, 500, 500)
+        ann.ns.Scratchpad:AddShape(note, "circle", 2, 500, 500, 600, 500, 1)
+        ann.ns.Scratchpad:Share(note, true)
+        world:Advance(8)
+        local seen = gm.ns.Scratchpad:Lists().shared[1]
+        assert.are.same({ { k = 5, x = 500, y = 500 } }, seen.stickers)
+        assert.are.equal(1, #seen.strokes)
+    end)
+
+    it("saves strategy text on a draft of the player's own", function()
+        local c = helpers.client({ name = "Gm", rankIndex = 0 })
+        c:Load()
+        local Pad = c.ns.Scratchpad
+        local draft = Pad._clean({ id = "d1", owner = "Gm-Realm", boss = "Hyjal Summit|Bandalar" })
+        c.ns.db.notes = c.ns.db.notes or {}
+        c.ns.db.notes.d1 = draft
+        assert.is_true(Pad:IsDraft(draft))
+        assert.is_true(Pad:SetPlanText(draft, "strat", "Spread out"))
+        assert.are.equal("Spread out", (Pad:PlanText(draft, "strat")))
+        assert.is_false(Pad:SetPlanText(Pad:New("Plain"), "strat", "x"))
+    end)
+end)

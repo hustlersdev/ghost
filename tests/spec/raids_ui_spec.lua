@@ -404,6 +404,58 @@ describe("Widgets and Scratchpad", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("drags a sticker, edits a label in place and saves plan text from the Scratchpad", function()
+        local c, world = guildClient()
+        local L, Pad = c.ns.Ledger, c.ns.Scratchpad
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Small", size = 10, leader = "Gm-Realm" }))
+        world:Advance(5)
+        local plan = Pad:Plan("t1", "Hyjal Summit|Bandalar", true)
+        Pad:AddSticker(plan, 1, 100, 100)
+        Pad:AddLabel(plan, 500, 500, "Tanks", 2, 1)
+        c.ns.UI:Toggle("scratchpad")
+        c.ns.UI:OpenNote(plan.id)
+        local board
+        for _, f in ipairs(c.frames) do
+            local drawable = f.scripts.OnMouseDown and f.scripts.OnUpdate
+            if f.frameType == "Button" and drawable and f:IsVisible() then board = f end
+        end
+        board.width, board.height = 1000, 1000
+        local cx, cy = 100, 100
+        c.env.GetCursorPosition = function() return cx, -cy end
+        board.scripts.OnMouseDown(board, "LeftButton")
+        cx, cy = 300, 320
+        board.scripts.OnUpdate(board)
+        board.scripts.OnMouseUp(board, "LeftButton")
+        assert.are.same({ k = 1, x = 300, y = 320 }, Pad:Get(plan.id).stickers[1])
+        cx, cy = 505, 500
+        board.scripts.OnMouseDown(board, "LeftButton")
+        board.scripts.OnMouseUp(board, "LeftButton")
+        local editor
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f:GetText() == "Tanks" then editor = f end
+        end
+        editor:SetText("Main tank")
+        editor.scripts.OnEnterPressed(editor)
+        assert.are.equal("Main tank", Pad:Get(plan.id).labels[1].t)
+        cx, cy = 300, 320
+        board.scripts.OnMouseDown(board, "RightButton")
+        assert.are.equal(0, #Pad:Get(plan.id).stickers)
+        local edit = shownButton(c, "Edit")
+        edit.scripts.OnClick(edit, "LeftButton")
+        local boxes = {}
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f.parent and f.parent.frameType == "ScrollFrame" and f:IsVisible() then
+                boxes[#boxes + 1] = f
+            end
+        end
+        assert.are.equal(3, #boxes)
+        boxes[1]:SetText("Tank and spank")
+        local save = shownButton(c, "Save")
+        save.scripts.OnClick(save, "LeftButton")
+        assert.are.equal("Tank and spank", (Pad:PlanText(plan, "strat")))
+        assert.are.same({}, c.errors)
+    end)
+
     it("moves a plan off its team into My notes and back from the list's menu", function()
         local c, world = guildClient()
         local L, Pad = c.ns.Ledger, c.ns.Scratchpad

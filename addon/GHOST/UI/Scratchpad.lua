@@ -7,6 +7,18 @@ local SIZES = { 10, 14, 20, 28 }
 local SIZE_NAMES = { "Small", "Medium", "Large", "Huge" }
 local MARK = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local ROW_HEIGHT = 18
+local ROLE_TEX = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES"
+local ROLE_COORDS = { TANK = { 0, 0.26171875, 0.26171875, 0.5234375 },
+    HEALER = { 0.26171875, 0.5234375, 0, 0.26171875 } }
+local STICKER_ART = {
+    tank = { tex = ROLE_TEX, role = "TANK", tip = "Tank" },
+    healer = { tex = ROLE_TEX, role = "HEALER", tip = "Healer" },
+    melee = { tex = "Interface\\Icons\\INV_Sword_04", crop = true, tip = "Melee" },
+    ranged = { tex = "Interface\\Icons\\INV_Weapon_Bow_07", crop = true, tip = "Ranged" },
+    boss = { tex = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", tip = "Boss" },
+    add = { tex = "Interface\\CharacterFrame\\TempPortraitAlphaMask", tint = { 0.85, 0.12, 0.08 }, tip = "Add" },
+}
+local SHAPE_TOOLS = { circle = true, cone = true, square = true }
 
 local function Pad() return ns.Scratchpad end
 local function me() return ns:PlayerKey() end
@@ -17,8 +29,33 @@ local function charStore(field, default)
     return ns.char[field]
 end
 
+local function labelFont(obj, sizeIndex, scale, colorIndex)
+    obj:SetFont(UI.BodyFontPath(), (SIZES[sizeIndex] or 14) * scale, "OUTLINE")
+    local r, g, b = unpack(COLORS[colorIndex] or COLORS[1])
+    obj:SetTextColor(r, g, b)
+end
+
+local function paintSticker(t, kind)
+    local art = STICKER_ART[kind]
+    if not art then return end
+    t:SetTexture(art.tex)
+    local r, g, b = unpack(art.tint or { 1, 1, 1 })
+    t:SetVertexColor(r, g, b)
+    if art.role then
+        local l, right, top, bottom
+        if GetTexCoordsForRole then l, right, top, bottom = GetTexCoordsForRole(art.role) end
+        if not l then l, right, top, bottom = unpack(ROLE_COORDS[art.role]) end
+        t:SetTexCoord(l, right, top, bottom)
+    elseif art.crop then
+        t:SetTexCoord(5 / 64, 59 / 64, 5 / 64, 59 / 64)
+    else
+        t:SetTexCoord(0, 1, 0, 1)
+    end
+end
+UI.PaintSticker = paintSticker
+
 local function canvas(frame)
-    local c = { frame = frame, lines = {}, labels = {}, marks = {}, grid = {} }
+    local c = { frame = frame, lines = {}, labels = {}, marks = {}, grid = {}, stickers = {} }
     local function piece(i)
         local l = c.lines[i]
         if not l then
@@ -71,13 +108,11 @@ local function canvas(frame)
                 fs = frame:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
                 self.labels[i] = fs
             end
-            fs:SetFont(UI.BodyFontPath(), (SIZES[lab.s] or 14) * scale, "OUTLINE")
-            local col = COLORS[lab.c] or COLORS[1]
-            fs:SetTextColor(col[1], col[2], col[3])
+            labelFont(fs, lab.s, scale, lab.c)
             fs:ClearAllPoints()
             fs:SetPoint("LEFT", frame, "TOPLEFT", lab.x * sx, -lab.y * sy)
             fs:SetText(lab.t)
-            fs:Show()
+            fs:SetShown(self.skipLabel ~= i)
         end
         for i = #(note and note.labels or {}) + 1, #self.labels do self.labels[i]:Hide() end
         for i = 1, 8 do
@@ -98,6 +133,22 @@ local function canvas(frame)
                 end
             end
         end
+        local size = math.max(12, 24 * scale)
+        local stickers = note and note.stickers or {}
+        for i, k in ipairs(stickers) do
+            local t = self.stickers[i]
+            if not t then
+                t = frame:CreateTexture(nil, "OVERLAY", nil, 1)
+                self.stickers[i] = t
+            end
+            paintSticker(t, ns.Scratchpad.STICKERS[k.k])
+            t:SetSize(size, size)
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", frame, "TOPLEFT", k.x * sx, -k.y * sy)
+            t:Show()
+        end
+        for i = #stickers + 1, #self.stickers do self.stickers[i]:Hide() end
+        self.size = size
         local g = 0
         if gridPx and gridPx >= 8 then
             for x = gridPx, w - 1, gridPx do
@@ -124,6 +175,37 @@ local function canvas(frame)
             end
         end
         for i = g + 1, #self.grid do self.grid[i]:Hide() end
+    end
+    function c:Hit(note, x, y)
+        if not note then return nil end
+        local w, h = frame:GetWidth() or 0, frame:GetHeight() or 0
+        if w == 0 or h == 0 then return nil end
+        local px, py = x * w / 1000, y * h / 1000
+        local half = (self.size or 24) / 2 + 2
+        local stickers = note.stickers or {}
+        for i = #stickers, 1, -1 do
+            local k = stickers[i]
+            if math.abs(k.x * w / 1000 - px) <= half and math.abs(k.y * h / 1000 - py) <= half then
+                return "sticker", i, k
+            end
+        end
+        for i = 1, 8 do
+            local m = note.marks[i]
+            if m and math.abs(m.x * w / 1000 - px) <= half and math.abs(m.y * h / 1000 - py) <= half then
+                return "mark", i, m
+            end
+        end
+        for i = #(note.labels or {}), 1, -1 do
+            local lab, fs = note.labels[i], self.labels[i]
+            if fs then
+                local lw, lh = fs:GetStringWidth() or 0, fs:GetStringHeight() or 0
+                local lx, ly = lab.x * w / 1000, lab.y * h / 1000
+                if px >= lx - 3 and px <= lx + lw + 3 and math.abs(py - ly) <= lh / 2 + 3 then
+                    return "label", i, lab
+                end
+            end
+        end
+        return nil
     end
     return c
 end
@@ -180,7 +262,8 @@ end
 local page, list, board, boardCanvas, header, tray, planSide
 local pick
 local query = ""
-local tool, color, size, sticker = "pen", 1, 2, nil
+local tool, color, size, sticker, stamp = "pen", 1, 2, nil, nil
+local editor, editing
 local refresh
 local drawing
 
@@ -399,14 +482,32 @@ local function fillPlan()
     planSide:SetShown(plan)
     board:SetPoint("BOTTOMRIGHT", plan and planSide or tray, plan and "BOTTOMLEFT" or "TOPRIGHT", plan and -6 or 0,
         plan and 0 or 4)
-    if not plan then return end
-    for _, col in ipairs(planSide.cols) do
+    if not plan then
+        planSide.editing = nil
+        return
+    end
+    if planSide.editing and planSide.editing ~= n.id then planSide.editing = nil end
+    local may = Pad():MayEdit(n)
+    if not may then planSide.editing = nil end
+    local writing = planSide.editing ~= nil
+    local boxH = math.max(48, math.floor(((planSide:GetHeight() or 0) - 150) / 3))
+    local prev
+    for i, col in ipairs(planSide.cols) do
         local text = Pad():PlanText(n, col.field)
         col.text:SetText(text and UI.StrategyColour(text, n.team, true) or "Nothing yet")
         UI.Tint(col.text, text and "body" or "dim")
+        col.text:SetShown(not writing)
+        col.edit:SetShown(writing)
+        col.edit:SetHeight(boxH)
+        col.label:ClearAllPoints()
+        col.label:SetPoint("TOPLEFT", prev or planSide.title, "BOTTOMLEFT", 0, i == 1 and -12 or -10)
+        prev = writing and col.edit or col.text
     end
     planSide.title:SetText(n.plan and teamName(n.team) or "No team")
-    planSide.raids:SetShown(n.plan ~= nil)
+    planSide.raids:SetShown(n.plan ~= nil and not writing)
+    planSide.edit:SetShown(may and not writing)
+    planSide.save:SetShown(writing)
+    planSide.cancel:SetShown(writing)
 end
 
 local function fillHeader()
@@ -463,7 +564,7 @@ end
 local function fillTray()
     local own = current() ~= nil and editable() and true or false
     tray.tools:SetEnabled(own)
-    tray.tools:SetSelected(not sticker and tool or nil)
+    tray.tools:SetSelected(not sticker and not stamp and tool or nil)
     for i, b in ipairs(tray.colors) do
         b.lit:SetShown(color == i)
         b:SetEnabled(own)
@@ -474,9 +575,20 @@ local function fillTray()
         b.lit:SetShown(sticker == i)
         b.placed:SetShown(n and n.marks[i] ~= nil or false)
     end
+    for k, b in ipairs(tray.stamps) do
+        b:SetEnabled(own and true or false)
+        b.lit:SetShown(stamp == k)
+    end
+    tray.clearView:SetChecked(charStore("padClear", false) and true or false)
     tray.text:SetShown(tool == "text" and own and true or false)
     tray.size:SetShown(tool == "text" and own and true or false)
     for _, b in ipairs({ tray.clear, tray.undo, tray.wipe }) do b:SetEnabled(own and true or false) end
+end
+
+local function applyClear()
+    local on = page and page:IsVisible() and charStore("padClear", false) and true or false
+    if UI.SetClearFill then UI:SetClearFill(on) end
+    if board and board.bg then board.bg:SetShown(not on) end
 end
 
 refresh = function()
@@ -485,6 +597,12 @@ refresh = function()
     if not current() then
         pick = (lists.mine[1] or lists.plans[1] or lists.received[1] or lists.shared[1] or {}).id
     end
+    if editing and (not current() or current().id ~= editing.note or not editable()) then
+        editing = nil
+        boardCanvas.skipLabel = nil
+        editor:Hide()
+    end
+    applyClear()
     fillList()
     fillHeader()
     fillPlan()
@@ -505,25 +623,118 @@ local function cursorPoint()
     return math.floor((x / s - left) / w * 1000 + 0.5), math.floor((top - y / s) / h * 1000 + 0.5)
 end
 
+local function clamp(v)
+    return math.max(0, math.min(1000, math.floor(v + 0.5)))
+end
+
+local function aspect()
+    local w, h = board:GetWidth() or 0, board:GetHeight() or 0
+    return (w > 0 and h > 0) and w / h or 1
+end
+
+local function redraw()
+    local grid = charStore("padGrid", { on = false, px = 32 })
+    boardCanvas:Draw(current(), grid.on and grid.px or nil,
+        drawing and drawing.p and { p = drawing.p, c = color } or nil)
+end
+
+local function closeEditor(keep)
+    local e = editing
+    if not e then return end
+    editing = nil
+    boardCanvas.skipLabel = nil
+    local text = editor:GetText() or ""
+    editor:ClearFocus()
+    editor:Hide()
+    local note = current()
+    if keep and note and note.id == e.note and editable() then
+        if e.i then
+            Pad():EditLabel(note, e.i, text)
+        elseif strtrim(text) ~= "" then
+            Pad():AddLabel(note, e.x, e.y, strtrim(text), size, color)
+        end
+    end
+    refresh()
+end
+
+local function openEditor(i, x, y)
+    local note = current()
+    if not note then return end
+    local lab = i and note.labels[i]
+    editing = { note = note.id, i = i, x = lab and lab.x or x, y = lab and lab.y or y }
+    boardCanvas.skipLabel = i
+    local w, h = board:GetWidth(), board:GetHeight()
+    local scale = math.max(0.5, math.min(1.5, h / 400))
+    local s = lab and lab.s or size
+    labelFont(editor, s, scale, lab and lab.c or color)
+    local fs = i and boardCanvas.labels[i]
+    local width = math.max(160, (fs and fs:GetStringWidth() or 0) + 60)
+    editor:SetSize(math.min(width, math.max(60, w - editing.x * w / 1000)), math.max(22, (SIZES[s] or 14) * scale + 10))
+    editor:ClearAllPoints()
+    editor:SetPoint("LEFT", board, "TOPLEFT", editing.x * w / 1000 - 6, -editing.y * h / 1000)
+    editor:SetText(lab and lab.t or "")
+    editor:Show()
+    editor:SetFocus()
+    editor:HighlightText()
+    redraw()
+end
+
+local function itemAt(kind, i)
+    local note = current()
+    if kind == "sticker" then return note.stickers[i] end
+    if kind == "mark" then return note.marks[i] end
+    return note.labels[i]
+end
+
 local function onBoardDown(_, button)
     local note = current()
-    if button ~= "LeftButton" or not editable() then return end
+    if not editable() then return end
+    if editing then
+        closeEditor(true)
+        if button == "LeftButton" then return end
+    end
     local x, y = cursorPoint()
+    if button == "RightButton" then
+        local kind, i = boardCanvas:Hit(note, x, y)
+        if kind == "sticker" then
+            Pad():RemoveSticker(note, i)
+        elseif kind == "mark" then
+            Pad():Mark(note, i, nil)
+        elseif kind == "label" then
+            Pad():EditLabel(note, i, "")
+        else
+            sticker, stamp = nil, nil
+        end
+        refresh()
+        return
+    end
+    if button ~= "LeftButton" then return end
     if sticker then
         Pad():Mark(note, sticker, x, y)
         sticker = nil
-    elseif tool == "text" then
-        local text = strtrim(tray.text:GetText() or "")
-        if text == "" then
-            tray.text:SetFocus()
+        return
+    elseif stamp then
+        Pad():AddSticker(note, stamp, x, y)
+        return
+    end
+    if tool ~= "erase" then
+        local kind, i, item = boardCanvas:Hit(note, x, y)
+        if kind then
+            drawing = { move = kind, i = i, x0 = x, y0 = y, ox = item.x - x, oy = item.y - y }
             return
         end
+    end
+    if tool == "text" then
+        local text = strtrim(tray.text:GetText() or "")
+        if text == "" then return openEditor(nil, x, y) end
         Pad():AddLabel(note, x, y, text, size, color)
         tray.text:SetText("")
         tray.text:ClearFocus()
     elseif tool == "erase" then
         drawing = { erase = true }
         Pad():Erase(note, x, y, 25)
+    elseif SHAPE_TOOLS[tool] then
+        drawing = { shape = tool, x0 = x, y0 = y, p = { x, y } }
     else
         drawing = { p = { x, y } }
     end
@@ -532,20 +743,55 @@ end
 local function onBoardUp()
     local d = drawing
     drawing = nil
-    if d and d.p and current() then Pad():AddStroke(current(), color, d.p) end
-    if d and d.erased and current() then Pad():Save(current()) end
+    local note = current()
+    if d and d.move and note then
+        local item = itemAt(d.move, d.i)
+        if d.moved and item then
+            if d.move == "sticker" then
+                Pad():MoveSticker(note, d.i, item.x, item.y)
+            elseif d.move == "mark" then
+                Pad():Mark(note, d.i, item.x, item.y)
+            else
+                Pad():MoveLabel(note, d.i, item.x, item.y)
+            end
+        elseif d.move == "label" and item then
+            return openEditor(d.i)
+        end
+    elseif d and d.shape and note then
+        local x, y = cursorPoint()
+        Pad():AddShape(note, d.shape, color, d.x0, d.y0, x, y, aspect())
+    elseif d and d.p and note then
+        Pad():AddStroke(note, color, d.p)
+    end
+    if d and d.erased and note then Pad():Save(note) end
     refresh()
 end
 
 local function onBoardUpdate()
     if not drawing then return end
     local x, y = cursorPoint()
+    if drawing.move then
+        if not drawing.moved and (x - drawing.x0) ^ 2 + (y - drawing.y0) ^ 2 < 36 then return end
+        drawing.moved = true
+        local item = itemAt(drawing.move, drawing.i)
+        if not item then return end
+        local nx, ny = clamp(x + drawing.ox), clamp(y + drawing.oy)
+        if nx == item.x and ny == item.y then return end
+        item.x, item.y = nx, ny
+        return redraw()
+    end
     if drawing.erase then
         if Pad():Erase(current(), x, y, 25, true) then
             drawing.erased = true
             boardCanvas:Draw(current())
         end
         return
+    end
+    if drawing.shape then
+        if drawing.x1 == x and drawing.y1 == y then return end
+        drawing.x1, drawing.y1 = x, y
+        drawing.p = Pad().ShapePoints(drawing.shape, drawing.x0, drawing.y0, x, y, aspect()) or { x, y }
+        return redraw()
     end
     local p = drawing.p
     local lx, ly = p[#p - 1], p[#p]
@@ -743,8 +989,10 @@ local function build(container)
     local trayBg = tray:CreateTexture(nil, "BACKGROUND")
     trayBg:SetAllPoints()
     trayBg:SetColorTexture(0, 0, 0, 0.4)
-    tray.tools = UI:Segment(tray, 170, { { "pen", "Pen" }, { "text", "Text" }, { "erase", "Eraser" } }, function(v)
-        tool, sticker = v, nil
+    tray.tools = UI:Segment(tray, 330, { { "pen", "Pen" }, { "text", "Text" }, { "erase", "Eraser" },
+        { "circle", "Circle" }, { "cone", "Cone" }, { "square", "Square" } }, function(v)
+        if editing then closeEditor(true) end
+        tool, sticker, stamp = v, nil, nil
         refresh()
         if tool == "text" and tray.text:IsShown() then tray.text:SetFocus() end
     end)
@@ -774,7 +1022,7 @@ local function build(container)
     tray.text:SetMaxLetters(80)
     tray.text:SetPoint("LEFT", last, "RIGHT", 12, 0)
     tray.text:SetTextInsets(4, 4, 0, 0)
-    UI.Hint(tray.text, "Type, then click the board")
+    UI.Hint(tray.text, "Type, then click the board, or click to type there")
     tray.size = UI:Dropdown(tray, 80, function()
         local out = {}
         for i, name in ipairs(SIZE_NAMES) do out[i] = { i, name } end
@@ -806,18 +1054,49 @@ local function build(container)
             if button == "RightButton" then
                 if current() and editable() then Pad():Mark(current(), i, nil) end
             else
-                sticker = sticker ~= i and i or nil
+                sticker, stamp = sticker ~= i and i or nil, nil
             end
             refresh()
         end)
         last = b
         tray.stickers[i] = b
     end
+    tray.stamps = {}
+    for k, kind in ipairs(Pad().STICKERS) do
+        local b = CreateFrame("Button", nil, tray)
+        b:SetSize(20, 20)
+        b:SetPoint("LEFT", last, "RIGHT", k == 1 and 10 or 2, 0)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        paintSticker(b.icon, kind)
+        b.lit = b:CreateTexture(nil, "BACKGROUND")
+        b.lit:SetPoint("TOPLEFT", -2, 2)
+        b.lit:SetPoint("BOTTOMRIGHT", 2, -2)
+        b.lit:SetColorTexture(1, 0.82, 0, 0.5)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b:SetScript("OnClick", function()
+            if editing then closeEditor(true) end
+            stamp, sticker = stamp ~= k and k or nil, nil
+            refresh()
+        end)
+        b:SetScript("OnEnter", function(self)
+            ns.TipOwner(self)
+            GameTooltip:SetText(STICKER_ART[kind].tip .. " sticker", 1, 1, 1)
+            GameTooltip:AddLine("Click the board to place as many as needed", 1, 0.82, 0, true)
+            GameTooltip:AddLine("Drag one to move it, right-click it to remove it", 1, 0.82, 0, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        last = b
+        tray.stamps[k] = b
+    end
     tray.clear = UI:Button(tray, "Clear markers", 100, function()
         if current() then Pad():ClearMarks(current()) end
     end)
     tray.clear:SetHeight(22)
     tray.clear:SetPoint("LEFT", last, "RIGHT", 8, 0)
+    tray.text:ClearAllPoints()
+    tray.text:SetPoint("LEFT", tray.clear, "RIGHT", 12, 0)
     tray.wipe = UI:Button(tray, "Erase all", 70, function()
         local n = current()
         if not n then return end
@@ -832,22 +1111,50 @@ local function build(container)
     end)
     tray.undo:SetHeight(22)
     tray.undo:SetPoint("RIGHT", tray.wipe, "LEFT", -2, 0)
+    tray.clearView = UI.Adopt(CreateFrame("CheckButton", nil, tray, "UICheckButtonTemplate"))
+    tray.clearView:SetSize(22, 22)
+    local clearLabel = UI:Text(tray, "GameFontHighlightSmall", "See-through")
+    clearLabel:SetPoint("BOTTOMRIGHT", -8, 8)
+    tray.clearView:SetPoint("RIGHT", clearLabel, "LEFT", -2, 0)
+    tray.clearView:SetScript("OnClick", function(self)
+        ns.char.padClear = self:GetChecked() and true or nil
+        refresh()
+    end)
+    tray.clearView:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("See-through", 1, 1, 1)
+        GameTooltip:AddLine("Clears the window and board backgrounds, keeping the tools and the drawing", 1, 0.82, 0,
+            true)
+        GameTooltip:Show()
+    end)
+    tray.clearView:SetScript("OnLeave", GameTooltip_Hide)
 
     board = CreateFrame("Button", nil, page)
     board:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
     board:SetPoint("BOTTOMRIGHT", tray, "TOPRIGHT", 0, 4)
     board:SetClipsChildren(true)
-    local boardBg = board:CreateTexture(nil, "BACKGROUND")
-    boardBg:SetAllPoints()
-    boardBg:SetColorTexture(0.03, 0.03, 0.03, 0.9)
+    board.bg = board:CreateTexture(nil, "BACKGROUND")
+    board.bg:SetAllPoints()
+    board.bg:SetColorTexture(0.03, 0.03, 0.03, 0.9)
     board.none = UI:Text(board, "GameFontDisable", "No note yet|nNew note starts one")
     board.none:SetPoint("CENTER")
-    board:RegisterForClicks("LeftButtonUp")
+    board:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     board:SetScript("OnMouseDown", onBoardDown)
     board:SetScript("OnMouseUp", onBoardUp)
     board:SetScript("OnUpdate", onBoardUpdate)
     board:SetScript("OnSizeChanged", UI.Settled(function() refresh() end))
     boardCanvas = canvas(board)
+    editor = UI.Adopt(CreateFrame("EditBox", nil, board))
+    editor:SetFontObject(UI.Font("GameFontHighlight"))
+    editor:SetAutoFocus(false)
+    editor:SetMaxLetters(80)
+    editor:SetFrameLevel(board:GetFrameLevel() + 5)
+    editor:SetTextInsets(6, 6, 0, 0)
+    UI.Field(editor)
+    editor:SetScript("OnEnterPressed", function() closeEditor(true) end)
+    editor:SetScript("OnEscapePressed", function() closeEditor(false) end)
+    editor:SetScript("OnEditFocusLost", function() closeEditor(true) end)
+    editor:Hide()
 
     planSide = CreateFrame("Frame", nil, page)
     planSide:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, -4)
@@ -876,12 +1183,50 @@ local function build(container)
         col.text:SetWidth(224)
         col.text:SetJustifyH("LEFT")
         col.text:SetWordWrap(true)
+        col.edit = UI.StrategyBox(planSide)
+        col.edit:SetPoint("TOPLEFT", col.label, "BOTTOMLEFT", -2, -4)
+        col.edit:SetPoint("RIGHT", planSide, "RIGHT", -6, 0)
+        col.edit:Hide()
         prev = col.text
         planSide.cols[i] = col
     end
+    planSide.edit = UI:FlatButton(planSide, "Edit", 70, function()
+        local n = current()
+        if not n or not Pad():MayEdit(n) then return end
+        if editing then closeEditor(true) end
+        planSide.editing = n.id
+        for _, col in ipairs(planSide.cols) do col.edit.box:SetText(Pad():PlanText(n, col.field) or "") end
+        refresh()
+        planSide.cols[1].edit.box:SetFocus()
+    end)
+    planSide.edit:SetPoint("BOTTOMRIGHT", -6, 6)
+    planSide.save = UI:Button(planSide, "Save", 70, function()
+        local n = current()
+        if n and planSide.editing == n.id then
+            for _, col in ipairs(planSide.cols) do
+                local text = strtrim(col.edit.box:GetText() or "")
+                if text ~= (Pad():PlanText(n, col.field) or "") then Pad():SetPlanText(n, col.field, text) end
+            end
+        end
+        for _, col in ipairs(planSide.cols) do col.edit.box:ClearFocus() end
+        planSide.editing = nil
+        refresh()
+    end)
+    planSide.save:SetPoint("BOTTOMRIGHT", -6, 6)
+    planSide.cancel = UI:FlatButton(planSide, "Cancel", 70, function()
+        for _, col in ipairs(planSide.cols) do col.edit.box:ClearFocus() end
+        planSide.editing = nil
+        refresh()
+    end)
+    planSide.cancel:SetPoint("RIGHT", planSide.save, "LEFT", -6, 0)
+    planSide:HookScript("OnSizeChanged", UI.Settled(function() refresh() end))
     UI:ApplyFonts(planSide)
 
     page:HookScript("OnShow", refresh)
+    page:HookScript("OnHide", function()
+        if editing then closeEditor(true) end
+        if UI.SetClearFill then UI:SetClearFill(false) end
+    end)
     ns.RegisterCallback(page, "SCRATCH_CHANGED", function(_, id)
         if id and pinned[id] then drawPinned(id) end
         refresh()
