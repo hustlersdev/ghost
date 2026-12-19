@@ -13,6 +13,9 @@ local LCD_W = 64
 local MIN_CELL = 16
 local MAX_CELL = 30
 local PAD = 12
+local POP_PAD = 6
+local POP_MAX_CELL = 32
+local POP_MIN_W = 330
 local GAP = 16
 local SECTION_GAP = 12
 local FACES = { ready = "Ghost", playing = "Ghost", oh = "GhostOh", lost = "GhostDead", won = "GhostWin" }
@@ -235,6 +238,7 @@ end
 local function newPage(area, bar, opts)
     opts = opts or {}
     local P = { area = area, cells = {}, pressed = {}, compact = opts.compact }
+    local pad = opts.compact and POP_PAD or PAD
     ns.char = ns.char or {}
     P.level = ns.char.msLevel or "b"
     if P.level ~= "c" and not M().LEVELS[P.level] then P.level = "b" end
@@ -324,7 +328,7 @@ local function newPage(area, bar, opts)
         end
     end
     if P.compact then
-        P.seg = UI:Dropdown(bar, 130, function()
+        P.seg = UI:Dropdown(bar, 110, function()
             local list = {}
             for _, c in ipairs(choices) do list[#list + 1] = { c[1], c[2] } end
             list[#list][2] = "Custom..."
@@ -380,14 +384,17 @@ local function newPage(area, bar, opts)
     function P:Fit()
         if not opts.onFit or not self.size then return end
         local g = self.game
-        local w = g.w * self.size + 16 + 2 * PAD
-        local h = 22 + 2 + g.h * self.size + STRIP + 16 + 2 * PAD + 8
+        local w = g.w * self.size + 16 + 2 * pad
+        local h = 22 + 2 + g.h * self.size + STRIP + 16 + 2 * pad + 4
         opts.onFit(w + (self.showSide and (GAP + SIDE_W) or 0), math.max(h, self.showSide and 300 or 0))
     end
 
     function P:CellSize()
-        if self.compact then return opts.cell or 20 end
         local g = self.game
+        if self.compact then
+            local room = math.floor((POP_MIN_W - 16 - 2 * pad - 16) / g.w)
+            return math.max(20, math.min(POP_MAX_CELL, room))
+        end
         local w = (body:GetWidth() or 0) - 2 * PAD - 16
         local h = (body:GetHeight() or 0) - 2 * PAD - STRIP - 16
         local size = math.floor(math.min(w / g.w, h / g.h))
@@ -427,7 +434,7 @@ local function newPage(area, bar, opts)
         self.grid:SetSize(gw, gh)
         self.frame:SetSize(gw + 16, gh + STRIP + 16)
         self.frame:ClearAllPoints()
-        self.frame:SetPoint("TOP", body, "TOP", 0, -PAD)
+        self.frame:SetPoint("TOP", body, "TOP", 0, -pad)
         local big = size >= 22
         for i = 1, g.cells do
             local c = self:Cell(i)
@@ -703,7 +710,7 @@ function UI:ToggleMines(show)
         hub:SetPoint("RIGHT", 0, 0)
         tip(hub, "Guild Hub", "Minesweeper on the Games page")
         window.page = newPage(body, top, { compact = true, onFit = function(w, h)
-            window:SetSize(math.max(w + 16, 340), h + 24 + TOP + 4)
+            window:SetSize(math.max(w + 16, POP_MIN_W), h + 24 + TOP + 4)
         end })
         tinsert(UISpecialFrames, "GHOSTMinesFrame")
         window:Hide()
