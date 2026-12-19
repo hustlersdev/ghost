@@ -394,6 +394,8 @@ SlashCmdList.GHOST = function(text)
         end
     elseif cmd == "sr" or cmd:match("^sr%s") then
         if ns.SoftRes then ns.SoftRes:Slash(raw:match("^%S+%s*(.-)$")) end
+    elseif cmd == "price" or cmd:match("^price%s") then
+        if ns.PriceCheck then ns.PriceCheck:Check(raw) end
     elseif cmd:match("^bid%s") then
         if ns.Roll then ns.Roll:Bid(tonumber(cmd:match("^bid%s+(%d+)"))) end
     elseif cmd:match("^link%s") or cmd == "link" then

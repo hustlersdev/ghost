@@ -133,6 +133,25 @@ UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on"
     get = function() return char().weekMon and "mon" or "sun" end,
     set = function(v) char().weekMon = v == "mon" or nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
+UI:AddSetting("general", "Price check", { kind = "check", label = "Answer price checks",
+    tip = "Guild chat ?[item] gets a whispered price|nGuildmates can whisper ?[item] too"
+        .. "|nOne GHOST user answers each ask",
+    get = function() return ns.PriceCheck:Enabled() end,
+    set = function(v) ns.PriceCheck:SetEnabled(v) end })
+UI:AddSetting("general", "Price check", { kind = "choice", label = "Price source",
+    tip = "Auction prices come from this addon|nThe other one fills in when this one is missing",
+    choices = function() return ns.PriceCheck.SOURCES end,
+    get = function() return ns.PriceCheck:Source() end,
+    set = function(v) ns.PriceCheck:SetSource(v) end })
+UI:AddSetting("general", "Price check", { kind = "check", label = "Hide sent prices",
+    tip = "Price whispers GHOST sends stay out of chat",
+    get = function() return ns.PriceCheck:HideReplies() end,
+    set = function(v) ns.PriceCheck:SetHideReplies(v) end })
+UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
+    value = function()
+        if ns.PriceCheck.Deferred() then return "GuildPriceCheck answers guild chat here" end
+        return ns.PriceCheck:Status()
+    end })
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
 charCheck("general", "Crafting", "Craft requests", "craftNotice",
     "Chat line for new and missed requests for recipes this character knows", true)

@@ -51,6 +51,7 @@ Data\Location.lua
 Data\Trials.lua
 Data\Lfg.lua
 Data\GuildText.lua
+Data\PriceCheck.lua
 Data\GameEvents.lua
 UI\Window.lua
 UI\Widgets.lua
