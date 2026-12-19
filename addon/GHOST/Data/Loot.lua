@@ -129,7 +129,8 @@ function Loot:Record(key, link)
     if not boss and lastBoss and lastBossAt and Ledger:Now() - lastBossAt <= Loot.BOSS_WINDOW then boss = lastBoss end
     local evId = held and held.ev or (ev and ev.id)
     if not award then award = self:_manual(id, key) end
-    if not award and key == ns:PlayerKey() and (boss or held) and ns.Roll and ns.Roll:MayRun(key) then
+    local keep = held and held.skip
+    if not award and not keep and key == ns:PlayerKey() and (boss or held) and ns.Roll and ns.Roll:MayRun(key) then
         return self:AddToRoll(link, id, evId, zone, boss)
     end
     local data = { id = Ledger:NewId("l"), item = id, to = key, ev = evId, zone = zone, boss = boss,
@@ -333,6 +334,22 @@ function Loot:Settle(index, to, award)
         return false
     end
     table.remove(list, index)
+    ns:Fire("LOOT_UPDATED")
+    return true
+end
+
+function Loot:Dismiss(index)
+    local list = self:ToRoll()
+    local it = list[index]
+    if not it then return false end
+    table.remove(list, index)
+    if it.corpse then
+        local handed = self:_handed()
+        handed[#handed + 1] = { item = it.item, src = it.src, ev = it.ev, zone = it.zone, boss = it.boss,
+            at = ns.Ledger:Now(), skip = true }
+    else
+        self:_write(it, ns:PlayerKey(), { how = "lm" })
+    end
     ns:Fire("LOOT_UPDATED")
     return true
 end

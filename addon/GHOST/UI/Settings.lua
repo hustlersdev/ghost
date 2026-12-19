@@ -903,6 +903,7 @@ local CHANGES = {
         { "Added", "Raids", "The Recent loot widget shows an item's rolls and winner on mouseover" },
         { "Added", "Raids", "Loot to roll lists master loot items left on a corpse until they are rolled out" },
         { "Added", "Raids", "Plain /roll results after the loot master links an item are saved with that loot" },
+        { "Added", "Raids", "Not rolling in a Loot to roll item's right-click menu takes it off the list" },
         { "Changed", "Overview", "Recent activity shows only epic and better drops" },
         { "Changed", "Calendar", "Past days are dimmed like days from other months" },
         { "Fixed", "Calendar", "Benched team members no longer count toward an event's composition" },

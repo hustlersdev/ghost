@@ -218,6 +218,7 @@ local function rollMenu(row)
     end
     items[#items + 1] = { "Disenchant", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "de" }) end }
     items[#items + 1] = { "Bank", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "bank" }) end }
+    items[#items + 1] = { "Not rolling", function() ns.Loot:Dismiss(ns.Loot:IndexOf(it.item)) end }
     UI:Menu(row, items)
 end
 
