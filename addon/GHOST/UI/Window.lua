@@ -1153,16 +1153,20 @@ local function applyBorder(look, win)
     end
 end
 
+local clearFill = false
+
 local function applyFill(look, win)
     local a = (look.bg or 100) / 100
+    local bodyA = (clearFill and win == frame) and 0 or a
     if win.calm then
         local c = UI.Palette().bg
-        win.calm:SetColorTexture(c[1], c[2], c[3], a)
+        win.calm:SetColorTexture(c[1], c[2], c[3], bodyA)
     end
     local inset = type(win.Inset) == "table" and win.Inset or nil
-    for _, region in ipairs({ win.Bg, win.TitleBg, inset and inset.Bg, win.TopTileStreaks }) do
-        if type(region) == "table" and type(region.SetAlpha) == "function" then region:SetAlpha(a) end
+    for _, region in ipairs({ win.Bg, inset and inset.Bg, win.TopTileStreaks }) do
+        if type(region) == "table" and type(region.SetAlpha) == "function" then region:SetAlpha(bodyA) end
     end
+    if type(win.TitleBg) == "table" and type(win.TitleBg.SetAlpha) == "function" then win.TitleBg:SetAlpha(a) end
     if win.calm and not win.grain then
         win.grain = win.body:CreateTexture(nil, "BACKGROUND", nil, 7)
         win.grain:SetAllPoints(win.calm)
@@ -1175,7 +1179,7 @@ local function applyFill(look, win)
                 grain:SetHorizTile(true)
                 grain:SetVertTile(true)
             end
-            grain:SetAlpha(a)
+            grain:SetAlpha(bodyA)
         end
         grain:SetShown(tex ~= nil)
     end
@@ -1183,6 +1187,13 @@ local function applyFill(look, win)
 end
 
 local drawers = {}
+
+function UI:SetClearFill(on)
+    on = on and true or false
+    if on == clearFill then return end
+    clearFill = on
+    if frame and UI.dressed and UI.dressed[frame] then applyFill(UI.Look(), frame) end
+end
 
 function UI:ApplyLook()
     if UI.Synced() then UI:WatchEllesmere() end

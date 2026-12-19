@@ -5,6 +5,10 @@ local Pad = ns:NewModule("Scratchpad")
 Pad.MAX_STROKES = 200
 Pad.MAX_POINTS = 4000
 Pad.MAX_LABELS = 40
+Pad.MAX_STICKERS = 60
+Pad.STICKERS = { "tank", "healer", "melee", "ranged", "boss", "add" }
+Pad.SHAPES = { circle = 36, cone = 12, square = 4 }
+Pad.CONE_HALF = math.rad(30)
 Pad.THIN = 4
 Pad.PLAN_PARTS = { "board", "strat", "assign", "note" }
 Pad.PLAN_TEXT = 1000
@@ -113,7 +117,8 @@ function Pad._clean(n)
     local title = type(n.title) == "string" and not isSecret(n.title) and n.title:sub(1, 40) or "Note"
     local out = { id = n.id, owner = n.owner:sub(1, 64), title = title,
         at = clampInt(n.at, 0, 2 ^ 31), share = n.share == "guild" and "guild" or nil,
-        team = type(n.team) == "string" and n.team:sub(1, 24) or nil, strokes = {}, labels = {}, marks = {} }
+        team = type(n.team) == "string" and n.team:sub(1, 24) or nil, strokes = {}, labels = {}, marks = {},
+        stickers = {} }
     local points = 0
     for _, s in ipairs(type(n.strokes) == "table" and n.strokes or {}) do
         if #out.strokes >= Pad.MAX_STROKES then break end
@@ -130,6 +135,13 @@ function Pad._clean(n)
         if type(l) == "table" and type(l.t) == "string" and not isSecret(l.t) then
             out.labels[#out.labels + 1] = { x = clampInt(l.x, 0, 1000), y = clampInt(l.y, 0, 1000), t = l.t:sub(1, 80),
                 s = clampInt(l.s, 1, 4), c = clampInt(l.c, 1, 8) }
+        end
+    end
+    for _, k in ipairs(type(n.stickers) == "table" and n.stickers or {}) do
+        if #out.stickers >= Pad.MAX_STICKERS then break end
+        if type(k) == "table" then
+            out.stickers[#out.stickers + 1] = { k = clampInt(k.k, 1, #Pad.STICKERS), x = clampInt(k.x, 0, 1000),
+                y = clampInt(k.y, 0, 1000) }
         end
     end
     for i = 1, 8 do
@@ -153,7 +165,7 @@ end
 function Pad._merge(old, new, mayEdit, sender)
     if not old then
         old = { id = new.id, owner = new.owner, title = new.title, team = new.team, plan = new.plan, at = 0,
-            strokes = {}, labels = {}, marks = {}, parts = {} }
+            strokes = {}, labels = {}, marks = {}, stickers = {}, parts = {} }
     end
     local took = false
     local relayOk = sender == nil or mayEdit(new.team, sender)
@@ -164,7 +176,10 @@ function Pad._merge(old, new, mayEdit, sender)
         if newer and (direct or not mine) and mayEdit(new.team, theirs.by) then
             theirs.prov = not direct or nil
             old.parts[name] = theirs
-            if name == "board" then old.strokes, old.labels, old.marks = new.strokes, new.labels, new.marks end
+            if name == "board" then
+                old.strokes, old.labels, old.marks = new.strokes, new.labels, new.marks
+                old.stickers = new.stickers or {}
+            end
             took = true
         end
     end
@@ -241,7 +256,7 @@ function Pad:Plan(teamId, boss, make)
     local note = theirs()[id]
     if note or not make or not mayEditPlan(teamId, ns:PlayerKey()) then return note end
     note = { id = id, owner = ns:PlayerKey(), title = (boss:match("|(.*)$") or boss):sub(1, 40), team = teamId,
-        plan = boss, at = 0, strokes = {}, labels = {}, marks = {}, parts = {} }
+        plan = boss, at = 0, strokes = {}, labels = {}, marks = {}, stickers = {}, parts = {} }
     theirs()[id] = note
     return note
 end
@@ -253,15 +268,17 @@ function Pad:PlanText(note, field)
 end
 
 function Pad:SetPlanText(note, field, text)
-    if not note or not note.plan or not self:MayEdit(note) then return false end
-    note.parts[field] = { t = text ~= "" and text or nil, at = now(), by = ns:PlayerKey() }
+    if not note or not (note.plan or self:IsDraft(note)) or not self:MayEdit(note) then return false end
+    note.parts = note.parts or {}
+    note.parts[field] = { t = text ~= "" and text:sub(1, Pad.PLAN_TEXT) or nil, at = now(), by = ns:PlayerKey() }
     self:Save(note, false, true)
     return true
 end
 
 function Pad._hasContent(note)
     if not note then return false end
-    if #(note.strokes or {}) > 0 or #(note.labels or {}) > 0 or next(note.marks or {}) then return true end
+    local board = #(note.strokes or {}) + #(note.labels or {}) + #(note.stickers or {})
+    if board > 0 or next(note.marks or {}) then return true end
     for _, part in pairs(note.parts or {}) do
         if part.t then return true end
     end
@@ -293,15 +310,16 @@ function Pad:MoveTargets(note)
 end
 
 local function boardOf(note)
-    return { strokes = note.strokes, labels = note.labels, marks = note.marks }
+    return { strokes = note.strokes, labels = note.labels, marks = note.marks, stickers = note.stickers }
 end
 
 local function fillPlan(target, note)
     local at, by = now(), ns:PlayerKey()
     if Pad._hasContent(boardOf(note)) then
         local copy = Pad._clean({ id = "x", owner = by, strokes = note.strokes, labels = note.labels,
-            marks = note.marks })
+            marks = note.marks, stickers = note.stickers })
         target.strokes, target.labels, target.marks, target.undo = copy.strokes, copy.labels, copy.marks, nil
+        target.stickers = copy.stickers
         target.parts.board = { at = at, by = by }
     end
     for _, name in ipairs(Pad.PLAN_PARTS) do
@@ -313,7 +331,7 @@ end
 local function emptyPlan(note)
     local at, by = now(), ns:PlayerKey()
     for name in pairs(note.parts) do note.parts[name] = { at = at, by = by } end
-    note.strokes, note.labels, note.marks, note.undo = {}, {}, {}, nil
+    note.strokes, note.labels, note.marks, note.stickers, note.undo = {}, {}, {}, {}, nil
     Pad:Save(note)
 end
 
@@ -353,7 +371,8 @@ end
 function Pad:CopyToMine(note)
     if not note or not note.plan or not Pad._hasContent(note) then return nil end
     local copy = Pad._clean({ id = ns.Ledger:NewId("n"), owner = ns:PlayerKey(), title = note.title, at = now(),
-        boss = note.plan, parts = note.parts, strokes = note.strokes, labels = note.labels, marks = note.marks })
+        boss = note.plan, parts = note.parts, strokes = note.strokes, labels = note.labels, marks = note.marks,
+        stickers = note.stickers })
     if not copy then return nil end
     mine()[copy.id] = copy
     ns:Fire("SCRATCH_CHANGED", copy.id)
@@ -471,7 +490,7 @@ end
 
 function Pad:New(title)
     local note = { id = ns.Ledger:NewId("n"), owner = ns:PlayerKey(), title = title or "Note", at = now(),
-        strokes = {}, labels = {}, marks = {} }
+        strokes = {}, labels = {}, marks = {}, stickers = {} }
     mine()[note.id] = note
     ns:Fire("SCRATCH_CHANGED", note.id)
     return note
@@ -511,9 +530,9 @@ function Pad:Push(note, teamId)
     return true
 end
 
-function Pad:AddStroke(note, color, flat)
+function Pad:AddStroke(note, color, flat, exact)
     if #note.strokes >= Pad.MAX_STROKES then return false end
-    local p = Pad._thin(flat, Pad.THIN)
+    local p = Pad._thin(flat, exact and 0 or Pad.THIN)
     for i = 1, #p do p[i] = clampInt(p[i], 0, 1000) end
     if #p < 2 then return false end
     local points = #p / 2
@@ -536,19 +555,117 @@ function Pad:AddLabel(note, x, y, text, size, color)
     return true
 end
 
+function Pad.ShapePoints(kind, x1, y1, x2, y2, aspect)
+    local segs = Pad.SHAPES[kind]
+    if not segs then return nil end
+    aspect = (tonumber(aspect) or 1) > 0 and tonumber(aspect) or 1
+    local p = {}
+    local function add(x, y)
+        p[#p + 1] = clampInt(x + 0.5, 0, 1000)
+        p[#p + 1] = clampInt(y + 0.5, 0, 1000)
+    end
+    if kind == "square" then
+        add(x1, y1)
+        add(x2, y1)
+        add(x2, y2)
+        add(x1, y2)
+        add(x1, y1)
+        return p
+    end
+    local dx, dy = x2 - x1, (y2 - y1) / aspect
+    local r = math.sqrt(dx * dx + dy * dy)
+    if kind == "circle" then
+        for i = 0, segs do
+            local t = i / segs * 2 * math.pi
+            add(x1 + r * math.cos(t), y1 + r * math.sin(t) * aspect)
+        end
+        return p
+    end
+    local dir = math.atan2(dy, dx)
+    add(x1, y1)
+    for i = 0, segs do
+        local t = dir - Pad.CONE_HALF + i / segs * 2 * Pad.CONE_HALF
+        add(x1 + r * math.cos(t), y1 + r * math.sin(t) * aspect)
+    end
+    add(x1, y1)
+    return p
+end
+
+function Pad:AddShape(note, kind, color, x1, y1, x2, y2, aspect)
+    local p = Pad.ShapePoints(kind, x1, y1, x2, y2, aspect)
+    if not p or (math.abs(x2 - x1) < 4 and math.abs(y2 - y1) < 4) then return false end
+    return self:AddStroke(note, color, p, true)
+end
+
+function Pad:MoveLabel(note, i, x, y)
+    local l = note.labels[i]
+    if not l then return false end
+    l.x, l.y = clampInt(x, 0, 1000), clampInt(y, 0, 1000)
+    self:Save(note)
+    return true
+end
+
+function Pad:EditLabel(note, i, text)
+    local l = note.labels[i]
+    if not l or type(text) ~= "string" then return false end
+    text = text:gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then
+        table.remove(note.labels, i)
+        note.undo = nil
+    elseif text == l.t then
+        return false
+    else
+        l.t = text:sub(1, 80)
+    end
+    self:Save(note)
+    return true
+end
+
+function Pad:AddSticker(note, k, x, y)
+    note.stickers = note.stickers or {}
+    if #note.stickers >= Pad.MAX_STICKERS or not Pad.STICKERS[k] then return false end
+    note.stickers[#note.stickers + 1] = { k = k, x = clampInt(x, 0, 1000), y = clampInt(y, 0, 1000) }
+    note.undo = note.undo or {}
+    note.undo[#note.undo + 1] = "k"
+    self:Save(note)
+    return true
+end
+
+function Pad:MoveSticker(note, i, x, y)
+    local k = note.stickers and note.stickers[i]
+    if not k then return false end
+    k.x, k.y = clampInt(x, 0, 1000), clampInt(y, 0, 1000)
+    self:Save(note)
+    return true
+end
+
+function Pad:RemoveSticker(note, i)
+    if not (note.stickers and note.stickers[i]) then return false end
+    table.remove(note.stickers, i)
+    note.undo = nil
+    self:Save(note)
+    return true
+end
+
 function Pad:Mark(note, i, x, y)
     note.marks[i] = x and { x = clampInt(x, 0, 1000), y = clampInt(y, 0, 1000) } or nil
     self:Save(note)
 end
 
 function Pad:ClearMarks(note)
-    note.marks = {}
+    note.marks, note.stickers = {}, {}
     self:Save(note)
 end
 
 function Pad:Undo(note)
     local last = note.undo and table.remove(note.undo)
-    if last == "s" then table.remove(note.strokes) elseif last == "l" then table.remove(note.labels) end
+    if last == "s" then
+        table.remove(note.strokes)
+    elseif last == "l" then
+        table.remove(note.labels)
+    elseif last == "k" and note.stickers then
+        table.remove(note.stickers)
+    end
     if last then self:Save(note) end
 end
 
@@ -571,6 +688,13 @@ function Pad:Erase(note, x, y, r, quiet)
             changed = true
         end
     end
+    for i = #(note.stickers or {}), 1, -1 do
+        local k = note.stickers[i]
+        if (k.x - x) ^ 2 + (k.y - y) ^ 2 <= r * r then
+            table.remove(note.stickers, i)
+            changed = true
+        end
+    end
     if changed then
         note.undo = nil
         self:Save(note, quiet)
@@ -579,7 +703,7 @@ function Pad:Erase(note, x, y, r, quiet)
 end
 
 function Pad:EraseAll(note)
-    note.strokes, note.labels, note.marks, note.undo = {}, {}, {}, nil
+    note.strokes, note.labels, note.marks, note.stickers, note.undo = {}, {}, {}, {}, nil
     self:Save(note)
 end
 

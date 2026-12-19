@@ -139,6 +139,8 @@ local function multiBox(parent)
     return holder
 end
 
+UI.StrategyBox = multiBox
+
 function UI.NewStrategyPanel(parent, onResize)
     local p = CreateFrame("Frame", nil, parent)
     p.cols = {}
