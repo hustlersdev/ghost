@@ -9,6 +9,7 @@ local SNAP = 14
 local LOCKED = "Interface\\Buttons\\LockButton-Locked-Up"
 local UNLOCKED = "Interface\\Buttons\\LockButton-Unlocked-Up"
 local RESET = "Interface\\Buttons\\UI-RefreshButton"
+local LINK = "Interface\\AddOns\\GHOST\\Media\\Link"
 local ICON = 14
 
 local function spot(f, n)
@@ -133,6 +134,16 @@ local function relink()
     end
 end
 
+local function snapped(f)
+    return f.snaps and #groupOf(f) > 1
+end
+
+local function showLinks()
+    for _, o in ipairs(floaters) do
+        if o.unsnap then o.unsnap:SetShown(not o.saved.locked and snapped(o)) end
+    end
+end
+
 local function detach(f)
     local partner = partnerOf(f)
     for _, o in ipairs(floaters) do
@@ -149,6 +160,7 @@ local function detach(f)
     pinAbsolute(f)
     f.saved.snap = nil
     rememberAll()
+    showLinks()
 end
 
 local function scaleOf(f) return f:GetScale() or 1 end
@@ -225,6 +237,7 @@ local function snapGroup(f)
         attach(root, hit.o, hit.point, hit.rel)
     end
     rememberAll()
+    showLinks()
 end
 UI._snapGroup = snapGroup
 UI._groupOf = groupOf
@@ -242,6 +255,14 @@ local function applyLock(f)
         f.reset:SetShown(not locked)
     end
     for _, e in pairs(f.edges or {}) do e:SetShown(not locked) end
+    if f.unsnap then f.unsnap:SetShown(not locked and snapped(f)) end
+    if f.titleBar then
+        if f.titleBar.SetMouseClickEnabled then
+            f.titleBar:SetMouseClickEnabled(not locked)
+        else
+            f.titleBar:EnableMouse(not locked)
+        end
+    end
     f.lock:SetNormalTexture(locked and LOCKED or UNLOCKED)
     f.lock.tip = locked and "Unlock" or "Lock"
     f:SetMovable(not locked)
@@ -332,7 +353,7 @@ function UI:Floater(id, title, width, height, onClose)
     f.lock:SetPoint("RIGHT", f.close, "LEFT", 0, 0)
     f.title = UI:Text(f, "GameFontNormalSmall", title)
     f.title:SetPoint("TOPLEFT", 6, -4)
-    f.title:SetPoint("RIGHT", f.lock, "LEFT", -20, 0)
+    f.title:SetPoint("RIGHT", f.lock, "LEFT", -38, 0)
     f.title:SetJustifyH("LEFT")
     f.title:SetWordWrap(false)
     f.body = CreateFrame("Frame", nil, f)
@@ -370,6 +391,10 @@ function UI:Floater(id, title, width, height, onClose)
         f.reset:SetPoint("RIGHT", f.lock, "LEFT", -2, 0)
         f.reset:HookScript("OnEnter", function() hover(true) end)
         f.reset:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+        if f.unsnap then
+            f.unsnap:ClearAllPoints()
+            f.unsnap:SetPoint("RIGHT", f.reset, "LEFT", -2, 0)
+        end
         applyLock(f)
     end
 
@@ -394,6 +419,29 @@ function UI:Floater(id, title, width, height, onClose)
     function f:EnableScale(minScale, maxScale, edges)
         if self.grip then return end
         self.snaps = true
+        self.unsnap = iconButton(self, LINK, "Unsnap from the group", function() detach(self) end)
+        self.unsnap:SetPoint("RIGHT", self.lock, "LEFT", -2, 0)
+        self.unsnap:Hide()
+        local bar = CreateFrame("Frame", nil, self)
+        bar:SetPoint("TOPLEFT")
+        bar:SetPoint("RIGHT", self.lock, "LEFT", -40, 0)
+        bar:SetHeight(20)
+        bar:RegisterForDrag("LeftButton")
+        bar:SetScript("OnDragStart", function() self:GetScript("OnDragStart")(self) end)
+        bar:SetScript("OnDragStop", function() self:GetScript("OnDragStop")(self) end)
+        bar:SetScript("OnEnter", function(b)
+            hover(true)
+            if self.saved.locked or not snapped(self) then return end
+            ns.TipOwner(b)
+            GameTooltip:SetText("Drag to move the group")
+            GameTooltip:AddLine("Shift-drag to move this one alone", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        bar:SetScript("OnLeave", function()
+            hover(self:IsMouseOver())
+            GameTooltip_Hide()
+        end)
+        self.titleBar = bar
         local startX, startScale, startW
         grip(function()
             startX = GetCursorPosition()
@@ -479,6 +527,7 @@ function UI:Floater(id, title, width, height, onClose)
     byId[id] = f
     relink()
     applyLock(f)
+    showLinks()
     UI:ApplyFonts(f)
     f:Hide()
     return f
@@ -503,6 +552,7 @@ function UI:ResetFloaters()
         f:ClearAllPoints()
         spot(f, i - 1)
     end
+    showLinks()
 end
 
 function UI:RefreshFloaters()
