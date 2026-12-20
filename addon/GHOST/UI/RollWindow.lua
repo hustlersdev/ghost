@@ -14,6 +14,7 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RULES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 local SPEC = { ms = "MS", os = "OS", sr = "SR" }
 
+local AWARD_LINGER = 4
 local frame, rows = nil, {}
 local refresh
 
@@ -335,6 +336,17 @@ refresh = function()
     if frame.closedFor == s.id or (s.award and frame.foldedFor == s.id) then
         frame:Hide()
         return
+    end
+    if s.award and frame.awardedFor ~= s.id and C_Timer then
+        frame.awardedFor = s.id
+        local id = s.id
+        C_Timer.After(AWARD_LINGER, function()
+            local now = Roll().session
+            if frame and now and now.id == id and now.award then
+                frame.closedFor = id
+                frame:Hide()
+            end
+        end)
     end
 
     local name, _, quality, _, _, _, _, _, _, icon = GetItemInfo(s.link)

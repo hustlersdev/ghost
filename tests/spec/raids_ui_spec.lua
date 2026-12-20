@@ -326,6 +326,23 @@ describe("Roll window", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("goes away a few seconds after the item is awarded", function()
+        local c, world = guildClient()
+        local Roll = c.ns.Roll
+        Roll:_begin({ id = "r1", link = LINK }, "Lm-Realm")
+        local f = rollFrame(c)
+        Roll.session.award = { to = "Ann-Realm", how = "won", roll = 89 }
+        c.ns:Fire("ROLL_CHANGED", Roll.session)
+        assert.is_true(f:IsShown())
+        world:Advance(5)
+        assert.is_false(f:IsShown())
+        c.ns:Fire("ROLL_CHANGED", Roll.session)
+        assert.is_false(f:IsShown())
+        Roll:_begin({ id = "r2", link = LINK }, "Lm-Realm")
+        assert.is_true(f:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
     it("closes on the close button unless the roll still runs, and minimizes on the minimize button", function()
         local c = guildClient()
         local Roll = c.ns.Roll
