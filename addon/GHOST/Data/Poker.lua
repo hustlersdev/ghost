@@ -13,6 +13,11 @@ PK.LIST_SECONDS = 60
 PK.LIST_AWAY_SECONDS = 2 * PK.LIST_SECONDS + 15
 PK.CANCEL_SECONDS = 300
 PK.MAX_CHIPS = 1000000
+PK.MIGRATE_SECONDS = 60
+PK.PING_SECONDS = 15
+PK.MOVE_WAIT = 10
+PK.GAP_SECONDS = 30
+PK.GAP_KEEP = 180
 
 PK.VARIANTS = {
     holdem = { label = "Texas Hold'em", short = "Hold'em", hole = 2, board = true, minSeats = 2, maxSeats = 9,
@@ -868,6 +873,7 @@ PK.tables = {}
 PK.hosted = {}
 PK.holes = {}
 PK.checked = {}
+PK.moved = {}
 
 local function me() return ns:PlayerKey() end
 
@@ -999,9 +1005,10 @@ function PK._sit(tbl, key, seatNo)
         end
     end
     if not seatNo then return false end
-    local seat = { seat = seatNo, key = key, stack = tbl.buyin, miss = 0 }
+    local kept = tbl.parked and tbl.parked[key]
+    local seat = { seat = seatNo, key = key, stack = kept or tbl.buyin, miss = 0 }
     tbl.seats[#tbl.seats + 1] = seat
-    charge(tbl, seat)
+    if kept then tbl.parked[key] = nil else charge(tbl, seat) end
     table.sort(tbl.seats, function(a, b) return a.seat < b.seat end)
     return seatNo
 end
@@ -1034,15 +1041,47 @@ local function inHand(tbl, key)
     return nil
 end
 
-function PK._stand(tbl, key)
+function PK._fillBot(tbl, seatNo)
+    if tbl.value or tbl.state == "closed" or #tbl.seats >= tbl.max then return false end
+    local used = {}
+    for _, st in ipairs(tbl.seats) do used[st.key] = true end
+    for _, name in ipairs(PK.BotOrder()) do
+        if not used["*" .. name] then return PK._sit(tbl, "*" .. name, seatNo) and true or false end
+    end
+    return false
+end
+
+local function park(tbl, seat)
+    tbl.parked = tbl.parked or {}
+    tbl.parked[seat.key] = seat.stack
+    tbl.gone = tbl.gone or {}
+    tbl.gone[seat.key] = true
+    PK._fillBot(tbl, seat.seat)
+end
+
+local function unpark(tbl)
+    for key, stack in pairs(tbl.parked or {}) do
+        cashOut(tbl, { key = key, stack = stack })
+        PK:_settle(tbl, key)
+    end
+    tbl.parked = nil
+end
+PK._unpark = unpark
+
+function PK._stand(tbl, key, keep)
     local seat = PK._seatOf(tbl, key)
     if not seat then return false end
+    keep = keep and not PK.IsBot(key) and seat.stack > 0 or nil
     if inHand(tbl, key) then
-        seat.leaving = true
+        seat.leaving, seat.park = true, keep
         return "later"
     end
     for i, s in ipairs(tbl.seats) do
         if s == seat then table.remove(tbl.seats, i) end
+    end
+    if keep then
+        park(tbl, seat)
+        return true
     end
     cashOut(tbl, seat)
     PK:_settle(tbl, key)
@@ -1058,13 +1097,18 @@ end
 local function buildView(tbl)
     local out = {}
     for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state", "at",
-        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every", "ranked", "ep" }) do
+        "handNo", "button", "phase", "commit", "result", "reveal", "value", "turn", "every", "ranked", "ep", "tb",
+        "from", "moved", "handoff" }) do
         out[f] = tbl[f]
     end
     out.seats = {}
     for i, s in ipairs(tbl.seats) do
         out.seats[i] = { seat = s.seat, key = s.key, stack = s.stack, sitout = s.sitout, leaving = s.leaving,
-            taker = s.taker, rebuys = s.rebuys, unpaid = s.unpaid }
+            taker = s.taker, rebuys = s.rebuys, unpaid = s.unpaid, mv = s.mv }
+    end
+    if tbl.parked and next(tbl.parked) then
+        out.parked = {}
+        for k, v in pairs(tbl.parked) do out.parked[k] = v end
     end
     if tbl.flow then
         out.flow = {}
@@ -1186,7 +1230,7 @@ function PK:Broadcast(tbl)
             tbl.listed, tbl.listedAt = sign, now()
             local list = {}
             for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state",
-                "at", "seats", "value", "turn", "every", "ranked" }) do
+                "at", "seats", "value", "turn", "every", "ranked", "from", "moved" }) do
                 list[f] = view[f]
             end
             list.list = true
@@ -1456,7 +1500,10 @@ function PK:_apply(tbl, key, op, d, auto)
     end
     if op == "sit" then
         if PK._seatOf(tbl, key) or PK._taking(tbl, key) then return false end
-        if tbl.ranked and not tbl.value and PK._walletKnown(key) and PK:Free(key, tbl) < tbl.buyin then return false end
+        if tbl.ranked and not tbl.value and not (tbl.parked and tbl.parked[key]) and PK._walletKnown(key)
+            and PK:Free(key, tbl) < tbl.buyin then
+            return false
+        end
         local want = tonumber(d.seat)
         if #tbl.seats >= tbl.max then
             local bot = PK._botFor(tbl, want, inHand)
@@ -1497,6 +1544,10 @@ function PK:_apply(tbl, key, op, d, auto)
         if not p or #p.hole == 0 then return false end
         PK._resendHole(tbl, i)
         return false
+    end
+    if op == "away" then
+        if not i or hand.toAct ~= i or auto then return false end
+        return self:_auto(tbl, true)
     end
     if op == "prefold" then
         local p = i and hand.players[i]
@@ -1630,19 +1681,22 @@ function PK:RemoveBots(id)
     return n
 end
 
-function PK:_auto(tbl)
+function PK:_auto(tbl, fold)
     local hand = tbl._hand
     local i = hand and hand.toAct
     local p = i and hand.players[i]
     if not p then return false end
     local seat = PK._seatOf(tbl, p.key)
-    if seat then
-        seat.miss = (seat.miss or 0) + 1
-        if seat.miss >= 2 then seat.sitout = true end
+    if seat and not PK.IsBot(p.key) then seat.miss = (seat.miss or 0) + 1 end
+    local ok
+    if tbl.phase == "draw" then
+        ok = self:_apply(tbl, p.key, "draw", {}, true)
+    else
+        local legal = PK.Legal(hand, i)
+        ok = self:_apply(tbl, p.key, (legal and legal.check and not fold) and "check" or "fold", {}, true)
     end
-    if tbl.phase == "draw" then return self:_apply(tbl, p.key, "draw", {}, true) end
-    local legal = PK.Legal(hand, i)
-    return self:_apply(tbl, p.key, legal and legal.check and "check" or "fold", {}, true)
+    if seat and (seat.miss or 0) >= PK.MISSES_TO_STAND then PK._stand(tbl, p.key, true) end
+    return ok
 end
 
 local function cleanup(tbl)
@@ -1652,16 +1706,27 @@ local function cleanup(tbl)
             tbl.gone = tbl.gone or {}
             local seat = table.remove(tbl.seats, k)
             tbl.gone[seat.key] = true
-            cashOut(tbl, seat)
-            PK:_settle(tbl, seat.key)
-            if seat.taker then takers[#takers + 1] = seat end
+            if seat.park and seat.stack > 0 then
+                takers[#takers + 1] = seat
+            else
+                seat.park = nil
+                cashOut(tbl, seat)
+                PK:_settle(tbl, seat.key)
+                if seat.taker then takers[#takers + 1] = seat end
+            end
         end
     end
-    for _, seat in ipairs(takers) do PK._sit(tbl, seat.taker, seat.seat) end
+    for _, seat in ipairs(takers) do
+        if seat.park then park(tbl, seat) else PK._sit(tbl, seat.taker, seat.seat) end
+    end
 end
 
 function PK:_tick(tbl)
     if tbl.state == "closed" then return false end
+    if tbl.moving then
+        if now() - tbl.moving.at >= PK.MOVE_WAIT then self:_handOff(tbl) end
+        return false
+    end
     local changed = false
     if tbl.vote and not tbl.vote.passed and now() >= tbl.vote.ends then
         tbl.vote = nil
@@ -1683,6 +1748,9 @@ function PK:_tick(tbl)
         if (seat and (seat.leaving or seat.sitout)) or (tbl.deadline and now() >= tbl.deadline + PK.GRACE_SECONDS) then
             changed = self:_auto(tbl) or changed
         end
+    elseif tbl.handoff and tbl.phase ~= "shuffle" and tbl.phase ~= "bet" and tbl.phase ~= "draw" then
+        cleanup(tbl)
+        return self:_handOff(tbl)
     elseif (tbl.phase == "done" or tbl.phase == "starting") and tbl.deadline and now() >= tbl.deadline then
         cleanup(tbl)
         if not tbl.paused then self:_begin(tbl) else tbl.phase, tbl.deadline, tbl.state = nil, nil, "open" end
@@ -1698,7 +1766,10 @@ end
 
 local function ensureTicker()
     if PK.ticker or not C_Timer then return end
+    PK.lastBeat = now()
     PK.ticker = C_Timer.NewTicker(1, function()
+        if now() - (PK.lastBeat or now()) >= PK.GAP_SECONDS then PK.gapAt = now() end
+        PK.lastBeat = now()
         local any = false
         for _, tbl in pairs(PK.hosted) do
             if tbl.state ~= "closed" then
@@ -1771,6 +1842,7 @@ function PK:Close(id)
     if not tbl then return false end
     tbl.state, tbl.phase, tbl.deadline = "closed", nil, nil
     for _, seat in ipairs(tbl.seats) do cashOut(tbl, seat) end
+    unpark(tbl)
     self:Broadcast(tbl)
     self.hosted[id] = nil
     PK:_announceResults(tbl)
@@ -1778,7 +1850,244 @@ function PK:Close(id)
     return true
 end
 
-local function shortName(key)
+local shortName
+
+function PK.Successor(view, skip)
+    local seats = type(view.seats) == "table" and view.seats or {}
+    local max = tonumber(view.max) or 9
+    local hostSeat = 0
+    for _, s in ipairs(seats) do
+        if s.key == view.host then hostSeat = tonumber(s.seat) or 0 end
+    end
+    local others = 0
+    for _, s in ipairs(seats) do
+        if s.key ~= view.host and not s.leaving then others = others + 1 end
+    end
+    if others < 2 then return nil end
+    local best, bestD
+    for _, s in ipairs(seats) do
+        if type(s.key) == "string" and s.key ~= view.host and not PK.IsBot(s.key) and s.mv and not s.leaving
+            and not (skip and skip[s.key]) then
+            local d = ((tonumber(s.seat) or 0) - hostSeat - 1) % math.max(1, max)
+            if not bestD or d < bestD or (d == bestD and s.key < best) then best, bestD = s.key, d end
+        end
+    end
+    return best
+end
+
+function PK.CanHandOff(view)
+    return view ~= nil and view.where ~= "solo" and not view.value and view.state ~= "closed"
+        and PK.Successor(view) ~= nil
+end
+
+function PK:HandOff(id)
+    local tbl = hosting(id)
+    if not tbl or tbl.moving or not PK.CanHandOff(tbl) then return false end
+    if tbl.phase == "shuffle" or tbl.phase == "bet" or tbl.phase == "draw" then
+        tbl.handoff = true
+        tbl.sentAt = now()
+        self:Broadcast(tbl)
+        return "later"
+    end
+    cleanup(tbl)
+    return self:_handOff(tbl)
+end
+
+function PK:_handOff(tbl)
+    local tried = tbl.moving and tbl.moving.tried or {}
+    if tbl.moving then tried[tbl.moving.to] = true end
+    tbl.moving, tbl._hand, tbl.phase, tbl.deadline = nil, nil, nil, nil
+    unpark(tbl)
+    local seat = PK._seatOf(tbl, me())
+    if seat then
+        for i, s in ipairs(tbl.seats) do
+            if s == seat then table.remove(tbl.seats, i) end
+        end
+        cashOut(tbl, seat)
+        PK:_settle(tbl, seat.key)
+    end
+    local key = PK.Successor(tbl, tried)
+    if not key then
+        tbl.handoff = nil
+        return self:Close(tbl.id)
+    end
+    tbl.paused, tbl.state, tbl.handoff = true, "open", true
+    local seats = {}
+    for i, s in ipairs(tbl.seats) do
+        seats[i] = { seat = s.seat, key = s.key, stack = s.stack, sitout = s.sitout, rebuys = s.rebuys, mv = s.mv }
+    end
+    local res = {}
+    for k, r in pairs(tbl.res or {}) do res[k] = { inn = r.inn, out = r.out, free = r.free } end
+    ns.Comm:Send("PK_MOVE", { id = tbl.id, tb = tbl.tb or tbl.id, seats = seats, res = res, settled = tbl.settled,
+        announce = tbl.announce and 1 or nil, handNo = tbl.handNo, button = tbl.button, sb = tbl.sb, bb = tbl.bb },
+        "WHISPER", key, "ALERT")
+    tbl.moving = { to = key, at = now(), tried = tried }
+    tbl.sentAt = now()
+    self:Broadcast(tbl)
+    return true
+end
+
+local function tableFrom(view, d)
+    local where = view.where
+    if where == "group" and not groupChannel() then return nil end
+    if where == "guild" and not (IsInGuild and IsInGuild()) then return nil end
+    ns.char = ns.char or {}
+    local tbl = PK._newTable(me(), (ns.char.pkCount or 0) + 1, { variant = view.variant, limit = view.limit,
+        sb = view.sb, bb = view.bb, buyin = view.buyin, max = view.max, where = where, turn = view.turn,
+        ranked = view.ranked, every = view.every, at = view.at })
+    d = d or {}
+    tbl.bb = clampInt(d.bb or view.bb, 2, PK.MAX_BB, tbl.bb)
+    tbl.sb = clampInt(d.sb or view.sb, 1, tbl.bb, tbl.sb)
+    tbl.handNo = clampInt(d.handNo or view.handNo, 0, 1000000, 0)
+    tbl.button = clampInt(d.button or view.button, 0, tbl.max, 0)
+    local tb = d.tb or view.tb
+    tbl.tb = (type(tb) == "string" and #tb <= 60) and tb or view.id
+    tbl.from = view.id
+    tbl.autostart = true
+    tbl.res = {}
+    return tbl
+end
+
+local function fillSeats(tbl, list, known)
+    local used, keys = {}, {}
+    for _, s in ipairs(type(list) == "table" and list or {}) do
+        if type(s) == "table" and type(s.key) == "string" and known[s.key] and not keys[s.key]
+            and #tbl.seats < tbl.max then
+            local no = clampInt(s.seat, 1, tbl.max, 1)
+            if used[no] then
+                for k = 1, tbl.max do
+                    if not used[k] then
+                        no = k
+                        break
+                    end
+                end
+            end
+            local stack = clampInt(s.stack, 0, PK.MAX_CHIPS, 0)
+            used[no], keys[s.key] = true, true
+            tbl.seats[#tbl.seats + 1] = { seat = no, key = s.key, stack = stack, miss = 0,
+                rebuys = s.rebuys and clampInt(s.rebuys, 0, 1000, 0) or nil, mv = s.mv and true or nil,
+                sitout = (s.sitout or stack <= 0) and true or nil }
+        end
+    end
+    table.sort(tbl.seats, function(a, b) return a.seat < b.seat end)
+end
+
+local function hostOthers()
+    for _, other in pairs(PK.hosted) do
+        if other.state ~= "closed" then return true end
+    end
+    return false
+end
+
+function PK:_adopt(tbl, oldId, oldHost, tell)
+    ns.char.pkCount = tbl.n
+    self.hosted[tbl.id] = tbl
+    self.moved[oldId] = tbl.id
+    self.tables[oldId] = nil
+    if self.pending and self.pending.id == oldId then self.pending = nil end
+    if tell then tbl.gone = { [oldHost] = true } end
+    PK._ready(tbl)
+    tbl.sentAt = now()
+    self:Broadcast(tbl)
+    ensureTicker()
+    ns:Print("Now hosting poker table #" .. tbl.n)
+    ns:Fire("POKER_CHANGED")
+end
+
+function PK._took(d, sender)
+    if type(d.mv) ~= "string" or d.mv:sub(1, #sender + 1) ~= sender .. "#" then return end
+    local tbl = hosting(d.id)
+    if not tbl then return end
+    if tbl.moving and tbl.moving.to == sender then
+        tbl.moving, tbl.handoff = nil, nil
+        tbl.state, tbl.phase, tbl.deadline, tbl.moved = "closed", nil, nil, d.mv
+        PK:Broadcast(tbl)
+        PK.hosted[tbl.id] = nil
+        ns:Print("Poker table #" .. tbl.n .. " handed to " .. shortName(sender))
+        ns:Fire("POKER_CHANGED")
+    elseif PK._mayStandDown(tbl, sender) then
+        PK:_standDown(tbl, d.mv)
+    end
+end
+
+function PK._mayStandDown(tbl, sender)
+    local seat = PK._seatOf(tbl, sender)
+    return seat ~= nil and seat.mv == true and not tbl.value and PK.gapAt ~= nil and now() - PK.gapAt <= PK.GAP_KEEP
+end
+
+function PK:_standDown(tbl, newId)
+    tbl._hand, tbl.phase, tbl.deadline, tbl.moving, tbl.handoff = nil, nil, nil, nil, nil
+    for _, seat in ipairs(tbl.seats) do cashOut(tbl, seat) end
+    unpark(tbl)
+    self:_record(tbl)
+    tbl.state, tbl.moved = "closed", newId
+    self.hosted[tbl.id] = tbl
+    self:Broadcast(tbl)
+    self.hosted[tbl.id] = nil
+    ns:Print("Poker table #" .. tbl.n .. " went on with a new host while away")
+    ns:Fire("POKER_CHANGED")
+end
+
+function PK._follow(d, sender)
+    local from = d.from
+    local mine = hosting(from)
+    if mine then
+        if mine.moving and mine.moving.to == sender then
+            PK._took({ id = from, mv = d.id }, sender)
+        elseif PK._mayStandDown(mine, sender) then
+            PK:_standDown(mine, d.id)
+        end
+        return
+    end
+    local old = PK.tables[from]
+    if not old or PK.moved[from] or old.host == sender or not PK._seatOf(old, sender) then return end
+    if old.moved == d.id or old.handoff or (old.state ~= "closed" and now() - (old.seenAt or 0) >= PK.MIGRATE_SECONDS)
+    then
+        PK.moved[from] = d.id
+        PK.tables[from] = nil
+        if PK.pending and PK.pending.id == from then PK.pending = nil end
+    end
+end
+
+function PK:_takeOver(view)
+    if hostOthers() then return false end
+    local tbl = tableFrom(view)
+    if not tbl then return false end
+    local known = {}
+    for _, s in ipairs(view.seats or {}) do
+        if type(s.key) == "string" and s.key ~= view.host then known[s.key] = true end
+    end
+    fillSeats(tbl, view.seats, known)
+    if not PK._seatOf(tbl, me()) then return false end
+    for _, s in ipairs(tbl.seats) do
+        if not PK.IsBot(s.key) then tbl.res[s.key] = { inn = s.stack, out = 0, free = 0 } end
+    end
+    ns:Print("The host of poker table #" .. tostring(view.n) .. " is gone. The hand in play is void and its chips " ..
+        "are back in each stack.")
+    self:_adopt(tbl, view.id, view.host, false)
+    return true
+end
+
+function PK:_migrate()
+    local due = {}
+    for id, view in pairs(self.tables) do
+        if view.host ~= me() and view.state ~= "closed" and view.where ~= "solo" and not view.value and not view.list
+            and not self.moved[id] and PK._seatOf(view, me())
+            and now() - (view.seenAt or now()) >= PK.MIGRATE_SECONDS and PK.Successor(view) == me() then
+            due[#due + 1] = view
+        end
+    end
+    for _, view in ipairs(due) do
+        if not view.pingAt then
+            view.pingAt = now()
+            ns.Comm:Send("PK_ACT", { id = view.id, op = "ping", mv = 1 }, "WHISPER", view.host, "ALERT")
+        elseif now() - view.pingAt >= PK.PING_SECONDS then
+            self:_takeOver(view)
+        end
+    end
+end
+
+function shortName(key)
     if ns.UI and ns.UI.MemberName then return ns.UI.MemberName(key) end
     return (tostring(key):gsub("%-.*$", ""))
 end
@@ -1870,7 +2179,8 @@ function PK:_record(tbl, only)
     local text = table.concat(list, ",")
     if #text > 400 then return false end
     local data = { id = (ns.Ledger and ns.Ledger:NewId("p")) or tbl.id, n = tbl.n, variant = tbl.variant,
-        value = tbl.value or 0, players = text, hands = tbl.handNo, ranked = tbl.ranked and 1 or nil, tb = tbl.id }
+        value = tbl.value or 0, players = text, hands = tbl.handNo, ranked = tbl.ranked and 1 or nil,
+        tb = tbl.tb or tbl.id }
     if IsInGuild and IsInGuild() and ns.Ledger then ns.Ledger:Add("pk.game", data) end
     ns.db = ns.db or {}
     ns.db.poker = ns.db.poker or {}
@@ -1970,6 +2280,7 @@ function PK:Held(key)
             for _, st in ipairs(v.seats or {}) do
                 if st.key == key then held = held + (v.buyin or 0) * (1 + (st.rebuys or 0)) end
             end
+            if type(v.parked) == "table" and v.parked[key] then held = held + (v.buyin or 0) end
         end
     end
     return held
@@ -2128,11 +2439,12 @@ PK.SAT_KEEP = 30 * 86400
 
 function PK._noteSat(view, op)
     if (op ~= "sit" and op ~= "rebuy") or not ns.char or type(view.id) ~= "string" then return end
+    local tb = type(view.tb) == "string" and view.tb or view.id
     ns.char.pkSat = ns.char.pkSat or {}
-    local sat = ns.char.pkSat[view.id] or { max = 0, lost = 0 }
+    local sat = ns.char.pkSat[tb] or { max = 0, lost = 0 }
     sat.max = sat.max + math.max(0, tonumber(view.buyin) or 0)
     sat.at = (GetServerTime and GetServerTime()) or (time and time()) or 0
-    ns.char.pkSat[view.id] = sat
+    ns.char.pkSat[tb] = sat
 end
 
 function PK:SignGames()
@@ -2163,7 +2475,7 @@ function PK:Send(view, op, extra)
     if not view then return false end
     PK._noteSat(view, op)
     local d = extra or {}
-    d.id, d.op = view.id, op
+    d.id, d.op, d.mv = view.id, op, 1
     local tbl = hosting(view.id)
     if tbl then
         local ok = self:_apply(tbl, me(), op, d)
@@ -2190,6 +2502,7 @@ PK.RETRY_AFTER = { 8, 16 }
 PK.WAIT_SECONDS = 4
 PK.RESYNC_SECONDS = 5
 PK.GRACE_SECONDS = 2
+PK.MISSES_TO_STAND = 2
 
 local function turnSig(view)
     return view.handNo, #(view.hand and view.hand.log or {})
@@ -2226,7 +2539,22 @@ function PK:_resend(p, view)
     ns:Fire("POKER_CHANGED", view)
 end
 
+function PK:_presence()
+    local view = self:Mine()
+    if not view or view.host == me() or view.where == "solo" then return false end
+    local i = self:MyIndex(view)
+    local hand = view.hand
+    if not i or not hand or hand.toAct ~= i or (view.phase ~= "bet" and view.phase ~= "draw") then return false end
+    local looking = ns.UI and ns.UI.PokerLooking
+    if not looking or looking(view) then return false end
+    local sig = view.id .. ":" .. view.handNo .. ":" .. #(hand.log or {})
+    if self.awaySent == sig then return false end
+    self.awaySent = sig
+    return self:Send(view, "away")
+end
+
 function PK:_retry()
+    self:_presence()
     local p = self.pending
     if not p then return end
     local view = self.tables[p.id]
@@ -2322,12 +2650,14 @@ PK._check = check
 
 local function onState(d, sender, ch)
     if type(d) ~= "table" or type(d.id) ~= "string" or d.host ~= sender or type(d.seats) ~= "table" then return end
+    if d.id:sub(1, #sender + 1) ~= sender .. "#" or PK.moved[d.id] then return end
     if d.where == "guild" and ch ~= "GUILD" and ch ~= "WHISPER" then return end
     if d.where == "guild" and ch == "WHISPER" and d.list then return end
     if d.where == "guild" and ch == "GUILD" and not d.list then return end
     if d.where ~= "guild" and not fromGroup(ch) and ch ~= "WHISPER" then return end
     if d.where == "guild" and not ns.Comm:IsGuildMember(sender) then return end
     if PK.hosted[d.id] then return end
+    if type(d.from) == "string" then PK._follow(d, sender) end
     d.n = tonumber(d.n) or 0
     d.seenAt = now()
     d.leftAt = d.seenAt
@@ -2367,6 +2697,12 @@ local function onAct(d, sender, ch)
     local tbl = hosting(d.id)
     if not tbl or type(d.op) ~= "string" then return end
     if tbl.where == "guild" and not ns.Comm:IsGuildMember(sender) then return end
+    local mySeat = PK._seatOf(tbl, sender)
+    if mySeat and d.mv == 1 then mySeat.mv = true end
+    if d.op == "ping" then
+        if mySeat then ns.Comm:Send("PK_ACK", { id = d.id, ping = 1 }, "WHISPER", sender, "ALERT") end
+        return
+    end
     if d.op == "sit" then
         for id, other in pairs(PK.hosted) do
             if id ~= d.id and other.state ~= "closed" and PK._seatOf(other, sender) then return end
@@ -2375,6 +2711,8 @@ local function onAct(d, sender, ch)
     local hand = tbl._hand
     local seen = d.t ~= nil and hand and d.h == tbl.handNo and type(d.t) == "number" and d.t < #hand.log
     if PK:_apply(tbl, sender, d.op, d) then
+        local sat = PK._seatOf(tbl, sender)
+        if sat and d.mv == 1 then sat.mv = true end
         if d.t ~= nil then ns.Comm:Send("PK_ACK", { id = d.id, h = d.h, t = d.t }, "WHISPER", sender, "ALERT") end
         tbl.sentAt = now()
         PK:Broadcast(tbl)
@@ -2391,6 +2729,12 @@ end
 
 local function onAck(d, sender, ch)
     if ch ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" then return end
+    if d.ping then
+        local view = PK.tables[d.id]
+        if view and view.host == sender then view.seenAt, view.pingAt = now(), nil end
+        return
+    end
+    if d.mv then return PK._took(d, sender) end
     PK._acked(d, sender)
 end
 
@@ -2406,6 +2750,43 @@ local function onHole(d, sender, ch)
     ns:Fire("POKER_CHANGED", view)
 end
 
+local function onMove(d, sender, ch)
+    if ch ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" or type(d.seats) ~= "table" then return end
+    local view = PK.tables[d.id]
+    if not view or view.host ~= sender or sender == me() or view.value or view.state == "closed" then return end
+    if view.where == "guild" and not ns.Comm:IsGuildMember(sender) then return end
+    if not PK._seatOf(view, me()) or hostOthers() then return end
+    local tbl = tableFrom(view, d)
+    if not tbl then return end
+    local known = {}
+    for _, s in ipairs(view.seats or {}) do
+        if type(s.key) == "string" and s.key ~= sender then known[s.key] = true end
+    end
+    fillSeats(tbl, d.seats, known)
+    if not PK._seatOf(tbl, me()) then return end
+    if type(d.res) == "table" then
+        for key, r in pairs(d.res) do
+            if PK._seatOf(tbl, key) and type(r) == "table" then
+                tbl.res[key] = { inn = clampInt(r.inn, 0, 1e9, 0), out = clampInt(r.out, 0, 1e9, 0),
+                    free = clampInt(r.free, -1e9, 1e9, 0) }
+            end
+        end
+    end
+    if type(d.settled) == "table" then
+        local n = 0
+        for key, net in pairs(d.settled) do
+            if type(key) == "string" and #key <= 48 and n < 40 and tonumber(net) then
+                n = n + 1
+                tbl.settled = tbl.settled or {}
+                tbl.settled[key] = clampInt(net, -1e9, 1e9, 0)
+            end
+        end
+    end
+    tbl.announce = d.announce == 1 or nil
+    PK:_adopt(tbl, d.id, sender, true)
+    ns.Comm:Send("PK_ACK", { id = d.id, mv = tbl.id }, "WHISPER", sender, "ALERT")
+end
+
 local function serverNow() return GetServerTime and GetServerTime() or time() end
 
 function PK:_cancel(tbl)
@@ -2414,6 +2795,7 @@ function PK:_cancel(tbl)
     for _, b in pairs(tbl.bank or {}) do b.out = b.inn end
     if tbl.ranked and not tbl.value and tbl.settled and next(tbl.settled) then
         for _, seat in ipairs(tbl.seats) do cashOut(tbl, seat) end
+        unpark(tbl)
         self:_record(tbl)
     end
     for _, seat in ipairs(tbl.seats) do seat.stack = 0 end
@@ -2445,6 +2827,7 @@ end
 
 function PK:_restore()
     self.restored = true
+    PK.gapAt = now()
     local saved = ns.char and ns.char.pkHosted
     if type(saved) ~= "table" then return end
     ns.char.pkHosted = nil
@@ -2452,7 +2835,10 @@ function PK:_restore()
         if type(tbl) == "table" and tbl.id == id and tbl.host == me() and tbl.state ~= "closed" then
             local away = serverNow() - (tbl.savedAt or 0)
             tbl.savedAt = nil
-            if tbl.where == "solo" or away <= PK.CANCEL_SECONDS then
+            if tbl.where ~= "solo" and away > PK.MIGRATE_SECONDS + PK.PING_SECONDS and not tbl.value
+                and PK.Successor(tbl) then
+                self:_standDown(tbl)
+            elseif tbl.where == "solo" or away <= PK.CANCEL_SECONDS then
                 self:_resume(tbl)
             else
                 self:_cancel(tbl)
@@ -2491,6 +2877,7 @@ function PK.HostAway(view)
 end
 
 function PK:_watch()
+    self:_migrate()
     local changed = false
     for _, view in pairs(self.tables) do
         if view.host ~= me() and view.state ~= "closed" and view.where ~= "solo"
@@ -2526,6 +2913,7 @@ function PK:OnInit()
     ns.Comm:Register("PK_ACT", onAct)
     ns.Comm:Register("PK_ACK", onAck)
     ns.Comm:Register("PK_HOLE", onHole)
+    ns.Comm:Register("PK_MOVE", onMove)
     local trade = {}
     ns:On("TRADE_SHOW", function()
         trade.partner = ns:UnitKey("NPC")

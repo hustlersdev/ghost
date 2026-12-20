@@ -645,6 +645,25 @@ def check_tooltips(repo):
     return out
 
 
+NAME_SHOWN = re.compile(r"(:SetText\(|:AddRow\(|UI:Text\()")
+NAME_ROW = re.compile(r"\{\s*\"[A-Z][^\"]*\",\s*UI\.MemberName\(")
+PLAIN_NAME = re.compile(r"UI\.MemberName\(")
+TIP_LINE = re.compile(r"(GameTooltip|\btt:|\btip\b)")
+
+
+def check_name_links(repo):
+    """Player names on screen are player links (UI.ColoredName or UI.NameLink), never plain UI.MemberName text."""
+    out = []
+    for p in addon_lua(repo):
+        if not p.startswith(ADDON + "UI/"):
+            continue
+        for ln, code, _, whole in lua_lines(repo.text(p) or ""):
+            shown = (NAME_SHOWN.search(code) and PLAIN_NAME.search(code)) or NAME_ROW.search(whole)
+            if shown and not TIP_LINE.search(code) and not allowed(whole, "name-links"):
+                out.append(f"{p}:{ln}: a player name shown as plain text; show UI.ColoredName(key), a player link")
+    return out
+
+
 COMMENT_KEEP = re.compile(r"luacheck:|guardrails-allow:|^//go:|^#!")
 HASH_FILES = (".py", ".yml", ".yaml", ".ps1", ".sh", ".pkgmeta", ".gitignore", ".gitattributes")
 
@@ -723,7 +742,7 @@ def check_identities(base, head):
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version, check_changelog,
           check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars,
-          check_tooltips, check_comments, check_font_objects, check_api_list]
+          check_tooltips, check_name_links, check_comments, check_font_objects, check_api_list]
 
 
 def run(repo):

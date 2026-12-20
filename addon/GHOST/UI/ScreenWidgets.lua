@@ -16,7 +16,7 @@ end
 
 local function colored(key)
     local r, g, b = UI.ClassColor(key)
-    return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
+    return UI.NameLink(key, string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key)))
 end
 
 local function muted(text) return UI.Hex("muted") .. text .. "|r" end
@@ -65,7 +65,7 @@ local function itemName(id)
     return c and (c.hex or "|cffffffff") .. name .. "|r" or name
 end
 
-local SPEC_TEXT = { ms = "Main spec", os = "Off spec", sr = "Soft reserve" }
+local SPEC_TEXT = { ms = "MS", os = "OS", sr = "Soft reserve" }
 local GROUP_TEXT = { ms = "Need", os = "Greed" }
 local TIP_ROLLS = 15
 
@@ -266,7 +266,7 @@ function UI.OwedMenu(owner, o)
 end
 
 function UI.OwedLine(o)
-    return (o.link or itemName(o.item)) .. UI.Hex("dim") .. " to " .. UI.MemberName(o.to) .. "|r",
+    return (o.link or itemName(o.item)) .. UI.Hex("dim") .. " to|r " .. colored(o.to),
         ns.Handout:TimeLeftFor(o)
 end
 

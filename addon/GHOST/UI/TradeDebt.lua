@@ -43,7 +43,7 @@ function UI:ShowTradeDebt()
         return false
     end
     if not panel then build(host) end
-    panel.line:SetText(UI.MemberName(partner) .. " owes " .. UI.Hex("gold") .. gold(owed) .. "|r")
+    panel.line:SetText(UI.ColoredName(partner) .. " owes " .. UI.Hex("gold") .. gold(owed) .. "|r")
     panel.check:SetChecked(DR.settleTrade ~= false)
     panel:SetHeight(84)
     panel:Show()

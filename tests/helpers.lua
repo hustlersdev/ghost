@@ -14,6 +14,11 @@ helpers.CORE_FILES = {
 
 helpers.GUILD = "Test Guild"
 
+function helpers.plain(text)
+    if type(text) ~= "string" then return text end
+    return (text:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
 function helpers.world(opts)
     return wow.World.new(opts)
 end

@@ -667,7 +667,8 @@ end, make = function(parent)
         else
             local line = UI:Text(holder, "GameFontHighlight", r.name)
             line:SetPoint("TOPLEFT", 10, -y - 3)
-            local who = UI:Text(holder, "GameFontHighlight", r.holder and UI.MemberName(r.holder) or "–")
+            local who = UI:Text(holder, "GameFontHighlight", r.holder and UI.ColoredName(r.holder) or "–")
+            UI.NameLinks(holder)
             who:SetPoint("TOPRIGHT", -10, -y - 3)
             y = y + 22
         end
@@ -971,6 +972,21 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.22.0",
+        { "Added", "General", "Every player name is a class-coloured link to that player's profile and name menu" },
+        { "Added", "General", "The name menu opens the player's loot history" },
+        { "Added", "Calendar", "Sign up a pug searches known pugs and recent allies, or adds a new pug" },
+        { "Added", "Games", "A poker host can hand the table to another player" },
+        { "Changed", "Loot", "The loot history drawer lists each roll on one line with class colours" },
+        { "Changed", "Loot", "Rolls say MS and OS" },
+        { "Changed", "Games", "Poker seats sit in fixed places and a click on an open seat takes it" },
+        { "Changed", "Games", "Poker controls stay in the side panel and the table scales to fit" },
+        { "Changed", "Games", "A player away at their turn acts at once and stands up after two misses" },
+        { "Changed", "Games", "A stood-up player keeps their chips and an AI takes the seat" },
+        { "Fixed", "Loot", "Buttons in the loot history drawer no longer cover the rolls" },
+        { "Fixed", "Games", "Poker turns no longer wait behind guild sync" },
+        { "Removed", "Games", "The AI style tooltip on poker seats" },
+    },
     { v = "0.21.0",
         { "Added", "Loot", "Awarded master loot goes from the corpse straight to the winner" },
         { "Added", "Loot", "Items awarded from the loot master's bags show the winner and the trade time left" },

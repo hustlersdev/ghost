@@ -180,7 +180,7 @@ end)
 describe("Award call", function()
     it("names the winner with spec and roll, or the DKP paid", function()
         local Roll = helpers.client({ login = false }):Load().ns.Roll
-        assert.are.equal("[X] won by Ann (main spec 87)", Roll._wonText("[X]", "Ann", { roll = 87, spec = "ms" }))
+        assert.are.equal("[X] won by Ann (MS 87)", Roll._wonText("[X]", "Ann", { roll = 87, spec = "ms" }))
         assert.are.equal("[X] won by Ann (40 DKP)", Roll._wonText("[X]", "Ann", { cost = 40 }))
         assert.are.equal("[X] won by Ann", Roll._wonText("[X]", "Ann", {}))
     end)

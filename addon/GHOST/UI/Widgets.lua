@@ -659,6 +659,17 @@ local function nameClass(key)
     return name, class
 end
 
+local function classOf(key)
+    local _, class = nameClass(key)
+    if class or not key or not (IsInGroup and IsInGroup() and UnitClass) then return class end
+    local raid = IsInRaid and IsInRaid()
+    for i = 0, raid and 40 or 4 do
+        local unit = i == 0 and "player" or ((raid and "raid" or "party") .. i)
+        if ns:UnitKey(unit) == key then return select(2, UnitClass(unit)) end
+    end
+end
+UI.ClassOf = classOf
+
 function UI.PugTag(key)
     if key and ns.Ledger and ns.Ledger.IsPug and ns.Ledger:IsPug(key) then return UI.Hex("muted") .. "(PuG)|r " end
     return ""
@@ -708,7 +719,7 @@ function UI.LogTime(at)
 end
 
 function UI.ClassColor(key)
-    local _, class = nameClass(key)
+    local class = classOf(key)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
@@ -719,7 +730,7 @@ local BLUE_HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
 function UI.HoverTint(tex, key, class)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if not c and key then
-        local _, token = nameClass(key)
+        local token = classOf(key)
         c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
     end
     if c then
@@ -731,12 +742,17 @@ function UI.HoverTint(tex, key, class)
     end
 end
 
-function UI.ColoredName(key)
+local function classText(key)
     local name = UI.MemberName(key)
-    local _, class = nameClass(key)
+    local class = classOf(key)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if not c then return name end
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
+end
+
+function UI.ColoredName(key)
+    if not key then return UI.MemberName(key) end
+    return UI.NameLink(key)
 end
 
 function UI.BoardName(key, text)
@@ -756,6 +772,14 @@ function UI.NameItems(key)
     elseif m or (st and st.pugs and st.pugs[key]) then
         items[#items + 1] = { "Show in pugs", function() UI:ShowPug(key) end }
     end
+    if UI.OpenPlayerLoot and ns.Ledger and ns.Ledger.Loot then
+        for _, item in ipairs(ns.Ledger:Loot()) do
+            if item.to == key then
+                items[#items + 1] = { "Loot history", function() UI:OpenPlayerLoot(key) end }
+                break
+            end
+        end
+    end
     if key ~= ns:PlayerKey() then
         local name = UI.MemberName(key)
         items[#items + 1] = { "Whisper", function() if ns.ChatFrame_SendTell then ns.ChatFrame_SendTell(name) end end }
@@ -774,6 +798,7 @@ function UI:NameMenu(owner, key, extra)
 end
 
 function UI.NameClick(frame, keyOf)
+    UI.NameLinks(frame)
     frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     frame.ghostNameKey = keyOf
     if frame.ghostNameHooked then return end
@@ -795,6 +820,7 @@ local function nameRowClick(self, button)
 end
 
 function UI.NameRow(r, click, key, hasTip)
+    UI.NameLinks(r)
     r.click, r.nameKey = click, key
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", nameRowClick)
@@ -802,6 +828,7 @@ function UI.NameRow(r, click, key, hasTip)
 end
 
 function UI.NameMouse(frame, keyOf)
+    UI.NameLinks(frame)
     frame:EnableMouse(true)
     frame:HookScript("OnMouseUp", function(self, button)
         local key = button == "RightButton" and keyOf(self)
@@ -811,7 +838,7 @@ end
 
 function UI.NameLink(key, text)
     if not key then return text or "" end
-    return "|Hghostname:" .. key .. "|h" .. (text or UI.ColoredName(key)) .. "|h"
+    return "|Hghostname:" .. key .. "|h" .. (text or classText(key)) .. "|h"
 end
 
 function UI.TeamLink(id, text)
@@ -948,7 +975,7 @@ function UI.NameTooltip(frame, key)
     local m = ns.Roster and ns.Roster:Get(key)
     if m and not m.left and UI.MemberTooltip then return UI.MemberTooltip(frame, m) end
     ns.TipOwner(frame)
-    GameTooltip:AddLine(UI.ColoredName and UI.ColoredName(key) or key)
+    GameTooltip:AddLine(classText(key))
     local pug = ns.Ledger and ns.Ledger:State().pugs[key]
     if pug then
         local class = pug.class and UI.ClassText and UI.ClassText(pug.class) or nil
@@ -1006,6 +1033,8 @@ local function nameLinkClick(self, link, _, button)
     end
     local key = link:match("^ghostname:(.+)$")
     if not key then return end
+    if self.linkClick and self.linkClick(self, button, key) then return end
+    if button ~= "RightButton" and self.click and self.nameKey == key then return self.click(self, button) end
     if button == "RightButton" then return UI:NameMenu(self, key) end
     local m = ns.Roster and ns.Roster:Get(key)
     if m and not m.left then
@@ -1021,6 +1050,7 @@ function UI.NameLinks(frame)
     if frame.ghostNameLinks or not frame.SetHyperlinksEnabled then return end
     frame.ghostNameLinks = true
     frame:SetHyperlinksEnabled(true)
+    if frame.IsMouseEnabled and frame.EnableMouse and not frame:IsMouseEnabled() then frame:EnableMouse(true) end
     frame:SetScript("OnHyperlinkClick", nameLinkClick)
     frame:SetScript("OnHyperlinkEnter", linkEnter)
     frame:SetScript("OnHyperlinkLeave", linkLeave)
@@ -1482,6 +1512,7 @@ function Panel:AddRow(label, control, tip)
     row.label:SetPoint("LEFT", 9, 0)
     row.label:SetWordWrap(false)
     row.control = control
+    UI.NameLinks(row)
     if control then
         control:SetParent(row)
         control:ClearAllPoints()

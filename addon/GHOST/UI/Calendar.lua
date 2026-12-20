@@ -761,12 +761,11 @@ local function queueDialog()
             local c = card(i)
             c.item = item
             c.bg:SetColorTexture(1, 1, 1, item.review and 0.03 or 0.07)
-            c.who:SetText(UI.MemberName(item.key))
+            c.who:SetText(UI.ColoredName(item.key))
             c.what:SetText(ANSWER_TEXT[item.answer.ans] .. " for " .. shortName(item.ev) .. " on "
                 .. dayTitle(dayOf(item.ev.at)))
-            c.who:SetTextColor(UI.ClassColor(item.key))
             local by = item.answer.by and item.answer.by ~= item.key and not item.answer.away
-                and ("Marked by " .. UI.MemberName(item.answer.by)) or nil
+                and ("Marked by " .. UI.ColoredName(item.answer.by)) or nil
             c.by:SetText(by or "")
             c.why:SetText(item.answer.why or "")
             c.state:SetText(item.review and (item.review.ok and "Excused" or "Not excused") or "")
@@ -1047,7 +1046,7 @@ local function fillDay(days)
         for _, a in ipairs(away) do
             local note = noteVisible(a.key, a.entry) and a.entry.note or nil
             local mayRemove = a.key == me() or Ledger:IsOfficerKey(me())
-            lines[#lines + 1] = { UI.MemberName(a.key),
+            lines[#lines + 1] = { UI.ColoredName(a.key),
                 mayRemove and "Remove" or nil, color = { UI.ClassColor(a.key) }, name = a.key,
                 onClick = mayRemove and function()
                     add("away.remove", { id = a.entry.id, m = a.key ~= me() and a.key or nil })
@@ -1136,19 +1135,20 @@ local function pugDialog(ev, marks)
     name:SetFocus()
 end
 
-local function signPugDialog(ev, pug)
+local function signPugDialog(ev, pug, fresh)
     local FIELD = 200
     local muted = UI.Hex("muted")
     local pick = { class = pug and pug.class, spec = pug and pug.spec, role = pug and pug.role }
-    local dlg = UI:Dialog((pug and "Pug: " or "Sign up a pug: ") .. eventTitle(ev), 360, 220)
+    local dlg = UI:Dialog((pug and not fresh and "Pug: " or "Sign up a pug: ") .. eventTitle(ev), 360, 220)
     local form = UI:Panel(dlg.body, dayTitle(dayOf(ev.at)) .. " at " .. clockOf(ev.at), 300)
     form:SetPoint("TOPLEFT")
     form:SetFieldWidth(FIELD)
     local name = UI:EditBox(nil, nil, FIELD)
     name:SetMaxLetters(48)
-    if pug then
-        form:AddRow("Name", UI:Text(form, "GameFontHighlight", UI.MemberName(pug.key)))
+    if pug and pug.key then
+        form:AddRow("Name", UI:Text(form, "GameFontHighlight", UI.ColoredName(pug.key)))
     else
+        if pug and pug.typed then name:SetText(pug.typed) end
         UI.Hint(name, "First Surname")
         form:AddRow("Name", name, "As it shows in game")
     end
@@ -1192,7 +1192,7 @@ local function signPugDialog(ev, pug)
     local function save()
         local key = pug and pug.key or ns:NameKey(strtrim(name:GetText() or ""))
         if not key or #key < 2 then return UI:DialogError(dlg, "Name needed") end
-        if not pug and Ledger.InGuild(key) then return UI:DialogError(dlg, "In the guild already") end
+        if not (pug and pug.key) and Ledger.InGuild(key) then return UI:DialogError(dlg, "In the guild already") end
         if not pick.class then return UI:DialogError(dlg, "Class needed") end
         if not Ledger:Add("pug", { op = "sign", ev = ev.id, m = key, class = pick.class, spec = pick.spec,
             role = pick.role }) then
@@ -1202,9 +1202,138 @@ local function signPugDialog(ev, pug)
         UI:CloseDialog()
     end
     name:SetScript("OnEnterPressed", save)
-    UI:DialogButton(dlg, pug and "Save" or "Sign up", save)
+    UI:DialogButton(dlg, pug and not fresh and "Save" or "Sign up", save)
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
-    if not pug then name:SetFocus() end
+    if not (pug and pug.key) then name:SetFocus() end
+end
+
+local PICK_ROWS = 8
+
+local function recentAllies()
+    local out = {}
+    if not (C_RecentAllies and C_RecentAllies.GetRecentAllies) then return out end
+    local ok, list = pcall(C_RecentAllies.GetRecentAllies)
+    if not ok or type(list) ~= "table" then return out end
+    for _, ally in ipairs(list) do
+        local data = type(ally) == "table" and (ally.characterData or ally) or {}
+        local key = ns:NameKey(data.fullName or data.name)
+        local class = data.classID and GetClassInfo and select(2, GetClassInfo(data.classID))
+        if key then out[#out + 1] = { key = key, class = class } end
+    end
+    return out
+end
+UI._recentAllies = recentAllies
+
+local function pugChoices(ev, query)
+    local signed, seen, out = {}, {}, {}
+    for _, p in ipairs(Ledger:SignedPugs(ev.id)) do signed[p.key] = true end
+    local q = (query or ""):lower()
+    local function fits(key)
+        if signed[key] or seen[key] or Ledger.InGuild(key) then return false end
+        return q == "" or UI.MemberName(key):lower():find(q, 1, true) ~= nil or key:lower():find(q, 1, true) ~= nil
+    end
+    local pugs = Ledger:Pugs()
+    table.sort(pugs, function(a, b) return (a.last or 0) > (b.last or 0) end)
+    for _, p in ipairs(pugs) do
+        if fits(p.key) then
+            seen[p.key] = true
+            local runs = #p.runs
+            out[#out + 1] = { key = p.key, class = p.class, spec = p.spec,
+                role = p.runs[1] and p.runs[1].role or nil,
+                info = runs > 0 and (runs .. (runs == 1 and " run" or " runs")) or "Pug" }
+        end
+    end
+    for _, a in ipairs(recentAllies()) do
+        if fits(a.key) then
+            seen[a.key] = true
+            out[#out + 1] = { key = a.key, class = a.class, info = "Recent ally" }
+        end
+    end
+    return out
+end
+UI._pugChoices = function(ev, query)
+    Ledger = Ledger or ns.Ledger
+    return pugChoices(ev, query)
+end
+
+local function pickPugDialog(ev)
+    local COL = 320
+    local dlg = UI:Dialog("Sign up a pug: " .. eventTitle(ev), COL + 2 * (UI.DIALOG_PAD + 2), 320)
+    local form = UI:Panel(dlg.body, "Pugs and recent allies", COL)
+    form:SetPoint("TOPLEFT")
+    local search = UI:EditBox(nil, nil, COL - 20)
+    search:SetMaxLetters(48)
+    UI.Hint(search, "Search or type a new name")
+    local strip = CreateFrame("Frame")
+    search:SetParent(strip)
+    search:SetPoint("LEFT", 9, 0)
+    search:SetPoint("RIGHT", -9, 0)
+    form:AddFrame(strip, 30)
+    local list = CreateFrame("Frame")
+    form:AddFrame(list, PICK_ROWS * 22 + 4)
+    local rows, choices = {}, {}
+    local none = UI:Text(list, "GameFontDisable", "")
+    none:SetPoint("TOPLEFT", 9, -6)
+    none:SetPoint("RIGHT", -9, 0)
+    none:SetJustifyH("LEFT")
+    UI.Tint(none, "dim")
+    local function choose(c)
+        UI:CloseDialog()
+        signPugDialog(ev, { key = c.key, class = c.class, spec = c.spec, role = c.role }, true)
+    end
+    local function addNew()
+        local typed = strtrim(search:GetText() or "")
+        UI:CloseDialog()
+        signPugDialog(ev, { typed = typed }, true)
+    end
+    for i = 1, PICK_ROWS do
+        local r = CreateFrame("Button", nil, list)
+        r:SetHeight(22)
+        r:SetPoint("TOPLEFT", 1, -2 - (i - 1) * 22)
+        r:SetPoint("RIGHT", -1, 0)
+        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        if i % 2 == 0 then
+            local stripe = r:CreateTexture(nil, "BACKGROUND")
+            stripe:SetAllPoints()
+            UI.Shade(stripe, "stripe")
+        end
+        r.name = UI:Text(r, "GameFontHighlight")
+        r.name:SetPoint("LEFT", 9, 0)
+        r.info = UI:Text(r, "GameFontDisableSmall")
+        r.info:SetPoint("RIGHT", -9, 0)
+        r.name:SetPoint("RIGHT", r.info, "LEFT", -6, 0)
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        r:SetScript("OnClick", function(self) if self.choice then choose(self.choice) end end)
+        rows[i] = r
+    end
+    local function fill()
+        local q = strtrim(search:GetText() or "")
+        choices = pugChoices(ev, q)
+        for i, r in ipairs(rows) do
+            local c = choices[i]
+            r.choice = c
+            r:SetShown(c ~= nil)
+            if c then
+                r.name:SetText((c.class and (UI.ClassIcon(c.class, 14) .. " ") or "") .. UI.ColoredName(c.key))
+                r.info:SetText(c.info)
+            end
+        end
+        none:SetShown(#choices == 0)
+        none:SetText(q == "" and "No pugs yet" or ("No pug named " .. q))
+    end
+    search:SetScript("OnTextChanged", fill)
+    search:SetScript("OnEnterPressed", function()
+        if #choices == 1 then return choose(choices[1]) end
+        addNew()
+    end)
+    UI:FitDialog(dlg, form)
+    UI:DialogButton(dlg, "Add new pug", addNew)
+    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+    fill()
+    search:SetFocus()
 end
 
 local function signedPugMenu(line, ev, pug)
@@ -1267,7 +1396,7 @@ local function fillEvent(ev)
     if open then status[#status + 1] = UI.Mid() .. open .. "|r" end
     local held = (Ledger:State().answers[ev.id] or {})[me()]
     if held and held.by and held.by ~= me() and held.ans == "absent" then
-        status[#status + 1] = UI.Bad() .. "Marked absent by|r " .. UI.MemberName(held.by)
+        status[#status + 1] = UI.Bad() .. "Marked absent by|r " .. UI.ColoredName(held.by)
     end
     local where = held and held.by == me() and held.seq and ns.Bridge and ns.Bridge:Status({ a = me(), s = held.seq })
     if where == "discord" then
@@ -1431,7 +1560,7 @@ local function fillEvent(ev)
                 for _, item in ipairs(list) do
                     local key = item.key
                     lines[#lines + 1] = {
-                        UI.RoleIcon((UI.RoleOf(key) or {}).main, 12) .. " " .. UI.MemberName(key),
+                        UI.RoleIcon((UI.RoleOf(key) or {}).main, 12) .. " " .. UI.ColoredName(key),
                         mark == "absent" and (item.excused and "Excused" or "Not excused") or nil,
                         ans = MARK_DOT[mark], nodot = true, color = { UI.ClassColor(key) }, name = key,
                         onClick = (editing == ev.id) and function(line)
@@ -1525,7 +1654,7 @@ local function fillEvent(ev)
         if runs and #asked > 0 then
             lines[#lines + 1] = { "Signup requests", count = tostring(#asked), heading = true }
             for _, key in ipairs(asked) do
-                lines[#lines + 1] = { UI.MemberName(key),
+                lines[#lines + 1] = { UI.ColoredName(key),
                     "Approve or decline", color = { UI.ClassColor(key) }, name = key, onClick = function(line)
                         UI:Menu(line, { { UI.MemberName(key), nil, title = true },
                             { "Approve", function() add("fill", { ev = ev.id, op = "give", m = key }) end },
@@ -1565,6 +1694,7 @@ local function fillEvent(ev)
             local items = { { UI.MemberName(key), nil, title = true } }
             absenceItems(items, key, ans, item)
             if locked then
+                for _, extra in ipairs(UI.NameItems(key)) do items[#items + 1] = extra end
                 if #items > 1 then UI:Menu(line, items) end
                 return
             end
@@ -1584,6 +1714,7 @@ local function fillEvent(ev)
                     add("night.set", { ev = ev.id, op = "unpull", m = key })
                 end }
             end
+            for _, extra in ipairs(UI.NameItems(key)) do items[#items + 1] = extra end
             if #items > 1 then UI:Menu(line, items) end
         end
     end
@@ -1602,7 +1733,7 @@ local function fillEvent(ev)
                 if (ans == "absent" or ans == "late") and item.a then
                     right = review and (review.ok and "Excused" or "Not excused") or "Excuse pending"
                 end
-                local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.MemberName(item.key)
+                local text = UI.RoleIcon((UI.RoleOf(item.key) or {}).main, 12) .. " " .. UI.ColoredName(item.key)
                 local subs = {}
                 if item.a and item.a.why and (item.key == me() or Ledger:Allowed("reasons", nil, ev.team)) then
                     subs[#subs + 1] = { item.a.why, sub = true }
@@ -1628,9 +1759,9 @@ local function fillEvent(ev)
     local signing = runs and not ev.cancelled and not over
     if #signed > 0 or signing then
         lines[#lines + 1] = { "Pugs", signing and "+ Sign up a pug" or nil, count = tostring(#signed),
-            heading = true, onClick = signing and function() signPugDialog(ev) end or nil }
+            heading = true, onClick = signing and function() pickPugDialog(ev) end or nil }
         for _, pug in ipairs(signed) do
-            lines[#lines + 1] = { UI.RoleIcon(pug.role, 12) .. " " .. UI.MemberName(pug.key),
+            lines[#lines + 1] = { UI.RoleIcon(pug.role, 12) .. " " .. UI.ColoredName(pug.key),
                 pug.spec and UI.SpecText(pug.class, pug.spec, 12) or (pug.class and UI.ClassName(pug.class)) or nil,
                 nodot = true, color = { UI.ClassColor(pug.key) }, name = pug.key,
                 onClick = runs and function(line) signedPugMenu(line, ev, pug) end or nil }
@@ -1909,7 +2040,8 @@ local function fillGrid()
             end
         end
         if #names == 1 then
-            cell.away:SetText(UI.MemberName(names[1]) .. " away")
+            local who = UI.MemberName(names[1])
+            cell.away:SetText(who .. " away")
         elseif #names > 1 then
             cell.away:SetText(#names .. " unavailable")
         else

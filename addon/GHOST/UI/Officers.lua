@@ -785,9 +785,8 @@ refresh = function()
             local sync = {}
             for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
                 if Ledger():IsOfficerKey(m.key) then
-                    local cr, cg, cb = UI.ClassColor(m.key)
-                    sync[#sync + 1] = { text = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255,
-                        UI.MemberName(m.key)), value = UI.Hex("muted") .. "Not set up|r", name = m.key }
+                    sync[#sync + 1] = { text = UI.ColoredName(m.key), value = UI.Hex("muted") .. "Not set up|r",
+                        name = m.key }
                 end
             end
             local stale = (GetServerTime() - seen) > 86400
@@ -805,7 +804,7 @@ refresh = function()
             if pub then
                 local here = (mine and mine.cid == pub.cid) and " (this PC)" or ""
                 steps[#steps + 1] = { text = "Posting from " .. pub.cid .. here,
-                    value = UI.Hex("muted") .. UI.MemberName(pub.by) .. "|r" }
+                    value = UI.ColoredName(pub.by) }
                 steps[#steps + 1] = { text = "Chosen", value = UI.Hex("muted") .. dateText(pub.at) .. "|r" }
             else
                 steps[#steps + 1] = { text = "Posting", value = UI.Bad() .. "No companion chosen|r" }

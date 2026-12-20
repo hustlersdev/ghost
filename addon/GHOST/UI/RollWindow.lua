@@ -24,16 +24,6 @@ local refresh
 local function Roll() return ns.Roll end
 local function me() return ns:PlayerKey() end
 
-local function classColor(key)
-    local m = ns.Roster and ns.Roster:Get(key)
-    if not m and UnitClass then
-        local _, token = UnitClass((key:gsub("%-.*$", "")))
-        local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-        if c then return c.r, c.g, c.b end
-    end
-    return UI.ClassColor(key)
-end
-
 local function savePlace()
     ns.char = ns.char or {}
     local point, _, relPoint, x, y = frame:GetPoint(1)
@@ -43,7 +33,7 @@ end
 local function hintText(s, reserved)
     if s.rule == "dkp" then return "Type a bid and press Enter" end
     if reserved then return "Reservers roll 100" end
-    return "/roll 100 for main spec and /roll 99 for off spec"
+    return "/roll 100 for MS and /roll 99 for OS"
 end
 
 local function people(names)
@@ -86,14 +76,17 @@ local function row(i)
     r.roll = UI:Text(r, "GameFontHighlightSmall")
     r.roll:SetPoint("RIGHT", -6, 0)
     r:RegisterForClicks("RightButtonUp")
-    r:SetScript("OnClick", function(self)
+    local function awardMenu(self)
         local s = Roll().session
-        if not s or s.award or s.lm ~= me() or not self.key then return end
-        UI:Menu(self, {
-            { UI.MemberName(self.key), nil, title = true },
+        if not s or s.award or s.lm ~= me() or not self.key then return false end
+        UI:NameMenu(self, self.key, {
             { "Award to " .. UI.MemberName(self.key), function() Roll():Award(self.key) end },
         })
-    end)
+        return true
+    end
+    r:SetScript("OnClick", awardMenu)
+    r.linkClick = function(self, button) return button == "RightButton" and awardMenu(self) end
+    UI.NameLinks(r)
     rows[i] = r
     return r
 end
@@ -221,9 +214,9 @@ local function build()
     frame.buttons:SetPoint("TOPLEFT", iconButton, "BOTTOMLEFT", 0, -10)
     frame.buttons:SetPoint("RIGHT", -14, 0)
     local bw = (WIDTH - 28 - 12) / 3
-    local ms = UI:Button(frame.buttons, "Main spec", bw, function() Roll():Answer("ms") end)
+    local ms = UI:Button(frame.buttons, "MS", bw, function() Roll():Answer("ms") end)
     ms:SetPoint("LEFT")
-    local os = UI:Button(frame.buttons, "Off spec", bw, function() Roll():Answer("os") end)
+    local os = UI:Button(frame.buttons, "OS", bw, function() Roll():Answer("os") end)
     os:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     local pass = UI:Button(frame.buttons, "Pass", bw, function() Roll():Answer("pass") end)
     frame.passButton = pass
@@ -278,7 +271,7 @@ local function build()
     local timerBg = frame.timer:CreateTexture(nil, "BACKGROUND")
     timerBg:SetAllPoints()
     timerBg:SetColorTexture(0, 0, 0, 0.5)
-    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 for main spec and /roll 99 for off spec")
+    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 for MS and /roll 99 for OS")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
     frame.foot = body:CreateTexture(nil, "BACKGROUND", nil, 7)
@@ -382,12 +375,12 @@ refresh = function()
         elseif a.how == "bank" then
             text = "To the guild bank"
         else
-            text = "Won by " .. UI.MemberName(a.to) .. (a.roll and (" with " .. a.roll) or "")
+            text = "Won by " .. UI.ColoredName(a.to) .. (a.roll and (" with " .. a.roll) or "")
         end
         frame.status:SetText(text)
     elseif mine then
         frame.status:SetText("Rank " .. myRank .. " of " .. #ranked .. " with " .. mine.roll .. " on " ..
-            (mine.spec == "ms" and "main spec" or "off spec"))
+            (mine.spec == "ms" and "MS" or "OS"))
     elseif passedMe then
         frame.status:SetText("Passed")
     end
@@ -397,7 +390,7 @@ refresh = function()
     local watching = reserved and not reserver and not s.award
     if watching then frame.status:SetText("Reserved by " .. reserverNames(s)) end
     for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp and (not reserved or reserver)) end
-    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "Main spec")
+    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "MS")
     frame.rollButtons[2]:SetShown(not dkp and not reserved)
     frame.passButton:SetShown(not reserved or reserver)
     frame.bidBox:SetShown(dkp)
@@ -424,8 +417,7 @@ refresh = function()
         rw.key = entry.key
         UI.HoverTint(rw.hl, entry.key)
         rw.rank:SetText(i)
-        rw.name:SetText(UI.MemberName(entry.key))
-        rw.name:SetTextColor(classColor(entry.key))
+        rw.name:SetText(UI.ColoredName(entry.key))
         rw.spec:SetText(SPEC[entry.spec] or "")
         rw.plus:SetText(s.plusOne and entry.count > 0 and ("+" .. entry.count) or "")
         local won = s.award and s.award.to == entry.key
@@ -449,7 +441,8 @@ refresh = function()
     for _, button in ipairs(frame.lmButtons) do button:SetEnabled(not s.award) end
     if runs and #s.ignored > 0 then
         local last = s.ignored[#s.ignored]
-        frame.hint:SetText(UI.Hex("warn") .. "Ignored: " .. UI.MemberName(last.key) .. " " .. last.roll .. " (" ..
+        local warn = UI.Hex("warn")
+        frame.hint:SetText(warn .. "Ignored:|r " .. UI.ColoredName(last.key) .. warn .. " " .. last.roll .. " (" ..
             last.low .. "-" .. last.high .. ")|r")
     else
         frame.hint:SetText(hintText(s, reserved))

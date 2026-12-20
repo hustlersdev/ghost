@@ -597,6 +597,81 @@ describe("Poker tables", function()
         assert.is_true(missed >= 1)
     end)
 
+    it("acts at once for a player whose table is closed at their turn and stands them up after two", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(1)
+        local bk = bob.ns:PlayerKey()
+        assert.is_truthy(ann.ns.Poker._seatOf(ann.ns.Poker.hosted[t.id], bk))
+        bob.ns.UI = bob.ns.UI or {}
+        bob.ns.UI.PokerLooking = function() return false end
+        local tbl = PK.hosted[t.id]
+        local started
+        for _ = 1, 200 do
+            local hand = tbl._hand
+            if hand and tbl.phase == "bet" then started = started or world.now end
+            if hand and hand.toAct and tbl.phase == "bet" and hand.players[hand.toAct].key == ann.ns:PlayerKey() then
+                local legal = PK:MyLegal(view(ann, t.id))
+                if legal then PK:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+            if not PK._seatOf(tbl, bk) then break end
+            world:Advance(0.5)
+        end
+        assert.is_nil(PK._seatOf(tbl, bk))
+        assert.is_true(world.now - started < PK.ACT_SECONDS)
+        local kept = tbl.parked[bk]
+        assert.is_true(kept > 0)
+        local bot
+        for _, s in ipairs(tbl.seats) do
+            if PK.IsBot(s.key) then bot = s end
+        end
+        assert.is_not_nil(bot)
+        world:Advance(1)
+        assert.are.equal(kept, view(bob, t.id).parked[bk])
+        tbl.paused = true
+        for _ = 1, 120 do
+            if tbl.phase == nil or tbl.phase == "done" then break end
+            local hand = tbl._hand
+            if hand and hand.toAct and tbl.phase == "bet" and hand.players[hand.toAct].key == ann.ns:PlayerKey() then
+                local legal = PK:MyLegal(view(ann, t.id))
+                if legal then PK:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+            world:Advance(0.5)
+        end
+        world:Advance(PK.NEXT_SECONDS + 1)
+        kept = tbl.parked[bk]
+        bob.ns.Poker:Sit(view(bob, t.id), bot.seat)
+        world:Advance(2)
+        local back = PK._seatOf(tbl, bk)
+        assert.is_not_nil(back)
+        assert.are.equal(kept, back.stack)
+        assert.is_nil(tbl.parked[bk])
+    end)
+
+    it("lets the host sit back down at its own table", function()
+        local PK = ann.ns.Poker
+        local ak = ann.ns:PlayerKey()
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, ai = 2 })
+        local tbl = PK.hosted[t.id]
+        tbl.paused = true
+        world:Advance(1)
+        PK._stand(tbl, ak, true)
+        assert.is_nil(PK._seatOf(tbl, ak))
+        assert.are.equal(2000, tbl.parked[ak])
+        assert.are.equal(3, #tbl.seats)
+        local open
+        for n = 1, tbl.max do
+            if not (function() for _, s in ipairs(tbl.seats) do if s.seat == n then return true end end end)() then
+                open = n
+                break
+            end
+        end
+        PK:Sit(view(ann, t.id), open)
+        assert.are.equal(2000, PK._seatOf(tbl, ak).stack)
+    end)
+
     it("lists a guild table to the guild and sends the hand only to its seats", function()
         local cid = helpers.client({ name = "Cid" }, world)
         world:Advance(5)
@@ -1082,6 +1157,125 @@ describe("Poker tables", function()
         assert.is_false(cid.ns.Poker:_trade(bob.ns:PlayerKey(), 0, 50000))
     end)
 
+    local function threeSeated()
+        local cal = helpers.client({ name = "Cal", group = 1 }, world)
+        world:Advance(6)
+        local t = ann.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id), 2)
+        cal.ns.Poker:Sit(view(cal, t.id), 3)
+        local tbl = ann.ns.Poker.hosted[t.id]
+        for _ = 1, 80 do
+            if tbl.phase == "bet" then break end
+            world:Advance(0.5)
+        end
+        assert.are.equal("bet", tbl.phase)
+        return t.id, tbl, cal
+    end
+
+    local function hostedBy(c)
+        for _, tbl in pairs(c.ns.Poker.hosted) do
+            if tbl.state ~= "closed" then return tbl end
+        end
+        return nil
+    end
+
+    it("hands the table to the next seated player after the hand when the host closes it", function()
+        local id, tbl, cal = threeSeated()
+        local PK = ann.ns.Poker
+        assert.is_true(PK.CanHandOff(view(ann, id)))
+        assert.are.equal(bob.ns:PlayerKey(), PK.Successor(view(ann, id)))
+        assert.are.equal("later", PK:HandOff(id))
+        world:Advance(1)
+        assert.is_true(view(cal, id).handoff)
+        for _ = 1, 120 do
+            if not PK.hosted[id] then break end
+            local hand = tbl._hand
+            if hand and hand.toAct and (tbl.phase == "bet") then
+                local key = hand.players[hand.toAct].key
+                local c = ({ [ann.ns:PlayerKey()] = ann, [bob.ns:PlayerKey()] = bob, [cal.ns:PlayerKey()] = cal })[key]
+                local legal = c.ns.Poker:MyLegal(view(c, id))
+                if legal then c.ns.Poker:Play(view(c, id), legal.check and "check" or "call") end
+            end
+            world:Advance(0.5)
+        end
+        assert.is_nil(PK.hosted[id])
+        world:Advance(1)
+        local stacks = {}
+        for _, s in ipairs(tbl.seats) do stacks[s.key] = s.stack end
+        local new = hostedBy(bob)
+        assert.is_not_nil(new)
+        assert.are.equal(id, new.from)
+        assert.are.equal(id, new.tb)
+        assert.is_nil(bob.ns.Poker._seatOf(new, ann.ns:PlayerKey()))
+        assert.are.equal(stacks[bob.ns:PlayerKey()], bob.ns.Poker._seatOf(new, bob.ns:PlayerKey()).stack)
+        assert.are.equal(stacks[cal.ns:PlayerKey()], bob.ns.Poker._seatOf(new, cal.ns:PlayerKey()).stack)
+        assert.are.equal("closed", view(ann, id).state)
+        assert.are.equal(new.id, view(ann, id).moved)
+        assert.is_nil(view(cal, id))
+        assert.is_not_nil(view(cal, new.id))
+        world:Advance(PK.NEXT_SECONDS + 4)
+        assert.are.equal("bet", new.phase)
+        assert.are.equal(new.id, cal.ns.Poker:Mine().id)
+    end)
+
+    it("closes as before when no seated player runs a copy that can host", function()
+        local id = seatedHand()
+        local PK = ann.ns.Poker
+        PK._seatOf(PK.hosted[id], bob.ns:PlayerKey()).mv = nil
+        PK:Broadcast(PK.hosted[id])
+        assert.is_false(PK.CanHandOff(view(ann, id)))
+        assert.is_false(PK:HandOff(id))
+    end)
+
+    it("voids the hand and lets the next player host when the host goes missing", function()
+        local id, tbl, cal = threeSeated()
+        local before = {}
+        for _, s in ipairs(tbl.seats) do before[s.key] = s.stack end
+        ann:Logout()
+        local PK = bob.ns.Poker
+        world:Advance(PK.MIGRATE_SECONDS + PK.PING_SECONDS + 12)
+        local new = hostedBy(bob)
+        assert.is_not_nil(new)
+        assert.are.equal(id, new.from)
+        assert.is_nil(PK._seatOf(new, ann.ns:PlayerKey()))
+        assert.are.equal(before[bob.ns:PlayerKey()], PK._seatOf(new, bob.ns:PlayerKey()).stack)
+        assert.are.equal(before[cal.ns:PlayerKey()], PK._seatOf(new, cal.ns:PlayerKey()).stack)
+        assert.is_nil(hostedBy(cal))
+        assert.is_nil(view(cal, id))
+        assert.are.equal(new.id, cal.ns.Poker:Mine().id)
+        ann:Login(true)
+        world:Advance(8)
+        assert.is_nil(hostedBy(ann))
+        assert.is_nil(view(cal, id))
+        assert.are.equal(new.id, cal.ns.Poker:Mine().id)
+    end)
+
+    it("keeps the host when a seat only lost touch for a while", function()
+        local id, tbl = threeSeated()
+        local PK = bob.ns.Poker
+        view(bob, id).seenAt = bob.env.GetTime() - PK.MIGRATE_SECONDS - 1
+        PK:_migrate()
+        world:Advance(PK.PING_SECONDS + 2)
+        assert.is_nil(hostedBy(bob))
+        assert.are.equal(tbl, ann.ns.Poker.hosted[id])
+    end)
+
+    it("ignores a table handed over by anyone but its host", function()
+        local id, _, cal = threeSeated()
+        cal.ns.Comm:Send("PK_MOVE", { id = id, seats = { { seat = 2, key = bob.ns:PlayerKey(), stack = 99999 } } },
+            "WHISPER", bob.ns:PlayerKey())
+        world:Advance(2)
+        assert.is_nil(hostedBy(bob))
+    end)
+
+    it("ignores table state whose id names another host", function()
+        local fake = { id = "Ann#p9", host = bob.ns:PlayerKey(), seats = {}, where = "group", state = "open" }
+        bob.ns.Comm:Send("PK_STATE", fake, "RAID")
+        world:Advance(1)
+        assert.is_nil(view(ann, fake.id))
+    end)
+
     it("ignores table state that does not come from its host", function()
         local fake = { id = "Ann-Realm#p9", host = "Ann-Realm", seats = {}, where = "group" }
         bob.ns.Comm:Send("PK_STATE", fake, "RAID")
@@ -1124,12 +1318,64 @@ describe("Poker tables under the game's addon message limit", function()
         return sent
     end
 
+    it("keeps a remote player's turns flowing while other GHOST traffic fills the main prefix", function()
+        local tbl = openTable()
+        local host = players[1]
+        local worst, seen = 0, 0
+        local startedAt = {}
+        for step = 1, 600 do
+            if step % 4 == 0 then
+                local junk = {}
+                for k = 1, 60 do junk[k] = ("x"):rep(8) .. step .. k end
+                host.ns.Comm:Send("PING", { j = junk }, "GUILD", nil, "BULK")
+            end
+            local hand = tbl._hand
+            if hand and hand.toAct and tbl.phase == "bet" then
+                local sig = tbl.handNo .. ":" .. #hand.log
+                startedAt[sig] = startedAt[sig] or world.now
+                local key = hand.players[hand.toAct].key
+                for _, c in ipairs(players) do
+                    local v = c.ns.Poker.tables[tbl.id]
+                    if v and c.ns:PlayerKey() == key and v.hand and v.handNo .. ":" .. #v.hand.log == sig then
+                        local legal = c.ns.Poker:MyLegal(v)
+                        if legal and not c.ns.Poker.pending then
+                            worst = math.max(worst, world.now - startedAt[sig])
+                            seen = seen + 1
+                            c.ns.Poker:Play(v, legal.check and "check" or "call")
+                        end
+                    end
+                end
+            end
+            world:Advance(0.25)
+        end
+        assert.is_true(seen > 20, "turns played " .. seen)
+        assert.is_true(worst < 15, "worst turn lag " .. worst)
+        for _, st in ipairs(tbl.seats) do assert.are.equal(0, st.miss or 0) end
+    end)
+
+    it("sends table whispers on the game prefix only to copies that listen there", function()
+        local host, bob = players[1], players[2]
+        local prefixes = {}
+        local send = host.ns.Comm.SendCommMessage
+        host.ns.Comm.SendCommMessage = function(self, prefix, text, ch, target, ...)
+            if ch == "WHISPER" then prefixes[#prefixes + 1] = prefix end
+            return send(self, prefix, text, ch, target, ...)
+        end
+        host.ns.Comm.gameLane[bob.ns:PlayerKey()] = nil
+        host.ns.Comm:Send("PK_ACK", { id = "x" }, "WHISPER", bob.ns:PlayerKey(), "ALERT")
+        host.ns.Comm.gameLane[bob.ns:PlayerKey()] = true
+        host.ns.Comm:Send("PK_ACK", { id = "x" }, "WHISPER", bob.ns:PlayerKey(), "ALERT")
+        host.ns.Comm:Send("PING", {}, "WHISPER", bob.ns:PlayerKey(), "ALERT")
+        assert.are.same({ "GHOST", "GHOSTGAME", "GHOST" }, prefixes)
+    end)
+
     it("sends one table at a time and only the newest one to each seat", function()
         local tbl = openTable()
         local host = players[1]
         world:Advance(40)
         host.ns.Poker.lanes = {}
-        host.buckets = { [host.ns.Comm.PREFIX] = { left = 0, at = world.now } }
+        host.buckets = { [host.ns.Comm.PREFIX] = { left = 0, at = world.now },
+            [host.ns.Comm.GAME_PREFIX] = { left = 0, at = world.now } }
         local sent = spyStates(host)
         for _ = 1, 6 do host.ns.Poker:Broadcast(tbl) end
         local waiting = 0

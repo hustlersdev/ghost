@@ -94,6 +94,30 @@ describe("Addon message security", function()
             assert.are.same({}, bob.errors)
         end)
 
+        it("ignores poker table state whose id belongs to another host", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", group = 1 }, world)
+            helpers.client({ name = "Bob", group = 1 }, world)
+            world:Advance(30)
+            ann.ns.Comm:Receive(helpers.envelope(ann, "PK_STATE", { id = "Cal-Realm#p1", host = "Bob-Realm",
+                where = "group", seats = {}, state = "open", n = 1 }), "RAID", "Bob")
+            assert.is_nil(ann.ns.Poker.tables["Cal-Realm#p1"])
+        end)
+
+        it("takes a poker table handed over only from that table's host", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", group = 1 }, world)
+            helpers.client({ name = "Bob", group = 1 }, world)
+            world:Advance(30)
+            local seats = { { seat = 1, key = "Bob-Realm", stack = 100, mv = true },
+                { seat = 2, key = "Ann-Realm", stack = 100, mv = true }, { seat = 3, key = "*Thrall", stack = 100 } }
+            ann.ns.Comm:Receive(helpers.envelope(ann, "PK_STATE", { id = "Bob-Realm#p1", host = "Bob-Realm",
+                where = "group", seats = seats, state = "open", n = 1, buyin = 100, max = 9 }), "RAID", "Bob")
+            ann.ns.Comm:Receive(helpers.envelope(ann, "PK_MOVE", { id = "Bob-Realm#p1",
+                seats = { { seat = 2, key = "Ann-Realm", stack = 999999 } } }), "WHISPER", "Cal")
+            assert.is_nil(next(ann.ns.Poker.hosted))
+        end)
+
         it("takes a pug's spec report only from the group channels", function()
             local world = helpers.world()
             local off = helpers.client({ name = "Off", rankIndex = 0, group = 1 }, world)

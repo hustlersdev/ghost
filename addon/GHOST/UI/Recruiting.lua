@@ -703,11 +703,11 @@ function UI.BuildTrials(parent, newTable)
             buttons = { remove, { "Keep as Member", function() UI.Write("trial", { m = key, op = "keep" }) end } }
         end
         return { tip = tip or (note ~= "" and note or nil), buttons = buttons, name = key, cells = {
-            name = UI.ColoredName and UI.ColoredName(key) or UI.MemberName(key),
+            name = UI.ColoredName(key),
             since = dayText(t.start),
             review = t.st == "declined" and (UI.Bad() .. "Declined|r") or
                 (due and (UI.Hex("warn") .. "Due " .. dayText(t.review) .. "|r") or dayText(t.review)),
-            sponsor = sponsorOf(x) and UI.MemberName(sponsorOf(x)) or (UI.Hex("muted") .. "None|r"),
+            sponsor = sponsorOf(x) and UI.ColoredName(sponsorOf(x)) or (UI.Hex("muted") .. "None|r"),
             filled = tostring(ns.Trials:FilledIn(key, t.start)),
             chat = tostring(ns.Trials:ChatLines(key)),
             note = UI.Hex("dim") .. note .. "|r",
@@ -785,7 +785,7 @@ function UI.BuildRecommended(parent, newTable)
             cells = {
                 name = name, lvl = tostring(r.lvl or "?"),
                 class = UI.ClassIcon(cls, 16) .. (r.spec and (" " .. UI.SpecText(cls, r.spec)) or ""),
-                by = UI.MemberName(r.by), at = r.at and dayText(r.at) or "",
+                by = UI.ColoredName(r.by), at = r.at and dayText(r.at) or "",
                 st = r.st == "waiting" and "Waiting" or (r.st == "invited" and UI.Good() .. "Invited|r" or
                     UI.Hex("muted") .. "Declined|r"),
                 wants = wantsText(r),

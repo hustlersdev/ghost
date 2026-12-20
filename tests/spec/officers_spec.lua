@@ -223,11 +223,11 @@ describe("Officers page", function()
         assert.is_truthy(shown(c, "^Previous rank$"))
         assert.is_truthy(shown(c, "^Status$"))
         assert.is_nil(shown(c, "^Now$"))
-        assert.is_truthy(shown(c, "Gm|r$"))
+        assert.is_truthy(shown(c, "Gm|r|h$"))
         assert.is_true(L:Add("trial", { m = "Ann-Realm", op = "start" }))
         UI:ShowOfficersTab("trials")
         world:Advance(1)
-        assert.is_truthy(shown(c, "^Gm$"))
+        assert.is_truthy(shown(c, "^|Hghostname:Gm%-Realm|h|cff%x+Gm|r|h$"))
         local remove
         for _, f in ipairs(c.frames) do
             if f.frameType == "Button" and f.GetText and f:GetText() == "Remove" and f:IsVisible() then remove = f end

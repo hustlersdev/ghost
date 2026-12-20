@@ -1239,10 +1239,10 @@ local function generalRows(m)
     end
     local main = L:MainOf(m.key)
     if main then
-        rows[#rows + 1] = { "Alt of", UI.MemberName(main) }
+        rows[#rows + 1] = { "Alt of", UI.ColoredName(main) }
     else
         local names = {}
-        for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.MemberName(k) end
+        for i, k in ipairs(L:AltsOf(m.key)) do names[i] = UI.ColoredName(k) end
         if #names > 0 then rows[#rows + 1] = { "Alts", table.concat(names, "|n") } end
     end
     for i, p in ipairs(m.professions or {}) do
@@ -1265,7 +1265,7 @@ local function generalRows(m)
         end
     end
     local inviter = ns.Roster:InviterOf(m.key)
-    if inviter then rows[#rows + 1] = { "Invited by", UI.MemberName(inviter) } end
+    if inviter then rows[#rows + 1] = { "Invited by", UI.ColoredName(inviter) } end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
     if linked then rows[#rows + 1] = { "Discord", linked } end
     return rows
@@ -1623,7 +1623,8 @@ fillDrawer = function(m)
             end
         end
         if changed or not off.mainBox:HasFocus() then
-            off.mainBox:SetText(main and UI.MemberName(main) or "")
+            local typed = main and UI.MemberName(main) or ""
+            off.mainBox:SetText(typed)
         end
         off.rankList = UI._rankChoices(m)
         if changed or off.rankAt ~= m.rankIndex then

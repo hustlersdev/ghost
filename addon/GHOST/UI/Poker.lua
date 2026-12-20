@@ -6,8 +6,6 @@ local STRIP = 15
 local COL_GAP = 10
 local CARD_ROW = 60
 local BANNER = 64
-local ACTION_BAR = 150
-local NARROW_CARDS = 0.8
 local HISTORY_W = 250
 local SIDE_PAD = 12
 local SEAT_W, SEAT_H = 116, 84
@@ -407,21 +405,6 @@ local function newSeat(parent, P, index)
     s.name:SetWidth(SEAT_W - 16)
     s.name:SetJustifyH("CENTER")
     s.name:SetWordWrap(false)
-    s.nameHit = CreateFrame("Frame", nil, s.plate)
-    s.nameHit:SetPoint("TOPLEFT", s.name, "TOPLEFT")
-    s.nameHit:SetPoint("BOTTOMRIGHT", s.name, "BOTTOMRIGHT")
-    s.nameHit:EnableMouse(false)
-    s.nameHit:SetScript("OnEnter", function(self)
-        local style = s.botKey and PK().BotStyle(s.botKey)
-        if not style or not style.label then return end
-        ns.TipOwner(self)
-        GameTooltip:SetText(PK().BotName(s.botKey), 1, 1, 1)
-        GameTooltip:AddDoubleLine("AI style", style.label, nil, nil, nil, 1, 1, 1)
-        GameTooltip:AddLine(style.text, nil, nil, nil, true)
-        if s.takeBot then GameTooltip:AddLine("Click the seat to take it from the AI", 0.2, 1, 0.2, true) end
-        GameTooltip:Show()
-    end)
-    s.nameHit:SetScript("OnLeave", GameTooltip_Hide)
     s.stack = UI:Text(s.plate, "GameFontNormalSmall")
     s.stack:SetPoint("TOP", s.name, "BOTTOM", 0, -2)
     s.stack:SetJustifyH("CENTER")
@@ -497,8 +480,6 @@ local function newSeat(parent, P, index)
     end
     function s:Class(key)
         self.classKey = key
-        self.botKey = PK().IsBot(key) and key or nil
-        self.nameHit:EnableMouse(self.botKey ~= nil)
         if PK().IsBot(key) or not key then
             UI.Portrait.Seat(self.faceBox, nil)
             self.portrait:Hide()
@@ -910,7 +891,7 @@ end
 
 local function buildActions(P, holder)
     local bar = CreateFrame("Frame", nil, holder)
-    bar:SetHeight(ACTION_BAR)
+    bar:SetHeight(60)
     UI.Card(bar)
     UI.Parchment(bar, 0.14)
     for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
@@ -1145,42 +1126,15 @@ local function buildActions(P, holder)
         UI.FitButton(self.raise)
         self:PlaceRow()
     end
-    function P:SetSide(side)
-        self.side = side
+    function P:SetSide()
+        self.side = true
         self.placeSig = nil
-        timer:ClearAllPoints()
-        cardRow:ClearAllPoints()
-        P.handName:ClearAllPoints()
-        slider:ClearAllPoints()
-        row:ClearAllPoints()
-        head:SetShown(side and true or false)
+        head:Show()
         self.rankButton:ClearAllPoints()
         self.muteButton:ClearAllPoints()
-        cardRow:SetScale(side and 1 or NARROW_CARDS)
-        if side then
-            self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
-            self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
-            self:PlaceSide()
-        else
-            self.rankButton:SetPoint("TOPLEFT", 8, -8)
-            self.muteButton:SetPoint("LEFT", self.rankButton, "RIGHT", 4, 0)
-            timer:SetSize(300, 22)
-            timer:SetPoint("TOP", 0, -6)
-            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -10 / NARROW_CARDS)
-            P.handName:SetPoint("LEFT", cardRow, "RIGHT", 12, 0)
-            slider:SetSize(150, 16)
-            slider:SetPoint("RIGHT", cardRow, "LEFT", -54, 0)
-            self.tray:ClearAllPoints()
-            self.tray:SetPoint("TOPLEFT", cardRow, "TOPLEFT", -8, 6)
-            self.tray:SetPoint("BOTTOMRIGHT", P.handName, "RIGHT", 12, -(BIG_H * NARROW_CARDS) / 2 - 6)
-            row:SetPoint("BOTTOM", 0, 6)
-            row:SetHeight(26)
-            for _, b in ipairs({ self.fold, self.call, self.raise, self.drawButton, self.sitIn, self.rebuy }) do
-                UI.FitButton(b)
-            end
-            for _, b in ipairs(self.presets) do UI.FitButton(b) end
-            self.amount:SetWidth(80)
-        end
+        self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
+        self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
+        self:PlaceSide()
     end
     function P:PlaceSide()
         local inner, gap = HISTORY_W - 2 * SIDE_PAD, 6
@@ -1247,45 +1201,24 @@ local function buildActions(P, holder)
         row:SetHeight(math.max(1, -ry))
         bar:SetHeight(math.max(22 + 8 + 22 + 8, -(y + ry) + 6))
     end
-    function P:PlaceRow(narrow)
-        if not narrow then
-            local sig = { tostring(self.side), math.floor(bar:GetWidth() or 0) }
-            for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.foldBox, self.fold,
-                self.call, self.raise, self.amount, slider }) do
-                sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
-            end
-            for _, b in ipairs(self.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
-            for _, c in ipairs(self.mine) do sig[#sig + 1] = c:IsShown() and "c" or "-" end
-            sig = table.concat(sig, ":")
-            if sig == self.placeSig then return end
-            self.placeSig = sig
+    local function placeSig()
+        local sig = {}
+        for _, b in ipairs({ P.sitIn, P.rebuy, P.drawButton, P.anyBox, P.foldBox, P.fold,
+            P.call, P.raise, P.amount, slider }) do
+            sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
         end
-        if self.side then return self:PlaceSide() end
-        local list = {}
-        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.foldBox, self.fold,
-            self.call }) do
-            if b:IsShown() then list[#list + 1] = b end
-        end
-        local x = 0
-        local rightmost = {}
-        if self.raise:IsShown() then
-            rightmost = { self.raise }
-            if self.amount:IsShown() then rightmost[#rightmost + 1] = self.amount end
-            for i = #self.presets, 1, -1 do
-                local b2 = self.presets[i]
-                if narrow then b2:Hide() end
-                if b2:IsShown() then rightmost[#rightmost + 1] = b2 end
-            end
-        end
-        for i = #list, 1, -1 do rightmost[#rightmost + 1] = list[i] end
-        for _, b in ipairs(rightmost) do
-            b:ClearAllPoints()
-            b:SetPoint("RIGHT", row, "RIGHT", -x, 0)
-            x = x + b:GetWidth() + 6
-        end
-        row:SetWidth(math.max(10, x))
-        local room = (bar:GetWidth() or 0) - 24
-        if not narrow and room > 0 and x > room then self:PlaceRow(true) end
+        for _, b in ipairs(P.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
+        for _, c in ipairs(P.mine) do sig[#sig + 1] = c:IsShown() and "c" or "-" end
+        return table.concat(sig, ":")
+    end
+    function P:PlaceRow()
+        if placeSig() == self.placeSig then return end
+        self:PlaceSide()
+        self.placeSig = placeSig()
+    end
+    function bar.ghostPlace()
+        if P.side then P:PlaceSide() end
+        P.placeSig = placeSig()
     end
     return bar
 end
@@ -1557,7 +1490,7 @@ local function newPage(area, bar, opts)
 
     local feltBox = CreateFrame("Frame", nil, P.right)
     feltBox:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -6)
-    feltBox:SetPoint("BOTTOMRIGHT", 0, ACTION_BAR + 6)
+    feltBox:SetPoint("BOTTOMRIGHT", -(HISTORY_W + 6), 0)
     P.feltBox = feltBox
     local felt = CreateFrame("Frame", nil, feltBox)
     felt:SetPoint("CENTER")
@@ -1800,6 +1733,34 @@ local function newPage(area, bar, opts)
         UI:Confirm("Leave seat", table.concat(lines, "|n"), "Leave seat", function() PK():Stand(view) end)
     end
 
+    function P.FreeToSit(view)
+        local mine = PK():Mine()
+        return mine == nil or mine.id == view.id
+    end
+
+    function P:ConfirmClose(view)
+        local heir = PK().Successor(view)
+        local live = view.phase == "shuffle" or view.phase == "bet" or view.phase == "draw"
+        local lines = { (UI.MemberName and UI.MemberName(heir) or heir) .. " takes over as host and the game goes on." }
+        if live then lines[#lines + 1] = "The hand in play finishes first." end
+        local dlg = UI:Confirm("Close table", "Hand the table to another player?|n" .. table.concat(lines, "|n"),
+            "Hand over", function()
+                PK():HandOff(view.id)
+                if opts.popped then
+                    UI:TogglePoker(false)
+                    UI:ShowPage("games")
+                end
+            end)
+        UI:DialogDanger(dlg, "Close table", function()
+            UI:CloseDialog()
+            PK():Close(view.id)
+            if opts.popped then
+                UI:TogglePoker(false)
+                UI:ShowPage("games")
+            end
+        end)
+    end
+
     function P:FillBanner(view)
         local b2 = self.banner
         local mySeat
@@ -1817,10 +1778,15 @@ local function newPage(area, bar, opts)
             check = ok == false and (UI.Bad() .. "Deck check failed|r") or (UI.Good() .. "Deck checked|r")
         end
         local acts = {}
-        local open = #(view.seats or {}) < view.max or freeBot(view)
-        if not mySeat and not PK():Mine() and not taking(view) and open then
-            acts[#acts + 1] = { "Take a seat", function() PK():Sit(view) end }
+        local canSit = not mySeat and P.FreeToSit(view) and not taking(view) and view.state ~= "closed"
+        local pickHint
+        if canSit and #(view.seats or {}) < view.max then
+            pickHint = "Click an open seat to sit"
+        elseif canSit and freeBot(view) then
+            pickHint = "Click an AI seat to take it"
         end
+        local kept = canSit and type(view.parked) == "table" and view.parked[me()]
+        if kept and pickHint then pickHint = number(kept) .. " chips kept. " .. pickHint .. " again" end
         if mySeat then
             if mySeat.sitout then
                 acts[#acts + 1] = { "Sit in", function() PK():SitOut(view, false) end }
@@ -1837,6 +1803,7 @@ local function newPage(area, bar, opts)
                 acts[#acts + 1] = { "Pause", function() PK():Pause(view.id, true) end }
             end
             acts[#acts + 1] = { "Close table", function()
+                if PK().CanHandOff(view) then return P:ConfirmClose(view) end
                 PK():Close(view.id)
                 if opts.popped then
                     UI:TogglePoker(false)
@@ -1894,6 +1861,10 @@ local function newPage(area, bar, opts)
             end
         end
         if check then table.insert(facts, 2, check) end
+        if pickHint then table.insert(facts, 1, UI.Hex("gold") .. pickHint .. "|r") end
+        if view.handoff then
+            table.insert(facts, 1, UI.Hex("gold") .. "New host after this hand|r")
+        end
         local seatFor = not mySeat and taking(view)
         if seatFor then
             table.insert(facts, 1, UI.Hex("gold") .. "Seat " .. seatFor.seat .. " joins from the next hand|r")
@@ -1945,7 +1916,7 @@ local function newPage(area, bar, opts)
             if n > view.max then
                 seat:Hide()
             else
-                local shift = mySeatNo and (n - mySeatNo) % view.max or (n - 1)
+                local shift = n - 1
                 local spot = spots[shift + 1]
                 seat:ClearAllPoints()
                 seat:SetPoint("TOP", self.felt, "BOTTOMLEFT", spot.x, spot.y + DISC / 2)
@@ -1954,8 +1925,8 @@ local function newPage(area, bar, opts)
                 local s = bySeat[n]
                 local entry = s and players[s.key]
                 local p = entry and entry.p
-                seat.sitHere = not s and not PK():Mine()
-                seat.takeBot = s and not mySeatNo and not PK():Mine() and PK().IsBot(s.key) and not s.taker
+                seat.sitHere = not s and not mySeatNo and P.FreeToSit(view)
+                seat.takeBot = s and not mySeatNo and P.FreeToSit(view) and PK().IsBot(s.key) and not s.taker
                     and not taking(view)
                 local acting = view.phase == "bet" or view.phase == "draw"
                 seat:Turn(p ~= nil and hand.toAct == entry.i and acting)
@@ -2072,7 +2043,7 @@ local function newPage(area, bar, opts)
             end
         end
         self.sidePots:SetText(table.concat(side, "|n"))
-        self:FillChips(view, spots, mySeatNo, w, h)
+        self:FillChips(view, spots, w, h)
         local lines = {}
         local away = PK().HostAway(view)
         if away then
@@ -2103,7 +2074,7 @@ local function newPage(area, bar, opts)
         self.result:SetText(table.concat(lines, "|n"))
     end
 
-    function P:FillChips(view, spots, mySeatNo, w, h)
+    function P:FillChips(view, spots, w, h)
         local hand = view.hand
         local unit = math.max(1, view.sb or 1)
         local cx, cy = w / 2, h / 2
@@ -2122,7 +2093,7 @@ local function newPage(area, bar, opts)
                 dyy + SEAT_H / 2 }
         end
         for _, s in ipairs(view.seats or {}) do
-            local shift = mySeatNo and (s.seat - mySeatNo) % view.max or (s.seat - 1)
+            local shift = s.seat - 1
             local spot = spots[shift + 1]
             if spot then
                 local ex, ey = spot.x, spot.y - (SEAT_H / 2 - DISC / 2)
@@ -2352,7 +2323,7 @@ local function newPage(area, bar, opts)
         local canRaise = legal ~= nil and legal.raise ~= nil
         local shown = math.min(#cards, 5)
         local step = BIG_W + 6
-        if self.side and shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
+        if shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
         if self.cardSig ~= shown .. ":" .. step then
             self.cardSig = shown .. ":" .. step
             for k, c in ipairs(self.mine) do
@@ -2362,10 +2333,7 @@ local function newPage(area, bar, opts)
             end
             self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         end
-        if not self.side then self.tray:SetShown(shown > 0) end
-        local cardRoom = shown * (BIG_W + 6)
-        self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
-            (self.side or (self.actions:GetWidth() or 0) - cardRoom > 500))
+        self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min)
         self.raise:SetShown(canRaise)
         self.amount:SetShown(canRaise)
         for _, b2 in ipairs(self.presets) do b2:SetShown(canRaise and view.limit ~= "fl") end
@@ -2804,28 +2772,16 @@ local function newPage(area, bar, opts)
         self.feltBox:ClearAllPoints()
         self.feltBox:SetPoint("TOPLEFT", has and self.banner or self.right, has and "BOTTOMLEFT" or "TOPLEFT", 0,
             has and -6 or 0)
-        local rw, rh = self.right:GetWidth() or 0, self.right:GetHeight() or 0
-        local feltH = rh - BANNER - 6
-        local sideFit = math.min(1, (rw - HISTORY_W - 6) / FELT_W, feltH / FELT_H)
-        local barFit = math.min(1, rw / FELT_W, (feltH - ACTION_BAR - 6) / FELT_H)
-        local wide = has and rw >= 720 and sideFit >= barFit
-        local inset = wide and (HISTORY_W + 6) or 0
-        self.history:SetShown(wide)
-        self.feltBox:SetPoint("BOTTOMRIGHT", -inset, (has and not wide) and (ACTION_BAR + 6) or 0)
+        self.history:SetShown(has)
+        self.feltBox:SetPoint("BOTTOMRIGHT", has and -(HISTORY_W + 6) or 0, 0)
         self.FitFelt()
         self.actions:ClearAllPoints()
-        if wide then
-            self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
-            self.actions:SetWidth(HISTORY_W)
-            self.history:ClearAllPoints()
-            self.history:SetPoint("TOPLEFT", self.actions, "BOTTOMLEFT", 0, -6)
-            self.history:SetPoint("BOTTOMRIGHT")
-        else
-            self.actions:SetPoint("BOTTOMLEFT")
-            self.actions:SetPoint("BOTTOMRIGHT", -inset, 0)
-            self.actions:SetHeight(ACTION_BAR)
-        end
-        if self.side ~= wide then self:SetSide(wide) end
+        self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
+        self.actions:SetWidth(HISTORY_W)
+        self.history:ClearAllPoints()
+        self.history:SetPoint("TOPLEFT", self.actions, "BOTTOMLEFT", 0, -6)
+        self.history:SetPoint("BOTTOMRIGHT")
+        if not self.side then self:SetSide() end
         self.empty:SetShown(not has)
         self.tableArt:SetShown(has)
         self.dealer:SetShown(has)
@@ -2846,7 +2802,7 @@ local function newPage(area, bar, opts)
         self:FillBanner(view)
         self:FillFelt(view)
         self:FillActions(view)
-        if wide then self:FillHistory(view) else self:Record(view) end
+        self:FillHistory(view)
     end
 
     local elapsed = 0
@@ -2943,6 +2899,13 @@ local function myTurn()
     local DR = ns.Deathroll
     local lobby = DR and DR.Mine and DR:Mine()
     return lobby ~= nil and DR._current and DR._current(lobby) == me()
+end
+
+function UI.PokerLooking()
+    if poppedOut() then return true end
+    local hub = _G.GHOSTMainFrame
+    return hub ~= nil and hub:IsShown() and UI.GetCurrentPage ~= nil and UI:GetCurrentPage() == "games"
+        and (ns.char and ns.char.game) == "poker"
 end
 
 function UI:PokerWatch()
