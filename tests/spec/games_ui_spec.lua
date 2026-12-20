@@ -303,7 +303,12 @@ describe("Poker page", function()
         world:Advance(2)
         click(visible(c, "Poker"))
         world:Advance(1)
-        local take = visible(c, "Take a seat")
+        assert.is_truthy(shownText(c, "Click an AI seat to take it"))
+        assert.is_nil(visible(c, "Take a seat"))
+        local take
+        for _, f in ipairs(c.frames) do
+            if f.takeBot and f:IsVisible() then take = f end
+        end
         assert.is_truthy(take)
         click(take)
         world:Advance(2)

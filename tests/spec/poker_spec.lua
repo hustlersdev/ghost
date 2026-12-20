@@ -597,6 +597,32 @@ describe("Poker tables", function()
         assert.is_true(missed >= 1)
     end)
 
+    it("acts at once for a player whose table is closed at their turn and stands them up after two", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000 })
+        world:Advance(2)
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(1)
+        local bk = bob.ns:PlayerKey()
+        assert.is_truthy(ann.ns.Poker._seatOf(ann.ns.Poker.hosted[t.id], bk))
+        bob.ns.UI = bob.ns.UI or {}
+        bob.ns.UI.PokerLooking = function() return false end
+        local tbl = PK.hosted[t.id]
+        local started
+        for _ = 1, 200 do
+            local hand = tbl._hand
+            if hand and tbl.phase == "bet" then started = started or world.now end
+            if hand and hand.toAct and tbl.phase == "bet" and hand.players[hand.toAct].key == ann.ns:PlayerKey() then
+                local legal = PK:MyLegal(view(ann, t.id))
+                if legal then PK:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+            if not PK._seatOf(tbl, bk) then break end
+            world:Advance(0.5)
+        end
+        assert.is_nil(PK._seatOf(tbl, bk))
+        assert.is_true(world.now - started < PK.ACT_SECONDS)
+    end)
+
     it("lists a guild table to the guild and sends the hand only to its seats", function()
         local cid = helpers.client({ name = "Cid" }, world)
         world:Advance(5)
@@ -1124,12 +1150,64 @@ describe("Poker tables under the game's addon message limit", function()
         return sent
     end
 
+    it("keeps a remote player's turns flowing while other GHOST traffic fills the main prefix", function()
+        local tbl = openTable()
+        local host = players[1]
+        local worst, seen = 0, 0
+        local startedAt = {}
+        for step = 1, 600 do
+            if step % 4 == 0 then
+                local junk = {}
+                for k = 1, 60 do junk[k] = ("x"):rep(8) .. step .. k end
+                host.ns.Comm:Send("PING", { j = junk }, "GUILD", nil, "BULK")
+            end
+            local hand = tbl._hand
+            if hand and hand.toAct and tbl.phase == "bet" then
+                local sig = tbl.handNo .. ":" .. #hand.log
+                startedAt[sig] = startedAt[sig] or world.now
+                local key = hand.players[hand.toAct].key
+                for _, c in ipairs(players) do
+                    local v = c.ns.Poker.tables[tbl.id]
+                    if v and c.ns:PlayerKey() == key and v.hand and v.handNo .. ":" .. #v.hand.log == sig then
+                        local legal = c.ns.Poker:MyLegal(v)
+                        if legal and not c.ns.Poker.pending then
+                            worst = math.max(worst, world.now - startedAt[sig])
+                            seen = seen + 1
+                            c.ns.Poker:Play(v, legal.check and "check" or "call")
+                        end
+                    end
+                end
+            end
+            world:Advance(0.25)
+        end
+        assert.is_true(seen > 20, "turns played " .. seen)
+        assert.is_true(worst < 15, "worst turn lag " .. worst)
+        for _, st in ipairs(tbl.seats) do assert.are.equal(0, st.miss or 0) end
+    end)
+
+    it("sends table whispers on the game prefix only to copies that listen there", function()
+        local host, bob = players[1], players[2]
+        local prefixes = {}
+        local send = host.ns.Comm.SendCommMessage
+        host.ns.Comm.SendCommMessage = function(self, prefix, text, ch, target, ...)
+            if ch == "WHISPER" then prefixes[#prefixes + 1] = prefix end
+            return send(self, prefix, text, ch, target, ...)
+        end
+        host.ns.Comm.gameLane[bob.ns:PlayerKey()] = nil
+        host.ns.Comm:Send("PK_ACK", { id = "x" }, "WHISPER", bob.ns:PlayerKey(), "ALERT")
+        host.ns.Comm.gameLane[bob.ns:PlayerKey()] = true
+        host.ns.Comm:Send("PK_ACK", { id = "x" }, "WHISPER", bob.ns:PlayerKey(), "ALERT")
+        host.ns.Comm:Send("PING", {}, "WHISPER", bob.ns:PlayerKey(), "ALERT")
+        assert.are.same({ "GHOST", "GHOSTGAME", "GHOST" }, prefixes)
+    end)
+
     it("sends one table at a time and only the newest one to each seat", function()
         local tbl = openTable()
         local host = players[1]
         world:Advance(40)
         host.ns.Poker.lanes = {}
-        host.buckets = { [host.ns.Comm.PREFIX] = { left = 0, at = world.now } }
+        host.buckets = { [host.ns.Comm.PREFIX] = { left = 0, at = world.now },
+            [host.ns.Comm.GAME_PREFIX] = { left = 0, at = world.now } }
         local sent = spyStates(host)
         for _ = 1, 6 do host.ns.Poker:Broadcast(tbl) end
         local waiting = 0

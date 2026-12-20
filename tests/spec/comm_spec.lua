@@ -63,7 +63,8 @@ describe("Comm", function()
             world:Advance(5)
             local sent = helpers.decodeSent(c)
             assert.are.equal(1, #sent)
-            local want = { v = 1, sv = c.ns.schema, av = c.ns.version, t = "PING", d = { x = 1 }, channel = "GUILD" }
+            local want = { v = 1, sv = c.ns.schema, av = c.ns.version, t = "PING", d = { x = 1 }, g = 1,
+                channel = "GUILD" }
             assert.are.same(want, sent[1])
         end)
 

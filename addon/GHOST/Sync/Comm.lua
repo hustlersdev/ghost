@@ -4,6 +4,8 @@ local Comm = ns:NewModule("Comm")
 LibStub("AceComm-3.0"):Embed(Comm)
 
 Comm.PREFIX = "GHOST"
+Comm.GAME_PREFIX = "GHOSTGAME"
+Comm.GAME_TYPES = { PK_STATE = true, PK_ACT = true, PK_HOLE = true, PK_ACK = true }
 
 Comm.MAX_QUEUE = 100
 Comm.MAX_RETRIES = 3
@@ -22,6 +24,7 @@ local flushTicker
 local playerKey
 local warnedUpdate = false
 Comm.versions = {}
+Comm.gameLane = {}
 
 local function isSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) and true or false
@@ -282,8 +285,8 @@ function Comm.CompareVersions(a, b)
     return 0
 end
 
-local function lane(channel, target)
-    return channel .. ":" .. (target or "")
+local function lane(channel, target, prefix)
+    return (prefix and prefix ~= Comm.PREFIX and (prefix .. ":") or "") .. channel .. ":" .. (target or "")
 end
 
 local function laneRefused(key)
@@ -293,10 +296,10 @@ local function laneRefused(key)
     return false
 end
 
-function Comm:IsHeld(channel, target)
+function Comm:IsHeld(channel, target, prefix)
     if encounterActive then return true, "encounter" end
     if channel then
-        if laneRefused(lane(channel, target)) then return true, "refused" end
+        if laneRefused(lane(channel, target, prefix)) then return true, "refused" end
     else
         for key in pairs(refusedOn) do
             if laneRefused(key) then return true, "refused" end
@@ -357,7 +360,7 @@ local function transmit(item)
         if ns.debug then ns:Print("Send failed", item.envelope.t, err) end
         return false
     end
-    local key = lane(item.channel, item.target)
+    local key = lane(item.channel, item.target, item.prefix)
     local multi = #text > Comm.SINGLE_PART
     if multi then
         local busy = inflight[key]
@@ -380,7 +383,7 @@ local function transmit(item)
         end
         if refused and (item.tries or 0) < Comm.MAX_RETRIES and stillReachable(item) then
             item.tries = (item.tries or 0) + 1
-            refusedOn[lane(item.channel, item.target)] = GetTime()
+            refusedOn[lane(item.channel, item.target, item.prefix)] = GetTime()
             if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
             table.insert(queue, 1, item)
             startTicker()
@@ -389,13 +392,13 @@ local function transmit(item)
         if ns.debug and refused then ns:Print("Refused by the game", item.envelope.t, item.channel) end
         if item.onSent then item.onSent(not refused) end
     end
-    Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
+    Comm:SendCommMessage(item.prefix or Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
     return true
 end
 
 local function laneHeld(item)
     if item.chat then return Comm:IsHeld("CHAT") end
-    return Comm:IsHeld(item.channel, item.target)
+    return Comm:IsHeld(item.channel, item.target, item.prefix)
 end
 
 function Comm:Flush()
@@ -431,12 +434,15 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
 
     local item = {
         envelope = { v = ns.protocol, sv = ns.schema, av = ns.version, t = msgType, d = payload,
-            ro = Comm.receiveOnly and 1 or nil },
+            ro = Comm.receiveOnly and 1 or nil, g = 1 },
         channel = channel,
         target = target,
         prio = prio or "NORMAL",
         onSent = onSent,
     }
+    if channel == "WHISPER" and Comm.GAME_TYPES[msgType] and Comm.gameLane[ns:NameKey(target) or target] then
+        item.prefix = Comm.GAME_PREFIX
+    end
 
     if laneHeld(item) then
         enqueue(item)
@@ -528,7 +534,7 @@ function Comm:PlayerKey()
     return playerKey
 end
 
-function Comm:Receive(text, channel, sender)
+function Comm:Receive(text, channel, sender, game)
     if isSecret(text) or isSecret(sender) or isSecret(channel) then return end
     sender = fullName(sender, ns:Realm())
     if not sender or sender == self:PlayerKey() then return end
@@ -548,6 +554,7 @@ function Comm:Receive(text, channel, sender)
         return
     end
     if type(envelope.t) ~= "string" then return end
+    if game and not Comm.GAME_TYPES[envelope.t] then return end
     if not self:Allowed(envelope.t, channel, sender) then return end
     if channel == "CHANNEL" then
         if envelope.v ~= ns.protocol then return end
@@ -577,6 +584,7 @@ function Comm:Receive(text, channel, sender)
     end
 
     Comm.readOnly[sender] = envelope.ro == 1 or nil
+    Comm.gameLane[sender] = envelope.g == 1 or nil
     if channel == "RAID" or channel == "PARTY" or channel == "INSTANCE_CHAT" then Comm.heardInGroup[sender] = true end
     if channel == "GUILD" then
         Comm.heardInGuild[sender] = true
@@ -597,12 +605,17 @@ function Comm:Dispatch(envelope, channel, sender)
 end
 
 function Comm:OnCommReceived(prefix, text, channel, sender)
+    if prefix == Comm.GAME_PREFIX then
+        if channel == "WHISPER" then self:Receive(text, channel, sender, true) end
+        return
+    end
     if prefix ~= Comm.PREFIX then return end
     self:Receive(text, channel, sender)
 end
 
 function Comm:OnInit()
     self:RegisterComm(Comm.PREFIX, "OnCommReceived")
+    self:RegisterComm(Comm.GAME_PREFIX, "OnCommReceived")
     self:RestoreReceiveOnly()
 
     ns:On("GROUP_LEFT", function() Comm.heardInGroup = {} end)

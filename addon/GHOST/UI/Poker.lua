@@ -1817,9 +1817,12 @@ local function newPage(area, bar, opts)
             check = ok == false and (UI.Bad() .. "Deck check failed|r") or (UI.Good() .. "Deck checked|r")
         end
         local acts = {}
-        local open = #(view.seats or {}) < view.max or freeBot(view)
-        if not mySeat and not PK():Mine() and not taking(view) and open then
-            acts[#acts + 1] = { "Take a seat", function() PK():Sit(view) end }
+        local canSit = not mySeat and not PK():Mine() and not taking(view) and view.state ~= "closed"
+        local pickHint
+        if canSit and #(view.seats or {}) < view.max then
+            pickHint = "Click an open seat to sit"
+        elseif canSit and freeBot(view) then
+            pickHint = "Click an AI seat to take it"
         end
         if mySeat then
             if mySeat.sitout then
@@ -1894,6 +1897,7 @@ local function newPage(area, bar, opts)
             end
         end
         if check then table.insert(facts, 2, check) end
+        if pickHint then table.insert(facts, 1, UI.Hex("gold") .. pickHint .. "|r") end
         local seatFor = not mySeat and taking(view)
         if seatFor then
             table.insert(facts, 1, UI.Hex("gold") .. "Seat " .. seatFor.seat .. " joins from the next hand|r")
@@ -1945,7 +1949,7 @@ local function newPage(area, bar, opts)
             if n > view.max then
                 seat:Hide()
             else
-                local shift = mySeatNo and (n - mySeatNo) % view.max or (n - 1)
+                local shift = n - 1
                 local spot = spots[shift + 1]
                 seat:ClearAllPoints()
                 seat:SetPoint("TOP", self.felt, "BOTTOMLEFT", spot.x, spot.y + DISC / 2)
@@ -2072,7 +2076,7 @@ local function newPage(area, bar, opts)
             end
         end
         self.sidePots:SetText(table.concat(side, "|n"))
-        self:FillChips(view, spots, mySeatNo, w, h)
+        self:FillChips(view, spots, w, h)
         local lines = {}
         local away = PK().HostAway(view)
         if away then
@@ -2103,7 +2107,7 @@ local function newPage(area, bar, opts)
         self.result:SetText(table.concat(lines, "|n"))
     end
 
-    function P:FillChips(view, spots, mySeatNo, w, h)
+    function P:FillChips(view, spots, w, h)
         local hand = view.hand
         local unit = math.max(1, view.sb or 1)
         local cx, cy = w / 2, h / 2
@@ -2122,7 +2126,7 @@ local function newPage(area, bar, opts)
                 dyy + SEAT_H / 2 }
         end
         for _, s in ipairs(view.seats or {}) do
-            local shift = mySeatNo and (s.seat - mySeatNo) % view.max or (s.seat - 1)
+            local shift = s.seat - 1
             local spot = spots[shift + 1]
             if spot then
                 local ex, ey = spot.x, spot.y - (SEAT_H / 2 - DISC / 2)
@@ -2943,6 +2947,13 @@ local function myTurn()
     local DR = ns.Deathroll
     local lobby = DR and DR.Mine and DR:Mine()
     return lobby ~= nil and DR._current and DR._current(lobby) == me()
+end
+
+function UI.PokerLooking()
+    if poppedOut() then return true end
+    local hub = _G.GHOSTMainFrame
+    return hub ~= nil and hub:IsShown() and UI.GetCurrentPage ~= nil and UI:GetCurrentPage() == "games"
+        and (ns.char and ns.char.game) == "poker"
 end
 
 function UI:PokerWatch()

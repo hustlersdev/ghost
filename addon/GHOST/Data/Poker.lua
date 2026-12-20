@@ -1498,6 +1498,10 @@ function PK:_apply(tbl, key, op, d, auto)
         PK._resendHole(tbl, i)
         return false
     end
+    if op == "away" then
+        if not i or hand.toAct ~= i or auto then return false end
+        return self:_auto(tbl, true)
+    end
     if op == "prefold" then
         local p = i and hand.players[i]
         if not p or p.folded or p.allin or p.prefold or tbl.phase ~= "bet" then return false end
@@ -1630,19 +1634,22 @@ function PK:RemoveBots(id)
     return n
 end
 
-function PK:_auto(tbl)
+function PK:_auto(tbl, fold)
     local hand = tbl._hand
     local i = hand and hand.toAct
     local p = i and hand.players[i]
     if not p then return false end
     local seat = PK._seatOf(tbl, p.key)
-    if seat then
-        seat.miss = (seat.miss or 0) + 1
-        if seat.miss >= 2 then seat.sitout = true end
+    if seat and not PK.IsBot(p.key) then seat.miss = (seat.miss or 0) + 1 end
+    local ok
+    if tbl.phase == "draw" then
+        ok = self:_apply(tbl, p.key, "draw", {}, true)
+    else
+        local legal = PK.Legal(hand, i)
+        ok = self:_apply(tbl, p.key, (legal and legal.check and not fold) and "check" or "fold", {}, true)
     end
-    if tbl.phase == "draw" then return self:_apply(tbl, p.key, "draw", {}, true) end
-    local legal = PK.Legal(hand, i)
-    return self:_apply(tbl, p.key, legal and legal.check and "check" or "fold", {}, true)
+    if seat and (seat.miss or 0) >= PK.MISSES_TO_STAND then PK._stand(tbl, p.key) end
+    return ok
 end
 
 local function cleanup(tbl)
@@ -2190,6 +2197,7 @@ PK.RETRY_AFTER = { 8, 16 }
 PK.WAIT_SECONDS = 4
 PK.RESYNC_SECONDS = 5
 PK.GRACE_SECONDS = 2
+PK.MISSES_TO_STAND = 2
 
 local function turnSig(view)
     return view.handNo, #(view.hand and view.hand.log or {})
@@ -2226,7 +2234,22 @@ function PK:_resend(p, view)
     ns:Fire("POKER_CHANGED", view)
 end
 
+function PK:_presence()
+    local view = self:Mine()
+    if not view or view.host == me() or view.where == "solo" then return false end
+    local i = self:MyIndex(view)
+    local hand = view.hand
+    if not i or not hand or hand.toAct ~= i or (view.phase ~= "bet" and view.phase ~= "draw") then return false end
+    local looking = ns.UI and ns.UI.PokerLooking
+    if not looking or looking(view) then return false end
+    local sig = view.id .. ":" .. view.handNo .. ":" .. #(hand.log or {})
+    if self.awaySent == sig then return false end
+    self.awaySent = sig
+    return self:Send(view, "away")
+end
+
 function PK:_retry()
+    self:_presence()
     local p = self.pending
     if not p then return end
     local view = self.tables[p.id]
