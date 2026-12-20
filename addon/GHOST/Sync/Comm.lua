@@ -10,10 +10,13 @@ Comm.MAX_RETRIES = 3
 Comm.REFUSED_WAIT = 15
 Comm.MAX_GROUP_TEXT = 16000
 Comm.MAX_PUBLIC_TEXT = 3000
+Comm.SINGLE_PART = 255
+Comm.INFLIGHT_WAIT = 120
 
 local handlers = {}
 local queue = {}
-local refusedAt
+local refusedOn = {}
+local inflight = {}
 local encounterActive = false
 local flushTicker
 local playerKey
@@ -69,6 +72,32 @@ function Comm:WarnHostNewer(host, game)
     return true
 end
 
+Comm.VERSION_WITNESSES = 2
+Comm.newerSeen = {}
+Comm.MAX_NEWER = 20
+
+local function prerelease(v)
+    return type(v) == "string" and v:find("-", 1, true) ~= nil
+end
+
+function Comm.Vouched(av, sender)
+    if type(av) ~= "string" or #av > 24 then return false end
+    if prerelease(av) and not prerelease(ns.version) then return false end
+    local seen = Comm.newerSeen[av]
+    if not seen then
+        local count = 0
+        for _ in pairs(Comm.newerSeen) do count = count + 1 end
+        if count >= Comm.MAX_NEWER then Comm.newerSeen = {} end
+        seen = { n = 0 }
+        Comm.newerSeen[av] = seen
+    end
+    if not seen[sender] then
+        seen[sender] = true
+        seen.n = seen.n + 1
+    end
+    return seen.n >= Comm.VERSION_WITNESSES
+end
+
 function Comm.CompareVersions(a, b)
     if type(a) ~= "string" or type(b) ~= "string" then return 0 end
     local function parse(v)
@@ -102,9 +131,26 @@ function Comm.CompareVersions(a, b)
     return 0
 end
 
-function Comm:IsHeld()
+local function lane(channel, target)
+    return channel .. ":" .. (target or "")
+end
+
+local function laneRefused(key)
+    local at = refusedOn[key]
+    if at and GetTime() - at < Comm.REFUSED_WAIT then return true end
+    refusedOn[key] = nil
+    return false
+end
+
+function Comm:IsHeld(channel, target)
     if encounterActive then return true, "encounter" end
-    if refusedAt and GetTime() - refusedAt < Comm.REFUSED_WAIT then return true, "refused" end
+    if channel then
+        if laneRefused(lane(channel, target)) then return true, "refused" end
+    else
+        for key in pairs(refusedOn) do
+            if laneRefused(key) then return true, "refused" end
+        end
+    end
     if IsEncounterInProgress and IsEncounterInProgress() then return true, "encounter" end
     if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
         local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
@@ -137,53 +183,82 @@ local function enqueue(item)
     queue[#queue + 1] = item
 end
 
+local GROUP_CHANNELS = { RAID = true, PARTY = true, INSTANCE_CHAT = true, RAID_WARNING = true }
+
+local function stillReachable(item)
+    if GROUP_CHANNELS[item.channel] then return IsInGroup == nil or IsInGroup() end
+    if item.channel == "GUILD" or item.channel == "OFFICER" then return IsInGuild == nil or IsInGuild() end
+    return true
+end
+
 local function transmit(item)
     if item.chat then
         local send = ns.SendChatMessage
         if send then pcall(send, item.chat[1], item.chat[2], nil, item.chat[3]) end
         return true
     end
-    local text, err = ns.Codec.Encode(item.envelope)
+    local text, err = item.text, nil
+    if not text then
+        text, err = ns.Codec.Encode(item.envelope)
+        item.text = text
+    end
     if not text then
         if ns.debug then ns:Print("Send failed", item.envelope.t, err) end
         return false
+    end
+    local key = lane(item.channel, item.target)
+    local multi = #text > Comm.SINGLE_PART
+    if multi then
+        local busy = inflight[key]
+        if busy and busy.prio ~= item.prio and GetTime() - busy.at < Comm.INFLIGHT_WAIT then
+            queue[#queue + 1] = item
+            startTicker()
+            return true
+        end
+        inflight[key] = { prio = item.prio, at = GetTime(), n = (busy and busy.prio == item.prio and busy.n or 0) + 1 }
     end
     if ns.debug then ns:Print("Out", item.envelope.t, item.channel, item.target or "", #text .. " bytes") end
     local refused = false
     local function callback(_, bytesSoFar, total, didSend)
         if didSend == false then refused = true end
         if bytesSoFar < total then return end
-        if refused and (item.tries or 0) < Comm.MAX_RETRIES then
+        local busy = multi and inflight[key]
+        if busy then
+            busy.n = busy.n - 1
+            if busy.n <= 0 then inflight[key] = nil end
+        end
+        if refused and (item.tries or 0) < Comm.MAX_RETRIES and stillReachable(item) then
             item.tries = (item.tries or 0) + 1
-            refusedAt = GetTime()
+            refusedOn[lane(item.channel, item.target)] = GetTime()
             if ns.debug then ns:Print("Refused by the game, retrying", item.envelope.t, item.channel) end
             table.insert(queue, 1, item)
             startTicker()
             return
         end
         if ns.debug and refused then ns:Print("Refused by the game", item.envelope.t, item.channel) end
-        if not refused and item.channel == "GUILD" then Comm.lastSync = GetServerTime() end
         if item.onSent then item.onSent(not refused) end
     end
     Comm:SendCommMessage(Comm.PREFIX, text, item.channel, item.target, item.prio, callback)
     return true
 end
 
+local function laneHeld(item)
+    if item.chat then return Comm:IsHeld() end
+    return Comm:IsHeld(item.channel, item.target)
+end
+
 function Comm:Flush()
-    if self:IsHeld() then
-        if #queue > 0 then startTicker() end
-        return
-    end
     stopTicker()
-    for _ = 1, #queue do
-        local item = table.remove(queue, 1)
-        if not item then break end
-        transmit(item)
-        if self:IsHeld() then
-            if #queue > 0 then startTicker() end
-            return
+    local pending = queue
+    queue = {}
+    for _, item in ipairs(pending) do
+        if laneHeld(item) then
+            queue[#queue + 1] = item
+        else
+            transmit(item)
         end
     end
+    if #queue > 0 then startTicker() end
 end
 
 function Comm:Send(msgType, payload, channel, target, prio, onSent)
@@ -207,7 +282,7 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
         onSent = onSent,
     }
 
-    if self:IsHeld() then
+    if laneHeld(item) then
         enqueue(item)
         startTicker()
         return true
@@ -237,6 +312,8 @@ Comm.GROUP = {
     SWAP_REQ = true, PUG_INFO = true,
 }
 
+Comm.muted = {}
+Comm.MUTE_TIME = 600
 Comm.heardInGuild = {}
 Comm.heardInGroup = {}
 function Comm:IsGuildMember(key)
@@ -304,8 +381,15 @@ function Comm:Receive(text, channel, sender)
     elseif channel == "CHANNEL" then
         limit = Comm.MAX_PUBLIC_TEXT
     end
+    local muteKey = sender .. ":" .. tostring(channel)
+    local mutedAt = Comm.muted[muteKey]
+    if mutedAt and GetTime() - mutedAt < Comm.MUTE_TIME then return end
     local ok, envelope = ns.Codec.DecodeWithin(text, limit)
-    if not ok or type(envelope.t) ~= "string" then return end
+    if not ok then
+        if envelope == "too large" then Comm.muted[muteKey] = GetTime() end
+        return
+    end
+    if type(envelope.t) ~= "string" then return end
     if not self:Allowed(envelope.t, channel, sender) then return end
     if channel == "CHANNEL" then
         if envelope.v ~= ns.protocol then return end
@@ -314,7 +398,8 @@ function Comm:Receive(text, channel, sender)
 
     Comm.versions[sender] = type(envelope.av) == "string" and envelope.av or nil
     if Comm.CompareVersions(ns.version, envelope.av) < 0
-        and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0 then
+        and Comm.CompareVersions(Comm.newestVersion or ns.version, envelope.av) < 0
+        and (channel == "GUILD" or channel == "OFFICER") and Comm.Vouched(envelope.av, sender) then
         Comm.newestVersion = envelope.av
         ns:Fire("NEWER_VERSION", envelope.av, sender)
     end

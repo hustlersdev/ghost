@@ -257,8 +257,10 @@ describe("Comm", function()
             c.ns.version = "0.1.0-alpha.5"
             c.ns.RegisterCallback(owner, "NEWER_VERSION", function(_, v) fired[#fired + 1] = v end)
             for _, av in ipairs({ "0.1.0-alpha.4", "0.1.0-alpha.6", "0.1.0-alpha.6", "0.1.0", "dev" }) do
-                c.ns.Comm:Receive(c.ns.Codec.Encode({ v = c.ns.protocol, av = av, t = "PING", d = {} }), "GUILD",
-                    "Other")
+                for _, who in ipairs({ "Other", "Second" }) do
+                    c.ns.Comm:Receive(c.ns.Codec.Encode({ v = c.ns.protocol, av = av, t = "PING", d = {} }), "GUILD",
+                        who)
+                end
             end
             assert.are.same({ "0.1.0-alpha.6", "0.1.0" }, fired)
             assert.are.equal("0.1.0", c.ns.Comm.newestVersion)

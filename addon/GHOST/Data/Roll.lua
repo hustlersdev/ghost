@@ -251,7 +251,7 @@ function Roll:StartTest(link)
 end
 
 function Roll:Start(link)
-    if ns.Comm and ns.Comm.IsHeld and ns.Comm:IsHeld() and channel() then
+    if ns.Comm and ns.Comm.IsHeld and channel() and ns.Comm:IsHeld(channel()) then
         ns:Print("Roll not started, messages are held until the fight ends")
         return false
     end
