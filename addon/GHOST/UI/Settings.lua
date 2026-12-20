@@ -364,7 +364,7 @@ local function openGameBindings()
         ns:Print("Game menu > Key Bindings > GHOST")
     end
 end
-UI:AddSetting("bindings", "Key bindings", { kind = "button", label = "Game key bindings", flat = true,
+UI:AddSetting("bindings", "Key bindings", { kind = "button", label = "Game key bindings",
     tip = "Opens the game's Key Bindings at the GHOST heading", text = "Open", run = openGameBindings })
 UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings > GHOST",
     value = function()

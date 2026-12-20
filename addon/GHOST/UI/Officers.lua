@@ -172,6 +172,14 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                 r.hits = r.hits or {}
                 r.hits[n] = hit
             end
+            if col.key == "name" then
+                UI.NameHover(r, function(self)
+                    if not self.nameTip then return end
+                    ns.TipOwner(self)
+                    GameTooltip:SetText(self.nameTip, 1, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end, fs)
+            end
         end
         t.rows[i] = r
         return r
@@ -204,7 +212,8 @@ local function columnTable(parent, cols, values, settle, buttonRoom)
                     UI.ClearMacroButton(btn)
                 end
             end
-            nameRow(r, line)
+            r.nameTip = line.nameTip
+            UI.NameRow(r, line.click, line.name, (line.tip or line.nameTip) ~= nil)
             UI.LineTip(r, line.tip)
             r:Show()
         end
@@ -427,7 +436,7 @@ local function panel(parent, title, buttonText, onButton)
     p.bar:SetPoint("TOPRIGHT")
     p.rows = {}
     if buttonText then
-        p.button = UI:FlatButton(p, buttonText, 90, onButton)
+        p.button = UI:Button(p, buttonText, 90, onButton)
         p.button:SetHeight(20)
     end
     function p:Fill(lines, status, empty)

@@ -184,7 +184,7 @@ local function newTable(parent, cols)
                     self:Place(fs, j, r)
                     r.cells[j] = fs
                     if c.button then
-                        local b = UI:FlatButton(r, "", c.width - 8, function(btn)
+                        local b = UI:Button(r, "", c.width - 8, function(btn)
                             if btn.run then btn.run() end
                         end)
                         b:SetHeight(ROW - 4)
@@ -203,6 +203,12 @@ local function newTable(parent, cols)
                     GameTooltip:Show()
                 end)
                 r:SetScript("OnLeave", GameTooltip_Hide)
+                UI.NameHover(r, function(self)
+                    if not self.nameTip then return end
+                    ns.TipOwner(self)
+                    self.nameTip(GameTooltip)
+                    GameTooltip:Show()
+                end, r.cells[1])
                 self.rows[i] = r
             end
             for j, fs in ipairs(r.cells) do
@@ -219,8 +225,8 @@ local function newTable(parent, cols)
             end
             r.stripe:SetShown(i % 2 == 0)
             r.sel:SetShown(d.on == true)
-            r.click, r.tip = d.click, d.tip
-            r:EnableMouse(d.click ~= nil or d.tip ~= nil)
+            r.click, r.tip, r.nameTip = d.click, d.tip, d.nameTip
+            r:EnableMouse(d.click ~= nil or d.tip ~= nil or d.nameTip ~= nil)
             r:Show()
         end
         for i = #data + 1, #self.rows do self.rows[i]:Hide() end
@@ -906,7 +912,7 @@ local function newPanel(parent, compact)
                     end }
                     UI:Menu(btn, items)
                 end
-                row.tip = function(tt)
+                row.nameTip = function(tt)
                     tt:SetText(nameOf(key), 1, 1, 1)
                     tt:AddLine("Right-click to mark in or remove", nil, nil, nil, true)
                 end
@@ -1205,7 +1211,7 @@ local function build(container)
     end)
     local seg = addTabs(P, drBar)
     seg:SetPoint("LEFT", search, "RIGHT", 14, 0)
-    local pop = UI:FlatButton(drBar, "Pop out", 80, function()
+    local pop = UI:Button(drBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleDeathroll(true)
@@ -1215,7 +1221,7 @@ local function build(container)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
     if UI.MinesPage then UI.MinesPage(msArea, msBar) end
-    local msPop = UI:FlatButton(msBar, "Pop out", 80, function()
+    local msPop = UI:Button(msBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleMines(true)
@@ -1223,7 +1229,7 @@ local function build(container)
     UI.FitButton(msPop)
     msPop:SetPoint("RIGHT", -8, 0)
     tip(msPop, "Pop out", "Minesweeper in a small window of its own|nAlso /mines")
-    local pkPop = UI:FlatButton(pkBar, "Pop out", 80, function()
+    local pkPop = UI:Button(pkBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:TogglePoker(true)
@@ -1315,7 +1321,7 @@ function UI:ToggleDeathroll(show)
             if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
-        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+        local hub = UI:Button(top, "Guild Hub", 80, function()
             window:Hide()
             UI:ShowPage("games")
         end)

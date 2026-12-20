@@ -253,7 +253,7 @@ local function buildSwap()
         if self.layer and L():Swap(self.layer) then refresh() end
     end)
     swapSec.retry:SetHeight(22)
-    swapSec.cancel = UI:FlatButton(swapSec.body, "Cancel", 70, cancelSwap)
+    swapSec.cancel = UI:Button(swapSec.body, "Cancel", 70, cancelSwap)
     swapSec.retry:Hide()
     swapSec.cancel:Hide()
 end

@@ -578,7 +578,7 @@ local function buildDrawer()
         flat(s.tabs)
         s.tabs:SetHeight(20)
         s.tabs:SetPoint("RIGHT", -4, 0)
-        s.edit = UI:FlatButton(s.bar, "Edit", 38, function()
+        s.edit = UI:Button(s.bar, "Edit", 38, function()
             if s.onEdit then s.onEdit() end
         end)
         s.edit:SetHeight(18)
@@ -1800,8 +1800,7 @@ local function setupRow(row)
     row.selected:SetColorTexture(1, 0.82, 0, 0.15)
     row.selected:Hide()
 
-    row:SetScript("OnEnter", tooltip)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    UI.NameHover(row, tooltip, row.cells.name)
     local function picker(key, open)
         local cell = row.cells[key]
         local pick = CreateFrame("Button", nil, row)
@@ -1820,7 +1819,6 @@ local function setupRow(row)
         pick:SetScript("OnEnter", function()
             local m = row.member
             if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then cell:SetText(row.pickText[key] .. ARROW) end
-            tooltip(row)
         end)
         pick:SetScript("OnLeave", function()
             local m = row.member

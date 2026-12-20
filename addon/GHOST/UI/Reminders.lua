@@ -8,12 +8,42 @@ local function char()
     return ns.char
 end
 
+function UI.OnNoTeam()
+    local Ledger = ns.Ledger
+    if not Ledger or not (IsInGuild and IsInGuild()) then return false end
+    for id in pairs(Ledger:State().teams) do
+        if Ledger:TeamRole(id) ~= nil then return false end
+    end
+    return true
+end
+
+function UI.OpenNight(ev)
+    local Ledger = ns.Ledger
+    if not Ledger or not ev or not ev.team or ev.game then return false end
+    if not Ledger:State().teams[ev.team] or Ledger:TeamRole(ev.team) ~= nil then return false end
+    return UI.OnNoTeam()
+end
+
+function UI.SeesNight(ev)
+    if not ev.team then return true end
+    return ns.Ledger:TeamRole(ev.team) ~= nil or UI.OpenNight(ev)
+end
+
+function UI.OpenNightState(ev)
+    local fill = ns.Ledger:Fills(ev.id)[ns:PlayerKey()]
+    local st = fill and fill.st
+    if st == "given" then return nil end
+    if st == "asked" then return "Signup requested" end
+    if st == "declined" then return "Request declined" end
+    return "Open to sign up"
+end
+
 function UI.NextRaid()
     local Ledger = ns.Ledger
     if not Ledger then return nil end
     local now = Ledger:Now()
     for _, ev in ipairs(Ledger:Events(math.floor(now / Ledger.DAY), 28)) do
-        if ev.team and not ev.cancelled and Ledger:TeamRole(ev.team) ~= nil and ev.at + (ev.len or 180) * 60 > now then
+        if ev.team and not ev.cancelled and UI.SeesNight(ev) and ev.at + (ev.len or 180) * 60 > now then
             return ev
         end
     end
@@ -84,8 +114,10 @@ function UI:LoginSummary()
     local ev = UI.NextRaid()
     if ev then
         local ans = Ledger:AnswerFor(ev)
+        local openState = UI.OpenNight(ev) and UI.OpenNightState(ev)
         lines[#lines + 1] = "Next raid: " .. UI.RaidText(ev)
-        lines[#lines + 1] = "Answer: " .. (ans and (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans) or "None yet")
+        local said = ans and (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans)
+        lines[#lines + 1] = "Answer: " .. (openState or said or "None yet")
     end
     local now = Ledger:Now()
     local open = 0

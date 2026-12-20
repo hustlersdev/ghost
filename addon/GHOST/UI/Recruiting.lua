@@ -561,7 +561,15 @@ function UI.RosterRecommendations(page, onHeight)
                 local tip = { r.name, "Recommended by " .. UI.MemberName(r.by) }
                 for _, w in ipairs(wants) do tip[#tip + 1] = "Wants " .. w end
                 row:EnableMouse(true)
-                UI.LineTip(row, table.concat(tip, "\n"))
+                row.nameTip = table.concat(tip, "\n")
+                if not row.nameHover then
+                    row.nameHover = true
+                    UI.NameHover(row, function(self)
+                        ns.TipOwner(self)
+                        GameTooltip:SetText(self.nameTip, 1, 1, 1, 1, true)
+                        GameTooltip:Show()
+                    end, row.text)
+                end
                 row.invite:SetScript("OnClick", UI.MacroMissed)
                 UI.MacroButton(row.invite, inviteMacro(r))
                 row.decline:SetScript("OnClick", function() UI.Write("rec", { id = r.id, op = "decline" }) end)

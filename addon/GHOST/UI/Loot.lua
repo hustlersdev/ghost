@@ -468,7 +468,7 @@ local function buildDrawer()
         if item then editAwardDialog(item) end
     end)
     drawer.edit:SetPoint("BOTTOMLEFT", 0, 0)
-    drawer.copy = UI:Button(c, "Copy as text", 110, function()
+    drawer.copy = UI:FlatButton(c, "Copy as text", 110, function()
         local item = selected and Ledger():State().loot[selected]
         if item then UI:CopyText("Copy item history", UI.LootText(item)) end
     end)

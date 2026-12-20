@@ -288,7 +288,7 @@ local function fillDrawer()
     local mine = d and B().Needs(d.key)
     drawer.need:SetShown(d ~= nil)
     drawer.need:SetText(mine and "Remove my request" or "Need a run")
-    UI.ButtonStyle(drawer.need, mine and "secondary" or "primary")
+    UI.ButtonStyle(drawer.need, mine and "danger" or "primary")
     local n, y = 0, 0
     local groups = ns.Journal and ns.Journal.Drops(place.name) or {}
     for _, g in ipairs(groups) do

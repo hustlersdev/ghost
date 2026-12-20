@@ -849,38 +849,53 @@ local function rectHas(region, x, y, textOnly)
     return x >= l and x <= l + w and y >= b and y <= b + h
 end
 
-function UI.ItemHover(row, show, ...)
-    local parts = { ... }
-    local on = false
+local function hoverZones(row)
+    if row.ghostZones then return row.ghostZones end
+    local zones = {}
+    row.ghostZones = zones
+    local on
     local function check(self)
         if not GetCursorPosition then return end
         local scale = self:GetEffectiveScale() or 1
         local x, y = GetCursorPosition()
         x, y = x / scale, y / scale
-        local over = false
-        for _, part in ipairs(parts) do
-            if rectHas(part, x, y, part.GetStringWidth ~= nil) then
-                over = true
-                break
+        local over
+        for _, zone in ipairs(zones) do
+            for _, part in ipairs(zone.parts) do
+                if rectHas(part, x, y, part.GetStringWidth ~= nil) then
+                    over = zone
+                    break
+                end
             end
+            if over then break end
         end
         if over ~= on then
             on = over
-            if over then show(self) else GameTooltip_Hide() end
+            if over then over.show(self) else GameTooltip_Hide() end
         end
     end
     row:HookScript("OnEnter", function(self)
-        on = false
+        on = nil
         self:SetScript("OnUpdate", check)
         check(self)
     end)
     row:HookScript("OnLeave", function(self)
         self:SetScript("OnUpdate", nil)
         if on then
-            on = false
+            on = nil
             GameTooltip_Hide()
         end
     end)
+    return zones
+end
+
+function UI.ItemHover(row, show, ...)
+    local zones = hoverZones(row)
+    zones[#zones + 1] = { show = show, parts = { ... } }
+end
+
+function UI.NameHover(row, show, ...)
+    UI.ItemHover(row, show, ...)
 end
 
 function UI.LinkToChat(id)

@@ -1163,7 +1163,7 @@ local function build(container)
     UI.Card(planSide)
     planSide.title = UI:Text(planSide, "GameFontNormal")
     planSide.title:SetPoint("TOPLEFT", 8, -8)
-    local raids = UI:FlatButton(planSide, "Go to boss", 100, function()
+    local raids = UI:Button(planSide, "Go to boss", 100, function()
         local n = current()
         if n and n.plan and UI.OpenPlan then UI:OpenPlan(n.team, n.plan) end
     end)
@@ -1190,7 +1190,7 @@ local function build(container)
         prev = col.text
         planSide.cols[i] = col
     end
-    planSide.edit = UI:FlatButton(planSide, "Edit", 70, function()
+    planSide.edit = UI:Button(planSide, "Edit", 70, function()
         local n = current()
         if not n or not Pad():MayEdit(n) then return end
         if editing then closeEditor(true) end
@@ -1213,7 +1213,7 @@ local function build(container)
         refresh()
     end)
     planSide.save:SetPoint("BOTTOMRIGHT", -6, 6)
-    planSide.cancel = UI:FlatButton(planSide, "Cancel", 70, function()
+    planSide.cancel = UI:Button(planSide, "Cancel", 70, function()
         for _, col in ipairs(planSide.cols) do col.edit.box:ClearFocus() end
         planSide.editing = nil
         refresh()

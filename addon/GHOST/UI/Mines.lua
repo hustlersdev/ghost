@@ -351,7 +351,7 @@ local function newPage(area, bar, opts)
     else
         P.seg = UI:Segment(bar, 360, choices, choose)
         P.seg:SetPoint("LEFT", 8, 0)
-        P.newBtn = UI:FlatButton(bar, "New game", 90, function() P:NewGame() end)
+        P.newBtn = UI:Button(bar, "New game", 90, function() P:NewGame() end)
         UI.FitButton(P.newBtn)
         P.newBtn:SetPoint("LEFT", P.seg, "RIGHT", 8, 0)
         tip(P.newBtn, "New game", "Also the ghost above the board")
@@ -700,7 +700,7 @@ function UI:ToggleMines(show)
         local body = CreateFrame("Frame", nil, window)
         body:SetPoint("TOPLEFT", 8, -(24 + TOP))
         body:SetPoint("BOTTOMRIGHT", -8, 4)
-        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+        local hub = UI:Button(top, "Guild Hub", 80, function()
             window:Hide()
             ns.char = ns.char or {}
             ns.char.game = "mines"
