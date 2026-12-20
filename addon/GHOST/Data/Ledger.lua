@@ -367,6 +367,7 @@ local FIELDS = {
     ["rank"] = { r = { "ranks", req = true } },
     ["pug"] = { op = { str, 8, req = true }, m = { "key", req = true }, ev = { str, 64 }, class = { str, 12 },
         role = { str, 8 }, note = { str, 200 }, spec = { str, 16 }, auto = { "bool" }, prof = { str, 120 } },
+    ["void"] = { id = { str, 80, req = true }, why = { str, 120 } },
 }
 
 function Ledger._discordInvite(url)
@@ -524,7 +525,8 @@ local function newState()
         nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        hardres = {}, needs = {}, seen = {}, optional = {}, doubted = {}, moves = {} }
+        hardres = {}, needs = {}, seen = {}, optional = {}, doubted = {}, moves = {},
+        voided = {}, voidOf = {}, voidLines = {} }
 end
 
 local function leads(team, key)
@@ -566,10 +568,71 @@ local function eventInfo(state, evId)
 end
 
 local function logLine(state, entry, teamId, text)
-    state.log[#state.log + 1] = { t = entry.t, a = entry.a, k = entry.k, team = teamId, text = text, d = entry.d }
+    state.log[#state.log + 1] = { t = entry.t, a = entry.a, k = entry.k, team = teamId, text = text, d = entry.d,
+        src = entry }
 end
 
 local APPLY = {}
+
+local GM_KINDS = { rank = true, ["guild.set"] = true, orole = true, ["page.set"] = true, ["perm.set"] = true }
+
+Ledger.UNVOIDABLE = { ["pk.game"] = true, ["dr.game"] = true, ["pk.ok"] = true, ["dr.ok"] = true,
+    ["pk.claim"] = true, ["dr.paid"] = true, rank = true, void = true }
+
+function Ledger._voidable(e)
+    return type(e) == "table" and not e.x and FIELDS[e.k] ~= nil and not Ledger.UNVOIDABLE[e.k]
+end
+
+Ledger.VOID_TEXT = {
+    ["loot.add"] = { "recorded loot for {to}", "loot award to {to}" },
+    ["loot.edit"] = { "changed a loot award", "loot award change" },
+    ["loot.team"] = { "moved a loot award", "loot award move" },
+    ["run.mark"] = { "marked the attendance of {m}", "attendance mark for {m}" },
+    ["run.seen"] = { "recorded attendance", "attendance record" },
+    ["run.start"] = { "started a night", "night start" },
+    ["run.kill"] = { "recorded a kill of {boss}", "kill of {boss}" },
+    ["run.done"] = { "ended a night", "night end" },
+    ["team.create"] = { "created a team", "new team" },
+    ["team.delete"] = { "deleted a team", "team delete" },
+    ["team.member"] = { "changed the place of {m} on a team", "team change for {m}" },
+    ["event.create"] = { "created an event", "new event" },
+    ["event.delete"] = { "deleted an event", "event delete" },
+    ["event.cancel"] = { "cancelled an event", "event cancel" },
+    ["night.change"] = { "changed a raid night", "raid night change" },
+    answer = { "answered for {m}", "signup answer for {m}" },
+    ["away.for"] = { "set time off for {m}", "time off for {m}" },
+    ["alt.set"] = { "linked {m} as an alt", "alt link of {m}" },
+    trial = { "changed the trial of {m}", "trial change for {m}" },
+    mnote = { "wrote a note on {m}", "note on {m}" },
+    onote = { "wrote an officer note on {m}", "officer note on {m}" },
+}
+
+function Ledger._voidWords(k)
+    local words = Ledger.VOID_TEXT[k]
+    if words then return words[1], words[2] end
+    return "made a change", "change"
+end
+
+APPLY["void"] = function(state, e, isOfficer, rankAt)
+    local id = e.d.id
+    local target = state.byId and state.byId[id]
+    if not Ledger._voidable(target) or state.voided[id] then return false end
+    if GM_KINDS[target.k] then
+        if rankAt(e.a) ~= 0 then return false end
+    elseif not isOfficer(e.a) then
+        return false
+    end
+    state.voided[id] = e
+    local line = state.voidLines[id]
+    if line then line.voided, line.why = e.a, e.d.why end
+    local d = {}
+    for f, v in pairs(target.d or {}) do d[f] = v end
+    d.author = target.a
+    local _, noun = Ledger._voidWords(target.k)
+    state.log[#state.log + 1] = { t = e.t, a = e.a, k = "void", team = line and line.team, d = d, src = e,
+        text = "voided {author}'s " .. noun .. (e.d.why and (": " .. e.d.why) or "") }
+    return true
+end
 
 local function moveSpan(team, m, t, st)
     team.spans = team.spans or {}
@@ -1364,7 +1427,7 @@ APPLY["loot.add"] = function(state, e, isOfficer)
     local teamId = d.ev and eventInfo(state, d.ev) or nil
     state.loot[d.id] = { id = d.id, item = d.item, to = d.to, ev = d.ev, team = teamId, zone = d.zone, boss = d.boss,
         how = Ledger.LOOT_HOW[d.how] and d.how or "looted", roll = d.roll, spec = Ledger.LOOT_SPEC[d.spec] and d.spec,
-        n = d.n, rolls = d.rolls, cost = d.cost, at = e.t, by = e.a, edits = {} }
+        n = d.n, rolls = d.rolls, cost = d.cost, at = e.t, by = e.a, edits = {}, src = e }
     logLine(state, e, teamId, "recorded loot for {to}")
     return true
 end
@@ -1988,10 +2051,10 @@ function Ledger._knewRank(changes, at)
     return r
 end
 
-function Ledger._replay(entries, rankOf, rankSeen)
-    table.sort(entries, Ledger._before)
-    rankSeen = rankSeen or {}
+local function replayOnce(entries, rankOf, rankSeen, voids)
     local state, took = newState(), {}
+    local skip = voids and voids.skip
+    if voids then state.byId, state.voidOf = voids.byId, voids.of end
     local lastRecord, firstRank, records, pos = {}, {}, {}, {}
     for i, e in ipairs(entries) do
         pos[e] = i
@@ -2052,11 +2115,19 @@ function Ledger._replay(entries, rankOf, rankSeen)
         state.cur, state.judged = e, nil
         local fn = APPLY[e.k]
         if fn and not (e.prov and not Ledger._relayable(e)) then
-            local ok, applied = pcall(fn, state, e, isOfficer, rankAt)
-            if ok and applied then
-                took[e] = true
-            elseif state.judged then
-                state.doubted[Ledger._id(e)] = true
+            local id = skip and Ledger._id(e)
+            if id and skip[id] then
+                local text = Ledger._voidWords(e.k)
+                local line = { t = e.t, a = e.a, k = e.k, text = text, d = e.d, src = e }
+                state.log[#state.log + 1] = line
+                state.voidLines[id] = line
+            else
+                local ok, applied = pcall(fn, state, e, isOfficer, rankAt)
+                if ok and applied then
+                    took[e] = true
+                elseif state.judged then
+                    state.doubted[Ledger._id(e)] = true
+                end
             end
         end
     end
@@ -2065,8 +2136,66 @@ function Ledger._replay(entries, rankOf, rankSeen)
     return state, took
 end
 
+Ledger.VOID_PASSES = 3
+
+local function voidPlan(entries, rankOf)
+    local list
+    for _, e in ipairs(entries) do
+        if e.k == "void" and not e.prov and not e.x then
+            list = list or {}
+            list[#list + 1] = e
+        end
+    end
+    if not list then return nil end
+    local byId, est, recorded = {}, Ledger.DEFAULT_OFFICER_RANK, {}
+    for _, e in ipairs(entries) do
+        byId[Ledger._id(e)] = e
+        if e.k == "guild.set" and not e.prov and e.d.officerRank and rankOf(e.a) == 0 then est = e.d.officerRank end
+        if e.k == "rank" and not e.prov and type(e.d.r) == "table" then
+            for key, r in pairs(e.d.r) do
+                if recorded[key] == nil or r < recorded[key] then recorded[key] = r end
+            end
+        end
+    end
+    local of, skip = {}, {}
+    for _, v in ipairs(list) do
+        local id = v.d.id
+        local live = rankOf(v.a)
+        local best = recorded[v.a]
+        if live ~= nil and (best == nil or live < best) then best = live end
+        if best ~= nil and best <= est then
+            of[id] = true
+            if Ledger._voidable(byId[id]) then skip[id] = true end
+        end
+    end
+    return { byId = byId, of = of, skip = skip }
+end
+
+function Ledger._replay(entries, rankOf, rankSeen)
+    table.sort(entries, Ledger._before)
+    rankSeen = rankSeen or {}
+    local voids = voidPlan(entries, rankOf)
+    local state, took = replayOnce(entries, rankOf, rankSeen, voids)
+    for _ = 2, voids and Ledger.VOID_PASSES or 1 do
+        local same = true
+        for id in pairs(voids.skip) do
+            if not state.voided[id] then same = false end
+        end
+        for id in pairs(state.voided) do
+            if not voids.skip[id] then same = false end
+        end
+        if same then break end
+        local skip = {}
+        for id in pairs(state.voided) do skip[id] = true end
+        voids.skip = skip
+        state, took = replayOnce(entries, rankOf, rankSeen, voids)
+    end
+    return state, took
+end
+
 function Ledger._extend(st, e)
-    if not st or not st.tail or e.k == "rank" or not Ledger._before(st.tail, e) then return false end
+    if not st or not st.tail or e.k == "rank" or e.k == "void" or not Ledger._before(st.tail, e) then return false end
+    if next(st.voidOf) and st.voidOf[Ledger._id(e)] then return false end
     local fn = APPLY[e.k]
     local applied = false
     if fn and not (e.prov and not Ledger._relayable(e)) then
@@ -2596,7 +2725,7 @@ function Ledger:Store(entry, direct, vouched)
     local clean = Ledger._clean(entry)
     if not clean then return false end
     if clean.t > self:Now() + Ledger.MAX_FUTURE then return false end
-    if clean.k == "guild.set" or clean.k == "rank" then rankDirty = true end
+    if clean.k == "guild.set" or clean.k == "rank" or clean.k == "void" then rankDirty = true end
     local officer
     if batchOfficer then officer = batchOfficer[1] else officer = officerKnown() end
     local me = ns:PlayerKey()
@@ -2636,12 +2765,15 @@ function Ledger:Store(entry, direct, vouched)
         return false
     end
     if clean.r and officer then self:AskOfficerText() end
+    local back = Ledger._recall(led, id, clean, self:Now())
+    if back and back[3] then direct = true end
     if not direct then
         clean.prov = true
         if not clean.x and not Ledger._relayable(clean) then self:AskAuthors() end
     end
     if vouched then clean.v = true end
     Ledger._stamp(led, clean)
+    if back then clean.seen, clean.v = back[1], clean.v or back[2] or nil end
     if clean.a == me and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
     led.entries[id] = clean
     if moved then
@@ -2777,8 +2909,6 @@ end
 function Ledger._botRelay(e, sender)
     return e.s >= Ledger.BOT_SEQ and (e.k == "answer" or e.k == "fill") and Ledger:IsOfficerKey(sender)
 end
-
-local GM_KINDS = { rank = true, ["guild.set"] = true, orole = true, ["page.set"] = true, ["perm.set"] = true }
 
 function Ledger._vouched(e, senderRank, officerRank)
     if senderRank == nil then return false end
@@ -3877,6 +4007,100 @@ end
 function Ledger:SendLogin()
     if preCheck and self:LightCheckDue() then return preCheck.Send() end
     return self:SendSummary()
+end
+
+function Ledger:MayVoid(id)
+    local led = store()
+    local me = ns:PlayerKey()
+    local e = led and type(id) == "string" and led.entries[id]
+    if not e or e.prov or not Ledger._voidable(e) or not self:IsOfficerKey(me) then return false end
+    if self:State().voided[id] then return false end
+    if GM_KINDS[e.k] then return rankOf(me) == 0 end
+    return true
+end
+
+function Ledger:Void(id, why)
+    if not self:MayVoid(id) then return false end
+    why = type(why) == "string" and strtrim(why) or ""
+    return self:Add("void", { id = id, why = why ~= "" and why:sub(1, 120) or nil })
+end
+
+local function canon(v, out)
+    if type(v) ~= "table" then
+        out[#out + 1] = type(v):sub(1, 1) .. tostring(v)
+        return
+    end
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+    out[#out + 1] = "{"
+    for _, k in ipairs(keys) do
+        out[#out + 1] = tostring(k) .. "="
+        canon(v[k], out)
+        out[#out + 1] = ";"
+    end
+    out[#out + 1] = "}"
+end
+
+function Ledger._digest(e)
+    local w = Ledger._redact(e)
+    local out = { tostring(w.k), "|", tostring(w.t), "|" }
+    canon(w.d, out)
+    local text = table.concat(out)
+    local h1, h2 = 5381, 2166136261
+    for i = 1, #text do
+        local b = text:byte(i)
+        h1 = (h1 * 33 + b) % 4294967296
+        h2 = (h2 * 65599 + b) % 4294967291
+    end
+    return string.format("%08x%08x", h1, h2)
+end
+
+Ledger.RESYNC_KEEP = 14 * 86400
+
+function Ledger._resync(led, me, now)
+    local memo = {}
+    local old = led.resync
+    if type(old) == "table" and type(old.memo) == "table" and now - (old.at or 0) < Ledger.RESYNC_KEEP then
+        memo = old.memo
+    end
+    local dropped = 0
+    for id, e in pairs(led.entries) do
+        if e.a ~= me then
+            memo[id] = { e.seen, e.v or nil, Ledger._digest(e), e.prov or nil }
+            led.entries[id] = nil
+            dropped = dropped + 1
+        end
+    end
+    led.resync = { at = now, memo = memo }
+    return dropped
+end
+
+function Ledger._recall(led, id, e, now)
+    local rs = led.resync
+    if type(rs) ~= "table" or type(rs.memo) ~= "table" then return nil end
+    if now - (rs.at or 0) >= Ledger.RESYNC_KEEP then
+        led.resync = nil
+        return nil
+    end
+    local back = rs.memo[id]
+    if type(back) ~= "table" or back[3] ~= Ledger._digest(e) then return nil end
+    rs.memo[id] = nil
+    return { back[1], back[2], not back[4] }
+end
+
+function Ledger:Resync()
+    local led = store()
+    local me = ns:PlayerKey()
+    if not led or not me then return nil end
+    local n = Ledger._resync(led, me, self:Now())
+    heardIds, askedAbout, sentAt, vouchedAt, vouchedCount, officerSent = {}, {}, {}, {}, 0, {}
+    answerFor, answerPartial, answering = nil, nil, nil
+    lastCatchUp, pushedAt = nil, nil
+    rankDirty = true
+    self:Changed()
+    self:SendSummary()
+    return n
 end
 
 function Ledger:OnLogin()

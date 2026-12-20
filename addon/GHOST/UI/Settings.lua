@@ -520,6 +520,16 @@ UI:AddSetting("profile", "Sync", { kind = "button", label = "Waiting entries", t
             end, "Cancel")
     end })
 
+UI:AddSetting("profile", "Sync", { kind = "button", label = "Rebuild from guild", text = "Resync",
+    tip = "Drops every guild entry except this character's own|nOnline guildmates send them again",
+    run = function()
+        UI:Confirm("Resync", "Rebuild this character's guild data from online guildmates?"
+            .. "|nIts own entries stay. Everything else is fetched again.", "Resync", function()
+                ns:Resync(true)
+                UI:ShowSettings("profile")
+            end)
+    end })
+
 local function rankNames()
     local names = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do

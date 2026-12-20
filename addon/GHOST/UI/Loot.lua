@@ -473,6 +473,16 @@ local function buildDrawer()
         if item then UI:CopyText("Copy item history", UI.LootText(item)) end
     end)
     drawer.copy:SetPoint("LEFT", drawer.edit, "RIGHT", 6, 0)
+    drawer.undo = UI:Button(c, "Undo award", 110, function()
+        local item = selected and Ledger():State().loot[selected]
+        if item and item.src then
+            local what = itemInfo(item.item) or "loot"
+            UI:ConfirmVoid(Ledger()._id(item.src),
+                UI.MemberName(item.by) .. " recorded " .. what .. " for " .. UI.MemberName(item.to))
+        end
+    end)
+    UI.FitButton(drawer.undo)
+    drawer.undo:SetPoint("LEFT", drawer.copy, "RIGHT", 6, 0)
     drawer.team = UI:Button(c, "Set team", 110, function(self)
         local item = selected and Ledger():State().loot[selected]
         if item then teamMenu(self, item) end
@@ -535,6 +545,7 @@ function UI.FillLootDrawer(item)
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
     drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
     drawer.team:SetShown(#teamChoices(item) > 0)
+    drawer.undo:SetShown(item.src ~= nil and Ledger():MayVoid(Ledger()._id(item.src)))
     local rolls = {}
     for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
     if #rolls == 0 then
