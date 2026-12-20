@@ -232,7 +232,7 @@ local function newTeamDialog()
     end, function(v) sizeValue = v end)
     size:SetValue(sizeValue)
     form:AddRow("Size", size)
-    form:AddRow("Leader", UI:Text(form, "GameFontHighlight", UI.MemberName(me())), "Passed from Team settings")
+    form:AddRow("Leader", UI:Text(form, "GameFontHighlight", UI.ColoredName(me())), "Passed from Team settings")
     UI:FitDialog(dlg, form)
     UI:DialogError(dlg, "")
     UI:DialogButton(dlg, "Create", function()
@@ -1089,6 +1089,7 @@ local function requestRow(i)
     row:SetPoint("RIGHT")
     row.name = UI:Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", 6, 0)
+    UI.NameLinks(row)
     row.accept = UI:IconButton(row, UI.ICON_YES, 18, "Accept")
     row.accept:SetPoint("RIGHT", -28, 0)
     row.decline = UI:IconButton(row, UI.ICON_NO, 18, "Decline")
@@ -1128,6 +1129,7 @@ local function lootRow(i)
     row.stripe:SetAllPoints()
     UI.Shade(row.stripe, "stripe")
     row.stripe:SetShown(i % 2 == 0)
+    UI.NameLinks(row)
     row.date = cell(8, 54, true)
     row.how = UI:Text(row, "GameFontDisable")
     row.how:SetPoint("RIGHT", -4, 0)
@@ -1370,7 +1372,7 @@ local function fillDetail(state)
     end
 
     detail.title:SetText(team.name)
-    local facts = { { "Size", team.size .. "-player" }, { "Leader", UI.MemberName(team.leader) },
+    local facts = { { "Size", team.size .. "-player" }, { "Leader", UI.ColoredName(team.leader) },
         { "Filled", active .. "/" .. team.size } }
     if scored > 0 then facts[#facts + 1] = { "Attendance", math.floor(total * 100 / scored + 0.5) .. "%" } end
     local nxt = nextNight(team.id)
@@ -1645,12 +1647,10 @@ local function fillDetail(state)
         local qr, qg, qb = 1, 1, 1
         if quality and GetItemQualityColor then qr, qg, qb = GetItemQualityColor(quality) end
         local _, mo, d = Ledger._civil(math.floor(item.at / Ledger.DAY))
-        local cr, cg, cb = UI.ClassColor(item.to)
         row.date:SetText(UI.MONTHS[mo]:sub(1, 3) .. " " .. d)
         row.item:SetText(name or ("Item " .. item.item))
         row.item:SetTextColor(qr, qg, qb)
-        row.who:SetText(UI.MemberName(item.to))
-        row.who:SetTextColor(cr, cg, cb)
+        row.who:SetText(UI.ColoredName(item.to))
         local how = (item.how == "won" or item.how == "roll") and item.roll and ("Won with " .. item.roll)
             or (item.how == "de" and "Disenchanted") or ""
         row.how:SetText(how)
@@ -1681,8 +1681,7 @@ local function fillDetail(state)
     end
     for i, key in ipairs(applied) do
         local row = requestRow(i)
-        row.name:SetText(UI.MemberName(key))
-        row.name:SetTextColor(UI.ClassColor(key))
+        row.name:SetText(UI.ColoredName(key))
         row.accept:SetScript("OnClick", function()
             local fresh = Ledger:State().teams[team.id] or team
             local seated = 0
@@ -1814,6 +1813,7 @@ local function build(container)
     detail.facts:SetPoint("TOPLEFT", detail.title, "BOTTOMLEFT", 0, -6)
     detail.facts:SetPoint("RIGHT", -14, 0)
     if detail.facts.SetClipsChildren then detail.facts:SetClipsChildren(true) end
+    UI.NameLinks(detail.facts)
     detail.factLabels = {}
     detail.note = UI:Text(banner, "GameFontNormalSmall")
     detail.note:SetPoint("TOPLEFT", detail.facts, "BOTTOMLEFT", 0, -4)
@@ -2070,6 +2070,7 @@ local function build(container)
     detail.log:SetPoint("TOPLEFT", detail.lootBar, "BOTTOMLEFT", 0, -4)
     detail.log:SetPoint("BOTTOMRIGHT")
     if detail.log.SetClipsChildren then detail.log:SetClipsChildren(true) end
+    UI.NameLinks(detail.log)
     detail.noLog = UI:Text(detail.log, "GameFontDisable", "Nothing yet")
     detail.noLog:SetPoint("TOPLEFT", 6, 0)
 

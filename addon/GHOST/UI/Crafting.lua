@@ -118,7 +118,7 @@ end
 local function crafterName(key)
     local r, g, b = UI.ClassColor(key)
     if not online(key) then r, g, b = 0.5, 0.5, 0.5 end
-    return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
+    return UI.NameLink(key, string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key)))
 end
 
 local function sortedCrafters(keys)
@@ -385,7 +385,8 @@ requestDialog = function(id, keep)
             crafter:SetText("Every crafter who knows it")
             crafter.label:SetTextColor(0.75, 0.75, 0.75)
         elseif ask ~= "" then
-            crafter:SetText(UI.MemberName(ask) .. (online(ask) and "" or " (offline)"))
+            local label = UI.MemberName(ask)
+            crafter:SetText(label .. (online(ask) and "" or " (offline)"))
             crafter.label:SetTextColor(UI.ClassColor(ask))
         else
             crafter:SetText("Pick a crafter")
@@ -669,14 +670,13 @@ local function fillRequests(byId)
         f.lines.Status:SetTextColor(col[1], col[2], col[3])
         f.lines["Asked by"]:SetText(UI.ColoredName(c.by))
         f.lines.Date:SetText(dateText(c.at))
+        f.lines.Crafter:SetTextColor(1, 1, 1)
         if c.crafter then
-            f.lines.Crafter:SetText(UI.MemberName(c.crafter))
-            f.lines.Crafter:SetTextColor(UI.ClassColor(c.crafter))
+            f.lines.Crafter:SetText(UI.ColoredName(c.crafter))
         elseif c.to then
-            f.lines.Crafter:SetText("Asked " .. UI.MemberName(c.to))
-            f.lines.Crafter:SetTextColor(UI.ClassColor(c.to))
+            f.lines.Crafter:SetText("Asked " .. UI.ColoredName(c.to))
         elseif c.declined and c.status == "open" then
-            f.lines.Crafter:SetText(UI.MemberName(c.declined) .. " declined so it is open to all")
+            f.lines.Crafter:SetText(UI.ColoredName(c.declined) .. " declined so it is open to all")
             f.lines.Crafter:SetTextColor(0.7, 0.7, 0.7)
         else
             local entry = byId[c.item]
@@ -923,7 +923,7 @@ local function renderLibrary()
             r.find:SetShown(best and best.point ~= nil or false)
             local names = {}
             for _, k in ipairs(sortedCrafters(entry.crafters)) do
-                names[#names + 1] = UI.NameLink(k, crafterName(k))
+                names[#names + 1] = crafterName(k)
             end
             r.cells.crafters:SetText((names[1] or "")
                 .. (#names > 1 and (UI.Hex("dim") .. "  +" .. (#names - 1) .. "|r") or ""))
@@ -998,7 +998,7 @@ local function fillShared(index)
         r.cells.prof:SetText(entry.prof)
         local names = {}
         for _, k in ipairs(sortedCrafters(entry.crafters)) do
-            names[#names + 1] = UI.NameLink(k, crafterName(k))
+            names[#names + 1] = crafterName(k)
         end
         r.cells.crafters:SetText((names[1] or "")
             .. (#names > 1 and (UI.Hex("dim") .. "  +" .. (#names - 1) .. "|r") or ""))
@@ -1247,6 +1247,7 @@ local function build(container)
     local topBar = UI:SectionBar(side, "Top crafters")
     topBar:SetPoint("RIGHT")
     topText = UI:Text(side, "GameFontHighlightSmall")
+    UI.NameLinks(side)
     topText:SetPoint("TOPLEFT", topBar, "BOTTOMLEFT", 8, -6)
     topText:SetPoint("RIGHT", side, "RIGHT", -8, 0)
     topText:SetJustifyH("LEFT")

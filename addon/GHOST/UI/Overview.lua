@@ -1057,7 +1057,7 @@ local function build(container)
         run:Reset()
         run.status:SetText(s and UI.Good() .. "In raid|r" or "|cff9d9d9dNone|r")
         if s then
-            run:AddRow("Loot master", value(run, UI.MemberName(s.lm)))
+            run:AddRow("Loot master", value(run, UI.ColoredName(s.lm)))
             run:AddRow("Rule", value(run, (UI.RULE_NAMES[s.rule] or s.rule) .. (s.plusOne and " +1" or "")))
             run:AddRow("Roll window", value(run, s.award and "Each drop" or (s.link or "Rolling")))
             run:AddRow("Guild data", value(run, UI.Good() .. "None kept|r"))

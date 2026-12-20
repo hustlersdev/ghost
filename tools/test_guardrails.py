@@ -479,5 +479,21 @@ class Identities(unittest.TestCase):
         self.assertEqual([], g.identity_problems(line))
 
 
+class NameLinks(unittest.TestCase):
+    def lua(self, code, path="addon/GHOST/UI/Thing.lua"):
+        return g.check_name_links(repo({path: code}))
+
+    def test_plain_name_on_screen_fails(self):
+        self.assertTrue(self.lua('row.name:SetText(UI.MemberName(key))\n'))
+        self.assertTrue(self.lua('form:AddRow("Name", UI:Text(form, "GameFontHighlight", UI.MemberName(k)))\n'))
+        self.assertTrue(self.lua('rows[#rows + 1] = { "Alt of", UI.MemberName(main) }\n'))
+
+    def test_links_tooltips_and_lookups_pass(self):
+        self.assertEqual([], self.lua('row.name:SetText(UI.ColoredName(key))\n'))
+        self.assertEqual([], self.lua('GameTooltip:SetText(UI.MemberName(key), 1, 1, 1)\n'))
+        self.assertEqual([], self.lua('table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)\n'))
+        self.assertEqual([], self.lua('row.name:SetText(UI.MemberName(key))\n', "addon/GHOST/Data/Thing.lua"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -510,11 +510,11 @@ local function fillRequests()
         f.number:SetText("#" .. r.n)
         f.by = r.by
         f.lines.Status:SetText(statusColour(r.status) .. (STATUS[r.status] or r.status) .. "|r")
-        f.lines["Asked by"]:SetText(UI.MemberName(r.by))
+        f.lines["Asked by"]:SetText(UI.ColoredName(r.by))
         f.lines.Date:SetText(dateText(r.at))
         f.lines.Items:SetText(itemsText(r.items, (r.status == "waiting" or r.status == "approved") and stock))
         f.lines.Note:SetText(r.note or "–")
-        f.lines.Officer:SetText(r.officer and UI.MemberName(r.officer) or "–")
+        f.lines.Officer:SetText(r.officer and UI.ColoredName(r.officer) or "–")
         local acts = actions(r)
         for j, button in ipairs(f.buttons) do
             local a = acts[j]
@@ -564,7 +564,7 @@ refresh = function()
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
     if bank.at then
-        source:SetText((bank.src == "vault" and "Guild vault updated " or ("Shared by " .. UI.MemberName(bank.by) ..
+        source:SetText((bank.src == "vault" and "Guild vault updated " or ("Shared by " .. UI.ColoredName(bank.by) ..
             " on ")) .. dateText(bank.at))
     else
         source:SetText("Not shared yet")
@@ -602,6 +602,7 @@ local function build(container)
     reqButton:SetHeight(20)
     reqButton:SetPoint("RIGHT", goldText, "LEFT", -14, 0)
     source = page.toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
+    UI.NameLinks(page.toolbar)
     source:SetPoint("RIGHT", reqButton, "LEFT", -14, 0)
 
     drawer = UI:CreateDrawer(page, REQUESTS_WIDTH, { key = "bank.requests", min = 260, max = 480 })

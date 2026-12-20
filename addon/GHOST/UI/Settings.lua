@@ -667,7 +667,8 @@ end, make = function(parent)
         else
             local line = UI:Text(holder, "GameFontHighlight", r.name)
             line:SetPoint("TOPLEFT", 10, -y - 3)
-            local who = UI:Text(holder, "GameFontHighlight", r.holder and UI.MemberName(r.holder) or "–")
+            local who = UI:Text(holder, "GameFontHighlight", r.holder and UI.ColoredName(r.holder) or "–")
+            UI.NameLinks(holder)
             who:SetPoint("TOPRIGHT", -10, -y - 3)
             y = y + 22
         end

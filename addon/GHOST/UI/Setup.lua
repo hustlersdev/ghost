@@ -93,7 +93,7 @@ local function foundRows()
     local ranks = 0
     for _ in pairs(rankNames()) do ranks = ranks + 1 end
     return {
-        { "Guild Master", gm and UI.MemberName(gm.key) or dim("Not seen") },
+        { "Guild Master", gm and UI.ColoredName(gm.key) or dim("Not seen") },
         { "Members", tostring(members) },
         { "With GHOST", tostring(running) },
         { "Ranks", ranks > 0 and (ranks .. " from the game") or "From the game" },

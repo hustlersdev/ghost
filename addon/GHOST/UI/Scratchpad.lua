@@ -517,7 +517,7 @@ local function fillHeader()
     header.titleText:SetShown(n ~= nil and not own)
     if n then
         if own and not header.title:HasFocus() then header.title:SetText(n.title) end
-        header.titleText:SetText(n.plan and n.title or (n.title .. " by " .. UI.MemberName(n.owner)))
+        header.titleText:SetText(n.plan and n.title or (n.title .. " by " .. UI.ColoredName(n.owner)))
     end
     local draft = Pad():IsDraft(n)
     local mayTeam = draft and #copyTargets(n) > 0 or (n and n.plan and Pad():MayEdit(n)) or false
@@ -866,6 +866,7 @@ local function build(container)
     end)
     header.title:SetScript("OnEditFocusLost", rename)
     header.titleText = UI:Text(header, "GameFontNormal")
+    UI.NameLinks(header)
     header.titleText:SetPoint("LEFT", 4, 0)
     header.share = UI.Adopt(CreateFrame("CheckButton", nil, header, "UICheckButtonTemplate"))
     header.share:SetSize(22, 22)

@@ -319,9 +319,9 @@ describe("UI", function()
         local m = c.ns.Roster:Get(me)
         if m then
             m.class = "MAGE"
-            assert.is_truthy(c.ns.UI.ColoredName(me):find("^|cff%x%x%x%x%x%x"))
+            assert.is_truthy(c.ns.UI.ColoredName(me):find("^|Hghostname:[^|]+|h|cff%x%x%x%x%x%x"))
         end
-        assert.are.equal("Nobody", c.ns.UI.ColoredName("Nobody-Elsewhere"))
+        assert.are.equal("|Hghostname:Nobody-Elsewhere|hNobody|h", c.ns.UI.ColoredName("Nobody-Elsewhere"))
         c.ns.UI:Toggle("overview")
         for _, f in ipairs(c.frames) do
             assert.are_not.equal("Kind", f.GetText and f:GetText())
@@ -1470,7 +1470,7 @@ describe("UI", function()
         record.scripts.OnClick(record, "LeftButton")
         local function line(label)
             for _, f in ipairs(c.frames) do
-                local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+                local text = type(f.text) == "table" and f.text.GetText and helpers.plain(f.text:GetText())
                 if type(text) == "string" and (text == label or text:sub(-#label - 1) == " " .. label) and f:IsShown()
                     and f.scripts.OnClick then
                     return f
@@ -1567,6 +1567,34 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("finds known pugs and recent allies by part of a name when signing a pug up", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("event.create", { id = "e0", name = "Old", at = L:Now() + 60, len = 120, team = "t1" }))
+        assert.is_true(L:Add("run.start", { ev = "e0" }))
+        assert.is_true(L:Add("pug", { op = "seen", ev = "e0", m = "Zed Outsider", class = "WARRIOR" }))
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Raid", at = L:Now() + 2 * L.DAY, len = 120,
+            team = "t1" }))
+        c.env.C_RecentAllies = { GetRecentAllies = function()
+            return { { characterData = { fullName = "Ally Friend", classID = 5 } } }
+        end }
+        c.env.GetClassInfo = function(id) return id == 5 and "Priest" or nil, id == 5 and "PRIEST" or nil, id end
+        local ev = L:State().events.e1
+        local keys = {}
+        for _, p in ipairs(UI._pugChoices(ev, "zed")) do keys[#keys + 1] = p.key end
+        assert.are.same({ "Zed Outsider" }, keys)
+        local all = UI._pugChoices(ev, "")
+        assert.are.equal(2, #all)
+        assert.are.equal("1 run", all[1].info)
+        assert.are.same({ key = c.ns:NameKey("Ally Friend"), class = "PRIEST", info = "Recent ally" }, all[2])
+        assert.is_true(L:Add("pug", { op = "sign", ev = "e1", m = "Zed Outsider", class = "WARRIOR" }))
+        assert.are.equal(1, #UI._pugChoices(ev, ""))
+        assert.are.same({}, c.errors)
+    end)
+
     it("signs a pug up for an upcoming night with class, spec and role, and invites them with the team", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -1591,13 +1619,23 @@ describe("UI", function()
         end
         local sign = lineWithRight("+ Sign up a pug")
         sign.scripts.OnClick(sign, "LeftButton")
+        local find
+        for i = #c.frames, 1, -1 do
+            local f = c.frames[i]
+            if f.frameType == "EditBox" and f.scripts.OnEnterPressed and f:IsShown() then
+                find = f
+                break
+            end
+        end
+        find:SetText("Wanderer-Other")
+        find.scripts.OnEnterPressed(find)
         local box, drops = nil, {}
         for i = #c.frames, 1, -1 do
             local f = c.frames[i]
             if not box and f.frameType == "EditBox" and f.scripts.OnEnterPressed and f:IsShown() then box = f end
             if f.onPick and f.choices and #drops < 3 then table.insert(drops, 1, f) end
         end
-        box:SetText("Wanderer-Other")
+        assert.are.equal("Wanderer-Other", box:GetText())
         box.scripts.OnEnterPressed(box)
         assert.is_nil(L:State().pugs["Wanderer-Other"])
         drops[1].onPick("PRIEST")
@@ -1622,7 +1660,7 @@ describe("UI", function()
         assert.are.same({ "Wanderer" }, asked)
         local name
         for _, f in ipairs(c.frames) do
-            local text = type(f.text) == "table" and f.text.GetText and f.text:GetText()
+            local text = type(f.text) == "table" and f.text.GetText and helpers.plain(f.text:GetText())
             local hit = type(text) == "string" and text:sub(-#"Wanderer") == "Wanderer"
             if hit and f:IsShown() and f.scripts.OnClick then
                 name = f

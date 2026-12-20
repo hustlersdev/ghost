@@ -19,7 +19,7 @@ local function short(layer) return layer and tostring(layer % 10000) or "?" end
 
 local function coloured(key)
     local r, g, b = UI.ClassColor(key)
-    return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key))
+    return UI.NameLink(key, string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, UI.MemberName(key)))
 end
 
 local function role(key)
@@ -187,6 +187,7 @@ local function lines(s, list, startY)
             r.right = UI:Text(r, "GameFontDisableSmall")
             r.right:SetPoint("RIGHT", -6, 0)
             r.left:SetPoint("RIGHT", r.right, "LEFT", -4, 0)
+            UI.NameLinks(r)
             s.lines[i] = r
         end
         r:ClearAllPoints()
@@ -222,14 +223,14 @@ local function fillSwap()
         list[1] = { DIM .. "Pick Swap here on a layer to join it|r" }
     elseif failed then
         swapSec.bar.right:SetText(UI.Bad() .. "No swap|r")
-        list[1] = { UI.Bad() .. "No invite from " .. UI.MemberName(s.host) .. "|r" }
+        list[1] = { UI.Bad() .. "No invite from|r " .. coloured(s.host) }
     else
         local at = STEP_INDEX[s.step] or 1
         swapSec.bar.right:SetText(SWAP_STEPS[math.min(at, 4)])
         for i, text in ipairs(SWAP_STEPS) do
             local colour = i < at and UI.Good() or (i == at and UI.Hex("gold") or DIM)
             local mark = i < at and "+ " or (i == at and "> " or "- ")
-            list[#list + 1] = { colour .. mark .. text .. "|r", i == 1 and UI.MemberName(s.host) or nil }
+            list[#list + 1] = { colour .. mark .. text .. "|r", i == 1 and coloured(s.host) or nil }
         end
     end
     local y = lines(swapSec, list)
@@ -369,8 +370,8 @@ refresh = function()
     unknownSec.body:SetHeight(lines(unknownSec, list) + 2)
     list = {}
     for _, w in ipairs(L().swaps) do
-        list[#list + 1] = { (w.ok and "" or UI.Bad()) .. UI.MemberName(w.who or me()) .. " " .. DIM ..
-            short(w.from) .. " > " .. short(w.to) .. " via " .. UI.MemberName(w.host) .. "|r", clock(w.at) }
+        list[#list + 1] = { coloured(w.who or me()) .. " " .. (w.ok and DIM or UI.Bad()) ..
+            short(w.from) .. " > " .. short(w.to) .. " via|r " .. coloured(w.host), clock(w.at) }
     end
     if #list == 0 then list[1] = { DIM .. "None yet|r" } end
     recentSec.bar.right:SetText(tostring(#L().swaps))
