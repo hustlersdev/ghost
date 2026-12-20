@@ -140,7 +140,7 @@ describe("Name links", function()
         assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = pug, how = "won", roll = 50 }))
         assert.are.equal("|cff808080(PuG)|r ", UI.PugTag(pug))
         assert.are.equal("", UI.PugTag(c.ns:PlayerKey()))
-        assert.truthy(UI.ColoredName(pug):find("^|cffc69b6dZed Outsider|r$"))
+        assert.are.equal("|Hghostname:Zed Outsider|h|cffc69b6dZed Outsider|r|h", UI.ColoredName(pug))
         UI:Toggle("loot")
         world:Advance(1)
         UI.FillLootDrawer(L:State().loot.a)
@@ -152,6 +152,31 @@ describe("Name links", function()
         end
         assert.is_truthy(cell)
         assert.truthy(cell:find("^|cff808080%(PuG%)|r |Hghostname:Zed Outsider|h|cffc69b6dZed Outsider|r|h$"))
+        assert.are.same({}, c.errors)
+    end)
+    it("lists loot rolls as one-line class-coloured name links and keeps the buttons below the list", function()
+        local c, world, key = setup()
+        local UI, L = c.ns.UI, c.ns.Ledger
+        local pug = "Zed Outsider"
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Hyjal", at = L:Now() + 60, len = 180 }))
+        assert.is_true(L:Add("run.start", { ev = "e1" }))
+        assert.is_true(L:Add("pug", { op = "seen", ev = "e1", m = pug, class = "WARRIOR" }))
+        assert.is_true(L:Add("loot.add", { id = "a", item = 16795, to = pug, how = "won", roll = 69,
+            rolls = pug .. ",ms,69,0;" .. key .. ",ms,61,1;" .. c.ns:PlayerKey() .. ",os,20,0" }))
+        UI:Toggle("loot")
+        world:Advance(1)
+        UI:OpenLoot("a")
+        world:Advance(1)
+        local names = {}
+        for _, f in ipairs(c.frames) do
+            local t = f.GetText and f:IsVisible() and f:GetText()
+            if type(t) == "string" and t:find("|Hghostname:", 1, true) and f:GetParent()
+                and rawget(f:GetParent(), "check") then
+                names[#names + 1] = t
+            end
+        end
+        assert.are.equal(3, #names)
+        for _, t in ipairs(names) do assert.truthy(t:find("|Hghostname:[^|]+|h|cff%x%x%x%x%x%x", 1)) end
         assert.are.same({}, c.errors)
     end)
 end)

@@ -295,7 +295,7 @@ local function fillRow(row, item)
     c.drop:SetText(nth and ("#" .. nth) or "–")
     UI.Tint(c.drop, "body")
     row.icon:SetTexture(icon)
-    c.to:SetText(UI.PugTag(item.to) .. UI.NameLink(item.to, UI.ColoredName(item.to)))
+    c.to:SetText(UI.PugTag(item.to) .. UI.NameLink(item.to))
     c.to:SetTextColor(1, 1, 1)
     c.reason:SetText(reasonText(item))
     local rolls = type(item.rolls) == "string" and #Ledger()._rollsOf(item.rolls) or 0
@@ -322,8 +322,7 @@ editAwardDialog = function(item, state)
     local itemText = UI:Text(form, "GameFontHighlight", name)
     itemText:SetTextColor(r, g, b)
     form:AddRow("Item", itemText)
-    local now = UI:Text(form, "GameFontHighlight", UI.MemberName(item.to))
-    now:SetTextColor(UI.ClassColor(item.to))
+    local now = UI:Text(form, "GameFontHighlight", UI.ColoredName(item.to))
     form:AddRow("Now", now)
     form:AddRow("Reason", UI:Text(form, "GameFontHighlight", reasonText(item)))
 
@@ -447,33 +446,41 @@ local function buildDrawer()
     drawer.rollsBar = UI:SectionBar(c, "Rolls")
     drawer.rollsBar:SetPoint("TOPLEFT", details, "BOTTOMLEFT", 0, -12)
     drawer.rollsBar:SetPoint("RIGHT", drawer, "RIGHT")
-    drawer.rolls = UI:Text(c, "GameFontHighlightSmall")
-    drawer.rolls:SetPoint("TOPLEFT", drawer.rollsBar, "BOTTOMLEFT", 12, -6)
-    drawer.rolls:SetPoint("RIGHT", c, "RIGHT")
-    drawer.rolls:SetJustifyH("LEFT")
-    drawer.rolls:SetJustifyV("TOP")
-    drawer.rolls:SetSpacing(3)
 
-    drawer.editsBar = UI:SectionBar(c, "Edits")
-    drawer.editsBar:SetPoint("TOPLEFT", drawer.rolls, "BOTTOMLEFT", -12, -12)
-    drawer.editsBar:SetPoint("RIGHT", drawer, "RIGHT")
-    drawer.edits = UI:Text(c, "GameFontHighlightSmall")
-    drawer.edits:SetPoint("TOPLEFT", drawer.editsBar, "BOTTOMLEFT", 12, -6)
-    drawer.edits:SetPoint("RIGHT", c, "RIGHT")
+    drawer.foot = CreateFrame("Frame", nil, c)
+    drawer.foot:SetPoint("BOTTOMLEFT")
+    drawer.foot:SetPoint("BOTTOMRIGHT")
+    drawer.foot:SetHeight(1)
+
+    local list = UI:Scroll(c, DRAWER_WIDTH - 24)
+    list:SetPoint("TOPLEFT", drawer.rollsBar, "BOTTOMLEFT", 10, -4)
+    list:SetPoint("BOTTOMRIGHT", drawer.foot, "TOPRIGHT", 0, 8)
+    UI.UnderBar(list, 20)
+    UI.NameLinks(list.content)
+    drawer.list = list
+    drawer.rollRows = {}
+    drawer.none = UI:Text(list.content, "GameFontDisable", "No rolls")
+    drawer.none:SetPoint("TOPLEFT", 4, -4)
+    UI.Tint(drawer.none, "dim")
+    drawer.editsBar = UI:SectionBar(list.content, "Edits")
+    drawer.editsBar:SetPoint("LEFT", list.content, "LEFT", -10, 0)
+    drawer.editsBar:SetPoint("RIGHT", list.content, "RIGHT")
+    drawer.edits = UI:Text(list.content, "GameFontHighlightSmall")
+    drawer.edits:SetPoint("TOPLEFT", drawer.editsBar, "BOTTOMLEFT", 10, -6)
+    drawer.edits:SetPoint("RIGHT", list.content, "RIGHT", -4, 0)
+    drawer.edits:SetJustifyH("LEFT")
     drawer.edits:SetJustifyV("TOP")
     drawer.edits:SetSpacing(3)
 
-    drawer.edit = UI:Button(c, "Edit award", 110, function()
+    drawer.edit = UI:Button(drawer.foot, "Edit award", 110, function()
         local item = selected and Ledger():State().loot[selected]
         if item then editAwardDialog(item) end
     end)
-    drawer.edit:SetPoint("BOTTOMLEFT", 0, 0)
-    drawer.copy = UI:FlatButton(c, "Copy as text", 110, function()
+    drawer.team = UI:Button(drawer.foot, "Set team", 110, function(self)
         local item = selected and Ledger():State().loot[selected]
-        if item then UI:CopyText("Copy item history", UI.LootText(item)) end
+        if item then teamMenu(self, item) end
     end)
-    drawer.copy:SetPoint("LEFT", drawer.edit, "RIGHT", 6, 0)
-    drawer.undo = UI:Button(c, "Undo award", 110, function()
+    drawer.undo = UI:Button(drawer.foot, "Undo award", 110, function()
         local item = selected and Ledger():State().loot[selected]
         if item and item.src then
             local what = itemInfo(item.item) or "loot"
@@ -481,13 +488,12 @@ local function buildDrawer()
                 UI.MemberName(item.by) .. " recorded " .. what .. " for " .. UI.MemberName(item.to))
         end
     end)
-    UI.FitButton(drawer.undo)
-    drawer.undo:SetPoint("LEFT", drawer.copy, "RIGHT", 6, 0)
-    drawer.team = UI:Button(c, "Set team", 110, function(self)
+    drawer.copy = UI:FlatButton(drawer.foot, "Copy as text", 110, function()
         local item = selected and Ledger():State().loot[selected]
-        if item then teamMenu(self, item) end
+        if item then UI:CopyText("Copy item history", UI.LootText(item)) end
     end)
-    drawer.team:SetPoint("BOTTOMLEFT", drawer.edit, "TOPLEFT", 0, 6)
+    drawer.buttons = { drawer.edit, drawer.team, drawer.undo, drawer.copy }
+    drawer.foot:SetScript("OnSizeChanged", function() UI._placeLootButtons() end)
 
     drawer.onClose = function()
         selected = nil
@@ -517,6 +523,103 @@ function UI.LootText(item)
     return table.concat(lines, "\n")
 end
 
+local ROLL_ROW = 20
+
+local function rollRow(i)
+    local row = drawer.rollRows[i]
+    if row then return row end
+    local content = drawer.list.content
+    row = CreateFrame("Frame", nil, content)
+    row:SetHeight(ROLL_ROW)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROLL_ROW)
+    row:SetPoint("RIGHT", content, "RIGHT")
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    row.won = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    row.won:SetAllPoints()
+    row.won:SetColorTexture(1, 0.82, 0, 0.12)
+    row.rank = UI:Text(row, "GameFontDisableSmall")
+    row.rank:SetPoint("LEFT", 2, 0)
+    row.rank:SetWidth(16)
+    row.rank:SetJustifyH("RIGHT")
+    row.check = row:CreateTexture(nil, "ARTWORK")
+    row.check:SetSize(14, 14)
+    row.check:SetPoint("CENTER", row.rank, "CENTER", 1, 0)
+    row.check:SetTexture(UI.ICON_YES)
+    row.spec = UI:Text(row, "GameFontHighlightSmall")
+    row.spec:SetPoint("RIGHT", -4, 0)
+    row.spec:SetWidth(54)
+    row.spec:SetJustifyH("LEFT")
+    row.roll = UI:Text(row, "GameFontHighlight")
+    row.roll:SetPoint("RIGHT", row.spec, "LEFT", -6, 0)
+    row.roll:SetWidth(28)
+    row.roll:SetJustifyH("RIGHT")
+    row.name = UI:Text(row, "GameFontHighlight")
+    row.name:SetPoint("LEFT", row.rank, "RIGHT", 8, 0)
+    row.name:SetPoint("RIGHT", row.roll, "LEFT", -6, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    UI.NameLinks(row)
+    drawer.rollRows[i] = row
+    return row
+end
+
+local function fillRolls(item)
+    local rolls = Ledger()._rollsOf(item.rolls)
+    drawer.rollsBar.title:SetText(#rolls > 0 and ("Rolls (" .. #rolls .. ")") or "Rolls")
+    for i, r in ipairs(rolls) do
+        local row = rollRow(i)
+        local won = r.key == item.to
+        row.rank:SetText(won and "" or tostring(i))
+        row.check:SetShown(won)
+        row.won:SetShown(won)
+        UI.Shade(row.stripe, "stripe")
+        row.stripe:SetShown(i % 2 == 0 and not won)
+        row.name:SetText(UI.PugTag(r.key) .. UI.NameLink(r.key))
+        row.roll:SetText(tostring(r.roll))
+        row.spec:SetText(UI.Hex("dim") .. (r.spec == "os" and "Off spec" or "Main spec") .. "|r"
+            .. (r.count > 0 and (" +" .. r.count) or ""))
+        row:Show()
+    end
+    for i = #rolls + 1, #drawer.rollRows do drawer.rollRows[i]:Hide() end
+    drawer.none:SetShown(#rolls == 0)
+    local y = math.max(1, #rolls) * ROLL_ROW
+    local lines = {}
+    for _, e in ipairs(item.edits or {}) do
+        lines[#lines + 1] = UI.NameLink(e.from) .. " to " .. UI.NameLink(e.to)
+        lines[#lines + 1] = UI.Hex("dim") .. "By|r " .. UI.NameLink(e.by)
+        lines[#lines + 1] = UI.Hex("dim") .. "When: " .. dateText(e.at) .. "|r"
+        lines[#lines + 1] = UI.Hex("dim") .. "Why: " .. e.why .. "|r"
+    end
+    drawer.editsBar:SetShown(#lines > 0)
+    drawer.edits:SetShown(#lines > 0)
+    if #lines > 0 then
+        drawer.editsBar:SetPoint("TOP", drawer.list.content, "TOP", 0, -(y + 10))
+        drawer.edits:SetText(table.concat(lines, "\n"))
+        y = y + 10 + 22 + 6 + math.ceil(drawer.edits:GetStringHeight() or 0) + 4
+    end
+    drawer.list:Fit(y)
+end
+
+function UI._placeLootButtons()
+    if not drawer then return end
+    local shown = {}
+    for _, b in ipairs(drawer.buttons) do
+        if b:IsShown() then shown[#shown + 1] = b end
+    end
+    local w = drawer.foot:GetWidth() or 0
+    if w <= 0 then w = drawer:GetWidth() - 24 end
+    local bw = math.floor((w - 6) / 2)
+    local lines = math.ceil(#shown / 2)
+    for i, b in ipairs(shown) do
+        local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
+        b:ClearAllPoints()
+        b:SetWidth(bw)
+        b:SetPoint("BOTTOMLEFT", drawer.foot, "BOTTOMLEFT", col * (bw + 6), (lines - 1 - line) * 28)
+    end
+    drawer.foot:SetHeight(lines > 0 and (lines * 28 - 6) or 1)
+end
+
 function UI.FillLootDrawer(item)
     local name, _, r, g, b, icon = itemInfo(item.item)
     drawer.icon:SetTexture(icon)
@@ -533,28 +636,14 @@ function UI.FillLootDrawer(item)
     rows.Night:SetText(night and UI.EventLink(item.ev, night) or (UI.Hex("dim") .. "None recorded|r"))
     local team = item.team and Ledger():State().teams[item.team]
     rows.Team:SetText(team and UI.TeamLink(item.team, team.name) or (UI.Hex("dim") .. "None|r"))
-    rows["Loot master"]:SetText(UI.NameLink(item.by))
+    rows["Loot master"]:SetText(item.by and UI.NameLink(item.by) or (UI.Hex("dim") .. "None|r"))
     rows.Rule:SetText(ruleText(item.team))
-    local lines = {}
-    for _, e in ipairs(item.edits or {}) do
-        lines[#lines + 1] = UI.MemberName(e.from) .. " to " .. UI.MemberName(e.to) .. " by " .. UI.MemberName(e.by)
-        lines[#lines + 1] = UI.Hex("dim") .. "When: " .. dateText(e.at) .. "|r"
-        lines[#lines + 1] = UI.Hex("dim") .. "Why: " .. e.why .. "|r"
-    end
-    drawer.edits:SetText(#lines > 0 and table.concat(lines, "\n") or (UI.Hex("dim") .. "None|r"))
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
     drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
     drawer.team:SetShown(#teamChoices(item) > 0)
     drawer.undo:SetShown(item.src ~= nil and Ledger():MayVoid(Ledger()._id(item.src)))
-    local rolls = {}
-    for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
-    if #rolls == 0 then
-        drawer.rollsBar.title:SetText("In the run")
-        drawer.rolls:SetText("Loot master: " .. UI.MemberName(item.by))
-    else
-        drawer.rollsBar.title:SetText("Rolls (" .. #rolls .. ")")
-        drawer.rolls:SetText(table.concat(rolls, "\n"))
-    end
+    UI._placeLootButtons()
+    fillRolls(item)
 end
 
 local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "Epic and up" },
@@ -652,6 +741,7 @@ local function sessionRow(parent, i)
     row.button = UI:Button(row, "Award", 64, function() end)
     row.button:SetPoint("RIGHT", -2, 0)
     row.button:SetHeight(18)
+    UI.NameLinks(row)
     return row
 end
 
@@ -664,6 +754,7 @@ local function buildSession()
     session.listBar:SetPoint("TOPLEFT")
     session.listBar:SetPoint("RIGHT", session, "CENTER", -6, 0)
     session.rollBar = UI:SectionBar(session, "Rolling")
+    UI.NameLinks(session.rollBar)
     session.rollBar:SetPoint("TOPLEFT", session, "TOP", 6, 0)
     session.rollBar:SetPoint("RIGHT")
     local left = CreateFrame("Frame", nil, session)
@@ -745,17 +836,16 @@ local function fillSession()
     session.empty:SetShown(not s)
     session.rollBar.title:SetText(s and ("Rolling " .. (s.link or "")) or "Rolling")
     local ranked = s and Roll:Ranked() or {}
-    session.rollBar.right:SetText(s and (s.award and ("Won by " .. UI.MemberName(s.award.to))
+    session.rollBar.right:SetText(s and (s.award and ("Won by " .. UI.ColoredName(s.award.to))
         or (#ranked .. " rolled with " .. math.ceil(Roll:TimeLeft()) .. "s left")) or "")
     for i, row in ipairs(session.rolls) do
         local r = ranked[i]
         row:SetShown(r ~= nil)
         if r then
             local owned = s.item and owns(r.key, s.item)
-            row.text:SetText(i .. ". " .. UI.MemberName(r.key) ..
+            row.text:SetText(i .. ". " .. UI.ColoredName(r.key) ..
                 ((r.count or 0) > 0 and (UI.Hex("dim") .. " +" .. r.count .. "|r") or "") ..
                 (owned and (UI.Hex("dim") .. " owns it|r") or ""))
-            row.text:SetTextColor(UI.ClassColor(r.key))
             row.spec:SetText(r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS"))
             row.right:SetText(r.roll)
             row.right:SetPoint("RIGHT", mine and -70 or -4, 0)
@@ -984,6 +1074,16 @@ function UI:OpenPugLoot(at)
         query = dateText(at):lower()
         if page and page.searchBox then page.searchBox:SetText(dateText(at)) end
     end
+    if refresh then refresh() end
+end
+
+function UI:OpenPlayerLoot(key)
+    filter = "all"
+    self:ShowPage("loot")
+    if page and page.showTab then page.showTab("history") end
+    local name = UI.MemberName(key)
+    query = name:lower()
+    if page and page.searchBox then page.searchBox:SetText(name) end
     if refresh then refresh() end
 end
 
