@@ -198,12 +198,13 @@ function Loot:Record(key, link)
     if award then
         data.how, data.roll, data.spec, data.n, data.rolls, data.cost = award.how, award.roll, award.spec, award.n,
             award.rolls, award.cost
-        if awardAt then
-            table.remove(line, awardAt)
-            if #line == 0 then self:Pending()[id] = nil end
-        end
     end
-    return Ledger:Add("loot.add", data)
+    if not Ledger:Add("loot.add", data) then return false end
+    if awardAt then
+        table.remove(line, awardAt)
+        if #line == 0 then self:Pending()[id] = nil end
+    end
+    return true
 end
 
 function Loot:RecorderKey()
@@ -256,7 +257,8 @@ function Loot:_backup(key, link)
     if not recorder or recorder == ns:PlayerKey() then return false end
     local ev = self:RunNow()
     if not ev or not Ledger:MayRecordLoot(ev.id) then return false end
-    local heard = not offline and (ns.Comm.heardInGroup[recorder] or ns.Comm.heardInGuild[recorder])
+    local heard = not offline and not ns.Comm.readOnly[recorder]
+        and (ns.Comm.heardInGroup[recorder] or ns.Comm.heardInGuild[recorder])
     if heard and Ledger:MayRecordLoot(ev.id, recorder) then return false end
     local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
     local boss = self:LastBoss()

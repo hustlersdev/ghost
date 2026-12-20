@@ -58,6 +58,16 @@ describe("Ledger void entries", function()
         assert.are.equal(byGm, s.voided[L._id(set)])
     end)
 
+    it("judges a void by the rank its author held before it", function()
+        local t = team("Off-Realm", 10, "core")
+        local before = entry("Gm-Realm", 15, "rank", { r = { ["Bob-Realm"] = 4 } })
+        local v = entry("Bob-Realm", 20, "void", { id = L._id(t) })
+        local after = entry("Gm-Realm", 30, "rank", { r = { ["Bob-Realm"] = 1 } })
+        local plan = L._replay({ t, before, v, after }, function(k) return k == "Bob-Realm" and 1 or ranks[k] end)
+        assert.is_not_nil(plan.teams.core)
+        assert.are.same({}, plan.voided)
+    end)
+
     it("applies the target again when its only void turns out not to count", function()
         local t = team("Off-Realm", 10, "core")
         local gone = { ["Off-Realm"] = 1 }

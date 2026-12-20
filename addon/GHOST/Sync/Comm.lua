@@ -430,7 +430,8 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
     end
 
     local item = {
-        envelope = { v = ns.protocol, sv = ns.schema, av = ns.version, t = msgType, d = payload },
+        envelope = { v = ns.protocol, sv = ns.schema, av = ns.version, t = msgType, d = payload,
+            ro = Comm.receiveOnly and 1 or nil },
         channel = channel,
         target = target,
         prio = prio or "NORMAL",
@@ -470,6 +471,7 @@ Comm.GROUP = {
 Comm.muted = {}
 Comm.MUTE_TIME = 600
 Comm.heardInGuild = {}
+Comm.readOnly = {}
 Comm.heardInGroup = {}
 function Comm:IsGuildMember(key)
     if not key then return false end
@@ -573,6 +575,7 @@ function Comm:Receive(text, channel, sender)
         return
     end
 
+    Comm.readOnly[sender] = envelope.ro == 1 or nil
     if channel == "RAID" or channel == "PARTY" or channel == "INSTANCE_CHAT" then Comm.heardInGroup[sender] = true end
     if channel == "GUILD" then
         Comm.heardInGuild[sender] = true

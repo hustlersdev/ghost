@@ -2148,24 +2148,25 @@ local function voidPlan(entries, rankOf)
     end
     if not list then return nil end
     local byId, est, recorded = {}, Ledger.DEFAULT_OFFICER_RANK, {}
+    for _, e in ipairs(entries) do byId[Ledger._id(e)] = e end
+    local of, skip = {}, {}
     for _, e in ipairs(entries) do
-        byId[Ledger._id(e)] = e
         if e.k == "guild.set" and not e.prov and e.d.officerRank and rankOf(e.a) == 0 then est = e.d.officerRank end
         if e.k == "rank" and not e.prov and type(e.d.r) == "table" then
             for key, r in pairs(e.d.r) do
                 if recorded[key] == nil or r < recorded[key] then recorded[key] = r end
             end
         end
-    end
-    local of, skip = {}, {}
-    for _, v in ipairs(list) do
-        local id = v.d.id
-        local live = rankOf(v.a)
-        local best = recorded[v.a]
-        if live ~= nil and (best == nil or live < best) then best = live end
-        if best ~= nil and best <= est then
-            of[id] = true
-            if Ledger._voidable(byId[id]) then skip[id] = true end
+        if e.k == "void" and not e.prov and not e.x then
+            local id = e.d.id
+            local target = byId[id]
+            local best = recorded[e.a]
+            if best == nil then best = rankOf(e.a) end
+            local need = target and GM_KINDS[target.k] and 0 or est
+            if best ~= nil and best <= need then
+                of[id] = true
+                if Ledger._voidable(target) then skip[id] = true end
+            end
         end
     end
     return { byId = byId, of = of, skip = skip }
@@ -2668,13 +2669,17 @@ function Ledger:State()
     return state
 end
 
+local sendMade
+
 function Ledger:Batch(run)
     if batchOfficer then return run() end
     local before = officerKnown()
-    batchOfficer = { before }
+    batchOfficer = { before, moved = {} }
     local ok, err = pcall(run)
+    local moved = batchOfficer.moved
     batchOfficer = nil
     if not ok then error(err, 0) end
+    if #moved > 0 then sendMade(moved) end
     local after = officerKnown()
     if after ~= before then
         if after == false then
@@ -2708,7 +2713,8 @@ local function seqBase(led, now)
     return math.max(led.seq or 0, now - Ledger.SEQ_EPOCH)
 end
 
-local sendMade
+
+local loginAt
 
 local function moveOwn(led, held)
     local moved = {}
@@ -2734,7 +2740,8 @@ function Ledger:Store(entry, direct, vouched)
     local held = led.entries[id]
     local moved
     if held and held.a == me and not held.prov and held.s < Ledger.BOT_SEQ
-        and (held.t ~= clean.t or held.k ~= clean.k) then
+        and (held.t ~= clean.t or held.k ~= clean.k)
+        and (direct or (loginAt and held.t >= loginAt and clean.t < held.t)) then
         moved = moveOwn(led, held)
         held = nil
     end
@@ -2779,7 +2786,11 @@ function Ledger:Store(entry, direct, vouched)
     if moved then
         if moved.k == "guild.set" or moved.k == "rank" then rankDirty = true end
         self:Changed()
-        sendMade({ moved })
+        if batchOfficer then
+            batchOfficer.moved[#batchOfficer.moved + 1] = moved
+        else
+            sendMade({ moved })
+        end
     elseif Ledger._extend(state, clean) then
         if clean.k == "guild.set" then knownOfficerRank = state.officerRank or Ledger.DEFAULT_OFFICER_RANK end
         fire()
@@ -2825,12 +2836,15 @@ end
 
 Ledger.STALE_LINE = "GHOST needs an update before guild changes can be saved"
 Ledger.STALE_LINE_GAP = 60
+Ledger.STALE_LINE_MAX = 1800
 
-local staleSaidAt
+local staleSaidAt, staleGap
 function Ledger:RefuseStale()
     local t = GetTime()
     local told = ns.Comm.receiveOnlyAnnounced
-    if staleSaidAt and t - staleSaidAt < Ledger.STALE_LINE_GAP then return false end
+    staleGap = staleGap or Ledger.STALE_LINE_GAP
+    if staleSaidAt and t - staleSaidAt < staleGap then return false end
+    if staleSaidAt then staleGap = math.min(staleGap * 2, Ledger.STALE_LINE_MAX) end
     staleSaidAt = t
     if type(told) == "number" and t - told < Ledger.STALE_LINE_GAP then return false end
     ns:Print(Ledger.STALE_LINE)
@@ -3191,13 +3205,37 @@ function Ledger:Status()
     return out
 end
 
+Ledger.DOUBT_ASK_DAYS = 3
+
+function Ledger:DoubtsDue()
+    local led = store()
+    local due = {}
+    if not led then return due end
+    local asked = led.doubtAsked or {}
+    local since = self:Now() - Ledger.DOUBT_ASK_DAYS * Ledger.DAY
+    local doubted = self:State().doubted
+    for id, at in pairs(asked) do
+        if not doubted[id] or not led.entries[id] then asked[id] = nil end
+        if type(at) ~= "number" then asked[id] = nil end
+    end
+    for id in pairs(doubted) do
+        if led.entries[id] and (asked[id] or -math.huge) < since then due[#due + 1] = id end
+    end
+    table.sort(due)
+    led.doubtAsked = next(asked) and asked or nil
+    return due
+end
+
 function Ledger:SendSummary(push)
     local led = store()
     if not led then return false end
     local blocked = Ledger._blocked(led.entries)
-    for id in pairs(self:State().doubted) do
+    local now = self:Now()
+    for _, id in ipairs(self:DoubtsDue()) do
         if #blocked >= Ledger.MAX_BLOCKED then break end
-        if led.entries[id] then blocked[#blocked + 1] = id end
+        blocked[#blocked + 1] = id
+        led.doubtAsked = led.doubtAsked or {}
+        led.doubtAsked[id] = now
     end
     local sum, more = Ledger._trimSummary(Ledger._summary(led.entries))
     local payload = { sum = sum, pv = #blocked > 0 and blocked or nil }
@@ -3848,9 +3886,13 @@ function Ledger:OnInit()
         function(sender, since) return (summaryHeard[sender] or -math.huge) >= since end)
     ns.Comm:Register("LEDGER_O", onOfficerEntries)
     ns.Comm:Register("LEDGER_OASK", onOfficerAsk)
-    local ranks = {}
+    local ranks, witnessed = {}, false
     ns.RegisterCallback(self, "ROSTER_UPDATED", function()
         local g = ns:GuildData()
+        if not witnessed and g and g.members and next(g.members) then
+            witnessed = true
+            Ledger:SchemaWitnesses()
+        end
         local changed = Ledger._noteRanks(store(), g and g.members)
         local seen = {}
         for key, m in pairs(g and g.members or {}) do
@@ -3947,13 +3989,19 @@ function Ledger:OwnWaiting()
     local list = {}
     if not led or not me then return list end
     for _, e in pairs(led.entries) do
-        if e.a == me and e.prov and not e.x and e.s < Ledger.BOT_SEQ then list[#list + 1] = e end
+        if e.a == me and e.prov and not e.x and e.s < Ledger.BOT_SEQ and not Ledger.UNVOIDABLE[e.k] then
+            list[#list + 1] = e
+        end
     end
     table.sort(list, Ledger._before)
     return list
 end
 
 function Ledger:KeepOwn()
+    if ns.Comm.receiveOnly then
+        self:RefuseStale()
+        return 0
+    end
     local list = self:OwnWaiting()
     if #list == 0 then return 0 end
     for _, e in ipairs(list) do
@@ -4000,7 +4048,7 @@ end
 function Ledger:LightCheckDue()
     local led = store()
     if not led or not ns.Comm:LightLoad() then return false end
-    if #Ledger._blocked(led.entries) > 0 or next(self:State().doubted) then return false end
+    if #Ledger._blocked(led.entries) > 0 or #self:DoubtsDue() > 0 then return false end
     return true
 end
 
@@ -4104,6 +4152,7 @@ function Ledger:Resync()
 end
 
 function Ledger:OnLogin()
+    loginAt = self:Now()
     self:SchemaWitnesses()
     local tries = 0
     local function send()

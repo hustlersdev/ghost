@@ -352,6 +352,68 @@ describe("Addon message security", function()
         end)
     end)
 
+    describe("own entries heard back", function()
+        it("does not adopt a relayed signature or move an own entry for a member's relay", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", seed = 3 }, world)
+            local bob = helpers.client({ name = "Bob", seed = 5 }, world)
+            world:Advance(30)
+            local L = ann.ns.Ledger
+            assert.is_true(L:Add("away.set", { id = "a1", from = 20000, to = 20002 }))
+            world:Advance(5)
+            local led = ann.ns:GuildData().ledger
+            local own
+            for id, e in pairs(led.entries) do
+                if e.a == "Ann-Realm" and e.k == "away.set" then own = id end
+            end
+            assert.is_not_nil(own)
+            local seq = led.seq
+            local e = led.entries[own]
+            local forged = { a = e.a, s = e.s, t = e.t + 1, k = "pk.ok", d = { id = "p9" } }
+            bob.ns.Comm:Send("LEDGER", { e = { forged } }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.are.equal(seq, led.seq)
+            assert.are.equal("away.set", led.entries[own].k)
+            local fake = { a = "Ann-Realm", s = seq + 50, t = L:Now(), k = "pk.ok", d = { id = "p9" } }
+            bob.ns.Comm:Send("LEDGER", { e = { fake } }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.are.equal(0, #L:OwnWaiting())
+            assert.are.equal(0, L:KeepOwn())
+        end)
+
+        it("keeps nothing of its own while receive only and marks its messages", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", seed = 3 }, world)
+            local bob = helpers.client({ name = "Bob", seed = 5 }, world)
+            world:Advance(30)
+            ann.ns.Comm.receiveOnly = 9
+            assert.are.equal(0, ann.ns.Ledger:KeepOwn())
+            ann.ns.Comm:Send("LEDGER_SUM", { sum = {} }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.is_true(bob.ns.Comm.readOnly["Ann-Realm"])
+            ann.ns.Comm.receiveOnly = nil
+            ann.ns.Comm:Send("LEDGER_SUM", { sum = {} }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.is_nil(bob.ns.Comm.readOnly["Ann-Realm"])
+        end)
+
+        it("asks about a doubted entry at most every few days", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", seed = 3 }, world)
+            world:Advance(30)
+            local L = ann.ns.Ledger
+            assert.is_true(L:Add("away.set", { id = "a1", from = 20000, to = 20002 }))
+            local led = ann.ns:GuildData().ledger
+            local id = next(led.entries)
+            L:State().doubted[id] = true
+            assert.are.equal(1, #L:DoubtsDue())
+            L:SendSummary()
+            assert.are.equal(0, #L:DoubtsDue())
+            led.doubtAsked[id] = L:Now() - (L.DOUBT_ASK_DAYS + 1) * L.DAY
+            assert.are.equal(1, #L:DoubtsDue())
+        end)
+    end)
+
     describe("public recruiting posts", function()
         it("strips chat codes and keeps a second poster from replacing a guild's listing", function()
             local world = helpers.world()
