@@ -180,15 +180,26 @@ function ns:SameKey(key)
     return self:NameKey(key, false) or key
 end
 
+local function hidden(value)
+    return issecretvalue ~= nil and issecretvalue(value) and true or false
+end
+
 function ns:PlayerKey()
     local first, second = UnitFullName("player")
-    if type(first) ~= "string" or first == "" or (issecretvalue and issecretvalue(first)) then return nil end
+    if type(first) ~= "string" or first == "" or hidden(first) then return self._playerKey end
+    if hidden(second) then second = nil end
     local realm = self:Realm()
-    if realm then return self:NameKey(first, realm) end
-    if type(second) == "string" and second ~= "" and not first:find(" ", 1, true) then
-        first = first .. " " .. second
+    local key
+    if realm then
+        key = self:NameKey(first, realm)
+    else
+        if type(second) == "string" and second ~= "" and not first:find(" ", 1, true) then
+            first = first .. " " .. second
+        end
+        key = self:NameKey(first, false)
     end
-    return self:NameKey(first, false)
+    if key then self._playerKey = key end
+    return key or self._playerKey
 end
 
 function ns:GuildKey()

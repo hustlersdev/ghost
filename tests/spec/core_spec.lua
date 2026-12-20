@@ -148,6 +148,37 @@ describe("Core", function()
             assert.are.equal("Vegas Jacksyn", forever().ns:PlayerKey())
         end)
 
+        it("keeps the last known key while the game hides the player's name", function()
+            local Secret = require("wow.secret")
+            local hide = false
+            local c = helpers.coreClient({
+                globals = {
+                    GetNormalizedRealmName = function() return nil end,
+                    GetRealmName = function() return "" end,
+                    UnitFullName = function()
+                        if hide then return Secret.new(), Secret.new() end
+                        return "Vegas", "Jacksyn"
+                    end,
+                },
+            })
+            assert.are.equal("Vegas Jacksyn", c.ns:PlayerKey())
+            hide = true
+            assert.are.equal("Vegas Jacksyn", c.ns:PlayerKey())
+        end)
+
+        it("gives nothing when the name is hidden before it was ever known", function()
+            local Secret = require("wow.secret")
+            local c = helpers.coreClient({
+                globals = {
+                    GetNormalizedRealmName = function() return nil end,
+                    GetRealmName = function() return "" end,
+                    UnitFullName = function() return Secret.new(), nil end,
+                },
+            })
+            c.ns._playerKey = nil
+            assert.is_nil(c.ns:PlayerKey())
+        end)
+
         it("drops any realm suffix so every source gives the same key", function()
             local c = forever()
             assert.are.equal("Vegas Jacksyn", c.ns:NameKey("Vegas Jacksyn"))
