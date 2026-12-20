@@ -262,6 +262,41 @@ describe("Addon message security", function()
             assert.are.same({ [2589] = 20 }, b[#b].d.items)
         end)
 
+        it("gives members an officer's public tabs on the guild channel and never a restricted one", function()
+            local world = helpers.world()
+            local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true }, world)
+            local bob = helpers.client({ name = "Bob", rankIndex = 3 }, world)
+            world:Advance(60)
+            local s = gm.ns.Bank:Contents()
+            s.at, s.src, s.gold = gm.ns.Ledger:Now(), "vault", 100
+            s.log = { { at = s.at, id = 14047, n = 1, tab = 2 }, { at = s.at, id = 2589, n = 2, tab = 1 } }
+            s.tabs = { [1] = { [2589] = 20 }, [2] = { [14047] = 5 } }
+            s.tabAt = { [1] = s.at, [2] = s.at }
+            s.tabPriv = { [1] = true, [2] = true }
+            s.tabPub = { [1] = s.at }
+            s.items = { [2589] = 20, [14047] = 5 }
+            assert.is_true(gm.ns.Bank:Share(true))
+            world:Advance(5)
+            local guild, officer
+            for _, env in ipairs(sentOn(gm, "BANK")) do
+                if env.channel == "GUILD" then guild = env else officer = env end
+            end
+            assert.are.equal("OFFICER", officer.channel)
+            assert.are.same({ [1] = { [2589] = 20 } }, guild.d.tabs)
+            assert.are.same({ [2589] = 20 }, guild.d.items)
+            assert.are.equal(1, #guild.d.log)
+            local seen = bob.ns.Bank:Contents()
+            assert.are.same({ [2589] = 20 }, seen.items)
+            assert.is_nil(seen.tabs[2])
+            s.tabPub = { [1] = s.at - gm.ns.Bank.PUB_KEEP - 1 }
+            s.gold = 200
+            assert.is_true(gm.ns.Bank:Share(true))
+            world:Advance(5)
+            local last = sentOn(gm, "BANK")
+            assert.are.equal("OFFICER", last[#last].channel)
+            assert.are.equal(100, seen.gold)
+        end)
+
         it("refuses a vault share stamped more than a minute ahead", function()
             local world = helpers.world()
             local ann = helpers.client({ name = "Ann" }, world)
