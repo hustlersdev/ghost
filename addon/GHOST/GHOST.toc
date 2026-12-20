@@ -37,6 +37,7 @@ Data\Board.lua
 Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua
+Data\Handout.lua
 Data\SoftRes.lua
 Data\Crafting.lua
 Data\RecipeBookData.lua

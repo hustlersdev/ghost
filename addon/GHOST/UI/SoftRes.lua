@@ -27,19 +27,37 @@ local function lootMenu(owner, raid, onPick)
     UI:Menu(owner, items)
 end
 
-local function byName(text, raid)
-    local want = text:lower()
+local PICK_MAX = 20
+
+function UI.ReserveMatches(text, raid)
+    local want = strtrim(text or ""):lower()
+    if want == "" then return {} end
+    local words = {}
+    for w in want:gmatch("%S+") do words[#words + 1] = w end
+    local found, seen = {}, {}
     for _, r in ipairs(ns.RAIDS or {}) do
         if not raid or r.name == raid then
             for _, entry in ipairs(ns.RaidLoot and ns.RaidLoot(r.name) or {}) do
                 for _, it in ipairs(entry[2]) do
                     local name = (GetItemInfo and GetItemInfo(it.id)) or it.name
-                    if name and name:lower() == want then return it.id end
+                    local lower = name and name:lower()
+                    if lower == want then return { { id = it.id, name = name } } end
+                    if lower and not seen[it.id] then
+                        local all = true
+                        for _, w in ipairs(words) do
+                            if not lower:find(w, 1, true) then all = false end
+                        end
+                        if all then
+                            seen[it.id] = true
+                            found[#found + 1] = { id = it.id, name = name }
+                        end
+                    end
                 end
             end
         end
     end
-    return nil
+    table.sort(found, function(a, b) return a.name < b.name end)
+    return found
 end
 
 function UI.ReserveDialog(title, count, held, onSave, raid)
@@ -85,9 +103,32 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
         for _, box in ipairs(boxes) do
             local text = strtrim(box:GetText() or "")
             local id = box.ghostLink and tonumber(box.ghostLink:match("item:(%d+)"))
-                or tonumber(text:match("^(%d+)$")) or (text ~= "" and byName(text, raid))
-                or (text ~= "" and box.heldId) or nil
-            if text ~= "" and not id then return UI:DialogError(dlg, "No such drop: " .. text) end
+                or tonumber(text:match("^(%d+)$"))
+            if not id and text ~= "" then
+                local had = box.heldId and ((GetItemInfo and GetItemInfo(box.heldId))
+                    or (ns.RaidItemName and ns.RaidItemName(box.heldId)))
+                if had and had == text then id = box.heldId end
+            end
+            if not id and text ~= "" then
+                local found = UI.ReserveMatches(text, raid)
+                if #found == 1 then
+                    id = found[1].id
+                    box:SetText(found[1].name)
+                elseif #found > 1 then
+                    local picks = { { #found .. " drops match", nil, title = true } }
+                    for i = 1, math.min(#found, PICK_MAX) do
+                        local f = found[i]
+                        picks[#picks + 1] = { f.name, function()
+                            box:SetText(f.name)
+                            box.ghostLink = "item:" .. f.id
+                            UI:DialogError(dlg, "")
+                        end }
+                    end
+                    UI:Menu(box, picks)
+                    return UI:DialogError(dlg, "Pick one of the drops matching " .. text)
+                end
+            end
+            if text ~= "" and not id then return UI:DialogError(dlg, "No drop matches " .. text) end
             if id then ids[#ids + 1] = id end
         end
         if onSave(ids) then

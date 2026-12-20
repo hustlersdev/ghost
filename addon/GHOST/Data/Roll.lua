@@ -195,18 +195,27 @@ function Roll:TimeLeft()
     return math.max(0, s.started + s.duration - (GetTime and GetTime() or 0))
 end
 
+function Roll:Say(text)
+    local ch = channel()
+    if not ch then return false end
+    if ch == "RAID" then
+        if (UnitIsGroupLeader and UnitIsGroupLeader("player"))
+            or (UnitIsGroupAssistant and UnitIsGroupAssistant("player")) then
+            ch = "RAID_WARNING"
+        elseif not Roll.toldWarning then
+            Roll.toldWarning = true
+            ns:Print("Raid warnings need raid lead or assist, so loot calls go to raid chat")
+        end
+    end
+    return ns.Comm:Say(text, ch)
+end
+
 local function say(text)
     if Roll.session and Roll.session.test then
         ns:Print("Test roll, " .. text)
         return
     end
-    local ch = channel()
-    if not ch then return end
-    if ch == "RAID" and ((UnitIsGroupLeader and UnitIsGroupLeader("player"))
-        or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then
-        ch = "RAID_WARNING"
-    end
-    ns.Comm:Say(text, ch)
+    Roll:Say(text)
 end
 
 local function send(kind, d, ch)
@@ -360,6 +369,18 @@ function Roll:_finish()
     ns:Fire("ROLL_CHANGED", s)
 end
 
+Roll.SPEC_SAY = { ms = "main spec", os = "off spec", sr = "soft reserve" }
+
+function Roll._wonText(link, name, award)
+    local why
+    if award.cost then
+        why = award.cost .. " DKP"
+    elseif award.roll then
+        why = (Roll.SPEC_SAY[award.spec] and (Roll.SPEC_SAY[award.spec] .. " ") or "") .. award.roll
+    end
+    return link .. " won by " .. name .. (why and (" (" .. why .. ")") or "")
+end
+
 function Roll:Award(key)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
@@ -381,7 +402,7 @@ function Roll:Award(key)
     send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
         cost = award.cost, list = award.rolls }, channel() or "RAID")
     local name = ns.UI and ns.UI.MemberName and ns.UI.MemberName(award.to) or award.to
-    say(s.link .. ", won by " .. name .. (award.roll and (", " .. award.roll) or ""))
+    say(Roll._wonText(s.link, name, award))
     return true
 end
 

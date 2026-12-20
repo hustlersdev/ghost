@@ -57,6 +57,7 @@ local wow_read_globals = {
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription",
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI",
+    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING",
 }
 
 files["addon/GHOST/"] = {

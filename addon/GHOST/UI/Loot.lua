@@ -695,10 +695,11 @@ local function fillSession()
     local Roll, Loot = ns.Roll, ns.Loot
     local s = Roll and Roll.session
     local waiting = Loot and Loot:ToRoll() or {}
+    local owed = ns.Handout and ns.Handout:Owed() or {}
     local isLm = Roll and Roll:MayRun(me())
     if s and s.id ~= lastRoll and drawer:IsOpen() then drawer:Close() end
     lastRoll = s and s.id
-    if not s and #waiting == 0 then
+    if not s and #waiting == 0 and #owed == 0 then
         session:Hide()
         return 0
     end
@@ -706,10 +707,22 @@ local function fillSession()
     session:Show()
     local now = Ledger():Now()
     session.listBar.right:SetText(#waiting > 0 and tostring(#waiting) or "")
-    session.listEmpty:SetShown(#waiting == 0)
+    session.listEmpty:SetShown(#waiting == 0 and #owed == 0)
     for i, row in ipairs(session.items) do
         local it = waiting[i]
-        row:SetShown(it ~= nil)
+        local o = not it and owed[i - #waiting]
+        row:SetShown(it ~= nil or o ~= nil)
+        if o then
+            local text, right = UI.OwedLine(o)
+            row.text:SetText(text)
+            row.right:SetText(right)
+            row.right:SetPoint("RIGHT", -70, 0)
+            row.spec:SetText("")
+            row.button:SetShown(true)
+            row.button:SetText("Trade")
+            row.button:SetScript("OnClick", function() ns.Handout:Trade(o.to) end)
+            row:SetScript("OnClick", function(self) UI.OwedMenu(self, o) end)
+        end
         if it then
             row.text:SetText(it.link or itemInfo(it.item))
             row.right:SetText(UI.ToRollWhen(it, now))
@@ -721,14 +734,7 @@ local function fillSession()
             row.spec:SetText(held and (UI.Hex("gold") .. "Hard reserve|r " ..
                 (held.to and UI.ColoredName(held.to) or "Guild bank")) or "")
             row.button:SetScript("OnClick", function() Roll:Start(it.link) end)
-            row:SetScript("OnClick", isLm and function(self)
-                UI:Menu(self, {
-                    { it.link or "", nil, title = true },
-                    { "Roll off", function() Roll:Start(it.link) end },
-                    { "Disenchant", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "de" }) end },
-                    { "Bank", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "bank" }) end },
-                })
-            end or nil)
+            row:SetScript("OnClick", isLm and function(self) UI.ToRollMenu(self, it) end or nil)
         end
     end
 

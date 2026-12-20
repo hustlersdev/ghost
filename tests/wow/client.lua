@@ -619,6 +619,9 @@ function Client:MakeEnv()
     env.C_Item.GetItemCount = env.C_Item.GetItemCount or function() return 0 end
     env.LOOT_ITEM_MULTIPLE = "%s receives loot: %sx%d."
     env.LOOT_ITEM_SELF = "You receive loot: %s."
+    env.ERR_TRADE_COMPLETE = "Trade complete."
+    env.BIND_TRADE_TIME_REMAINING = "You may trade this item with players that were also eligible to loot this item"
+        .. " for the next %s."
     env.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
     env.GetBindingKey = function() return nil end
     local function inert()

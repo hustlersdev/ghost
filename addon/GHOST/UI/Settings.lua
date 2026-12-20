@@ -124,7 +124,11 @@ local function charCheck(cat, panel, label, field, tip, onByDefault)
             return char()[field] == true
         end,
         set = function(v)
-            if onByDefault then char()[field] = (not v) and false or nil else char()[field] = v or nil end
+            if onByDefault then
+                if v then char()[field] = nil else char()[field] = false end
+            else
+                char()[field] = v or nil
+            end
         end })
 end
 charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights|nOpens on All teams")
@@ -153,6 +157,58 @@ UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
         return ns.PriceCheck:Status()
     end })
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
+charCheck("general", "Loot", "Hand out on award", "handGive",
+    "Master loot: an awarded item goes from the corpse to the winner", true)
+charCheck("general", "Loot", "Fill trades", "handFill",
+    "Trading a winner puts the items they won from these bags in the trade", true)
+charCheck("general", "Loot", "Announce trades", "handAnnounce",
+    "Raid items traded away get a raid chat line naming who got them", true)
+local function holderChoices(field)
+    return function()
+        local out = { { false, "Loot master" } }
+        local seen = {}
+        local held = char()[field]
+        local keys = {}
+        for key in pairs(ns.Roll and ns.Roll:Group() or {}) do keys[#keys + 1] = key end
+        if held then keys[#keys + 1] = held end
+        table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+        for _, key in ipairs(keys) do
+            if not seen[key] then
+                seen[key] = true
+                out[#out + 1] = { key, UI.MemberName(key) }
+            end
+        end
+        return out
+    end
+end
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Disenchanter",
+    tip = "Disenchant awards and rules go to this raider", choices = holderChoices("handDE"),
+    get = function() return char().handDE or false end, set = function(v) char().handDE = v or nil end })
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Bank holder",
+    tip = "Bank awards and rules go to this raider", choices = holderChoices("handBank"),
+    get = function() return char().handBank or false end, set = function(v) char().handBank = v or nil end })
+local function ruleChoices()
+    return { { false, "Roll or award" }, { "de", "Disenchanter" }, { "bank", "Bank holder" },
+        { "me", "Loot master" } }
+end
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Under loot history quality",
+    tip = "Master loot items below the quality the guild records|nHanded out when the corpse opens",
+    choices = ruleChoices, get = function() return char().handLow or false end,
+    set = function(v) char().handLow = v or nil end })
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Trade goods and gems",
+    tip = "Shards, crystals and other trade goods on master loot|nHanded out when the corpse opens",
+    choices = ruleChoices, get = function() return char().handGoods or false end,
+    set = function(v) char().handGoods = v or nil end })
+UI:AddSetting("general", "Loot", { kind = "button", label = "Item rules", text = "Clear",
+    show = function() return ns.Handout and ns.Handout:RuleCount() > 0 end,
+    tip = function()
+        return (ns.Handout and ns.Handout:RuleCount() or 0) .. " items always go to the same raider"
+            .. "|nSet from the Loot to roll menu"
+    end,
+    run = function()
+        char().handItems = nil
+        UI:ShowSettings("general")
+    end })
 charCheck("general", "Crafting", "Craft requests", "craftNotice",
     "Chat line for new and missed requests for recipes this character knows", true)
 charCheck("general", "Crafting", "Recipe reminder", "recipeHintOn",

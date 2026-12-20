@@ -194,6 +194,10 @@ local WIDGETS = {
         for i, it in ipairs(ns.Loot and ns.Loot:ToRoll() or {}) do
             out[#out + 1] = { it.link or itemName(it.item), UI.ToRollWhen(it, now), index = i, item = it }
         end
+        for _, o in ipairs(ns.Handout and ns.Handout:Owed() or {}) do
+            local text, right = UI.OwedLine(o)
+            out[#out + 1] = { text, right, owed = o, item = { item = o.item, link = o.link } }
+        end
         if #out == 0 then out[1] = muted("Nothing waiting") end
         return out
     end },
@@ -201,11 +205,21 @@ local WIDGETS = {
 UI.SCREEN_WIDGETS = WIDGETS
 function UI.WidgetOn(key) return cfg().on[key] == true end
 
-local function rollMenu(row)
-    local it = row.data.item
-    local Roll = ns.Roll
+local function groupNames()
+    local keys = {}
+    for key in pairs(ns.Roll and ns.Roll:Group() or {}) do keys[#keys + 1] = key end
+    table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+    return keys
+end
+
+local RULE_ITEMS = { { "de", "Always to the disenchanter" }, { "bank", "Always to the bank holder" },
+    { "me", "Always keep" } }
+
+function UI.ToRollMenu(owner, it)
+    local Roll, Loot, Handout = ns.Roll, ns.Loot, ns.Handout
     local runs = Roll and Roll:MayRun(me())
     local s = runs and Roll.session
+    local function index() return Loot:IndexOf(it.item) end
     local items = { { it.link or itemName(it.item), nil, title = true } }
     if not runs then
         items[#items + 1] = { "Roll off needs loot master or raid lead", nil, title = true }
@@ -218,10 +232,47 @@ local function rollMenu(row)
     elseif not s or s.award then
         items[#items + 1] = { "Roll off", function() Roll:Start(it.link) end }
     end
-    items[#items + 1] = { "Disenchant", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "de" }) end }
-    items[#items + 1] = { "Bank", function() ns.Loot:Settle(ns.Loot:IndexOf(it.item), nil, { how = "bank" }) end }
-    items[#items + 1] = { "Not rolling", function() ns.Loot:Dismiss(ns.Loot:IndexOf(it.item)) end }
-    UI:Menu(row, items)
+    local give = {}
+    for _, key in ipairs(groupNames()) do
+        give[#give + 1] = { UI.MemberName(key), function() Loot:Route(index(), "lm", key) end }
+    end
+    if #give > 0 then items[#items + 1] = { "Give to", nil, sub = give } end
+    items[#items + 1] = { "Disenchant", function() Loot:Route(index(), "de") end }
+    items[#items + 1] = { "Bank", function() Loot:Route(index(), "bank") end }
+    items[#items + 1] = { "Not rolling", function() Loot:Dismiss(index()) end }
+    if Handout then
+        local current = Handout:ItemRule(it.item)
+        local rules = {}
+        for _, r in ipairs(RULE_ITEMS) do
+            rules[#rules + 1] = { r[2], function() Handout:SetItemRule(it.item, r[1]) end, checked = current == r[1] }
+        end
+        rules[#rules + 1] = { "No rule", function() Handout:SetItemRule(it.item, nil) end, checked = current == nil }
+        items[#items + 1] = { "Hand-out rule", nil, sub = rules }
+    end
+    UI:Menu(owner, items)
+end
+
+function UI.OwedMenu(owner, o)
+    local Handout = ns.Handout
+    UI:Menu(owner, {
+        { o.link or itemName(o.item), nil, title = true },
+        { "Trade " .. UI.MemberName(o.to), function() Handout:Trade(o.to) end },
+        { "Already handed over", function()
+            for i, x in ipairs(Handout:Owed()) do
+                if x == o then return Handout:Forget(i) end
+            end
+        end },
+    })
+end
+
+function UI.OwedLine(o)
+    return (o.link or itemName(o.item)) .. UI.Hex("dim") .. " to " .. UI.MemberName(o.to) .. "|r",
+        ns.Handout:TimeLeftFor(o)
+end
+
+local function rollMenu(row)
+    if row.data.owed then return UI.OwedMenu(row, row.data.owed) end
+    UI.ToRollMenu(row, row.data.item)
 end
 
 local function answerMenu(row)

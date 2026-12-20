@@ -166,15 +166,24 @@ function Loot:Record(key, link)
     local id, quality = Loot._itemOf(link)
     if not id or not key then return false end
     local line = self:Pending()[id]
-    local award, awardAt
+    local award, awardAt, owedTo
     for i, a in ipairs(line or {}) do
         if a.to == key or a.any then
             award, awardAt = a, i
             break
         end
     end
+    if not award and key == ns:PlayerKey() then
+        for i, a in ipairs(line or {}) do
+            if a.to then
+                award, awardAt, owedTo = a, i, a.to
+                break
+            end
+        end
+    end
     local held = self:_leftCorpse(id, award ~= nil)
-    if (quality or 0) < (Ledger:State().lootRule.quality or 4) and not held then return false end
+    local low = (quality or 0) < (Ledger:State().lootRule.quality or 4)
+    if low and (not held or held.quiet) then return false end
     local ev = self:RunNow()
     if not Ledger:MayRecordLoot(ev and ev.id) then
         if ev then
@@ -193,7 +202,7 @@ function Loot:Record(key, link)
     if not award and not keep and key == ns:PlayerKey() and (boss or held) and ns.Roll and ns.Roll:MayRun(key) then
         return self:AddToRoll(link, id, evId, zone, boss)
     end
-    local data = { id = Ledger:NewId("l"), item = id, to = key, ev = evId, zone = zone, boss = boss,
+    local data = { id = Ledger:NewId("l"), item = id, to = owedTo or key, ev = evId, zone = zone, boss = boss,
         how = "looted" }
     if award then
         data.how, data.roll, data.spec, data.n, data.rolls, data.cost = award.how, award.roll, award.spec, award.n,
@@ -203,6 +212,9 @@ function Loot:Record(key, link)
     if awardAt then
         table.remove(line, awardAt)
         if #line == 0 then self:Pending()[id] = nil end
+    end
+    if award and key == ns:PlayerKey() and ns.Handout and (owedTo or award.any) then
+        ns.Handout:Owe(id, owedTo, link, award.how)
     end
     return true
 end
@@ -417,15 +429,44 @@ function Loot:Settle(index, to, award)
         handed[#handed + 1] = { item = it.item, src = it.src, ev = it.ev, zone = it.zone, boss = it.boss,
             at = ns.Ledger:Now() }
         table.remove(list, index)
+        if ns.Handout then ns.Handout:Award(it.item, to, award.how or "lm", it.src, it.link) end
         ns:Fire("LOOT_UPDATED")
         return true
     end
-    if not self:_write(it, to or ns:PlayerKey(), award or {}) then
+    award = award or {}
+    if not self:_write(it, to or ns:PlayerKey(), award) then
         ns:Print("Not recorded, " .. (it.link or ("item " .. it.item)))
         return false
     end
     table.remove(list, index)
+    if ns.Handout then ns.Handout:Owe(it.item, to, it.link, award.how) end
     ns:Fire("LOOT_UPDATED")
+    return true
+end
+
+function Loot:Quiet(index)
+    local list = self:ToRoll()
+    local it = list[index]
+    if not it or not it.corpse then return false end
+    table.remove(list, index)
+    local handed = self:_handed()
+    handed[#handed + 1] = { item = it.item, src = it.src, ev = it.ev, zone = it.zone, boss = it.boss,
+        at = ns.Ledger:Now(), quiet = true }
+    ns:Fire("LOOT_UPDATED")
+    return true
+end
+
+Loot.ROUTE_SAY = { de = "disenchanted", bank = "to the guild bank" }
+
+function Loot:Route(index, how, to)
+    local it = self:ToRoll()[index]
+    if not it then return false end
+    local award = { how = how, n = 0 }
+    if not self:Settle(index, to, award) then return false end
+    local link = it.link or ("item " .. it.item)
+    local text = Loot.ROUTE_SAY[how]
+    if to then text = "given to " .. nameOf(to) end
+    if text and ns.Roll and ns.Roll.Say then ns.Roll:Say(link .. ", " .. text) end
     return true
 end
 
