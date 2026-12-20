@@ -405,21 +405,6 @@ local function newSeat(parent, P, index)
     s.name:SetWidth(SEAT_W - 16)
     s.name:SetJustifyH("CENTER")
     s.name:SetWordWrap(false)
-    s.nameHit = CreateFrame("Frame", nil, s.plate)
-    s.nameHit:SetPoint("TOPLEFT", s.name, "TOPLEFT")
-    s.nameHit:SetPoint("BOTTOMRIGHT", s.name, "BOTTOMRIGHT")
-    s.nameHit:EnableMouse(false)
-    s.nameHit:SetScript("OnEnter", function(self)
-        local style = s.botKey and PK().BotStyle(s.botKey)
-        if not style or not style.label then return end
-        ns.TipOwner(self)
-        GameTooltip:SetText(PK().BotName(s.botKey), 1, 1, 1)
-        GameTooltip:AddDoubleLine("AI style", style.label, nil, nil, nil, 1, 1, 1)
-        GameTooltip:AddLine(style.text, nil, nil, nil, true)
-        if s.takeBot then GameTooltip:AddLine("Click the seat to take it from the AI", 0.2, 1, 0.2, true) end
-        GameTooltip:Show()
-    end)
-    s.nameHit:SetScript("OnLeave", GameTooltip_Hide)
     s.stack = UI:Text(s.plate, "GameFontNormalSmall")
     s.stack:SetPoint("TOP", s.name, "BOTTOM", 0, -2)
     s.stack:SetJustifyH("CENTER")
@@ -495,8 +480,6 @@ local function newSeat(parent, P, index)
     end
     function s:Class(key)
         self.classKey = key
-        self.botKey = PK().IsBot(key) and key or nil
-        self.nameHit:EnableMouse(self.botKey ~= nil)
         if PK().IsBot(key) or not key then
             UI.Portrait.Seat(self.faceBox, nil)
             self.portrait:Hide()
@@ -1750,6 +1733,34 @@ local function newPage(area, bar, opts)
         UI:Confirm("Leave seat", table.concat(lines, "|n"), "Leave seat", function() PK():Stand(view) end)
     end
 
+    function P.FreeToSit(view)
+        local mine = PK():Mine()
+        return mine == nil or mine.id == view.id
+    end
+
+    function P:ConfirmClose(view)
+        local heir = PK().Successor(view)
+        local live = view.phase == "shuffle" or view.phase == "bet" or view.phase == "draw"
+        local lines = { (UI.MemberName and UI.MemberName(heir) or heir) .. " takes over as host and the game goes on." }
+        if live then lines[#lines + 1] = "The hand in play finishes first." end
+        local dlg = UI:Confirm("Close table", "Hand the table to another player?|n" .. table.concat(lines, "|n"),
+            "Hand over", function()
+                PK():HandOff(view.id)
+                if opts.popped then
+                    UI:TogglePoker(false)
+                    UI:ShowPage("games")
+                end
+            end)
+        UI:DialogDanger(dlg, "Close table", function()
+            UI:CloseDialog()
+            PK():Close(view.id)
+            if opts.popped then
+                UI:TogglePoker(false)
+                UI:ShowPage("games")
+            end
+        end)
+    end
+
     function P:FillBanner(view)
         local b2 = self.banner
         local mySeat
@@ -1767,13 +1778,15 @@ local function newPage(area, bar, opts)
             check = ok == false and (UI.Bad() .. "Deck check failed|r") or (UI.Good() .. "Deck checked|r")
         end
         local acts = {}
-        local canSit = not mySeat and not PK():Mine() and not taking(view) and view.state ~= "closed"
+        local canSit = not mySeat and P.FreeToSit(view) and not taking(view) and view.state ~= "closed"
         local pickHint
         if canSit and #(view.seats or {}) < view.max then
             pickHint = "Click an open seat to sit"
         elseif canSit and freeBot(view) then
             pickHint = "Click an AI seat to take it"
         end
+        local kept = canSit and type(view.parked) == "table" and view.parked[me()]
+        if kept and pickHint then pickHint = number(kept) .. " chips kept. " .. pickHint .. " again" end
         if mySeat then
             if mySeat.sitout then
                 acts[#acts + 1] = { "Sit in", function() PK():SitOut(view, false) end }
@@ -1790,6 +1803,7 @@ local function newPage(area, bar, opts)
                 acts[#acts + 1] = { "Pause", function() PK():Pause(view.id, true) end }
             end
             acts[#acts + 1] = { "Close table", function()
+                if PK().CanHandOff(view) then return P:ConfirmClose(view) end
                 PK():Close(view.id)
                 if opts.popped then
                     UI:TogglePoker(false)
@@ -1848,6 +1862,9 @@ local function newPage(area, bar, opts)
         end
         if check then table.insert(facts, 2, check) end
         if pickHint then table.insert(facts, 1, UI.Hex("gold") .. pickHint .. "|r") end
+        if view.handoff then
+            table.insert(facts, 1, UI.Hex("gold") .. "New host after this hand|r")
+        end
         local seatFor = not mySeat and taking(view)
         if seatFor then
             table.insert(facts, 1, UI.Hex("gold") .. "Seat " .. seatFor.seat .. " joins from the next hand|r")
@@ -1908,8 +1925,8 @@ local function newPage(area, bar, opts)
                 local s = bySeat[n]
                 local entry = s and players[s.key]
                 local p = entry and entry.p
-                seat.sitHere = not s and not PK():Mine()
-                seat.takeBot = s and not mySeatNo and not PK():Mine() and PK().IsBot(s.key) and not s.taker
+                seat.sitHere = not s and not mySeatNo and P.FreeToSit(view)
+                seat.takeBot = s and not mySeatNo and P.FreeToSit(view) and PK().IsBot(s.key) and not s.taker
                     and not taking(view)
                 local acting = view.phase == "bet" or view.phase == "draw"
                 seat:Turn(p ~= nil and hand.toAct == entry.i and acting)

@@ -5,7 +5,7 @@ LibStub("AceComm-3.0"):Embed(Comm)
 
 Comm.PREFIX = "GHOST"
 Comm.GAME_PREFIX = "GHOSTGAME"
-Comm.GAME_TYPES = { PK_STATE = true, PK_ACT = true, PK_HOLE = true, PK_ACK = true }
+Comm.GAME_TYPES = { PK_STATE = true, PK_ACT = true, PK_HOLE = true, PK_ACK = true, PK_MOVE = true }
 
 Comm.MAX_QUEUE = 100
 Comm.MAX_RETRIES = 3
@@ -470,7 +470,7 @@ Comm.GROUP = {
     ROLL_START = true, ROLL_PASS = true, ROLL_BID = true, ROLL_AWARD = true, ROLL_END = true, ROLL_ASK = true,
     ROLL_CLOSED = true,
     DR_STATE = true, DR_ACT = true, DR_WATCH = true,
-    PK_STATE = true, PK_ACT = true, PK_HOLE = true, PK_ACK = true,
+    PK_STATE = true, PK_ACT = true, PK_HOLE = true, PK_ACK = true, PK_MOVE = true,
     SR_STATE = true, SR_PICK = true, SR_END = true, SR_ASK = true,
     SWAP_REQ = true, PUG_INFO = true,
 }
