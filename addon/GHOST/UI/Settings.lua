@@ -1633,7 +1633,7 @@ function UI:ShowSettings(key)
         elseif WHO_NONE[selected] then
             page.who:SetText("")
         else
-            page.who:SetText("This character: " .. (UnitName("player") or ""))
+            page.who:SetText("This character: " .. (ns:PlayerKey() or ""))
         end
     end
 end
@@ -1644,7 +1644,7 @@ function UI.BuildSettings(container, toolbar)
         page.heading = UI:Text(toolbar, "GameFontNormalLarge", "Settings")
         page.heading:SetPoint("LEFT", 10, 0)
         UI.Accent(page.heading)
-        page.who = UI:Text(toolbar, "GameFontDisable", "This character: " .. (UnitName("player") or ""))
+        page.who = UI:Text(toolbar, "GameFontDisable", "This character: " .. (ns:PlayerKey() or ""))
         page.who:SetPoint("LEFT", page.heading, "RIGHT", 8, -1)
         page.setup = UI:Button(toolbar, "Player setup", 100, function() UI:RunSetup() end)
         page.setup:SetPoint("RIGHT", -4, 0)

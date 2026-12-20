@@ -458,7 +458,7 @@ local function onSystem(_, text)
     if not ns.Roll or not ns.Roll._parseRoll then return end
     local who, roll, low, high = ns.Roll._parseRoll(text)
     if not who then return end
-    local key = ns:NameKey(who)
+    local key = ns:GroupKey(who)
     for _, lobby in pairs(DR.lobbies) do
         if lobby.host == me() and DR._current(lobby) == key then
             local result = DR._roll(lobby, key, roll, low, high)

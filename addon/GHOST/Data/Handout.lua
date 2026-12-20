@@ -171,7 +171,7 @@ function Handout:Candidate(slot, key)
     if not GetMasterLootCandidate then return nil end
     for i = 1, Handout.CANDIDATES do
         local name = GetMasterLootCandidate(slot, i)
-        if plain(name) and same(ns:NameKey(name), key) then return i end
+        if plain(name) and same(ns:GroupKey(name), key) then return i end
     end
     return nil
 end

@@ -57,6 +57,22 @@ describe("Roll", function()
         assert.are.equal(1, #Roll:Ranked())
         assert.are.equal(2, #Roll.session.ignored)
     end)
+
+    it("counts a roll line that shows only a group member's first name on Forever", function()
+        local c = helpers.client({ login = false }):Load()
+        c.env.GetNormalizedRealmName = function() return nil end
+        c.env.GetRealmName = function() return "" end
+        c.env.IsInRaid = function() return false end
+        c.env.UnitName = function(unit) if unit == "party1" then return "Magic", "Steve" end end
+        c.ns.Roll.Group = function() return { ["Magic Steve"] = {}, ["Eric Pants"] = {} } end
+        c.ns.Roll:_begin({ id = "r1", link = "|cffa335ee|Hitem:17076::::|h[Edge]|h|r" }, "Eric Pants")
+        c:Fire("CHAT_MSG_SYSTEM", "Magic rolls 50 (1-100)")
+        c:Fire("CHAT_MSG_SYSTEM", "Eric-Pants rolls 40 (1-100)")
+        local ranked = c.ns.Roll:Ranked()
+        assert.are.equal(2, #ranked)
+        assert.are.equal("Magic Steve", ranked[1].key)
+        assert.are.equal("Eric Pants", ranked[2].key)
+    end)
 end)
 
 describe("Roll in a raid", function()

@@ -550,7 +550,7 @@ local function onSystem(_, text)
     if not Roll.session then return end
     local name, roll, low, high = Roll._parseRoll(text)
     if not name then return end
-    local key = ns:NameKey(name)
+    local key = ns:GroupKey(name)
     if not key or not Roll:Group()[key] then return end
     Roll:_onRoll(key, roll, low, high)
 end

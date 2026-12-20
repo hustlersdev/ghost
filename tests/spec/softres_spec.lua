@@ -273,4 +273,31 @@ describe("SoftRes", function()
             end
         end
     end)
+
+    it("reads a typed name with a surname, in any case, as the group member", function()
+        local c = helpers.client({ login = false }):Load()
+        c.env.GetNormalizedRealmName = function() return nil end
+        c.env.GetRealmName = function() return "" end
+        c.ns.Roll.Group = function() return { ["Magic Steve"] = {}, ["Eric Pants"] = {} } end
+        local S = c.ns.SoftRes
+        assert.are.equal("Magic Steve", S._typedKey("Magic Steve"))
+        assert.are.equal("Magic Steve", S._typedKey("magic steve"))
+        assert.are.equal("Magic Steve", S._typedKey("Magic-Steve"))
+        assert.are.equal("Eric Pants", S._typedKey("eric"))
+    end)
+
+    it("opens the reserve dialog for a typed full name", function()
+        local c = helpers.client({ login = false }):Load()
+        c.env.GetNormalizedRealmName = function() return nil end
+        c.env.GetRealmName = function() return "" end
+        c.ns._playerKey = "Vegas Jacksyn"
+        c.ns.PlayerKey = function() return "Vegas Jacksyn" end
+        c.ns.Roll.Group = function() return { ["Magic Steve"] = {} } end
+        c.ns.SoftRes.session = { host = "Vegas Jacksyn", max = 1, picks = {} }
+        local title
+        c.ns.UI = c.ns.UI or {}
+        c.ns.UI.ReserveDialog = function(t) title = t end
+        assert.is_true(c.ns.SoftRes:Slash("set Magic Steve"))
+        assert.truthy(title and title:find("Magic Steve", 1, true))
+    end)
 end)

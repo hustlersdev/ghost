@@ -61,7 +61,7 @@ function Loot._parse(text)
         local a, b = text:match(pair[1])
         if a then
             if pair[2] then return ns:PlayerKey(), a end
-            return ns:NameKey(a), b
+            return ns:GroupKey(a), b
         end
     end
     return nil
@@ -499,7 +499,7 @@ local groupRolls = {}
 local function whoKey(name)
     local own = type(LOOT_ROLL_YOU_WON) == "string" and LOOT_ROLL_YOU_WON:match("^%S+")
     if name == own then return ns:PlayerKey() end
-    return ns:NameKey(name)
+    return ns:GroupKey(name)
 end
 
 function Loot._groupLine(text)
@@ -594,7 +594,7 @@ function Loot:ManualRoll(text)
     if ns.Ledger:Now() - manual.at > Loot.MANUAL_ROLLS or manual.n >= Loot.MANUAL_MAX then return false end
     local name, roll, low, high = ns.Roll._parseRoll(text)
     if not name or low ~= 1 then return false end
-    local key = ns:NameKey(name)
+    local key = ns:GroupKey(name)
     if not key or manual.rolls[key] or not ns.Roll:Group()[key] then return false end
     manual.rolls[key] = { roll = roll, spec = ns.Roll._specOf(low, high) or (high >= 100 and "ms" or "os") }
     manual.n = manual.n + 1

@@ -136,6 +136,37 @@ describe("Core", function()
             assert.is_nil(c.ns:UnitKey("target"))
         end)
 
+        local function grouped(raid)
+            local units = { party1 = { "Magic", "Steve" }, party2 = { "Eric-Pants" }, raid1 = { "Vegas", "Jacksyn" },
+                raid2 = { "Sk", "Hunt" } }
+            return helpers.coreClient({ globals = { GetNormalizedRealmName = function() return nil end,
+                GetRealmName = function() return "" end,
+                UnitFullName = function() return "Vegas", "Jacksyn" end,
+                IsInRaid = function() return raid end,
+                UnitName = function(unit)
+                    local u = units[unit]
+                    if u then return u[1], u[2] end
+                end } })
+        end
+
+        it("finds a group member's full name from a first name alone", function()
+            local c = grouped(false)
+            assert.are.equal("Magic Steve", c.ns:GroupKey("Magic"))
+            assert.are.equal("Eric Pants", c.ns:GroupKey("Eric"))
+            assert.are.equal("Vegas Jacksyn", c.ns:GroupKey("Vegas"))
+            assert.are.equal("Nobody", c.ns:GroupKey("Nobody"))
+            assert.are.equal("Sk", c.ns:GroupKey("Sk"))
+            assert.are.equal("Sk Hunt", grouped(true).ns:GroupKey("Sk"))
+        end)
+
+        it("keeps full names in either spelling as they are", function()
+            local c = grouped(false)
+            assert.are.equal("Magic Steve", c.ns:GroupKey("Magic Steve"))
+            assert.are.equal("Magic Steve", c.ns:GroupKey("Magic-Steve"))
+            assert.are.equal("Tsiana Ebonguard", c.ns:GroupKey("Tsiana-Ebonguard"))
+            assert.is_nil(c.ns:GroupKey(""))
+        end)
+
         local function forever()
             return helpers.coreClient({
                 globals = {

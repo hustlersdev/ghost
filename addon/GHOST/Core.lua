@@ -225,6 +225,19 @@ function ns:UnitKey(unit)
     return self:NameKey(name, realm)
 end
 
+function ns:GroupKey(name)
+    local key = self:NameKey(name)
+    if not key or self:Realm() or key:find("[%s%-]") then return key end
+    local me = self:PlayerKey()
+    if me and me:sub(1, #key + 1) == key .. " " then return me end
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, raid and 40 or 4 do
+        local unit = self:UnitKey((raid and "raid" or "party") .. i)
+        if unit and unit:sub(1, #key + 1) == key .. " " then return unit end
+    end
+    return key
+end
+
 function ns:GuildKey()
     if not IsInGuild() then return nil end
     local guild = GetGuildInfo("player")

@@ -1640,15 +1640,17 @@ local clubIds = {}
 local function clubMember(m)
     local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
     if not clubId or not C_Club.GetClubMembers then return nil end
-    local known = clubIds[m.name]
+    local key = m.key or ns:NameKey(m.name)
+    local known = clubIds[key]
     local info = known and C_Club.GetMemberInfo(clubId, known)
-    if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+    if info and info.name and ns:NameKey(info.name) == key then
         return info, clubId
     end
     for _, id in ipairs(C_Club.GetClubMembers(clubId) or {}) do
         info = C_Club.GetMemberInfo(clubId, id)
-        if info and info.name then clubIds[(info.name:gsub("%-.*$", ""))] = id end
-        if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+        local name = info and info.name and ns:NameKey(info.name)
+        if name then clubIds[name] = id end
+        if name and name == key then
             return info, clubId
         end
     end

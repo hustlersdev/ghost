@@ -432,9 +432,20 @@ function SoftRes:List()
     return true
 end
 
+function SoftRes._typedKey(who)
+    local key = ns:GroupKey(who)
+    local low = who:lower()
+    for k in pairs(ns.Roll and ns.Roll:Group() or {}) do
+        local kl = k:lower()
+        if kl == low or kl == (key or ""):lower() or kl:sub(1, #low + 1) == low .. " " then return k end
+    end
+    return key
+end
+
 function SoftRes:Slash(rest)
     rest = strtrim(rest or "")
-    local word, arg = rest:lower():match("^(%a*)%s*(.-)$")
+    local word, arg = rest:match("^(%a*)%s*(.-)$")
+    word = word:lower()
     if word == "open" then return self:Open(tonumber(arg) or 1) end
     if word == "lock" then return self:Lock(true) end
     if word == "unlock" then return self:Lock(false) end
@@ -443,13 +454,13 @@ function SoftRes:Slash(rest)
     if word == "remind" then return self:Remind() end
     if word == "list" then return self:List() end
     if word == "set" then
-        local who = arg:match("^(%S+)")
+        local who = arg ~= "" and arg or nil
         local s = self.session
         if not who or not s or s.host ~= me() then
             ns:Print("/ghost sr set Name, for the leader or loot master")
             return false
         end
-        local key = ns:NameKey(who)
+        local key = SoftRes._typedKey(who)
         if ns.UI and ns.UI.ReserveDialog then
             ns.UI.ReserveDialog("Soft reserve for " .. short(key), s.max, s.picks[key] or {},
                 function(list) return self:Set(key, list) end, SoftRes.CurrentRaid())

@@ -2271,8 +2271,13 @@ end
 function PK._hideMissing(msg)
     local p = PK.pending
     if not p or type(msg) ~= "string" or type(ERR_CHAT_PLAYER_NOT_FOUND_S) ~= "string" then return false end
-    local short = tostring(p.host):gsub("%-.*$", "")
-    return msg == ERR_CHAT_PLAYER_NOT_FOUND_S:format(p.host) or msg == ERR_CHAT_PLAYER_NOT_FOUND_S:format(short)
+    local host = tostring(p.host)
+    local short = host:gsub("%-.*$", "")
+    local first = host:match("^[^%s%-]+")
+    for _, n in ipairs({ host, short, (host:gsub(" ", "-")), first }) do
+        if msg == ERR_CHAT_PLAYER_NOT_FOUND_S:format(n) then return true end
+    end
+    return false
 end
 
 function PK:MyIndex(view)

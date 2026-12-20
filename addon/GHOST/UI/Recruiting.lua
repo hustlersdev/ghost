@@ -402,7 +402,7 @@ function UI:RecommendDialog()
     p2:SetValue("N/A")
 
     local note = UI:Text(body, "GameFontDisableSmall", "Officers review it and credit " ..
-        (UnitName and UnitName("player") or "the recommender") .. " on invite")
+        (ns:PlayerKey() or "the recommender") .. " on invite")
 
     local function fit()
         local crafting = checks.craft:GetChecked() and true or false
@@ -867,7 +867,7 @@ function UI:ListingDialog()
             nights = table.concat(l.nights, ","), hours = l.hours, pace = l.pace, wants = table.concat(l.wants, ","),
             note = l.note }
     end
-    local function update() preview:SetText(UI.ListingText(current(), UnitName and UnitName("player") or "")) end
+    local function update() preview:SetText(UI.ListingText(current(), ns:PlayerKey() or "")) end
 
     local form = UI:Panel(body, "Listing", COL)
     form:SetPoint("TOPLEFT")
