@@ -90,10 +90,13 @@ function Comm:SchemaWitness(key, sv, av)
         Comm.schemaSeen[key] = sv
     end
     if Comm.schemaCount < Comm.VERSION_WITNESSES then return false end
-    local best = 0
-    for _, v in pairs(Comm.schemaSeen) do
+    local best, officer = 0, false
+    local L = ns.Ledger
+    for k, v in pairs(Comm.schemaSeen) do
         if v > best then best = v end
+        if L and L.IsOfficerKey and L:IsOfficerKey(k) then officer = true end
     end
+    if not officer then return false end
     self:StartReceiveOnly(best)
     return true
 end
