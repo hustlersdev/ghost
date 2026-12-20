@@ -2514,8 +2514,7 @@ function PK:OnInit()
     ns.Comm:Register("PK_HOLE", onHole)
     local trade = {}
     ns:On("TRADE_SHOW", function()
-        local who = UnitName and UnitName("NPC")
-        trade.partner = type(who) == "string" and not (issecretvalue and issecretvalue(who)) and ns:NameKey(who) or nil
+        trade.partner = ns:UnitKey("NPC")
         trade.theirs, trade.mine = 0, 0
     end)
     local function money()

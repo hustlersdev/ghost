@@ -491,8 +491,7 @@ end
 local trade = {}
 
 local function onTradeShow()
-    local who = UnitName and UnitName("NPC")
-    trade.partner = type(who) == "string" and not isSecret(who) and ns:NameKey(who) or nil
+    trade.partner = ns:UnitKey("NPC")
     trade.theirs, trade.mine = 0, 0
     for _, lobby in pairs(DR.lobbies) do
         if lobby.host == me() and lobby.state == "open" and trade.partner and DR._seated(lobby, trade.partner) then
@@ -532,6 +531,18 @@ function DR:SettleByTrade(partner, amount)
     return #list
 end
 
+function DR:PaidByTrade(partner, amount)
+    if not (IsInGuild and IsInGuild() and ns.Ledger) or (amount or 0) <= 0 then return 0 end
+    local debts = self:Debts()
+    table.sort(debts, function(a, b) return (a.at or 0) < (b.at or 0) end)
+    local list = DR._settle(debts, me(), partner, amount)
+    for _, d in ipairs(list) do
+        ns:Print("Deathroll #" .. (d.game.n or "?") .. " paid, " .. gold(d.amount) .. " to " .. name(partner)
+            .. ". It shows as settled once " .. name(partner) .. "'s GHOST records it.")
+    end
+    return #list
+end
+
 local function onTradeDone()
     local partner = trade.partner
     if not partner then return end
@@ -552,6 +563,7 @@ local function onTradeDone()
         end
     end
     if not buyIn and trade.theirs > 0 then DR:SettleByTrade(partner, trade.theirs) end
+    if trade.mine > 0 then DR:PaidByTrade(partner, trade.mine) end
     trade.partner = nil
 end
 

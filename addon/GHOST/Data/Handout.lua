@@ -412,9 +412,8 @@ local function snapshot()
 end
 
 function Handout:OnTradeShow()
-    local who = UnitName and UnitName("NPC")
     trade.gen = trade.gen + 1
-    trade.partner = plain(who) and ns:NameKey(who) or nil
+    trade.partner = ns:UnitKey("NPC")
     trade.items = {}
     if trade.partner and self:On("handFill") and C_Timer then
         local gen = trade.gen

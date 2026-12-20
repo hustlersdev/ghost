@@ -217,6 +217,14 @@ function ns:PlayerKey()
     return key or self._playerKey
 end
 
+function ns:UnitKey(unit)
+    if not UnitName then return nil end
+    local name, realm = UnitName(unit)
+    if type(name) ~= "string" or name == "" or hidden(name) then return nil end
+    if type(realm) ~= "string" or realm == "" or hidden(realm) then realm = nil end
+    return self:NameKey(name, realm)
+end
+
 function ns:GuildKey()
     if not IsInGuild() then return nil end
     local guild = GetGuildInfo("player")

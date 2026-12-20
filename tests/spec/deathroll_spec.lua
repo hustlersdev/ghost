@@ -124,6 +124,47 @@ describe("Deathroll debts", function()
         assert.are.equal(1, c.ns.Deathroll:SettleByTrade("Bob-Realm", 50000))
         assert.are.same({}, c.ns.Deathroll:Debts())
     end)
+
+    local function forever(c)
+        c.env.GetNormalizedRealmName = function() return nil end
+        c.env.GetRealmName = function() return "" end
+        c.env.IsInGuild = function() return true end
+    end
+
+    it("settles by trade when the game gives the partner's surname apart from the first name", function()
+        local c = helpers.client({})
+        forever(c)
+        c.env.UnitFullName = function() return "Ann", "Banks" end
+        c.ns._playerKey = nil
+        c.ns.Ledger:Add("dr.game", { id = "g1", n = 1, kind = "duel", players = "Ann Banks,Magic Steve",
+            pot = 50000, owe = "Magic Steve>Ann Banks:50000" })
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
+        c.env.UnitName = function(unit) if unit == "NPC" then return "Magic", "Steve" end end
+        c.env.GetTargetTradeMoney = function() return 50000 end
+        c.env.GetPlayerTradeMoney = function() return 0 end
+        c:Fire("TRADE_SHOW")
+        c:Fire("TRADE_ACCEPT_UPDATE", 1, 1)
+        c:Fire("TRADE_CLOSED")
+        c:Fire("UI_INFO_MESSAGE", 0, c.env.ERR_TRADE_COMPLETE)
+        assert.are.same({}, c.ns.Deathroll:Debts())
+    end)
+
+    it("tells the debtor which debts a trade paid", function()
+        local c = helpers.client({})
+        forever(c)
+        c.env.UnitFullName = function() return "Magic", "Steve" end
+        c.ns._playerKey = nil
+        c.ns.Ledger:Add("dr.game", { id = "g2", n = 7, kind = "duel", players = "Ann Banks,Magic Steve",
+            pot = 50000, owe = "Magic Steve>Ann Banks:50000" })
+        c.env.UnitName = function(unit) if unit == "NPC" then return "Ann", "Banks" end end
+        c.env.GetTargetTradeMoney = function() return 0 end
+        c.env.GetPlayerTradeMoney = function() return 50000 end
+        c:Fire("TRADE_SHOW")
+        c:Fire("TRADE_ACCEPT_UPDATE", 1, 1)
+        c:Fire("UI_INFO_MESSAGE", 0, c.env.ERR_TRADE_COMPLETE)
+        assert.is_truthy(c.printed[#c.printed]:find("Deathroll #7 paid", 1, true))
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
+    end)
 end)
 
 describe("Deathroll host away", function()

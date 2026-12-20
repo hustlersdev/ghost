@@ -128,6 +128,14 @@ describe("Core", function()
     end)
 
     describe("names on a client without realms", function()
+        it("reads a unit's surname when the game gives it apart", function()
+            local c = helpers.coreClient({ globals = { GetNormalizedRealmName = function() return nil end,
+                GetRealmName = function() return "" end,
+                UnitName = function(unit) if unit == "NPC" then return "Magic", "Steve" end end } })
+            assert.are.equal("Magic Steve", c.ns:UnitKey("NPC"))
+            assert.is_nil(c.ns:UnitKey("target"))
+        end)
+
         local function forever()
             return helpers.coreClient({
                 globals = {
