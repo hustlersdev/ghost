@@ -490,8 +490,11 @@ end
 
 local trade = {}
 
+DR.settleTrade = true
+
 local function onTradeShow()
     trade.partner = ns:UnitKey("NPC")
+    DR.settleTrade = true
     trade.theirs, trade.mine = 0, 0
     for _, lobby in pairs(DR.lobbies) do
         if lobby.host == me() and lobby.state == "open" and trade.partner and DR._seated(lobby, trade.partner) then
@@ -507,25 +510,48 @@ local function onTradeMoney()
     if GetPlayerTradeMoney then trade.mine = tonumber(GetPlayerTradeMoney()) or 0 end
 end
 
-function DR._settle(debts, from, to, amount)
+function DR._settle(debts, from, to, amount, partial)
     local out, left = {}, amount or 0
     for _, d in ipairs(debts) do
-        if d.from == from and d.to == to and d.amount and d.amount <= left then
-            out[#out + 1] = d
-            left = left - d.amount
+        if d.from == from and d.to == to and d.amount and d.amount > 0 and left > 0 then
+            if d.amount <= left then
+                out[#out + 1] = d
+                left = left - d.amount
+            elseif partial then
+                out[#out + 1] = { game = d.game, index = d.index, from = d.from, to = d.to, amount = left,
+                    part = true, at = d.at }
+                left = 0
+            end
         end
     end
     return out
 end
 
+function DR:Between(a, b)
+    local owed, n = 0, 0
+    for _, d in ipairs(self:Debts()) do
+        if d.from == a and d.to == b then
+            owed, n = owed + d.amount, n + 1
+        end
+    end
+    return owed, n
+end
+
 function DR:SettleByTrade(partner, amount)
     if not (IsInGuild and IsInGuild() and ns.Ledger) or (amount or 0) <= 0 then return 0 end
+    if not DR.settleTrade then return 0 end
     local debts = self:Debts()
     table.sort(debts, function(a, b) return (a.at or 0) < (b.at or 0) end)
-    local list = DR._settle(debts, partner, me(), amount)
+    local list = DR._settle(debts, partner, me(), amount, true)
     for _, d in ipairs(list) do
-        ns.Ledger:Add("dr.paid", { id = d.game.id, i = d.index })
-        ns:Print("Deathroll #" .. (d.game.n or "?") .. " settled, " .. name(partner) .. " paid " .. gold(d.amount))
+        if d.part then
+            ns.Ledger:Add("dr.part", { id = d.game.id, i = d.index, amt = d.amount })
+            ns:Print("Deathroll #" .. (d.game.n or "?") .. ", " .. name(partner) .. " paid " .. gold(d.amount)
+                .. " toward the debt")
+        else
+            ns.Ledger:Add("dr.paid", { id = d.game.id, i = d.index })
+            ns:Print("Deathroll #" .. (d.game.n or "?") .. " settled, " .. name(partner) .. " paid " .. gold(d.amount))
+        end
     end
     if #list > 0 then ns:Fire("DEATHROLL_CHANGED") end
     return #list
@@ -535,13 +561,15 @@ function DR:PaidByTrade(partner, amount)
     if not (IsInGuild and IsInGuild() and ns.Ledger) or (amount or 0) <= 0 then return 0 end
     local debts = self:Debts()
     table.sort(debts, function(a, b) return (a.at or 0) < (b.at or 0) end)
-    local list = DR._settle(debts, me(), partner, amount)
+    local list = DR._settle(debts, me(), partner, amount, true)
     for _, d in ipairs(list) do
-        ns:Print("Deathroll #" .. (d.game.n or "?") .. " paid, " .. gold(d.amount) .. " to " .. name(partner)
-            .. ". It shows as settled once " .. name(partner) .. "'s GHOST records it.")
+        ns:Print("Deathroll #" .. (d.game.n or "?") .. (d.part and " part paid, " or " paid, ") .. gold(d.amount)
+            .. " to " .. name(partner) .. ". " .. name(partner) .. "'s GHOST records it when Settle debt is ticked.")
     end
     return #list
 end
+
+function DR:TradePartner() return trade.partner end
 
 local function onTradeDone()
     local partner = trade.partner
@@ -720,7 +748,9 @@ function DR:Debts()
         for from, to, amount in tostring(g.owe or ""):gmatch("([^,>]+)>([^,:]+):(%d+)") do
             i = i + 1
             if not (g.paid and g.paid[i]) then
-                out[#out + 1] = { game = g, index = i, from = from, to = to, amount = tonumber(amount), at = g.at }
+                local done = g.part and g.part[i] or 0
+                out[#out + 1] = { game = g, index = i, from = from, to = to, amount = tonumber(amount) - done,
+                    owed = tonumber(amount), at = g.at }
             end
         end
     end

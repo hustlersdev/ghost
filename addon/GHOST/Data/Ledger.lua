@@ -328,6 +328,7 @@ local FIELDS = {
     ["dr.ok"] = { id = { str, 24, req = true } },
     ["pk.ok"] = { id = { str, 24, req = true } },
     ["dr.paid"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true } },
+    ["dr.part"] = { id = { str, 24, req = true }, i = { int, 1, 40, req = true }, amt = { int, 1, req = true } },
     ["pk.game"] = { id = { str, 24, req = true }, n = { int, 0 }, variant = { str, 8, req = true },
         value = { int, 0 }, players = { str, 400, req = true }, hands = { int, 0 }, ranked = { int, 0, 1 },
         tb = { str, 64 } },
@@ -577,7 +578,8 @@ local APPLY = {}
 local GM_KINDS = { rank = true, ["guild.set"] = true, orole = true, ["page.set"] = true, ["perm.set"] = true }
 
 Ledger.UNVOIDABLE = { ["pk.game"] = true, ["dr.game"] = true, ["pk.ok"] = true, ["dr.ok"] = true,
-    ["pk.claim"] = true, ["dr.paid"] = true, rank = true, void = true }
+    ["pk.claim"] = true, ["dr.paid"] = true, ["dr.part"] = true, rank = true,
+    void = true }
 
 function Ledger._voidable(e)
     return type(e) == "table" and not e.x and FIELDS[e.k] ~= nil and not Ledger.UNVOIDABLE[e.k]
@@ -1530,7 +1532,7 @@ APPLY["dr.game"] = function(state, e)
     end
     if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
-        owe = d.owe, host = e.a, at = e.t, paid = {}, lb = d.lb, late = lateGame(state, e) }
+        owe = d.owe, host = e.a, at = e.t, paid = {}, part = {}, lb = d.lb, late = lateGame(state, e) }
     return true
 end
 
@@ -1887,6 +1889,24 @@ APPLY["dr.paid"] = function(state, e)
         if i == e.d.i then
             if to ~= e.a or g.paid[i] then return false end
             g.paid[i] = true
+            return true
+        end
+    end
+    return false
+end
+
+APPLY["dr.part"] = function(state, e)
+    local g = state.deathroll[e.d.id]
+    if not g then return false end
+    local i = 0
+    for _, to, amount in tostring(g.owe or ""):gmatch("([^,>]+)>([^,:]+):(%d+)") do
+        i = i + 1
+        if i == e.d.i then
+            if to ~= e.a or g.paid[i] then return false end
+            g.part = g.part or {}
+            local left = tonumber(amount) - (g.part[i] or 0)
+            g.part[i] = (g.part[i] or 0) + math.min(e.d.amt, left)
+            if g.part[i] >= tonumber(amount) then g.paid[i] = true end
             return true
         end
     end

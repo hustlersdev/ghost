@@ -86,6 +86,7 @@ UI\Pugs.lua
 UI\Floaters.lua
 UI\ScreenWidgets.lua
 UI\Reminders.lua
+UI\TradeDebt.lua
 UI\Scratchpad.lua
 UI\Minimap.lua
 UI\GuildEntry.lua
