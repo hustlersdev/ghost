@@ -203,6 +203,12 @@ local function newTable(parent, cols)
                     GameTooltip:Show()
                 end)
                 r:SetScript("OnLeave", GameTooltip_Hide)
+                UI.NameHover(r, function(self)
+                    if not self.nameTip then return end
+                    ns.TipOwner(self)
+                    self.nameTip(GameTooltip)
+                    GameTooltip:Show()
+                end, r.cells[1])
                 self.rows[i] = r
             end
             for j, fs in ipairs(r.cells) do
@@ -219,8 +225,8 @@ local function newTable(parent, cols)
             end
             r.stripe:SetShown(i % 2 == 0)
             r.sel:SetShown(d.on == true)
-            r.click, r.tip = d.click, d.tip
-            r:EnableMouse(d.click ~= nil or d.tip ~= nil)
+            r.click, r.tip, r.nameTip = d.click, d.tip, d.nameTip
+            r:EnableMouse(d.click ~= nil or d.tip ~= nil or d.nameTip ~= nil)
             r:Show()
         end
         for i = #data + 1, #self.rows do self.rows[i]:Hide() end
@@ -906,7 +912,7 @@ local function newPanel(parent, compact)
                     end }
                     UI:Menu(btn, items)
                 end
-                row.tip = function(tt)
+                row.nameTip = function(tt)
                     tt:SetText(nameOf(key), 1, 1, 1)
                     tt:AddLine("Right-click to mark in or remove", nil, nil, nil, true)
                 end

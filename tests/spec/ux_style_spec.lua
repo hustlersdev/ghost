@@ -116,6 +116,80 @@ describe("Item tooltips", function()
         scripts.OnLeave(row)
         assert.is_nil(scripts.OnUpdate)
     end)
+    it("keeps an item and a player name on one row apart, each with its own tooltip", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
+        local scripts, shown = {}, {}
+        local row = {
+            HookScript = function(_, k, fn) scripts[k] = fn end,
+            SetScript = function(_, k, fn) scripts[k] = fn end,
+            GetEffectiveScale = function() return 1 end,
+        }
+        local item = { GetRect = function() return 0, 0, 100, 16 end, IsShown = function() return true end,
+            GetStringWidth = function() return 80 end, GetJustifyH = function() return "LEFT" end }
+        local name = { GetRect = function() return 200, 0, 100, 16 end, IsShown = function() return true end,
+            GetStringWidth = function() return 50 end, GetJustifyH = function() return "LEFT" end }
+        local cx = 40
+        gm.env.GetCursorPosition = function() return cx, 8 end
+        gm.ns.UI.ItemHover(row, function() shown[#shown + 1] = "item" end, item)
+        gm.ns.UI.NameHover(row, function() shown[#shown + 1] = "name" end, name)
+        scripts.OnEnter(row)
+        cx = 220
+        scripts.OnUpdate(row)
+        cx = 280
+        scripts.OnUpdate(row)
+        assert.are.same({ "item", "name" }, shown)
+    end)
+    it("shows player tooltips on the Roster and a team's members only over the name", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        local cx = 300
+        gm.env.GetCursorPosition = function() return cx, 8 end
+        local lines = {}
+        local tip = gm.env.GameTooltip
+        tip.AddLine = function(_, text) lines[#lines + 1] = text end
+        local function check(row)
+            local name = row.cells.name
+            name.GetRect = function() return 10, 0, 120, 16 end
+            name.GetStringWidth = function() return 60 end
+            row.GetRect = function() return 0, 0, 500, 16 end
+            lines = {}
+            tip:Hide()
+            cx = 300
+            row:RunScript("OnEnter")
+            assert.is_false(tip:IsShown())
+            assert.are.same({}, lines)
+            cx = 30
+            row:RunScript("OnUpdate")
+            assert.is_true(tip:IsShown())
+            assert.is_true(#lines > 0)
+            cx = 300
+            row:RunScript("OnUpdate")
+            assert.is_false(tip:IsShown())
+            row:RunScript("OnLeave")
+        end
+        local init
+        gm.env.CreateScrollBoxListLinearView = function()
+            return setmetatable({ SetElementInitializer = function(_, _, fn) init = fn end },
+                { __index = function() return function() end end })
+        end
+        gm.ns.UI:ShowPage("roster")
+        world:Advance(1)
+        assert.is_function(init)
+        local rosterRow = gm.env.CreateFrame("Button")
+        init(rosterRow, gm.ns.Roster:Get("Gm-Realm"))
+        check(rosterRow)
+        gm.ns.UI:ShowTeam("t1")
+        world:Advance(1)
+        local teamRow
+        for _, f in ipairs(gm.frames) do
+            if rawget(f, "key") == "Gm-Realm" and rawget(f, "cells") and f.cells.att then teamRow = f end
+        end
+        assert.is_not_nil(teamRow)
+        check(teamRow)
+        assert.are.same({}, gm.errors)
+    end)
     it("gives every dialog footer button one width and puts a destructive action at the footer's left", function()
         local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })
         c.world:Advance(30)
