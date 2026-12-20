@@ -795,6 +795,67 @@ describe("Poker tables", function()
         assert.is_nil(PK._seatOf(tbl, bot.key))
     end)
 
+    it("sends a guild table to a player taking an AI seat mid-hand", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 3, ai = 2, where = "guild" })
+        local tbl = PK.hosted[t.id]
+        for _ = 1, 160 do
+            if tbl._hand and tbl.phase == "bet" then break end
+            world:Advance(0.25)
+        end
+        world:Advance(1)
+        assert.is_true(view(bob, t.id).list)
+        local bk = bob.ns:PlayerKey()
+        bob.ns.Poker:Sit(view(bob, t.id))
+        world:Advance(2)
+        local v = view(bob, t.id)
+        assert.is_nil(v.list)
+        local taking = false
+        for _, s in ipairs(v.seats) do
+            if s.taker == bk then taking = true end
+        end
+        assert.is_true(taking)
+        assert.is_nil(PK.HostAway(v))
+    end)
+
+    it("folds AI seats at once when the host removes them mid-hand", function()
+        local PK = ann.ns.Poker
+        local t = PK:Host({ variant = "holdem", bb = 20, buyin = 2000, max = 4, ai = 3 })
+        local tbl = PK.hosted[t.id]
+        for _ = 1, 160 do
+            if tbl._hand and tbl.phase == "bet" then break end
+            world:Advance(0.25)
+        end
+        tbl.paused = true
+        assert.are.equal(3, PK:RemoveBots(t.id))
+        for _ = 1, 20 do
+            if tbl.phase ~= "bet" then break end
+            local hand = tbl._hand
+            if hand.toAct and hand.players[hand.toAct].key == ann.ns:PlayerKey() then
+                local legal = PK:MyLegal(view(ann, t.id))
+                if legal then PK:Play(view(ann, t.id), legal.check and "check" or "call") end
+            end
+            world:Advance(0.5)
+        end
+        assert.are.equal("done", tbl.phase)
+        world:Advance(PK.NEXT_SECONDS + 1)
+        assert.are.equal(1, #tbl.seats)
+    end)
+
+    it("waits for the next guild listing before a watcher calls the host away", function()
+        local PK = bob.ns.Poker
+        local v = { id = "x", host = "Someone", where = "guild", state = "open", list = true,
+            seenAt = 0 }
+        local now = bob.env.GetTime()
+        v.seenAt = now - PK.LIST_SECONDS - 5
+        assert.is_nil(PK.HostAway(v))
+        v.list = nil
+        assert.is_truthy(PK.HostAway(v))
+        v.list = true
+        v.seenAt = now - PK.LIST_AWAY_SECONDS - 1
+        assert.is_truthy(PK.HostAway(v))
+    end)
+
     it("draws AI cards it can keep and folds weak hands to big bets", function()
         local PK = ann.ns.Poker
         assert.are.same({}, PK.BotDiscards({ "As", "Ks", "Qs", "Js", "Ts" }))

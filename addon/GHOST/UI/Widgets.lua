@@ -2194,16 +2194,37 @@ end
 
 local GRIP_DOTS, GRIP_STEP = 5, 4
 
+local function screenPixel(region)
+    local h = GetPhysicalScreenSize and select(2, GetPhysicalScreenSize())
+    local scale = region.GetEffectiveScale and region:GetEffectiveScale()
+    if type(h) ~= "number" or h <= 0 or type(scale) ~= "number" or scale <= 0 then return nil end
+    return 768 / h / scale
+end
+UI.ScreenPixel = screenPixel
+
 local function gripDots(grip, axis, shift)
     local dots = {}
     shift = shift or 0
     for i = 1, GRIP_DOTS do
-        local d = grip:CreateTexture(nil, "OVERLAY")
-        d:SetSize(2, 2)
-        local off = (i - (GRIP_DOTS + 1) / 2) * GRIP_STEP
-        if axis == "y" then d:SetPoint("CENTER", off + shift, 0) else d:SetPoint("CENTER", 0, off + shift) end
-        dots[i] = d
+        dots[i] = grip:CreateTexture(nil, "OVERLAY")
     end
+    local function place()
+        local px = screenPixel(grip)
+        local size, step, base = 2, GRIP_STEP, shift
+        if px then
+            size = 2 * px
+            step = math.max(2, math.floor(GRIP_STEP / px + 0.5)) * px
+            base = math.floor(shift / px + 0.5) * px
+        end
+        for i, d in ipairs(dots) do
+            d:SetSize(size, size)
+            d:ClearAllPoints()
+            local off = (i - (GRIP_DOTS + 1) / 2) * step + base
+            if axis == "y" then d:SetPoint("CENTER", off, 0) else d:SetPoint("CENTER", 0, off) end
+        end
+    end
+    place()
+    if grip.HookScript then grip:HookScript("OnShow", place) end
     local function lit(on)
         for _, d in ipairs(dots) do
             if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.7) end
@@ -2421,10 +2442,13 @@ function UI:FoldColumn(column, o)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
-        return store("sizes")[o.key] or self.fitWidth or o.width
+        local base = type(o.width) == "function" and o.width() or o.width
+        return store("sizes")[o.key] or self.fitWidth or base
     end
     function c:Fit()
-        if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        if not o.resizable or o.fit == false or store("sizes")[o.key] or self.folded or not column:IsVisible() then
+            return
+        end
         local sig = UI.TextSig(column)
         if sig == self.fitSig then return end
         local w = UI.FitWidth(column)

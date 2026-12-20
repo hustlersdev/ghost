@@ -9,6 +9,8 @@ PK.SALT_SECONDS = 3
 PK.NEXT_SECONDS = 6
 PK.KEEP_SECONDS = 15
 PK.AWAY_SECONDS = 40
+PK.LIST_SECONDS = 60
+PK.LIST_AWAY_SECONDS = 2 * PK.LIST_SECONDS + 15
 PK.CANCEL_SECONDS = 300
 PK.MAX_CHIPS = 1000000
 
@@ -1171,6 +1173,7 @@ function PK:Broadcast(tbl)
             if s.key ~= me() and not PK.IsBot(s.key) then
                 table.insert(order, s.key == acting and 1 or #order + 1, s.key)
             end
+            if s.taker and s.taker ~= me() then order[#order + 1] = s.taker end
         end
         for _, key in ipairs(order) do self:_push(tbl, "WHISPER", key) end
         for key in pairs(tbl.gone or {}) do
@@ -1179,7 +1182,7 @@ function PK:Broadcast(tbl)
         tbl.gone = nil
         local sign = table.concat({ #tbl.seats, tbl.state, tbl.max }, ":")
         local ch = channelFor(tbl)
-        if ch and (sign ~= tbl.listed or now() - (tbl.listedAt or 0) > 60) then
+        if ch and (sign ~= tbl.listed or now() - (tbl.listedAt or 0) > PK.LIST_SECONDS) then
             tbl.listed, tbl.listedAt = sign, now()
             local list = {}
             for _, f in ipairs({ "id", "n", "host", "variant", "limit", "sb", "bb", "buyin", "max", "where", "state",
@@ -1612,11 +1615,17 @@ function PK:RemoveBots(id)
     local n = 0
     for k = #tbl.seats, 1, -1 do
         local st = tbl.seats[k]
-        if PK.IsBot(st.key) then
-            PK._stand(tbl, st.key)
+        if PK.IsBot(st.key) and not st.taker then
+            if PK._stand(tbl, st.key) == "later" then
+                local _, p = inHand(tbl, st.key)
+                if p and not p.folded and not p.allin and tbl.phase == "bet" then p.prefold = true end
+            end
             n = n + 1
         end
     end
+    local hand = tbl._hand
+    local q = tbl.phase == "bet" and hand and hand.toAct and hand.players[hand.toAct]
+    if q and q.prefold then self:_apply(tbl, q.key, "fold", {}, true) end
     if n > 0 then self:Broadcast(tbl) end
     return n
 end
@@ -2321,7 +2330,7 @@ local function onState(d, sender, ch)
     if d.list and old and not old.list and d.state ~= "closed" then
         local seated = false
         for _, st in ipairs(old.seats or {}) do
-            if st.key == me() then seated = true end
+            if st.key == me() or st.taker == me() then seated = true end
         end
         if seated then
             old.seenAt = d.seenAt
@@ -2472,7 +2481,7 @@ end
 function PK.HostAway(view)
     if not view or view.host == me() or view.where == "solo" or view.state == "closed" then return nil end
     local gone = now() - (view.seenAt or now())
-    if gone < PK.AWAY_SECONDS then return nil end
+    if gone < (view.list and PK.LIST_AWAY_SECONDS or PK.AWAY_SECONDS) then return nil end
     return math.max(0, math.floor(PK.CANCEL_SECONDS - gone + 0.5))
 end
 
