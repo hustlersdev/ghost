@@ -1894,6 +1894,8 @@ local function newPage(area, bar, opts)
             end
         end
         if check then table.insert(facts, 2, check) end
+        local seatFor = not mySeat and taking(view)
+        if seatFor then table.insert(facts, 1, UI.Hex("gold") .. "Seat " .. seatFor.seat .. " is yours next hand|r") end
         local width = b2:GetWidth() or 0
         local titleRight = 12 + (b2.title:GetStringWidth() or 0)
         b2.sub:SetShown(width < 1 or titleRight + 10 + (b2.sub:GetStringWidth() or 0) + 12 <

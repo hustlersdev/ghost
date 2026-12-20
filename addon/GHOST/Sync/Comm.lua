@@ -394,7 +394,7 @@ local function transmit(item)
 end
 
 local function laneHeld(item)
-    if item.chat then return Comm:IsHeld() end
+    if item.chat then return Comm:IsHeld("CHAT") end
     return Comm:IsHeld(item.channel, item.target)
 end
 
@@ -449,7 +449,8 @@ end
 function Comm:Say(text, chatType, target)
     if type(text) ~= "string" or type(chatType) ~= "string" or not ns.SendChatMessage then return false end
     local item = { chat = { text, chatType, target } }
-    if self:IsHeld() then
+    if self:IsHeld("CHAT") then
+        if chatType == "GUILD" or chatType == "OFFICER" then return false end
         enqueue(item)
         startTicker()
         return true
