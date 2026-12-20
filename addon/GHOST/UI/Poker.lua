@@ -6,8 +6,6 @@ local STRIP = 15
 local COL_GAP = 10
 local CARD_ROW = 60
 local BANNER = 64
-local ACTION_BAR = 150
-local NARROW_CARDS = 0.8
 local HISTORY_W = 250
 local SIDE_PAD = 12
 local SEAT_W, SEAT_H = 116, 84
@@ -910,7 +908,7 @@ end
 
 local function buildActions(P, holder)
     local bar = CreateFrame("Frame", nil, holder)
-    bar:SetHeight(ACTION_BAR)
+    bar:SetHeight(60)
     UI.Card(bar)
     UI.Parchment(bar, 0.14)
     for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
@@ -1145,42 +1143,15 @@ local function buildActions(P, holder)
         UI.FitButton(self.raise)
         self:PlaceRow()
     end
-    function P:SetSide(side)
-        self.side = side
+    function P:SetSide()
+        self.side = true
         self.placeSig = nil
-        timer:ClearAllPoints()
-        cardRow:ClearAllPoints()
-        P.handName:ClearAllPoints()
-        slider:ClearAllPoints()
-        row:ClearAllPoints()
-        head:SetShown(side and true or false)
+        head:Show()
         self.rankButton:ClearAllPoints()
         self.muteButton:ClearAllPoints()
-        cardRow:SetScale(side and 1 or NARROW_CARDS)
-        if side then
-            self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
-            self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
-            self:PlaceSide()
-        else
-            self.rankButton:SetPoint("TOPLEFT", 8, -8)
-            self.muteButton:SetPoint("LEFT", self.rankButton, "RIGHT", 4, 0)
-            timer:SetSize(300, 22)
-            timer:SetPoint("TOP", 0, -6)
-            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -10 / NARROW_CARDS)
-            P.handName:SetPoint("LEFT", cardRow, "RIGHT", 12, 0)
-            slider:SetSize(150, 16)
-            slider:SetPoint("RIGHT", cardRow, "LEFT", -54, 0)
-            self.tray:ClearAllPoints()
-            self.tray:SetPoint("TOPLEFT", cardRow, "TOPLEFT", -8, 6)
-            self.tray:SetPoint("BOTTOMRIGHT", P.handName, "RIGHT", 12, -(BIG_H * NARROW_CARDS) / 2 - 6)
-            row:SetPoint("BOTTOM", 0, 6)
-            row:SetHeight(26)
-            for _, b in ipairs({ self.fold, self.call, self.raise, self.drawButton, self.sitIn, self.rebuy }) do
-                UI.FitButton(b)
-            end
-            for _, b in ipairs(self.presets) do UI.FitButton(b) end
-            self.amount:SetWidth(80)
-        end
+        self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
+        self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
+        self:PlaceSide()
     end
     function P:PlaceSide()
         local inner, gap = HISTORY_W - 2 * SIDE_PAD, 6
@@ -1247,45 +1218,24 @@ local function buildActions(P, holder)
         row:SetHeight(math.max(1, -ry))
         bar:SetHeight(math.max(22 + 8 + 22 + 8, -(y + ry) + 6))
     end
-    function P:PlaceRow(narrow)
-        if not narrow then
-            local sig = { tostring(self.side), math.floor(bar:GetWidth() or 0) }
-            for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.foldBox, self.fold,
-                self.call, self.raise, self.amount, slider }) do
-                sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
-            end
-            for _, b in ipairs(self.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
-            for _, c in ipairs(self.mine) do sig[#sig + 1] = c:IsShown() and "c" or "-" end
-            sig = table.concat(sig, ":")
-            if sig == self.placeSig then return end
-            self.placeSig = sig
+    local function placeSig()
+        local sig = {}
+        for _, b in ipairs({ P.sitIn, P.rebuy, P.drawButton, P.anyBox, P.foldBox, P.fold,
+            P.call, P.raise, P.amount, slider }) do
+            sig[#sig + 1] = b:IsShown() and math.floor(b:GetWidth() or 0) or "-"
         end
-        if self.side then return self:PlaceSide() end
-        local list = {}
-        for _, b in ipairs({ self.sitIn, self.rebuy, self.drawButton, self.anyBox, self.foldBox, self.fold,
-            self.call }) do
-            if b:IsShown() then list[#list + 1] = b end
-        end
-        local x = 0
-        local rightmost = {}
-        if self.raise:IsShown() then
-            rightmost = { self.raise }
-            if self.amount:IsShown() then rightmost[#rightmost + 1] = self.amount end
-            for i = #self.presets, 1, -1 do
-                local b2 = self.presets[i]
-                if narrow then b2:Hide() end
-                if b2:IsShown() then rightmost[#rightmost + 1] = b2 end
-            end
-        end
-        for i = #list, 1, -1 do rightmost[#rightmost + 1] = list[i] end
-        for _, b in ipairs(rightmost) do
-            b:ClearAllPoints()
-            b:SetPoint("RIGHT", row, "RIGHT", -x, 0)
-            x = x + b:GetWidth() + 6
-        end
-        row:SetWidth(math.max(10, x))
-        local room = (bar:GetWidth() or 0) - 24
-        if not narrow and room > 0 and x > room then self:PlaceRow(true) end
+        for _, b in ipairs(P.presets) do sig[#sig + 1] = b:IsShown() and "p" or "-" end
+        for _, c in ipairs(P.mine) do sig[#sig + 1] = c:IsShown() and "c" or "-" end
+        return table.concat(sig, ":")
+    end
+    function P:PlaceRow()
+        if placeSig() == self.placeSig then return end
+        self:PlaceSide()
+        self.placeSig = placeSig()
+    end
+    function bar.ghostPlace()
+        if P.side then P:PlaceSide() end
+        P.placeSig = placeSig()
     end
     return bar
 end
@@ -1557,7 +1507,7 @@ local function newPage(area, bar, opts)
 
     local feltBox = CreateFrame("Frame", nil, P.right)
     feltBox:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -6)
-    feltBox:SetPoint("BOTTOMRIGHT", 0, ACTION_BAR + 6)
+    feltBox:SetPoint("BOTTOMRIGHT", -(HISTORY_W + 6), 0)
     P.feltBox = feltBox
     local felt = CreateFrame("Frame", nil, feltBox)
     felt:SetPoint("CENTER")
@@ -2356,7 +2306,7 @@ local function newPage(area, bar, opts)
         local canRaise = legal ~= nil and legal.raise ~= nil
         local shown = math.min(#cards, 5)
         local step = BIG_W + 6
-        if self.side and shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
+        if shown > 1 then step = math.min(step, math.floor((HISTORY_W - 16 - BIG_W) / (shown - 1))) end
         if self.cardSig ~= shown .. ":" .. step then
             self.cardSig = shown .. ":" .. step
             for k, c in ipairs(self.mine) do
@@ -2366,10 +2316,7 @@ local function newPage(area, bar, opts)
             end
             self.cardRow:SetWidth(math.max(1, (shown - 1) * step + BIG_W))
         end
-        if not self.side then self.tray:SetShown(shown > 0) end
-        local cardRoom = shown * (BIG_W + 6)
-        self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min and
-            (self.side or (self.actions:GetWidth() or 0) - cardRoom > 500))
+        self.slider:SetShown(canRaise and view.limit ~= "fl" and legal.raise.max > legal.raise.min)
         self.raise:SetShown(canRaise)
         self.amount:SetShown(canRaise)
         for _, b2 in ipairs(self.presets) do b2:SetShown(canRaise and view.limit ~= "fl") end
@@ -2808,28 +2755,16 @@ local function newPage(area, bar, opts)
         self.feltBox:ClearAllPoints()
         self.feltBox:SetPoint("TOPLEFT", has and self.banner or self.right, has and "BOTTOMLEFT" or "TOPLEFT", 0,
             has and -6 or 0)
-        local rw, rh = self.right:GetWidth() or 0, self.right:GetHeight() or 0
-        local feltH = rh - BANNER - 6
-        local sideFit = math.min(1, (rw - HISTORY_W - 6) / FELT_W, feltH / FELT_H)
-        local barFit = math.min(1, rw / FELT_W, (feltH - ACTION_BAR - 6) / FELT_H)
-        local wide = has and rw >= 720 and sideFit >= barFit
-        local inset = wide and (HISTORY_W + 6) or 0
-        self.history:SetShown(wide)
-        self.feltBox:SetPoint("BOTTOMRIGHT", -inset, (has and not wide) and (ACTION_BAR + 6) or 0)
+        self.history:SetShown(has)
+        self.feltBox:SetPoint("BOTTOMRIGHT", has and -(HISTORY_W + 6) or 0, 0)
         self.FitFelt()
         self.actions:ClearAllPoints()
-        if wide then
-            self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
-            self.actions:SetWidth(HISTORY_W)
-            self.history:ClearAllPoints()
-            self.history:SetPoint("TOPLEFT", self.actions, "BOTTOMLEFT", 0, -6)
-            self.history:SetPoint("BOTTOMRIGHT")
-        else
-            self.actions:SetPoint("BOTTOMLEFT")
-            self.actions:SetPoint("BOTTOMRIGHT", -inset, 0)
-            self.actions:SetHeight(ACTION_BAR)
-        end
-        if self.side ~= wide then self:SetSide(wide) end
+        self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
+        self.actions:SetWidth(HISTORY_W)
+        self.history:ClearAllPoints()
+        self.history:SetPoint("TOPLEFT", self.actions, "BOTTOMLEFT", 0, -6)
+        self.history:SetPoint("BOTTOMRIGHT")
+        if not self.side then self:SetSide() end
         self.empty:SetShown(not has)
         self.tableArt:SetShown(has)
         self.dealer:SetShown(has)
@@ -2850,7 +2785,7 @@ local function newPage(area, bar, opts)
         self:FillBanner(view)
         self:FillFelt(view)
         self:FillActions(view)
-        if wide then self:FillHistory(view) else self:Record(view) end
+        self:FillHistory(view)
     end
 
     local elapsed = 0
