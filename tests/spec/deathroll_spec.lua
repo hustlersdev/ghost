@@ -196,6 +196,9 @@ describe("Deathroll debts", function()
         assert.is_true(c.ns.UI:ShowTradeDebt())
         c.env.UnitName = function(unit) if unit == "NPC" then return "Cid" end end
         assert.is_false(c.ns.UI:ShowTradeDebt())
+        c.ns.Ledger:Add("dr.game", { id = "g7", n = 7, kind = "duel", players = me .. ",Cid-Realm", pot = 50000,
+            owe = me .. ">Cid-Realm:50000" })
+        assert.is_false(c.ns.UI:ShowTradeDebt())
     end)
 
     it("tells the debtor which debts a trade paid", function()
