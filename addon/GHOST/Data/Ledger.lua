@@ -490,7 +490,7 @@ function Ledger._redact(e)
     local d = {}
     for k, v in pairs(e.d) do d[k] = v end
     for _, f in ipairs(fields) do d[f] = nil end
-    return { a = e.a, s = e.s, t = e.t, k = e.k, d = d, r = true, prov = e.prov }
+    return { a = e.a, s = e.s, t = e.t, k = e.k, d = d, r = true, prov = e.prov, seen = e.seen, v = e.v }
 end
 
 function Ledger._isPrivate(e)
@@ -503,7 +503,7 @@ function Ledger._reclean(entries)
         if e.x and FIELDS[e.k] then
             local clean = Ledger._clean(e)
             if clean then
-                clean.prov = e.prov
+                clean.prov, clean.seen, clean.v = e.prov, e.seen, e.v
                 entries[id] = clean
                 changed = true
             end
@@ -521,7 +521,7 @@ local function newState()
         nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        hardres = {}, needs = {}, seen = {}, optional = {} }
+        hardres = {}, needs = {}, seen = {}, optional = {}, doubted = {} }
 end
 
 local function leads(team, key)
@@ -568,10 +568,22 @@ end
 
 local APPLY = {}
 
-APPLY["rank"] = function(state, e, _, rankOf)
-    if rankOf(e.a) ~= 0 then return false end
-    for key, r in pairs(e.d.r) do state.ranks[key] = r end
-    return true
+APPLY["rank"] = function(state, e, isOfficer, rankOf)
+    local mine = rankOf(e.a)
+    if mine == 0 then
+        for key, r in pairs(e.d.r) do state.ranks[key] = r end
+        return true
+    end
+    if mine == nil or not isOfficer(e.a) then return false end
+    local any = false
+    for key, r in pairs(e.d.r) do
+        local was, held = rankOf(key), state.ranks[key]
+        if was ~= nil and was > mine and r >= was and (held == nil or r >= held) then
+            state.ranks[key] = r
+            any = true
+        end
+    end
+    return any
 end
 
 APPLY["team.create"] = function(state, e, isOfficer)
@@ -1410,6 +1422,16 @@ APPLY["craft.step"] = function(state, e)
     return true
 end
 
+function Ledger._late(e)
+    return e.seen ~= nil and not e.v and e.t < Ledger.SIGN_FROM and e.seen >= Ledger.SIGN_FROM
+end
+
+local function lateGame(state, e)
+    if not Ledger._late(e) then return nil end
+    state.doubted[Ledger._id(e)] = true
+    return true
+end
+
 APPLY["dr.game"] = function(state, e)
     local d = e.d
     if state.deathroll[d.id] or (d.kind ~= "pot" and d.kind ~= "duel") then return false end
@@ -1419,7 +1441,7 @@ APPLY["dr.game"] = function(state, e)
     end
     if not inGame then return false end
     state.deathroll[d.id] = { id = d.id, n = d.n, kind = d.kind, norisk = d.norisk, players = d.players, pot = d.pot,
-        owe = d.owe, host = e.a, at = e.t, paid = {}, lb = d.lb }
+        owe = d.owe, host = e.a, at = e.t, paid = {}, lb = d.lb, late = lateGame(state, e) }
     return true
 end
 
@@ -1430,7 +1452,7 @@ APPLY["pk.game"] = function(state, e)
     for _ in tostring(d.players):gmatch("[^,=]+=%-?%d+") do count = count + 1 end
     if count < ((d.ranked == 1 and (d.value or 0) == 0) and 1 or 2) then return false end
     state.poker[d.id] = { id = d.id, n = d.n, variant = d.variant, value = d.value, players = d.players,
-        hands = d.hands, ranked = d.ranked, host = e.a, at = e.t, tb = d.tb }
+        hands = d.hands, ranked = d.ranked, host = e.a, at = e.t, tb = d.tb, late = lateGame(state, e) }
     return true
 end
 
@@ -1447,12 +1469,13 @@ APPLY["pk.ok"] = signGame("pokerOk")
 APPLY["dr.ok"] = signGame("drOk")
 
 Ledger.SIGN_FROM = 1797724800
+
 Ledger.BOT_LOSS_CAP = 20000
 
 function Ledger._countedPoker(state)
     local out, groups = {}, {}
     for id, g in pairs(state.poker) do
-        if (g.at or 0) < Ledger.SIGN_FROM then
+        if (g.at or 0) < Ledger.SIGN_FROM and not g.late then
             out[#out + 1] = g
         else
             local signed = state.pokerOk[id] or {}
@@ -1494,7 +1517,7 @@ end
 function Ledger._countedDeathroll(state)
     local out = {}
     for id, g in pairs(state.deathroll) do
-        local ok = (g.at or 0) < Ledger.SIGN_FROM
+        local ok = (g.at or 0) < Ledger.SIGN_FROM and not g.late
         if not ok then
             local signed = state.drOk[id] or {}
             ok = true
@@ -1913,28 +1936,69 @@ end
 
 Ledger.DEFAULT_OFFICER_RANK = 1
 
-function Ledger._replay(entries, rankOf)
+function Ledger._knewRank(changes, at)
+    local r
+    for _, c in ipairs(changes or {}) do
+        if c[2] > at then break end
+        r = c[1]
+    end
+    return r
+end
+
+function Ledger._replay(entries, rankOf, rankSeen)
     table.sort(entries, Ledger._before)
+    rankSeen = rankSeen or {}
     local state, took = newState(), {}
-    local lastRecord, firstRank = {}, {}
-    for _, e in ipairs(entries) do
+    local lastRecord, firstRank, records, pos = {}, {}, {}, {}
+    for i, e in ipairs(entries) do
+        pos[e] = i
         if e.k == "rank" and not e.prov and type(e.d.r) == "table" then
             for key, r in pairs(e.d.r) do
                 lastRecord[key] = e
                 if firstRank[key] == nil then firstRank[key] = r end
+                records[key] = records[key] or {}
+                table.insert(records[key], e)
             end
         end
     end
-    local current
+    local function credible(rec, key)
+        local by = rankOf(rec.a)
+        if by == nil then return false end
+        return by == 0 or (by <= (state.officerRank or Ledger.DEFAULT_OFFICER_RANK) and rec.d.r[key] > by)
+    end
     local function rankAt(key)
-        local held, live = state.ranks[key], rankOf(key)
+        local held, live, cur = state.ranks[key], rankOf(key), state.cur
+        local judged = cur and cur.seen and not cur.v
+        local rank
         if held == nil then
-            if live ~= nil then return live end
-            return firstRank[key]
+            rank = live
+            if rank == nil then rank = firstRank[key] end
+        elseif cur and lastRecord[key] and Ledger._before(cur, lastRecord[key]) then
+            rank = held
+        elseif live == nil or live <= held or not cur then
+            rank = live or held
+        else
+            rank = held
         end
-        local later = current and lastRecord[key] and Ledger._before(current, lastRecord[key])
-        if later or live == nil then return held end
-        return math.min(held, live)
+        local trusted = rank
+        if judged and held ~= nil then
+            local knew = Ledger._knewRank(rankSeen[key], cur.seen)
+            if knew and knew > held and knew > rank then rank = knew end
+        end
+        local at = judged and rank ~= nil and records[key] and pos[cur]
+        if at then
+            local worst
+            for _, rec in ipairs(records[key]) do
+                local r = rec.d.r[key]
+                if pos[rec] > at and (rec.seen or 0) < cur.seen and r > rank and (not worst or r > worst)
+                    and credible(rec, key) then
+                    worst = r
+                end
+            end
+            if worst then rank = live and math.max(rank, math.min(worst, live)) or worst end
+        end
+        if rank ~= trusted then state.judged = true end
+        return rank
     end
     local function isOfficer(key)
         local rank = rankAt(key)
@@ -1942,14 +2006,18 @@ function Ledger._replay(entries, rankOf)
     end
     state.isOfficer, state.rankOf = isOfficer, rankAt
     for _, e in ipairs(entries) do
-        current = e
+        state.cur, state.judged = e, nil
         local fn = APPLY[e.k]
         if fn and not (e.prov and not Ledger._relayable(e)) then
             local ok, applied = pcall(fn, state, e, isOfficer, rankAt)
-            if ok and applied then took[e] = true end
+            if ok and applied then
+                took[e] = true
+            elseif state.judged then
+                state.doubted[Ledger._id(e)] = true
+            end
         end
     end
-    current = nil
+    state.cur, state.judged = nil, nil
     state.tail = entries[#entries]
     return state, took
 end
@@ -1959,9 +2027,13 @@ function Ledger._extend(st, e)
     local fn = APPLY[e.k]
     local applied = false
     if fn and not (e.prov and not Ledger._relayable(e)) then
+        st.cur, st.judged = e, nil
         local ok, did = pcall(fn, st, e, st.isOfficer, st.rankOf)
+        local judged = st.judged
+        st.cur, st.judged = nil, nil
         if not ok then return false end
         applied = did and true or false
+        if not applied and judged then st.doubted[Ledger._id(e)] = true end
     end
     st.tail, st.countedPoker, st.gen = e, nil, (st.gen or 0) + 1
     return true, applied
@@ -2415,7 +2487,7 @@ function Ledger:State()
     end
     local list = {}
     for _, e in pairs(led.entries) do list[#list + 1] = e end
-    state = Ledger._replay(list, ranksNow())
+    state = Ledger._replay(list, ranksNow(), led.rankSeen)
     knownOfficerRank, knownFor = state.officerRank or Ledger.DEFAULT_OFFICER_RANK, led
     rankDirty = nil
     return state
@@ -2438,7 +2510,41 @@ function Ledger:Batch(run)
     end
 end
 
-function Ledger:Store(entry, direct)
+Ledger.SEQ_EPOCH = 1750000000
+
+function Ledger._stamp(led, e)
+    local now = Ledger:Now()
+    local last = led.seenAt or 0
+    if now <= last then now = last + 0.001 end
+    led.seenAt = now
+    if e then e.seen = now end
+    return now
+end
+
+local seqChecked
+local function seqBase(led, now)
+    local me = ns:PlayerKey()
+    if seqChecked ~= led then
+        seqChecked = led
+        for _, e in pairs(led.entries) do
+            if e.a == me and e.s > (led.seq or 0) and e.s < Ledger.BOT_SEQ then led.seq = e.s end
+        end
+    end
+    return math.max(led.seq or 0, now - Ledger.SEQ_EPOCH)
+end
+
+local sendMade
+
+local function moveOwn(led, held)
+    local moved = {}
+    for f, v in pairs(held) do moved[f] = v end
+    moved.s = seqBase(led, Ledger:Now()) + 1
+    led.seq = moved.s
+    led.entries[Ledger._id(moved)] = moved
+    return moved
+end
+
+function Ledger:Store(entry, direct, vouched)
     local led = store()
     if not led then return false end
     local clean = Ledger._clean(entry)
@@ -2447,12 +2553,22 @@ function Ledger:Store(entry, direct)
     if clean.k == "guild.set" or clean.k == "rank" then rankDirty = true end
     local officer
     if batchOfficer then officer = batchOfficer[1] else officer = officerKnown() end
-    if officer == false and clean.a ~= ns:PlayerKey() then clean = Ledger._redact(clean) end
+    local me = ns:PlayerKey()
+    if officer == false and clean.a ~= me then clean = Ledger._redact(clean) end
     local id = Ledger._id(clean)
     local held = led.entries[id]
+    local moved
+    if held and held.a == me and not held.prov and held.s < Ledger.BOT_SEQ
+        and (held.t ~= clean.t or held.k ~= clean.k) then
+        moved = moveOwn(led, held)
+        held = nil
+    end
     if held then
+        local same = clean.k == held.k and clean.t == held.t
+        local fresh = vouched and same and not held.v
+        if fresh then held.v = true end
         if held.r and not clean.r then
-            if not direct or clean.k ~= held.k or clean.t ~= held.t or type(held.d) ~= "table" then return false end
+            if not direct or not same or type(held.d) ~= "table" then return false end
             for _, f in ipairs(Ledger.PRIVATE[held.k] or {}) do held.d[f] = clean.d[f] end
             held.r, held.prov = nil, nil
             self:Changed()
@@ -2462,7 +2578,12 @@ function Ledger:Store(entry, direct)
             if clean.r and not held.r then
                 clean.d, clean.r = held.d, nil
             end
+            clean.seen, clean.v = held.seen, (vouched and same) or held.v or nil
             led.entries[id] = clean
+            self:Changed()
+            return true
+        end
+        if fresh and state and state.doubted[id] then
             self:Changed()
             return true
         end
@@ -2473,9 +2594,15 @@ function Ledger:Store(entry, direct)
         clean.prov = true
         if not clean.x and not Ledger._relayable(clean) then self:AskAuthors() end
     end
-    if clean.a == ns:PlayerKey() and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
+    if vouched then clean.v = true end
+    Ledger._stamp(led, clean)
+    if clean.a == me and clean.s > (led.seq or 0) and clean.s < Ledger.BOT_SEQ then led.seq = clean.s end
     led.entries[id] = clean
-    if Ledger._extend(state, clean) then
+    if moved then
+        if moved.k == "guild.set" or moved.k == "rank" then rankDirty = true end
+        self:Changed()
+        sendMade({ moved })
+    elseif Ledger._extend(state, clean) then
         if clean.k == "guild.set" then knownOfficerRank = state.officerRank or Ledger.DEFAULT_OFFICER_RANK end
         fire()
     else
@@ -2493,10 +2620,7 @@ local function fullWire(e)
     return { a = e.a, s = e.s, t = e.t, k = e.k, d = e.d }
 end
 
-
-Ledger.SEQ_EPOCH = 1750000000
-
-local function sendMade(kept)
+function sendMade(kept)
     local batch = {}
     for _, e in ipairs(kept) do
         batch[#batch + 1] = wire(e)
@@ -2527,12 +2651,13 @@ function Ledger:AddMany(list)
     local results = {}
     if not led or not me or type(list) ~= "table" or #list == 0 then return 0, results end
     local now = self:Now()
-    local base = math.max(led.seq or 0, now - Ledger.SEQ_EPOCH)
+    local base = seqBase(led, now)
     local made, at = {}, {}
     for i, item in ipairs(list) do
         results[i] = false
         local entry = Ledger._clean({ a = me, s = base + #made + 1, t = now, k = item[1], d = item[2] })
         if entry and not entry.x then
+            Ledger._stamp(led, entry)
             made[#made + 1] = entry
             at[entry] = i
         end
@@ -2552,7 +2677,7 @@ function Ledger:AddMany(list)
     local trial = {}
     for _, e in pairs(led.entries) do trial[#trial + 1] = e end
     for _, e in ipairs(made) do trial[#trial + 1] = e end
-    local trialState, took = Ledger._replay(trial, ranksNow())
+    local trialState, took = Ledger._replay(trial, ranksNow(), led.rankSeen)
     local kept = {}
     for _, e in ipairs(made) do
         if took[e] then
@@ -2631,14 +2756,15 @@ local function onEntries(payload, sender)
                 if answering and answering.want[id] and me and sender < me then
                     answering.yieldUntil = GetTime() + Ledger.YIELD_MIN + math.random() * Ledger.YIELD_MIN
                 end
-                local direct = e.a == sender or Ledger._vouched(e, rank, officerRank)
+                local vouched = e.a ~= sender and Ledger._vouched(e, rank, officerRank)
+                local direct = e.a == sender or vouched
                 if direct then
                     if not vouchedAt[id] then vouchedCount = vouchedCount + 1 end
                     vouchedAt[id] = GetTime()
                 end
                 local held = led.entries[id]
                 local waiting = held and held.prov
-                if Ledger:Store(e, direct) and waiting then confirmed = true end
+                if Ledger:Store(e, direct, vouched) and waiting then confirmed = true end
             end
         end
     end)
@@ -2663,11 +2789,12 @@ local function answerStep()
         return
     end
     local batch = {}
+    local doubted = officerKnown() and Ledger:State().doubted or {}
     while a.i <= #a.ids and #batch < Ledger.MAX_BATCH do
         local id = a.ids[a.i]
         a.i = a.i + 1
         local e = led.entries[id]
-        if e and not heardIds[id] then
+        if e and not heardIds[id] and not doubted[id] then
             heardIds[id] = true
             if not e.prov then sentAt[id] = GetTime() end
             batch[#batch + 1] = wire(e)
@@ -2738,7 +2865,7 @@ local function sendOwn(blocked)
                 heardIds[id] = true
                 sentAt[id] = GetTime()
                 own[#own + 1] = e
-            elseif Ledger._vouched(e, myRank, officerRank) then
+            elseif Ledger._vouched(e, myRank, officerRank) and not Ledger:State().doubted[id] then
                 others[#others + 1] = id
             end
         end
@@ -2751,7 +2878,7 @@ local function sendOwn(blocked)
         if not now then return end
         for _, id in ipairs(others) do
             local e = now.entries[id]
-            if e and not e.prov and (vouchedAt[id] or 0) < asked then
+            if e and not e.prov and (vouchedAt[id] or 0) < asked and not Ledger:State().doubted[id] then
                 vouchedAt[id] = GetTime()
                 sentAt[id] = GetTime()
                 list[#list + 1] = e
@@ -2869,6 +2996,10 @@ function Ledger:SendSummary(push)
     local led = store()
     if not led then return false end
     local blocked = Ledger._blocked(led.entries)
+    for id in pairs(self:State().doubted) do
+        if #blocked >= Ledger.MAX_BLOCKED then break end
+        if led.entries[id] then blocked[#blocked + 1] = id end
+    end
     local sum, more = Ledger._trimSummary(Ledger._summary(led.entries))
     local payload = { sum = sum, pv = #blocked > 0 and blocked or nil }
     if push then payload.push = 1 end
@@ -2995,7 +3126,8 @@ local function onOfficerEntries(payload, sender, channel)
             if type(e) == "table" and type(e.a) == "string" and type(e.s) == "number" and type(e.k) == "string"
                 and (trusted or e.a == sender) then
                 officerSent[e.a .. "#" .. e.s] = GetTime()
-                Ledger:Store(e, e.a == sender or Ledger._vouched(e, rank, officerRank))
+                local vouched = e.a ~= sender and Ledger._vouched(e, rank, officerRank)
+                Ledger:Store(e, e.a == sender or vouched, vouched)
             end
         end
     end)
@@ -3299,7 +3431,7 @@ function Ledger:UnsignedGames(me)
     local st = self:State()
     local out = {}
     local function open(g, list)
-        return g.host ~= me and (g.at or 0) >= Ledger.SIGN_FROM and not (st[list][g.id] or {})[me]
+        return g.host ~= me and ((g.at or 0) >= Ledger.SIGN_FROM or g.late) and not (st[list][g.id] or {})[me]
     end
     for _, g in pairs(st.poker) do
         local net = ("," .. tostring(g.players or "")):match("," .. me:gsub("(%W)", "%%%1") .. "=(%-?%d+)")
@@ -3510,7 +3642,7 @@ function Ledger:OnInit()
     local ranks = {}
     ns.RegisterCallback(self, "ROSTER_UPDATED", function()
         local g = ns:GuildData()
-        local changed = false
+        local changed = Ledger._noteRanks(store(), g and g.members)
         local seen = {}
         for key, m in pairs(g and g.members or {}) do
             local sig = (m.rankIndex or -1) .. (m.left and "x" or "")
@@ -3540,25 +3672,89 @@ function Ledger:OnInit()
     end)
 end
 
+Ledger.RANK_CHANGES_KEPT = 6
+
+function Ledger._noteRanks(led, members)
+    if not led then return false end
+    led.rankSeen = led.rankSeen or {}
+    local changed, at = false, nil
+    for key, m in pairs(members or {}) do
+        if not m.left and type(m.rankIndex) == "number" then
+            local list = led.rankSeen[key] or {}
+            local last = list[#list]
+            if not last or last[1] ~= m.rankIndex then
+                at = at or Ledger._stamp(led)
+                list[#list + 1] = { m.rankIndex, at }
+                while #list > Ledger.RANK_CHANGES_KEPT do table.remove(list, 1) end
+                led.rankSeen[key] = list
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
+function Ledger._demotions(held, members, mine)
+    local out = {}
+    for key, r in pairs(members) do
+        if held[key] ~= nil and held[key] > mine and r > held[key] then out[key] = r end
+    end
+    return out
+end
+
+Ledger.RANK_WAIT = 5
+Ledger.RANK_WAIT_OFFICER = 10
+
 local rankTimer
 function Ledger:RecordRanks()
     if rankTimer then return end
     rankTimer = true
-    C_Timer.After(5, function()
+    local me0 = ns:PlayerKey()
+    local wait = Ledger.RANK_WAIT
+    if not (me0 and rankOf(me0) == 0) then wait = wait + Ledger.RANK_WAIT_OFFICER * (1 + math.random()) end
+    C_Timer.After(wait, function()
         rankTimer = nil
         local me = ns:PlayerKey()
-        if not me or rankOf(me) ~= 0 then return end
+        local mine = me and rankOf(me)
+        if mine == nil or (mine ~= 0 and not self:IsOfficerKey(me)) then return end
         local g = ns:GuildData()
         local members = {}
         for key, m in pairs(g and g.members or {}) do
             if not m.left and type(m.rankIndex) == "number" then members[key] = m.rankIndex end
         end
+        local held = self:State().ranks
+        if mine ~= 0 then members = Ledger._demotions(held, members, mine) end
         local list = {}
-        for _, chunk in ipairs(Ledger._rankChanges(self:State().ranks, members)) do
+        for _, chunk in ipairs(Ledger._rankChanges(held, members)) do
             list[#list + 1] = { "rank", { r = chunk } }
         end
-        self:AddMany(list)
+        if #list > 0 then self:AddMany(list) end
     end)
+end
+
+function Ledger:OwnWaiting()
+    local led = store()
+    local me = ns:PlayerKey()
+    local list = {}
+    if not led or not me then return list end
+    for _, e in pairs(led.entries) do
+        if e.a == me and e.prov and not e.x and e.s < Ledger.BOT_SEQ then list[#list + 1] = e end
+    end
+    table.sort(list, Ledger._before)
+    return list
+end
+
+function Ledger:KeepOwn()
+    local list = self:OwnWaiting()
+    if #list == 0 then return 0 end
+    for _, e in ipairs(list) do
+        e.prov = nil
+        if e.k == "guild.set" or e.k == "rank" then rankDirty = true end
+    end
+    self:Changed()
+    self:Broadcast(list)
+    self:SendOfficerText(list)
+    return #list
 end
 
 function Ledger:OnLogin()

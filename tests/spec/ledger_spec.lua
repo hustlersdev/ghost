@@ -1979,3 +1979,316 @@ describe("Ledger review fixes", function()
         assert.is_false(bob.ns.Ledger:IsOfficerKey("Mal-Realm"))
     end)
 end)
+
+describe("Ledger rank changes and first-seen times", function()
+    local L
+    before_each(function() L = helpers.client({ login = false }):Load().ns.Ledger end)
+    local seq = 0
+    local function entry(a, t, k, d, seen, v)
+        seq = seq + 1
+        local e = L._clean({ a = a, s = seq, t = t, k = k, d = d })
+        e.seen, e.v = seen, v
+        return e
+    end
+    local function team(a, t, id, seen, v)
+        return entry(a, t, "team.create", { id = id, name = id, size = 10, leader = a }, seen, v)
+    end
+    local live = { ["Gm-Realm"] = 0, ["Off-Realm"] = 3, ["Two-Realm"] = 1 }
+    local function now(k) return live[k] end
+
+    it("ends a demoted officer's rights for entries first seen after the demotion, before any record", function()
+        local seen = { ["Off-Realm"] = { { 1, 100 }, { 3, 200 } } }
+        local s = L._replay({
+            entry("Gm-Realm", 1, "rank", { r = { ["Off-Realm"] = 1 } }),
+            team("Off-Realm", 2, "early", 150),
+            team("Off-Realm", 3, "late", 250),
+            team("Off-Realm", 4, "vouched", 260, true),
+            team("Off-Realm", 5, "old"),
+        }, now, seen)
+        assert.is_not_nil(s.teams.early)
+        assert.is_nil(s.teams.late)
+        assert.is_not_nil(s.teams.vouched)
+        assert.is_not_nil(s.teams.old)
+        assert.is_true(s.doubted[L._id({ a = "Off-Realm", s = seq - 2 })])
+        assert.is_false(s.isOfficer("Off-Realm"))
+    end)
+
+    it("refuses an entry dated before a recorded demotion when it was first seen after it", function()
+        local s = L._replay({
+            entry("Gm-Realm", 1, "rank", { r = { ["Off-Realm"] = 1 } }, 10),
+            team("Off-Realm", 2, "kept", 20),
+            entry("Gm-Realm", 10, "rank", { r = { ["Off-Realm"] = 3 } }, 30),
+            team("Off-Realm", 5, "backdated", 40),
+            team("Off-Realm", 6, "relayed", 45, true),
+        }, now)
+        assert.is_not_nil(s.teams.kept)
+        assert.is_nil(s.teams.backdated)
+        assert.is_not_nil(s.teams.relayed)
+    end)
+
+    it("replays history held before first-seen times exactly as before", function()
+        local s = L._replay({
+            entry("Gm-Realm", 1, "rank", { r = { ["Off-Realm"] = 1 } }),
+            team("Off-Realm", 2, "a"),
+            entry("Gm-Realm", 10, "rank", { r = { ["Off-Realm"] = 3 } }),
+            team("Off-Realm", 5, "backdated"),
+            team("Off-Realm", 11, "after"),
+        }, now, { ["Off-Realm"] = { { 3, 1 } } })
+        assert.is_not_nil(s.teams.a)
+        assert.is_not_nil(s.teams.backdated)
+        assert.is_nil(s.teams.after)
+    end)
+
+    it("lets an officer record a demotion below their own rank and nothing at or above it", function()
+        local ranks = { ["Gm-Realm"] = 0, ["Two-Realm"] = 1, ["Ann-Realm"] = 4, ["Bob-Realm"] = 2, ["Cid-Realm"] = 1,
+            ["Dan-Realm"] = 2 }
+        local s = L._replay({
+            entry("Gm-Realm", 1, "rank", { r = { ["Two-Realm"] = 1, ["Ann-Realm"] = 2, ["Bob-Realm"] = 2,
+                ["Cid-Realm"] = 1, ["Dan-Realm"] = 5 } }),
+            entry("Two-Realm", 2, "rank", { r = { ["Ann-Realm"] = 4 } }),
+            entry("Two-Realm", 3, "rank", { r = { ["Bob-Realm"] = 1 } }),
+            entry("Two-Realm", 4, "rank", { r = { ["Cid-Realm"] = 3 } }),
+            entry("Two-Realm", 5, "rank", { r = { ["Dan-Realm"] = 3 } }),
+            entry("Two-Realm", 6, "rank", { r = { ["Gm-Realm"] = 5 } }),
+            entry("Bob-Realm", 7, "rank", { r = { ["Ann-Realm"] = 9 } }),
+        }, function(k) return ranks[k] end)
+        assert.are.equal(4, s.ranks["Ann-Realm"])
+        assert.are.equal(2, s.ranks["Bob-Realm"])
+        assert.are.equal(1, s.ranks["Cid-Realm"])
+        assert.are.equal(5, s.ranks["Dan-Realm"])
+        assert.is_nil(s.ranks["Gm-Realm"])
+        assert.are.same({ ["Ann-Realm"] = 4 }, L._demotions({ ["Ann-Realm"] = 2, ["Cid-Realm"] = 1, ["Dan-Realm"] = 5 },
+            { ["Ann-Realm"] = 4, ["Cid-Realm"] = 3, ["Dan-Realm"] = 3, ["New-Realm"] = 6 }, 1))
+    end)
+
+    it("asks for signatures on a game dated before signing began but first seen after it", function()
+        local before, after = L.SIGN_FROM - 100, L.SIGN_FROM + 100
+        local function game(id, seen, v)
+            return entry("Ann-Realm", before, "pk.game", { id = id, variant = "holdem",
+                players = "Ann-Realm=50,Bob-Realm=-50" }, seen, v)
+        end
+        local function duel(id, seen)
+            return entry("Ann-Realm", before, "dr.game", { id = id, kind = "duel", pot = 10,
+                players = "Ann-Realm,Bob-Realm", owe = "Bob-Realm>Ann-Realm:10" }, seen)
+        end
+        local s = L._replay({ game("p-old"), game("p-early", before), game("p-late", after),
+            game("p-vouched", after, true), duel("d-old"), duel("d-late", after) }, now)
+        local nets = {}
+        for _, g in ipairs(L._countedPoker(s)) do nets[g.id] = g.players end
+        assert.are.equal("Ann-Realm=50,Bob-Realm=-50", nets["p-old"])
+        assert.are.equal("Ann-Realm=50,Bob-Realm=-50", nets["p-early"])
+        assert.are.equal("Ann-Realm=50,Bob-Realm=-50", nets["p-vouched"])
+        assert.is_nil(nets["p-late"])
+        local duels = {}
+        for _, g in ipairs(L._countedDeathroll(s)) do duels[g.id] = true end
+        assert.is_true(duels["d-old"])
+        assert.is_nil(duels["d-late"])
+    end)
+end)
+
+describe("Ledger rank trust between clients", function()
+    local world
+    before_each(function() world = helpers.world() end)
+
+    local function login(name, opts)
+        opts = opts or {}
+        opts.name = name
+        opts.seed = opts.seed or #name * 101
+        return (helpers.client(opts, world))
+    end
+
+    local function setRank(client, rank)
+        client:GuildRow().rankIndex = rank
+        client.rankIndex = rank
+        for _, c in ipairs(world:Online()) do c:Fire("GUILD_ROSTER_UPDATE", true) end
+        world:Advance(2)
+    end
+
+    local function forge(client, t, k, d)
+        local led = client.ns:GuildData().ledger
+        led.seq = (led.seq or 0) + 1
+        client.ns.Comm:Send("LEDGER", { e = { { a = client:FullName(), s = led.seq, t = t, k = k, d = d } } },
+            "GUILD", nil, "NORMAL")
+    end
+
+    it("refuses a demoted officer's team delete while the Guild Master is offline", function()
+        local gm = login("Gm", { rankIndex = 0, officer = true })
+        local two = login("Two", { rankIndex = 1, officer = true })
+        local ann = login("Ann", { rankIndex = 2, officer = true })
+        local bob = login("Bob", { rankIndex = 4 })
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("guild.set", { officerRank = 2 }))
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(10)
+        gm:Logout()
+        world:Advance(5)
+        assert.is_true(bob.ns.Ledger:IsOfficerKey("Ann-Realm"))
+        setRank(ann, 3)
+        forge(ann, ann.ns.Ledger:Now(), "team.delete", { id = "t1" })
+        world:Advance(5)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
+        world:Advance(40)
+        assert.is_not_nil(bob.ns.Ledger:State().teams.t1)
+        assert.is_not_nil(two.ns.Ledger:State().teams.t1)
+        assert.are.equal(3, bob.ns.Ledger:State().ranks["Ann-Realm"])
+        assert.is_false(ann.ns.Ledger:Add("team.delete", { id = "t1" }))
+        assert.are.same({}, bob.errors)
+        assert.are.same({}, two.errors)
+    end)
+
+    it("refuses a backdated entry after a recorded demotion on every copy", function()
+        local gm = login("Gm", { rankIndex = 0, officer = true })
+        local ann = login("Ann", { rankIndex = 1, officer = true })
+        local bob = login("Bob")
+        local gil = login("Gil")
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(10)
+        local officerTime = ann.ns.Ledger:Now()
+        world:Advance(60)
+        setRank(ann, 2)
+        world:Advance(10)
+        assert.are.equal(2, gil.ns.Ledger:State().ranks["Ann-Realm"])
+        forge(ann, officerTime, "team.delete", { id = "t1" })
+        world:Advance(20)
+        for _, c in ipairs({ gm, bob, gil }) do
+            assert.is_not_nil(c.ns.Ledger:State().teams.t1)
+            assert.are.same({}, c.errors)
+        end
+        local back = helpers.client({ name = "Bob", seed = 5, login = false }, world)
+        bob:Logout()
+        back.saved = bob.saved
+        back:Login()
+        world:Advance(5)
+        assert.is_not_nil(back.ns.Ledger:State().teams.t1)
+    end)
+
+    it("keeps the guild's history unchanged when an older copy's saved entries carry no first-seen times", function()
+        local gm = login("Gm", { rankIndex = 0, officer = true })
+        local ann = login("Ann", { rankIndex = 1, officer = true })
+        local bob = login("Bob")
+        world:Advance(30)
+        assert.is_true(ann.ns.Ledger:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Ann-Realm" }))
+        world:Advance(10)
+        bob:Logout()
+        local function strip(t)
+            for _, v in pairs(t) do
+                if type(v) == "table" then
+                    if v.a and v.s and v.k then v.seen, v.v = nil, nil else strip(v) end
+                end
+            end
+        end
+        strip(bob.saved)
+        setRank(ann, 2)
+        world:Advance(10)
+        local back = helpers.client({ name = "Bob", seed = 5, login = false }, world)
+        back.saved = bob.saved
+        back:Login()
+        world:Advance(30)
+        assert.is_not_nil(back.ns.Ledger:State().teams.t1)
+        assert.is_not_nil(gm.ns.Ledger:State().teams.t1)
+        assert.are.same({}, back.errors)
+    end)
+
+    it("has a demoting officer record the demotion and never a promotion", function()
+        local gm = login("Gm", { rankIndex = 0, officer = true })
+        local two = login("Two", { rankIndex = 1, officer = true })
+        local ann = login("Ann", { rankIndex = 2, officer = true })
+        local bob = login("Bob", { rankIndex = 4 })
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("guild.set", { officerRank = 2 }))
+        world:Advance(10)
+        gm:Logout()
+        world:Advance(5)
+        setRank(bob, 3)
+        world:Advance(40)
+        assert.are.equal(4, two.ns.Ledger:State().ranks["Bob-Realm"])
+        setRank(ann, 3)
+        world:Advance(40)
+        assert.are.equal(3, two.ns.Ledger:State().ranks["Ann-Realm"])
+        assert.are.equal(3, bob.ns.Ledger:State().ranks["Ann-Realm"])
+        assert.is_false(two.ns.Ledger:Add("rank", { r = { ["Bob-Realm"] = 2 } }))
+        assert.is_false(two.ns.Ledger:Add("rank", { r = { ["Ann-Realm"] = 1 } }))
+        assert.is_false(two.ns.Ledger:Add("rank", { r = { ["Two-Realm"] = 0 } }))
+        assert.are.same({}, two.errors)
+    end)
+end)
+
+describe("Ledger own entries after a crash", function()
+    local world
+    before_each(function() world = helpers.world() end)
+
+    it("moves a reused entry number, keeps the guild's copy and keeps waiting entries on request", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, seed = 3 }, world)
+        local bob = helpers.client({ name = "Bob", seed = 4 }, world)
+        local ann = helpers.client({ name = "Ann", seed = 5 }, world)
+        world:Advance(30)
+        ann:Save()
+        gm:Logout()
+        local list = {}
+        for i = 1, 30 do list[i] = { "need", { list = "item" .. i } } end
+        assert.are.equal(30, ann.ns.Ledger:AddMany(list))
+        world:Advance(10)
+        ann.online = false
+        ann:GuildRow().online = false
+        ann:Login()
+        world:Advance(3)
+        assert.is_true(ann.ns.Ledger:Add("need", { list = "after" }))
+        local first = ann.ns:GuildData().ledger.seq
+        world:Advance(180)
+        local found
+        for _, e in pairs(bob.ns:GuildData().ledger.entries) do
+            if e.k == "need" and e.d.list == "after" then found = e end
+        end
+        assert.is_not_nil(found)
+        assert.is_true(found.s > first)
+        local status = ann.ns.Ledger:Status()
+        assert.are.equal(30, status.waiting)
+        assert.are.equal(30, #ann.ns.Ledger:OwnWaiting())
+        assert.are.equal(30, ann.ns.Ledger:KeepOwn())
+        assert.are.equal(0, ann.ns.Ledger:Status().waiting)
+        assert.is_true(ann.ns.Ledger:Add("need", { list = "later" }))
+        world:Advance(10)
+        assert.are.equal("later", bob.ns.Ledger:Needs("Ann-Realm").list[1])
+        assert.are.same({}, ann.errors)
+        assert.are.same({}, bob.errors)
+    end)
+
+    it("numbers new entries past the character's own held entries, waiting ones too", function()
+        local ann = helpers.client({ name = "Ann", seed = 5 }, world)
+        world:Advance(30)
+        local L = ann.ns.Ledger
+        local led = ann.ns:GuildData().ledger
+        local far = L:Now() - L.SEQ_EPOCH + 500
+        led.entries["Ann-Realm#" .. far] = { a = "Ann-Realm", s = far, t = L:Now() - 50, k = "need",
+            d = { list = "x" }, prov = true }
+        led.seq = 0
+        ann:Reload()
+        world:Advance(3)
+        assert.is_true(ann.ns.Ledger:Add("need", { list = "y" }))
+        assert.are.equal(far + 1, ann.ns:GuildData().ledger.seq)
+    end)
+
+    it("never sends a first-seen time or vouch mark on the wire", function()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, seed = 3 }, world)
+        world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("need", { list = "x" }))
+        world:Advance(5)
+        local led = gm.ns:GuildData().ledger
+        local sawOne = false
+        for _, e in pairs(led.entries) do
+            if e.k == "need" then
+                sawOne = true
+                assert.is_number(e.seen)
+            end
+        end
+        assert.is_true(sawOne)
+        for _, env in ipairs(helpers.decodeSent(gm)) do
+            for _, e in ipairs(env.t == "LEDGER" and env.d.e or {}) do
+                assert.is_nil(e.seen)
+                assert.is_nil(e.v)
+                assert.is_nil(e.prov)
+            end
+        end
+    end)
+end)

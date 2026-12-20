@@ -501,6 +501,25 @@ UI:AddSetting("profile", "Map", { kind = "check", label = "Share location",
     get = function() return ns.Location and ns.Location.Sharing() end,
     set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
 
+local function ownWaiting()
+    return ns.Ledger and ns.Ledger:OwnWaiting() or {}
+end
+UI:AddSetting("profile", "Sync", { kind = "button", label = "Waiting entries", text = "Keep",
+    show = function() return #ownWaiting() > 0 end,
+    tip = function()
+        return #ownWaiting() .. " entries under this character's name wait for their author"
+            .. "|nKeep them only if this character made them on another PC or before a crash"
+    end,
+    run = function()
+        local n = #ownWaiting()
+        if n == 0 then return end
+        UI:Confirm("Keep waiting entries", n .. " entries under this character's name wait for their author."
+            .. "|nKeep them only if this character made them on another PC or before a crash.", "Keep", function()
+                ns.Ledger:KeepOwn()
+                UI:ShowSettings("profile")
+            end, "Cancel")
+    end })
+
 local function rankNames()
     local names = {}
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do

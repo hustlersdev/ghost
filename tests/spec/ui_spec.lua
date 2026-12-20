@@ -2111,4 +2111,40 @@ describe("UI", function()
         assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", (plain:GetFont()))
         assert.are.same({}, c.errors)
     end)
+
+    it("keeps this character's waiting entries from Settings after a confirm", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = ann.ns.Ledger
+        local led = ann.ns:GuildData().ledger
+        led.entries["Ann-Realm#5"] = { a = "Ann-Realm", s = 5, t = L:Now() - 60, k = "need", d = { list = "x" },
+            prov = true }
+        led.entries["Bob-Realm#5"] = { a = "Bob-Realm", s = 5, t = L:Now() - 60, k = "need", d = { list = "y" },
+            prov = true }
+        L:Changed()
+        ann.ns.UI:Toggle("settings")
+        world:Advance(1)
+        ann.ns.UI:ShowSettings("profile")
+        world:Advance(1)
+        local function find(text, from)
+            for i = #ann.frames, from or 1, -1 do
+                local f = ann.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
+            end
+        end
+        local keep = find("Keep")
+        assert.is_not_nil(keep)
+        local mark = #ann.frames
+        keep.scripts.OnClick(keep, "LeftButton")
+        local yes = find("Keep", mark + 1)
+        assert.is_not_nil(yes)
+        assert.is_true(led.entries["Ann-Realm#5"].prov)
+        yes.scripts.OnClick(yes, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(led.entries["Ann-Realm#5"].prov)
+        assert.is_true(led.entries["Bob-Realm#5"].prov)
+        assert.are.equal(0, #L:OwnWaiting())
+        assert.are.same({}, ann.errors)
+    end)
 end)
