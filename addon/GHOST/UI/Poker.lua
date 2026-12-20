@@ -2722,7 +2722,7 @@ local function newPage(area, bar, opts)
                 n = n + 1
                 local variant = PK().VARIANTS[g.variant]
                 local row = self.recentPanel.rows[n]
-                row.label:SetText((variant and variant.short or "Poker") .. dim("  " .. date("%d %b", g.at or 0)))
+                row.label:SetText((variant and variant.short or "Poker") .. dim("  " .. date("!%d %b", g.at or 0)))
                 self.recentVals[n]:SetText((g.value or 0) > 0 and signed(net * g.value, true) or signed(net))
                 row:Show()
             end

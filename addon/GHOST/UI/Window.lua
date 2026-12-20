@@ -1366,11 +1366,12 @@ local function createFooter()
         local held = comm and comm.IsHeld and comm:IsHeld()
         local waiting = comm and comm.QueueSize and comm:QueueSize() or 0
         local newer = comm and comm.newestVersion
+        local stale = newer or (comm and comm.updateNeeded)
         local L, last = ns.Ledger, comm and comm.lastSync
         local guild = IsInGuild and IsInGuild()
         local light, status
-        if newer then
-            light, status = "Red", UI.Bad() .. "Update to " .. newer .. "|r"
+        if stale then
+            light, status = "Red", UI.Bad() .. (newer and ("Update to " .. newer) or "Update GHOST") .. "|r"
         elseif not guild then
             light = nil
         elseif held or waiting > 0 then
@@ -1382,7 +1383,8 @@ local function createFooter()
         end
         bauble:SetShown(light ~= nil)
         if light then bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light) end
-        footer.tip = newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version))
+        footer.tip = (newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version)))
+            or (stale and "Guildmates run a newer GHOST that this copy can't sync with")
             or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
             or nil

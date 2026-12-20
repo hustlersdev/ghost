@@ -418,7 +418,8 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
             local _, m, dd = Ledger._civil(d)
             return UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. dd .. " " .. UI.MONTHS[m]:sub(1, 3)
         end
-        local line = UI:Text(holder, "GameFontHighlight", day(a.from) .. " to " .. day(a.to) ..
+        local span = day(a.from) == day(a.to) and day(a.from) or (day(a.from) .. " to " .. day(a.to))
+        local line = UI:Text(holder, "GameFontHighlight", span ..
             (a.note and ("  |cffaaaaaa" .. a.note .. "|r") or ""))
         line:SetPoint("TOPLEFT", 10, -(i - 1) * 22 - 3)
         line:SetPoint("RIGHT", -34, 0)

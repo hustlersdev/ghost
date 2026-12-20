@@ -13,9 +13,9 @@ local DASH = "–"
 local teamCache = setmetatable({}, { __mode = "k" })
 local function teamList(key)
     local st = ns.Ledger:State()
-    local held = teamCache[st]
-    if not held then
-        held = {}
+    local cached = teamCache[st]
+    if not cached or cached.gen ~= st.gen then
+        local held = {}
         for _, t in pairs(st.teams or {}) do
             for k in pairs(t.members) do
                 held[k] = held[k] or {}
@@ -23,8 +23,10 @@ local function teamList(key)
             end
         end
         for _, names in pairs(held) do table.sort(names) end
-        teamCache[st] = held
+        cached = { gen = st.gen, held = held }
+        teamCache[st] = cached
     end
+    local held = cached.held
     return held[key] or {}
 end
 
@@ -208,10 +210,10 @@ local function specPicker(owner, m)
     UI:Menu(owner, items)
 end
 
-local function specText(m)
+local function specText(m, can)
     local spec = UI.SpecOf(m.key)
     if spec then return UI.SpecText(m.class, spec, 12) end
-    return UI.Hex("muted") .. "Pick spec|r"
+    return UI.Hex("muted") .. (can and "Pick spec" or DASH) .. "|r"
 end
 
 local function cycleSort(key)
@@ -1216,7 +1218,7 @@ local function generalRows(m)
     local rows = {}
     if UI.CLASS_SPECS[m.class or ""] then
         local can = canSetRoles(m)
-        rows[#rows + 1] = { "Main spec", specText(m), tip = can and "Pick the main spec" or nil,
+        rows[#rows + 1] = { "Main spec", specText(m, can), tip = can and "Pick the main spec" or nil,
             onClick = can and function(hit) specPicker(hit, m) end or nil }
     end
     local teams = teamText(m.key)
@@ -1833,8 +1835,10 @@ local function fillRow(row, m)
     c.class:SetText(UI.ClassIcon(m.class, 16))
     local roles = UI.RoleOf(m.key) or {}
     local main = roles.main and ns.Ledger._role(roles.main, m.class)
+    local can = canSetRoles(m)
     if main == "damage" then
-        row.roleText = UI.Hex("muted") .. "Pick role|r"
+        row.roleText = can and (UI.Hex("muted") .. "Pick role|r")
+            or (UI.RoleIcon("damage", 12) .. " " .. (UI.ROLE_TEXT.damage or "Damage"))
     else
         row.roleText = main and (UI.RoleIcon(main, 12) .. " " .. UI.ROLE_TEXT[main]) or "?"
     end
@@ -1844,7 +1848,7 @@ local function fillRow(row, m)
     c.role:SetText(row.roleText .. arrow)
     if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
     row.pickText.role = row.roleText
-    row.pickText.spec = specText(m)
+    row.pickText.spec = specText(m, can)
     c.spec:SetText(row.pickText.spec .. arrow)
     c.rank:SetText(m.rank or DASH)
     c.level:SetText(m.level and tostring(m.level) or DASH)
