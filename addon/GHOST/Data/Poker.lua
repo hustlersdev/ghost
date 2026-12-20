@@ -1095,6 +1095,65 @@ local function buildView(tbl)
 end
 PK._view = buildView
 
+PK.lanes = {}
+PK.BUSY_SECONDS = 20
+PK.LAG_CAP = 20
+
+local function turnOf(tbl)
+    local hand = tbl._hand
+    if not hand or not hand.toAct or (tbl.phase ~= "bet" and tbl.phase ~= "draw") then return nil end
+    return hand.players[hand.toAct].key, tbl.handNo .. ":" .. #hand.log
+end
+
+function PK:_push(tbl, channel, target)
+    local lane = PK.lanes[tbl.id] or { wants = {}, seq = 0 }
+    PK.lanes[tbl.id] = lane
+    local slot = channel .. ":" .. (target or "")
+    if not lane.wants[slot] then
+        lane.seq = lane.seq + 1
+        lane.wants[slot] = { channel = channel, target = target, seq = lane.seq }
+    end
+    self:_pump(tbl)
+    return true
+end
+
+function PK:_pump(tbl)
+    local lane = PK.lanes[tbl.id]
+    if not lane then return end
+    if lane.busy and now() - lane.busy < PK.BUSY_SECONDS then return end
+    lane.busy = nil
+    local acting, sig = turnOf(tbl)
+    local pick, slot
+    for k, w in pairs(lane.wants) do
+        if w.target and w.target == acting then
+            pick, slot = w, k
+            break
+        end
+        if not pick or w.seq < pick.seq then pick, slot = w, k end
+    end
+    if not pick then
+        PK.lanes[tbl.id] = nil
+        return
+    end
+    lane.wants[slot] = nil
+    local turn = pick.target and pick.target == acting and sig or nil
+    local built = now()
+    lane.busy = built
+    local ok = ns.Comm:Send("PK_STATE", buildView(tbl), pick.channel, pick.target, "ALERT", function()
+        if PK.lanes[tbl.id] ~= lane then return end
+        lane.busy = nil
+        if turn and select(2, turnOf(tbl)) == turn and tbl.stretched ~= turn and tbl.deadline then
+            tbl.stretched = turn
+            tbl.deadline = tbl.deadline + math.min(PK.LAG_CAP, now() - built)
+        end
+        PK:_pump(tbl)
+    end)
+    if not ok then
+        lane.busy = nil
+        return self:_pump(tbl)
+    end
+end
+
 function PK:Broadcast(tbl)
     if tbl.host == me() then PK._book(tbl) end
     local view = buildView(tbl)
@@ -1106,11 +1165,16 @@ function PK:Broadcast(tbl)
         return
     end
     if tbl.where == "guild" then
+        local acting = turnOf(tbl)
+        local order = {}
         for _, s in ipairs(tbl.seats) do
-            if s.key ~= me() and not PK.IsBot(s.key) then ns.Comm:Send("PK_STATE", view, "WHISPER", s.key, "ALERT") end
+            if s.key ~= me() and not PK.IsBot(s.key) then
+                table.insert(order, s.key == acting and 1 or #order + 1, s.key)
+            end
         end
+        for _, key in ipairs(order) do self:_push(tbl, "WHISPER", key) end
         for key in pairs(tbl.gone or {}) do
-            if not PK.IsBot(key) then ns.Comm:Send("PK_STATE", view, "WHISPER", key, "ALERT") end
+            if not PK.IsBot(key) then self:_push(tbl, "WHISPER", key) end
         end
         tbl.gone = nil
         local sign = table.concat({ #tbl.seats, tbl.state, tbl.max }, ":")
@@ -1127,7 +1191,7 @@ function PK:Broadcast(tbl)
         end
     else
         local ch = channelFor(tbl)
-        if ch then ns.Comm:Send("PK_STATE", view, ch, nil, "ALERT") end
+        if ch then self:_push(tbl, ch) end
     end
     view.leftAt = now()
     ns:Fire("POKER_CHANGED", view)
@@ -2306,7 +2370,7 @@ local function onAct(d, sender, ch)
         tbl.resync = tbl.resync or {}
         if now() - (tbl.resync[sender] or 0) >= PK.RESYNC_SECONDS then
             tbl.resync[sender] = now()
-            ns.Comm:Send("PK_STATE", buildView(tbl), "WHISPER", sender, "ALERT")
+            PK:_push(tbl, "WHISPER", sender)
         end
     end
 end

@@ -1028,3 +1028,137 @@ describe("Poker tables", function()
         assert.is_nil(view(ann, fake.id))
     end)
 end)
+
+describe("Poker tables under the game's addon message limit", function()
+    local world, players
+
+    before_each(function()
+        world = helpers.world({ throttle = { burst = 10, rate = 1 } })
+        players = {}
+        for _, name in ipairs({ "Ann", "Bob", "Cid", "Dee", "Eve" }) do
+            players[#players + 1] = helpers.client({ name = name }, world)
+        end
+        world:Advance(5)
+    end)
+
+    local function openTable()
+        local host = players[1]
+        local t = host.ns.Poker:Host({ variant = "holdem", bb = 20, buyin = 2000, where = "guild" })
+        world:Advance(2)
+        for k = 2, #players do players[k].ns.Poker:Sit(players[k].ns.Poker.tables[t.id]) end
+        for _ = 1, 120 do
+            world:Advance(0.5)
+            if host.ns.Poker.hosted[t.id].phase == "bet" then break end
+        end
+        return host.ns.Poker.hosted[t.id]
+    end
+
+    local function spyStates(host)
+        local sent = {}
+        local send = host.ns.Comm.Send
+        host.ns.Comm.Send = function(self, kind, payload, channel, target, ...)
+            if kind == "PK_STATE" and channel == "WHISPER" then sent[#sent + 1] = target end
+            return send(self, kind, payload, channel, target, ...)
+        end
+        return sent
+    end
+
+    it("sends one table at a time and only the newest one to each seat", function()
+        local tbl = openTable()
+        local host = players[1]
+        world:Advance(40)
+        host.ns.Poker.lanes = {}
+        host.buckets = { [host.ns.Comm.PREFIX] = { left = 0, at = world.now } }
+        local sent = spyStates(host)
+        for _ = 1, 6 do host.ns.Poker:Broadcast(tbl) end
+        local waiting = 0
+        for _ in pairs(host.ns.Poker.lanes[tbl.id] and host.ns.Poker.lanes[tbl.id].wants or {}) do
+            waiting = waiting + 1
+        end
+        assert.are.equal(1, #sent)
+        assert.are.equal(#players - 1, waiting)
+    end)
+
+    it("sends the table to the seat whose turn it is ahead of the others", function()
+        local tbl = openTable()
+        local host = players[1]
+        local hand = tbl._hand
+        if hand.players[hand.toAct].key == host.ns:PlayerKey() then
+            local v = host.ns.Poker.tables[tbl.id]
+            local legal = host.ns.Poker:MyLegal(v)
+            host.ns.Poker:Play(v, legal.check and "check" or "call")
+        end
+        world:Advance(40)
+        local sent = spyStates(host)
+        host.ns.Poker.lanes = {}
+        host.ns.Poker:Broadcast(tbl)
+        assert.are.equal(tbl._hand.players[tbl._hand.toAct].key, sent[1])
+    end)
+
+    it("adds the seconds a turn spent waiting in the send queue to that turn's clock", function()
+        local tbl = openTable()
+        local host = players[1]
+        local stretched = false
+        for _ = 1, 200 do
+            local hand = tbl._hand
+            if hand and tbl.phase == "bet" and hand.toAct then
+                local key = hand.players[hand.toAct].key
+                if key == host.ns:PlayerKey() then
+                    local legal = host.ns.Poker:MyLegal(host.ns.Poker.tables[tbl.id])
+                    host.ns.Poker:Play(host.ns.Poker.tables[tbl.id], legal.check and "check" or "call")
+                else
+                    local turn = tbl.handNo .. ":" .. #hand.log
+                    local before = tbl.deadline
+                    world:Advance(0.25)
+                    if tbl.stretched == turn and tbl.deadline > before then stretched = true end
+                    for _, c in ipairs(players) do
+                        local v = c.ns.Poker.tables[tbl.id]
+                        local legal = v and c.ns:PlayerKey() == key and c.ns.Poker:MyLegal(v)
+                        if legal then c.ns.Poker:Play(v, legal.check and "check" or "call") end
+                    end
+                end
+            end
+            if stretched then break end
+            world:Advance(0.5)
+        end
+        assert.is_true(stretched)
+        assert.is_true(tbl.deadline - world.now <= (tbl.turn or 30) + host.ns.Poker.LAG_CAP)
+    end)
+
+    it("shows each player the turn within seconds at a five player table", function()
+        local tbl = openTable()
+        local host = players[1]
+        local timeouts = 0
+        local auto = host.ns.Poker._auto
+        host.ns.Poker._auto = function(self, tb, ...)
+            timeouts = timeouts + 1
+            return auto(self, tb, ...)
+        end
+        local due, start, worst, acts = {}, {}, 0, 0
+        for _ = 1, 400 do
+            world:Advance(0.5)
+            local hand = tbl._hand
+            if hand and hand.toAct then
+                local turn = hand.players[hand.toAct].key .. tbl.handNo .. ":" .. #hand.log
+                start[turn] = start[turn] or world.now
+            end
+            for _, c in ipairs(players) do
+                local v = c.ns.Poker.tables[tbl.id]
+                local legal = v and v.hand and c.ns.Poker:MyLegal(v)
+                if legal then
+                    local sig = c.ns:PlayerKey() .. v.handNo .. ":" .. #v.hand.log
+                    if not due[sig] then worst = math.max(worst, world.now - (start[sig] or world.now)) end
+                    due[sig] = due[sig] or world.now + 3
+                    if world.now >= due[sig] and due[sig] > 0 then
+                        due[sig] = 0
+                        acts = acts + 1
+                        c.ns.Poker:Play(v, legal.check and "check" or "call")
+                    end
+                end
+            end
+        end
+        assert.is_true(acts >= 18)
+        assert.is_true(worst <= 15)
+        assert.are.equal(0, timeouts)
+    end)
+end)

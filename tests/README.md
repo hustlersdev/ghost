@@ -40,6 +40,9 @@ Addon messages go through the real AceComm and ChatThrottleLib bundled with the 
 `GUILD` or by whisper, the world delivers `CHAT_MSG_ADDON` to the clients that would receive it in game,
 including the sender's own echo on the guild channel. Each client records what it sent in `client.sent`, and
 `world.log` keeps every message with its size, which lets a spec follow a sync from start to finish.
+`helpers.world({ throttle = { burst = 10, rate = 1 } })` adds the game's per-prefix addon message limit: each
+client may send `burst` messages at once and earns back `rate` a second, and a send over the limit gets
+`AddonMessageThrottle` so ChatThrottleLib holds it.
 
 A boss fight is `client:StartEncounter()` and `client:EndEncounter()`, which also switch the chat lockdown
 that `C_ChatInfo.InChatMessagingLockdown` reports. `client:Reload()` writes the saved variables, throws the

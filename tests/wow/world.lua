@@ -24,7 +24,24 @@ function World.new(opts)
     self.pending = {}
     self.log = {}
     self.seq = 0
+    self.throttle = opts.throttle
     return self
+end
+
+function World:Spend(from, prefix)
+    local t = self.throttle
+    if not t then return true end
+    from.buckets = from.buckets or {}
+    local b = from.buckets[prefix]
+    if not b then
+        b = { left = t.burst, at = self.now }
+        from.buckets[prefix] = b
+    end
+    b.left = math.min(t.burst, b.left + (self.now - b.at) * t.rate)
+    b.at = self.now
+    if b.left < 1 then return false end
+    b.left = b.left - 1
+    return true
 end
 
 function World:Time()
@@ -121,6 +138,7 @@ function World:Transmit(from, prefix, text, chatType, target)
         return "InvalidChatType"
     end
 
+    if not self:Spend(from, prefix) then return "AddonMessageThrottle" end
     local entry = {
         time = self.now, from = from:FullName(), prefix = prefix, text = text, chatType = chatType,
         target = whisperTarget, delivered = {},
