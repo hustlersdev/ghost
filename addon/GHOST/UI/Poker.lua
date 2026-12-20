@@ -2855,7 +2855,7 @@ local function newPage(area, bar, opts)
     P.kindPick:Hide()
     P.walletText = UI:Text(bar, "GameFontHighlight")
     P.walletText:SetWordWrap(false)
-    P.claim = UI:FlatButton(bar, "Claim " .. number(PK().DAILY_CHIPS), 70, function() PK():Claim() end)
+    P.claim = UI:Button(bar, "Claim " .. number(PK().DAILY_CHIPS), 70, function() PK():Claim() end)
     P.claim:SetPoint("LEFT", P.walletText, "RIGHT", 8, 0)
     UI.FitButton(P.claim)
     tip(P.claim, "Daily points", "Adds " .. number(PK().DAILY_CHIPS) .. " points once a day")
@@ -2949,7 +2949,7 @@ function UI:PokerBank(id)
             text:SetText(dim("Even"))
         end
         if net ~= 0 and isHost then
-            local done = UI:FlatButton(cell, "Settled", 64, function()
+            local done = UI:Button(cell, "Settled", 64, function()
                 PK():SettleUp(id, k)
                 UI:CloseDialog()
                 UI:PokerBank(id)
@@ -3057,7 +3057,7 @@ function UI:TogglePoker(show)
             if ns.char then ns.char.pkSize, ns.char.pkPlace = nil, nil end
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
-        local hub = UI:FlatButton(window, "Guild Hub", 80, function()
+        local hub = UI:Button(window, "Guild Hub", 80, function()
             ns.char = ns.char or {}
             ns.char.game = "poker"
             UI:ShowPage("games")

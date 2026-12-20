@@ -725,7 +725,7 @@ local function queueDialog()
         c.why:SetPoint("RIGHT", -140, 0)
         c.why:SetWordWrap(false)
         UI.NameMouse(c, function(self) return self.item and self.item.key end)
-        c.remove = UI:FlatButton(c, "Remove", 56, function()
+        c.remove = UI:Button(c, "Remove", 56, function()
             local item = c.item
             UI:Confirm("Remove absence", "Remove " .. UI.MemberName(item.key) .. "'s " ..
                 ANSWER_TEXT[item.answer.ans] .. "?|nThey count as Going again.", "Remove", function()

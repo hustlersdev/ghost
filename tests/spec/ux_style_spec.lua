@@ -86,6 +86,43 @@ describe("Side list widths", function()
     end)
 end)
 
+describe("Button roles", function()
+    it("makes buttons that save, close out or go to another page red and keeps view switches flat", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        world:Advance(30)
+        gm.ns.char.setup = "done"
+        local function button(text)
+            for i = #gm.frames, 1, -1 do
+                local f = gm.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsVisible() then return f end
+            end
+        end
+        local function red(b) return b ~= nil and (b.kind == "primary" or b.kind == "danger") end
+        gm.ns.UI:ShowPage("overview")
+        world:Advance(1)
+        assert.is_true(red(button("Set link")))
+        assert.is_nil(button("Copy link"))
+        gm.ns.UI:ShowPage("games")
+        world:Advance(1)
+        assert.is_true(red(button("Pop out")))
+        gm.ns.UI:ShowPage("calendar")
+        world:Advance(1)
+        assert.are.equal("secondary", button("Today").kind)
+        gm.ns.UI:ShowPage("crafting")
+        world:Advance(1)
+        local library, guild = button("Recipe library"), button("Guild recipes")
+        assert.is_false(red(library))
+        assert.is_false(red(guild))
+        assert.is_true(guild.on)
+        library:RunScript("OnClick", "LeftButton")
+        assert.is_true(library.on)
+        assert.is_false(guild.on)
+        assert.are.same({}, gm.errors)
+    end)
+end)
+
 describe("Item tooltips", function()
     it("show only while the mouse is over the item icon or the item name text", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true })

@@ -431,7 +431,7 @@ local function panel(parent, title, buttonText, onButton)
     p.bar:SetPoint("TOPRIGHT")
     p.rows = {}
     if buttonText then
-        p.button = UI:FlatButton(p, buttonText, 90, onButton)
+        p.button = UI:Button(p, buttonText, 90, onButton)
         p.button:SetHeight(20)
     end
     function p:Fill(lines, status, empty)

@@ -159,7 +159,8 @@ describe("Recipe library page", function()
                 f.scripts.OnClick(f, "LeftButton")
             end
         end
-        toggle.scripts.OnClick(toggle, "LeftButton")
+        local back = button("Guild recipes")
+        back.scripts.OnClick(back, "LeftButton")
         assert.are.equal(0, #shown())
         assert.are.same({}, c.errors)
     end)

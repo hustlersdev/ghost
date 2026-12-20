@@ -553,7 +553,8 @@ local function fillTexts()
     main.url = invite and invite.url
     main.link:SetText(invite and invite.url or "No invite link yet")
     if invite then main.link:SetTextColor(1, 1, 1) else main.link:SetTextColor(0.5, 0.5, 0.5) end
-    main.copy:SetText(setter and "Set link" or "Copy link")
+    main.copy:SetShown(not setter)
+    main.set:SetShown(setter)
     main:SetShown((invite ~= nil and not inMotd) or (setter and not pug))
     local p = page.discord.pug
     p.url = pug and pug.url
@@ -817,7 +818,7 @@ local function build(container)
     page.sepNext:SetPoint("LEFT", page.onlineText, "RIGHT", 10, 0)
     page.nextText = UI:Text(page.toolbar, "GameFontHighlight")
     page.nextText:SetPoint("LEFT", page.sepNext, "RIGHT", 10, 0)
-    page.finish = UI:FlatButton(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
+    page.finish = UI:Button(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
     UI.FitButton(page.finish)
     page.finish:SetHeight(20)
     page.finish:SetPoint("RIGHT", -8, 0)
@@ -846,8 +847,7 @@ local function build(container)
     page.motd.rows = CreateFrame("Frame", nil, page.motd.body)
     page.motd.rows:SetPoint("TOPLEFT")
     page.motd.toggle = rawToggle(page.motd, "motd")
-    page.motd.edit = UI:FlatButton(page.motd.bar, "Edit", 50, function() motdDialog() end)
-    UI.Quiet(page.motd.edit)
+    page.motd.edit = UI:Button(page.motd.bar, "Edit", 50, function() motdDialog() end)
     page.motd.edit:SetHeight(18)
     page.motd.edit:SetPoint("RIGHT", -3, 0)
     page.motd.edit:Hide()
@@ -886,6 +886,12 @@ local function build(container)
         UI.Quiet(row.copy)
         row.copy:SetHeight(18)
         row.copy:SetPoint("RIGHT", -4, 0)
+        if fallback then
+            row.set = UI:Button(row, "Set link", 70, fallback)
+            row.set:SetHeight(18)
+            row.set:SetPoint("RIGHT", -4, 0)
+            row.set:Hide()
+        end
         return row
     end
     page.discord.main = inviteRow("Guild", "Discord invite", function()
@@ -916,8 +922,7 @@ local function build(container)
 
     page.recruit = section(page.left, "Recruiting")
     page.recruit.rows = {}
-    page.recruit.edit = UI:FlatButton(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
-    UI.Quiet(page.recruit.edit)
+    page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
@@ -1001,8 +1006,8 @@ local function build(container)
     page.runBox = box("Guild run", nil, "right")
     page.gamesBox = box("Games", page.runBox)
     page.gamesBox:AddRow("Deathroll", value(page.gamesBox, "Party lobbies with bets"))
-    buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90 },
-        { "Deathroll", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 90 } })
+    buttons(page.gamesBox, { { "Games", function() UI:ShowPage("games") end, 90, true },
+        { "Deathroll", function() if UI.ToggleDeathroll then UI:ToggleDeathroll() end end, 90, true } })
 
     page.fillOutside = function()
         local l = ns.Lfg and ns.Lfg:Listing()

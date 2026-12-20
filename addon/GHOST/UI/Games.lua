@@ -184,7 +184,7 @@ local function newTable(parent, cols)
                     self:Place(fs, j, r)
                     r.cells[j] = fs
                     if c.button then
-                        local b = UI:FlatButton(r, "", c.width - 8, function(btn)
+                        local b = UI:Button(r, "", c.width - 8, function(btn)
                             if btn.run then btn.run() end
                         end)
                         b:SetHeight(ROW - 4)
@@ -1210,7 +1210,7 @@ local function build(container)
     end)
     local seg = addTabs(P, drBar)
     seg:SetPoint("LEFT", search, "RIGHT", 14, 0)
-    local pop = UI:FlatButton(drBar, "Pop out", 80, function()
+    local pop = UI:Button(drBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleDeathroll(true)
@@ -1220,7 +1220,7 @@ local function build(container)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
     if UI.MinesPage then UI.MinesPage(msArea, msBar) end
-    local msPop = UI:FlatButton(msBar, "Pop out", 80, function()
+    local msPop = UI:Button(msBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleMines(true)
@@ -1228,7 +1228,7 @@ local function build(container)
     UI.FitButton(msPop)
     msPop:SetPoint("RIGHT", -8, 0)
     tip(msPop, "Pop out", "Minesweeper in a small window of its own|nAlso /mines")
-    local pkPop = UI:FlatButton(pkBar, "Pop out", 80, function()
+    local pkPop = UI:Button(pkBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:TogglePoker(true)
@@ -1320,7 +1320,7 @@ function UI:ToggleDeathroll(show)
             if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
-        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+        local hub = UI:Button(top, "Guild Hub", 80, function()
             window:Hide()
             UI:ShowPage("games")
         end)

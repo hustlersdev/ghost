@@ -515,7 +515,7 @@ local function row(i, lib)
         if col.width then fs:SetWidth(col.width - trim) else fs:SetPoint("RIGHT", -82, 0) end
         r.cells[col.key] = fs
         if col.key == "from" then
-            r.find = UI:FlatButton(r, "Find", FIND_WIDTH, function(self) UI.SetWaypoint(self.point) end)
+            r.find = UI:Button(r, "Find", FIND_WIDTH, function(self) UI.SetWaypoint(self.point) end)
             r.find:SetHeight(18)
             r.find:SetPoint("LEFT", col.left + col.width - FIND_WIDTH - 6, 0)
             r.find:SetScript("OnEnter", function(self)
@@ -533,7 +533,7 @@ local function row(i, lib)
     r.selected:SetAllPoints()
     UI.Shade(r.selected, "selected")
     UI.RowFill(r.selected)
-    r.request = UI:FlatButton(r, "Request", 70, function(self)
+    r.request = UI:Button(r, "Request", 70, function(self)
         local entry = self:GetParent().entry
         if entry then requestDialog(entry.id) end
     end)
@@ -1073,7 +1073,7 @@ end
 
 local function setLibrary(on)
     library = on
-    libButton:SetText(on and "Guild recipes" or "Recipe library")
+    libButton:SetSelected(on and "library" or "guild")
     craftHead:SetShown(not on)
     libHead:SetShown(on)
     sorts, headers = on and libSorts or craftSorts, on and libHeaders or craftHeaders
@@ -1145,7 +1145,7 @@ local function buildDrawer()
                 l:SetPoint("RIGHT")
                 l.name = UI:Text(l, "GameFontHighlight")
                 l.name:SetPoint("LEFT", 8, 0)
-                l.whisper = UI:FlatButton(l, "Whisper", 70, function(b)
+                l.whisper = UI:Button(l, "Whisper", 70, function(b)
                     if ChatFrame_SendTell then ChatFrame_SendTell(UI.MemberName(b:GetParent().key)) end
                 end)
                 l.whisper:SetHeight(18)
@@ -1183,24 +1183,26 @@ local function build(container)
     profBar = CreateFrame("Frame", nil, page.toolbar)
     profBar:SetHeight(24)
     profBar:SetPoint("LEFT", search, "RIGHT", 12, 0)
-    profBar:SetPoint("RIGHT", -260, 0)
-    libButton = UI:Button(page.toolbar, "Recipe library", 120, function() setLibrary(not library) end)
-    libButton:SetHeight(22)
+    profBar:SetPoint("RIGHT", -350, 0)
+    libButton = UI:Segment(page.toolbar, 210, { { "guild", "Guild recipes" }, { "library", "Recipe library" } },
+        function(v) if (v == "library") ~= library then setLibrary(v == "library") end end)
     libButton:SetPoint("RIGHT", -10, 0)
-    libButton:SetScript("OnEnter", function(self)
+    libButton:SetSelected("guild")
+    libButton.buttons[1]:HookScript("OnEnter", function(self)
         ns.TipOwner(self)
-        if library then
-            GameTooltip:AddLine("Guild recipes")
-            GameTooltip:AddLine("Back to the recipes guild members have shared", 1, 1, 1, true)
-        else
-            GameTooltip:AddLine("Recipe library")
-            GameTooltip:AddLine("Every recipe in the game", 1, 1, 1)
-            GameTooltip:AddLine("Where to get it", 1, 1, 1)
-            GameTooltip:AddLine("Which guild members know it", 1, 1, 1)
-        end
+        GameTooltip:AddLine("Guild recipes")
+        GameTooltip:AddLine("The recipes guild members have shared", 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    libButton:SetScript("OnLeave", GameTooltip_Hide)
+    libButton.buttons[2]:HookScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:AddLine("Recipe library")
+        GameTooltip:AddLine("Every recipe in the game", 1, 1, 1)
+        GameTooltip:AddLine("Where to get it", 1, 1, 1)
+        GameTooltip:AddLine("Which guild members know it", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    for _, b in ipairs(libButton.buttons) do b:HookScript("OnLeave", GameTooltip_Hide) end
     withoutText = page.toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))
     withoutText:SetPoint("RIGHT", libButton, "LEFT", -12, 0)
     local tip = CreateFrame("Frame", nil, page.toolbar)

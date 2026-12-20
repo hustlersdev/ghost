@@ -1454,7 +1454,7 @@ end
 UI.OpenGameGuildWindow = openGameGuildWindow
 
 local function createGuildButton()
-    local button = UI:FlatButton(frame, "Guild", 50)
+    local button = UI:Button(frame, "Guild", 50)
     button:SetHeight(18)
     if frame.CloseButton then
         button:SetPoint("RIGHT", frame.CloseButton, "LEFT", -2, 0)

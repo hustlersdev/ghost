@@ -578,7 +578,7 @@ local function buildDrawer()
         flat(s.tabs)
         s.tabs:SetHeight(20)
         s.tabs:SetPoint("RIGHT", -4, 0)
-        s.edit = UI:FlatButton(s.bar, "Edit", 38, function()
+        s.edit = UI:Button(s.bar, "Edit", 38, function()
             if s.onEdit then s.onEdit() end
         end)
         s.edit:SetHeight(18)
