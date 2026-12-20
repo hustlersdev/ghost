@@ -2675,7 +2675,7 @@ local function newPage(area, bar, opts)
                 end
                 row.key = r.key
                 row.place:SetText("#" .. i)
-                row.name:SetText(who(r.key))
+                row.name:SetText(UI.BoardName(r.key, who(r.key)))
                 row.net:SetText(gold and signed(r.value, true) or number(r.value))
                 row.stripe:SetShown(shown % 2 == 0)
                 row.sel:SetShown(r.key == pick)

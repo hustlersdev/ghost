@@ -48,6 +48,7 @@ ns.API_NAMES = {
     "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "ChatFrame_AddMessageEventFilter", "ERR_CHAT_PLAYER_NOT_FOUND_S",
     "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS", "ERR_GUILD_JOIN_S",
+    "ERR_GUILD_LEAVE_S", "ERR_GUILD_REMOVE_SS",
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
     "UiMapPoint", "C_SuperTrack", "TomTom", "ToggleWorldMap", "OpenMapAPI", "ChatFrame_ContainsMessageGroup",

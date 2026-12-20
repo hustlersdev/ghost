@@ -314,12 +314,17 @@ local function membership()
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers(true) or {}) do
         local cls = UI.ClassName(m.class)
         local name = m.name or m.key
-        if m.joinedAt then
-            out[#out + 1] = { at = m.joinedAt, kind = "joined", key = m.key, name = name, cls = cls, gone = m.left,
-                by = ns.Roster:InviterOf(m.key) }
+        local moves = ns.Roster.Moves and ns.Roster:Moves(m.key) or {}
+        if #moves == 0 then
+            local shift = ns.Roster._shift and ns.Roster._shift() or 0
+            if m.joinedAt then moves[#moves + 1] = { k = "join", at = m.joinedAt + shift } end
+            if m.left and m.leftAt then moves[#moves + 1] = { k = "left", at = m.leftAt + shift } end
         end
-        if m.left and m.leftAt then
-            out[#out + 1] = { at = m.leftAt, kind = "left", key = m.key, name = name, cls = cls, gone = true }
+        local inviter = ns.Roster:InviterOf(m.key)
+        for _, mv in ipairs(moves) do
+            local joined = mv.k == "join"
+            out[#out + 1] = { at = mv.at, kind = joined and "joined" or "left", key = m.key, name = name, cls = cls,
+                gone = m.left, by = joined and inviter or mv.by, rank = not joined and mv.rank or nil }
         end
     end
     table.sort(out, function(a, b) return a.at > b.at end)
@@ -590,9 +595,10 @@ local function build(container)
     members.kind:SetPoint("TOPLEFT", 6, -2)
     members.kind:SetValue("all")
     members.table = columnTable(members, {
-        { key = "at", label = "Date", width = 80 }, { key = "name", label = "Name", width = 170 },
-        { key = "cls", label = "Class", width = 100 }, { key = "kind", label = "Change", width = 90 },
-        { key = "by", label = "Invited by", width = 170 }, { key = "now", label = "Status", width = 110 },
+        { key = "at", label = "Date", width = 110 }, { key = "name", label = "Name", width = 150 },
+        { key = "cls", label = "Class", width = 60 }, { key = "kind", label = "Change", width = 80 },
+        { key = "by", label = "By", width = 140 }, { key = "rank", label = "Previous rank", width = 110 },
+        { key = "now", label = "Status", width = 100 },
         { key = "note", label = "Officer note", click = noteEdit, tip = noteTip, hover = noteHover,
             can = noteCan },
     }, {
@@ -601,6 +607,7 @@ local function build(container)
         cls = function(m) return m.cls ~= "" and m.cls:lower() or nil end,
         kind = function(m) return m.kind end,
         by = function(m) return m.by and m.by:lower() or nil end,
+        rank = function(m) return m.rank and m.rank:lower() or nil end,
         now = function(m) return m.gone and 1 or 0 end,
         note = function(m)
             local text = noteText(m.key)
@@ -650,11 +657,12 @@ end
 local function memberLine(m)
     local cr, cg, cb = UI.ClassColor(m.key)
     return { name = m.key, cells = {
-        at = UI.Hex("dim") .. dateText(m.at) .. "|r",
+        at = UI.Hex("dim") .. UI.LogTime(m.at) .. "|r",
         name = string.format("|cff%02x%02x%02x%s|r", cr * 255, cg * 255, cb * 255, m.name),
         cls = UI.ClassIcon((ns.Roster:Get(m.key) or {}).class, 16),
-        kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. "Left|r",
+        kind = m.kind == "joined" and UI.Good() .. "Joined|r" or UI.Bad() .. (m.by and "Removed|r" or "Left|r"),
         by = m.by and UI.ColoredName(m.by) or "",
+        rank = m.rank and UI.Hex("dim") .. m.rank .. "|r" or "",
         now = m.gone and UI.Hex("muted") .. "Gone|r" or "In the guild",
         note = noteCan() and noteText(m.key) or "",
     } }

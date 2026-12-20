@@ -810,6 +810,8 @@ function Client:MakeEnv()
     env.ERR_GUILD_PROMOTE_SSS = "%s has promoted %s to %s."
     env.ERR_GUILD_DEMOTE_SSS = "%s has demoted %s to %s."
     env.ERR_GUILD_JOIN_S = "%s has joined the guild."
+    env.ERR_GUILD_LEAVE_S = "%s has left the guild."
+    env.ERR_GUILD_REMOVE_SS = "%s has been kicked out of the guild by %s."
     env.GuildControlGetNumRanks = function() return client.guild and #world:Guild(client.guild).ranks or 0 end
     env.GuildControlGetRankName = function(i) return client.guild and world:Guild(client.guild).ranks[i] end
     env.CanGuildPromote = function() return client.officer and true or false end

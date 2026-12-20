@@ -338,6 +338,9 @@ local FIELDS = {
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
+    ["member.join"] = { m = { "key", req = true }, at = { int, 0 } },
+    ["member.left"] = { m = { "key", req = true }, at = { int, 0 }, rank = { str, 32 }, ri = { int, 0, 9 },
+        by = { "key" } },
     ["mnote"] = { m = { "key", req = true }, text = { str, 200 } },
     ["onote"] = { m = { "key", req = true }, text = { str, 200 } },
     ["wish"] = { raid = { str, 24, req = true }, items = { str, 120 } },
@@ -521,7 +524,7 @@ local function newState()
         nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
-        hardres = {}, needs = {}, seen = {}, optional = {} }
+        hardres = {}, needs = {}, seen = {}, optional = {}, moves = {} }
 end
 
 local function leads(team, key)
@@ -568,6 +571,25 @@ end
 
 local APPLY = {}
 
+local function moveSpan(team, m, t, st)
+    team.spans = team.spans or {}
+    local list = team.spans[m] or {}
+    team.spans[m] = list
+    local last = list[#list]
+    if last and not last.to then last.to = t end
+    if st then list[#list + 1] = { from = t, st = st } end
+end
+
+function Ledger._standingAt(team, key, at)
+    local list = team and team.spans and team.spans[key]
+    if not list then return nil end
+    for i = #list, 1, -1 do
+        local s = list[i]
+        if s.from <= at and (not s.to or at < s.to) then return s.st end
+    end
+    return nil
+end
+
 APPLY["rank"] = function(state, e, _, rankOf)
     if rankOf(e.a) ~= 0 then return false end
     for key, r in pairs(e.d.r) do state.ranks[key] = r end
@@ -580,6 +602,7 @@ APPLY["team.create"] = function(state, e, isOfficer)
     state.teams[d.id] = {
         id = d.id, name = d.name, size = d.size, leader = d.leader, officers = {},
         members = { [d.leader] = "active" }, applied = {}, nights = {}, created = e.t, by = e.a,
+        spans = { [d.leader] = { { from = e.t, st = "active" } } },
     }
     logLine(state, e, d.id, "created the team {team}")
     return true
@@ -667,6 +690,7 @@ APPLY["team.member"] = function(state, e)
         if not runsTeam(state, d.id, e.a) or team.members[m] then return false end
         team.members[m] = STANDINGS[d.status] and d.status or "active"
         team.applied[m] = nil
+        moveSpan(team, m, e.t, team.members[m])
         logLine(state, e, d.id, "added {m} to {team}")
     elseif op == "decline" then
         if not runsTeam(state, d.id, e.a) or not team.applied[m] then return false end
@@ -680,10 +704,12 @@ APPLY["team.member"] = function(state, e)
         if m ~= e.a and team.coleads and team.coleads[m] and team.leader ~= e.a then return false end
         team.members[m], team.officers[m] = nil, nil
         if team.coleads then team.coleads[m] = nil end
+        moveSpan(team, m, e.t, nil)
         logLine(state, e, d.id, m == e.a and "left {team}" or "removed {m} from {team}")
     elseif op == "status" then
         if not runsTeam(state, d.id, e.a) or not team.members[m] or not STANDINGS[d.status] then return false end
         team.members[m] = d.status
+        moveSpan(team, m, e.t, d.status)
         logLine(state, e, d.id, "set {m} to " .. d.status .. " on {team}")
     else
         return false
@@ -1694,6 +1720,23 @@ APPLY["inviter"] = function(state, e, isOfficer)
     return true
 end
 
+local function memberMove(kind)
+    return function(state, e, isOfficer)
+        local d = e.d
+        local at = d.at or e.t
+        if not isOfficer(e.a) or at > e.t then return false end
+        local list = state.moves[d.m] or {}
+        local last = list[#list]
+        if last and (last.k == kind or last.at > at) then return false end
+        list[#list + 1] = { k = kind, at = at, rank = d.rank, ri = d.ri, by = d.by }
+        state.moves[d.m] = list
+        return true
+    end
+end
+
+APPLY["member.join"] = memberMove("join")
+APPLY["member.left"] = memberMove("left")
+
 APPLY["mnote"] = function(state, e, isOfficer)
     local d = e.d
     if d.m ~= e.a and not isOfficer(e.a) then return false end
@@ -2070,7 +2113,9 @@ function Ledger._marks(state, evId)
     local team = teamId and state.teams[teamId]
     local keys = {}
     if team then
-        for key in pairs(team.members) do keys[key] = true end
+        for key in pairs(team.spans or {}) do
+            if Ledger._standingAt(team, key, at) then keys[key] = true end
+        end
     end
     local night = state.nightSet[evId]
     local evObj = { id = evId, team = teamId, at = at, night = ev == nil }
@@ -2089,12 +2134,13 @@ function Ledger._marks(state, evId)
     local out = {}
     for key in pairs(keys) do
         local seen = run.seen[key]
+        local standing = team and Ledger._standingAt(team, key, at)
         local mark
         if seen then
             mark = seen <= Ledger.LATE_GRACE and "present" or "late"
-        elseif (team and team.members[key] == "bench") or (night and night.bench[key]) then
+        elseif standing == "bench" or (night and night.bench[key]) then
             mark = "bench"
-        elseif team and team.members[key] == "reserve" and not (night and night.pull[key]) then
+        elseif standing == "reserve" and not (night and night.pull[key]) then
             mark = nil
         else
             mark = "absent"
@@ -3323,6 +3369,12 @@ end
 function Ledger:TrialsOnJoin()
     return Ledger._trialsOnJoin(self:State())
 end
+
+function Ledger:Moves(key)
+    return key and self:State().moves[key] or {}
+end
+
+function Ledger:AllMoves() return self:State().moves end
 
 function Ledger:InviterOf(key)
     local inv = key and self:State().inviters[key]

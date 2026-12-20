@@ -496,7 +496,8 @@ local function pugAward(item)
     local L = ns.Ledger
     if L.IsPug and L:IsPug(item.to) then return true end
     local Roster = ns.Roster
-    return Roster ~= nil and #Roster:GetMembers() > 0 and not L.InGuild(item.to)
+    if Roster == nil or #Roster:GetMembers() == 0 or L.InGuild(item.to) then return false end
+    return not (Roster.WasMember and Roster:WasMember(item.to, item.at))
 end
 
 Loot.IsPugAward = pugAward
