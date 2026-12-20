@@ -302,7 +302,7 @@ function Comm:IsHeld(channel, target)
             if laneRefused(key) then return true, "refused" end
         end
     end
-    if IsEncounterInProgress and IsEncounterInProgress() then return true, "encounter" end
+    if ns.IsEncounterInProgress() then return true, "encounter" end
     if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
         local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
         if ok and not isSecret(locked) and locked then return true, "lockdown" end
@@ -613,7 +613,7 @@ function Comm:OnInit()
         Comm:Flush()
     end)
     local function recheck()
-        if encounterActive and not (IsEncounterInProgress and IsEncounterInProgress()) then
+        if encounterActive and not ns.IsEncounterInProgress() then
             encounterActive = false
         end
         Comm:Flush()

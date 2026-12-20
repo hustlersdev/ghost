@@ -2012,7 +2012,7 @@ local function build(container, toolbar)
     page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
     local away = UI:Button(toolbar, "Set time off", 100, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
-    page.reload = UI:Button(toolbar, "Reload", 70, function() ReloadUI() end)
+    page.reload = UI:Button(toolbar, "Reload", 70, function() ns.ReloadUI() end)
     page.reload:SetPoint("RIGHT", away, "LEFT", -12, 0)
     page.reload:Hide()
 

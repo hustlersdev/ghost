@@ -56,6 +56,7 @@ local wow_read_globals = {
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription",
     "debugprofilestop", "SetPortraitTexture",
+    "C_InstanceEncounter", "C_CVar", "C_UI",
 }
 
 files["addon/GHOST/"] = {

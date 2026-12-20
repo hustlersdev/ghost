@@ -61,4 +61,39 @@ ns.API_NAMES = {
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",
     "GetSpellDescription",
     "debugprofilestop", "SetPortraitTexture",
+    "C_InstanceEncounter", "C_CVar", "C_UI",
+}
+
+ns.API_MEMBERS = {
+    "C_AddOns.GetAddOnMetadata", "C_AddOns.IsAddOnLoaded", "C_CVar.GetCVar", "C_ChatInfo.InChatMessagingLockdown",
+    "C_ChatInfo.SendChatMessage", "C_ChatInfo.SwapChatChannelsByChannelIndex", "C_Club.GetClubInfo",
+    "C_Club.GetClubMembers", "C_Club.GetGuildClubId", "C_Club.GetMemberInfo", "C_DateAndTime.GetCurrentCalendarTime",
+    "C_EventUtils.IsEventValid", "C_GuildInfo.CanEditMOTD", "C_GuildInfo.CanEditOfficerNote",
+    "C_GuildInfo.CanEditPublicNote", "C_GuildInfo.CanGuildDemote", "C_GuildInfo.CanGuildPromote",
+    "C_GuildInfo.CanViewOfficerNote", "C_GuildInfo.GetInfoText", "C_GuildInfo.GetMOTD", "C_GuildInfo.GuildRoster",
+    "C_GuildInfo.SetMOTD", "C_InstanceEncounter.IsEncounterInProgress", "C_Item.GetDetailedItemLevelInfo",
+    "C_Item.GetItemCount", "C_Item.GetItemIconByID", "C_Item.GetItemInfo", "C_Item.GetItemInfoInstant",
+    "C_Item.GetItemQualityColor", "C_Map.CanSetUserWaypointOnMap", "C_Map.GetAreaInfo", "C_Map.GetBestMapForUnit",
+    "C_Map.GetPlayerMapPosition", "C_Map.OpenWorldMap", "C_Map.SetUserWaypoint", "C_PartyInfo.ConvertToRaid",
+    "C_PartyInfo.GetLootMethod", "C_PartyInfo.InviteUnit", "C_PartyInfo.LeaveParty", "C_PartyInfo.PromoteToLeader",
+    "C_PartyInfo.SetLootMethod", "C_RandomRoll.RandomRoll", "C_Reputation.GetFactionDataByID",
+    "C_Spell.GetSpellDescription", "C_Spell.GetSpellInfo", "C_Spell.GetSpellLink", "C_Spell.GetSpellTexture",
+    "C_SuperTrack.SetSuperTrackedUserWaypoint", "C_Timer.After", "C_Timer.NewTicker", "C_UI.Reload",
+    "C_XMLUtil.GetTemplateInfo",
+}
+
+ns.API_EVENTS = {
+    "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "ADDON_LOADED", "BAG_UPDATE_DELAYED", "BANKFRAME_CLOSED",
+    "BANKFRAME_OPENED", "CHANNEL_UI_UPDATE", "CHARACTER_POINTS_CHANGED", "CHAT_MSG_GUILD", "CHAT_MSG_LOOT",
+    "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
+    "CHAT_MSG_SYSTEM", "CHAT_MSG_WHISPER", "CRAFT_SHOW", "ENCOUNTER_END", "ENCOUNTER_START", "GET_ITEM_INFO_RECEIVED",
+    "GROUP_JOINED", "GROUP_LEFT", "GROUP_ROSTER_UPDATE", "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANKFRAME_CLOSED",
+    "GUILDBANKFRAME_OPENED", "GUILDBANKLOG_UPDATE", "GUILDBANK_UPDATE_MONEY", "GUILD_EVENT_LOG_UPDATE", "GUILD_MOTD",
+    "GUILD_ROSTER_UPDATE", "LOOT_OPENED", "NAME_PLATE_UNIT_ADDED", "PARTY_INVITE_REQUEST", "PARTY_LOOT_METHOD_CHANGED",
+    "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_GUILD_UPDATE", "PLAYER_LEAVING_WORLD",
+    "PLAYER_LEVEL_UP", "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_MONEY", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+    "PLAYER_TARGET_CHANGED", "SKILL_LINES_CHANGED", "TRADE_ACCEPT_UPDATE", "TRADE_CLOSED", "TRADE_MONEY_CHANGED",
+    "TRADE_SHOW", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_SHOW", "UI_INFO_MESSAGE",
+    "UNIT_CONNECTION", "UNIT_MODEL_CHANGED", "UNIT_PORTRAIT_UPDATE", "UPDATE_BINDINGS", "UPDATE_MOUSEOVER_UNIT",
+    "ZONE_CHANGED_NEW_AREA",
 }

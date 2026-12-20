@@ -50,7 +50,7 @@ local SOUNDS = {
 local function sound(name)
     if ns.char and ns.char.pkQuiet then return false end
     if not PlaySound then return false end
-    if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
+    if ns.GetCVar("Sound_EnableAllSound") == "0" or ns.GetCVar("Sound_EnableSFX") == "0" then return false end
     local list = SOUNDS[name]
     if name == "death" then list = { DEATHS[math.random(#DEATHS)] } end
     for _, kit in ipairs(list or {}) do

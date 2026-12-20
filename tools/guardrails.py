@@ -291,6 +291,68 @@ def check_events(repo):
     return out
 
 
+API_NAMES = ADDON + "ApiNames.lua"
+MEMBER = re.compile(r"(?:(?<![\w.:])|(?<=_G\.))(C_\w+)\.(\w+)")
+EVENT = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+ON = re.compile(r"\bns:On\(")
+
+
+def api_members(repo):
+    found = {}
+    for p in addon_lua(repo):
+        for ln, code, _, _ in lua_lines(repo.text(p) or ""):
+            for m in MEMBER.finditer(code):
+                found.setdefault(m.group(1) + "." + m.group(2), f"{p}:{ln}")
+    return found
+
+
+def api_events(repo):
+    found = {}
+    for p in addon_lua(repo):
+        rows = list(lua_lines(repo.text(p) or ""))
+        picked = set()
+        for i, (_, code, _, whole) in enumerate(rows):
+            if ON.search(code) or re.search(r"EVENTS\s*=\s*\{", code):
+                picked.add(i)
+            if re.match(r"\s*for\b.*\bipairs\(\{", code):
+                end = i
+                while end < len(rows) and not re.search(r"\}\)\s*do\b", rows[end][1]):
+                    end += 1
+                if any(ON.search(r[1]) for r in rows[end:end + 3]):
+                    picked.update(range(i, end + 1))
+        for i in sorted(picked):
+            ln, _, strings, _ = rows[i]
+            for text in strings:
+                if EVENT.match(text):
+                    found.setdefault(text, f"{p}:{ln}")
+    return found
+
+
+def api_list(text, name):
+    at = text.find(f"{name} = {{")
+    if at < 0:
+        return []
+    end = text.find("\n}", at)
+    return re.findall(r'"([^"]+)"', text[at:end if end > 0 else len(text)])
+
+
+def check_api_list(repo):
+    """Every C_ function and game event GHOST uses is listed in ApiNames.lua, and nothing listed is unused."""
+    text = repo.text(API_NAMES)
+    if text is None:
+        return []
+    out = []
+    for name, found in (("API_MEMBERS", api_members(repo)), ("API_EVENTS", api_events(repo))):
+        listed = api_list(text, "ns." + name)
+        for api, where in sorted(found.items()):
+            if api not in listed:
+                out.append(f"{where}: {api} is not in ns.{name} in {API_NAMES}; add it after checking it on Forever")
+        for api in listed:
+            if api not in found:
+                out.append(f"{API_NAMES}: ns.{name} lists {api}, which GHOST no longer uses")
+    return out
+
+
 def check_wording(repo):
     """Player-facing text never says "you"."""
     out = []
@@ -661,7 +723,7 @@ def check_identities(base, head):
 CHECKS = [check_design_notes, check_layout, check_archives, check_line_endings, check_encoding,
           check_fonts, check_version, check_changelog,
           check_events, check_wording, check_spacer_dot, check_channels, check_sublevels, check_dropdowns, check_raids, check_guild_text, check_actions_pinned, check_style, check_handoffs, check_menu_fonts, check_kind_label, check_scroll_bars,
-          check_tooltips, check_comments, check_font_objects]
+          check_tooltips, check_comments, check_font_objects, check_api_list]
 
 
 def run(repo):

@@ -427,6 +427,48 @@ class Comments(unittest.TestCase):
 
 
 
+class ApiList(unittest.TestCase):
+    NAMES = ('ns.API_MEMBERS = {\n    "C_Timer.After",\n}\n\n'
+             'ns.API_EVENTS = {\n    "PLAYER_LOGIN", "GUILDBANKLOG_UPDATE",\n}\n')
+
+    def check(self, code, names=None):
+        return g.check_api_list(repo({"addon/GHOST/ApiNames.lua": names or self.NAMES,
+                                      "addon/GHOST/Data/X.lua": code}))
+
+    USED = ('C_Timer.After(1, fn)\nns:On("PLAYER_LOGIN", fn)\n'
+            'for _, e in ipairs({ "GUILDBANKLOG_UPDATE" }) do\n    ns:On(e, fn)\nend\n')
+
+    def test_listed_calls_and_events_pass(self):
+        self.assertEqual([], self.check(self.USED))
+
+    def test_an_unlisted_function_fails(self):
+        problems = self.check(self.USED + "C_GuildInfo.GetMOTD()\n")
+        self.assertEqual(1, len(problems))
+        self.assertIn("C_GuildInfo.GetMOTD", problems[0])
+
+    def test_a_function_reached_through_g_counts(self):
+        self.assertTrue(self.check(self.USED + "local f = _G.C_UI and _G.C_UI.Reload\n"))
+
+    def test_an_unlisted_event_fails_direct_or_in_a_loop(self):
+        self.assertTrue(self.check(self.USED + 'ns:On("GUILD_MOTD", fn)\n'))
+        loop = 'for _, e in ipairs({ "CHAT_MSG_RAID",\n    "CHAT_MSG_PARTY" }) do\n    ns:On(e, fn)\nend\n'
+        self.assertEqual(2, len(self.check(self.USED + loop)))
+
+    def test_strings_outside_event_code_are_ignored(self):
+        code = self.USED + 'local s = "LOOT_ITEM_SELF"\nfor _, k in ipairs({ "ERR_TRADE_COMPLETE" }) do print(k) end\n'
+        self.assertEqual([], self.check(code))
+
+    def test_a_listed_name_nothing_uses_fails(self):
+        problems = self.check('ns:On("PLAYER_LOGIN", fn)\nns:On("GUILDBANKLOG_UPDATE", fn)\n')
+        self.assertEqual(1, len(problems))
+        self.assertIn("no longer uses", problems[0])
+
+    def test_libs_are_not_scanned(self):
+        files = {"addon/GHOST/ApiNames.lua": self.NAMES, "addon/GHOST/Data/X.lua": self.USED,
+                 "addon/GHOST/Libs/L/L.lua": "C_BattleNet.SendGameData()\n"}
+        self.assertEqual([], g.check_api_list(repo(files)))
+
+
 class Identities(unittest.TestCase):
     def test_placeholder_identities_fail(self):
         self.assertTrue(g.identity_problems("abc1234\tc <c@x>\tc <c@x>"))

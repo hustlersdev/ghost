@@ -353,7 +353,7 @@ local function motdDialog()
     })
     info:SetPoint("LEFT", form.title, "RIGHT", 6, 0)
     box:SetMaxLetters(MOTD_LETTERS)
-    box:SetText((GetGuildRosterMOTD and GetGuildRosterMOTD()) or "")
+    box:SetText(ns.GetGuildMOTD() or "")
     UI.Hint(box, "For example raid times or a Discord link")
     box.hint:ClearAllPoints()
     box.hint:SetPoint("TOPLEFT", 6, -5)
@@ -527,8 +527,8 @@ local function rawToggle(s, key)
 end
 
 local function fillTexts()
-    local motd = (GetGuildRosterMOTD and GetGuildRosterMOTD()) or ""
-    local info = (GetGuildInfoText and GetGuildInfoText()) or ""
+    local motd = ns.GetGuildMOTD() or ""
+    local info = ns.GetGuildInfoText() or ""
     local m = page.motd
     m.text, m.parsed = motd, GuildText().Parse(motd)
     m.box.orig = motd

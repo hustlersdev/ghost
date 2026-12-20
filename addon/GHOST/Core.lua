@@ -46,6 +46,20 @@ ns.ChatFrame_SendTell = _G.ChatFrame_SendTell or ChatFrameUtil.SendTell
 ns.AddMessageEventFilter = _G.ChatFrame_AddMessageEventFilter or ChatFrameUtil.AddMessageEventFilter
 ns.SetPortraitToTexture = _G.SetPortraitToTexture
 
+local function late(find)
+    return function(...)
+        local fn = find()
+        if fn then return fn(...) end
+    end
+end
+ns.GetGuildMOTD = late(function() return _G.GetGuildRosterMOTD or C_GuildInfo.GetMOTD end)
+ns.GetGuildInfoText = late(function() return _G.GetGuildInfoText or C_GuildInfo.GetInfoText end)
+ns.IsEncounterInProgress = late(function()
+    return _G.IsEncounterInProgress or (_G.C_InstanceEncounter and _G.C_InstanceEncounter.IsEncounterInProgress)
+end)
+ns.GetCVar = late(function() return _G.GetCVar or (_G.C_CVar and _G.C_CVar.GetCVar) end)
+ns.ReloadUI = late(function() return _G.ReloadUI or (_G.C_UI and _G.C_UI.Reload) end)
+
 local GOLD = "|cffd4a017"
 
 function ns:Print(...)
@@ -256,6 +270,16 @@ function ns:MissingApi()
     local out = {}
     for _, name in ipairs(ns.API_NAMES or {}) do
         if _G[name] == nil then out[#out + 1] = name end
+    end
+    for _, name in ipairs(ns.API_MEMBERS or {}) do
+        local space, fn = name:match("^([%w_]+)%.([%w_]+)$")
+        if not (space and type(_G[space]) == "table" and _G[space][fn] ~= nil) then out[#out + 1] = name end
+    end
+    local valid = C_EventUtils and C_EventUtils.IsEventValid
+    if valid then
+        for _, name in ipairs(ns.API_EVENTS or {}) do
+            if not valid(name) then out[#out + 1] = name end
+        end
     end
     return out
 end
