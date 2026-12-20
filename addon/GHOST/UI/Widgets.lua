@@ -739,6 +739,13 @@ function UI.ColoredName(key)
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
 
+function UI.BoardName(key, text)
+    if ns.Roster and ns.Roster.HasLeft and ns.Roster:HasLeft(key) then
+        return UI.Hex("muted") .. UI.MemberName(key) .. " (left)|r"
+    end
+    return text or UI.ColoredName(key)
+end
+
 function UI.NameItems(key)
     if type(key) ~= "string" or key == "" then return {} end
     local items = {}

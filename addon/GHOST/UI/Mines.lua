@@ -611,7 +611,7 @@ local function newPage(area, bar, opts)
             local mine = me()
             for n, e in ipairs(M():Board(level)) do
                 local key = e.key
-                rows[#rows + 1] = { tostring(n), UI.ColoredName(key), M().Format(e.t), key = key,
+                rows[#rows + 1] = { tostring(n), UI.BoardName(key), M().Format(e.t), key = key,
                     on = key == mine or (ns.Roster and ns.Roster:Get(mine) and ns.Roster:Get(mine).main == key) }
             end
         end

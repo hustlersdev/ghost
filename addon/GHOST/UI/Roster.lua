@@ -1213,6 +1213,8 @@ end
 
 local function dim(text) return { nil, UI.Hex("dim") .. text .. "|r" } end
 
+local MOVES_SHOWN = 6
+
 local function generalRows(m)
     local L = ns.Ledger
     local rows = {}
@@ -1249,7 +1251,19 @@ local function generalRows(m)
     end
     local crafts = L:CraftPoints()[m.key] or 0
     if crafts > 0 then rows[#rows + 1] = { "Crafts received", tostring(crafts) } end
-    if m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
+    local moves = ns.Roster.Moves and ns.Roster:Moves(m.key) or {}
+    if #moves == 0 and m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
+    for i = math.max(1, #moves - MOVES_SHOWN + 1), #moves do
+        local mv = moves[i]
+        local when = mv.log and dateText(mv.at) or UI.LogTime(mv.at)
+        if mv.k == "join" then
+            rows[#rows + 1] = { "Joined", when }
+        else
+            rows[#rows + 1] = { mv.by and "Removed" or "Left", when }
+            if mv.by then rows[#rows + 1] = { "Removed by", UI.ColoredName(mv.by) } end
+            if mv.rank then rows[#rows + 1] = { "Previous rank", mv.rank } end
+        end
+    end
     local inviter = ns.Roster:InviterOf(m.key)
     if inviter then rows[#rows + 1] = { "Invited by", UI.MemberName(inviter) } end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)

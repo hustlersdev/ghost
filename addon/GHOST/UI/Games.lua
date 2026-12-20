@@ -957,7 +957,8 @@ local function newPanel(parent, compact)
         local rows = {}
         for _, item in ipairs(shown) do
             local i, r = item[1], item[2]
-            rows[#rows + 1] = { dim("#" .. i), colorName(r.key), r.wins .. "-" .. (r.games - r.wins),
+            rows[#rows + 1] = { dim("#" .. i), UI.BoardName(r.key, colorName(r.key)),
+                r.wins .. "-" .. (r.games - r.wins),
                 field == "wins" and tostring(r.wins) or gold(r[field]), on = r.key == pick,
                 click = function()
                     self.boardPick = r.key
