@@ -214,11 +214,132 @@ function Roster._readEventLog(entries, realm, nowTime)
     return out
 end
 
+local function linePattern(text)
+    if type(text) ~= "string" then return nil end
+    return "^" .. text:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", "(.+)") .. "$"
+end
+
 function Roster._isJoinLine(msg)
-    local pattern = type(ERR_GUILD_JOIN_S) == "string" and ERR_GUILD_JOIN_S
+    local pattern = linePattern(ERR_GUILD_JOIN_S)
     if type(msg) ~= "string" or not pattern or isSecret(msg) then return false end
-    pattern = "^" .. pattern:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", ".+") .. "$"
     return msg:match(pattern) ~= nil
+end
+
+function Roster._systemMove(msg)
+    if type(msg) ~= "string" or isSecret(msg) then return nil end
+    for _, line in ipairs({ { ERR_GUILD_JOIN_S, "join" }, { ERR_GUILD_LEAVE_S, "left" },
+        { ERR_GUILD_REMOVE_SS, "left" } }) do
+        local pattern = linePattern(line[1])
+        if pattern then
+            local who, by = msg:match(pattern)
+            if who then return line[2], who, by end
+        end
+    end
+    return nil
+end
+
+function Roster._addMove(m, move)
+    m.moves = m.moves or {}
+    local last = m.moves[#m.moves]
+    if last and (last.k == move.k or last.at > move.at) then return false end
+    m.moves[#m.moves + 1] = move
+    return true
+end
+
+Roster.WITNESS_HOLD = 30
+
+function Roster._witness(members, key, kind, at, by)
+    local m = members[key]
+    if kind == "join" then
+        if m and not m.left then return false end
+        m = m or {}
+        members[key] = m
+        m.left, m.leftAt, m.joinedAt = nil, nil, at
+    else
+        if m and m.left then return false end
+        m = m or {}
+        members[key] = m
+        m.left, m.leftAt = true, at
+    end
+    m.heldAt = at
+    return Roster._addMove(m, { k = kind, at = at, by = by, rank = kind == "left" and m.rank or nil,
+        ri = kind == "left" and m.rankIndex or nil })
+end
+
+function Roster._seedMoves(m, logged)
+    local moves = m.moves or {}
+    local first = moves[1]
+    local out = {}
+    for _, e in ipairs(logged) do
+        if (not first or e.at < first.at - Roster.EVENT_SLACK) and (#out == 0 or out[#out].k ~= e.k) then
+            out[#out + 1] = { k = e.k, at = e.at, by = e.by, log = true }
+        end
+    end
+    if first and out[#out] and out[#out].k == first.k then out[#out] = nil end
+    if #out == 0 then return false end
+    for _, mv in ipairs(moves) do out[#out + 1] = mv end
+    m.moves = out
+    return true
+end
+
+function Roster._refineMoves(m, logged)
+    local changed = false
+    for i, mv in ipairs(m.moves or {}) do
+        if mv.scan then
+            local prev = m.moves[i - 1]
+            local best
+            for _, e in ipairs(logged) do
+                if e.k == mv.k and e.at < mv.at - Roster.EVENT_SLACK and (not prev or e.at > prev.at) then
+                    best = e
+                end
+            end
+            if best then
+                mv.at, mv.by = best.at, mv.by or best.by
+                if mv.k == "join" and m.joinedAt and not m.left then m.joinedAt = best.at end
+                if mv.k == "left" and m.left and i == #m.moves then m.leftAt = best.at end
+                changed = true
+            end
+            mv.scan = nil
+        end
+    end
+    return changed
+end
+
+function Roster._logMoves(events)
+    local byKey = {}
+    for _, e in ipairs(events or {}) do
+        local k = e.kind == "joined" and "join" or ((e.kind == "left" or e.kind == "removed") and "left") or nil
+        if k then
+            byKey[e.key] = byKey[e.key] or {}
+            table.insert(byKey[e.key], { k = k, at = e.at, by = e.kind == "removed" and e.by or nil })
+        end
+    end
+    for _, list in pairs(byKey) do table.sort(list, function(a, b) return a.at < b.at end) end
+    return byKey
+end
+
+function Roster._mergeMoves(own, shared, shift)
+    local all = {}
+    for _, mv in ipairs(own or {}) do
+        all[#all + 1] = { k = mv.k, at = mv.at + shift, rank = mv.rank, ri = mv.ri, by = mv.by, log = mv.log }
+    end
+    for _, mv in ipairs(shared or {}) do
+        all[#all + 1] = { k = mv.k, at = mv.at, rank = mv.rank, ri = mv.ri, by = mv.by, shared = true }
+    end
+    table.sort(all, function(a, b)
+        if a.at ~= b.at then return a.at < b.at end
+        return a.shared and not b.shared
+    end)
+    local out = {}
+    for _, mv in ipairs(all) do
+        local last = out[#out]
+        if not last or last.k ~= mv.k then
+            out[#out + 1] = mv
+        else
+            last.rank, last.ri, last.by = last.rank or mv.rank, last.ri or mv.ri, last.by or mv.by
+        end
+    end
+    return out
 end
 
 function Roster._inviterBefore(list, at)
@@ -285,6 +406,13 @@ function Roster._applyScan(members, rows, complete, nowTime)
         if not m then
             m = { joinedAt = known and nowTime or nil }
             members[row.key] = m
+            if known then m.moves = { { k = "join", at = nowTime, scan = true } } end
+            changed = true
+        end
+        local held = m.heldAt and nowTime - m.heldAt < Roster.WITNESS_HOLD
+        if m.left and not held then
+            m.left, m.leftAt, m.joinedAt = nil, nil, nowTime
+            Roster._addMove(m, { k = "join", at = nowTime, scan = true })
             changed = true
         end
         for _, field in ipairs({ "name", "rank", "rankIndex", "level", "class", "note" }) do
@@ -292,10 +420,6 @@ function Roster._applyScan(members, rows, complete, nowTime)
                 m[field] = row[field]
                 changed = true
             end
-        end
-        if m.left then
-            m.left, m.leftAt, m.joinedAt = nil, nil, nowTime
-            changed = true
         end
         if row.online then
             m.lastOnlineAt = nowTime
@@ -305,8 +429,10 @@ function Roster._applyScan(members, rows, complete, nowTime)
     end
     if complete and #rows > 0 then
         for key, m in pairs(members) do
-            if not seen[key] and not m.left then
+            local held = m.heldAt and nowTime - m.heldAt < Roster.WITNESS_HOLD
+            if not seen[key] and not m.left and not held then
                 m.left, m.leftAt = true, nowTime
+                Roster._addMove(m, { k = "left", at = nowTime, rank = m.rank, ri = m.rankIndex, scan = true })
                 changed = true
             end
         end
@@ -314,16 +440,23 @@ function Roster._applyScan(members, rows, complete, nowTime)
     return changed
 end
 
+Roster.KEPT_FIELDS = { key = true, updated = true, class = true, level = true, ms = true, main = true,
+    relayed = true }
+
 function Roster._expire(members, reports, nowTime, keep)
-    local dropped = false
+    local trimmed = false
     for key, m in pairs(members) do
-        if m.left and m.leftAt and nowTime - m.leftAt > keep then
-            members[key] = nil
-            if reports then reports[key] = nil end
-            dropped = true
+        local report = reports and reports[key]
+        if report and m.left and m.leftAt and nowTime - m.leftAt > keep then
+            for field in pairs(report) do
+                if not Roster.KEPT_FIELDS[field] then
+                    report[field] = nil
+                    trimmed = true
+                end
+            end
         end
     end
-    return dropped
+    return trimmed
 end
 
 function Roster._buildRecord(key, member, live, report, canSeeOfficer, nowTime)
@@ -465,6 +598,12 @@ function Roster:Get(key)
     return Roster._buildRecord(key, member, live[key], report, self:IsOfficer(), now())
 end
 
+function Roster:HasLeft(key)
+    local guild = key and store()
+    local m = guild and guild.members[key]
+    return m ~= nil and m.left == true
+end
+
 function Roster:Reports()
     local guild = store()
     if not guild then return {}, {} end
@@ -510,6 +649,28 @@ local offerRoutes = {}
 local promised, lastOffered = {}, {}
 local sessions, sessionQueue = 0, {}
 
+function Roster._digestHash(digest)
+    local h, n = 0, 0
+    for key, stamp in pairs(digest) do
+        h = ns.Comm.MixHash(h, key, stamp)
+        n = n + 1
+    end
+    return h, n
+end
+
+local preCheck, helloHeard = nil, {}
+function Roster:DigestHash()
+    local guild = store()
+    if not guild then return nil end
+    return Roster._digestHash(Roster._digest(guild.reports))
+end
+
+function Roster:SendLogin()
+    helloSent = true
+    if preCheck and ns.Comm:LightLoad() then return preCheck.Send() end
+    return self:SendHello()
+end
+
 function Roster:SendHello()
     local guild = store()
     if not guild then return end
@@ -533,6 +694,7 @@ end
 
 local heardOffer = {}
 local function onHello(payload, sender)
+    helloHeard[sender] = GetTime()
     local guild = store()
     if not guild then return end
     local t = GetTime()
@@ -690,11 +852,12 @@ function Roster:Scan()
     if changed then
         self:Changed()
         self:RecordInviters(guild)
+        self:RecordMoves()
     end
 
     if not helloSent then
         helloSent = true
-        C_Timer.After(math.random(Roster.HELLO_DELAY_MIN, Roster.HELLO_DELAY_MAX), function() Roster:SendHello() end)
+        C_Timer.After(math.random(Roster.HELLO_DELAY_MIN, Roster.HELLO_DELAY_MAX), function() Roster:SendLogin() end)
     end
 end
 
@@ -754,8 +917,103 @@ function Roster:ReadEventLog()
     local changed = Roster._mergeEvents(guild.events, Roster._readEventLog(entries, ns:Realm(), now()))
     if not guild.eventLogAt then changed = true end
     guild.eventLogAt = now()
+    for key, logged in pairs(Roster._logMoves(guild.events)) do
+        local m = guild.members[key]
+        if m and Roster._refineMoves(m, logged) then changed = true end
+        if m and Roster._seedMoves(m, logged) then changed = true end
+    end
     if changed then self:Changed() end
     self:RecordInviters(guild)
+    self:RecordMoves()
+end
+
+function Roster:Witness(msg)
+    local kind, who, by = Roster._systemMove(msg)
+    local key = kind and eventKey(who, ns:Realm())
+    if not key then return false end
+    checkGuild()
+    local guild = store()
+    if not guild then return false end
+    if not Roster._witness(guild.members, key, kind, now(), eventKey(by, ns:Realm())) then return false end
+    self:Changed()
+    self:RecordMoves()
+    C_Timer.After(2, function() Roster:RequestRoster() end)
+    return true
+end
+
+function Roster._shift()
+    local L = ns.Ledger
+    return L and L.Now and (L:Now() - now()) or 0
+end
+
+function Roster:Moves(key)
+    local guild = key and store()
+    local m = guild and guild.members[key]
+    local L = ns.Ledger
+    return Roster._mergeMoves(m and m.moves, L and L.Moves and L:Moves(key), Roster._shift())
+end
+
+function Roster:WasMember(key, at)
+    local guild = key and store()
+    local m = guild and guild.members[key]
+    if not m then return false end
+    local moves = self:Moves(key)
+    if #moves == 0 then return not (m.left and m.leftAt and m.leftAt + Roster._shift() < at) end
+    local inside = moves[1].k == "left"
+    for _, mv in ipairs(moves) do
+        if mv.at > at then break end
+        inside = mv.k == "join"
+    end
+    return inside
+end
+
+function Roster._moveWrites(members, shared, logAt, shift, nowLedger)
+    local out = {}
+    for key, m in pairs(members) do
+        local list = shared[key]
+        local last = list and list[#list]
+        local kind, after = last and last.k, last and last.at or -1
+        for _, mv in ipairs(m.moves or {}) do
+            if mv.scan and not (logAt and logAt >= mv.at) and nowLedger - shift - mv.at < Roster.LOG_WAIT then
+                break
+            end
+            local at = math.min(mv.at + shift, nowLedger)
+            if not mv.log and at > after and mv.k ~= kind then
+                local d = { m = key, at = at }
+                if mv.k == "left" then d.rank, d.ri, d.by = mv.rank, mv.ri, mv.by end
+                out[#out + 1] = { mv.k == "join" and "member.join" or "member.left", d }
+                kind, after = mv.k, at
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a[2].at ~= b[2].at then return a[2].at < b[2].at end
+        return a[2].m < b[2].m
+    end)
+    return out
+end
+
+Roster.LOG_WAIT = 900
+Roster.MOVE_DELAY_MIN = 5
+Roster.MOVE_DELAY_MAX = 45
+
+local movePending
+
+local function moveWrites()
+    local L, guild, me = ns.Ledger, store(), ns:PlayerKey()
+    if not L or not L.AllMoves or not guild or not me or not L:IsOfficerKey(me) then return {} end
+    return Roster._moveWrites(guild.members, L:AllMoves(), guild.eventLogAt, Roster._shift(), L:Now())
+end
+
+function Roster:RecordMoves()
+    if movePending or #moveWrites() == 0 then return end
+    movePending = true
+    local span = Roster.MOVE_DELAY_MAX - Roster.MOVE_DELAY_MIN
+    C_Timer.After(Roster.MOVE_DELAY_MIN + math.random() * span, function()
+        movePending = nil
+        local writes = moveWrites()
+        if #writes > 0 then ns.Ledger:AddMany(writes) end
+    end)
 end
 
 Roster.INVITER_WAIT = 600
@@ -812,6 +1070,9 @@ end
 function Roster:OnInit()
     ns.Comm:Register("REPORT", onReport)
     ns.Comm:Register("HELLO", onHello)
+    preCheck = ns.Comm:PreCheck("ROSTER_HI", function() return Roster:DigestHash() end,
+        function() Roster:SendHello() end,
+        function(sender, since) return (helloHeard[sender] or -math.huge) >= since end)
     ns.Comm:Register("OFFER", onOffer)
     ns.Comm:Register("PULL", onPull)
     ns.Comm:Register("SYNC", onSync)
@@ -834,6 +1095,7 @@ function Roster:OnLogin()
     end)
     ns:On("GUILD_EVENT_LOG_UPDATE", function() Roster:ReadEventLog() end)
     ns:On("CHAT_MSG_SYSTEM", function(_, msg)
+        Roster:Witness(msg)
         if Roster._isJoinLine(msg) then C_Timer.After(2, function() Roster:RequestEventLog() end) end
     end)
     self:RequestRoster()

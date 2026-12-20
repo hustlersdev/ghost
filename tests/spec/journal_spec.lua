@@ -63,6 +63,38 @@ describe("Journal", function()
         assert.is_nil(found("hyjal plate legs"))
     end)
 
+    it("keeps a search match when the game's item cache forgets the item", function()
+        local c = client()
+        local cached = true
+        c.ns.GetItemInfo = function(id)
+            if id == 18311 and cached then
+                return "Quel'dorai Channeling Rod", nil, 3, 57, 52, "Weapon", "Staves", 1, "INVTYPE_2HWEAPON", 1
+            end
+        end
+        c.ns.UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        view:SetQuery("quel")
+        assert.are.equal("1 drop in 1 instance", view.sub:GetText())
+        local searches, search = 0, c.ns.Journal.Search
+        c.ns.Journal.Search = function(...)
+            searches = searches + 1
+            return search(...)
+        end
+        cached = false
+        c:Fire("GET_ITEM_INFO_RECEIVED", 18311, true)
+        c:Fire("GET_ITEM_INFO_RECEIVED", 282712, false)
+        view:Refresh()
+        assert.are.equal(0, searches)
+        assert.are.equal("1 drop in 1 instance", view.sub:GetText())
+        c:Fire("GET_ITEM_INFO_RECEIVED", 18302, true)
+        view:Refresh()
+        assert.are.equal(1, searches)
+        assert.are.equal("1 drop in 1 instance", view.sub:GetText())
+    end)
+
     it("knows the instance the player is in, by its name with any apostrophe", function()
         local c = client()
         inside(c, nil)

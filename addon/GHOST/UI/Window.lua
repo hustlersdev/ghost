@@ -1366,11 +1366,13 @@ local function createFooter()
         local held = comm and comm.IsHeld and comm:IsHeld()
         local waiting = comm and comm.QueueSize and comm:QueueSize() or 0
         local newer = comm and comm.newestVersion
+        local receiveOnly = comm and comm.receiveOnly
+        local stale = newer or (comm and comm.updateNeeded) or receiveOnly
         local L, last = ns.Ledger, comm and comm.lastSync
         local guild = IsInGuild and IsInGuild()
         local light, status
-        if newer then
-            light, status = "Red", UI.Bad() .. "Update to " .. newer .. "|r"
+        if stale then
+            light, status = "Red", UI.Bad() .. (newer and ("Update to " .. newer) or "Update GHOST") .. "|r"
         elseif not guild then
             light = nil
         elseif held or waiting > 0 then
@@ -1382,7 +1384,10 @@ local function createFooter()
         end
         bauble:SetShown(light ~= nil)
         if light then bauble:SetTexture("Interface\\COMMON\\Indicator-" .. light) end
-        footer.tip = newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version))
+        footer.paused = receiveOnly and UI.RECEIVE_ONLY_PAUSED or nil
+        footer.tip = (receiveOnly and "Guildmates run a newer GHOST that syncs things this copy can't read")
+            or (newer and ("A guildmate runs " .. newer .. ", this copy " .. tostring(ns.version)))
+            or (stale and "Guildmates run a newer GHOST that this copy can't sync with")
             or (held and "Held during boss fights and chat lockdown, sent after")
             or (waiting > 0 and "Messages waiting to go out")
             or nil
@@ -1391,14 +1396,14 @@ local function createFooter()
             local at = L:GuildTime(last + (L:Now() - GetServerTime()))
             when = "Last sync " .. UI.Clock((at % L.DAY) / 60)
         end
-        local upToDate = (newer or (comm and comm.updateNeeded)) and UI.Bad() .. "Outdated version|r" or "Up-to-date"
+        local upToDate = stale and UI.Bad() .. "Outdated version|r" or "Up-to-date"
         version:ClearAllPoints()
         if light then version:SetPoint("LEFT", bauble, "RIGHT", 4, 0) else version:SetPoint("LEFT", 10, 0) end
         version:SetText(status or upToDate)
         footer.when = when
         footer.status = status
         footer.canSync = guild and L ~= nil and L:IsOfficerKey(ns:PlayerKey()) or false
-        footer.outdated = (newer or (comm and comm.updateNeeded)) and true or false
+        footer.outdated = stale and true or false
     end
     local since = 0
     local hit = CreateFrame("Button", nil, footer)
@@ -1415,6 +1420,10 @@ local function createFooter()
         local when = self.when and self.when:gsub("^Last sync ", "") or "Not yet"
         GameTooltip:AddLine(gold .. "Last sync:|r " .. when, 1, 1, 1)
         if self.tip then GameTooltip:AddLine(self.tip, 0.7, 0.7, 0.7, true) end
+        if self.paused then
+            GameTooltip:AddLine(gold .. "Paused until GHOST updates:|r")
+            for _, line in ipairs(self.paused) do GameTooltip:AddLine(line, 1, 1, 1) end
+        end
         GameTooltip:AddLine(gold .. "Addon version:|r " .. tostring(ns.version), 1, 1, 1)
         GameTooltip:AddLine(gold .. "Addon status:|r " .. (self.outdated and (UI.Bad() .. "Outdated|r")
             or (UI.Good() .. "Up-to-date|r")), 1, 1, 1)
@@ -1452,7 +1461,7 @@ end
 UI.OpenGameGuildWindow = openGameGuildWindow
 
 local function createGuildButton()
-    local button = UI:FlatButton(frame, "Guild", 50)
+    local button = UI:Button(frame, "Guild", 50)
     button:SetHeight(18)
     if frame.CloseButton then
         button:SetPoint("RIGHT", frame.CloseButton, "LEFT", -2, 0)
@@ -1603,6 +1612,70 @@ local function preloadFont()
     probe:SetAlpha(0)
     if probe:SetFont(expressway(), 12, "") then probe:SetText("GHOST") end
 end
+
+UI.RECEIVE_ONLY_PAUSED = {
+    "Saving sign-ups and other guild changes",
+    "Sharing the guild record",
+    "Sharing roster details and the guild bank",
+    "Sharing Scratchpad notes",
+}
+UI.RECEIVE_ONLY_KEPT = {
+    "Receiving guild updates",
+    "Rolls and games in a group",
+}
+UI.NOTICE_WAIT = 5
+
+function UI:UpdateNotice()
+    local dlg = self:Dialog("Update GHOST", 380, 200)
+    local width = 380 - 2 * (UI.DIALOG_PAD + 2)
+    local y = -6
+    local function add(text, template, gap)
+        local line = self:Text(dlg.body, template or "GameFontHighlight", text)
+        line:SetPoint("TOPLEFT", 0, y - (gap or 0))
+        line:SetWidth(width)
+        line:SetWordWrap(true)
+        y = y - (gap or 0) - (line:GetStringHeight() or 14) - 3
+        return line
+    end
+    add("Guildmates run a newer GHOST that syncs things this copy can't read.")
+    add("Until it updates this copy only receives guild data.")
+    UI.Accent(add("Paused until the update", "GameFontNormal", 8))
+    for _, text in ipairs(UI.RECEIVE_ONLY_PAUSED) do add(text) end
+    UI.Accent(add("Still working", "GameFontNormal", 8))
+    for _, text in ipairs(UI.RECEIVE_ONLY_KEPT) do add(text) end
+    self:DialogButton(dlg, "Close", function() self:CloseDialog() end, true)
+    self:FitDialogHeight(dlg, -y + 6)
+    dlg.notice = true
+    return dlg
+end
+
+local function busy()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    local open = _G.GHOSTDialog
+    if open and open:IsShown() then return true end
+    return ns.Comm and ns.Comm:IsHeld() and true or false
+end
+
+function UI:ShowUpdateNoticeOnce()
+    local saved = ns.db and ns.db.staleSchema
+    if type(saved) ~= "table" or saved.shown then return false end
+    if busy() then
+        if not UI.noticeWaiting then
+            UI.noticeWaiting = true
+            C_Timer.After(UI.NOTICE_WAIT, function()
+                UI.noticeWaiting = nil
+                UI:ShowUpdateNoticeOnce()
+            end)
+        end
+        return false
+    end
+    saved.shown = true
+    self:UpdateNotice()
+    return true
+end
+
+local notice = {}
+ns.RegisterCallback(notice, "RECEIVE_ONLY", function() UI:ShowUpdateNoticeOnce() end)
 
 function UI:OnInit()
     preloadFont()

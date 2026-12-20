@@ -509,15 +509,14 @@ local function settingsDialog(team)
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         UI.HoverTint(hl, key)
-        row:SetScript("OnEnter", function(self)
+        UI.NameHover(row, function(self)
             ns.TipOwner(self)
             GameTooltip:SetText(UI.MemberName(key), 1, 1, 1)
             GameTooltip:AddLine(role, 1, 0.82, 0)
             GameTooltip:AddLine(ROLE_TIP[role], 1, 1, 1, true)
             if #items > 0 then GameTooltip:AddLine("Click for options", 0.6, 0.6, 0.6) end
             GameTooltip:Show()
-        end)
-        row:SetScript("OnLeave", GameTooltip_Hide)
+        end, row.label)
         row:SetScript("OnMouseUp", function(self)
             if #items == 0 then return end
             GameTooltip:Hide()
@@ -1007,10 +1006,9 @@ local function memberRow(i)
     row.hl:SetBlendMode("ADD")
     UI.RowFill(row.hl)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row:SetScript("OnEnter", function(self)
+    UI.NameHover(row, function(self)
         if ns.Roster then UI.MemberTooltip(self, ns.Roster:Get(self.key)) end
-    end)
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    end, row.cells.name)
     row:SetScript("OnClick", function(self)
         local team = Ledger:State().teams[selectedTeam]
         if not team or not Ledger:RunsTeam(team.id) then return UI:NameMenu(self, self.key) end
@@ -1705,7 +1703,9 @@ local function fillDetail(state)
         for i = #state.log, 1, -1 do
             local line = state.log[i]
             if line.team == team.id and line.text then
-                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. UI.LogSentence(line)
+                local said = line.voided and (UI.Hex("muted") .. UI.LogSentence(line, true) .. "|r")
+                    or UI.LogSentence(line)
+                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. said
                 if #lines >= 12 then break end
             end
         end

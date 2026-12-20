@@ -739,6 +739,13 @@ function UI.ColoredName(key)
     return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name)
 end
 
+function UI.BoardName(key, text)
+    if ns.Roster and ns.Roster.HasLeft and ns.Roster:HasLeft(key) then
+        return UI.Hex("muted") .. UI.MemberName(key) .. " (left)|r"
+    end
+    return text or UI.ColoredName(key)
+end
+
 function UI.NameItems(key)
     if type(key) ~= "string" or key == "" then return {} end
     local items = {}
@@ -842,38 +849,53 @@ local function rectHas(region, x, y, textOnly)
     return x >= l and x <= l + w and y >= b and y <= b + h
 end
 
-function UI.ItemHover(row, show, ...)
-    local parts = { ... }
-    local on = false
+local function hoverZones(row)
+    if row.ghostZones then return row.ghostZones end
+    local zones = {}
+    row.ghostZones = zones
+    local on
     local function check(self)
         if not GetCursorPosition then return end
         local scale = self:GetEffectiveScale() or 1
         local x, y = GetCursorPosition()
         x, y = x / scale, y / scale
-        local over = false
-        for _, part in ipairs(parts) do
-            if rectHas(part, x, y, part.GetStringWidth ~= nil) then
-                over = true
-                break
+        local over
+        for _, zone in ipairs(zones) do
+            for _, part in ipairs(zone.parts) do
+                if rectHas(part, x, y, part.GetStringWidth ~= nil) then
+                    over = zone
+                    break
+                end
             end
+            if over then break end
         end
         if over ~= on then
             on = over
-            if over then show(self) else GameTooltip_Hide() end
+            if over then over.show(self) else GameTooltip_Hide() end
         end
     end
     row:HookScript("OnEnter", function(self)
-        on = false
+        on = nil
         self:SetScript("OnUpdate", check)
         check(self)
     end)
     row:HookScript("OnLeave", function(self)
         self:SetScript("OnUpdate", nil)
         if on then
-            on = false
+            on = nil
             GameTooltip_Hide()
         end
     end)
+    return zones
+end
+
+function UI.ItemHover(row, show, ...)
+    local zones = hoverZones(row)
+    zones[#zones + 1] = { show = show, parts = { ... } }
+end
+
+function UI.NameHover(row, show, ...)
+    UI.ItemHover(row, show, ...)
 end
 
 function UI.LinkToChat(id)
@@ -2172,16 +2194,37 @@ end
 
 local GRIP_DOTS, GRIP_STEP = 5, 4
 
+local function screenPixel(region)
+    local h = GetPhysicalScreenSize and select(2, GetPhysicalScreenSize())
+    local scale = region.GetEffectiveScale and region:GetEffectiveScale()
+    if type(h) ~= "number" or h <= 0 or type(scale) ~= "number" or scale <= 0 then return nil end
+    return 768 / h / scale
+end
+UI.ScreenPixel = screenPixel
+
 local function gripDots(grip, axis, shift)
     local dots = {}
     shift = shift or 0
     for i = 1, GRIP_DOTS do
-        local d = grip:CreateTexture(nil, "OVERLAY")
-        d:SetSize(2, 2)
-        local off = (i - (GRIP_DOTS + 1) / 2) * GRIP_STEP
-        if axis == "y" then d:SetPoint("CENTER", off + shift, 0) else d:SetPoint("CENTER", 0, off + shift) end
-        dots[i] = d
+        dots[i] = grip:CreateTexture(nil, "OVERLAY")
     end
+    local function place()
+        local px = screenPixel(grip)
+        local size, step, base = 2, GRIP_STEP, shift
+        if px then
+            size = 2 * px
+            step = math.max(2, math.floor(GRIP_STEP / px + 0.5)) * px
+            base = math.floor(shift / px + 0.5) * px
+        end
+        for i, d in ipairs(dots) do
+            d:SetSize(size, size)
+            d:ClearAllPoints()
+            local off = (i - (GRIP_DOTS + 1) / 2) * step + base
+            if axis == "y" then d:SetPoint("CENTER", off, 0) else d:SetPoint("CENTER", 0, off) end
+        end
+    end
+    place()
+    if grip.HookScript then grip:HookScript("OnShow", place) end
     local function lit(on)
         for _, d in ipairs(dots) do
             if on then d:SetColorTexture(1, 0.82, 0, 1) else d:SetColorTexture(0.85, 0.75, 0.55, 0.7) end
@@ -2399,10 +2442,13 @@ function UI:FoldColumn(column, o)
 
     local c = { column = column, o = o, strip = strip }
     function c:Width()
-        return store("sizes")[o.key] or self.fitWidth or o.width
+        local base = type(o.width) == "function" and o.width() or o.width
+        return store("sizes")[o.key] or self.fitWidth or base
     end
     function c:Fit()
-        if not o.resizable or store("sizes")[o.key] or self.folded or not column:IsVisible() then return end
+        if not o.resizable or o.fit == false or store("sizes")[o.key] or self.folded or not column:IsVisible() then
+            return
+        end
         local sig = UI.TextSig(column)
         if sig == self.fitSig then return end
         local w = UI.FitWidth(column)

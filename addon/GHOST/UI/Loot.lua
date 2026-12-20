@@ -468,11 +468,21 @@ local function buildDrawer()
         if item then editAwardDialog(item) end
     end)
     drawer.edit:SetPoint("BOTTOMLEFT", 0, 0)
-    drawer.copy = UI:Button(c, "Copy as text", 110, function()
+    drawer.copy = UI:FlatButton(c, "Copy as text", 110, function()
         local item = selected and Ledger():State().loot[selected]
         if item then UI:CopyText("Copy item history", UI.LootText(item)) end
     end)
     drawer.copy:SetPoint("LEFT", drawer.edit, "RIGHT", 6, 0)
+    drawer.undo = UI:Button(c, "Undo award", 110, function()
+        local item = selected and Ledger():State().loot[selected]
+        if item and item.src then
+            local what = itemInfo(item.item) or "loot"
+            UI:ConfirmVoid(Ledger()._id(item.src),
+                UI.MemberName(item.by) .. " recorded " .. what .. " for " .. UI.MemberName(item.to))
+        end
+    end)
+    UI.FitButton(drawer.undo)
+    drawer.undo:SetPoint("LEFT", drawer.copy, "RIGHT", 6, 0)
     drawer.team = UI:Button(c, "Set team", 110, function(self)
         local item = selected and Ledger():State().loot[selected]
         if item then teamMenu(self, item) end
@@ -535,6 +545,7 @@ function UI.FillLootDrawer(item)
     drawer.edit:SetShown(Ledger():MayRecordLoot(item.ev))
     drawer.copy:SetShown(Ledger():IsOfficerKey(me()))
     drawer.team:SetShown(#teamChoices(item) > 0)
+    drawer.undo:SetShown(item.src ~= nil and Ledger():MayVoid(Ledger()._id(item.src)))
     local rolls = {}
     for _, line in ipairs(UI.RollLines(item)) do rolls[#rolls + 1] = line end
     if #rolls == 0 then
@@ -684,10 +695,11 @@ local function fillSession()
     local Roll, Loot = ns.Roll, ns.Loot
     local s = Roll and Roll.session
     local waiting = Loot and Loot:ToRoll() or {}
+    local owed = ns.Handout and ns.Handout:Owed() or {}
     local isLm = Roll and Roll:MayRun(me())
     if s and s.id ~= lastRoll and drawer:IsOpen() then drawer:Close() end
     lastRoll = s and s.id
-    if not s and #waiting == 0 then
+    if not s and #waiting == 0 and #owed == 0 then
         session:Hide()
         return 0
     end
@@ -695,10 +707,22 @@ local function fillSession()
     session:Show()
     local now = Ledger():Now()
     session.listBar.right:SetText(#waiting > 0 and tostring(#waiting) or "")
-    session.listEmpty:SetShown(#waiting == 0)
+    session.listEmpty:SetShown(#waiting == 0 and #owed == 0)
     for i, row in ipairs(session.items) do
         local it = waiting[i]
-        row:SetShown(it ~= nil)
+        local o = not it and owed[i - #waiting]
+        row:SetShown(it ~= nil or o ~= nil)
+        if o then
+            local text, right = UI.OwedLine(o)
+            row.text:SetText(text)
+            row.right:SetText(right)
+            row.right:SetPoint("RIGHT", -70, 0)
+            row.spec:SetText("")
+            row.button:SetShown(true)
+            row.button:SetText("Trade")
+            row.button:SetScript("OnClick", function() ns.Handout:Trade(o.to) end)
+            row:SetScript("OnClick", function(self) UI.OwedMenu(self, o) end)
+        end
         if it then
             row.text:SetText(it.link or itemInfo(it.item))
             row.right:SetText(UI.ToRollWhen(it, now))
@@ -710,14 +734,7 @@ local function fillSession()
             row.spec:SetText(held and (UI.Hex("gold") .. "Hard reserve|r " ..
                 (held.to and UI.ColoredName(held.to) or "Guild bank")) or "")
             row.button:SetScript("OnClick", function() Roll:Start(it.link) end)
-            row:SetScript("OnClick", isLm and function(self)
-                UI:Menu(self, {
-                    { it.link or "", nil, title = true },
-                    { "Roll off", function() Roll:Start(it.link) end },
-                    { "Disenchant", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "de" }) end },
-                    { "Bank", function() Loot:Settle(Loot:IndexOf(it.item), nil, { how = "bank" }) end },
-                })
-            end or nil)
+            row:SetScript("OnClick", isLm and function(self) UI.ToRollMenu(self, it) end or nil)
         end
     end
 
@@ -763,7 +780,7 @@ end
 refresh = function()
     if not page or not page:IsVisible() then return end
     page.rule:SetShown(Ledger():IsOfficerKey(me()))
-    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves()) end
+    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves() or UI.GroupReserveWaiting()) end
     local top = fillSession()
     local waiting = ns.Loot and #ns.Loot:ToRoll() or 0
     local historyTab = page.tabs.buttons[2]

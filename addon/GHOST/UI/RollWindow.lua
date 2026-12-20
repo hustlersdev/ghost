@@ -5,7 +5,10 @@ local GetItemQualityColor = ns.GetItemQualityColor
 local GetItemCount = ns.GetItemCount
 local UI = ns.UI
 
-local WIDTH = 340
+local WIDTH = 360
+local PAD = 14
+local LM_HEIGHT = 372
+local PLAIN_HEIGHT = 318
 local FOLDED_HEIGHT = 26
 local ROW_HEIGHT = 16
 local VISIBLE_ROWS = 8
@@ -14,6 +17,7 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RULES = { msos = "MS > OS", dkp = "DKP", sr = "Soft reserve" }
 local SPEC = { ms = "MS", os = "OS", sr = "SR" }
 
+local AWARD_LINGER = 4
 local frame, rows = nil, {}
 local refresh
 
@@ -277,10 +281,14 @@ local function build()
     frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 for main spec and /roll 99 for off spec")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
+    frame.foot = body:CreateTexture(nil, "BACKGROUND", nil, 7)
+    frame.foot:SetPoint("BOTTOMLEFT", 4, 4)
+    frame.foot:SetPoint("BOTTOMRIGHT", -4, 4)
+    frame.foot:SetHeight(22 + PAD * 2)
+    UI.Paint(frame.foot, "th")
     frame.lm = CreateFrame("Frame", nil, body)
     frame.lm:SetHeight(22)
-    frame.lm:SetPoint("TOPLEFT", frame.hint, "BOTTOMLEFT", -2, -8)
-    frame.lm:SetPoint("RIGHT", -14, 0)
+    frame.lm:SetPoint("BOTTOM", 0, 4 + PAD)
     local lw = 60
     local award = UI:Button(frame.lm, "Award", lw, function() Roll():Award() end)
     award:SetPoint("LEFT")
@@ -292,6 +300,7 @@ local function build()
     local cancel = UI:Button(frame.lm, "Cancel roll", lw, function() Roll():Cancel() end)
     cancel:SetPoint("LEFT", bank, "RIGHT", 6, 0)
     frame.lmButtons = { award, de, bank }
+    frame.lmRow = { award, de, bank, cancel }
 
     frame:SetScript("OnUpdate", function(self, elapsed)
         self.tick = (self.tick or 0) + elapsed
@@ -335,6 +344,17 @@ refresh = function()
     if frame.closedFor == s.id or (s.award and frame.foldedFor == s.id) then
         frame:Hide()
         return
+    end
+    if s.award and frame.awardedFor ~= s.id and C_Timer then
+        frame.awardedFor = s.id
+        local id = s.id
+        C_Timer.After(AWARD_LINGER, function()
+            local now = Roll().session
+            if frame and now and now.id == id and now.award then
+                frame.closedFor = id
+                frame:Hide()
+            end
+        end)
     end
 
     local name, _, quality, _, _, _, _, _, _, icon = GetItemInfo(s.link)
@@ -420,6 +440,12 @@ refresh = function()
 
     local runs = s.lm == me()
     frame.lm:SetShown(runs)
+    frame.foot:SetShown(runs)
+    if runs then
+        local total = 0
+        for _, button in ipairs(frame.lmRow) do total = total + (button:GetWidth() or 0) end
+        frame.lm:SetWidth(total + 6 * (#frame.lmRow - 1))
+    end
     for _, button in ipairs(frame.lmButtons) do button:SetEnabled(not s.award) end
     if runs and #s.ignored > 0 then
         local last = s.ignored[#s.ignored]
@@ -433,7 +459,7 @@ refresh = function()
     frame.mini:SetShown(not folded)
     local title = folded and ("Loot roll for " .. (name or "item")) or "Loot roll"
     frame.title:SetText(title .. (s.test and " (test)" or ""))
-    frame:SetHeight(folded and FOLDED_HEIGHT or (runs and 330 or 300))
+    frame:SetHeight(folded and FOLDED_HEIGHT or (runs and LM_HEIGHT or PLAIN_HEIGHT))
     frame:Show()
 end
 

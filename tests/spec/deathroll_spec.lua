@@ -120,9 +120,102 @@ describe("Deathroll debts", function()
         c.ns.Ledger:Add("dr.game", { id = "g1", n = 1, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
             owe = "Bob-Realm>" .. me .. ":50000" })
         assert.are.equal(1, #c.ns.Deathroll:Debts())
-        assert.are.equal(0, c.ns.Deathroll:SettleByTrade("Bob-Realm", 40000))
-        assert.are.equal(1, c.ns.Deathroll:SettleByTrade("Bob-Realm", 50000))
+        assert.are.equal(1, c.ns.Deathroll:SettleByTrade("Bob-Realm", 40000))
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
+        assert.are.equal(1, c.ns.Deathroll:SettleByTrade("Bob-Realm", 10000))
         assert.are.same({}, c.ns.Deathroll:Debts())
+    end)
+
+    local function forever(c)
+        c.env.GetNormalizedRealmName = function() return nil end
+        c.env.GetRealmName = function() return "" end
+        c.env.IsInGuild = function() return true end
+    end
+
+    it("settles by trade when the game gives the partner's surname apart from the first name", function()
+        local c = helpers.client({})
+        forever(c)
+        c.env.UnitFullName = function() return "Ann", "Banks" end
+        c.ns._playerKey = nil
+        c.ns.Ledger:Add("dr.game", { id = "g1", n = 1, kind = "duel", players = "Ann Banks,Magic Steve",
+            pot = 50000, owe = "Magic Steve>Ann Banks:50000" })
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
+        c.env.UnitName = function(unit) if unit == "NPC" then return "Magic", "Steve" end end
+        c.env.GetTargetTradeMoney = function() return 50000 end
+        c.env.GetPlayerTradeMoney = function() return 0 end
+        c:Fire("TRADE_SHOW")
+        c:Fire("TRADE_ACCEPT_UPDATE", 1, 1)
+        c:Fire("TRADE_CLOSED")
+        c:Fire("UI_INFO_MESSAGE", 0, c.env.ERR_TRADE_COMPLETE)
+        assert.are.same({}, c.ns.Deathroll:Debts())
+    end)
+
+    it("lowers a debt by a smaller payment and settles it when the rest arrives", function()
+        local c = helpers.client({}):Load()
+        local me = c.ns:PlayerKey()
+        local dr = c.ns.Deathroll
+        c.ns.Ledger:Add("dr.game", { id = "g3", n = 3, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
+            owe = "Bob-Realm>" .. me .. ":50000" })
+        assert.are.equal(1, dr:SettleByTrade("Bob-Realm", 20000))
+        assert.are.equal(30000, dr:Debts()[1].amount)
+        assert.are.equal(30000, (dr:Between("Bob-Realm", me)))
+        assert.are.equal(1, dr:SettleByTrade("Bob-Realm", 90000))
+        assert.are.same({}, dr:Debts())
+    end)
+
+    it("only lets the owed player lower a debt, and never past what is owed", function()
+        local c = helpers.client({}):Load()
+        local me = c.ns:PlayerKey()
+        local L = c.ns.Ledger
+        L:Add("dr.game", { id = "g4", n = 4, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
+            owe = me .. ">Bob-Realm:50000" })
+        assert.is_falsy(L:Add("dr.part", { id = "g4", i = 1, amt = 50000 }))
+        assert.are.equal(50000, c.ns.Deathroll:Debts()[1].amount)
+        assert.is_false(L._relayable({ k = "dr.part", a = "Bob-Realm", d = {} }))
+    end)
+
+    it("leaves debts alone when Settle debt is unticked for the trade", function()
+        local c = helpers.client({}):Load()
+        local me = c.ns:PlayerKey()
+        c.ns.Ledger:Add("dr.game", { id = "g5", n = 5, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
+            owe = "Bob-Realm>" .. me .. ":50000" })
+        c.ns.Deathroll.settleTrade = false
+        assert.are.equal(0, c.ns.Deathroll:SettleByTrade("Bob-Realm", 50000))
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
+        c.ns.Deathroll.settleTrade = true
+    end)
+
+    it("shows the debt beside the trade window", function()
+        local c = helpers.client({ skipUI = false, allowMissing = true })
+        local me = c.ns:PlayerKey()
+        c.env.IsInGuild = function() return true end
+        c.env.TradeFrame = c.env.CreateFrame("Frame", "TradeFrame", c.env.UIParent)
+        c.ns.Ledger:Add("dr.game", { id = "g6", n = 6, kind = "duel", players = me .. ",Bob-Realm", pot = 50000,
+            owe = "Bob-Realm>" .. me .. ":50000" })
+        c.env.UnitName = function(unit) if unit == "NPC" then return "Bob" end end
+        assert.is_true(c.ns.UI:ShowTradeDebt())
+        c.env.UnitName = function(unit) if unit == "NPC" then return "Cid" end end
+        assert.is_false(c.ns.UI:ShowTradeDebt())
+        c.ns.Ledger:Add("dr.game", { id = "g7", n = 7, kind = "duel", players = me .. ",Cid-Realm", pot = 50000,
+            owe = me .. ">Cid-Realm:50000" })
+        assert.is_false(c.ns.UI:ShowTradeDebt())
+    end)
+
+    it("tells the debtor which debts a trade paid", function()
+        local c = helpers.client({})
+        forever(c)
+        c.env.UnitFullName = function() return "Magic", "Steve" end
+        c.ns._playerKey = nil
+        c.ns.Ledger:Add("dr.game", { id = "g2", n = 7, kind = "duel", players = "Ann Banks,Magic Steve",
+            pot = 50000, owe = "Magic Steve>Ann Banks:50000" })
+        c.env.UnitName = function(unit) if unit == "NPC" then return "Ann", "Banks" end end
+        c.env.GetTargetTradeMoney = function() return 0 end
+        c.env.GetPlayerTradeMoney = function() return 50000 end
+        c:Fire("TRADE_SHOW")
+        c:Fire("TRADE_ACCEPT_UPDATE", 1, 1)
+        c:Fire("UI_INFO_MESSAGE", 0, c.env.ERR_TRADE_COMPLETE)
+        assert.is_truthy(c.printed[#c.printed]:find("Deathroll #7 paid", 1, true))
+        assert.are.equal(1, #c.ns.Deathroll:Debts())
     end)
 end)
 

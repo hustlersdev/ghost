@@ -13,9 +13,9 @@ local DASH = "–"
 local teamCache = setmetatable({}, { __mode = "k" })
 local function teamList(key)
     local st = ns.Ledger:State()
-    local held = teamCache[st]
-    if not held then
-        held = {}
+    local cached = teamCache[st]
+    if not cached or cached.gen ~= st.gen then
+        local held = {}
         for _, t in pairs(st.teams or {}) do
             for k in pairs(t.members) do
                 held[k] = held[k] or {}
@@ -23,8 +23,10 @@ local function teamList(key)
             end
         end
         for _, names in pairs(held) do table.sort(names) end
-        teamCache[st] = held
+        cached = { gen = st.gen, held = held }
+        teamCache[st] = cached
     end
+    local held = cached.held
     return held[key] or {}
 end
 
@@ -208,10 +210,10 @@ local function specPicker(owner, m)
     UI:Menu(owner, items)
 end
 
-local function specText(m)
+local function specText(m, can)
     local spec = UI.SpecOf(m.key)
     if spec then return UI.SpecText(m.class, spec, 12) end
-    return UI.Hex("muted") .. "Pick spec|r"
+    return UI.Hex("muted") .. (can and "Pick spec" or DASH) .. "|r"
 end
 
 local function cycleSort(key)
@@ -576,7 +578,7 @@ local function buildDrawer()
         flat(s.tabs)
         s.tabs:SetHeight(20)
         s.tabs:SetPoint("RIGHT", -4, 0)
-        s.edit = UI:FlatButton(s.bar, "Edit", 38, function()
+        s.edit = UI:Button(s.bar, "Edit", 38, function()
             if s.onEdit then s.onEdit() end
         end)
         s.edit:SetHeight(18)
@@ -1211,12 +1213,14 @@ end
 
 local function dim(text) return { nil, UI.Hex("dim") .. text .. "|r" } end
 
+local MOVES_SHOWN = 6
+
 local function generalRows(m)
     local L = ns.Ledger
     local rows = {}
     if UI.CLASS_SPECS[m.class or ""] then
         local can = canSetRoles(m)
-        rows[#rows + 1] = { "Main spec", specText(m), tip = can and "Pick the main spec" or nil,
+        rows[#rows + 1] = { "Main spec", specText(m, can), tip = can and "Pick the main spec" or nil,
             onClick = can and function(hit) specPicker(hit, m) end or nil }
     end
     local teams = teamText(m.key)
@@ -1247,7 +1251,19 @@ local function generalRows(m)
     end
     local crafts = L:CraftPoints()[m.key] or 0
     if crafts > 0 then rows[#rows + 1] = { "Crafts received", tostring(crafts) } end
-    if m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
+    local moves = ns.Roster.Moves and ns.Roster:Moves(m.key) or {}
+    if #moves == 0 and m.joinedAt then rows[#rows + 1] = { "Joined", dateText(m.joinedAt) } end
+    for i = math.max(1, #moves - MOVES_SHOWN + 1), #moves do
+        local mv = moves[i]
+        local when = mv.log and dateText(mv.at) or UI.LogTime(mv.at)
+        if mv.k == "join" then
+            rows[#rows + 1] = { "Joined", when }
+        else
+            rows[#rows + 1] = { mv.by and "Removed" or "Left", when }
+            if mv.by then rows[#rows + 1] = { "Removed by", UI.ColoredName(mv.by) } end
+            if mv.rank then rows[#rows + 1] = { "Previous rank", mv.rank } end
+        end
+    end
     local inviter = ns.Roster:InviterOf(m.key)
     if inviter then rows[#rows + 1] = { "Invited by", UI.MemberName(inviter) } end
     local linked = ns.Bridge and ns.Bridge:DiscordName(m.key)
@@ -1624,15 +1640,17 @@ local clubIds = {}
 local function clubMember(m)
     local clubId = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
     if not clubId or not C_Club.GetClubMembers then return nil end
-    local known = clubIds[m.name]
+    local key = m.key or ns:NameKey(m.name)
+    local known = clubIds[key]
     local info = known and C_Club.GetMemberInfo(clubId, known)
-    if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+    if info and info.name and ns:NameKey(info.name) == key then
         return info, clubId
     end
     for _, id in ipairs(C_Club.GetClubMembers(clubId) or {}) do
         info = C_Club.GetMemberInfo(clubId, id)
-        if info and info.name then clubIds[(info.name:gsub("%-.*$", ""))] = id end
-        if info and info.name and (info.name == m.name or info.name:gsub("%-.*$", "") == m.name) then
+        local name = info and info.name and ns:NameKey(info.name)
+        if name then clubIds[name] = id end
+        if name and name == key then
             return info, clubId
         end
     end
@@ -1784,8 +1802,7 @@ local function setupRow(row)
     row.selected:SetColorTexture(1, 0.82, 0, 0.15)
     row.selected:Hide()
 
-    row:SetScript("OnEnter", tooltip)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    UI.NameHover(row, tooltip, row.cells.name)
     local function picker(key, open)
         local cell = row.cells[key]
         local pick = CreateFrame("Button", nil, row)
@@ -1804,7 +1821,6 @@ local function setupRow(row)
         pick:SetScript("OnEnter", function()
             local m = row.member
             if m and canSetRoles(m) and m.key ~= ns:PlayerKey() then cell:SetText(row.pickText[key] .. ARROW) end
-            tooltip(row)
         end)
         pick:SetScript("OnLeave", function()
             local m = row.member
@@ -1833,8 +1849,10 @@ local function fillRow(row, m)
     c.class:SetText(UI.ClassIcon(m.class, 16))
     local roles = UI.RoleOf(m.key) or {}
     local main = roles.main and ns.Ledger._role(roles.main, m.class)
+    local can = canSetRoles(m)
     if main == "damage" then
-        row.roleText = UI.Hex("muted") .. "Pick role|r"
+        row.roleText = can and (UI.Hex("muted") .. "Pick role|r")
+            or (UI.RoleIcon("damage", 12) .. " " .. (UI.ROLE_TEXT.damage or "Damage"))
     else
         row.roleText = main and (UI.RoleIcon(main, 12) .. " " .. UI.ROLE_TEXT[main]) or "?"
     end
@@ -1844,7 +1862,7 @@ local function fillRow(row, m)
     c.role:SetText(row.roleText .. arrow)
     if roles.main then c.role:SetTextColor(1, 1, 1) else c.role:SetTextColor(0.6, 0.6, 0.6) end
     row.pickText.role = row.roleText
-    row.pickText.spec = specText(m)
+    row.pickText.spec = specText(m, can)
     c.spec:SetText(row.pickText.spec .. arrow)
     c.rank:SetText(m.rank or DASH)
     c.level:SetText(m.level and tostring(m.level) or DASH)

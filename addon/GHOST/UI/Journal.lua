@@ -97,10 +97,16 @@ local function reserveInfo(raid)
     return hit[1], hit[2], hit[3]
 end
 
+local wordsOf = {}
+
 function UI.ItemWords(id)
+    local hit = wordsOf[id]
+    if hit then return hit end
     local name, _, _, _, _, class, subType, _, equipLoc = ns.GetItemInfo(id)
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
-    return table.concat({ name or "", class or "", subType or "", slot }, " ")
+    local words = table.concat({ name or "", class or "", subType or "", slot }, " ")
+    if name then wordsOf[id] = words end
+    return words
 end
 
 local function showTip(self)
@@ -489,7 +495,10 @@ function UI.BuildJournal(parent)
         C_Timer.After(0, function() if view:IsVisible() then view:Refresh() end end)
     end
     view.viewer:Hide()
-    ns:On("GET_ITEM_INFO_RECEIVED", function() view.searched = nil end)
+    ns:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
+        if ok == false or (id and wordsOf[id]) then return end
+        view.searched = nil
+    end)
     view.empty = UI:Text(main, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
 
@@ -537,9 +546,8 @@ function UI.BuildJournal(parent)
         r.box:SetPoint("LEFT", 6, 0)
         r.want = starButton(r)
         r.want:SetPoint("CENTER", r, "RIGHT", -STAR_ROOM / 2, 0)
-        r.reserve = UI:FlatButton(r, "Reserve", RESERVE_WIDTH)
+        r.reserve = UI:Button(r, "Reserve", RESERVE_WIDTH)
         if r.reserve.SetMotionScriptsWhileDisabled then r.reserve:SetMotionScriptsWhileDisabled(true) end
-        UI.ButtonStyle(r.reserve, nil)
         r.reserve:SetHeight(18)
         r.reserve:SetPoint("RIGHT", -STAR_ROOM, 0)
         r.plan = CreateFrame("Button", nil, r)
@@ -898,7 +906,8 @@ function UI.BuildJournal(parent)
             for _ in pairs(places) do count = count + 1 end
             self.title:SetText("Search")
             self.here:SetText("")
-            self.sub:SetText(total .. " drops in " .. count .. (count == 1 and " instance" or " instances"))
+            self.sub:SetText(total .. (total == 1 and " drop in " or " drops in ") .. count ..
+                (count == 1 and " instance" or " instances"))
         else
             local inst = J().Find(picked)
             self.title:SetText(boss or ns.PlaceLabel(picked) or "")

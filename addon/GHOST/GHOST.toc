@@ -2,7 +2,7 @@
 ## Title: GHOST
 ## Notes: Guild Hub: Organize, Schedule, Track
 ## Author: hustlersdev
-## Version: 0.20.0
+## Version: 0.21.0
 ## IconTexture: Interface\AddOns\GHOST\Media\GHOST
 ## SavedVariables: GHOSTDB
 ## SavedVariablesPerCharacter: GHOSTCharDB
@@ -37,6 +37,7 @@ Data\Board.lua
 Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua
+Data\Handout.lua
 Data\SoftRes.lua
 Data\Crafting.lua
 Data\RecipeBookData.lua
@@ -85,6 +86,7 @@ UI\Pugs.lua
 UI\Floaters.lua
 UI\ScreenWidgets.lua
 UI\Reminders.lua
+UI\TradeDebt.lua
 UI\Scratchpad.lua
 UI\Minimap.lua
 UI\GuildEntry.lua

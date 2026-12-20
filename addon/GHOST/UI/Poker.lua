@@ -4,13 +4,15 @@ local UI = ns.UI
 local LIST_WIDTH = 230
 local STRIP = 15
 local COL_GAP = 10
-local CARD_ROW = 46
+local CARD_ROW = 60
 local BANNER = 64
-local ACTION_BAR = 144
+local ACTION_BAR = 150
+local NARROW_CARDS = 0.8
 local HISTORY_W = 250
 local SIDE_PAD = 12
 local SEAT_W, SEAT_H = 116, 84
 local DISC = 44
+local FELT_W, FELT_H = 680, 420
 local ART = "Interface\\AddOns\\GHOST\\Media\\Cards\\"
 local BIG_W, BIG_H = 60, 84
 local MID_W, MID_H = 52, 72
@@ -50,7 +52,7 @@ local SOUNDS = {
 local function sound(name)
     if ns.char and ns.char.pkQuiet then return false end
     if not PlaySound then return false end
-    if GetCVar and (GetCVar("Sound_EnableAllSound") == "0" or GetCVar("Sound_EnableSFX") == "0") then return false end
+    if ns.GetCVar("Sound_EnableAllSound") == "0" or ns.GetCVar("Sound_EnableSFX") == "0" then return false end
     local list = SOUNDS[name]
     if name == "death" then list = { DEATHS[math.random(#DEATHS)] } end
     for _, kit in ipairs(list or {}) do
@@ -1154,6 +1156,7 @@ local function buildActions(P, holder)
         head:SetShown(side and true or false)
         self.rankButton:ClearAllPoints()
         self.muteButton:ClearAllPoints()
+        cardRow:SetScale(side and 1 or NARROW_CARDS)
         if side then
             self.rankButton:SetPoint("RIGHT", head, "RIGHT", -3, 0)
             self.muteButton:SetPoint("RIGHT", self.rankButton, "LEFT", -4, 0)
@@ -1162,15 +1165,15 @@ local function buildActions(P, holder)
             self.rankButton:SetPoint("TOPLEFT", 8, -8)
             self.muteButton:SetPoint("LEFT", self.rankButton, "RIGHT", 4, 0)
             timer:SetSize(300, 22)
-            timer:SetPoint("TOP", 0, -8)
-            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -6)
-            P.handName:SetPoint("LEFT", cardRow, "RIGHT", 16, 0)
+            timer:SetPoint("TOP", 0, -6)
+            cardRow:SetPoint("TOP", timer, "BOTTOM", 0, -10 / NARROW_CARDS)
+            P.handName:SetPoint("LEFT", cardRow, "RIGHT", 12, 0)
             slider:SetSize(150, 16)
             slider:SetPoint("RIGHT", cardRow, "LEFT", -54, 0)
             self.tray:ClearAllPoints()
             self.tray:SetPoint("TOPLEFT", cardRow, "TOPLEFT", -8, 6)
-            self.tray:SetPoint("BOTTOMRIGHT", cardRow, "BOTTOMRIGHT", 8, -6)
-            row:SetPoint("BOTTOM", 0, 8)
+            self.tray:SetPoint("BOTTOMRIGHT", P.handName, "RIGHT", 12, -(BIG_H * NARROW_CARDS) / 2 - 6)
+            row:SetPoint("BOTTOM", 0, 6)
             row:SetHeight(26)
             for _, b in ipairs({ self.fold, self.call, self.raise, self.drawButton, self.sitIn, self.rebuy }) do
                 UI.FitButton(b)
@@ -1453,9 +1456,10 @@ local function newPage(area, bar, opts)
     P.list.none:SetPoint("TOPLEFT", 8, -6)
     P.rows = {}
     P.foldColumn = not opts.popped and UI:FoldColumn(P.left, { key = opts.foldKey or "games.poker", label = "Tables",
-        width = LIST_WIDTH,
-        resizable = true, min = 190, max = 360, hide = { P.listBar },
+        width = UI.GamesDrawerWidth or LIST_WIDTH, fit = false,
+        resizable = true, min = 130, max = 360, hide = { P.listBar },
         onChange = function() if P.Refresh then P:Refresh() end end })
+    if P.foldColumn and UI.gameDrawers then UI.gameDrawers[#UI.gameDrawers + 1] = P.foldColumn end
 
     P.right = CreateFrame("Frame", nil, area)
     if opts.popped then
@@ -1551,10 +1555,26 @@ local function newPage(area, bar, opts)
     P.history = hist
     P.logs = {}
 
-    local felt = CreateFrame("Frame", nil, P.right)
-    felt:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -6)
-    felt:SetPoint("BOTTOMRIGHT", 0, ACTION_BAR + 6)
+    local feltBox = CreateFrame("Frame", nil, P.right)
+    feltBox:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -6)
+    feltBox:SetPoint("BOTTOMRIGHT", 0, ACTION_BAR + 6)
+    P.feltBox = feltBox
+    local felt = CreateFrame("Frame", nil, feltBox)
+    felt:SetPoint("CENTER")
+    felt:SetSize(FELT_W, FELT_H)
     well(felt)
+    local function fitFelt()
+        local w, h = feltBox:GetWidth() or 0, feltBox:GetHeight() or 0
+        if w < 1 or h < 1 then return end
+        local scale = math.min(1, w / FELT_W, h / FELT_H)
+        if math.abs((felt:GetScale() or 1) - scale) > 0.001 then felt:SetScale(scale) end
+        local fw, fh = w / scale, h / scale
+        if math.abs((felt:GetWidth() or 0) - fw) > 0.5 or math.abs((felt:GetHeight() or 0) - fh) > 0.5 then
+            felt:SetSize(fw, fh)
+        end
+    end
+    feltBox:SetScript("OnSizeChanged", fitFelt)
+    P.FitFelt = fitFelt
     P.tableArt = felt:CreateTexture(nil, "BACKGROUND", nil, 1)
     P.tableArt:SetTexture(ART .. "Table")
     P.felt = felt
@@ -1732,13 +1752,15 @@ local function newPage(area, bar, opts)
                 r.seats:SetJustifyH("RIGHT")
                 r.title:SetPoint("RIGHT", r.seats, "LEFT", -6, 0)
                 r.blinds = UI:Text(r, "GameFontHighlightSmall")
-                r.blinds:SetPoint("BOTTOMLEFT", 8, 6)
+                r.blinds:SetPoint("TOPLEFT", 8, -24)
+                r.blinds:SetPoint("RIGHT", -8, 0)
+                r.blinds:SetJustifyH("LEFT")
                 r.blinds:SetWordWrap(false)
                 r.host = UI:Text(r, "GameFontHighlightSmall")
-                r.host:SetPoint("BOTTOMRIGHT", -8, 6)
-                r.host:SetJustifyH("RIGHT")
+                r.host:SetPoint("TOPLEFT", 8, -40)
+                r.host:SetPoint("RIGHT", -8, 0)
+                r.host:SetJustifyH("LEFT")
                 r.host:SetWordWrap(false)
-                r.blinds:SetPoint("RIGHT", r.host, "LEFT", -6, 0)
                 r:SetScript("OnClick", function(self)
                     P.pick, P.picked = self.id, true
                     P:Refresh()
@@ -1872,6 +1894,10 @@ local function newPage(area, bar, opts)
             end
         end
         if check then table.insert(facts, 2, check) end
+        local seatFor = not mySeat and taking(view)
+        if seatFor then
+            table.insert(facts, 1, UI.Hex("gold") .. "Seat " .. seatFor.seat .. " joins from the next hand|r")
+        end
         local width = b2:GetWidth() or 0
         local titleRight = 12 + (b2.title:GetStringWidth() or 0)
         b2.sub:SetShown(width < 1 or titleRight + 10 + (b2.sub:GetStringWidth() or 0) + 12 <
@@ -1968,6 +1994,9 @@ local function newPage(area, bar, opts)
                             status = UI.Good() .. "Won " .. number(p.won) .. "|r"
                         end
                         if showing and p.best and not (p.won and p.won > 0) then status = dim(p.best) end
+                        if s.leaving and not showing then
+                            status = dim(s.taker and ("Seat to " .. who(s.taker)) or "Leaving")
+                        end
                     elseif s.unpaid then
                         status = UI.Hex("warn") .. "Buy-in due|r"
                     elseif s.sitout then
@@ -2675,7 +2704,7 @@ local function newPage(area, bar, opts)
                 end
                 row.key = r.key
                 row.place:SetText("#" .. i)
-                row.name:SetText(who(r.key))
+                row.name:SetText(UI.BoardName(r.key, who(r.key)))
                 row.net:SetText(gold and signed(r.value, true) or number(r.value))
                 row.stripe:SetShown(shown % 2 == 0)
                 row.sel:SetShown(r.key == pick)
@@ -2722,7 +2751,7 @@ local function newPage(area, bar, opts)
                 n = n + 1
                 local variant = PK().VARIANTS[g.variant]
                 local row = self.recentPanel.rows[n]
-                row.label:SetText((variant and variant.short or "Poker") .. dim("  " .. date("%d %b", g.at or 0)))
+                row.label:SetText((variant and variant.short or "Poker") .. dim("  " .. date("!%d %b", g.at or 0)))
                 self.recentVals[n]:SetText((g.value or 0) > 0 and signed(net * g.value, true) or signed(net))
                 row:Show()
             end
@@ -2760,25 +2789,30 @@ local function newPage(area, bar, opts)
         end
         if board then
             self.banner:Show()
-            self.felt:Hide()
+            self.feltBox:Hide()
             self.actions:Hide()
             self.history:Hide()
             return self:FillBoard()
         end
-        self.felt:Show()
+        self.feltBox:Show()
         local list = self:Pick()
         self:FillList(list)
         local view = self.view
         local has = view ~= nil
         self.banner:SetShown(has)
         self.actions:SetShown(has)
-        self.felt:ClearAllPoints()
-        self.felt:SetPoint("TOPLEFT", has and self.banner or self.right, has and "BOTTOMLEFT" or "TOPLEFT", 0,
+        self.feltBox:ClearAllPoints()
+        self.feltBox:SetPoint("TOPLEFT", has and self.banner or self.right, has and "BOTTOMLEFT" or "TOPLEFT", 0,
             has and -6 or 0)
-        local wide = has and (self.right:GetWidth() or 0) >= 720
+        local rw, rh = self.right:GetWidth() or 0, self.right:GetHeight() or 0
+        local feltH = rh - BANNER - 6
+        local sideFit = math.min(1, (rw - HISTORY_W - 6) / FELT_W, feltH / FELT_H)
+        local barFit = math.min(1, rw / FELT_W, (feltH - ACTION_BAR - 6) / FELT_H)
+        local wide = has and rw >= 720 and sideFit >= barFit
         local inset = wide and (HISTORY_W + 6) or 0
         self.history:SetShown(wide)
-        self.felt:SetPoint("BOTTOMRIGHT", -inset, (has and not wide) and (ACTION_BAR + 6) or 0)
+        self.feltBox:SetPoint("BOTTOMRIGHT", -inset, (has and not wide) and (ACTION_BAR + 6) or 0)
+        self.FitFelt()
         self.actions:ClearAllPoints()
         if wide then
             self.actions:SetPoint("TOPRIGHT", self.banner, "BOTTOMRIGHT", 0, -6)
@@ -2855,7 +2889,7 @@ local function newPage(area, bar, opts)
     P.kindPick:Hide()
     P.walletText = UI:Text(bar, "GameFontHighlight")
     P.walletText:SetWordWrap(false)
-    P.claim = UI:FlatButton(bar, "Claim " .. number(PK().DAILY_CHIPS), 70, function() PK():Claim() end)
+    P.claim = UI:Button(bar, "Claim " .. number(PK().DAILY_CHIPS), 70, function() PK():Claim() end)
     P.claim:SetPoint("LEFT", P.walletText, "RIGHT", 8, 0)
     UI.FitButton(P.claim)
     tip(P.claim, "Daily points", "Adds " .. number(PK().DAILY_CHIPS) .. " points once a day")
@@ -2949,7 +2983,7 @@ function UI:PokerBank(id)
             text:SetText(dim("Even"))
         end
         if net ~= 0 and isHost then
-            local done = UI:FlatButton(cell, "Settled", 64, function()
+            local done = UI:Button(cell, "Settled", 64, function()
                 PK():SettleUp(id, k)
                 UI:CloseDialog()
                 UI:PokerBank(id)
@@ -3057,7 +3091,7 @@ function UI:TogglePoker(show)
             if ns.char then ns.char.pkSize, ns.char.pkPlace = nil, nil end
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
-        local hub = UI:FlatButton(window, "Guild Hub", 80, function()
+        local hub = UI:Button(window, "Guild Hub", 80, function()
             ns.char = ns.char or {}
             ns.char.game = "poker"
             UI:ShowPage("games")

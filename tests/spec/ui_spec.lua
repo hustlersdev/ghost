@@ -450,6 +450,53 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("leaves the guild key alone once Open GHOST has its own key binding", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local bound, own = {}, nil
+        gm.env.SetOverrideBindingClick = function(_, _, key, button) bound[key] = button end
+        gm.env.ClearOverrideBindings = function() bound = {} end
+        gm.env.GetBindingAction = function() return "" end
+        gm.env.GetBindingKey = function(action)
+            if action == "GHOST_TOGGLE" then return own end
+            if action == "TOGGLEGUILDTAB" then return "J" end
+        end
+        own = "CTRL-G"
+        gm.ns.GuildEntry:ApplyBindings()
+        assert.is_nil(bound.J)
+        assert.is_nil(bound["SHIFT-J"])
+        own = nil
+        gm.ns.GuildEntry:ApplyBindings()
+        assert.are.equal("GHOSTOpenButton", bound.J)
+        assert.is_function(gm.env.GHOST_Toggle)
+        assert.are.same({}, gm.errors)
+    end)
+
+    it("opens the Loot to roll menu outside a raid so an item can be marked as not rolling", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local UI = gm.ns.UI
+        gm.ns.Loot:AddToRoll("|cffa335ee|Hitem:17076::::|h[Edge]|h|r", 17076, "e1")
+        UI:SetWidget("toroll", true)
+        local row
+        for _, f in ipairs(gm.frames) do
+            if rawget(f, "data") and f.data.item and f:IsShown() then row = f end
+        end
+        assert.is_truthy(row)
+        gm.lastMenu = nil
+        row.scripts.OnClick(row, "RightButton")
+        local labels = {}
+        for _, item in ipairs(gm.lastMenu or {}) do labels[#labels + 1] = item.text end
+        assert.is_truthy(table.concat(labels, "|"):find("Not rolling", 1, true))
+        for _, item in ipairs(gm.lastMenu) do
+            if item.text == "Not rolling" then item.args[#item.args]() end
+        end
+        assert.are.equal(0, #gm.ns.Loot:ToRoll())
+        assert.are.same({}, gm.errors)
+    end)
+
     it("snaps widgets into a group that moves, pushes and scales together", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -2063,5 +2110,41 @@ describe("UI", function()
         UI:ApplyLook()
         assert.are.equal("Interface\\AddOns\\GHOST\\Media\\Fonts\\Highway.ttf", (plain:GetFont()))
         assert.are.same({}, c.errors)
+    end)
+
+    it("keeps this character's waiting entries from Settings after a confirm", function()
+        local world = helpers.world()
+        local ann = helpers.client({ name = "Ann", skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L = ann.ns.Ledger
+        local led = ann.ns:GuildData().ledger
+        led.entries["Ann-Realm#5"] = { a = "Ann-Realm", s = 5, t = L:Now() - 60, k = "need", d = { list = "x" },
+            prov = true }
+        led.entries["Bob-Realm#5"] = { a = "Bob-Realm", s = 5, t = L:Now() - 60, k = "need", d = { list = "y" },
+            prov = true }
+        L:Changed()
+        ann.ns.UI:Toggle("settings")
+        world:Advance(1)
+        ann.ns.UI:ShowSettings("profile")
+        world:Advance(1)
+        local function find(text, from)
+            for i = #ann.frames, from or 1, -1 do
+                local f = ann.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsShown() then return f end
+            end
+        end
+        local keep = find("Keep")
+        assert.is_not_nil(keep)
+        local mark = #ann.frames
+        keep.scripts.OnClick(keep, "LeftButton")
+        local yes = find("Keep", mark + 1)
+        assert.is_not_nil(yes)
+        assert.is_true(led.entries["Ann-Realm#5"].prov)
+        yes.scripts.OnClick(yes, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(led.entries["Ann-Realm#5"].prov)
+        assert.is_true(led.entries["Bob-Realm#5"].prov)
+        assert.are.equal(0, #L:OwnWaiting())
+        assert.are.same({}, ann.errors)
     end)
 end)

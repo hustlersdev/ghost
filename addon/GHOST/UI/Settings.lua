@@ -124,7 +124,11 @@ local function charCheck(cat, panel, label, field, tip, onByDefault)
             return char()[field] == true
         end,
         set = function(v)
-            if onByDefault then char()[field] = (not v) and false or nil else char()[field] = v or nil end
+            if onByDefault then
+                if v then char()[field] = nil else char()[field] = false end
+            else
+                char()[field] = v or nil
+            end
         end })
 end
 charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights|nOpens on All teams")
@@ -153,6 +157,58 @@ UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
         return ns.PriceCheck:Status()
     end })
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
+charCheck("general", "Loot", "Hand out on award", "handGive",
+    "Master loot: an awarded item goes from the corpse to the winner", true)
+charCheck("general", "Loot", "Fill trades", "handFill",
+    "Trading a winner puts the items they won from these bags in the trade", true)
+charCheck("general", "Loot", "Announce trades", "handAnnounce",
+    "Raid items traded away get a raid chat line naming who got them", true)
+local function holderChoices(field)
+    return function()
+        local out = { { false, "Loot master" } }
+        local seen = {}
+        local held = char()[field]
+        local keys = {}
+        for key in pairs(ns.Roll and ns.Roll:Group() or {}) do keys[#keys + 1] = key end
+        if held then keys[#keys + 1] = held end
+        table.sort(keys, function(a, b) return UI.MemberName(a) < UI.MemberName(b) end)
+        for _, key in ipairs(keys) do
+            if not seen[key] then
+                seen[key] = true
+                out[#out + 1] = { key, UI.MemberName(key) }
+            end
+        end
+        return out
+    end
+end
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Disenchanter",
+    tip = "Disenchant awards and rules go to this raider", choices = holderChoices("handDE"),
+    get = function() return char().handDE or false end, set = function(v) char().handDE = v or nil end })
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Bank holder",
+    tip = "Bank awards and rules go to this raider", choices = holderChoices("handBank"),
+    get = function() return char().handBank or false end, set = function(v) char().handBank = v or nil end })
+local function ruleChoices()
+    return { { false, "Roll or award" }, { "de", "Disenchanter" }, { "bank", "Bank holder" },
+        { "me", "Loot master" } }
+end
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Under loot history quality",
+    tip = "Master loot items below the quality the guild records|nHanded out when the corpse opens",
+    choices = ruleChoices, get = function() return char().handLow or false end,
+    set = function(v) char().handLow = v or nil end })
+UI:AddSetting("general", "Loot", { kind = "choice", label = "Trade goods and gems",
+    tip = "Shards, crystals and other trade goods on master loot|nHanded out when the corpse opens",
+    choices = ruleChoices, get = function() return char().handGoods or false end,
+    set = function(v) char().handGoods = v or nil end })
+UI:AddSetting("general", "Loot", { kind = "button", label = "Item rules", text = "Clear",
+    show = function() return ns.Handout and ns.Handout:RuleCount() > 0 end,
+    tip = function()
+        return (ns.Handout and ns.Handout:RuleCount() or 0) .. " items always go to the same raider"
+            .. "|nSet from the Loot to roll menu"
+    end,
+    run = function()
+        char().handItems = nil
+        UI:ShowSettings("general")
+    end })
 charCheck("general", "Crafting", "Craft requests", "craftNotice",
     "Chat line for new and missed requests for recipes this character knows", true)
 charCheck("general", "Crafting", "Recipe reminder", "recipeHintOn",
@@ -364,10 +420,12 @@ local function openGameBindings()
         ns:Print("Game menu > Key Bindings > GHOST")
     end
 end
-UI:AddSetting("bindings", "Key bindings", { kind = "button", label = "Game key bindings", flat = true,
+UI:AddSetting("bindings", "Key bindings", { kind = "button", label = "Game key bindings",
     tip = "Opens the game's Key Bindings at the GHOST heading", text = "Open", run = openGameBindings })
 UI:AddSetting("bindings", "Key bindings", { kind = "text", label = "Open GHOST", tip = "Game's Key Bindings > GHOST",
     value = function()
+        local ownKey = GetBindingKey and GetBindingKey("GHOST_TOGGLE")
+        if ownKey then return ownKey end
         local key = GetBindingKey and GetBindingKey("TOGGLEGUILDTAB")
         return char().gameGuildFirst and "From the guild window" or (key or "J")
     end })
@@ -416,7 +474,8 @@ UI:AddSetting("profile", "Away", { kind = "frame", make = function(parent)
             local _, m, dd = Ledger._civil(d)
             return UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. dd .. " " .. UI.MONTHS[m]:sub(1, 3)
         end
-        local line = UI:Text(holder, "GameFontHighlight", day(a.from) .. " to " .. day(a.to) ..
+        local span = day(a.from) == day(a.to) and day(a.from) or (day(a.from) .. " to " .. day(a.to))
+        local line = UI:Text(holder, "GameFontHighlight", span ..
             (a.note and ("  |cffaaaaaa" .. a.note .. "|r") or ""))
         line:SetPoint("TOPLEFT", 10, -(i - 1) * 22 - 3)
         line:SetPoint("RIGHT", -34, 0)
@@ -497,6 +556,35 @@ UI:AddSetting("profile", "Map", { kind = "check", label = "Share location",
     tip = "Dot on guildmates' world maps|nHidden in instances and combat",
     get = function() return ns.Location and ns.Location.Sharing() end,
     set = function(v) if ns.Location then ns.Location.SetSharing(v) end end })
+
+local function ownWaiting()
+    return ns.Ledger and ns.Ledger:OwnWaiting() or {}
+end
+UI:AddSetting("profile", "Sync", { kind = "button", label = "Waiting entries", text = "Keep",
+    show = function() return #ownWaiting() > 0 end,
+    tip = function()
+        return #ownWaiting() .. " entries under this character's name wait for their author"
+            .. "|nKeep them only if this character made them on another PC or before a crash"
+    end,
+    run = function()
+        local n = #ownWaiting()
+        if n == 0 then return end
+        UI:Confirm("Keep waiting entries", n .. " entries under this character's name wait for their author."
+            .. "|nKeep them only if this character made them on another PC or before a crash.", "Keep", function()
+                ns.Ledger:KeepOwn()
+                UI:ShowSettings("profile")
+            end, "Cancel")
+    end })
+
+UI:AddSetting("profile", "Sync", { kind = "button", label = "Rebuild from guild", text = "Resync",
+    tip = "Drops every guild entry except this character's own|nOnline guildmates send them again",
+    run = function()
+        UI:Confirm("Resync", "Rebuild this character's guild data from online guildmates?"
+            .. "|nIts own entries stay. Everything else is fetched again.", "Resync", function()
+                ns:Resync(true)
+                UI:ShowSettings("profile")
+            end)
+    end })
 
 local function rankNames()
     local names = {}
@@ -883,6 +971,40 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.21.0",
+        { "Added", "Loot", "Awarded master loot goes from the corpse straight to the winner" },
+        { "Added", "Loot", "Items awarded from the loot master's bags show the winner and the trade time left" },
+        { "Added", "Loot", "Trading a winner fills the trade window with the items they won" },
+        { "Added", "Loot", "Raid items traded away get a raid chat line naming who got them" },
+        { "Added", "Loot", "Hand-out rules send chosen items to a disenchanter, a bank holder or the loot master" },
+        { "Added", "Loot", "The Loot to roll menu gains Give to, Hand-out rule, Disenchant and Bank" },
+        { "Added", "Loot", "Loot recording carries on when the loot master disconnects" },
+        { "Added", "Loot", "Group soft reserve buttons on the Reserves tab" },
+        { "Added", "Loot", "The Loot to roll right-click menu works outside a raid" },
+        { "Added", "Games", "Deathroll debts can be paid in part by trade" },
+        { "Added", "Games", "A debt panel beside the trade window for the player who is owed" },
+        { "Added", "Officers", "Officers can undo a ledger entry" },
+        { "Added", "Sync", "/ghost resync rebuilds the local copy from the guild" },
+        { "Added", "Sync", "A clear update warning when a newer GHOST changes what is shared, and sharing pauses" },
+        { "Added", "Roster", "Membership history keeps left members' attendance, loot, rank and scores" },
+        { "Added", "Bank", "Members see an officer's public bank tabs" },
+        { "Added", "Settings", "Open GHOST has its own key binding in a GHOST section" },
+        { "Changed", "Calendar", "Members on no team see the guild's team raid nights" },
+        { "Changed", "Roster", "Player tooltips show only over the player's name" },
+        { "Changed", "General", "Buttons that save, close or move to another page are red" },
+        { "Changed", "Loot", "Winner calls name the spec and roll, or the DKP paid" },
+        { "Changed", "Loot", "Reserve boxes find a drop from part of its name" },
+        { "Changed", "Loot", "The roll window is wider and closes a few seconds after the award" },
+        { "Changed", "Sync", "Syncing sends less and applies new entries without a full rebuild" },
+        { "Changed", "Sync", "Demoted officers' later entries no longer count as officer entries" },
+        { "Fixed", "Sync", "Own entries made just before a crash are recovered" },
+        { "Fixed", "Sync", "Names with Forever surnames match in rolls, loot, reserves, trades and games" },
+        { "Fixed", "Games", "Poker seat taking, Remove AI and the table fit" },
+        { "Fixed", "Games", "Poker turns reach their player in time when the game limits addon messages" },
+        { "Fixed", "Games", "The poker results line no longer gets blocked when a table closes" },
+        { "Fixed", "Bank", "The bank log keeps the game's order for changes in the same hour" },
+        { "Fixed", "Raids", "Journal search keeps its matches while item info loads" },
+        { "Fixed", "Settings", "Switches that start on can be turned off" } },
     { v = "0.20.0",
         { "Added", "Calendar", "Raid nights and events can be marked optional for attendance" },
         { "Added", "Calendar", "No-shows on optional nights keep their attendance and take no DKP absence penalty" },
@@ -1545,7 +1667,7 @@ function UI:ShowSettings(key)
         elseif WHO_NONE[selected] then
             page.who:SetText("")
         else
-            page.who:SetText("This character: " .. (UnitName("player") or ""))
+            page.who:SetText("This character: " .. (ns:PlayerKey() or ""))
         end
     end
 end
@@ -1556,7 +1678,7 @@ function UI.BuildSettings(container, toolbar)
         page.heading = UI:Text(toolbar, "GameFontNormalLarge", "Settings")
         page.heading:SetPoint("LEFT", 10, 0)
         UI.Accent(page.heading)
-        page.who = UI:Text(toolbar, "GameFontDisable", "This character: " .. (UnitName("player") or ""))
+        page.who = UI:Text(toolbar, "GameFontDisable", "This character: " .. (ns:PlayerKey() or ""))
         page.who:SetPoint("LEFT", page.heading, "RIGHT", 8, -1)
         page.setup = UI:Button(toolbar, "Player setup", 100, function() UI:RunSetup() end)
         page.setup:SetPoint("RIGHT", -4, 0)

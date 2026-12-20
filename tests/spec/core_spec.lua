@@ -128,6 +128,45 @@ describe("Core", function()
     end)
 
     describe("names on a client without realms", function()
+        it("reads a unit's surname when the game gives it apart", function()
+            local c = helpers.coreClient({ globals = { GetNormalizedRealmName = function() return nil end,
+                GetRealmName = function() return "" end,
+                UnitName = function(unit) if unit == "NPC" then return "Magic", "Steve" end end } })
+            assert.are.equal("Magic Steve", c.ns:UnitKey("NPC"))
+            assert.is_nil(c.ns:UnitKey("target"))
+        end)
+
+        local function grouped(raid)
+            local units = { party1 = { "Magic", "Steve" }, party2 = { "Eric-Pants" }, raid1 = { "Vegas", "Jacksyn" },
+                raid2 = { "Sk", "Hunt" } }
+            return helpers.coreClient({ globals = { GetNormalizedRealmName = function() return nil end,
+                GetRealmName = function() return "" end,
+                UnitFullName = function() return "Vegas", "Jacksyn" end,
+                IsInRaid = function() return raid end,
+                UnitName = function(unit)
+                    local u = units[unit]
+                    if u then return u[1], u[2] end
+                end } })
+        end
+
+        it("finds a group member's full name from a first name alone", function()
+            local c = grouped(false)
+            assert.are.equal("Magic Steve", c.ns:GroupKey("Magic"))
+            assert.are.equal("Eric Pants", c.ns:GroupKey("Eric"))
+            assert.are.equal("Vegas Jacksyn", c.ns:GroupKey("Vegas"))
+            assert.are.equal("Nobody", c.ns:GroupKey("Nobody"))
+            assert.are.equal("Sk", c.ns:GroupKey("Sk"))
+            assert.are.equal("Sk Hunt", grouped(true).ns:GroupKey("Sk"))
+        end)
+
+        it("keeps full names in either spelling as they are", function()
+            local c = grouped(false)
+            assert.are.equal("Magic Steve", c.ns:GroupKey("Magic Steve"))
+            assert.are.equal("Magic Steve", c.ns:GroupKey("Magic-Steve"))
+            assert.are.equal("Tsiana Ebonguard", c.ns:GroupKey("Tsiana-Ebonguard"))
+            assert.is_nil(c.ns:GroupKey(""))
+        end)
+
         local function forever()
             return helpers.coreClient({
                 globals = {
@@ -146,6 +185,37 @@ describe("Core", function()
 
         it("joins the first name and the surname for the player's own key", function()
             assert.are.equal("Vegas Jacksyn", forever().ns:PlayerKey())
+        end)
+
+        it("keeps the last known key while the game hides the player's name", function()
+            local Secret = require("wow.secret")
+            local hide = false
+            local c = helpers.coreClient({
+                globals = {
+                    GetNormalizedRealmName = function() return nil end,
+                    GetRealmName = function() return "" end,
+                    UnitFullName = function()
+                        if hide then return Secret.new(), Secret.new() end
+                        return "Vegas", "Jacksyn"
+                    end,
+                },
+            })
+            assert.are.equal("Vegas Jacksyn", c.ns:PlayerKey())
+            hide = true
+            assert.are.equal("Vegas Jacksyn", c.ns:PlayerKey())
+        end)
+
+        it("gives nothing when the name is hidden before it was ever known", function()
+            local Secret = require("wow.secret")
+            local c = helpers.coreClient({
+                globals = {
+                    GetNormalizedRealmName = function() return nil end,
+                    GetRealmName = function() return "" end,
+                    UnitFullName = function() return Secret.new(), nil end,
+                },
+            })
+            c.ns._playerKey = nil
+            assert.is_nil(c.ns:PlayerKey())
         end)
 
         it("drops any realm suffix so every source gives the same key", function()

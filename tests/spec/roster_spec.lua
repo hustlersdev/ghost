@@ -470,15 +470,17 @@ describe("Roster", function()
         end)
     end)
 
-    it("forgets a member who left long ago, with their report", function()
+    it("keeps a member who left long ago, trimming their report to what boards need", function()
         local members = { ["Old-Realm"] = { left = true, leftAt = 100 }, ["New-Realm"] = { left = true, leftAt = 900 },
             ["Here-Realm"] = {} }
-        local reports = { ["Old-Realm"] = {}, ["New-Realm"] = {}, ["Here-Realm"] = {} }
+        local gear = { [1] = "|Hitem:1|h" }
+        local reports = { ["Old-Realm"] = { key = "Old-Realm", updated = 5, class = "MAGE", ms = { 1 }, gear = gear },
+            ["New-Realm"] = { gear = gear }, ["Here-Realm"] = { gear = gear } }
         assert.is_true(R._expire(members, reports, 1000, 500))
-        assert.is_nil(members["Old-Realm"])
-        assert.is_nil(reports["Old-Realm"])
-        assert.is_not_nil(members["New-Realm"])
-        assert.is_not_nil(reports["Here-Realm"])
+        assert.is_not_nil(members["Old-Realm"])
+        assert.are.same({ key = "Old-Realm", updated = 5, class = "MAGE", ms = { 1 } }, reports["Old-Realm"])
+        assert.are.equal(gear, reports["New-Realm"].gear)
+        assert.are.equal(gear, reports["Here-Realm"].gear)
         assert.is_false(R._expire(members, reports, 1000, 500))
     end)
 end)

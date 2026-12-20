@@ -63,7 +63,8 @@ describe("Comm", function()
             world:Advance(5)
             local sent = helpers.decodeSent(c)
             assert.are.equal(1, #sent)
-            assert.are.same({ v = 1, av = c.ns.version, t = "PING", d = { x = 1 }, channel = "GUILD" }, sent[1])
+            local want = { v = 1, sv = c.ns.schema, av = c.ns.version, t = "PING", d = { x = 1 }, channel = "GUILD" }
+            assert.are.same(want, sent[1])
         end)
 
         it("refuses bad arguments and secrets", function()
@@ -86,6 +87,26 @@ describe("Comm", function()
             c.lockdown = false
             world:Advance(10)
             assert.are.equal("GHOST roll", c.chat[#c.chat].text)
+        end)
+
+        it("says a guild line at once while an addon lane is refused and never from a timer", function()
+            local c, world = helpers.client({ name = "Ann" })
+            world:Advance(40)
+            c.env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+            c:SetLockdown(true)
+            c.ns.Comm:Send("PING", {}, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            c:SetLockdown(false)
+            assert.are.equal("refused", select(2, c.ns.Comm:IsHeld()))
+            local before = #c.chat
+            assert.is_true(c.ns.Comm:Say("GHOST Poker line", "GUILD"))
+            assert.are.equal(before + 1, #c.chat)
+            c:StartEncounter()
+            assert.is_false(c.ns.Comm:Say("GHOST Poker later", "GUILD"))
+            c:EndEncounter(true)
+            c.lockdown = false
+            world:Advance(10)
+            assert.are_not.equal("GHOST Poker later", c.chat[#c.chat].text)
         end)
 
         it("keeps guild data off group channels and out of whispers to players outside the guild", function()
@@ -257,8 +278,10 @@ describe("Comm", function()
             c.ns.version = "0.1.0-alpha.5"
             c.ns.RegisterCallback(owner, "NEWER_VERSION", function(_, v) fired[#fired + 1] = v end)
             for _, av in ipairs({ "0.1.0-alpha.4", "0.1.0-alpha.6", "0.1.0-alpha.6", "0.1.0", "dev" }) do
-                c.ns.Comm:Receive(c.ns.Codec.Encode({ v = c.ns.protocol, av = av, t = "PING", d = {} }), "GUILD",
-                    "Other")
+                for _, who in ipairs({ "Other", "Second" }) do
+                    c.ns.Comm:Receive(c.ns.Codec.Encode({ v = c.ns.protocol, av = av, t = "PING", d = {} }), "GUILD",
+                        who)
+                end
             end
             assert.are.same({ "0.1.0-alpha.6", "0.1.0" }, fired)
             assert.are.equal("0.1.0", c.ns.Comm.newestVersion)

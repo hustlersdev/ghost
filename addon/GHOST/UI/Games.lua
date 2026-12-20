@@ -1,7 +1,7 @@
 local ADDON, ns = ...
 local UI = ns.UI
 
-local CARD_HEIGHT = 84
+local CARD_HEIGHT = 104
 local ROW = 22
 local HEAD = 20
 local BAR = 22
@@ -184,7 +184,7 @@ local function newTable(parent, cols)
                     self:Place(fs, j, r)
                     r.cells[j] = fs
                     if c.button then
-                        local b = UI:FlatButton(r, "", c.width - 8, function(btn)
+                        local b = UI:Button(r, "", c.width - 8, function(btn)
                             if btn.run then btn.run() end
                         end)
                         b:SetHeight(ROW - 4)
@@ -203,6 +203,12 @@ local function newTable(parent, cols)
                     GameTooltip:Show()
                 end)
                 r:SetScript("OnLeave", GameTooltip_Hide)
+                UI.NameHover(r, function(self)
+                    if not self.nameTip then return end
+                    ns.TipOwner(self)
+                    self.nameTip(GameTooltip)
+                    GameTooltip:Show()
+                end, r.cells[1])
                 self.rows[i] = r
             end
             for j, fs in ipairs(r.cells) do
@@ -219,8 +225,8 @@ local function newTable(parent, cols)
             end
             r.stripe:SetShown(i % 2 == 0)
             r.sel:SetShown(d.on == true)
-            r.click, r.tip = d.click, d.tip
-            r:EnableMouse(d.click ~= nil or d.tip ~= nil)
+            r.click, r.tip, r.nameTip = d.click, d.tip, d.nameTip
+            r:EnableMouse(d.click ~= nil or d.tip ~= nil or d.nameTip ~= nil)
             r:Show()
         end
         for i = #data + 1, #self.rows do self.rows[i]:Hide() end
@@ -474,8 +480,8 @@ local function newPanel(parent, compact)
     P.ranking:SetPoint("BOTTOMRIGHT", -edge, 0)
     P.ranking:Hide()
     if fold then
-        P.fold = UI:FoldColumn(P.left, { key = "games.lobbies", label = "Lobbies", width = LIST_WIDTH,
-            resizable = true, min = 190, max = 360, hide = { P.listBar },
+        P.fold = UI:FoldColumn(P.left, { key = "games.lobbies", label = "Lobbies", width = UI.GamesDrawerWidth,
+            resizable = true, fit = false, min = 130, max = 360, hide = { P.listBar },
             onChange = function(_, folded)
                 if P.Refresh and P.folded ~= folded then
                     P.folded = folded
@@ -483,6 +489,7 @@ local function newPanel(parent, compact)
                 end
             end })
         P.folded = P.fold.folded
+        UI.gameDrawers[#UI.gameDrawers + 1] = P.fold
     end
 
     P.right = CreateFrame("Frame", nil, parent)
@@ -702,25 +709,26 @@ local function newPanel(parent, compact)
                 c.num = UI:Text(c, "GameFontNormalHuge")
                 c.num:SetPoint("TOPLEFT", 8, -8)
                 UI.Accent(c.num)
-                c.kind = UI:Text(c, "GameFontNormal")
-                c.kind:SetPoint("TOPLEFT", 46, -8)
                 c.state = UI:Text(c, "GameFontHighlightSmall")
-                c.state:SetPoint("TOPRIGHT", -8, -9)
+                c.state:SetPoint("TOPRIGHT", -8, -10)
+                c.kind = UI:Text(c, "GameFontNormal")
+                c.kind:SetPoint("LEFT", c.num, "RIGHT", 6, 0)
                 c.kind:SetPoint("RIGHT", c.state, "LEFT", -6, 0)
                 c.host = UI:Text(c, "GameFontHighlightSmall")
-                c.host:SetPoint("TOPLEFT", c.kind, "BOTTOMLEFT", 0, -4)
+                c.host:SetPoint("TOPLEFT", 8, -36)
+                c.host:SetPoint("RIGHT", -8, 0)
                 c.stake = UI:Text(c, "GameFontNormalSmall")
-                c.stake:SetPoint("TOPRIGHT", c.state, "BOTTOMRIGHT", 0, -5)
-                c.host:SetPoint("RIGHT", c.stake, "LEFT", -6, 0)
+                c.stake:SetPoint("TOPLEFT", 8, -52)
+                c.stake:SetPoint("RIGHT", -8, 0)
                 c.who = UI:Text(c, "GameFontHighlightSmall")
-                c.who:SetPoint("TOPLEFT", 46, -44)
+                c.who:SetPoint("TOPLEFT", 8, -68)
                 c.who:SetPoint("RIGHT", -8, 0)
                 c.foot = UI:Text(c, "GameFontDisableSmall")
-                c.foot:SetPoint("BOTTOMLEFT", 46, 8)
+                c.foot:SetPoint("BOTTOMLEFT", 8, 8)
                 c.tag = UI:Text(c, "GameFontNormalSmall")
                 c.tag:SetPoint("BOTTOMRIGHT", -8, 8)
                 c.foot:SetPoint("RIGHT", c.tag, "LEFT", -6, 0)
-                for _, fs in ipairs({ c.kind, c.host, c.who, c.foot }) do
+                for _, fs in ipairs({ c.kind, c.host, c.stake, c.who, c.foot }) do
                     fs:SetWordWrap(false)
                     fs:SetJustifyH("LEFT")
                 end
@@ -906,7 +914,7 @@ local function newPanel(parent, compact)
                     end }
                     UI:Menu(btn, items)
                 end
-                row.tip = function(tt)
+                row.nameTip = function(tt)
                     tt:SetText(nameOf(key), 1, 1, 1)
                     tt:AddLine("Right-click to mark in or remove", nil, nil, nil, true)
                 end
@@ -957,7 +965,8 @@ local function newPanel(parent, compact)
         local rows = {}
         for _, item in ipairs(shown) do
             local i, r = item[1], item[2]
-            rows[#rows + 1] = { dim("#" .. i), colorName(r.key), r.wins .. "-" .. (r.games - r.wins),
+            rows[#rows + 1] = { dim("#" .. i), UI.BoardName(r.key, colorName(r.key)),
+                r.wins .. "-" .. (r.games - r.wins),
                 field == "wins" and tostring(r.wins) or gold(r[field]), on = r.key == pick,
                 click = function()
                     self.boardPick = r.key
@@ -1087,6 +1096,11 @@ local function addTabs(P, holder)
 end
 
 local GAMES_WIDTH = 160
+UI.gameDrawers = UI.gameDrawers or {}
+
+function UI.GamesDrawerWidth()
+    return UI.gamesWidth or GAMES_WIDTH
+end
 local GAME_ROW = 40
 local GAMES = {
     { key = "deathroll", label = "Deathroll", icon = SKULL },
@@ -1163,8 +1177,15 @@ local function gamesColumn(container, pick)
             if r.key == current then UI.Accent(r.name) else UI.Tint(r.name, "body") end
         end
     end
-    UI:FoldColumn(col, { key = "games.list", label = "Games", width = GAMES_WIDTH, resizable = true,
-        min = 130, max = 260, hide = { body } })
+    col.fold = UI:FoldColumn(col, { key = "games.list", label = "Games", width = GAMES_WIDTH, resizable = true,
+        min = 130, max = 260, hide = { body }, onChange = function(w, folded)
+            if folded then return end
+            UI.gamesWidth = w
+            for _, c in ipairs(UI.gameDrawers) do
+                if not c.folded and c.column:GetWidth() ~= c:Width() then c:Apply() end
+            end
+        end })
+    UI.gamesWidth = col:GetWidth()
     return col
 end
 
@@ -1194,7 +1215,7 @@ local function build(container)
     end
     col = gamesColumn(container, pick)
     for _, area in ipairs({ drArea, pkArea, msArea }) do
-        area:SetPoint("TOPLEFT", col, "TOPRIGHT", 6, 4)
+        area:SetPoint("TOPLEFT", col, "TOPRIGHT", 0, 0)
         area:SetPoint("BOTTOMRIGHT")
     end
     local P = newPanel(drArea, false)
@@ -1204,7 +1225,7 @@ local function build(container)
     end)
     local seg = addTabs(P, drBar)
     seg:SetPoint("LEFT", search, "RIGHT", 14, 0)
-    local pop = UI:FlatButton(drBar, "Pop out", 80, function()
+    local pop = UI:Button(drBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleDeathroll(true)
@@ -1214,7 +1235,7 @@ local function build(container)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
     if UI.MinesPage then UI.MinesPage(msArea, msBar) end
-    local msPop = UI:FlatButton(msBar, "Pop out", 80, function()
+    local msPop = UI:Button(msBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:ToggleMines(true)
@@ -1222,7 +1243,7 @@ local function build(container)
     UI.FitButton(msPop)
     msPop:SetPoint("RIGHT", -8, 0)
     tip(msPop, "Pop out", "Minesweeper in a small window of its own|nAlso /mines")
-    local pkPop = UI:FlatButton(pkBar, "Pop out", 80, function()
+    local pkPop = UI:Button(pkBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
         UI:TogglePoker(true)
@@ -1247,7 +1268,12 @@ local function build(container)
     end)
     local last = ns.char and ns.char.game
     pick(choose((last == "poker" or last == "mines") and last or "deathroll"))
-    container:HookScript("OnShow", refreshAll)
+    container:HookScript("OnShow", function()
+        local DRL, PKR = ns.Deathroll, ns.Poker
+        local playing = (DRL and DRL.Mine and DRL:Mine()) or (PKR and PKR.Mine and PKR:Mine())
+        if not playing and col.fold.folded then col.fold:SetFolded(false) end
+        refreshAll()
+    end)
     container:HookScript("OnHide", refreshAll)
     P:Refresh()
 end
@@ -1314,7 +1340,7 @@ function UI:ToggleDeathroll(show)
             if ns.char then ns.char.drSize, ns.char.drPlace = nil, nil end
         end)
         tip(grip, "Drag to resize", "Double-click to reset")
-        local hub = UI:FlatButton(top, "Guild Hub", 80, function()
+        local hub = UI:Button(top, "Guild Hub", 80, function()
             window:Hide()
             UI:ShowPage("games")
         end)

@@ -52,9 +52,10 @@ function Roll:Group()
     local out = {}
     if IsInRaid and IsInRaid() and GetRaidRosterInfo then
         for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
-            local name, rank, _, _, _, _, _, _, _, _, isML = GetRaidRosterInfo(i)
+            local name, rank, _, _, _, _, _, online, _, _, isML = GetRaidRosterInfo(i)
             if type(name) == "string" and not isSecret(name) then
-                out[ns:NameKey(name)] = { lead = rank == 2, ml = isML and true or false }
+                out[ns:NameKey(name)] = { lead = rank == 2, ml = isML and true or false,
+                    online = online and true or false }
             end
         end
         return out
@@ -74,7 +75,7 @@ end
 function Roll:MayRun(key)
     local group = self:Group()
     local anyML = false
-    for _, g in pairs(group) do anyML = anyML or g.ml end
+    for _, g in pairs(group) do anyML = anyML or (g.ml and g.online ~= false) end
     local g = group[key]
     if not g then return false end
     if anyML then return g.ml end
@@ -194,18 +195,27 @@ function Roll:TimeLeft()
     return math.max(0, s.started + s.duration - (GetTime and GetTime() or 0))
 end
 
+function Roll:Say(text)
+    local ch = channel()
+    if not ch then return false end
+    if ch == "RAID" then
+        if (UnitIsGroupLeader and UnitIsGroupLeader("player"))
+            or (UnitIsGroupAssistant and UnitIsGroupAssistant("player")) then
+            ch = "RAID_WARNING"
+        elseif not Roll.toldWarning then
+            Roll.toldWarning = true
+            ns:Print("Raid warnings need raid lead or assist, so loot calls go to raid chat")
+        end
+    end
+    return ns.Comm:Say(text, ch)
+end
+
 local function say(text)
     if Roll.session and Roll.session.test then
         ns:Print("Test roll, " .. text)
         return
     end
-    local ch = channel()
-    if not ch then return end
-    if ch == "RAID" and ((UnitIsGroupLeader and UnitIsGroupLeader("player"))
-        or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then
-        ch = "RAID_WARNING"
-    end
-    ns.Comm:Say(text, ch)
+    Roll:Say(text)
 end
 
 local function send(kind, d, ch)
@@ -251,7 +261,7 @@ function Roll:StartTest(link)
 end
 
 function Roll:Start(link)
-    if ns.Comm and ns.Comm.IsHeld and ns.Comm:IsHeld() and channel() then
+    if ns.Comm and ns.Comm.IsHeld and channel() and ns.Comm:IsHeld(channel()) then
         ns:Print("Roll not started, messages are held until the fight ends")
         return false
     end
@@ -311,10 +321,7 @@ function Roll:HardAward(link, held)
     if listed then
         ns.Loot:Settle(listed, held.to, award)
     elseif ns.Loot then
-        ns.Loot.pending = ns.Loot.pending or {}
-        local line = ns.Loot.pending[id] or {}
-        ns.Loot.pending[id] = line
-        line[#line + 1] = { to = held.to, any = held.to == nil, how = award.how, n = 0 }
+        ns.Loot:AddPending(id, { to = held.to, any = held.to == nil, how = award.how, n = 0 })
     end
     local name = held.to and (ns.UI and ns.UI.MemberName and ns.UI.MemberName(held.to) or held.to)
     say(link .. (name and (", hard reserved for " .. name) or ", hard reserved for the guild bank"))
@@ -362,6 +369,18 @@ function Roll:_finish()
     ns:Fire("ROLL_CHANGED", s)
 end
 
+Roll.SPEC_SAY = { ms = "main spec", os = "off spec", sr = "soft reserve" }
+
+function Roll._wonText(link, name, award)
+    local why
+    if award.cost then
+        why = award.cost .. " DKP"
+    elseif award.roll then
+        why = (Roll.SPEC_SAY[award.spec] and (Roll.SPEC_SAY[award.spec] .. " ") or "") .. award.roll
+    end
+    return link .. " won by " .. name .. (why and (" (" .. why .. ")") or "")
+end
+
 function Roll:Award(key)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
@@ -383,7 +402,7 @@ function Roll:Award(key)
     send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
         cost = award.cost, list = award.rolls }, channel() or "RAID")
     local name = ns.UI and ns.UI.MemberName and ns.UI.MemberName(award.to) or award.to
-    say(s.link .. ", won by " .. name .. (award.roll and (", " .. award.roll) or ""))
+    say(Roll._wonText(s.link, name, award))
     return true
 end
 
@@ -420,11 +439,8 @@ function Roll:_settle(award)
     if listed then
         ns.Loot:Settle(listed, award.to, award)
     elseif s.lm == ns:PlayerKey() and ns.Loot and s.item then
-        ns.Loot.pending = ns.Loot.pending or {}
-        local line = ns.Loot.pending[s.item] or {}
-        ns.Loot.pending[s.item] = line
-        line[#line + 1] = { to = award.to, any = award.to == nil, how = award.how, roll = award.roll,
-            spec = award.spec, n = award.n, rolls = award.rolls, cost = award.cost }
+        ns.Loot:AddPending(s.item, { to = award.to, any = award.to == nil, how = award.how, roll = award.roll,
+            spec = award.spec, n = award.n, rolls = award.rolls, cost = award.cost })
     end
     ns:Fire("ROLL_CHANGED", s)
 end
@@ -534,7 +550,7 @@ local function onSystem(_, text)
     if not Roll.session then return end
     local name, roll, low, high = Roll._parseRoll(text)
     if not name then return end
-    local key = ns:NameKey(name)
+    local key = ns:GroupKey(name)
     if not key or not Roll:Group()[key] then return end
     Roll:_onRoll(key, roll, low, high)
 end
@@ -554,15 +570,56 @@ function Roll:Busy()
     return s.lm == ns:PlayerKey() or self:MayRun(s.lm)
 end
 
+Roll.KEEP = 3600
+
+function Roll:Save()
+    ns.char = ns.char or {}
+    local s = self.session
+    if not s or s.test or s.award or s.lm ~= ns:PlayerKey() or not ns.Ledger then
+        ns.char.roll = nil
+        return
+    end
+    local res, passed = {}, {}
+    for key in pairs(s.res) do res[#res + 1] = key end
+    for key in pairs(s.passed) do passed[#passed + 1] = key end
+    local t = GetTime and GetTime() or 0
+    ns.char.roll = { id = s.id, link = s.link, rule = s.rule, plus = s.plusOne or nil, pc = s.counts, boss = s.boss,
+        dur = s.duration, res = #res > 0 and res or nil, passed = #passed > 0 and passed or nil,
+        sofar = Roll._rollsText(self:Ranked()), ended = s.ended or nil,
+        at = ns.Ledger:Now() - (t - s.started) }
+end
+
+function Roll:Restore()
+    ns.char = ns.char or {}
+    local d = ns.char.roll
+    if type(d) ~= "table" or self.session then return false end
+    local now = ns.Ledger and ns.Ledger:Now() or 0
+    if not channel() or type(d.at) ~= "number" or now - d.at > Roll.KEEP or not itemId(d.link) then
+        ns.char.roll = nil
+        return false
+    end
+    d.left = math.max(0, math.min(tonumber(d.dur) or Roll.DURATION, d.at + (tonumber(d.dur) or Roll.DURATION) - now))
+    self:_begin(d, ns:PlayerKey())
+    if d.ended or d.left == 0 then
+        self.session.ended = true
+        ns:Fire("ROLL_CHANGED", self.session)
+    else
+        self:_countdown(d.id)
+    end
+    return true
+end
+
 function Roll:OnLogin()
     if not C_Timer then return end
     C_Timer.After(6, function()
         local ch = channel()
+        if Roll:Restore() then return end
         if ch and not Roll.session then ns.Comm:Send("ROLL_ASK", {}, ch, nil, "NORMAL") end
     end)
 end
 
 function Roll:OnInit()
+    ns.RegisterCallback(Roll, "ROLL_CHANGED", function() Roll:Save() end)
     if hooksecurefunc and HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", onModifiedClick) end
     ns.Comm:Register("ROLL_START", onStart)
     ns.Comm:Register("ROLL_PASS", onPass)

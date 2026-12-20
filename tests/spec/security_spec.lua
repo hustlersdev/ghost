@@ -71,6 +71,7 @@ describe("Addon message security", function()
             assert.is_nil(Comm.newestVersion)
             assert.is_nil(Comm.versions["Stranger-Realm"])
             Comm:Receive(encode(ann, "PING", {}, "97.0.0"), "GUILD", "Pal")
+            Comm:Receive(encode(ann, "PING", {}, "97.0.0"), "GUILD", "Mate")
             assert.are.equal("97.0.0", Comm.newestVersion)
         end)
     end)
@@ -261,6 +262,41 @@ describe("Addon message security", function()
             assert.are.same({ [2589] = 20 }, b[#b].d.items)
         end)
 
+        it("gives members an officer's public tabs on the guild channel and never a restricted one", function()
+            local world = helpers.world()
+            local gm = helpers.client({ name = "Gm", rankIndex = 0, officer = true }, world)
+            local bob = helpers.client({ name = "Bob", rankIndex = 3 }, world)
+            world:Advance(60)
+            local s = gm.ns.Bank:Contents()
+            s.at, s.src, s.gold = gm.ns.Ledger:Now(), "vault", 100
+            s.log = { { at = s.at, id = 14047, n = 1, tab = 2 }, { at = s.at, id = 2589, n = 2, tab = 1 } }
+            s.tabs = { [1] = { [2589] = 20 }, [2] = { [14047] = 5 } }
+            s.tabAt = { [1] = s.at, [2] = s.at }
+            s.tabPriv = { [1] = true, [2] = true }
+            s.tabPub = { [1] = s.at }
+            s.items = { [2589] = 20, [14047] = 5 }
+            assert.is_true(gm.ns.Bank:Share(true))
+            world:Advance(5)
+            local guild, officer
+            for _, env in ipairs(sentOn(gm, "BANK")) do
+                if env.channel == "GUILD" then guild = env else officer = env end
+            end
+            assert.are.equal("OFFICER", officer.channel)
+            assert.are.same({ [1] = { [2589] = 20 } }, guild.d.tabs)
+            assert.are.same({ [2589] = 20 }, guild.d.items)
+            assert.are.equal(1, #guild.d.log)
+            local seen = bob.ns.Bank:Contents()
+            assert.are.same({ [2589] = 20 }, seen.items)
+            assert.is_nil(seen.tabs[2])
+            s.tabPub = { [1] = s.at - gm.ns.Bank.PUB_KEEP - 1 }
+            s.gold = 200
+            assert.is_true(gm.ns.Bank:Share(true))
+            world:Advance(5)
+            local last = sentOn(gm, "BANK")
+            assert.are.equal("OFFICER", last[#last].channel)
+            assert.are.equal(100, seen.gold)
+        end)
+
         it("refuses a vault share stamped more than a minute ahead", function()
             local world = helpers.world()
             local ann = helpers.client({ name = "Ann" }, world)
@@ -313,6 +349,68 @@ describe("Addon message security", function()
             assert.is_not_nil(bob.ns:GuildData().notes[note.id])
             assert.is_not_nil(gm.ns:GuildData().notes[note.id])
             assert.is_nil(cat.ns:GuildData().notes and cat.ns:GuildData().notes[note.id])
+        end)
+    end)
+
+    describe("own entries heard back", function()
+        it("does not adopt a relayed signature or move an own entry for a member's relay", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", seed = 3 }, world)
+            local bob = helpers.client({ name = "Bob", seed = 5 }, world)
+            world:Advance(30)
+            local L = ann.ns.Ledger
+            assert.is_true(L:Add("away.set", { id = "a1", from = 20000, to = 20002 }))
+            world:Advance(5)
+            local led = ann.ns:GuildData().ledger
+            local own
+            for id, e in pairs(led.entries) do
+                if e.a == "Ann-Realm" and e.k == "away.set" then own = id end
+            end
+            assert.is_not_nil(own)
+            local seq = led.seq
+            local e = led.entries[own]
+            local forged = { a = e.a, s = e.s, t = e.t + 1, k = "pk.ok", d = { id = "p9" } }
+            bob.ns.Comm:Send("LEDGER", { e = { forged } }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.are.equal(seq, led.seq)
+            assert.are.equal("away.set", led.entries[own].k)
+            local fake = { a = "Ann-Realm", s = seq + 50, t = L:Now(), k = "pk.ok", d = { id = "p9" } }
+            bob.ns.Comm:Send("LEDGER", { e = { fake } }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.are.equal(0, #L:OwnWaiting())
+            assert.are.equal(0, L:KeepOwn())
+        end)
+
+        it("keeps nothing of its own while receive only and marks its messages", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", seed = 3 }, world)
+            local bob = helpers.client({ name = "Bob", seed = 5 }, world)
+            world:Advance(30)
+            ann.ns.Comm.receiveOnly = 9
+            assert.are.equal(0, ann.ns.Ledger:KeepOwn())
+            ann.ns.Comm:Send("LEDGER_SUM", { sum = {} }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.is_true(bob.ns.Comm.readOnly["Ann-Realm"])
+            ann.ns.Comm.receiveOnly = nil
+            ann.ns.Comm:Send("LEDGER_SUM", { sum = {} }, "GUILD", nil, "NORMAL")
+            world:Advance(5)
+            assert.is_nil(bob.ns.Comm.readOnly["Ann-Realm"])
+        end)
+
+        it("asks about a doubted entry at most every few days", function()
+            local world = helpers.world()
+            local ann = helpers.client({ name = "Ann", seed = 3 }, world)
+            world:Advance(30)
+            local L = ann.ns.Ledger
+            assert.is_true(L:Add("away.set", { id = "a1", from = 20000, to = 20002 }))
+            local led = ann.ns:GuildData().ledger
+            local id = next(led.entries)
+            L:State().doubted[id] = true
+            assert.are.equal(1, #L:DoubtsDue())
+            L:SendSummary()
+            assert.are.equal(0, #L:DoubtsDue())
+            led.doubtAsked[id] = L:Now() - (L.DOUBT_ASK_DAYS + 1) * L.DAY
+            assert.are.equal(1, #L:DoubtsDue())
         end)
     end)
 

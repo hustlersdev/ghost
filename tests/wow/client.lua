@@ -619,6 +619,9 @@ function Client:MakeEnv()
     env.C_Item.GetItemCount = env.C_Item.GetItemCount or function() return 0 end
     env.LOOT_ITEM_MULTIPLE = "%s receives loot: %sx%d."
     env.LOOT_ITEM_SELF = "You receive loot: %s."
+    env.ERR_TRADE_COMPLETE = "Trade complete."
+    env.BIND_TRADE_TIME_REMAINING = "You may trade this item with players that were also eligible to loot this item"
+        .. " for the next %s."
     env.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
     env.GetBindingKey = function() return nil end
     local function inert()
@@ -810,6 +813,8 @@ function Client:MakeEnv()
     env.ERR_GUILD_PROMOTE_SSS = "%s has promoted %s to %s."
     env.ERR_GUILD_DEMOTE_SSS = "%s has demoted %s to %s."
     env.ERR_GUILD_JOIN_S = "%s has joined the guild."
+    env.ERR_GUILD_LEAVE_S = "%s has left the guild."
+    env.ERR_GUILD_REMOVE_SS = "%s has been kicked out of the guild by %s."
     env.GuildControlGetNumRanks = function() return client.guild and #world:Guild(client.guild).ranks or 0 end
     env.GuildControlGetRankName = function(i) return client.guild and world:Guild(client.guild).ranks[i] end
     env.CanGuildPromote = function() return client.officer and true or false end
@@ -967,13 +972,13 @@ function Client:SavedVariableNames()
     return names
 end
 
-function Client:Login()
+function Client:Login(reloading)
     if not self.online then
         if self.tocMeta then self:Reset() end
         self:Load()
     end
     self:Fire("PLAYER_LOGIN")
-    self:Fire("PLAYER_ENTERING_WORLD", true, false)
+    self:Fire("PLAYER_ENTERING_WORLD", not reloading, reloading == true)
     return self
 end
 
@@ -997,7 +1002,7 @@ end
 
 function Client:Reload()
     self:Logout()
-    return self:Login()
+    return self:Login(true)
 end
 
 

@@ -25,7 +25,7 @@ local wow_read_globals = {
     "CommunitiesFrame", "C_Club", "GameTooltip_Hide", "RaidNotice_AddMessage", "RaidWarningFrame", "ChatTypeInfo", "GetBindingKey", "GetBindingAction", "ClearOverrideBindings", "SetOverrideBindingClick",
     "InCombatLockdown", "hooksecurefunc", "MenuUtil", "UIDropDownMenu_Initialize", "UIDropDownMenu_CreateInfo", "UIDropDownMenu_AddButton", "ToggleDropDownMenu", "UnitPopup_OpenMenu", "GetNumGroupMembers", "UnitName", "CreateColor", "GetFileIDFromPath", "SetLargeGuildTabardTextures", "SetSmallGuildTabardTextures", "GetGuildTabardFiles", "GetItemQualityColor", "GetItemIcon", "RANDOM_ROLL_RESULT", "SetLootMethod", "GuildInvite", "LoggingCombat", "JoinTemporaryChannel", "GetChannelName", "ChatFrame_RemoveChannel", "LeaveChannelByName", "GetChannelList", "NUM_CHAT_WINDOWS", "WorldMapFrame", "C_Map", "IsInInstance", "STANDARD_TEXT_FONT", "ITEM_QUALITY_COLORS", "UnitGUID", "UnitPlayerControlled", "strsplit", "InviteUnit", "LeaveParty", "AcceptGroup", "StaticPopup_Hide", "HandleModifiedItemClick", "IsAltKeyDown", "IsControlKeyDown", "GetTargetTradeMoney", "GetPlayerTradeMoney", "ERR_TRADE_COMPLETE", "GetContainerNumSlots", "C_Container", "GetContainerItemInfo", "GetMoney", "GetNumGuildBankTabs", "GetGuildBankTabInfo", "GetGuildBankItemLink", "GetGuildBankItemInfo", "GetGuildBankMoney", "GetNumGuildBankTransactions", "GetGuildBankTransaction", "GetNumGuildBankMoneyTransactions", "GetGuildBankMoneyTransaction", "QueryGuildBankTab", "QueryGuildBankLog", "MAX_GUILDBANK_SLOTS_PER_TAB", "MAX_GUILDBANK_TABS", "GetCurrentGuildBankTab", "GetTradeSkillLine", "DepositGuildBankMoney", "GetNumTradeSkills", "GetTradeSkillInfo", "GetTradeSkillItemLink", "GetCraftDisplaySkillLine", "GetNumCrafts", "GetCraftInfo", "GetCraftItemLink", "GetCraftRecipeLink", "C_TradeSkillUI", "GetSpellInfo", "GetSpellLink", "ChatEdit_InsertLink", "GetCurrentKeyBoardFocus", "RandomRoll", "C_RandomRoll", "SendChatMessage", "IsInGroup", "GetItemCount", "UnitClass", "LOOT_ITEM", "LOOT_ITEM_SELF", "LOOT_ITEM_MULTIPLE", "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ROLL_ROLLED_NEED", "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "LOOT_ROLL_ROLLED_GREED", "LOOT_ROLL_WON", "LOOT_ROLL_YOU_WON", "GetItemInfo", "GetLootMethod", "UnitIsUnit", "GetInstanceInfo", "GetRealZoneText", "CanEditMOTD", "GetNumLootItems", "GetLootSlotLink", "GetLootThreshold", "GetLootSourceInfo", "CanEditGuildInfo", "GetGuildRosterMOTD", "GetGuildInfoText", "GuildSetMOTD", "SetGuildInfoText", "IsShiftKeyDown", "GetGuildLogoInfo", "IsInRaid", "GetRaidRosterInfo", "UnitIsGroupLeader", "UnitIsGroupAssistant", "PromoteToLeader", "IsMouseButtonDown", "GetTexCoordsForRole", "ReloadUI", "ChatFrame_SendTell", "C_PartyInfo", "CLASS_ICON_TCOORDS", "GetSpellTexture", "C_Spell", "UnitFactionGroup", "ToggleGuildFrame", "ToggleCommunitiesFrame",
     "PanelTemplates_TabResize", "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab",
-    "SetPortraitToTexture", "GetCursorPosition", "PlaySound", "GetCVar", "SOUNDKIT",
+    "SetPortraitToTexture", "GetCursorPosition", "GetPhysicalScreenSize", "PlaySound", "GetCVar", "SOUNDKIT",
     "ScrollUtil", "ScrollBoxConstants", "CreateScrollBoxListLinearView", "CreateDataProvider",
     "C_XMLUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "UNKNOWNOBJECT", "CLOSE",
 
@@ -44,6 +44,7 @@ local wow_read_globals = {
     "CanGuildPromote", "CanGuildDemote", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "ChatFrame_AddMessageEventFilter", "ERR_CHAT_PLAYER_NOT_FOUND_S",
     "ERR_GUILD_PROMOTE_SSS", "ERR_GUILD_DEMOTE_SSS", "ERR_GUILD_JOIN_S",
+    "ERR_GUILD_LEAVE_S", "ERR_GUILD_REMOVE_SS",
     "UnitGroupRolesAssigned",
     "C_Reputation", "GetFactionInfoByID",
     "UiMapPoint", "C_SuperTrack", "TomTom", "ToggleWorldMap", "OpenMapAPI", "ChatFrame_ContainsMessageGroup",
@@ -55,13 +56,16 @@ local wow_read_globals = {
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription",
     "debugprofilestop", "SetPortraitTexture",
+    "C_InstanceEncounter", "C_CVar", "C_UI",
+    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING",
 }
 
 files["addon/GHOST/"] = {
     globals = { "GHOSTDB", "GHOSTCharDB", "GHOST_INBOX", "GHOST", "SLASH_GHOST1", "SLASH_GHOSTDR1", "SLASH_GHOSTDR2", "SLASH_GHOSTMINES1",
         "SLASH_GHOSTMINES2", "SlashCmdList", "BINDING_HEADER_GHOST",
         "BINDING_NAME_GHOST_SCRATCHPAD", "BINDING_NAME_GHOST_PINNED", "GHOST_ToggleScratchpad", "GHOST_TogglePinned",
-        "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll" },
+        "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll", "BINDING_NAME_GHOST_TOGGLE", "GHOST_Toggle",
+        "BINDING_CATEGORY_GHOST" },
     read_globals = wow_read_globals,
 }
 

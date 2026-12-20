@@ -189,7 +189,7 @@ function UI.BuildPugs(parent, newTable, openMember)
             buttons = buttons,
             name = p.key,
             click = click,
-            tip = tip,
+            nameTip = tip,
             cells = {
                 name = pugName(p), class = UI.ClassIcon(p.class, 16), spec = pugSpecText(p), runs = tostring(#p.runs),
                 roles = UI.PugRolesText(p),

@@ -5,6 +5,7 @@ ns.name = ADDON
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON, "Version") or "dev"
 
 ns.protocol = 1
+ns.schema = 1
 
 local C_Item = _G.C_Item or {}
 ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
@@ -44,6 +45,20 @@ ns.CanEditMOTD = _G.CanEditMOTD or C_GuildInfo.CanEditMOTD
 ns.ChatFrame_SendTell = _G.ChatFrame_SendTell or ChatFrameUtil.SendTell
 ns.AddMessageEventFilter = _G.ChatFrame_AddMessageEventFilter or ChatFrameUtil.AddMessageEventFilter
 ns.SetPortraitToTexture = _G.SetPortraitToTexture
+
+local function late(find)
+    return function(...)
+        local fn = find()
+        if fn then return fn(...) end
+    end
+end
+ns.GetGuildMOTD = late(function() return _G.GetGuildRosterMOTD or C_GuildInfo.GetMOTD end)
+ns.GetGuildInfoText = late(function() return _G.GetGuildInfoText or C_GuildInfo.GetInfoText end)
+ns.IsEncounterInProgress = late(function()
+    return _G.IsEncounterInProgress or (_G.C_InstanceEncounter and _G.C_InstanceEncounter.IsEncounterInProgress)
+end)
+ns.GetCVar = late(function() return _G.GetCVar or (_G.C_CVar and _G.C_CVar.GetCVar) end)
+ns.ReloadUI = late(function() return _G.ReloadUI or (_G.C_UI and _G.C_UI.Reload) end)
 
 local GOLD = "|cffd4a017"
 
@@ -180,15 +195,47 @@ function ns:SameKey(key)
     return self:NameKey(key, false) or key
 end
 
+local function hidden(value)
+    return issecretvalue ~= nil and issecretvalue(value) and true or false
+end
+
 function ns:PlayerKey()
     local first, second = UnitFullName("player")
-    if type(first) ~= "string" or first == "" or (issecretvalue and issecretvalue(first)) then return nil end
+    if type(first) ~= "string" or first == "" or hidden(first) then return self._playerKey end
+    if hidden(second) then second = nil end
     local realm = self:Realm()
-    if realm then return self:NameKey(first, realm) end
-    if type(second) == "string" and second ~= "" and not first:find(" ", 1, true) then
-        first = first .. " " .. second
+    local key
+    if realm then
+        key = self:NameKey(first, realm)
+    else
+        if type(second) == "string" and second ~= "" and not first:find(" ", 1, true) then
+            first = first .. " " .. second
+        end
+        key = self:NameKey(first, false)
     end
-    return self:NameKey(first, false)
+    if key then self._playerKey = key end
+    return key or self._playerKey
+end
+
+function ns:UnitKey(unit)
+    if not UnitName then return nil end
+    local name, realm = UnitName(unit)
+    if type(name) ~= "string" or name == "" or hidden(name) then return nil end
+    if type(realm) ~= "string" or realm == "" or hidden(realm) then realm = nil end
+    return self:NameKey(name, realm)
+end
+
+function ns:GroupKey(name)
+    local key = self:NameKey(name)
+    if not key or self:Realm() or key:find("[%s%-]") then return key end
+    local me = self:PlayerKey()
+    if me and me:sub(1, #key + 1) == key .. " " then return me end
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, raid and 40 or 4 do
+        local unit = self:UnitKey((raid and "raid" or "party") .. i)
+        if unit and unit:sub(1, #key + 1) == key .. " " then return unit end
+    end
+    return key
 end
 
 function ns:GuildKey()
@@ -245,8 +292,22 @@ function ns:MissingApi()
     for _, name in ipairs(ns.API_NAMES or {}) do
         if _G[name] == nil then out[#out + 1] = name end
     end
+    for _, name in ipairs(ns.API_MEMBERS or {}) do
+        local space, fn = name:match("^([%w_]+)%.([%w_]+)$")
+        if not (space and type(_G[space]) == "table" and _G[space][fn] ~= nil) then out[#out + 1] = name end
+    end
+    local valid = C_EventUtils and C_EventUtils.IsEventValid
+    if valid then
+        for _, name in ipairs(ns.API_EVENTS or {}) do
+            if not valid(name) then out[#out + 1] = name end
+        end
+    end
     return out
 end
+
+ns:On("PLAYER_ENTERING_WORLD", function(_, _, reloading)
+    if ns.reloaded == nil then ns.reloaded = reloading == true end
+end)
 
 ns:On("PLAYER_LOGIN", function()
     if ns.db then ns.db.apiCheck = { at = GetServerTime and GetServerTime() or 0, missing = ns:MissingApi() } end
@@ -274,6 +335,10 @@ function ns:StatusLines()
     end
     if led.unknown > 0 then lines[#lines + 1] = led.unknown .. " from a newer GHOST, kept until this copy updates" end
     local Comm = ns.Comm
+    if Comm.receiveOnly then
+        lines[#lines + 1] = "Receive only until GHOST updates"
+        lines[#lines + 1] = "Guild changes from this copy are paused"
+    end
     local copies, newest = 0, ns.version
     for _, v in pairs(Comm.versions) do
         copies = copies + 1
@@ -305,6 +370,38 @@ function ns:SyncNow()
     local wait = L:SyncWait()
     self:Print(wait > 0 and ("Sync sent already, again in " .. wait .. "s") or "No guild data yet")
     return false
+end
+
+function ns:GuildmatesOnline()
+    local me, n = self:PlayerKey(), 0
+    for _, m in ipairs(self.Roster and self.Roster:GetMembers() or {}) do
+        if m.online and m.key ~= me then n = n + 1 end
+    end
+    return n
+end
+
+function ns:Resync(confirmed)
+    local L = self.Ledger
+    if not L or not (IsInGuild and IsInGuild()) then
+        self:Print("Not in a guild")
+        return false
+    end
+    if self:GuildmatesOnline() == 0 then
+        self:Print("No guildmates online to rebuild from")
+        return false
+    end
+    if not confirmed then
+        self:Print("Resync drops every guild entry on this character except its own and fetches them again")
+        self:Print("Type /ghost resync confirm to go ahead")
+        return false
+    end
+    local n = L:Resync()
+    if not n then
+        self:Print("No guild data yet")
+        return false
+    end
+    self:Print("Resync started: " .. n .. " entries dropped, online guildmates send them again")
+    return true
 end
 
 SLASH_GHOST1 = "/ghost"
@@ -370,6 +467,8 @@ SlashCmdList.GHOST = function(text)
         ns:PrintStatus()
     elseif cmd == "sync" then
         ns:SyncNow()
+    elseif cmd == "resync" or cmd == "resync confirm" then
+        ns:Resync(cmd == "resync confirm")
     elseif cmd == "debug" then
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))

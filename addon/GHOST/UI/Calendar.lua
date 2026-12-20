@@ -79,7 +79,7 @@ local function visible(ev)
         if not text:find(view.query, 1, true) then return false end
     end
     if view.team == "all" or not ev.team then return true end
-    if view.team == "mine" then return Ledger:TeamRole(ev.team) ~= nil end
+    if view.team == "mine" then return UI.SeesNight(ev) end
     return ev.team == view.team
 end
 
@@ -725,7 +725,7 @@ local function queueDialog()
         c.why:SetPoint("RIGHT", -140, 0)
         c.why:SetWordWrap(false)
         UI.NameMouse(c, function(self) return self.item and self.item.key end)
-        c.remove = UI:FlatButton(c, "Remove", 56, function()
+        c.remove = UI:Button(c, "Remove", 56, function()
             local item = c.item
             UI:Confirm("Remove absence", "Remove " .. UI.MemberName(item.key) .. "'s " ..
                 ANSWER_TEXT[item.answer.ans] .. "?|nThey count as Going again.", "Remove", function()
@@ -1013,8 +1013,9 @@ local function fillDay(days)
         if visible(ev) then
             any = true
             local ans = Ledger:AnswerFor(ev)
+            local open = UI.OpenNight(ev) and UI.OpenNightState(ev)
             lines[#lines + 1] = { eventTitle(ev), ev.cancelled and "Cancelled" or clockOf(ev.at), ans = ans or "none",
-                tip = { eventTitle(ev), "Own answer: " .. (ANSWER_TEXT[ans] or "not signed up") },
+                tip = { eventTitle(ev), open or ("Own answer: " .. (ANSWER_TEXT[ans] or "not signed up")) },
                 onClick = function()
                     view.event = ev.id
                     refresh()
@@ -1262,6 +1263,8 @@ local function fillEvent(ev)
     if ev.cancelled then status[#status + 1] = UI.Bad() .. "Cancelled|r" end
     local locked = Ledger:Now() >= ev.at
     if locked and not ev.cancelled then status[#status + 1] = "Signups locked" end
+    local open = not ev.cancelled and not locked and UI.OpenNight(ev) and UI.OpenNightState(ev)
+    if open then status[#status + 1] = UI.Mid() .. open .. "|r" end
     local held = (Ledger:State().answers[ev.id] or {})[me()]
     if held and held.by and held.by ~= me() and held.ans == "absent" then
         status[#status + 1] = UI.Bad() .. "Marked absent by|r " .. UI.MemberName(held.by)
@@ -1712,8 +1715,9 @@ local function cellLine(cell, i)
             return
         end
         local ans = Ledger:AnswerFor(self.ev)
-        local c = ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
-        GameTooltip:AddLine(ANSWER_TEXT[ans] or "Not signed up", c[1], c[2], c[3])
+        local open = UI.OpenNight(self.ev) and UI.OpenNightState(self.ev)
+        local c = open and UI.Palette().gold or ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
+        GameTooltip:AddLine(open or ANSWER_TEXT[ans] or "Not signed up", c[1], c[2], c[3])
         GameTooltip:Show()
     end)
     line:SetScript("OnLeave", function()
@@ -1877,7 +1881,7 @@ local function fillGrid()
             local team = ev.team and teamName(ev.team)
             line.text:SetText(cellClock(ev.at) .. " " .. UI.Hex(ev.game or "gold") .. shortName(ev) .. "|r" ..
                 (team and (" |cffa0a0a0" .. team .. "|r") or ""))
-            line.text:SetAlpha(ev.cancelled and 0.4 or 1)
+            line.text:SetAlpha(ev.cancelled and 0.4 or (UI.OpenNight(ev) and 0.7) or 1)
             if ev.game then setDot(line.dot, nil, GAME_COLOR[ev.game]) else setDot(line.dot, (Ledger:AnswerFor(ev))) end
             line.strip:Show()
             line:Show()
@@ -1973,7 +1977,7 @@ local function build(container, toolbar)
     Ledger = ns.Ledger
     local y, m = Ledger._civil(todayDays())
     view.year, view.month = y, m
-    view.team = ns.char and ns.char.calAll and "all" or "mine"
+    view.team = ((ns.char and ns.char.calAll) or UI.OnNoTeam()) and "all" or "mine"
 
     local prev = UI:FlatButton(toolbar, "<", 26, function() step(-1) end)
     prev:SetPoint("LEFT", 8, 0)
@@ -2008,7 +2012,7 @@ local function build(container, toolbar)
     page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
     local away = UI:Button(toolbar, "Set time off", 100, function() awayDialog(view.picked or todayDays()) end)
     away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
-    page.reload = UI:Button(toolbar, "Reload", 70, function() ReloadUI() end)
+    page.reload = UI:Button(toolbar, "Reload", 70, function() ns.ReloadUI() end)
     page.reload:SetPoint("RIGHT", away, "LEFT", -12, 0)
     page.reload:Hide()
 
