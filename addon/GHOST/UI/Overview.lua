@@ -185,18 +185,20 @@ local function comingRows()
     local rows = {}
     local now = L:Now()
     for _, ev in ipairs(L:Events(todayDays(), EVENT_DAYS)) do
-        local mine = not ev.team or L:TeamRole(ev.team) ~= nil
-        if mine and not ev.cancelled and ev.at + (ev.len or 180) * 60 > now then
+        if UI.SeesNight(ev) and not ev.cancelled and ev.at + (ev.len or 180) * 60 > now then
             local at = L:GuildTime(ev.at)
             local days = math.floor(at / L.DAY)
             local team = ev.team and L:State().teams[ev.team]
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local ans = L:AnswerFor(ev)
-            local state = ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
+            local open = UI.OpenNight(ev) and UI.OpenNightState(ev)
+            local state = open or ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
+            local color = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
+            if open then color = UI.Palette().gold end
             rows[#rows + 1] = {
                 cells = { dayText(days), UI.Clock((at % L.DAY) / 60), name, team and team.name or "Guild-wide",
                     state },
-                colors = { [5] = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 } },
+                colors = { [5] = color },
                 tip = { name, team and team.name or "Whole guild" },
                 click = function() if UI.OpenEvent then UI:OpenEvent(ev) end end,
             }
@@ -575,8 +577,7 @@ local function nextRaid()
     local L = Ledger()
     local now = L:Now()
     for _, ev in ipairs(L:Events(todayDays(), EVENT_DAYS)) do
-        local mine = not ev.team or L:TeamRole(ev.team) ~= nil
-        if mine and not ev.cancelled and ev.at > now then
+        if UI.SeesNight(ev) and not ev.cancelled and ev.at > now then
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local at = L:GuildTime(ev.at)
             return (name and (name .. " on ") or "") .. dayText(math.floor(at / L.DAY)) .. " "

@@ -67,6 +67,8 @@ local function playerSummary()
         local ans = ns.Ledger:AnswerFor(ev)
         local text = ans and (UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or ans) or "No answer"
         if ans == "going" then text = UI.Good() .. text .. "|r" end
+        local open = UI.OpenNight(ev) and UI.OpenNightState(ev)
+        if open then text = UI.Mid() .. open .. "|r" end
         rows[#rows + 1] = { "Next raid", UI.RaidText(ev) }
         rows[#rows + 1] = { "Answer", text }
     else
