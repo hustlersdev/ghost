@@ -132,6 +132,82 @@ describe("Loot in a raid", function()
         assert.are.equal(2, count(two))
     end)
 
+    it("warns the raid leader once when the loot master goes offline and backs up the recording", function()
+        group = { ["Rec-Realm"] = { ml = true, online = false }, ["Off-Realm"] = { lead = true }, ["Ann-Realm"] = {} }
+        off.ns.Comm.heardInGroup["Rec-Realm"] = true
+        off.ns.Comm.heardInGuild["Rec-Realm"] = true
+        off:Fire("GROUP_ROSTER_UPDATE")
+        off:Fire("GROUP_ROSTER_UPDATE")
+        local warned = 0
+        for _, line in ipairs(off.printed) do
+            if line:find("went offline", 1, true) then warned = warned + 1 end
+        end
+        assert.are.equal(1, warned)
+        assert.is_nil(off.ns.Comm.heardInGroup["Rec-Realm"])
+        assert.is_true(off.ns.Loot:_backup("Ann-Realm", LINK))
+        world:Advance(30)
+        assert.are.equal(1, count(off))
+    end)
+
+    it("tells a loot master once that loot was not recorded when the night is not theirs to record", function()
+        local raider = helpers.client({ name = "Raider", rankIndex = 4, group = 1, seed = 3 }, world)
+        stub(raider)
+        world:Advance(40)
+        assert.is_false(raider.ns.Loot:Record("Ann-Realm", LINK))
+        assert.is_false(raider.ns.Loot:Record("Ann-Realm", LINK))
+        local warned = 0
+        for _, line in ipairs(raider.printed) do
+            if line:find("Loot not recorded", 1, true) then warned = warned + 1 end
+        end
+        assert.are.equal(1, warned)
+    end)
+
+    it("keeps a loot master's award through a disconnect and records it once when it is looted", function()
+        local lm = helpers.client({ name = "Lm", rankIndex = 1, group = 1, seed = 5 }, world)
+        local two = helpers.client({ name = "Two", rankIndex = 1, group = 1, seed = 9 }, world)
+        group = { ["Lm-Realm"] = { ml = true, online = true }, ["Two-Realm"] = { lead = true }, ["Ann-Realm"] = {} }
+        stub(lm)
+        stub(two)
+        world:Advance(40)
+        local list = lm.ns.Loot:ToRoll()
+        list[#list + 1] = { link = LINK, item = 17076, ev = "e1", corpse = true, src = "boss:17076",
+            at = lm.ns.Ledger:Now() }
+        assert.is_true(lm.ns.Loot:Settle(#list, "Ann-Realm", { how = "won", roll = 90, spec = "ms" }))
+        group["Lm-Realm"].online = false
+        two:Fire("GROUP_ROSTER_UPDATE")
+        assert.is_truthy(two.printed[#two.printed]:find("went offline", 1, true))
+        lm:Reload()
+        stub(lm)
+        group["Lm-Realm"].online = true
+        two:Fire("GROUP_ROSTER_UPDATE")
+        world:Advance(10)
+        assert.are.equal(90, lm.ns.Loot:Pending()[17076][1].roll)
+        lm.ns.Loot.IsRecorder = function() return true end
+        for _, c in ipairs({ lm, two }) do c:Fire("CHAT_MSG_LOOT", "Ann receives loot: " .. LINK .. ".") end
+        world:Advance(60)
+        assert.are.equal(1, count(lm))
+        assert.are.equal(1, count(two))
+        for _, item in pairs(two.ns.Ledger:State().loot) do
+            assert.are.same({ "won", 90, "Lm-Realm" }, { item.how, item.roll, item.by })
+        end
+        assert.is_nil(lm.ns.Loot:Pending()[17076])
+    end)
+
+    it("drops a kept award once it is stale or already recorded", function()
+        local Loot = off.ns.Loot
+        local now = off.ns.Ledger:Now()
+        Loot:AddPending(17076, { to = "Ann-Realm", how = "won", at = now - Loot.PENDING_KEEP - 1 })
+        Loot:AddPending(18821, { to = "Bob-Realm", how = "won", at = now - 5 })
+        Loot:AddPending(19019, { to = "Ann-Realm", how = "won", at = now - 5 })
+        assert.is_truthy(off.ns.Ledger:Add("loot.add", { id = off.ns.Ledger:NewId("l"), item = 18821,
+            to = "Bob-Realm", ev = "e1", how = "looted" }))
+        Loot:PrunePending()
+        assert.is_nil(Loot:Pending()[17076])
+        assert.is_nil(Loot:Pending()[18821])
+        assert.are.equal(1, #Loot:Pending()[19019])
+        assert.are.equal(off.ns.char.lootPending, Loot:Pending())
+    end)
+
     it("keeps two awards of the same item apart until each is looted", function()
         local Loot = off.ns.Loot
         Loot.pending = { [17076] = { { to = "Ann-Realm", how = "won", roll = 90 },

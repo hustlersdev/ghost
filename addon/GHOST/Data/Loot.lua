@@ -12,6 +12,7 @@ Loot.BACKUP_MATCH = 180
 Loot.MANUAL_WINDOW = 300
 Loot.MANUAL_ROLLS = 120
 Loot.MANUAL_MAX = 40
+Loot.PENDING_KEEP = 6 * 3600
 
 local lastBoss, lastBossAt
 local manual
@@ -107,11 +108,64 @@ function Loot:RunNow()
     return best
 end
 
+function Loot:Pending()
+    if not self.pending then
+        ns.char = ns.char or {}
+        ns.char.lootPending = ns.char.lootPending or {}
+        self.pending = ns.char.lootPending
+    end
+    return self.pending
+end
+
+function Loot:AddPending(id, award)
+    local pending = self:Pending()
+    local line = pending[id] or {}
+    pending[id] = line
+    award.at = award.at or ns.Ledger:Now()
+    line[#line + 1] = award
+    return award
+end
+
+local function recorded(loot, id, to, since)
+    for _, item in pairs(loot) do
+        if item.item == id and item.to == to and (item.at or 0) >= since then return true end
+    end
+    return false
+end
+
+function Loot:PrunePending()
+    local pending, now = self:Pending(), ns.Ledger:Now()
+    local loot = ns.Ledger:State().loot
+    for id, line in pairs(pending) do
+        for i = #line, 1, -1 do
+            local a = line[i]
+            local old = type(a.at) ~= "number" or now - a.at > Loot.PENDING_KEEP
+            if old or (a.to and recorded(loot, id, a.to, a.at)) then
+                table.remove(line, i)
+            end
+        end
+        if #line == 0 then pending[id] = nil end
+    end
+end
+
+local function nameOf(key)
+    return ns.UI and ns.UI.MemberName and ns.UI.MemberName(key) or (key and key:match("^[^-]+")) or "?"
+end
+
+Loot.warned = {}
+
+function Loot:_warn(tag, text)
+    if Loot.warned[tag] then return false end
+    Loot.warned[tag] = true
+    ns:Print(text)
+    return true
+end
+
 function Loot:Record(key, link)
     local Ledger = ns.Ledger
     local id, quality = Loot._itemOf(link)
     if not id or not key then return false end
-    local line = self.pending and self.pending[id]
+    local line = self:Pending()[id]
     local award, awardAt
     for i, a in ipairs(line or {}) do
         if a.to == key or a.any then
@@ -122,7 +176,13 @@ function Loot:Record(key, link)
     local held = self:_leftCorpse(id, award ~= nil)
     if (quality or 0) < (Ledger:State().lootRule.quality or 4) and not held then return false end
     local ev = self:RunNow()
-    if not Ledger:MayRecordLoot(ev and ev.id) then return false end
+    if not Ledger:MayRecordLoot(ev and ev.id) then
+        if ev then
+            self:_warn("record:" .. ev.id, "Loot not recorded: " .. nameOf(ns:PlayerKey())
+                .. " may not record loot for this night")
+        end
+        return false
+    end
     local zone = held and held.zone
     if not zone then zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText()) end
     local boss = held and held.boss
@@ -140,7 +200,7 @@ function Loot:Record(key, link)
             award.rolls, award.cost
         if awardAt then
             table.remove(line, awardAt)
-            if #line == 0 then self.pending[id] = nil end
+            if #line == 0 then self:Pending()[id] = nil end
         end
     end
     return Ledger:Add("loot.add", data)
@@ -150,10 +210,41 @@ function Loot:RecorderKey()
     local group = ns.Roll and ns.Roll:Group() or {}
     local lead
     for key, g in pairs(group) do
-        if g.ml then return key end
+        if g.ml then return key, g.online == false end
         if g.lead then lead = key end
     end
-    return lead
+    return lead, lead ~= nil and group[lead].online == false
+end
+
+function Loot:CheckRecorder()
+    local Comm = ns.Comm
+    if not (IsInRaid and IsInRaid()) then
+        Loot.inGroup, Loot.gone = nil, nil
+        return
+    end
+    local group = ns.Roll and ns.Roll:Group() or {}
+    for key in pairs(Loot.inGroup or {}) do
+        if not group[key] then Comm.heardInGroup[key] = nil end
+    end
+    Loot.inGroup = {}
+    for key, g in pairs(group) do
+        Loot.inGroup[key] = true
+        if g.online == false then Comm.heardInGroup[key], Comm.heardInGuild[key] = nil, nil end
+    end
+    local recorder, offline = self:RecorderKey()
+    local me = ns:PlayerKey()
+    if not offline or recorder == me then
+        Loot.gone = nil
+        return
+    end
+    if Loot.gone == recorder then return end
+    Loot.gone = recorder
+    local mine = group[me]
+    if mine and mine.lead and self:RunNow() then
+        local name = nameOf(recorder)
+        ns:Print("Loot master " .. name .. " went offline. Backup copies in the raid record loot until "
+            .. name .. " returns.")
+    end
 end
 
 function Loot:_backup(key, link)
@@ -161,11 +252,11 @@ function Loot:_backup(key, link)
     if not (IsInRaid and IsInRaid()) or not C_Timer then return false end
     local id, quality = Loot._itemOf(link)
     if not id or (quality or 0) < (Ledger:State().lootRule.quality or 4) then return false end
-    local recorder = self:RecorderKey()
+    local recorder, offline = self:RecorderKey()
     if not recorder or recorder == ns:PlayerKey() then return false end
     local ev = self:RunNow()
     if not ev or not Ledger:MayRecordLoot(ev.id) then return false end
-    local heard = ns.Comm.heardInGroup[recorder] or ns.Comm.heardInGuild[recorder]
+    local heard = not offline and (ns.Comm.heardInGroup[recorder] or ns.Comm.heardInGuild[recorder])
     if heard and Ledger:MayRecordLoot(ev.id, recorder) then return false end
     local zone = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
     local boss = self:LastBoss()
@@ -179,11 +270,12 @@ function Loot:_backup(key, link)
         end
         local data = { id = Ledger:NewId("l"), item = id, to = key, ev = ev.id, zone = zone, boss = boss,
             how = "looted" }
-        local line = Loot.pending and Loot.pending[id]
+        local line = Loot:Pending()[id]
         for i, a in ipairs(line or {}) do
             if a.to == key and a.how == "group" then
                 data.how, data.roll, data.spec, data.n, data.rolls = a.how, a.roll, a.spec, a.n, a.rolls
                 table.remove(line, i)
+                if #line == 0 then Loot:Pending()[id] = nil end
                 break
             end
         end
@@ -317,11 +409,8 @@ function Loot:Settle(index, to, award)
     if not it then return false end
     if it.corpse then
         award = award or {}
-        self.pending = self.pending or {}
-        local line = self.pending[it.item] or {}
-        self.pending[it.item] = line
-        line[#line + 1] = { to = to, any = to == nil, how = award.how or "lm", roll = award.roll, spec = award.spec,
-            n = award.n, rolls = award.rolls, cost = award.cost }
+        self:AddPending(it.item, { to = to, any = to == nil, how = award.how or "lm", roll = award.roll,
+            spec = award.spec, n = award.n, rolls = award.rolls, cost = award.cost })
         local handed = self:_handed()
         handed[#handed + 1] = { item = it.item, src = it.src, ev = it.ev, zone = it.zone, boss = it.boss,
             at = ns.Ledger:Now() }
@@ -415,12 +504,9 @@ function Loot:GroupRoll(text)
         if r.key == key and not mine then mine = r end
         if #parts < 25 then parts[#parts + 1] = r.key .. "," .. r.spec .. "," .. r.roll .. ",0" end
     end
-    self.pending = self.pending or {}
-    local line = self.pending[id] or {}
-    self.pending[id] = line
-    line[#line + 1] = { to = key, how = "group", roll = mine and mine.roll, spec = mine and mine.spec,
+    self:AddPending(id, { to = key, how = "group", roll = mine and mine.roll, spec = mine and mine.spec,
         n = #held.rolls > 0 and math.min(#held.rolls, 80) or nil,
-        rolls = #parts > 0 and table.concat(parts, ";") or nil }
+        rolls = #parts > 0 and table.concat(parts, ";") or nil })
     return true
 end
 
@@ -598,8 +684,18 @@ function Loot:Recent(since)
     return out
 end
 
+function Loot:OnLogin()
+    Loot:PrunePending()
+    if C_Timer then C_Timer.After(90, function() Loot:PrunePending() end) end
+end
+
 function Loot:OnInit()
+    Loot.pending = nil
+    Loot:Pending()
     ns:On("CHAT_MSG_LOOT", onLoot)
+    ns:On("GROUP_ROSTER_UPDATE", function() Loot:CheckRecorder() end)
+    ns:On("UNIT_CONNECTION", function() Loot:CheckRecorder() end)
+    ns:On("GROUP_LEFT", function() Loot:CheckRecorder() end)
     ns:On("LOOT_OPENED", function() Loot:ReadCorpse() end)
     ns:On("PARTY_LOOT_METHOD_CHANGED", function()
         if not Loot:IsMasterLooter() then Loot:DropCorpses() end

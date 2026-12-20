@@ -417,6 +417,9 @@ function UI.BuildReserves(parent)
     view.sub:SetPoint("RIGHT", view.modes, "LEFT", -12, 0)
     view.sub:SetJustifyH("LEFT")
     view.sub:SetWordWrap(false)
+    view.group = UI.GroupReserveBar(view)
+    view.group:SetPoint("TOPLEFT", 0, -44)
+    view.group:SetPoint("TOPRIGHT", 0, -44)
     local head = CreateFrame("Frame", nil, view)
     head:SetPoint("TOPLEFT", 0, -46)
     head:SetPoint("TOPRIGHT", 0, -46)
@@ -811,6 +814,10 @@ function UI.BuildReserves(parent)
 
     function view:Refresh(query)
         if query ~= nil then self.query = query end
+        local drop = self.group:Refresh() and 30 or 0
+        head:SetPoint("TOPLEFT", 0, -46 - drop)
+        head:SetPoint("TOPRIGHT", 0, -46 - drop)
+        scroll:SetPoint("TOPLEFT", 0, -68 - drop)
         bossOf = {}
         n = 0
         local mode = char().resMode or "mine"

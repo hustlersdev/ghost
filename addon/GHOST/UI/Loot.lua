@@ -763,7 +763,7 @@ end
 refresh = function()
     if not page or not page:IsVisible() then return end
     page.rule:SetShown(Ledger():IsOfficerKey(me()))
-    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves()) end
+    if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves() or UI.GroupReserveWaiting()) end
     local top = fillSession()
     local waiting = ns.Loot and #ns.Loot:ToRoll() or 0
     local historyTab = page.tabs.buttons[2]

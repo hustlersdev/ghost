@@ -308,6 +308,92 @@ describe("Raids page", function()
     end)
 end)
 
+describe("Group soft reserve buttons", function()
+    local world, host, raider, members
+
+    local function stub(c)
+        c.ns.Roll.Group = function() return members end
+        c.ns.Roll.MayRun = function(_, key) return members[key] and members[key].lead or false end
+    end
+
+    local function bar(c)
+        c.ns.UI:Toggle("loot")
+        click(shownButton(c, "Wishlist / Reserves"))
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "group") and rawget(f, "modes") then return f.group end
+        end
+    end
+
+    before_each(function()
+        world = helpers.world()
+        host = helpers.client({ name = "Host", rankIndex = 0, group = 1, skipUI = false, allowMissing = true }, world)
+        raider = helpers.client({ name = "Raider", rankIndex = 5, group = 1, skipUI = false, allowMissing = true,
+            seed = 4 }, world)
+        members = { ["Host-Realm"] = { lead = true }, ["Raider-Realm"] = {} }
+        stub(host)
+        stub(raider)
+        world:Advance(30)
+    end)
+
+    it("offers a leader Open soft reserve and shows raiders nothing until one is open", function()
+        local hostBar, raiderBar = bar(host), bar(raider)
+        assert.is_true(hostBar:IsShown())
+        assert.is_not_nil(shownButton(host, "Open soft reserve"))
+        assert.is_nil(shownButton(host, "Take over"))
+        assert.is_false(raiderBar:IsShown())
+        assert.is_nil(shownButton(raider, "Open soft reserve"))
+        host.ns.UI.Menu = function(_, _, items)
+            for _, item in ipairs(items) do
+                if item[1] == "2" then item[2]() end
+            end
+        end
+        click(shownButton(host, "Open soft reserve"))
+        world:Advance(5)
+        assert.are.equal(2, host.ns.SoftRes.session.max)
+        assert.is_nil(shownButton(host, "Open soft reserve"))
+        for _, label in ipairs({ "Lock", "Remind", "End soft reserve", "Pick reserves" }) do
+            assert.is_not_nil(shownButton(host, label), label)
+        end
+        raider.ns.UI.RefreshLootPage()
+        assert.is_true(raiderBar:IsShown())
+        assert.is_not_nil(shownButton(raider, "Pick reserves"))
+        for _, label in ipairs({ "Lock", "Remind", "End soft reserve", "Take over" }) do
+            assert.is_nil(shownButton(raider, label), label)
+        end
+        local asked
+        raider.ns.SoftRes.Slash = function(_, rest) asked = rest end
+        click(shownButton(raider, "Pick reserves"))
+        assert.are.equal("", asked)
+        assert.are.same({}, host.errors)
+        assert.are.same({}, raider.errors)
+    end)
+
+    it("locks, hands over and ends the run's soft reserve from its buttons", function()
+        bar(host)
+        local raiderBar = bar(raider)
+        assert.is_true(host.ns.SoftRes:Open(1))
+        world:Advance(5)
+        click(shownButton(host, "Lock"))
+        assert.is_true(host.ns.SoftRes.session.locked)
+        assert.is_not_nil(shownButton(host, "Unlock"))
+        assert.is_nil(shownButton(host, "Remind"))
+        world:Advance(5)
+        raider.ns.UI.RefreshLootPage()
+        assert.is_nil(shownButton(raider, "Pick reserves"))
+        members["Raider-Realm"].lead = true
+        raiderBar:GetParent():Refresh()
+        click(shownButton(raider, "Take over"))
+        assert.are.equal("Raider-Realm", raider.ns.SoftRes.session.host)
+        assert.is_not_nil(shownButton(raider, "End soft reserve"))
+        click(shownButton(raider, "End soft reserve"))
+        click(shownButton(raider, "End"))
+        assert.is_nil(raider.ns.SoftRes.session)
+        world:Advance(5)
+        assert.is_nil(host.ns.SoftRes.session)
+        assert.are.same({}, raider.errors)
+    end)
+end)
+
 describe("Roll window", function()
     local function rollFrame(c) return c.env.GHOSTRollFrame end
 

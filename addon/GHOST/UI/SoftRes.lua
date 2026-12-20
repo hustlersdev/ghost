@@ -100,3 +100,102 @@ function UI.ReserveDialog(title, count, held, onSave, raid)
     UI:FitDialog(dlg, form)
     return dlg
 end
+
+function UI.GroupReserveState()
+    local SR = ns.SoftRes
+    if not SR or not (IsInGroup and IsInGroup()) then return nil end
+    local s = SR.session
+    local me = ns:PlayerKey()
+    local mayHost = ns.Roll and ns.Roll:MayRun(me) or false
+    if not s and not mayHost then return nil end
+    return { session = s, mine = s ~= nil and s.host == me, mayHost = mayHost, me = me }
+end
+
+function UI.GroupReserveWaiting()
+    local st = UI.GroupReserveState()
+    local s = st and st.session
+    return s ~= nil and not s.locked and not s.picks[st.me] and not s.forfeit[st.me]
+end
+
+function UI.GroupReserveBar(parent)
+    local SR = function() return ns.SoftRes end
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetHeight(26)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    UI.Paint(bg, "bar")
+    bar.title = UI:Text(bar, "GameFontNormal", "Group soft reserve")
+    bar.title:SetPoint("LEFT", 8, 0)
+    bar.state = UI:Text(bar, "GameFontHighlight")
+    bar.state:SetPoint("LEFT", bar.title, "RIGHT", 14, 0)
+    bar.host = UI:Text(bar, "GameFontHighlightSmall")
+    bar.host:SetPoint("LEFT", bar.state, "RIGHT", 14, 0)
+    bar.picked = UI:Text(bar, "GameFontDisableSmall")
+    bar.picked:SetPoint("LEFT", bar.host, "RIGHT", 14, 0)
+    bar.picked:SetWordWrap(false)
+
+    bar.open = UI:Button(bar, "Open soft reserve", 120, function(self)
+        local items = { { "Reserves each", nil, title = true } }
+        for n = 1, 3 do items[#items + 1] = { tostring(n), function() SR():Open(n) end } end
+        UI:Menu(self, items)
+    end)
+    bar.pick = UI:Button(bar, "Pick reserves", 100, function() SR():Slash("") end)
+    bar.remind = UI:Button(bar, "Remind", 70, function() SR():Remind() end)
+    bar.lock = UI:Button(bar, "Lock", 60, function()
+        local s = SR().session
+        if s then SR():Lock(not s.locked) end
+    end)
+    bar.close = UI:Button(bar, "End soft reserve", 120, function()
+        UI:Confirm("End soft reserve", "End the group soft reserve for every player in the group?", "End",
+            function() SR():Close() end)
+    end)
+    bar.take = UI:Button(bar, "Take over", 80, function() SR():Take() end)
+    bar.order = { bar.take, bar.close, bar.lock, bar.remind, bar.pick, bar.open }
+
+    function bar:Refresh()
+        local st = UI.GroupReserveState()
+        self:SetShown(st ~= nil)
+        if not st then return false end
+        local s = st.session
+        self.open:SetShown(s == nil and st.mayHost)
+        self.pick:SetShown(s ~= nil and not s.locked and not s.forfeit[st.me])
+        self.remind:SetShown(st.mine and not s.locked)
+        self.lock:SetShown(st.mine)
+        if st.mine then self.lock:SetText(s.locked and "Unlock" or "Lock") end
+        self.close:SetShown(st.mine)
+        self.take:SetShown(s ~= nil and not st.mine and st.mayHost)
+        local prev
+        for _, b in ipairs(self.order) do
+            b:ClearAllPoints()
+            if b:IsShown() then
+                if prev then b:SetPoint("RIGHT", prev, "LEFT", -6, 0) else b:SetPoint("RIGHT", -4, 0) end
+                prev = b
+            end
+        end
+        if not s then
+            self.state:SetText(UI.Hex("dim") .. "Not open|r")
+            self.host:SetText("")
+            self.picked:SetText("")
+        else
+            self.state:SetText(s.locked and (UI.Hex("warn") .. "Locked|r") or "Open")
+            self.host:SetText(UI.Hex("dim") .. "Run by|r " .. UI.ColoredName(s.host))
+            local group = ns.Roll and ns.Roll:Group() or {}
+            local total, picked = 0, 0
+            for key in pairs(group) do
+                total = total + 1
+                if s.picks[key] then picked = picked + 1 end
+            end
+            self.picked:SetText(picked .. " of " .. total .. " picked")
+        end
+        if prev then self.picked:SetPoint("RIGHT", prev, "LEFT", -10, 0) end
+        return true
+    end
+
+    local function update()
+        if parent:IsVisible() then parent:Refresh() end
+    end
+    ns.RegisterCallback(bar, "SOFTRES_CHANGED", update)
+    ns:On("GROUP_ROSTER_UPDATE", update)
+    ns:On("GROUP_LEFT", update)
+    return bar
+end
