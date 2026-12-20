@@ -354,7 +354,12 @@ local function readLogs(hidden)
             end
         end
     end
-    table.sort(log, function(x, y) return x.at < y.at end)
+    local order = {}
+    for i, l in ipairs(log) do order[l] = i end
+    table.sort(log, function(x, y)
+        if x.at ~= y.at then return x.at < y.at end
+        return order[x] < order[y]
+    end)
     return log
 end
 

@@ -64,6 +64,28 @@ describe("Bank", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps the game's order for log lines from the same hour, oldest first", function()
+        local world = helpers.world()
+        local lines = {}
+        for i = 1, 40 do
+            lines[#lines + 1] = { "deposit", "Ann", "|Hitem:1234::|h[Item]|h", i, 1, nil, 0, 0, 0, i <= 5 and 3 or 1 }
+        end
+        local c = vaultClient(world, { { [1] = { 1234, 20 } } }, { lines })
+        world:Advance(30)
+        c:Fire("GUILDBANKFRAME_OPENED")
+        world:Advance(10)
+        local log = c.ns.Bank:Contents().log
+        local counts = {}
+        for _, l in ipairs(log) do
+            if l.id then counts[#counts + 1] = l.n end
+        end
+        local want = {}
+        for i = 1, 40 do want[i] = i end
+        assert.are.same(want, counts)
+        for i = 2, #log do assert.is_true(log[i - 1].at <= log[i].at) end
+        assert.are.same({}, c.errors)
+    end)
+
     it("ties each note to its own log line even when the line's time moves on a later read", function()
         local B = helpers.client({ name = "Tester" }).ns.Bank
         local log = {
