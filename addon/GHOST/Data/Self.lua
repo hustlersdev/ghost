@@ -246,7 +246,9 @@ function Self:Send(target, onlyIfChanged)
     if target then
         ns.Comm:Send("REPORT", report, "WHISPER", target, "BULK")
     else
-        ns.Comm:Send("REPORT", report, "GUILD", nil, "BULK")
+        ns.Comm:Send("REPORT", report, "GUILD", nil, "BULK", function(sent)
+            if sent and ns.char then ns.char.reportSent = sig end
+        end)
     end
 end
 
@@ -323,12 +325,16 @@ function Self:SendGroupInfo()
 end
 
 local pending
-function Self:Schedule(delay, onlyIfChanged)
+function Self:Schedule(delay, onlyIfChanged, login)
     if pending then return end
     pending = true
     C_Timer.After(delay or Self.DEBOUNCE, function()
         pending = false
         Self:RecordCharacter()
+        if login and ns.reloaded and ns.char and not Self.sentSig then
+            Self.sentSig = ns.char.reportSent
+            onlyIfChanged = true
+        end
         Self:Send(nil, onlyIfChanged)
         Self:SuggestSpec()
     end)
@@ -348,7 +354,7 @@ end
 
 function Self:OnLogin()
     self:RecordCharacter()
-    self:Schedule(math.random(Self.LOGIN_DELAY_MIN, Self.LOGIN_DELAY_MAX))
+    self:Schedule(math.random(Self.LOGIN_DELAY_MIN, Self.LOGIN_DELAY_MAX), nil, true)
 
     local wait = { SKILL_LINES_CHANGED = Self.SKILL_DEBOUNCE }
     for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED",

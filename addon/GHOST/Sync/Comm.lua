@@ -54,6 +54,154 @@ Comm._compareProtocol = compareProtocol
 
 Comm.hostWarned = {}
 
+Comm.RECEIVE_ONLY_HOLDS = {
+    LEDGER = true, LEDGER_O = true, OFFER = true, SYNC = true, BANK = true, NOTE = true, NOTE_DEL = true,
+}
+Comm.MAX_SCHEMA = 1000
+Comm.OLD_COPY_KEEP = 7 * 86400
+Comm.RECEIVE_ONLY_KEEP = 14 * 86400
+Comm.schemaSeen = {}
+Comm.schemaCount = 0
+
+function Comm:NoteSchema(sv, av, sender)
+    if sv == nil then
+        Comm.oldCopyHeard = true
+        local g = ns.GuildData and ns:GuildData()
+        if g then g.oldCopyAt = GetServerTime() end
+        return
+    end
+    if type(sv) ~= "number" or sv ~= math.floor(sv) or sv <= ns.schema or sv > Comm.MAX_SCHEMA then return end
+    self:SchemaWitness(sender, sv, av)
+end
+
+local function testBuild(av)
+    return type(av) == "string" and av:find("-", 1, true) ~= nil and not tostring(ns.version):find("-", 1, true)
+end
+
+function Comm:SchemaWitness(key, sv, av)
+    if type(key) ~= "string" or key == self:PlayerKey() or not self:IsGuildMember(key) then return false end
+    if testBuild(av or Comm.versions[key]) then return false end
+    sv = sv or (ns.schema + 1)
+    local held = Comm.schemaSeen[key]
+    if not held then
+        Comm.schemaCount = Comm.schemaCount + 1
+        Comm.schemaSeen[key] = sv
+    elseif sv > held then
+        Comm.schemaSeen[key] = sv
+    end
+    if Comm.schemaCount < Comm.VERSION_WITNESSES then return false end
+    local best = 0
+    for _, v in pairs(Comm.schemaSeen) do
+        if v > best then best = v end
+    end
+    self:StartReceiveOnly(best)
+    return true
+end
+
+function Comm:StartReceiveOnly(sv)
+    if type(sv) ~= "number" or sv <= ns.schema then return false end
+    local saved = ns.db and ns.db.staleSchema
+    if Comm.receiveOnly and Comm.receiveOnly >= sv then
+        if type(saved) == "table" then saved.at = GetServerTime() end
+        return false
+    end
+    local fresh = Comm.receiveOnly == nil
+    Comm.receiveOnly = sv
+    if ns.db then
+        ns.db.staleSchema = { sv = sv, at = GetServerTime(), shown = type(saved) == "table" and saved.shown or nil }
+    end
+    if fresh then self:AnnounceReceiveOnly() end
+    ns:Fire("RECEIVE_ONLY", sv, fresh)
+    return true
+end
+
+Comm.RECEIVE_ONLY_LINE = "GHOST needs an update to keep syncing with the guild. Until it updates this copy only"
+    .. " receives guild data and can't save sign-ups or other guild changes."
+
+function Comm:AnnounceReceiveOnly()
+    if Comm.receiveOnlyAnnounced or not Comm.receiveOnly then return false end
+    Comm.receiveOnlyAnnounced = GetTime()
+    ns:Print(Comm.RECEIVE_ONLY_LINE)
+    return true
+end
+
+function Comm:RestoreReceiveOnly()
+    local saved = ns.db and ns.db.staleSchema
+    if type(saved) ~= "table" then return end
+    local at = type(saved.at) == "number" and saved.at or 0
+    if type(saved.sv) == "number" and saved.sv > ns.schema and GetServerTime() - at < Comm.RECEIVE_ONLY_KEEP then
+        Comm.receiveOnly = saved.sv
+    else
+        ns.db.staleSchema = nil
+    end
+end
+
+function Comm:LightLoad()
+    if not ns.reloaded or Comm.oldCopyHeard then return false end
+    local g = ns.GuildData and ns:GuildData()
+    local at = g and g.oldCopyAt
+    return not (type(at) == "number" and GetServerTime() - at < Comm.OLD_COPY_KEEP)
+end
+
+function Comm.KeyHash(key)
+    local h = 5381
+    for i = 1, #key do h = (h * 33 + key:byte(i)) % 4294967296 end
+    return h
+end
+
+function Comm.MixHash(h, key, a, b, c)
+    local kh = Comm.KeyHash(key)
+    c = c or 0
+    local v = (kh * (c % 65521 + 1) + c) % 4294967296
+    v = (v + (kh % 65521) * ((a or 0) * 7 + (b or 0) + 1)) % 4294967296
+    return (h + v) % 4294967296
+end
+
+Comm.HI_REPLY_MIN = 1
+Comm.HI_REPLY_MAX = 4
+Comm.HI_WAIT = 20
+Comm.HI_COOLDOWN = 30
+
+function Comm:PreCheck(msgType, mine, full, heardFull)
+    local check = { replied = {}, asked = {} }
+    self:Register(msgType, function(payload, sender, channel)
+        if channel ~= "GUILD" or not Comm:IsGuildMember(sender) then return end
+        local now = GetTime()
+        if payload.to ~= nil then
+            if payload.to == Comm:PlayerKey() then
+                if check.waiting and now - check.waiting < Comm.HI_WAIT then
+                    check.waiting = nil
+                    full()
+                end
+            elseif type(payload.to) == "string" then
+                check.replied[payload.to] = now
+            end
+            return
+        end
+        if Comm.receiveOnly then return end
+        local h, n = payload.h, payload.n
+        if type(h) ~= "number" or type(n) ~= "number" then return end
+        if check.asked[sender] and now - check.asked[sender] < Comm.HI_COOLDOWN then return end
+        check.asked[sender] = now
+        local mh, mn = mine()
+        if mh == nil or (mh == h and mn == n) then return end
+        local wait = Comm.HI_REPLY_MIN + math.random() * (Comm.HI_REPLY_MAX - Comm.HI_REPLY_MIN)
+        C_Timer.After(wait, function()
+            if (check.replied[sender] or -math.huge) >= now then return end
+            if heardFull and heardFull(sender, now) then return end
+            check.replied[sender] = GetTime()
+            Comm:Send(msgType, { to = sender }, "GUILD", nil, "NORMAL")
+        end)
+    end)
+    function check.Send()
+        local h, n = mine()
+        if h == nil then return false end
+        check.waiting = GetTime()
+        return Comm:Send(msgType, { h = h, n = n }, "GUILD", nil, "NORMAL")
+    end
+    return check
+end
+
 function Comm:HostNewer(host)
     local theirs = host and self.versions[host]
     if type(theirs) ~= "string" or #theirs > 24 or not theirs:find("^%d+%.%d+%.%d+[%w%.%-]*$") then return nil end
@@ -268,6 +416,10 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
         if ns.debug then ns:Print("Kept off", channel, msgType) end
         return false
     end
+    if Comm.receiveOnly and Comm.RECEIVE_ONLY_HOLDS[msgType] then
+        if ns.debug then ns:Print("Receive only, kept back", msgType) end
+        return false
+    end
     payload = payload or {}
     if containsSecret(payload) or isSecret(target) or isSecret(channel) then
         if ns.debug then ns:Print("Secret value kept out of", msgType) end
@@ -275,7 +427,7 @@ function Comm:Send(msgType, payload, channel, target, prio, onSent)
     end
 
     local item = {
-        envelope = { v = ns.protocol, av = ns.version, t = msgType, d = payload },
+        envelope = { v = ns.protocol, sv = ns.schema, av = ns.version, t = msgType, d = payload },
         channel = channel,
         target = target,
         prio = prio or "NORMAL",
@@ -404,6 +556,8 @@ function Comm:Receive(text, channel, sender)
         ns:Fire("NEWER_VERSION", envelope.av, sender)
     end
 
+    if channel == "GUILD" or channel == "OFFICER" then Comm:NoteSchema(envelope.sv, envelope.av, sender) end
+
     local verdict = compareProtocol(envelope.v, ns.protocol)
     if verdict == "newer" then
         if not warnedUpdate then
@@ -442,6 +596,7 @@ end
 
 function Comm:OnInit()
     self:RegisterComm(Comm.PREFIX, "OnCommReceived")
+    self:RestoreReceiveOnly()
 
     ns:On("GROUP_LEFT", function() Comm.heardInGroup = {} end)
     ns:On("ENCOUNTER_START", function()
@@ -459,4 +614,11 @@ function Comm:OnInit()
     end
     ns:On("PLAYER_REGEN_ENABLED", recheck)
     ns:On("PLAYER_ENTERING_WORLD", recheck)
+end
+
+function Comm:OnLogin()
+    if Comm.receiveOnly then
+        self:AnnounceReceiveOnly()
+        ns:Fire("RECEIVE_ONLY", Comm.receiveOnly, false)
+    end
 end

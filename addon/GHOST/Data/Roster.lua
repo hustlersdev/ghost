@@ -649,6 +649,28 @@ local offerRoutes = {}
 local promised, lastOffered = {}, {}
 local sessions, sessionQueue = 0, {}
 
+function Roster._digestHash(digest)
+    local h, n = 0, 0
+    for key, stamp in pairs(digest) do
+        h = ns.Comm.MixHash(h, key, stamp)
+        n = n + 1
+    end
+    return h, n
+end
+
+local preCheck, helloHeard = nil, {}
+function Roster:DigestHash()
+    local guild = store()
+    if not guild then return nil end
+    return Roster._digestHash(Roster._digest(guild.reports))
+end
+
+function Roster:SendLogin()
+    helloSent = true
+    if preCheck and ns.Comm:LightLoad() then return preCheck.Send() end
+    return self:SendHello()
+end
+
 function Roster:SendHello()
     local guild = store()
     if not guild then return end
@@ -672,6 +694,7 @@ end
 
 local heardOffer = {}
 local function onHello(payload, sender)
+    helloHeard[sender] = GetTime()
     local guild = store()
     if not guild then return end
     local t = GetTime()
@@ -834,7 +857,7 @@ function Roster:Scan()
 
     if not helloSent then
         helloSent = true
-        C_Timer.After(math.random(Roster.HELLO_DELAY_MIN, Roster.HELLO_DELAY_MAX), function() Roster:SendHello() end)
+        C_Timer.After(math.random(Roster.HELLO_DELAY_MIN, Roster.HELLO_DELAY_MAX), function() Roster:SendLogin() end)
     end
 end
 
@@ -1047,6 +1070,9 @@ end
 function Roster:OnInit()
     ns.Comm:Register("REPORT", onReport)
     ns.Comm:Register("HELLO", onHello)
+    preCheck = ns.Comm:PreCheck("ROSTER_HI", function() return Roster:DigestHash() end,
+        function() Roster:SendHello() end,
+        function(sender, since) return (helloHeard[sender] or -math.huge) >= since end)
     ns.Comm:Register("OFFER", onOffer)
     ns.Comm:Register("PULL", onPull)
     ns.Comm:Register("SYNC", onSync)

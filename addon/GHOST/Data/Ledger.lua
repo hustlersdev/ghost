@@ -2691,11 +2691,30 @@ local function extendAll(led, made)
     return true
 end
 
+Ledger.STALE_LINE = "GHOST needs an update before guild changes can be saved"
+Ledger.STALE_LINE_GAP = 60
+
+local staleSaidAt
+function Ledger:RefuseStale()
+    local t = GetTime()
+    local told = ns.Comm.receiveOnlyAnnounced
+    if staleSaidAt and t - staleSaidAt < Ledger.STALE_LINE_GAP then return false end
+    staleSaidAt = t
+    if type(told) == "number" and t - told < Ledger.STALE_LINE_GAP then return false end
+    ns:Print(Ledger.STALE_LINE)
+    return true
+end
+
 function Ledger:AddMany(list)
     local led = store()
     local me = ns:PlayerKey()
     local results = {}
     if not led or not me or type(list) ~= "table" or #list == 0 then return 0, results end
+    if ns.Comm.receiveOnly then
+        for i = 1, #list do results[i] = false end
+        self:RefuseStale()
+        return 0, results
+    end
     local now = self:Now()
     local base = seqBase(led, now)
     local made, at = {}, {}
@@ -2785,7 +2804,7 @@ local vouchedCount = 0
 local askedAbout = {}
 local sentAt = {}
 
-local function onEntries(payload, sender)
+local function onEntries(payload, sender, channel)
     if type(payload.e) ~= "table" then return end
     local led = store()
     if not led then return end
@@ -2811,6 +2830,8 @@ local function onEntries(payload, sender)
                 local held = led.entries[id]
                 local waiting = held and held.prov
                 if Ledger:Store(e, direct, vouched) and waiting then confirmed = true end
+                local kept = e.a == sender and channel == "GUILD" and led.entries[id]
+                if kept and kept.x then ns.Comm:SchemaWitness(sender) end
             end
         end
     end)
@@ -2934,9 +2955,11 @@ local function sendOwn(blocked)
     end)
 end
 
+local summaryHeard = {}
 local function onSummary(payload, sender)
     local led = store()
     if not led then return end
+    if type(sender) == "string" then summaryHeard[sender] = GetTime() end
     sendOwn(payload.pv)
     if type(sender) == "string" then
         local blocked = Ledger._blocked(led.entries)
@@ -3048,7 +3071,7 @@ function Ledger:SendSummary(push)
     end
     local sum, more = Ledger._trimSummary(Ledger._summary(led.entries))
     local payload = { sum = sum, pv = #blocked > 0 and blocked or nil }
-    if push then payload.push = 1 end
+    if push and not ns.Comm.receiveOnly then payload.push = 1 end
     if more then payload.more = 1 end
     ns.Comm:Send("LEDGER_SUM", payload, "GUILD", nil, "NORMAL")
     return true
@@ -3686,9 +3709,13 @@ function Ledger:NewId(prefix)
         math.random(0, 0xfff))
 end
 
+local preCheck
 function Ledger:OnInit()
     ns.Comm:Register("LEDGER", onEntries)
     ns.Comm:Register("LEDGER_SUM", onSummary)
+    preCheck = ns.Comm:PreCheck("LEDGER_HI", function() return Ledger:TopHash() end,
+        function() Ledger:SendSummary() end,
+        function(sender, since) return (summaryHeard[sender] or -math.huge) >= since end)
     ns.Comm:Register("LEDGER_O", onOfficerEntries)
     ns.Comm:Register("LEDGER_OASK", onOfficerAsk)
     local ranks = {}
@@ -3809,11 +3836,55 @@ function Ledger:KeepOwn()
     return #list
 end
 
+function Ledger._topHash(sum)
+    local h, n = 0, 0
+    for k, s in pairs(sum) do
+        h = ns.Comm.MixHash(h, k, s[1], s[2], s[3])
+        n = n + s[2]
+    end
+    return h, n
+end
+
+function Ledger:TopHash()
+    local led = store()
+    if not led then return nil end
+    return Ledger._topHash(Ledger._summary(led.entries))
+end
+
+Ledger.STALE_WITNESS_DAYS = 14
+
+function Ledger:SchemaWitnesses()
+    local led = store()
+    if not led then return 0 end
+    local since, seen, n = self:Now() - Ledger.STALE_WITNESS_DAYS * Ledger.DAY, {}, 0
+    for _, e in pairs(led.entries) do
+        if e.x and not e.prov and e.t >= since and not seen[e.a] then
+            seen[e.a] = true
+            n = n + 1
+            ns.Comm:SchemaWitness(e.a)
+        end
+    end
+    return n
+end
+
+function Ledger:LightCheckDue()
+    local led = store()
+    if not led or not ns.Comm:LightLoad() then return false end
+    if #Ledger._blocked(led.entries) > 0 or next(self:State().doubted) then return false end
+    return true
+end
+
+function Ledger:SendLogin()
+    if preCheck and self:LightCheckDue() then return preCheck.Send() end
+    return self:SendSummary()
+end
+
 function Ledger:OnLogin()
+    self:SchemaWitnesses()
     local tries = 0
     local function send()
         tries = tries + 1
-        if not Ledger:SendSummary() and tries < Ledger.SUMMARY_TRIES then
+        if not Ledger:SendLogin() and tries < Ledger.SUMMARY_TRIES then
             C_Timer.After(Ledger.SUMMARY_DELAY_MIN, send)
         end
     end

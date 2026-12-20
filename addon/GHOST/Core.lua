@@ -5,6 +5,7 @@ ns.name = ADDON
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON, "Version") or "dev"
 
 ns.protocol = 1
+ns.schema = 1
 
 local C_Item = _G.C_Item or {}
 ns.GetItemInfo = _G.GetItemInfo or C_Item.GetItemInfo or function() return nil end
@@ -248,6 +249,10 @@ function ns:MissingApi()
     return out
 end
 
+ns:On("PLAYER_ENTERING_WORLD", function(_, _, reloading)
+    if ns.reloaded == nil then ns.reloaded = reloading == true end
+end)
+
 ns:On("PLAYER_LOGIN", function()
     if ns.db then ns.db.apiCheck = { at = GetServerTime and GetServerTime() or 0, missing = ns:MissingApi() } end
     callAll("OnLogin")
@@ -274,6 +279,10 @@ function ns:StatusLines()
     end
     if led.unknown > 0 then lines[#lines + 1] = led.unknown .. " from a newer GHOST, kept until this copy updates" end
     local Comm = ns.Comm
+    if Comm.receiveOnly then
+        lines[#lines + 1] = "Receive only until GHOST updates"
+        lines[#lines + 1] = "Guild changes from this copy are paused"
+    end
     local copies, newest = 0, ns.version
     for _, v in pairs(Comm.versions) do
         copies = copies + 1

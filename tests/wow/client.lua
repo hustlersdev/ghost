@@ -969,13 +969,13 @@ function Client:SavedVariableNames()
     return names
 end
 
-function Client:Login()
+function Client:Login(reloading)
     if not self.online then
         if self.tocMeta then self:Reset() end
         self:Load()
     end
     self:Fire("PLAYER_LOGIN")
-    self:Fire("PLAYER_ENTERING_WORLD", true, false)
+    self:Fire("PLAYER_ENTERING_WORLD", not reloading, reloading == true)
     return self
 end
 
@@ -999,7 +999,7 @@ end
 
 function Client:Reload()
     self:Logout()
-    return self:Login()
+    return self:Login(true)
 end
 
 
