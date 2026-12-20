@@ -307,6 +307,38 @@ function ns:SyncNow()
     return false
 end
 
+function ns:GuildmatesOnline()
+    local me, n = self:PlayerKey(), 0
+    for _, m in ipairs(self.Roster and self.Roster:GetMembers() or {}) do
+        if m.online and m.key ~= me then n = n + 1 end
+    end
+    return n
+end
+
+function ns:Resync(confirmed)
+    local L = self.Ledger
+    if not L or not (IsInGuild and IsInGuild()) then
+        self:Print("Not in a guild")
+        return false
+    end
+    if self:GuildmatesOnline() == 0 then
+        self:Print("No guildmates online to rebuild from")
+        return false
+    end
+    if not confirmed then
+        self:Print("Resync drops every guild entry on this character except its own and fetches them again")
+        self:Print("Type /ghost resync confirm to go ahead")
+        return false
+    end
+    local n = L:Resync()
+    if not n then
+        self:Print("No guild data yet")
+        return false
+    end
+    self:Print("Resync started: " .. n .. " entries dropped, online guildmates send them again")
+    return true
+end
+
 SLASH_GHOST1 = "/ghost"
 local timing
 function ns:Timing()
@@ -370,6 +402,8 @@ SlashCmdList.GHOST = function(text)
         ns:PrintStatus()
     elseif cmd == "sync" then
         ns:SyncNow()
+    elseif cmd == "resync" or cmd == "resync confirm" then
+        ns:Resync(cmd == "resync confirm")
     elseif cmd == "debug" then
         ns.debug = not ns.debug
         ns:Print("Sync log " .. (ns.debug and "on" or "off"))

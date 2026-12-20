@@ -1703,7 +1703,9 @@ local function fillDetail(state)
         for i = #state.log, 1, -1 do
             local line = state.log[i]
             if line.team == team.id and line.text then
-                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. UI.LogSentence(line)
+                local said = line.voided and (UI.Hex("muted") .. UI.LogSentence(line, true) .. "|r")
+                    or UI.LogSentence(line)
+                lines[#lines + 1] = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r  " .. said
                 if #lines >= 12 then break end
             end
         end

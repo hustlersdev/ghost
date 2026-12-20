@@ -44,15 +44,21 @@ local function lineList(parent)
                 r.stripe:SetShown(i % 2 == 0)
                 r.value = UI:Text(r, "GameFontNormal")
                 r.value:SetPoint("RIGHT", -8, 0)
+                r.undo = UI:Button(r, "Undo", 50, function(b) if b.run then b.run() end end)
+                r.undo:SetHeight(ROW_HEIGHT - 2)
+                UI.FitButton(r.undo)
+                r.undo:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
                 r.text = UI:Text(r, "GameFontHighlightSmall")
                 r.text:SetPoint("LEFT", 6, 0)
-                r.text:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
                 r.text:SetJustifyH("LEFT")
                 r.text:SetWordWrap(false)
                 self.rows[i] = r
             end
             r.text:SetText(line.text)
             r.value:SetText(line.value or "")
+            r.undo.run = line.undo
+            r.undo:SetShown(line.undo ~= nil)
+            r.text:SetPoint("RIGHT", line.undo and r.undo or r.value, "LEFT", -12, 0)
             nameRow(r, line)
             UI.LineTip(r, line.tip)
             r:Show()
@@ -379,9 +385,7 @@ local function logLines(limit)
                 if limit and #out >= limit then
                     more = more + 1
                 else
-                    local when = UI.LogTime(line.t)
-                    out[#out + 1] = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r",
-                        plain = when .. "  " .. plain, tip = plain, name = line.a }
+                    out[#out + 1] = UI.LogRow(line, plain)
                 end
             end
         end
@@ -391,6 +395,50 @@ local function logLines(limit)
             value = "" }
     end
     return out
+end
+
+function UI.LogRow(line, plain)
+    plain = plain or UI.LogSentence(line, true)
+    local when = UI.LogTime(line.t)
+    local row = { text = UI.LogSentence(line), value = UI.Hex("dim") .. when .. "|r", plain = when .. "  " .. plain,
+        tip = plain, name = line.a }
+    if line.voided then
+        local by = "Voided by " .. UI.MemberName(line.voided)
+        row.text = UI.Hex("muted") .. plain .. "|r"
+        row.plain = row.plain .. " (" .. by .. ")"
+        row.tip = plain .. "|n" .. by .. (line.why and ("|nReason: " .. line.why) or "")
+        return row
+    end
+    local id = line.src and line.k ~= "void" and Ledger()._id(line.src)
+    if id and Ledger():MayVoid(id) then
+        row.undo = function() UI:ConfirmVoid(id, plain) end
+    end
+    return row
+end
+
+function UI:ConfirmVoid(id, sentence)
+    local dlg = self:Dialog("Undo entry", 420, 200)
+    local form = UI:Panel(dlg.body, "Undo this for the whole guild?", 392)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(240)
+    local what = UI:Text(form, "GameFontHighlight", sentence)
+    what:SetWordWrap(false)
+    form:AddRow("Line", what)
+    local why = UI:EditBox(nil, nil, 240)
+    why:SetMaxLetters(120)
+    UI.Hint(why, "Optional")
+    form:AddRow("Reason", why, "Shown beside the line in the guild log")
+    UI:DialogError(dlg, "")
+    UI:DialogButton(dlg, "Keep", function() UI:CloseDialog() end, true)
+    UI:DialogButton(dlg, "Undo", function()
+        if Ledger():Void(id, why:GetText()) then
+            UI:CloseDialog()
+        else
+            UI:DialogError(dlg, "Not allowed")
+        end
+    end)
+    UI:FitDialog(dlg, form)
+    return dlg
 end
 
 local function copyDialog(lines)
@@ -781,8 +829,8 @@ refresh = function()
         for i = #st.log, 1, -1 do
             local line = st.log[i]
             if line.text then
-                logs[#logs + 1] = { text = UI.LogSentence(line), tip = UI.LogSentence(line, true),
-                    value = UI.Hex("dim") .. UI.LogTime(line.t) .. "|r" }
+                local row = UI.LogRow(line)
+                logs[#logs + 1] = { text = row.text, tip = row.tip, value = row.value }
                 if #logs >= limit then break end
             end
         end

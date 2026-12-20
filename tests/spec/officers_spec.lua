@@ -329,4 +329,40 @@ describe("Officers page", function()
         assert.are.equal(UI.ROLE_TEXT.tank .. " (2)  +1", text)
         assert.is_truthy(UI.PugRolesText({ runs = { {} } }):find("Not set|r", 1, true))
     end)
+    it("undoes a guild log line after a confirm with a reason and keeps the line dimmed", function()
+        local c, world = gm()
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        world:Advance(1)
+        UI:ShowOfficersTab("log")
+        world:Advance(1)
+        local function visible(text, from)
+            for i = #c.frames, from or 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == text and f:IsVisible() then return f end
+            end
+        end
+        local undo = visible("Undo")
+        assert.is_not_nil(undo)
+        local mark = #c.frames
+        undo.scripts.OnClick(undo, "LeftButton")
+        assert.is_true(c.env.GHOSTDialog:IsShown())
+        local box
+        for i = mark + 1, #c.frames do
+            if c.frames[i].frameType == "EditBox" then box = c.frames[i] end
+        end
+        box:SetText("made by mistake")
+        local yes = visible("Undo", mark + 1)
+        yes.scripts.OnClick(yes, "LeftButton")
+        world:Advance(1)
+        assert.is_nil(L:State().teams.t1)
+        local first = L:State().log[1]
+        assert.are.equal("Gm-Realm", first.voided)
+        assert.are.equal("made by mistake", first.why)
+        local row = UI.LogRow(first)
+        assert.is_nil(row.undo)
+        assert.is_truthy(row.tip:find("Voided by", 1, true))
+        assert.is_truthy(shown(c, "made by mistake"))
+        assert.are.same({}, c.errors)
+    end)
 end)
