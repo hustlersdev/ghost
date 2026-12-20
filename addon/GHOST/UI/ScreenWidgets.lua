@@ -65,7 +65,7 @@ local function itemName(id)
     return c and (c.hex or "|cffffffff") .. name .. "|r" or name
 end
 
-local SPEC_TEXT = { ms = "Main spec", os = "Off spec", sr = "Soft reserve" }
+local SPEC_TEXT = { ms = "MS", os = "OS", sr = "Soft reserve" }
 local GROUP_TEXT = { ms = "Need", os = "Greed" }
 local TIP_ROLLS = 15
 

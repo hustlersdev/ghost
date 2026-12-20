@@ -74,7 +74,7 @@ end
 
 local function reasonText(item)
     if item.how == "won" then
-        local spec = item.spec == "os" and " on off spec" or (item.spec == "sr" and " on soft reserve" or "")
+        local spec = item.spec == "os" and " on OS" or (item.spec == "sr" and " on soft reserve" or "")
         return item.roll and ("Won with " .. item.roll .. spec) or ("Won" .. spec)
     end
     if item.how == "group" then
@@ -505,7 +505,7 @@ function UI.RollLines(item)
     local out = {}
     for i, r in ipairs(Ledger()._rollsOf(item.rolls)) do
         out[#out + 1] = string.format("%d. %s%s rolled %d for %s%s", i, UI.MemberName(r.key),
-            r.key == item.to and " |cff40d040+|r" or "", r.roll, r.spec == "os" and "off spec" or "main spec",
+            r.key == item.to and " |cff40d040+|r" or "", r.roll, r.spec == "os" and "OS" or "MS",
             r.count > 0 and (" (+" .. r.count .. ")") or "")
     end
     return out
@@ -548,7 +548,7 @@ local function rollRow(i)
     row.check:SetTexture(UI.ICON_YES)
     row.spec = UI:Text(row, "GameFontHighlightSmall")
     row.spec:SetPoint("RIGHT", -4, 0)
-    row.spec:SetWidth(54)
+    row.spec:SetWidth(40)
     row.spec:SetJustifyH("LEFT")
     row.roll = UI:Text(row, "GameFontHighlight")
     row.roll:SetPoint("RIGHT", row.spec, "LEFT", -6, 0)
@@ -577,7 +577,7 @@ local function fillRolls(item)
         row.stripe:SetShown(i % 2 == 0 and not won)
         row.name:SetText(UI.PugTag(r.key) .. UI.NameLink(r.key))
         row.roll:SetText(tostring(r.roll))
-        row.spec:SetText(UI.Hex("dim") .. (r.spec == "os" and "Off spec" or "Main spec") .. "|r"
+        row.spec:SetText(UI.Hex("dim") .. (r.spec == "os" and "OS" or "MS") .. "|r"
             .. (r.count > 0 and (" +" .. r.count) or ""))
         row:Show()
     end
@@ -650,9 +650,9 @@ local QUALITY_CHOICES = { { 2, "Uncommon and up" }, { 3, "Rare and up" }, { 4, "
     { 5, "Legendary only" } }
 
 local RULE_TEXT = {
-    msos = "Main spec rolls first|nOff spec rolls after",
-    msos1 = "Main spec rolls first|nEach main spec win adds 1 and the fewest wins go first|nOff spec never counts",
-    sr = "Reservers roll on their item|nNobody reserved it: main spec over off spec",
+    msos = "MS rolls first|nOS rolls after",
+    msos1 = "MS rolls first|nEach MS win adds 1 and the fewest wins go first|nOS never counts",
+    sr = "Reservers roll on their item|nNobody reserved it: MS over OS",
     dkp = "Highest bid wins|nEach new bid puts the clock back to 15 seconds|nThe price comes off the winner's points",
 }
 local RULE_SHORT = { msos = "MS > OS", msos1 = "MS > OS +1", sr = "Soft reserve", dkp = "DKP" }

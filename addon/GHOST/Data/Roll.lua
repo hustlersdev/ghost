@@ -308,7 +308,7 @@ function Roll:Start(link)
     elseif d.res then
         say("GHOST roll, " .. link .. ", reserved by " .. #d.res .. ", reservers /roll 100" .. secs)
     else
-        say("GHOST roll, " .. link .. ", /roll 100 main spec, /roll 99 off spec" .. secs)
+        say("GHOST roll, " .. link .. ", /roll 100 MS, /roll 99 OS" .. secs)
     end
     self:_countdown(d.id)
     return true
@@ -369,7 +369,7 @@ function Roll:_finish()
     ns:Fire("ROLL_CHANGED", s)
 end
 
-Roll.SPEC_SAY = { ms = "main spec", os = "off spec", sr = "soft reserve" }
+Roll.SPEC_SAY = { ms = "MS", os = "OS", sr = "soft reserve" }
 
 function Roll._wonText(link, name, award)
     local why

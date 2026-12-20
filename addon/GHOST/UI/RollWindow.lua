@@ -33,7 +33,7 @@ end
 local function hintText(s, reserved)
     if s.rule == "dkp" then return "Type a bid and press Enter" end
     if reserved then return "Reservers roll 100" end
-    return "/roll 100 for main spec and /roll 99 for off spec"
+    return "/roll 100 for MS and /roll 99 for OS"
 end
 
 local function people(names)
@@ -214,9 +214,9 @@ local function build()
     frame.buttons:SetPoint("TOPLEFT", iconButton, "BOTTOMLEFT", 0, -10)
     frame.buttons:SetPoint("RIGHT", -14, 0)
     local bw = (WIDTH - 28 - 12) / 3
-    local ms = UI:Button(frame.buttons, "Main spec", bw, function() Roll():Answer("ms") end)
+    local ms = UI:Button(frame.buttons, "MS", bw, function() Roll():Answer("ms") end)
     ms:SetPoint("LEFT")
-    local os = UI:Button(frame.buttons, "Off spec", bw, function() Roll():Answer("os") end)
+    local os = UI:Button(frame.buttons, "OS", bw, function() Roll():Answer("os") end)
     os:SetPoint("LEFT", ms, "RIGHT", 6, 0)
     local pass = UI:Button(frame.buttons, "Pass", bw, function() Roll():Answer("pass") end)
     frame.passButton = pass
@@ -271,7 +271,7 @@ local function build()
     local timerBg = frame.timer:CreateTexture(nil, "BACKGROUND")
     timerBg:SetAllPoints()
     timerBg:SetColorTexture(0, 0, 0, 0.5)
-    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 for main spec and /roll 99 for off spec")
+    frame.hint = UI:Text(body, "GameFontDisableSmall", "/roll 100 for MS and /roll 99 for OS")
     frame.hint:SetPoint("TOPLEFT", frame.timer, "BOTTOMLEFT", 2, -6)
 
     frame.foot = body:CreateTexture(nil, "BACKGROUND", nil, 7)
@@ -380,7 +380,7 @@ refresh = function()
         frame.status:SetText(text)
     elseif mine then
         frame.status:SetText("Rank " .. myRank .. " of " .. #ranked .. " with " .. mine.roll .. " on " ..
-            (mine.spec == "ms" and "main spec" or "off spec"))
+            (mine.spec == "ms" and "MS" or "OS"))
     elseif passedMe then
         frame.status:SetText("Passed")
     end
@@ -390,7 +390,7 @@ refresh = function()
     local watching = reserved and not reserver and not s.award
     if watching then frame.status:SetText("Reserved by " .. reserverNames(s)) end
     for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp and (not reserved or reserver)) end
-    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "Main spec")
+    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "MS")
     frame.rollButtons[2]:SetShown(not dkp and not reserved)
     frame.passButton:SetShown(not reserved or reserver)
     frame.bidBox:SetShown(dkp)
