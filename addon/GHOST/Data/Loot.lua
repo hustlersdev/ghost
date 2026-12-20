@@ -501,11 +501,11 @@ end
 
 Loot.IsPugAward = pugAward
 
-local dropsOf, drops
+local dropsOf, dropsGen, drops
 
 function Loot:Drops()
     local st = ns.Ledger:State()
-    if drops and dropsOf == st then return drops end
+    if drops and dropsOf == st and dropsGen == st.gen then return drops end
     local list = {}
     for _, item in pairs(st.loot) do
         if type(item.item) == "number" then list[#list + 1] = item end
@@ -520,7 +520,7 @@ function Loot:Drops()
         total[item.item] = n
         nth[item.id] = n
     end
-    drops, dropsOf = { total = total, nth = nth }, st
+    drops, dropsOf, dropsGen = { total = total, nth = nth }, st, st.gen
     return drops
 end
 
