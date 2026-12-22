@@ -31,6 +31,7 @@ local function savePlace()
 end
 
 local function hintText(s, reserved)
+    if s.tie then return "Tied players roll 100" end
     if s.rule == "dkp" then return "Type a bid and press Enter" end
     if reserved then return "Reservers roll 100" end
     return "/roll 100 for MS and /roll 99 for OS"
@@ -47,6 +48,34 @@ local function reserverNames(s)
     for key in pairs(s.res or {}) do names[#names + 1] = UI.MemberName(key) end
     table.sort(names)
     return people(names)
+end
+
+local function againLine(s)
+    local names, last = {}, nil
+    for key, a in pairs(s.again) do
+        names[#names + 1] = UI.MemberName(key)
+        last = { key = key, roll = a.roll }
+    end
+    if #names == 0 then return nil end
+    table.sort(names)
+    local warn = UI.Hex("warn")
+    if #names == 1 then
+        return warn .. "Rolled again:|r " .. UI.ColoredName(last.key) .. warn .. " " .. last.roll .. " not counted|r"
+    end
+    return warn .. "Rolled again: " .. people(names) .. "|r"
+end
+
+local function awaiting(s, ranked)
+    local top, tied = Roll():Winner()
+    if #ranked == 0 then return s.tie and "No tiebreaker rolls" or "No rolls" end
+    if tied then
+        local names = {}
+        for i, key in ipairs(tied) do names[i] = UI.MemberName(key) end
+        return "Tie at " .. ranked[1].roll .. " between " .. people(names)
+    end
+    local with = top.bid and (top.bid .. " DKP") or ns.Roll._rollText(top, s.tie)
+    if s.lm == me() then return "Award to " .. UI.ColoredName(top.key) .. " with " .. with .. "?" end
+    return UI.ColoredName(top.key) .. " leads with " .. with
 end
 
 local function row(i)
@@ -75,6 +104,8 @@ local function row(i)
     r.plus:SetPoint("LEFT", 214, 0)
     r.roll = UI:Text(r, "GameFontHighlightSmall")
     r.roll:SetPoint("RIGHT", -6, 0)
+    r.again = UI:Text(r, "GameFontDisableSmall")
+    r.again:SetPoint("RIGHT", -40, 0)
     r:RegisterForClicks("RightButtonUp")
     local function awardMenu(self)
         local s = Roll().session
@@ -283,7 +314,9 @@ local function build()
     frame.lm:SetHeight(22)
     frame.lm:SetPoint("BOTTOM", 0, 4 + PAD)
     local lw = 60
-    local award = UI:Button(frame.lm, "Award", lw, function() Roll():Award() end)
+    local award = UI:Button(frame.lm, "Award", lw, function()
+        if Roll():Tied() then Roll():TieBreak() else Roll():Award() end
+    end)
     award:SetPoint("LEFT")
     frame.awardButton = award
     local de = UI:Button(frame.lm, "Disenchant", lw, function() Roll():Settle("de") end)
@@ -318,6 +351,7 @@ local function subLine(s)
 end
 
 local function ruleLine(s)
+    if s.tie then return "Tiebreaker" end
     local reservers = 0
     for _ in pairs(s.res or {}) do reservers = reservers + 1 end
     if s.rule == "sr" and reservers > 0 then return "Reserved by " .. reservers end
@@ -380,7 +414,7 @@ refresh = function()
         frame.status:SetText(text)
     elseif mine then
         frame.status:SetText("Rank " .. myRank .. " of " .. #ranked .. " with " .. mine.roll .. " on " ..
-            (mine.spec == "ms" and "MS" or "OS"))
+            (s.tie and "the tiebreaker" or (mine.spec == "ms" and "MS" or "OS")))
     elseif passedMe then
         frame.status:SetText("Passed")
     end
@@ -388,9 +422,9 @@ refresh = function()
     local reserved = s.rule == "sr" and next(s.res or {}) ~= nil
     local reserver = reserved and s.res[me()]
     local watching = reserved and not reserver and not s.award
-    if watching then frame.status:SetText("Reserved by " .. reserverNames(s)) end
+    if watching then frame.status:SetText((s.tie and "Tie between " or "Reserved by ") .. reserverNames(s)) end
     for _, rb in ipairs(frame.rollButtons) do rb:SetShown(not dkp and (not reserved or reserver)) end
-    frame.rollButtons[1]:SetText(reserved and "Reserve roll" or "MS")
+    frame.rollButtons[1]:SetText(s.tie and "Roll 100" or (reserved and "Reserve roll" or "MS"))
     frame.rollButtons[2]:SetShown(not dkp and not reserved)
     frame.passButton:SetShown(not reserved or reserver)
     frame.bidBox:SetShown(dkp)
@@ -398,7 +432,9 @@ refresh = function()
     if dkp and mine and not s.award then
         frame.status:SetText("Rank " .. myRank .. " of " .. #ranked .. " with a bid of " .. mine.bid)
     end
-    local answered = s.award or passedMe or (mine and not dkp) or watching
+    local review = s.ended and not s.award
+    if review then frame.status:SetText(awaiting(s, ranked)) end
+    local answered = s.award or review or passedMe or (mine and not dkp) or watching
     frame.buttons:SetShown(not answered)
     frame.status:SetShown(answered and true or false)
 
@@ -407,7 +443,7 @@ refresh = function()
     table.sort(passedNames)
     local group = Roll():Group()
     local size = 0
-    for _ in pairs(group) do size = size + 1 end
+    for _ in pairs(s.tie and s.res or group) do size = size + 1 end
     local waiting = math.max(0, size - #ranked - #passedNames)
     frame.count:SetText(#ranked .. (#ranked == 1 and " roll" or " rolls") .. " and " .. waiting .. " to answer")
     frame.passed:SetText(#passedNames > 0 and ("Passed: " .. people(passedNames)) or "")
@@ -418,10 +454,12 @@ refresh = function()
         UI.HoverTint(rw.hl, entry.key)
         rw.rank:SetText(i)
         rw.name:SetText(UI.ColoredName(entry.key))
-        rw.spec:SetText(SPEC[entry.spec] or "")
+        rw.spec:SetText(not s.tie and SPEC[entry.spec] or "")
         rw.plus:SetText(s.plusOne and entry.count > 0 and ("+" .. entry.count) or "")
         local won = s.award and s.award.to == entry.key
         rw.roll:SetText((won and ("|T" .. UI.ICON_YES .. ":12|t ") or "") .. entry.roll)
+        local again = s.again[entry.key]
+        rw.again:SetText(again and (UI.Hex("warn") .. "rolled " .. (again.n + 1) .. "x|r") or "")
         rw.lit:SetShown(entry.key == me())
         rw:Show()
     end
@@ -431,16 +469,26 @@ refresh = function()
     frame.scroll:UpdateBar()
 
     local runs = s.lm == me()
+    local tied = runs and Roll():Tied()
+    frame.awardButton:SetText(tied and "Tiebreaker" or "Award")
+    frame:SetWidth(WIDTH)
     frame.lm:SetShown(runs)
     frame.foot:SetShown(runs)
     if runs then
         local total = 0
         for _, button in ipairs(frame.lmRow) do total = total + (button:GetWidth() or 0) end
-        frame.lm:SetWidth(total + 6 * (#frame.lmRow - 1))
+        local wide = total + 6 * (#frame.lmRow - 1)
+        frame.lm:SetWidth(wide)
+        frame:SetWidth(math.max(WIDTH, wide + PAD * 2))
     end
     for _, button in ipairs(frame.lmButtons) do button:SetEnabled(not s.award) end
-    if runs and #s.ignored > 0 then
-        local last = s.ignored[#s.ignored]
+    local ready = tied or (#ranked > 0 and (not s.ended or Roll():Winner() ~= nil))
+    frame.awardButton:SetEnabled(not s.award and ready and true or false)
+    local last = s.ignored[#s.ignored]
+    local again = not (runs and last and last.late) and againLine(s)
+    if again then
+        frame.hint:SetText(again)
+    elseif runs and last then
         local warn = UI.Hex("warn")
         frame.hint:SetText(warn .. "Ignored:|r " .. UI.ColoredName(last.key) .. warn .. " " .. last.roll .. " (" ..
             last.low .. "-" .. last.high .. ")|r")
@@ -458,4 +506,9 @@ end
 
 local owner = {}
 ns.RegisterCallback(owner, "ROLL_CHANGED", function() refresh() end)
+ns.RegisterCallback(owner, "ROLL_REVIEW", function(_, s)
+    if not s or s.lm ~= me() then return end
+    if frame then frame.foldedFor, frame.closedFor = nil, nil end
+    refresh()
+end)
 ns.RegisterCallback(owner, "LOOK_CHANGED", function() if frame then UI:ApplyFonts(frame) end end)

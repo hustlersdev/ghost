@@ -221,14 +221,20 @@ function UI.ToRollMenu(owner, it)
     local s = runs and Roll.session
     local function index() return Loot:IndexOf(it.item) end
     local items = { { it.link or itemName(it.item), nil, title = true } }
+    for _, o in ipairs(ns.LootWon and ns.LootWon:Waiting() or {}) do
+        if o.item == it.item then
+            items[#items + 1] = { "Award to " .. UI.MemberName(o.to), function() ns.LootWon:Accept(o) end }
+        end
+    end
     if not runs then
         items[#items + 1] = { "Roll off needs loot master or raid lead", nil, title = true }
     elseif s and s.item == it.item and not s.award then
-        local top = Roll:Ranked()[1]
-        if top then
-            items[#items + 1] = { "Award to " .. UI.MemberName(top.key), function() Roll:Award(top.key) end }
-            items[#items + 1] = { "Cancel roll", function() Roll:Cancel() end }
+        local top, tied = Roll:Ranked()[1], Roll:Tied()
+        if tied then items[#items + 1] = { "Tiebreaker roll", function() Roll:TieBreak() end } end
+        for _, key in ipairs(tied or { top and top.key }) do
+            items[#items + 1] = { "Award to " .. UI.MemberName(key), function() Roll:Award(key) end }
         end
+        if top or tied then items[#items + 1] = { "Cancel roll", function() Roll:Cancel() end } end
     elseif not s or s.award then
         items[#items + 1] = { "Roll off", function() Roll:Start(it.link) end }
     end

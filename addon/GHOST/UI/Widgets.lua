@@ -560,6 +560,10 @@ function UI:Confirm(title, text, action, onYes, keep)
     return dlg
 end
 
+function UI:DialogOpen()
+    return dialog ~= nil and dialog:IsShown()
+end
+
 function UI:CloseDialog()
     if dialog then dialog:Hide() end
 end

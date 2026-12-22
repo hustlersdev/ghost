@@ -453,7 +453,7 @@ SlashCmdList.GHOST = function(text)
     if cmd:find("^roll") then
         local link = raw:match("|c%x+|Hitem:.-|h.-|h|r")
         if cmd:find("^roll%s+test") and ns.Roll then
-            ns.Roll:StartTest(link)
+            ns.Roll:StartTest(link, cmd:find("^roll%s+test%s+tie") ~= nil)
         elseif link and ns.Roll then
             ns.Roll:Start(link)
         elseif ns.Roll and ns.Roll.session then

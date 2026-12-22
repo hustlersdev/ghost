@@ -547,9 +547,10 @@ function Loot:GroupRoll(text)
         if r.key == key and not mine then mine = r end
         if #parts < 25 then parts[#parts + 1] = r.key .. "," .. r.spec .. "," .. r.roll .. ",0" end
     end
-    self:AddPending(id, { to = key, how = "group", roll = mine and mine.roll, spec = mine and mine.spec,
+    local award = { to = key, how = "group", roll = mine and mine.roll, spec = mine and mine.spec,
         n = #held.rolls > 0 and math.min(#held.rolls, 80) or nil,
-        rolls = #parts > 0 and table.concat(parts, ";") or nil })
+        rolls = #parts > 0 and table.concat(parts, ";") or nil }
+    if not (ns.LootWon and ns.LootWon:Offer(id, link, award)) then self:AddPending(id, award) end
     return true
 end
 
