@@ -91,7 +91,8 @@ function Roll:_begin(d, lm)
         id = d.id, link = d.link, item = itemId(d.link), rule = d.rule or "msos", plusOne = d.plus and true or false,
         counts = type(d.pc) == "table" and d.pc or {}, boss = d.boss, lm = lm,
         started = GetTime and GetTime() or 0, duration = tonumber(d.dur) or Roll.DURATION,
-        rolls = {}, passed = {}, ignored = {}, bids = {}, award = nil, res = {},
+        rolls = {}, passed = {}, ignored = {}, again = {}, bids = {}, award = nil, res = {},
+        ended = d.ended == true or nil,
     }
     for _, key in ipairs(type(d.res) == "table" and d.res or {}) do
         if type(key) == "string" then self.session.res[key] = true end
@@ -128,8 +129,15 @@ function Roll:_onRoll(key, roll, low, high)
     local spec = Roll._specOf(low, high)
     local reserved = s.rule == "sr" and next(s.res) ~= nil
     if reserved then spec = s.res[key] and spec == "ms" and "sr" or nil end
-    if not spec or s.rolls[key] or s.ended then
-        s.ignored[#s.ignored + 1] = { key = key, roll = roll, low = low, high = high }
+    if s.rolls[key] and not s.ended then
+        local again = s.again[key] or { n = 0 }
+        again.n, again.roll, again.low, again.high = again.n + 1, roll, low, high
+        s.again[key] = again
+        ns:Fire("ROLL_CHANGED", s)
+        return false
+    end
+    if not spec or s.ended then
+        s.ignored[#s.ignored + 1] = { key = key, roll = roll, low = low, high = high, late = s.ended }
         ns:Fire("ROLL_CHANGED", s)
         return false
     end
@@ -187,6 +195,21 @@ function Roll:_onBid(key, bid)
     if s.started + s.duration - now < Roll.BID_RESET then s.started = now - (s.duration - Roll.BID_RESET) end
     ns:Fire("ROLL_CHANGED", s)
     return true
+end
+
+function Roll:Winner()
+    local ranked = self:Ranked()
+    local top, second = ranked[1], ranked[2]
+    if not top then return nil end
+    if self.session.rule ~= "dkp" and second and second.spec == top.spec and second.count == top.count
+        and second.roll == top.roll then
+        local tied = {}
+        for _, r in ipairs(ranked) do
+            if r.spec == top.spec and r.count == top.count and r.roll == top.roll then tied[#tied + 1] = r.key end
+        end
+        return nil, tied
+    end
+    return top
 end
 
 function Roll:TimeLeft()
@@ -263,6 +286,12 @@ end
 function Roll:Start(link)
     if ns.Comm and ns.Comm.IsHeld and channel() and ns.Comm:IsHeld(channel()) then
         ns:Print("Roll not started, messages are held until the fight ends")
+        return false
+    end
+    local open = self.session
+    if open and open.ended and not open.award and not open.test and open.lm == ns:PlayerKey() then
+        ns:Print("Award or cancel " .. open.link .. " first")
+        ns:Fire("ROLL_REVIEW", open)
         return false
     end
     local ch = channel()
@@ -352,31 +381,37 @@ function Roll:_finish()
     if not s or s.award or s.ended then return end
     s.ended = true
     local ranked = self:Ranked()
-    local top, second = ranked[1], ranked[2]
+    local top, tied = self:Winner()
     local function name(key) return ns.UI and ns.UI.MemberName and ns.UI.MemberName(key) or key end
-    if not top then
+    if #ranked == 0 then
         say(s.link .. ", no rolls")
     elseif s.rule == "dkp" then
         say(s.link .. ", bidding closed, top bid " .. name(top.key) .. ", " .. top.bid)
-    elseif second and second.spec == top.spec and second.count == top.count and second.roll == top.roll then
-        say(s.link .. ", tie between " .. name(top.key) .. " and " .. name(second.key) .. ", the loot master picks")
+    elseif tied then
+        local rest = #tied == 2 and name(tied[2]) or ((#tied - 1) .. " more")
+        say(s.link .. ", tie between " .. name(tied[1]) .. " and " .. rest .. ", the loot master picks")
     else
-        return self:Award(top.key)
+        say(s.link .. ", rolls closed, " .. name(top.key) .. " leads (" .. Roll._rollText(top) .. ")")
     end
     if not s.test then
         send("ROLL_CLOSED", { id = s.id, list = Roll._rollsText(ranked) }, channel() or "RAID")
     end
     ns:Fire("ROLL_CHANGED", s)
+    ns:Fire("ROLL_REVIEW", s)
 end
 
 Roll.SPEC_SAY = { ms = "MS", os = "OS", sr = "soft reserve" }
+
+function Roll._rollText(r)
+    return (Roll.SPEC_SAY[r.spec] and (Roll.SPEC_SAY[r.spec] .. " ") or "") .. r.roll
+end
 
 function Roll._wonText(link, name, award)
     local why
     if award.cost then
         why = award.cost .. " DKP"
     elseif award.roll then
-        why = (Roll.SPEC_SAY[award.spec] and (Roll.SPEC_SAY[award.spec] .. " ") or "") .. award.roll
+        why = Roll._rollText(award)
     end
     return link .. " won by " .. name .. (why and (" (" .. why .. ")") or "")
 end
@@ -384,7 +419,6 @@ end
 function Roll:Award(key)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
-    if not key and s.ended then return false end
     local ranked = self:Ranked()
     local pick
     if key then
@@ -393,7 +427,7 @@ function Roll:Award(key)
         end
         pick = pick or { key = key }
     else
-        pick = ranked[1]
+        pick = s.ended and self:Winner() or (not s.ended and ranked[1]) or nil
     end
     if not pick then return false end
     local award = { to = pick.key, roll = pick.roll, spec = pick.spec, how = pick.roll and "won" or "lm",
@@ -504,7 +538,8 @@ local function onAsk(_, sender, ch)
     for key in pairs(s.passed) do passed[#passed + 1] = key end
     ns.Comm:Send("ROLL_START", { id = s.id, link = s.link, rule = s.rule, plus = s.plusOne or nil, pc = s.counts,
         boss = s.boss, dur = s.duration, res = #res > 0 and res or nil, left = math.floor(Roll:TimeLeft()),
-        sofar = Roll._rollsText(Roll:Ranked()), passed = #passed > 0 and passed or nil }, ch, nil, "ALERT")
+        sofar = Roll._rollsText(Roll:Ranked()), passed = #passed > 0 and passed or nil,
+        ended = s.ended }, ch, nil, "ALERT")
 end
 
 local function onPass(d, sender, ch)
@@ -603,6 +638,7 @@ function Roll:Restore()
     if d.ended or d.left == 0 then
         self.session.ended = true
         ns:Fire("ROLL_CHANGED", self.session)
+        ns:Fire("ROLL_REVIEW", self.session)
     else
         self:_countdown(d.id)
     end

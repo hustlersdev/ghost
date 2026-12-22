@@ -221,6 +221,11 @@ function UI.ToRollMenu(owner, it)
     local s = runs and Roll.session
     local function index() return Loot:IndexOf(it.item) end
     local items = { { it.link or itemName(it.item), nil, title = true } }
+    for _, o in ipairs(ns.LootWon and ns.LootWon:Waiting() or {}) do
+        if o.item == it.item then
+            items[#items + 1] = { "Award to " .. UI.MemberName(o.to), function() ns.LootWon:Accept(o) end }
+        end
+    end
     if not runs then
         items[#items + 1] = { "Roll off needs loot master or raid lead", nil, title = true }
     elseif s and s.item == it.item and not s.award then
