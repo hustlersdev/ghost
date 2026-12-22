@@ -3,6 +3,7 @@ local ADDON, ns = ...
 local Roll = ns:NewModule("Roll")
 
 Roll.DURATION = 30
+Roll.TIE_DURATION = 15
 Roll.MS, Roll.OS = 100, 99
 Roll.BID_RESET = 15
 Roll.COUNTDOWN = 5
@@ -92,7 +93,7 @@ function Roll:_begin(d, lm)
         counts = type(d.pc) == "table" and d.pc or {}, boss = d.boss, lm = lm,
         started = GetTime and GetTime() or 0, duration = tonumber(d.dur) or Roll.DURATION,
         rolls = {}, passed = {}, ignored = {}, again = {}, bids = {}, award = nil, res = {},
-        ended = d.ended == true or nil,
+        ended = d.ended == true or nil, tie = d.tie == true or nil,
     }
     for _, key in ipairs(type(d.res) == "table" and d.res or {}) do
         if type(key) == "string" then self.session.res[key] = true end
@@ -212,6 +213,18 @@ function Roll:Winner()
     return top
 end
 
+function Roll:Tied()
+    local s = self.session
+    if not s or not s.ended or s.award then return nil end
+    local _, tied = self:Winner()
+    if not tied and s.tie and next(s.rolls) == nil then
+        tied = {}
+        for key in pairs(s.res) do tied[#tied + 1] = key end
+        table.sort(tied)
+    end
+    return tied
+end
+
 function Roll:TimeLeft()
     local s = self.session
     if not s or s.award then return 0 end
@@ -247,8 +260,26 @@ local function send(kind, d, ch)
 end
 
 Roll.TEST_RAIDERS = { { "Testtank", "ms" }, { "Testhealer", "os" }, { "Testrogue", "pass" } }
+Roll.TEST_TIE = { { "Testtank", "ms", 88 }, { "Testhealer", "ms", 88 }, { "Testrogue", "pass" } }
 
-function Roll:StartTest(link)
+function Roll:_testRolls(id, raiders)
+    if not C_Timer then return end
+    for i, t in ipairs(raiders) do
+        C_Timer.After(i * 2, function()
+            local s = self.session
+            if not s or s.id ~= id or s.award then return end
+            if t[2] == "pass" then
+                s.passed[t[1]] = true
+                ns:Fire("ROLL_CHANGED", s)
+            else
+                local high = t[2] == "ms" and Roll.MS or Roll.OS
+                self:_onRoll(t[1], t[3] or math.random(1, high), 1, high)
+            end
+        end)
+    end
+end
+
+function Roll:StartTest(link, tie)
     if self:Busy() then
         ns:Print("A real roll is open, finish it first")
         return false
@@ -265,21 +296,7 @@ function Roll:StartTest(link)
     self.session.test = true
     ns:Print("Test roll, on this copy only. Nothing is sent or recorded.")
     self:_countdown(id)
-    if C_Timer then
-        for i, t in ipairs(Roll.TEST_RAIDERS) do
-            C_Timer.After(i * 2, function()
-                local s = self.session
-                if not s or s.id ~= id or s.award then return end
-                if t[2] == "pass" then
-                    s.passed[t[1]] = true
-                    ns:Fire("ROLL_CHANGED", s)
-                else
-                    self:_onRoll(t[1], math.random(1, t[2] == "ms" and Roll.MS or Roll.OS), 1,
-                        t[2] == "ms" and Roll.MS or Roll.OS)
-                end
-            end)
-        end
-    end
+    self:_testRolls(id, tie and Roll.TEST_TIE or Roll.TEST_RAIDERS)
     return true
 end
 
@@ -343,6 +360,49 @@ function Roll:Start(link)
     return true
 end
 
+local function listNames(keys)
+    local names = {}
+    for i, key in ipairs(keys) do names[i] = ns.UI and ns.UI.MemberName and ns.UI.MemberName(key) or key end
+    if #names < 2 then return names[1] or "" end
+    return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+end
+
+function Roll:TieBreak()
+    local s = self.session
+    local tied = s and s.lm == ns:PlayerKey() and self:Tied()
+    if not tied then return false end
+    local ch = channel()
+    if not s.test then
+        if not ch then
+            ns:Print("Rolls need a party or raid")
+            return false
+        end
+        if ns.Comm.IsHeld and ns.Comm:IsHeld(ch) then
+            ns:Print("Roll not started, messages are held until the fight ends")
+            return false
+        end
+    end
+    local first = s.first or Roll._rollsText(self:Ranked())
+    local test = s.test
+    local id = test and (s.id .. "t") or (ns.Ledger and ns.Ledger.NewId and ns.Ledger:NewId("r"))
+        or tostring(GetTime and GetTime() or 0)
+    local d = { id = id, link = s.link, rule = "sr", boss = s.boss, dur = Roll.TIE_DURATION, res = tied, tie = true }
+    self:_begin(d, ns:PlayerKey())
+    self.session.first, self.session.test = first, test
+    ns:Fire("ROLL_CHANGED", self.session)
+    send("ROLL_START", d, ch)
+    say("GHOST tiebreaker, " .. s.link .. ", " .. listNames(tied) .. " /roll 100, " .. Roll.TIE_DURATION .. " seconds")
+    self:_countdown(id)
+    if test then
+        local raiders = {}
+        for _, key in ipairs(tied) do
+            if key ~= ns:PlayerKey() then raiders[#raiders + 1] = { key, "ms" } end
+        end
+        self:_testRolls(id, raiders)
+    end
+    return true
+end
+
 function Roll:HardAward(link, held)
     local id = itemId(link)
     local award = { to = held.to, how = held.to and "hr" or "bank", n = 0 }
@@ -391,7 +451,7 @@ function Roll:_finish()
         local rest = #tied == 2 and name(tied[2]) or ((#tied - 1) .. " more")
         say(s.link .. ", tie between " .. name(tied[1]) .. " and " .. rest .. ", the loot master picks")
     else
-        say(s.link .. ", rolls closed, " .. name(top.key) .. " leads (" .. Roll._rollText(top) .. ")")
+        say(s.link .. ", rolls closed, " .. name(top.key) .. " leads (" .. Roll._rollText(top, s.tie) .. ")")
     end
     if not s.test then
         send("ROLL_CLOSED", { id = s.id, list = Roll._rollsText(ranked) }, channel() or "RAID")
@@ -402,18 +462,28 @@ end
 
 Roll.SPEC_SAY = { ms = "MS", os = "OS", sr = "soft reserve" }
 
-function Roll._rollText(r)
+function Roll._rollText(r, tie)
+    if tie then return "tiebreaker " .. r.roll end
     return (Roll.SPEC_SAY[r.spec] and (Roll.SPEC_SAY[r.spec] .. " ") or "") .. r.roll
 end
 
-function Roll._wonText(link, name, award)
+function Roll._wonText(link, name, award, tie)
     local why
     if award.cost then
         why = award.cost .. " DKP"
     elseif award.roll then
-        why = Roll._rollText(award)
+        why = Roll._rollText(award, tie)
     end
     return link .. " won by " .. name .. (why and (" (" .. why .. ")") or "")
+end
+
+function Roll:_firstRoll(award)
+    local first = ns.Ledger._rollsOf(self.session.first)
+    local out = { to = award.to, how = award.how, n = #first, rolls = self.session.first }
+    for _, r in ipairs(first) do
+        if r.key == award.to then out.roll, out.spec, out.how = r.roll, r.spec, "won" end
+    end
+    return out
 end
 
 function Roll:Award(key)
@@ -432,11 +502,11 @@ function Roll:Award(key)
     if not pick then return false end
     local award = { to = pick.key, roll = pick.roll, spec = pick.spec, how = pick.roll and "won" or "lm",
         n = #ranked, rolls = Roll._rollsText(ranked), cost = pick.bid }
-    self:_settle(award)
+    self:_settle(award, s.first and self:_firstRoll(award))
     send("ROLL_AWARD", { id = s.id, to = award.to, roll = award.roll, spec = award.spec, how = award.how,
         cost = award.cost, list = award.rolls }, channel() or "RAID")
     local name = ns.UI and ns.UI.MemberName and ns.UI.MemberName(award.to) or award.to
-    say(Roll._wonText(s.link, name, award))
+    say(Roll._wonText(s.link, name, award, s.tie))
     return true
 end
 
@@ -444,7 +514,9 @@ function Roll:Settle(how)
     local s = self.session
     if not s or s.award or s.lm ~= ns:PlayerKey() then return false end
     if how ~= "de" and how ~= "bank" then return false end
-    self:_settle({ how = how, n = #self:Ranked(), rolls = Roll._rollsText(self:Ranked()) })
+    local award = { how = how, n = #self:Ranked(), rolls = Roll._rollsText(self:Ranked()) }
+    if s.first then award.n, award.rolls = #ns.Ledger._rollsOf(s.first), s.first end
+    self:_settle(award)
     send("ROLL_AWARD", { id = s.id, how = how }, channel() or "RAID")
     say(s.link .. ", " .. (how == "de" and "disenchanted" or "to the guild bank"))
     return true
@@ -462,13 +534,14 @@ function Roll:Cancel()
     return true
 end
 
-function Roll:_settle(award)
+function Roll:_settle(award, record)
     local s = self.session
     s.award = award
     if s.test then
         ns:Fire("ROLL_CHANGED", s)
         return
     end
+    award = record or award
     local listed = s.lm == ns:PlayerKey() and ns.Loot and s.item and ns.Loot.IndexOf and ns.Loot:IndexOf(s.item)
     if listed then
         ns.Loot:Settle(listed, award.to, award)
@@ -539,7 +612,7 @@ local function onAsk(_, sender, ch)
     ns.Comm:Send("ROLL_START", { id = s.id, link = s.link, rule = s.rule, plus = s.plusOne or nil, pc = s.counts,
         boss = s.boss, dur = s.duration, res = #res > 0 and res or nil, left = math.floor(Roll:TimeLeft()),
         sofar = Roll._rollsText(Roll:Ranked()), passed = #passed > 0 and passed or nil,
-        ended = s.ended }, ch, nil, "ALERT")
+        ended = s.ended, tie = s.tie }, ch, nil, "ALERT")
 end
 
 local function onPass(d, sender, ch)
@@ -621,7 +694,7 @@ function Roll:Save()
     ns.char.roll = { id = s.id, link = s.link, rule = s.rule, plus = s.plusOne or nil, pc = s.counts, boss = s.boss,
         dur = s.duration, res = #res > 0 and res or nil, passed = #passed > 0 and passed or nil,
         sofar = Roll._rollsText(self:Ranked()), ended = s.ended or nil,
-        at = ns.Ledger:Now() - (t - s.started) }
+        tie = s.tie, first = s.first, at = ns.Ledger:Now() - (t - s.started) }
 end
 
 function Roll:Restore()
@@ -635,6 +708,7 @@ function Roll:Restore()
     end
     d.left = math.max(0, math.min(tonumber(d.dur) or Roll.DURATION, d.at + (tonumber(d.dur) or Roll.DURATION) - now))
     self:_begin(d, ns:PlayerKey())
+    self.session.first = type(d.first) == "string" and d.first or nil
     if d.ended or d.left == 0 then
         self.session.ended = true
         ns:Fire("ROLL_CHANGED", self.session)
