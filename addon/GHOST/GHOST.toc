@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: GHOST
+## Title: GHOST || Guild Hub
 ## Notes: Guild Hub: Organize, Schedule, Track
 ## Author: hustlersdev
 ## Version: 0.22.0
