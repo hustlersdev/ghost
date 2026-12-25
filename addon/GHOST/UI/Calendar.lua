@@ -1518,13 +1518,13 @@ local function fillEvent(ev)
 
     local team = ev.team and Ledger:State().teams[ev.team]
     local signed = Ledger:SignedPugs(ev.id)
-    if runs and team then
+    if team or not ev.team then
         local count = { tank = 0, healer = 0, melee = 0, ranged = 0, damage = 0 }
         local unknown = 0
         local filled = #signed
         for _, ans in ipairs({ "going", "late" }) do
             for _, item in ipairs(groups[ans]) do
-                if team.members[item.key] ~= "bench" then
+                if not team or team.members[item.key] ~= "bench" then
                     filled = filled + 1
                     local role = UI.MainRole(item.key)
                     if role then count[role] = count[role] + 1 else unknown = unknown + 1 end
@@ -1534,14 +1534,18 @@ local function fillEvent(ev)
         for _, pug in ipairs(signed) do
             if pug.role then count[pug.role] = count[pug.role] + 1 else unknown = unknown + 1 end
         end
-        lines[#lines + 1] = { "Composition", count = filled .. " of " .. (team.size or 0), heading = true }
+        local size = team and team.size or ev.cap or 0
+        lines[#lines + 1] = { "Composition", count = filled .. (size > 0 and (" of " .. size) or ""), heading = true }
+        local wants = team or {}
         local shown = { "tank", "healer", "melee", "ranged" }
-        if count.damage > 0 then shown[#shown + 1] = "damage" end
+        if count.damage > 0 or (wants.damage or 0) > 0 then shown[#shown + 1] = "damage" end
         for _, role in ipairs(shown) do
-            local want = team[UI.ROLE_FIELD[role]] or 0
+            local want = wants[UI.ROLE_FIELD[role]] or 0
             local text = count[role] .. (want > 0 and (" of " .. want) or "")
-            if want > 0 and count[role] < want then text = UI.Bad() .. text .. "|r" end
-            lines[#lines + 1] = { text, field = UI.ROLE_PLURAL[role] }
+            local short = not over and not ev.cancelled and want - count[role] or 0
+            if short > 0 then text = UI.Bad() .. text .. "|r" end
+            lines[#lines + 1] = { text, short > 0 and (UI.Bad() .. short .. " needed|r") or nil,
+                field = UI.ROLE_PLURAL[role] }
         end
         if unknown > 0 then lines[#lines + 1] = { tostring(unknown), field = "No role" } end
     end
