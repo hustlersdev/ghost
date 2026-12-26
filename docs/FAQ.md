@@ -41,7 +41,7 @@ waits until a boss fight ends. `/ghost status` shows if anything is queued.
 
 **I reinstalled the game. Is my guild data gone?**
 No. The guild record lives in every guildmate's copy and comes back on the next login. Personal settings such as
-window layout and widgets are stored per character and start fresh.
+window and widget layout are stored on that computer and start fresh.
 
 ## Raids and loot
 

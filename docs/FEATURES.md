@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.22.0. Pages sit in four folders across the top of the window: **Guild Hub**,
+A page-by-page tour of GHOST 0.23.0. Pages sit in four folders across the top of the window: **Guild Hub**,
 **Organize**, **Share** and **Tools**, with **Settings** on its own at the right. Officer-only pages and buttons are
 hidden from members.
 
@@ -128,6 +128,9 @@ Raid nights, guild events and game events in one month view.
   allies.
 - **Game events**: Darkmoon Faire weeks and the weekly raid reset.
 - A **Warcraft Logs** link can be added to events and raid nights.
+- **Composition**: everyone who opens an event sees its role counts and how many of each role are still needed.
+- **Time zones**: event tooltips and the event drawer show the start in six US time zones, and a toolbar button
+  opens a small clock drawer.
 - Times are stored in server time and shown in each player's local time, with the guild time zone alongside.
 
 ## Journal
@@ -153,8 +156,12 @@ For the loot master, raid leaders and everyone rolling.
   starts a roll, gives an item to a player, sets a hand-out rule, sends it to the disenchanter or bank holder, or
   takes it off the list (Not rolling). The menu also works outside a raid.
 - **Roll window** for raid members: MS, OS or soft reserve, with a countdown whose last five seconds go out as a
-  raid warning. The clear top roll is awarded when the countdown ends. The window can be minimised or folded, and
-  closes a few seconds after the award.
+  raid warning. When the countdown ends, the loot master confirms the winner. The window can be minimised or folded,
+  and closes a few seconds after the award.
+- **Ties and repeat rolls**: tied players can be sent to a 15-second tiebreaker roll. Only a first roll counts, and
+  extra rolls are shown.
+- **Request Roll**: when the game's own Request Roll has a winner, the loot master is asked before the item is
+  handed over.
 - **Loot rules**: MS > OS, MS > OS +1, soft reserve or DKP, set for the guild or per team, with a minimum quality
   to record.
 - **DKP**: points for kills, being on time and showing up, less loot, with bids through the roll window or
@@ -220,6 +227,15 @@ Help for Forever's layered zones.
 - Hosting is opt-in: Host swaps, Accept host invites, Leave group after, and Pause in combat are separate switches,
   and hosting pauses while the host is in a group.
 
+## Sims
+
+Works with [WoWSims](https://github.com/wowsims/forever).
+
+- **WoWSims link** copies a link that loads a member's character on wowsims.com, on the page for their spec.
+- **Export gear** opens the WowSims Exporter addon with the current gear, when that addon is installed.
+- **Import results** reads the CSV from the sim's Upgrades tab and shows DPS, the best set and the upgrades.
+- **Guild list** of every member's results. Sharing is on by default and can be turned off per character.
+
 ## Games
 
 Guild games with guild-wide leaderboards and compact pop-out windows. Officers can turn the Games page, or any one
@@ -257,10 +273,11 @@ game, off for the guild in Settings > Games.
 
 Small windows that stay on screen outside the GHOST window:
 
-- **Next raid** (click to answer), **Next raid counts**, **Online**, **Recent loot** (hover for rolls and winner),
+- **Next raid** with its counts (click to answer), **Online**, **Recent loot** (hover for rolls and winner),
   **Attendance**, **Guild feed**, **Guild bank** and **Loot to roll**.
 - Widgets snap together into groups that move and scale as one. Shift-drag or the chain-link button pulls one out.
   Edge dots change only the width or height.
+- One layout is shared by every character, and a character can keep its own.
 - Background and in-combat behaviour are set under Settings > Widgets, and widgets can be locked or returned to their
   starting places.
 

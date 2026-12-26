@@ -10,7 +10,7 @@ run and nothing to pay for.
 Every member installs the addon. The more of the guild that runs it, the more complete the shared picture is, but
 GHOST still works for a guild where only the officers have it, and pugs without GHOST can still roll and be recorded.
 
-- **Version:** 0.22.0 (see the changelog under Settings > Changelog in game, or the
+- **Version:** 0.23.0 (see the changelog under Settings > Changelog in game, or the
   [GitHub releases](https://github.com/hustlersdev/ghost/releases))
 - **Game:** WoW: Forever 1.60.1 (Interface 16001)
 - **Licence:** MIT
@@ -24,13 +24,13 @@ The window groups its pages into four folders, whose first letters spell the add
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |
 | **Share** | Crafting, Bank | Who can craft what, craft requests, a recipe library, and the guild vault with its logs and requests |
-| **Tools** | LFG, Scratchpad, Layers, Games | A dungeon bulletin board, boss plans on a drawing board, layer swaps, and Deathroll, Poker and Minesweeper |
+| **Tools** | LFG, Scratchpad, Layers, Sims, Games | A dungeon bulletin board, boss plans on a drawing board, layer swaps, WoWSims results, and Deathroll, Poker and Minesweeper |
 
 Some highlights:
 
 - **Raid nights that run themselves.** Teams set weekly nights, the calendar fills itself in, members answer
   Going, Late or Absent, and attendance is recorded when the raid forms, with no button to remember.
-- **Loot from roll to trade.** A roll window with MS, OS and soft reserve choices, a countdown, automatic award of
+- **Loot from roll to trade.** A roll window with MS, OS and soft reserve choices, a countdown, a confirmed award to
   the top roll, master loot handed straight from the corpse, and the trade window filled with what a winner is owed.
   MS > OS, MS > OS +1, soft reserve and DKP are built in.
 - **Loot tables for every Forever raid and dungeon**, with 3D boss models, wishlists, soft and hard reserves, and a
@@ -71,7 +71,7 @@ Everything chosen in setup can be changed later under Settings.
 | Command | What it does |
 | --- | --- |
 | `/ghost` | Opens or closes the window |
-| `/ghost <page>` | Opens a page: `overview`, `roster`, `teams`, `calendar`, `loot`, `crafting`, `bank`, `lfg`, `scratchpad`, `layers`, `games`, `officers`, `settings` |
+| `/ghost <page>` | Opens a page: `overview`, `roster`, `teams`, `calendar`, `loot`, `crafting`, `bank`, `lfg`, `scratchpad`, `layers`, `sims`, `games`, `officers`, `settings` |
 | `/ghost status` | Sync details: entries held, entries waiting for their author, copies heard and messages queued |
 | `/ghost sync` | Asks online guildmates for anything missing now |
 | `/ghost resync` | Rebuilds this character's copy of the guild data from online guildmates (asks to confirm first) |

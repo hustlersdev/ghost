@@ -59,7 +59,7 @@ so nothing gets lost or garbled.
 ### Where it is stored
 
 Everything lives in the game's SavedVariables in the WTF folder: `GHOSTDB` for the guild record and shared
-settings, and `GHOSTCharDB` for each character's own choices (window, widgets, loot hand-out rules and so on).
+settings, and `GHOSTCharDB` for each character's own choices (window, loot hand-out rules and so on).
 Deleting these files resets GHOST on that computer. The guild record comes back from guildmates on the next login.
 
 ## Channels
@@ -92,8 +92,8 @@ officer can record its attendance afterwards from that night's loot.
 - The **loot master** (or a raid leader) links an item, from the Loot to roll list or with `/ghost roll`. Every raid
   member with GHOST gets the roll window. Players without GHOST roll with the game's `/roll`, and those results are
   read from chat.
-- Rolls close at the deadline for everyone. The clear top roll under the guild's or team's loot rule is awarded,
-  the award becomes a ledger entry, and the winner call goes to raid chat.
+- Rolls close at the deadline for everyone. The loot master confirms the top roll under the guild's or team's loot
+  rule, or calls a tiebreaker roll on a tie. The award becomes a ledger entry, and the winner call goes to raid chat.
 - If the loot master has no GHOST or disconnects, another raid member with GHOST keeps recording as a backup. Each
   drop is recorded once.
 - **Hand-out** gives an awarded item from the corpse through the game's master loot list while the loot master has
