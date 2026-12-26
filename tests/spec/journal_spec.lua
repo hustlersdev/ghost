@@ -23,6 +23,46 @@ describe("Journal", function()
         assert.are.equal("Elder Minderel", list[2].bosses[9])
     end)
 
+    it("puts drops recorded under a fight's name on its boss", function()
+        local c = client()
+        local fights = {
+            ["Hyjal Summit"] = {
+                ["The Restoration of Ala'ro"] = "Elder Minderel",
+                ["Priestess of the Eclipse"] = "Anara Chillwind",
+                ["Sylvestris and Stormwraith"] = "Sylvestris Dusksong",
+                ["Bandalar, Summit Guardian"] = "Bandalar",
+            },
+            ["Barrow Deeps"] = {
+                ["Torment of the Sayaad"] = "Ravus and Darlissa",
+                ["The Fallen Warden"] = "Sonya Darkhallow",
+                ["Deepscar Matriarch"] = "Chillhowl",
+            },
+        }
+        local n = 0
+        for zone, names in pairs(fights) do
+            for fight in pairs(names) do
+                n = n + 1
+                assert.is_truthy(c.ns.Ledger:Add("loot.add", { id = "f" .. n, item = 900000 + n, to = "Tester-Realm",
+                    zone = zone, boss = fight, how = "won" }))
+            end
+        end
+        local checked = 0
+        for zone, names in pairs(fights) do
+            local where = {}
+            for _, g in ipairs(c.ns.RaidLoot(zone)) do
+                assert.is_nil(names[g[1]], g[1])
+                for _, it in ipairs(g[2]) do where[it.id] = g[1] end
+            end
+            for _, rec in pairs(c.ns.Ledger:State().loot) do
+                if rec.zone == zone then
+                    checked = checked + 1
+                    assert.are.equal(names[rec.boss], where[rec.item])
+                end
+            end
+        end
+        assert.are.equal(7, checked)
+    end)
+
     it("finds drops by item, boss, instance and short name", function()
         local c = client()
         local J = c.ns.Journal
