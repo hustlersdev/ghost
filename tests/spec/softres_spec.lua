@@ -239,16 +239,26 @@ describe("SoftRes", function()
             for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
         end
         table.sort(unsure)
-        assert.are.same({ 278395, 278411, 278441, 278461, 278488, 278506 }, unsure)
+        assert.are.same({ 278441 }, unsure)
         local where = {}
         for _, g in ipairs(hyjal) do
             for _, it in ipairs(g[2]) do where[it.id] = g[1] end
         end
         assert.are.equal("Elder Minderel", where[278323])
         assert.are.equal("Sylvestris Dusksong", where[278499])
-        assert.are.equal("Council of Thorns", where[278408])
+        assert.are.equal("Nythus the Dreambound", where[278408])
+        assert.are.equal("Council of Thorns", where[278411])
         assert.are.equal("The Wild King", where[278487])
-        assert.are.equal("Boss unknown", where[279037])
+        assert.is_nil(where[279037])
+        local barrow = {}
+        for _, g in ipairs(ns.RaidLoot("Barrow Deeps")) do
+            for _, it in ipairs(g[2]) do barrow[it.id] = g[1] end
+        end
+        assert.are.equal("Sonya Darkhallow", barrow[279037])
+        assert.are.equal("Del'lynar Songwood", barrow[279499])
+        assert.are.equal("Ravus and Darlissa", barrow[279498])
+        assert.are.equal("Umbrinoth", barrow[278678])
+        for _, bosses in pairs(ns.RAID_LOOT) do assert.is_nil(bosses["Boss unknown"]) end
         assert.are.equal("Council of Thorns", where[278458])
         assert.are.equal("The Wild King", where[280208])
         for raid, bosses in pairs(ns.RAID_LOOT) do

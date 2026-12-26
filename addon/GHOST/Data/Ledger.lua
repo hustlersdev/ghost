@@ -142,6 +142,9 @@ Ledger.ZONES = {
 }
 local ZONE = {}
 for _, z in ipairs(Ledger.ZONES) do ZONE[z[1]] = z end
+Ledger.US_ZONES = { { "hst", "Hawaii", -10 }, { "akst", "Alaska", -9, "us" }, { "pst", "Pacific", -8, "us" },
+    { "mst", "Mountain", -7, "us" }, { "cst", "Central", -6, "us" }, { "est", "Eastern", -5, "us" } }
+local SERVER_ZONES = { [1] = { "pst", "mst", "cst", "est", "aest" }, [3] = { "cet", "uk", "eet" } }
 
 local function nthSunday(y, m, n)
     local first = Ledger._days(y, m, 1)
@@ -154,7 +157,7 @@ local function lastSunday(y, m)
 end
 
 function Ledger._zoneTime(utc, id)
-    local z = ZONE[id or "server"]
+    local z = type(id) == "table" and id or ZONE[id or "server"]
     if not z or not z[3] then return nil end
     local std = utc + z[3] * 3600
     local y = Ledger._civil(math.floor(std / Ledger.DAY))
@@ -180,10 +183,37 @@ function Ledger:ZoneTag()
     return z[5]
 end
 
-function Ledger:GuildTime(at)
+local serverZone
+function Ledger:ServerZone()
+    if serverZone ~= nil then return serverZone or nil end
+    local now = GetServerTime()
+    local shift = self:Now() - now
+    local region = ns.GameEvents and ns.GameEvents:Region() or 1
+    serverZone = false
+    for _, id in ipairs(SERVER_ZONES[region] or {}) do
+        if not serverZone and Ledger._zoneTime(now, id) - now == shift then serverZone = id end
+    end
+    return serverZone or nil
+end
+
+function Ledger:ToUTC(at)
     self:Now()
+    local utc, zone = at - offset, self:ServerZone()
+    if not zone then return utc end
+    for _ = 1, 2 do utc = at - (Ledger._zoneTime(utc, zone) - utc) end
+    return utc
+end
+
+function Ledger:ZoneTimes(at)
+    local utc = self:ToUTC(at)
+    local out = {}
+    for _, z in ipairs(Ledger.US_ZONES) do out[#out + 1] = { name = z[2], at = Ledger._zoneTime(utc, z) } end
+    return out, utc
+end
+
+function Ledger:GuildTime(at)
     local tz = self:State().tz
-    return tz and Ledger._zoneTime(at - offset, tz) or at
+    return tz and Ledger._zoneTime(self:ToUTC(at), tz) or at
 end
 
 function Ledger:FromGuildTime(t)
@@ -3864,6 +3894,19 @@ end
 
 function Ledger:AnswerFor(ev, key)
     return Ledger._answerFor(self:State(), ev, key or ns:PlayerKey())
+end
+
+function Ledger:AnswerCounts(ev)
+    local st = self:State()
+    local team = ev.team and st.teams[ev.team]
+    local keys, out = {}, {}
+    for key in pairs(team and team.members or {}) do keys[key] = true end
+    for key in pairs(st.answers[ev.id] or {}) do keys[key] = true end
+    for key in pairs(keys) do
+        local ans = Ledger._answerFor(st, ev, key)
+        if ans then out[ans] = (out[ans] or 0) + 1 end
+    end
+    return out
 end
 
 function Ledger:TeamRole(teamId, key)

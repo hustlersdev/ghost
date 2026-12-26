@@ -10,7 +10,7 @@ describe("UI", function()
             nights = { { wd = 3, start = 1200, len = 180, raid = "MC" } }, tanks = 2 }))
         assert.is_true(gm.ns.Ledger:Add("invite.set", { url = "https://discord.gg/abc123" }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings", "lfg" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -27,7 +27,7 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings", "lfg" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             gm.ns.UI:Toggle(key)
             world:Advance(1)
             gm.ns.UI:Toggle(key)
@@ -135,7 +135,7 @@ describe("UI", function()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings", "lfg" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             gm.ns.UI:ShowPage(key)
             world:Advance(1)
         end
@@ -1567,6 +1567,49 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows composition and needed roles to a member who does not run the team", function()
+        local world = helpers.world()
+        local boss = helpers.client({ name = "Boss", rankIndex = 0 }, world)
+        local c = helpers.client({ name = "Raider", rankIndex = 5, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local B, L, UI = boss.ns.Ledger, c.ns.Ledger, c.ns.UI
+        local at = B:Now() + 2 * B.DAY
+        assert.is_true(B:Add("team.create", { id = "t1", name = "Core", size = 20, leader = boss.ns:PlayerKey() }))
+        assert.is_true(B:Add("team.set", { id = "t1", tanks = 2, healers = 1 }))
+        assert.is_true(B:Add("event.create", { id = "e1", name = "Raid", at = at, len = 120, team = "t1" }))
+        assert.is_true(B:Add("event.create", { id = "e2", name = "Social", at = at, len = 120, cap = 10 }))
+        assert.is_true(B:Add("pug", { op = "sign", ev = "e1", m = "Healbot-Other", class = "PRIEST",
+            role = "healer" }))
+        world:Advance(60)
+        assert.is_not_nil(L:State().events.e1)
+        assert.is_false(L:MayRun("e1") or false)
+        local function open(id)
+            for _, e in ipairs(L:Events(math.floor(L:Now() / L.DAY), 4)) do
+                if e.id == id then UI:OpenEvent(e) end
+            end
+        end
+        local function row(label)
+            for _, f in ipairs(c.frames) do
+                if f.field and f.count and f:IsShown()
+                    and (f.text:GetText() == label or (f.field:IsShown() and f.field:GetText() == label)) then
+                    return f
+                end
+            end
+        end
+        UI:Toggle("calendar")
+        open("e1")
+        assert.is_truthy(row("Composition").count:GetText():find("of 20", 1, true))
+        assert.is_truthy(row("Tanks").text:GetText():find("0 of 2", 1, true))
+        assert.is_truthy(row("Tanks").right:GetText():find("2 needed", 1, true))
+        assert.are.equal("1 of 1", row("Healers").text:GetText())
+        assert.are.equal("", row("Healers").right:GetText())
+        open("e2")
+        assert.are.equal("0 of 10", row("Composition").count:GetText())
+        assert.are.equal("0", row("Tanks").text:GetText())
+        assert.are.equal("", row("Tanks").right:GetText())
+        assert.are.same({}, c.errors)
+    end)
+
     it("finds known pugs and recent allies by part of a name when signing a pug up", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
@@ -2099,7 +2142,7 @@ describe("UI", function()
         world:Advance(30)
         local UI = gm.ns.UI
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
-            "layers", "officers", "scratchpad", "settings", "lfg" }) do
+            "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             UI:ShowPage(key)
             world:Advance(1)
         end

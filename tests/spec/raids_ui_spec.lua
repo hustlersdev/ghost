@@ -463,6 +463,74 @@ describe("Roll window", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("asks the loot master before the award and shows who rolled more than once", function()
+        local c, world = guildClient()
+        local Roll = c.ns.Roll
+        Roll.MayRun = function() return true end
+        Roll:_begin({ id = "r1", link = LINK }, c.ns:PlayerKey())
+        local f = rollFrame(c)
+        Roll:_onRoll("Ann-Realm", 80, 1, 100)
+        Roll:_onRoll("Bob-Realm", 40, 1, 100)
+        Roll:_onRoll("Bob-Realm", 99, 1, 100)
+        assert.is_truthy(f.hint:GetText():find("Rolled again", 1, true))
+        assert.is_truthy(f.hint:GetText():find("99", 1, true))
+        f.minimize()
+        assert.is_false(f.body:IsShown())
+        Roll:_finish()
+        assert.is_nil(Roll.session.award)
+        assert.is_true(f.body:IsShown())
+        assert.is_truthy(f.status:GetText():find("Award to", 1, true))
+        assert.is_truthy(f.status:GetText():find("MS 80", 1, true))
+        assert.is_true(f.awardButton:IsEnabled())
+        click(f.awardButton)
+        assert.are.equal("Ann-Realm", Roll.session.award.to)
+        world:Advance(5)
+        Roll:_begin({ id = "r2", link = LINK }, c.ns:PlayerKey())
+        Roll:_onRoll("Ann-Realm", 80, 1, 100)
+        Roll:_onRoll("Bob-Realm", 80, 1, 100)
+        Roll:_finish()
+        assert.is_truthy(f.status:GetText():find("Tie at 80", 1, true))
+        assert.are.equal("Tiebreaker", f.awardButton:GetText())
+        assert.is_true(f.awardButton:IsEnabled())
+        c.env.IsInRaid = function() return true end
+        click(f.awardButton)
+        assert.is_true(Roll.session.tie)
+        assert.are.equal("Award", f.awardButton:GetText())
+        assert.are.equal("Tiebreaker", f.rule:GetText())
+        assert.is_truthy(f.status:GetText():find("Tie between", 1, true))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("asks in a dialog before the winner of the game's own roll gets the item", function()
+        local c, world = guildClient()
+        local ns = c.ns
+        ns.Loot.IsMasterLooter = function() return true end
+        ns.Roll.Group = function() return { ["Ann-Realm"] = {} } end
+        ns.Loot:AddToRoll(LINK, 19019)
+        ns.Loot:ToRoll()[1].corpse = true
+        assert.is_truthy(ns.LootWon:Offer(19019, LINK, { to = "Ann-Realm", how = "group", roll = 91, spec = "ms" }))
+        world:Advance(1)
+        assert.is_true(ns.UI:DialogOpen())
+        assert.are.equal(1, #ns.Loot:ToRoll())
+        click(shownButton(c, "Not now"))
+        world:Advance(3)
+        assert.is_false(ns.UI:DialogOpen())
+        assert.are.equal(1, #ns.LootWon:Waiting())
+        ns.Loot:AddToRoll(LINK, 19019)
+        ns.Loot:ToRoll()[2].corpse = true
+        ns.UI:Dialog("Other", 300, 100)
+        ns.LootWon:Offer(19019, LINK, { to = "Ann-Realm", how = "group", roll = 50, spec = "os" }, "7:3")
+        ns.LootWon:Offer(19019, LINK, { to = "Ann-Realm", how = "group", roll = 60, spec = "os" }, "7:4")
+        world:Advance(3)
+        assert.is_nil(shownButton(c, "Award"))
+        ns.UI:CloseDialog()
+        world:Advance(2)
+        click(shownButton(c, "Award"))
+        assert.are.equal(1, #ns.Loot:ToRoll())
+        assert.are.equal(1, #ns.LootWon:Waiting())
+        assert.are.same({}, c.errors)
+    end)
+
     it("tells a player off a reserved item who reserved it", function()
         local c = guildClient()
         c.ns.Roll:_begin({ id = "r1", link = LINK, rule = "sr", res = { "Ann-Realm" } }, "Lm-Realm")
@@ -603,6 +671,193 @@ describe("Widgets and Scratchpad", function()
         yes.scripts.OnClick(yes, "LeftButton")
         assert.are.equal("Tanks: Gm", (Pad:PlanText(Pad:Plan("t2", "Hyjal Summit|Bandalar"), "assign")))
         assert.is_nil(Pad:Get(draft.id))
+        assert.are.same({}, c.errors)
+    end)
+end)
+
+describe("Screen widgets", function()
+    local function floater(c, id)
+        for _, f in ipairs(c.ns.UI.floaters) do
+            if f.id == id then return f end
+        end
+    end
+
+    local function shownRows(f)
+        local out = {}
+        for _, r in ipairs(f.rows or {}) do
+            if r:IsShown() then out[#out + 1] = r end
+        end
+        return out
+    end
+
+    local function plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+    local function raidNight(c, world, going)
+        local L = c.ns.Ledger
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = "Gm-Realm" }))
+        for i = 1, going do
+            assert.is_true(L:Add("team.member", { id = "t1", m = "Mem" .. i .. "-Realm", op = "add" }))
+        end
+        assert.is_true(L:Add("event.create", { id = "e1", team = "t1", name = "Night", at = L:Now() + 172800,
+            len = 180 }))
+        world:Advance(1)
+        return L
+    end
+
+    local function crowd(n)
+        local world = helpers.world()
+        for i = 1, n do world:AddMember(helpers.GUILD, { name = "Mem" .. i .. "-Realm", class = "MAGE" }) end
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        return c, world
+    end
+
+    it("counts active members as going on the Next raid widget", function()
+        local c, world = crowd(4)
+        local L = raidNight(c, world, 4)
+        assert.is_true(L:Add("answer", { ev = "e1", m = "Mem1-Realm", ans = "absent" }))
+        c.ns.UI:SetWidget("nextraid", true)
+        local rows = shownRows(floater(c, "w_nextraid"))
+        assert.are.equal(3, #rows)
+        assert.are.equal("Core", plain(rows[2].text:GetText()))
+        assert.are.equal("Going", plain(rows[2].right:GetText()))
+        assert.are.equal("4 going   0 late   1 absent", plain(rows[3].text:GetText()))
+        rows[1].scripts.OnClick(rows[1], "LeftButton")
+        assert.are.equal("calendar", c.ns.UI:GetCurrentPage())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("locks a widget added while widgets are locked, and unlocking one lifts the lock", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        UI:LockFloaters(true)
+        UI:SetWidget("online", true)
+        local f = floater(c, "w_online")
+        assert.is_true(f.saved.locked)
+        f.lock.scripts.OnClick(f.lock)
+        assert.is_false(f.saved.locked)
+        assert.is_false(UI:FloatersLocked())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("fills widgets as soon as they are shown again", function()
+        local c = guildClient()
+        local UI = c.ns.UI
+        UI.FloatLook().shown = false
+        UI:SetWidget("online", true)
+        assert.are.equal(0, #shownRows(floater(c, "w_online")))
+        UI:ToggleFloaters()
+        assert.are.equal(2, #shownRows(floater(c, "w_online")))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("hides an empty widget while locked and shows it once loot waits, even after a hidden spell", function()
+        local c, world = guildClient()
+        local UI = c.ns.UI
+        UI:SetWidget("toroll", true)
+        local f = floater(c, "w_toroll")
+        assert.is_true(f:IsShown())
+        UI:LockFloaters(true)
+        assert.is_false(f:IsShown())
+        c.ns.Loot:AddToRoll(LINK, 19019, "a1")
+        world:Advance(1)
+        assert.is_true(f:IsShown())
+        assert.is_true(c.ns.Loot:Settle(1, nil, { how = "de" }))
+        world:Advance(1)
+        assert.is_false(f:IsShown())
+        UI:ToggleFloaters()
+        c.ns.Loot:AddToRoll(LINK, 19019, "a2")
+        world:Advance(1)
+        assert.is_false(f:IsShown())
+        UI:ToggleFloaters()
+        assert.is_true(f:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("links names in the Online widget", function()
+        local c = guildClient()
+        c.ns.UI:SetWidget("online", true)
+        local row = shownRows(floater(c, "w_online"))[2]
+        assert.is_truthy(row.text:GetText():find("|Hghostname:", 1, true))
+        assert.is_true(row.ghostNameLinks)
+        assert.is_function(row.scripts.OnHyperlinkClick)
+    end)
+
+    it("refills item names once the game has loaded them", function()
+        local world = helpers.world()
+        local known = false
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true, globals = {
+            C_Item = { GetItemInfo = function() if known then return "Edge", nil, 4 end end } } }, world)
+        world:Advance(30)
+        assert.is_true(c.ns.Ledger:Add("loot.add", { id = c.ns.Ledger:NewId("l"), item = 17076, to = "Gm-Realm",
+            how = "lm" }))
+        world:Advance(1)
+        c.ns.UI:SetWidget("loot", true)
+        local row = shownRows(floater(c, "w_loot"))[1]
+        assert.are.equal("Item 17076", row.text:GetText())
+        known = true
+        c:Fire("GET_ITEM_INFO_RECEIVED", 17076, true)
+        world:Advance(1)
+        assert.are.equal("Edge", plain(row.text:GetText()))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("makes rows taller for larger text", function()
+        local c, world = guildClient()
+        local UI = c.ns.UI
+        UI:SetWidget("online", true)
+        local f = floater(c, "w_online")
+        local small = f.rows[1].height
+        UI.SavedLook().bodyPx = 18
+        c.ns:Fire("LOOK_CHANGED")
+        world:Advance(1)
+        assert.is_true(f.rows[1].height >= 20 and f.rows[1].height > small)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("rebuilds only the widgets an update touches", function()
+        local c, world = guildClient()
+        local built = {}
+        for _, def in ipairs(c.ns.UI.SCREEN_WIDGETS) do
+            local lines = def.lines
+            c.ns.UI:SetWidget(def.key, true)
+            def.lines = function(...)
+                built[#built + 1] = def.key
+                return lines(...)
+            end
+        end
+        world:Advance(2)
+        built = {}
+        c.ns:Fire("BANK_UPDATED")
+        world:Advance(1)
+        assert.are.same({ "bank" }, built)
+    end)
+
+    it("shares one layout, starts it from the first character's widgets and can keep one apart", function()
+        local world = helpers.world()
+        local saved = { GHOSTCharDB = { widgets = { on = { counts = true, bank = true }, lootRows = 3 },
+            floats = { w_counts = { point = "TOPLEFT", rel = "BOTTOMLEFT", x = 50, y = 400, h = 90 },
+                w_bank = { snap = { to = "w_counts", point = "TOPLEFT", rel = "BOTTOMLEFT", x = 0, y = 0 } },
+                n_1 = { x = 5 } } } }
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true, saved = saved },
+            world)
+        world:Advance(30)
+        local UI, shared = c.ns.UI, c.ns.db.layout
+        assert.is_true(shared.widgets.on.nextraid)
+        assert.is_nil(shared.widgets.on.counts)
+        assert.are.equal(50, shared.floats.w_nextraid.x)
+        assert.is_nil(shared.floats.w_nextraid.h)
+        assert.are.equal("w_nextraid", shared.floats.w_bank.snap.to)
+        assert.is_nil(shared.floats.n_1)
+        assert.is_true(c.ns.char.widgets.on.counts)
+        UI:SetWidget("bank", false)
+        assert.is_true(c.ns.char.widgets.on.bank)
+        UI:UseOwnLayout(true)
+        UI.RefreshScreenWidgets()
+        assert.is_true(UI.WidgetOn("bank"))
+        UI:UseOwnLayout(false)
+        assert.is_false(UI.WidgetOn("bank"))
+        assert.is_true(UI.WidgetOn("nextraid"))
         assert.are.same({}, c.errors)
     end)
 end)
