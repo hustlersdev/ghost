@@ -1693,12 +1693,13 @@ end
 
 local function slideDrawer(drawer, elapsed)
     local step = UI.Animate() and elapsed / UI.SlideTime() or 1
+    local place = drawer.place or placeDrawer
     if drawer.target > drawer.progress then
         drawer.progress = math.min(drawer.target, drawer.progress + step)
     else
         drawer.progress = math.max(drawer.target, drawer.progress - step)
     end
-    placeDrawer(drawer)
+    place(drawer)
     if drawer.progress == drawer.target then
         drawer:SetScript("OnUpdate", nil)
         if drawer.target == 0 then drawer:Hide() end
@@ -1756,8 +1757,8 @@ function Drawer:Open()
     end
     self.target = 1
     self:Lift()
-    self:Show()
-    placeDrawer(self)
+    self:Show();
+    (self.place or placeDrawer)(self)
     self:SetScript("OnUpdate", slideDrawer)
 end
 
@@ -1899,6 +1900,40 @@ function UI:CreateDrawer(page, width, o)
     drawer:Hide()
     placeDrawer(drawer)
     if o.key and UI.Size(o.key) then drawer:SetDrawerWidth(UI.Size(o.key)) end
+    return drawer
+end
+
+local function placeDropDrawer(drawer)
+    local page = drawer:GetParent()
+    local x = (drawer.owner:GetLeft() or 0) - (page:GetLeft() or 0)
+    drawer:ClearAllPoints()
+    drawer:SetPoint("TOPLEFT", page, "TOPLEFT", x, (1 - drawer.progress) * drawer:GetHeight())
+end
+
+function UI:CreateDropDrawer(page, owner, width, height)
+    local drawer = CreateFrame("Frame", nil, page)
+    for name, fn in pairs(Drawer) do drawer[name] = fn end
+    drawer.owner, drawer.place = owner, placeDropDrawer
+    drawer:SetSize(width, height)
+    drawer:EnableMouse(true)
+    drawer:HookScript("OnShow", function(self) self:Lift() end)
+    drawer:HookScript("OnHide", function(self) self:SetFrameLevel(page:GetFrameLevel() + 1) end)
+    drawer.bg = drawer:CreateTexture(nil, "BACKGROUND")
+    drawer.bg:SetAllPoints()
+    drawer.grain = drawer:CreateTexture(nil, "BACKGROUND", nil, 1)
+    drawer.grain:SetAllPoints()
+    drawers[drawer] = true
+    UI.ApplyDrawerLook(drawer)
+    for _, e in ipairs({ { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" },
+        { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
+        local edge = drawer:CreateTexture(nil, "BORDER")
+        edge:SetPoint(e[1])
+        edge:SetPoint(e[2])
+        if e[1] == "BOTTOMLEFT" then edge:SetHeight(2) else edge:SetWidth(2) end
+        edge:SetColorTexture(0.45, 0.36, 0.16, 1)
+    end
+    drawer.progress, drawer.target = 0, 0
+    drawer:Hide()
     return drawer
 end
 

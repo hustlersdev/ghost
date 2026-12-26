@@ -829,6 +829,7 @@ local function panelLine(i)
     line.text:SetWordWrap(false)
     line.right = UI:Text(line, "GameFontHighlightSmall")
     line.right:SetPoint("RIGHT", -8, 0)
+    line.zones = UI:ZoneMark(line)
     line.count = UI:Text(line, "GameFontHighlightSmall")
     line.yes = UI:IconButton(line, UI.ICON_YES, 16, "Mark excused")
     line.yes:SetPoint("RIGHT", -26, 0)
@@ -892,7 +893,20 @@ local function showLines(lines)
         line.stripe:SetShown(not l.heading and row % 2 == 0)
         line.field:SetShown(l.field ~= nil)
         line.field:SetText(l.field or "")
-        line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
+        line.text:ClearAllPoints()
+        line.right:ClearAllPoints()
+        line.zones:ClearAllPoints()
+        line.zones.at = l.at
+        line.zones:SetShown(l.at ~= nil)
+        line.right:SetPoint("RIGHT", (l.at and not l.field) and -28 or -8, 0)
+        if l.at and l.field then
+            line.zones:SetPoint("LEFT", line.text, "RIGHT", 6, 0)
+        elseif l.at then
+            line.zones:SetPoint("RIGHT", -6, 0)
+            line.text:SetPoint("RIGHT", line.right, "LEFT", -8, 0)
+        else
+            line.text:SetPoint("RIGHT", (l[2] or l.review) and -64 or -8, 0)
+        end
         line.text:SetText(l[1])
         line.text:SetFontObject(UI.Font(l.heading and "GameFontNormal" or l.sub and "GameFontDisableSmall"
             or "GameFontHighlight"))
@@ -1014,6 +1028,7 @@ local function fillDay(days)
             local ans = Ledger:AnswerFor(ev)
             local open = UI.OpenNight(ev) and UI.OpenNightState(ev)
             lines[#lines + 1] = { eventTitle(ev), ev.cancelled and "Cancelled" or clockOf(ev.at), ans = ans or "none",
+                at = not ev.cancelled and ev.at or nil,
                 tip = { eventTitle(ev), open or ("Own answer: " .. (ANSWER_TEXT[ans] or "not signed up")) },
                 onClick = function()
                     view.event = ev.id
@@ -1027,12 +1042,12 @@ local function fillDay(days)
     if fair then
         local opens = math.floor(fair.at / Ledger.DAY) == days
         game[#game + 1] = { eventTitle(fair), opens and ("Opens " .. clockOf(fair.at)) or "All day",
-            dot = GAME_COLOR.faire }
+            dot = GAME_COLOR.faire, at = opens and fair.at or nil }
         for _, f in ipairs(gameFacts(fair)) do game[#game + 1] = { f[2], field = f[1] } end
     end
     for _, ev in ipairs(gameEvents(days, 1)) do
         if ev.game == "reset" then
-            game[#game + 1] = { "Weekly raid reset", clockOf(ev.at), dot = GAME_COLOR.reset }
+            game[#game + 1] = { "Weekly raid reset", clockOf(ev.at), dot = GAME_COLOR.reset, at = ev.at }
             for _, f in ipairs(gameFacts(ev)) do game[#game + 1] = { f[2], field = f[1] } end
         end
     end
@@ -1377,7 +1392,8 @@ local function fillEvent(ev)
             onClick = function() UI:ShowTeam(ev.team) end }
     end
     details[#details + 1] = { dayTitle(days), field = "Date" }
-    details[#details + 1] = { clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60), field = "Time" }
+    details[#details + 1] = { clockOf(ev.at) .. " to " .. clockOf(ev.at + (ev.len or 180) * 60), field = "Time",
+        at = ev.at }
     if ev.cap then details[#details + 1] = { tostring(ev.cap), field = "Spots" } end
     local optional = not ev.game and Ledger:IsOptional(ev.id)
     local mayOpt = not ev.game and not ev.cancelled and Ledger:MayMarkOptional(ev.id)
@@ -1846,6 +1862,7 @@ local function cellLine(cell, i)
             for _, f in ipairs(gameFacts(self.ev)) do
                 GameTooltip:AddLine((f[1] ~= "" and (f[1] .. ": ") or "") .. f[2], 0.7, 0.7, 0.7)
             end
+            UI.ZoneTipLines(ev.at)
             GameTooltip:Show()
             return
         end
@@ -1853,6 +1870,7 @@ local function cellLine(cell, i)
         local open = UI.OpenNight(self.ev) and UI.OpenNightState(self.ev)
         local c = open and UI.Palette().gold or ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
         GameTooltip:AddLine(open or ANSWER_TEXT[ans] or "Not signed up", c[1], c[2], c[3])
+        UI.ZoneTipLines(ev.at)
         GameTooltip:Show()
     end)
     line:SetScript("OnLeave", function()
@@ -2141,6 +2159,8 @@ local function build(container, toolbar)
         refresh()
     end)
     page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
+    page.zones = UI:ZoneClock(page, toolbar)
+    page.zones:SetPoint("LEFT", page.teamButton, "RIGHT", 8, 0)
     local newEvent = UI:Button(toolbar, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
     newEvent:SetPoint("RIGHT", -8, 0)
     page.newEvent = newEvent
