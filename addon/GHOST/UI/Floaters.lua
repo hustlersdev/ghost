@@ -29,18 +29,62 @@ local function iconButton(f, texture, tip, onClick)
     return b
 end
 
-local function store()
+local function deepCopy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = deepCopy(x) end
+    return out
+end
+
+local function widgetSpots(floats)
+    local out = {}
+    for id, saved in pairs(floats or {}) do
+        if id:find("^w_") then out[id] = deepCopy(saved) end
+    end
+    return out
+end
+
+local function hasWidgets(from)
+    return from and from.widgets and from.widgets.on and next(from.widgets.on) ~= nil
+end
+
+local function copyLayout(from, to)
+    to.widgets = deepCopy(from.widgets)
+    to.floatLook = deepCopy(from.floatLook)
+    to.floats = to.floats or {}
+    for id in pairs(widgetSpots(to.floats)) do to.floats[id] = nil end
+    for id, saved in pairs(widgetSpots(from.floats)) do to.floats[id] = saved end
+end
+
+function UI.WidgetLayout()
     ns.char = ns.char or {}
-    ns.char.floats = ns.char.floats or {}
-    return ns.char.floats
+    if ns.char.ownWidgets or not ns.db then return ns.char end
+    ns.db.layout = ns.db.layout or {}
+    local shared = ns.db.layout
+    if not shared.seeded and hasWidgets(ns.char) then
+        copyLayout(ns.char, shared)
+        shared.seeded = true
+    end
+    return shared
+end
+
+local function store(id)
+    local at = id:find("^w_") and UI.WidgetLayout() or ns.char
+    at.floats = at.floats or {}
+    return at.floats
 end
 
 function UI.FloatLook()
-    ns.char = ns.char or {}
-    ns.char.floatLook = ns.char.floatLook or { bg = 0.6, combat = "show", shown = true }
-    return ns.char.floatLook
+    local at = UI.WidgetLayout()
+    at.floatLook = at.floatLook or deepCopy(ns.char.floatLook) or { bg = 0.6, combat = "show", shown = true }
+    return at.floatLook
 end
 
+local function fontHeight(fs, least, pad)
+    local _, size = fs:GetFont()
+    return math.max(least, math.ceil((size or 0) + pad))
+end
+UI._fontHeight = fontHeight
 
 local function rect(f)
     local l, b, w, h = f:GetRect()
@@ -247,6 +291,15 @@ local function inCombat()
     return fighting or (InCombatLockdown and InCombatLockdown()) or false
 end
 
+local function showControls(f, on)
+    local alpha = on and 1 or 0
+    f.outline:SetAlpha(alpha)
+    for _, b in ipairs({ f.lock, f.close, f.reset or f.lock, f.unsnap or f.lock, f.grip or f.lock }) do
+        b:SetAlpha(alpha)
+    end
+    for _, e in pairs(f.edges or {}) do e:SetAlpha(alpha) end
+end
+
 local function applyLock(f)
     local locked = f.saved.locked and true or false
     f.outline:SetShown(not locked)
@@ -266,9 +319,7 @@ local function applyLock(f)
     f.lock:SetNormalTexture(locked and LOCKED or UNLOCKED)
     f.lock.tip = locked and "Unlock" or "Lock"
     f:SetMovable(not locked)
-    local alpha = locked and (f:IsMouseOver() and 1 or 0) or 1
-    f.lock:SetAlpha(alpha)
-    f.close:SetAlpha(alpha)
+    showControls(f, f:IsMouseOver())
     if f.SetMouseClickEnabled then
         f:SetMouseClickEnabled(not locked)
         f:SetMouseMotionEnabled(true)
@@ -280,8 +331,11 @@ end
 local function applyLook(f)
     local look = UI.FloatLook()
     local alpha = (f.opacity or look.bg or 0.6)
-    f.bg:SetColorTexture(0.04, 0.035, 0.03, alpha)
-    local shown = look.shown and f.wanted
+    UI.Paint(f.bg, "bg", alpha)
+    for _, t in ipairs(f.border) do t:SetColorTexture(0, 0, 0, alpha) end
+    local gold = UI.Palette().gold
+    for _, t in ipairs(f.lines) do t:SetColorTexture(gold[1], gold[2], gold[3], 0.6) end
+    local shown = look.shown and f.wanted and not (f.empty and look.locked)
     if shown and inCombat() then
         if look.combat == "hide" then shown = false end
         f:SetAlpha(look.combat == "fade" and 0.35 or 1)
@@ -291,11 +345,32 @@ local function applyLook(f)
     f:SetShown(shown and true or false)
 end
 
+local function fitHead(f)
+    f.headH = fontHeight(f.title, 20, 6)
+    f.body:SetPoint("TOPLEFT", 4, -f.headH)
+    if f.titleBar then f.titleBar:SetHeight(f.headH) end
+end
+
+local function frameLines(f, layer)
+    local out = {}
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+        { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local t = f:CreateTexture(nil, layer)
+        t:SetPoint(side[1])
+        t:SetPoint(side[2])
+        if side[3] then t:SetHeight(1) else t:SetWidth(1) end
+        out[#out + 1] = t
+    end
+    return out
+end
+
 function UI:Floater(id, title, width, height, onClose)
     local f = CreateFrame("Frame", "GHOSTFloat_" .. id:gsub("[^%w]", ""), UIParent)
     f.id, f.wanted, f.onClose = id, false, onClose
-    f.saved = store()[id] or {}
-    store()[id] = f.saved
+    f.saved = store(id)[id] or {}
+    store(id)[id] = f.saved
+    if UI.FloatLook().locked then f.saved.locked = true end
+    f.baseW = width
     f:SetSize(f.saved.w or width, f.saved.h or height)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
@@ -329,14 +404,8 @@ function UI:Floater(id, title, width, height, onClose)
     f.bg:SetAllPoints()
     f.outline = CreateFrame("Frame", nil, f)
     f.outline:SetAllPoints()
-    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-        { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-        local t = f.outline:CreateTexture(nil, "BORDER")
-        t:SetColorTexture(1, 0.82, 0, 0.6)
-        t:SetPoint(side[1])
-        t:SetPoint(side[2])
-        if side[3] then t:SetHeight(1) else t:SetWidth(1) end
-    end
+    f.lines = frameLines(f.outline, "BORDER")
+    f.border = frameLines(f, "BORDER")
     f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     f.close:SetSize(20, 20)
     f.close:SetPoint("TOPRIGHT", 2, 2)
@@ -348,7 +417,9 @@ function UI:Floater(id, title, width, height, onClose)
     end)
     f.lock = iconButton(f, UNLOCKED, "Lock", function()
         f.saved.locked = not f.saved.locked
+        if not f.saved.locked then UI.FloatLook().locked = false end
         applyLock(f)
+        UI:RefreshFloaters()
     end)
     f.lock:SetPoint("RIGHT", f.close, "LEFT", 0, 0)
     f.title = UI:Text(f, "GameFontNormalSmall", title)
@@ -359,15 +430,20 @@ function UI:Floater(id, title, width, height, onClose)
     f.body = CreateFrame("Frame", nil, f)
     f.body:SetPoint("TOPLEFT", 4, -20)
     f.body:SetPoint("BOTTOMRIGHT", -4, 4)
-    local function hover(on)
-        if not f.saved.locked then return end
-        f.lock:SetAlpha(on and 1 or 0)
-        f.close:SetAlpha(on and 1 or 0)
-        if f.reset then f.reset:SetAlpha(on and 1 or 0) end
+    fitHead(f)
+    f.watch = CreateFrame("Frame", nil, f)
+    f.watch:Hide()
+    f.watch:SetScript("OnUpdate", function(self)
+        if f:IsMouseOver() then return end
+        self:Hide()
+        showControls(f, false)
+    end)
+    function f:Hover()
+        showControls(self, true)
+        self.watch:Show()
     end
     for _, w in ipairs({ f, f.lock, f.close }) do
-        w:HookScript("OnEnter", function() hover(true) end)
-        w:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+        w:HookScript("OnEnter", function() f:Hover() end)
     end
     local function grip(onDown, onUp, onReset)
         local g = CreateFrame("Button", nil, f)
@@ -389,8 +465,7 @@ function UI:Floater(id, title, width, height, onClose)
         f.grip = g
         f.reset = iconButton(f, RESET, "Reset size", onReset)
         f.reset:SetPoint("RIGHT", f.lock, "LEFT", -2, 0)
-        f.reset:HookScript("OnEnter", function() hover(true) end)
-        f.reset:HookScript("OnLeave", function() hover(f:IsMouseOver()) end)
+        f.reset:HookScript("OnEnter", function() f:Hover() end)
         if f.unsnap then
             f.unsnap:ClearAllPoints()
             f.unsnap:SetPoint("RIGHT", f.reset, "LEFT", -2, 0)
@@ -425,22 +500,19 @@ function UI:Floater(id, title, width, height, onClose)
         local bar = CreateFrame("Frame", nil, self)
         bar:SetPoint("TOPLEFT")
         bar:SetPoint("RIGHT", self.lock, "LEFT", -40, 0)
-        bar:SetHeight(20)
+        bar:SetHeight(self.headH)
         bar:RegisterForDrag("LeftButton")
         bar:SetScript("OnDragStart", function() self:GetScript("OnDragStart")(self) end)
         bar:SetScript("OnDragStop", function() self:GetScript("OnDragStop")(self) end)
         bar:SetScript("OnEnter", function(b)
-            hover(true)
+            self:Hover()
             if self.saved.locked or not snapped(self) then return end
             ns.TipOwner(b)
             GameTooltip:SetText("Drag to move the group")
             GameTooltip:AddLine("Shift-drag to move this one alone", 1, 1, 1)
             GameTooltip:Show()
         end)
-        bar:SetScript("OnLeave", function()
-            hover(self:IsMouseOver())
-            GameTooltip_Hide()
-        end)
+        bar:SetScript("OnLeave", GameTooltip_Hide)
         self.titleBar = bar
         local startX, startScale, startW
         grip(function()
@@ -529,6 +601,7 @@ function UI:Floater(id, title, width, height, onClose)
     applyLock(f)
     showLinks()
     UI:ApplyFonts(f)
+    fitHead(f)
     f:Hide()
     return f
 end
@@ -538,6 +611,7 @@ function UI:LockFloaters(locked)
     for _, f in ipairs(floaters) do
         f.saved.locked = locked and true or false
         applyLock(f)
+        applyLook(f)
     end
 end
 
@@ -557,11 +631,47 @@ end
 
 function UI:RefreshFloaters()
     for _, f in ipairs(floaters) do applyLook(f) end
+    if not fighting and UI.RefreshScreenWidgets then UI.RefreshScreenWidgets() end
+end
+
+function UI:SetFloaterEmpty(f, empty)
+    if f.empty == empty then return end
+    f.empty = empty
+    applyLook(f)
+end
+
+function UI:UseOwnLayout(on)
+    if (ns.char.ownWidgets == true) == (on == true) then return end
+    local shared = UI.WidgetLayout()
+    if on and not hasWidgets(ns.char) then copyLayout(shared, ns.char) end
+    ns.char.ownWidgets = on and true or nil
+    for i, f in ipairs(floaters) do
+        if f.snaps then
+            local at = store(f.id)
+            at[f.id] = at[f.id] or {}
+            f.saved = at[f.id]
+            f.wanted = false
+            f:SetScale(f.saved.scale or 1)
+            f:SetSize(f.saved.w or f.baseW, f.saved.h or f:GetHeight())
+            if not placeAbsolute(f) then spot(f, i - 1) end
+        end
+        if UI.FloatLook().locked then f.saved.locked = true end
+    end
+    relink()
+    for _, f in ipairs(floaters) do
+        applyLock(f)
+        applyLook(f)
+    end
+    showLinks()
 end
 
 local fontOwner = {}
 ns.RegisterCallback(fontOwner, "LOOK_CHANGED", function()
-    for _, f in ipairs(floaters) do UI:ApplyFonts(f) end
+    for _, f in ipairs(floaters) do
+        UI:ApplyFonts(f)
+        fitHead(f)
+        applyLook(f)
+    end
 end)
 
 function UI:ToggleFloaters()
