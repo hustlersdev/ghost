@@ -3866,6 +3866,19 @@ function Ledger:AnswerFor(ev, key)
     return Ledger._answerFor(self:State(), ev, key or ns:PlayerKey())
 end
 
+function Ledger:AnswerCounts(ev)
+    local st = self:State()
+    local team = ev.team and st.teams[ev.team]
+    local keys, out = {}, {}
+    for key in pairs(team and team.members or {}) do keys[key] = true end
+    for key in pairs(st.answers[ev.id] or {}) do keys[key] = true end
+    for key in pairs(keys) do
+        local ans = Ledger._answerFor(st, ev, key)
+        if ans then out[ans] = (out[ans] or 0) + 1 end
+    end
+    return out
+end
+
 function Ledger:TeamRole(teamId, key)
     return teamRole(self:State(), teamId, key or ns:PlayerKey())
 end
