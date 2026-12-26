@@ -38,6 +38,7 @@ Data\Raid.lua
 Data\Loot.lua
 Data\Roll.lua
 Data\Handout.lua
+Data\LootWon.lua
 Data\SoftRes.lua
 Data\Crafting.lua
 Data\RecipeBookData.lua
@@ -71,6 +72,7 @@ UI\Strategy.lua
 UI\BossModels.lua
 UI\Journal.lua
 UI\RollWindow.lua
+UI\LootWon.lua
 UI\Crafting.lua
 UI\Poker.lua
 UI\Mines.lua

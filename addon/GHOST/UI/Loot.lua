@@ -779,6 +779,8 @@ local function buildSession()
     session.bank:SetPoint("LEFT", session.de, "RIGHT", 4, 0)
     session.cancel = UI:Button(right, "Cancel roll", 90, function() ns.Roll:Cancel() end)
     session.cancel:SetPoint("LEFT", session.bank, "RIGHT", 4, 0)
+    session.tie = UI:Button(right, "Tiebreaker", 90, function() ns.Roll:TieBreak() end)
+    session.tie:SetPoint("LEFT", session.cancel, "RIGHT", 4, 0)
 end
 
 local lastRoll
@@ -833,11 +835,13 @@ local function fillSession()
     session.de:SetShown(mine or false)
     session.bank:SetShown(mine or false)
     session.cancel:SetShown(mine or false)
+    session.tie:SetShown(mine and Roll:Tied() ~= nil or false)
     session.empty:SetShown(not s)
     session.rollBar.title:SetText(s and ("Rolling " .. (s.link or "")) or "Rolling")
     local ranked = s and Roll:Ranked() or {}
     session.rollBar.right:SetText(s and (s.award and ("Won by " .. UI.ColoredName(s.award.to))
-        or (#ranked .. " rolled with " .. math.ceil(Roll:TimeLeft()) .. "s left")) or "")
+        or (#ranked .. " rolled" .. (s.ended and " and waiting for the award"
+            or (" with " .. math.ceil(Roll:TimeLeft()) .. "s left")))) or "")
     for i, row in ipairs(session.rolls) do
         local r = ranked[i]
         row:SetShown(r ~= nil)
@@ -845,8 +849,9 @@ local function fillSession()
             local owned = s.item and owns(r.key, s.item)
             row.text:SetText(i .. ". " .. UI.ColoredName(r.key) ..
                 ((r.count or 0) > 0 and (UI.Hex("dim") .. " +" .. r.count .. "|r") or "") ..
-                (owned and (UI.Hex("dim") .. " owns it|r") or ""))
-            row.spec:SetText(r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS"))
+                (owned and (UI.Hex("dim") .. " owns it|r") or "") ..
+                (s.again[r.key] and (UI.Hex("warn") .. " rolled " .. (s.again[r.key].n + 1) .. "x|r") or ""))
+            row.spec:SetText(s.tie and "" or r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS"))
             row.right:SetText(r.roll)
             row.right:SetPoint("RIGHT", mine and -70 or -4, 0)
             row.button:SetShown(mine or false)

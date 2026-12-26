@@ -175,6 +175,76 @@ describe("Hand-out", function()
         assert.are.equal(300, Handout._seconds("5 min"))
         assert.is_nil(Handout._seconds("soon"))
     end)
+
+    local function drop(over)
+        local d = { lootListKey = 3, itemHyperlink = EDGE, startTime = 100,
+            winner = { playerName = "Bob", state = 0, roll = 91, isSelf = false },
+            rollInfos = { { playerName = "Bob", state = 0, roll = 91 }, { playerName = "Ann", state = 3, roll = 95 },
+                { playerName = "Ml", isSelf = true, state = 5 } } }
+        for k, v in pairs(over or {}) do d[k] = v end
+        return d
+    end
+
+    local function history(drops)
+        ml.env.C_LootHistory = { GetSortedDropsForEncounter = function() return drops end }
+        ml:Fire("LOOT_HISTORY_UPDATE_DROP", 7, 3)
+    end
+
+    it("asks before handing out what the game's own Request Roll decided", function()
+        ml:Fire("LOOT_OPENED")
+        local open = drop()
+        open.winner = nil
+        history({ open })
+        assert.are.equal(0, #ml.ns.LootWon:Waiting())
+        history({ drop() })
+        history({ drop() })
+        ml:Fire("CHAT_MSG_LOOT", "Bob won: " .. EDGE)
+        local waiting = ml.ns.LootWon:Waiting()
+        assert.are.equal(1, #waiting)
+        assert.are.equal("Bob-Realm", waiting[1].to)
+        assert.are.equal(0, #given)
+        assert.are.equal(1, #Loot:Pending()[17076])
+        assert.is_true(ml.ns.LootWon:Accept(waiting[1]))
+        assert.is_false(ml.ns.LootWon:Accept(waiting[1]))
+        assert.are.same({ { slot = 1, to = "Bob" } }, given)
+        assert.are.equal(1, #Loot:Pending()[17076])
+        assert.is_truthy(Loot:Record("Bob-Realm", EDGE))
+        local it = lootOf(17076)[1]
+        assert.are.same({ "Bob-Realm", "group", 91, "ms", 2 }, { it.to, it.how, it.roll, it.spec, it.n })
+        assert.are.equal(0, #ml.ns.LootWon:Waiting())
+    end)
+
+    it("drops the question when the loot master hands the item out by hand", function()
+        ml:Fire("LOOT_OPENED")
+        ml:Fire("CHAT_MSG_LOOT", "Need Roll - 91 for " .. EDGE .. " by Bob")
+        ml:Fire("CHAT_MSG_LOOT", "Bob won: " .. EDGE)
+        assert.are.equal(1, #ml.ns.LootWon:Waiting())
+        assert.is_truthy(Loot:Record("Bob-Realm", EDGE))
+        assert.are.equal(0, #ml.ns.LootWon:Waiting())
+        assert.are.equal(91, lootOf(17076)[1].roll)
+    end)
+
+    it("asks nothing of a player who is not the loot master", function()
+        ml:Fire("LOOT_OPENED")
+        Loot.IsMasterLooter = function() return false end
+        history({ drop() })
+        assert.are.equal(0, #ml.ns.LootWon:Waiting())
+    end)
+
+    it("keeps two copies won by one player apart", function()
+        slots = { EDGE, EDGE }
+        ml:Fire("LOOT_OPENED")
+        history({ drop() })
+        ml.env.C_LootHistory.GetSortedDropsForEncounter = function() return { drop({ lootListKey = 4 }) } end
+        ml:Fire("LOOT_HISTORY_UPDATE_DROP", 7, 4)
+        ml:Fire("CHAT_MSG_LOOT", "Bob won: " .. EDGE)
+        ml:Fire("CHAT_MSG_LOOT", "Bob won: " .. EDGE)
+        local waiting = ml.ns.LootWon:Waiting()
+        assert.are.equal(2, #waiting)
+        assert.is_true(ml.ns.LootWon:Accept(waiting[1]))
+        assert.is_true(ml.ns.LootWon:Accept(waiting[2]))
+        assert.are.equal(2, #given)
+    end)
 end)
 
 describe("Award call", function()
