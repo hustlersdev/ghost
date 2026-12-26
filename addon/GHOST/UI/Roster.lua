@@ -654,7 +654,8 @@ local function buildDrawer()
         local m = drawer.member
         if not m then return end
         local dlg = UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|n" ..
-            "Their GHOST record, alts and log lines stay.", "Remove", UI.MacroMissed)
+            "Their GHOST record, alts and log lines stay.", "Remove")
+        dlg.yes:SetScript("OnClick", UI.MacroMissed)
         UI.MacroButton(dlg.yes, {
             text = function() return UI._removeMacro(m) end,
             tip = "Remove " .. (m.name or m.key) .. " from the guild",

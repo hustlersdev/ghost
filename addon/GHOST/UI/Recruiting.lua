@@ -489,9 +489,9 @@ function UI:InvitePlayer(prefill)
         if not typed() then return UI:DialogError(dlg, "Name needed") end
         UI:DialogError(dlg, "Click Invite to send it")
     end)
-    local send = UI:DialogButton(dlg, "Invite", function()
+    local send = UI:DialogButton(dlg, "Invite", function(self)
         if not typed() then return UI:DialogError(dlg, "Name needed") end
-        UI.MacroMissed()
+        UI.MacroMissed(self)
     end)
     UI.MacroButton(send, {
         text = function() return UI._inviteMacro(typed()) end,
