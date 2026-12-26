@@ -111,6 +111,7 @@ function Roster._sanitize(report)
     if type(report.dc) == "string" and #report.dc <= 40 and report.dc:find("^[^|]+$") then clean.dc = report.dc end
     if ns.Ledger._snowflake(report.did) then clean.did = report.did end
     if ns.Mines then clean.ms = ns.Mines.CleanTimes(report.ms) end
+    if ns.Sims then clean.sim = ns.Sims.Clean(report.sim) end
     return clean
 end
 

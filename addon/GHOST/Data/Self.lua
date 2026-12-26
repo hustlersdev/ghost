@@ -59,6 +59,7 @@ function Self._assemble(raw)
     if type(raw.discord) == "string" and raw.discord ~= "" then report.dc = raw.discord end
     if ns.Ledger._snowflake(raw.discordId) then report.did = raw.discordId end
     if ns.Mines then report.ms = ns.Mines.CleanTimes(raw.ms) end
+    if ns.Sims then report.sim = ns.Sims.Clean(raw.sim) end
     return report
 end
 
@@ -214,6 +215,7 @@ function Self:Build()
         discord = ns.db and ns.db.discord,
         discordId = ns.db and ns.db.discordId,
         ms = ns.Mines and ns.Mines:Shared(),
+        sim = ns.Sims and ns.Sims:Shared(),
         time = now(),
     })
 end
