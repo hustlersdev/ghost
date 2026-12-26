@@ -445,7 +445,7 @@ UI.FOLDER_OF = {
     overview = "hub", roster = "hub", officers = "hub",
     teams = "organize", calendar = "organize", loot = "organize",
     crafting = "share", bank = "share",
-    lfg = "tools", scratchpad = "tools", layers = "tools", games = "tools",
+    lfg = "tools", scratchpad = "tools", layers = "tools", sims = "tools", games = "tools",
 }
 UI.FOLDER_TINT = { 0.6, 0.68, 0.78 }
 local FOLDER_ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"

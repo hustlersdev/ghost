@@ -47,6 +47,7 @@ Data\Bank.lua
 Data\Deathroll.lua
 Data\Poker.lua
 Data\Mines.lua
+Data\Sims.lua
 Data\Layers.lua
 Data\Scratchpad.lua
 Data\Location.lua
@@ -82,6 +83,7 @@ UI\Settings.lua
 UI\Setup.lua
 UI\Bank.lua
 UI\Layers.lua
+UI\Sims.lua
 UI\Board.lua
 UI\Officers.lua
 UI\Recruiting.lua
