@@ -139,13 +139,15 @@ The raid and dungeon journal, and the guild's loot.
 
 - **Loot table** for every WoW: Forever raid (Barrow Deeps, Hyjal Summit, Onyxia's Lair and the rest) and every
   Forever dungeon, by boss, with Slot and Type filters and search by part of a name.
-- **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities.
+- **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities. It is a drawer that
+  folds to the side, and dragging its edge changes its width.
 - **Misc** section with reputation rewards and the wares of Pix Xizzix.
 - New drops recorded by the guild on Forever are added to the tables as they are seen.
 - **Loot history**: every recorded drop with winner, reason, rolls, team, boss, raid and night, one roll per line in
   class colours.
 - **Wishlist / Reserves**: a personal wishlist and soft reserves for raids and dungeons, the guild's combined list,
   and team hard reserves. Wishlist stars show on items across GHOST.
+- **Strategy & Assignments** sits above a raid boss's drops in a drawer that folds up or drags to a shorter height.
 - **Plan** link beside each boss, opening the team's plan on the Scratchpad.
 
 ## Loot rolls and hand-out
