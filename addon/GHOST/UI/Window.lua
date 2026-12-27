@@ -11,13 +11,6 @@ local pages, order = {}, {}
 local frame, current
 local fitTabs
 local tabCount = 0
-local folders = {}
-local browsing
-local raised
-
-local function folderOf(def)
-    return def.folder or (UI.FOLDER_OF and UI.FOLDER_OF[def.key])
-end
 
 local function hasTemplate(name)
     if not (C_XMLUtil and C_XMLUtil.GetTemplateInfo) then return true end
@@ -91,14 +84,6 @@ function UI:ShowPage(key)
     def.page:Show()
     def.page.toolbar:Show()
     current = def.key
-    browsing = nil
-    local folder = folderOf(def)
-    if raised and raised ~= folder then raised = nil end
-    if raised then UI:SettleTabs() end
-    if folder and not self:FolderOpen(folder) then
-        ns.char = ns.char or {}
-        ns.char.folder = folder
-    end
     self:LayoutTabs()
     if not frame:IsShown() then frame:Show() end
     UI:ApplyFonts(def.page)
@@ -123,217 +108,91 @@ function UI:Toggle(key)
     self:ShowPage(key or last or (ns.char and ns.char.startPage) or "overview")
 end
 
-UI.TAB_FADE = 0.17
-UI.TAB_WAVE = 0.07
-UI.TAB_SLIDE = 0.18
-UI.TAB_STEP = 0.09
-local fades = {}
-local grows = {}
-local reveals = {}
-local leaving = {}
-local tabsReady = false
+UI.TAB_GLIDE = 0.16
+UI.TAB_GLIDE_STEP = 0.04
+UI.TAB_GLIDE_MAX = 0.6
+UI.TAB_GAP = 3
+UI.TAB_TIGHT = 24
+local TAB_PLAIN = { "Left", "Middle", "Right" }
+local TAB_ACTIVE = { "LeftActive", "MiddleActive", "RightActive" }
+local TAB_HOVER = { "LeftHighlight", "MiddleHighlight", "RightHighlight" }
+local row = {}
+local glide, glider, litTab
 
-local function applyReveal(tab, r)
-    local k = r.f * r.f * (3 - 2 * r.f)
-    tab:SetWidth(math.max(1, r.full * k))
-    tab:SetAlpha(k)
-end
-local fader
-local wave = 0
-local settling
-
-local function queueSettle(tab, item)
-    if not settling then return end
-    local entry = settling[tab]
-    if not entry then
-        entry = {}
-        settling[tab] = entry
-        settling[#settling + 1] = tab
+local function eachPart(tab, keys, fn)
+    for _, key in ipairs(keys) do
+        local r = tab[key]
+        if type(r) == "table" then fn(r) end
     end
-    entry[#entry + 1] = item
 end
 
-local function tabArt(tab)
-    local out = {}
-    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
-    for _, r in ipairs({ tab:GetRegions() }) do
-        local layer = r.GetDrawLayer and r:GetDrawLayer()
-        if r ~= glow and layer ~= "HIGHLIGHT" and r.GetObjectType and r:GetObjectType() == "Texture" then
-            out[#out + 1] = r
-        end
-    end
-    return out
-end
-
-local function stepFades(_, dt)
-    local busy = false
-    for tab, fade in pairs(fades) do
-        fade.t = math.min(1, fade.t + (dt or 0) / UI.TAB_FADE)
-        local p = math.max(0, fade.t)
-        local k = p * p * (3 - 2 * p)
-        for r in pairs(fade.into) do r:SetAlpha(k) end
-        for r in pairs(fade.out) do r:SetAlpha(1 - k) end
-        if fade.t >= 1 then
-            for r in pairs(fade.out) do
-                r:Hide()
-                r:SetAlpha(1)
-            end
-            fades[tab] = nil
-        else
-            busy = true
-        end
-    end
-    for tab, grow in pairs(grows) do
-        grow.t = math.min(1, grow.t + (dt or 0) / UI.TAB_FADE)
-        local p = math.max(0, grow.t)
-        local k = p * p * (3 - 2 * p)
-        grow.apply(grow.from + (grow.to - grow.from) * k)
-        if grow.t >= 1 then grows[tab] = nil else busy = true end
-    end
-    local relayout = false
-    for tab, r in pairs(reveals) do
-        if r.wait > 0 then
-            r.wait = r.wait - (dt or 0)
-            busy = true
-        else
-            local step = (dt or 0) / UI.TAB_SLIDE
-            r.f = r.target > r.f and math.min(r.target, r.f + step) or math.max(r.target, r.f - step)
-            applyReveal(tab, r)
-            if r.f == r.target then
-                reveals[tab] = nil
-                tab:SetAlpha(1)
-                if r.target == 1 then
-                    if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
-                    fitTabs()
-                else
-                    if r.def then leaving[r.def] = nil end
-                    tab:Hide()
-                    relayout = true
-                end
-            else
-                busy = true
-            end
-        end
-    end
-    if not busy and fader then fader:SetScript("OnUpdate", nil) end
-    if relayout then UI:LayoutTabs() end
-end
-
-local function startReveal(tab, target, delay, def)
-    local r = reveals[tab]
-    if not r then
-        if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
-        r = { f = target == 1 and 0 or 1, full = tab:GetWidth() or 0 }
-        reveals[tab] = r
-    end
-    r.target, r.wait, r.def = target, delay, def
-    applyReveal(tab, r)
-    fader = fader or CreateFrame("Frame")
-    fader:SetScript("OnUpdate", stepFades)
-end
-
-local function crossfade(tab, before, hold)
-    local fade = { t = -(wave * UI.TAB_WAVE + (hold or 0)) / UI.TAB_FADE, into = {}, out = {} }
-    for _, r in ipairs(tabArt(tab)) do
-        local now = r:IsShown() and true or false
-        if now and not before[r] then
-            fade.into[r] = true
-            r:SetAlpha(0)
-        elseif before[r] and not now then
-            fade.out[r] = true
-            r:Show()
-            r:SetAlpha(1)
-        end
-    end
-    if not next(fade.into) and not next(fade.out) then return end
-    fades[tab] = fade
-    if tab.raisedState == false then queueSettle(tab, fade) end
-    wave = wave + 1
-    fader = fader or CreateFrame("Frame")
-    fader:SetScript("OnUpdate", stepFades)
-end
-
-local function tabPart(tab, key)
-    local r = tab[key]
-    return type(r) == "table" and r or nil
-end
-
-local function placeText(tab)
-    local text, base, tall = tabPart(tab, "Text"), tab.baseHeight, tab.tallHeight
-    if not text or not base or not tall or tall <= base then return end
-    local h = tab.growNow or (tab.raisedState and tall or base)
-    text:SetPoint("CENTER", tab, "CENTER", 0, 2 - 5 * (h - base) / (tall - base))
-end
-
-local function growTab(tab, on)
-    local left, active = tabPart(tab, "Left"), tabPart(tab, "LeftActive")
-    if not left or not active or not left.GetHeight then return end
-    tab.baseHeight = tab.baseHeight or left:GetHeight()
-    local base, tall = tab.baseHeight, active:GetHeight()
-    if not base or not tall or tall <= base then return end
-    tab.tallHeight = tall
-    local target = on and tall or base
-    if (tab.growTarget or base) == target then return end
-    tab.growTarget = target
-    local function apply(h)
-        for _, key in ipairs({ "Left", "Middle", "Right", "LeftHighlight", "MiddleHighlight", "RightHighlight" }) do
-            local r = tabPart(tab, key)
-            if r then r:SetHeight(h) end
-        end
-        tab.growNow = h
-        placeText(tab)
-    end
-    local now = grows[tab] and grows[tab].now or tab.growNow or (on and base or tall)
-    tab.growNow = now
-    local grow = { t = -wave * UI.TAB_WAVE / UI.TAB_FADE, from = now, to = target }
-    grow.apply = function(h)
-        grow.now = h
-        apply(h)
-    end
-    grows[tab] = grow
-    if not on then queueSettle(tab, grow) end
-    wave = wave + 1
-    fader = fader or CreateFrame("Frame")
-    fader:SetScript("OnUpdate", stepFades)
-end
-UI._growTab = growTab
-
-local function selectTab(tab, selected, hold)
-    local was = tab.raisedState
-    local state = selected and true or false
-    local before = {}
-    if was ~= nil and was ~= state then
-        if fades[tab] then
-            for r in pairs(fades[tab].out) do r:Hide() end
-            for _, r in ipairs(tabArt(tab)) do r:SetAlpha(1) end
-            fades[tab] = nil
-        end
-        for _, r in ipairs(tabArt(tab)) do before[r] = r:IsShown() and true or false end
-    end
+local function selectTab(tab, selected)
     if selected and PanelTemplates_SelectTab then
         PanelTemplates_SelectTab(tab)
     elseif not selected and PanelTemplates_DeselectTab then
         PanelTemplates_DeselectTab(tab)
     end
-    tab.raisedState = state
-    placeText(tab)
-    for _, key in ipairs({ "LeftHighlight", "MiddleHighlight", "RightHighlight" }) do
-        local hl = tab[key]
-        if type(hl) == "table" and hl.SetAlpha then hl:SetAlpha(state and 0 or 0.4) end
-    end
-    if was ~= nil and was ~= state then
-        crossfade(tab, before, hold)
-    elseif fades[tab] then
-        for r in pairs(fades[tab].out) do r:Show() end
-    end
     UI.Adopt(tab)
-    if reveals[tab] then
-        applyReveal(tab, reveals[tab])
-    elseif PanelTemplates_TabResize then
-        PanelTemplates_TabResize(tab, 0)
+end
+
+local function paintTab(tab, lift, lit)
+    local left, active = tab.Left, tab.LeftActive
+    if type(left) ~= "table" or type(active) ~= "table" then return end
+    tab.baseHeight = tab.baseHeight or left:GetHeight()
+    local base = tab.baseHeight
+    local h = base + math.max(0, active:GetHeight() - base) * lift
+    eachPart(tab, TAB_PLAIN, function(r)
+        r:SetHeight(h)
+        r:SetShown(lit < 1)
+        r:SetAlpha(lit < 1 and 1 - lit or 1)
+    end)
+    eachPart(tab, TAB_ACTIVE, function(r)
+        r:SetShown(lit > 0)
+        r:SetAlpha(lit > 0 and lit or 1)
+    end)
+    eachPart(tab, TAB_HOVER, function(r)
+        r:SetHeight(h)
+        r:SetAlpha(0.4 * (1 - lift))
+    end)
+    if type(tab.Text) == "table" then tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 2 - 5 * lift) end
+end
+
+local function paintTabs()
+    for i, def in ipairs(row) do
+        local tab = def.tab
+        if def.live then
+            paintTab(tab, 1, 1)
+        elseif glide then
+            local lift = math.max(0, 1 - math.abs(i - glide.at))
+            paintTab(tab, lift, glide.ends[tab] and lift or 0)
+        else
+            local on = def.key == current and 1 or 0
+            paintTab(tab, on, on)
+        end
     end
 end
-UI._stepTabFades = stepFades
+
+local function stepGlide(_, dt)
+    if glide then
+        glide.t = math.min(1, glide.t + (dt or 0) / glide.time)
+        local k = glide.t * glide.t * (3 - 2 * glide.t)
+        glide.at = glide.from + (glide.to - glide.from) * k
+        if glide.t >= 1 then glide = nil end
+        paintTabs()
+    end
+    if not glide and glider then glider:SetScript("OnUpdate", nil) end
+end
+UI._stepTabs = stepGlide
+
+local function startGlide(from, to, leaving)
+    local ends = glide and glide.ends or {}
+    if leaving then ends[leaving] = true end
+    ends[row[to].tab] = true
+    local time = math.min(UI.TAB_GLIDE_MAX, UI.TAB_GLIDE + UI.TAB_GLIDE_STEP * math.abs(to - from))
+    glide = { from = from, to = to, at = from, t = 0, ends = ends, time = time * UI.SlideTime() / UI.SPEEDS[1][3] }
+    glider = glider or CreateFrame("Frame")
+    glider:SetScript("OnUpdate", stepGlide)
+end
 
 local ALERT_GLOW = "Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight"
 
@@ -362,27 +221,11 @@ local function applyAlert(def)
     tab.alert:SetScript("OnUpdate", on and pulse or nil)
 end
 
-function UI:FolderAlerts()
-    for _, folder in ipairs(UI.FOLDERS) do
-        local f = folders[folder.key]
-        if f then
-            local alert = false
-            for _, def in ipairs(order) do
-                if folderOf(def) == folder.key and def.alert and def.key ~= current and self:IsPageVisible(def) then
-                    alert = true
-                end
-            end
-            applyAlert({ tab = f.tab, alert = alert and not self:FolderOpen(folder.key) or nil })
-        end
-    end
-end
-
 function UI:SetTabAlert(key, on)
     local def = pages[key]
     if not def then return end
     def.alert = on and true or nil
     applyAlert(def)
-    self:FolderAlerts()
 end
 
 function UI:SetTabLive(key, on)
@@ -404,7 +247,6 @@ end
 local function createTab(def)
     tabCount = tabCount + 1
     local tab = UI.Adopt(CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate"))
-    tab.raisedState = def.key == current
     local function label(hover)
         tab:SetText((hover and UI.Hex("gold") or "|cffffffff") .. def.label .. "|r")
     end
@@ -418,293 +260,95 @@ local function createTab(def)
     def.tab = tab
 end
 
+local function tabWidths(tab)
+    if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
+    local full = tab:GetWidth() or 0
+    local text, tight = tab:GetFontString(), 0
+    if text and text.GetStringWidth then tight = (text:GetStringWidth() or 0) + UI.TAB_TIGHT end
+    local art = 0
+    for _, key in ipairs({ "Left", "Right" }) do
+        if type(tab[key]) == "table" then art = art + (tab[key]:GetWidth() or 0) end
+    end
+    return full, math.min(full, math.ceil(math.max(tight, art)))
+end
+
+local fitting = false
 fitTabs = function()
-    local total = 11 + 11 + 24
-    for _, def in ipairs(order) do
-        if def.tab and def.tab:IsShown() then total = total + (def.tab:GetWidth() or 0) + 3 end
+    if fitting then return end
+    fitting = true
+    local edges = 11 + 11 + 24 + UI.TAB_GAP * #row
+    local full, tight, sizes = edges, edges, {}
+    for i, def in ipairs(row) do
+        local wide, narrow = tabWidths(def.tab)
+        sizes[i] = { wide, narrow }
+        full, tight = full + wide, tight + narrow
     end
-    for _, f in pairs(folders) do
-        if f.tab:IsShown() then total = total + (f.tab:GetWidth() or 0) + 3 end
-    end
-    local minW = math.max(MIN_W, math.ceil(total))
+    local minW = math.max(MIN_W, math.ceil(tight))
     if frame.SetResizeBounds then
         frame:SetResizeBounds(minW, MIN_H)
     elseif frame.SetMinResize then
         frame:SetMinResize(minW, MIN_H)
     end
     if (frame:GetWidth() or 0) < minW then frame:SetWidth(minW) end
-end
-
-UI.FOLDERS = {
-    { key = "hub", label = "Guild Hub", lead = { 1, 7 } },
-    { key = "organize", label = "Organize", lead = { 1 } },
-    { key = "share", label = "Share", lead = { 1 } },
-    { key = "tools", label = "Tools", lead = { 1 } },
-}
-UI.FOLDER_OF = {
-    overview = "hub", roster = "hub", officers = "hub",
-    teams = "organize", calendar = "organize", loot = "organize",
-    crafting = "share", bank = "share",
-    lfg = "tools", scratchpad = "tools", layers = "tools", sims = "tools", games = "tools",
-}
-UI.FOLDER_TINT = { 0.6, 0.68, 0.78 }
-local FOLDER_ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
-
-function UI:OpenFolder()
-    ns.char = ns.char or {}
-    if ns.char.folder == nil then return "hub" end
-    return ns.char.folder or nil
-end
-
-function UI:FolderOpen(key)
-    return self:OpenFolder() == key
-end
-
-UI.FOLDER_IDLE = 20
-UI.FOLDER_SETTLE = 5
-local browseToken = 0
-local settleToken = 0
-
-function UI:SettleTabs()
-    settleToken = settleToken + 1
-    local token = settleToken
-    if not C_Timer then return end
-    C_Timer.After(UI.FOLDER_SETTLE, function()
-        if token ~= settleToken or not raised then return end
-        raised = nil
-        self:LayoutTabs()
-    end)
-end
-
-function UI:RaisedFolder()
-    return raised
-end
-
-function UI:SetFolderOpen(key, open)
-    ns.char = ns.char or {}
-    if open then
-        ns.char.folder = key
-    elseif self:OpenFolder() == key then
-        ns.char.folder = false
-    end
-    browseToken = browseToken + 1
-    local token = browseToken
-    local home = current and pages[current] and folderOf(pages[current]) or nil
-    browsing = open and key ~= home and key or nil
-    if open then
-        raised = key
-        if key == home then self:SettleTabs() end
-    elseif raised == key then
-        raised = nil
-    end
-    if home and self:OpenFolder() ~= home and C_Timer then
-        C_Timer.After(UI.FOLDER_IDLE, function()
-            if token ~= browseToken then return end
-            local now = current and pages[current] and folderOf(pages[current]) or nil
-            browsing = nil
-            if raised and raised ~= now then raised = nil end
-            if now and self:OpenFolder() ~= now then
-                ns.char.folder = now
-                self:LayoutTabs()
-            end
-        end)
-    end
-    self:LayoutTabs()
-end
-
-UI.FolderOf = function(key) return pages[key] and folderOf(pages[key]) or UI.FOLDER_OF[key] end
-
-local function folderTab(key)
-    local f = folders[key]
-    if f then return f end
-    tabCount = tabCount + 1
-    local tab = UI.Adopt(CreateFrame("Button", "GHOSTMainFrameTab" .. tabCount, frame, "PanelTabButtonTemplate"))
-    tab:SetScript("OnClick", function()
-        playSound("IG_CHARACTER_INFO_TAB")
-        UI:SetFolderOpen(key, not UI:FolderOpen(key))
-    end)
-    tab.folder = key
-    tab.raisedState = false
-    local function relabel(hover)
-        tab.hover = hover
-        for _, def in ipairs(UI.FOLDERS) do
-            if def.key == key then tab:SetText(UI.FolderLabel(def, UI:FolderOpen(key), hover or tab.lit)) end
+    local over = full - (frame:GetWidth() or 0)
+    if over > 0 and full > tight then
+        local share = math.min(1, over / (full - tight))
+        for i, def in ipairs(row) do
+            def.tab:SetWidth(sizes[i][1] - (sizes[i][1] - sizes[i][2]) * share)
         end
     end
-    tab:HookScript("OnEnter", function() relabel(true) end)
-    tab:HookScript("OnLeave", function() relabel(false) end)
-    UI.FolderMark(tab, false)
-    tab.tinted = true
-    f = { key = key, tab = tab }
-    folders[key] = f
-    UI:ApplyFonts(tab)
-    return f
-end
-
-function UI.FolderLabel(folder, open, hover)
-    local lead = {}
-    for _, i in ipairs(folder.lead or {}) do lead[i] = true end
-    local out = {}
-    local gold, white = UI.Hex("gold"), "|cffffffff"
-    for i = 1, #folder.label do
-        local ch = folder.label:sub(i, i)
-        out[#out + 1] = ((hover or lead[i]) and gold or white) .. ch .. "|r"
-    end
-    local arrow = open and (" |T" .. FOLDER_ARROW .. ":12:12:0:-1:16:16:16:0:0:16|t")
-        or (" |T" .. FOLDER_ARROW .. ":12:12:0:-1|t")
-    return table.concat(out) .. arrow
-end
-
-UI.FOLDER_MARK = { 1, 0.85, 0.4 }
-
-function UI.FolderMark(tab, shown)
-    tab.marked = shown and true or false
-    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
-    local tint = shown and UI.FOLDER_MARK or UI.FOLDER_TINT
-    for _, r in ipairs({ tab:GetRegions() }) do
-        if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
-            r:SetVertexColor(unpack(tint))
-        end
-    end
-end
-
-function UI:FolderTab(key)
-    return folders[key] and folders[key].tab or nil
-end
-
-local function untie(tab)
-    if not tab.tied then return end
-    tab.tied = nil
-    local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
-    for _, r in ipairs({ tab:GetRegions() }) do
-        if r ~= glow and r.GetObjectType and r:GetObjectType() == "Texture" and r.SetVertexColor then
-            r:SetVertexColor(1, 1, 1)
-        end
-    end
-end
-
-local function tie(tab, folderTabFrame)
-    tab:ClearAllPoints()
-    tab:SetPoint("TOPLEFT", folderTabFrame, "TOPRIGHT", -2, 0)
-    UI.FolderMark(tab, true)
-    tab.tied = true
+    fitting = false
 end
 
 function UI:LayoutTabs()
     if not frame then return end
-    wave = 0
-    settling = {}
-    local before = {}
-    for _, def in ipairs(order) do
-        if def.tab and def.tab:IsShown() then before[def] = true end
+    local count, was = #row, nil
+    for i, def in ipairs(row) do
+        if def.tab == litTab then was = i end
     end
-    local animate = tabsReady and frame:IsShown()
-    if not animate then
-        for def in pairs(leaving) do leaving[def] = nil end
-    end
-    local opening, closing, reopen = {}, {}, {}
+    row = {}
+    local prevLeft, prevRight, now
     for _, def in ipairs(order) do
         if not def.tab then
             createTab(def)
             UI:ApplyFonts(def.tab)
         end
-        def.tab:Hide()
-        def.tab:ClearAllPoints()
-    end
-    for _, f in pairs(folders) do
-        f.tab:Hide()
-        f.tab:ClearAllPoints()
-    end
-    local prevLeft, prevRight
-    local function left(tab)
-        tab:Show()
-        if prevLeft then
-            tab:SetPoint("TOPLEFT", prevLeft, "TOPRIGHT", 3, 0)
-        else
-            tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, 2)
-        end
-        prevLeft = tab
-    end
-    local function place(def)
         local tab = def.tab
-        untie(tab)
-        if def.right then
-            tab:Show()
-            if prevRight then
-                tab:SetPoint("TOPRIGHT", prevRight, "TOPLEFT", -3, 0)
-            else
-                tab:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -11, 2)
-            end
-            prevRight = tab
-        else
-            left(tab)
-        end
-        local up = raised and folderOf(def) == raised and def.key ~= current and not def.live
-        local sel = def.key == current
-        local rising = sel and tab.raisedState == false
-        growTab(tab, up or sel or def.live)
-        selectTab(tab, sel or def.live, rising and UI.TAB_FADE * 0.8 or 0)
-        if def.live and not sel then tab:Enable() end
-    end
-    for _, folder in ipairs(UI.FOLDERS) do
-        local members = {}
-        for _, def in ipairs(order) do
-            if folderOf(def) == folder.key and self:IsPageVisible(def) then members[#members + 1] = def end
-        end
-        if #members > 0 then
-            local f = folderTab(folder.key)
-            local open = self:FolderOpen(folder.key)
-            local inside = false
-            for _, def in ipairs(members) do
-                if def.key == current or (def.live and not open) then inside = true end
-            end
-            local lit = browsing == folder.key and open
-            f.tab.lit = lit
-            f.tab:SetText(UI.FolderLabel(folder, open, f.tab.hover or lit))
-            left(f.tab)
-            local lift = open and raised == folder.key
-            growTab(f.tab, lift)
-            selectTab(f.tab, lift, lift and f.tab.raisedState == false and UI.TAB_FADE * 0.8 or 0)
-            if open and raised ~= folder.key then f.tab:LockHighlight() else f.tab:UnlockHighlight() end
-            UI.FolderMark(f.tab, inside)
-            f.tab:Enable()
-            for _, def in ipairs(members) do
-                if open then
-                    place(def)
-                    if leaving[def] then
-                        leaving[def] = nil
-                        reopen[#reopen + 1] = def
-                    elseif animate and not before[def] then
-                        opening[#opening + 1] = def
-                    end
-                elseif def.live then
-                    place(def)
-                    tie(def.tab, f.tab)
+        local shown = self:IsPageVisible(def)
+        tab:SetShown(shown)
+        tab:ClearAllPoints()
+        if shown then
+            row[#row + 1] = def
+            if def.right then
+                if prevRight then
+                    tab:SetPoint("TOPRIGHT", prevRight, "TOPLEFT", -UI.TAB_GAP, 0)
                 else
-                    if animate and before[def] and not leaving[def] then
-                        leaving[def] = true
-                        closing[#closing + 1] = def
-                    end
-                    if leaving[def] then place(def) end
+                    tab:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -11, 2)
                 end
+                prevRight = tab
+            else
+                if prevLeft then
+                    tab:SetPoint("TOPLEFT", prevLeft, "TOPRIGHT", UI.TAB_GAP, 0)
+                else
+                    tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, 2)
+                end
+                prevLeft = tab
             end
+            local open = def.key == current
+            if open then now = #row end
+            selectTab(tab, open or def.live)
+            if def.live and not open then tab:Enable() end
         end
-    end
-    for _, def in ipairs(order) do
-        if not folderOf(def) and self:IsPageVisible(def) then place(def) end
         applyAlert(def)
     end
-    self:FolderAlerts()
     fitTabs()
-    for i, def in ipairs(opening) do startReveal(def.tab, 1, (i - 1) * UI.TAB_STEP) end
-    for _, def in ipairs(reopen) do startReveal(def.tab, 1, 0) end
-    for i, def in ipairs(closing) do startReveal(def.tab, 0, (#closing - i) * UI.TAB_STEP, def) end
-    for i, tab in ipairs(settling) do
-        local start = -(#settling - i) * UI.TAB_WAVE / UI.TAB_FADE
-        for _, item in ipairs(settling[tab]) do item.t = start end
+    if count ~= #row or not now or not UI.Animate() or not frame:IsShown() then
+        glide = nil
+    elseif was and row[now].tab ~= litTab then
+        startGlide(glide and glide.at or was, now, litTab)
     end
-    settling = nil
-    tabsReady = true
+    litTab = now and row[now].tab or nil
+    paintTabs()
 end
 
 local function updateTitle()
@@ -1586,6 +1230,7 @@ function UI:Build()
         UI:LayoutTabs()
     end)
     frame:SetScript("OnHide", function() playSound("IG_CHARACTER_INFO_CLOSE") end)
+    frame:HookScript("OnSizeChanged", function() fitTabs() end)
 
     tinsert(UISpecialFrames, frame:GetName())
 

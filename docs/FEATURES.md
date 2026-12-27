@@ -1,25 +1,24 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.23.0. Pages sit in four folders across the top of the window: **Guild Hub**,
-**Organize**, **Share** and **Tools**, with **Settings** on its own at the right. Officer-only pages and buttons are
-hidden from members.
+A page-by-page tour of GHOST 0.23.0. Each page has its own tab in one row along the bottom
+of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
 
 - [Across the whole window](#across-the-whole-window)
-- [Guild Hub: Overview](#overview)
-- [Guild Hub: Roster](#roster)
-- [Guild Hub: Officers](#officers)
-- [Organize: Teams](#teams)
-- [Organize: Calendar](#calendar)
-- [Organize: Journal (raids and loot)](#journal)
+- [Overview](#overview)
+- [Roster](#roster)
+- [Officers](#officers)
+- [Teams](#teams)
+- [Calendar](#calendar)
+- [Journal (raids and loot)](#journal)
 - [Loot rolls and hand-out](#loot-rolls-and-hand-out)
-- [Share: Crafting](#crafting)
-- [Share: Bank](#bank)
-- [Tools: LFG](#lfg)
-- [Tools: Scratchpad](#scratchpad)
-- [Tools: Layers](#layers)
-- [Tools: Games](#games)
+- [Crafting](#crafting)
+- [Bank](#bank)
+- [LFG](#lfg)
+- [Scratchpad](#scratchpad)
+- [Layers](#layers)
+- [Games](#games)
 - [Screen widgets](#screen-widgets)
 - [Chat features](#chat-features)
 - [Settings](#settings)
@@ -37,7 +36,7 @@ Back to the [README](../README.md).
 - **Themes and looks:** several colour themes (including Bloodmoon, Greenhouse and Ocean), window scale, font and
   font colour, button styles (Square, Blizzard or EllesmereUI), colour-blind friendly colours, and an option to
   follow EllesmereUI's look.
-- **Tab alerts:** a folder or page tab flashes when something waits for the player, such as a craft request they can
+- **Tab alerts:** a page tab flashes when something waits for the player, such as a craft request they can
   make, a bank request for officers, or their turn at a game table.
 - **Works outside a guild:** the Overview, Games and Settings pages stay open for players without a guild.
 
