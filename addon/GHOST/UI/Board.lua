@@ -96,6 +96,23 @@ local function listButton(parent)
     return b
 end
 
+local function itemClick(self, button)
+    if UI.LinkToChat(self.itemId) then return end
+    if button == "RightButton" and self.itemId and self.wishKey then
+        UI.WishMenu(self, self.wishKey, self.itemId, refresh)
+    end
+end
+
+local function itemTip(self)
+    if not self.itemId then return end
+    ns.TipOwner(self)
+    GameTooltip:SetHyperlink("item:" .. self.itemId)
+    if self.wishKey and UI.Wished(self.wishKey, self.itemId) then
+        GameTooltip:AddLine("Right-click to remove from the wishlist", 0.6, 0.6, 0.6)
+    end
+    GameTooltip:Show()
+end
+
 local function iconButton(parent)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(ICON, ICON)
@@ -103,14 +120,10 @@ local function iconButton(parent)
     b.tex:SetAllPoints()
     b.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:SetScript("OnEnter", function(self)
-        if not self.itemId then return end
-        ns.TipOwner(self)
-        GameTooltip:SetHyperlink("item:" .. self.itemId)
-        GameTooltip:Show()
-    end)
+    b:SetScript("OnEnter", itemTip)
     b:SetScript("OnLeave", GameTooltip_Hide)
-    b:SetScript("OnClick", function(self) UI.LinkToChat(self.itemId) end)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", itemClick)
     return b
 end
 
@@ -153,7 +166,7 @@ local function entryRow(card, i)
     return r
 end
 
-local function fillRow(r, e, k)
+local function fillRow(r, e, k, place)
     local m = ns.Roster and ns.Roster:Get(e.key)
     local role = UI.MainRole and UI.MainRole(e.key)
     r.stripe:SetShown(k % 2 == 0)
@@ -165,6 +178,7 @@ local function fillRow(r, e, k)
     for i, b in ipairs(r.icons) do
         local id = e.items[i]
         b.itemId = id
+        b.wishKey = e.key == me() and place.key or nil
         if id then
             local _, icon = itemInfo(id)
             b.tex:SetTexture(icon)
@@ -220,7 +234,7 @@ local function fillCard(c, place, entries)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, -22 - (k - 1) * ROW_HEIGHT)
         r:SetPoint("RIGHT")
-        fillRow(r, e, k)
+        fillRow(r, e, k, place)
     end
     for k = #entries + 1, #(c.rows or {}) do c.rows[k]:Hide() end
     c:SetHeight(22 + #entries * ROW_HEIGHT)
@@ -261,13 +275,8 @@ local function lootRow(i)
     r.text:SetPoint("RIGHT", r.star, "LEFT", -6, 0)
     r.text:SetWordWrap(false)
     r:EnableMouse(true)
-    UI.ItemHover(r, function(self)
-        if not self.itemId then return end
-        ns.TipOwner(self)
-        GameTooltip:SetHyperlink("item:" .. self.itemId)
-        GameTooltip:Show()
-    end, r.text)
-    r:SetScript("OnMouseUp", function(self) UI.LinkToChat(self.itemId) end)
+    UI.ItemHover(r, itemTip, r.text)
+    r:SetScript("OnMouseUp", itemClick)
     lootRows[i] = r
     return r
 end
@@ -318,6 +327,7 @@ local function fillDrawer()
             local text, icon = itemInfo(it.id, place.kind == "raid" and 4 or 3)
             r.icon.itemId = it.id
             r.itemId = it.id
+            r.wishKey, r.icon.wishKey = place.key, place.key
             r.icon.tex:SetTexture(icon)
             r.icon:Show()
             r.text:SetText(text)

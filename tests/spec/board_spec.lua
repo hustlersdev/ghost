@@ -92,6 +92,43 @@ describe("LFG board", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("removes own wishlist items by right-click on the board and in the place drawer", function()
+        local c, ann, world = setup()
+        local UI = c.ns.UI
+        ann.ns.UI.ToggleWish("Hyjal Summit", 278202)
+        UI.ToggleWish("Hyjal Summit", 278202)
+        world:Advance(30)
+        UI:ShowBoard("Hyjal Summit")
+        world:Advance(1)
+        local menu
+        function UI:Menu(_, items) menu = items end
+        local mine, theirs, row
+        for _, f in ipairs(c.frames) do
+            if f.itemId == 278202 and f:IsVisible() then
+                if f.scripts.OnMouseUp then
+                    row = f
+                elseif f.tex and f.scripts.OnClick and f.parent.role then
+                    if f.wishKey then mine = f else theirs = f end
+                end
+            end
+        end
+        theirs.scripts.OnClick(theirs, "RightButton")
+        assert.is_nil(menu)
+        mine.scripts.OnClick(mine, "RightButton")
+        assert.are.equal("Remove from wishlist", menu[2][1])
+        menu[2][2]()
+        assert.is_nil(UI.Wished("Hyjal Summit", 278202))
+        assert.are.equal(1, #c.ns.Board.Entries("Hyjal Summit"))
+        menu = nil
+        row.scripts.OnMouseUp(row, "RightButton")
+        assert.is_nil(menu)
+        UI.ToggleWish("Hyjal Summit", 278202)
+        row.scripts.OnMouseUp(row, "RightButton")
+        menu[2][2]()
+        assert.is_nil(UI.Wished("Hyjal Summit", 278202))
+        assert.are.same({}, c.errors)
+    end)
+
     it("splits the places list into a Raids section and a Dungeons section like the Journal", function()
         local c = setup()
         local UI = c.ns.UI

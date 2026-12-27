@@ -141,6 +141,22 @@ function UI.ToggleWish(raid, id)
     shareSoon()
 end
 
+function UI.DropWish(place, id)
+    if not UI.Wished(place, id) then return false end
+    UI.ToggleWish(place, id)
+    return true
+end
+
+function UI.WishMenu(owner, place, id, done)
+    if not UI.Wished(place, id) then return false end
+    local name = ns.GetItemInfo(id) or (ns.RaidItemName and ns.RaidItemName(id)) or ("Item " .. id)
+    UI:Menu(owner, { { name, nil, title = true }, { "Remove from wishlist", function()
+        UI.DropWish(place, id)
+        if done then done() end
+    end } })
+    return true
+end
+
 ns:On("PLAYER_LOGIN", function()
     C_Timer.After(10, UI.WatchWishes)
     C_Timer.After(90, function()
