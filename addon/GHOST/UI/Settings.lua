@@ -795,12 +795,16 @@ UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks"
         ns.char = ns.char or {}
         ns.char.msNoMarks = not v or nil
     end })
-UI:AddSetting("guild", "Pages", { kind = "check", label = "Layers page (WIP)",
-    tip = "Adds Layers to the Tools folder for the whole guild|nWork in progress|nOfficers set",
-    get = function() return ns.Ledger ~= nil and ns.Ledger:PageOn("layers") end,
-    set = function(v)
-        if not ns.Ledger:Add("pages.set", { layers = v and 1 or 0 }) then ns:Print("Officers only") end
-    end, enabled = isOfficer })
+local function devSwitch(label, tip, field)
+    UI:AddSetting("guild", "In dev", { kind = "check", label = label .. " (WIP)", tip = tip .. "|nOfficers set",
+        get = function() return ns.Ledger ~= nil and ns.Ledger:PageOn(field) end,
+        set = function(v)
+            if not ns.Ledger:Add("pages.set", { [field] = v and 1 or 0 }) then ns:Print("Officers only") end
+        end, enabled = isOfficer })
+end
+devSwitch("Layers page", "Adds Layers to the Tools folder for the whole guild", "layers")
+devSwitch("LFG page", "Adds LFG to the Tools folder for the whole guild|nRecruiting stays on either way", "lfg")
+devSwitch("Sims page", "Adds Sims to the Tools folder for the whole guild", "sims")
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",
     get = function() return ns.Ledger and (ns.Ledger:State().combatLog or 1) == 1 end,

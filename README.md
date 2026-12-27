@@ -24,7 +24,7 @@ The window groups its pages into four folders, whose first letters spell the add
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |
 | **Share** | Crafting, Bank | Who can craft what, craft requests, a recipe library, and the guild vault with its logs and requests |
-| **Tools** | LFG, Scratchpad, Layers, Sims, Games | A dungeon bulletin board, boss plans on a drawing board, layer swaps (off by default), WoWSims results, and Deathroll, Poker and Minesweeper |
+| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker and Minesweeper. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
 
 Some highlights:
 

@@ -12,15 +12,36 @@ describe("LFG board", function()
         return out
     end
 
-    local function setup()
+    local function setup(off)
         local world = helpers.world()
         local c = helpers.client({ name = "Gm", rankIndex = 0, officer = true, skipUI = false,
             allowMissing = true }, world)
         local ann = helpers.client({ name = "Ann", rankIndex = 3, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         c.ns.char.setup = "done"
+        if not off then
+            assert(c.ns.Ledger:Add("pages.set", { lfg = 1 }))
+            world:Advance(10)
+        end
         return c, ann, world
     end
+
+    it("stays hidden and shares no needs until an officer turns the page on", function()
+        local c, ann, world = setup(true)
+        local def
+        for _, d in ipairs(ann.ns.UI:GetPages()) do
+            if d.key == "lfg" then def = d end
+        end
+        assert.is_false(ann.ns.UI:IsPageVisible(def))
+        assert.is_true(ann.ns.Board.ToggleNeed("The Deadmines"))
+        world:Advance(120)
+        assert.is_nil(c.ns.Ledger:Needs(ann:FullName()))
+        assert.is_true(c.ns.Ledger:Add("pages.set", { lfg = 1 }))
+        world:Advance(60)
+        assert.is_true(ann.ns.UI:IsPageVisible(def))
+        assert.are.same({ "The Deadmines" }, c.ns.Ledger:Needs(ann:FullName()).list)
+        assert.are.same({}, ann.errors)
+    end)
 
     it("lists every dungeon with a key short enough for the synced wishlist", function()
         local c = setup()

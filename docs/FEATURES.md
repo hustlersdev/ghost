@@ -200,7 +200,8 @@ For the loot master, raid leaders and everyone rolling.
 
 ## LFG
 
-A bulletin board for dungeons and raids.
+A bulletin board for dungeons and raids. The page is a work in progress and off by default. Officers turn it on for the
+guild in Settings > Guild > In dev. Wishlists, dungeon loot in the Journal and recruiting work either way.
 
 - Mark the dungeons a character needs and star drops to farm. The guild's wishes and raid wishlists show alongside.
 - A loot library for every Forever dungeon, by boss.
@@ -220,7 +221,7 @@ Boss plans and a drawing board.
 ## Layers
 
 Help for Forever's layered zones. The page is a work in progress and off by default. Officers turn it on for the
-guild in Settings > Guild, and it then shows in the Tools folder. While off, GHOST neither reads nor shares layers.
+guild in Settings > Guild > In dev, and it then shows in the Tools folder. While off, GHOST neither reads nor shares layers.
 
 - GHOST works out which layer the player is on from targeted creatures and shares it with the guild.
 - The page lists guildmates by layer and zone. **Swap here** asks a guildmate on that layer to invite the player,
@@ -230,12 +231,13 @@ guild in Settings > Guild, and it then shows in the Tools folder. While off, GHO
 
 ## Sims
 
-Works with [WoWSims](https://github.com/wowsims/forever).
+Works with [WoWSims](https://github.com/wowsims/forever). The page is a work in progress and off by default. Officers
+turn it on for the guild in Settings > Guild > In dev. While off, GHOST shares no sim results.
 
 - **WoWSims link** copies a link that loads a member's character on wowsims.com, on the page for their spec.
 - **Export gear** opens the WowSims Exporter addon with the current gear, when that addon is installed.
 - **Import results** reads the CSV from the sim's Upgrades tab and shows DPS, the best set and the upgrades.
-- **Guild list** of every member's results. Sharing is on by default and can be turned off per character.
+- **Guild list** of every member's results. While the page is on, sharing is on by default and can be turned off per character.
 
 ## Games
 
@@ -301,7 +303,7 @@ Small windows that stay on screen outside the GHOST window:
 | Widgets | Show, lock, background and in-combat behaviour of screen widgets |
 | Key bindings | Open GHOST, Scratchpad, pinned notes, Deathroll |
 | Games | Personal animations, and officer switches for each game and for AI |
-| Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, the Layers page switch, Guild setup (officers only) |
+| Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, In dev page switches, Guild setup (officers only) |
 | Permissions | Which ranks and team roles may do which actions (officers only) |
 | About | Version, sync facts, source link and credits |
 | Changelog | Every change by version, filterable by type and area |

@@ -366,7 +366,7 @@ local FIELDS = {
     ["pk.reset"] = { m = { "key", req = true } },
     ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 },
         mines = { int, 0, 1 } },
-    ["pages.set"] = { layers = { int, 0, 1 } },
+    ["pages.set"] = { layers = { int, 0, 1 }, sims = { int, 0, 1 }, lfg = { int, 0, 1 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
@@ -1666,7 +1666,7 @@ APPLY["games.set"] = function(state, e, isOfficer)
     return true
 end
 
-Ledger.OPT_IN_PAGES = { layers = "Layers" }
+Ledger.OPT_IN_PAGES = { layers = "Layers", sims = "Sims", lfg = "LFG" }
 
 APPLY["pages.set"] = function(state, e, isOfficer)
     if not isOfficer(e.a) then return false end

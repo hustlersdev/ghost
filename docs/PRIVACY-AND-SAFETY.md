@@ -18,7 +18,7 @@ Back to the [README](../README.md).
 
 | Shared with | What |
 | --- | --- |
-| The whole guild | Each member's characters, class, level, main spec and role, gear, professions and recipes, alts, guild rank changes, raid answers and attendance, loot history, wishlists, craft and bank requests, public bank tabs, plans, pinned notes, game results and leaderboards, imported sim results (can be turned off on the Sims page), layer (only while the Layers page is on), and the Discord name or id if the player entered one |
+| The whole guild | Each member's characters, class, level, main spec and role, gear, professions and recipes, alts, guild rank changes, raid answers and attendance, loot history, wishlists, craft and bank requests, public bank tabs, plans, pinned notes, game results and leaderboards, imported sim results (only while the Sims page is on, and can be turned off there), layer (only while the Layers page is on), and the Discord name or id if the player entered one |
 | The guild, by choice | Where the player is on the map (a dot on guildmates' world maps, hidden in instances and combat). Turn off with Settings > Profile > Share location |
 | Officers only | Officer notes, trial reasons, notes on pugs and past members, absence notes marked Officers only, and vault tabs limited to officers |
 | The team and officers | Team only notes on the Scratchpad |
