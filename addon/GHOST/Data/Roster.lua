@@ -226,6 +226,12 @@ function Roster._isJoinLine(msg)
     return msg:match(pattern) ~= nil
 end
 
+function Roster._invitedName(msg)
+    local pattern = linePattern(ERR_GUILD_INVITE_S)
+    if type(msg) ~= "string" or not pattern or isSecret(msg) then return nil end
+    return msg:match(pattern)
+end
+
 function Roster._systemMove(msg)
     if type(msg) ~= "string" or isSecret(msg) then return nil end
     for _, line in ipairs({ { ERR_GUILD_JOIN_S, "join" }, { ERR_GUILD_LEAVE_S, "left" },

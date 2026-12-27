@@ -453,17 +453,6 @@ function UI.Recommendations()
     return out
 end
 
-local function inviteMacro(r)
-    return {
-        text = function() return UI._inviteMacro(r.name) end,
-        tip = "Send a guild invite to " .. r.name,
-        combat = "Guild invites wait until combat ends",
-        done = function()
-            if r.st == "waiting" then UI.Write("rec", { id = r.id, op = "invite" }) end
-        end,
-    }
-end
-
 function UI.WaitingRecommendations()
     local n = 0
     for _, r in pairs(Ledger():State().recs) do
@@ -472,38 +461,91 @@ function UI.WaitingRecommendations()
     return n
 end
 
-function UI:InvitePlayer(prefill)
-    local dlg = UI:Dialog("Invite a player", 300, 120)
-    local form = UI:Panel(dlg.body, "Character", 272)
-    form:SetPoint("TOPLEFT")
-    form:SetFieldWidth(190)
-    local box = UI:EditBox(nil, nil, 190)
-    UI.Hint(box, "Character name")
-    form:AddRow("Name", box, "The character's first name as /ginvite takes it")
-    if prefill then box:SetText(prefill) end
-    box:SetFocus()
-    local function typed()
-        return UI.InviteName(strtrim(box:GetText() or ""))
+local inviting
+local function recommendationFor(who)
+    local full = tostring(who):gsub("%-", " "):lower()
+    local first = (UI.InviteName(who) or ""):lower()
+    local named = not full:find(" ", 1, true)
+    local found
+    for _, r in ipairs(UI.Recommendations()) do
+        local name = r.name:gsub("%-", " "):lower()
+        if r.st == "waiting" and (name == full or ((named or not name:find(" ", 1, true))
+            and UI.InviteName(name) == first)) then
+            if inviting and inviting.id == r.id then return r end
+            found = found or r
+        end
     end
-    box:SetScript("OnEnterPressed", function()
-        if not typed() then return UI:DialogError(dlg, "Name needed") end
-        UI:DialogError(dlg, "Click Invite to send it")
+    return found
+end
+
+ns:On("CHAT_MSG_SYSTEM", function(_, msg)
+    local who = ns.Roster._invitedName(msg)
+    if not who then return end
+    if inviting and inviting.open() and inviting.typed() == UI.InviteName(who) then UI:CloseDialog() end
+    if not Ledger():IsOfficerKey(ns:PlayerKey()) then return end
+    local r = recommendationFor(who)
+    if r then UI.Write("rec", { id = r.id, op = "invite" }) end
+end)
+
+function UI:InvitePlayer(prefill, rec)
+    local dlg = UI:Dialog("Invite " .. (prefill or "a player"), 380, 160)
+    local body = dlg.body
+    local function open() return dlg:IsShown() and dlg.body == body end
+    local form = UI:Panel(body, "Guild invite", 352)
+    form:SetPoint("TOPLEFT")
+    form:SetFieldWidth(240)
+    local command = UI:EditBox(nil, nil, 240)
+    command:SetMaxLetters(0)
+    local name = prefill
+    local function typed() return UI.InviteName(strtrim(name or "")) end
+    local function show()
+        command:SetText(UI.InviteCommand(typed()) or "")
+        command:SetCursorPosition(0)
+    end
+    local box
+    if not prefill then
+        box = UI:EditBox(nil, nil, 240)
+        UI.Hint(box, "Character name")
+        form:AddRow("Name", box, "The character's first name as /ginvite takes it")
+        box:SetScript("OnTextChanged", function(self)
+            name = self:GetText()
+            show()
+        end)
+        box:SetScript("OnEnterPressed", function()
+            if not typed() then return UI:DialogError(dlg, "Name needed") end
+            command:SetFocus()
+        end)
+    end
+    form:AddRow("Command", command)
+    form:AddNote("Ctrl+C copies the command and closes this window.")
+    form:AddNote("Enter, Ctrl+V, Enter then sends it from chat.")
+    form:AddNote("The game stops addons from sending guild invites.")
+    show()
+    command:SetScript("OnTextChanged", function(_, user) if user then show() end end)
+    command:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    command:SetScript("OnEscapePressed", function() UI:CloseDialog() end)
+    command:SetScript("OnEnterPressed", function() UI:CloseDialog() end)
+    command:SetScript("OnKeyDown", function(_, key)
+        if key ~= "C" or not IsControlKeyDown() or not typed() then return end
+        C_Timer.After(0.1, function()
+            if open() then UI:CloseDialog() end
+        end)
     end)
-    local send = UI:DialogButton(dlg, "Invite", function(self)
-        if not typed() then return UI:DialogError(dlg, "Name needed") end
-        UI.MacroMissed(self)
-    end)
-    UI.MacroButton(send, {
-        text = function() return UI._inviteMacro(typed()) end,
-        tip = "Send a guild invite",
-        combat = "Guild invites wait until combat ends",
-        done = function()
-            local name = typed()
-            if name then ns:Print("Guild invite sent to " .. name) end
+    inviting = { id = rec and rec.id, open = open, typed = typed }
+    if prefill then
+        command:SetFocus()
+        command:HighlightText()
+    else
+        box:SetFocus()
+    end
+    UI:ApplyFonts(dlg.body)
+    if rec and rec.st == "waiting" then
+        UI:DialogButton(dlg, "Mark invited", function()
             UI:CloseDialog()
-        end,
-    })
-    UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
+            UI.Write("rec", { id = rec.id, op = "invite" })
+        end, true)
+    end
+    UI:DialogButton(dlg, "Close", function() UI:CloseDialog() end)
     UI:FitDialog(dlg, form)
 end
 
@@ -570,8 +612,7 @@ function UI.RosterRecommendations(page, onHeight)
                         GameTooltip:Show()
                     end, row.text)
                 end
-                row.invite:SetScript("OnClick", UI.MacroMissed)
-                UI.MacroButton(row.invite, inviteMacro(r))
+                row.invite:SetScript("OnClick", function() UI:InvitePlayer(r.name, r) end)
                 row.decline:SetScript("OnClick", function() UI.Write("rec", { id = r.id, op = "decline" }) end)
             end
         end
@@ -778,9 +819,9 @@ function UI.BuildRecommended(parent, newTable)
             tip = #wants > 1 and ("Wants\n" .. table.concat(wants, "\n")) or nil,
             buttons = r.st == "waiting" and {
                 { "Decline", function() UI.Write("rec", { id = r.id, op = "decline" }) end },
-                { "Invite", UI.MacroMissed, macro = inviteMacro(r) },
+                { "Invite", function() UI:InvitePlayer(r.name, r) end },
             } or r.st == "invited" and {
-                { "Invite again", UI.MacroMissed, macro = inviteMacro(r) },
+                { "Invite again", function() UI:InvitePlayer(r.name, r) end },
             } or nil,
             cells = {
                 name = name, lvl = tostring(r.lvl or "?"),

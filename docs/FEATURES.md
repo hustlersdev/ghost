@@ -76,6 +76,8 @@ Every member and their alts, with more than the game's guild window shows.
 - **Membership history** keeps left members' attendance, loot, rank and scores, and officers can keep notes on past
   members.
 - **Recommendations**: members can recommend a player for an invite, and officers see them waiting.
+  **Invite** opens the `/ginvite` command ready to copy into chat, because the game stops addons from sending guild
+  invites. The recruit is marked Invited once the game confirms the invite.
 - **Map dots**: guildmates who share their location show on the world map. When OpenMap is installed, GHOST leaves
   the dots to OpenMap. Location sharing can be turned off on the Profile settings page.
 

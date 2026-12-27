@@ -163,97 +163,103 @@ describe("Officers page", function()
         end
     end
 
-    it("sends a recommended recruit's guild invite through a secure /ginvite click", function()
-        local c, world = gm()
-        local L, UI = c.ns.Ledger, c.ns.UI
-        assert.is_true(L:Add("rec", { id = "rc1", op = "add", name = "Kiersch NAzrin", class = "HUNTER", lvl = 60 }))
-        UI:ShowOfficersTab("recommended")
-        world:Advance(1)
-        local invite = visibleButton(c, "Invite")
-        invite.scripts.OnEnter(invite)
-        local secure = secureButton(c)
-        assert.is_true(secure:IsShown())
-        assert.are.equal("/ginvite Kiersch", secure:GetAttribute("macrotext"))
-        c:ClickSecure(secure)
-        world:Advance(1)
-        assert.are.same({ "Kiersch" }, c.guildInvites)
-        assert.are.equal("invited", L:State().recs.rc1.st)
-        assert.is_false(secure:IsShown())
-        UI:ShowOfficersTab("recommended")
-        world:Advance(1)
-        local again = visibleButton(c, "Invite again")
-        assert.is_truthy(again)
-        again.scripts.OnEnter(again)
-        c:ClickSecure(secure)
-        assert.are.same({ "Kiersch", "Kiersch" }, c.guildInvites)
-        c:StartEncounter()
-        again.scripts.OnEnter(again)
-        assert.is_false(secure:IsShown())
-        c:EndEncounter(true)
-        assert.are.same({}, c.errors)
-    end)
-
     local function recommend(c, world)
         local L = c.ns.Ledger
         assert.is_true(L:Add("rec", { id = "rc1", op = "add", name = "Foob Shots", class = "HUNTER", lvl = 43 }))
-        assert.is_true(L:Add("rec", { id = "rc2", op = "add", name = "Nostra Buttis", class = "PALADIN", lvl = 1 }))
+        assert.is_true(L:Add("rec", { id = "rc2", op = "add", name = "Foob Other", class = "PALADIN", lvl = 1 }))
         c.ns.UI:ShowPage("roster")
         world:Advance(1)
-        return visibleButton(c, "Invite"), L
+        return L
     end
 
-    it("readies a Roster Invite button under a resting mouse once combat ends", function()
+    local function commandBox(c)
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and (f:GetText() or ""):find("^/ginvite") then return f end
+        end
+    end
+
+    it("opens the /ginvite command to copy and marks the recruit once the game confirms", function()
         local c, world = gm()
-        local invite, L = recommend(c, world)
-        c:StartEncounter()
-        invite.scripts.OnEnter(invite)
+        local L = recommend(c, world)
+        local invite = visibleButton(c, "Invite")
         invite.scripts.OnClick(invite, "LeftButton")
+        world:Advance(1)
+        local box = commandBox(c)
+        assert.are.equal("/ginvite Foob", box:GetText())
+        assert.is_nil(secureButton(c))
+        c.env.IsControlKeyDown = function() return true end
+        box.scripts.OnKeyDown(box, "C")
+        world:Advance(1)
+        assert.is_false(c.env.GHOSTDialog:IsShown())
+        local wanted = c.ns.UI.Recommendations()[1]
+        assert.are.equal("waiting", wanted.st)
+        c:Fire("CHAT_MSG_SYSTEM", "You have invited " .. wanted.name .. " to join your guild.")
+        world:Advance(1)
+        for id, r in pairs(L:State().recs) do
+            assert.are.equal(id == wanted.id and "invited" or "waiting", r.st)
+        end
+        c:Fire("CHAT_MSG_SYSTEM", "You have invited Someone Else to join your guild.")
+        assert.are.same({}, c.errors)
+    end)
+
+    it("marks a recruit invited by hand from the invite window", function()
+        local c, world = gm()
+        local L = recommend(c, world)
+        local wanted = c.ns.UI.Recommendations()[1]
+        c.ns.UI:InvitePlayer(wanted.name, wanted)
+        world:Advance(1)
+        local mark = visibleButton(c, "Mark invited")
+        mark.scripts.OnClick(mark, "LeftButton")
+        assert.are.equal("invited", L:State().recs[wanted.id].st)
+        assert.is_false(c.env.GHOSTDialog:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("builds the /ginvite command from a typed name", function()
+        local c, world = gm()
+        local UI = c.ns.UI
+        UI:InvitePlayer()
+        world:Advance(1)
+        assert.is_nil(commandBox(c))
+        for _, f in ipairs(c.frames) do
+            if f.frameType == "EditBox" and f:IsVisible() and f.scripts.OnTextChanged and f.scripts.OnEnterPressed
+                and not f.scripts.OnKeyDown then
+                f:SetText("Bo Lee")
+                f.scripts.OnTextChanged(f, true)
+            end
+        end
+        assert.are.equal("/ginvite Bo", commandBox(c):GetText())
+        assert.are.equal("/ginvite a", UI.InviteCommand("a;b"))
+        assert.is_nil(UI.InviteCommand("/run x"))
+        c:Fire("CHAT_MSG_SYSTEM", "You have invited Bo Lee to join your guild.")
+        assert.is_false(c.env.GHOSTDialog:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("readies a secure button after a missed click, once combat ends, and when its command changes", function()
+        local c, world = gm()
+        local UI, text, done = c.ns.UI, "/gremove Ann", nil
+        local b = UI:Button(c.env.UIParent, "Remove", 80)
+        b:SetScript("OnClick", UI.MacroMissed)
+        UI.MacroButton(b, { text = function() return text end, done = function() done = true end })
+        c:StartEncounter()
+        b.scripts.OnEnter(b)
+        b.scripts.OnClick(b, "LeftButton")
         assert.is_nil(secureButton(c))
         c:EndEncounter(true)
         world:Advance(1)
         local secure = secureButton(c)
         assert.is_true(secure:IsShown())
-        assert.are.equal("/ginvite Foob", secure:GetAttribute("macrotext"))
+        text = "/gremove Bo"
+        world:Advance(1)
         c:ClickSecure(secure)
-        assert.are.same({ "Foob" }, c.guildInvites)
-        assert.are.equal("invited", L:State().recs.rc1.st)
-        assert.are.equal("waiting", L:State().recs.rc2.st)
-        assert.are.same({}, c.errors)
-    end)
-
-    it("readies a Roster Invite button after a missed click and follows a list that moves", function()
-        local c, world = gm()
-        local invite, L = recommend(c, world)
-        invite.scripts.OnClick(invite, "LeftButton")
-        local secure = secureButton(c)
+        assert.are.same({ "Bo" }, c.guildRemovals)
+        assert.is_true(done)
+        b.scripts.OnLeave(b)
+        b.scripts.OnClick(b, "LeftButton")
         assert.is_true(secure:IsShown())
-        assert.are.equal("/ginvite Foob", secure:GetAttribute("macrotext"))
-        assert.is_true(L:Add("rec", { id = "rc1", op = "decline" }))
-        world:Advance(1)
-        assert.are.equal("/ginvite Nostra", secure:GetAttribute("macrotext"))
-        c:ClickSecure(secure)
-        assert.are.same({ "Nostra" }, c.guildInvites)
-        assert.are.equal("invited", L:State().recs.rc2.st)
-        assert.are.equal("declined", L:State().recs.rc1.st)
-        world:Advance(1)
+        b:Hide()
         assert.is_false(secure:IsShown())
-        assert.are.same({}, c.errors)
-    end)
-
-    it("sends Invite a player through a secure /ginvite click", function()
-        local c, world = gm()
-        local UI = c.ns.UI
-        UI:InvitePlayer("Bo Lee")
-        world:Advance(1)
-        local invite = visibleButton(c, "Invite")
-        invite.scripts.OnEnter(invite)
-        local secure = secureButton(c)
-        assert.are.equal("/ginvite Bo", secure:GetAttribute("macrotext"))
-        c:ClickSecure(secure)
-        assert.are.same({ "Bo" }, c.guildInvites)
-        assert.is_false(c.env.GHOSTDialog:IsShown())
-        assert.are.equal("/ginvite a", UI._inviteMacro("a;b"))
-        assert.is_nil(UI._inviteMacro("/run x"))
         assert.are.same({}, c.errors)
     end)
 

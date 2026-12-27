@@ -2919,12 +2919,6 @@ function UI.MacroButton(button, spec)
     return button
 end
 
-function UI.ClearMacroButton(button)
-    button.ghostMacro = nil
-    if macroHover == button then macroHover = nil end
-    if macroOwner == button then macroLetGo() end
-end
-
 function UI.MacroMissed(button)
     local spec = button.ghostMacro
     if InCombatLockdown() then
@@ -2942,7 +2936,7 @@ function UI.InviteName(name)
     if first and not first:find("[%c]") then return first end
 end
 
-function UI._inviteMacro(name)
+function UI.InviteCommand(name)
     local first = UI.InviteName(name)
     return first and ("/ginvite " .. first) or nil
 end
