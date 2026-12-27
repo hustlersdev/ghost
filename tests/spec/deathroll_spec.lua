@@ -87,6 +87,7 @@ describe("Layers", function()
     it("pauses hosting while the player is in a group", function()
         local c = helpers.client({ login = false }):Load()
         local Layers = c.ns.Layers
+        c.ns.Ledger.PageOn = function() return true end
         Layers.Settings().host = true
         assert.is_true(Layers.Hosting())
         c.group = {}

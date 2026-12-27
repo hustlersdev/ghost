@@ -366,6 +366,7 @@ local FIELDS = {
     ["pk.reset"] = { m = { "key", req = true } },
     ["games.set"] = { page = { int, 0, 1 }, deathroll = { int, 0, 1 }, poker = { int, 0, 1 }, ai = { int, 0, 1 },
         mines = { int, 0, 1 } },
+    ["pages.set"] = { layers = { int, 0, 1 } },
     ["note.del"] = { id = { str, 24, req = true }, title = { str, 40 }, owner = { "key" } },
     ["alt.set"] = { m = { "key", req = true }, main = { "key" } },
     ["inviter"] = { m = { "key", req = true }, by = { "key", req = true }, at = { int, 0, req = true } },
@@ -552,7 +553,7 @@ local function newState()
         runs = {}, marks = {}, loot = {}, lootRule = { rule = "msos", plusOne = "off", quality = 4 },
         crafts = {}, craftCount = 0, bankReqs = {}, bankCount = 0, bankNotes = {},
         deathroll = {}, poker = {}, pokerClaims = {}, pokerReset = {}, gamesOff = {}, notesDeleted = {}, alts = {},
-        pokerOk = {}, drOk = {},
+        pokerOk = {}, drOk = {}, pagesOn = {},
         nightSet = {}, fills = {}, recs = {}, recruiting = nil,
         trials = {}, oroles = {}, pageAccess = {}, perms = {}, links = {}, reserves = {},
         posts = {}, discIds = {}, ranks = {}, pugs = {}, inviters = {}, mnotes = {}, onotes = {}, wishes = {},
@@ -1663,6 +1664,21 @@ APPLY["games.set"] = function(state, e, isOfficer)
     if not any then return false end
     logLine(state, e, nil, "changed the game settings")
     return true
+end
+
+Ledger.OPT_IN_PAGES = { layers = "Layers" }
+
+APPLY["pages.set"] = function(state, e, isOfficer)
+    if not isOfficer(e.a) then return false end
+    local any = false
+    for page, name in pairs(Ledger.OPT_IN_PAGES) do
+        if e.d[page] then
+            state.pagesOn[page] = e.d[page] == 1 or nil
+            logLine(state, e, nil, "turned the " .. name .. " page " .. (e.d[page] == 1 and "on" or "off"))
+            any = true
+        end
+    end
+    return any
 end
 
 APPLY["pk.reset"] = function(state, e, isOfficer)
@@ -3699,6 +3715,12 @@ function Ledger:GameOn(name)
     return not off[name]
 end
 
+function Ledger:PageOn(page)
+    if not Ledger.OPT_IN_PAGES[page] then return true end
+    if not (IsInGuild and IsInGuild()) then return false end
+    return self:State().pagesOn[page] == true
+end
+
 function Ledger:PokerGames()
     local st = self:State()
     if not st.countedPoker then st.countedPoker = Ledger._countedPoker(st) end
@@ -3873,6 +3895,7 @@ function Ledger._pageColumns(st, key, officer)
 end
 
 function Ledger:MaySeePage(page, key)
+    if not self:PageOn(page) then return false end
     key = key or ns:PlayerKey()
     if not key or not PAGE_SET[page] or rankOf(key) == 0 then return true end
     local st = self:State()

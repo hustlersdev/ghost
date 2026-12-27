@@ -996,7 +996,7 @@ local function build(container)
     for _, f in ipairs({ { "Calendar", "Raid nights and signups" }, { "Teams", "Team rosters and roles" },
         { "Journal", "Loot tables and reserves" }, { "Crafting", "Recipes and requests" },
         { "Bank", "Guild bank requests" }, { "Scratchpad", "Raid drawings and notes" },
-        { "Layers", "Guild layer swaps" }, { "Games", "Deathroll lobbies" } }) do
+        { "Games", "Deathroll lobbies" } }) do
         ghost:AddRow(f[1], value(ghost, f[2]))
     end
     line(ghost, "Once a guild runs GHOST, its members sync in game", "GameFontDisableSmall")

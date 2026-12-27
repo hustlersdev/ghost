@@ -219,7 +219,8 @@ Boss plans and a drawing board.
 
 ## Layers
 
-Help for Forever's layered zones.
+Help for Forever's layered zones. The page is a work in progress and off by default. Officers turn it on for the
+guild in Settings > Guild, and it then shows in the Tools folder. While off, GHOST neither reads nor shares layers.
 
 - GHOST works out which layer the player is on from targeted creatures and shares it with the guild.
 - The page lists guildmates by layer and zone. **Swap here** asks a guildmate on that layer to invite the player,
@@ -300,7 +301,7 @@ Small windows that stay on screen outside the GHOST window:
 | Widgets | Show, lock, background and in-combat behaviour of screen widgets |
 | Key bindings | Open GHOST, Scratchpad, pinned notes, Deathroll |
 | Games | Personal animations, and officer switches for each game and for AI |
-| Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, Guild setup (officers only) |
+| Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, the Layers page switch, Guild setup (officers only) |
 | Permissions | Which ranks and team roles may do which actions (officers only) |
 | About | Version, sync facts, source link and credits |
 | Changelog | Every change by version, filterable by type and area |

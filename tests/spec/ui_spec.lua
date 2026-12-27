@@ -26,6 +26,7 @@ describe("UI", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("pages.set", { layers = 1 }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
             "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             gm.ns.UI:Toggle(key)
@@ -134,6 +135,7 @@ describe("UI", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
+        assert.is_true(gm.ns.Ledger:Add("pages.set", { layers = 1 }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
             "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             gm.ns.UI:ShowPage(key)
@@ -392,6 +394,12 @@ describe("UI", function()
             gm.ns.UI:ShowSettings(cat)
             world:Advance(1)
         end
+        gm.ns.UI:ShowSettings("guild")
+        local labelled = false
+        for _, f in ipairs(gm.frames) do
+            if f.GetText and f:GetText() == "Layers page (WIP)" and f:IsVisible() then labelled = true end
+        end
+        assert.is_true(labelled)
         assert.is_false(L:PageAllowed("bank", "member"))
         assert.are.equal(60, L:InactiveDays())
         assert.are.equal("|cffa39e94", gm.ns.UI.Hex("dim"))
@@ -916,6 +924,7 @@ describe("UI", function()
         local ann = helpers.client({ name = "Ann", rankIndex = 4, class = "PRIEST", skipUI = false,
             allowMissing = true }, world)
         world:Advance(30)
+        ann.ns.Ledger:State().pagesOn.layers = true
         assert.is_false(ann.ns.Layers.Settings().host)
         assert.is_false(ann.ns.Layers.Settings().accept)
         ann.ns.UI:Toggle("overview")
@@ -2141,6 +2150,7 @@ describe("UI", function()
             world)
         world:Advance(30)
         local UI = gm.ns.UI
+        assert.is_true(gm.ns.Ledger:Add("pages.set", { layers = 1 }))
         for _, key in ipairs({ "overview", "roster", "teams", "calendar", "loot", "crafting", "bank", "games",
             "layers", "officers", "scratchpad", "settings", "lfg", "sims" }) do
             UI:ShowPage(key)

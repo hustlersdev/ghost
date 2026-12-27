@@ -24,7 +24,7 @@ The window groups its pages into four folders, whose first letters spell the add
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |
 | **Share** | Crafting, Bank | Who can craft what, craft requests, a recipe library, and the guild vault with its logs and requests |
-| **Tools** | LFG, Scratchpad, Layers, Sims, Games | A dungeon bulletin board, boss plans on a drawing board, layer swaps, WoWSims results, and Deathroll, Poker and Minesweeper |
+| **Tools** | LFG, Scratchpad, Layers, Sims, Games | A dungeon bulletin board, boss plans on a drawing board, layer swaps (off by default), WoWSims results, and Deathroll, Poker and Minesweeper |
 
 Some highlights:
 
@@ -58,7 +58,7 @@ GHOST needs no other addons. Its libraries are bundled.
 
 1. Log in on a character in the guild and type `/ghost`, click the minimap button, or bind **Open GHOST** under
    the game's Key Bindings (GHOST section).
-2. First-time setup asks for a main role, the window's look, reminders and whether to help guildmates change layers.
+2. First-time setup asks for a main role, the window's look, and reminders.
    **Later** leaves a "Finish setup" line on the Overview.
 3. The Guild Master (or the top officer) runs **Guild setup** once: which ranks count as officers, the guild time
    zone, the loot rule and member rules. It can be run again from Settings > Guild.
