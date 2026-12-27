@@ -544,7 +544,7 @@ function UI:FitDialogHeight(dlg, bodyHeight, extra)
     dlg:SetHeight(UI.DIALOG_HEAD + math.ceil(bodyHeight) + UI.DIALOG_FOOT + (extra or 0) + (dlg.errorRoom and 14 or 0))
 end
 
-function UI:Confirm(title, text, action, onYes, keep)
+function UI:Confirm(title, text, action, onYes, keep, fit)
     local dlg = self:Dialog(title, 360, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
     line:SetPoint("TOP", 0, -6)
@@ -556,6 +556,12 @@ function UI:Confirm(title, text, action, onYes, keep)
         self:CloseDialog()
         onYes()
     end)
+    if fit then
+        UI:ApplyFonts(dlg.body)
+        local buttons = 0
+        for _, b in ipairs(dlg.buttons) do buttons = buttons + b:GetWidth() + 8 end
+        dlg:SetWidth(math.ceil(math.max(line:GetStringWidth() or 0, buttons)) + 40)
+    end
     dlg:SetHeight(UI.DIALOG_HEAD + (line:GetStringHeight() or 14) + 14 + UI.DIALOG_FOOT)
     return dlg
 end

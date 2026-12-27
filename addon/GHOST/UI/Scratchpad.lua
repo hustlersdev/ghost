@@ -1101,9 +1101,8 @@ local function build(container)
     tray.wipe = UI:Button(tray, "Erase all", 70, function()
         local n = current()
         if not n then return end
-        UI:Confirm("Erase all", "Erase everything on " .. n.title .. "?|nEvery stroke, label and marker goes.",
-            "Erase all",
-            function() Pad():EraseAll(n) end)
+        UI:Confirm("Erase all", "Erase everything on " .. n.title .. "?", "Erase all",
+            function() Pad():EraseAll(n) end, nil, true)
     end)
     tray.wipe:SetHeight(22)
     tray.wipe:SetPoint("TOPRIGHT", -4, -4)
