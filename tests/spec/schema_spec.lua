@@ -88,6 +88,7 @@ describe("Receive only on a newer schema", function()
         local ann = login("Ann")
         local bob, cat = login("Bob", { rankIndex = 1 }), login("Cat")
         world:Advance(30)
+        bob.ns.version, cat.ns.version = "99.0.0", "99.0.0"
         local function future(c)
             local L = c.ns.Ledger
             c.ns.Comm:Send("LEDGER", { e = { { a = c.ns:PlayerKey(), s = L:Now() * 10, t = L:Now(), k = "future.kind",
@@ -102,7 +103,29 @@ describe("Receive only on a newer schema", function()
         ann:Logout()
         ann.saved.GHOSTDB.staleSchema = nil
         ann:Login()
+        world:Advance(1)
+        assert.is_nil(ann.ns.Comm.receiveOnly)
+        ping(bob)
+        ping(cat)
+        world:Advance(2)
         assert.is_number(ann.ns.Comm.receiveOnly)
+    end)
+
+    it("ignores unknown kinds of entry from copies that are no newer than this one", function()
+        local ann = login("Ann")
+        local bob, cat = login("Bob", { rankIndex = 1 }), login("Cat")
+        world:Advance(30)
+        for _, c in ipairs({ bob, cat }) do
+            local L = c.ns.Ledger
+            c.ns.Comm:Send("LEDGER", { e = { { a = c.ns:PlayerKey(), s = L:Now() * 10, t = L:Now(), k = "future.kind",
+                d = { x = 1 } } } }, "GUILD", nil, "NORMAL")
+        end
+        world:Advance(2)
+        assert.are.equal(2, ann.ns.Ledger:Status().unknown)
+        assert.is_nil(ann.ns.Comm.receiveOnly)
+        ann:Reload()
+        world:Advance(30)
+        assert.is_nil(ann.ns.Comm.receiveOnly)
     end)
 
     it("does not count an unknown entry that came by whisper", function()
@@ -111,6 +134,7 @@ describe("Receive only on a newer schema", function()
         world:Advance(30)
         for _, c in ipairs({ bob, cat }) do
             local L = c.ns.Ledger
+            c.ns.version = "99.0.0"
             c.ns.Comm:Send("LEDGER", { e = { { a = c.ns:PlayerKey(), s = L:Now() * 10, t = L:Now(), k = "future.kind",
                 d = { x = 1 } } } }, "WHISPER", "Ann-Realm", "NORMAL")
         end
@@ -201,11 +225,26 @@ describe("Receive only on a newer schema", function()
         assert.is_nil(ann.ns.db.staleSchema)
     end)
 
+    it("drops the mark on login once this copy has updated, whatever schema it held", function()
+        for _, av in ipairs({ "0.0.1", false }) do
+            local ann = login("Ann" .. (av and "a" or "b"))
+            world:Advance(5)
+            ann:Logout()
+            ann.saved.GHOSTDB.staleSchema = { sv = 2, av = av or nil, at = world:ServerTime(), shown = true }
+            ann:Login()
+            world:Advance(1)
+            assert.is_nil(ann.ns.Comm.receiveOnly)
+            assert.is_nil(ann.ns.db.staleSchema)
+            assert.is_false(said(ann, "keep syncing"))
+            assert.is_true(ann.ns.Ledger:Add("away.set", { id = "a0", from = 20000, to = 20002 }))
+        end
+    end)
+
     it("forgets a receive only mark nobody has confirmed for two weeks", function()
         local ann = login("Ann")
         world:Advance(5)
         ann:Logout()
-        ann.saved.GHOSTDB.staleSchema = { sv = 2, at = world:ServerTime() - 15 * 86400 }
+        ann.saved.GHOSTDB.staleSchema = { sv = 2, av = ann.ns.version, at = world:ServerTime() - 15 * 86400 }
         ann:Login()
         assert.is_nil(ann.ns.Comm.receiveOnly)
     end)

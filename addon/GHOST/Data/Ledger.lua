@@ -3949,6 +3949,7 @@ function Ledger:OnInit()
         function(sender, since) return (summaryHeard[sender] or -math.huge) >= since end)
     ns.Comm:Register("LEDGER_O", onOfficerEntries)
     ns.Comm:Register("LEDGER_OASK", onOfficerAsk)
+    ns.RegisterCallback(self, "NEWER_VERSION", function() Ledger:SchemaWitnesses() end)
     local ranks, witnessed = {}, false
     ns.RegisterCallback(self, "ROSTER_UPDATED", function()
         local g = ns:GuildData()
