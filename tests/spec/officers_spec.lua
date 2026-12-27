@@ -3,7 +3,8 @@ local helpers = require("helpers")
 describe("Officers page", function()
     local function shown(c, pattern)
         for _, f in ipairs(c.frames) do
-            if f.frameType == "FontString" and (f:GetText() or ""):find(pattern) and f:IsVisible() then return f end
+            local text = f.frameType == "FontString" and tostring(f:GetText() or "") or ""
+            if text:find(pattern) and f:IsVisible() then return f end
         end
     end
 
@@ -199,6 +200,22 @@ describe("Officers page", function()
             assert.are.equal(id == wanted.id and "invited" or "waiting", r.st)
         end
         c:Fire("CHAT_MSG_SYSTEM", "You have invited Someone Else to join your guild.")
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps the Roster recommendations off the Pugs view when the guild record changes", function()
+        local c, world = gm()
+        local L = recommend(c, world)
+        local UI = c.ns.UI
+        assert.is_truthy(shown(c, "^Recommendations$"))
+        UI._rosterView("pugs")
+        assert.is_true(L:Add("rec", { id = "rc3", op = "add", name = "Bo Lee", class = "MAGE", lvl = 5 }))
+        world:Advance(1)
+        assert.is_nil(shown(c, "^Recommendations$"))
+        UI._rosterView("members")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^Recommendations$"))
+        assert.is_truthy(shown(c, "Bo Lee"))
         assert.are.same({}, c.errors)
     end)
 

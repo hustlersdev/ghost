@@ -2079,7 +2079,10 @@ local function showView(v)
     end
     if pugView then pugView:SetShown(pugs) end
     for _, f in ipairs(rosterParts) do f:SetShown(not pugs) end
-    if page.recs then page.recs:SetShown(not pugs) end
+    if page.recs then
+        page.recs.away = pugs
+        page.recs:SetShown(not pugs)
+    end
     emptyText:SetShown(false)
     viewTools()
     if not pugs then refresh() end

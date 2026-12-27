@@ -619,7 +619,7 @@ function UI.RosterRecommendations(page, onHeight)
         bar.right:SetText(#waiting)
         local height = shown > 0 and (22 + 8 + shown * 28) or 0
         box:SetHeight(math.max(1, height))
-        box:SetShown(shown > 0)
+        box:SetShown(shown > 0 and not box.away)
         onHeight(height)
     end
     ns.RegisterCallback(box, "LEDGER_UPDATED", function()
