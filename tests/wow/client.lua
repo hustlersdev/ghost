@@ -5,6 +5,25 @@ Client.__index = Client
 
 local noop = function() end
 
+local GAME_METHODS = { SetValue = true }
+local addonMethods
+local function addonMethod(key)
+    if not addonMethods then
+        addonMethods = {}
+        for line in io.lines("addon/GHOST/GHOST.toc") do
+            local path = line:match("^([%w_\\/]+%.lua)%s*$")
+            local file = path and not path:find("Libs") and io.open("addon/GHOST/" .. path:gsub("\\", "/"))
+            if file then
+                for name in file:read("*a"):gmatch("function [%l_][%w_%.]*[:%.](%u[%w_]*)%s*%(") do
+                    addonMethods[name] = not GAME_METHODS[name]
+                end
+                file:close()
+            end
+        end
+    end
+    return addonMethods[key]
+end
+
 local SEND_RESULT = {
     Success = 0,
     InvalidPrefix = 1,
@@ -138,7 +157,7 @@ local function newFrame(client, frameType, name, parent, template, layer)
         __index = function(_, key)
             local method = Frame[key]
             if method then return method end
-            if type(key) == "string" and key:match("^[A-Z]") then return noop end
+            if type(key) == "string" and key:match("^[A-Z]") and not addonMethod(key) then return noop end
             return nil
         end,
     })

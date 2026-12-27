@@ -498,6 +498,7 @@ function UI.BuildJournal(parent)
     local planBox = CreateFrame("Frame", nil, main)
     planBox:Hide()
     view.planBox = planBox
+    function view:PlanFolded() return UI.Folded(PLAN_KEY) end
     view.planBar = UI:SectionBar(planBox, "Strategy & Assignments")
     view.planBar:SetPoint("TOPLEFT")
     view.planBar:SetPoint("TOPRIGHT")
@@ -965,8 +966,6 @@ function UI.BuildJournal(parent)
             end
         end
     end
-
-    function view:PlanFolded() return UI.Folded(PLAN_KEY) end
 
     function view:PlacePlan(edge)
         local plan = self.plan
