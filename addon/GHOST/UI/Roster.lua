@@ -340,6 +340,7 @@ local INSET = 10
 local EDGE_RIGHT = 12
 local GRIP_X, CONTENT_INSET = -3, 12
 local STRIP_ROOM = 15
+local TAB_LEFT = 4
 
 local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
 local CanGuildDemote = _G.CanGuildDemote or (C_GuildInfo and C_GuildInfo.CanGuildDemote)
@@ -450,7 +451,7 @@ local function buildDrawer()
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
     drawer.icon:SetSize(36, 36)
-    drawer.icon:SetPoint("TOPLEFT", 0, -2)
+    drawer.icon:SetPoint("TOPLEFT", TAB_LEFT, -2)
     drawer.icon:SetTexture(CLASS_ICONS)
 
     drawer.name = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalLarge"))
@@ -473,7 +474,7 @@ local function buildDrawer()
 
     drawer.rule = c:CreateTexture(nil, "ARTWORK")
     drawer.rule:SetHeight(1)
-    drawer.rule:SetPoint("TOPLEFT", drawer.icon, "BOTTOMLEFT", 0, -14)
+    drawer.rule:SetPoint("TOPLEFT", 0, -52)
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
     UI.Portrait.Attach(drawer)
@@ -553,7 +554,7 @@ local function buildDrawer()
         seg:Place()
     end
     flat(drawer.views)
-    drawer.views:SetPoint("LEFT", 4, 0)
+    drawer.views:SetPoint("LEFT", TAB_LEFT, 0)
 
     local gear = drawer.sections.gear
     gear.bar:SetHeight(26)
@@ -564,7 +565,7 @@ local function buildDrawer()
         if drawer.member then fillDrawer(drawer.member) end
     end)
     flat(gear.tabs)
-    gear.tabs:SetPoint("LEFT", 4, 0)
+    gear.tabs:SetPoint("LEFT", TAB_LEFT, 0)
     gear.tabs:SetSelected(gearTab)
 
     for _, id in ipairs({ "notes", "onote" }) do
@@ -1014,6 +1015,7 @@ fitWidth = function()
         gear.box:SetParent(gearHome)
         gear.bar:SetParent(columns == 2 and drawer.lower or drawer.right.content)
     end
+    drawer.icon:SetPoint("TOPLEFT", TAB_LEFT - EDGE_LEFT, -2)
     drawer.leftCard:SetShown(columns == 2)
     drawer.leftCard:ClearAllPoints()
     local strip = drawer.modelStrip
