@@ -404,12 +404,45 @@ end)
 describe("Layers", function()
     it("tells a guildmate who logs in which layer everyone is on", function()
         local world = helpers.world()
-        local ann = helpers.client({ name = "Ann" }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 1, officer = true }, world)
         world:Advance(60)
+        assert.is_true(ann.ns.Ledger:Add("pages.set", { layers = 1 }))
         ann.ns.Layers.mine = 3
         local bob = helpers.client({ name = "Bob" }, world)
         world:Advance(40)
         assert.are.equal(3, bob.ns.Layers.members["Ann-Realm"].l)
+    end)
+
+    it("stays off and silent until an officer turns the page on, and clears when it goes off", function()
+        local world = helpers.world()
+        local off = helpers.client({ name = "Off", rankIndex = 1, officer = true, skipUI = false,
+            allowMissing = true }, world)
+        local ann = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(60)
+        local def
+        for _, d in ipairs(ann.ns.UI:GetPages()) do
+            if d.key == "layers" then def = d end
+        end
+        local L = ann.ns.Layers
+        ann.env.UnitGUID = function() return "Creature-0-5250-0-4321-3100-0000123456" end
+        ann:Fire("PLAYER_TARGET_CHANGED")
+        assert.is_nil(L.mine)
+        assert.is_false(ann.ns.UI:IsPageVisible(def))
+        assert.is_false(ann.ns.Ledger:Add("pages.set", { layers = 1 }))
+        assert.is_true(off.ns.Ledger:Add("pages.set", { layers = 1 }))
+        world:Advance(60)
+        assert.is_true(ann.ns.UI:IsPageVisible(def))
+        assert.are.equal(4321, L.mine)
+        assert.are.equal(4321, off.ns.Layers.members["Ann-Realm"].l)
+        L.Settings().host = true
+        assert.is_true(L.Hosting())
+        assert.is_true(off.ns.Ledger:Add("pages.set", { layers = 0 }))
+        world:Advance(60)
+        assert.is_false(ann.ns.UI:IsPageVisible(def))
+        assert.is_nil(L.mine)
+        assert.is_false(L.Hosting())
+        assert.are.same({}, L.members)
+        assert.are.same({}, ann.errors)
     end)
 
     it("forgets a guildmate's layer after a while without word", function()

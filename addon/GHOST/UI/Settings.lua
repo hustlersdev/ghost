@@ -795,6 +795,16 @@ UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks"
         ns.char = ns.char or {}
         ns.char.msNoMarks = not v or nil
     end })
+local function devSwitch(label, tip, field)
+    UI:AddSetting("guild", "In dev", { kind = "check", label = label .. " (WIP)", tip = tip .. "|nOfficers set",
+        get = function() return ns.Ledger ~= nil and ns.Ledger:PageOn(field) end,
+        set = function(v)
+            if not ns.Ledger:Add("pages.set", { [field] = v and 1 or 0 }) then ns:Print("Officers only") end
+        end, enabled = isOfficer })
+end
+devSwitch("Layers page", "Adds Layers to the Tools folder for the whole guild", "layers")
+devSwitch("LFG page", "Adds LFG to the Tools folder for the whole guild|nRecruiting stays on either way", "lfg")
+devSwitch("Sims page", "Adds Sims to the Tools folder for the whole guild", "sims")
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",
     get = function() return ns.Ledger and (ns.Ledger:State().combatLog or 1) == 1 end,
@@ -906,12 +916,16 @@ local function accessTable(parent, rows, get, set, footText)
     return holder
 end
 
-UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(parent)
+UI:AddSetting("permissions", "Page access", { kind = "frame", sig = function()
+    return ns.Ledger and ns.Ledger:PageOn("layers") and "layers" or ""
+end, make = function(parent)
     local Ledger = ns.Ledger
     local labels = {}
     for _, def in ipairs(UI:GetPages()) do labels[def.key] = def.label end
     local rows = {}
-    for _, pg in ipairs(Ledger.PAGES) do rows[#rows + 1] = { pg, labels[pg] or pg } end
+    for _, pg in ipairs(Ledger.PAGES) do
+        if Ledger:PageOn(pg) then rows[#rows + 1] = { pg, labels[pg] or pg } end
+    end
     return accessTable(parent, rows,
         function(pg, col) return Ledger:PageAllowed(pg, col) end,
         function(pg, col, on) return Ledger:Add("page.set", { page = pg, col = col, on = on and 1 or 0 }) end,
@@ -972,6 +986,25 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.24.0",
+        { "Added", "Settings", "In dev switches for officers turn on the Layers, LFG and Sims pages for the guild" },
+        { "Added", "Raids", "Strategy & Assignments and the boss model sit in drawers that fold and resize" },
+        { "Added", "Roster", "Items come off a wishlist from the character drawer with an X or a right-click" },
+        { "Added", "LFG", "Right-click a wished item to remove it from the wishlist" },
+        { "Changed", "General", "Every page has its own tab in one row, and the raised tab slides between pages" },
+        { "Changed", "General", "The Layers, LFG and Sims pages are off until an officer turns them on" },
+        { "Changed", "Officers", "Invite opens the /ginvite command ready to copy, as the game blocks addon invites" },
+        { "Changed", "Officers", "A recruit is marked Invited once the game confirms the invite" },
+        { "Changed", "Loot", "Loot to roll moved to the Loot history tab and lists up to 12 items" },
+        { "Changed", "Loot", "A minimized or closed roll shows as one line on the Journal, with a Show roll button" },
+        { "Changed", "Loot", "Owns it shows beside each roll in the roll window" },
+        { "Changed", "Roster", "The character drawer's wishlist is one column with a header for each raid or dungeon" },
+        { "Changed", "Scratchpad", "A shorter Erase all confirmation" },
+        { "Fixed", "Sync", "An updated GHOST no longer stays on Receive only until GHOST updates" },
+        { "Fixed", "Officers", "Remove from guild stays ready while the mouse rests on it" },
+        { "Fixed", "Roster", "Recommendations no longer show on top of the Pugs view" },
+        { "Fixed", "Roster", "The character drawer's portrait is no longer cut off" },
+    },
     { v = "0.23.0",
         { "Added", "Sims", "A Sims page copies WoWSims links and imports results from the sim's Upgrades tab" },
         { "Added", "Sims", "The guild's sim results in one list, with a switch to stop sharing" },

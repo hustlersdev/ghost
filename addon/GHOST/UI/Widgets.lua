@@ -544,7 +544,7 @@ function UI:FitDialogHeight(dlg, bodyHeight, extra)
     dlg:SetHeight(UI.DIALOG_HEAD + math.ceil(bodyHeight) + UI.DIALOG_FOOT + (extra or 0) + (dlg.errorRoom and 14 or 0))
 end
 
-function UI:Confirm(title, text, action, onYes, keep)
+function UI:Confirm(title, text, action, onYes, keep, fit)
     local dlg = self:Dialog(title, 360, 120)
     local line = self:Text(dlg.body, "GameFontHighlight", text)
     line:SetPoint("TOP", 0, -6)
@@ -556,6 +556,12 @@ function UI:Confirm(title, text, action, onYes, keep)
         self:CloseDialog()
         onYes()
     end)
+    if fit then
+        UI:ApplyFonts(dlg.body)
+        local buttons = 0
+        for _, b in ipairs(dlg.buttons) do buttons = buttons + b:GetWidth() + 8 end
+        dlg:SetWidth(math.ceil(math.max(line:GetStringWidth() or 0, buttons)) + 40)
+    end
     dlg:SetHeight(UI.DIALOG_HEAD + (line:GetStringHeight() or 14) + 14 + UI.DIALOG_FOOT)
     return dlg
 end
@@ -2422,7 +2428,9 @@ function UI:FoldStrip(parent, o)
         ns.TipOwner(self)
         GameTooltip:SetText(o.tip())
         GameTooltip:AddLine("Click or drag", 1, 1, 1)
-        if o.reset then GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1) end
+        if o.reset then
+            GameTooltip:AddLine("Right-click to reset the " .. (vertical and "width" or "height"), 1, 1, 1)
+        end
         GameTooltip:Show()
     end)
     strip:SetScript("OnLeave", function()
@@ -2584,7 +2592,7 @@ function UI:FoldColumn(column, o)
         if button == "RightButton" then return end
         local scale = column:GetEffectiveScale()
         local startX = GetCursorPosition() / scale
-        local startW = c:Width()
+        local startW = column:GetWidth() or c:Width()
         strip.pressed, strip.moved = true, false
         strip:SetScript("OnUpdate", function()
             if not canDrag() then return end
@@ -2713,6 +2721,11 @@ function UI.ClearSize(key)
     if ns.char and ns.char.sizes then ns.char.sizes[key] = nil end
 end
 
+function UI.Folded(key, on)
+    if on ~= nil then store("folds")[key] = on or nil end
+    return store("folds")[key] == true
+end
+
 function UI:RestoreColumns()
     store("sizes")
     ns.char.sizes = nil
@@ -2798,10 +2811,11 @@ function UI.ChipColumns(amount, unit, most)
     return out
 end
 
-local macroCover, macroOwner
+local macroCover, macroOwner, macroSpec, macroText, macroHover, macroWatch
+local macroPlace = {}
 local function macroLetGo()
     if macroOwner then macroOwner:UnlockHighlight() end
-    macroOwner = nil
+    macroOwner, macroSpec, macroText = nil, nil, nil
     if not macroCover or InCombatLockdown() then return end
     macroCover:Hide()
     macroCover:ClearAllPoints()
@@ -2814,49 +2828,90 @@ local function macroTip(anchor, text)
     GameTooltip:Show()
 end
 
-local function macroEnter(self)
+local function macroCombatTip(button)
+    macroTip(button, button.ghostMacro.combat or "Waits until combat ends")
+end
+
+local function buildMacroCover()
+    macroCover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    macroCover:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+    macroCover:SetAttribute("useOnKeyDown", false)
+    macroCover:SetAttribute("type", "macro")
+    macroCover:SetFrameStrata("FULLSCREEN_DIALOG")
+    macroCover:SetFrameLevel(100)
+    macroCover:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        macroHover = nil
+        macroLetGo()
+    end)
+    macroCover:SetScript("PostClick", function(_, _, down)
+        if down then return end
+        local done = macroSpec and macroSpec.done
+        GameTooltip:Hide()
+        macroLetGo()
+        if done then done() end
+    end)
+    ns:On("PLAYER_REGEN_DISABLED", function()
+        if macroOwner then macroOwner:UnlockHighlight() end
+        macroOwner, macroSpec, macroText = nil, nil, nil
+        macroCover:Hide()
+        macroCover:ClearAllPoints()
+    end)
+end
+
+local function macroArm(self)
     local spec = self.ghostMacro
-    if not spec or not self:IsEnabled() then return end
-    if InCombatLockdown() then return macroTip(self, spec.combat or "Waits until combat ends") end
-    local text = spec.text()
-    if not text or text == "" then return end
-    if not macroCover then
-        macroCover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-        macroCover:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
-        macroCover:SetAttribute("useOnKeyDown", false)
-        macroCover:SetAttribute("type", "macro")
-        macroCover:SetScript("OnLeave", function()
-            GameTooltip:Hide()
-            macroLetGo()
-        end)
-        macroCover:SetScript("PostClick", function(_, _, down)
-            if down then return end
-            local owner = macroOwner
-            local done = owner and owner.ghostMacro and owner.ghostMacro.done
-            GameTooltip:Hide()
-            macroLetGo()
-            if done then done() end
-        end)
-        ns:On("PLAYER_REGEN_DISABLED", function()
-            if macroOwner then macroOwner:UnlockHighlight() end
-            macroOwner = nil
-            macroCover:Hide()
-            macroCover:ClearAllPoints()
-        end)
-    end
-    macroCover:SetAttribute("macrotext", text)
+    if not spec or InCombatLockdown() then return false end
+    local text = self:IsVisible() and self:IsEnabled() and spec.text()
     local left, bottom, width, height = self:GetRect()
-    if not left then return end
+    if not text or text == "" or not left then
+        if macroOwner == self then macroLetGo() end
+        return false
+    end
+    if not macroCover then buildMacroCover() end
     local scale = self:GetEffectiveScale() / macroCover:GetEffectiveScale()
-    macroCover:SetFrameStrata(self:GetFrameStrata())
-    macroCover:SetFrameLevel(self:GetFrameLevel() + 10)
+    local at = macroPlace
+    if macroOwner == self and macroSpec == spec and macroText == text and at[1] == left and at[2] == bottom
+        and at[3] == width and at[4] == height and at[5] == scale then
+        return true
+    end
+    at[1], at[2], at[3], at[4], at[5] = left, bottom, width, height, scale
+    if macroOwner and macroOwner ~= self then macroOwner:UnlockHighlight() end
+    macroCover:SetAttribute("macrotext", text)
     macroCover:ClearAllPoints()
     macroCover:SetSize(width * scale, height * scale)
     macroCover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
     macroCover:Show()
-    macroOwner = self
+    macroOwner, macroSpec, macroText = self, spec, text
     self:LockHighlight()
     macroTip(macroCover, spec.tip)
+    return true
+end
+
+local function macroTry(self)
+    local ok, ready = pcall(macroArm, self)
+    if ok then return ready end
+    macroHover = nil
+    ns:Print("This button could not get ready: " .. tostring(ready))
+    return false
+end
+
+local function macroEnter(self)
+    if not self.ghostMacro then return end
+    macroHover = self
+    if not macroWatch then
+        macroWatch = CreateFrame("Frame")
+        macroWatch:SetScript("OnUpdate", function(watch)
+            if not macroHover then return watch:Hide() end
+            if not InCombatLockdown() then macroTry(macroHover) end
+        end)
+    end
+    macroWatch:Show()
+    if InCombatLockdown() then
+        if self:IsEnabled() then macroCombatTip(self) end
+        return
+    end
+    return macroTry(self)
 end
 
 function UI.MacroButton(button, spec)
@@ -2864,26 +2919,29 @@ function UI.MacroButton(button, spec)
     if button.ghostMacroHooked then return button end
     button.ghostMacroHooked = true
     button:SetMotionScriptsWhileDisabled(true)
-    button:HookScript("OnEnter", function(self)
-        local ok, err = pcall(macroEnter, self)
-        if not ok then ns:Print("This button could not get ready: " .. tostring(err)) end
-    end)
+    button:HookScript("OnEnter", macroEnter)
     button:HookScript("OnLeave", function(self)
-        if macroOwner ~= self or not macroCover or not macroCover:IsMouseOver() then GameTooltip:Hide() end
+        if macroOwner == self then return end
+        if macroHover == self then macroHover = nil end
+        GameTooltip:Hide()
     end)
     button:HookScript("OnHide", function(self)
+        if macroHover == self then macroHover = nil end
         if macroOwner == self then macroLetGo() end
     end)
     return button
 end
 
-function UI.ClearMacroButton(button)
-    button.ghostMacro = nil
-    if macroOwner == button then macroLetGo() end
-end
-
-function UI.MacroMissed()
-    ns:Print("The click missed. Move the mouse off the button and back on, then click again.")
+function UI.MacroMissed(button)
+    local spec = button.ghostMacro
+    if InCombatLockdown() then
+        return ns:Print((spec and spec.combat or "This button waits until combat ends") .. ".")
+    end
+    if macroEnter(button) then
+        ns:Print("The button is ready now. Click " .. (button:GetText() or "it") .. " again.")
+    else
+        ns:Print("The click missed. Move the mouse off the button and back on, then click again.")
+    end
 end
 
 function UI.InviteName(name)
@@ -2891,7 +2949,7 @@ function UI.InviteName(name)
     if first and not first:find("[%c]") then return first end
 end
 
-function UI._inviteMacro(name)
+function UI.InviteCommand(name)
     local first = UI.InviteName(name)
     return first and ("/ginvite " .. first) or nil
 end

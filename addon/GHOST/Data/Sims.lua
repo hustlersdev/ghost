@@ -244,8 +244,31 @@ function Sims:SetSharing(on)
     ns.Self:Schedule(Sims.SHARE_DELAY, true)
 end
 
+function Sims.On()
+    return ns.Ledger ~= nil and ns.Ledger:PageOn("sims")
+end
+
+Sims.SWITCH_SPREAD = 55
+local wasOn = false
+local function followSetting()
+    local on = Sims.On()
+    if on == wasOn then return end
+    wasOn = on
+    if ns.char and ns.char.sim then
+        ns.Self:Schedule(Sims.SHARE_DELAY + math.random() * Sims.SWITCH_SPREAD, true)
+    end
+end
+
+function Sims:OnInit()
+    ns.RegisterCallback(Sims, "LEDGER_UPDATED", followSetting)
+end
+
+function Sims:OnLogin()
+    wasOn = Sims.On()
+end
+
 function Sims:Shared()
-    return self:Sharing() and ns.char and Sims.Clean(ns.char.sim) or nil
+    return Sims.On() and self:Sharing() and ns.char and Sims.Clean(ns.char.sim) or nil
 end
 
 local function wornGear()

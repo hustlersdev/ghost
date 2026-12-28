@@ -78,6 +78,29 @@ local function awaiting(s, ranked)
     return UI.ColoredName(top.key) .. " leads with " .. with
 end
 
+local function redraw()
+    refresh()
+    UI.RefreshLootPage()
+end
+
+function UI.RollHidden()
+    local s = Roll() and Roll().session
+    return s ~= nil and frame ~= nil and (frame.closedFor == s.id or frame.foldedFor == s.id)
+end
+
+function UI.ShowRoll()
+    if not frame then return end
+    frame.foldedFor, frame.closedFor = nil, nil
+    redraw()
+end
+
+local function owns(key, itemId)
+    for _, item in pairs(ns.Ledger:State().loot) do
+        if item.to == key and item.item == itemId then return true end
+    end
+    return false
+end
+
 local function row(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Button", nil, frame.list)
@@ -163,12 +186,12 @@ local function build()
         else
             frame.closedFor = id
         end
-        refresh()
+        redraw()
     end
     frame.minimize = function()
         local s = Roll().session
         frame.foldedFor = s and s.id
-        refresh()
+        redraw()
     end
     if type(frame.CloseButton) == "table" then frame.CloseButton:SetScript("OnClick", frame.close) end
     local mini = CreateFrame("Button", nil, frame)
@@ -205,7 +228,7 @@ local function build()
     bar:SetScript("OnClick", function()
         if frame.foldedFor then
             frame.foldedFor = nil
-            refresh()
+            redraw()
         end
     end)
     bar:SetScript("OnEnter", function(self)
@@ -459,7 +482,8 @@ refresh = function()
         local won = s.award and s.award.to == entry.key
         rw.roll:SetText((won and ("|T" .. UI.ICON_YES .. ":12|t ") or "") .. entry.roll)
         local again = s.again[entry.key]
-        rw.again:SetText(again and (UI.Hex("warn") .. "rolled " .. (again.n + 1) .. "x|r") or "")
+        rw.again:SetText(again and (UI.Hex("warn") .. "rolled " .. (again.n + 1) .. "x|r")
+            or (not s.award and s.item and owns(entry.key, s.item) and "owns it") or "")
         rw.lit:SetShown(entry.key == me())
         rw:Show()
     end
@@ -509,6 +533,6 @@ ns.RegisterCallback(owner, "ROLL_CHANGED", function() refresh() end)
 ns.RegisterCallback(owner, "ROLL_REVIEW", function(_, s)
     if not s or s.lm ~= me() then return end
     if frame then frame.foldedFor, frame.closedFor = nil, nil end
-    refresh()
+    redraw()
 end)
 ns.RegisterCallback(owner, "LOOK_CHANGED", function() if frame then UI:ApplyFonts(frame) end end)

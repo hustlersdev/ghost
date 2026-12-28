@@ -1,25 +1,24 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.23.0. Pages sit in four folders across the top of the window: **Guild Hub**,
-**Organize**, **Share** and **Tools**, with **Settings** on its own at the right. Officer-only pages and buttons are
-hidden from members.
+A page-by-page tour of GHOST 0.24.0. Each page has its own tab in one row along the bottom
+of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
 
 - [Across the whole window](#across-the-whole-window)
-- [Guild Hub: Overview](#overview)
-- [Guild Hub: Roster](#roster)
-- [Guild Hub: Officers](#officers)
-- [Organize: Teams](#teams)
-- [Organize: Calendar](#calendar)
-- [Organize: Journal (raids and loot)](#journal)
+- [Overview](#overview)
+- [Roster](#roster)
+- [Officers](#officers)
+- [Teams](#teams)
+- [Calendar](#calendar)
+- [Journal (raids and loot)](#journal)
 - [Loot rolls and hand-out](#loot-rolls-and-hand-out)
-- [Share: Crafting](#crafting)
-- [Share: Bank](#bank)
-- [Tools: LFG](#lfg)
-- [Tools: Scratchpad](#scratchpad)
-- [Tools: Layers](#layers)
-- [Tools: Games](#games)
+- [Crafting](#crafting)
+- [Bank](#bank)
+- [LFG](#lfg)
+- [Scratchpad](#scratchpad)
+- [Layers](#layers)
+- [Games](#games)
 - [Screen widgets](#screen-widgets)
 - [Chat features](#chat-features)
 - [Settings](#settings)
@@ -37,7 +36,7 @@ Back to the [README](../README.md).
 - **Themes and looks:** several colour themes (including Bloodmoon, Greenhouse and Ocean), window scale, font and
   font colour, button styles (Square, Blizzard or EllesmereUI), colour-blind friendly colours, and an option to
   follow EllesmereUI's look.
-- **Tab alerts:** a folder or page tab flashes when something waits for the player, such as a craft request they can
+- **Tab alerts:** a page tab flashes when something waits for the player, such as a craft request they can
   make, a bank request for officers, or their turn at a game table.
 - **Works outside a guild:** the Overview, Games and Settings pages stay open for players without a guild.
 
@@ -76,6 +75,8 @@ Every member and their alts, with more than the game's guild window shows.
 - **Membership history** keeps left members' attendance, loot, rank and scores, and officers can keep notes on past
   members.
 - **Recommendations**: members can recommend a player for an invite, and officers see them waiting.
+  **Invite** opens the `/ginvite` command ready to copy into chat, because the game stops addons from sending guild
+  invites. The recruit is marked Invited once the game confirms the invite.
 - **Map dots**: guildmates who share their location show on the world map. When OpenMap is installed, GHOST leaves
   the dots to OpenMap. Location sharing can be turned off on the Profile settings page.
 
@@ -139,13 +140,15 @@ The raid and dungeon journal, and the guild's loot.
 
 - **Loot table** for every WoW: Forever raid (Barrow Deeps, Hyjal Summit, Onyxia's Lair and the rest) and every
   Forever dungeon, by boss, with Slot and Type filters and search by part of a name.
-- **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities.
+- **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities. It is a
+  drawer that folds to the side, and dragging its edge changes its width.
 - **Misc** section with reputation rewards and the wares of Pix Xizzix.
 - New drops recorded by the guild on Forever are added to the tables as they are seen.
 - **Loot history**: every recorded drop with winner, reason, rolls, team, boss, raid and night, one roll per line in
   class colours.
 - **Wishlist / Reserves**: a personal wishlist and soft reserves for raids and dungeons, the guild's combined list,
   and team hard reserves. Wishlist stars show on items across GHOST.
+- **Strategy & Assignments** sits above a raid boss's drops in a drawer that folds up or drags to a shorter height.
 - **Plan** link beside each boss, opening the team's plan on the Scratchpad.
 
 ## Loot rolls and hand-out
@@ -200,7 +203,8 @@ For the loot master, raid leaders and everyone rolling.
 
 ## LFG
 
-A bulletin board for dungeons and raids.
+A bulletin board for dungeons and raids. The page is a work in progress and off by default. Officers turn it on for the
+guild in Settings > Guild > In dev. Wishlists, dungeon loot in the Journal and recruiting work either way.
 
 - Mark the dungeons a character needs and star drops to farm. The guild's wishes and raid wishlists show alongside.
 - A loot library for every Forever dungeon, by boss.
@@ -219,7 +223,8 @@ Boss plans and a drawing board.
 
 ## Layers
 
-Help for Forever's layered zones.
+Help for Forever's layered zones. The page is a work in progress and off by default. Officers turn it on for the
+guild in Settings > Guild > In dev, and it then gets its own tab. While off, GHOST neither reads nor shares layers.
 
 - GHOST works out which layer the player is on from targeted creatures and shares it with the guild.
 - The page lists guildmates by layer and zone. **Swap here** asks a guildmate on that layer to invite the player,
@@ -229,12 +234,14 @@ Help for Forever's layered zones.
 
 ## Sims
 
-Works with [WoWSims](https://github.com/wowsims/forever).
+Works with [WoWSims](https://github.com/wowsims/forever). The page is a work in progress and off by default. Officers
+turn it on for the guild in Settings > Guild > In dev. While off, GHOST shares no sim results.
 
 - **WoWSims link** copies a link that loads a member's character on wowsims.com, on the page for their spec.
 - **Export gear** opens the WowSims Exporter addon with the current gear, when that addon is installed.
 - **Import results** reads the CSV from the sim's Upgrades tab and shows DPS, the best set and the upgrades.
-- **Guild list** of every member's results. Sharing is on by default and can be turned off per character.
+- **Guild list** of every member's results. While the page is on, sharing is on by default and can be turned off per
+  character.
 
 ## Games
 
@@ -300,7 +307,7 @@ Small windows that stay on screen outside the GHOST window:
 | Widgets | Show, lock, background and in-combat behaviour of screen widgets |
 | Key bindings | Open GHOST, Scratchpad, pinned notes, Deathroll |
 | Games | Personal animations, and officer switches for each game and for AI |
-| Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, Guild setup (officers only) |
+| Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, In dev page switches, Guild setup (officers only) |
 | Permissions | Which ranks and team roles may do which actions (officers only) |
 | About | Version, sync facts, source link and credits |
 | Changelog | Every change by version, filterable by type and area |

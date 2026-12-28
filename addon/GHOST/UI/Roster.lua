@@ -340,6 +340,7 @@ local INSET = 10
 local EDGE_RIGHT = 12
 local GRIP_X, CONTENT_INSET = -3, 12
 local STRIP_ROOM = 15
+local TAB_LEFT = 4
 
 local CanGuildPromote = _G.CanGuildPromote or (C_GuildInfo and C_GuildInfo.CanGuildPromote)
 local CanGuildDemote = _G.CanGuildDemote or (C_GuildInfo and C_GuildInfo.CanGuildDemote)
@@ -450,7 +451,7 @@ local function buildDrawer()
 
     drawer.icon = c:CreateTexture(nil, "ARTWORK")
     drawer.icon:SetSize(36, 36)
-    drawer.icon:SetPoint("TOPLEFT", 0, -2)
+    drawer.icon:SetPoint("TOPLEFT", TAB_LEFT, -2)
     drawer.icon:SetTexture(CLASS_ICONS)
 
     drawer.name = c:CreateFontString(nil, "ARTWORK", UI.Font("GameFontNormalLarge"))
@@ -473,7 +474,7 @@ local function buildDrawer()
 
     drawer.rule = c:CreateTexture(nil, "ARTWORK")
     drawer.rule:SetHeight(1)
-    drawer.rule:SetPoint("TOPLEFT", drawer.icon, "BOTTOMLEFT", 0, -14)
+    drawer.rule:SetPoint("TOPLEFT", 0, -52)
     drawer.rule:SetPoint("RIGHT")
     drawer.rule:SetColorTexture(1, 1, 1, 0.08)
     UI.Portrait.Attach(drawer)
@@ -553,7 +554,7 @@ local function buildDrawer()
         seg:Place()
     end
     flat(drawer.views)
-    drawer.views:SetPoint("LEFT", 4, 0)
+    drawer.views:SetPoint("LEFT", TAB_LEFT, 0)
 
     local gear = drawer.sections.gear
     gear.bar:SetHeight(26)
@@ -564,7 +565,7 @@ local function buildDrawer()
         if drawer.member then fillDrawer(drawer.member) end
     end)
     flat(gear.tabs)
-    gear.tabs:SetPoint("LEFT", 4, 0)
+    gear.tabs:SetPoint("LEFT", TAB_LEFT, 0)
     gear.tabs:SetSelected(gearTab)
 
     for _, id in ipairs({ "notes", "onote" }) do
@@ -654,7 +655,8 @@ local function buildDrawer()
         local m = drawer.member
         if not m then return end
         local dlg = UI:Confirm("Remove from guild", "Remove " .. (m.name or m.key) .. " from the guild?|n" ..
-            "Their GHOST record, alts and log lines stay.", "Remove", UI.MacroMissed)
+            "Their GHOST record, alts and log lines stay.", "Remove")
+        dlg.yes:SetScript("OnClick", UI.MacroMissed)
         UI.MacroButton(dlg.yes, {
             text = function() return UI._removeMacro(m) end,
             tip = "Remove " .. (m.name or m.key) .. " from the guild",
@@ -872,12 +874,37 @@ local function rowClick(self, button)
 end
 
 local MARK_COLUMN = 50
+local HEADER_GAP = 10
+local DROP_COLUMN = 24
+
+local function headerPaint(r, on)
+    if on and not r.head then
+        r.head = r.hit:CreateTexture(nil, "BACKGROUND", nil, 1)
+        r.head:SetAllPoints()
+        UI.Paint(r.head, "bar")
+    end
+    if r.head then r.head:SetShown(on) end
+end
+
+local function dropButton(r, onDrop)
+    if onDrop and not r.drop then
+        r.drop = UI:IconButton(r.hit, UI.ICON_NO, 14, "Remove from wishlist", function(self) self.onDrop() end)
+        r.drop:SetPoint("RIGHT", -6, 0)
+        r.drop:SetAlpha(0.45)
+        r.drop:HookScript("OnEnter", function(self) self:SetAlpha(1) end)
+        r.drop:HookScript("OnLeave", function(self) self:SetAlpha(0.45) end)
+    end
+    if r.drop then
+        r.drop.onDrop = onDrop
+        r.drop:SetShown(onDrop ~= nil)
+    end
+end
 
 local function placeRows(s)
     local box, y = s.rowParent or s.box, (s.striped or s.topics) and 4 or 8
     local gap = s.rowGap or (s.striped and 10 or (s.topics and 6 or 5))
     local pad = (s.striped or s.topics) and math.min(4, math.floor(gap / 2)) or 0
-    local topic = 0
+    local topic, band = 0, 0
     s.rowTops = {}
     local width = s.width or BOX_WIDTH
     for i, row in ipairs(s.data) do
@@ -909,6 +936,10 @@ local function placeRows(s)
             UI:ApplyFonts(box)
             s.rows[i] = r
         end
+        band = row.header and 0 or band + 1
+        if row.header and i > 1 then y = y + HEADER_GAP end
+        headerPaint(r, row.header == true)
+        dropButton(r, row.onDrop)
         r.label:SetShown(row[1] ~= nil)
         r.value:Show()
         r.value:ClearAllPoints()
@@ -929,6 +960,8 @@ local function placeRows(s)
             r.note:SetPoint("TOPRIGHT", -INSET, -y)
             r.note:SetWidth(0)
             noteWidth = (r.note:GetStringWidth() or 0) + 6
+        elseif row.onDrop then
+            noteWidth = DROP_COLUMN
         end
         r.value:SetWordWrap(row.note == nil and not s.markColumn)
         if row[1] then
@@ -957,7 +990,7 @@ local function placeRows(s)
         if s.topics then
             r.stripe:SetShown(topic % 2 == 1)
         else
-            r.stripe:SetShown(s.striped and i % 2 == 1 or false)
+            r.stripe:SetShown(s.striped and band % 2 == 1 or false)
         end
         r.hit:Show()
         y = y + h + gap
@@ -983,6 +1016,7 @@ fitWidth = function()
         gear.box:SetParent(gearHome)
         gear.bar:SetParent(columns == 2 and drawer.lower or drawer.right.content)
     end
+    drawer.icon:SetPoint("TOPLEFT", TAB_LEFT - EDGE_LEFT, -2)
     drawer.leftCard:SetShown(columns == 2)
     drawer.leftCard:ClearAllPoints()
     local strip = drawer.modelStrip
@@ -1317,11 +1351,23 @@ local function wishRows(m)
     for _, name in ipairs(rest) do order[#order + 1] = name end
     local rows = {}
     for _, raid in ipairs(order) do
-        for i, id in ipairs(lists[raid]) do
+        local place = ns.InstanceName and ns.PlaceLabel(ns.InstanceName(raid)) or raid
+        if #lists[raid] > 0 then rows[#rows + 1] = { nil, UI.Hex("gold") .. place .. "|r", header = true } end
+        for _, id in ipairs(lists[raid]) do
             local name, link = GetItemInfo(id)
-            local place = ns.InstanceName and ns.PlaceLabel(ns.InstanceName(raid)) or raid
-            rows[#rows + 1] = { i == 1 and place or "", link or UI.ItemLink(id, name or ("Item " .. id)),
-                link = "item:" .. id }
+            name = name or (ns.RaidItemName and ns.RaidItemName(id)) or ("Item " .. id)
+            local row = { nil, link or UI.ItemLink(id, name), link = "item:" .. id }
+            if own then
+                local function redraw() if drawer.member then fillDrawer(drawer.member) end end
+                row.onDrop = function()
+                    UI.DropWish(raid, id)
+                    redraw()
+                end
+                row.onClick = function(hit, button)
+                    if button == "RightButton" then UI.WishMenu(hit, raid, id, redraw) end
+                end
+            end
+            rows[#rows + 1] = row
         end
     end
     if #rows == 0 then
@@ -2078,7 +2124,10 @@ local function showView(v)
     end
     if pugView then pugView:SetShown(pugs) end
     for _, f in ipairs(rosterParts) do f:SetShown(not pugs) end
-    if page.recs then page.recs:SetShown(not pugs) end
+    if page.recs then
+        page.recs.away = pugs
+        page.recs:SetShown(not pugs)
+    end
     emptyText:SetShown(false)
     viewTools()
     if not pugs then refresh() end

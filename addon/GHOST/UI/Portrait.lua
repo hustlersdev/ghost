@@ -354,10 +354,8 @@ function Portrait.Reveal(drawer, k, floor)
     end
     local half = math.max(0, (holder:GetWidth() or 0) / 2 - 20)
     holder.view:ClearAllPoints()
-    holder.view:SetPoint("TOPRIGHT", 0, 0)
-    holder.view:SetPoint("BOTTOMRIGHT", 0, 0)
-    holder.view:SetPoint("LEFT", holder, "LEFT", half * (1 - k), 0)
-    holder.wash:SetAlpha(1 - k)
+    holder.view:SetPoint("TOPLEFT", 0, 0)
+    holder.view:SetPoint("BOTTOMRIGHT", half * (1 - k), 0)
     for _, key in ipairs({ "live", "dress" }) do
         local model = holder[key]
         if model then
@@ -381,16 +379,10 @@ function Portrait.Attach(drawer, height)
     holder.drawer = drawer
     if holder.SetClipsChildren then holder:SetClipsChildren(true) end
     holder.view = CreateFrame("Frame", nil, holder)
-    holder.view:SetPoint("TOPRIGHT", 0, 0)
-    holder.view:SetPoint("BOTTOMRIGHT", 0, 0)
-    holder.view:SetPoint("LEFT", holder, "CENTER", -20, 0)
+    holder.view:SetAllPoints()
     holder.shade = CreateFrame("Frame", nil, holder)
     holder.shade:SetAllPoints()
     holder.shade:SetFrameLevel(holder:GetFrameLevel() + 3)
-    local wash = holder.shade:CreateTexture(nil, "ARTWORK")
-    wash:SetAllPoints()
-    UI.Fade(wash, "HORIZONTAL", 0.85, 0.05)
-    holder.wash = wash
     local floor = holder.shade:CreateTexture(nil, "ARTWORK", nil, 1)
     floor:SetPoint("BOTTOMLEFT")
     floor:SetPoint("BOTTOMRIGHT")

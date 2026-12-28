@@ -28,11 +28,15 @@ function Board.Note()
     return char().needNote
 end
 
+function Board.On()
+    return L() ~= nil and L():PageOn("lfg")
+end
+
 local token = 0
 function Board.Share()
     local ledger = L()
     local me = ns:PlayerKey()
-    if not ledger or not me then return false end
+    if not ledger or not me or not Board.On() then return false end
     local list, note = char().need, char().needNote
     local shared = ledger:Needs(me)
     local same = shared and (shared.note == note) and #shared.list == #list
@@ -193,5 +197,11 @@ ns:On("PLAYER_LOGIN", function()
             end
         end
         Board.Share()
+        local wasOn = Board.On()
+        ns.RegisterCallback(Board, "LEDGER_UPDATED", function()
+            local on = Board.On()
+            if on and not wasOn then shareSoon() end
+            wasOn = on
+        end)
     end)
 end)

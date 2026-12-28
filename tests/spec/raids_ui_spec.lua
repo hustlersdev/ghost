@@ -29,17 +29,46 @@ describe("Raids page", function()
         assert.are.equal("0m left", UI.TimeLeft(-5))
     end)
 
-    it("shows loot waiting on the Journal tab and counts it on Loot history", function()
+    local function shownText(c, text)
+        for _, f in ipairs(c.frames) do
+            if f.GetText and f:GetText() == text and f:IsVisible() then return f end
+        end
+    end
+
+    it("lists loot waiting on Loot history only and counts it on the tab", function()
         local c = guildClient()
         c.ns.Loot:AddToRoll(LINK, 19019, nil, "Hyjal Summit", "Archimonde")
         c.ns.UI:Toggle("loot")
-        local waiting = shownButton(c, "Loot history 1")
-        assert.is_not_nil(waiting)
-        local found
-        for _, f in ipairs(c.frames) do
-            if f.GetText and f:GetText() == "Loot to roll" and f:IsVisible() then found = true end
-        end
-        assert.is_true(found)
+        local history = shownButton(c, "Loot history 1")
+        assert.is_not_nil(history)
+        assert.is_nil(shownText(c, "Loot to roll"))
+        click(history)
+        assert.is_not_nil(shownText(c, "Loot to roll"))
+        assert.is_not_nil(shownText(c, LINK))
+        click(shownButton(c, "Loot table"))
+        assert.is_nil(shownText(c, "Loot to roll"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("shows a roll on the Journal only while its window is minimized or closed", function()
+        local c = guildClient()
+        local Roll = c.ns.Roll
+        c.ns.UI:Toggle("loot")
+        Roll:_begin({ id = "r1", link = LINK }, "Lm-Realm")
+        Roll:_onRoll("Ann-Realm", 80, 1, 100)
+        assert.is_nil(shownButton(c, "Show roll"))
+        local f = c.env.GHOSTRollFrame
+        f.minimize()
+        assert.is_not_nil(shownText(c, "Rolling " .. LINK))
+        click(shownButton(c, "Show roll"))
+        assert.is_true(f.body:IsShown())
+        assert.is_nil(shownButton(c, "Show roll"))
+        f.minimize()
+        f.close()
+        assert.is_not_nil(shownButton(c, "Show roll"))
+        Roll.session.award = { to = "Ann-Realm", how = "won", roll = 80 }
+        c.ns:Fire("ROLL_CHANGED", Roll.session)
+        assert.is_nil(shownButton(c, "Show roll"))
         assert.are.same({}, c.errors)
     end)
 

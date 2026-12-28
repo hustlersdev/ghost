@@ -5,6 +5,25 @@ Client.__index = Client
 
 local noop = function() end
 
+local GAME_METHODS = { SetValue = true }
+local addonMethods
+local function addonMethod(key)
+    if not addonMethods then
+        addonMethods = {}
+        for line in io.lines("addon/GHOST/GHOST.toc") do
+            local path = line:match("^([%w_\\/]+%.lua)%s*$")
+            local file = path and not path:find("Libs") and io.open("addon/GHOST/" .. path:gsub("\\", "/"))
+            if file then
+                for name in file:read("*a"):gmatch("function [%l_][%w_%.]*[:%.](%u[%w_]*)%s*%(") do
+                    addonMethods[name] = not GAME_METHODS[name]
+                end
+                file:close()
+            end
+        end
+    end
+    return addonMethods[key]
+end
+
 local SEND_RESULT = {
     Success = 0,
     InvalidPrefix = 1,
@@ -138,7 +157,7 @@ local function newFrame(client, frameType, name, parent, template, layer)
         __index = function(_, key)
             local method = Frame[key]
             if method then return method end
-            if type(key) == "string" and key:match("^[A-Z]") then return noop end
+            if type(key) == "string" and key:match("^[A-Z]") and not addonMethod(key) then return noop end
             return nil
         end,
     })
@@ -812,6 +831,7 @@ function Client:MakeEnv()
     end
     env.ERR_GUILD_PROMOTE_SSS = "%s has promoted %s to %s."
     env.ERR_GUILD_DEMOTE_SSS = "%s has demoted %s to %s."
+    env.ERR_GUILD_INVITE_S = "You have invited %s to join your guild."
     env.ERR_GUILD_JOIN_S = "%s has joined the guild."
     env.ERR_GUILD_LEAVE_S = "%s has left the guild."
     env.ERR_GUILD_REMOVE_SS = "%s has been kicked out of the guild by %s."
@@ -844,10 +864,9 @@ function Client:MakeEnv()
         Uninvite = blocked,
     }
     env.GuildInvite, env.GuildUninvite = blocked, blocked
-    client.guildInvites, client.guildRemovals = {}, {}
-    env.SlashCmdList.GUILD_INVITE = function(name) client.guildInvites[#client.guildInvites + 1] = name end
+    client.guildRemovals = {}
     env.SlashCmdList.GUILD_UNINVITE = function(name) client.guildRemovals[#client.guildRemovals + 1] = name end
-    env.SLASH_GUILD_INVITE1, env.SLASH_GUILD_UNINVITE1 = "/ginvite", "/gremove"
+    env.SLASH_GUILD_UNINVITE1 = "/gremove"
 
     env.C_AddOns = {
         GetAddOnMetadata = function(name, field)

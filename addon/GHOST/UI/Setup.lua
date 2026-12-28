@@ -53,8 +53,9 @@ local function playerSummary()
     rows[#rows + 1] = { "Professions", "Shared" }
     rows[#rows + 1] = { "Alts", "Shared" }
     rows[#rows + 1] = { "Location", (ns.Location and ns.Location.Sharing()) and "Guild maps" or dim("Off") }
-    local layers = ns.Layers and ns.Layers.Settings and ns.Layers.Settings()
-    rows[#rows + 1] = { "Layer swaps", (layers and layers.host) and "Helping guildmates" or dim("Off") }
+    if ns.Layers and ns.Layers.On() then
+        rows[#rows + 1] = { "Layer swaps", ns.Layers.Settings().host and "Helping guildmates" or dim("Off") }
+    end
     rows[#rows + 1] = { "Theme", choiceName(UI.THEMES or {}, look.theme, "classic") }
     rows[#rows + 1] = { "3D portraits", look.portrait == false and dim("Off") or "On" }
     local lead = c.remind or 0
@@ -134,7 +135,7 @@ end
 
 local function layerPanel(parent)
     local L = ns.Layers
-    if not (guildReady() and L and L.Settings) then return nil end
+    if not (guildReady() and L and L.On()) then return nil end
     local cfg = L.Settings()
     local panel = UI:Panel(parent, "Layers", PANEL_WIDTH)
     local cb = UI.Adopt(CreateFrame("CheckButton", nil, nil, "UICheckButtonTemplate"))
