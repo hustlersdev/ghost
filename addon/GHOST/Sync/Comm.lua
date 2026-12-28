@@ -83,7 +83,9 @@ end
 
 function Comm:SchemaWitness(key, sv, av)
     if type(key) ~= "string" or key == self:PlayerKey() or not self:IsGuildMember(key) then return false end
-    if testBuild(av or Comm.versions[key]) then return false end
+    av = av or Comm.versions[key]
+    if testBuild(av) then return false end
+    if not sv and Comm.CompareVersions(ns.version, av) >= 0 then return false end
     sv = sv or (ns.schema + 1)
     local held = Comm.schemaSeen[key]
     if not held then
@@ -108,13 +110,14 @@ function Comm:StartReceiveOnly(sv)
     if type(sv) ~= "number" or sv <= ns.schema then return false end
     local saved = ns.db and ns.db.staleSchema
     if Comm.receiveOnly and Comm.receiveOnly >= sv then
-        if type(saved) == "table" then saved.at = GetServerTime() end
+        if type(saved) == "table" then saved.at, saved.av = GetServerTime(), ns.version end
         return false
     end
     local fresh = Comm.receiveOnly == nil
     Comm.receiveOnly = sv
     if ns.db then
-        ns.db.staleSchema = { sv = sv, at = GetServerTime(), shown = type(saved) == "table" and saved.shown or nil }
+        ns.db.staleSchema = { sv = sv, av = ns.version, at = GetServerTime(),
+            shown = type(saved) == "table" and saved.shown or nil }
     end
     if fresh then self:AnnounceReceiveOnly() end
     ns:Fire("RECEIVE_ONLY", sv, fresh)
@@ -135,7 +138,8 @@ function Comm:RestoreReceiveOnly()
     local saved = ns.db and ns.db.staleSchema
     if type(saved) ~= "table" then return end
     local at = type(saved.at) == "number" and saved.at or 0
-    if type(saved.sv) == "number" and saved.sv > ns.schema and GetServerTime() - at < Comm.RECEIVE_ONLY_KEEP then
+    if type(saved.sv) == "number" and saved.sv > ns.schema and saved.av == ns.version
+        and GetServerTime() - at < Comm.RECEIVE_ONLY_KEEP then
         Comm.receiveOnly = saved.sv
     else
         ns.db.staleSchema = nil
