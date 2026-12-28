@@ -2428,7 +2428,9 @@ function UI:FoldStrip(parent, o)
         ns.TipOwner(self)
         GameTooltip:SetText(o.tip())
         GameTooltip:AddLine("Click or drag", 1, 1, 1)
-        if o.reset then GameTooltip:AddLine("Right-click to reset the width", 1, 1, 1) end
+        if o.reset then
+            GameTooltip:AddLine("Right-click to reset the " .. (vertical and "width" or "height"), 1, 1, 1)
+        end
         GameTooltip:Show()
     end)
     strip:SetScript("OnLeave", function()
@@ -2590,7 +2592,7 @@ function UI:FoldColumn(column, o)
         if button == "RightButton" then return end
         local scale = column:GetEffectiveScale()
         local startX = GetCursorPosition() / scale
-        local startW = c:Width()
+        local startW = column:GetWidth() or c:Width()
         strip.pressed, strip.moved = true, false
         strip:SetScript("OnUpdate", function()
             if not canDrag() then return end
@@ -2717,6 +2719,11 @@ end
 
 function UI.ClearSize(key)
     if ns.char and ns.char.sizes then ns.char.sizes[key] = nil end
+end
+
+function UI.Folded(key, on)
+    if on ~= nil then store("folds")[key] = on or nil end
+    return store("folds")[key] == true
 end
 
 function UI:RestoreColumns()

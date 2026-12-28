@@ -13,6 +13,14 @@ local ITEM_MAX = 330
 local GAP = 10
 local VIEWER_MIN = 200
 local VIEWER_NARROW = 180
+local STRIP = 16
+local PLAN_STRIP = 15
+local TOP = 46
+local PLAN_KEY = "loot.journal.plan"
+local PLAN_BAR = 22
+local PLAN_MIN = 60
+local PLAN_FOLD = 36
+local LIST_KEEP = 110
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR_ROOM = 58
 local RESERVE_WIDTH = 72
@@ -460,41 +468,26 @@ function UI.BuildJournal(parent)
     view.slotFilter = sortHead(head, view.hSlot, "slot", SLOT_WIDTH, "slot", "Slot")
     view.typeFilter = sortHead(head, view.hType, "type", TYPE_WIDTH, "type", "Type")
     sortHead(head, view.hDrops, "drops", DROPS_WIDTH, nil, DROPS_TIP)
-    local function wishHeads(host)
-        local wish = UI:Text(host, "GameFontNormal", "Wishlist")
-        local hold = UI:Text(host, "GameFontNormal", "Reserve")
-        return wish, hold
-    end
-    view.hWish, view.hHold = wishHeads(head)
+    view.hWish = UI:Text(head, "GameFontNormal", "Wishlist")
+    view.hHold = UI:Text(head, "GameFontNormal", "Reserve")
     local scroll = UI:Scroll(main, 400)
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT")
     scroll:EdgeToEdge(20, 0)
     view.scroll = scroll
     view.rows = {}
-    local pageHead = CreateFrame("Frame", nil, scroll.content)
-    pageHead:SetHeight(20)
-    local pageHeadBg = pageHead:CreateTexture(nil, "BACKGROUND")
-    pageHeadBg:SetAllPoints()
-    UI.Paint(pageHeadBg, "th")
-    local pageItem = UI:Text(pageHead, "GameFontNormal", "Item")
-    pageItem:SetPoint("LEFT", 8, 0)
-    pageHead.labels = { pageHead, UI:Text(pageHead, "GameFontNormal", "Slot"),
-        UI:Text(pageHead, "GameFontNormal", "Type"), UI:Text(pageHead, "GameFontNormal", "Drops") }
-    pageHead.labels[4]:SetWidth(DROPS_WIDTH - 8)
-    pageHead.labels[4]:SetJustifyH("CENTER")
-    sortHead(pageHead, pageItem, "item", 200, nil, "Item")
-    sortHead(pageHead, pageHead.labels[2], "slot", SLOT_WIDTH, "slot", "Slot")
-    sortHead(pageHead, pageHead.labels[3], "type", TYPE_WIDTH, "type", "Type")
-    sortHead(pageHead, pageHead.labels[4], "drops", DROPS_WIDTH, nil, DROPS_TIP)
-    pageHead.wish, pageHead.hold = wishHeads(pageHead)
-    pageHead:Hide()
-    view.viewer = UI:BossCard(main)
+    view.viewerSide = CreateFrame("Frame", nil, main)
+    view.viewer = UI:BossCard(view.viewerSide)
     UI.journalView = view
     view.viewer.onEmpty = function()
         C_Timer.After(0, function() if view:IsVisible() then view:Refresh() end end)
     end
     view.viewer:Hide()
+    view.viewerSide:Hide()
+    view.viewerFold = UI:FoldColumn(view.viewerSide, { key = "loot.journal.viewer", label = "Boss model",
+        side = "right", resizable = true, fit = false, min = VIEWER_NARROW + STRIP, max = 900,
+        width = function() return view.viewerAuto or VIEWER_MIN + STRIP end,
+        onChange = function() if view.layout then view:Place() end end })
     ns:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
         if ok == false or (id and wordsOf[id]) then return end
         view.searched = nil
@@ -502,15 +495,52 @@ function UI.BuildJournal(parent)
     view.empty = UI:Text(main, "GameFontDisableLarge")
     view.empty:SetPoint("CENTER", scroll, "CENTER")
 
-    view.planBar = UI:SectionBar(scroll.content, "Strategy & Assignments")
-    view.planBar:SetPoint("RIGHT")
-    view.planNone = UI:Text(scroll.content, "GameFontDisable",
+    local planBox = CreateFrame("Frame", nil, main)
+    planBox:Hide()
+    view.planBox = planBox
+    function view:PlanFolded() return UI.Folded(PLAN_KEY) end
+    view.planBar = UI:SectionBar(planBox, "Strategy & Assignments")
+    view.planBar:SetPoint("TOPLEFT")
+    view.planBar:SetPoint("TOPRIGHT")
+    view.planStrip = UI:FoldStrip(planBox, {
+        get = function() return view:PlanFolded() and 0 or view.planBody or 0 end,
+        set = function(v)
+            UI.Folded(PLAN_KEY, v < PLAN_FOLD)
+            if v >= (view.planFull or 0) then
+                UI.ClearSize(PLAN_KEY)
+            elseif v >= PLAN_FOLD then
+                UI.Size(PLAN_KEY, math.floor(math.max(PLAN_MIN, v)))
+            end
+            view:Place()
+        end,
+        reset = function()
+            UI.ClearSize(PLAN_KEY)
+            UI.Folded(PLAN_KEY, false)
+            view:Place()
+        end,
+        click = function()
+            UI.Folded(PLAN_KEY, not view:PlanFolded())
+            view:Place()
+        end,
+        rotation = function() return view:PlanFolded() and -math.pi / 2 or math.pi / 2 end,
+        tip = function() return (view:PlanFolded() and "Open" or "Fold") .. " Strategy & Assignments" end })
+    view.planStrip:SetPoint("BOTTOMLEFT")
+    view.planStrip:SetPoint("BOTTOMRIGHT")
+    local planScroll = UI:Scroll(planBox, 400)
+    planScroll:SetPoint("TOPLEFT", view.planBar, "BOTTOMLEFT")
+    planScroll:SetPoint("BOTTOMRIGHT", view.planStrip, "TOPRIGHT")
+    UI.UnderBar(planScroll, 20, true)
+    view.planScroll = planScroll
+    view.planNone = UI:Text(planScroll.content, "GameFontDisable",
         "Plans show for the teams this character raids with or fills in for")
+    view.planNone:SetPoint("TOPLEFT", 8, -8)
     view.panels = {}
     local function planPanel(key)
         local p = view.panels[key]
         if not p then
-            p = UI.NewStrategyPanel(scroll.content, function() view:RefreshSoon() end)
+            p = UI.NewStrategyPanel(planScroll.content, function() view:RefreshSoon() end)
+            p:SetPoint("TOPLEFT", 6, -6)
+            p:SetPoint("RIGHT", -6, 0)
             view.panels[key] = p
         end
         return p
@@ -763,7 +793,6 @@ function UI.BuildJournal(parent)
         local needs = pickedInst and pickedInst.needs or "Drops"
         self.dropsTip = pickedInst and pickedInst.tip or DROPS_TIP
         self.hDrops:SetText(needs)
-        pageHead.labels[4]:SetText(needs)
         if single then boss = bossList[2][1] end
         bosses:SetShown(not single)
         main:ClearAllPoints()
@@ -793,7 +822,7 @@ function UI.BuildJournal(parent)
         local raid = not searching and isRaid(picked) or nil
         local page = not searching and boss ~= nil and plannable(picked) ~= nil
         local key = page and UI.StrategyKey(picked, boss)
-        self.planBar:SetShown(page)
+        self.planBox:SetShown(page)
         self.planNone:SetShown(page and team == nil)
         for k, p in pairs(self.panels) do
             if k ~= key or not team then p:Hide() end
@@ -885,7 +914,6 @@ function UI.BuildJournal(parent)
         else
             self.plan = nil
         end
-        head:SetShown(not page)
         self.team:SetShown(page and team ~= nil)
         self.teamLabel:SetShown(page and team ~= nil)
         if page and team then self.team:SetValue(team) end
@@ -939,33 +967,51 @@ function UI.BuildJournal(parent)
         end
     end
 
-    function view:PlacePlan(host, inset, y0)
+    function view:PlacePlan(edge)
         local plan = self.plan
         if not plan then return 0 end
-        local top = 6
-        local bar = self.planBar
-        bar:SetParent(host)
-        bar:ClearAllPoints()
-        bar:SetPoint("TOPLEFT", 0, y0 - top)
-        bar:SetPoint("RIGHT", host, "RIGHT", -inset, 0)
-        top = top + 22 + 6
-        if plan.team then
-            local p = planPanel(plan.key)
-            p:SetParent(host)
-            p:ClearAllPoints()
-            p:SetPoint("TOPLEFT", 6, y0 - top)
-            p:SetPoint("RIGHT", host, "RIGHT", -inset - 6, 0)
-            local h = p:Fill(plan.team, plan.key, plan.boss)
-            p:SetHeight(h)
-            p:Show()
-            top = top + h + 12
-        else
-            self.planNone:SetParent(host)
-            self.planNone:ClearAllPoints()
-            self.planNone:SetPoint("TOPLEFT", 8, y0 - top)
-            top = top + 30
+        local p = plan.team and planPanel(plan.key)
+        if not plan.full then
+            plan.full = 30
+            if p then
+                local h = p:Fill(plan.team, plan.key, plan.boss)
+                p:SetHeight(h)
+                p:Show()
+                plan.full = h + 12
+            end
         end
-        return top
+        local body = plan.full
+        if self:PlanFolded() then
+            body = 0
+        else
+            if not (p and p.editing) then body = math.min(body, UI.Size(PLAN_KEY) or body) end
+            local tall = main:GetHeight() or 0
+            if tall > 10 then
+                body = math.min(body, math.max(PLAN_MIN, tall - TOP - PLAN_BAR - PLAN_STRIP - LIST_KEEP))
+            end
+        end
+        self.planFull, self.planBody = plan.full, body
+        if self.planKey ~= plan.key then
+            self.planKey = plan.key
+            planScroll:SetVerticalScroll(0)
+        end
+        planBox:ClearAllPoints()
+        planBox:SetPoint("TOPLEFT", 0, -TOP)
+        planBox:SetPoint("TOPRIGHT", edge, -TOP)
+        planBox:SetHeight(PLAN_BAR + body + PLAN_STRIP)
+        planScroll:SetShown(body > 0)
+        planScroll:Fit(plan.full)
+        self.planStrip:Sync()
+        return PLAN_BAR + body + PLAN_STRIP
+    end
+
+    function view:ViewerWidth(room, listMin)
+        local fold = self.viewerFold
+        local narrow = VIEWER_NARROW + STRIP
+        local most = math.max(narrow, room - listMin)
+        self.viewerAuto = math.min(most, math.max(VIEWER_MIN + STRIP, room - listMin - (ITEM_MAX - ITEM_MIN)))
+        if fold.folded then return STRIP end
+        return math.max(narrow, math.min(most, fold:Width()))
     end
 
     function view:Place()
@@ -973,36 +1019,40 @@ function UI.BuildJournal(parent)
         if not L then return end
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
-        local listW = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
-        local squeeze = math.max(0, listW + VIEWER_NARROW - (full - 20 - GAP))
         local beside = L.viewer
-        if beside then listW = listW - squeeze end
+        local listW = full - 20
         local panel = 0
         if beside then
-            listW = listW + math.max(0, math.min(ITEM_MAX - ITEM_MIN, full - 20 - GAP - listW - VIEWER_MIN))
-            panel = full - 20 - GAP - listW
+            local listMin = 30 + ITEM_MIN + SLOT_WIDTH + TYPE_WIDTH + DROPS_WIDTH + L.room
+            panel = self:ViewerWidth(full - 20 - GAP, listMin)
+            listW = full - 20 - GAP - panel
         end
-        local top = self.plan and self:PlacePlan(scroll.content, 0, 0) or 0
         self.withViewer = L.viewer and true or false
         local edge = beside and -(panel + GAP) or 0
-        scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, L.page and -46 or -68)
-        scroll:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", edge, 0)
+        local top = TOP + self:PlacePlan(edge)
         head:ClearAllPoints()
-        head:SetPoint("TOPLEFT", 0, -46)
-        head:SetPoint("TOPRIGHT", edge, -46)
-        local viewer = self.viewer
-        viewer:ClearAllPoints()
+        head:SetPoint("TOPLEFT", 0, -top)
+        head:SetPoint("TOPRIGHT", edge, -top)
+        scroll:ClearAllPoints()
+        scroll:SetPoint("TOPLEFT", main, "TOPLEFT", 0, -top - 22)
+        scroll:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", edge, 0)
+        local viewer, viewerSide = self.viewer, self.viewerSide
+        viewerSide:SetShown(self.withViewer)
         if beside then
-            viewer:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -46)
+            viewerSide:ClearAllPoints()
+            viewerSide:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, -TOP)
+            viewerSide:SetPoint("BOTTOMRIGHT")
+            viewerSide:SetWidth(panel)
+            viewer:ClearAllPoints()
+            viewer:SetPoint("TOPRIGHT")
             viewer:SetPoint("BOTTOMRIGHT")
-            viewer:SetWidth(panel)
+            viewer:SetWidth(math.max(1, panel - STRIP))
         else
             viewer:Hide()
         end
         local width = scroll.content:GetWidth() or 0
-        if width < 10 then width = beside and listW or full - 20 end
-        local bottom = top
+        if width < 10 then width = listW end
+        local bottom = 0
         for _, sec in ipairs(L.sections) do
             sec.top = bottom
             local h = sec.head and self.rows[sec.head]
@@ -1014,13 +1064,6 @@ function UI.BuildJournal(parent)
                 band(h, true)
                 bottom = bottom + ROW_HEIGHT
             end
-            if L.page then
-                pageHead:ClearAllPoints()
-                pageHead:SetPoint("TOPLEFT", 0, -bottom)
-                pageHead:SetWidth(width)
-                pageHead:Show()
-                bottom = bottom + 20
-            end
             for i = sec.first, sec.last do
                 local r = self.rows[i]
                 r:ClearAllPoints()
@@ -1030,25 +1073,18 @@ function UI.BuildJournal(parent)
                 bottom = bottom + ROW_HEIGHT
             end
         end
-        if not L.page then pageHead:Hide() end
         local room = L.room
-        local wishes = { { self.hWish, self.hHold }, { pageHead.wish, pageHead.hold } }
-        for i, set in ipairs({ { head, self.hSlot, self.hType, self.hDrops }, pageHead.labels }) do
-            local function put(label, offset)
-                label:ClearAllPoints()
-                label:SetPoint("LEFT", set[1], "LEFT", width - offset + 4, 0)
-            end
-            put(set[4], room + DROPS_WIDTH)
-            put(set[3], room + DROPS_WIDTH + TYPE_WIDTH)
-            put(set[2], room + DROPS_WIDTH + TYPE_WIDTH + SLOT_WIDTH)
-            local wish, hold = wishes[i][1], wishes[i][2]
-            wish:ClearAllPoints()
-            wish:SetPoint("CENTER", set[1], "LEFT", width - STAR_ROOM / 2, 0)
-            wish:SetShown(room >= STAR_ROOM)
-            hold:ClearAllPoints()
-            hold:SetPoint("CENTER", set[1], "LEFT", width - STAR_ROOM - RESERVE_WIDTH / 2, 0)
-            hold:SetShown(room > STAR_ROOM)
+        local function put(label, point, offset)
+            label:ClearAllPoints()
+            label:SetPoint(point, head, "LEFT", width - offset, 0)
         end
+        put(self.hDrops, "LEFT", room + DROPS_WIDTH - 4)
+        put(self.hType, "LEFT", room + DROPS_WIDTH + TYPE_WIDTH - 4)
+        put(self.hSlot, "LEFT", room + DROPS_WIDTH + TYPE_WIDTH + SLOT_WIDTH - 4)
+        put(self.hWish, "CENTER", STAR_ROOM / 2)
+        self.hWish:SetShown(room >= STAR_ROOM)
+        put(self.hHold, "CENTER", STAR_ROOM + RESERVE_WIDTH / 2)
+        self.hHold:SetShown(room > STAR_ROOM)
         for _, b in ipairs(self.sortHeads) do
             local on = self.sort.key == b.key
             b.arrow:SetShown(on)
@@ -1092,7 +1128,7 @@ function UI.BuildJournal(parent)
     function view:Live()
         local L = self.layout
         local viewer = self.viewer
-        if not (L and self.withViewer) then
+        if not (L and self.withViewer) or self.viewerFold.folded then
             viewer:Hide()
             return
         end
@@ -1171,6 +1207,10 @@ function UI.BuildJournal(parent)
     ns:On("PLAYER_ENTERING_WORLD", moved)
     ns:On("ZONE_CHANGED_NEW_AREA", moved)
     view:HookScript("OnShow", moved)
+    ns.RegisterCallback(view, "LAYOUT_RESET", function()
+        UI.Folded(PLAN_KEY, false)
+        view:Place()
+    end)
     ns.RegisterCallback(view, "SCRATCH_CHANGED", function()
         if view:IsVisible() then view:Refresh() end
     end)
