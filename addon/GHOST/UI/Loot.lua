@@ -712,21 +712,13 @@ local function ruleDialog()
     UI:DialogButton(dlg, "Cancel", function() UI:CloseDialog() end)
 end
 
-local SESSION_ROWS = 6
+local WAIT_ROWS = 12
+local WAIT_ROW_HEIGHT = 21
+local TWO_COLUMNS = 720
 
-local function owns(key, itemId)
-    for _, item in pairs(Ledger():State().loot) do
-        if item.to == key and item.item == itemId then return true end
-    end
-    return false
-end
-
-
-local function sessionRow(parent, i)
+local function sessionRow(parent)
     local row = CreateFrame("Button", nil, parent)
     row:SetHeight(20)
-    row:SetPoint("TOPLEFT", 0, -24 - (i - 1) * 21)
-    row:SetPoint("RIGHT")
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.text = UI:Text(row, "GameFontHighlight")
@@ -749,121 +741,103 @@ local function buildSession()
     session = CreateFrame("Frame", nil, page)
     session:SetPoint("TOPLEFT")
     session:SetPoint("TOPRIGHT", -16, 0)
-    session:SetHeight(80)
-    session.listBar = UI:SectionBar(session, "Loot to roll")
-    session.listBar:SetPoint("TOPLEFT")
-    session.listBar:SetPoint("RIGHT", session, "CENTER", -6, 0)
+    session:SetHeight(26)
     session.rollBar = UI:SectionBar(session, "Rolling")
-    UI.NameLinks(session.rollBar)
-    session.rollBar:SetPoint("TOPLEFT", session, "TOP", 6, 0)
+    session.rollBar:SetPoint("TOPLEFT")
     session.rollBar:SetPoint("RIGHT")
-    local left = CreateFrame("Frame", nil, session)
-    left:SetPoint("TOPLEFT")
-    left:SetPoint("BOTTOMRIGHT", session, "BOTTOM", -6, 0)
-    local right = CreateFrame("Frame", nil, session)
-    right:SetPoint("TOPLEFT", session, "TOP", 6, 0)
-    right:SetPoint("BOTTOMRIGHT")
-    session.items, session.rolls = {}, {}
-    for i = 1, SESSION_ROWS do
-        session.items[i] = sessionRow(left, i)
-        session.rolls[i] = sessionRow(right, i)
-    end
-    session.empty = UI:Text(right, "GameFontDisable", "No roll open")
-    session.empty:SetPoint("TOPLEFT", 6, -30)
-    session.listEmpty = UI:Text(left, "GameFontDisable", "Nothing waiting")
-    session.listEmpty:SetPoint("TOPLEFT", 6, -30)
-    local function settle(how) return function() ns.Roll:Settle(how) end end
-    session.de = UI:Button(right, "Disenchant", 90, settle("de"))
-    session.de:SetPoint("BOTTOMLEFT", 0, 2)
-    session.bank = UI:Button(right, "Bank", 60, settle("bank"))
-    session.bank:SetPoint("LEFT", session.de, "RIGHT", 4, 0)
-    session.cancel = UI:Button(right, "Cancel roll", 90, function() ns.Roll:Cancel() end)
-    session.cancel:SetPoint("LEFT", session.bank, "RIGHT", 4, 0)
-    session.tie = UI:Button(right, "Tiebreaker", 90, function() ns.Roll:TieBreak() end)
-    session.tie:SetPoint("LEFT", session.cancel, "RIGHT", 4, 0)
+    session.rollBar:SetHeight(26)
+    UI.NameLinks(session.rollBar)
+    session.show = UI:Button(session.rollBar, "Show roll", 80, function() UI.ShowRoll() end)
+    session.show:SetPoint("RIGHT", -4, 0)
+    session.show:SetHeight(20)
+    session.rollBar.right:ClearAllPoints()
+    session.rollBar.right:SetPoint("RIGHT", session.show, "LEFT", -10, 0)
+    session.rollBar.title:SetPoint("RIGHT", session.rollBar.right, "LEFT", -10, 0)
+    session.rollBar.title:SetJustifyH("LEFT")
+    session.rollBar.title:SetWordWrap(false)
+    session.listBar = UI:SectionBar(session, "Loot to roll")
+    session.items = {}
 end
 
-local lastRoll
+local function fillWaitRow(row, it, o, isLm, rolling)
+    if o then
+        local text, right = UI.OwedLine(o)
+        row.text:SetText(text)
+        row.right:SetText(right)
+        row.right:SetPoint("RIGHT", -74, 0)
+        row.spec:SetText("")
+        row.button:Show()
+        row.button:SetText("Trade")
+        row.button:SetScript("OnClick", function() ns.Handout:Trade(o.to) end)
+        row:SetScript("OnClick", function(self) UI.OwedMenu(self, o) end)
+        return
+    end
+    local canRoll = isLm and not rolling
+    local run = ns.Loot.RunNow and ns.Loot:RunNow()
+    local held = run and Ledger():HardReserve(run.team, it.item)
+    row.text:SetText(it.link or itemInfo(it.item))
+    row.right:SetText(UI.ToRollWhen(it, Ledger():Now()))
+    row.right:SetPoint("RIGHT", canRoll and -74 or -4, 0)
+    row.button:SetShown(canRoll or false)
+    row.button:SetText(held and "Award" or "Roll off")
+    row.spec:SetText(held and (UI.Hex("gold") .. "Hard reserve|r " ..
+        (held.to and UI.ColoredName(held.to) or "Guild bank")) or "")
+    row.button:SetScript("OnClick", function() ns.Roll:Start(it.link) end)
+    row:SetScript("OnClick", isLm and function(self) UI.ToRollMenu(self, it) end or nil)
+end
+
+local function waitingLoot()
+    return ns.Loot and ns.Loot:ToRoll() or {}, ns.Handout and ns.Handout:Owed() or {}
+end
+
 local function fillSession()
-    local Roll, Loot = ns.Roll, ns.Loot
+    local Roll = ns.Roll
     local s = Roll and Roll.session
-    local waiting = Loot and Loot:ToRoll() or {}
-    local owed = ns.Handout and ns.Handout:Owed() or {}
-    local isLm = Roll and Roll:MayRun(me())
-    if s and s.id ~= lastRoll and drawer:IsOpen() then drawer:Close() end
-    lastRoll = s and s.id
-    if not s and #waiting == 0 and #owed == 0 then
+    local rolling = s and not s.award
+    local waiting, owed = waitingLoot()
+    local total = #waiting + #owed
+    local strip = rolling and UI.RollHidden()
+    local list = page.tab == "history" and total > 0
+    if not strip and not list then
         session:Hide()
         return 0
     end
-    session:SetPoint("TOPRIGHT", drawer:IsOpen() and -(drawer:GetWidth() + 6) or -16, 0)
+    local inset = drawer:IsOpen() and drawer:GetWidth() + 6 or 16
+    session:SetPoint("TOPRIGHT", -inset, 0)
     session:Show()
-    local now = Ledger():Now()
-    session.listBar.right:SetText(#waiting > 0 and tostring(#waiting) or "")
-    session.listEmpty:SetShown(#waiting == 0 and #owed == 0)
-    for i, row in ipairs(session.items) do
-        local it = waiting[i]
-        local o = not it and owed[i - #waiting]
-        row:SetShown(it ~= nil or o ~= nil)
-        if o then
-            local text, right = UI.OwedLine(o)
-            row.text:SetText(text)
-            row.right:SetText(right)
-            row.right:SetPoint("RIGHT", -70, 0)
-            row.spec:SetText("")
-            row.button:SetShown(true)
-            row.button:SetText("Trade")
-            row.button:SetScript("OnClick", function() ns.Handout:Trade(o.to) end)
-            row:SetScript("OnClick", function(self) UI.OwedMenu(self, o) end)
-        end
-        if it then
-            row.text:SetText(it.link or itemInfo(it.item))
-            row.right:SetText(UI.ToRollWhen(it, now))
-            row.right:SetPoint("RIGHT", isLm and -70 or -4, 0)
-            row.button:SetShown(isLm and not s)
-            local run = Loot.RunNow and Loot:RunNow()
-            local held = run and Ledger():HardReserve(run.team, it.item)
-            row.button:SetText(held and "Award" or "Roll off")
-            row.spec:SetText(held and (UI.Hex("gold") .. "Hard reserve|r " ..
-                (held.to and UI.ColoredName(held.to) or "Guild bank")) or "")
-            row.button:SetScript("OnClick", function() Roll:Start(it.link) end)
-            row:SetScript("OnClick", isLm and function(self) UI.ToRollMenu(self, it) end or nil)
-        end
+    local height = 0
+    session.rollBar:SetShown(strip or false)
+    if strip then
+        local ranked = Roll:Ranked()
+        session.rollBar.title:SetText("Rolling " .. (s.link or ""))
+        session.rollBar.right:SetText(#ranked .. " rolled" .. (s.ended and " and waiting for the award"
+            or (" with " .. math.ceil(Roll:TimeLeft()) .. "s left")))
+        height = 26 + 6
     end
-
-    local mine = s and s.lm == me() and not s.award
-    session.de:SetShown(mine or false)
-    session.bank:SetShown(mine or false)
-    session.cancel:SetShown(mine or false)
-    session.tie:SetShown(mine and Roll:Tied() ~= nil or false)
-    session.empty:SetShown(not s)
-    session.rollBar.title:SetText(s and ("Rolling " .. (s.link or "")) or "Rolling")
-    local ranked = s and Roll:Ranked() or {}
-    session.rollBar.right:SetText(s and (s.award and ("Won by " .. UI.ColoredName(s.award.to))
-        or (#ranked .. " rolled" .. (s.ended and " and waiting for the award"
-            or (" with " .. math.ceil(Roll:TimeLeft()) .. "s left")))) or "")
-    for i, row in ipairs(session.rolls) do
-        local r = ranked[i]
-        row:SetShown(r ~= nil)
-        if r then
-            local owned = s.item and owns(r.key, s.item)
-            row.text:SetText(i .. ". " .. UI.ColoredName(r.key) ..
-                ((r.count or 0) > 0 and (UI.Hex("dim") .. " +" .. r.count .. "|r") or "") ..
-                (owned and (UI.Hex("dim") .. " owns it|r") or "") ..
-                (s.again[r.key] and (UI.Hex("warn") .. " rolled " .. (s.again[r.key].n + 1) .. "x|r") or ""))
-            row.spec:SetText(s.tie and "" or r.spec == "os" and "OS" or (r.spec == "sr" and "SR" or "MS"))
-            row.right:SetText(r.roll)
-            row.right:SetPoint("RIGHT", mine and -70 or -4, 0)
-            row.button:SetShown(mine or false)
-            row.button:SetText("Award")
-            row.button:SetScript("OnClick", function() Roll:Award(r.key) end)
-            UI.NameRow(row, nil, r.key)
+    session.listBar:SetShown(list)
+    local shown = list and math.min(total, WAIT_ROWS) or 0
+    if list then
+        session.listBar:SetPoint("TOPLEFT", 0, -height)
+        session.listBar:SetPoint("TOPRIGHT", 0, -height)
+        session.listBar.right:SetText(shown < total and (shown .. " of " .. total) or tostring(total))
+        local width = (page:GetWidth() or 0) - inset
+        local columns = shown > 1 and width >= TWO_COLUMNS and 2 or 1
+        local each = columns == 2 and (width - 12) / 2 or width
+        local isLm = Roll and Roll:MayRun(me())
+        for i = 1, shown do
+            local row = session.items[i] or sessionRow(session)
+            session.items[i] = row
+            local line = math.floor((i - 1) / columns)
+            row:SetPoint("TOPLEFT", (i - 1) % columns * (each + 12), -(height + 24 + line * WAIT_ROW_HEIGHT))
+            row:SetWidth(math.max(1, each))
+            fillWaitRow(row, waiting[i], owed[i - #waiting], isLm, rolling)
+            row:Show()
         end
+        height = height + 24 + math.ceil(shown / columns) * WAIT_ROW_HEIGHT + 6
     end
-    local shown = math.min(SESSION_ROWS, math.max(2, #waiting, #ranked))
-    local height = 24 + shown * 21 + (mine and 28 or 6)
+    for i = shown + 1, #session.items do session.items[i]:Hide() end
     session:SetHeight(height)
-    return height + 6
+    return height
 end
 
 local function below(f, top)
@@ -877,7 +851,8 @@ refresh = function()
     page.rule:SetShown(Ledger():IsOfficerKey(me()))
     if page.tabs and UI.Glow then UI.Glow(page.tabs.buttons[3], UI.NeedsReserves() or UI.GroupReserveWaiting()) end
     local top = fillSession()
-    local waiting = ns.Loot and #ns.Loot:ToRoll() or 0
+    local toRoll, owed = waitingLoot()
+    local waiting = #toRoll + #owed
     local historyTab = page.tabs.buttons[2]
     local label = waiting > 0 and ("Loot history " .. waiting) or "Loot history"
     if historyTab:GetText() ~= label then
@@ -1022,6 +997,9 @@ local function build(container, toolbar)
     end)
 
     page:HookScript("OnShow", refresh)
+    page:HookScript("OnSizeChanged", function()
+        if page.tab == "history" and session:IsShown() then fillSession() end
+    end)
     ns.RegisterCallback(owner, "LEDGER_UPDATED", refresh)
     ns.RegisterCallback(owner, "LOOK_CHANGED", refresh)
     local waiting = false
