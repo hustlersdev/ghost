@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.23.0. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.24.0. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
@@ -140,8 +140,8 @@ The raid and dungeon journal, and the guild's loot.
 
 - **Loot table** for every WoW: Forever raid (Barrow Deeps, Hyjal Summit, Onyxia's Lair and the rest) and every
   Forever dungeon, by boss, with Slot and Type filters and search by part of a name.
-- **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities. It is a drawer that
-  folds to the side, and dragging its edge changes its width.
+- **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities. It is a
+  drawer that folds to the side, and dragging its edge changes its width.
 - **Misc** section with reputation rewards and the wares of Pix Xizzix.
 - New drops recorded by the guild on Forever are added to the tables as they are seen.
 - **Loot history**: every recorded drop with winner, reason, rolls, team, boss, raid and night, one roll per line in
@@ -224,7 +224,7 @@ Boss plans and a drawing board.
 ## Layers
 
 Help for Forever's layered zones. The page is a work in progress and off by default. Officers turn it on for the
-guild in Settings > Guild > In dev, and it then shows in the Tools folder. While off, GHOST neither reads nor shares layers.
+guild in Settings > Guild > In dev, and it then gets its own tab. While off, GHOST neither reads nor shares layers.
 
 - GHOST works out which layer the player is on from targeted creatures and shares it with the guild.
 - The page lists guildmates by layer and zone. **Swap here** asks a guildmate on that layer to invite the player,
@@ -240,7 +240,8 @@ turn it on for the guild in Settings > Guild > In dev. While off, GHOST shares n
 - **WoWSims link** copies a link that loads a member's character on wowsims.com, on the page for their spec.
 - **Export gear** opens the WowSims Exporter addon with the current gear, when that addon is installed.
 - **Import results** reads the CSV from the sim's Upgrades tab and shows DPS, the best set and the upgrades.
-- **Guild list** of every member's results. While the page is on, sharing is on by default and can be turned off per character.
+- **Guild list** of every member's results. While the page is on, sharing is on by default and can be turned off per
+  character.
 
 ## Games
 

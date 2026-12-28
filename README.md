@@ -10,7 +10,7 @@ run and nothing to pay for.
 Every member installs the addon. The more of the guild that runs it, the more complete the shared picture is, but
 GHOST still works for a guild where only the officers have it, and pugs without GHOST can still roll and be recorded.
 
-- **Version:** 0.23.0 (see the changelog under Settings > Changelog in game, or the
+- **Version:** 0.24.0 (see the changelog under Settings > Changelog in game, or the
   [GitHub releases](https://github.com/hustlersdev/ghost/releases))
 - **Game:** WoW: Forever 1.60.1 (Interface 16001)
 - **Licence:** MIT
