@@ -17,9 +17,9 @@ GHOST still works for a guild where only the officers have it, and pugs without 
 
 ## What GHOST does
 
-The window groups its pages into four folders, whose first letters spell the addon's name.
+The window's pages, grouped by the words behind the addon's name. Each has its own tab along the bottom.
 
-| Folder | Pages | In short |
+| Group | Pages | In short |
 | --- | --- | --- |
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |

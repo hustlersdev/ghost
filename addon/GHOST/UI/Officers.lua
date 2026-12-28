@@ -855,4 +855,4 @@ function UI:ShowOfficersTab(key)
     refresh()
 end
 
-UI:RegisterPage({ key = "officers", label = "Officers", order = 110, officer = true, build = build })
+UI:RegisterPage({ key = "officers", label = "Officers", order = 25, officer = true, build = build })
