@@ -795,6 +795,16 @@ UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks"
         ns.char = ns.char or {}
         ns.char.msNoMarks = not v or nil
     end })
+local function devSwitch(label, tip, field)
+    UI:AddSetting("guild", "In dev", { kind = "check", label = label .. " (WIP)", tip = tip .. "|nOfficers set",
+        get = function() return ns.Ledger ~= nil and ns.Ledger:PageOn(field) end,
+        set = function(v)
+            if not ns.Ledger:Add("pages.set", { [field] = v and 1 or 0 }) then ns:Print("Officers only") end
+        end, enabled = isOfficer })
+end
+devSwitch("Layers page", "Adds Layers to the Tools folder for the whole guild", "layers")
+devSwitch("LFG page", "Adds LFG to the Tools folder for the whole guild|nRecruiting stays on either way", "lfg")
+devSwitch("Sims page", "Adds Sims to the Tools folder for the whole guild", "sims")
 UI:AddSetting("guild", "Warcraft Logs", { kind = "check", label = "Combat log on raid nights",
     tip = "On inside the raid|nOff on leaving|nGuild Master sets",
     get = function() return ns.Ledger and (ns.Ledger:State().combatLog or 1) == 1 end,
@@ -906,12 +916,16 @@ local function accessTable(parent, rows, get, set, footText)
     return holder
 end
 
-UI:AddSetting("permissions", "Page access", { kind = "frame", make = function(parent)
+UI:AddSetting("permissions", "Page access", { kind = "frame", sig = function()
+    return ns.Ledger and ns.Ledger:PageOn("layers") and "layers" or ""
+end, make = function(parent)
     local Ledger = ns.Ledger
     local labels = {}
     for _, def in ipairs(UI:GetPages()) do labels[def.key] = def.label end
     local rows = {}
-    for _, pg in ipairs(Ledger.PAGES) do rows[#rows + 1] = { pg, labels[pg] or pg } end
+    for _, pg in ipairs(Ledger.PAGES) do
+        if Ledger:PageOn(pg) then rows[#rows + 1] = { pg, labels[pg] or pg } end
+    end
     return accessTable(parent, rows,
         function(pg, col) return Ledger:PageAllowed(pg, col) end,
         function(pg, col, on) return Ledger:Add("page.set", { page = pg, col = col, on = on and 1 or 0 }) end,

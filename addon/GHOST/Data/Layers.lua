@@ -73,12 +73,16 @@ function Layers.Grouped()
     return (IsInGroup and IsInGroup()) and true or false
 end
 
+function Layers.On()
+    return ns.Ledger ~= nil and ns.Ledger:PageOn("layers")
+end
+
 function Layers.Hosting()
-    return settings().host == true and not Layers.Grouped()
+    return Layers.On() and settings().host == true and not Layers.Grouped()
 end
 
 local function share()
-    if not (IsInGuild and IsInGuild()) or not Layers.mine then return end
+    if not Layers.On() or not Layers.mine then return end
     if IsInInstance and IsInInstance() then return end
     local t = now()
     local hosting = Layers.Hosting()
@@ -94,7 +98,7 @@ function Layers:Reshare()
 end
 
 local function saw(unit)
-    if not UnitGUID or (IsInInstance and IsInInstance()) then return end
+    if not Layers.On() or not UnitGUID or (IsInInstance and IsInInstance()) then return end
     if UnitPlayerControlled and UnitPlayerControlled(unit) then return end
     local layer, npc = Layers._layerOf(UnitGUID(unit))
     if not Layers._read(layer, npc, now()) then return end
@@ -132,6 +136,7 @@ function Layers:Hosts(layer)
 end
 
 function Layers:Swap(layer)
+    if not Layers.On() then return false end
     if self.swap and self.swap.step ~= "done" and self.swap.step ~= "failed" then return false end
     if IsInGroup and IsInGroup() then
         ns:Print("Leave the group first")
@@ -214,7 +219,7 @@ local function onGroupJoined()
 end
 
 local function onLayer(d, sender)
-    if type(d.l) ~= "number" then return end
+    if not Layers.On() or type(d.l) ~= "number" then return end
     Layers.members[sender] = { l = d.l, z = type(d.z) == "string" and d.z:sub(1, 40) or nil, at = now(),
         host = d.h and true or nil }
     Layers:Prune()
@@ -231,10 +236,40 @@ local function onLayerAsk(_, sender)
     end)
 end
 
+local function ask()
+    if Layers.On() then ns.Comm:Send("LAYER_ASK", {}, "GUILD", nil, "BULK") end
+end
+
+function Layers.Others()
+    local out = {}
+    for key in pairs(Layers.members) do
+        if key ~= ns:PlayerKey() then out[#out + 1] = key end
+    end
+    return out
+end
+
+local ready, wasOn = false, false
+local function followSetting()
+    local on = Layers.On()
+    if not ready or on == wasOn then return end
+    wasOn = on
+    if on then
+        saw("target")
+        C_Timer.After(2 + math.random() * 28, function()
+            if #Layers.Others() == 0 then ask() end
+        end)
+    else
+        Layers.mine, Layers.swap, Layers.sharedAt = nil, nil, nil
+        Layers.readings, Layers.members = {}, {}
+    end
+    ns:Fire("LAYERS_CHANGED")
+end
+
 function Layers:OnLogin()
     if not C_Timer then return end
     C_Timer.After(Layers.ASK_DELAY, function()
-        if IsInGuild and IsInGuild() then ns.Comm:Send("LAYER_ASK", {}, "GUILD", nil, "BULK") end
+        ready, wasOn = true, Layers.On()
+        ask()
     end)
 end
 
@@ -242,6 +277,7 @@ function Layers:OnInit()
     ns.Comm:Register("LAYER_ASK", onLayerAsk)
     ns.Comm:Register("LAYER", function(d, sender) onLayer(d, sender) end)
     ns.Comm:Register("SWAP_REQ", onSwapRequest)
+    ns.RegisterCallback(Layers, "LEDGER_UPDATED", followSetting)
     ns:On("PLAYER_TARGET_CHANGED", function() saw("target") end)
     ns:On("UPDATE_MOUSEOVER_UNIT", function() saw("mouseover") end)
     ns:On("NAME_PLATE_UNIT_ADDED", function(_, unit) saw(unit) end)
