@@ -28,6 +28,19 @@ describe("UX style", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("narrows a fitted confirm to its line and buttons", function()
+        local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
+        c.ns.UI:Toggle("overview")
+        local ask = "Erase everything on Ancient of Decay?"
+        local wide = c.ns.UI:Confirm("Erase all", ask, "Erase all", function() end):GetWidth()
+        local dlg = c.ns.UI:Confirm("Erase all", ask, "Erase all", function() end, nil, true)
+        local buttons = 0
+        for _, b in ipairs(dlg.buttons) do buttons = buttons + b:GetWidth() end
+        assert.is_true(dlg:GetWidth() < wide)
+        assert.is_true(dlg:GetWidth() > buttons)
+        assert.are.same({}, c.errors)
+    end)
+
     it("says not synced yet until the guild is heard from, and no sync at all outside a guild", function()
         local c = helpers.client({ name = "Tester", skipUI = false, allowMissing = true })
         c.ns.UI:Toggle("overview")
