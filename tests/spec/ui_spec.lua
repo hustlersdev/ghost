@@ -1246,6 +1246,34 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    local function calendarHeads(c)
+        local at = {}
+        for _, f in ipairs(c.frames) do
+            if f.col and f.GetText and f:IsShown() then at[f.col] = f:GetText() end
+        end
+        return table.concat(at, " ")
+    end
+
+    it("starts Calendar weeks on Tuesday, keeps an earlier Monday pick and takes any day", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        local UI = c.ns.UI
+        UI:Toggle("calendar")
+        assert.are.equal("Tue Wed Thu Fri Sat Sun Mon", calendarHeads(c))
+        for weekday = 1, 7 do
+            c.ns.char.weekStart = weekday
+            for column = 1, 7 do assert.are.equal(column - 1, UI.WeekColumn(UI.WeekdayAt(column))) end
+            assert.are.equal(weekday, UI.WeekdayAt(1))
+        end
+        c.ns.char.weekStart, c.ns.char.weekMon = nil, true
+        UI:ShowPage("overview")
+        UI:ShowPage("calendar")
+        assert.are.equal("Mon Tue Wed Thu Fri Sat Sun", calendarHeads(c))
+        assert.are.same({}, c.errors)
+    end)
+
     it("syncs the look with EllesmereUI and gives the own look back when turned off", function()
         local accent
         local eui = {

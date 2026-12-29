@@ -106,8 +106,6 @@ local function noteVisible(key, entry)
     return not entry.officers or key == me() or Ledger:IsOfficerKey(me())
 end
 
-local function mondayFirst() return ns.char and ns.char.weekMon == true end
-
 local function dayLabel(d)
     local _, m, day = Ledger._civil(d)
     return UI.WEEKDAYS_SHORT[Ledger._weekday(d)] .. " " .. day .. " " .. UI.MONTHS[m]:sub(1, 3)
@@ -203,7 +201,6 @@ local function eventDialog(days, ev)
             "Same day, weekly nights in Team settings")
     else
         local dayPick = UI:DatePicker(nil, FIELD, dayLabel, function(v) day = v end)
-        dayPick.mondayFirst = mondayFirst
         dayPick:SetRange(math.min(day, todayDays()), todayDays() + 90)
         dayPick:SetValue(day)
         form:AddRow("Day", dayPick)
@@ -387,7 +384,6 @@ local function reasonDialog(ev, ans, member, excused)
         end, function(d) pick = index[d] and index[d][2] or ev.at end)
         through:SetRange(first, nights[#nights] and dayOf(nights[#nights].at) or first)
         through:SetAllowed(function(d) return index[d] ~= nil end)
-        through.mondayFirst = mondayFirst
         through:SetValue(first)
         form:AddRow("Out through", through, "Team nights up to the one picked, longer breaks in Set time off")
     end
@@ -533,14 +529,12 @@ awayDialog = function(days, who)
     local toPick = UI:DatePicker(nil, FIELD, function(d)
         return d == fromValue and "Same day" or ((d - fromValue + 1) .. " days through " .. dayLabel(d))
     end, function(v) toValue = v end)
-    toPick.mondayFirst = mondayFirst
     local fromPick = UI:DatePicker(nil, FIELD, dayLabel, function(v)
         fromValue = v
         if toValue < v or toValue > v + Ledger.MAX_AWAY_DAYS then toValue = v end
         toPick:SetRange(v, v + Ledger.MAX_AWAY_DAYS)
         toPick:SetValue(toValue)
     end)
-    fromPick.mondayFirst = mondayFirst
     fromPick:SetRange(todayDays(), todayDays() + 90)
     fromPick:SetValue(fromValue)
     toPick:SetRange(fromValue, fromValue + Ledger.MAX_AWAY_DAYS)
@@ -1819,9 +1813,7 @@ end
 
 local function firstShownDay()
     local first = Ledger._days(view.year, view.month, 1)
-    local back = Ledger._weekday(first) - 1
-    if mondayFirst() then back = (back + 6) % 7 end
-    return first - back
+    return first - UI.WeekColumn(Ledger._weekday(first))
 end
 
 local function cellLine(cell, i)
@@ -2098,7 +2090,7 @@ refresh = function()
     if not page or not page:IsVisible() then return end
     for i = 1, 7 do
         local head = grid["head" .. i]
-        if head then head:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (mondayFirst() and 1 or 0)) % 7 + 1]) end
+        if head then head:SetText(UI.WEEKDAYS_SHORT[UI.WeekdayAt(i)]) end
     end
     fillToolbar()
     layoutGrid()

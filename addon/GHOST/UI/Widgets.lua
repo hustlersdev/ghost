@@ -1423,12 +1423,10 @@ local function datePopup()
     function p:Fill()
         local L = ns.Ledger
         local owner = self.owner
-        local monFirst = owner.mondayFirst and owner.mondayFirst() or false
         self.title:SetText(UI.MONTHS[self.month] .. " " .. self.year)
-        for i = 1, 7 do self.heads[i]:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (monFirst and 1 or 0)) % 7 + 1]:sub(1, 2)) end
+        for i = 1, 7 do self.heads[i]:SetText(UI.WEEKDAYS_SHORT[UI.WeekdayAt(i)]:sub(1, 2)) end
         local first = L._days(self.year, self.month, 1)
-        local back = L._weekday(first) - 1
-        if monFirst then back = (back + 6) % 7 end
+        local back = UI.WeekColumn(L._weekday(first))
         local lo, hi = owner.minDay, owner.maxDay
         self.prev:SetShown(not lo or first > lo)
         local ny, nm = self.year, self.month + 1
@@ -1790,6 +1788,16 @@ function UI.Parchment(f, alpha)
     f.parchment = tex
     return tex
 end
+
+function UI.WeekStart()
+    local char = ns.char
+    if not char then return 3 end
+    return char.weekStart or (char.weekMon and 2) or 3
+end
+
+function UI.WeekColumn(weekday) return (weekday - UI.WeekStart()) % 7 end
+
+function UI.WeekdayAt(column) return (UI.WeekStart() + column - 2) % 7 + 1 end
 
 function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)
