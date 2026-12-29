@@ -1908,7 +1908,7 @@ local function buildCell(i)
     bg:SetAllPoints()
     UI.Paint(bg, "card")
     cell.bg = bg
-    UI.Parchment(cell, 0.5, UI.GRAIN)
+    UI.Parchment(cell, 1, UI.GRAIN)
     cell.art = cell:CreateTexture(nil, "BACKGROUND", nil, -5)
     cell.art:SetPoint("TOPLEFT", 1, -1)
     cell.art:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -1963,6 +1963,7 @@ local function buildCell(i)
     cell.away:SetWordWrap(false)
     cell:SetScript("OnClick", onCellClick)
     cells[i] = cell
+    page.cells = cells
     return cell
 end
 
@@ -2005,11 +2006,12 @@ local function fillGrid()
         cell.days = days
         local _, m, d = Ledger._civil(days)
         local inMonth = m == view.month
-        cell:SetAlpha((inMonth and days >= today) and 1 or 0.45)
+        cell:SetAlpha(days >= today and 1 or 0.6)
+        UI.Paint(cell.bg, "card", inMonth and 1 or 0.4)
         cell.mark:SetShown(days == view.picked)
         cell.today:SetShown(days == today)
         cell.num:SetText(days == today and (d .. " Today") or d)
-        if days == today then cell.num:SetTextColor(1, 0.82, 0) else cell.num:SetTextColor(1, 1, 1) end
+        UI.Tint(cell.num, days == today and "gold" or inMonth and "white" or "dim")
         local fair = ns.GameEvents and ns.GameEvents:FaireOn(days)
         local opening = fair and math.floor(fair.at / Ledger.DAY) == days
         local rowStart = (i - 1) % 7 == 0 or not ns.GameEvents:FaireOn(days - 1)

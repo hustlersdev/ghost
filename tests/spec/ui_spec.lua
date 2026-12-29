@@ -1436,6 +1436,34 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps upcoming days bright in the next month and dims only past days", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI, page = c.ns.Ledger, c.ns.UI
+        UI:Toggle("calendar")
+        for _, def in ipairs(UI:GetPages()) do
+            if def.key == "calendar" then page = def.page end
+        end
+        local alphas = {}
+        for _, cell in ipairs(page.cells) do cell.SetAlpha = function(self, a) alphas[self] = a end end
+        UI:ShowPage("overview")
+        UI:ShowPage("calendar")
+        local today = L:GuildDay(L:Now())
+        local past, coming = 0, 0
+        for _, cell in ipairs(page.cells) do
+            if cell.days < today then
+                past = past + 1
+                assert.is_true(alphas[cell] < 1)
+            else
+                coming = coming + 1
+                assert.are.equal(1, alphas[cell])
+            end
+        end
+        assert.is_true(past > 0 and coming > 0)
+        assert.are.same({}, c.errors)
+    end)
+
     it("names a calendar line once when the team and the raid share a name", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
