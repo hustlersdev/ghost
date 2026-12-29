@@ -465,13 +465,7 @@ function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
     local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
-    local choices = UI.TextureChoices and UI.TextureChoices() or {}
-    local key = UI.Look and UI.Look().tex or "parchment"
-    local tex
-    for _, v in ipairs(choices) do
-        if v[1] == key then tex = v[3] end
-    end
-    if key ~= "none" and not tex and choices[1] then tex = choices[1][3] end
+    local tex = UI.PageTexture(UI:GetCurrentPage())
     if tex then
         dialog.grain:SetTexture(tex, "REPEAT", "REPEAT")
         if dialog.grain.SetHorizTile then
@@ -1774,11 +1768,11 @@ function UI.Card(f, inset)
     return fill
 end
 
-function UI.Parchment(f, alpha)
+function UI.Parchment(f, alpha, path)
     local tex = f:CreateTexture(nil, "BACKGROUND", nil, -6)
     tex:SetPoint("TOPLEFT", 1, -1)
     tex:SetPoint("BOTTOMRIGHT", -1, 1)
-    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Parchment", "REPEAT", "REPEAT")
+    tex:SetTexture(path or "Interface\\AddOns\\GHOST\\Media\\Parchment", "REPEAT", "REPEAT")
     if tex.SetHorizTile then
         tex:SetHorizTile(true)
         tex:SetVertTile(true)

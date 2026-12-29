@@ -1397,7 +1397,7 @@ describe("UI", function()
 
     it("gives drawers a parchment background by default and follows the Drawers setting", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
-        c.ns.UI:Toggle("calendar")
+        c.ns.UI:Toggle("roster")
         local grains = {}
         for _, f in ipairs(c.frames) do
             if f.parent and f.parent.grain == f and f.parent.bg then grains[#grains + 1] = f end
@@ -1412,6 +1412,47 @@ describe("UI", function()
         c.ns.UI:ApplyLook()
         for _, g in ipairs(grains) do assert.is_false(g:IsShown()) end
         assert.are.same({}, c.errors)
+    end)
+
+    it("puts the fine grain behind Bank, Calendar and Teams and leaves other pages and picks alone", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        local shown
+        local function uses(name)
+            return (tostring(shown.texture or (shown.GetTexture and shown:GetTexture())):find(name, 1, true)) ~= nil
+        end
+        UI:Toggle("overview")
+        shown = UI.frame.grainAll
+        assert.is_true(uses("Parchment"))
+        for _, key in ipairs({ "bank", "calendar", "teams" }) do
+            UI:ShowPage(key)
+            assert.is_true(uses("Grain"))
+        end
+        UI:ShowPage("overview")
+        assert.is_true(uses("Parchment"))
+        c.ns.char.look = { tex = "slate" }
+        UI:ShowPage("bank")
+        assert.is_true(uses("Slate"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("names a calendar line once when the team and the raid share a name", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, title = c.ns.Ledger, c.ns.UI._eventLineTitle
+        c.ns.UI:Toggle("calendar")
+        for id, name in pairs({ h = "Hyjal", o = "Onyxia", b = "Barrows-1", c = "Core" }) do
+            assert.is_true(L:Add("team.create", { id = id, name = name, size = 20, leader = c.ns:PlayerKey() }))
+        end
+        local function night(raid, team) return { title({ night = true, raid = raid, team = team }) } end
+        assert.are.same({ "Hyjal" }, night("Hyjal Summit", "h"))
+        assert.are.same({ "Onyxia" }, night("Onyxia's Lair", "o"))
+        assert.are.same({ "Barrows-1" }, night("Barrow Deeps", "b"))
+        assert.are.same({ "Core" }, night(nil, "c"))
+        assert.are.same({ "Hyjal", "Core" }, night("Hyjal Summit", "c"))
+        assert.are.same({ "Hyjal Summit" }, { title({ name = "Hyjal Summit", team = "h" }) })
+        assert.are.same({ "Reset" }, { title({ game = "reset", name = "Reset" }) })
     end)
 
     it("hides every event control when the side panel goes back to the day", function()

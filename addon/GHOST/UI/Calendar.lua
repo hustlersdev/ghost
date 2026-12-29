@@ -72,6 +72,17 @@ local function teamName(teamId)
     return team and team.name or nil
 end
 
+local function lineTitle(ev)
+    local name, team = shortName(ev) or "", not ev.game and teamName(ev.team)
+    if not team then return name end
+    if ev.night and (ev.raid or "") == "" then return team end
+    local n, t = name:lower(), team:lower()
+    if #n >= 3 and t:find(n, 1, true) then return team end
+    if n:sub(1, #t) == t then return name end
+    return name, team
+end
+UI._eventLineTitle = lineTitle
+
 local function visible(ev)
     if view.query and view.query ~= "" then
         local team = ev.team and Ledger:State().teams[ev.team]
@@ -1897,7 +1908,7 @@ local function buildCell(i)
     bg:SetAllPoints()
     UI.Paint(bg, "card")
     cell.bg = bg
-    UI.Parchment(cell, 0.24)
+    UI.Parchment(cell, 0.5, UI.GRAIN)
     cell.art = cell:CreateTexture(nil, "BACKGROUND", nil, -5)
     cell.art:SetPoint("TOPLEFT", 1, -1)
     cell.art:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -2023,9 +2034,9 @@ local function fillGrid()
             local ev = list[j]
             local line = cellLine(cell, j)
             line.ev = ev
-            local team = ev.team and teamName(ev.team)
-            line.text:SetText(cellClock(ev.at) .. " " .. UI.Hex(ev.game or "gold") .. shortName(ev) .. "|r" ..
-                (team and (" |cffa0a0a0" .. team .. "|r") or ""))
+            local title, team = lineTitle(ev)
+            line.text:SetText(UI.Hex("dim") .. cellClock(ev.at) .. "|r " .. UI.Hex(ev.game or "white") .. title ..
+                "|r" .. (team and (" " .. UI.Hex("dim") .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or (UI.OpenNight(ev) and 0.7) or 1)
             if ev.game then setDot(line.dot, nil, GAME_COLOR[ev.game]) else setDot(line.dot, (Ledger:AnswerFor(ev))) end
             line.strip:Show()
