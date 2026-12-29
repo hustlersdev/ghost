@@ -64,7 +64,7 @@ ns.API_NAMES = {
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
     "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink",
-    "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING",
+    "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification",
 }
 
 ns.API_MEMBERS = {

@@ -8,6 +8,7 @@ Handout.TRADE_SLOTS = 6
 Handout.CANDIDATES = 40
 Handout.BAGS = 4
 Handout.ERROR_WINDOW = 2
+Handout.LINE_MAX = 255
 Handout.RULES = { de = "disenchanter", bank = "bank holder", me = "loot master" }
 Handout.GOODS = { [3] = true, [7] = true }
 
@@ -261,10 +262,89 @@ function Handout:ApplyRules()
     return done
 end
 
+local function isBossSource(guid, items)
+    for _, it in ipairs(items) do
+        if ns.RaidBossItem(it.id) then return true end
+    end
+    if guid == "?" then return false end
+    if guid:sub(1, 10) == "GameObject" and ns.Loot:LastBoss() then return true end
+    local target = UnitGUID and UnitGUID("target")
+    if not plain(target) or target ~= guid then return false end
+    local rank = UnitClassification and UnitClassification("target")
+    return plain(rank) and rank == "worldboss"
+end
+
+function Handout:_say(boss, items)
+    local line = ns.Loot.POST_TAG .. (boss and (", " .. boss) or "") .. ":"
+    local empty = true
+    for _, it in ipairs(items) do
+        if not empty and #line + 1 + #it.link > Handout.LINE_MAX then
+            ns.Comm:Say(line, "RAID")
+            line = ns.Loot.POST_TAG .. ":"
+        end
+        line, empty = line .. " " .. it.link, false
+    end
+    ns.Comm:Say(line, "RAID")
+end
+
+function Handout:PostLoot()
+    if not (self:On("handPost") and IsInRaid and IsInRaid() and GetNumLootItems and GetLootSlotLink) then return 0 end
+    local posted, t = char().lootPosted or {}, now()
+    char().lootPosted = posted
+    for guid, at in pairs(posted) do
+        if t - at > ns.Loot.TRADE_WINDOW then posted[guid] = nil end
+    end
+    local found, order = {}, {}
+    for slot = 1, GetNumLootItems() or 0 do
+        local link = GetLootSlotLink(slot)
+        local id = itemOf(link)
+        if id then
+            local guid = GetLootSourceInfo and GetLootSourceInfo(slot)
+            if not plain(guid) then guid = "?" end
+            if not found[guid] then
+                found[guid] = {}
+                order[#order + 1] = guid
+            end
+            table.insert(found[guid], { id = id, link = link })
+        end
+    end
+    local boss, said = ns.Loot:LastBoss(), 0
+    for _, guid in ipairs(order) do
+        local items = found[guid]
+        local tag = guid == "?" and ("?" .. (boss or "")) or guid
+        if not posted[tag] and isBossSource(guid, items) then
+            posted[tag] = t
+            self:_say(boss, items)
+            said = said + #items
+        end
+    end
+    return said
+end
+
+function Handout:RequestRoll(slot)
+    local Roll = ns.Roll
+    if Roll:Busy() then
+        ns:Print("Finish the roll for " .. Roll.session.link .. " first")
+        return false
+    end
+    return Roll:Start(GetLootSlotLink and GetLootSlotLink(slot))
+end
+
+function Handout:TakeRequestRoll()
+    local game = DoMasterLootRoll
+    if type(game) ~= "function" then return false end
+    DoMasterLootRoll = function(slot, ...)
+        if not ns.Loot:IsMasterLooter() then return game(slot, ...) end
+        Handout:RequestRoll(slot)
+    end
+    return true
+end
+
 function Handout:OnLootOpened()
     self.open = true
     self.busy = {}
     if not ns.Loot:IsMasterLooter() then return end
+    self:PostLoot()
     ns.Loot:ReadCorpse()
     self:ApplyRules()
     self:Flush()
@@ -449,6 +529,7 @@ function Handout:Trade(key)
 end
 
 function Handout:OnInit()
+    self:TakeRequestRoll()
     ns:On("LOOT_OPENED", function() Handout:OnLootOpened() end)
     ns:On("LOOT_CLOSED", function() Handout:OnLootClosed() end)
     ns:On("UI_ERROR_MESSAGE", function(_, _, text)

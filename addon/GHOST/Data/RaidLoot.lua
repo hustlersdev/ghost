@@ -247,6 +247,22 @@ function ns.RaidItemName(id)
     return nameById[id]
 end
 
+local bossItems
+function ns.RaidBossItem(id)
+    if not bossItems then
+        bossItems = {}
+        for _, bosses in pairs(ns.RAID_LOOT) do
+            for boss, items in pairs(bosses) do
+                for _, it in ipairs(boss ~= "Trash" and items or {}) do bossItems[it[1]] = true end
+            end
+        end
+        for _, bosses in pairs(ns.RAID_LOOT) do
+            for _, it in ipairs(bosses.Trash or {}) do bossItems[it[1]] = nil end
+        end
+    end
+    return bossItems[id] or false
+end
+
 function ns.BossName(raidName, boss)
     if type(boss) ~= "string" or boss == "" then return boss end
     for _, list in ipairs({ ns.RAIDS or {}, ns.DUNGEONS or {} }) do

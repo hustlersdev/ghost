@@ -47,6 +47,102 @@ describe("Hand-out", function()
         end
     end)
 
+    describe("boss loot in raid chat", function()
+        local BOSS = "|cffa335ee|Hitem:279493::::|h[Chillhowl's Dominion]|h|r"
+        local CLOTH = "|cffffffff|Hitem:14047::::|h[Runecloth]|h|r"
+
+        before_each(function()
+            ml.env.IsInRaid = function() return true end
+            slots = { BOSS, RING, CLOTH }
+        end)
+
+        it("lists everything once, also after a reopen", function()
+            ml:Fire("ENCOUNTER_END", 1, "Chillhowl", 1, 25, 1)
+            ml:Fire("LOOT_OPENED")
+            ml:Fire("LOOT_CLOSED")
+            ml:Fire("LOOT_OPENED")
+            local got = lines("RAID", "GHOST loot")
+            assert.are.same({ "GHOST loot, Chillhowl: " .. BOSS .. " " .. RING .. " " .. CLOTH }, got)
+        end)
+
+        it("splits long lists into lines the game accepts", function()
+            slots = { BOSS, BOSS, RING, EDGE, CLOTH, RING, EDGE, CLOTH }
+            ml:Fire("LOOT_OPENED")
+            local got = lines("RAID", "GHOST loot")
+            assert.is_true(#got > 1)
+            local n = 0
+            for _, line in ipairs(got) do
+                assert.is_true(#line <= 255)
+                for _ in line:gmatch("|Hitem:") do n = n + 1 end
+            end
+            assert.are.equal(#slots, n)
+        end)
+
+        it("stays quiet for trash, for others and when switched off", function()
+            slots = { RING, CLOTH }
+            ml:Fire("LOOT_OPENED")
+            slots = { BOSS }
+            Loot.IsMasterLooter = function() return false end
+            ml:Fire("LOOT_OPENED")
+            Loot.IsMasterLooter = function() return true end
+            Handout:SetOn("handPost", false)
+            ml:Fire("LOOT_OPENED")
+            assert.are.same({}, lines("RAID", "GHOST loot"))
+        end)
+
+        it("knows a boss by its rank when the items are new", function()
+            slots = { EDGE }
+            ml.env.UnitGUID = function() return "Creature-0-1-2-3-4-5" end
+            ml.env.UnitClassification = function() return "worldboss" end
+            ml:Fire("LOOT_OPENED")
+            assert.are.equal(1, #lines("RAID", "GHOST loot"))
+        end)
+
+        it("is not taken for a roll call", function()
+            assert.is_false(Loot:Announced("GHOST loot: " .. EDGE, "Ml", "CHAT_MSG_RAID"))
+            assert.is_true(Loot:Announced(EDGE, "Ml", "CHAT_MSG_RAID"))
+        end)
+    end)
+
+    describe("the game's Request Roll", function()
+        local asked
+
+        before_each(function()
+            asked = {}
+            ml.env.IsInRaid = function() return true end
+            ml.env.DoMasterLootRoll = function(slot) asked[#asked + 1] = slot end
+            assert.is_true(Handout:TakeRequestRoll())
+            ml:Fire("LOOT_OPENED")
+        end)
+
+        it("opens a GHOST roll that ends in a hand-out", function()
+            local Roll = ml.ns.Roll
+            ml.env.DoMasterLootRoll(1)
+            assert.are.same({}, asked)
+            assert.are.equal(17076, Roll.session.item)
+            assert.is_true(Roll:_onRoll("Bob-Realm", 80, 1, 100))
+            world:Advance(40)
+            assert.is_true(Roll.session.ended)
+            assert.are.same({}, given)
+            assert.is_true(Roll:Award("Bob-Realm"))
+            assert.are.same({ { slot = 1, to = "Bob" } }, given)
+        end)
+
+        it("keeps the running roll when a second one is asked for", function()
+            ml.env.DoMasterLootRoll(1)
+            ml.env.DoMasterLootRoll(2)
+            assert.are.equal(17076, ml.ns.Roll.session.item)
+            assert.is_truthy(ml.printed[#ml.printed]:find("Finish the roll", 1, true))
+        end)
+
+        it("leaves the game's own roll alone without master loot", function()
+            Loot.IsMasterLooter = function() return false end
+            ml.env.DoMasterLootRoll(2)
+            assert.are.same({ 2 }, asked)
+            assert.is_nil(ml.ns.Roll.session)
+        end)
+    end)
+
     it("sends an awarded corpse item straight to the winner while the corpse is open", function()
         ml:Fire("LOOT_OPENED")
         assert.is_true(Loot:Settle(Loot:IndexOf(17076), "Bob-Realm", { how = "won", roll = 80, spec = "ms" }))
