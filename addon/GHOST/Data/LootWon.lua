@@ -147,11 +147,13 @@ local function asks()
 end
 
 local function eachDrop(fn)
-    local H = C_LootHistory
-    if not (H and H.GetAllEncounterInfos and H.GetSortedDropsForEncounter) then return end
-    for _, info in ipairs(H.GetAllEncounterInfos() or {}) do
+    if not (C_LootHistory and C_LootHistory.GetAllEncounterInfos and C_LootHistory.GetSortedDropsForEncounter) then
+        return
+    end
+    for _, info in ipairs(C_LootHistory.GetAllEncounterInfos() or {}) do
         local encounter = plain(info.encounterID, "number")
-        for _, drop in ipairs(encounter and H.GetSortedDropsForEncounter(encounter) or {}) do fn(encounter, drop) end
+        local drops = encounter and C_LootHistory.GetSortedDropsForEncounter(encounter)
+        for _, drop in ipairs(drops or {}) do fn(encounter, drop) end
     end
 end
 
