@@ -567,6 +567,7 @@ function UI.Paint(tex, key, alpha)
     painted[tex] = { key, alpha }
     paint(tex, key, alpha)
 end
+function UI.Unpaint(tex) painted[tex] = nil end
 
 local accented = setmetatable({}, { __mode = "k" })
 function UI.Accent(fs)
@@ -650,31 +651,38 @@ local function styleFont(obj, plan)
     local path = (base[4] and plan.head or plan.body) or base[1]
     local size = math.max(12, base[2] + (path == NARROW and 1 or 0))
     local scale = base[4] and plan.headSize or plan.bodySize
-    obj:SetFont(path, math.floor(size * scale + 0.5), plan.flags ~= "" and plan.flags or base[3])
+    local flags = plan.flags ~= "" and plan.flags or base[3]
+    obj:SetFont(path, math.floor(size * scale + 0.5), obj.ghostInk and "" or flags)
     local c, own = base[5], TEMPLATE_COLOUR[base[4] and "head" or "body"]
     if c[1] and near(c[1], c[2], c[3], own) then
         local want = (base[4] and plan.headTint or (not base[4] and plan.bodyTint)) or own
         obj:SetTextColor(want[1], want[2], want[3])
     end
-    if plan.shadow then obj:SetShadowOffset(1, -1) else obj:SetShadowOffset(0, 0) end
+    if plan.shadow and not obj.ghostInk then obj:SetShadowOffset(1, -1) else obj:SetShadowOffset(0, 0) end
 end
 
-function UI.Font(template)
+function UI.Font(template, ink)
     template = template or "GameFontHighlight"
-    if ghostFonts[template] then return ghostFonts[template].ghostName end
+    local key = ink and (template .. "Ink") or template
+    if ghostFonts[key] then return ghostFonts[key].ghostName end
     if template:find("^GHOSTFont") then return template end
-    local name = "GHOSTFont" .. template
+    local name = "GHOSTFont" .. key
     local obj = CreateFont(name)
     local src = _G[template]
     if type(src) == "table" and src.GetFont then obj:CopyFontObject(src) end
     local path, size, flags = obj:GetFont()
-    obj.ghostName = name
+    obj.ghostName, obj.ghostInk = name, ink or nil
     obj.ghostBase = { path or "Fonts\\FRIZQT__.TTF", size or 12, flags or "", template:find("Normal") ~= nil,
         { obj:GetTextColor() } }
-    ghostFonts[template] = obj
+    ghostFonts[key] = obj
     ghostFontOf[obj] = template
     styleFont(obj, fontPlan())
     return name
+end
+
+function UI.InkText(fs, template, ink)
+    fs:SetFontObject(UI.Font(template, ink))
+    fs:SetTextColor(fs:GetFontObject():GetTextColor())
 end
 
 function UI.BodyFontPath()

@@ -16,6 +16,7 @@ local ANSWER_COLOR = { going = { 0.2, 0.9, 0.2 }, late = { 1, 0.82, 0 }, absent 
 
 UI.ANSWER_TEXT, UI.ANSWER_COLOR = ANSWER_TEXT, ANSWER_COLOR
 
+local INK = { faire = "inkfaire", reset = "inkreset", gold = "inkgold" }
 local GAME_COLOR = { faire = { 0.78, 0.55, 1 }, reset = { 0.45, 0.75, 1 } }
 
 local MARK_TEXT = { present = "Present", late = "Late", bench = "Bench", absent = "Absent" }
@@ -105,8 +106,6 @@ end
 local function noteVisible(key, entry)
     return not entry.officers or key == me() or Ledger:IsOfficerKey(me())
 end
-
-local function mondayFirst() return ns.char and ns.char.weekMon == true end
 
 local function dayLabel(d)
     local _, m, day = Ledger._civil(d)
@@ -203,7 +202,6 @@ local function eventDialog(days, ev)
             "Same day, weekly nights in Team settings")
     else
         local dayPick = UI:DatePicker(nil, FIELD, dayLabel, function(v) day = v end)
-        dayPick.mondayFirst = mondayFirst
         dayPick:SetRange(math.min(day, todayDays()), todayDays() + 90)
         dayPick:SetValue(day)
         form:AddRow("Day", dayPick)
@@ -387,7 +385,6 @@ local function reasonDialog(ev, ans, member, excused)
         end, function(d) pick = index[d] and index[d][2] or ev.at end)
         through:SetRange(first, nights[#nights] and dayOf(nights[#nights].at) or first)
         through:SetAllowed(function(d) return index[d] ~= nil end)
-        through.mondayFirst = mondayFirst
         through:SetValue(first)
         form:AddRow("Out through", through, "Team nights up to the one picked, longer breaks in Set time off")
     end
@@ -533,14 +530,12 @@ awayDialog = function(days, who)
     local toPick = UI:DatePicker(nil, FIELD, function(d)
         return d == fromValue and "Same day" or ((d - fromValue + 1) .. " days through " .. dayLabel(d))
     end, function(v) toValue = v end)
-    toPick.mondayFirst = mondayFirst
     local fromPick = UI:DatePicker(nil, FIELD, dayLabel, function(v)
         fromValue = v
         if toValue < v or toValue > v + Ledger.MAX_AWAY_DAYS then toValue = v end
         toPick:SetRange(v, v + Ledger.MAX_AWAY_DAYS)
         toPick:SetValue(toValue)
     end)
-    fromPick.mondayFirst = mondayFirst
     fromPick:SetRange(todayDays(), todayDays() + 90)
     fromPick:SetValue(fromValue)
     toPick:SetRange(fromValue, fromValue + Ledger.MAX_AWAY_DAYS)
@@ -1819,9 +1814,7 @@ end
 
 local function firstShownDay()
     local first = Ledger._days(view.year, view.month, 1)
-    local back = Ledger._weekday(first) - 1
-    if mondayFirst() then back = (back + 6) % 7 end
-    return first - back
+    return first - UI.WeekColumn(Ledger._weekday(first))
 end
 
 local function cellLine(cell, i)
@@ -1835,6 +1828,10 @@ local function cellLine(cell, i)
     line.strip:SetPoint("TOPLEFT", -2, 0)
     line.strip:SetPoint("BOTTOMRIGHT", 0, 1)
     line.strip:SetColorTexture(0, 0, 0, 0.55)
+    line.rim = line:CreateTexture(nil, "BORDER")
+    line.rim:SetSize(9, 9)
+    line.rim:SetPoint("LEFT", -1, 0)
+    UI.Shade(line.rim, "pick")
     line.dot = line:CreateTexture(nil, "ARTWORK")
     line.dot:SetSize(7, 7)
     line.dot:SetPoint("LEFT", 0, 0)
@@ -1903,13 +1900,12 @@ local function buildCell(i)
     cell.lines = {}
     local bg = cell:CreateTexture(nil, "BACKGROUND", nil, -7)
     bg:SetAllPoints()
-    UI.Paint(bg, "card")
     cell.bg = bg
     UI.Parchment(cell, 0.24)
     cell.art = cell:CreateTexture(nil, "BACKGROUND", nil, -5)
     cell.art:SetPoint("TOPLEFT", 1, -1)
     cell.art:SetPoint("BOTTOMRIGHT", -1, 1)
-    cell.art:SetAlpha(0.3)
+    cell.art:SetAlpha(0.45)
     cell.art:Hide()
     cell.today = cell:CreateTexture(nil, "BACKGROUND", nil, 1)
     cell.today:SetAllPoints()
@@ -1937,21 +1933,29 @@ local function buildCell(i)
     cell.mark = cell:CreateTexture(nil, "BORDER")
     cell.mark:SetAllPoints()
     cell.mark:SetColorTexture(1, 1, 1, 0.12)
+    cell.ring = {}
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = cell:CreateTexture(nil, "OVERLAY")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        t:SetSize(2, 2)
+        cell.ring[#cell.ring + 1] = t
+    end
     cell.num = UI:Text(cell, "GameFontNormalSmall")
     cell.num:SetPoint("TOPLEFT", 4, -3)
     cell.fair = UI:Text(cell, "GameFontHighlightSmall")
     cell.fair:SetPoint("TOPRIGHT", -4, -3)
-    UI.Tint(cell.fair, "faire")
     cell.fairBand = cell:CreateTexture(nil, "ARTWORK")
     cell.fairBand:SetPoint("TOPLEFT", 2, -1)
     cell.fairBand:SetPoint("TOPRIGHT", -2, -1)
     cell.fairBand:SetHeight(2)
-    cell.fairBand:SetColorTexture(GAME_COLOR.faire[1], GAME_COLOR.faire[2], GAME_COLOR.faire[3], 0.6)
+    cell.fairBand:SetTexture(DOT)
     cell.awayBand = cell:CreateTexture(nil, "ARTWORK")
     cell.awayBand:SetPoint("BOTTOMLEFT", 2, 2)
     cell.awayBand:SetPoint("BOTTOMRIGHT", -2, 2)
     cell.awayBand:SetHeight(16)
-    cell.awayBand:SetColorTexture(0, 0, 0, 0.45)
+    UI.Shade(cell.awayBand, "note")
     cell.away = UI:Text(cell, "GameFontHighlightSmall")
     cell.away:SetPoint("BOTTOMLEFT", 6, 4)
     cell.away:SetPoint("RIGHT", -4, 0)
@@ -1974,6 +1978,40 @@ local function layoutGrid()
         cell:SetPoint("TOPLEFT", grid, "TOPLEFT", col * cw + 1, -16 - row * ch - 1)
         cell:SetSize(cw - 2, ch - 2)
         cell.maxLines = math.max(1, math.min(MAX_LINES, math.floor((ch - HEADER_HEIGHT - 16) / LINE_HEIGHT)))
+    end
+end
+
+local function lineTone(cell, line)
+    if line.paper == cell.paper then return end
+    line.paper = cell.paper
+    line.strip:SetAlpha(cell.paper and 0 or 1)
+    line.rim:SetShown(cell.paper)
+    UI.InkText(line.text, "GameFontHighlightSmall", cell.paper)
+    if cell.paper then UI.Tint(line.text, "ink") end
+end
+
+local function cellTone(cell, paper, past, today, picked)
+    if cell.paper ~= paper then
+        cell.paper = paper
+        UI.InkText(cell.num, "GameFontNormalSmall", paper)
+        UI.InkText(cell.fair, "GameFontHighlightSmall", paper)
+        UI.Tint(cell.fair, paper and "inkfaire" or "faire")
+        local h = UI.TEXT[paper and "inkfaire" or "faire"]
+        cell.fairBand:SetVertexColor(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255,
+            tonumber(h:sub(5, 6), 16) / 255, paper and 0.85 or 0.6)
+    end
+    local kind = paper and (today and "today" or past and "past" or "day") or "art"
+    if cell.kind ~= kind then
+        cell.kind = kind
+        UI.Paper(cell.bg, cell.parchment, kind)
+    end
+    cell:SetAlpha(not paper and past and 0.55 or 1)
+    cell.today:SetShown(today and not paper)
+    cell.mark:SetShown(picked)
+    UI.Tint(cell.num, paper and "ink" or (today and "gold" or "white"))
+    for _, t in ipairs(cell.ring) do
+        if today or picked then UI.Shade(t, (picked and paper) and "pick" or "edge") end
+        t:SetShown(today or picked)
     end
 end
 
@@ -2002,11 +2040,7 @@ local function fillGrid()
         cell.days = days
         local _, m, d = Ledger._civil(days)
         local inMonth = m == view.month
-        cell:SetAlpha((inMonth and days >= today) and 1 or 0.45)
-        cell.mark:SetShown(days == view.picked)
-        cell.today:SetShown(days == today)
         cell.num:SetText(days == today and (d .. " Today") or d)
-        if days == today then cell.num:SetTextColor(1, 0.82, 0) else cell.num:SetTextColor(1, 1, 1) end
         local fair = ns.GameEvents and ns.GameEvents:FaireOn(days)
         local opening = fair and math.floor(fair.at / Ledger.DAY) == days
         local rowStart = (i - 1) % 7 == 0 or not ns.GameEvents:FaireOn(days - 1)
@@ -2024,7 +2058,9 @@ local function fillGrid()
         end
         local art, region
         if best and ns.Art then art, region = ns.Art.Banner(best.raid) end
-        UI.CoverArt(cell.art, art, region, 0.4)
+        local painted = UI.CoverArt(cell.art, art, region, 0.4)
+        cellTone(cell, not painted, not inMonth or days < today, days == today, days == view.picked)
+        local paper = cell.paper
         local room = cell.maxLines or MAX_LINES
         local shown = #list <= room and #list or room - 1
         for j = 1, shown do
@@ -2032,20 +2068,25 @@ local function fillGrid()
             local line = cellLine(cell, j)
             line.ev = ev
             local team = ev.team and teamName(ev.team)
-            line.text:SetText(cellClock(ev.at) .. " " .. UI.Hex(ev.game or "gold") .. shortName(ev) .. "|r" ..
-                (team and (" |cffa0a0a0" .. team .. "|r") or ""))
+            lineTone(cell, line)
+            local tint = ev.game or "gold"
+            line.text:SetText(cellClock(ev.at) .. " " .. UI.Hex(paper and INK[tint] or tint) .. shortName(ev) ..
+                "|r" .. (team and (" " .. UI.Hex(paper and "inkdim" or "dim") .. team .. "|r") or ""))
             line.text:SetAlpha(ev.cancelled and 0.4 or (UI.OpenNight(ev) and 0.7) or 1)
             if ev.game then setDot(line.dot, nil, GAME_COLOR[ev.game]) else setDot(line.dot, (Ledger:AnswerFor(ev))) end
             line.strip:Show()
+            line.rim:SetShown(paper)
             line:Show()
         end
         if shown < #list then
             local line = cellLine(cell, shown + 1)
             line.ev = nil
+            lineTone(cell, line)
             line.text:SetText((#list - shown) .. " more")
             line.text:SetAlpha(0.7)
             line.dot:SetVertexColor(0, 0, 0, 0)
             line.strip:Hide()
+            line.rim:Hide()
             line:Show()
             shown = shown + 1
         end
@@ -2098,7 +2139,7 @@ refresh = function()
     if not page or not page:IsVisible() then return end
     for i = 1, 7 do
         local head = grid["head" .. i]
-        if head then head:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (mondayFirst() and 1 or 0)) % 7 + 1]) end
+        if head then head:SetText(UI.WEEKDAYS_SHORT[UI.WeekdayAt(i)]) end
     end
     fillToolbar()
     layoutGrid()
