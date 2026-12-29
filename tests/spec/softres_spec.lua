@@ -239,7 +239,7 @@ describe("SoftRes", function()
             for _, it in ipairs(boss[2]) do if it.unconfirmed then unsure[#unsure + 1] = it.id end end
         end
         table.sort(unsure)
-        assert.are.same({ 278441 }, unsure)
+        assert.are.same({}, unsure)
         local where = {}
         for _, g in ipairs(hyjal) do
             for _, it in ipairs(g[2]) do where[it.id] = g[1] end
@@ -269,6 +269,14 @@ describe("SoftRes", function()
                     seen[it[1]] = boss
                 end
             end
+        end
+        for _, raid in ipairs({ "Barrow Deeps", "Hyjal Summit" }) do
+            local trash = {}
+            for _, it in ipairs(ns.RAID_LOOT[raid]["Trash"]) do trash[it[1]] = it end
+            for _, id in ipairs({ 279296, 279306, 279312, 279318, 279320, 18257, 18259, 18260 }) do
+                assert.is_truthy(trash[id], raid .. " " .. id)
+            end
+            assert.is_nil(trash[279308][3])
         end
         assert.are.equal("Sash of the Broodmother", ns.RaidItemName(278548))
         assert.is_true(ns.Ledger:Add("loot.add", { id = "x1", item = 299999, to = "Gm-Realm",
