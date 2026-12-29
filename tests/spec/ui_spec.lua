@@ -1274,46 +1274,6 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
-    it("writes in ink on parchment days and in light text over raid art", function()
-        local world = helpers.world()
-        local c = helpers.client({ name = "Ann", rankIndex = 0, skipUI = false, allowMissing = true }, world)
-        world:Advance(30)
-        c.ns.char.setup = "done"
-        c.ns.char.look = { fx = "outline" }
-        local L, UI = c.ns.Ledger, c.ns.UI
-        c.ns.Art.Banner = function(raid) return raid == "Hyjal Summit" and 9001 or nil end
-        local today = L:GuildDay(L:Now())
-        local at = L:FromGuildTime(today * L.DAY + 23 * 3600)
-        assert.is_true(L:Add("event.create", { id = "e1", name = "Guild meeting", short = "Meet", at = at,
-            len = 30 }))
-        UI:Toggle("calendar")
-        local function cellOf()
-            for _, f in ipairs(c.frames) do
-                if f.days == today and f.ring then return f end
-            end
-        end
-        local cell = cellOf()
-        assert.is_true(cell.paper)
-        assert.are.equal("today", cell.kind)
-        assert.is_true(cell.ring[1]:IsShown())
-        local line
-        for _, l in ipairs(cell.lines) do
-            if l:IsShown() and l.ev and l.ev.id == "e1" then line = l end
-        end
-        assert.is_truthy(line.text:GetText():find(UI.Hex("inkgold"), 1, true))
-        assert.are.equal("", select(3, line.text:GetFont()))
-        assert.are.same({ 0, 0 }, line.text:GetFontObject().shadow)
-        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 10, leader = c.ns:PlayerKey() }))
-        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today), start = 1430, len = 60,
-            raid = "Hyjal Summit" } } }))
-        world:Advance(2)
-        assert.is_false(cell.paper)
-        assert.are.equal("art", cell.kind)
-        assert.is_truthy(line.text:GetText():find(UI.Hex("gold"), 1, true))
-        assert.are.equal("OUTLINE", select(3, line.text:GetFont()))
-        assert.are.same({}, c.errors)
-    end)
-
     it("syncs the look with EllesmereUI and gives the own look back when turned off", function()
         local accent
         local eui = {

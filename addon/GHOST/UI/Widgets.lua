@@ -7,8 +7,7 @@ UI.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "A
     "November", "December" }
 
 UI.TEXT = { white = "ffffff", body = "e8e2d4", dim = "a39e94", muted = "808080", gold = "ffd100", warn = "f0a050",
-    faire = "c78cff", reset = "73bfff", ink = "2b1d0e", inkgold = "5c2200", inkdim = "453622",
-    inkfaire = "4e1c82", inkreset = "0b3a6c" }
+    faire = "c78cff", reset = "73bfff" }
 
 function UI.Hex(name) return "|cff" .. (UI.TEXT[name] or UI.TEXT.body) end
 function UI.Tint(fs, name)
@@ -1790,22 +1789,6 @@ function UI.Parchment(f, alpha)
     return tex
 end
 
-local PAPER = { day = { 0.83, 0.75, 0.59, 0.77, 0.69, 0.51 }, past = { 0.69, 0.61, 0.44, 0.64, 0.56, 0.39 },
-    today = { 0.95, 0.84, 0.56, 0.87, 0.74, 0.43 } }
-function UI.Paper(tex, grain, kind)
-    local c = PAPER[kind]
-    if not c then
-        UI.Paint(tex, "card")
-        grain:SetVertexColor(1, 0.86, 0.62)
-        grain:SetAlpha(0.24)
-        return
-    end
-    UI.Unpaint(tex)
-    UI.Gradient(tex, "VERTICAL", c[4], c[5], c[6], 1, c[1], c[2], c[3], 1)
-    grain:SetVertexColor(0.32, 0.2, 0.06)
-    grain:SetAlpha(1)
-end
-
 function UI.WeekStart()
     local char = ns.char
     if not char then return 3 end
@@ -1857,7 +1840,6 @@ end
 
 local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
     hover = { 1, 0.9, 0.65, 0.13 }, selected = { 1, 0.82, 0, 0.12 },
-    note = { 0.08, 0.05, 0.02, 0.62 }, pick = { 0.17, 0.11, 0.05, 1 },
     well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 }, edge = { 1, 0.82, 0, 0.9 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
