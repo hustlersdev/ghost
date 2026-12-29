@@ -738,6 +738,13 @@ function UI.BuildJournal(parent)
         self:Refresh()
     end
 
+    function view:WearableOnly() return char().journalWearable == true end
+
+    function view:SetWearableOnly(on)
+        char().journalWearable = on and true or nil
+        self:Refresh()
+    end
+
     function view:Refresh()
         held = {}
         here = J().Current()
@@ -762,6 +769,8 @@ function UI.BuildJournal(parent)
         elseif picked then
             for _, g in ipairs(J().Drops(picked)) do groups[#groups + 1] = { boss = g[1], items = g[2] } end
         end
+        local wearable = self:WearableOnly()
+        if wearable then groups = J().Wearable(groups, not searching) end
 
         local bossList = {}
         local match = searching and {} or nil
@@ -845,7 +854,7 @@ function UI.BuildJournal(parent)
                 end
             end
             sortItems(keep, self.sort)
-            if #keep > 0 or not (only.slot or only.type) then
+            if #keep > 0 or not (only.slot or only.type or wearable) then
                 filtered[#filtered + 1] = { boss = g.boss, instance = g.instance, items = keep }
             end
         end
@@ -951,8 +960,8 @@ function UI.BuildJournal(parent)
                     (inst.size and (" (" .. inst.size .. " players)") or "")) or "")
             end
         end
-        self.empty:SetShown(n == 0)
-        self.empty:SetText(searching and "No matches" or "No drops known yet")
+        self.empty:SetShown(n == 0 or (wearable and total == 0))
+        self.empty:SetText(wearable and "Nothing wearable here" or searching and "No matches" or "No drops known yet")
         self:ShowArt(not searching and picked or nil, not searching and boss or nil)
     end
 

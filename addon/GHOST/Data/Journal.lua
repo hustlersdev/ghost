@@ -84,6 +84,104 @@ function Journal.Current()
     return inst and inst.name or nil
 end
 
+local function set(text)
+    local out = {}
+    for w in text:gmatch("%S+") do out[tonumber(w) or w] = true end
+    return out
+end
+
+local WEAPONS = {
+    WARRIOR = set("0 1 2 3 4 5 6 7 8 10 13 15 16 18"),
+    PALADIN = set("0 1 4 5 6 7 8"),
+    HUNTER = set("0 1 2 3 6 7 8 10 13 15 16 18"),
+    ROGUE = set("0 2 3 4 7 13 15 16 18"),
+    PRIEST = set("4 10 15 19"),
+    SHAMAN = set("0 1 4 5 10 13 15"),
+    MAGE = set("7 10 15 19"),
+    WARLOCK = set("7 10 15 19"),
+    DRUID = set("4 5 6 10 13 15"),
+}
+local ANY_WEAPON = set("14 20")
+local ARMOR = {
+    WARRIOR = set("1 2 3 4 6"),
+    PALADIN = set("1 2 3 4 6 7 11"),
+    HUNTER = set("1 2 3"),
+    ROGUE = set("1 2"),
+    PRIEST = set("1"),
+    SHAMAN = set("1 2 3 6 9 11"),
+    MAGE = set("1"),
+    WARLOCK = set("1"),
+    DRUID = set("1 2 8 11"),
+}
+local ANY_ARMOR = set("0 5")
+local SHOOTS = set("WARRIOR HUNTER ROGUE")
+local DUAL = SHOOTS
+local WEAPON, ARMOR_CLASS, AMMO, RECIPE = 2, 4, 6, 9
+
+local function classLine(id)
+    if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return nil end
+    local lead = (ITEM_CLASSES_ALLOWED or "Classes: %s"):match("^(.-)%%s")
+    if not lead or lead == "" then return nil end
+    local data = C_TooltipInfo.GetItemByID(id)
+    for _, line in ipairs(data and data.lines or {}) do
+        local text = line.leftText
+        if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
+            text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if text:sub(1, #lead) == lead then return text:sub(#lead + 1) end
+        end
+    end
+    return nil
+end
+
+local function named(list, class, label)
+    local other = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]
+    for name in list:gmatch("[^,]+") do
+        name = strtrim(name)
+        if name == label or name == other then return true end
+    end
+    return false
+end
+
+local wears = {}
+function Journal.CanWear(id)
+    if wears[id] ~= nil then return wears[id] end
+    local label, class = UnitClass("player")
+    if not (class and WEAPONS[class] and ns.GetItemInfoInstant) then return true end
+    local _, _, _, loc, _, kind, sub = ns.GetItemInfoInstant(id)
+    if not kind then return true end
+    local gear = type(loc) == "string" and loc ~= "" and not loc:find("NON_EQUIP", 1, true)
+    local ok = kind ~= RECIPE
+    if gear and kind == WEAPON then
+        ok = ANY_WEAPON[sub] or WEAPONS[class][sub] and (loc ~= "INVTYPE_WEAPONOFFHAND" or DUAL[class])
+    elseif gear and kind == ARMOR_CLASS then
+        ok = ANY_ARMOR[sub] or loc == "INVTYPE_CLOAK" or ARMOR[class][sub]
+    elseif gear and kind == AMMO then
+        ok = SHOOTS[class]
+    end
+    ok = ok and true or false
+    if ok then
+        local list = classLine(id)
+        if list then ok = named(list, class, label) else ok = gear end
+        if not ns.GetItemInfo(id) then return ok end
+    end
+    wears[id] = ok
+    return ok
+end
+
+function Journal.Wearable(groups, keepEmpty)
+    local out = {}
+    for _, g in ipairs(groups) do
+        local items = {}
+        for _, it in ipairs(g.items) do
+            if Journal.CanWear(it.id) then items[#items + 1] = it end
+        end
+        if #items > 0 or keepEmpty then
+            out[#out + 1] = { instance = g.instance, boss = g.boss, items = items }
+        end
+    end
+    return out
+end
+
 function Journal.Search(query, itemWords)
     local words = {}
     for w in plain(query):gmatch("%S+") do words[#words + 1] = w end

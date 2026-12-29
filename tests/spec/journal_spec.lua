@@ -425,4 +425,101 @@ describe("Journal", function()
         assert.are.equal("@" .. green .. "Tsiana|r: adds", UI.StrategyColour("@Tsiana: adds", "t1"))
         assert.are.same({}, c.errors)
     end)
+
+    local GEAR = {
+        [278932] = { "INVTYPE_LEGS", 4, 4 },
+        [278661] = { "INVTYPE_2HWEAPON", 2, 8 },
+        [278927] = { "INVTYPE_FINGER", 4, 0 },
+        [278930] = { "INVTYPE_FEET", 4, 1 },
+        [277178] = { "INVTYPE_NON_EQUIP_IGNORE", 15, 0 },
+        [279034] = { "", 15, 0, "Classes: Hunter, |cff3fc7ebMage|r, Druid" },
+        [900001] = { "INVTYPE_CLOAK", 4, 1 },
+        [900002] = { "INVTYPE_WEAPONOFFHAND", 2, 13 },
+        [900003] = { "INVTYPE_WAIST", 4, 1, "Classes: Priest" },
+        [900004] = { "", 9, 2, "Classes: Mage" },
+        [900005] = { "INVTYPE_RELIC", 4, 8 },
+    }
+
+    local function geared(class, label)
+        local c, world = client()
+        c.env.UnitClass = function() return label, class end
+        c.env.ITEM_CLASSES_ALLOWED = "Classes: %s"
+        c.env.C_TooltipInfo = { GetItemByID = function(id)
+            local g = GEAR[id]
+            return { lines = { { leftText = "Name" }, { leftText = g and g[4] } } }
+        end }
+        c.ns.GetItemInfoInstant = function(id)
+            local g = GEAR[id] or { "", 15, 0 }
+            return id, "", "", g[1], 1, g[2], g[3]
+        end
+        c.ns.GetItemInfo = function(id) return "Item " .. id end
+        return c, world
+    end
+
+    it("knows what each class can wear", function()
+        local want = {
+            { "WARRIOR", "Warrior", { 278661, 278927, 278930, 278932, 900001, 900002 } },
+            { "MAGE", "Mage", { 278927, 278930, 279034, 900001 } },
+            { "PRIEST", "Priest", { 278927, 278930, 900001, 900003 } },
+            { "SHAMAN", "Shaman", { 278927, 278930, 900001 } },
+            { "DRUID", "Druid", { 278927, 278930, 279034, 900001, 900005 } },
+        }
+        for _, w in ipairs(want) do
+            local c = geared(w[1], w[2])
+            local got = {}
+            for id in pairs(GEAR) do
+                if c.ns.Journal.CanWear(id) then got[#got + 1] = id end
+            end
+            table.sort(got)
+            assert.are.same(w[3], got, w[1])
+        end
+    end)
+
+    it("asks again about a tier token until the game has loaded it", function()
+        local c = geared("MAGE", "Mage")
+        local loaded = false
+        c.ns.GetItemInfo = function(id) return loaded and "Item " .. id or nil end
+        local read = c.env.C_TooltipInfo.GetItemByID
+        c.env.C_TooltipInfo.GetItemByID = function(id) return loaded and read(id) or nil end
+        assert.is_false(c.ns.Journal.CanWear(279034))
+        loaded = true
+        assert.is_true(c.ns.Journal.CanWear(279034))
+    end)
+
+    it("shows only wearable drops while the box is ticked, in lists and search", function()
+        local c = geared("MAGE", "Mage")
+        c.ns.UI:Toggle("loot")
+        local view, box
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+            if rawget(f, "wearable") then box = f.wearable end
+        end
+        local function ids()
+            local out = {}
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId then out[#out + 1] = r.itemId end
+            end
+            table.sort(out)
+            return out
+        end
+        view:OpenBoss("Barrow Deeps", "Well of Sorrow")
+        local all = #ids()
+        assert.is_true(box:IsShown())
+        box:SetChecked(true)
+        box:GetScript("OnClick")(box)
+        assert.are.same({ 278927, 278930 }, ids())
+        assert.is_true(c.ns.char.journalWearable)
+        view:SetQuery("hexcalibur")
+        assert.are.same({}, ids())
+        assert.are.equal("Nothing wearable here", view.empty:GetText())
+        view:SetQuery("")
+        view:OpenBoss("Barrow Deeps", "Chillhowl")
+        assert.are.same({}, ids())
+        assert.is_true(view.empty:IsShown())
+        view:OpenBoss("Barrow Deeps", "Well of Sorrow")
+        box:SetChecked(false)
+        box:GetScript("OnClick")(box)
+        assert.are.equal(all, #ids())
+        assert.is_nil(c.ns.char.journalWearable)
+    end)
 end)
