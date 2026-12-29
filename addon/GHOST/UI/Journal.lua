@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local UI = ns.UI
 
 local ROW_HEIGHT = 22
-local SEARCH_ROWS = 160
+local SEARCH_ROWS = 200
 local INSTANCE_WIDTH = 180
 local BOSS_WIDTH = 206
 local SLOT_WIDTH = 86

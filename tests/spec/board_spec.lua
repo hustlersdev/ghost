@@ -186,6 +186,31 @@ describe("LFG board", function()
         assert.are.equal("Kirtonos the Herald", scholo.bosses[1])
     end)
 
+    it("puts Dathrohan's drops on the boss and lists no dungeon item twice", function()
+        local c = setup()
+        local dathrohan = "Grand Crusader Dathrohan & Balnazzar"
+        local where = {}
+        for _, d in ipairs(c.ns.DUNGEONS) do
+            where[d.name] = {}
+            for _, g in ipairs(c.ns.RaidLoot(d.name)) do
+                local seen = {}
+                for _, it in ipairs(c.ns.DUNGEON_LOOT[d.name][g[1]] or {}) do
+                    assert.is_nil(seen[it[1]], d.name .. " " .. g[1] .. " " .. it[1])
+                    seen[it[1]] = true
+                    where[d.name][it[1]] = g[1]
+                end
+            end
+        end
+        assert.are.equal(dathrohan, where["Stratholme Main Gate"][13348])
+        assert.are.equal(dathrohan, where["Stratholme Main Gate"][272025])
+        assert.is_nil(where["Stratholme Service Gate"][13348])
+        assert.are.equal(dathrohan, c.ns.BossName("Stratholme Main Gate", "Balnazzar"))
+        assert.are.equal("Baron Rivendare", where["Stratholme Service Gate"][272024])
+        assert.are.equal("Darkmaster Gandling", where["Scholomance"][272023])
+        assert.are.equal("Trash", where["Sunken Temple"][10628])
+        assert.are.equal("Trash", where["Dire Maul East"][252891])
+    end)
+
     it("learns dungeon drops missing from the library and shares them", function()
         local c, ann, world = setup()
         ann.env.IsInInstance = function() return true, "party" end
