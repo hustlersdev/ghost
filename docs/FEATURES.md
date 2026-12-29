@@ -164,8 +164,9 @@ For the loot master, raid leaders and everyone rolling.
   and closes a few seconds after the award.
 - **Ties and repeat rolls**: tied players can be sent to a 15-second tiebreaker roll. Only a first roll counts, and
   extra rolls are shown.
-- **Request Roll** in the loot window's right-click menu opens a GHOST roll for the loot master, so the rolls are
-  counted and the item goes to the confirmed winner.
+- **Request Roll**: the game's own Need, Greed or Pass window reaches the whole raid, with or without GHOST. GHOST
+  reads the picks for the loot master, posts the rolls in raid chat and asks before the winner gets the item. Ties
+  can go to a tiebreaker.
 - **Boss loot in raid chat**: the first time the loot master opens a boss's loot, everything in it is listed.
 - **Loot rules**: MS > OS, MS > OS +1, soft reserve or DKP, set for the guild or per team, with a minimum quality
   to record.

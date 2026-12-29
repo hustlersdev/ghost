@@ -105,41 +105,84 @@ describe("Hand-out", function()
     end)
 
     describe("the game's Request Roll", function()
-        local asked
+        local drop, tied
+
+        local function pick(name, state, roll)
+            return { playerName = name, state = state, roll = roll, isSelf = name == "Ml" }
+        end
+
+        local function update()
+            ml:Fire("LOOT_HISTORY_UPDATE_DROP", 7, 1)
+        end
 
         before_each(function()
-            asked = {}
             ml.env.IsInRaid = function() return true end
-            ml.env.DoMasterLootRoll = function(slot) asked[#asked + 1] = slot end
-            assert.is_true(Handout:TakeRequestRoll())
+            drop = { lootListKey = 1, itemHyperlink = EDGE, startTime = 5, rollInfos = {} }
+            ml.env.C_LootHistory = {
+                GetAllEncounterInfos = function() return { { encounterID = 7 } } end,
+                GetSortedDropsForEncounter = function() return { drop } end,
+            }
+            tied = nil
+            ml.ns.RegisterCallback({}, "LOOT_TIED", function(_, t) tied = t end)
             ml:Fire("LOOT_OPENED")
+            assert.is_true(ml.ns.LootWon:Requested(1))
         end)
 
-        it("opens a GHOST roll that ends in a hand-out", function()
-            local Roll = ml.ns.Roll
-            ml.env.DoMasterLootRoll(1)
-            assert.are.same({}, asked)
-            assert.are.equal(17076, Roll.session.item)
-            assert.is_true(Roll:_onRoll("Bob-Realm", 80, 1, 100))
-            world:Advance(40)
-            assert.is_true(Roll.session.ended)
+        it("waits for every pick, posts the rolls and hands out after a yes", function()
+            drop.rollInfos = { pick("Bob", 0), pick("Ann", 4), pick("Ml", 5) }
+            update()
+            assert.are.equal(0, #ml.ns.LootWon:Waiting())
+            drop.rollInfos = { pick("Ann", 3), pick("Bob", 0, 41), pick("Ml", 5) }
+            update()
+            local offers = ml.ns.LootWon:Waiting()
+            assert.are.equal(1, #offers)
+            assert.are.same({ "Bob-Realm", 41, "ms" }, { offers[1].to, offers[1].award.roll, offers[1].award.spec })
+            assert.are.equal(1, #lines("RAID", "rolls: Bob-Realm Need 41 and 1 more"))
             assert.are.same({}, given)
-            assert.is_true(Roll:Award("Bob-Realm"))
+            assert.is_true(ml.ns.LootWon:Accept(offers[1]))
             assert.are.same({ { slot = 1, to = "Bob" } }, given)
+            update()
+            assert.are.equal(1, #lines("RAID", "rolls:"))
         end)
 
-        it("keeps the running roll when a second one is asked for", function()
-            ml.env.DoMasterLootRoll(1)
-            ml.env.DoMasterLootRoll(2)
-            assert.are.equal(17076, ml.ns.Roll.session.item)
-            assert.is_truthy(ml.printed[#ml.printed]:find("Finish the roll", 1, true))
+        it("does not take a first answer for the whole raid", function()
+            drop.rollInfos = { pick("Ann", 3, 12) }
+            update()
+            assert.are.equal(0, #ml.ns.LootWon:Waiting())
+            world:Advance(70)
+            assert.are.equal("Ann-Realm", ml.ns.LootWon:Waiting()[1].to)
         end)
 
-        it("leaves the game's own roll alone without master loot", function()
+        it("reads the results without an update once the time is up", function()
+            drop.rollInfos = { pick("Ann", 3, 88), pick("Bob", 3, 12), pick("Ml", 4) }
+            world:Advance(70)
+            assert.are.equal("Ann-Realm", ml.ns.LootWon:Waiting()[1].to)
+        end)
+
+        it("offers a tiebreaker instead of picking between equal rolls", function()
+            drop.rollInfos = { pick("Ann", 0, 88), pick("Bob", 0, 88), pick("Ml", 5) }
+            update()
+            assert.are.equal(0, #ml.ns.LootWon:Waiting())
+            assert.are.same({ "Ann-Realm", "Bob-Realm" }, tied.tied)
+            assert.is_true(ml.ns.Roll:TieRoll(tied.link, tied.tied, tied.first))
+            assert.is_true(ml.ns.Roll.session.tie)
+        end)
+
+        it("says so when everyone passed", function()
+            drop.rollInfos = { pick("Ann", 5), pick("Bob", 5), pick("Ml", 5) }
+            update()
+            assert.are.equal(1, #lines("RAID", "everyone passed"))
+        end)
+
+        it("tells the loot master when the game gives nothing back", function()
+            world:Advance(70)
+            assert.is_truthy(ml.printed[#ml.printed]:find("no roll results", 1, true))
+            assert.are.equal(0, #ml.ns.char.lootAsked)
+        end)
+
+        it("is ignored for anyone but the loot master", function()
             Loot.IsMasterLooter = function() return false end
-            ml.env.DoMasterLootRoll(2)
-            assert.are.same({ 2 }, asked)
-            assert.is_nil(ml.ns.Roll.session)
+            assert.is_false(ml.ns.LootWon:Requested(1))
         end)
     end)
 

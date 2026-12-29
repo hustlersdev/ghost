@@ -321,25 +321,6 @@ function Handout:PostLoot()
     return said
 end
 
-function Handout:RequestRoll(slot)
-    local Roll = ns.Roll
-    if Roll:Busy() then
-        ns:Print("Finish the roll for " .. Roll.session.link .. " first")
-        return false
-    end
-    return Roll:Start(GetLootSlotLink and GetLootSlotLink(slot))
-end
-
-function Handout:TakeRequestRoll()
-    local game = DoMasterLootRoll
-    if type(game) ~= "function" then return false end
-    DoMasterLootRoll = function(slot, ...)
-        if not ns.Loot:IsMasterLooter() then return game(slot, ...) end
-        Handout:RequestRoll(slot)
-    end
-    return true
-end
-
 function Handout:OnLootOpened()
     self.open = true
     self.busy = {}
@@ -529,7 +510,6 @@ function Handout:Trade(key)
 end
 
 function Handout:OnInit()
-    self:TakeRequestRoll()
     ns:On("LOOT_OPENED", function() Handout:OnLootOpened() end)
     ns:On("LOOT_CLOSED", function() Handout:OnLootClosed() end)
     ns:On("UI_ERROR_MESSAGE", function(_, _, text)

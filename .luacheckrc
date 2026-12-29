@@ -57,7 +57,7 @@ local wow_read_globals = {
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription",
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
-    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification",
+    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification", "DoMasterLootRoll",
 }
 
 files["addon/GHOST/"] = {
@@ -65,7 +65,7 @@ files["addon/GHOST/"] = {
         "SLASH_GHOSTMINES2", "SlashCmdList", "BINDING_HEADER_GHOST",
         "BINDING_NAME_GHOST_SCRATCHPAD", "BINDING_NAME_GHOST_PINNED", "GHOST_ToggleScratchpad", "GHOST_TogglePinned",
         "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll", "BINDING_NAME_GHOST_TOGGLE", "GHOST_Toggle",
-        "BINDING_CATEGORY_GHOST", "DoMasterLootRoll" },
+        "BINDING_CATEGORY_GHOST" },
     read_globals = wow_read_globals,
 }
 

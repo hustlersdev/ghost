@@ -65,6 +65,7 @@ ns.API_NAMES = {
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
     "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink",
     "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification",
+    "DoMasterLootRoll",
 }
 
 ns.API_MEMBERS = {
@@ -77,6 +78,7 @@ ns.API_MEMBERS = {
     "C_GuildInfo.GuildRoster", "C_GuildInfo.SetMOTD", "C_InstanceEncounter.IsEncounterInProgress",
     "C_Item.GetDetailedItemLevelInfo", "C_Item.GetItemCount", "C_Item.GetItemIconByID", "C_Item.GetItemInfo",
     "C_Item.GetItemInfoInstant", "C_Item.GetItemQualityColor",
+    "C_LootHistory.GetAllEncounterInfos",
     "C_LootHistory.GetSortedDropsForEncounter", "C_Map.CanSetUserWaypointOnMap", "C_Map.GetAreaInfo",
     "C_Map.GetBestMapForUnit", "C_Map.GetPlayerMapPosition", "C_Map.OpenWorldMap", "C_Map.SetUserWaypoint",
     "C_PartyInfo.ConvertToRaid", "C_PartyInfo.GetLootMethod", "C_PartyInfo.InviteUnit", "C_PartyInfo.LeaveParty",
