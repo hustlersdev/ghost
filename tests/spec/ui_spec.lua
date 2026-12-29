@@ -1515,6 +1515,72 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("sets Delete event apart and asks again before deleting a night from every week", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = c.ns.Ledger, c.ns.UI
+        local today = L:GuildDay(L:Now())
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180, raid = "Hyjal Summit" } } }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        UI:Toggle("calendar")
+        UI:OpenEvent(night)
+        local function shown(label)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then return f end
+            end
+        end
+        local function click(label)
+            local b = assert(shown(label), label)
+            b.scripts.OnClick(b, "LeftButton")
+        end
+        assert.are.equal("secondary", shown("Edit").kind)
+        assert.are.equal("primary", shown("Cancel event").kind)
+        assert.are.equal("danger", shown("Delete event").kind)
+        click("Delete event")
+        assert.are.equal("danger", shown("Delete this night").kind)
+        click("Every week")
+        assert.are.equal(1, #L:State().teams.t1.nights)
+        click("Delete every week")
+        assert.are.equal(0, #L:State().teams.t1.nights)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("cancels a night after a confirmation and keeps it on the calendar", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Alt run", at = L:Now() + 86400, len = 60 }))
+        local function event()
+            for _, ev in ipairs(L:GuildEvents(L:GuildDay(L:Now()), 4)) do
+                if ev.id == "e1" then return ev end
+            end
+        end
+        UI:Toggle("calendar")
+        UI:OpenEvent(event())
+        local function click(label)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then
+                    return f.scripts.OnClick(f, "LeftButton")
+                end
+            end
+            error(label)
+        end
+        click("Cancel event")
+        assert.is_falsy(event().cancelled)
+        click("Cancel event")
+        assert.is_truthy(event().cancelled)
+        assert.are.same({}, c.errors)
+    end)
+
     it("records attendance for a past night that was never started, from its loot", function()
         local world = helpers.world()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)

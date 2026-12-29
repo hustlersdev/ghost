@@ -979,10 +979,11 @@ local function placeFoot()
         UI.FitButton(b)
         width = math.max(width, b:GetWidth())
     end
-    local avail = math.max((panel.content:GetWidth() or 0), width)
+    local full = panel.content:GetWidth() or 0
+    local avail = math.max(full, width)
     local per = math.max(1, math.floor((avail + FOOT_GAP) / (width + FOOT_GAP)))
-    local rows = math.max(1, math.ceil(#shown / per))
-    per = math.ceil(#shown / rows)
+    local rows = math.ceil(#shown / per)
+    per = rows > 0 and math.ceil(#shown / rows) or per
     for i, b in ipairs(shown) do
         local r, col = math.floor((i - 1) / per), (i - 1) % per
         local inRow = math.min(per, #shown - r * per)
@@ -992,11 +993,44 @@ local function placeFoot()
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", panel.foot, "TOP", -total / 2 + col * (width + FOOT_GAP), -12 - r * FOOT_ROW)
     end
-    local height = #shown > 0 and (rows * FOOT_ROW + 16) or 0
+    local manage, used = {}, 0
+    for _, b in ipairs({ panel.editEvent, panel.cancelEvent, panel.deleteEvent }) do
+        if b:IsShown() then
+            manage[#manage + 1] = b
+            b.minWidth = 70
+            UI.FitButton(b)
+            used = used + b:GetWidth() + FOOT_GAP
+        end
+    end
+    local split = #shown > 0 and #manage > 0
+    local y = 12 + rows * FOOT_ROW + (split and 8 or 0)
+    panel.manageRule:SetShown(split)
+    panel.manageRule:ClearAllPoints()
+    panel.manageRule:SetPoint("TOPLEFT", panel.foot, "TOPLEFT", 10, 8 - y)
+    panel.manageRule:SetPoint("TOPRIGHT", panel.foot, "TOPRIGHT", -12, 8 - y)
+    local last
+    for _, b in ipairs(manage) do
+        b:ClearAllPoints()
+        if b == panel.deleteEvent then
+            if used - FOOT_GAP > full and last then
+                y = y + FOOT_ROW
+                rows = rows + 1
+            end
+            b:SetPoint("TOPRIGHT", panel.foot, "TOPRIGHT", -12, -y)
+        elseif last then
+            b:SetPoint("LEFT", last, "RIGHT", FOOT_GAP, 0)
+        else
+            b:SetPoint("TOPLEFT", panel.foot, "TOPLEFT", 10, -y)
+        end
+        last = b
+    end
+    if #manage > 0 then rows = rows + 1 end
+    local any = rows > 0
+    local height = any and (rows * FOOT_ROW + 16 + (split and 8 or 0)) or 0
     panel.foot:SetHeight(math.max(1, height))
-    panel.foot:SetShown(#shown > 0)
-    panel.footRule:SetShown(#shown > 0)
-    panel.scroll:SetPoint("BOTTOMRIGHT", panel.content, "BOTTOMRIGHT", 0, #shown > 0 and (height - 4) or 0)
+    panel.foot:SetShown(any)
+    panel.footRule:SetShown(any)
+    panel.scroll:SetPoint("BOTTOMRIGHT", panel.content, "BOTTOMRIGHT", 0, any and (height - 4) or 0)
 end
 
 local function placeAnswers()
@@ -1385,6 +1419,7 @@ local function attendeeMenu(line, ev, marks)
 end
 
 local function fillEvent(ev)
+    panel.shownEvent = ev
     local days = dayOf(ev.at)
     panel.dayEvent:Hide()
     panel.dayAway:Hide()
@@ -2234,29 +2269,40 @@ local function build(container, toolbar)
         b:Hide()
         panel.answerButtons[i] = b
     end
-    panel.cancelEvent = UI:Button(c, "Cancel event", 110, function()
-        local ev = view.event
+    local function current()
+        for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
+            if ev.id == view.event then return ev end
+        end
+    end
+    local function named(ev)
+        return (ev.night and (ev.raid or "raid night") or ev.name) .. " on " .. dayTitle(dayOf(ev.at))
+    end
+    panel.cancelEvent = UI:Button(c, "Cancel event", 100, function()
+        local ev = panel.shownEvent
         if not ev then return end
-        UI:Confirm("Cancel event", "Cancel this event?|nIt stays on the calendar marked cancelled, answers kept.",
-            "Cancel event", function()
-            if ev:find("@", 1, true) then
-                add("night.change", { id = ev, cancel = true })
+        UI:Confirm("Cancel event", "Cancel " .. named(ev)
+            .. "?|nIt stays on the calendar marked cancelled, answers kept.", "Cancel event", function()
+            if ev.night then
+                add("night.change", { id = ev.id, cancel = true })
             else
-                add("event.cancel", { id = ev })
+                add("event.cancel", { id = ev.id })
             end
         end)
     end)
-    panel.deleteEvent = UI:Button(c, "Delete", 70, function()
-        local evId = view.event
-        if not evId then return end
+    UI.ButtonStyle(panel.cancelEvent, "primary")
+    buttonTip(panel.cancelEvent, "Stays on the calendar marked cancelled, answers kept")
+    panel.deleteEvent = UI:Button(c, "Delete event", 100, function()
+        local ev = panel.shownEvent
+        if not ev then return end
+        local evId = ev.id
         local function gone()
             view.event = nil
             refresh()
         end
         local teamId = evId:match("^(.-)@")
         if not teamId then
-            UI:Confirm("Delete event", "Delete this event?|nIt leaves the calendar for everyone, answers too.",
-                "Delete event", function()
+            UI:Confirm("Delete event", "Delete " .. named(ev)
+                .. "?|nIt leaves the calendar for everyone, answers too.", "Delete event", function()
                 if add("event.delete", { id = evId }) then gone() end
             end)
             return
@@ -2269,45 +2315,39 @@ local function build(container, toolbar)
         local dlg = UI:Dialog("Delete raid night", 360, 120)
         local msg = CreateFrame("Frame", nil, dlg.body)
         msg:SetPoint("TOPLEFT")
-        local line = UI:Text(msg, "GameFontHighlight", "Only this night, or this night every week?")
+        local line = UI:Text(msg, "GameFontHighlight", "Delete " .. named(ev)
+            .. "?|nIt leaves the calendar for everyone, answers too.")
         line:SetPoint("TOP", 0, -6)
         line:SetJustifyH("CENTER")
+        line:SetSpacing(3)
         msg:SetSize(math.ceil(line:GetStringWidth() or 0), math.ceil(line:GetStringHeight() or 14) + 14)
-        UI:DialogButton(dlg, "This night", function()
+        UI:DialogButton(dlg, "Delete this night", function()
             UI:CloseDialog()
             if add("night.change", { id = evId, del = true }) then gone() end
         end)
         UI:DialogButton(dlg, "Keep", function() UI:CloseDialog() end)
         if team and wd and Ledger:RunsTeam(teamId) then
             UI:DialogDanger(dlg, "Every week", function()
-                UI:CloseDialog()
-                local keep = {}
-                for _, n in ipairs(team.nights or {}) do
-                    if not (n.wd == wd and n.start == start) then keep[#keep + 1] = n end
-                end
-                if add("team.set", { id = teamId, nights = keep }) then gone() end
+                UI:Confirm("Delete every week", "Delete this night from " .. team.name
+                    .. "'s weekly schedule?|nEvery coming " .. UI.WEEKDAYS[wd] .. " of it leaves the calendar.",
+                    "Delete every week", function()
+                    local keep = {}
+                    for _, n in ipairs(team.nights or {}) do
+                        if not (n.wd == wd and n.start == start) then keep[#keep + 1] = n end
+                    end
+                    if add("team.set", { id = teamId, nights = keep }) then gone() end
+                end)
             end)
         end
         UI:FitDialog(dlg, msg)
         msg:SetPoint("TOPRIGHT")
     end)
-    panel.deleteEvent:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:AddLine("Delete")
-        GameTooltip:AddLine("Removes it for everyone, answers too", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    panel.deleteEvent:SetScript("OnLeave", GameTooltip_Hide)
-    panel.editEvent = UI:Button(c, "Edit", 70, function()
+    buttonTip(panel.deleteEvent, "Removes it for everyone, answers too")
+    panel.editEvent = UI:FlatButton(c, "Edit", 70, function()
         for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
             if ev.id == view.event then return eventDialog(dayOf(ev.at), ev) end
         end
     end)
-    local function current()
-        for _, ev in ipairs(Ledger:Events((view.picked or todayDays()) - 1, 3)) do
-            if ev.id == view.event then return ev end
-        end
-    end
     panel.startEvent = UI:Button(c, "Start event", 110, function()
         local ev = current()
         if ev and ns.Raid:Start(ev) then refresh() end
@@ -2364,8 +2404,7 @@ local function build(container, toolbar)
     panel.dayEvent:Hide()
     panel.dayAway:Hide()
     panel.footButtons = { panel.dayEvent, panel.dayAway, panel.startEvent, panel.recordMarks, panel.invite,
-        panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve, panel.editEvent, panel.deleteEvent,
-        panel.cancelEvent }
+        panel.inviteAll, panel.editMarks, panel.confirmMarks, panel.reserve }
 
     panel.scroll = UI:Scroll(c, PANEL_WIDTH - 50)
     panel.scroll:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -34)
@@ -2381,6 +2420,10 @@ local function build(container, toolbar)
     panel.footRule:SetPoint("BOTTOMRIGHT", panel.foot, "TOPRIGHT")
     panel.footRule:SetHeight(1)
     UI.Shade(panel.footRule, "rule")
+    panel.manageRule = panel:CreateTexture(nil, "BORDER")
+    panel.manageRule:SetHeight(1)
+    UI.Shade(panel.manageRule, "rule")
+    panel.manageRule:Hide()
     panel.list = panel.scroll.content
     c:HookScript("OnSizeChanged", function()
         placeAnswers()

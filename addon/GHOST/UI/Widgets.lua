@@ -1679,8 +1679,10 @@ function UI:SectionBar(parent, title, foldKey, onFold)
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     UI.Paint(bg, "bar")
+    bar.bg, bar.rules = bg, {}
     for _, point in ipairs({ "TOP", "BOTTOM" }) do
         local rule = bar:CreateTexture(nil, "BORDER")
+        bar.rules[#bar.rules + 1] = rule
         rule:SetPoint(point .. "LEFT")
         rule:SetPoint(point .. "RIGHT")
         rule:SetHeight(1)
@@ -1719,6 +1721,25 @@ function UI:SectionBar(parent, title, foldKey, onFold)
         if onFold then onFold() end
     end)
     bar:ShowBox()
+    return bar
+end
+
+function UI.MainBar(bar)
+    bar.title:SetFontObject(UI.Font("GameFontNormalSection"))
+    UI.Accent(bar.title)
+    return bar
+end
+
+function UI.SubBar(bar)
+    bar.bg:Hide()
+    for _, rule in ipairs(bar.rules) do rule:Hide() end
+    local line = bar:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    UI.Shade(line, "rule")
+    bar.title:SetFontObject(UI.Font("GameFontHighlight"))
+    UI.PlainText(bar.title, "body")
     return bar
 end
 

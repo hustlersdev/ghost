@@ -585,6 +585,11 @@ function UI.Accent(fs)
     fs:SetTextColor(c[1], c[2], c[3])
 end
 
+function UI.PlainText(fs, name)
+    accented[fs] = nil
+    UI.Tint(fs, name)
+end
+
 function UI.Good() return UI.Look().cb and "|cff56b4e9" or "|cff5ccf5c" end
 function UI.Bad() return UI.Look().cb and "|cffe69f00" or "|cffe5584d" end
 function UI.Mid() return UI.Look().cb and "|cfff0e442" or "|cffe8c33a" end
@@ -669,17 +674,22 @@ local function styleFont(obj, plan)
     if plan.shadow then obj:SetShadowOffset(1, -1) else obj:SetShadowOffset(0, 0) end
 end
 
+local TIERS = { GameFontNormalTitle = { "GameFontNormalHuge", 1.35 },
+    GameFontNormalSection = { "GameFontNormal", 1.2 } }
+
 function UI.Font(template)
     template = template or "GameFontHighlight"
     if ghostFonts[template] then return ghostFonts[template].ghostName end
     if template:find("^GHOSTFont") then return template end
     local name = "GHOSTFont" .. template
     local obj = CreateFont(name)
-    local src = _G[template]
+    local tier = TIERS[template]
+    local src = _G[tier and tier[1] or template]
     if type(src) == "table" and src.GetFont then obj:CopyFontObject(src) end
     local path, size, flags = obj:GetFont()
     obj.ghostName = name
-    obj.ghostBase = { path or "Fonts\\FRIZQT__.TTF", size or 12, flags or "", template:find("Normal") ~= nil,
+    size = (size or 12) * (tier and tier[2] or 1)
+    obj.ghostBase = { path or "Fonts\\FRIZQT__.TTF", size, flags or "", template:find("Normal") ~= nil,
         { obj:GetTextColor() } }
     ghostFonts[template] = obj
     ghostFontOf[obj] = template
