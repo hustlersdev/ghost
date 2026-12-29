@@ -116,6 +116,7 @@ Raid teams with their own members, roles, leaders and loot.
 Raid nights, guild events and game events in one month view.
 
 - **Raid nights** come from team schedules. Each day cell shows the art of that day's biggest raid.
+- Weeks start on **Tuesday**, raid reset day. Settings > General picks another first day.
 - **Events** with spots, automatic **Standby** once spots fill, and an **Optional** box for nights that don't count
   toward attendance.
 - **Answers**: Going, Late, Absent or Not going, from the event drawer or the Next raid widget. Members can mark

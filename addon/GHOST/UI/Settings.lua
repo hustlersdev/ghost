@@ -132,10 +132,15 @@ local function charCheck(cat, panel, label, field, tip, onByDefault)
         end })
 end
 charCheck("general", "Calendar", "Show all teams", "calAll", "Every team's nights|nOpens on All teams")
-UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on", tip = "First column of the month",
-    choices = function() return { { "sun", "Sunday" }, { "mon", "Monday" } } end,
-    get = function() return char().weekMon and "mon" or "sun" end,
-    set = function(v) char().weekMon = v == "mon" or nil end })
+UI:AddSetting("general", "Calendar", { kind = "choice", label = "Week starts on",
+    tip = "First column of the month|nTuesday is raid reset day",
+    choices = function()
+        local out = {}
+        for i, name in ipairs(UI.WEEKDAYS) do out[i] = { i, name } end
+        return out
+    end,
+    get = function() return UI.WeekStart() end,
+    set = function(v) char().weekStart, char().weekMon = v, nil end })
 charCheck("general", "Scratchpad", "Pins at login", "pinsLogin", "Pinned notes shown at login", true)
 UI:AddSetting("general", "Price check", { kind = "check", label = "Answer price checks",
     tip = "Guild chat ?[item] gets a whispered price|nGuildmates can whisper ?[item] too"

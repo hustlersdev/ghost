@@ -465,13 +465,7 @@ function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
     local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
     dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
-    local choices = UI.TextureChoices and UI.TextureChoices() or {}
-    local key = UI.Look and UI.Look().tex or "parchment"
-    local tex
-    for _, v in ipairs(choices) do
-        if v[1] == key then tex = v[3] end
-    end
-    if key ~= "none" and not tex and choices[1] then tex = choices[1][3] end
+    local tex = UI.PageTexture(UI:GetCurrentPage())
     if tex then
         dialog.grain:SetTexture(tex, "REPEAT", "REPEAT")
         if dialog.grain.SetHorizTile then
@@ -1423,12 +1417,10 @@ local function datePopup()
     function p:Fill()
         local L = ns.Ledger
         local owner = self.owner
-        local monFirst = owner.mondayFirst and owner.mondayFirst() or false
         self.title:SetText(UI.MONTHS[self.month] .. " " .. self.year)
-        for i = 1, 7 do self.heads[i]:SetText(UI.WEEKDAYS_SHORT[(i - 1 + (monFirst and 1 or 0)) % 7 + 1]:sub(1, 2)) end
+        for i = 1, 7 do self.heads[i]:SetText(UI.WEEKDAYS_SHORT[UI.WeekdayAt(i)]:sub(1, 2)) end
         local first = L._days(self.year, self.month, 1)
-        local back = L._weekday(first) - 1
-        if monFirst then back = (back + 6) % 7 end
+        local back = UI.WeekColumn(L._weekday(first))
         local lo, hi = owner.minDay, owner.maxDay
         self.prev:SetShown(not lo or first > lo)
         local ny, nm = self.year, self.month + 1
@@ -1687,8 +1679,10 @@ function UI:SectionBar(parent, title, foldKey, onFold)
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     UI.Paint(bg, "bar")
+    bar.bg, bar.rules = bg, {}
     for _, point in ipairs({ "TOP", "BOTTOM" }) do
         local rule = bar:CreateTexture(nil, "BORDER")
+        bar.rules[#bar.rules + 1] = rule
         rule:SetPoint(point .. "LEFT")
         rule:SetPoint(point .. "RIGHT")
         rule:SetHeight(1)
@@ -1727,6 +1721,25 @@ function UI:SectionBar(parent, title, foldKey, onFold)
         if onFold then onFold() end
     end)
     bar:ShowBox()
+    return bar
+end
+
+function UI.MainBar(bar)
+    bar.title:SetFontObject(UI.Font("GameFontNormalSection"))
+    UI.Accent(bar.title)
+    return bar
+end
+
+function UI.SubBar(bar)
+    bar.bg:Hide()
+    for _, rule in ipairs(bar.rules) do rule:Hide() end
+    local line = bar:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    UI.Shade(line, "rule")
+    bar.title:SetFontObject(UI.Font("GameFontHighlight"))
+    UI.PlainText(bar.title, "body")
     return bar
 end
 
@@ -1776,11 +1789,11 @@ function UI.Card(f, inset)
     return fill
 end
 
-function UI.Parchment(f, alpha)
+function UI.Parchment(f, alpha, path)
     local tex = f:CreateTexture(nil, "BACKGROUND", nil, -6)
     tex:SetPoint("TOPLEFT", 1, -1)
     tex:SetPoint("BOTTOMRIGHT", -1, 1)
-    tex:SetTexture("Interface\\AddOns\\GHOST\\Media\\Parchment", "REPEAT", "REPEAT")
+    tex:SetTexture(path or "Interface\\AddOns\\GHOST\\Media\\Parchment", "REPEAT", "REPEAT")
     if tex.SetHorizTile then
         tex:SetHorizTile(true)
         tex:SetVertTile(true)
@@ -1790,6 +1803,16 @@ function UI.Parchment(f, alpha)
     f.parchment = tex
     return tex
 end
+
+function UI.WeekStart()
+    local char = ns.char
+    if not char then return 3 end
+    return char.weekStart or (char.weekMon and 2) or 3
+end
+
+function UI.WeekColumn(weekday) return (weekday - UI.WeekStart()) % 7 end
+
+function UI.WeekdayAt(column) return (UI.WeekStart() + column - 2) % 7 + 1 end
 
 function UI:Segment(parent, width, choices, onPick)
     local seg = CreateFrame("Frame", nil, parent)

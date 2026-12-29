@@ -84,6 +84,7 @@ function UI:ShowPage(key)
     def.page:Show()
     def.page.toolbar:Show()
     current = def.key
+    self:ApplyPageTexture()
     self:LayoutTabs()
     if not frame:IsShown() then frame:Show() end
     UI:ApplyFonts(def.page)
@@ -443,12 +444,15 @@ UI.THEMES = { { "classic", "Classic" }, { "slate", "Slate" }, { "midnight", "Mid
 UI.BORDERS = { { "default", "Default" }, { "thin", "Thin" }, { "gold", "Gold" }, { "none", "None" },
     { "custom", "Custom" } }
 UI.BORDER_COLOURS = { "6b6659", "8a6a22", "3d8bff", "b3261a", "2a2a2a" }
+UI.GRAIN = "Interface\\AddOns\\GHOST\\Media\\Grain"
+UI.QUIET_PAGES = { bank = true, calendar = true, teams = true }
 UI.TEXTURES = {
     { "parchment", "Parchment", "Interface\\AddOns\\GHOST\\Media\\Parchment" },
     { "marble", "Marble", "Interface\\AddOns\\GHOST\\Media\\Marble" },
     { "rock", "Rock", "Interface\\AddOns\\GHOST\\Media\\Rock" },
     { "linen", "Linen", "Interface\\AddOns\\GHOST\\Media\\Linen" },
     { "slate", "Slate", "Interface\\AddOns\\GHOST\\Media\\Slate" },
+    { "grain", "Fine grain", UI.GRAIN },
     { "none", "None" },
 }
 local NARROW = "Fonts\\ARIALN.TTF"
@@ -551,6 +555,12 @@ end
 
 function UI.ThemeColor() return UI.Palette().bg end
 
+function UI.PageTexture(key)
+    local tex = UI.Look().tex
+    if not tex and UI.QUIET_PAGES[key or false] then return UI.GRAIN end
+    return pick(UI.TextureChoices(), tex or "parchment")[3]
+end
+
 local painted = setmetatable({}, { __mode = "k" })
 local function paint(tex, key, alpha)
     local p = UI.Palette()
@@ -573,6 +583,11 @@ function UI.Accent(fs)
     accented[fs] = true
     local c = UI.Palette().gold
     fs:SetTextColor(c[1], c[2], c[3])
+end
+
+function UI.PlainText(fs, name)
+    accented[fs] = nil
+    UI.Tint(fs, name)
 end
 
 function UI.Good() return UI.Look().cb and "|cff56b4e9" or "|cff5ccf5c" end
@@ -659,17 +674,22 @@ local function styleFont(obj, plan)
     if plan.shadow then obj:SetShadowOffset(1, -1) else obj:SetShadowOffset(0, 0) end
 end
 
+local TIERS = { GameFontNormalTitle = { "GameFontNormalHuge", 1.35 },
+    GameFontNormalSection = { "GameFontNormal", 1.2 } }
+
 function UI.Font(template)
     template = template or "GameFontHighlight"
     if ghostFonts[template] then return ghostFonts[template].ghostName end
     if template:find("^GHOSTFont") then return template end
     local name = "GHOSTFont" .. template
     local obj = CreateFont(name)
-    local src = _G[template]
+    local tier = TIERS[template]
+    local src = _G[tier and tier[1] or template]
     if type(src) == "table" and src.GetFont then obj:CopyFontObject(src) end
     local path, size, flags = obj:GetFont()
     obj.ghostName = name
-    obj.ghostBase = { path or "Fonts\\FRIZQT__.TTF", size or 12, flags or "", template:find("Normal") ~= nil,
+    size = (size or 12) * (tier and tier[2] or 1)
+    obj.ghostBase = { path or "Fonts\\FRIZQT__.TTF", size, flags or "", template:find("Normal") ~= nil,
         { obj:GetTextColor() } }
     ghostFonts[template] = obj
     ghostFontOf[obj] = template
@@ -815,8 +835,8 @@ local function applyFill(look, win)
         win.grain = win.body:CreateTexture(nil, "BACKGROUND", nil, 7)
         win.grain:SetAllPoints(win.calm)
     end
-    local tex = pick(UI.TextureChoices(), look.tex or "parchment")[3]
-    for _, grain in ipairs({ win.grain, win.grainAll }) do
+    local tex = UI.PageTexture(win == frame and current)
+    for _, grain in ipairs({ win.grainAll, win.grain }) do
         if tex then
             grain:SetTexture(tex, "REPEAT", "REPEAT")
             if grain.SetHorizTile then
@@ -836,6 +856,10 @@ function UI:SetClearFill(on)
     on = on and true or false
     if on == clearFill then return end
     clearFill = on
+    if frame and UI.dressed and UI.dressed[frame] then applyFill(UI.Look(), frame) end
+end
+
+function UI:ApplyPageTexture()
     if frame and UI.dressed and UI.dressed[frame] then applyFill(UI.Look(), frame) end
 end
 
@@ -1468,6 +1492,7 @@ function UI.ApplyDrawerLook(drawer)
     local fill = style[5]
     drawer.bg:SetColorTexture(fill[1], fill[2], fill[3], 1)
     local tex = style[3]
+    if key == "parchment" and UI.QUIET_PAGES[drawer:GetParent().key or false] then tex = UI.GRAIN end
     if tex then
         drawer.grain:SetTexture(tex, "REPEAT", "REPEAT")
         if drawer.grain.SetHorizTile then

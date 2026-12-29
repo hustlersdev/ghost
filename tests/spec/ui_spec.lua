@@ -1246,6 +1246,34 @@ describe("UI", function()
         assert.are.same({}, c.errors)
     end)
 
+    local function calendarHeads(c)
+        local at = {}
+        for _, f in ipairs(c.frames) do
+            if f.col and f.GetText and f:IsShown() then at[f.col] = f:GetText() end
+        end
+        return table.concat(at, " ")
+    end
+
+    it("starts Calendar weeks on Tuesday, keeps an earlier Monday pick and takes any day", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        local UI = c.ns.UI
+        UI:Toggle("calendar")
+        assert.are.equal("Tue Wed Thu Fri Sat Sun Mon", calendarHeads(c))
+        for weekday = 1, 7 do
+            c.ns.char.weekStart = weekday
+            for column = 1, 7 do assert.are.equal(column - 1, UI.WeekColumn(UI.WeekdayAt(column))) end
+            assert.are.equal(weekday, UI.WeekdayAt(1))
+        end
+        c.ns.char.weekStart, c.ns.char.weekMon = nil, true
+        UI:ShowPage("overview")
+        UI:ShowPage("calendar")
+        assert.are.equal("Mon Tue Wed Thu Fri Sat Sun", calendarHeads(c))
+        assert.are.same({}, c.errors)
+    end)
+
     it("syncs the look with EllesmereUI and gives the own look back when turned off", function()
         local accent
         local eui = {
@@ -1369,7 +1397,7 @@ describe("UI", function()
 
     it("gives drawers a parchment background by default and follows the Drawers setting", function()
         local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
-        c.ns.UI:Toggle("calendar")
+        c.ns.UI:Toggle("roster")
         local grains = {}
         for _, f in ipairs(c.frames) do
             if f.parent and f.parent.grain == f and f.parent.bg then grains[#grains + 1] = f end
@@ -1384,6 +1412,75 @@ describe("UI", function()
         c.ns.UI:ApplyLook()
         for _, g in ipairs(grains) do assert.is_false(g:IsShown()) end
         assert.are.same({}, c.errors)
+    end)
+
+    it("puts the fine grain behind Bank, Calendar and Teams and leaves other pages and picks alone", function()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true })
+        local UI = c.ns.UI
+        local shown
+        local function uses(name)
+            return (tostring(shown.texture or (shown.GetTexture and shown:GetTexture())):find(name, 1, true)) ~= nil
+        end
+        UI:Toggle("overview")
+        shown = UI.frame.grainAll
+        assert.is_true(uses("Parchment"))
+        for _, key in ipairs({ "bank", "calendar", "teams" }) do
+            UI:ShowPage(key)
+            assert.is_true(uses("Grain"))
+        end
+        UI:ShowPage("overview")
+        assert.is_true(uses("Parchment"))
+        c.ns.char.look = { tex = "slate" }
+        UI:ShowPage("bank")
+        assert.is_true(uses("Slate"))
+        assert.are.same({}, c.errors)
+    end)
+
+    it("keeps upcoming days bright in the next month and dims only past days", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI, page = c.ns.Ledger, c.ns.UI
+        UI:Toggle("calendar")
+        for _, def in ipairs(UI:GetPages()) do
+            if def.key == "calendar" then page = def.page end
+        end
+        local alphas = {}
+        for _, cell in ipairs(page.cells) do cell.SetAlpha = function(self, a) alphas[self] = a end end
+        UI:ShowPage("overview")
+        UI:ShowPage("calendar")
+        local today = L:GuildDay(L:Now())
+        local past, coming = 0, 0
+        for _, cell in ipairs(page.cells) do
+            if cell.days < today then
+                past = past + 1
+                assert.is_true(alphas[cell] < 1)
+            else
+                coming = coming + 1
+                assert.are.equal(1, alphas[cell])
+            end
+        end
+        assert.is_true(past > 0 and coming > 0)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("names a calendar line once when the team and the raid share a name", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, title = c.ns.Ledger, c.ns.UI._eventLineTitle
+        c.ns.UI:Toggle("calendar")
+        for id, name in pairs({ h = "Hyjal", o = "Onyxia", b = "Barrows-1", c = "Core" }) do
+            assert.is_true(L:Add("team.create", { id = id, name = name, size = 20, leader = c.ns:PlayerKey() }))
+        end
+        local function night(raid, team) return { title({ night = true, raid = raid, team = team }) } end
+        assert.are.same({ "Hyjal" }, night("Hyjal Summit", "h"))
+        assert.are.same({ "Onyxia" }, night("Onyxia's Lair", "o"))
+        assert.are.same({ "Barrows-1" }, night("Barrow Deeps", "b"))
+        assert.are.same({ "Core" }, night(nil, "c"))
+        assert.are.same({ "Hyjal", "Core" }, night("Hyjal Summit", "c"))
+        assert.are.same({ "Hyjal Summit" }, { title({ name = "Hyjal Summit", team = "h" }) })
+        assert.are.same({ "Reset" }, { title({ game = "reset", name = "Reset" }) })
     end)
 
     it("hides every event control when the side panel goes back to the day", function()
@@ -1415,6 +1512,72 @@ describe("UI", function()
             "Invite all", "Cancel event", "Delete", "Edit", "Going", "Late", "Absent", "Back" }) do
             assert.is_nil(shown(label), label .. " still shown on the day")
         end
+        assert.are.same({}, c.errors)
+    end)
+
+    it("sets Delete event apart and asks again before deleting a night from every week", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = c.ns.Ledger, c.ns.UI
+        local today = L:GuildDay(L:Now())
+        assert.is_true(L:Add("team.create", { id = "t1", name = "Core", size = 20, leader = c.ns:PlayerKey() }))
+        assert.is_true(L:Add("team.set", { id = "t1", nights = { { wd = L._weekday(today + 2), start = 1200,
+            len = 180, raid = "Hyjal Summit" } } }))
+        local night
+        for _, ev in ipairs(L:Events(today, 7)) do
+            if ev.night then night = ev end
+        end
+        UI:Toggle("calendar")
+        UI:OpenEvent(night)
+        local function shown(label)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then return f end
+            end
+        end
+        local function click(label)
+            local b = assert(shown(label), label)
+            b.scripts.OnClick(b, "LeftButton")
+        end
+        assert.are.equal("secondary", shown("Edit").kind)
+        assert.are.equal("primary", shown("Cancel event").kind)
+        assert.are.equal("danger", shown("Delete event").kind)
+        click("Delete event")
+        assert.are.equal("danger", shown("Delete this night").kind)
+        click("Every week")
+        assert.are.equal(1, #L:State().teams.t1.nights)
+        click("Delete every week")
+        assert.are.equal(0, #L:State().teams.t1.nights)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("cancels a night after a confirmation and keeps it on the calendar", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Tester", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = c.ns.Ledger, c.ns.UI
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Alt run", at = L:Now() + 86400, len = 60 }))
+        local function event()
+            for _, ev in ipairs(L:GuildEvents(L:GuildDay(L:Now()), 4)) do
+                if ev.id == "e1" then return ev end
+            end
+        end
+        UI:Toggle("calendar")
+        UI:OpenEvent(event())
+        local function click(label)
+            for i = #c.frames, 1, -1 do
+                local f = c.frames[i]
+                if f.frameType == "Button" and f.GetText and f:GetText() == label and f:IsShown() then
+                    return f.scripts.OnClick(f, "LeftButton")
+                end
+            end
+            error(label)
+        end
+        click("Cancel event")
+        assert.is_falsy(event().cancelled)
+        click("Cancel event")
+        assert.is_truthy(event().cancelled)
         assert.are.same({}, c.errors)
     end)
 
