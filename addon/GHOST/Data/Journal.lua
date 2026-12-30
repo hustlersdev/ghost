@@ -180,11 +180,6 @@ local OTHER = {
     INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged", INVTYPE_THROWN = "ranged", INVTYPE_RELIC = "relic",
     INVTYPE_NECK = "neck", INVTYPE_CLOAK = "back", INVTYPE_FINGER = "ring", INVTYPE_TRINKET = "trinket",
 }
-local TOKENS = {
-    { 279024, 279026, "chest" }, { 279028, 279030, "shoulder" }, { 279031, 279033, "head" },
-    { 279034, 279036, "hands" }, { 279037, 279039, "legs" }, { 279040, 279042, "feet" },
-}
-
 Journal.GEAR = {
     { nil, "Armor type", title = true },
     { "cloth", "Cloth" }, { "leather", "Leather" }, { "mail", "Mail" }, { "plate", "Plate" },
@@ -199,9 +194,8 @@ Journal.GEAR = {
 
 function Journal.IsGear(id, picks)
     if not next(picks) then return true end
-    for _, t in ipairs(TOKENS) do
-        if id >= t[1] and id <= t[2] then return picks[t[3]] == true end
-    end
+    local token = ns.TIER_TOKENS[id]
+    if token then return picks[token[1]] == true end
     if not ns.GetItemInfoInstant then return true end
     local _, _, _, loc, _, kind, sub = ns.GetItemInfoInstant(id)
     if not kind then return true end
@@ -216,6 +210,22 @@ function Journal.IsGear(id, picks)
     if slotted and not picks[slot] then return false end
     return not typed or (kind == ARMOR_CLASS and ARMOR_TYPES[sub] ~= nil
         and picks[ARMOR_TYPES[sub]] == true)
+end
+
+function Journal.TierPieces(id, ownOnly)
+    local token = ns.TIER_TOKENS[id]
+    if not token then return nil end
+    local _, class = UnitClass("player")
+    local mine, rest = {}, {}
+    for _, tier in ipairs(ns.TIER_SETS) do
+        if tier.group == token[2] then
+            local list = tier.class == class and mine or rest
+            list[#list + 1] = { id = tier[token[1]], class = tier.class, spec = tier.spec }
+        end
+    end
+    if ownOnly and #mine > 0 then return mine end
+    for _, piece in ipairs(rest) do mine[#mine + 1] = piece end
+    return mine
 end
 
 function Journal.Keep(groups, test, keepEmpty)

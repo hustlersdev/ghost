@@ -361,7 +361,7 @@ describe("Journal", function()
             if item.text == "Legs" then legs = item end
         end
         legs.args[2]()
-        assert.are.equal(1, shownItems())
+        assert.are.equal(4, shownItems())
         assert.are.equal("Legs", view.hSlot:GetText():match("Legs"))
         view.slotFilter.scripts.OnClick(view.slotFilter, "RightButton")
         c.lastMenu[1].args[2]()
@@ -589,5 +589,64 @@ describe("Journal", function()
         pick("All gear")
         assert.are.equal("All gear", gear.text:GetText())
         assert.is_nil(c.ns.char.journalGear)
+    end)
+
+    it("knows the six pieces of every class and spec for each tier token", function()
+        local c = geared("DRUID", "Druid")
+        local J, seen, n = c.ns.Journal, {}, 0
+        for id in pairs(c.ns.TIER_TOKENS) do
+            for _, p in ipairs(J.TierPieces(id)) do
+                assert.is_number(p.id)
+                assert.is_nil(seen[p.id])
+                seen[p.id] = true
+                n = n + 1
+            end
+        end
+        assert.are.equal(108, n)
+        assert.are.equal("DRUID", J.TierPieces(279034)[1].class)
+        assert.are.equal(6, #J.TierPieces(279034))
+        assert.are.equal(4, #J.TierPieces(279034, true))
+        assert.is_nil(J.TierPieces(278932))
+    end)
+
+    it("lists what a tier token turns into when it is clicked, and hides it again", function()
+        local c = geared("MAGE", "Mage")
+        c.ns.UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        local function shown()
+            local rows, order = {}, {}
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId then
+                    rows[r.itemId] = r
+                    order[#order + 1] = r.itemId
+                end
+            end
+            return rows, order
+        end
+        view:OpenBoss("Barrow Deeps", "Ravus and Darlissa")
+        local rows, order = shown()
+        local before, token = #order, rows[279034]
+        assert.is_true(token.box:IsShown())
+        assert.is_nil(rows[280451])
+        token:GetScript("OnClick")(token)
+        rows, order = shown()
+        assert.are.equal(before + 6, #order)
+        assert.are.equal("All specs", rows[280451].typeText:GetText())
+        assert.is_truthy(rows[280451].slot:GetText():find("Mage", 1, true))
+        assert.is_false(rows[280451].want:IsShown())
+        for i, id in ipairs(order) do
+            if id == 279034 then assert.are.equal(280451, order[i + 1]) end
+        end
+        view:SetWearableOnly(true)
+        assert.is_nil(shown()[280893])
+        assert.is_truthy(shown()[280451])
+        view:SetWearableOnly(false)
+        token = shown()[279034]
+        token:GetScript("OnClick")(token)
+        order = select(2, shown())
+        assert.are.equal(before, #order)
     end)
 end)

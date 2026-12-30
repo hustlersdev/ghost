@@ -142,7 +142,7 @@ The raid and dungeon journal, and the guild's loot.
 - **Loot table** for every WoW: Forever raid (Barrow Deeps, Hyjal Summit, Onyxia's Lair and the rest) and every
   Forever dungeon, by boss, with Slot and Type filters and search by part of a name. **Only show wearable** hides
   everything the character's class cannot equip, and the dropdown beside it picks any mix of armor types, weapon hands
-  and slots.
+  and slots. Clicking a tier token lists the set pieces it turns into for each class and spec.
 - **Boss viewer** with official raid and boss art, an animated 3D boss model, and the encounter's abilities. It is a
   drawer that folds to the side, and dragging its edge changes its width.
 - **Misc** section with reputation rewards and the wares of Pix Xizzix.

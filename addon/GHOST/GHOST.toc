@@ -29,6 +29,7 @@ Data\Raids.lua
 Data\DungeonLoot.lua
 Data\Dungeons.lua
 Data\Misc.lua
+Data\TierSets.lua
 Data\Art.lua
 Data\DungeonBosses.lua
 Data\RaidLoot.lua

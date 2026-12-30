@@ -55,10 +55,18 @@ local guessQuality = 4
 
 local STANDING = { Neutral = 3, Friendly = 4, Honored = 5, Revered = 6, Exalted = 7 }
 
+local TOKEN_SLOTS = { head = "INVTYPE_HEAD", shoulder = "INVTYPE_SHOULDER", chest = "INVTYPE_CHEST",
+    hands = "INVTYPE_HAND", legs = "INVTYPE_LEGS", feet = "INVTYPE_FEET" }
+local function tokenSlot(id) return _G[TOKEN_SLOTS[ns.TIER_TOKENS[id][1]]] or "" end
+
 local function sortValue(it, key)
     if key == "drops" and it.need then return STANDING[it.need] or tonumber(it.need) or 0 end
     if key == "drops" then return ns.Loot and ns.Loot:DropCount(it.id) or 0 end
     local name, _, _, _, _, _, subType, _, equipLoc = ns.GetItemInfo(it.id)
+    if ns.TIER_TOKENS[it.id] then
+        if key == "slot" then return tokenSlot(it.id) end
+        if key == "type" then return "Tier token" end
+    end
     if key == "slot" then return type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or "" end
     if key == "type" then return subType or "" end
     return string.lower(name or it.name or ns.RaidItemName(it.id) or "")
@@ -83,6 +91,7 @@ local function itemParts(it)
     local name, link, _, _, _, _, subType, _, equipLoc, icon = ns.GetItemInfo(it.id)
     if not icon and ns.GetItemIcon then icon = ns.GetItemIcon(it.id) end
     local slot = type(equipLoc) == "string" and equipLoc ~= "" and _G[equipLoc] or ""
+    if ns.TIER_TOKENS[it.id] then slot, subType = tokenSlot(it.id), "Tier token" end
     local text = link
     if not text then
         local plain = name or it.name or ns.RaidItemName(it.id) or ("Item " .. it.id)
@@ -121,6 +130,9 @@ local function showTip(self)
     if not self.itemId then return end
     ns.TipOwner(self)
     GameTooltip:SetHyperlink("item:" .. self.itemId)
+    if self.token then
+        GameTooltip:AddLine(self.tokenOpen and "Click to hide the pieces" or "Click to see what it turns into", 1, 1, 1)
+    end
     GameTooltip:Show()
 end
 
@@ -630,7 +642,7 @@ function UI.BuildJournal(parent)
         h.slot:SetText("")
         h.typeText:SetText("")
         h.drops:SetText("")
-        h.itemId = nil
+        h.itemId, h.token = nil, nil
         h.plan:Hide()
         h.box:SetShown(onFold ~= nil)
         h.box:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up"
@@ -659,24 +671,38 @@ function UI.BuildJournal(parent)
         h.plan:Show()
     end
 
+    view.openTokens = {}
+    local function tokenClick(self)
+        if UI.LinkToChat(self.itemId) then return end
+        view.openTokens[self.itemId] = not view.openTokens[self.itemId] or nil
+        view:Refresh()
+        if self:IsMouseOver() and GameTooltip:IsOwned(self) then showTip(self) end
+    end
+
     local function itemRow(n, k, it, raid)
         local r = row(n)
         r.head:Hide()
-        r.box:Hide()
         r.plan:Hide()
-        r:SetScript("OnClick", itemClick)
+        r.token = ns.TIER_TOKENS[it.id] ~= nil
+        r.tokenOpen = r.token and view.openTokens[it.id] == true
+        r.box:SetShown(r.token)
+        r.box:SetTexture(r.tokenOpen and "Interface\\Buttons\\UI-MinusButton-Up"
+            or "Interface\\Buttons\\UI-PlusButton-Up")
+        r.icon:SetPoint("LEFT", it.piece and 48 or r.token and 24 or 6, 0)
+        r:SetScript("OnClick", r.token and tokenClick or itemClick)
         r.stripe:SetShown(k % 2 == 0)
         local text, icon, slot, itemType = itemParts(it)
         r.itemId = it.id
         r.icon:SetTexture(icon)
         r.icon:Show()
         r.text:SetText(text .. (it.unconfirmed and (UI.Hex("dim") .. " (unconfirmed)|r") or ""))
-        r.slot:SetText(slot)
-        r.typeText:SetText(itemType)
+        r.slot:SetText(it.piece and UI.ClassText(it.class) or slot)
+        r.typeText:SetText(it.piece and it.spec or itemType)
         local dropped = ns.Loot and ns.Loot:DropCount(it.id) or 0
         r.drops:SetText(it.need or (dropped > 0 and tostring(dropped) or ""))
-        local wish = raid ~= nil
         placeColumns(r, raid)
+        if it.piece then raid = nil end
+        local wish = raid ~= nil
         r.want:SetShown(wish)
         if wish then
             r.want:SetOn(UI.Wished and UI.Wished(raid, it.id) ~= nil)
@@ -902,7 +928,12 @@ function UI.BuildJournal(parent)
                         cut = cut + 1
                     else
                         n = n + 1
-                        itemRow(n, k, it, searching and isRaid(g.instance) or raid)
+                        local place = searching and isRaid(g.instance) or raid
+                        itemRow(n, k, it, place)
+                        for _, p in ipairs(self.openTokens[it.id] and J().TierPieces(it.id, wearable) or {}) do
+                            n = n + 1
+                            itemRow(n, k, { id = p.id, class = p.class, spec = p.spec, piece = true }, place)
+                        end
                     end
                 end
                 section.last = n
