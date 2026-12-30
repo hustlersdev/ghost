@@ -1106,6 +1106,9 @@ local GAMES = {
     { key = "deathroll", label = "Deathroll", icon = SKULL },
     { key = "poker", label = "Poker", suit = "s" },
     { key = "mines", label = "Minesweeper", icon = "Interface\\AddOns\\GHOST\\Media\\Mines\\Flag" },
+    { key = "solitaire", label = "Solitaire", suit = "h" },
+    { key = "freecell", label = "FreeCell", suit = "d" },
+    { key = "words", label = "Daily Word", icon = "Interface\\Icons\\INV_Misc_Book_09" },
 }
 
 local function gameNote(key)
@@ -1116,7 +1119,12 @@ local function gameNote(key)
         end
         return n == 1 and "1 lobby open" or (n == 0 and "No lobbies open" or (n .. " lobbies open"))
     end
-    if key == "mines" then return "Single player" end
+    if key == "words" then
+        local t = ns.Words:Today()
+        if t.done then return t.done <= ns.Words.TRIES and "Solved today" or "Missed today" end
+        return #t.tries > 0 and (#t.tries .. " of " .. ns.Words.TRIES .. " tries") or "New word today"
+    end
+    if key == "mines" or key == "solitaire" or key == "freecell" then return "Single player" end
     local n = ns.Poker and #ns.Poker:List() or 0
     return n == 1 and "1 table open" or (n == 0 and "No tables open" or (n .. " tables open"))
 end
@@ -1196,9 +1204,11 @@ local function build(container)
     local pkArea = CreateFrame("Frame", nil, container)
     local pkBar = CreateFrame("Frame", nil, container.toolbar)
     pkBar:SetAllPoints()
-    local msArea = CreateFrame("Frame", nil, container)
-    local msBar = CreateFrame("Frame", nil, container.toolbar)
-    msBar:SetAllPoints()
+    local solo = {}
+    for _, key in ipairs({ "mines", "solitaire", "freecell", "words" }) do
+        solo[key] = { area = CreateFrame("Frame", nil, container), bar = CreateFrame("Frame", nil, container.toolbar) }
+        solo[key].bar:SetAllPoints()
+    end
     local col
     local function pick(v)
         container.game = v
@@ -1208,13 +1218,16 @@ local function build(container)
         drBar:SetShown(v == "deathroll")
         pkArea:SetShown(v == "poker")
         pkBar:SetShown(v == "poker")
-        msArea:SetShown(v == "mines")
-        msBar:SetShown(v == "mines")
+        for key, s in pairs(solo) do
+            s.area:SetShown(v == key)
+            s.bar:SetShown(v == key)
+        end
         col:Mark(v)
         refreshAll()
     end
     col = gamesColumn(container, pick)
-    for _, area in ipairs({ drArea, pkArea, msArea }) do
+    for _, area in ipairs({ drArea, pkArea, solo.mines.area, solo.solitaire.area, solo.freecell.area,
+        solo.words.area }) do
         area:SetPoint("TOPLEFT", col, "TOPRIGHT", 0, 0)
         area:SetPoint("BOTTOMRIGHT")
     end
@@ -1234,15 +1247,24 @@ local function build(container)
     pop:SetPoint("RIGHT", -8, 0)
     tip(pop, "Pop out", "Deathroll in a small window of its own|nAlso /dr or a key binding")
     if UI.PokerPage then UI.PokerPage(pkArea, pkBar) end
-    if UI.MinesPage then UI.MinesPage(msArea, msBar) end
-    local msPop = UI:Button(msBar, "Pop out", 80, function()
-        local hub = _G.GHOSTMainFrame
-        if hub then hub:Hide() end
-        UI:ToggleMines(true)
-    end)
-    UI.FitButton(msPop)
-    msPop:SetPoint("RIGHT", -8, 0)
-    tip(msPop, "Pop out", "Minesweeper in a small window of its own|nAlso /mines")
+    local function popOut(key, label, line, open)
+        local b = UI:Button(solo[key].bar, "Pop out", 80, function()
+            local hub = _G.GHOSTMainFrame
+            if hub then hub:Hide() end
+            open()
+        end)
+        UI.FitButton(b)
+        b:SetPoint("RIGHT", -8, 0)
+        tip(b, "Pop out", label .. " in a small window of its own|nAlso " .. line)
+    end
+    UI.MinesPage(solo.mines.area, solo.mines.bar)
+    UI.PatiencePage("solitaire", solo.solitaire.area, solo.solitaire.bar)
+    UI.PatiencePage("freecell", solo.freecell.area, solo.freecell.bar)
+    UI.WordsPage(solo.words.area, solo.words.bar)
+    popOut("mines", "Minesweeper", "/mines", function() UI:ToggleMines(true) end)
+    popOut("solitaire", "Solitaire", "/solitaire", function() UI:ToggleSolitaire(true) end)
+    popOut("freecell", "FreeCell", "/freecell", function() UI:ToggleFreeCell(true) end)
+    popOut("words", "Daily Word", "/dailyword", function() UI:ToggleWords(true) end)
     local pkPop = UI:Button(pkBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end
@@ -1262,12 +1284,16 @@ local function build(container)
     local function mark() col:Mark(container.game) end
     ns.RegisterCallback(col, "POKER_CHANGED", mark)
     ns.RegisterCallback(col, "DEATHROLL_CHANGED", mark)
+    ns.RegisterCallback(col, "WORDS_CHANGED", mark)
     ns.RegisterCallback(container, "LEDGER_UPDATED", function()
         local v = choose(container.game)
         if v ~= container.game then pick(v) else mark() end
     end)
     local last = ns.char and ns.char.game
-    pick(choose((last == "poker" or last == "mines") and last or "deathroll"))
+    pick(choose((last == "poker" or solo[last or ""]) and last or "deathroll"))
+    function UI.PickGame(v)
+        if allowed(v) then pick(v) end
+    end
     container:HookScript("OnShow", function()
         local DRL, PKR = ns.Deathroll, ns.Poker
         local playing = (DRL and DRL.Mine and DRL:Mine()) or (PKR and PKR.Mine and PKR:Mine())

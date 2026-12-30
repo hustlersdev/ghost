@@ -48,6 +48,9 @@ Data\Bank.lua
 Data\Deathroll.lua
 Data\Poker.lua
 Data\Mines.lua
+Data\Patience.lua
+Data\WordList.lua
+Data\Words.lua
 Data\Sims.lua
 Data\Layers.lua
 Data\Scratchpad.lua
@@ -78,7 +81,10 @@ UI\RollWindow.lua
 UI\LootWon.lua
 UI\Crafting.lua
 UI\Poker.lua
+UI\GameParts.lua
 UI\Mines.lua
+UI\Patience.lua
+UI\Words.lua
 UI\Games.lua
 UI\Settings.lua
 UI\Setup.lua

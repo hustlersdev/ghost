@@ -355,6 +355,8 @@ local function newCard(parent, w, h)
     return c
 end
 
+UI.NewCard = newCard
+
 local function newSeat(parent, P, index)
     local s = CreateFrame("Button", nil, parent)
     s:SetSize(SEAT_W, SEAT_H)

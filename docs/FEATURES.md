@@ -280,6 +280,23 @@ game, off for the guild in Settings > Games.
 - Leaderboards for each board, shared with the guild.
 - Pop-out window (`/mines`).
 
+### Solitaire and FreeCell
+
+- Solitaire deals one or three cards at a time. FreeCell deals the classic numbered hands.
+- Cards move by dragging or with a click. A right-click sends every card that can go to the foundations.
+- Undo, Restart (same cards, the clock keeps running), and a sorted game finishes by itself.
+- An unfinished game is kept for next time, and the clock stops while the game is closed.
+- Leaderboards of best times and wins, shared with the guild.
+- Pop-out windows (`/solitaire`, `/freecell`).
+
+### Daily Word
+
+- One five-letter word a day, the same for the whole guild, with six tries. It changes at midnight server time.
+- Orange letters are in the right spot, blue ones are in the word at another spot.
+- One word a day per account, shared by all of its characters.
+- Leaderboards for today's tries and for streaks. The word itself is never sent.
+- Pop-out window (`/dailyword`).
+
 ## Screen widgets
 
 Small windows that stay on screen outside the GHOST window:
