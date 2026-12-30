@@ -992,7 +992,7 @@ local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
     { v = "0.25.0",
-        { "Added", "Overview", "A guild banner with the emblem, members online and the next raid; a click opens the raid" },
+        { "Added", "Overview", "A guild banner with the emblem, members online and a link to the next raid" },
         { "Added", "Raids", "Only show wearable hides loot the character's class cannot equip" },
         { "Added", "Raids", "A gear dropdown filters loot by armor type, weapon type and slot" },
         { "Added", "Raids", "Clicking a tier token lists the set pieces it turns into for each class and spec" },
