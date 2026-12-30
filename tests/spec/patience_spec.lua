@@ -285,9 +285,16 @@ describe("Solitaire and FreeCell pages", function()
         assert.is_truthy(ten.suit:GetTexture():find("HeartM", 1, true))
         assert.is_truthy(ten.big:GetTexture():find("Heart$"))
         assert.is_truthy(king.big:GetTexture():find("KingSpade$"))
-        local jack = P:Card("Jc")
-        jack:Set("Jc")
-        assert.is_truthy(jack.big:GetTexture():find("Jack$"))
+        for _, r in ipairs({ "J", "Q", "K" }) do
+            for _, s in ipairs({ "s", "h", "d", "c" }) do
+                local card = P:Card(r .. s)
+                card:Set(r .. s)
+                local file = card.big:GetTexture():match("Media\\Cards\\(%a+)$")
+                local art = io.open("addon/GHOST/Media/Cards/" .. file .. ".tga", "rb")
+                assert.is_truthy(art, file)
+                art:close()
+            end
+        end
         king:Set("back")
         assert.is_false(king.rank:IsShown())
         assert.is_false(king.big:IsShown())

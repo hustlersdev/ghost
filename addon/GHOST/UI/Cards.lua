@@ -8,7 +8,6 @@ local RANKS = { A = "Ace", K = "King", Q = "Queen", J = "Jack", T = "Ten", ["9"]
     ["7"] = "Seven", ["6"] = "Six", ["5"] = "Five", ["4"] = "Four", ["3"] = "Three", ["2"] = "Two" }
 local SUITS = { s = "Spades", h = "Hearts", d = "Diamonds", c = "Clubs" }
 local COURT = { J = "Jack", Q = "Queen", K = "King" }
-local PAINTED = { Js = true, Qs = true, Ks = true, Jh = true, Qh = true, Kh = true, Qd = true, Kd = true }
 
 local function sheet(frame, inset, layer, level)
     local t = frame:CreateTexture(nil, layer or "BACKGROUND", nil, level)
@@ -84,19 +83,13 @@ local function backShown(c, on)
 end
 
 local function figure(c, w, r, s)
-    local red = s == "h" or s == "d"
-    c.big:ClearAllPoints()
-    if PAINTED[r .. s] then
-        c.big:SetTexture(ART .. COURT[r] .. UI.SUIT_ART[s])
-        c.big:SetSize(w - 2, w - 2)
-        c.big:SetPoint("BOTTOM", 0, 1)
-        return UI.CardTint(c.big, "plain")
-    end
-    local size = math.floor(w * (COURT[r] and 0.68 or 0.6))
-    c.big:SetTexture(ART .. (COURT[r] or UI.SUIT_ART[s]))
+    local court = COURT[r]
+    local size = court and w - 2 or math.floor(w * 0.6)
+    c.big:SetTexture(ART .. (court or "") .. UI.SUIT_ART[s])
     c.big:SetSize(size, size)
-    c.big:SetPoint("BOTTOM", 0, math.floor(w * (COURT[r] and 0.12 or 0.16)))
-    UI.CardTint(c.big, red and "red" or "black")
+    c.big:ClearAllPoints()
+    c.big:SetPoint("BOTTOM", 0, court and 1 or math.floor(w * 0.16))
+    UI.CardTint(c.big, court and "plain" or (s == "h" or s == "d") and "red" or "black")
 end
 
 function UI.NewCard(parent, w, h)
