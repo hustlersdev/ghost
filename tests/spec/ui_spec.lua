@@ -752,6 +752,31 @@ describe("UI", function()
         assert.are.same({}, gm.errors)
     end)
 
+    it("names who is away on the same line of every Calendar day", function()
+        local world = helpers.world()
+        local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        local L, UI = gm.ns.Ledger, gm.ns.UI
+        UI:ShowPage("calendar")
+        local today = L:GuildDay(L:Now())
+        assert.is_true(L:Add("away.set", { id = "a1", from = (today + 1) * L.DAY, to = (today + 1) * L.DAY }))
+        world:Advance(1)
+        local page
+        for _, def in ipairs(UI:GetPages()) do if def.key == "calendar" then page = def.page end end
+        local said = 0
+        for _, cell in ipairs(page.cells) do
+            local text = cell.away:GetText() or ""
+            assert.are.equal(text ~= "", cell.awayHit:IsShown())
+            if text ~= "" then
+                said = said + 1
+                assert.are.equal("Away|r Gm", text:match("Away|r .+$"))
+                assert.are.same({ "Gm-Realm" }, cell.awayKeys)
+            end
+        end
+        assert.are.equal(1, said)
+        assert.are.same({}, gm.errors)
+    end)
+
     it("keeps everything in a folded column hidden, even a button the page shows again", function()
         local world = helpers.world()
         local gm = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)

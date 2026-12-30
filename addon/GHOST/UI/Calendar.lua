@@ -1994,8 +1994,22 @@ local function buildCell(i)
     cell.away:SetPoint("BOTTOMLEFT", 6, 4)
     cell.away:SetPoint("RIGHT", -4, 0)
     cell.away:SetJustifyH("LEFT")
-    cell.away:SetTextColor(0.8, 0.8, 0.8)
     cell.away:SetWordWrap(false)
+    cell.awayHit = CreateFrame("Button", nil, cell)
+    cell.awayHit:SetAllPoints(cell.awayBand)
+    cell.awayHit:SetScript("OnClick", function() onCellClick(cell) end)
+    cell.awayHit:SetScript("OnEnter", function(self)
+        cell.hover:Show()
+        ns.TipOwner(self)
+        GameTooltip:SetText("Away")
+        for _, key in ipairs(cell.awayKeys or {}) do GameTooltip:AddLine(UI.MemberName(key), 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    cell.awayHit:SetScript("OnLeave", function()
+        cell.hover:Hide()
+        GameTooltip:Hide()
+    end)
+    cell.awayHit:Hide()
     cell:SetScript("OnClick", onCellClick)
     cells[i] = cell
     page.cells = cells
@@ -2101,15 +2115,12 @@ local function fillGrid()
                 if a.ans == "absent" and not out[key] then out[key] = true; names[#names + 1] = key end
             end
         end
-        if #names == 1 then
-            local who = UI.MemberName(names[1])
-            cell.away:SetText(who .. " away")
-        elseif #names > 1 then
-            cell.away:SetText(#names .. " unavailable")
-        else
-            cell.away:SetText("")
-        end
+        table.sort(names)
+        cell.awayKeys = names
+        local who = #names == 1 and UI.MemberName(names[1]) or #names .. " members"
+        cell.away:SetText(#names > 0 and (UI.Hex("dim") .. "Away|r " .. who) or "")
         cell.awayBand:SetShown(#names > 0)
+        cell.awayHit:SetShown(#names > 0)
     end
 end
 
@@ -2127,6 +2138,19 @@ local function fillToolbar()
     end)())
     page.queue:SetText(pending > 0 and (UI.Hex("gold") .. "Absences (" .. pending .. ")|r") or "Absences")
     page.newEvent:SetShown(canCreate())
+    page.groupRight:SetShown(page.newEvent:IsShown())
+    local last = page.newEvent:IsShown() and page.groupRight or nil
+    for _, b in ipairs({ page.queue, page.timeOff, page.reload }) do
+        if b ~= page.queue or b:IsShown() then
+            b:ClearAllPoints()
+            if last then
+                b:SetPoint("RIGHT", last, "LEFT", (last == page.groupRight or b == page.reload) and -10 or -4, 0)
+            else
+                b:SetPoint("RIGHT", -8, 0)
+            end
+            last = b
+        end
+    end
 
     local Bridge = ns.Bridge
     local waiting = Bridge and Bridge:LastSeen() and Ledger:IsOfficerKey(me()) and Bridge:PendingCount() or 0
@@ -2189,7 +2213,21 @@ local function build(container, toolbar)
         view.year, view.month = Ledger._civil(todayDays())
         refresh()
     end)
-    todayB:SetPoint("LEFT", nextB, "RIGHT", 8, 0)
+    todayB:SetPoint("LEFT", nextB, "RIGHT", 4, 0)
+    local function divider(point, rel, relPoint, x)
+        local host = CreateFrame("Frame", nil, toolbar)
+        host:SetSize(2, 18)
+        host:SetPoint(point, rel, relPoint, x, 0)
+        for i, c in ipairs({ { 0, 0.8 }, { 1, 0.12 } }) do
+            local line = host:CreateTexture(nil, "ARTWORK")
+            line:SetPoint("TOPLEFT", i - 1, 0)
+            line:SetPoint("BOTTOMLEFT", i - 1, 0)
+            line:SetWidth(1)
+            line:SetColorTexture(c[1], c[1], c[1], c[2])
+        end
+        return host
+    end
+    page.groupLeft = divider("LEFT", todayB, "RIGHT", 10)
     page.teamButton = UI:Dropdown(toolbar, 140, function()
         local items = { { "mine", "My teams" }, { "all", "All teams" } }
         for id, team in pairs(Ledger:State().teams) do items[#items + 1] = { id, team.name } end
@@ -2198,18 +2236,16 @@ local function build(container, toolbar)
         view.team = v
         refresh()
     end)
-    page.teamButton:SetPoint("LEFT", todayB, "RIGHT", 8, 0)
+    page.teamButton:SetPoint("LEFT", page.groupLeft, "RIGHT", 10, 0)
     page.zones = UI:ZoneClock(page, toolbar)
-    page.zones:SetPoint("LEFT", page.teamButton, "RIGHT", 8, 0)
+    page.zones:SetPoint("LEFT", page.teamButton, "RIGHT", 4, 0)
     local newEvent = UI:Button(toolbar, "New event", 96, function() eventDialog(view.picked or todayDays()) end)
     newEvent:SetPoint("RIGHT", -8, 0)
     page.newEvent = newEvent
     page.queue = UI:FlatButton(toolbar, "Absences", 110, queueDialog)
-    page.queue:SetPoint("RIGHT", newEvent, "LEFT", -6, 0)
-    local away = UI:Button(toolbar, "Set time off", 100, function() awayDialog(view.picked or todayDays()) end)
-    away:SetPoint("RIGHT", page.queue, "LEFT", -6, 0)
+    page.groupRight = divider("RIGHT", newEvent, "LEFT", -10)
+    page.timeOff = UI:FlatButton(toolbar, "Set time off", 100, function() awayDialog(view.picked or todayDays()) end)
     page.reload = UI:Button(toolbar, "Reload", 70, function() ns.ReloadUI() end)
-    page.reload:SetPoint("RIGHT", away, "LEFT", -12, 0)
     page.reload:Hide()
 
     grid = CreateFrame("Frame", nil, page)

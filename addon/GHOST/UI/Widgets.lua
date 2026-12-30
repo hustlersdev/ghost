@@ -1707,6 +1707,12 @@ function UI.ArtFade(tex)
     UI.Gradient(tex, "HORIZONTAL", 0, 0, 0, 0.9, 0, 0, 0, 0.2)
 end
 
+function UI.ArtMelt(tex, most)
+    if CreateColor and tex.SetGradient then
+        tex:SetGradient("HORIZONTAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, most))
+    end
+end
+
 function UI.CoverArt(tex, art, region, focus)
     tex.artRegion, tex.artFocus = region, focus or 0.5
     if not tex.artHooked then
@@ -1822,6 +1828,42 @@ function UI:Panel(parent, title, width)
     return p
 end
 
+function UI:EmptyState(parent)
+    local e = CreateFrame("Frame", nil, parent)
+    e:SetSize(340, 80)
+    e.title = UI:Text(e, "GameFontNormalLarge")
+    e.title:SetPoint("TOP")
+    e.title:SetWidth(340)
+    e.title:SetJustifyH("CENTER")
+    UI.PlainText(e.title, "body")
+    e.text = UI:Text(e, "GameFontHighlight")
+    e.text:SetPoint("TOP", e.title, "BOTTOM", 0, -6)
+    e.text:SetWidth(340)
+    e.text:SetJustifyH("CENTER")
+    e.text:SetWordWrap(true)
+    UI.Tint(e.text, "dim")
+    e.button = UI:Button(e, "", 110, function() if e.action then e.action() end end)
+    e.button:SetHeight(20)
+    e.button:SetPoint("BOTTOM")
+    e:Hide()
+    function e:Say(title, text, label, action)
+        self:SetShown(title ~= nil)
+        if not title then return end
+        self.title:SetText(title)
+        self.text:SetText(text or "")
+        self.action = action
+        self.button:SetShown(label ~= nil)
+        if label then
+            self.button:SetText(label)
+            UI.FitButton(self.button)
+            self.button:SetHeight(20)
+        end
+        local h = (self.title:GetStringHeight() or 16) + (text and 6 + (self.text:GetStringHeight() or 14) or 0)
+        self:SetHeight(h + (label and 32 or 0))
+    end
+    return e
+end
+
 function UI.PanelButton(panel, text, onClick)
     local b = UI:FlatButton(panel, text, 60, onClick)
     b:SetHeight(18)
@@ -1909,11 +1951,17 @@ end
 
 local SHADES = { stripe = { 1, 1, 1, 0.04 }, band = { 1, 0.95, 0.85, 0.09 },
     hover = { 1, 0.9, 0.65, 0.13 }, selected = { 1, 0.82, 0, 0.12 },
-    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 }, edge = { 1, 0.82, 0, 0.9 } }
+    well = { 0, 0, 0, 0.3 }, rule = { 0.45, 0.36, 0.16, 0.8 }, edge = { 1, 0.82, 0, 0.9 },
+    trim = { 0.62, 0.48, 0.2, 1 }, pin = { 0.85, 0.65, 0.2, 0.9 }, cloth = { 0.14, 0.14, 0.14, 1 },
+    seam = { 0, 0, 0, 1 }, lit = { 1, 1, 1, 0.05 } }
 function UI.Shade(tex, kind)
     local c = SHADES[kind] or SHADES.stripe
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
     if kind == "stripe" or kind == "hover" then UI.RowFill(tex) end
+end
+
+function UI.Warm(tex, from, to)
+    UI.Gradient(tex, "HORIZONTAL", 0.46, 0.33, 0.11, from, 0.46, 0.33, 0.11, to)
 end
 
 function UI.Fade(tex, dir, from, to)

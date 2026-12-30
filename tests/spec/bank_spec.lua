@@ -104,6 +104,27 @@ describe("Bank", function()
         assert.are.equal("repairs", hit[log[3]].text)
     end)
 
+    it("says why the list is empty and offers the way out", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
+        world:Advance(30)
+        c.ns.UI:ShowPage("bank")
+        assert.is_truthy(texts(c):find("No bank items to show yet", 1, true))
+        c.ns.Bank.Contents = function()
+            return { at = c.ns.Ledger:Now(), src = "vault", items = { [1234] = 2 }, log = {} }
+        end
+        c.ns:Fire("BANK_UPDATED")
+        assert.falsy(texts(c):find("No bank items to show yet", 1, true))
+        local search
+        for _, def in ipairs(c.ns.UI:GetPages()) do if def.key == "bank" then search = def.page.search end end
+        search:SetText("zzz")
+        search.scripts.OnTextChanged(search, true)
+        assert.is_truthy(texts(c):find("No items match the search", 1, true))
+        assert.is_true(click(c, "Clear search"))
+        assert.falsy(texts(c):find("No items match the search", 1, true))
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows who made each log change and a bank manager's note beside it", function()
         local world = helpers.world()
         local logs = { { { "withdraw", "Magic", "|Hitem:1234::|h[Item]|h", 3, 1, nil, 0, 0, 0, 2 } } }

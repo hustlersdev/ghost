@@ -286,11 +286,17 @@ local function tooltip(row)
     UI.MemberTooltip(row, row.member)
 end
 
+local function markRow(row)
+    local m = row.member
+    local on = m ~= nil and m.key == selected
+    row.selected:SetShown(on)
+    row.picked:SetShown(on)
+    row:SetAlpha((on or m and m.online) and 1 or 0.7)
+end
+
 local function updateSelection()
     if scrollBox and scrollBox.ForEachFrame then
-        scrollBox:ForEachFrame(function(row)
-            row.selected:SetShown(row.member ~= nil and row.member.key == selected)
-        end)
+        scrollBox:ForEachFrame(markRow)
     end
 end
 
@@ -1846,8 +1852,20 @@ local function setupRow(row)
     row.divider:Hide()
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints()
-    row.selected:SetColorTexture(1, 0.82, 0, 0.15)
+    UI.Gradient(row.selected, "HORIZONTAL", 1, 0.82, 0, 0.38, 1, 0.82, 0, 0.16)
     row.selected:Hide()
+    row.picked = CreateFrame("Frame", nil, row)
+    row.picked:SetAllPoints()
+    row.picked:EnableMouse(false)
+    row.picked:Hide()
+    for _, e in ipairs({ { "TOPLEFT", "BOTTOMLEFT", 3 }, { "TOPLEFT", "TOPRIGHT" },
+        { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
+        local line = row.picked:CreateTexture(nil, "BORDER")
+        line:SetPoint(e[1])
+        line:SetPoint(e[2])
+        if e[3] then line:SetWidth(e[3]) else line:SetHeight(1) end
+        line:SetColorTexture(1, 0.82, 0, e[3] and 1 or 0.6)
+    end
 
     UI.NameHover(row, tooltip, row.cells.name)
     local function picker(key, open)
@@ -1903,7 +1921,6 @@ local function fillRow(row, m)
     else
         row.roleText = main and (UI.RoleIcon(main, 12) .. " " .. UI.ROLE_TEXT[main]) or "?"
     end
-    row:SetAlpha(m.online and 1 or 0.6)
     local mine = m.key == ns:PlayerKey()
     local arrow = mine and ARROW or ""
     c.role:SetText(row.roleText .. arrow)
@@ -1938,8 +1955,7 @@ local function fillRow(row, m)
     if m.discord then c.dc:SetTextColor(0.25, 1, 0.25) else c.dc:SetTextColor(0.6, 0.6, 0.6) end
     c.last:SetText(lastText(m))
     if m.online then c.last:SetTextColor(0.25, 1, 0.25) else c.last:SetTextColor(0.6, 0.6, 0.6) end
-    row:SetAlpha(m.online and 1 or 0.7)
-    row.selected:SetShown(m.key == selected)
+    markRow(row)
 end
 
 local function updateHeaders()

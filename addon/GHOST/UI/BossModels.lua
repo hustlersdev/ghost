@@ -241,7 +241,7 @@ function Card:Notes()
     if not box then
         box = CreateFrame("Frame", nil, self)
         box:SetFrameLevel((self:GetFrameLevel() or 1) + 4)
-        box.bar = UI:SectionBar(box, "Abilities")
+        box.bar = UI.SubBar(UI:SectionBar(box, "Abilities"))
         box.bar:SetPoint("TOPLEFT")
         box.bar:SetPoint("TOPRIGHT")
         box.scroll = UI:Scroll(box, 200)

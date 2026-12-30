@@ -339,8 +339,7 @@ local function fillContents(bank)
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
-    return #shown, #shown == 0 and (next(bank.items or {}) and "No matches" or bank.at and "The guild bank is empty"
-        or "Open the guild bank to share it") or nil
+    return #shown, #shown == 0 and (next(bank.items or {}) and "search" or bank.at and "empty" or "unshared") or nil
 end
 
 local function matches(l, note)
@@ -394,10 +393,11 @@ local function fillLog(bank)
         r.stripe:SetShown(i % 2 == 0)
         r:Show()
     end
-    return #shown, #shown == 0 and "No deposits or withdrawals yet" or nil
+    return #shown, #shown == 0 and ((#(bank.log or {}) > 0) and "search" or "log") or nil
 end
 
 local CLOSED_SHOWN = 20
+local MORE_ROOM = 150
 local CARD_LINES = { "Status", "Asked by", "Date", "Items", "Note", "Officer" }
 
 local function card(i)
@@ -537,6 +537,41 @@ local function fillRequests()
     lastOpen = open
 end
 
+local function clearSearch()
+    logKind = "all"
+    logFilter:SetValue(logKind)
+    page.search:SetText("")
+    query = ""
+    refresh()
+end
+
+local EMPTY = {
+    search = { "No items match the search", nil, "Clear search", clearSearch },
+    empty = { "The guild bank is empty", "Deposited items show up here" },
+    unshared = { "No bank items to show yet", "Open the guild bank in game to load them for the whole guild" },
+    log = { "No deposits or withdrawals yet", "Open the guild bank in game to load them" },
+    more = { "Need something from the bank?", "Ask the officers for up to 6 items at a time", "New request",
+        function() requestDialog(nil) end },
+}
+
+local emptyKind, emptyCount = nil, 0
+local function showEmpty(kind, count)
+    emptyKind, emptyCount = kind, count
+    local e = scroll.none
+    local room = (scroll:GetHeight() or 0) - count * ROW_HEIGHT
+    if not kind and view == "contents" and query == "" and room >= MORE_ROOM and not drawer:IsOpen() then
+        kind = "more"
+    end
+    local text = EMPTY[kind] or {}
+    e:Say(text[1], text[2], text[3], text[4])
+    e:ClearAllPoints()
+    if kind == "more" then
+        e:SetPoint("BOTTOM", scroll, "BOTTOM", 0, math.floor((room - e:GetHeight()) / 2))
+    else
+        e:SetPoint("CENTER", scroll, "CENTER", 0, 20)
+    end
+end
+
 refresh = function()
     if not page or not page:IsVisible() then return end
     local bank = ns.Bank:Contents()
@@ -558,8 +593,6 @@ refresh = function()
     end
     for i = count + 1, #rows do rows[i]:Hide() end
     scroll:Fit(count * ROW_HEIGHT)
-    scroll.none:SetText(empty or "")
-    scroll.none:SetShown(empty ~= nil)
     headCount:SetText(view == "contents" and (count .. (count == 1 and " item" or " items")) or
         (count .. (count == 1 and " change" or " changes")))
     goldText:SetText(bank.gold and money(bank.gold) or "")
@@ -572,12 +605,13 @@ refresh = function()
     viewSeg:SetSelected(view)
     logFilter:SetShown(view == "log" and Ledger():IsOfficerKey(me()))
     fillRequests()
+    showEmpty(empty, count)
     updateAlert()
 end
 
 local function build(container)
     page = container
-    UI:CreateSearchBox(page, "Search items", function(text)
+    page.search = UI:CreateSearchBox(page, "Search items", function(text)
         query = text
         refresh()
     end)
@@ -617,8 +651,10 @@ local function build(container)
     reqScroll:SetPoint("TOPLEFT", reqBar, "BOTTOMLEFT", 4, -6)
     reqScroll:SetPoint("BOTTOMRIGHT", -24, 6)
     reqScroll:EdgeToEdge(24, 6)
-    reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable", "No requests")
+    reqScroll.none = UI:Text(reqScroll.content, "GameFontDisable",
+        "No requests|nNew request asks the officers for items")
     reqScroll.none:SetPoint("TOPLEFT", 4, -2)
+    reqScroll.none:SetJustifyH("LEFT")
     UI.Tint(reqScroll.none, "dim")
 
     local head = CreateFrame("Frame", nil, page)
@@ -651,9 +687,11 @@ local function build(container)
     scroll:SetPoint("BOTTOMRIGHT", drawer, "BOTTOMLEFT", -8, 4)
     UI.UnderBar(scroll, 22, true)
     list = scroll.content
-    scroll.none = UI:Text(list, "GameFontDisable", "")
-    scroll.none:SetPoint("TOPLEFT", 8, -6)
-    UI.Tint(scroll.none, "dim")
+    scroll.none = UI:EmptyState(page)
+    local function again() showEmpty(emptyKind, emptyCount) end
+    drawer:HookScript("OnShow", again)
+    drawer:HookScript("OnHide", again)
+    scroll:HookScript("OnSizeChanged", again)
 
     page:HookScript("OnShow", function()
         lastOpen = nil

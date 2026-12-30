@@ -15,7 +15,7 @@ local VIEWER_MIN = 200
 local VIEWER_NARROW = 180
 local STRIP = 16
 local PLAN_STRIP = 15
-local TOP = 46
+local TOP = 54
 local PLAN_KEY = "loot.journal.plan"
 local PLAN_BAR = 22
 local PLAN_MIN = 60
@@ -296,7 +296,7 @@ function UI.BuildJournal(parent)
     local sideGroups = {}
     for _, g in ipairs({ { "Raids", "journal.raids", raids }, { "Dungeons", "journal.dungeons", dungeons },
         { "Misc", "journal.misc", misc } }) do
-        local group = { bar = UI:SectionBar(list, g[1], g[2], function() placeSide() end), buttons = {},
+        local group = { bar = UI.SubBar(UI:SectionBar(list, g[1], g[2], function() placeSide() end)), buttons = {},
             total = #g[3] }
         group.bar.right:SetText(#g[3] > 0 and tostring(#g[3]) or "")
         for _, inst in ipairs(g[3]) do group.buttons[#group.buttons + 1] = instanceButton(inst) end
@@ -349,7 +349,7 @@ function UI.BuildJournal(parent)
     bossBg:SetAllPoints()
     UI.Shade(bossBg, "well")
     local bossBody = foldBody(bosses)
-    local bossBar = UI:SectionBar(bossBody, "Bosses")
+    local bossBar = UI.SubBar(UI:SectionBar(bossBody, "Bosses"))
     bossBar:SetPoint("TOPLEFT")
     bossBar:SetPoint("TOPRIGHT")
     local bossScroll = UI:Scroll(bossBody, BOSS_WIDTH - 16)
@@ -382,19 +382,21 @@ function UI.BuildJournal(parent)
     view.banner = main:CreateTexture(nil, "BACKGROUND", nil, -2)
     view.banner:SetPoint("TOPLEFT")
     view.banner:SetPoint("TOPRIGHT")
-    view.banner:SetHeight(44)
+    view.banner:SetHeight(TOP - 2)
     view.banner:SetAlpha(0.8)
     view.bannerFade = main:CreateTexture(nil, "BACKGROUND", nil, -1)
     view.bannerFade:SetAllPoints(view.banner)
     UI.ArtFade(view.bannerFade)
     view.bannerFade:Hide()
     view.banner:Hide()
-    view.title = UI:Text(main, "GameFontNormalLarge")
-    view.title:SetPoint("TOPLEFT", 4, -4)
+    view.title = UI:Text(main, "GameFontNormalTitle")
+    view.title:SetPoint("TOPLEFT", 8, -5)
+    view.title:SetJustifyH("LEFT")
+    view.title:SetWordWrap(false)
     view.here = UI:Text(main, "GameFontHighlight")
     view.here:SetPoint("LEFT", view.title, "RIGHT", 10, 0)
     view.sub = UI:Text(main, "GameFontHighlightSmall")
-    view.sub:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -4)
+    view.sub:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -3)
     view.sub:SetPoint("RIGHT", -100, 0)
     view.sub:SetJustifyH("LEFT")
     view.foldAll = UI:FlatButton(main, "Fold all", 80)
@@ -407,8 +409,8 @@ function UI.BuildJournal(parent)
     view.teamLabel = UI:Text(main, "GameFontNormal", "Plans for")
     view.teamLabel:SetPoint("RIGHT", view.team, "LEFT", -8, 0)
     local head = CreateFrame("Frame", nil, main)
-    head:SetPoint("TOPLEFT", 0, -46)
-    head:SetPoint("TOPRIGHT", 0, -46)
+    head:SetPoint("TOPLEFT", 0, -TOP)
+    head:SetPoint("TOPRIGHT", 0, -TOP)
     head:SetHeight(20)
     local headBg = head:CreateTexture(nil, "BACKGROUND")
     headBg:SetAllPoints()
@@ -511,7 +513,7 @@ function UI.BuildJournal(parent)
     planBox:Hide()
     view.planBox = planBox
     function view:PlanFolded() return UI.Folded(PLAN_KEY) end
-    view.planBar = UI:SectionBar(planBox, "Strategy & Assignments")
+    view.planBar = UI.MainBar(UI:SectionBar(planBox, "Strategy & Assignments"))
     view.planBar:SetPoint("TOPLEFT")
     view.planBar:SetPoint("TOPRIGHT")
     view.planStrip = UI:FoldStrip(planBox, {
@@ -1003,6 +1005,7 @@ function UI.BuildJournal(parent)
                     (inst.size and (" (" .. inst.size .. " players)") or "")) or "")
             end
         end
+        self:FitTitle()
         self.empty:SetShown(n == 0 or (picky and total == 0))
         self.empty:SetText(next(gear) and "No matches" or wearable and "Nothing wearable here"
             or searching and "No matches" or "No drops known yet")
@@ -1067,9 +1070,21 @@ function UI.BuildJournal(parent)
         return math.max(narrow, math.min(most, fold:Width()))
     end
 
+    function view:FitTitle()
+        local wide = main:GetWidth() or 0
+        if wide < 10 then return end
+        local title, mark = self.title, self.here
+        title:SetWidth(0)
+        local full = title.GetUnboundedStringWidth and title:GetUnboundedStringWidth() or title:GetStringWidth() or 0
+        local taken = self.team:IsShown() and 264 or self.foldAll:IsShown() and 100 or 12
+        local tag = (mark:GetText() or "") ~= "" and (mark:GetStringWidth() or 0) + 10 or 0
+        title:SetWidth(math.max(60, math.min(math.ceil(full) + 2, wide - taken - tag)))
+    end
+
     function view:Place()
         local L = self.layout
         if not L then return end
+        self:FitTitle()
         local full = main:GetWidth() or 0
         if full < 10 then full = 640 end
         local beside = L.viewer
