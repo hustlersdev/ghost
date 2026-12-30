@@ -697,6 +697,17 @@ function UI.Font(template)
     return name
 end
 
+function UI.CardFont(size)
+    local name = "GHOSTFontCard" .. size
+    if not _G[name] then
+        local obj = CreateFont(name)
+        obj:SetFont(HIGHWAY, size, "")
+        obj:SetShadowOffset(0, 0)
+        ghostFontOf[obj] = name
+    end
+    return name
+end
+
 function UI.BodyFontPath()
     return fontPlan().body or HIGHWAY
 end

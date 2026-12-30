@@ -29,7 +29,7 @@ local function build(c, w)
     c.edge, c.face = sheet(c, 0, "BACKGROUND", 1), sheet(c, 1, "BACKGROUND", 2)
     c.inner = sheet(c, small and 2 or 3, "BACKGROUND", 3)
     UI.CardTint(c.inner, "back")
-    c.rank = UI:Text(c, small and "GameFontHighlight" or (w >= 56 and "GameFontNormalHuge" or "GameFontNormalLarge"))
+    c.rank = UI:Text(c, UI.CardFont(small and 13 or math.floor(w * 0.32)))
     c.rank:SetWordWrap(false)
     c.suit = c:CreateTexture(nil, "ARTWORK", nil, 2)
     if small then
@@ -54,16 +54,17 @@ end
 local function index(c, w, h, beside)
     if c.beside == beside then return end
     c.beside = beside
-    local size = math.floor(w * (beside and 0.24 or 0.2) + 0.5)
+    local size = math.floor(w * (beside and 0.24 or 0.185) + 0.5)
+    local x, y = math.floor(w * 0.21), -math.floor(h * 0.125)
     c.suit:SetSize(size, size)
     c.rank:ClearAllPoints()
     c.suit:ClearAllPoints()
     if beside then
-        c.rank:SetPoint("LEFT", c, "TOPLEFT", 5, -math.floor(h / 7))
+        c.rank:SetPoint("LEFT", c, "TOPLEFT", 5, y)
         c.suit:SetPoint("LEFT", c.rank, "RIGHT", 3, 0)
     else
-        c.rank:SetPoint("CENTER", c, "TOPLEFT", math.floor(w * 0.21), -math.floor(h / 7))
-        c.suit:SetPoint("CENTER", c, "TOPLEFT", math.floor(w * 0.21), -math.floor(h * 0.31))
+        c.rank:SetPoint("CENTER", c, "TOPLEFT", x, y)
+        c.suit:SetPoint("CENTER", c, "TOPLEFT", x, -math.floor(h * 0.3))
     end
 end
 
@@ -126,7 +127,6 @@ function UI.NewCard(parent, w, h)
         self.covered = on
         if self.big then self.big:SetShown(self.rank:IsShown() and not on) end
     end
-    function c:ghostPlace() self.rank:SetShadowOffset(0, 0) end
     function c:Set(code)
         if self.flipping and code == self.flipCode then return end
         if not self.flipping and code and code ~= "back" and code == self.code and self:IsShown()
@@ -145,7 +145,6 @@ function UI.NewCard(parent, w, h)
         local red = s == "h" or s == "d"
         self.rank:SetText(r == "T" and "10" or r)
         UI.SuitText(self.rank, s)
-        self:ghostPlace()
         self.suit:SetTexture(ART .. UI.SUIT_ART[s] .. "M")
         UI.CardTint(self.suit, red and "red" or "black")
         if self.big then figure(self, w, r, s) end

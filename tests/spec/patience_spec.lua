@@ -256,6 +256,21 @@ describe("Solitaire and FreeCell pages", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("keeps the rank and suit inside the visible strip of a stacked card", function()
+        local c, _, P = page("freecell")
+        local card = P.cards[P.game.piles.t1[1]]
+        local rankY, suitY, size
+        card.rank.SetPoint = function(_, _, _, _, _, y) rankY = -y end
+        card.suit.SetPoint = function(_, _, _, _, _, y) suitY = -y end
+        card.suit.SetSize = function(_, w) size = w end
+        card:Beside(true)
+        card:Beside(false)
+        assert.is_true(suitY + size / 2 <= 31)
+        assert.is_true(suitY - size / 2 >= rankY + 9)
+        assert.are.equal("GHOSTFontCard19", c.ns.UI.CardFont(19))
+        assert.are.same({}, c.errors)
+    end)
+
     it("moves the suit beside the rank only in a crowded column", function()
         local c, _, P = page("freecell")
         local g = P.game
