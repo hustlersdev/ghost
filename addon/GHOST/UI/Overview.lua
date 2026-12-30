@@ -189,6 +189,9 @@ local function showList(s, rows, empty)
     scroll:Fit(#rows * LINE_HEIGHT)
 end
 
+local OPEN_SHORT = { ["Open to sign up"] = "Open", ["Signup requested"] = "Requested",
+    ["Request declined"] = "Declined" }
+
 local function comingRows()
     local L = Ledger()
     local rows = {}
@@ -201,7 +204,7 @@ local function comingRows()
             local name = ev.night and (ev.raid or "Raid night") or ev.name
             local ans = L:AnswerFor(ev)
             local open = UI.OpenNight(ev) and UI.OpenNightState(ev)
-            local state = open or ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
+            local state = OPEN_SHORT[open] or ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "Not signed up"
             local color = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans] or { 0.6, 0.6, 0.6 }
             if open then color = UI.Palette().gold end
             rows[#rows + 1] = {
@@ -953,7 +956,6 @@ local function buildHall()
     up.time:SetPoint("LEFT", up.day, "RIGHT", 16, 0)
     up.team = UI:Text(up, "GameFontHighlight")
     up.team:SetPoint("LEFT", up.time, "RIGHT", 16, 0)
-    UI.Tint(up.team, "dim")
     up.status = UI:Text(up, "GameFontNormalLarge")
     up.status:SetPoint("RIGHT", -14, 0)
 end
