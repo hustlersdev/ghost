@@ -52,6 +52,7 @@ Data\Patience.lua
 Data\WordList.lua
 Data\WarcraftWords.lua
 Data\Words.lua
+Data\Crypt.lua
 Data\Sims.lua
 Data\Layers.lua
 Data\Scratchpad.lua
@@ -87,6 +88,7 @@ UI\GameParts.lua
 UI\Mines.lua
 UI\Patience.lua
 UI\Words.lua
+UI\Crypt.lua
 UI\Games.lua
 UI\Flight.lua
 UI\Settings.lua

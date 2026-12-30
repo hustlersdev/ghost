@@ -779,6 +779,7 @@ gameSwitch("Guild games", "Minesweeper", "Off removes Minesweeper from the Games
 gameSwitch("Guild games", "Solitaire", "Off removes Solitaire from the Games list", "solitaire")
 gameSwitch("Guild games", "FreeCell", "Off removes FreeCell from the Games list", "freecell")
 gameSwitch("Guild games", "Daily Word", "Off removes Daily Word from the Games list", "words")
+gameSwitch("Guild games", "Cryptfall", "Off removes Cryptfall from the Games list", "crypt")
 gameSwitch("Poker", "Points won from AI count",
     "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
