@@ -4,10 +4,12 @@ local Parts = UI.GameParts
 local tip = Parts.Tip
 
 local CARD_W, CARD_H = 60, 84
+local ART = "Interface\\AddOns\\GHOST\\Media\\Cards\\"
+local INDEX, BIG, BUST = 14, 36, 54
 local GAP_X, GAP_Y = 8, 14
 local EDGE = 10
 local COLUMN_H, POP_COLUMN_H = 330, 280
-local OPEN_STEP, SHUT_STEP, FAN = 24, 10, 16
+local OPEN_STEP, SHUT_STEP, FAN = 26, 10, 36
 local STRIP = 30
 local POP_SCALE = 0.82
 local MAX_SCALE = 1.35
@@ -35,6 +37,75 @@ local function spot(mode, pile)
         row = 2
     end
     return EDGE + (col - 1) * (CARD_W + GAP_X), row == 1 and EDGE or EDGE + CARD_H + GAP_Y
+end
+
+local function sheet(frame, level, inset)
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, level)
+    t:SetTexture(ART .. "Card")
+    t:SetTexCoord(4 / 128, 124 / 128, 4 / 256, 172 / 256)
+    t:SetPoint("TOPLEFT", inset, -inset)
+    t:SetPoint("BOTTOMRIGHT", -inset, inset)
+    return t
+end
+
+local function newCard(parent)
+    local c = CreateFrame("Frame", nil, parent)
+    c:SetSize(CARD_W, CARD_H)
+    c.edge, c.face, c.inner = sheet(c, 1, 0), sheet(c, 2, 1), sheet(c, 3, 3)
+    c.disc = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.disc:SetPoint("TOPLEFT", 8, -8)
+    c.disc:SetPoint("BOTTOMRIGHT", -8, 8)
+    c.emblem = c:CreateTexture(nil, "ARTWORK", nil, 2)
+    c.emblem:SetSize(38, 38)
+    c.emblem:SetPoint("CENTER")
+    c.rank = UI:Text(c, "GameFontNormalHuge")
+    c.rank:SetWordWrap(false)
+    c.rank:SetPoint("LEFT", c, "TOPLEFT", 5, -14)
+    c.suit = c:CreateTexture(nil, "ARTWORK", nil, 2)
+    c.suit:SetSize(INDEX, INDEX)
+    c.suit:SetPoint("LEFT", c.rank, "RIGHT", 3, 0)
+    c.big = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    function c:Set(code)
+        if code == self.code then return end
+        self.code = code
+        local back = code == "back"
+        UI.CardTint(self.edge, back and "edge" or "soloEdge")
+        UI.CardTint(self.face, back and "backEdge" or "soloFace")
+        UI.CardTint(self.inner, "back")
+        self.inner:SetShown(back)
+        self.rank:SetShown(not back)
+        self.suit:SetShown(not back)
+        self.big:SetShown(not back)
+        self.disc:Hide()
+        self.emblem:Hide()
+        if back then
+            if UI.GuildEmblem(self.emblem) then
+                self.disc:SetShown(UI.GuildBackFill(self.disc, self.emblem))
+                self.emblem:Show()
+            end
+            return
+        end
+        local r, s = code:sub(1, 1), code:sub(2, 2)
+        local tint = (s == "h" or s == "d") and "red" or "black"
+        self.rank:SetText(r == "T" and "10" or r)
+        self.rank:SetShadowOffset(0, 0)
+        UI.SuitText(self.rank, s)
+        self.suit:SetTexture(ART .. UI.SUIT_ART[s] .. "M")
+        UI.CardTint(self.suit, tint)
+        self.big:ClearAllPoints()
+        if r == "J" or r == "Q" or r == "K" then
+            self.big:SetTexture(ART .. "Bust" .. r)
+            UI.CardTint(self.big, "plain")
+            self.big:SetSize(BUST, BUST)
+            self.big:SetPoint("BOTTOM", 0, 2)
+        else
+            self.big:SetTexture(ART .. UI.SUIT_ART[s])
+            UI.CardTint(self.big, tint)
+            self.big:SetSize(BIG, BIG)
+            self.big:SetPoint("BOTTOM", 0, 10)
+        end
+    end
+    return c
 end
 
 local function newPage(area, bar, opts)
@@ -124,13 +195,8 @@ local function newPage(area, bar, opts)
         s = CreateFrame("Frame", nil, self.table)
         s:SetSize(CARD_W, CARD_H)
         s.pile, s.i = pile, 0
-        local edge = s:CreateTexture(nil, "BACKGROUND", nil, 1)
-        edge:SetAllPoints()
-        UI.CardPaint(edge, "slot")
-        local face = s:CreateTexture(nil, "BACKGROUND", nil, 2)
-        face:SetPoint("TOPLEFT", 1, -1)
-        face:SetPoint("BOTTOMRIGHT", -1, 1)
-        UI.CardPaint(face, "feltRim")
+        UI.CardTint(sheet(s, 1, 0), "slot")
+        UI.CardTint(sheet(s, 2, 1), "feltRim")
         if pile == "s" then
             local icon = s:CreateTexture(nil, "ARTWORK")
             icon:SetSize(26, 26)
@@ -149,11 +215,7 @@ local function newPage(area, bar, opts)
     function P:Card(code)
         local c = self.cards[code]
         if c then return c end
-        c = UI.NewCard(self.table, CARD_W, CARD_H)
-        c:SetScript("OnEnter", nil)
-        c:SetScript("OnLeave", nil)
-        c.suits[1]:ClearAllPoints()
-        c.suits[1]:SetPoint("LEFT", c.ranks[1], "RIGHT", 2, 0)
+        c = newCard(self.table)
         mouse(c)
         self.cards[code] = c
         return c
