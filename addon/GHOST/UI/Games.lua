@@ -1225,7 +1225,10 @@ local function build(container)
         col:Mark(v)
         refreshAll()
     end
-    col = gamesColumn(container, pick)
+    col = gamesColumn(container, function(v)
+        pick(v)
+        if v == "words" and UI.wordsPage then UI.wordsPage:Focus() end
+    end)
     for _, area in ipairs({ drArea, pkArea, solo.mines.area, solo.solitaire.area, solo.freecell.area,
         solo.words.area }) do
         area:SetPoint("TOPLEFT", col, "TOPRIGHT", 0, 0)

@@ -149,11 +149,48 @@ describe("Daily Word page", function()
         assert.are.equal("hit", P.tiles[2][5].mark)
         assert.is_truthy(P.note:GetText():find("Solved", 1, true))
         assert.are.equal(1, #W:Board("today"))
+        assert.is_false(P.try:IsShown())
         c.ns.UI:ToggleWords(true)
         assert.is_true(c.env.GHOSTWordFrame:IsVisible())
         assert.is_true(c.env.GHOSTWordFrame:GetWidth() < 340)
         c.env.SlashCmdList.GHOSTWORD("")
         assert.is_false(c.env.GHOSTWordFrame:IsShown())
+        assert.are.same({}, c.errors)
+    end)
+
+    it("removes clicked letters, fills the gap and offers Try? on a full word", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        local W = c.ns.Words
+        at(c, W.LAUNCH)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        c.ns.UI:ToggleWords(true)
+        local P = c.env.GHOSTWordFrame.page
+        local input = P.input
+        local function typed(text)
+            input:SetText(text)
+            input.scripts.OnTextChanged(input)
+        end
+        for letter in ("crone"):gmatch(".") do
+            assert.is_false(P.try:IsShown())
+            typed(" " .. letter)
+        end
+        assert.is_true(P.try:IsShown())
+        P.tiles[1][3].scripts.OnClick(P.tiles[1][3], "RightButton")
+        assert.are.equal("cr_ne", (P.slots[1] .. P.slots[2] .. (P.slots[3] or "_") .. P.slots[4] .. P.slots[5]))
+        assert.is_false(P.try:IsShown())
+        typed(" a")
+        assert.are.equal("a", P.slots[3])
+        typed("")
+        assert.is_nil(P.slots[5])
+        typed(" e")
+        P.tiles[2][1].scripts.OnClick(P.tiles[2][1], "LeftButton")
+        assert.are.equal("e", P.slots[5])
+        P.try.scripts.OnClick(P.try, "LeftButton")
+        assert.are.same({ "crane" }, W:Today().tries)
+        assert.are.same({}, P.slots)
+        world:Advance(3)
         assert.are.same({}, c.errors)
     end)
 

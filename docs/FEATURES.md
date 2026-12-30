@@ -293,6 +293,8 @@ game, off for the guild in Settings > Games.
 
 - One five-letter word a day, the same for the whole guild, with six tries. It changes at midnight server time.
 - Orange letters are in the right spot, blue ones are in the word at another spot.
+- Letters come from the keyboard or the on-screen keys. A click on a letter in the current row removes it, and Try? or
+  Enter submits a full word.
 - One word a day per account, shared by all of its characters.
 - Leaderboards for today's tries and for streaks. The word itself is never sent.
 - Pop-out window (`/dailyword`).

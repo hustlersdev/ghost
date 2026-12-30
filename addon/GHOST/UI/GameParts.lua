@@ -250,6 +250,7 @@ function Parts.Window(opts, show)
     end
     window:SetShown(show or not window:IsShown())
     if window:IsShown() then window.page:FillSide() end
+    return window
 end
 
 Parts.Tip, Parts.Section, Parts.List = tip, section, newList

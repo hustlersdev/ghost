@@ -8,9 +8,12 @@ local KEYS = { "qwertyuiop", "asdfghjkl", "zxcvbnm" }
 local WIDE = 52
 local PAD = 12
 local NOTE_H, LEGEND_H = 22, 20
+local BLANK = " "
+local TRY_W = 46
+local BLINK = 0.5
 local POP_SCALE = 0.8
 local MAX_SCALE = 1.3
-local LEGEND = { { "hit", "Right spot" }, { "near", "Wrong spot" }, { "miss", "Not in the word" } }
+local LEGEND = { { "hit", "Correct" }, { "near", "Wrong spot" }, { "miss", "Not used" } }
 local TROUBLE = { short = "Five letters needed", unknown = "Not in the word list", again = "Already tried" }
 
 local function W() return ns.Words end
@@ -37,7 +40,7 @@ end
 
 local function newPage(area, bar, opts)
     opts = opts or {}
-    local P = { area = area, tiles = {}, keys = {}, typed = "", which = "today" }
+    local P = { area = area, tiles = {}, keys = {}, slots = {}, which = "today" }
     Parts.Side(P, area, { compact = opts.compact, title = "Daily Word", sideKey = "wdPopBoard",
         cols = { { label = "#", width = 30 }, { label = "Name" }, { label = "Tries", width = 56, justify = "RIGHT" },
             { label = "Streak", width = 56, justify = "RIGHT" } },
@@ -68,26 +71,34 @@ local function newPage(area, bar, opts)
     P.input:SetPoint("TOP", 0, -PAD)
     P.input:SetFontObject(UI.Font("GameFontHighlight"))
     P.input:SetAutoFocus(false)
-    P.input:SetMaxLetters(W().LETTERS)
+    P.input:SetMaxLetters(W().LETTERS + 1)
     P.input:SetAlpha(0)
     P.input:EnableMouse(false)
 
     P.grid = CreateFrame("Button", nil, P.play)
     P.grid:SetSize(gridW, gridH)
     P.grid:SetPoint("TOP", 0, -PAD)
-    local function focus()
-        if not W():Today().done then P.input:SetFocus() end
+    function P:Focus()
+        if not W():Today().done then self.input:SetFocus() end
     end
-    P.grid:SetScript("OnClick", focus)
+    P.grid:SetScript("OnClick", function() P:Focus() end)
     for row = 1, W().TRIES do
         P.tiles[row] = {}
         for i = 1, W().LETTERS do
             local t = box(P.grid, TILE, TILE, "GameFontNormalHuge")
             t:SetPoint("TOPLEFT", (i - 1) * (TILE + TILE_GAP), -(row - 1) * (TILE + TILE_GAP))
-            t:SetScript("OnClick", focus)
+            t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            t:SetScript("OnClick", function()
+                if row == #W():Today().tries + 1 then P:Remove(i) end
+                P:Focus()
+            end)
             P.tiles[row][i] = t
         end
     end
+
+    P.try = UI:Button(P.play, "Try?", TRY_W, function() P:Submit() end)
+    P.try:SetSize(TRY_W, 28)
+    P.try:Hide()
 
     P.note = UI:Text(P.play, "GameFontHighlight")
     P.note:SetPoint("TOP", P.grid, "BOTTOM", 0, -4)
@@ -100,14 +111,14 @@ local function newPage(area, bar, opts)
     P.board3:SetPoint("TOP", P.grid, "BOTTOM", 0, -NOTE_H)
     local function press(letter)
         if W():Today().done then return end
-        P.trouble = nil
         if letter == "back" then
-            P:Type(P.typed:sub(1, -2))
+            P:Back()
         elseif letter == "enter" then
             P:Submit()
-        elseif #P.typed < W().LETTERS then
-            P:Type(P.typed .. letter)
+        else
+            P:Add(letter)
         end
+        P:Focus()
     end
     for r, letters in ipairs(KEYS) do
         local wide = r == 3
@@ -166,22 +177,43 @@ local function newPage(area, bar, opts)
         self.play:SetScale(scale)
     end
 
-    function P:Type(text)
-        self.typed = text
-        self.input:SetText(text)
+    function P:Next()
+        for i = 1, W().LETTERS do
+            if not self.slots[i] then return i end
+        end
+    end
+
+    function P:Add(letter)
+        local i = self:Next()
+        if not i or W():Today().done then return end
+        self.slots[i], self.trouble = letter, nil
         self:Paint()
     end
 
+    function P:Remove(i)
+        if not self.slots[i] then return end
+        self.slots[i], self.trouble = nil, nil
+        self:Paint()
+    end
+
+    function P:Back()
+        for i = W().LETTERS, 1, -1 do
+            if self.slots[i] then return self:Remove(i) end
+        end
+    end
+
     function P:Submit()
-        local result, why = W():Guess(self.typed)
+        local word = ""
+        for i = 1, W().LETTERS do word = word .. (self.slots[i] or "") end
+        local result, why = W():Guess(word)
         if not result then
             self.trouble = TROUBLE[why]
             self:Paint()
             return
         end
-        self.trouble = nil
-        self:Type("")
-        if result ~= "next" then self.input:ClearFocus() end
+        self.slots, self.trouble = {}, nil
+        self:Paint()
+        if result == "next" then self:Focus() else self.input:ClearFocus() end
     end
 
     function P:Note(t)
@@ -193,27 +225,39 @@ local function newPage(area, bar, opts)
                 or ("The word was " .. UI.Hex("gold") .. W().For(t.day):upper() .. "|r")
             return word .. UI.Hex("dim") .. "   Next word in " .. wait .. "|r"
         end
-        if self.input:HasFocus() then return UI.Hex("dim") .. "Enter tries the word|r" end
-        return UI.Hex("dim") .. "Click the board to type|r"
+        if self.input:HasFocus() then return UI.Hex("dim") .. "Type a word, Escape stops typing|r" end
+        return UI.Hex("gold") .. "Click the board to type|r"
     end
 
     function P:Paint()
         local t = W():Today()
-        if self.day and self.day ~= t.day then self.typed, self.trouble = "", nil end
+        if self.day and self.day ~= t.day then self.slots, self.trouble = {}, nil end
         self.day = t.day
         local answer = W().For(t.day)
         local typing = self.input:HasFocus()
+        local spot = self:Next()
+        self.cursor = nil
+        self.try:Hide()
         for row = 1, W().TRIES do
             local guess = t.tries[row]
             local score = guess and W().Score(guess, answer)
             local current = not t.done and row == #t.tries + 1
             for i = 1, W().LETTERS do
                 local tile = self.tiles[row][i]
-                local letter = guess and guess:sub(i, i) or (current and self.typed:sub(i, i)) or ""
+                local letter = guess and guess:sub(i, i) or (current and self.slots[i]) or ""
                 tile.text:SetText(letter:upper())
                 UI.Tint(tile.text, "body")
                 tile.mark = score and score[i] or nil
                 tile:Look(tile.mark or "empty", current and (typing and "active" or "ready") or "edge")
+                if current and typing and i == spot then
+                    self.cursor = tile
+                    tile.text:SetText(self.blink and "" or "_")
+                end
+            end
+            if current and not spot then
+                self.try:ClearAllPoints()
+                self.try:SetPoint("LEFT", self.tiles[row][W().LETTERS], "RIGHT", 6, 0)
+                self.try:Show()
             end
         end
         local marks = W().Keys(t.tries, answer)
@@ -242,20 +286,23 @@ local function newPage(area, bar, opts)
             { "Solved", tostring(s.won) }, { "Played", tostring(s.played) } }, "")
     end
 
+    local function arm(self)
+        self:SetText(BLANK)
+        self:SetCursorPosition(#BLANK)
+    end
     P.input:SetScript("OnTextChanged", function(self)
         local raw = self:GetText() or ""
-        local clean = raw:lower():gsub("[^a-z]", ""):sub(1, W().LETTERS)
-        if raw ~= clean then
-            self:SetText(clean)
-            return
-        end
-        if clean ~= P.typed then P.trouble = nil end
-        P.typed = clean
-        P:Paint()
+        if raw == BLANK then return end
+        arm(self)
+        if raw == "" then return P:Back() end
+        for letter in raw:lower():gmatch("%l") do P:Add(letter) end
     end)
     P.input:SetScript("OnEnterPressed", function() P:Submit() end)
     P.input:SetScript("OnEscapePressed", P.input.ClearFocus)
-    P.input:SetScript("OnEditFocusGained", function() P:Paint() end)
+    P.input:SetScript("OnEditFocusGained", function(self)
+        arm(self)
+        P:Paint()
+    end)
     P.input:SetScript("OnEditFocusLost", function() P:Paint() end)
 
     if opts.compact then
@@ -264,9 +311,16 @@ local function newPage(area, bar, opts)
         body:SetScript("OnSizeChanged", function() P:Fit() end)
     end
     P.play:SetScript("OnUpdate", function(_, elapsed)
+        local typing = P.input:HasFocus()
+        if typing and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
+            and not area:IsMouseOver() then
+            P.input:ClearFocus()
+        end
         P.acc = (P.acc or 0) + elapsed
-        if P.acc < 1 then return end
+        if P.acc < BLINK then return end
         P.acc = 0
+        P.blink = not P.blink
+        if typing and P.cursor then P.cursor.text:SetText(P.blink and "" or "_") end
         local t = W():Today()
         if t.day ~= P.day then
             P:Paint()
@@ -287,6 +341,7 @@ local function newPage(area, bar, opts)
         P:Fit()
         refresh()
     end)
+    ns:On("PLAYER_REGEN_DISABLED", function() P.input:ClearFocus() end)
     P:Fit()
     P:Paint()
     P:FillSide()
@@ -299,8 +354,9 @@ function UI.WordsPage(area, bar)
 end
 
 function UI:ToggleWords(show)
-    return Parts.Window({ name = "GHOSTWordFrame", title = "Daily Word", game = "words", place = "wdPlace",
+    local window = Parts.Window({ name = "GHOSTWordFrame", title = "Daily Word", game = "words", place = "wdPlace",
         minWidth = 300, page = newPage }, show)
+    if window:IsShown() then window.page:Focus() end
 end
 
 SLASH_GHOSTWORD1 = "/dailyword"
