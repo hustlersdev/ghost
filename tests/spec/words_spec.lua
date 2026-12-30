@@ -210,6 +210,10 @@ describe("Daily Word page", function()
         local P = c.env.GHOSTWordFrame.page
         local daily, more = P.modes.buttons[1], P.modes.buttons[2]
         assert.are.same({ true, false }, { daily.on, more.on })
+        local shade
+        more.label.SetTextColor = function(_, red) shade = red end
+        more.scripts.OnLeave(more)
+        assert.is_true(shade > 0.85)
         more.scripts.OnClick(more, "LeftButton")
         assert.are.equal("Unranked", P.board.bar.right:GetText())
         local seen = {}

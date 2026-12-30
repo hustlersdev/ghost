@@ -96,7 +96,7 @@ local function blizzState(b)
     for _, t in ipairs(b.slices) do t:SetTexture(BLIZZ .. state) end
 end
 
-local function paintButton(b)
+local function paintFace(b)
     if b.quiet then
         if b.on then b.label:SetTextColor(1, 0.82, 0) else b.label:SetTextColor(0.62, 0.6, 0.56) end
         if b.underline then b.underline:SetShown(b.on) end
@@ -162,6 +162,11 @@ local function paintButton(b)
         UI.Gradient(b.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
         b.label:SetTextColor(0.6, 0.6, 0.6)
     end
+end
+
+local function paintButton(b)
+    paintFace(b)
+    if b.ink then b:ink() end
 end
 
 function UI.ButtonStyle(b, kind)

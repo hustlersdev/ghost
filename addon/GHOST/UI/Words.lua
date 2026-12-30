@@ -7,10 +7,10 @@ local KEY_W, KEY_H, KEY_GAP = 32, 34, 4
 local KEYS = { "qwertyuiop", "asdfghjkl", "zxcvbnm" }
 local WIDE = 52
 local PAD = 12
-local NOTE_H, LEGEND_H = 32, 20
+local NOTE_H, LEGEND_H = 36, 20
 local BLANK = " "
 local TRY_W = 46
-local MODE_H, TAB_H = 40, 28
+local MODE_H, TAB_H = 44, 32
 local BLINK = 0.5
 local POP_SCALE = 0.8
 local MAX_SCALE = 1.3
@@ -48,16 +48,13 @@ local function newTabs(parent, width, onPick)
     for _, b in ipairs(tabs.buttons) do
         b.minWidth = (width - TILE_GAP) / 2
         b:SetSize(b.minWidth, TAB_H)
-        b.label:SetFontObject(UI.Font("GameFontNormal"))
+        b.label:SetFontObject(UI.Font("GameFontNormalLarge"))
+        function b:ink()
+            if self.on then UI.Accent(self.label) else UI.PlainText(self.label, "body") end
+        end
+        b:ink()
     end
     tabs:Place()
-    local pick = tabs.SetSelected
-    function tabs:SetSelected(value)
-        pick(self, value)
-        for _, b in ipairs(self.buttons) do
-            if b.on then UI.Accent(b.label) else UI.Tint(b.label, "body") end
-        end
-    end
     return tabs
 end
 
@@ -111,7 +108,7 @@ local function newPage(area, bar, opts)
     for row = 1, W().TRIES do
         P.tiles[row] = {}
         for i = 1, W().LETTERS do
-            local t = box(P.grid, TILE, TILE, "GameFontNormalHuge")
+            local t = box(P.grid, TILE, TILE, "GameFontNormalTitle")
             t:SetPoint("TOPLEFT", (i - 1) * (TILE + TILE_GAP), -(row - 1) * (TILE + TILE_GAP))
             t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             t:SetScript("OnClick", function()
@@ -126,9 +123,9 @@ local function newPage(area, bar, opts)
     P.try:SetSize(TRY_W, 28)
     P.try:Hide()
 
-    P.note = UI:Text(P.play, "GameFontHighlight")
+    P.note = UI:Text(P.play, "GameFontHighlightLarge")
     P.note:SetPoint("CENTER", P.grid, "BOTTOM", 0, -NOTE_H / 2)
-    P.note:SetWidth(keysW)
+    P.note:SetWidth(fullW)
     P.note:SetJustifyH("CENTER")
     P.note:SetWordWrap(false)
 
@@ -151,7 +148,7 @@ local function newPage(area, bar, opts)
         local rowW = #letters * KEY_W + (#letters - 1) * KEY_GAP + (wide and 2 * (WIDE + KEY_GAP) or 0)
         local x = (keysW - rowW) / 2
         local function add(key, w, label)
-            local k = box(P.board3, w, KEY_H, #key == 1 and "GameFontNormal" or "GameFontNormalSmall")
+            local k = box(P.board3, w, KEY_H, #key == 1 and "GameFontNormalLarge" or "GameFontNormal")
             k:SetPoint("TOPLEFT", x, -(r - 1) * (KEY_H + KEY_GAP))
             k.text:SetText(label)
             k:SetScript("OnClick", function() press(key) end)
@@ -179,7 +176,7 @@ local function newPage(area, bar, opts)
         local swatch = box(P.legend, 12, 12)
         swatch:Look(l[1])
         swatch:EnableMouse(false)
-        local text = UI:Text(P.legend, "GameFontHighlightSmall", l[2])
+        local text = UI:Text(P.legend, "GameFontHighlightMedium", l[2])
         text:SetPoint("LEFT", swatch, "RIGHT", 5, 0)
         P.legend.items[i] = { swatch, text }
     end
@@ -263,12 +260,12 @@ local function newPage(area, bar, opts)
         if t.done then
             local word = t.done <= W().TRIES and (UI.Good() .. "Solved|r")
                 or ("The word was " .. UI.Hex("gold") .. W():AnswerTo(t):upper() .. "|r")
-            if endless() then return word .. UI.Hex("dim") .. "   Enter for the next word|r" end
+            if endless() then return word .. UI.Hex("body") .. "   Enter for the next word|r" end
             local left = W():Left()
             local wait = string.format("%d:%02d", math.floor(left / 3600), math.floor(left % 3600 / 60))
-            return word .. UI.Hex("dim") .. "   Next word in " .. wait .. "|r"
+            return word .. UI.Hex("body") .. "   Next word in " .. wait .. "|r"
         end
-        if self.input:HasFocus() then return UI.Hex("dim") .. "Type a word, Escape stops typing|r" end
+        if self.input:HasFocus() then return UI.Hex("body") .. "Type a word, Escape stops typing|r" end
         return UI.Hex("body") .. "Click the board to type|r"
     end
 
