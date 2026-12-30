@@ -10,6 +10,7 @@ local PAD = 12
 local NOTE_H, LEGEND_H = 22, 20
 local BLANK = " "
 local TRY_W = 46
+local MODE_H = 32
 local BLINK = 0.5
 local POP_SCALE = 0.8
 local MAX_SCALE = 1.3
@@ -17,6 +18,8 @@ local LEGEND = { { "hit", "Correct" }, { "near", "Wrong spot" }, { "miss", "Not 
 local TROUBLE = { short = "Five letters needed", unknown = "Not in the word list", again = "Already tried" }
 
 local function W() return ns.Words end
+local function endless() return ns.char ~= nil and ns.char.wdEndless == true end
+local function game() return W():Game(endless()) end
 
 local function box(parent, w, h, font)
     local t = CreateFrame("Button", nil, parent)
@@ -44,7 +47,7 @@ local function newPage(area, bar, opts)
     Parts.Side(P, area, { compact = opts.compact, title = "Daily Word", sideKey = "wdPopBoard",
         cols = { { label = "#", width = 30 }, { label = "Name" }, { label = "Tries", width = 56, justify = "RIGHT" },
             { label = "Streak", width = 56, justify = "RIGHT" } },
-        mineTitle = "Personal record", mineRows = 4,
+        mineTitle = "Personal record", mineRows = 5,
         mineCols = { { label = "All time", width = 140 }, { label = "", justify = "RIGHT" } } })
     P.tabs = UI:Segment(P.lb, 140, { { "today", "Today" }, { "all", "Streaks" } }, function(v)
         P.which = v
@@ -60,15 +63,23 @@ local function newPage(area, bar, opts)
     local gridH = W().TRIES * TILE + (W().TRIES - 1) * TILE_GAP
     local keysW = 10 * KEY_W + 9 * KEY_GAP
     local keysH = 3 * KEY_H + 2 * KEY_GAP
-    local fullW, fullH = keysW + 2 * PAD, PAD + gridH + NOTE_H + keysH + 8 + LEGEND_H + PAD
+    local fullW, fullH = keysW + 2 * PAD, PAD + MODE_H + gridH + NOTE_H + keysH + 8 + LEGEND_H + PAD
 
     P.play = CreateFrame("Frame", nil, body)
     P.play:SetSize(fullW, fullH)
     P.play:SetPoint("TOP", 0, 0)
 
+    P.modes = UI:Segment(P.play, 200, { { "daily", "Daily" }, { "endless", "Warcraft" } }, function(v)
+        ns.char = ns.char or {}
+        ns.char.wdEndless = v == "endless" or nil
+        ns:Fire("WORDS_CHANGED")
+        P:Focus()
+    end)
+    P.modes:SetPoint("TOP", 0, -8)
+
     P.input = CreateFrame("EditBox", nil, P.play)
     P.input:SetSize(gridW, 1)
-    P.input:SetPoint("TOP", 0, -PAD)
+    P.input:SetPoint("TOP", 0, -PAD - MODE_H)
     P.input:SetFontObject(UI.Font("GameFontHighlight"))
     P.input:SetAutoFocus(false)
     P.input:SetMaxLetters(W().LETTERS + 1)
@@ -77,9 +88,9 @@ local function newPage(area, bar, opts)
 
     P.grid = CreateFrame("Button", nil, P.play)
     P.grid:SetSize(gridW, gridH)
-    P.grid:SetPoint("TOP", 0, -PAD)
+    P.grid:SetPoint("TOP", 0, -PAD - MODE_H)
     function P:Focus()
-        if not W():Today().done then self.input:SetFocus() end
+        if endless() or not W():Today().done then self.input:SetFocus() end
     end
     P.grid:SetScript("OnClick", function() P:Focus() end)
     for row = 1, W().TRIES do
@@ -89,7 +100,7 @@ local function newPage(area, bar, opts)
             t:SetPoint("TOPLEFT", (i - 1) * (TILE + TILE_GAP), -(row - 1) * (TILE + TILE_GAP))
             t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             t:SetScript("OnClick", function()
-                if row == #W():Today().tries + 1 then P:Remove(i) end
+                if row == #game().tries + 1 then P:Remove(i) end
                 P:Focus()
             end)
             P.tiles[row][i] = t
@@ -110,7 +121,7 @@ local function newPage(area, bar, opts)
     P.board3:SetSize(keysW, keysH)
     P.board3:SetPoint("TOP", P.grid, "BOTTOM", 0, -NOTE_H)
     local function press(letter)
-        if W():Today().done then return end
+        if game().done and (letter ~= "enter" or not endless()) then return end
         if letter == "back" then
             P:Back()
         elseif letter == "enter" then
@@ -185,7 +196,7 @@ local function newPage(area, bar, opts)
 
     function P:Add(letter)
         local i = self:Next()
-        if not i or W():Today().done then return end
+        if not i or game().done then return end
         self.slots[i], self.trouble = letter, nil
         self:Paint()
     end
@@ -203,9 +214,13 @@ local function newPage(area, bar, opts)
     end
 
     function P:Submit()
+        if endless() and game().done then
+            W():NextEndless()
+            return self:Focus()
+        end
         local word = ""
         for i = 1, W().LETTERS do word = word .. (self.slots[i] or "") end
-        local result, why = W():Guess(word)
+        local result, why = W():Guess(word, endless())
         if not result then
             self.trouble = TROUBLE[why]
             self:Paint()
@@ -213,16 +228,17 @@ local function newPage(area, bar, opts)
         end
         self.slots, self.trouble = {}, nil
         self:Paint()
-        if result == "next" then self:Focus() else self.input:ClearFocus() end
+        if result == "next" or endless() then self:Focus() else self.input:ClearFocus() end
     end
 
     function P:Note(t)
         if self.trouble then return UI.Hex("warn") .. self.trouble .. "|r" end
         if t.done then
+            local word = t.done <= W().TRIES and (UI.Good() .. "Solved|r")
+                or ("The word was " .. UI.Hex("gold") .. W():AnswerTo(t):upper() .. "|r")
+            if endless() then return word .. UI.Hex("dim") .. "   Enter for the next word|r" end
             local left = W():Left()
             local wait = string.format("%d:%02d", math.floor(left / 3600), math.floor(left % 3600 / 60))
-            local word = t.done <= W().TRIES and (UI.Good() .. "Solved|r")
-                or ("The word was " .. UI.Hex("gold") .. W().For(t.day):upper() .. "|r")
             return word .. UI.Hex("dim") .. "   Next word in " .. wait .. "|r"
         end
         if self.input:HasFocus() then return UI.Hex("dim") .. "Type a word, Escape stops typing|r" end
@@ -230,10 +246,12 @@ local function newPage(area, bar, opts)
     end
 
     function P:Paint()
-        local t = W():Today()
-        if self.day and self.day ~= t.day then self.slots, self.trouble = {}, nil end
-        self.day = t.day
-        local answer = W().For(t.day)
+        local t = game()
+        local turn = t.day or (t.seed .. ":" .. t.at)
+        if self.turn and self.turn ~= turn then self.slots, self.trouble = {}, nil end
+        self.turn = turn
+        self.modes:SetSelected(endless() and "endless" or "daily")
+        local answer = W():AnswerTo(t)
         local typing = self.input:HasFocus()
         local spot = self:Next()
         self.cursor = nil
@@ -254,7 +272,9 @@ local function newPage(area, bar, opts)
                     tile.text:SetText(self.blink and "" or "_")
                 end
             end
-            if current and not spot then
+            local over = t.done and endless() and row == #t.tries
+            if over or (current and not spot) then
+                self.try:SetText(over and "Next" or "Try?")
                 self.try:ClearAllPoints()
                 self.try:SetPoint("LEFT", self.tiles[row][W().LETTERS], "RIGHT", 6, 0)
                 self.try:Show()
@@ -266,7 +286,7 @@ local function newPage(area, bar, opts)
             k:Look(marks[key] or "key")
             UI.Tint(k.text, marks[key] == "miss" and "dim" or "body")
         end
-        self.board.bar.right:SetText("Word " .. W().Number(t.day))
+        self.board.bar.right:SetText(t.day and ("Word " .. W().Number(t.day)) or "Unranked")
         self.note:SetText(self:Note(t))
         self.legend:Place()
     end
@@ -283,7 +303,8 @@ local function newPage(area, bar, opts)
         self.lbList:Fill(rows, today and "Nobody has finished today's word" or "No words solved yet")
         local s = W():Stats()
         self.mineList:Fill({ { "Streak", tostring(s.streak) }, { "Best streak", tostring(s.best) },
-            { "Solved", tostring(s.won) }, { "Played", tostring(s.played) } }, "")
+            { "Solved", tostring(s.won) }, { "Played", tostring(s.played) },
+            { "Warcraft words", tostring(W():Endless().won or 0) } }, "")
     end
 
     local function arm(self)
@@ -321,11 +342,11 @@ local function newPage(area, bar, opts)
         P.acc = 0
         P.blink = not P.blink
         if typing and P.cursor then P.cursor.text:SetText(P.blink and "" or "_") end
-        local t = W():Today()
-        if t.day ~= P.day then
+        local t = game()
+        if t.day and t.day ~= P.turn then
             P:Paint()
             P:FillSide()
-        elseif t.done then
+        elseif t.done and t.day then
             P.note:SetText(P:Note(t))
         end
     end)

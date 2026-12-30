@@ -194,6 +194,62 @@ describe("Daily Word page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("plays Warcraft words without end and keeps them off the leaderboard", function()
+        local world = helpers.world()
+        local c = helpers.client({ name = "Ann", rankIndex = 4, skipUI = false, allowMissing = true }, world)
+        local W = c.ns.Words
+        at(c, W.LAUNCH)
+        world:Advance(30)
+        c.ns.char.setup = "done"
+        c.ns.UI:ToggleWords(true)
+        local P = c.env.GHOSTWordFrame.page
+        c.ns.char.wdEndless = true
+        c.ns:Fire("WORDS_CHANGED")
+        assert.are.equal("Unranked", P.board.bar.right:GetText())
+        local seen = {}
+        for i = 1, W.LoreCount() do
+            local word = W:AnswerTo(W:Endless())
+            assert.is_nil(seen[word])
+            seen[word] = true
+            if i <= 3 then
+                for letter in word:gmatch(".") do P:Add(letter) end
+                P:Submit()
+                assert.are.equal("Next", P.try:GetText())
+                assert.is_true(P.try:IsShown())
+                P.try.scripts.OnClick(P.try, "LeftButton")
+                assert.is_false(P.try:IsShown())
+            else
+                assert.are.equal("won", W:Guess(word, true))
+                W:NextEndless()
+            end
+        end
+        assert.are.equal(1, W:Endless().at)
+        assert.are.equal(W.LoreCount(), W:Endless().won)
+        assert.is_true(seen.jaina)
+        assert.is_true(W.Known("jaina", true))
+        assert.is_false(W.Known("jaina"))
+        assert.are.equal(0, #W:Today().tries)
+        assert.is_nil(W:Shared())
+        assert.are.same({}, W:Board("all"))
+        world:Advance(3)
+        assert.are.same({}, c.errors)
+    end)
+
+    it("holds a long clean Warcraft list and shows the word after six misses", function()
+        local c = helpers.client({ name = "Ann" })
+        local W = c.ns.Words
+        assert.is_true(W.LoreCount() > 300)
+        for i = 1, W.LoreCount() do assert.is_truthy(W.Lore(i):find("^%l%l%l%l%l$")) end
+        local answer, result = W:AnswerTo(W:Endless())
+        for i = 1, 7 do
+            if W.Lore(i) ~= answer and not W:Endless().done then result = W:Guess(W.Lore(i), true) end
+        end
+        assert.are.equal("lost", result)
+        assert.are.equal(0, W:Endless().won)
+        W:NextEndless()
+        assert.are.same({}, W:Endless().tries)
+    end)
+
     it("leaves the Games list when officers turn it off", function()
         local world = helpers.world()
         local off = helpers.client({ name = "Off", rankIndex = 1, officer = true }, world)

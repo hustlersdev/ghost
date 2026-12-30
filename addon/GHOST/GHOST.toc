@@ -50,6 +50,7 @@ Data\Poker.lua
 Data\Mines.lua
 Data\Patience.lua
 Data\WordList.lua
+Data\WarcraftWords.lua
 Data\Words.lua
 Data\Sims.lua
 Data\Layers.lua

@@ -11,6 +11,7 @@ Words.SHARE_DELAY = 30
 Words.STEP = 6
 
 local LIST = ns.WordList
+local LORE = ns.WarcraftWords
 
 local function now()
     return GetServerTime and GetServerTime() or time()
@@ -20,9 +21,14 @@ local function flat(text)
     return (text:gsub("%s+", " "):gsub("^ ", ""):gsub("([^ ])$", "%1 "))
 end
 
-local answers, guesses
+local answers, guesses, lore
 local function load()
-    if not answers then answers, guesses = flat(LIST.answers), " " .. flat(LIST.guesses) end
+    if answers then return end
+    answers, guesses, lore = flat(LIST.answers), " " .. flat(LIST.guesses), flat(LORE.answers)
+end
+
+local function at(list, i)
+    return list:sub((i - 1) * Words.STEP + 1, (i - 1) * Words.STEP + Words.LETTERS)
 end
 
 function Words.Count()
@@ -32,28 +38,44 @@ end
 
 function Words.Answer(i)
     load()
-    return answers:sub((i - 1) * Words.STEP + 1, (i - 1) * Words.STEP + Words.LETTERS)
+    return at(answers, i)
 end
 
-function Words.Known(word)
+function Words.LoreCount()
+    load()
+    return #lore / Words.STEP
+end
+
+function Words.Lore(i)
+    load()
+    return at(lore, i)
+end
+
+function Words.Known(word, endless)
     if type(word) ~= "string" or not word:find("^%l%l%l%l%l$") then return false end
     load()
-    return ((" " .. answers):find(" " .. word .. " ", 1, true) or guesses:find(" " .. word .. " ", 1, true)) ~= nil
+    local spaced = " " .. word .. " "
+    return ((" " .. answers):find(spaced, 1, true) or guesses:find(spaced, 1, true)
+        or (endless and (" " .. lore):find(spaced, 1, true))) ~= nil
 end
 
-local orders = {}
-function Words.Order(round)
-    if orders.round == round then return orders.list end
-    local n, list = Words.Count(), {}
+local function shuffled(n, seed)
+    local list = {}
     for i = 1, n do list[i] = i end
-    local seed = (round * 7919 + 20261230) % 2147483648
     for i = n, 2, -1 do
         seed = (seed * 214013 + 2531011) % 2147483648
         local j = math.floor(seed / 65536) % i + 1
         list[i], list[j] = list[j], list[i]
     end
-    orders.round, orders.list = round, list
     return list
+end
+
+local orders = {}
+function Words.Order(round)
+    if orders.round ~= round then
+        orders.round, orders.list = round, shuffled(Words.Count(), (round * 7919 + 20261230) % 2147483648)
+    end
+    return orders.list
 end
 
 function Words.For(day)
@@ -127,22 +149,63 @@ function Words:Today()
     return d.today
 end
 
-function Words:Guess(word)
+local function deal(e)
+    e.seed, e.at, e.tries, e.done = math.random(1, 1000000000), 1, {}, nil
+end
+
+function Words:Endless()
+    local d = db()
+    local e = d.endless
+    if type(e) ~= "table" or type(e.tries) ~= "table" or type(e.seed) ~= "number" or type(e.at) ~= "number" then
+        e = { won = 0 }
+        d.endless = e
+    end
+    if e.v ~= LORE.version then
+        deal(e)
+        e.v = LORE.version
+    end
+    return e
+end
+
+function Words:NextEndless()
+    local e = self:Endless()
+    if not e.done then return end
+    if e.at >= Words.LoreCount() then deal(e) else e.at, e.tries, e.done = e.at + 1, {}, nil end
+    ns:Fire("WORDS_CHANGED")
+end
+
+function Words:Game(endless)
+    if endless then return self:Endless() end
+    return self:Today()
+end
+
+local bag = {}
+function Words:AnswerTo(t)
+    if t.day then return Words.For(t.day) end
+    if bag.seed ~= t.seed then bag.seed, bag.list = t.seed, shuffled(Words.LoreCount(), t.seed) end
+    return Words.Lore(bag.list[t.at])
+end
+
+function Words:Guess(word, endless)
     word = tostring(word or ""):lower()
-    local t = self:Today()
+    local t = self:Game(endless)
     if t.done then return nil, "done" end
     if #word < Words.LETTERS then return nil, "short" end
-    if not Words.Known(word) then return nil, "unknown" end
+    if not Words.Known(word, endless) then return nil, "unknown" end
     for _, old in ipairs(t.tries) do
         if old == word then return nil, "again" end
     end
     t.tries[#t.tries + 1] = word
-    if word == Words.For(t.day) then
+    if word == self:AnswerTo(t) then
         t.done = #t.tries
     elseif #t.tries >= Words.TRIES then
         t.done = Words.MISSED
     end
-    if t.done then self:Finished(t) end
+    if t.done and endless then
+        if t.done <= Words.TRIES then t.won = (t.won or 0) + 1 end
+    elseif t.done then
+        self:Finished(t)
+    end
     ns:Fire("WORDS_CHANGED")
     return t.done and (t.done <= Words.TRIES and "won" or "lost") or "next"
 end
