@@ -4,7 +4,11 @@ local LootWon = ns:NewModule("LootWon")
 
 LootWon.SAME = 60
 LootWon.MAX_ROLLS = 25
-LootWon.NEED_MAIN, LootWon.LAST_PICK = 0, 3
+LootWon.NEED_MAIN, LootWon.LAST_PICK, LootWon.NO_PICK = 0, 3, 4
+LootWon.ASK_WAIT = 65
+LootWon.CANDIDATES = 40
+LootWon.LIST_MAX = 220
+LootWon.PICK_SAY = { [0] = "Need", [1] = "Need", [2] = "Transmog", [3] = "Greed" }
 
 local offers = {}
 
@@ -107,9 +111,19 @@ local function rollOf(info)
     return roll, state == LootWon.NEED_MAIN and "ms" or "os"
 end
 
+local function dropId(encounter, drop, item)
+    return table.concat({ encounter, plain(drop.lootListKey, "number") or 0, item,
+        plain(drop.startTime, "number") or 0 }, ":")
+end
+
+local function dropItem(drop)
+    local link = plain(drop.itemHyperlink, "string")
+    return link and ns.Loot._itemOf(link), link
+end
+
 function LootWon:_drop(encounter, drop)
-    local winner, link = plain(drop.winner, "table"), plain(drop.itemHyperlink, "string")
-    local item = link and ns.Loot._itemOf(link)
+    local winner = plain(drop.winner, "table")
+    local item, link = dropItem(drop)
     local to = winner and item and keyOf(winner)
     if not to then return nil end
     local parts, n = {}, 0
@@ -122,10 +136,177 @@ function LootWon:_drop(encounter, drop)
         end
     end
     local roll, spec = rollOf(winner)
-    local id = table.concat({ encounter, plain(drop.lootListKey, "number") or 0, item,
-        plain(drop.startTime, "number") or 0 }, ":")
     return self:Offer(item, link, { to = to, how = "group", roll = roll, spec = spec, n = n > 0 and n or nil,
-        rolls = n > 0 and table.concat(parts, ";") or nil }, id)
+        rolls = n > 0 and table.concat(parts, ";") or nil }, dropId(encounter, drop, item))
+end
+
+local function asks()
+    ns.char = ns.char or {}
+    ns.char.lootAsked = ns.char.lootAsked or {}
+    return ns.char.lootAsked
+end
+
+local function eachDrop(fn)
+    if not (C_LootHistory and C_LootHistory.GetAllEncounterInfos and C_LootHistory.GetSortedDropsForEncounter) then
+        return
+    end
+    for _, info in ipairs(C_LootHistory.GetAllEncounterInfos() or {}) do
+        local encounter = plain(info.encounterID, "number")
+        local drops = encounter and C_LootHistory.GetSortedDropsForEncounter(encounter)
+        for _, drop in ipairs(drops or {}) do fn(encounter, drop) end
+    end
+end
+
+function LootWon._picks(drop)
+    local out, waiting, seen = {}, 0, 0
+    for _, info in ipairs(plain(drop.rollInfos, "table") or {}) do
+        local state = plain(info.state, "number")
+        seen = seen + 1
+        if not state or state == LootWon.NO_PICK then
+            waiting = waiting + 1
+        elseif state <= LootWon.LAST_PICK then
+            local key = keyOf(info)
+            if key then
+                out[#out + 1] = { key = key, state = state, tier = math.min(state, 2),
+                    roll = plain(info.roll, "number"), spec = state == LootWon.NEED_MAIN and "ms" or "os" }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.tier ~= b.tier then return a.tier < b.tier end
+        if (a.roll or -1) ~= (b.roll or -1) then return (a.roll or -1) > (b.roll or -1) end
+        return a.key < b.key
+    end)
+    local missing = false
+    for _, p in ipairs(out) do
+        if p.tier == out[1].tier and not p.roll then missing = true end
+    end
+    return out, waiting, seen, missing
+end
+
+local function nameOf(key) return ns.UI and ns.UI.MemberName and ns.UI.MemberName(key) or key end
+
+function LootWon:_post(link, picks)
+    local line, shown = ns.Loot.POST_TAG .. ", " .. link .. " rolls:", 0
+    for _, p in ipairs(picks) do
+        if not p.roll or #line > LootWon.LIST_MAX then break end
+        line = line .. (shown > 0 and ", " or " ") .. nameOf(p.key) .. " " .. LootWon.PICK_SAY[p.state] .. " " .. p.roll
+        shown = shown + 1
+    end
+    if #picks > shown then line = line .. " and " .. (#picks - shown) .. " more" end
+    ns.Comm:Say(line, IsInRaid and IsInRaid() and "RAID" or "PARTY")
+end
+
+local function close(ask)
+    for i, a in ipairs(asks()) do
+        if a == ask then table.remove(asks(), i) end
+    end
+end
+
+function LootWon:_resolve(ask, encounter, drop, final)
+    local picks, waiting, seen, missing = LootWon._picks(drop)
+    local won = plain(drop.winner, "table") and keyOf(drop.winner)
+    if not won and not final and (waiting > 0 or seen < math.max(ask.n or 1, 1) or missing) then return false end
+    if #picks == 0 then
+        if seen == 0 or waiting == seen then return false end
+        close(ask)
+        ns.Comm:Say(ns.Loot.POST_TAG .. ", " .. ask.link .. " rolls: everyone passed",
+            IsInRaid and IsInRaid() and "RAID" or "PARTY")
+        return true
+    end
+    local top = picks[1]
+    if not top.roll and not won then return false end
+    close(ask)
+    if top.roll then self:_post(ask.link, picks) end
+    local parts, tied, count = {}, {}, 0
+    for _, p in ipairs(picks) do
+        if p.roll then
+            count = count + 1
+            if #parts < LootWon.MAX_ROLLS then
+                parts[#parts + 1] = p.key .. "," .. p.spec .. "," .. p.roll .. ",0"
+            end
+            if p.tier == top.tier and p.roll == top.roll then tied[#tied + 1] = p.key end
+        end
+    end
+    local rolls = count > 0 and table.concat(parts, ";") or nil
+    if #tied > 1 and not won then
+        ns:Fire("LOOT_TIED", { link = ask.link, item = ask.item, tied = tied, roll = top.roll, first = rolls })
+        return true
+    end
+    local to = won or top.key
+    for _, p in ipairs(picks) do
+        if p.key == to then top = p end
+    end
+    local offer = self:Offer(ask.item, ask.link, { to = to, how = "group", roll = top.roll, spec = top.spec,
+        n = count > 0 and count or nil, rolls = rolls }, dropId(encounter, drop, ask.item))
+    if not offer then ns:Print(ask.link .. " won by " .. nameOf(to) .. ", hand it out from the loot window") end
+    return true
+end
+
+function LootWon:_askFor(encounter, drop)
+    local item = dropItem(drop)
+    if not item then return nil end
+    local id = dropId(encounter, drop, item)
+    for _, ask in ipairs(asks()) do
+        if ask.drop == id then return ask end
+    end
+    for _, ask in ipairs(asks()) do
+        if ask.item == item and not ask.drop and not ask.old[id] then
+            ask.drop = id
+            return ask
+        end
+    end
+    return nil
+end
+
+function LootWon:_expire(ask)
+    local open = false
+    for _, a in ipairs(asks()) do open = open or a == ask end
+    if not open then return end
+    local done = false
+    eachDrop(function(encounter, drop)
+        if not done and self:_askFor(encounter, drop) == ask then
+            done = self:_resolve(ask, encounter, drop, true)
+        end
+    end)
+    if done then return end
+    close(ask)
+    local miss = { item = ask.item, n = ask.n, at = ask.at, drops = {} }
+    eachDrop(function(encounter, drop)
+        local item = dropItem(drop)
+        if item ~= ask.item or #miss.drops >= 5 then return end
+        local picks, waiting, seen = LootWon._picks(drop)
+        miss.drops[#miss.drops + 1] = { id = dropId(encounter, drop, item), picks = #picks, waiting = waiting,
+            seen = seen, old = ask.old[dropId(encounter, drop, item)] }
+    end)
+    ns.char.askMiss = miss
+    ns:Print("The game gave no roll results for " .. ask.link .. ". Alt-click it to start a GHOST roll.")
+end
+
+local function arm(ask)
+    if not C_Timer then return end
+    local left = math.max(1, LootWon.ASK_WAIT - (ns.Ledger:Now() - ask.at))
+    C_Timer.After(left, function() LootWon:_expire(ask) end)
+end
+
+function LootWon:Requested(slot)
+    if not ns.Loot:IsMasterLooter() then return false end
+    local link = plain(GetLootSlotLink and GetLootSlotLink(slot), "string")
+    local item = link and ns.Loot._itemOf(link)
+    if not item then return false end
+    local ask = { item = item, link = link, at = ns.Ledger:Now(), n = 0, old = {} }
+    for i = 1, LootWon.CANDIDATES do
+        if plain(GetMasterLootCandidate and GetMasterLootCandidate(slot, i), "string") then ask.n = ask.n + 1 end
+    end
+    eachDrop(function(encounter, drop)
+        local picks = LootWon._picks(drop)
+        if dropItem(drop) == item and (#picks > 0 or drop.allPassed == true) then
+            ask.old[dropId(encounter, drop, item)] = true
+        end
+    end)
+    table.insert(asks(), ask)
+    arm(ask)
+    return true
 end
 
 function LootWon:OnDrop(encounter, listKey)
@@ -133,10 +314,23 @@ function LootWon:OnDrop(encounter, listKey)
     if not encounter or not listKey or not ns.Loot:IsMasterLooter() then return end
     if not (C_LootHistory and C_LootHistory.GetSortedDropsForEncounter) then return end
     for _, drop in ipairs(C_LootHistory.GetSortedDropsForEncounter(encounter) or {}) do
-        if plain(drop.lootListKey, "number") == listKey then self:_drop(encounter, drop) end
+        if plain(drop.lootListKey, "number") == listKey then
+            local ask = self:_askFor(encounter, drop)
+            if ask then self:_resolve(ask, encounter, drop) else self:_drop(encounter, drop) end
+        end
+    end
+end
+
+function LootWon:OnLogin()
+    for i = #asks(), 1, -1 do
+        local ask = asks()[i]
+        if ns.Ledger:Now() - ask.at > ns.Loot.BOSS_WINDOW then table.remove(asks(), i) else arm(ask) end
     end
 end
 
 function LootWon:OnInit()
+    if hooksecurefunc and DoMasterLootRoll then
+        hooksecurefunc("DoMasterLootRoll", function(slot) LootWon:Requested(slot) end)
+    end
     ns:On("LOOT_HISTORY_UPDATE_DROP", function(_, encounter, listKey) LootWon:OnDrop(encounter, listKey) end)
 end

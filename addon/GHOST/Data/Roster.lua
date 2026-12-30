@@ -111,6 +111,8 @@ function Roster._sanitize(report)
     if type(report.dc) == "string" and #report.dc <= 40 and report.dc:find("^[^|]+$") then clean.dc = report.dc end
     if ns.Ledger._snowflake(report.did) then clean.did = report.did end
     if ns.Mines then clean.ms = ns.Mines.CleanTimes(report.ms) end
+    if ns.Patience then clean.pt = ns.Patience.Clean(report.pt) end
+    if ns.Words then clean.wd = ns.Words.Clean(report.wd) end
     if ns.Sims then clean.sim = ns.Sims.Clean(report.sim) end
     return clean
 end
@@ -615,6 +617,37 @@ function Roster:Reports()
     local guild = store()
     if not guild then return {}, {} end
     return guild.reports, guild.members
+end
+
+function Roster:Standings(read, own, better)
+    local me = ns:PlayerKey()
+    local reports, members = self:Reports()
+    local best = {}
+    local function offer(key, report, entry)
+        if not entry then return end
+        local main = report and report.main
+        local who = main and (members[main] or reports[main]) and main or key
+        if not best[who] or better(entry, best[who]) then best[who] = entry end
+    end
+    for key, report in pairs(reports) do
+        if key ~= me and members[key] then offer(key, report, read(report)) end
+    end
+    if me then offer(me, reports[me], own()) end
+    local list = {}
+    for who, entry in pairs(best) do
+        local e = { key = who }
+        for k, v in pairs(entry) do e[k] = v end
+        list[#list + 1] = e
+    end
+    table.sort(list, function(a, b)
+        if better(a, b) then return true end
+        if better(b, a) then return false end
+        return a.key < b.key
+    end)
+    for i, e in ipairs(list) do
+        e.place = i > 1 and not better(list[i - 1], e) and list[i - 1].place or i
+    end
+    return list
 end
 
 function Roster:RequestReport(key)

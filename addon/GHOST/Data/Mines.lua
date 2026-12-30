@@ -256,27 +256,12 @@ function Mines:Finished(g, clock)
 end
 
 function Mines:Board(level)
-    local me = ns:PlayerKey()
-    local reports, members = {}, {}
-    if ns.Roster and ns.Roster.Reports then reports, members = ns.Roster:Reports() end
-    local function owner(key, r)
-        if r and r.main and (members[r.main] or reports[r.main]) then return r.main end
-        return key
-    end
-    local best = {}
-    local function offer(who, t)
-        if t and (not best[who] or t < best[who]) then best[who] = t end
-    end
-    for key, r in pairs(reports) do
-        local times = Mines.CleanTimes(r.ms)
-        if times and (members[key] or key == me) then offer(owner(key, r), times[level]) end
-    end
-    if me then offer(owner(me, reports[me]), self:Best(level)) end
-    local list = {}
-    for who, t in pairs(best) do list[#list + 1] = { key = who, t = t } end
-    table.sort(list, function(a, b)
-        if a.t ~= b.t then return a.t < b.t end
-        return a.key < b.key
-    end)
-    return list
+    return ns.Roster:Standings(function(report)
+        local times = Mines.CleanTimes(report.ms)
+        local t = times and times[level]
+        return t and { t = t }
+    end, function()
+        local t = self:Best(level)
+        return t and { t = t }
+    end, function(a, b) return a.t < b.t end)
 end

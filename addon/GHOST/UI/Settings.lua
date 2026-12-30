@@ -162,6 +162,8 @@ UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
         return ns.PriceCheck:Status()
     end })
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
+charCheck("general", "Loot", "Post boss loot", "handPost",
+    "Master loot: opening a boss's loot for the first time lists it all in raid chat", true)
 charCheck("general", "Loot", "Hand out on award", "handGive",
     "Master loot: an awarded item goes from the corpse to the winner", true)
 charCheck("general", "Loot", "Fill trades", "handFill",
@@ -766,10 +768,17 @@ local function gameSwitch(panel, label, tip, field)
             if not ns.Ledger:Add("games.set", { [field] = v and 1 or 0 }) then ns:Print("Officers only") end
         end, enabled = isOfficer })
 end
+UI:AddSetting("games", "Flight paths", { kind = "check", label = "Offer games on flights",
+    tip = "A small window asks to open Games when a flight starts|nApplies to every character on this account",
+    get = function() return UI.FlightOffer() end,
+    set = function(v) UI.SetFlightOffer(v) end })
 gameSwitch("Guild games", "Games page", "Off hides the Games tab for the whole guild", "page")
 gameSwitch("Guild games", "Deathroll", "Off removes Deathroll from the Games list", "deathroll")
 gameSwitch("Guild games", "Poker", "Off removes Poker from the Games list", "poker")
 gameSwitch("Guild games", "Minesweeper", "Off removes Minesweeper from the Games list", "mines")
+gameSwitch("Guild games", "Solitaire", "Off removes Solitaire from the Games list", "solitaire")
+gameSwitch("Guild games", "FreeCell", "Off removes FreeCell from the Games list", "freecell")
+gameSwitch("Guild games", "Daily Word", "Off removes Daily Word from the Games list", "words")
 gameSwitch("Poker", "Points won from AI count",
     "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
@@ -991,6 +1000,21 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.26.0",
+        { "Added", "Games", "Solitaire with Draw 1 and Draw 3, each ranked by best time" },
+        { "Added", "Games", "FreeCell with the classic numbered deals" },
+        { "Added", "Games", "Daily Word, one five-letter word a day with six tries, the same for the whole guild" },
+        { "Added", "Games", "Endless Warcraft words in Daily Word, just for fun and not ranked" },
+        { "Added", "Games", "Guild leaderboards and pop-out windows for all three new games" },
+        { "Added", "Games", "A small window offers GHOST Games when a flight path starts" },
+        { "Added", "Settings", "Officer switches for Solitaire, FreeCell and Daily Word under Games" },
+        { "Added", "Settings", "Offer games on flights under Games turns the flight window on or off" },
+        { "Added", "Loot", "With master loot on, a boss's loot is listed once in raid chat" },
+        { "Added", "Loot", "Post boss loot under General turns the boss loot list on or off" },
+        { "Added", "Loot", "Request Roll results are posted in raid chat, and the loot master confirms the winner" },
+        { "Added", "Loot", "A tied Request Roll offers a 15-second tiebreaker" },
+        { "Changed", "Games", "New cards with painted faces and aces, shared by Poker, Solitaire and FreeCell" },
+    },
     { v = "0.25.0",
         { "Added", "Overview", "A guild banner with the emblem, members online and a link to the next raid" },
         { "Added", "Raids", "Only show wearable hides loot the character's class cannot equip" },

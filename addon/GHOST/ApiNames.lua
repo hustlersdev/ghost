@@ -59,12 +59,13 @@ ns.API_NAMES = {
     "EJ_GetEncounterInfo", "EJ_GetSectionInfo", "C_EncounterJournal",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
-    "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",
+    "UnitRace", "UnitSex", "UnitOnTaxi", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",
     "GetSpellDescription", "ITEM_CLASSES_ALLOWED",
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
     "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink",
-    "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING",
+    "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification",
+    "DoMasterLootRoll",
 }
 
 ns.API_MEMBERS = {
@@ -77,6 +78,7 @@ ns.API_MEMBERS = {
     "C_GuildInfo.GuildRoster", "C_GuildInfo.SetMOTD", "C_InstanceEncounter.IsEncounterInProgress",
     "C_Item.GetDetailedItemLevelInfo", "C_Item.GetItemCount", "C_Item.GetItemIconByID", "C_Item.GetItemInfo",
     "C_Item.GetItemInfoInstant", "C_Item.GetItemQualityColor",
+    "C_LootHistory.GetAllEncounterInfos",
     "C_LootHistory.GetSortedDropsForEncounter", "C_Map.CanSetUserWaypointOnMap", "C_Map.GetAreaInfo",
     "C_Map.GetBestMapForUnit", "C_Map.GetPlayerMapPosition", "C_Map.OpenWorldMap", "C_Map.SetUserWaypoint",
     "C_PartyInfo.ConvertToRaid", "C_PartyInfo.GetLootMethod", "C_PartyInfo.InviteUnit", "C_PartyInfo.LeaveParty",
@@ -96,7 +98,8 @@ ns.API_EVENTS = {
     "GUILDBANKFRAME_OPENED", "GUILDBANKLOG_UPDATE", "GUILDBANK_UPDATE_MONEY", "GUILD_EVENT_LOG_UPDATE", "GUILD_MOTD",
     "GUILD_ROSTER_UPDATE", "LOOT_CLOSED", "LOOT_HISTORY_UPDATE_DROP", "LOOT_OPENED",
     "NAME_PLATE_UNIT_ADDED", "PARTY_INVITE_REQUEST",
-    "PARTY_LOOT_METHOD_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_GUILD_UPDATE",
+    "PARTY_LOOT_METHOD_CHANGED", "PLAYER_CONTROL_GAINED", "PLAYER_CONTROL_LOST",
+    "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_GUILD_UPDATE",
     "PLAYER_LEAVING_WORLD", "PLAYER_LEVEL_UP", "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_MONEY", "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "SKILL_LINES_CHANGED", "TRADE_ACCEPT_UPDATE", "TRADE_CLOSED",
     "TRADE_MONEY_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_SHOW", "TRADE_SKILL_DATA_SOURCE_CHANGED",

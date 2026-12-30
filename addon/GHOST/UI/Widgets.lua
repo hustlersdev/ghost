@@ -96,7 +96,7 @@ local function blizzState(b)
     for _, t in ipairs(b.slices) do t:SetTexture(BLIZZ .. state) end
 end
 
-local function paintButton(b)
+local function paintFace(b)
     if b.quiet then
         if b.on then b.label:SetTextColor(1, 0.82, 0) else b.label:SetTextColor(0.62, 0.6, 0.56) end
         if b.underline then b.underline:SetShown(b.on) end
@@ -162,6 +162,11 @@ local function paintButton(b)
         UI.Gradient(b.face, "VERTICAL", 0.10, 0.09, 0.08, 1, 0.16, 0.15, 0.13, 1)
         b.label:SetTextColor(0.6, 0.6, 0.6)
     end
+end
+
+local function paintButton(b)
+    paintFace(b)
+    if b.ink then b:ink() end
 end
 
 function UI.ButtonStyle(b, kind)
@@ -392,7 +397,7 @@ end
 UI.DIALOG_PAD, UI.DIALOG_HEAD, UI.DIALOG_FOOT, UI.SECTION_GAP = 12, 34, 52, 12
 
 local dialog
-local function dialogChrome(d)
+function UI.DialogChrome(d)
     local inset = type(d.Inset) == "table" and d.Inset.CreateTexture and d.Inset or d
     local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 6)
     if inset == d then
@@ -422,6 +427,20 @@ local function dialogChrome(d)
     lip:SetColorTexture(1, 1, 1, 0.06)
 end
 
+function UI.DialogLook(d)
+    local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
+    d.fill:SetColorTexture(c[1], c[2], c[3], 1)
+    local tex = UI.PageTexture(UI:GetCurrentPage())
+    if tex then
+        d.grain:SetTexture(tex, "REPEAT", "REPEAT")
+        if d.grain.SetHorizTile then
+            d.grain:SetHorizTile(true)
+            d.grain:SetVertTile(true)
+        end
+    end
+    d.grain:SetShown(tex ~= nil)
+end
+
 function UI:Dialog(title, width, height)
     if not dialog then
         dialog = UI.Adopt(CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset"))
@@ -436,7 +455,7 @@ function UI:Dialog(title, width, height)
         dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontNormal"))
         dialog.title:SetPoint("TOP", 0, -5)
         UI.Accent(dialog.title)
-        dialogChrome(dialog)
+        UI.DialogChrome(dialog)
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then
@@ -463,17 +482,7 @@ end
 
 function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
-    local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
-    dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
-    local tex = UI.PageTexture(UI:GetCurrentPage())
-    if tex then
-        dialog.grain:SetTexture(tex, "REPEAT", "REPEAT")
-        if dialog.grain.SetHorizTile then
-            dialog.grain:SetHorizTile(true)
-            dialog.grain:SetVertTile(true)
-        end
-    end
-    dialog.grain:SetShown(tex ~= nil)
+    UI.DialogLook(dialog)
 end
 
 local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
@@ -2861,13 +2870,14 @@ function UI:RestoreColumns()
     end
 end
 
-UI.CARD_PAINT = { face = { 0.95, 0.93, 0.87, 1 }, edge = { 0.12, 0.11, 0.10, 1 }, back = { 0.42, 0.08, 0.10, 1 },
+UI.CARD_PAINT = { face = { 0.98, 0.97, 0.94, 1 }, edge = { 0.12, 0.11, 0.10, 1 }, back = { 0.42, 0.08, 0.10, 1 },
     backEdge = { 0.80, 0.64, 0.22, 1 }, felt = { 0.07, 0.30, 0.16, 1 }, feltEdge = { 0.30, 0.19, 0.08, 1 },
     feltRim = { 0, 0, 0, 0.45 }, seat = { 0, 0, 0, 0.55 }, red = { 0.80, 0.10, 0.12, 1 },
     black = { 0.08, 0.08, 0.10, 1 }, slot = { 1, 1, 1, 0.08 }, puck = { 0.97, 0.95, 0.88, 1 },
     timer = { 0.85, 0.66, 0.18, 1 }, timerLow = { 0.60, 0.18, 0.12, 0.9 }, logRed = { 0.92, 0.31, 0.31, 1 },
     logBlack = { 0.88, 0.88, 0.88, 1 }, banner = { 0.04, 0.03, 0.02, 0.82 },
-    timerDim = { 0.55, 0.42, 0.10, 0.85 }, dim = { 0.04, 0.04, 0.06, 0.45 } }
+    timerDim = { 0.55, 0.42, 0.10, 0.85 }, dim = { 0.04, 0.04, 0.06, 0.45 },
+    picked = { 1, 0.82, 0, 0.30 }, faceEdge = { 0.24, 0.22, 0.20, 1 }, plain = { 1, 1, 1, 1 } }
 UI.SUIT_ART = { s = "Spade", h = "Heart", d = "Diamond", c = "Club" }
 
 function UI.CardTint(tex, key)
@@ -2897,6 +2907,15 @@ UI.MINE_PAINT = { tile = { 0.40, 0.35, 0.27, 1 }, light = { 0.70, 0.62, 0.46, 1 
     lcd = { 0.05, 0.03, 0.02, 1 }, lcdText = { 0.95, 0.20, 0.12, 1 }, board = { 0.12, 0.10, 0.07, 1 },
     { 0.05, 0.20, 0.85 }, { 0.05, 0.48, 0.10 }, { 0.80, 0.08, 0.06 }, { 0.10, 0.05, 0.50 },
     { 0.50, 0.05, 0.05 }, { 0.02, 0.45, 0.48 }, { 0.10, 0.08, 0.06 }, { 0.40, 0.38, 0.34 } }
+
+UI.WORD_PAINT = { hit = { 0.80, 0.42, 0.04, 1 }, near = { 0.05, 0.36, 0.72, 1 }, miss = { 0.20, 0.19, 0.18, 1 },
+    empty = { 0.07, 0.06, 0.05, 1 }, key = { 0.36, 0.33, 0.28, 1 }, edge = { 0.30, 0.26, 0.18, 1 },
+    ready = { 0.50, 0.42, 0.24, 1 }, active = { 1, 0.82, 0, 1 } }
+
+function UI.WordPaint(tex, key)
+    local c = UI.WORD_PAINT[key] or UI.WORD_PAINT.empty
+    tex:SetColorTexture(c[1], c[2], c[3], c[4])
+end
 
 function UI.MinePaint(tex, key)
     local c = UI.MINE_PAINT[key] or UI.MINE_PAINT.tile

@@ -54,15 +54,15 @@ local wow_read_globals = {
     "EJ_GetEncounterInfo", "EJ_GetSectionInfo", "C_EncounterJournal",
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
-    "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription", "ITEM_CLASSES_ALLOWED",
+    "UnitRace", "UnitSex", "UnitOnTaxi", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription", "ITEM_CLASSES_ALLOWED",
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
-    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING",
+    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification", "DoMasterLootRoll",
 }
 
 files["addon/GHOST/"] = {
     globals = { "GHOSTDB", "GHOSTCharDB", "GHOST_INBOX", "GHOST", "SLASH_GHOST1", "SLASH_GHOSTDR1", "SLASH_GHOSTDR2", "SLASH_GHOSTMINES1",
-        "SLASH_GHOSTMINES2", "SlashCmdList", "BINDING_HEADER_GHOST",
+        "SLASH_GHOSTMINES2", "SLASH_GHOSTSOLITAIRE1", "SLASH_GHOSTFREECELL1", "SLASH_GHOSTWORD1", "SlashCmdList", "BINDING_HEADER_GHOST",
         "BINDING_NAME_GHOST_SCRATCHPAD", "BINDING_NAME_GHOST_PINNED", "GHOST_ToggleScratchpad", "GHOST_TogglePinned",
         "BINDING_NAME_GHOST_DEATHROLL", "GHOST_ToggleDeathroll", "BINDING_NAME_GHOST_TOGGLE", "GHOST_Toggle",
         "BINDING_CATEGORY_GHOST" },

@@ -371,8 +371,12 @@ function Roll:TieBreak()
     local s = self.session
     local tied = s and s.lm == ns:PlayerKey() and self:Tied()
     if not tied then return false end
+    return self:TieRoll(s.link, tied, s.first or Roll._rollsText(self:Ranked()), s.boss, s.test and s.id)
+end
+
+function Roll:TieRoll(link, tied, first, boss, test)
     local ch = channel()
-    if not s.test then
+    if not test then
         if not ch then
             ns:Print("Rolls need a party or raid")
             return false
@@ -382,16 +386,14 @@ function Roll:TieBreak()
             return false
         end
     end
-    local first = s.first or Roll._rollsText(self:Ranked())
-    local test = s.test
-    local id = test and (s.id .. "t") or (ns.Ledger and ns.Ledger.NewId and ns.Ledger:NewId("r"))
+    local id = test and (test .. "t") or (ns.Ledger and ns.Ledger.NewId and ns.Ledger:NewId("r"))
         or tostring(GetTime and GetTime() or 0)
-    local d = { id = id, link = s.link, rule = "sr", boss = s.boss, dur = Roll.TIE_DURATION, res = tied, tie = true }
+    local d = { id = id, link = link, rule = "sr", boss = boss, dur = Roll.TIE_DURATION, res = tied, tie = true }
     self:_begin(d, ns:PlayerKey())
-    self.session.first, self.session.test = first, test
+    self.session.first, self.session.test = first, test and true or nil
     ns:Fire("ROLL_CHANGED", self.session)
     send("ROLL_START", d, ch)
-    say("GHOST tiebreaker, " .. s.link .. ", " .. listNames(tied) .. " /roll 100, " .. Roll.TIE_DURATION .. " seconds")
+    say("GHOST tiebreaker, " .. link .. ", " .. listNames(tied) .. " /roll 100, " .. Roll.TIE_DURATION .. " seconds")
     self:_countdown(id)
     if test then
         local raiders = {}

@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.25.0. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.26.0. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
@@ -167,8 +167,10 @@ For the loot master, raid leaders and everyone rolling.
   and closes a few seconds after the award.
 - **Ties and repeat rolls**: tied players can be sent to a 15-second tiebreaker roll. Only a first roll counts, and
   extra rolls are shown.
-- **Request Roll**: when the game's own Request Roll has a winner, the loot master is asked before the item is
-  handed over.
+- **Request Roll**: the game's own Need, Greed or Pass window reaches the whole raid, with or without GHOST. GHOST
+  reads the picks for the loot master, posts the rolls in raid chat and asks before the winner gets the item. Ties
+  can go to a tiebreaker.
+- **Boss loot in raid chat**: the first time the loot master opens a boss's loot, everything in it is listed.
 - **Loot rules**: MS > OS, MS > OS +1, soft reserve or DKP, set for the guild or per team, with a minimum quality
   to record.
 - **DKP**: points for kills, being on time and showing up, less loot, with bids through the roll window or
@@ -252,6 +254,9 @@ turn it on for the guild in Settings > Guild > In dev. While off, GHOST shares n
 Guild games with guild-wide leaderboards and compact pop-out windows. Officers can turn the Games page, or any one
 game, off for the guild in Settings > Games.
 
+A small window offers to open Games when a flight path starts, and goes away on landing. Its Don't show this again
+box turns it off, and Settings > Games > Offer games on flights turns it back on.
+
 ### Deathroll
 
 - Deathpot lobbies for a group, or 1v1 duels, with a stake in gold.
@@ -279,6 +284,28 @@ game, off for the guild in Settings > Games.
 - Beginner, Intermediate, Expert and Custom boards.
 - Leaderboards for each board, shared with the guild.
 - Pop-out window (`/mines`).
+
+### Solitaire and FreeCell
+
+- Solitaire deals one or three cards at a time. FreeCell deals the classic numbered hands.
+- Cards move by dragging. A double-click plays a card by itself and always counts as a move, even when the card has
+  nowhere to go. A right-click sends every card that can go to the foundations.
+- Undo, Restart (same cards, the clock keeps running), and a sorted game finishes by itself.
+- An unfinished game is kept for next time, and the clock stops while the game is closed.
+- Leaderboards of best times and wins, shared with the guild.
+- Pop-out windows (`/solitaire`, `/freecell`).
+
+### Daily Word
+
+- One five-letter word a day, the same for the whole guild, with six tries. It changes at midnight server time.
+- Orange letters are in the right spot, blue ones are in the word at another spot.
+- Letters come from the keyboard or the on-screen keys. A click on a letter in the current row removes it, and Try? or
+  Enter submits a full word.
+- The Warcraft words tab keeps going after the daily word: names, places and terms from the game, one after another, never
+  ranked. An unfinished word is kept.
+- One daily word per account, shared by all of its characters.
+- Leaderboards for today's tries and for streaks. The word itself is never sent.
+- Pop-out window (`/dailyword`).
 
 ## Screen widgets
 
@@ -310,7 +337,7 @@ Small windows that stay on screen outside the GHOST window:
 | Appearance | Theme, scale, fonts, button styles, EllesmereUI sync |
 | Widgets | Show, lock, background and in-combat behaviour of screen widgets |
 | Key bindings | Open GHOST, Scratchpad, pinned notes, Deathroll |
-| Games | Personal animations, and officer switches for each game and for AI |
+| Games | The offer on flight paths, personal animations, and officer switches for each game and for AI |
 | Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, In dev page switches, Guild setup (officers only) |
 | Permissions | Which ranks and team roles may do which actions (officers only) |
 | About | Version, sync facts, source link and credits |

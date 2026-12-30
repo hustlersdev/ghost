@@ -10,7 +10,7 @@ run and nothing to pay for.
 Every member installs the addon. The more of the guild that runs it, the more complete the shared picture is, but
 GHOST still works for a guild where only the officers have it, and pugs without GHOST can still roll and be recorded.
 
-- **Version:** 0.25.0 (see the changelog under Settings > Changelog in game, or the
+- **Version:** 0.26.0 (see the changelog under Settings > Changelog in game, or the
   [GitHub releases](https://github.com/hustlersdev/ghost/releases))
 - **Game:** WoW: Forever 1.60.1 (Interface 16001)
 - **Licence:** MIT
@@ -24,7 +24,7 @@ The window's pages, grouped by the words behind the addon's name. Each has its o
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |
 | **Share** | Crafting, Bank | Who can craft what, craft requests, a recipe library, and the guild vault with its logs and requests |
-| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker and Minesweeper. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
+| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker, Minesweeper, Solitaire, FreeCell and Daily Word. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
 
 Some highlights:
 
@@ -38,7 +38,8 @@ Some highlights:
 - **Crafting that finds the crafter.** Every member's recipes are shared, the recipe library says where to learn
   each one, and a craft request reaches the right crafters as a quiet whisper.
 - **Guild games with fair dealing.** Poker tables (Hold'em, Omaha, five-card draw) with a shuffle every seat can
-  check, Deathroll with debts settled by trade, and Minesweeper, all with guild leaderboards.
+  check, Deathroll with debts settled by trade, Minesweeper, Solitaire, FreeCell and a Daily Word, all with guild
+  leaderboards.
 - **On-screen widgets** for the next raid, who is online, recent loot, loot to roll, attendance and the guild bank.
 
 The full tour is in [docs/FEATURES.md](docs/FEATURES.md).
@@ -85,6 +86,9 @@ Everything chosen in setup can be changed later under Settings.
 | `/ghost debug` | Turns the sync log in chat on or off |
 | `/dr`, `/deathroll` | Opens the Deathroll pop-out |
 | `/mines`, `/minesweeper` | Opens the Minesweeper pop-out |
+| `/solitaire` | Opens the Solitaire pop-out |
+| `/freecell` | Opens the FreeCell pop-out |
+| `/dailyword` | Opens the Daily Word pop-out |
 
 Key bindings for **Open GHOST**, the Scratchpad, pinned notes and Deathroll are under the game's Key Bindings, in
 the GHOST section. GHOST also shows up in the game's Options > AddOns.
@@ -159,6 +163,8 @@ GHOST is released under the [MIT Licence](LICENSE).
   [What's Training?](https://github.com/fusionpit/WhatsTraining) by Sveng, under the MIT License
   (`addon/GHOST/Data/RecipeBookData-LICENSE.txt`).
 - Dungeon loot lists were compiled from Wowhead's WoW: Forever database and grow from drops the guild sees.
+- Daily Word's dictionary comes from [SCOWL](http://wordlist.sourceforge.net/) by Kevin Atkinson and the public domain
+  ENABLE word list (`addon/GHOST/Data/WordList-LICENSE.txt`).
 - Font: EUI Highway from EllesmereUI, Blue Highway by Raymond Larabie (CC0 1.0)
   with characters from Roboto (SIL Open Font License 1.1). See `addon/GHOST/Media/Fonts/LICENSE.txt`.
 - Bundled libraries: LibStub, CallbackHandler-1.0 and AceComm-3.0 with ChatThrottleLib (Ace3, BSD), LibSerialize
