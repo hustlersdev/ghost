@@ -1345,7 +1345,15 @@ end)
 local function fillDetail(state)
     local team = selectedTeam and state.teams[selectedTeam]
     detail:SetShown(team ~= nil)
-    page.none:SetShown(team == nil)
+    if team then
+        page.none:Say(nil)
+    elseif next(Ledger:State().teams) then
+        page.none:Say("No team picked", "The list on the left holds every team")
+    elseif Ledger:IsOfficerKey(me()) then
+        page.none:Say("No teams yet", "New team starts one with its members, raid nights and loot")
+    else
+        page.none:Say("No teams yet", "Officers set teams up")
+    end
     if not team then return end
     local mine = team.members[me()]
     local runs = Ledger:RunsTeam(team.id)
@@ -1777,7 +1785,7 @@ local function build(container)
     listFold = UI:FoldColumn(listFrame, { key = "teams.list", label = "Teams", width = LIST_WIDTH, resizable = true,
         min = 140, max = 260, hide = { listBar, list, list.newTeam } })
 
-    page.none = UI:Text(page, "GameFontDisableLarge", "No team picked")
+    page.none = UI:EmptyState(page)
     page.none:SetPoint("CENTER", LIST_WIDTH / 2, 0)
 
     detail = CreateFrame("Frame", nil, page)

@@ -888,8 +888,18 @@ refresh = function()
     scrollBox.UpdateBar()
     countText:SetText(#all .. " items")
     page.ruleText:SetText("Rule: " .. ruleText(nil))
-    emptyText:SetShown(#list == 0)
-    emptyText:SetText(#all == 0 and "No loot recorded" or "No matches")
+    if #list > 0 then
+        emptyText:Say(nil)
+    elseif #all == 0 then
+        emptyText:Say("No loot recorded", "Drops from guild raids show here once they are handed out")
+    else
+        emptyText:Say("No matches", nil, "Show all loot", function()
+            filter = "all"
+            page.searchBox:SetText("")
+            query = ""
+            refresh()
+        end)
+    end
     filterButton:SetValue(filter)
     if selected then
         local item = Ledger():State().loot[selected]
@@ -1024,7 +1034,7 @@ local function build(container, toolbar)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
     UI.ListBar(scrollBox, bar, ROW_HEIGHT)
 
-    emptyText = page:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisableLarge"))
+    emptyText = UI:EmptyState(page)
     emptyText:SetPoint("CENTER")
     for _, f in ipairs({ header, scrollBox, bar, emptyText, filterButton, countText, page.ruleText }) do
         history[#history + 1] = f

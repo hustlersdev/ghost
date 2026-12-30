@@ -44,6 +44,7 @@ Back to the [README](../README.md).
 
 The guild's front page.
 
+- **Guild banner** with the guild's emblem and name, who is online, and the next raid. A click on the raid opens it.
 - **Message of the day** shown as readable lines, with links that can be copied, and a Formatted or Original view.
 - **Guild information** and the guild's **Discord invite** and pug raid Discord invite, ready to copy.
 - **Recruiting** summary when the guild is recruiting.

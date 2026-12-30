@@ -7,9 +7,12 @@ local LINE_HEIGHT = 28
 local LEFT_WIDTH = 400
 local RECRUIT_LABEL = 76
 local SECTION_PARCHMENT = 0.42
+local NOTICE_LEFT, NOTICE_TOP = 6, 6
 local UPCOMING = { { "Date", 96 }, { "Time", 92 }, { "Event", 0 }, { "Team", 120 }, { "Status", 96 } }
 local ACTIVITY = { { "Date", 58 }, { "Activity", 0 }, { "Team", 120 } }
 local EVENT_DAYS = 28
+local HALL_HEIGHT, HALL_LOW, HALL_ROOM = 76, 58, 480
+local LINK_LABEL, LINK_GAP = 8, 18
 local ACTIVITY_DAYS = 30
 local ACTIVITY_MAX = 60
 local HOVER = "Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue"
@@ -59,6 +62,12 @@ local function section(parent, title, foldKey)
     s.body:SetPoint("TOPLEFT", s.bar, "BOTTOMLEFT", 0, -4)
     s.body:SetPoint("BOTTOMRIGHT")
     s.shadow = shadowBelow(s.body, s.bar)
+    return s
+end
+
+local function quiet(s)
+    UI.SubBar(s.bar)
+    if s.shadow and not s.cols then s.shadow:Hide() end
     return s
 end
 
@@ -534,7 +543,7 @@ local function fillTexts()
     m.box.orig = motd
     m.box:SetText(motd)
     m.empty:SetShown(motd == "")
-    m.empty:SetText("None")
+    m.empty:SetText("No announcement right now")
     local i = page.info
     i.text, i.parsed = info, GuildText().Parse(info)
     i.box.orig = info
@@ -560,31 +569,108 @@ local function fillTexts()
     p.url = pug and pug.url
     p.link:SetText(pug and pug.url or "")
     p:SetShown(pug ~= nil)
-    local labels = pug ~= nil and main:IsShown()
-    for _, row in ipairs({ main, p }) do
-        row.label:SetShown(labels)
-        row.link:SetPoint("LEFT", labels and 76 or 8, 0)
-    end
-    p:ClearAllPoints()
-    p:SetPoint("TOPLEFT", 0, main:IsShown() and -24 or 0)
-    main.stripe:Hide()
-    p.stripe:SetShown(main:IsShown())
-    p:SetPoint("RIGHT")
+    main.label:SetText(p:IsShown() and "Guild" or "")
+    p.label:SetText(main:IsShown() and "Pug raids" or "")
     page.discord.rowCount = (main:IsShown() and 1 or 0) + (p:IsShown() and 1 or 0)
     page.discord:SetShown(page.discord.rowCount > 0)
+    page.heading:SetShown(page.discord.rowCount == 0)
+end
+
+local function fullWidth(fs)
+    return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0
+end
+
+local function placeLinks()
+    local d = page.discord
+    if not d:IsShown() then return end
+    local room = (page.toolbar:GetWidth() or 0) - 20 - (page.finish:IsShown() and 240 or 0)
+    local used = (d.title:GetStringWidth() or 0) + LINK_GAP
+    local open = {}
+    for _, row in ipairs({ d.main, d.pug }) do
+        if row:IsShown() then
+            open[#open + 1] = row
+            local label = row.label:GetStringWidth() or 0
+            row.lead = label > 0 and math.ceil(label) + LINK_LABEL or 0
+            row.tail = LINK_LABEL + (row.set and row.set:IsShown() and row.set or row.copy):GetWidth()
+            used = used + row.lead + row.tail + LINK_GAP
+        end
+    end
+    local most = math.max(60, (room - used) / #open)
+    local x = math.ceil(d.title:GetStringWidth() or 0) + LINK_GAP
+    for _, row in ipairs(open) do
+        local w = math.min(most, math.ceil(fullWidth(row.link)) + 2)
+        row.link:ClearAllPoints()
+        row.link:SetPoint("LEFT", row.lead, 0)
+        row.link:SetWidth(w)
+        row:ClearAllPoints()
+        row:SetPoint("LEFT", d, "LEFT", x, 0)
+        row:SetWidth(row.lead + w + row.tail)
+        x = x + row.lead + w + row.tail + LINK_GAP
+    end
 end
 
 local function nextRaid()
     local L = Ledger()
     local now = L:Now()
     for _, ev in ipairs(L:Events(todayDays(), EVENT_DAYS)) do
-        if UI.SeesNight(ev) and not ev.cancelled and ev.at > now then
-            local name = ev.night and (ev.raid or "Raid night") or ev.name
-            local at = L:GuildTime(ev.at)
-            return (name and (name .. " on ") or "") .. dayText(math.floor(at / L.DAY)) .. " "
-                .. UI.Clock((at % L.DAY) / 60) .. " " .. L:ZoneTag()
-        end
+        if UI.SeesNight(ev) and not ev.cancelled and ev.at > now then return ev end
     end
+end
+
+local function untilText(days)
+    local left = days - todayDays()
+    return left <= 0 and "Today" or left == 1 and "Tomorrow" or "In " .. left .. " days"
+end
+
+local function fillHall(members, online)
+    local hall, L = page.hall, Ledger()
+    local tall = (page:GetHeight() or 0) >= HALL_ROOM
+    local height = tall and HALL_HEIGHT or HALL_LOW
+    hall:SetHeight(height)
+    hall.crest:SetSize(height - 16, height - 16)
+    hall.emblem:SetSize((height - 20) * 0.86, (height - 20) * 0.86)
+    local crest = UI.GuildEmblem(hall.emblem)
+    if crest and not UI.GuildBackFill(hall.cloth, hall.emblem) then UI.Shade(hall.cloth, "cloth") end
+    hall.crest:SetShown(crest)
+    hall.name:ClearAllPoints()
+    hall.name:SetPoint("LEFT", crest and height or 14, 10)
+    hall.name:SetPoint("RIGHT", hall.next, "LEFT", -12, 10)
+    local guild = GetGuildInfo and GetGuildInfo("player")
+    hall.name:SetText(guild and guild ~= "" and guild or "Guild")
+    hall.online:SetText(online .. " online")
+    hall.members:SetText(UI.Hex("dim") .. members .. (members == 1 and " member" or " members") .. "|r")
+
+    local ev = nextRaid()
+    local up = hall.next
+    up.ev = ev
+    up.label:SetPoint("BOTTOMLEFT", up.name, "TOPLEFT", 0, tall and 4 or 1)
+    up.day:SetPoint("TOPLEFT", up.name, "BOTTOMLEFT", 0, tall and -4 or -1)
+    local art, region
+    if ev and ev.raid and ev.raid ~= "" and ns.Art then art, region = ns.Art.Banner(ev.raid) end
+    local painted = UI.CoverArt(up.art, art, region, 0.4)
+    up.fade:SetShown(painted)
+    up.day:SetText("")
+    up.time:SetText("")
+    up.team:SetText("")
+    up.status:SetText("")
+    if not ev then
+        up.label:SetText("Next raid")
+        up.name:SetText("No raid planned")
+        up.day:SetText(UI.Hex("dim") .. "Open the Calendar|r")
+        return
+    end
+    local at = L:GuildTime(ev.at)
+    local days = math.floor(at / L.DAY)
+    local team = ev.team and L:State().teams[ev.team]
+    up.label:SetText("Next raid  " .. UI.Hex("gold") .. untilText(days) .. "|r")
+    up.name:SetText(ev.night and (ev.raid or "Raid night") or ev.name or "Raid night")
+    up.day:SetText(dayText(days))
+    up.time:SetText(UI.Clock((at % L.DAY) / 60) .. " " .. L:ZoneTag())
+    up.team:SetText(team and team.name or "")
+    local ans = L:AnswerFor(ev)
+    local color = ans and UI.ANSWER_COLOR and UI.ANSWER_COLOR[ans]
+    up.status:SetText(ans and UI.ANSWER_TEXT and UI.ANSWER_TEXT[ans] or "")
+    if color then up.status:SetTextColor(unpack(color)) end
 end
 
 refresh = function()
@@ -593,32 +679,26 @@ refresh = function()
     page.left:SetShown(inGuild)
     page.right:SetShown(inGuild)
     page.outside:SetShown(not inGuild)
+    page.hall:SetShown(inGuild)
     if not inGuild then
+        page.discord:Hide()
+        page.heading:Show()
         page.fillOutside()
         return
     end
 
     fillTexts()
-    local online = 0
+    local members, online = 0, 0
     for _, m in ipairs(ns.Roster and ns.Roster:GetMembers() or {}) do
+        members = members + 1
         if m.online then online = online + 1 end
     end
-    local guild = GetGuildInfo and GetGuildInfo("player")
-    page.subtitle:SetText(guild and guild ~= "" and guild or "")
-    page.onlineText:SetText(online .. " online")
-    page.onlineText:ClearAllPoints()
-    if page.subtitle:GetText() == "" then
-        page.onlineText:SetPoint("LEFT", page.subtitle, "LEFT")
-    else
-        page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
-    end
+    fillHall(members, online)
     page.coming.heads[2]:SetText("Time " .. UI.Hex("dim") .. Ledger():ZoneTag() .. "|r")
-    local nextUp = nextRaid()
-    page.nextText:SetText(nextUp and (UI.Hex("dim") .. "Next raid|r " .. nextUp) or "")
-    page.sepNext:SetShown(nextUp ~= nil)
     local skipped = ns.char and ns.char.setup == "skipped"
     page.finish:SetShown(skipped)
     page.finishText:SetShown(skipped)
+    placeLinks()
     local m = page.motd
     local motdRaw = rawShown("motd")
     m.box:SetShown(motdRaw)
@@ -634,14 +714,14 @@ refresh = function()
         local measure = m.measure
         local font, size, flags = m.box:GetFont()
         if font then measure:SetFont(font, size, flags) end
-        measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 16))
+        measure:SetWidth(math.max(60, (page.left:GetWidth() or 300) - 16 - NOTICE_LEFT))
         measure:SetText(m.box:GetText() or "")
-        motdHeight = math.max(28, math.min(260, (measure:GetStringHeight() or 16) + 16))
+        motdHeight = math.max(28, math.min(260, (measure:GetStringHeight() or 16) + 12 + 2 * NOTICE_TOP))
         m.box:SetHeight(motdHeight)
     else
-        local width = math.max(60, page.left:GetWidth() or 300)
+        local width = math.max(60, (page.left:GetWidth() or 300) - NOTICE_LEFT)
         m.rows:SetWidth(width)
-        motdHeight = math.max(28, math.min(260, layoutRows(m.rows, m.parsed, width, true) + 4))
+        motdHeight = math.max(28, math.min(260, layoutRows(m.rows, m.parsed, width, true) + 2 * NOTICE_TOP))
         m.rows:SetHeight(motdHeight)
     end
     local recLines = UI.RecruitingLines(true)
@@ -719,9 +799,7 @@ refresh = function()
     end
     local recruitHeight = recY + 4
     local left = { page.motd, page.info, page.recruit }
-    if page.discord:IsShown() then table.insert(left, 2, page.discord) end
-    local discordHeight = 24 * (page.discord.rowCount or 1) + 2
-    stack(page.left, left, { [page.motd] = motdHeight, [page.discord] = discordHeight, [page.recruit] = recruitHeight })
+    stack(page.left, left, { [page.motd] = motdHeight, [page.recruit] = recruitHeight })
     local comingFixed = {}
     local both = not page.coming.bar:IsFolded() and not page.activity.bar:IsFolded()
     if both and UI.Size("overview.coming") then
@@ -736,8 +814,8 @@ refresh = function()
 
     local coming = comingRows()
     page.coming.bar.right:SetText(#coming > 0 and tostring(#coming) or "")
-    showList(page.coming, coming, "Nothing planned")
-    showList(page.activity, activityRows(), "Nothing recent")
+    showList(page.coming, coming, "Nothing planned in the next four weeks")
+    showList(page.activity, activityRows(), "Joins, raids and loot show here")
     local info = page.info
     local infoRaw = rawShown("info")
     info.box:SetShown(infoRaw)
@@ -807,17 +885,94 @@ local function scrollSection(s, cols)
     s.scroll.empty:SetPoint("TOPLEFT", 6, -4)
 end
 
+local function buildHall()
+    local hall = CreateFrame("Frame", nil, page)
+    page.hall = hall
+    hall:SetPoint("TOPLEFT", 6, -6)
+    hall:SetPoint("TOPRIGHT", -6, -6)
+    hall:SetHeight(HALL_HEIGHT)
+    UI.Card(hall)
+    UI.Parchment(hall, SECTION_PARCHMENT)
+    local warm = hall:CreateTexture(nil, "BORDER", nil, -1)
+    warm:SetAllPoints()
+    UI.Warm(warm, 0.35, 0)
+    local rule = hall:CreateTexture(nil, "ARTWORK")
+    rule:SetPoint("BOTTOMLEFT", 1, 1)
+    rule:SetPoint("BOTTOMRIGHT", -1, 1)
+    rule:SetHeight(1)
+    UI.Shade(rule, "rule")
+
+    hall.crest = CreateFrame("Frame", nil, hall)
+    hall.crest:SetPoint("LEFT", 8, 0)
+    local trim = hall.crest:CreateTexture(nil, "BORDER")
+    trim:SetAllPoints()
+    UI.Shade(trim, "trim")
+    local gap = hall.crest:CreateTexture(nil, "BORDER", nil, 1)
+    gap:SetPoint("TOPLEFT", 1, -1)
+    gap:SetPoint("BOTTOMRIGHT", -1, 1)
+    UI.Shade(gap, "seam")
+    hall.cloth = hall.crest:CreateTexture(nil, "BORDER", nil, 2)
+    hall.cloth:SetPoint("TOPLEFT", 2, -2)
+    hall.cloth:SetPoint("BOTTOMRIGHT", -2, 2)
+    hall.emblem = hall.crest:CreateTexture(nil, "ARTWORK")
+    hall.emblem:SetPoint("CENTER")
+
+    local up = CreateFrame("Button", nil, hall)
+    hall.next = up
+    up:SetPoint("TOPLEFT", hall, "TOPLEFT", LEFT_WIDTH + 10, -1)
+    up:SetPoint("BOTTOMRIGHT", -1, 2)
+    up.art = up:CreateTexture(nil, "BACKGROUND", nil, 2)
+    up.art:SetAllPoints()
+    up.art:SetAlpha(0.8)
+    up.art:Hide()
+    up.fade = up:CreateTexture(nil, "BACKGROUND", nil, 3)
+    up.fade:SetAllPoints()
+    UI.ArtFade(up.fade)
+    up.fade:Hide()
+    local edge = up:CreateTexture(nil, "BORDER")
+    edge:SetPoint("TOPLEFT")
+    edge:SetPoint("BOTTOMLEFT")
+    edge:SetWidth(1)
+    UI.Shade(edge, "seam")
+    local lit = up:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetAllPoints()
+    UI.Shade(lit, "lit")
+    up:SetScript("OnClick", function(self)
+        if self.ev then UI:OpenEvent(self.ev) else UI:ShowPage("calendar") end
+    end)
+
+    hall.name = UI:Text(hall, "GameFontNormalTitle")
+    hall.name:SetJustifyH("LEFT")
+    hall.name:SetWordWrap(false)
+    hall.online = UI:Text(hall, "GameFontHighlight")
+    hall.online:SetPoint("TOPLEFT", hall.name, "BOTTOMLEFT", 0, -4)
+    hall.members = UI:Text(hall, "GameFontHighlight")
+    hall.members:SetPoint("LEFT", hall.online, "RIGHT", 16, 0)
+
+    up.name = UI:Text(up, "GameFontHighlightLarge")
+    up.name:SetPoint("LEFT", 14, 0)
+    up.name:SetPoint("RIGHT", -110, 0)
+    up.name:SetJustifyH("LEFT")
+    up.name:SetWordWrap(false)
+    up.label = UI:Text(up, "GameFontHighlightSmall")
+    up.label:SetPoint("BOTTOMLEFT", up.name, "TOPLEFT", 0, 4)
+    UI.Tint(up.label, "dim")
+    up.day = UI:Text(up, "GameFontHighlight")
+    up.day:SetPoint("TOPLEFT", up.name, "BOTTOMLEFT", 0, -4)
+    up.time = UI:Text(up, "GameFontHighlight")
+    up.time:SetPoint("LEFT", up.day, "RIGHT", 16, 0)
+    up.team = UI:Text(up, "GameFontHighlight")
+    up.team:SetPoint("LEFT", up.time, "RIGHT", 16, 0)
+    UI.Tint(up.team, "dim")
+    up.status = UI:Text(up, "GameFontNormalLarge")
+    up.status:SetPoint("RIGHT", -14, 0)
+end
+
 local function build(container)
     page = container
-    page.subtitle = UI:Text(page.toolbar, "GameFontNormalLarge")
-    UI.Accent(page.subtitle)
-    page.subtitle:SetPoint("LEFT", 10, 0)
-    page.onlineText = UI:Text(page.toolbar, "GameFontHighlight")
-    page.onlineText:SetPoint("LEFT", page.subtitle, "RIGHT", 20, 0)
-    page.sepNext = UI:Text(page.toolbar, "GameFontDisable", "||")
-    page.sepNext:SetPoint("LEFT", page.onlineText, "RIGHT", 10, 0)
-    page.nextText = UI:Text(page.toolbar, "GameFontHighlight")
-    page.nextText:SetPoint("LEFT", page.sepNext, "RIGHT", 10, 0)
+    page.heading = UI:Text(page.toolbar, "GameFontNormalLarge", "Overview")
+    UI.Accent(page.heading)
+    page.heading:SetPoint("LEFT", 10, 0)
     page.finish = UI:Button(page.toolbar, "Finish setup", 100, function() UI:RunSetup() end)
     UI.FitButton(page.finish)
     page.finish:SetHeight(20)
@@ -829,8 +984,9 @@ local function build(container)
     page.shade = page:CreateTexture(nil, "BACKGROUND", nil, -8)
     page.shade:SetAllPoints()
     page.shade:SetColorTexture(0, 0, 0, 0.3)
+    buildHall()
     page.left = CreateFrame("Frame", nil, page)
-    page.left:SetPoint("TOPLEFT", 6, -6)
+    page.left:SetPoint("TOPLEFT", page.hall, "BOTTOMLEFT", 0, -6)
     page.left:SetPoint("BOTTOM", 0, 6)
     page.left:SetWidth(LEFT_WIDTH)
     page.right = CreateFrame("Frame", nil, page)
@@ -838,14 +994,24 @@ local function build(container)
     page.right:SetPoint("BOTTOMRIGHT", -6, 6)
 
     page.motd = section(page.left, "Message of the day")
+    UI.MainBar(page.motd.bar)
     UI.Parchment(page.motd, SECTION_PARCHMENT)
+    local notice = page.motd.body:CreateTexture(nil, "BORDER")
+    notice:SetPoint("TOPLEFT", 1, 4)
+    notice:SetPoint("BOTTOMRIGHT", -1, 1)
+    UI.Warm(notice, 0.3, 0.04)
+    local pin = page.motd.body:CreateTexture(nil, "ARTWORK")
+    pin:SetPoint("TOPLEFT", 1, 4)
+    pin:SetPoint("BOTTOMLEFT", 1, 1)
+    pin:SetWidth(3)
+    UI.Shade(pin, "pin")
     page.motd.box = textBox(page.motd.body, false)
     page.motd.box:SetFontObject(UI.Font("GameFontHighlightMedium"))
     page.motd.box:SetTextColor(1, 0.91, 0.66)
-    page.motd.box:SetPoint("TOPLEFT")
+    page.motd.box:SetPoint("TOPLEFT", NOTICE_LEFT, -NOTICE_TOP)
     page.motd.box:SetPoint("RIGHT")
     page.motd.rows = CreateFrame("Frame", nil, page.motd.body)
-    page.motd.rows:SetPoint("TOPLEFT")
+    page.motd.rows:SetPoint("TOPLEFT", NOTICE_LEFT, -NOTICE_TOP)
     page.motd.toggle = rawToggle(page.motd, "motd")
     page.motd.edit = UI:Button(page.motd.bar, "Edit", 50, function() motdDialog() end)
     page.motd.edit:SetHeight(18)
@@ -857,26 +1023,25 @@ local function build(container)
     page.motd.measure:SetWordWrap(true)
     page.motd.measure:SetAlpha(0)
     page.motd.empty = UI:Text(page.motd.body, "GameFontDisable")
-    page.motd.empty:SetPoint("TOPLEFT", 6, -4)
+    page.motd.empty:SetPoint("TOPLEFT", 6 + NOTICE_LEFT, -NOTICE_TOP)
 
-    page.discord = section(page.left, "Discord")
-    UI.Parchment(page.discord, SECTION_PARCHMENT)
-    local function inviteRow(label, title, fallback)
-        local row = CreateFrame("Frame", nil, page.discord.body)
+    page.discord = CreateFrame("Frame", nil, page.toolbar)
+    page.discord:SetPoint("LEFT", 10, 0)
+    page.discord:SetPoint("RIGHT", -8, 0)
+    page.discord:SetHeight(24)
+    page.discord.title = UI:Text(page.discord, "GameFontNormal", "Discord")
+    UI.Accent(page.discord.title)
+    page.discord.title:SetPoint("LEFT")
+    local function inviteRow(title, fallback)
+        local row = CreateFrame("Frame", nil, page.discord)
         row:SetHeight(24)
-        row.stripe = row:CreateTexture(nil, "BACKGROUND")
-        row.stripe:SetAllPoints()
-        UI.Shade(row.stripe, "stripe")
-        row.stripe:Hide()
-        row.label = UI:Text(row, "GameFontNormal", label)
-        row.label:SetPoint("LEFT", 8, 0)
-        row.label:SetWidth(64)
-        row.label:SetJustifyH("LEFT")
+        row.label = UI:Text(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT")
+        UI.Tint(row.label, "dim")
         row.link = UI:Text(row, "GameFontHighlight")
-        row.link:SetPoint("LEFT", 8, 0)
-        row.link:SetPoint("RIGHT", -76, 0)
+        row.link:SetJustifyH("LEFT")
         row.link:SetWordWrap(false)
-        row.copy = UI:FlatButton(row, "Copy link", 80, function()
+        row.copy = UI:FlatButton(row, "Copy link", 76, function()
             if row.url then
                 linkDialog(row.url, title)
             elseif fallback then
@@ -885,25 +1050,23 @@ local function build(container)
         end)
         UI.Quiet(row.copy)
         row.copy:SetHeight(18)
-        row.copy:SetPoint("RIGHT", -4, 0)
+        row.copy:SetPoint("RIGHT")
         if fallback then
             row.set = UI:Button(row, "Set link", 70, fallback)
             row.set:SetHeight(18)
-            row.set:SetPoint("RIGHT", -4, 0)
+            row.set:SetPoint("RIGHT")
             row.set:Hide()
         end
         return row
     end
-    page.discord.main = inviteRow("Guild", "Discord invite", function()
+    page.discord.main = inviteRow("Discord invite", function()
         UI:ShowPage("settings")
         UI:ShowSettings("guild")
     end)
-    page.discord.main:SetPoint("TOPLEFT")
-    page.discord.main:SetPoint("RIGHT")
-    page.discord.pug = inviteRow("Pug raids", "Pug raid Discord invite")
+    page.discord.pug = inviteRow("Pug raid Discord invite")
     page.discord:Hide()
 
-    page.info = section(page.left, "Guild information")
+    page.info = quiet(section(page.left, "Guild information"))
     UI.Parchment(page.info, SECTION_PARCHMENT)
     scrollSection(page.info)
     page.info.box = textBox(page.info.scroll.content, true)
@@ -920,15 +1083,16 @@ local function build(container)
     page.info.empty = UI:Text(page.info.body, "GameFontDisable")
     page.info.empty:SetPoint("TOPLEFT", 6, -4)
 
-    page.recruit = section(page.left, "Recruiting")
+    page.recruit = quiet(section(page.left, "Recruiting"))
     page.recruit.rows = {}
     page.recruit.edit = UI:Button(page.recruit.bar, "Edit", 50, function() UI:ShowOfficersTab("recruit") end)
     page.recruit.edit:SetHeight(18)
     page.recruit.edit:SetPoint("RIGHT", -3, 0)
 
     page.coming = section(page.right, "Upcoming")
+    UI.MainBar(page.coming.bar)
     scrollSection(page.coming, UPCOMING)
-    page.activity = section(page.right, "Recent activity")
+    page.activity = quiet(section(page.right, "Recent activity"))
     page.comingGrip = UI:Grip(page.right, "y", function() return page.coming.body:GetHeight() end, function(v)
         if v ~= UI.Size("overview.coming") then
             UI.Size("overview.coming", v)

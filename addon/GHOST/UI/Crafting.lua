@@ -961,8 +961,7 @@ local function fillLibrary(byId)
     for _, r in ipairs(rows) do r:Hide() end
     scroll:Fit(#shown * ROW_HEIGHT)
     renderLibrary()
-    scroll.none:SetShown(#shown == 0)
-    scroll.none:SetText("No matches")
+    scroll.none:Say(#shown == 0 and "No matches" or nil, "Another word or profession may find it")
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
 end
 
@@ -1008,9 +1007,13 @@ local function fillShared(index)
     end
     for i = #shown + 1, #rows do rows[i]:Hide() end
     scroll:Fit(#shown * ROW_HEIGHT)
-    scroll.none:SetShown(#shown == 0)
-    scroll.none:SetText(#index == 0
-        and "No recipes shared yet|nA crafter's recipes arrive once they open the profession" or "No matches")
+    if #shown > 0 then
+        scroll.none:Say(nil)
+    elseif #index == 0 then
+        scroll.none:Say("No recipes shared yet", "A crafter's recipes arrive once they open the profession")
+    else
+        scroll.none:Say("No matches", "Another word or profession may find it")
+    end
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
 end
 
@@ -1293,9 +1296,8 @@ local function build(container)
     scroll:SetPoint("BOTTOMRIGHT", side, "BOTTOMLEFT", -8, 0)
     UI.UnderBar(scroll, 22, true)
     list = scroll.content
-    scroll.none = UI:Text(list, "GameFontDisable", "")
-    scroll.none:SetPoint("TOPLEFT", 8, -6)
-    UI.Tint(scroll.none, "dim")
+    scroll.none = UI:EmptyState(page)
+    scroll.none:SetPoint("CENTER", scroll, "CENTER", 0, 20)
     scroll:HookScript("OnVerticalScroll", renderLibrary)
     scroll:HookScript("OnSizeChanged", renderLibrary)
 

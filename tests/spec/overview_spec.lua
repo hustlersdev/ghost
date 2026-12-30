@@ -51,6 +51,29 @@ describe("Overview", function()
         assert.are.same({}, d.errors)
     end)
 
+    it("opens with the guild, who is online and the next raid, which opens its event", function()
+        local c, world = client("Raid at eight")
+        local UI, L = c.ns.UI, c.ns.Ledger
+        UI:ShowPage("overview")
+        world:Advance(1)
+        assert.is_truthy(shown(c, "^No raid planned$"))
+        local at = math.floor(L:Now() / 60) * 60 + 2 * L.DAY
+        assert.is_true(L:Add("event.create", { id = "e1", name = "Onyxia night", at = at, len = 120 }))
+        world:Advance(1)
+        local name = shown(c, "^Onyxia night$")
+        assert.is_truthy(shown(c, "^Next raid"))
+        assert.is_truthy(shown(c, "^%d+ online$"))
+        assert.is_nil(shown(c, "^No raid planned$"))
+        local opened
+        UI.OpenEvent = function(_, ev) opened = ev.id end
+        for _, f in ipairs(c.frames) do
+            if f.ev and f.ev.id == "e1" and f.status and f:IsVisible() then f.scripts.OnClick(f) end
+        end
+        assert.is_truthy(name)
+        assert.are.equal("e1", opened)
+        assert.are.same({}, c.errors)
+    end)
+
     it("names who is online and offers Finish setup after setup was left for later", function()
         local c, world = client()
         c.ns.char.setup = "skipped"
