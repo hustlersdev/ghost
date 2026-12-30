@@ -160,6 +160,7 @@ local function newPage(area, bar, opts)
         c:SetFrameLevel(self.table:GetFrameLevel() + level)
         c:Set(back and "back" or code)
         c:Beside(tight == true)
+        c:Covered(pile:sub(1, 1) == "t" and i < #self.game.piles[pile])
         c:Show()
         self.seen[code] = true
     end
@@ -258,6 +259,8 @@ local function newPage(area, bar, opts)
         local x, y = self:Cursor()
         self.drag = { pile = pile, i = i, cards = held, dx = x - held[1].x, dy = y - held[1].y }
         for k, c in ipairs(held) do c:SetFrameLevel(self.table:GetFrameLevel() + LIFT + k) end
+        local under = self.cards[list[i - 1] or ""]
+        if under then under:Covered(false) end
         self:Follow()
     end
 

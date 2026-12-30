@@ -3,3 +3,6 @@ from plain circles, triangles and rectangles. They are covered by GHOST's own MI
 
 The King, Queen and Jack shapes and the card shape (Card) were drawn for GHOST from plain shapes and are covered by
 GHOST's own MIT licence.
+
+The painted faces (KingSpade, QueenHeart and the others named after a rank and a suit) were made for GHOST by
+the project owner with an AI image generator.
