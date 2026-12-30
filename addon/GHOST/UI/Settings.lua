@@ -779,6 +779,7 @@ gameSwitch("Guild games", "Minesweeper", "Off removes Minesweeper from the Games
 gameSwitch("Guild games", "Solitaire", "Off removes Solitaire from the Games list", "solitaire")
 gameSwitch("Guild games", "FreeCell", "Off removes FreeCell from the Games list", "freecell")
 gameSwitch("Guild games", "Daily Word", "Off removes Daily Word from the Games list", "words")
+gameSwitch("Guild games", "Pinball", "Off removes Pinball from the Games list", "pinball")
 gameSwitch("Poker", "Points won from AI count",
     "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
@@ -808,6 +809,13 @@ UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks"
     set = function(v)
         ns.char = ns.char or {}
         ns.char.msNoMarks = not v or nil
+    end })
+UI:AddSetting("games", "Pinball", { kind = "check", label = "Pinball sounds",
+    tip = "Game sounds for bumpers, targets and jackpots",
+    get = function() return not (ns.char and ns.char.pbQuiet) end,
+    set = function(v)
+        ns.char = ns.char or {}
+        ns.char.pbQuiet = not v or nil
     end })
 local function devSwitch(label, tip, field)
     UI:AddSetting("guild", "In dev", { kind = "check", label = label .. " (WIP)", tip = tip .. "|nOfficers set",
