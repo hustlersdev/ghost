@@ -283,7 +283,8 @@ game, off for the guild in Settings > Games.
 ### Solitaire and FreeCell
 
 - Solitaire deals one or three cards at a time. FreeCell deals the classic numbered hands.
-- Cards move by dragging or with a click. A right-click sends every card that can go to the foundations.
+- Cards move by dragging. A double-click plays a card by itself and always counts as a move, even when the card has
+  nowhere to go. A right-click sends every card that can go to the foundations.
 - Undo, Restart (same cards, the clock keeps running), and a sorted game finishes by itself.
 - An unfinished game is kept for next time, and the clock stops while the game is closed.
 - Leaderboards of best times and wins, shared with the guild.

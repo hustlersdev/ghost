@@ -257,6 +257,15 @@ function Patience.Best(g, from, i)
     end
 end
 
+function Patience.Auto(g, from, i)
+    local pile = g.piles[from]
+    if g.state == "won" or from == "s" or not pile or not pile[i] or i <= (g.down[from] or 0) then return false end
+    local to = Patience.Best(g, from, i)
+    if to then return Patience.Move(g, from, i, to) end
+    g.moves = g.moves + 1
+    return true
+end
+
 function Patience.Home(g)
     for _, p in ipairs(Patience.Piles(g.mode)) do
         local k = kind(p)

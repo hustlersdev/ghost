@@ -13,6 +13,7 @@ local POP_SCALE = 0.82
 local MAX_SCALE = 1.35
 local FINISH_STEP = 0.07
 local LIFT = 200
+local DOUBLE = 0.4
 local REDEAL = "Interface\\Buttons\\UI-RefreshButton"
 local GAMES = {
     solitaire = { title = "Solitaire", modes = { "k1", "k3" }, frame = "GHOSTSolitaireFrame", place = "solPlace",
@@ -242,8 +243,11 @@ local function newPage(area, bar, opts)
             PT():Play(self.mode, "Draw")
             return
         end
-        local to = i > 0 and PT().Best(self.game, pile, i)
-        if to then PT():Play(self.mode, "Move", pile, i, to) end
+        local code, last, clock = self.game.piles[pile][i], self.last, GetTime()
+        self.last = code and { code = code, clock = clock } or nil
+        if not last or last.code ~= code or clock - last.clock > DOUBLE then return end
+        self.last = nil
+        PT():Play(self.mode, "Auto", pile, i)
     end
 
     function P:Cursor()
@@ -254,6 +258,7 @@ local function newPage(area, bar, opts)
 
     function P:Lift(pile, i)
         if not PT().Movable(self.game, pile, i) then return end
+        self.last = nil
         local list, held = self.game.piles[pile], {}
         for k = i, #list do held[#held + 1] = self.cards[list[k]] end
         local x, y = self:Cursor()

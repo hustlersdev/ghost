@@ -228,6 +228,34 @@ describe("Solitaire and FreeCell pages", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("plays a card on a double-click only and counts every double-click", function()
+        local c, world, P = page("solitaire")
+        local g = P.game
+        for _, p in ipairs(c.ns.Patience.Piles("k1")) do g.piles[p], g.down[p] = {}, 0 end
+        g.piles.s = { "2c" }
+        g.piles.t1, g.piles.t2, g.piles.t3 = { "9s", "8h" }, { "9c" }, { "4d" }
+        g.state = "playing"
+        c.ns.Patience:Changed("k1")
+        click(P.cards["8h"])
+        world:Advance(1)
+        click(P.cards["8h"])
+        assert.are.equal(0, g.moves)
+        click(P.cards["4d"])
+        click(P.cards["8h"])
+        assert.are.same({ 0, 1 }, { g.moves, #g.piles.t2 })
+        click(P.cards["8h"])
+        assert.are.same({ 1, 2 }, { g.moves, #g.piles.t2 })
+        click(P.cards["8h"])
+        assert.are.equal(1, g.moves)
+        world:Advance(1)
+        click(P.cards["4d"])
+        click(P.cards["4d"])
+        assert.are.same({ 2, 1 }, { g.moves, #g.piles.t3 })
+        assert.are.equal("Moves", P.count:GetText():match("Moves"))
+        assert.is_truthy(P.count:GetText():find("2$"))
+        assert.are.same({}, c.errors)
+    end)
+
     it("finishes a sorted game by itself and shows the best time", function()
         local c, world, P = page("solitaire")
         local PT = c.ns.Patience
