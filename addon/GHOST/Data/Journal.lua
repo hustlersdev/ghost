@@ -168,12 +168,62 @@ function Journal.CanWear(id)
     return ok
 end
 
-function Journal.Wearable(groups, keepEmpty)
+local ARMOR_TYPES = { "cloth", "leather", "mail", "plate" }
+local BODY = {
+    INVTYPE_HEAD = "head", INVTYPE_SHOULDER = "shoulder", INVTYPE_CHEST = "chest", INVTYPE_ROBE = "chest",
+    INVTYPE_WRIST = "wrist", INVTYPE_HAND = "hands", INVTYPE_WAIST = "waist", INVTYPE_LEGS = "legs",
+    INVTYPE_FEET = "feet",
+}
+local OTHER = {
+    INVTYPE_WEAPON = "onehand", INVTYPE_WEAPONMAINHAND = "onehand", INVTYPE_2HWEAPON = "twohand",
+    INVTYPE_WEAPONOFFHAND = "offhand", INVTYPE_HOLDABLE = "offhand", INVTYPE_SHIELD = "offhand",
+    INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged", INVTYPE_THROWN = "ranged", INVTYPE_RELIC = "relic",
+    INVTYPE_NECK = "neck", INVTYPE_CLOAK = "back", INVTYPE_FINGER = "ring", INVTYPE_TRINKET = "trinket",
+}
+local TOKENS = {
+    { 279024, 279026, "chest" }, { 279028, 279030, "shoulder" }, { 279031, 279033, "head" },
+    { 279034, 279036, "hands" }, { 279037, 279039, "legs" }, { 279040, 279042, "feet" },
+}
+
+Journal.GEAR = {
+    { nil, "Armor type", title = true },
+    { "cloth", "Cloth" }, { "leather", "Leather" }, { "mail", "Mail" }, { "plate", "Plate" },
+    { nil, "Weapons and off hand", title = true },
+    { "onehand", "One-handed" }, { "twohand", "Two-handed" }, { "offhand", "Off hand" }, { "shield", "Shield" },
+    { "ranged", "Ranged" }, { "relic", "Relic" },
+    { nil, "Slot", title = true },
+    { "head", "Head" }, { "neck", "Neck" }, { "shoulder", "Shoulder" }, { "back", "Back" }, { "chest", "Chest" },
+    { "wrist", "Wrist" }, { "hands", "Hands" }, { "waist", "Waist" }, { "legs", "Legs" }, { "feet", "Feet" },
+    { "ring", "Ring" }, { "trinket", "Trinket" },
+}
+
+function Journal.IsGear(id, picks)
+    if not next(picks) then return true end
+    for _, t in ipairs(TOKENS) do
+        if id >= t[1] and id <= t[2] then return picks[t[3]] == true end
+    end
+    if not ns.GetItemInfoInstant then return true end
+    local _, _, _, loc, _, kind, sub = ns.GetItemInfoInstant(id)
+    if not kind then return true end
+    local slot = BODY[loc]
+    if not slot then
+        return (OTHER[loc] ~= nil and picks[OTHER[loc]] == true) or (loc == "INVTYPE_SHIELD" and picks.shield == true)
+    end
+    local typed, slotted = false, false
+    for _, name in ipairs(ARMOR_TYPES) do typed = typed or picks[name] == true end
+    for _, name in pairs(BODY) do slotted = slotted or picks[name] == true end
+    if not (typed or slotted) then return false end
+    if slotted and not picks[slot] then return false end
+    return not typed or (kind == ARMOR_CLASS and ARMOR_TYPES[sub] ~= nil
+        and picks[ARMOR_TYPES[sub]] == true)
+end
+
+function Journal.Keep(groups, test, keepEmpty)
     local out = {}
     for _, g in ipairs(groups) do
         local items = {}
         for _, it in ipairs(g.items) do
-            if Journal.CanWear(it.id) then items[#items + 1] = it end
+            if test(it.id) then items[#items + 1] = it end
         end
         if #items > 0 or keepEmpty then
             out[#out + 1] = { instance = g.instance, boss = g.boss, items = items }
