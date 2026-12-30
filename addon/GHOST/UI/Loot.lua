@@ -859,6 +859,7 @@ refresh = function()
         historyTab:SetText(label)
         page.tabs:Place()
     end
+    page.fitBar()
     if page.tab == "reserves" then
         if page.reserves then
             below(page.reserves, top)
@@ -896,6 +897,8 @@ refresh = function()
     end
 end
 
+local SEARCH_WIDTH, SEARCH_MIN, GEAR_WIDTH = 230, 120, 110
+
 local function build(container, toolbar)
     page = container
     page.searchBox = UI:CreateSearchBox(page, "Search items, bosses, players", function(text)
@@ -908,6 +911,18 @@ local function build(container, toolbar)
     end)
     page.tab = "journal"
     local history = {}
+    local function fitBar()
+        local room = toolbar:GetWidth() or 0
+        local width = SEARCH_WIDTH
+        if page.tab == "journal" and room > 10 then
+            local used = 8 + 12 + page.tabs:GetWidth() + 10 + 24 + 2 + (page.wearableLabel:GetStringWidth() or 0)
+                + 10 + GEAR_WIDTH + (page.rule:IsShown() and 12 + page.rule:GetWidth() + 8 or 8)
+            width = math.max(SEARCH_MIN, math.min(SEARCH_WIDTH, room - used))
+        end
+        page.searchBox:SetWidth(width)
+    end
+    page.fitBar = fitBar
+    toolbar:HookScript("OnSizeChanged", fitBar)
     local function showTab(v)
         page.tab = v
         page.tabs:SetSelected(v)
@@ -916,6 +931,10 @@ local function build(container, toolbar)
         page.searchBox:Show()
         if page.reserves then page.reserves:SetShown(v == "reserves") end
         if page.journal then page.journal:SetShown(v == "journal") end
+        page.wearable:SetShown(v == "journal")
+        page.wearableLabel:SetShown(v == "journal")
+        page.gear:SetShown(v == "journal")
+        fitBar()
         page.tabs:ClearAllPoints()
         page.tabs:SetPoint("LEFT", page.searchBox, "RIGHT", 12, 0)
         refresh()
@@ -923,6 +942,34 @@ local function build(container, toolbar)
     page.showTab = showTab
     page.tabs = UI:Segment(toolbar, 360, { { "journal", "Loot table" }, { "history", "Loot history" },
         { "reserves", "Wishlist / Reserves" } }, showTab)
+    page.wearable = UI.Adopt(CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate"))
+    page.wearable:SetSize(24, 24)
+    page.wearable:SetPoint("LEFT", page.tabs, "RIGHT", 10, 0)
+    page.wearable:SetChecked(ns.char and ns.char.journalWearable or false)
+    page.wearable:SetScript("OnClick", function(self)
+        page.journal:SetWearableOnly(self:GetChecked())
+    end)
+    page.wearable:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Only show wearable")
+        GameTooltip:AddLine("Gear and tier tokens for this character's class, at any level", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    page.wearable:SetScript("OnLeave", GameTooltip_Hide)
+    page.wearableLabel = UI:Text(toolbar, "GameFontHighlight", "Only show wearable")
+    page.wearableLabel:SetPoint("LEFT", page.wearable, "RIGHT", 2, 0)
+    page.gear = UI:MultiDropdown(toolbar, GEAR_WIDTH, ns.Journal.GEAR, "All gear", function(picks)
+        page.journal:SetGear(picks)
+    end)
+    page.gear:SetPicks(ns.char and ns.char.journalGear)
+    page.gear:SetPoint("LEFT", page.wearableLabel, "RIGHT", 10, 0)
+    page.gear:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Gear type and slot")
+        for _, name in ipairs(self:Names()) do GameTooltip:AddLine(name, 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    page.gear:SetScript("OnLeave", GameTooltip_Hide)
     page.rule = UI:Button(toolbar, "Loot rule", 100, ruleDialog)
     page.rule:SetPoint("RIGHT", -8, 0)
     countText = toolbar:CreateFontString(nil, "ARTWORK", UI.Font("GameFontDisable"))

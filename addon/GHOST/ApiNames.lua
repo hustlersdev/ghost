@@ -60,7 +60,7 @@ ns.API_NAMES = {
     "CanEditPublicNote", "CanEditOfficerNote", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote",
     "Settings", "SettingsPanel", "HideUIPanel",
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer",
-    "GetSpellDescription",
+    "GetSpellDescription", "ITEM_CLASSES_ALLOWED",
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
     "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink",
@@ -84,7 +84,7 @@ ns.API_MEMBERS = {
     "C_RecentAllies.GetRecentAllies",
     "C_Reputation.GetFactionDataByID", "C_Spell.GetSpellDescription", "C_Spell.GetSpellInfo", "C_Spell.GetSpellLink",
     "C_Spell.GetSpellTexture", "C_SuperTrack.SetSuperTrackedUserWaypoint", "C_Timer.After", "C_Timer.NewTicker",
-    "C_TooltipInfo.GetBagItem", "C_UI.Reload", "C_XMLUtil.GetTemplateInfo",
+    "C_TooltipInfo.GetBagItem", "C_TooltipInfo.GetItemByID", "C_UI.Reload", "C_XMLUtil.GetTemplateInfo",
 }
 
 ns.API_EVENTS = {

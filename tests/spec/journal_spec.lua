@@ -361,7 +361,7 @@ describe("Journal", function()
             if item.text == "Legs" then legs = item end
         end
         legs.args[2]()
-        assert.are.equal(1, shownItems())
+        assert.are.equal(4, shownItems())
         assert.are.equal("Legs", view.hSlot:GetText():match("Legs"))
         view.slotFilter.scripts.OnClick(view.slotFilter, "RightButton")
         c.lastMenu[1].args[2]()
@@ -424,5 +424,229 @@ describe("Journal", function()
         assert.are.equal("@" .. blue .. "Tsiana|r: adds", UI.StrategyColour("@Tsiana: adds"))
         assert.are.equal("@" .. green .. "Tsiana|r: adds", UI.StrategyColour("@Tsiana: adds", "t1"))
         assert.are.same({}, c.errors)
+    end)
+
+    local GEAR = {
+        [278932] = { "INVTYPE_LEGS", 4, 4 },
+        [278661] = { "INVTYPE_2HWEAPON", 2, 8 },
+        [278927] = { "INVTYPE_FINGER", 4, 0 },
+        [278930] = { "INVTYPE_FEET", 4, 1 },
+        [277178] = { "INVTYPE_NON_EQUIP_IGNORE", 15, 0 },
+        [279034] = { "", 15, 0, "Classes: Hunter, |cff3fc7ebMage|r, Druid" },
+        [900001] = { "INVTYPE_CLOAK", 4, 1 },
+        [900002] = { "INVTYPE_WEAPONOFFHAND", 2, 13 },
+        [900003] = { "INVTYPE_WAIST", 4, 1, "Classes: Priest" },
+        [900004] = { "", 9, 2, "Classes: Mage" },
+        [900005] = { "INVTYPE_RELIC", 4, 8 },
+    }
+
+    local function geared(class, label)
+        local c, world = client()
+        c.env.UnitClass = function() return label, class end
+        c.env.ITEM_CLASSES_ALLOWED = "Classes: %s"
+        c.env.C_TooltipInfo = { GetItemByID = function(id)
+            local g = GEAR[id]
+            return { lines = { { leftText = "Name" }, { leftText = g and g[4] } } }
+        end }
+        c.ns.GetItemInfoInstant = function(id)
+            local g = GEAR[id] or { "", 15, 0 }
+            return id, "", "", g[1], 1, g[2], g[3]
+        end
+        c.ns.GetItemInfo = function(id) return "Item " .. id end
+        return c, world
+    end
+
+    it("knows what each class can wear", function()
+        local want = {
+            { "WARRIOR", "Warrior", { 278661, 278927, 278930, 278932, 900001, 900002 } },
+            { "MAGE", "Mage", { 278927, 278930, 279034, 900001 } },
+            { "PRIEST", "Priest", { 278927, 278930, 900001, 900003 } },
+            { "SHAMAN", "Shaman", { 278927, 278930, 900001 } },
+            { "DRUID", "Druid", { 278927, 278930, 279034, 900001, 900005 } },
+        }
+        for _, w in ipairs(want) do
+            local c = geared(w[1], w[2])
+            local got = {}
+            for id in pairs(GEAR) do
+                if c.ns.Journal.CanWear(id) then got[#got + 1] = id end
+            end
+            table.sort(got)
+            assert.are.same(w[3], got, w[1])
+        end
+    end)
+
+    it("asks again about a tier token until the game has loaded it", function()
+        local c = geared("MAGE", "Mage")
+        local loaded = false
+        c.ns.GetItemInfo = function(id) return loaded and "Item " .. id or nil end
+        local read = c.env.C_TooltipInfo.GetItemByID
+        c.env.C_TooltipInfo.GetItemByID = function(id) return loaded and read(id) or nil end
+        assert.is_false(c.ns.Journal.CanWear(279034))
+        loaded = true
+        assert.is_true(c.ns.Journal.CanWear(279034))
+    end)
+
+    it("shows only wearable drops while the box is ticked, in lists and search", function()
+        local c = geared("MAGE", "Mage")
+        c.ns.UI:Toggle("loot")
+        local view, box
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+            if rawget(f, "wearable") then box = f.wearable end
+        end
+        local function ids()
+            local out = {}
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId then out[#out + 1] = r.itemId end
+            end
+            table.sort(out)
+            return out
+        end
+        view:OpenBoss("Barrow Deeps", "Well of Sorrow")
+        local all = #ids()
+        assert.is_true(box:IsShown())
+        box:SetChecked(true)
+        box:GetScript("OnClick")(box)
+        assert.are.same({ 278927, 278930 }, ids())
+        assert.is_true(c.ns.char.journalWearable)
+        view:SetQuery("hexcalibur")
+        assert.are.same({}, ids())
+        assert.are.equal("Nothing wearable here", view.empty:GetText())
+        view:SetQuery("")
+        view:OpenBoss("Barrow Deeps", "Chillhowl")
+        assert.are.same({}, ids())
+        assert.is_true(view.empty:IsShown())
+        view:OpenBoss("Barrow Deeps", "Well of Sorrow")
+        box:SetChecked(false)
+        box:GetScript("OnClick")(box)
+        assert.are.equal(all, #ids())
+        assert.is_nil(c.ns.char.journalWearable)
+    end)
+
+    it("filters by armor type and slot together", function()
+        local c = geared("MAGE", "Mage")
+        local function got(...)
+            local picks, out = {}, {}
+            for _, key in ipairs({ ... }) do picks[key] = true end
+            for id in pairs(GEAR) do
+                if c.ns.Journal.IsGear(id, picks) then out[#out + 1] = id end
+            end
+            table.sort(out)
+            return out
+        end
+        assert.are.same({ 278930, 900003 }, got("cloth"))
+        assert.are.same({ 278932 }, got("plate"))
+        assert.are.same({ 278930 }, got("cloth", "feet"))
+        assert.are.same({}, got("plate", "feet"))
+        assert.are.same({ 278927, 278930, 900003 }, got("cloth", "ring"))
+        assert.are.same({ 278927 }, got("ring"))
+        assert.are.same({ 279034 }, got("hands"))
+        assert.are.same({ 278661, 900002 }, got("twohand", "offhand"))
+        assert.are.same({ 900001, 900005 }, got("back", "relic"))
+        assert.are.equal(11, #got())
+    end)
+
+    it("picks several gear types from one list and remembers them for the character", function()
+        local c = geared("MAGE", "Mage")
+        c.ns.UI:Toggle("loot")
+        local view, gear
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+            if rawget(f, "gear") and rawget(f, "wearable") then gear = f.gear end
+        end
+        local function ids()
+            local out = {}
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId then out[#out + 1] = r.itemId end
+            end
+            table.sort(out)
+            return out
+        end
+        local function pick(label)
+            for _, f in ipairs(c.frames) do
+                if rawget(f, "tick") and rawget(f, "box") and f:IsShown() and f.label:GetText() == label then
+                    return f:GetScript("OnClick")(f)
+                end
+            end
+            error("no choice " .. label)
+        end
+        view:OpenBoss("Barrow Deeps", "Well of Sorrow")
+        assert.are.equal("All gear", gear.text:GetText())
+        gear:GetScript("OnClick")(gear)
+        pick("Ring")
+        assert.are.equal("Ring", gear.text:GetText())
+        assert.are.same({ 278927 }, ids())
+        pick("Two-handed")
+        pick("Slot")
+        assert.are.equal("2 picked", gear.text:GetText())
+        assert.are.same({ 278661, 278927 }, ids())
+        assert.are.same({ ring = true, twohand = true }, c.ns.char.journalGear)
+        view:SetWearableOnly(true)
+        assert.are.same({ 278927 }, ids())
+        view:SetWearableOnly(false)
+        pick("Ring")
+        assert.are.same({ 278661 }, ids())
+        pick("All gear")
+        assert.are.equal("All gear", gear.text:GetText())
+        assert.is_nil(c.ns.char.journalGear)
+    end)
+
+    it("knows the six pieces of every class and spec for each tier token", function()
+        local c = geared("DRUID", "Druid")
+        local J, seen, n = c.ns.Journal, {}, 0
+        for id in pairs(c.ns.TIER_TOKENS) do
+            for _, p in ipairs(J.TierPieces(id)) do
+                assert.is_number(p.id)
+                assert.is_nil(seen[p.id])
+                seen[p.id] = true
+                n = n + 1
+            end
+        end
+        assert.are.equal(108, n)
+        assert.are.equal("DRUID", J.TierPieces(279034)[1].class)
+        assert.are.equal(6, #J.TierPieces(279034))
+        assert.are.equal(4, #J.TierPieces(279034, true))
+        assert.is_nil(J.TierPieces(278932))
+    end)
+
+    it("lists what a tier token turns into when it is clicked, and hides it again", function()
+        local c = geared("MAGE", "Mage")
+        c.ns.UI:Toggle("loot")
+        local view
+        for _, f in ipairs(c.frames) do
+            if rawget(f, "ghostJournal") then view = f end
+        end
+        local function shown()
+            local rows, order = {}, {}
+            for _, r in ipairs(view.rows) do
+                if r:IsShown() and r.itemId then
+                    rows[r.itemId] = r
+                    order[#order + 1] = r.itemId
+                end
+            end
+            return rows, order
+        end
+        view:OpenBoss("Barrow Deeps", "Ravus and Darlissa")
+        local rows, order = shown()
+        local before, token = #order, rows[279034]
+        assert.is_true(token.box:IsShown())
+        assert.is_nil(rows[280451])
+        token:GetScript("OnClick")(token)
+        rows, order = shown()
+        assert.are.equal(before + 6, #order)
+        assert.are.equal("All specs", rows[280451].typeText:GetText())
+        assert.is_truthy(rows[280451].slot:GetText():find("Mage", 1, true))
+        assert.is_false(rows[280451].want:IsShown())
+        for i, id in ipairs(order) do
+            if id == 279034 then assert.are.equal(280451, order[i + 1]) end
+        end
+        view:SetWearableOnly(true)
+        assert.is_nil(shown()[280893])
+        assert.is_truthy(shown()[280451])
+        view:SetWearableOnly(false)
+        token = shown()[279034]
+        token:GetScript("OnClick")(token)
+        order = select(2, shown())
+        assert.are.equal(before, #order)
     end)
 end)

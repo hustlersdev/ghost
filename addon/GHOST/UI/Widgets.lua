@@ -1117,10 +1117,14 @@ local function dropPaint()
         if item then
             row.index = index
             row.label:SetText(item[2])
-            local current = item[1] == drop.owner.value
-            if current then UI.Accent(row.label) else row.label:SetTextColor(1, 1, 1) end
+            local current = not item.title and drop.owner:IsPicked(item[1])
+            if current or item.title then UI.Accent(row.label) else row.label:SetTextColor(1, 1, 1) end
+            local ticks = drop.owner.multi and not item.title
+            row.box:SetShown(ticks)
+            row.tick:SetShown(ticks and current)
+            row.label:SetPoint("LEFT", ticks and 24 or 6, 0)
             row.pick:SetShown(current)
-            row.focus:SetShown(index == drop.focus)
+            row.focus:SetShown(index == drop.focus and not item.title)
         end
     end
     drop.thumb:SetShown(#items > drop.visible)
@@ -1141,6 +1145,12 @@ end
 local function dropChoose(index)
     local item = drop.items[index]
     local owner = drop.owner
+    if owner.multi then
+        if not item or item.title then return end
+        owner:Toggle(item[1])
+        dropPaint()
+        return
+    end
     dropClose()
     if not item then return end
     owner:SetValue(item[1])
@@ -1155,6 +1165,42 @@ local function dropFocus(index)
         drop.offset = drop.focus - drop.visible
     end
     dropPaint()
+end
+
+local function dropRow(i)
+    if drop.rows[i] then return drop.rows[i] end
+    local row = CreateFrame("Button", nil, drop)
+    row:SetHeight(DROP_ROW)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * DROP_ROW)
+    row:SetPoint("RIGHT", -6, 0)
+    row.pick = row:CreateTexture(nil, "BACKGROUND")
+    row.pick:SetAllPoints()
+    row.pick:SetColorTexture(1, 0.82, 0, 0.12)
+    row.focus = row:CreateTexture(nil, "BORDER")
+    row.focus:SetAllPoints()
+    row.focus:SetColorTexture(1, 1, 1, 0.08)
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.1)
+    row.box = row:CreateTexture(nil, "ARTWORK")
+    row.box:SetSize(18, 18)
+    row.box:SetPoint("LEFT", 3, 0)
+    row.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
+    row.tick = row:CreateTexture(nil, "OVERLAY")
+    row.tick:SetAllPoints(row.box)
+    row.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    row.label = UI:Text(row, "GameFontHighlight")
+    row.label:SetPoint("LEFT", 6, 0)
+    row.label:SetPoint("RIGHT", -4, 0)
+    row.label:SetJustifyH("LEFT")
+    row.label:SetWordWrap(false)
+    row:SetScript("OnClick", function(self) dropChoose(self.index) end)
+    row:SetScript("OnEnter", function(self)
+        drop.focus = self.index
+        dropPaint()
+    end)
+    drop.rows[i] = row
+    return row
 end
 
 local function dropBuild()
@@ -1175,32 +1221,6 @@ local function dropBuild()
     drop.thumb:SetWidth(3)
     drop.thumb:SetColorTexture(1, 0.82, 0, 0.5)
     drop.rows = {}
-    for i = 1, DROP_MAX do
-        local row = CreateFrame("Button", nil, drop)
-        row:SetHeight(DROP_ROW)
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * DROP_ROW)
-        row:SetPoint("RIGHT", -6, 0)
-        row.pick = row:CreateTexture(nil, "BACKGROUND")
-        row.pick:SetAllPoints()
-        row.pick:SetColorTexture(1, 0.82, 0, 0.12)
-        row.focus = row:CreateTexture(nil, "BORDER")
-        row.focus:SetAllPoints()
-        row.focus:SetColorTexture(1, 1, 1, 0.08)
-        local hl = row:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.1)
-        row.label = UI:Text(row, "GameFontHighlight")
-        row.label:SetPoint("LEFT", 6, 0)
-        row.label:SetPoint("RIGHT", -4, 0)
-        row.label:SetJustifyH("LEFT")
-        row.label:SetWordWrap(false)
-        row:SetScript("OnClick", function(self) dropChoose(self.index) end)
-        row:SetScript("OnEnter", function(self)
-            drop.focus = self.index
-            dropPaint()
-        end)
-        drop.rows[i] = row
-    end
     drop:SetScript("OnMouseWheel", function(_, delta) dropScroll(delta) end)
     drop:EnableKeyboard(true)
     drop:SetScript("OnKeyDown", function(self, key)
@@ -1236,11 +1256,12 @@ local function dropOpen(owner)
     if drop:IsShown() and drop.owner == owner then return dropClose() end
     drop.owner = owner
     drop.items = owner.choices()
-    drop.visible = math.min(DROP_MAX, #drop.items)
+    drop.visible = math.min(owner.tall or DROP_MAX, #drop.items)
+    for i = 1, drop.visible do dropRow(i) end
     drop.focus = nil
     drop.offset = 0
     for i, item in ipairs(drop.items) do
-        if item[1] == owner.value then drop.focus = i end
+        if not owner.multi and item[1] == owner.value then drop.focus = i end
     end
     if drop.focus and drop.focus > drop.visible then
         drop.offset = math.min(drop.focus - 1, #drop.items - drop.visible)
@@ -1252,7 +1273,7 @@ local function dropOpen(owner)
     local width = owner:GetWidth() or 100
     for _, item in ipairs(drop.items) do
         drop.rows[1].label:SetText(item[2])
-        width = math.max(width, (drop.rows[1].label:GetStringWidth() or 0) + 22)
+        width = math.max(width, (drop.rows[1].label:GetStringWidth() or 0) + (owner.multi and 44 or 22))
     end
     drop:SetSize(width, math.max(1, drop.visible) * DROP_ROW)
     drop.catcher:SetFrameLevel(math.max(0, (owner:GetFrameLevel() or 1) + 50))
@@ -1281,6 +1302,7 @@ function UI:Dropdown(parent, width, choices, onPick)
     arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     arrow:SetRotation(-math.pi / 2)
     d:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    function d:IsPicked(value) return value == self.value end
     function d:SetValue(value)
         self.value = value
         for _, c in ipairs(choices()) do
@@ -1289,6 +1311,38 @@ function UI:Dropdown(parent, width, choices, onPick)
     end
     d:SetScript("OnClick", function(self) dropOpen(self) end)
     d:HookScript("OnHide", function(self) if drop and drop.owner == self then dropClose() end end)
+    return d
+end
+
+function UI:MultiDropdown(parent, width, choices, any, onPick)
+    local list = { { false, any } }
+    for _, c in ipairs(choices) do list[#list + 1] = c end
+    local d = UI:Dropdown(parent, width, list, onPick)
+    d.multi, d.tall, d.picks = true, #list, {}
+    function d:Names()
+        local out = {}
+        for _, c in ipairs(list) do
+            if c[1] and self.picks[c[1]] then out[#out + 1] = c[2] end
+        end
+        return out
+    end
+    function d:IsPicked(value)
+        if not value then return next(self.picks) == nil end
+        return self.picks[value] == true
+    end
+    function d:SetPicks(picks)
+        self.picks = {}
+        for key in pairs(picks or {}) do self.picks[key] = true end
+        local names = self:Names()
+        self.text:SetText(#names == 0 and any or #names == 1 and names[1] or (#names .. " picked"))
+    end
+    function d:Toggle(value)
+        local picks = value and self.picks or {}
+        if value then picks[value] = not picks[value] or nil end
+        self:SetPicks(picks)
+        if self.onPick then self.onPick(self.picks) end
+    end
+    d:SetPicks()
     return d
 end
 
