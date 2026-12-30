@@ -285,7 +285,7 @@ describe("Solitaire and FreeCell pages", function()
         assert.is_truthy(ten.suit:GetTexture():find("HeartM", 1, true))
         assert.is_truthy(ten.big:GetTexture():find("Heart$"))
         assert.is_truthy(king.big:GetTexture():find("KingSpade$"))
-        for _, r in ipairs({ "J", "Q", "K" }) do
+        for _, r in ipairs({ "A", "J", "Q", "K" }) do
             for _, s in ipairs({ "s", "h", "d", "c" }) do
                 local card = P:Card(r .. s)
                 card:Set(r .. s)

@@ -3,5 +3,5 @@ from plain curves. They are covered by GHOST's own MIT licence.
 
 The card shape (Card) was drawn for GHOST from plain shapes and is covered by GHOST's own MIT licence.
 
-The painted faces (KingSpade, QueenHeart and the others named after a rank and a suit) were made for GHOST by
+The painted aces and faces (AceSpade, QueenHeart and the others named after a rank and a suit) were made for GHOST by
 the project owner with an AI image generator.
