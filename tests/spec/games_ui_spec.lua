@@ -466,9 +466,9 @@ describe("Poker page", function()
         world:Advance(c.ns.Poker.NEXT_SECONDS + 40)
         local faces = 0
         for _, f in ipairs(c.frames) do
-            if f.ranks and f.code and f.code ~= "back" and f:IsVisible() and not f.flipping then
+            if f.rank and f.suit and f.code and f.code ~= "back" and f:IsVisible() and not f.flipping then
                 faces = faces + 1
-                assert.is_true(f.ranks[1]:IsShown(), f.code)
+                assert.is_true(f.rank:IsShown() and f.suit:IsShown(), f.code)
             end
         end
         assert.is_true(faces > 0)

@@ -10,7 +10,7 @@ local PAD = 12
 local NOTE_H, LEGEND_H = 22, 20
 local BLANK = " "
 local TRY_W = 46
-local MODE_H = 32
+local MODE_H, TAB_H, TAB_GAP = 54, 44, 8
 local BLINK = 0.5
 local POP_SCALE = 0.8
 local MAX_SCALE = 1.3
@@ -41,6 +41,46 @@ local function box(parent, w, h, font)
     return t
 end
 
+local function dailyState()
+    local t = W():Today()
+    if t.done then return t.done <= W().TRIES and "Solved today" or "Missed today" end
+    return #t.tries > 0 and (#t.tries .. " of " .. W().TRIES .. " tries") or "New word today"
+end
+
+local function newTabs(parent, width, onPick)
+    local tabs = CreateFrame("Frame", nil, parent)
+    tabs:SetSize(width, TAB_H)
+    tabs.buttons = {}
+    for i, c in ipairs({ { "daily", "Daily word" }, { "endless", "Warcraft words" } }) do
+        local b = box(tabs, (width - TAB_GAP) / 2, TAB_H, "GameFontNormalLarge")
+        b:SetPoint("LEFT", (i - 1) * (width + TAB_GAP) / 2, 0)
+        b.text:SetText(c[2])
+        b.text:ClearAllPoints()
+        b.text:SetPoint("TOP", 0, -6)
+        b.fill:SetPoint("TOPLEFT", 2, -2)
+        b.fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.sub = UI:Text(b, "GameFontHighlightSmall")
+        b.sub:SetPoint("BOTTOM", 0, 6)
+        b.sub:SetJustifyH("CENTER")
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        UI.Shade(hl, "hover")
+        b.value = c[1]
+        b:SetScript("OnClick", function() onPick(c[1]) end)
+        tabs.buttons[i] = b
+    end
+    function tabs:SetSelected(value)
+        for _, b in ipairs(self.buttons) do
+            local on = b.value == value
+            b:Look(on and "key" or "empty", on and "active" or "ready")
+            if on then UI.Accent(b.text) else UI.Tint(b.text, "body") end
+            b.sub:SetText(b.value == "daily" and dailyState() or "Endless play")
+            UI.Tint(b.sub, on and "body" or "dim")
+        end
+    end
+    return tabs
+end
+
 local function newPage(area, bar, opts)
     opts = opts or {}
     local P = { area = area, tiles = {}, keys = {}, slots = {}, which = "today" }
@@ -69,13 +109,13 @@ local function newPage(area, bar, opts)
     P.play:SetSize(fullW, fullH)
     P.play:SetPoint("TOP", 0, 0)
 
-    P.modes = UI:Segment(P.play, 200, { { "daily", "Daily" }, { "endless", "Warcraft" } }, function(v)
+    P.modes = newTabs(P.play, keysW, function(v)
         ns.char = ns.char or {}
         ns.char.wdEndless = v == "endless" or nil
         ns:Fire("WORDS_CHANGED")
         P:Focus()
     end)
-    P.modes:SetPoint("TOP", 0, -8)
+    P.modes:SetPoint("TOP", 0, -PAD)
 
     P.input = CreateFrame("EditBox", nil, P.play)
     P.input:SetSize(gridW, 1)

@@ -81,6 +81,7 @@ UI\Journal.lua
 UI\RollWindow.lua
 UI\LootWon.lua
 UI\Crafting.lua
+UI\Cards.lua
 UI\Poker.lua
 UI\GameParts.lua
 UI\Mines.lua

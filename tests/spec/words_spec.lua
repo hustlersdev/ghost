@@ -203,8 +203,9 @@ describe("Daily Word page", function()
         c.ns.char.setup = "done"
         c.ns.UI:ToggleWords(true)
         local P = c.env.GHOSTWordFrame.page
-        c.ns.char.wdEndless = true
-        c.ns:Fire("WORDS_CHANGED")
+        local daily, more = P.modes.buttons[1], P.modes.buttons[2]
+        assert.are.same({ "New word today", "Endless play" }, { daily.sub:GetText(), more.sub:GetText() })
+        more.scripts.OnClick(more, "LeftButton")
         assert.are.equal("Unranked", P.board.bar.right:GetText())
         local seen = {}
         for i = 1, W.LoreCount() do

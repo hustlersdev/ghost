@@ -296,7 +296,7 @@ game, off for the guild in Settings > Games.
 - Orange letters are in the right spot, blue ones are in the word at another spot.
 - Letters come from the keyboard or the on-screen keys. A click on a letter in the current row removes it, and Try? or
   Enter submits a full word.
-- The Warcraft tab keeps going after the daily word: names, places and terms from the game, one after another, never
+- The Warcraft words tab keeps going after the daily word: names, places and terms from the game, one after another, never
   ranked. An unfinished word is kept.
 - One daily word per account, shared by all of its characters.
 - Leaderboards for today's tries and for streaks. The word itself is never sent.
